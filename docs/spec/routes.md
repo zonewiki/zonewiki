@@ -503,6 +503,14 @@ All of it is one commit, "Add the example pages" (`ExamplePagesOp`, through `Wri
 The route answers with the tour; when `tour/index` is there already (a second click, another tab) it writes nothing and opens it as it is.
 Only who may write reaches it (403 for a viewer, the login page for a visitor).
 
+#### A new space's import
+
+The home of a made space, of a private space or of the personal space (`spaces/~/<you>/index`) offers to import pages into it while the space holds no page besides its home: a box under the page, "This space has no pages yet.", with **Import pages**, a link to the form with that space chosen (`/import?for=group:<name>`, `for=private`, `for=private:<space>`; `SpaceImport` in `go/internal/wiki/imports.go`, the space's words `Access.HomeFor`).
+Every page of the space counts, in its subfolders too, but not the pages of another space: a private space's pages are not the personal space's, though they lie in its folder.
+The home's own text doesn't count, so the box stays while someone writes what the space is for, and goes with the first page more, an import's included.
+Like the Getting started panel it is shown, never written, and nothing is remembered.
+It is shown only to who may write the home and may choose that space on the import form (`ImportFor`), never in sharing mode, and never on the wiki's own home, which has the Getting started panel.
+
 ## Side columns
 
 From 1320px wide a page view uses the room beside the text: the page's contents on the left, its connections on the right, the text in the middle, both sides sticky.

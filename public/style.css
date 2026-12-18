@@ -1120,11 +1120,49 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 @media print { .getting-started { display: none; } }
 
 /* ── Import pages (/import) ────────────────────────────────────────────────── */
+/* On a sheet with the settings' look (.sheet.settings): the lead, then two
+   steps, each an h2: the sources as three cards (one column on a phone),
+   then the form, each field's hint under it. The report: its summary, its
+   sections' lines as a page's lists and links (.page-content). */
 
-.import-form input[type="file"] { display: block; max-width: 100%; font: inherit; }
-.import-hint { margin: .4rem 0 1rem; font-size: .875rem; color: var(--muted); }
+.import-page > h2 { font-family: var(--serif); font-size: 1.3rem; font-weight: 500; margin: 2rem 0 .35rem; }
+.import-lead { max-width: 40rem; }
+.import-sources {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem;
+  margin: .9rem 0 0; padding: 0; list-style: none;
+}
+.import-sources li {
+  display: flex; flex-direction: column; gap: .35rem;
+  padding: .9rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+}
+.import-sources span { flex: 1; font-size: .9rem; color: var(--muted); }
+.import-sources a { font-size: .875rem; text-decoration: none; }
+.import-sources a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.import-form { max-width: 32rem; margin-top: .9rem; }
+.import-form input[type="text"] { margin-bottom: 0; }
+.import-form select { width: 100%; }
+.import-form input[type="file"] { display: block; max-width: 100%; font: inherit; font-size: .9rem; color: var(--muted); }
+.import-form input[type="file"]::file-selector-button {
+  margin-right: .75rem; padding: .3rem .8rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--btn-fg); font: inherit; font-size: .8125rem; font-weight: 500; cursor: pointer;
+}
+.import-form input[type="file"]::file-selector-button:hover { border-color: var(--muted); }
+.import-hint { margin: .35rem 0 1.1rem; font-size: .85rem; color: var(--muted); }
+.import-summary { max-width: 40rem; }
+.import-page > h2 + .import-lines { margin-top: .25rem; }
 .import-lines li { overflow-wrap: anywhere; }
-.import-actions { margin-top: 1.5rem; }
+.import-actions { margin-top: 1.75rem; }
+
+/* A new space's home: its offer to import pages into it (spaceImport),
+   as the Getting started panel looks. */
+.space-import {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem;
+  margin: .5rem 0 1.5rem; padding: 1rem 1.25rem;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+}
+.space-import p { flex: 1 1 16rem; margin: 0; color: var(--muted); }
+.space-import p strong { display: block; color: var(--fg); font-weight: 600; }
+@media print { .space-import { display: none; } }
 
 .rename-error {
   font-size: .8rem;
@@ -1859,7 +1897,7 @@ kbd {
 .settings-tabs { margin: 0 0 1.25rem; }
 /* On a phone the four tabs a user has fit a line: less room around each. */
 @media (max-width: 640px) { .settings-tabs a { padding: .4rem .55rem; } }
-/* The settings and admin pages (.sheet.settings): one look for all of them.
+/* The settings and admin pages (.sheet.settings), and Import pages: one look for all of them.
    Three sizes of text: the page's (1rem), help and what stands beside
    (.85rem, .users-help), labels and table heads (.8rem). The heading, then
    what the page is for, then its parts; links in the link colour, code in

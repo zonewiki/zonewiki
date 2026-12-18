@@ -670,6 +670,18 @@ func NewFrom(source place.Place) string {
 	return "private"
 }
 
+// HomeFor: where slug is the home of a made space or of a user's (their
+// personal space or a private space), the words a form names that space
+// by (NewFrom: group:<name>, private, private:<space>) and its place;
+// "" for any other page, the wiki's own home among them.
+func (ac *Access) HomeFor(slug string) (string, place.Place) {
+	p := ac.PlaceOf(slug)
+	if slug != p.Home() || p.LinkedFolder() == "" {
+		return "", p
+	}
+	return NewFrom(p), p
+}
+
 // LinkMark: the class and title of a link to a page kept at p that not
 // every reader of the page it is on sees (render.go wikilinker): a group's
 // names the group; any other is private to whoever sees it.

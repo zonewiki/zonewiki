@@ -53,9 +53,9 @@ An app that exports notes as Markdown files (an "Export as Markdown" or similar)
 ## Importing a zip
 
 1. Open **Import pages**: press `Ctrl+P` (`⌘P` on a Mac), type "import" and choose **Import pages**.
-   On a new wiki, **Import from Obsidian, DokuWiki or Markdown** on the home page leads there too.
+   On a new wiki, **Import from Obsidian, DokuWiki or Markdown** on the home page leads there too, and so does **Import pages** on the home page of a space that has no pages yet, with that space already chosen.
 2. Choose the zip under **Zip file**.
-   **Space** is where the pages go, and so who sees them: the main space, a group's space you write in, or only you.
+   **Space** is where the pages go, and so who sees them: the main space, a group's space you write in, only you, or one of your private spaces.
    Without spaces, tick **Private** for pages only you see.
    **Folder** is the new folder in that space: leave it empty for one named after the zip (`My Vault.zip` becomes `my-vault`).
 3. Click **Upload**.

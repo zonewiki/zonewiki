@@ -1,11 +1,13 @@
 """Import pages in a browser: found in the search list, a vault's zip
 uploaded, its report read, Import, the folder's index opened, and the
-whole import undone from Changes."""
+whole import undone from Changes. And a new space's home, whose Import
+pages opens the form with that space chosen; the form on a phone keeps to
+the screen."""
 
 from playwright.sync_api import expect
 
 from tests.conftest import notes_zip
-from tests.e2e.conftest import SCREENSHOT_DIR
+from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, settle
 
 
 def test_upload_report_import_and_undo(page, wiki):
@@ -38,6 +40,26 @@ def test_upload_report_import_and_undo(page, wiki):
     page.wait_for_url("**/changes?undone=**")
     assert not (wiki.root / "my-vault/garden.md").exists() and not (wiki.root / "_assets/pic.png").exists()
     assert "my-vault" not in wiki.read("index")
+
+
+
+def test_a_new_spaces_home_leads_to_the_form_with_it_chosen(page, wiki, new_page):
+    made = page.request.post("/spaces", form={"name": "garden", "title": "The garden", "members": ""}, max_redirects=0)
+    assert made.status == 303
+    page.goto("/groups/garden")
+    page.wait_for_url("**/page/spaces/garden/index")
+    box = page.locator(".space-import")
+    expect(box).to_contain_text("This space has no pages yet.")
+    page.screenshot(path=str(SCREENSHOT_DIR / "space-import.png"))
+    box.get_by_role("link", name="Import pages").click()
+    page.wait_for_url("**/import?for=group%3Agarden")
+    expect(page.get_by_label("Space")).to_have_value("group:garden")
+    expect(page.locator(".import-sources li")).to_have_count(3)
+    page.screenshot(path=str(SCREENSHOT_DIR / "import-form.png"), full_page=True)
+    phone = new_page(viewport=PHONE)
+    phone.goto("/import")
+    settle(phone)
+    assert phone.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
 
 
 NOTES = {"My Vault/Garden.md": "# Garden\n\nSee [[Roses]], [[Nowhere]] and ![](pic.png).\n",

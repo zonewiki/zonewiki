@@ -521,13 +521,15 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
 
 ### Importing a zip in the browser
 
-1. **Import pages** in the search list (`Ctrl+P`, type "import") opens `/import`; no button or menu leads there, only links: a new wiki's Getting started panel (Getting started in `docs/spec/routes.md`) and the example pages' `tour/index`.
-   The form says, one line per source, what to zip, each linking its section of the manual (`/help/importing#from-obsidian`, `#from-dokuwiki`, `#from-a-folder-of-markdown`):
-   an Obsidian vault's folder, a folder of markdown notes, a DokuWiki's `data/` folder (its pages and media, not their history).
-   It asks for the **Space** the pages go into (the main space, a group of yours, only you: the spaces the user writes in; `for=` and `private=1` set where it starts); to a user in no group who writes in the main space it is a **Private** box instead, and to one who writes in neither a select of only "Only you", the folder in it, and the zip.
+1. **Import pages** in the search list (`Ctrl+P`, type "import") opens `/import`; no button or menu leads there, only links: a new wiki's Getting started panel (Getting started in `docs/spec/routes.md`), a new space's home (A new space's import, there) and the example pages' `tour/index`.
+   The form, on a sheet as the settings pages are, has two steps.
+   **1. Zip your notes**: a card per source saying what to zip, each linking its section of the manual (`/help/importing#from-obsidian`, `#from-dokuwiki`, `#from-a-folder-of-markdown`):
+   an Obsidian vault's folder, a DokuWiki's `data/` folder (its pages and media, not their history), a folder of Markdown files.
+   **2. Upload it**: the zip; the **Space** the pages go into (the main space, a group of yours, only you, each private space of yours: the spaces the user writes in; `for=` and `private=1` set where it starts, `for=private:<space>` a private space, as New list… names it); to a user in no group and with no private space who writes in the main space it is a **Private** box instead, and to one who writes in neither a select of only "Only you" and their private spaces; then the folder in it.
    It asks for no format: what the zip holds is seen from it (What an import converts, below): markdown notes, an Obsidian vault or a DokuWiki.
 2. **Upload** sends the zip.
-   The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`spaces/~/<you>/my-vault`, `spaces/<group>/my-vault`).
+   The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`spaces/~/<you>/my-vault`, `spaces/~/<you>/<space>/my-vault`, `spaces/<group>/my-vault`).
+   A Space the uploader can't choose (a private space removed in another tab since the form, a group left, another's) is refused, 400 "choose another Space": never read as the main space (`importUpload`; `ImportFolder` too gives such a private space no folder).
    A folder that is there already, or not one you may write into, is refused before the zip is unpacked, so nothing clashes; a folder holding only empty folders (what an undone import leaves) counts as not there.
 3. The answer is the report, and **Import** and **Cancel**: nothing is in the wiki yet.
    It says how many pages and files will go into which folder, whether it is an Obsidian vault or a DokuWiki (`Report.Source`), and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.

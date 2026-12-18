@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,6 +24,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 
 	"zonewiki/internal/mdimport"
@@ -178,13 +180,17 @@ func (wk *Wiki) UserImport(user access.Asker, id string) (WaitingImport, bool) {
 }
 
 // ImportFor: what the form's Space says, from the form or the query (as /new takes
-// it: for=private, for=group:<name>, private=1), "" for anything the
-// user can't choose.
+// it: for=private, for=group:<name>, private=1; and for=private:<space>,
+// a private space of the user's, as New list… names it), "" for anything
+// the user can't choose.
 func (wk *Wiki) ImportFor(user access.Asker, who, private string) string {
 	if private == "1" && who == "" {
 		who = "private"
 	}
 	if who == "private" && wk.Access.PrivateFolder(user) != "" {
+		return who
+	}
+	if space, ok := strings.CutPrefix(who, ImportForPrivate); ok && space != "" && wk.Access.PrivateSpaceHome(user, space) != "" {
 		return who
 	}
 	if _, _, ok := wk.Access.GroupOffered(user, who); ok {
@@ -193,9 +199,54 @@ func (wk *Wiki) ImportFor(user access.Asker, who, private string) string {
 	return ""
 }
 
+// SpaceImport: the import form's address with the space of the page slug
+// chosen (/import?for=group:dev, for=private, for=private:journal), while
+// slug is the home of a made or private space (the personal one too) that
+// holds no page besides it, to who may write there and may choose that
+// space on the form (ImportFor), shown on the page
+// (view.html); "" elsewhere, and in sharing mode. Pages
+// of the user's private spaces don't count as their personal space's: each
+// space is asked alone.
+func (wk *Wiki) SpaceImport(rq *shared.Req, slug string) string {
+	ac := wk.Access
+	if rq.Sharing || rq.User.Name == store.Visitor || !ac.CanWrite(rq.User, slug) {
+		return ""
+	}
+	who, p := ac.HomeFor(slug)
+	if who == "" || wk.ImportFor(rq.User, who, "") != who {
+		return ""
+	}
+	files, err := rq.PageListing(wk.Shared)
+	if err != nil {
+		return "" // a listing that failed tells nothing: no "no pages yet"
+	}
+	for _, f := range files {
+		if f.Slug != slug && ac.PlaceOf(f.Slug) == p {
+			return ""
+		}
+	}
+	return "/import?for=" + url.QueryEscape(who)
+}
+
+// ImportSpace: ImportFor of an upload's Space, refused (msgImportSpaceGone)
+// where the form named one the user can't choose (a private space gone
+// since the form, a group left, another's): never read as the main space.
+func (wk *Wiki) ImportSpace(user access.Asker, who, private string) (string, error) {
+	got := wk.ImportFor(user, who, private)
+	if got == "" && (who != "" || private == "1") {
+		return "", refusal.Refuse(msgImportSpaceGone)
+	}
+	return got, nil
+}
+
+// ImportForPrivate starts the Space of a private space of the user's
+// besides the personal one ("private:journal").
+const ImportForPrivate = "private:"
+
 // ImportFolder: the folder an import goes into: the one typed, else one
 // named after the zip, as a slug, in the place For says (as /new puts a
-// page there), "" when there is no name to make one of.
+// page there); "" for a private space For names that the user hasn't
+// (any more), which ImportOptions refuses.
 func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
 	folder := mdtext.ToSlug(typed)
 	if folder == "" {
@@ -204,9 +255,22 @@ func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
 	if folder == "" {
 		folder = "imported-notes"
 	}
-	switch g, isGroup := strings.CutPrefix(who, "group:"); {
+	g, isGroup := strings.CutPrefix(who, "group:")
+	space, isPrivateSpace := strings.CutPrefix(who, ImportForPrivate)
+	switch {
 	case who == "private":
 		if own := wk.Access.PrivateFolder(user); !strings.HasPrefix(folder+"/", own+"/") {
+			folder = own + "/" + folder
+		}
+	case isPrivateSpace:
+		// In its folder as its pages spell it (PrivateSpaceHome). A space
+		// of that name gone since the form is no folder at all (""),
+		// which the folder's check refuses: never the main space's.
+		own := strings.TrimSuffix(wk.Access.PrivateSpaceHome(user, space), "/index")
+		if space == "" || own == "" {
+			return ""
+		}
+		if !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	case isGroup:

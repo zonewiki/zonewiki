@@ -160,6 +160,9 @@ var accessForDoors = []string{
 	// Who has My tasks, one rule for the tasks' seed and the doors that
 	// draw My tasks, its links and its views (a viewer has none).
 	"Access.HasMyTasks",
+	// The space whose home a page is, in the words the import form takes:
+	// a new space's home offers an import into it (wiki.SpaceImport).
+	"Access.HomeFor",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki

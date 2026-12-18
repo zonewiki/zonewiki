@@ -22,6 +22,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -37,10 +38,11 @@ func (sv *Server) importRoutes(mux *http.ServeMux) {
 // importView: /import (import.html): the form, or an upload's report.
 type importView struct {
 	view
-	Main           bool     // the user writes in the main space
-	Groups         []string // the spaces the user writes in, whose folders the pages can go into
-	For            string   // what Space says: "", "private", "group:<name>"
-	Folder         string   // the folder typed
+	Main           bool           // the user writes in the main space
+	Groups         []string       // the spaces the user writes in, whose folders the pages can go into
+	PrivateSpaces  []people.Space // the user's private spaces besides the personal one (Access.PrivateSpaces)
+	For            string         // what Space says: "", "private", "private:<space>", "group:<name>"
+	Folder         string         // the folder typed
 	Error          string
 	MaxUpload      string // upload-max, for the form's hint
 	Report         *importReport
@@ -66,6 +68,7 @@ type importSection struct {
 func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, v *importView) {
 	if v.Report == nil {
 		v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.User)
+		v.PrivateSpaces = sv.wk.Access.PrivateSpaces(rq.User)
 	}
 	v.MaxUpload = store.FormatSize(sv.wk.Store.Settings().UploadLimit())
 	v.BreadcrumbHTML = sv.breadcrumb(rq, []access.Crumb{{Label: "Import pages", Href: ""}}, "/import", false, "Import pages", "")
@@ -141,9 +144,8 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	v.For, v.Folder = sv.wk.ImportFor(user, fields["for"], fields["private"]), fields["folder"]
-	if zipName == "" || size == 0 {
-		sv.importFailed(w, r, v, refusal.Refuse(wiki.MsgImportChooseZip))
+	if err := sv.importChosen(user, v, fields, zipName, size); err != nil {
+		sv.importFailed(w, r, v, err)
 		return
 	}
 	wi.Folder = sv.wk.ImportFolder(user, v.For, v.Folder, zipName)
@@ -183,6 +185,18 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 
 // errImportTooBig: the zip is over upload-max.
 var errImportTooBig = errors.New("the zip is too big")
+
+// importChosen: the upload's Space and folder into v, and its refusal: a
+// Space the user can't choose (ImportSpace), or no zip.
+func (sv *Server) importChosen(user access.Asker, v *importView, fields map[string]string, zipName string, size int64) error {
+	var err error
+	v.For, err = sv.wk.ImportSpace(user, fields["for"], fields["private"])
+	v.Folder = fields["folder"]
+	if err == nil && (zipName == "" || size == 0) {
+		err = refusal.Refuse(wiki.MsgImportChooseZip)
+	}
+	return err
+}
 
 // readImportForm reads POST /import's form as it comes: the zip (field
 // file) into the file zip, at most upload-max of it, and the other

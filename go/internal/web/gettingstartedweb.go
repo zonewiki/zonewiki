@@ -1,6 +1,7 @@
 // Getting started in the browser (Getting started in docs/spec/routes.md):
 // the panel on an empty home page, to whoever may write it, and Add example
-// pages (POST /example-pages), which writes them (gettingstarted.go).
+// pages (POST /example-pages), which writes them (gettingstarted.go). A
+// new space's offer to import pages into it is the wiki's SpaceImport.
 
 package web
 

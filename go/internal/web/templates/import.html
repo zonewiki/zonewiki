@@ -4,6 +4,7 @@
     would be imported, and Import and Cancel. */ -}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
+<div class="sheet settings import-page">
 {{- with .Report}}
 <h1>Import “{{.Name}}”</h1>
 {{- with $.Error}}
@@ -15,9 +16,9 @@
   {{- with .Kind}} It is {{.}}: its own syntax is converted.{{end}}</p>
 {{- range .Sections}}
 <h2>{{.Title}}</h2>
-<div class="import-lines">{{.HTML}}</div>
+<div class="page-content import-lines">{{.HTML}}</div>
 {{- else}}
-<p>Every note comes over as it is named, and every link finds its page or file.</p>
+<p class="import-clean">Every note comes over as it is named, and every link finds its page or file.</p>
 {{- end}}
 <div class="import-actions">
   <form method="post" action="/import/apply">
@@ -31,18 +32,30 @@
 </div>
 {{- else}}
 <h1>Import pages</h1>
-<p>Notes come over as pages in a new folder, with the images and files they link to; you see what will come over before anything is written.
-  Upload one of these as a zip; Zonewiki sees from the zip which it is, so there is no format to choose:</p>
+<p class="import-lead">Bring your notes from another tool: they become pages in a new folder, with the images and files they link to.
+  You see what will come over before anything is written, and one <strong>Undo</strong> on Changes takes it all back.</p>
+<h2>1. Zip your notes</h2>
+<p class="users-help">Zonewiki sees from the zip what it holds, so there is no format to choose.</p>
 <ul class="import-sources">
-  <li><strong>An Obsidian vault</strong>: zip the vault's folder (<a href="/help/importing#from-obsidian">how to export from Obsidian</a>).</li>
-  <li><strong>A folder of Markdown notes</strong>: zip the folder (<a href="/help/importing#from-a-folder-of-markdown">how to zip a folder</a>).</li>
-  <li><strong>A DokuWiki</strong>: zip its <code>data/</code> folder; its pages and media come over, the pages' history doesn't (<a href="/help/importing#from-dokuwiki">how to export from DokuWiki</a>).</li>
+  <li><strong>An Obsidian vault</strong>
+    <span>Zip the vault's folder.</span>
+    <a href="/help/importing#from-obsidian">How to export from Obsidian</a></li>
+  <li><strong>A DokuWiki</strong>
+    <span>Zip its <code>data/</code> folder: its pages and media come over, the pages' history doesn't.</span>
+    <a href="/help/importing#from-dokuwiki">How to export from DokuWiki</a></li>
+  <li><strong>Markdown files</strong>
+    <span>Zip the folder.</span>
+    <a href="/help/importing#from-a-folder-of-markdown">How to zip a folder</a></li>
 </ul>
+<h2>2. Upload it</h2>
 {{- with .Error}}
 <p class="users-error" role="alert">{{.}}</p>
 {{- end}}
 <form class="new-page-form import-form" method="post" action="/import" enctype="multipart/form-data">
-  {{- if and .Shell.User (or .Groups (not .Main))}}
+  <label for="import-file">Zip file</label>
+  <input type="file" id="import-file" name="file" accept=".zip,application/zip" required>
+  <p class="import-hint">At most {{.MaxUpload}}.</p>
+  {{- if and .Shell.User (or .Groups .PrivateSpaces (not .Main))}}
   {{- /* Among the spaces the user writes in. */}}
   <label for="import-for">Space</label>
   <select id="import-for" name="for">
@@ -53,7 +66,11 @@
     <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see the pages (spaces/{{.}}/)</option>
     {{- end}}
     <option value="private"{{if eq .For "private"}} selected{{end}}>Only you: your private pages (spaces/~/{{.Shell.User}}/)</option>
+    {{- range .PrivateSpaces}}
+    <option value="private:{{.Name}}"{{if eq $.For (print "private:" .Name)}} selected{{end}}>🔒 {{.Title}}: only you (spaces/~/{{$.Shell.User}}/{{.Name}}/)</option>
+    {{- end}}
   </select>
+  <p class="import-hint">Where the pages go, and so who sees them.</p>
   {{- else}}
   {{- with .Shell.User}}
   <label class="promote-check"><input type="checkbox" name="private" value="1"{{if eq $.For "private"}} checked{{end}}> Private: only you see them (in spaces/~/{{.}}/)</label>
@@ -61,10 +78,9 @@
   {{- end}}
   <label for="import-folder">Folder</label>
   <input type="text" id="import-folder" name="folder" value="{{.Folder}}" placeholder="Named after the zip, e.g. my-vault">
-  <label for="import-file">Zip file</label>
-  <input type="file" id="import-file" name="file" accept=".zip,application/zip" required>
-  <p class="import-hint">At most {{.MaxUpload}}. A folder that is there already is refused, so nothing clashes.</p>
+  <p class="import-hint">A new folder in that space: one that is there already is refused, so nothing clashes.</p>
   <button type="submit" class="btn btn-primary">Upload</button>
 </form>
 {{- end}}
+</div>
 {{end}}

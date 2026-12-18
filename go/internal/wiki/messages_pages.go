@@ -3,10 +3,11 @@
 
 package wiki
 
-// Uploading a zip to import (importUpload).
+// Uploading a zip to import (importUpload, ImportSpace).
 const (
 	MsgImportZipTooLarge message = "The zip is too large: an upload may be at most %s (upload-max in the wiki's settings)."
 	MsgImportChooseZip   message = "Choose the zip file to import."
+	msgImportSpaceGone   message = "You can't import into that space (any more): choose another Space."
 )
 
 // Unpacking the zip (UnpackImport).

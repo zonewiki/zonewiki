@@ -296,6 +296,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	title := f.Title
 	var metaRow template.HTML
 	var start *gettingStartedView
+	var spaceImport string
 	if fromUncommitted {
 		f.FileRowHTML = seenRow(f)
 		f.BreadcrumbHTML = sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", chip, access.Crumb{Label: title, Href: ""})
@@ -309,6 +310,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		// the shell count it).
 		sv.wk.News.LookedAt(rq, slug)
 		start = sv.gettingStarted(rq, slug, content)
+		spaceImport = sv.wk.SpaceImport(rq, slug)
 		f.Menu = sv.pageMenu(rq, slug, title, u.Query())
 		f.FileRowHTML, metaRow = sv.fileRowOf(rq, f, path, content, true), metaRowOf(content)
 	}
@@ -322,7 +324,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	f.RailTocHTML = railToc(toc)
 	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone,
 		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
-		MetaRowHTML: metaRow, ArticleHTML: article, Start: start}, nil
+		MetaRowHTML: metaRow, ArticleHTML: article, Start: start, SpaceImport: spaceImport}, nil
 }
 
 // frameLinked: the frame of the page slug (frameOf), its file at path, its
@@ -520,6 +522,7 @@ type pageView struct {
 	TaskKeys                 string // a key per checkbox (render.TaskLineKeys), comma-separated
 	MetaRowHTML, ArticleHTML template.HTML
 	Start                    *gettingStartedView // the Getting started panel of an empty home page (gettingStarted); nil elsewhere
+	SpaceImport              string              // a new space's home: the import form for that space (wiki.SpaceImport); "" elsewhere
 }
 
 // deletedPageView: a page deleted in git history, Sha the commit that

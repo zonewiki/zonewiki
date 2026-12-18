@@ -158,6 +158,7 @@ A **space** is a folder `spaces/<name>/` with a member list: whoever is on it se
 4. Click **Make the space**.
 
 You own the new space, and Zonewiki opens its home page.
+While the space has no other pages, its home offers **Import pages**, to bring notes from Obsidian, a DokuWiki or Markdown files into it ([Importing notes](importing.md)).
 The name is the space's address for good, and can't be reused, even after the space is removed.
 The title can change.
 

@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/people"
 )
 
 // SweepImports removes an import past its hour and an upload cut off long
@@ -99,5 +101,72 @@ func TestSweepImportsKeepsAnUnreadableImportForItsHour(t *testing.T) {
 	}
 	if !strings.Contains(out, young) || strings.Contains(out, old) {
 		t.Errorf("the log: %q", out)
+	}
+}
+
+// ImportFor takes private:<space> of the asker's own private spaces alone,
+// and ImportFolder puts it in that space's folder; a space the asker hasn't
+// (another's, one removed since the form) is no folder at all, never one of
+// the main space's.
+func TestImportIntoAPrivateSpace(t *testing.T) {
+	t.Parallel()
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice", "bob")
+	p := wk.Access.StatePath(people.SpaceFilesDir, "~alice/journal")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("title = Journal\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.Access.TakeSpacesNow()
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	if got := wk.ImportFor(alice, "private:journal", ""); got != "private:journal" {
+		t.Errorf("alice's journal: For %q", got)
+	}
+	for _, who := range []string{"private:", "private:diary"} {
+		if got := wk.ImportFor(alice, who, ""); got != "" {
+			t.Errorf("%s: For %q, want none", who, got)
+		}
+	}
+	if got := wk.ImportFor(bob, "private:journal", ""); got != "" {
+		t.Errorf("bob, of alice's journal: For %q, want none", got)
+	}
+	if got := wk.ImportFolder(alice, "private:journal", "", "My Vault.zip"); got != "spaces/~/alice/journal/my-vault" {
+		t.Errorf("folder %q", got)
+	}
+	if got := wk.ImportFolder(alice, "private:journal", "spaces/~/alice/journal/notes", "x.zip"); got != "spaces/~/alice/journal/notes" {
+		t.Errorf("a typed folder in it: %q", got)
+	}
+	for _, c := range []struct {
+		user access.Asker
+		who  string
+	}{{bob, "private:journal"}, {alice, "private:diary"}, {alice, "private:"}} {
+		if got := wk.ImportFolder(c.user, c.who, "", "My Vault.zip"); got != "" {
+			t.Errorf("%s, %s: folder %q, want none", c.user.Name, c.who, got)
+		}
+	}
+	if _, err := wk.Pages.ImportOptions(alice, ""); err == nil {
+		t.Error("no folder is imported into")
+	}
+	// An upload's Space the user can't choose is refused, never read as
+	// the main space; the main space chosen ("") and alice's own are taken.
+	for _, c := range []struct {
+		user         access.Asker
+		who, private string
+		want         string
+		refused      bool
+	}{
+		{alice, "private:journal", "", "private:journal", false},
+		{alice, "", "", "", false},
+		{alice, "", "1", "private", false},
+		{bob, "private:journal", "", "", true},
+		{alice, "private:diary", "", "", true},
+		{alice, "group:dev", "", "", true},
+	} {
+		got, err := wk.ImportSpace(c.user, c.who, c.private)
+		if got != c.want || (err != nil) != c.refused {
+			t.Errorf("%s, for=%q private=%q: %q, %v; want %q, refused %v", c.user.Name, c.who, c.private, got, err, c.want, c.refused)
+		}
 	}
 }

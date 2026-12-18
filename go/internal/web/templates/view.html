@@ -31,6 +31,12 @@
   {{.ArticleHTML}}
 </article>
 {{- with .Start}}{{template "getting_started" (dict "start" . "slug" $.Slug)}}{{end}}
+{{- with .SpaceImport}}
+<aside class="space-import" aria-label="Import pages">
+  <p><strong>This space has no pages yet.</strong> Notes in Obsidian, a DokuWiki or Markdown files can come over as pages here.</p>
+  <a class="btn" href="{{.}}">Import pages</a>
+</aside>
+{{- end}}
 <div class="page-foot">{{template "link_sections" (dict "sections" .LinkSections)}}{{template "files_section" (dict "files" .Files)}}</div>
 {{- end}}
 

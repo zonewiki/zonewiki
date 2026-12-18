@@ -41,3 +41,29 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 		}
 	}
 }
+
+// HomeFor names a space by its home only: a made space's, the personal
+// space's and a private space's, each in the words a form takes; any
+// other page of them, and the wiki's own home, is none.
+func TestHomeForNamesASpaceByItsHomeOnly(t *testing.T) {
+	ac := testAccess(t, map[string]string{"index": "# Home\n"})
+	withGroups(t, ac, nil, "alice:dev")
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	for slug, want := range map[string]string{
+		"spaces/dev/index":             "group:dev",
+		"spaces/~/alice/index":         "private",
+		"spaces/~/alice/journal/index": "private:journal",
+		"index":                        "",
+		"spaces/dev/notes":             "",
+		"spaces/dev/notes/index":       "",
+		"spaces/~/alice/journal/day":   "",
+	} {
+		got, p := ac.HomeFor(slug)
+		if got != want {
+			t.Errorf("HomeFor(%s) = %q, want %q", slug, got, want)
+		}
+		if p != ac.PlaceOf(slug) {
+			t.Errorf("HomeFor(%s): place %+v, not PlaceOf's %+v", slug, p, ac.PlaceOf(slug))
+		}
+	}
+}

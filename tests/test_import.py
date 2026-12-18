@@ -93,9 +93,12 @@ def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).headers["Location"] == \
         "/page/spaces/dev/my-vault/index"
     assert (wiki / layout.space("dev", "my-vault/roses.md")).exists() and (wiki / layout.uploads(layout.space("dev"), "pic.png")).exists()
-    # A group she isn't in is no choice: the shared wiki, as /new does.
+    # A group he isn't in is no choice, and refused: never read as the shared wiki.
     sign_in(client, "bob")
     resp = upload(client, folder="Notes/From Home", **{"for": "group:dev"})
+    assert resp.status_code == 400 and "choose another Space" in resp.get_data(as_text=True)
+    assert waiting(wiki) == {}
+    resp = upload(client, folder="Notes/From Home")
     assert "<code>notes/from-home/</code>" in resp.get_data(as_text=True)
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
     assert (wiki / "notes/from-home/garden.md").exists() and (wiki / layout.uploads(layout.MAIN, "pic.png")).exists()
@@ -166,7 +169,7 @@ def test_the_form_says_what_to_zip_and_asks_for_the_space(client, wiki):
         assert f'href="/help/importing#{section}"' in form, section
         assert f'id="{section}"' in manual, section
     # Each link says where it leads, read alone in a screen reader's list too.
-    assert all(f">how to {what}</a>" in form for what in ("export from Obsidian", "export from DokuWiki", "zip a folder"))
+    assert all(f">How to {what}</a>" in form for what in ("export from Obsidian", "export from DokuWiki", "zip a folder"))
 
 
 @pytest.mark.parametrize("zip_bytes,words", [
