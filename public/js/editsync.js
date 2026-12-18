@@ -6,21 +6,23 @@
 // - clock: { setTimeout, clearTimeout };
 // - transport: save(fields, { keepalive }) posts the [name, value] pairs to
 //   /api/save/<slug>; hash(query) asks /api/page-hash/<slug>; leaving()
-//   tells it the editor goes. Each answers a promise of a fetch Response
+//   tells it the editor goes; post(text) posts the form (Done, a link
+//   followed) with the text, null: as the form has it. Each answers a promise of a fetch Response
 //   (ok, status, headers.get, json, text) or rejects as fetch does;
 // - ui: dot(unsaved), mergeNote(by), editing(others), applyMerged(text,
 //   opts) → bool, fields(changed) (the form's hidden inputs: hash, start,
-//   end, heading; leftBase: null drops the draft's base), conflict(fromDone,
-//   info) (the banner), saveFailed(res);
+//   end, heading; leftBase: null drops the draft's base), conflict(info)
+//   (builds the banner, whose buttons call reloadTheirs, mergeByHand and
+//   keepMine; answers its handle: say(what, res) puts the banner's words
+//   for 'setAside', 'unmerged' or 'sectionGone', remove() takes it away),
+//   saveFailed(res), toMarkdown(why) → bool, reload(), go(url),
+//   resubmit() (Done again, through its submit listener), submitChecked()
+//   (the form posted natively);
 // - page: what the editor opened with (hash, hasHashField, isNew, leftBase
 //   and linkFields as pairs, section: null or {start, end, idx, heading},
 //   canSave, canPoll).
 //
 // Import-free, so a test runs it in Node (tests/test_editsync.py).
-// Stepping stones, for the banner's three buttons, Done and following a
-// wikilink while they are still in js/editor.js, going into this module
-// next: queue, taken, conflictUp, handMerge, setHash, hash, leftBaseFields,
-// sectionFields, conflict.
 
 // Git's conflict markers, at the start of a line.
 export const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
@@ -132,12 +134,20 @@ export function editSync({ surface, clock, transport, ui, page }) {
   };
 
   // A change that clashes with yours: the banner, once; no auto-save
-  // while it is up.
+  // while it is up. info.left: changes the user left here in conflict
+  // (the save on leaving the page was refused), offered with the same
+  // choices. clash: the banner's info, whether Done raised it, its handle.
+  let clash = null;
   function conflict(fromDone, info = {}) {
     if (sectionConflict) return;
     sectionConflict = true;
     clock.clearTimeout(timer);
-    ui.conflict(fromDone, info);
+    clash = { info, fromDone, banner: null };
+    clash.banner = ui.conflict(info);
+  }
+  function conflictGone() {
+    clash.banner.remove();
+    sectionConflict = false;
   }
 
   // Take a successful save's answer: the new hash and section range, and
@@ -298,6 +308,133 @@ export function editSync({ surface, clock, transport, ui, page }) {
       .catch(() => {});
   }
 
+  // The banner's three choices. Reload theirs: yours first into the
+  // page's history (set_aside), then the page as it is now. A refusal
+  // keeps the banner, with the refusal's words.
+  async function reloadTheirs() {
+    const { info, banner } = clash;
+    const mine = info.left ? info.left.content : surface().getText();
+    const data = [['content', mine], ['set_aside', '1'], ...leftBaseFields(), ...sectionFields('force_section')];
+    try {
+      const res = mine === null ? null : await queueSave(() => transport.save(data, { keepalive: false }));
+      if (!res?.ok) {
+        await banner.say('setAside', res);
+        return;
+      }
+    } catch { return; }
+    formSubmitting = true;   // nothing more to save on the way out
+    ui.reload();
+  }
+
+  // Merge by hand (in markdown: the markers are lines of text). The
+  // conflict of the text held now, not of the refused save's (typed on
+  // since): asked again, and again if typed on meanwhile. Changes left
+  // here: theirs is of the left text, given already. No clash now: saved
+  // (merged), and a banner from Done goes on with it, as Keep mine does.
+  // Not asked (a failure), or no merge to show: the banner stays and says so.
+  async function mergeByHand() {
+    const { info, fromDone, banner } = clash;
+    if (!ui.toMarkdown('Merging by hand is done in the markdown editor.')) return;
+    let made = info;
+    while (!info.left) {
+      const asked = mark(surface().getText());
+      made = await conflictInfo('1');
+      if (made === null) {
+        conflictGone();
+        if (fromDone) ui.submitChecked();
+        return;
+      }
+      if (!made?.conflict) {
+        banner.say('unmerged');
+        return;
+      }
+      if (holds(asked)) break;
+    }
+    conflictGone();
+    handMerge = true;
+    setHash(made.file_hash);
+    const s = surface();
+    s.applyText(made.conflict);
+    s.placeCaret(0);
+    const first = s.getText().search(conflictMarkers);
+    if (first >= 0) s.placeCaret(first);
+  }
+
+  // Keep mine: overwrite, so what the page holds and was never in git is
+  // committed first; a whole page has no section fields: a plain
+  // overwrite. Changes left here: hers put back first, not marked as
+  // another's.
+  async function keepMine() {
+    const { info, fromDone, banner } = clash;
+    if (info.left && !ui.applyMerged(info.left.content)) return;
+    const content = surface().getText();
+    if (content === null) { ui.saveFailed(null); return; }
+    const sent = mark(content);
+    const data = [['content', content], ['overwrite', '1'], ...leftBaseFields(), ...sectionFields('force_section')];
+    try {
+      const res = await queueSave(() => transport.save(data, { keepalive: false }));
+      if (res.ok) {
+        conflictGone();
+        await saved(res, sent);
+        if (fromDone) ui.submitChecked();
+      } else if (res.status === 409) {
+        banner.say('sectionGone');
+      }
+    } catch { /* ignore */ }
+  }
+
+  // Done (and Ctrl+S), past the submit listener's checks: a hand merge
+  // ends, no auto-save comes. With a hash held, the form is posted here,
+  // after any save in flight, so it carries the new hash, with the text
+  // read then (none if it can't be written); a conflict asks what clashed
+  // for the banner; a refusal says so and stays. Answers that promise, or
+  // null: no hash (a new page), the form posts itself.
+  function done() {
+    handMerge = false;
+    clock.clearTimeout(timer);
+    formSubmitting = true;
+    if (!(page.hasHashField && fields.hash)) return null;
+    return queueSave(() => {
+      const text = surface().getText();
+      return text === null ? null : transport.post(text);
+    })
+      .then(res => {
+        if (!res) {
+          formSubmitting = false;
+          ui.saveFailed(null);
+        } else if (res.redirected && res.url.includes('conflict=1')) {
+          formSubmitting = false;
+          conflictInfo().then(info => {
+            if (info) conflict(true, info);
+            else if (info === null) ui.resubmit();
+          });
+        } else if (!res.ok && !res.redirected) {
+          // Not written or not committed (a git that fails keeps the text
+          // as the user's draft): said here, the text left as it is. A
+          // redirect is only answered once saved, whatever the page after it.
+          formSubmitting = false;
+          ui.saveFailed(res);
+        } else {
+          ui.go(res.url);
+        }
+      })
+      .catch(() => ui.submitChecked());
+  }
+
+  // A wikilink followed (Enter on it), after saving as Done does; left
+  // only once saved: a save refused or failed stays (the banner, or the
+  // conflict's).
+  async function follow(href) {
+    formSubmitting = true;
+    clock.clearTimeout(timer);
+    const res = await queueSave(() => transport.post(surface().getText())).catch(() => null);
+    const clashed = res?.redirected && res.url.includes('conflict=1');
+    if (res && (res.ok || res.redirected) && !clashed) { ui.go(href); return; }
+    formSubmitting = false;
+    if (clashed) conflictInfo().then(info => { if (info) conflict(true, info); else if (info === null) ui.go(href); });
+    else ui.saveFailed(res);
+  }
+
   return {
     mark,
     holds,
@@ -317,7 +454,14 @@ export function editSync({ surface, clock, transport, ui, page }) {
       if (persisted && page.canPoll) { leftEditor = false; takeLive(); }
     },
     leave,
-    conflictInfo,
+    done,
+    follow,
+    reloadTheirs,
+    mergeByHand,
+    keepMine,
+    // Changes the user left here in conflict, offered on opening: the
+    // banner, as for a conflict.
+    leftDraft: info => conflict(false, info),
     // The other surface shown (kept: whether the editor held the save
     // before): what was saved is marked on it.
     swapped(kept) {
@@ -326,15 +470,5 @@ export function editSync({ surface, clock, transport, ui, page }) {
     cancelTimer: () => clock.clearTimeout(timer),
     leaving(on) { formSubmitting = on; },
     isLeaving: () => formSubmitting,
-    // Stepping stones (head comment).
-    queue: queueSave,
-    taken: saved,
-    conflictUp(on) { sectionConflict = on; },
-    handMerge(on) { handMerge = on; },
-    setHash: hash => setHash(hash),
-    hash: () => (page.hasHashField ? fields.hash : undefined),
-    leftBaseFields,
-    sectionFields,
-    conflict,
   };
 }

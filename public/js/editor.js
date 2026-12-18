@@ -8,7 +8,7 @@ import { markdownBlocks, wikilinkHref } from './mdtext.js';
 import { elementBlock, goToPlace, keepPlace, markdownPrint, takePlace } from './place.js';
 import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
-import { conflictMarkers, editSync } from './editsync.js';
+import { editSync } from './editsync.js';
 import { html, putHtml, trusted } from './html.js';
 
 // ── Editor ────────────────────────────────────────────────────────────────────
@@ -59,16 +59,7 @@ if (editorTextarea && previewPane) {
     if (surface.getText() === null) { showSaveFailed(null); return; }
     let { href } = wikilinkHref(wlText);
     if (href.startsWith('#')) href = new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/') + href;
-    sync.leaving(true);
-    sync.cancelTimer();
-    const res = await sync.queue(() => fetch(editorForm.action,
-                                            { method: 'POST', body: new FormData(editorForm), redirect: 'follow' }))
-      .catch(() => null);
-    const conflict = res?.redirected && res.url.includes('conflict=1');
-    if (res && (res.ok || res.redirected) && !conflict) { window.location.href = href; return; }
-    sync.leaving(false);
-    if (conflict) sync.conflictInfo().then(info => { if (info) sync.conflict(true, info); else if (info === null) window.location.href = href; });
-    else showSaveFailed(res);
+    await sync.follow(href);
   }
   // #editor-form[data-surface] names the live surface once the one chosen
   // is settled (the browser tests wait for it): markdown at once, visual
@@ -240,6 +231,13 @@ if (editorTextarea && previewPane) {
       save: (pairs, { keepalive }) => fetch(autoSaveUrl, { method: 'POST', body: formOf(pairs), keepalive }),
       hash: query => fetch(`${pageHashUrl}?${new URLSearchParams(query)}`, { method: 'POST', redirect: 'manual' }),
       leaving: () => fetch(`${pageHashUrl}?leaving=1`, { method: 'POST', keepalive: true }),
+      // Done's form, posted with the text (null: the form's own, which
+      // the formdata listener above leaves out if it can't be written).
+      post: text => {
+        const body = new FormData(editorForm);
+        if (text !== null) body.set('content', text);
+        return fetch(editorForm.action, { method: 'POST', body, redirect: 'follow' });
+      },
     },
     ui: {
       dot: unsaved => saveDot.classList.toggle('unsaved', unsaved),
@@ -249,6 +247,11 @@ if (editorTextarea && previewPane) {
       fields: putFields,
       conflict: showConflictBanner,
       saveFailed: showSaveFailed,
+      toMarkdown,
+      reload: () => window.location.reload(),
+      go: url => { window.location.href = url; },
+      resubmit: () => editorForm.requestSubmit(),
+      submitChecked,
     },
     page: {
       hash: sectionHashEl?.value,
@@ -300,11 +303,12 @@ if (editorTextarea && previewPane) {
 
   // A change that clashes with yours: Reload theirs (yours goes into the
   // page's history first), Keep mine (theirs is in git already), or, for a
-  // whole page, Merge by hand (the lines with git's markers).
+  // whole page, Merge by hand (the lines with git's markers); what each
+  // sends and does with the answer is js/editsync.js's.
   // info.left: changes the user left here in conflict (the save on leaving
   // the page was refused), offered with the same choices, for the whole page.
-  // Shown once, by sync.conflict (js/editsync.js).
-  function showConflictBanner(fromDone, info) {
+  // Shown once, by js/editsync.js, which this answers the banner's handle.
+  function showConflictBanner(info) {
     const banner = document.createElement('div');
     banner.className = 'conflict-banner';
     const msg = document.createElement('span');
@@ -326,79 +330,26 @@ if (editorTextarea && previewPane) {
       for (const b of buttons) b.disabled = true;
       try { await fn(); } finally { for (const b of buttons) b.disabled = false; }
     };
-    document.getElementById('conflict-reload').addEventListener('click', choice(async () => {
-      // Yours first into the page's history, then the page as it is now.
-      const mine = info.left ? info.left.content : surface.getText();
-      const data = formOf([['content', mine], ['set_aside', '1'], ...sync.leftBaseFields(), ...sync.sectionFields('force_section')]);
-      try {
-        const res = mine === null ? null : await sync.queue(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
-        if (!res?.ok) {
+    document.getElementById('conflict-reload').addEventListener('click', choice(sync.reloadTheirs));
+    document.getElementById('conflict-merge')?.addEventListener('click', choice(sync.mergeByHand));
+    document.getElementById('conflict-overwrite').addEventListener('click', choice(sync.keepMine));
+    return {
+      async say(what, res) {
+        if (what === 'setAside') {
           // A refusal's words (pageFailed's plain text), such as a page
           // changed between the set aside and the reload.
           const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
           const said = plain && [400, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
           msg.textContent = '⚠ ' + (said || 'Zonewiki couldn’t set your text aside (its log says why). Your text is still here.');
-          return;
-        }
-      } catch { return; }
-      sync.leaving(true);   // nothing more to save on the way out
-      window.location.reload();
-    }));
-    document.getElementById('conflict-merge')?.addEventListener('click', choice(async () => {
-      // By hand is in markdown: the markers are lines of text.
-      if (!toMarkdown('Merging by hand is done in the markdown editor.')) return;
-      // The conflict of the text held now, not of the refused save's
-      // (typed on since): asked again, and again if typed on meanwhile.
-      // Changes left here: theirs is of the left text, given already.
-      // No clash now: saved (merged), and a banner from Done goes on with
-      // it, as Keep mine does. Not asked (a failure), or no merge to show:
-      // the banner stays and says so.
-      let made = info;
-      while (!info.left) {
-        const asked = sync.mark(surface.getText());
-        made = await sync.conflictInfo('1');
-        if (made === null) {
-          banner.remove();
-          sync.conflictUp(false);
-          if (fromDone) submitChecked();
-          return;
-        }
-        if (!made?.conflict) {
+        } else if (what === 'unmerged') {
           msg.textContent = '⚠ Zonewiki couldn’t merge your text with theirs just now. Your text is still here.';
-          return;
-        }
-        if (sync.holds(asked)) break;
-      }
-      banner.remove();
-      sync.conflictUp(false);
-      sync.handMerge(true);
-      sync.setHash(made.file_hash);
-      surface.applyText(made.conflict);
-      surface.placeCaret(0);
-      const first = surface.getText().search(conflictMarkers);
-      if (first >= 0) surface.placeCaret(first);
-    }));
-    document.getElementById('conflict-overwrite').addEventListener('click', choice(async () => {
-      if (info.left && !applyMerged(info.left.content)) return;   // hers: not marked as another's
-      const content = surface.getText();
-      if (content === null) { showSaveFailed(null); return; }
-      const sent = sync.mark(content);
-      // overwrite: what the page holds and was never in git is committed
-      // first; a whole page has no section fields: a plain overwrite.
-      const data = formOf([['content', content], ['overwrite', '1'], ...sync.leftBaseFields(), ...sync.sectionFields('force_section')]);
-      try {
-        const res = await sync.queue(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
-        if (res.ok) {
-          banner.remove();
-          sync.conflictUp(false);
-          await sync.taken(res, sent);
-          if (fromDone) submitChecked();
-        } else if (res.status === 409) {
+        } else {
           msg.textContent = '\u26a0 This section isn\u2019t in the page as it was any more, so nothing was overwritten. '
             + 'Reload theirs keeps your text in the page\u2019s history.';
         }
-      } catch { /* ignore */ }
-    }));
+      },
+      remove: () => banner.remove(),
+    };
   }
 
   // Done that wasn't saved: a banner where the conflict banner goes, with
@@ -416,16 +367,6 @@ if (editorTextarea && previewPane) {
     banner.textContent = '⚠ Not saved: ' + (said || 'Zonewiki couldn’t write the page (its log says why).')
       + ' Your text is still here.';
     editorForm.closest('.editor-body').before(banner);   // above the formatting bar
-  }
-
-  // Done's form data, the text as it is now; null (nothing to post) when
-  // the text can't be written, so a post never goes without it.
-  function doneBody() {
-    const text = surface.getText();
-    if (text === null) return null;
-    const body = new FormData(editorForm);
-    body.set('content', text);
-    return body;
   }
 
   // The form posted natively (no submit event), only with a text to post.
@@ -455,47 +396,14 @@ if (editorTextarea && previewPane) {
       e.preventDefault();
       return;
     }
-    sync.handMerge(false);
-    sync.cancelTimer();
-    if (sync.hash()) {
-      // Submit via fetch so we can handle conflicts in-place
-      e.preventDefault();
-      sync.leaving(true);
-      // After any save still in flight, so the form carries its new hash;
-      // the text read then (doneBody), not now: none if it can't be written.
-      sync.queue(() => {
-        const body = doneBody();
-        return body && fetch(editorForm.action, { method: 'POST', body, redirect: 'follow' });
-      })
-        .then(res => {
-          if (!res) {
-            sync.leaving(false);
-            showSaveFailed(null);
-          } else if (res.redirected && res.url.includes('conflict=1')) {
-            sync.leaving(false);
-            sync.conflictInfo().then(info => {
-              if (info) sync.conflict(true, info);
-              else if (info === null) editorForm.requestSubmit();
-            });
-          } else if (!res.ok && !res.redirected) {
-            // Not written or not committed (a git that fails keeps the text
-            // as the user's draft): said here, the text left as it is. A
-            // redirect is only answered once saved, whatever the page after it.
-            sync.leaving(false);
-            showSaveFailed(res);
-          } else {
-            window.location.href = res.url;
-          }
-        })
-        .catch(() => submitChecked());
-    } else {
-      sync.leaving(true);
-    }
+    // Posted by js/editsync.js when a hash is held (conflicts handled in
+    // place), else natively.
+    if (sync.done()) e.preventDefault();
   });
 
   const leftDraft = document.getElementById('left-draft');
   if (leftDraft) {
-    sync.conflict(false, {
+    sync.leftDraft({
       left: { content: document.getElementById('left-draft-content').value, at: leftDraft.dataset.at },
       conflict: document.getElementById('left-draft-conflict')?.value,
     });

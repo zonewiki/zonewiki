@@ -29,15 +29,21 @@ SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8"), encoding="utf-8")
 # The fakes. editsyncEditor(opts) makes one editor: `s` the sync, `surf`
 # the surface (type() as a key does: a new revision, then typed();
 # applyText as the visual surface's, and the focused markdown one's, does:
-# a new revision and the input, so typed() too; markSaved as the visual
+# a new revision and the input, so typed() too (focused false: the markdown
+# one's out of focus, which sets the text alone); markSaved as the visual
 # one's, its revisions in `marked`), `clock`
 # its timers (fire() runs the ones due), `sent` the requests made, `answer`
 # what the next requests get (an answer, 'throw', or a promise the test
-# resolves), `ui` what was shown. settle() lets the queue's promises run.
+# resolves; post() is Done's form, answered from the same list), `ui` what
+# was shown (hash: the form's hidden input as the module leaves it; the
+# banner's words in `said`, its removal in `removed`; where the page went in
+# `went`). settle() lets the queue's promises run.
+# editsyncHandMerge(e, text) puts the editor into Merge by hand with text
+# (changes left here offered, so nothing is asked), as a user would.
 EDITSYNC_FAKES = r"""
 const settle = () => new Promise(r => setImmediate(r));
-const answer = (status, body, type = 'application/json') => ({
-  ok: status >= 200 && status < 300, status,
+const answer = (status, body, type = 'application/json', { redirected = false, url = '' } = {}) => ({
+  ok: status >= 200 && status < 300, status, redirected, url,
   headers: { get: k => (k.toLowerCase() === 'content-type' ? type : null) },
   json: async () => body, text: async () => String(body),
 });
@@ -48,14 +54,17 @@ function later() {
 }
 function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, isNew = false,
                          leftBase = null, linkFields = [], canSave = true, canPoll = true } = {}) {
-  const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false };
+  const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false, hash,
+               said: [], removed: 0, went: [], markdown: true };
   const makeSurface = text => ({
     text, rev: 0, marked: [],
     getText() { return this.text; },
     revision() { return this.rev; },
-    applyText(t) { this.text = t; this.rev++; s.typed(); },
+    focused: true,
+    applyText(t) { this.text = t; if (this.focused) { this.rev++; s.typed(); } },
     markSaved(rev) { this.marked.push(rev); },
     type(t) { this.text = t; this.rev++; s.typed(); },
+    placeCaret(at) { this.caret = at; },
   });
   const surf = makeSurface(text);
   let live = surf;
@@ -86,6 +95,7 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
     save(fields, { keepalive }) { sent.push({ save: fields, keepalive }); return next(); },
     hash(query) { sent.push({ hash: query }); return next(); },
     leaving() { sent.push({ leaving: true }); return Promise.resolve(answer(204, null)); },
+    post(text) { sent.push({ post: text }); return next(); },
   };
   const s = editSync({
     surface: () => live, clock, transport,
@@ -94,13 +104,29 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
       mergeNote: by => ui.notes.push(by),
       editing: others => { ui.editing = others; },
       applyMerged: t => { if (ui.refuse) return false; live.applyText(t); return true; },
-      fields: changed => ui.fields.push(changed),
-      conflict: (fromDone, info) => ui.conflicts.push({ fromDone, info }),
-      saveFailed: res => ui.failed.push(res),
+      fields: changed => { ui.fields.push(changed); if ('hash' in changed) ui.hash = changed.hash; },
+      conflict: info => {
+        ui.conflicts.push(info);
+        return { say: async (what, res) => { ui.said.push(res ? [what, res.status] : what); }, remove: () => { ui.removed++; } };
+      },
+      saveFailed: res => ui.failed.push(res && res.status),
+      toMarkdown: () => ui.markdown,
+      reload: () => ui.went.push('reload'),
+      go: url => ui.went.push(url),
+      resubmit: () => ui.went.push('resubmit'),
+      submitChecked: () => ui.went.push('submitChecked'),
     },
     page: { hash, hasHashField: true, isNew, leftBase, linkFields, section, canSave, canPoll },
   });
   return { s, surf, swap, clock, sent, answers, ui };
+}
+// Done's post sent on to the editor's ?conflict=1 (a page the browser
+// fetched there: its HTML).
+const editsyncConflictRedirect = () =>
+  answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/edit/p?conflict=1' });
+async function editsyncHandMerge(e, text) {
+  e.s.leftDraft({ left: { content: 'left', at: 'then' }, conflict: text });
+  await e.s.mergeByHand();
 }
 """
 
@@ -141,13 +167,13 @@ def test_an_auto_save_sends_nothing_when_there_is_nothing_to_send():
       const run = async (name, setup) => {
         const e = editsyncEditor(name === 'noUrl' ? { canSave: false } : {});
         e.surf.type('# A\\n\\nbob\\n');
-        setup(e);
+        await setup(e);
         await e.s.autoSave();
         out[name] = { sent: e.sent.length, dot: e.ui.dot, saved: e.s.saved() };
       };
       await run('noUrl', () => {});
-      await run('banner', e => e.s.conflict(false, {}));
-      await run('markers', e => { e.s.handMerge(true); e.surf.text = '<<<<<<< mine\\n=======\\n>>>>>>> theirs\\n'; });
+      await run('banner', e => e.s.leftDraft({ left: { content: 'x', at: 'then' } }));
+      await run('markers', e => editsyncHandMerge(e, '<<<<<<< mine\\n=======\\n>>>>>>> theirs\\n'));
       await run('unwritable', e => { e.surf.text = null; });
       await run('sameText', e => { e.surf.type('# A\\n\\nalice\\n'); });
       const n = editsyncEditor();
@@ -157,7 +183,7 @@ def test_an_auto_save_sends_nothing_when_there_is_nothing_to_send():
       await n.s.autoSave();
       out.nothingTyped = { sent: n.sent.length, dot: n.ui.dot, saved: n.s.saved() };
       const h = editsyncEditor();
-      h.s.handMerge(true);
+      await editsyncHandMerge(h, '# A\\n\\nalice\\n');
       await h.s.autoSave();
       h.answers.push(answer(200, { file_hash: 'h1' }));
       await h.s.poll();
@@ -235,9 +261,9 @@ def test_a_merged_answer_goes_in_only_where_the_editor_holds_what_was_sent():
       d.resolve(answer(200, merged));
       await p;
       return {
-        held: { text: held.surf.text, dot: held.ui.dot, notes: held.ui.notes, hash: held.s.hash(), saved: held.s.saved(),
+        held: { text: held.surf.text, dot: held.ui.dot, notes: held.ui.notes, hash: held.ui.hash, saved: held.s.saved(),
                 marked: held.surf.marked, timers: heldTimers, sent: held.sent.length },
-        typed: { text: typed.surf.text, dot: typed.ui.dot, notes: typed.ui.notes, hash: typed.s.hash(),
+        typed: { text: typed.surf.text, dot: typed.ui.dot, notes: typed.ui.notes, hash: typed.ui.hash,
                  timers: typed.clock.pending(), marked: typed.surf.marked },
       };
     """)
@@ -262,10 +288,10 @@ def test_a_poll_takes_the_page_only_while_nothing_was_typed():
       const e = editsyncEditor();
       e.answers.push(live('h2', 'bob was here\\n'));
       await e.s.poll();
-      out.taken = { query: e.sent[0].hash, text: e.surf.text, hash: e.s.hash(), notes: e.ui.notes, editing: e.ui.editing };
+      out.taken = { query: e.sent[0].hash, text: e.surf.text, hash: e.ui.hash, notes: e.ui.notes, editing: e.ui.editing };
       e.answers.push(live('h3', 'bob was here\\n'));
       await e.s.poll();
-      out.same = { hash: e.s.hash(), notes: e.ui.notes.length };
+      out.same = { hash: e.ui.hash, notes: e.ui.notes.length };
       const d = later();
       e.answers.push(d.promise);
       const p = e.s.poll();
@@ -273,7 +299,7 @@ def test_a_poll_takes_the_page_only_while_nothing_was_typed():
       e.surf.type('alice typed\\n');
       d.resolve(live('h4', 'bob again\\n'));
       await p;
-      out.typedWhileAsking = { text: e.surf.text, hash: e.s.hash() };
+      out.typedWhileAsking = { text: e.surf.text, hash: e.ui.hash };
       e.answers.push(live('h5', 'x\\n'));
       await e.s.poll();
       out.typedQuery = e.sent.at(-1).hash;
@@ -283,9 +309,9 @@ def test_a_poll_takes_the_page_only_while_nothing_was_typed():
       await r.s.poll();
       r.ui.refuse = false;
       await r.s.poll();
-      out.refused = { query: r.sent[0].hash, text: r.surf.text, hash: r.s.hash() };
+      out.refused = { query: r.sent[0].hash, text: r.surf.text, hash: r.ui.hash };
       const c = editsyncEditor();
-      c.s.conflict(false, {});
+      c.s.leftDraft({ left: { content: 'x', at: 'then' } });
       c.answers.push(live('h2', 'z\\n'));
       await c.s.poll();
       out.conflict = { query: c.sent[0].hash, text: c.surf.text };
@@ -297,10 +323,11 @@ def test_a_poll_takes_the_page_only_while_nothing_was_typed():
       await l.s.poll();
       out.leftAsked = l.sent.filter(x => x.hash).length;
       const hm = editsyncEditor();
-      hm.s.handMerge(true);
+      hm.surf.focused = false;
+      await editsyncHandMerge(hm, '<<<<<<< a\\nx\\n=======\\ny\\n>>>>>>> b\\n');
       hm.answers.push(live('h2', 'z\\n'));
       await hm.s.poll();
-      out.handMerge = { query: hm.sent[0].hash, text: hm.surf.text };
+      out.handMerge = { query: hm.sent[0].hash, held: hm.s.saved() };
       const st = editsyncEditor({ section: { start: '0', end: '5', idx: '1', heading: '## S' } });
       st.surf.type('## S\\ntyped\\n');
       st.answers.push(live('h2', 'z\\n'));
@@ -311,10 +338,14 @@ def test_a_poll_takes_the_page_only_while_nothing_was_typed():
       hc.answers.push(d2.promise);
       const p2 = hc.s.poll();
       await settle();
-      hc.s.setHash('hX');
+      // The save on leaving (not queued) answered while the poll asks.
+      hc.surf.type('mine\\n');
+      hc.answers.push(answer(200, { file_hash: 'hX' }));
+      hc.s.leave();
+      await settle();
       d2.resolve(live('h2', 'z\\n'));
       await p2;
-      out.hashChanged = { text: hc.surf.text, hash: hc.s.hash() };
+      out.hashChanged = { text: hc.surf.text, hash: hc.ui.hash };
       return out;
     """)
     assert got["taken"] == {"query": {"hash": "h1"}, "text": "bob was here\n", "hash": "h2", "notes": ["bob"],
@@ -325,15 +356,16 @@ def test_a_poll_takes_the_page_only_while_nothing_was_typed():
     assert got["refused"] == {"query": {"hash": "h1", "h": "## S"}, "text": "# A\n\nalice\n", "hash": "h1"}
     assert got["conflict"] == {"query": {}, "text": "# A\n\nalice\n"}
     assert got["leftAsked"] == 0
-    assert got["handMerge"] == {"query": {}, "text": "# A\n\nalice\n"}
+    assert got["handMerge"] == {"query": {}, "held": True}
     assert got["sectionTyped"] == {"h": "## S"}
-    assert got["hashChanged"] == {"text": "# A\n\nalice\n", "hash": "hX"}
+    assert got["hashChanged"] == {"text": "mine\n", "hash": "hX"}
 
 
 def test_back_from_the_cache_a_swap_and_merge_by_hands_hash():
     """shown: asked again only when the page comes back from the cache;
     swapped: what was saved is marked on the surface shown, so its own
-    revisions count; setHash puts the hash in the form's input too."""
+    revisions count; Merge by hand puts the hash its markers are of in
+    the form's input too."""
     got = editsync_run("""
       const out = {};
       const e = editsyncEditor();
@@ -351,8 +383,11 @@ def test_back_from_the_cache_a_swap_and_merge_by_hands_hash():
       b.type('other\\n');
       b.type('# A\\n\\nalice\\n');
       out.typedBack = w.s.saved();
-      w.s.setHash('hX');
-      out.fields = w.ui.fields;
+      const m = editsyncEditor();
+      m.s.leftDraft({ conflict: '<<<' });
+      m.answers.push(answer(409, { error: 'file_changed', file_hash: 'hX', conflict: '<<<<<<< a\\n' }));
+      await m.s.mergeByHand();
+      out.fields = m.ui.fields;
       return out;
     """)
     assert got == {"notFromCache": 0, "fromCache": 1, "afterSwap": True, "typedBack": False,
@@ -371,7 +406,7 @@ def test_a_failed_request_changes_nothing():
         e.s.cancelTimer();
         e.answers.push(a);
         await e.s.autoSave();
-        out[name] = { hash: e.s.hash(), dot: e.ui.dot, saved: e.s.saved(), timers: e.clock.pending(),
+        out[name] = { hash: e.ui.hash, dot: e.ui.dot, saved: e.s.saved(), timers: e.clock.pending(),
                       fields: e.ui.fields, conflicts: e.ui.conflicts.length };
       }
       const p = editsyncEditor();
@@ -404,7 +439,7 @@ def test_leaving_the_page_sends_what_its_branch_says():
         e.answers.push(answer(200, { file_hash: 'h9' }));
         e.s.leave();
         await settle();
-        out[name] = { sent: e.sent, hash: e.s.hash(), timers: e.clock.pending() };
+        out[name] = { sent: e.sent, hash: e.ui.hash, timers: e.clock.pending() };
       };
       await run('submitting', e => { e.surf.type('x\\n'); e.s.leaving(true); });
       await run('noUrl', e => { e.surf.type('x\\n'); }, { canSave: false });
@@ -412,8 +447,8 @@ def test_leaving_the_page_sends_what_its_branch_says():
       await run('sameText', e => { e.surf.type('# A\\n\\nalice\\n'); });
       await run('noText', e => { e.surf.type('x\\n'); e.surf.text = null; });
       await run('changed', e => { e.surf.type('## S\\nx\\n'); });
-      await run('conflict', e => { e.s.conflict(false, {}); });
-      await run('conflictNoText', e => { e.s.conflict(false, {}); e.surf.text = null; });
+      await run('conflict', e => { e.s.leftDraft({ left: { content: 'x', at: 'then' } }); });
+      await run('conflictNoText', e => { e.s.leftDraft({ left: { content: 'x', at: 'then' } }); e.surf.text = null; });
       return out;
     """)
     nothing = {"sent": [], "hash": "h1", "timers": []}
@@ -433,21 +468,32 @@ def test_leaving_the_page_sends_what_its_branch_says():
 
 
 def test_dones_conflict_question_has_three_answers():
-    """conflictInfo (F4): false when the text can't be written (the Not
-    saved banner), null when the save went through after all, the 409's
-    info for the banner, and {} when it failed otherwise; asked without
-    merge."""
+    """Done answered with ?conflict=1 asks what clashed (conflictInfo, F4):
+    a text that can't be written by then: the Not saved banner, no
+    question; the save went through after all: Done again; the 409's info:
+    the banner, from Done; failed otherwise: the banner with no info.
+    Asked without merge."""
     got = editsync_run("""
       const out = {};
       const unwritable = editsyncEditor();
+      const d = later();
+      unwritable.answers.push(d.promise);
+      const p = unwritable.s.done();
+      await settle();
       unwritable.surf.text = null;
-      out.unwritable = { got: await unwritable.s.conflictInfo(), failed: unwritable.ui.failed, sent: unwritable.sent };
+      d.resolve(editsyncConflictRedirect());
+      await p;
+      await settle();
+      out.unwritable = { failed: unwritable.ui.failed, sent: unwritable.sent.length, conflicts: unwritable.ui.conflicts,
+                         went: unwritable.ui.went };
       const ask = async a => {
         const e = editsyncEditor();
         e.surf.type('alice\\n');
-        e.answers.push(a);
-        const got = await e.s.conflictInfo();
-        return { got, sent: e.sent[0].save, hash: e.s.hash() };
+        e.answers.push(editsyncConflictRedirect(), a);
+        await e.s.done();
+        await settle();
+        return { conflicts: e.ui.conflicts, went: e.ui.went, sent: e.sent[1].save, hash: e.ui.hash,
+                 leaving: e.s.isLeaving() };
       };
       out.clash = await ask(answer(409, { error: 'file_changed', by: 'bob', file_hash: 'h2', conflict: '<<<' }));
       out.saved = await ask(answer(200, { file_hash: 'h2' }));
@@ -455,18 +501,19 @@ def test_dones_conflict_question_has_three_answers():
       out.threw = await ask('throw');
       return out;
     """)
-    assert got["unwritable"] == {"got": False, "failed": [None], "sent": []}
-    assert got["clash"]["got"] == {"error": "file_changed", "by": "bob", "file_hash": "h2", "conflict": "<<<"}
+    assert got["unwritable"] == {"failed": [None], "sent": 1, "conflicts": [], "went": []}
+    assert got["clash"]["conflicts"] == [{"error": "file_changed", "by": "bob", "file_hash": "h2", "conflict": "<<<"}]
     assert got["clash"]["sent"] == [["content", "alice\n"], ["file_hash", "h1"], ["merge", ""]]
-    assert got["saved"]["got"] is None and got["saved"]["hash"] == "h2"
-    assert got["refused"]["got"] == {} and got["threw"]["got"] == {}
+    assert got["clash"]["went"] == [] and got["clash"]["leaving"] is False
+    assert got["saved"]["went"] == ["resubmit"] and got["saved"]["hash"] == "h2" and got["saved"]["conflicts"] == []
+    assert got["refused"]["conflicts"] == [{}] and got["threw"]["conflicts"] == [{}]
 
 
 def test_an_answer_that_isnt_the_save_apis_json_is_a_failed_save():
     """A 200 that isn't JSON (the login page a lost session is sent to, a
     proxy's page) is a failed save: the dot stays, nothing counts as
-    saved, Done's question answers as for a failed request, and the save
-    on leaving sends the text again."""
+    saved, Done's question answers as for a failed request (the banner
+    with no info), and the save on leaving sends the text again."""
     got = editsync_run("""
       const out = {};
       const html = () => answer(200, '<html>Sign in</html>', 'text/html; charset=utf-8');
@@ -475,19 +522,23 @@ def test_an_answer_that_isnt_the_save_apis_json_is_a_failed_save():
       e.s.cancelTimer();
       e.answers.push(html());
       await e.s.autoSave();
-      out.autoSave = { dot: e.ui.dot, saved: e.s.saved(), hash: e.s.hash(), fields: e.ui.fields, timers: e.clock.pending() };
-      e.answers.push(html());
-      out.conflictInfo = await e.s.conflictInfo();
+      out.autoSave = { dot: e.ui.dot, saved: e.s.saved(), hash: e.ui.hash, fields: e.ui.fields, timers: e.clock.pending() };
       e.answers.push(html());
       e.s.leave();
       await settle();
-      out.leave = { hash: e.s.hash(), fields: e.ui.fields };
+      out.leave = { hash: e.ui.hash, fields: e.ui.fields };
       out.leftSaves = e.sent.filter(x => x.save).map(x => x.save[0][1]);
+      const c = editsyncEditor({ leftBase: ['left_base', 'b0'] });
+      c.surf.type('alice\\n');
+      c.answers.push(editsyncConflictRedirect(), html());
+      await c.s.done();
+      await settle();
+      out.conflictInfo = { conflicts: c.ui.conflicts, fields: c.ui.fields, went: c.ui.went };
       return out;
     """)
     assert got == {
         "autoSave": {"dot": True, "saved": False, "hash": "h1", "fields": [], "timers": []},
-        "conflictInfo": {},
         "leave": {"hash": "h1", "fields": []},
-        "leftSaves": ["alice\n", "alice\n", "alice\n"],
+        "leftSaves": ["alice\n", "alice\n"],
+        "conflictInfo": {"conflicts": [{}], "fields": [], "went": []},
     }
