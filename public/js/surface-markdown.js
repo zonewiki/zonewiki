@@ -183,19 +183,24 @@ function lineStarts(text) {
 
 // Where an offset of old goes in text, by the line diff (changedLineRuns):
 // in a line the change kept, to the same column of that line; in lines it
-// changed, as far into the lines that replaced them, at most to their end
-// (to where they were, for lines only taken out).
+// changed, by their text against the text of the lines that replaced them
+// (inRun).
 function offsetMap(old, text) {
   const runs = changedLineRuns(old, text), so = lineStarts(old), sn = lineStarts(text);
-  const startOf = line => (line < sn.length ? sn[line] : text.length);
+  // Lines from to end (not included) as offsets, the last one's break not
+  // in them; for no lines, where they would start.
+  const span = (starts, t, from, end) => {
+    const at = from < starts.length ? starts[from] : t.length;
+    return [at, from === end ? at : end < starts.length ? starts[end] - 1 : t.length];
+  };
   return pos => {
     const line = so.findLastIndex(s => s <= pos);
     let shift = 0;
     for (const r of runs) {
       if (line < r.oldFrom) break;
       if (line < r.oldTo) {
-        const from = startOf(r.from), end = r.from === r.to ? from : startOf(r.to) - (r.to < sn.length ? 1 : 0);
-        return Math.min(from + pos - so[r.oldFrom], end);
+        const [of, ot] = span(so, old, r.oldFrom, r.oldTo), [nf, nt] = span(sn, text, r.from, r.to);
+        return nf + inRun(old.slice(of, ot), text.slice(nf, nt), pos - of);
       }
       shift = r.to - r.oldTo;
     }
@@ -203,9 +208,24 @@ function offsetMap(old, text) {
   };
 }
 
+// Where offset k of was goes in now, its replacement: in their common start
+// the same offset, in their common end the same distance from the end
+// (so a caret stays before the character it stood before), between at the
+// end of now's middle.
+function inRun(was, now, k) {
+  const n = Math.min(was.length, now.length);
+  let head = 0, tail = 0;
+  while (head < n && was[head] === now[head]) head++;
+  while (tail < n - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  if (k < head) return k;
+  if (k >= was.length - tail) return now.length - (was.length - k);
+  return now.length - tail;
+}
+
 // replaceChangedLines puts text into the textarea as one undoable insert
 // over only the lines that differ (the common start and end stay), the
-// cursor and selection kept on their lines (offsetMap).
+// cursor and selection kept on their lines (offsetMap), a backward
+// selection backward.
 export function replaceChangedLines(textarea, text) {
   const old = textarea.value;
   if (old === text) return;
@@ -219,7 +239,7 @@ export function replaceChangedLines(textarea, text) {
   const rest = Math.min(nl < 0 ? old.length - endOld : nl - endOld, text.length - endNew);
   endOld += rest; endNew += rest;
   const shift = offsetMap(old, text);
-  const [a, b, scroll] = [textarea.selectionStart, textarea.selectionEnd, textarea.scrollTop];
+  const [a, b, dir, scroll] = [textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection, textarea.scrollTop];
   textarea.focus();
   // Typed in (undoable) only where the textarea has the focus: under a
   // dialog it can't, and the insert would go into the dialog's field. Else,
@@ -232,7 +252,7 @@ export function replaceChangedLines(textarea, text) {
     else document.execCommand('delete');
   }
   if (textarea.value !== text) textarea.value = text;
-  textarea.setSelectionRange(shift(a), shift(b));
+  textarea.setSelectionRange(shift(a), shift(b), dir);
   textarea.scrollTop = scroll;
 }
 
