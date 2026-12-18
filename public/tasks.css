@@ -296,6 +296,14 @@ div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-clear { disp
 .chip-input-save:hover { background: var(--code-bg); }
 div.chip-input:has(> input:not(:placeholder-shown)) > .chip-input-save,
 div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-save { display: block; }
+/* Off a phone the × and the disk keep their room while they are not there,
+   so the first letter typed moves nothing in the header (js/taskfit.js
+   counts them as the field's room). */
+@media not all and (max-width: 640px) {
+  .tasks-toolbar .chip-input-clear, .tasks-toolbar .chip-input-save { display: block; visibility: hidden; }
+  .tasks-toolbar div.chip-input:has(> input:not(:placeholder-shown)) > :is(.chip-input-clear, .chip-input-save),
+  .tasks-toolbar div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > :is(.chip-input-clear, .chip-input-save) { visibility: visible; }
+}
 /* The tab shown, where it has a menu (js/taskeditabs.js): a ▾, since a
    click on it opens the menu. */
 .view-tabs[data-tab-menu] button.active[data-menu]::after { content: "▾"; margin-left: .3rem; font-size: .75em; opacity: .85; }

@@ -412,6 +412,7 @@ What the page offers is what `data-tabs-whose` names, which is where the save wo
 
 **Save as tab…** in the list's ⋯ menu, and **Save as tab** at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
 In the field it is a disk (`.chip-input-save`, named "Save as tab"), and its hover says what it does ("Save this filter as a tab"): the words would take the room the filter is typed in.
+Off a phone the disk and the field's × keep their room while they are not shown, so the first letter typed moves nothing in the header; the fit counts them as the field's room (The header).
 The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last, into the set it is for (Who a new tab is for).
 The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list", as Just me / Everyone stands).
 
@@ -892,7 +893,7 @@ How a task list is worked with: its header, the filter, opening and editing a ta
 
 Tabs, filter and **+ New** sit on one line on desktop (`.tasks-toolbar` `flex: 1 1 18rem`).
 What stands beside the filter is small on any width, so the header has one shape on every list: **Save as tab** a disk, the **Order** an icon until a sort is on.
-The filter field keeps 12rem to type in on the tabs' line (`js/taskfit.js`, `data-fit` on `.tasks-header`): where the line is too short, the header gives up, in this order, **+ New**'s label (`label`), then tabs, from the last on and never the one shown, down to three on the line.
+The filter field keeps 12rem (its × and disk counted) on the tabs' line (`js/taskfit.js`, `data-fit` on `.tasks-header`): where the line is too short, the header gives up, in this order, **+ New**'s label (`label`), then tabs, from the last on and never the one shown, down to three on the line.
 They go under **More ▾** at the line's end (`.tasks-tabs-more`, `data-folded` on the tab), a menu of them; one picked there is shown and comes back on the line.
 Only when three tabs still leave the field too little does the toolbar take a line of its own (`wrap`): there the tabs' line holds every tab that fits (the rest under **More ▾**), and the label is back if the field has its room (`wrap label` if not).
 So a list with many tabs keeps one line, and a second one comes only where even few tabs crowd the filter.

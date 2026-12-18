@@ -387,7 +387,7 @@ def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, w
 def test_the_header_gives_up_the_label_before_the_filter_field_is_cramped(page, wiki):
     """A header as its line gets shorter: + New drops its label
     first, with every tab still there and the toolbar beside them, and the
-    field keeps 12rem to type in (js/taskfit.js); wide again, the label is
+    field keeps its 12rem, × and disk counted (js/taskfit.js); wide again, the label is
     back."""
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
                           {"name": "Somewhat longer tab name", "filter": "#t"}])
@@ -398,7 +398,7 @@ def test_the_header_gives_up_the_label_before_the_filter_field_is_cramped(page, 
         label: !!document.querySelector('#task-add-btn .task-add-label').getClientRects().length,
         more: !document.querySelector('.tasks-tabs-more').hidden,
         fit: document.querySelector('.tasks-header').dataset.fit,
-        field: document.querySelector('#task-filter-search').getBoundingClientRect().width,
+        field: [...document.querySelectorAll('#task-filter-search, .tasks-toolbar .chip-input-clear, .tasks-toolbar .chip-input-save')].reduce((w, e) => w + e.getBoundingClientRect().width, 0),
         rem: parseFloat(getComputedStyle(document.documentElement).fontSize)}))))""")
     for width in range(was["width"], 648, -8):
         page.set_viewport_size({"width": width, "height": was["height"]})
@@ -435,13 +435,13 @@ def test_tabs_that_dont_fit_go_under_more(page, wiki):
 
 def header_lines(page):
     """The header's tabs and its toolbar: on one line or two, the tabs drawn,
-    and the width left to type a filter in."""
+    and the filter field's room (with its × and disk, as js/taskfit.js counts it)."""
     return page.evaluate("""() => {
         const tabs = document.querySelector('#tasks-tabs').getBoundingClientRect();
         const bar = document.querySelector('.tasks-toolbar').getBoundingClientRect();
         return {lines: bar.top >= tabs.bottom - 1 ? 2 : 1,
                 tabs: [...document.querySelectorAll('#tasks-tabs [role=tab]')].filter(b => b.getClientRects().length).length,
-                field: document.querySelector('#task-filter-search').getBoundingClientRect().width,
+                field: [...document.querySelectorAll('#task-filter-search, .tasks-toolbar .chip-input-clear, .tasks-toolbar .chip-input-save')].reduce((w, e) => w + e.getBoundingClientRect().width, 0),
                 fit: document.querySelector('.tasks-header').dataset.fit}
     }""")
 
@@ -463,6 +463,28 @@ def test_tabs_fold_before_the_toolbar_takes_a_second_line(page, wiki):
     page.locator("select.tasks-sort").select_option("due")
     wait_until(page, lambda: header_lines(page)["field"] >= 191)
     assert header_lines(page)["tabs"] >= 3
+
+
+def test_typing_in_the_filter_moves_nothing_in_the_header(page, wiki):
+    """The × and the disk come with the first letter; their room was kept, so
+    at any width the header is the same before and after it."""
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
+                          {"name": "Somewhat longer tab name", "filter": "#x"}])
+    shape = "h => { const r = s => h.querySelector(s).getBoundingClientRect();" \
+            " const t = r('.tasks-toolbar'), b = r('div.chip-input');" \
+            " return [h.dataset.fit || '', t.top, t.left, b.width, h.querySelectorAll('[data-folded]').length]; }"
+    field = page.locator("#task-filter-search")
+    # The fit runs in the frame after a change: two frames on, it has.
+    frames = lambda: page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    for width in range(1000, 660, -20):
+        page.set_viewport_size({"width": width, "height": 800})
+        field.fill("")
+        frames()
+        before = page.locator(".tasks-header").evaluate(shape)
+        field.press_sequentially("m")
+        expect(page.locator(".chip-input-save")).to_be_visible()
+        frames()
+        assert page.locator(".tasks-header").evaluate(shape) == before, width
 
 
 def test_the_toolbar_takes_a_second_line_under_three_tabs(page, wiki):

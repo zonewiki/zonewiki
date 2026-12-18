@@ -24,7 +24,11 @@ const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize
 // shares its line with the chips, ×, Save as tab, and takes a line of its own
 // only when less than its basis is left there).
 const box = field.closest('div.chip-input') || field;
-const room = () => field.getBoundingClientRect().width;
+// The × and Save as tab keep their place while they are not there
+// (tasks.css), and count as the field's room: the first letter typed
+// changes no measure, so nothing in the header moves under it.
+const room = () => field.getBoundingClientRect().width
+  + [...box.querySelectorAll(':scope > .chip-input-clear, :scope > .chip-input-save')].reduce((w, b) => w + b.getBoundingClientRect().width, 0);
 
 const more = document.createElement('button');
 more.type = 'button';
