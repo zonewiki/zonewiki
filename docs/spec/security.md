@@ -563,7 +563,7 @@ The rule is `Pages.DraftWriter`'s (it checks `CanSee`, sharing mode and a visito
 ### Who is shown who else is editing
 
 The editor's poll notes who has a page's editor open, and on which section (Who else is editing in `docs/spec/editor.md`): only a signed-in user who may write the page, never a visitor or in sharing mode (`Pages.SeenEditing`).
-The names, and the heading text of a section edited, are told only to a signed-in user who sees the page (`Pages.EditingNow`, `IsEditingNow`): the same people who would see the name on the draft, never a visitor or in sharing mode.
+The names, and the heading text of a section edited, are told only to a signed-in user who sees the page (`Pages.EditingAt`, `IsEditingNow`): the same people who would see the name on the draft, never a visitor or in sharing mode; the line an editor's caret is in only to who may write the page, through the poll alone (Who else is editing in `docs/spec/editor.md`).
 A check that fails notes and tells nothing.
 The section told is a heading of the page as it stands, which its readers already see: the editor names it by its heading line, and a line that heads no section of the page notes none (cut to 120 characters, shown escaped).
 The question that notes is a POST behind the Origin check, so another site's link or form notes or drops no one.

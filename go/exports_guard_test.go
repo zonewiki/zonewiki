@@ -80,6 +80,7 @@ var pagesNotUsedAbove = map[string]string{
 	"EditingUser":                  sentAsJSON,
 	"EditingUser.Name":             sentAsJSON,
 	"EditingUser.Section":          sentAsJSON,
+	"EditingUser.Line":             sentAsJSON,
 	"ImportInto":                   forWikiExternalTests,
 	"ImportInto.Up":                forOtherTests,
 	"ImportLine":                   forWikiTests,
@@ -241,7 +242,7 @@ const (
 	forOtherTests            = "a test outside content uses it (the wiki's, mcp's, news', spaces'…), by its name or promoted through a layer that embeds it"
 	acrossTheLayers          = "used across content's layers (shared, pages, tasks, content), exported in place (X1) for the packages shared, pages and tasks, which V1–V3 move it into"
 	forMCPsTests             = "the tools' tests name it as tasks.X (a task's repetition), as the wiki forwarded it as wiki.X before it held its Tasks as a field"
-	sentAsJSON               = "a value the web hands encoding/json as an answer (the editor's poll's editing: Pages.EditingNow), which writes exported fields alone; the web never names it"
+	sentAsJSON               = "a value the web hands encoding/json as an answer (the editor's poll's editing: Pages.EditingAt), which writes exported fields alone; the web never names it"
 	throughKinds             = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
 )
 

@@ -570,10 +570,12 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 // written: a save of the editor's unchanged text would commit another's
 // draft first, or note the page as its user's draft (sameTextDraft). Not
 // counted as use for the idle exit (countRequests). The question also
-// notes its user as editing the page, on the section h heads
-// (Pages.SeenEditing; leaving=1, sent as the editor's page goes with
-// nothing to save, drops the note instead), and the answer says who else
-// is (editing, Who else is editing in docs/spec/editor.md). A POST, as
+// notes its user as editing the page, on the section h heads, its caret
+// in line at of the text of hash (Pages.SeenEditing; leaving=1, sent as
+// the editor's page goes with nothing to save, drops the note instead),
+// and the answer says who else is, and in which line of the asker's
+// frame (editing, Pages.EditingAt; Who else is editing in
+// docs/spec/editor.md). A POST, as
 // it notes: behind the Origin check (crossSite), so a link or a form of
 // another site notes no one.
 func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
@@ -599,10 +601,10 @@ func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 	if q.Get("leaving") == "1" { // the editor's last word as its page goes, nothing to save
 		sv.wk.Pages.LeftEditing(rq, slug)
 	} else {
-		sv.wk.Pages.SeenEditing(rq, slug, text, q.Get("h"), now)
+		sv.wk.Pages.SeenEditing(rq, slug, text, q.Get("h"), q.Get("hash"), q.Get("at"), now)
 	}
 	answer := M{"file_hash": mdtext.ContentHash(text)}
-	if others := sv.wk.Pages.EditingNow(rq, slug, now); len(others) > 0 {
+	if others := sv.wk.Pages.EditingAt(rq, slug, text, q.Get("h"), now); len(others) > 0 {
 		answer["editing"] = others
 	}
 	if held := q.Get("hash"); held == "" || held == answer["file_hash"] {

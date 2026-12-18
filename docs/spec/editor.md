@@ -892,18 +892,24 @@ The page's view says "bob is editing now" in place of "bob's edits, not saved ye
 
 It rides on Live changes' question: the editor asks once on opening and then as Live changes says, with `h` for a section's editor, also while it has typed (with `hash`, Taken while you type) or the banner is up (then without `hash`, so nothing comes to take).
 Each question notes its asker as editing the page, on the section `h` heads in the page as it stands (`Pages.SeenEditing`): the heading's text without its marks (a setext heading's too), found as a save finds its section (`render.FindSection`), cut to 120 characters; an `h` that heads no section of the page once (made up, or gone) notes the whole page.
-Its answer lists the others seen within the last 30 seconds (`editing`, `Pages.EditingNow`), by name.
+With `hash`, the question can say the line the editor's caret is in (`at`, 1 to 6 ASCII digits, no sign: a 0-based line of the editor's frame, the page's text as the editor reads it, or with `h` the section's text without its trailing newlines, as the section's editor holds it).
+It is noted as a line of the page only where `hash` is the page's hash now, `at` is below the frame's count of lines, and with `h` the section is found once; otherwise the note is kept and no line with it, and a question without `at` clears the line.
+The server keeps the page's line and the page's hash it was noted at, never the editor's text; `at` with `leaving=1` is ignored.
+Its answer lists the others seen within the last 30 seconds (`editing`, `Pages.EditingAt`), by name, each with `line` where theirs was noted at the page's hash now (none for a line noted before a save, until their next question), told in the asker's frame: the page's line to a whole-page editor, the line inside its section to a section's editor (found once), none outside its section or where its `h` heads no section once, never the page's line instead (`TestAnEditorsPlaceIsALineOfThePage`).
+Lines are told whatever hash the asker sent: the answer's `file_hash` says which text they are of (`TestAnEditorsPlaceComesToTheOthers`).
+The editor sends no `at` yet and shows no line: this is the server's side alone.
 The question is a POST because it notes: behind the Origin check, so a link or form of another site notes and drops no one (`TestAnEditorsPollFromAnotherSiteNotesNoOne`).
 A save on leaving (`leaving=1`), Done, and the question with `leaving=1` that an editor left with nothing to save sends as its page goes (`pagehide`, `keepalive`) drop the asker's note (`Pages.LeftEditing`), and the editor asks nothing more (back from the back/forward cache, it asks again); an editor whose last word didn't arrive, or no longer used, drops out after 30 seconds.
-A known limit: a question already on its way when its editor left can arrive after the drop and note the user again for up to 30 seconds, and so can another tab of the same user's on the page, which keeps no note of its own (one note per user and page).
+A known limit: a question already on its way when its editor left can arrive after the drop and note the user again for up to 30 seconds, and so can another tab of the same user's on the page, which keeps no note of its own (one note per user and page): the same user in two tabs has one section and one line, the last told.
 
 | Rule | Where |
 |---|---|
 | Noted only for a signed-in user who may write the page (`CanWrite`), never a visitor or in sharing mode | `SeenEditing` |
-| Told only to a signed-in user who sees the page (`CanSee`), never a visitor or in sharing mode, the asker never among them | `EditingNow`, `IsEditingNow` |
-| A request without a user, or none, notes and is told nothing | both |
+| Told only to a signed-in user who sees the page (`CanSee`), never a visitor or in sharing mode, the asker never among them | `editingNow`, `IsEditingNow`, `EditingAt` |
+| Lines told only to who may be noted (`CanWrite`), through the poll alone, never by the page view (`TestAnEditorsPlaceIsToldToEditorsAtItsHash`, `tests/test_editing_places.py`) | `EditingAt` |
+| A request without a user, or none, notes and is told nothing | all |
 
-The notes live in memory only, a field of `Pages` with its own lock (never the pages lock), by page and user with the section and when last seen (`go/internal/pages/editing.go`);
+The notes live in memory only, a field of `Pages` with its own lock (never the pages lock), by page and user with the section, the line and the page's hash it was noted at, and when last seen (`go/internal/pages/editing.go`);
 a page's old notes go at each question about it, and past 1000 pages noted all old notes are swept.
 Nothing is kept across a restart: the next questions fill it again.
 

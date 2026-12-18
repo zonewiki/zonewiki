@@ -482,6 +482,7 @@ The tagged file may import the store, the storage interface and the SQLite store
 | `tests/test_routes.py` | routes.md, editor.md, security.md, deployment.md | The wiki's routes: pages, save and merge, uploads, search, Host and Origin checks, body limits, `TestUsage`, the binary started on its own (`TestTheBinaryAlone`) |
 | `tests/test_run_sh.py` | deployment.md | `run.sh`'s container calls and what each command says it does, in a checkout and beside `compose.yaml` alone (the prebuilt image, `update`, the checkout's commands refused, `.env`'s address and user), and the pre-commit hook, against a stub engine; the pre-push hook |
 | `tests/test_search_filters.py` | search.md, navigation.md | The search's `is:` and `in:` filters through each door (`/api/search`, `/search`, `search_wiki`, `search_tasks`), that they only narrow, the Where menu's groups |
+| `tests/test_editing_places.py` | editor.md | Where the other person is over HTTP: lines in the page's and a section's frame, a reader refused, another space's user not found, a visitor told no one, the page view without a line |
 | `tests/test_section_editing.py` | editor.md | Section editing over HTTP: a stale ✎, Keep mine |
 | `tests/test_semantic.py` | search.md | Semantic search through the server with the fake embedder |
 | `tests/test_settings_pages.py` | navigation.md | The menu's Settings and the settings pages' tabs |

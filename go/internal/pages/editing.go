@@ -1,6 +1,7 @@
 // Who else is editing a page (Several editors in docs/spec/editor.md):
 // whose editors of a page asked lately whether it changed (the editor's
-// poll, POST /api/page-hash), and on which section, kept in memory only.
+// poll, POST /api/page-hash), on which section and in which line, kept in
+// memory only.
 
 package pages
 
@@ -29,19 +30,31 @@ const editingCap = 1000
 // sent by the editor, not read from the page.
 const editingSectionMax = 120
 
-// EditingUser: someone else with a page's editor open (EditingNow): their
-// name, and the heading text of the section they edit ("" for the whole
-// page).
+// editingLineDigits: the most digits of a line an editor sends (at).
+const editingLineDigits = 6
+
+// EditingUser: someone else with a page's editor open (editingNow): their
+// name, the heading text of the section they edit ("" for the whole
+// page), and, told to an editor of the page alone (EditingAt), the
+// 0-based line their caret is in, in the asker's frame (nil: none).
 type EditingUser struct {
 	Name    string `json:"name"`
 	Section string `json:"section,omitempty"`
+	Line    *int   `json:"line,omitempty"`
 }
 
-// editingSeen: when a user's editor of a page last asked, and its section.
+// editingSeen: when a user's editor of a page last asked, its section,
+// and the page line its caret was in (-1: none) at the page's hash then.
 type editingSeen struct {
 	section string
 	at      time.Time
+	line    int
+	hash    string
 }
+
+// editingFrame: the lines of a page an editor holds, from the page's
+// line first, n of them: the whole page, or a section's lines.
+type editingFrame struct{ first, n int }
 
 // editingMap: who edits which page (Pages.editing), by slug and user, under
 // its own lock, never the pages lock.
@@ -54,10 +67,13 @@ type editingMap struct {
 // whose heading line is h, as the editor sends it, in page, the page's
 // text as it stands: its heading's text is kept (sectionHeading), cut to
 // editingSectionMax runes; "" (the whole page) where h is "" or heads no
-// section of page, so a section told is always one of the page's. Noted only for a
-// signed-in user who may write the page, not a visitor, not in sharing
-// mode; nothing else is noted, and a check that fails notes nothing.
-func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h string, now time.Time) {
+// section of page, so a section told is always one of the page's. Its
+// caret is in line at of its frame, noted as a line of page where held,
+// the hash of the editor's text, is page's (editingLine); else none.
+// Noted only for a signed-in user who may write the page, not a visitor,
+// not in sharing mode; nothing else is noted, and a check that fails
+// notes nothing.
+func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h, held, at string, now time.Time) {
 	user, ok := editingAsker(rq)
 	if !ok || !pg.CanWrite(user, slug) {
 		return
@@ -66,6 +82,7 @@ func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h string, now time.Time
 	if r := []rune(section); len(r) > editingSectionMax {
 		section = string(r[:editingSectionMax])
 	}
+	line, hash := editingLine(page, h, held, at)
 	ed := &pg.editing
 	ed.Lock()
 	defer ed.Unlock()
@@ -80,7 +97,7 @@ func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h string, now time.Time
 	if ed.by[slug] == nil {
 		ed.by[slug] = map[string]editingSeen{}
 	}
-	ed.by[slug][user.Name] = editingSeen{section, now}
+	ed.by[slug][user.Name] = editingSeen{section: section, at: now, line: line, hash: hash}
 }
 
 // LeftEditing: rq's user left slug's editor (its save on leaving, or
@@ -99,32 +116,72 @@ func (pg *Pages) LeftEditing(rq *shared.Req, slug string) {
 	}
 }
 
-// EditingNow: who else than rq's user has slug's editor open, seen within
-// editingFor of now, by name. Told only a signed-in user who sees the page,
-// never a visitor or in sharing mode; nil where nothing is told.
-func (pg *Pages) EditingNow(rq *shared.Req, slug string, now time.Time) []EditingUser {
+// editingNow: who else than rq's user has slug's editor open, seen within
+// editingFor of now, by name, without their lines. Told only a signed-in
+// user who sees the page, never a visitor or in sharing mode; nil where
+// nothing is told.
+func (pg *Pages) editingNow(rq *shared.Req, slug string, now time.Time) []EditingUser {
 	user, ok := editingAsker(rq)
 	if !ok || !pg.CanSee(user, slug) {
 		return nil
 	}
-	ed := &pg.editing
+	return pg.editing.others(user.Name, slug, now, nil)
+}
+
+// EditingAt: editingNow's list for the editor of slug that asks, rq's,
+// with each other's line in its frame, page's whole text or the section
+// whose heading line is h (found once): only a line noted at page's hash,
+// page the text as it stands, and inside that frame. Lines are told only
+// to who may be noted (SeenEditing: may write the page); where a check
+// fails or the section isn't there once, no lines, never the page's.
+func (pg *Pages) EditingAt(rq *shared.Req, slug, page, h string, now time.Time) []EditingUser {
+	user, ok := editingAsker(rq)
+	if !ok || !pg.CanSee(user, slug) {
+		return nil
+	}
+	if !pg.CanWrite(user, slug) {
+		return pg.editing.others(user.Name, slug, now, nil)
+	}
+	frame, found := frameOf(page, h)
+	if !found {
+		return pg.editing.others(user.Name, slug, now, nil)
+	}
+	hash := mdtext.ContentHash(page)
+	return pg.editing.others(user.Name, slug, now, func(seen editingSeen) *int {
+		if seen.line < 0 || seen.hash != hash || seen.line < frame.first || seen.line >= frame.first+frame.n {
+			return nil
+		}
+		line := seen.line - frame.first
+		return &line
+	})
+}
+
+// IsEditingNow: whether name has slug's editor open now, as rq's user is
+// told it (editingNow).
+func (pg *Pages) IsEditingNow(rq *shared.Req, slug, name string, now time.Time) bool {
+	return slices.ContainsFunc(pg.editingNow(rq, slug, now), func(e EditingUser) bool { return e.Name == name })
+}
+
+// others: who else than name has slug's editor open, seen within
+// editingFor of now, sorted by name, each with the line lineOf tells of
+// them (none where lineOf is nil); nil where no one. Takes ed's lock.
+func (ed *editingMap) others(name, slug string, now time.Time, lineOf func(editingSeen) *int) []EditingUser {
 	ed.Lock()
 	defer ed.Unlock()
 	ed.pruneLocked(slug, now)
 	var others []EditingUser
-	for name, seen := range ed.by[slug] {
-		if name != user.Name {
-			others = append(others, EditingUser{name, seen.section})
+	for other, seen := range ed.by[slug] {
+		if other == name {
+			continue
 		}
+		e := EditingUser{Name: other, Section: seen.section}
+		if lineOf != nil {
+			e.Line = lineOf(seen)
+		}
+		others = append(others, e)
 	}
 	slices.SortFunc(others, func(a, b EditingUser) int { return strings.Compare(a.Name, b.Name) })
 	return others
-}
-
-// IsEditingNow: whether name has slug's editor open now, as rq's user is
-// told it (EditingNow).
-func (pg *Pages) IsEditingNow(rq *shared.Req, slug, name string, now time.Time) bool {
-	return slices.ContainsFunc(pg.EditingNow(rq, slug, now), func(e EditingUser) bool { return e.Name == name })
 }
 
 // pruneLocked: slug's entries seen longer than editingFor before now (or
@@ -169,4 +226,47 @@ func sectionHeading(page, h string) string {
 		return ""
 	}
 	return mdtext.PlainHeading(headings[0].Text)
+}
+
+// editingLine: the page line an editor's caret is in, its line at (1 to
+// editingLineDigits ASCII digits) of its frame (frameOf: page, or the
+// section h heads, found once), with page's hash; -1 and no hash where
+// held, the hash of the editor's text, isn't page's, at is no such line
+// or the section isn't there once.
+func editingLine(page, h, held, at string) (int, string) {
+	n := 0
+	if at == "" || len(at) > editingLineDigits {
+		return -1, ""
+	}
+	for _, c := range []byte(at) {
+		if c < '0' || c > '9' {
+			return -1, ""
+		}
+		n = n*10 + int(c-'0')
+	}
+	frame, found := frameOf(page, h)
+	if !found || n >= frame.n {
+		return -1, ""
+	}
+	hash := mdtext.ContentHash(page)
+	if held != hash {
+		return -1, ""
+	}
+	return frame.first + n, hash
+}
+
+// frameOf: the lines of page an editor holds: all of them where h is "",
+// else the section whose heading line h is (render.FindSection, as a
+// save finds it), its trailing newlines trimmed as its editor holds it;
+// false where page has no such section once.
+func frameOf(page, h string) (editingFrame, bool) {
+	if h == "" {
+		return editingFrame{first: 0, n: strings.Count(page, "\n") + 1}, true
+	}
+	_, start, end, ok := render.FindSection(page, 0, render.HeadingKey(h))
+	if !ok {
+		return editingFrame{}, false
+	}
+	body := strings.TrimRight(mdtext.RuneSlice(page, start, end), "\n")
+	return editingFrame{first: strings.Count(mdtext.RuneSlice(page, 0, start), "\n"), n: strings.Count(body, "\n") + 1}, true
 }
