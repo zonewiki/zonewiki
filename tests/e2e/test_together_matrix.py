@@ -402,12 +402,10 @@ def run_cell(doing, surface, place, together, wiki):
             upload.let_go()
         editor.expect_text(want.replace("[notes.txt]()", "[notes.txt](/_assets/notes.txt)"))
         return
-    if surface == "visual":   # undo takes back only her typing: the change that landed stays
-        keys.press("Control+z")
-        editor.expect_text(want.replace("tarXYget", "target") if doing == "typing" else want)
-    elif want != mine:   # the change that landed is one undo step
-        keys.press("Control+z")
-        editor.expect_text(mine)
+    # Undo takes back only her typing, on every surface: the change that
+    # landed stays.
+    keys.press("Control+z")
+    editor.expect_text(want.replace("tarXYget", "target") if doing == "typing" else want)
 
 
 @pytest.mark.parametrize("doing,surface,place,editor_surface",
