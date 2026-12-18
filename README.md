@@ -20,11 +20,10 @@ You can connect your own AI assistant to it too: its home page says how.
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-2f6f4f)](LICENSE)
 
 > [!NOTE]
-> **Zonewiki is an alpha (0.x).**
-> Your pages stay readable without Zonewiki.
-> Until 1.0, how tasks are stored, the settings file's keys, the MCP tools and URLs may still change; the release notes say what to do when they do.
-> Read the release notes before upgrading, and keep a backup of your wiki (it is a git repository, so a copy of the folder is enough).
-> From 1.0, a newer Zonewiki will upgrade an older wiki by itself.
+> **Zonewiki is a beta (0.x).**
+> When a release changes how a wiki is stored, it upgrades your wiki by itself at its first start; your pages stay plain Markdown that any editor reads.
+> Upgrade one release at a time: a wiki too old for a release is refused, never misread, and the message names the release to start it with once.
+> Keep a backup before upgrading (the wiki is a git repository, so a copy of the folder is enough), and read the release notes: until 1.0 a setting, an MCP tool or a URL may still change.
 >
 > Zonewiki's code is written by AI coding agents, directed by one developer and held to a spec and to tests: [How Zonewiki is made](#how-zonewiki-is-made) says what that means for you.
 
@@ -80,7 +79,7 @@ Zonewiki is the wrong tool, at least today, when you need:
 - plugins or scripting: Zonewiki has none, on purpose;
 - single sign-on (OIDC, LDAP, SAML): Zonewiki has its own logins only;
 - CalDAV, or a native phone app: on a phone Zonewiki is a web page you can put on the home screen;
-- something many organisations already run: Zonewiki is an alpha by one developer.
+- something many organisations already run: Zonewiki is a young beta by one developer.
 
 ## Quick start
 
@@ -187,7 +186,7 @@ The code, the spec and the tests are all written by AI coding agents.
 - Agents audit the code for security regularly, at different stages of development, and what they find is fixed.
 
 **What it does not have**: a human who has read every line, or a security review by someone independent.
-So treat it as the alpha it is: start on your own computer, where it is to begin with, keep it behind a login and HTTPS (or your VPN) when you open it up, and keep the backup that a git repository makes easy.
+So treat it as the beta it is: start on your own computer, where it is to begin with, keep it behind a login and HTTPS (or your VPN) when you open it up, and keep the backup that a git repository makes easy.
 A report of what breaks is the most useful thing you can give: see [Contributing](#contributing), and [SECURITY.md](SECURITY.md) for a vulnerability.
 
 ## Contributing
