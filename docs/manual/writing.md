@@ -159,7 +159,7 @@ In the visual editor, the paragraphs that came in are tinted for a few seconds, 
 When everything you typed is saved, others' changes come into your editor by themselves, with the same note, within a few seconds of your moving the pointer, typing or scrolling, or of your coming back to the tab; so you go on writing in the page as it is now.
 In the markdown editor the lines they changed light up for a few seconds, so you see where their change landed.
 
-Under **Done** the editor says who else has the page open in theirs: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
+Above the text, beside who sees the page, a tinted note says who else has the page open in their editor: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
 It goes away within half a minute of Ben leaving his editor or no longer using it.
 On the page itself, while Ben's edits aren't saved as a version yet and he is still in the editor, the line above the title says **Ben is editing now**.
 

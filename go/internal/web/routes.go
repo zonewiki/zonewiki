@@ -378,7 +378,7 @@ func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, com
 	if !commits || !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
 		commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 	}
-	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft}
+	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft, Editing: f.Editing}
 }
 
 // draftOf: whose edits slug's text not yet in a version is, as rq's user
@@ -411,9 +411,10 @@ func draftBy(reader, writer string) *draftView {
 
 // seenRow: the file row with who sees the page alone, where the rest of
 // the row isn't shown (a page from the uncommitted list, a section's or a
-// new page's editor); empty for a page everyone sees.
+// new page's editor); empty for a page everyone sees, but in the editor,
+// where the row holds who else is editing.
 func seenRow(f pageFrame) template.HTML {
-	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark})
+	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark, Editing: f.Editing})
 }
 
 // metaRowOf: the meta row under a page's title (meta_row), what its

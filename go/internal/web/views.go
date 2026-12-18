@@ -1355,6 +1355,7 @@ type fileRowView struct {
 	Changed *changedView
 	Commit  *commitView
 	Draft   *draftView // whose edits its uncommitted text is, where one is noted (draftOf)
+	Editing bool       // the editor's: who else is editing, after who sees it (js/editor.js editingNote)
 }
 
 // metaRowView: the row below a page's title (meta_row): its tags and tldr.

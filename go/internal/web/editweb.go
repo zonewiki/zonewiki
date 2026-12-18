@@ -129,10 +129,12 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 		if err != nil {
 			return err
 		}
+		f.Editing = true // the file row holds who else is editing (file_row)
 		if !v.HasSection {
 			f.FileRowHTML = sv.fileRowOf(rq, f, path, a.content, false)
 		}
 	}
+	f.Editing = true
 	if f.FileRowHTML == "" {
 		f.FileRowHTML = seenRow(f) // a section, a new page: who sees it alone
 	}
@@ -140,7 +142,7 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	if v.HasSection {
 		extra = access.Crumb{Label: "§ " + strconv.Itoa(v.Section), Href: ""}
 	}
-	f.BreadcrumbHTML, f.Editing = sv.buildBreadcrumb(rq, slug, a.title, chip, "", extra), true
+	f.BreadcrumbHTML = sv.buildBreadcrumb(rq, slug, a.title, chip, "", extra)
 	// The title edited in place, where the view has it: a whole page whose
 	// text starts with it. A section, a new page or a text without one
 	// keeps the frame's h1.

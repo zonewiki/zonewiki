@@ -410,7 +410,7 @@ if (editorTextarea && previewPane) {
   // Asked once on opening too, so who else is editing shows at once.
   if (pageHashUrl) { whileUsed(takeLive, 5000); takeLive(); }
 
-  // Who else is editing, under Done while anyone is: "bob is also
+  // Who else is editing, in the file row while anyone is: "bob is also
   // editing", or "bob is editing ‘Setup’" for a section's editor; hidden
   // when the answer names no one (or there was none).
   function editingNote(others = []) {

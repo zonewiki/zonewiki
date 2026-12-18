@@ -865,7 +865,7 @@ Who may ask is who may open the page's editor (`refusePage`, `refuseWrite`), a v
 
 ### Who else is editing
 
-An open editor says under Done who else has the page's editor open: "bob is also editing", or "bob is editing ‘Setup’" when bob's editor is a section's, several joined by commas (`#editing-note`, `editingNote` in `js/editor.js`; a merge's note shows over it for its 5 s).
+An open editor says in its file row, after who sees the page and in a tinted pill, who else has the page's editor open: "bob is also editing", or "bob is editing ‘Setup’" when bob's editor is a section's, several joined by commas (`#editing-note` in `file_row`, `editingNote` in `js/editor.js`).
 The page's view says "bob is editing now" in place of "bob's edits, not saved yet" while the draft's writer has its editor open (Edits not saved yet in `docs/spec/routes.md`).
 
 It rides on Live changes' question: the editor asks once on opening and then as Live changes says, with `h` for a section's editor, also while it has typed or the banner is up (then without `hash`, so nothing comes to take).

@@ -229,11 +229,14 @@
 {{- /* Above the title, at the sheet's top edge, what holds of the page's
     file: at its start who sees the page (where that isn't everyone: 🔒 and
     the words, or its space's 👥, title and people, a link to its home), at
-    its end "Changed …" (and Commit while uncommitted). */}}
+    its end "Changed …" (and Commit while uncommitted). In the editor
+    (Editing) who else is editing comes after who sees the page, shown
+    while anyone is (js/editor.js editingNote). */}}
 {{define "file_row" -}}
-{{if or .Private .Mark.Title .Changed -}}
+{{if or .Private .Mark.Title .Changed .Editing -}}
 <div class="page-file-row">
 {{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}"{{if .Mark.Tip}} title="{{.Mark.Tip}}"{{end}}>{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
+{{- if .Editing}}<span id="editing-note" class="editing-note" role="status" hidden></span>{{end -}}
 {{- with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>
 {{- with $.Draft}}{{template "draft_note" (dict "draft" . "commit" $.Commit)}}
 {{- else}}{{if $.Commit}} — uncommitted{{end}}
