@@ -2679,6 +2679,15 @@ body.editing .zone-build { display: none; }
   width: 3px; padding: 0; border-radius: 2px;
   font-size: 0; color: transparent;
 }
+/* The line (the visual editor's block) the pill is beside, tinted across
+   the field in a lighter accent than a change's band, with no edge: over
+   the text, so the field's background doesn't hide it, and under no
+   pointer; laid with its pill, it moves nothing. */
+.place-tint {
+  position: absolute; z-index: 1;
+  pointer-events: none; user-select: none;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
    toolbar in the editor's bar; the switch between the two
    an item of the page's ⋯ menu.

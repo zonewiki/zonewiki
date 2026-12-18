@@ -374,3 +374,59 @@ def test_the_visual_pill_stays_through_a_tick_a_save_and_a_switch(page, wiki):
     assert saved.value.ok
     page_editor(page)
     _visual_pill_beside(page, mine, "Roses red here.")
+
+
+# Daisies. on line 6 wraps in any editor.
+GARDEN_BEDS = "# Garden\n\nRoses.\n\nTulips.\n\n" + "Daisies. " * 30 + "\n"
+
+
+@pytest.mark.both_surfaces
+def test_a_tint_lies_on_the_line_of_each_pill(page, wiki):
+    """Where the others are (docs/spec/editor.md): the line (or block)
+    with a pill is tinted across the field, each one with someone on it,
+    shown and gone with its pill, over all the rows of a wrapped line.
+    The tint takes no click (one on it puts the caret in its line) and is
+    nothing of the markdown saved."""
+    wiki.write("garden", GARDEN_BEDS)
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Garden")
+    page.goto("/edit/garden")
+    mine = page_editor(page)
+    mine.expect_text(GARDEN_BEDS)
+    editing = [[{"name": "alice", "line": 4}, {"name": "bob", "line": 6}]]
+    _answer_with(page, editing)
+    ask_now(page)
+    pills, tints = page.locator(".place-pill:visible"), page.locator(".place-tint:visible")
+    expect(pills).to_have_count(2)
+    expect(tints).to_have_count(2)
+    field = box_of(mine.locator)
+    by_top = lambda boxes: sorted((box_of(boxes.nth(k)) for k in range(2)), key=lambda b: b["y"])
+    for text, pill, tint in zip(("Tulips.", "Daisies."), by_top(pills), by_top(tints)):
+        middle = pill["y"] + pill["height"] / 2
+        assert tint["y"] <= middle <= tint["y"] + tint["height"], (text, pill, tint)
+        assert tint["y"] <= mine.text_top(text) + 4 < tint["y"] + tint["height"], (text, tint)
+        assert tint["x"] <= field["x"] + 8 and tint["x"] + tint["width"] >= field["x"] + field["width"] - 8
+        # Daisies. wraps: its tint spans all its rows, Tulips.'s one.
+        assert (tint["height"] > 2 * pill["height"]) == (text == "Daisies."), (text, pill, tint)
+
+    # A click on the tinted line puts the caret there; what is typed is
+    # all the markdown saved.
+    tint = by_top(tints)[0]
+    mine.click(position={"x": 4, "y": tint["y"] + tint["height"] / 2 - field["y"]})
+    spot = mine.caret_spot()
+    assert spot.before + spot.after == "Tulips.", spot
+    mine.press("Home")
+    with page.expect_response("**/api/save/garden") as saved:
+        mine.type("Red ")
+    assert saved.value.ok
+    assert wiki.read("garden") == GARDEN_BEDS.replace("Tulips.", "Red Tulips.")
+
+    # Gone with the pills.
+    editing[0] = [{"name": "bob", "line": 6}]
+    ask_now(page)
+    expect(pills).to_have_count(1)
+    expect(tints).to_have_count(1)
+    editing[0] = []
+    ask_now(page)
+    expect(pills).to_have_count(0)
+    expect(tints).to_have_count(0)

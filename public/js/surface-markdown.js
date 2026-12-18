@@ -349,8 +349,9 @@ function changeBands(textarea) {
 // Where the others are (docs/spec/editor.md, Where the others are):
 // show(list) lays a pill with the names ({name, line}, the line one of
 // the field's) beside each line, outside the field on its right, in the
-// accent; where there is no room for it there (a phone, or less than 40px
-// to the card's edge and the gap after it) a thin bar in the field's
+// accent, and a light tint of the accent across the line's rows; where
+// there is no room for it there (a phone, or less than 40px to the
+// card's edge and the gap after it) a thin bar in the field's
 // left padding, the names its title. Under no pointer, hidden from assistive technology
 // (the file row's note names them), the names text: the field's value,
 // caret, focus, scroll and undo are never touched. The pills stay on
@@ -388,14 +389,19 @@ function placePills(textarea) {
     if (now === layout) return;
     layout = now;
     const shown = laid.list.length && !textarea.hidden && textarea.offsetParent;
-    const lines = shown ? [...new Set(laid.list.map(p => p.line))] : [];
+    const lines = shown ? [...new Set(laid.list.map(p => p.line))].sort((a, b) => a - b) : [];
     const starts = lineStarts(text);
-    const coords = lines.length ? textCoords(textarea, lines.map(line => starts[line])) : [];
+    // Each line's start and end, in the one mirror: the tint spans its rows.
+    const ends = lines.map(line => (starts[line + 1] ?? text.length + 1) - 1);
+    const coords = lines.length ? textCoords(textarea, lines.flatMap((line, k) => [starts[line], ends[k]])) : [];
     const top = textarea.clientTop - textarea.scrollTop;
-    layPills(textarea, pills, lines.map((line, k) => ({
-      line, names: laid.list.filter(p => p.line === line).map(p => p.name).join(', '),
-      top: top + coords[k].top, height: coords[k].height,
-    })), textarea.clientLeft + 6);
+    layPills(textarea, pills, lines.map((line, k) => {
+      const [first, last] = [coords[2 * k], coords[2 * k + 1]];
+      return {
+        line, names: laid.list.filter(p => p.line === line).map(p => p.name).join(', '),
+        top: top + first.top, height: first.height, span: last.top + last.height - first.top,
+      };
+    }), textarea.clientLeft + 6);
   }
   return { show(list) { laid = { text: textarea.value, list }; layout = ''; lay(); } };
 }

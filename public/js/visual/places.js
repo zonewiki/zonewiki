@@ -108,18 +108,23 @@ function firstText(doc, pos) {
   return at;
 }
 
-// Where a spot's first line is, from the host's top edge: {top, height};
-// null where it isn't drawn.
+// Where a spot's first line is, from the host's top edge: {top, height,
+// span}, span the height of its block for the tint (a code line's: the
+// line's; an item's: its own text's, not its inner lists'); null where it
+// isn't drawn.
 function boxOf(view, { pos, inText }, hostTop) {
   const at = inText ? pos : firstText(view.state.doc, pos);
   if (at !== null) {
     const c = view.coordsAtPos(at);
-    return { top: c.top - hostTop, height: c.bottom - c.top };
+    const item = !inText && ITEMS.test(view.state.doc.nodeAt(pos).type.name);
+    const block = inText ? null : view.nodeDOM(item ? at - 1 : pos);
+    const r = block?.getBoundingClientRect?.();
+    return { top: c.top - hostTop, height: c.bottom - c.top, span: r ? r.bottom - c.top : c.bottom - c.top };
   }
   const dom = view.nodeDOM(pos);
   if (!dom?.getBoundingClientRect) return null;
   const r = dom.getBoundingClientRect();
-  return { top: r.top - hostTop, height: Math.min(r.height, parseFloat(getComputedStyle(dom).lineHeight) || 24) };
+  return { top: r.top - hostTop, height: Math.min(r.height, parseFloat(getComputedStyle(dom).lineHeight) || 24), span: r.height };
 }
 
 // visualPlaces(editor, host, map): { caretLine, show(list) } for the
@@ -128,9 +133,9 @@ function boxOf(view, { pos, inText }, hostTop) {
 // focus; undefined where it can't tell (in no piece: the empty last
 // paragraph, which writes nothing; the page can't be written). show: a
 // pill for each spot with someone on it, the names joined by commas in the
-// list's order (by line, then name); a line not shown at a spot, or not a
-// line, none. Each place follows the edits after (the doc's mapping), and
-// goes when its node or character is taken out or a new text is set (no
+// list's order (by line, then name), its block tinted; a line not shown
+// at a spot, or not a line, none. Each place follows the edits after
+// (the doc's mapping), and goes when its node or character is taken out or a new text is set (no
 // transaction: setText); laid again in the next frame after an edit or a
 // change of the host's or the window's size, none while it is hidden.
 export function visualPlaces(editor, host, map) {
