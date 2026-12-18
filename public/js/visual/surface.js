@@ -704,7 +704,10 @@ function likest(fragment, bs) {
 // blocks' numbers aside, set after), so the selection maps through as
 // through typing: before the change it stays, after it it keeps its
 // characters, inside it it goes to the end of what came in. Where the
-// fitted replace wouldn't give the nodes, the whole range is replaced.
+// change is inside one text block, each run of it is a replace of its
+// own (by changedRuns over inlineItems), so text put in around her own (a selection's) maps
+// as typed there, outside it. Where the fitted replace wouldn't give the
+// nodes, the whole range is replaced.
 function replaceChanged(tr, from, to, nodes) {
   const Fragment = tr.doc.content.constructor;
   const fresh = Fragment.from(nodes), probe = EditorState.create({ doc: tr.doc }).tr;
@@ -714,8 +717,20 @@ function replaceChanged(tr, from, to, nodes) {
     let { a: endA, b: endB } = was.findDiffEnd(now);
     const over = start - Math.min(endA, endB);   // a run repeated: the change after the common start
     if (over > 0) { endA += over; endB += over; }
+    const doc = tr.doc.type.create(null, fresh);
+    const old = inlineItems(tr.doc, from + start, from + endA), put = inlineItems(doc, start, endB);
+    // A single character kept between two runs is chance (a word
+    // rewritten), not her text: those runs are one.
+    const runs = (old && put ? changedRuns(old, put) : []).reduce((rs, r) => {
+      const last = rs[rs.length - 1];
+      if (last && r.oldFrom - last.oldTo < 2) Object.assign(last, { to: r.to, oldTo: r.oldTo });
+      else rs.push({ ...r });
+      return rs;
+    }, []);
     try {
-      probe.replace(from + start, from + endA, tr.doc.type.create(null, fresh).slice(start, endB));
+      if (runs.length > 1) {
+        for (const r of runs.reverse()) probe.replace(from + start + r.oldFrom, from + start + r.oldTo, doc.slice(start + r.from, start + r.to));
+      } else probe.replace(from + start, from + endA, doc.slice(start, endB));
     } catch {
       tr.replaceWith(from, to, nodes);   // a slice that doesn't fit there
       return;
@@ -732,6 +747,24 @@ function replaceChanged(tr, from, to, nodes) {
     return;
   }
   for (const step of probe.steps) tr.step(step);
+}
+
+// The positions from..to of doc as one string each (a character with its
+// marks, a leaf node with its attributes), for changedRuns; null where
+// they aren't all inline content of one text block.
+function inlineItems(doc, from, to) {
+  const $from = doc.resolve(from);
+  if (!$from.parent.inlineContent || !$from.sameParent(doc.resolve(to))) return null;
+  const items = [], marks = n => '\0' + JSON.stringify(n.marks);
+  let ok = true;
+  doc.nodesBetween(from, to, (n, pos) => {
+    if (!n.isInline) return true;
+    if (n.isText) for (let i = Math.max(from, pos); i < Math.min(to, pos + n.nodeSize); i++) items.push(n.text[i - pos] + marks(n));
+    else if (n.isLeaf) items.push('\ufffc' + n.type.name + JSON.stringify(n.attrs) + marks(n));
+    else ok = false;
+    return false;
+  });
+  return ok ? items : null;
 }
 
 // The selection anchor..head (a TextSelection, not empty) through tr,

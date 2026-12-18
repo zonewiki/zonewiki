@@ -693,21 +693,50 @@ def test_a_change_taking_out_all_of_a_selection_leaves_the_blocks_beside_it(besi
     editor.expect_text(re.compile(apart))
 
 
+# bob's change in her block around her selection "line 21", her own text
+# left unchanged inside it: what he put in at an end stays outside.
+SELECT_AROUND_LANDS = {
+    "both_ends": (lambda t: t.replace("Intro line 21.", "Intro XXline 21YY."), r"Intro XXYY\."),
+    "one_end_and_past": (lambda t: t.replace("Intro line 21.", "Intro XXline 21!"), r"Intro XX!"),
+}
+
+
+@pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
+@pytest.mark.parametrize("change", SELECT_AROUND_LANDS)
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_change_around_a_selection_leaves_it_on_her_text(change, backward, editor_surface, together, wiki):
+    """His text put in at both ends of her selection, or at one end with a
+    change past the other, lands as steps around her text, not one
+    replace over it: her selection stays on "line 21", and a Backspace
+    takes out none of his text."""
+    open_, bob = together
+    alice = open_("visual")
+    editor = page_editor(alice)
+    editor.select_across("line 2", "1", backward=backward, skip=2)   # in "Intro line 21."
+    assert (editor.selected_text(), editor.selection_backward()) == ("line 21", backward)
+    land, left = SELECT_AROUND_LANDS[change]
+    kept_view_land(alice, bob, wiki, land)
+    assert (editor.selected_text(), editor.selection_backward()) == ("line 21", backward), \
+        "her selection stays on her text, his outside it"
+    editor.press("Backspace")
+    editor.expect_text(re.compile(left))
+
+
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
 def test_a_change_from_a_selection_end_to_past_the_other_selects_nothing(editor_surface, together, wiki):
     """bob's change in her block from right at her selection's start to
-    past its end lands as one replace with her end inside it: no text of
-    hers surely left, so a caret, not his text and the rest of her block
-    selected (a Backspace would take them out)."""
+    past its end, none of her text left in it, lands as one replace with
+    her end inside it: a caret, not his text selected (a Backspace would
+    take it out)."""
     open_, bob = together
     alice = open_("visual")
     editor = page_editor(alice)
     editor.select_text("line 21")
     assert editor.selected_text() == "line 21"
-    kept_view_land(alice, bob, wiki, lambda t: t.replace("Intro line 21.", "Intro XXline 21.!"))
-    assert editor.selected_text() == "", "nothing she selected is surely left"
+    kept_view_land(alice, bob, wiki, lambda t: t.replace("Intro line 21.", "Intro XYZ!"))
+    assert editor.selected_text() == "", "nothing she selected is left"
     editor.press("Backspace")
-    editor.expect_text(re.compile(r"Intro XXline 21\."))
+    editor.expect_text(re.compile(r"Intro XYZ\n"))
 
 
 class TestFirefox:
