@@ -139,7 +139,7 @@ func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
 	text, views := sv.maskEmbeds(rq, text, viewSite{Page: o.Page, Settings: o.EditSlug != "" && o.EditSlug == o.Page}, false)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
-		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
+		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links, Reader: readerOf(rq)}
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
@@ -172,6 +172,15 @@ func (sv *Server) tocTaskRefs(rq *shared.Req, toc []render.TOCEntry, refs []stri
 	}
 }
 
+// readerOf: the name of who reads a render (render.Env.Reader), "" for
+// no one.
+func readerOf(rq *shared.Req) string {
+	if rq == nil {
+		return ""
+	}
+	return rq.User.Name
+}
+
 func requestHost(rq *shared.Req) string {
 	if rq == nil || rq.Asked == nil {
 		return ""
@@ -191,7 +200,7 @@ func (sv *Server) renderNotes(rq *shared.Req, texts []string, lineBreaks bool) [
 		text, stash := mdtext.MaskCode(text)
 		text, views := sv.maskEmbeds(rq, text, viewSite{}, true)
 		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-		result := sv.markdown(text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
+		result := sv.markdown(text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true, Reader: readerOf(rq)}, false)
 		out[i] = sv.injectEmbeds(rq, result, views, nil)
 	}
 	return out
@@ -442,7 +451,7 @@ func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article st
 	for n := 1; attr != "" && strings.Contains(article, attr+`="`+hid+`"`); n++ {
 		hid = "sources-" + strconv.Itoa(n)
 	}
-	env := &render.Env{Host: requestHost(rq), Wikilink: sv.wikilinker(rq, nil, "")}
+	env := &render.Env{Host: requestHost(rq), Wikilink: sv.wikilinker(rq, nil, ""), Reader: readerOf(rq)}
 	var items strings.Builder
 	for _, s := range sources {
 		items.WriteString("<li>" + sv.markdown(s, env, true) + "</li>")

@@ -11,6 +11,7 @@ from playwright.sync_api import expect
 
 from conftest import _new_page, box_of, wait_until
 from editor_driver import END, VisualField, markdown_field, page_editor, task_notes
+from tests import settings
 
 
 def typed_end(typed, surface):
@@ -196,7 +197,7 @@ def test_preview_checkbox_toggles_matching_line(page, wiki):
     editor = page_editor(page)
     # Ticked, it records when, as the page view does; the next box, after
     # the stamp, is still found where it is now.
-    stamp = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->"
+    stamp = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + "-->"
     first = re.escape("- [x] first [x] note") + stamp + "\n"
     editor.expect_text(re.compile(first))
     boxes.nth(1).click()
@@ -489,7 +490,7 @@ def editor_ticked(text, *items):
     pattern = re.escape(text)
     for item in items:
         pattern = pattern.replace(re.escape(f"- [ ] {item}\n"),
-                                  re.escape(f"- [x] {item}") + r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->\n")
+                                  re.escape(f"- [x] {item}") + r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + r"-->\n")
     return re.compile("^" + pattern + "$")
 
 

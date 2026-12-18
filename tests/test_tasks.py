@@ -2213,7 +2213,7 @@ class TestNotes:
         resp = self._toggle(client, tid, 0)
         assert resp.status_code == 200
         desc = resp.get_json()["description"]
-        assert re.fullmatch(r"Need:\n- \[x\] eggs <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->\n- \[x\] flour", desc)
+        assert re.fullmatch(rf"Need:\n- \[x\] eggs <!--d:\d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\d by:{settings.TEST_USER}-->\n- \[x\] flour", desc)
         assert client.get("/api/tasks").get_json()[0]["description"] == desc
         # Again (undo): unticked, the date gone.
         assert self._toggle(client, tid, 0).get_json()["description"] == "Need:\n- [ ] eggs\n- [x] flour"

@@ -1370,7 +1370,7 @@ def test_visual_link_dialog_searches_again_when_the_pages_come(page, wiki):
 # (js/visual/uploads.js, ticks.js, surface.js's taskListTarget; editor.js's
 # actions for the visual toolbar.)
 
-VISUAL_STAMP = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->"
+VISUAL_STAMP = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + "-->"
 
 
 def visual_uploads_open(page, wiki, slug, text):
@@ -1421,7 +1421,7 @@ def test_a_tick_of_a_task_item_writes_the_d_of_its_t_stamp(page, wiki):
     text = "- [ ] Call Bob <!--t:2026-12-01T09:00:00-->\n"
     box = visual_uploads_open(page, wiki, "ticks", text)
     visual_uploads_tick(box, "Call Bob")
-    assert re.fullmatch(r"- \[x\] Call Bob <!--t:2026-12-01T09:00:00 d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->\n",
+    assert re.fullmatch(r"- \[x\] Call Bob <!--t:2026-12-01T09:00:00 d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + r"-->\n",
                         visual_uploads_text(page))
     visual_uploads_tick(box, "Call Bob")
     assert visual_uploads_text(page) == text
@@ -1901,6 +1901,14 @@ def test_the_textbox_is_labelled_in_the_wikis_language(page, wiki, monkeypatch):
     expect(box).to_have_attribute("aria-multiline", "true")
     expect(box.get_by_role("img", name="Done 2026-12-01")).to_have_count(1)
     expect(box.get_by_role("img", name="Task list, kept as written")).to_have_count(1)
+
+
+def test_a_ticks_chip_names_who_ticked_unless_its_the_reader(page, wiki):
+    text = (TOOLBAR_PAGE + "\n- [x] theirs <!--d:2026-12-01T10:00:00 by:someone-else-->\n"
+            "- [x] mine <!--d:2026-12-02T10:00:00 by:" + settings.TEST_USER + "-->\n")
+    _, box = visual_toolbar_open(page, wiki, text=text)
+    expect(box.get_by_role("img", name="Done 2026-12-01 by someone-else")).to_have_text("✓ 2026-12-01 · someone-else")
+    expect(box.get_by_role("img", name="Done 2026-12-02", exact=True)).to_have_text("✓ 2026-12-02")
 
 
 def test_tab_indents_in_a_list_and_moves_in_a_table_and_esc_tab_leaves(page, wiki):

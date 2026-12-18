@@ -78,6 +78,10 @@ type Env struct {
 	// Logf: where a render's problem is told, as Zonewiki's log writes a
 	// line; nil: nowhere.
 	Logf func(format string, args ...any)
+	// Reader: the name of who reads the render; a tick's chip names who
+	// ticked the box only where that was someone else (taskDates). "": no
+	// one signed in, so every name shows.
+	Reader string
 }
 
 // TOCEntry: a ## or ### heading as the side column lists it: its level,
@@ -120,7 +124,7 @@ func Markdown(src string, env *Env, inline bool) string {
 	}
 	m.renderer.env, m.transformer.env = nil, nil
 	// Escaped text never holds a "<!--", so only raw HTML's comments match.
-	out := taskDates(buf.String())
+	out := taskDates(buf.String(), env.Reader)
 	if inline {
 		out = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(out), "<p>"), "</p>")
 	}
@@ -663,21 +667,31 @@ func (r *zoneRenderer) checkbox(w util.BufWriter, src []byte, node ast.Node, ent
 	return ast.WalkContinue, nil
 }
 
-// Task metadata comments (mdtext.TaskMetaSrcRE, mdtext.TaskDoneOnlyRE) as date chips.
-func taskDates(s string) string {
+// Task metadata comments (mdtext.TaskMetaSrcRE, mdtext.TaskDoneOnlyRE) as
+// date chips; a done chip names who ticked the box when that wasn't the
+// reader. The name is one mdtext.tickerName matches: nothing to escape.
+func taskDates(s, reader string) string {
 	chip := func(kind, title, d string) string {
 		return fmt.Sprintf(`<span class="task-date task-date-%s" title="%s %s">%s</span>`, kind, title, d, mdtext.RunePrefix(d, 10))
+	}
+	done := func(d, by string) string {
+		if by == "" || by == reader {
+			return chip("done", "Done", d)
+		}
+		return fmt.Sprintf(`<span class="task-date task-date-done" title="Done %s by %s">%s · <span class="task-date-by">%s</span></span>`,
+			d, by, mdtext.RunePrefix(d, 10), by)
 	}
 	s = mdtext.TaskMetaSrcRE.ReplaceAllStringFunc(s, func(m string) string {
 		g := mdtext.TaskMetaSrcRE.FindStringSubmatch(m)
 		out := chip("created", "Created", g[1])
 		if g[2] != "" {
-			out += chip("done", "Done", g[2])
+			out += done(g[2], g[3])
 		}
 		return out
 	})
 	return mdtext.TaskDoneOnlyRE.ReplaceAllStringFunc(s, func(m string) string {
-		return chip("done", "Done", mdtext.TaskDoneOnlyRE.FindStringSubmatch(m)[1])
+		g := mdtext.TaskDoneOnlyRE.FindStringSubmatch(m)
+		return done(g[1], g[2])
 	})
 }
 

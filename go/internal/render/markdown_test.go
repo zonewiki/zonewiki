@@ -141,6 +141,24 @@ func TestTaskDates(t *testing.T) {
 		`<code>&lt;!--d:2026-06-13T09:00:00--&gt;</code>`)
 }
 
+// A done chip names who ticked the box, unless that is the reader.
+func TestTaskDatesNameWhoTicked(t *testing.T) {
+	src := "- [x] a <!--d:2026-06-13T09:00:00 by:anna-->\n- [x] b <!--t:2026-06-12T18:35:00 d:2026-06-13T09:00:00 by:anna-->\n"
+	other := `<span class="task-date task-date-done" title="Done 2026-06-13T09:00:00 by anna">2026-06-13 · <span class="task-date-by">anna</span></span>`
+	html := render(t, src, Env{Reader: "bob"})
+	if strings.Count(html, other) != 2 {
+		t.Errorf("for bob: %s", html)
+	}
+	if html := render(t, src, Env{}); strings.Count(html, other) != 2 {
+		t.Errorf("for no one signed in: %s", html)
+	}
+	html = render(t, src, Env{Reader: "anna"})
+	if strings.Contains(html, "anna") || strings.Count(html, `<span class="task-date task-date-done" title="Done 2026-06-13T09:00:00">2026-06-13</span>`) != 2 {
+		t.Errorf("for anna, who ticked them: %s", html)
+	}
+	expectIn(t, render(t, "- [x] c <!--d:2026-06-13T09:00:00 by:Anna-->\n", Env{}), "<!--d:2026-06-13T09:00:00 by:Anna-->")
+}
+
 // The rest is goldmark's: tables, strikethrough, footnotes, deflists, raw HTML.
 func TestGoldmarkFeatures(t *testing.T) {
 	html := render(t, "| a | b |\n|---|:-:|\n| 1 | ~~2~~ |\n\nA note[^1].\n\n[^1]: The note.\n\nTerm\n: Def\n\n<div class=\"x\">raw</div>\n", Env{})

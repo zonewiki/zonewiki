@@ -17,6 +17,7 @@ from playwright.sync_api import expect
 
 from test_visual_edits import visual_edits_caret
 from test_visual_roundtrip import visual_rt, visual_rt_mount
+from tests import settings
 
 XSS = '<img src=x onerror="window.visualPasteHit=1">'
 # Raw HTML that would run on the page (tags, not &lt;… nor in a code block).
@@ -363,7 +364,7 @@ def test_ticking_keeps_a_forged_comment_apart(page, wiki):
       if (n.type.name === 'taskItem') tr.setNodeMarkup(pos, null, { ...n.attrs, checked: true }); });
       ed.view.dispatch(tr); })()""")
     out = visual_paste_text(page)
-    assert re.fullmatch(r"- \[x\] t " + re.escape(forged) + r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->\n", out), out
+    assert re.fullmatch(r"- \[x\] t " + re.escape(forged) + r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + r"-->\n", out), out
     chips = page.locator(".zv-host .zv-raw-comment")
     expect(chips.first).to_have_text(forged)
 

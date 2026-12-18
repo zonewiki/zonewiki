@@ -1649,6 +1649,15 @@ class TestApiToggleCheckbox:
         assert "- [x] task one" in text
         assert "- [ ] task two" in text
 
+    def test_a_tick_names_who_ticked(self, client, wiki_dir):
+        # The stamp says who ticked; the page view names them only to others.
+        path = write_page(wiki_dir, "who-ticked", "# W\n\n- [ ] mine\n- [x] theirs <!--d:2026-01-02T10:00:00 by:someone-else-->\n")
+        client.post("/api/toggle-checkbox/who-ticked", data={"idx": "0"}, headers=HOST)
+        assert re.search(rf"- \[x\] mine <!--d:\d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\d by:{settings.TEST_USER}-->", path.read_text())
+        page = client.get("/page/who-ticked", headers=HOST).get_data(as_text=True)
+        assert '<span class="task-date-by">someone-else</span>' in page
+        assert f'<span class="task-date-by">{settings.TEST_USER}</span>' not in page
+
     def test_toggles_checked_to_unchecked(self, client, wiki_dir):
         path = write_page(wiki_dir, "toggle-back", "# CB\n\n- [x] done task\n")
         client.post("/api/toggle-checkbox/toggle-back", data={"idx": "0"}, headers=HOST)

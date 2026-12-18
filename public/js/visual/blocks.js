@@ -161,7 +161,7 @@ export function readBlocks(text, { lex, parse, embeds = embedPatterns() }) {
 
 const ITEM_RE = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)(.*)$/;
 const CHECK_RE = /^([ \t]*[-*+][ \t]+\[)([ xX])(\][ \t]+.*)$/;
-const STAMP_RE = /[ \t]*<!--(?:t:\S+(?:\s+d:\S+)?|d:\S+)-->/g;
+const STAMP_RE = /[ \t]*<!--(?:t:\S+(?:\s+d:\S+(?:\s+by:\S+)?)?|d:\S+(?:\s+by:\S+)?)-->/g;
 
 const cellsOf = row => row.trim().slice(1, -1).split(/(?<!\\)\|/).map(c => c.trim());
 
@@ -209,16 +209,16 @@ function itemLevels(lines) {
 
 // A checkbox ticked or unticked, the rest the same: the old line, with
 // when it was ticked recorded as the new line has it (the tick put the
-// stamp in, ticks.js: written again later, it keeps that time), or taken
-// out. A tick the new line has no stamp of is no such line.
+// stamp in, ticks.js: written again later, it keeps that time and name),
+// or taken out. A tick the new line has no stamp of is no such line.
 function toggled(old, line) {
   const a = CHECK_RE.exec(old), b = CHECK_RE.exec(line);
   if (!a || !b || (a[2] === ' ') === (b[2] === ' ')) return null;
   const text = t => sameLine(t.replace(STAMP_RE, ''));
   if (text(a[3]) !== text(b[3])) return null;
-  const when = /\bd:(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)-->/.exec(b[3]);
+  const when = /\bd:(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\s+by:([a-z0-9]+(?:-[a-z0-9]+)*))?-->/.exec(b[3]);
   if (a[2] === ' ' && !when) return null;
-  return toggleCheckboxText(old, a[1].length, when?.[1]);
+  return toggleCheckboxText(old, a[1].length, when?.[1], when ? when[2] || '' : undefined);
 }
 
 function keepLine(old, line, levelOld, levelNew) {

@@ -1577,6 +1577,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 }
 .task-date-created { background: var(--code-bg); color: var(--muted); }
 .task-date-done    { background: color-mix(in srgb, var(--link) 15%, var(--bg)); color: var(--link); }
+.task-date-by { font-family: var(--sans); }
 
 /* ── Backlinks ───────────────────────────────────────────────────────────────── */
 

@@ -777,7 +777,7 @@ func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int) (*access
 		return nil, err
 	}
 	text := t.Description
-	toggled := render.ToggleNthCheckbox(text, idx, false, tk.Now(), oplog.Logf)
+	toggled := render.ToggleNthCheckbox(text, idx, false, tk.Now(), user.Name, oplog.Logf)
 	if toggled == text {
 		return t, nil
 	}

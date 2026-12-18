@@ -9,9 +9,10 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import wait_until
+from tests import settings
 
 # The stamp a tick adds: when it was ticked.
-STAMP = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->"
+STAMP = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + "-->"
 
 
 def surface_md_make(page, wiki, text="", opts="{}"):

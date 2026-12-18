@@ -5085,7 +5085,7 @@ def test_notes_editor_has_the_bar_and_a_preview(page, wiki):
     expect(preview.locator(".task-date-done")).to_have_count(1)
     page.keyboard.press("F2")
     expect(notes.locator).to_be_visible()
-    notes.expect_text(re.compile(r"- \[x\] eggs <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->$"))
+    notes.expect_text(re.compile(r"- \[x\] eggs <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + "-->$"))
     # The modal always opens in Edit.
     page.keyboard.press("F2")
     page.keyboard.press("Escape")

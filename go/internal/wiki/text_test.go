@@ -41,7 +41,7 @@ func TestToggleCheckboxCases(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
 	toggle := func(content string, idx int) string {
-		return render.ToggleNthCheckbox(content, idx, true, wk.Store.Now(), oplog.Logf)
+		return render.ToggleNthCheckbox(content, idx, true, wk.Store.Now(), "", oplog.Logf)
 	}
 	// Ticking stamps the day, unticking takes it off; the created date stays.
 	wikitest.ExpectIn(t, toggle("- [ ] task\n", 0), "<!--d:")

@@ -124,3 +124,29 @@ def test_a_lists_name_and_a_date_word_agree(answers, key):
     (parseDateWord in tasks-core.js): the server's answers."""
     diffs = _differences(answers, key, want=lambda case, k: case.get(k))      # none: the key is left out
     assert not diffs, _report(diffs)
+
+
+def test_a_tick_names_who_ticked():
+    """The browser's tick writes the name as the server's does
+    (go/internal/render/checkboxes_test.go TestTickRecordsWho: the same
+    text and the same answers), and unticking takes it out."""
+    text = "- [ ] a\n- [ ] b <!--t:2026-01-01T10:00:00-->\n"
+    ticked = ("- [x] a <!--d:2026-05-04T03:02:01 by:anna-b-->\n"
+              "- [x] b <!--t:2026-01-01T10:00:00 d:2026-05-04T03:02:01 by:anna-b-->\n")
+    with tempfile.TemporaryDirectory(prefix="tickname_") as work:
+        module = Path(work) / "mdtext.mjs"
+        module.write_text((REPO / "public" / "js" / "mdtext.js").read_text(encoding="utf-8"), encoding="utf-8")
+        script = f"""
+import * as T from {json.dumps(module.as_uri())};
+const text = {json.dumps(text)}, now = '2026-05-04T03:02:01';
+const tick = (t, by) => (u => T.toggleCheckboxText(u, u.indexOf('\\n') + 4, now, by))(T.toggleCheckboxText(t, 3, now, by));
+const ticked = tick(text, 'anna-b');
+console.log(JSON.stringify([ticked, tick(ticked, 'bob'),
+  T.toggleCheckboxText('- [ ] a <!--d:2026-01-01T10:00:00 by:anna-->', 3, now, 'bob'),
+  T.toggleCheckboxText(text, 3, now, '')]));
+"""
+        run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    got = json.loads(run.stdout)
+    assert got == [ticked, text, "- [x] a <!--d:2026-05-04T03:02:01 by:bob-->",
+                   "- [x] a <!--d:2026-05-04T03:02:01-->\n- [ ] b <!--t:2026-01-01T10:00:00-->\n"]

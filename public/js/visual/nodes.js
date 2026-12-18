@@ -10,7 +10,7 @@
 // in attributes, and a paragraph's line breaks are softBreak nodes.
 import { CodeBlock, DOMSerializer, Extension, ListItem, Node, StarterKit, Table, TaskItem, TaskList, TableKit, mergeAttributes }
   from '../../vendor/tiptap/tiptap.js';
-import { wikilinkHref } from '../mdtext.js';
+import { tickerName, wikilinkHref } from '../mdtext.js';
 import { embedPatterns } from './blocks.js';
 import { ENTITY_RE, MATH_RE, OBJ, escapeText, escapesOf } from '../textescape.js';
 import { frontForm, frontSummary } from './frontform.js';
@@ -151,18 +151,22 @@ function entityChar(src) {
 // as written. Any other comment shows its text: a browser may end it
 // earlier than the editor reads it (<!--d:… --!><img …> -->), so what
 // follows would be live on the page.
-const STAMP_TIME = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d';
-const EXACT_STAMP = new RegExp(`^<!--(?:t:${STAMP_TIME}(?: d:(${STAMP_TIME}))?|d:(${STAMP_TIME}))-->$`);
+const STAMP_TIME = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d', STAMP_BY = '(?: by:([a-z0-9]+(?:-[a-z0-9]+)*))?';
+const EXACT_STAMP = new RegExp(`^<!--(?:t:${STAMP_TIME}(?: d:(${STAMP_TIME})${STAMP_BY})?|d:(${STAMP_TIME})${STAMP_BY})-->$`);
 export const isExactStamp = src => EXACT_STAMP.test(src);
+// A stamp's day and who ticked, the name only where that was someone else
+// than the reader (as the page view's chip, render.taskDates).
 function stampOf(src) {
   const m = EXACT_STAMP.exec(src);
-  return m && { done: (m[1] || m[2] || '').slice(0, 10) };
+  if (!m) return null;
+  const by = m[2] || m[4] || '';
+  return { done: (m[1] || m[3] || '').slice(0, 10), by: by !== tickerName() ? by : '' };
 }
 
 function rawChipText(kind, src) {
   if (kind === 'comment') {
     const stamp = stampOf(src);
-    if (stamp) return stamp.done ? `✓ ${stamp.done}` : '<!-- -->';
+    if (stamp) return stamp.done ? `✓ ${stamp.done}${stamp.by ? ` · ${stamp.by}` : ''}` : '<!-- -->';
   }
   if (kind === 'entity') return entityChar(src);
   return src;
@@ -176,7 +180,7 @@ const CHIP_NAMES = { footnote: 'Footnote', image: 'Image', comment: 'Comment', h
 function rawChipLabel(kind, src) {
   if (kind === 'entity') return {};
   const stamp = kind === 'comment' && stampOf(src);
-  if (stamp?.done) return { role: 'img', 'aria-label': `Done ${stamp.done}` };
+  if (stamp?.done) return { role: 'img', 'aria-label': `Done ${stamp.done}${stamp.by ? ` by ${stamp.by}` : ''}` };
   const held = kind === 'image' ? `: ${src.match(/^!\[([^\]]*)\]/)?.[1] || 'no description'}`
     : kind === 'footnote' ? ` ${src.slice(2, -1)}` : kind === 'math' || kind === 'html' || (kind === 'comment' && !stamp) ? `: ${src}`
       : CHIP_NAMES[kind] || kind === 'comment' ? '' : `: ${src}`;

@@ -103,6 +103,7 @@ A full name like `:tada:` turns into 🎉 when you type the closing colon.
   `Ctrl+Shift+X` ticks or unticks the item on the cursor's line.
 - You can tick a checkbox in the preview, and on the page itself without opening the editor.
   Zonewiki notes when it was ticked as a small date chip, and offers **Undo**.
+  When someone else ticked it, the chip says who too (**2026-12-18 · anna**); your own ticks show the date alone.
 
 ### Snippets
 
@@ -245,7 +246,7 @@ Pasted text keeps its formatting where Markdown can hold it:
 
 ### Checklists and tasks in the visual editor
 
-Tick a checklist item's box and Zonewiki notes when, as a small date chip beside it, as it does everywhere.
+Tick a checklist item's box and Zonewiki notes when and who, as a small date chip beside it, as it does everywhere.
 **Make a task** works on the selected text, or on each line the selection touches; the task references become chips.
 
 ### The frontmatter form

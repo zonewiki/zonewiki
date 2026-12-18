@@ -264,13 +264,22 @@ export function localStamp(d = new Date()) {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
+// Who ticks: the signed-in user's name, "" for none (a wiki without
+// users, or no page around: the Node tests).
+export function tickerName() {
+  return (typeof document !== 'undefined' && document.body?.dataset.user) || '';
+}
+
 // The text with the checkbox whose mark is at `at` ticked or unticked,
-// recording when as the server does (mdtext.ToggleCheckbox): ticking adds
-// <!--d:YYYY-MM-DDTHH:MM:SS--> (or the d: of an item's <!--t:…-->), shown
-// as a date chip; unticking takes it out. `now`: the stamp (localStamp).
-const TASK_META_RE = /<!--t:(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\s+d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)?-->/;
-const TASK_DONE_RE = /<!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->/;
-export function toggleCheckboxText(text, at, now = localStamp()) {
+// recording when and by whom as the server does (mdtext.ToggleCheckbox):
+// ticking adds <!--d:YYYY-MM-DDTHH:MM:SS by:name--> (or the d: and by: of
+// an item's <!--t:…-->; no by: without a name), shown as a date chip;
+// unticking takes it out. `now`: the stamp (localStamp); `by`: the name
+// (tickerName).
+const TICK_TIME = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d', TICK_BY = '(?:\\s+by:[a-z0-9]+(?:-[a-z0-9]+)*)?';
+const TASK_META_RE = new RegExp(`<!--t:(${TICK_TIME})(?:\\s+d:${TICK_TIME}${TICK_BY})?-->`);
+const TASK_DONE_RE = new RegExp(`<!--d:${TICK_TIME}${TICK_BY}-->`);
+export function toggleCheckboxText(text, at, now = localStamp(), by = tickerName()) {
   if (at === undefined || (text[at] !== ' ' && text[at] !== 'x' && text[at] !== 'X')) return text;
   const checking = text[at] === ' ';
   const start = text.lastIndexOf('\n', at) + 1;
@@ -278,10 +287,11 @@ export function toggleCheckboxText(text, at, now = localStamp()) {
   if (end === -1) end = text.length;
   let line = text.slice(start, at) + (checking ? 'x' : ' ') + text.slice(at + 1, end);
   const meta = line.match(TASK_META_RE);
+  const stamp = by ? `${now} by:${by}` : now;
   if (checking) {
-    if (meta) line = line.replace(TASK_META_RE, `<!--t:${meta[1]} d:${now}-->`);
-    else if (TASK_DONE_RE.test(line)) line = line.replace(TASK_DONE_RE, `<!--d:${now}-->`);
-    else line = `${line.trimEnd()} <!--d:${now}-->`;
+    if (meta) line = line.replace(TASK_META_RE, `<!--t:${meta[1]} d:${stamp}-->`);
+    else if (TASK_DONE_RE.test(line)) line = line.replace(TASK_DONE_RE, `<!--d:${stamp}-->`);
+    else line = `${line.trimEnd()} <!--d:${stamp}-->`;
   } else if (meta) {
     line = line.replace(TASK_META_RE, `<!--t:${meta[1]}-->`);
   } else {

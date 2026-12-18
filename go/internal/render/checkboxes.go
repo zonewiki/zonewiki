@@ -103,14 +103,15 @@ func TaskLineKeys(content string, logf func(format string, args ...any)) []strin
 }
 
 // ToggleNthCheckbox ticks or unticks the Nth checkbox (0-based) the text
-// renders, recording when it was done (at); an index past the last
-// changes nothing. frontmatter and logf as taskItems.
-func ToggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time, logf func(format string, args ...any)) string {
+// renders, recording when it was done (at) and by whom (by, as
+// mdtext.ToggleCheckbox); an index past the last changes nothing.
+// frontmatter and logf as taskItems.
+func ToggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time, by string, logf func(format string, args ...any)) string {
 	items := taskItems(content, frontmatter, logf)
 	if idx >= len(items) {
 		return content
 	}
-	return mdtext.ToggleCheckbox(content, items[idx], at)
+	return mdtext.ToggleCheckbox(content, items[idx], at, by)
 }
 
 // OnlyTicksApart: was and now, two texts of a page (frontmatter as
@@ -151,18 +152,20 @@ func itemsByLine(content string, logf func(format string, args ...any)) map[int]
 }
 
 // tickedInto: ticking the item it of the line was (one line), up to three
-// times, makes now, each tick stamped with the time now's done stamp
-// says (none: a stamp now can't have).
+// times, makes now, each tick stamped with the time and the name now's
+// done stamp says (none: a stamp now can't have).
 func tickedInto(was string, it mdtext.TaskLine, now string) bool {
-	at := time.Time{}
+	at, by := time.Time{}, ""
 	if m := mdtext.TaskMetaSrcRE.FindStringSubmatch(now); m != nil && m[2] != "" {
 		at, _ = time.Parse("2006-01-02T15:04:05", m[2])
+		by = m[3]
 	} else if m := mdtext.TaskDoneOnlyRE.FindStringSubmatch(now); m != nil {
 		at, _ = time.Parse("2006-01-02T15:04:05", m[1])
+		by = m[2]
 	}
 	line := was
 	for range 3 {
-		line = mdtext.ToggleCheckbox(line, mdtext.TaskLine{Start: it.Start, End: it.End}, at)
+		line = mdtext.ToggleCheckbox(line, mdtext.TaskLine{Start: it.Start, End: it.End}, at, by)
 		if line == now {
 			return true
 		}

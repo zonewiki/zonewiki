@@ -274,14 +274,20 @@ func literalSpans(line string) []literalSpan {
 }
 
 // Task metadata in markdown: - [ ] task <!--t:2026-06-12T18:35:00-->,
-// - [x] task <!--t:2026-06-12T18:35:00 d:2026-06-12T19:00:00-->.
+// - [x] task <!--t:2026-06-12T18:35:00 d:2026-06-12T19:00:00 by:anna-->.
 const isoSecond = `\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}`
 
-// TaskMetaSrcRE: <!--t:made d:done-->, d: optional; TaskDoneOnlyRE:
-// <!--d:done--> alone.
+// tickerName: who ticked an item, as a user's name is written
+// (place.UserNameRE, which this package can't import).
+const tickerName = `[a-z0-9]+(?:-[a-z0-9]+)*`
+
+// TaskMetaSrcRE: <!--t:made d:done by:who-->, d: and by: optional (groups
+// 1–3); TaskDoneOnlyRE: <!--d:done by:who--> alone, by: optional (groups
+// 1–2).
 var (
-	TaskMetaSrcRE  = regexp.MustCompile(`<!--t:(` + isoSecond + `)(?:` + SpaceClass + `+d:(` + isoSecond + `))?-->`)
-	TaskDoneOnlyRE = regexp.MustCompile(`<!--d:(` + isoSecond + `)-->`)
+	TaskMetaSrcRE = regexp.MustCompile(`<!--t:(` + isoSecond + `)(?:` + SpaceClass + `+d:(` + isoSecond + `)(?:` +
+		SpaceClass + `+by:(` + tickerName + `))?)?-->`)
+	TaskDoneOnlyRE = regexp.MustCompile(`<!--d:(` + isoSecond + `)(?:` + SpaceClass + `+by:(` + tickerName + `))?-->`)
 )
 
 // ---- Lines ----
@@ -577,8 +583,9 @@ func TaskLineKeys(content string, items []TaskLine) []string {
 }
 
 // ToggleCheckbox ticks or unticks the checkbox it, recording when it was
-// done (at).
-func ToggleCheckbox(content string, it TaskLine, at time.Time) string {
+// done (at) and by whom (by, a user's name; "": no one named, a wiki
+// without users).
+func ToggleCheckbox(content string, it TaskLine, at time.Time, by string) string {
 	lines := SplitLines(content)
 	line := lines[it.Index]
 	body := strings.TrimRight(line, "\n")
@@ -593,6 +600,9 @@ func ToggleCheckbox(content string, it TaskLine, at time.Time) string {
 	}
 	body = body[:it.Start] + mark + body[it.End:]
 	stamp := at.Format("2006-01-02T15:04:05")
+	if by != "" {
+		stamp += " by:" + by
+	}
 	meta := TaskMetaSrcRE.FindStringSubmatchIndex(body)
 	if checking {
 		if meta != nil {

@@ -1170,8 +1170,8 @@ A reload of the list (another embed's write, the tab shown again) keeps them and
 
 A checklist item in the description (`- [ ] item`, as on a page) is a real checkbox in the card's description.
 Ticking it works as on a page: `POST /api/tasks/<id>/toggle-check` with `{ idx }` flips the Nth box (`render.ToggleNthCheckbox`, numbered as `renderNotes` renders them, from the same parse: Checkbox index mapping in `docs/spec/editor.md`; a description has no frontmatter, so a leading `---` block is text and its boxes count) and records when,
-`<!--d:YYYY-MM-DDTHH:MM:SS-->`,
-shown as a date chip;
+`<!--d:YYYY-MM-DDTHH:MM:SS by:<name>-->`,
+shown as a date chip that names who ticked unless it was the reader (Task list checkboxes in `docs/spec/editor.md`);
 unticking takes the date out.
 An undo toast follows ("Checked “…” · Undo", undo is a second toggle); the toggles are chained (`toggleNoteCheck`), so an undo never overtakes the toggle it reverts.
 Each toggle is a change of the description like any other (a commit).
@@ -1436,7 +1436,7 @@ The modal's Save and Cancel stay: nothing is saved while typing.
 Two buttons at the right of the line above the field, or **F2** in the modal (`setNotesPreview`; not shown for an empty description that isn't being written in, which has nothing to preview), switch between the field and a preview.
 Preview shows the description as the card will (`/api/render-notes`) in place of the field, no shorter than it and as tall as what it shows, up to the field's 45% of the window, where it scrolls.
 It is tinted, outlined and labelled PREVIEW at its top (stays while it scrolls), so it is never taken for the field.
-Ticking a box in it ticks the item in the text, at the mark the server said that box is at, and records when, as on the card (`toggleCheckboxText` in `js/mdtext.js`, mirroring `mdtext.ToggleCheckbox`; local time; Checkbox index mapping in `docs/spec/editor.md`), so the preview shows the date chip; unticking takes the date out.
+Ticking a box in it ticks the item in the text, at the mark the server said that box is at, and records when and by whom, as on the card (`toggleCheckboxText` in `js/mdtext.js`, mirroring `mdtext.ToggleCheckbox`; local time; Checkbox index mapping in `docs/spec/editor.md`), so the preview shows the date chip; unticking takes the date out.
 The hidden field can't take the browser's undo; unticking undoes it.
 Edit goes back to the field, focused.
 The modal always opens in Edit.

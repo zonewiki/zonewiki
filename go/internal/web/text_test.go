@@ -73,5 +73,5 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	}
 }
 func toggle1(wk *wiki.Wiki, content string, idx int) string {
-	return render.ToggleNthCheckbox(content, idx, true, wk.Store.Now(), oplog.Logf)
+	return render.ToggleNthCheckbox(content, idx, true, wk.Store.Now(), "", oplog.Logf)
 }

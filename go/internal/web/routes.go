@@ -567,7 +567,7 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 			return
 		}
 	}
-	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Store.Now(), oplog.Logf)
+	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Store.Now(), userOf(r).Name, oplog.Logf)
 	if err := sv.wk.Pages.WriteDraft(ph, userOf(r), s, toggled, false); err != nil {
 		sv.tickFailed(w, r, err)
 		return
