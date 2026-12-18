@@ -691,9 +691,10 @@ At the end both pause, moving the pointer as a reader does, at least 10 s and un
 | `merge_notes` | how often "Merged …'s changes" showed |
 | `key_lag_max_s` | how late a key was against its script: a busy machine shows here |
 
-It prints the table and fails where a measure is over its budget (`BUDGETS`, per session and editor); `ZONE_BENCH_TOGETHER_JSON=FILE` writes it, with each person's log and the texts at the end, as JSON.
-Lost or doubled text has a budget of 0, per session and editor.
-The other budgets are what was measured when they were set plus room, so a regression fails: they record the state, not a goal; `ZONE_BENCH_SLACK` multiplies the budgets of times.
+It prints the table and fails where a measure is over its budget, per session and editor; `ZONE_BENCH_TOGETHER_JSON=FILE` writes it, with each person's log and the texts at the end, as JSON.
+Lost or doubled text and caret jumps have a budget of 0.
+The other budgets are what was measured when they were set (`MEASURED`) plus the room timing gives between runs (`MARGIN`: a count 1, a time 3 s, a shift 23 px), so a regression fails: they record the state, not a goal; `ZONE_BENCH_SLACK` multiplies the budgets of times.
+A session fails, too, when the measurement didn't happen as it should: the script not typed to its end, fewer than 10 phrases, fewer phrases seen than measured less 1, a time not measured (nothing seen), the merge notes not counted, or a key more than 1 s late (a machine that busy changes the pauses, and with them the saves).
 
 ### Go benchmarks
 

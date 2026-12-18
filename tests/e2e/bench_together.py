@@ -10,8 +10,9 @@ Not part of the suites (its name is no test module's): run it with
 
 It prints a table (session x editor x measure), writes it as JSON where
 ZONE_BENCH_TOGETHER_JSON says, and fails where a measure is over its
-budget (BUDGETS). Lost or doubled text has a budget of 0 everywhere; the
-others record what was measured when they were set, with room, so a
+budget (MEASURED plus MARGIN), or wasn't measured. Lost or doubled text
+and caret jumps have a budget of 0 everywhere; the others record what
+was measured when they were set, with the room timing gives, so a
 regression fails: they are today's state, not a goal. ZONE_BENCH_SLACK
 multiplies the budgets of times.
 
@@ -92,34 +93,55 @@ SESSIONS = {
     },
 }
 
-# Budgets, per session and editor: the most a measure may reach. Lost or
-# doubled text: 0, always. The others are today's state, not a goal: what
-# three runs measured at most, counts plus 2 (text gone plus 1), times and
-# the largest shift half as much again; times (s) are multiplied by
-# ZONE_BENCH_SLACK. The numbers came out the same to a tenth of a second on
-# an idle machine and on one with a load of 60, as the timers set them.
-BUDGETS = {
-    # measured at most (three runs, 2026-12-18): clashes 3, see_median_s 14.2, see_max_s 27.4, lost_to_view 5, caret_jumps 0, view_shifts 0, max_shift_px 0, typed_text_gone 1 (a run under load)
-    ("meeting-notes", "markdown"): {"clashes": 5, "see_median_s": 22, "see_max_s": 42, "lost_to_view": 7, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10},
-    # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 9.4, see_max_s 23.6, lost_to_view 0, caret_jumps 0, view_shifts 4, max_shift_px 46, typed_text_gone 0
-    ("own-sections", "markdown"): {"clashes": 2, "see_median_s": 15, "see_max_s": 36, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 6, "max_shift_px": 69},
-    # measured at most (three runs, 2026-12-18): clashes 4, see_median_s 11.2, see_max_s 29.5, lost_to_view 2, caret_jumps 0, view_shifts 0, max_shift_px 0, typed_text_gone 0
-    ("touching-lines", "markdown"): {"clashes": 6, "see_median_s": 17, "see_max_s": 45, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10},
-    # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 14.8, see_max_s 25.3, lost_to_view 0, caret_jumps 0, view_shifts 0, max_shift_px 0, typed_text_gone 0
-    ("top-and-bottom", "markdown"): {"clashes": 2, "see_median_s": 23, "see_max_s": 38, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10},
-    # measured at most (three runs, 2026-12-18): clashes 3, see_median_s 9.7, see_max_s 23.6, lost_to_view 2, caret_jumps 0, view_shifts 1, max_shift_px 23, typed_text_gone 0
-    ("same-paragraph", "markdown"): {"clashes": 5, "see_median_s": 15, "see_max_s": 36, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 35},
-    # measured at most (three runs, 2026-12-18): clashes 3, see_median_s 13.0, see_max_s 27.1, lost_to_view 4, caret_jumps 0, view_shifts 1, max_shift_px 240, typed_text_gone 0
-    ("meeting-notes", "visual"): {"clashes": 5, "see_median_s": 20, "see_max_s": 41, "lost_to_view": 6, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 360},
-    # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 10.9, see_max_s 23.6, lost_to_view 1, caret_jumps 0, view_shifts 3, max_shift_px 158, typed_text_gone 0
-    ("own-sections", "visual"): {"clashes": 2, "see_median_s": 17, "see_max_s": 36, "lost_to_view": 3, "caret_jumps": 2, "view_shifts": 5, "max_shift_px": 237},
-    # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 10.9, see_max_s 25.1, lost_to_view 0, caret_jumps 0, view_shifts 1, max_shift_px 26, typed_text_gone 0
-    ("touching-lines", "visual"): {"clashes": 2, "see_median_s": 17, "see_max_s": 38, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 39},
-    # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 14.9, see_max_s 25.4, lost_to_view 0, caret_jumps 0, view_shifts 0, max_shift_px 0, typed_text_gone 0
-    ("top-and-bottom", "visual"): {"clashes": 2, "see_median_s": 23, "see_max_s": 39, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10},
-    # measured at most (three runs, 2026-12-18): clashes 3, see_median_s 9.7, see_max_s 23.3, lost_to_view 2, caret_jumps 0, view_shifts 1, max_shift_px 23, typed_text_gone 0
-    ("same-paragraph", "visual"): {"clashes": 5, "see_median_s": 15, "see_max_s": 35, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 35},
-}
+# Budgets, in one place. MEASURED is what five runs measured on
+# 2026-12-18 (loads from 2 to 66), per session and editor: the most, and
+# for phrases seen the fewest. A budget is that plus MARGIN, the room the
+# timing gives between runs (a save that goes out a key earlier or later):
+# a count 1, a time 3 s, a shift 23 px (a markdown line); seen at least
+# what was measured minus 1. Times and the key lag are multiplied by
+# ZONE_BENCH_SLACK. ZERO has no room: a caret that jumps, a phrase lost or
+# doubled. The others are today's state, not a goal: a regression fails.
+MARGIN = {"count": 1, "s": 3.0, "px": 23}
+ZERO = ("caret_jumps", "lost", "doubled")
+KEY_LAG_LIMIT_S = 1.0     # later than that, the script's pauses aren't a person's (measured at most 0.6)
+PHRASES_AT_LEAST = 10     # each session's script types 10 to 12
+_M = ("clashes", "see_median_s", "see_max_s", "lost_to_view", "view_shifts", "max_shift_px", "seen")
+MEASURED = {key: dict(zip(_M, values)) for key, values in {
+    ("meeting-notes", "markdown"): (3, 14.2, 27.4, 5, 0, 0, 7),
+    ("own-sections", "markdown"): (0, 9.5, 23.6, 0, 4, 46, 11),
+    ("touching-lines", "markdown"): (4, 11.2, 29.5, 2, 0, 0, 9),
+    ("top-and-bottom", "markdown"): (0, 16.3, 25.3, 2, 0, 0, 9),
+    ("same-paragraph", "markdown"): (3, 9.7, 23.6, 2, 1, 23, 8),
+    ("meeting-notes", "visual"): (3, 13.0, 27.1, 4, 1, 240, 8),
+    ("own-sections", "visual"): (0, 10.9, 23.6, 1, 3, 158, 10),
+    ("touching-lines", "visual"): (0, 10.9, 25.1, 0, 1, 26, 11),
+    ("top-and-bottom", "visual"): (0, 14.9, 25.4, 0, 0, 0, 11),
+    ("same-paragraph", "visual"): (3, 10.2, 23.3, 2, 1, 23, 8),
+}.items()}
+
+
+def over_budget(row):
+    """What in a session's row is over its budget, or wasn't measured."""
+    over = []
+    for name, measured in MEASURED[(row["session"], row["editor"])].items():
+        got = row[name]
+        if name == "seen":
+            low = measured - MARGIN["count"]
+            if got < low:
+                over.append(f"seen {got} < {low}")
+            continue
+        kind = "s" if name.endswith("_s") else "px" if name.endswith("_px") else "count"
+        budget = (measured + MARGIN[kind]) * (SLACK if kind == "s" else 1)
+        if got is None:
+            over.append(f"{name}: not measured")
+        elif got > budget:
+            over.append(f"{name} {got} > {budget:g}")
+    over += [f"{name} {row[name]} > 0" for name in ZERO if row[name]]
+    if row["key_lag_max_s"] > KEY_LAG_LIMIT_S * SLACK:
+        over.append(f"key_lag_max_s {row['key_lag_max_s']} > {KEY_LAG_LIMIT_S * SLACK:g}: the machine is too busy")
+    if row["phrases"] < PHRASES_AT_LEAST:
+        over.append(f"phrases {row['phrases']} < {PHRASES_AT_LEAST}")
+    return over
 
 
 @dataclass
@@ -432,11 +454,10 @@ def save_results():
             json.dump({"seed": SEED, "results": RESULTS}, f, indent=2)
 
 
-@pytest.mark.both_surfaces
-@pytest.mark.parametrize("session", list(SESSIONS))
-def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeypatch):
+def open_session(session, wiki, new_page):
+    """The page written and committed, alice and bob signed in on its
+    editor, each caret where its person starts."""
     spec = SESSIONS[session]
-    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     slug = f"together-{session}"
     wiki.write(slug, spec["page"])
     wiki.git("add", "-A")
@@ -447,23 +468,29 @@ def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeyp
         pg = new_page()
         pg.request.post("/login", form={"username": who, "password": "pw"})
         pg.goto(f"/edit/{slug}")
-        fld = page_editor(pg)
         pg.evaluate(_COUNT_NOTES)
-        people.append(Person(who, pg, fld, script(rng, who, spec[who], start), spec[who]["at"], spec[who]["end"],
-                             spec[who]["lead"]))
+        people.append(Person(who, pg, page_editor(pg), script(rng, who, spec[who], start), spec[who]["at"],
+                             spec[who]["end"], spec[who]["lead"]))
     for p in people:
         p.field.caret_after(p.start)
         p.after_key = p.field.caret_spot()
         p.seen_text, p.seen_top = p.field.text(), p.after_key.top
+    return Session(wiki, slug, people)
 
-    s = Session(wiki, slug, people)
-    s.run()
+
+def measures(s, session, editor):
+    """A session's row: its measures, then what they were made of."""
+    people = s.people
     lost, doubled, places = s.lost_and_doubled()
-
+    typed = [k.token for p in people for k in p.keys[:p.i] if k.last]
+    assert all(p.i == len(p.keys) for p in people), "the session ended before its script"
+    assert sorted(typed) == sorted(list(s.seen) + s.lost_to_view), "a phrase neither seen nor lost to view"
+    notes = [p.pg.evaluate("() => window.benchNotes") for p in people]
+    assert all(isinstance(n, int) for n in notes), f"the merge notes weren't counted: {notes}"
     times = sorted(s.seen.values())
-    row = {
+    return {
         "session": session,
-        "editor": editor_surface,
+        "editor": editor,
         "clashes": sum(p.clashes for p in people),
         "kept_mine": sum(p.kept_mine for p in people),
         "see_median_s": round(statistics.median(times), 1) if times else None,
@@ -475,10 +502,11 @@ def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeyp
         "takes": sum(p.takes for p in people),
         "lost": len(lost),
         "doubled": len(doubled),
-        "merge_notes": sum(p.pg.evaluate("() => window.benchNotes ?? -1") for p in people),
+        "merge_notes": sum(notes),
         "key_lag_max_s": round(max(max(p.lag) for p in people), 2),
         "surfaces_at_end": {p.name: p.pg.locator("#editor-form").get_attribute("data-surface") for p in people},
-        "phrases": len(s.seen) + len(s.lost_to_view),
+        "phrases": len(typed),
+        "seen": len(s.seen),
         "lost_phrases": lost,
         "doubled_phrases": doubled,
         "lost_to_view_tokens": s.lost_to_view,
@@ -486,14 +514,17 @@ def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeyp
         "log": {p.name: p.log for p in people},
         "texts": places,
     }
+
+
+@pytest.mark.both_surfaces
+@pytest.mark.parametrize("session", list(SESSIONS))
+def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeypatch):
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    s = open_session(session, wiki, new_page)
+    s.run()
+    row = measures(s, session, editor_surface)
     RESULTS.append(row)
     save_results()
-
-    assert not lost and not doubled, f"lost: {lost}; doubled: {doubled}"
-    over = []
-    for name, budget in BUDGETS.get((session, editor_surface), {}).items():
-        if name.endswith("_s"):
-            budget *= SLACK
-        if row[name] is not None and row[name] > budget:
-            over.append(f"{name} {row[name]} > {budget}")
+    assert not row["lost"] and not row["doubled"], f"lost: {row['lost_phrases']}; doubled: {row['doubled_phrases']}"
+    over = over_budget(row)
     assert not over, f"over budget: {over}"
