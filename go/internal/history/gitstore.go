@@ -276,8 +276,10 @@ func logRecordOf(record string) LogRecord {
 // EachLogRecord streams git log -z's output (a format that starts with
 // \x1e) to each, a commit at a time, until each returns true (it has what
 // it wanted) or the output ends; as LogRecords, a commit starts only after
-// a NUL. False when it ended before each had enough.
-func EachLogRecord(out io.Reader, each func(LogRecord) bool) bool {
+// a NUL. False when it ended before each had enough; an error where the
+// output couldn't be read to its end (a commit over logRecordMax, a broken
+// pipe), which is no end of the log.
+func EachLogRecord(out io.Reader, each func(LogRecord) bool) (enough bool, err error) {
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 0, 64*1024), logRecordMax)
 	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
@@ -289,19 +291,27 @@ func EachLogRecord(out io.Reader, each func(LogRecord) bool) bool {
 		}
 		return 0, nil, nil
 	})
+	// A record is handed on only once the next one began, or the output
+	// ended: the scanner hands what it holds when the read fails, a commit
+	// cut short.
+	var held []LogRecord
 	for first := true; sc.Scan(); first = false {
 		record := sc.Text()
 		if first {
 			var ok bool
 			if record, ok = strings.CutPrefix(record, "\x1e"); !ok {
-				return false // not a log of records
+				return false, nil // not a log of records
 			}
 		}
-		if each(logRecordOf(record)) {
-			return true
+		if len(held) > 0 && each(held[0]) {
+			return true, nil
 		}
+		held = []LogRecord{logRecordOf(record)}
 	}
-	return false
+	if err := sc.Err(); err != nil {
+		return false, err
+	}
+	return len(held) > 0 && each(held[0]), nil
 }
 
 // logRecordMax: the longest commit EachLogRecord reads (its file names: an

@@ -76,8 +76,8 @@ func (h HistoryReader) Stamp(ctx context.Context) (storage.Stamp, error) {
 // Changes: the commits after from ("" from the start) up to to, newest
 // first, as history.LastCommitFormat writes them with each file's status
 // and path (no renames), handed to see until it says stop; an error where
-// git failed. From the start: streamed, within ScanTimeout; after from:
-// within GitTimeout.
+// git failed or its log couldn't be read to its end. From the start:
+// streamed, within ScanTimeout; after from: within GitTimeout.
 func (h HistoryReader) Changes(from, to string, see func(history.LogRecord) (stop bool)) error {
 	if !h.bound() {
 		return fmt.Errorf("git log: no repository")
@@ -87,9 +87,11 @@ func (h HistoryReader) Changes(from, to string, see func(history.LogRecord) (sto
 	}
 	args := []string{"log", "-z", "--name-status", "--no-renames", history.LastCommitFormat, to, "--"}
 	var r gitrepo.Result
+	var unread error
 	if from == "" {
-		r = h.repo.Stream(context.Background(), gitrepo.Call{Timeout: history.ScanTimeout}, func(out io.Reader) bool {
-			return history.EachLogRecord(out, see)
+		r = h.repo.Stream(context.Background(), gitrepo.Call{Timeout: history.ScanTimeout}, func(out io.Reader) (enough bool) {
+			enough, unread = history.EachLogRecord(out, see)
+			return enough
 		}, args...)
 	} else {
 		args[5] = from + ".." + to
@@ -103,6 +105,9 @@ func (h HistoryReader) Changes(from, to string, see func(history.LogRecord) (sto
 	}
 	if r.Code != 0 {
 		return fmt.Errorf("git log: %s", strings.TrimSpace(r.Stderr))
+	}
+	if unread != nil {
+		return fmt.Errorf("git log: %w", unread)
 	}
 	return nil
 }
