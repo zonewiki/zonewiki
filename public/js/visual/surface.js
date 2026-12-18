@@ -446,8 +446,9 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
 // if what follows it changed, an edited one, the block typed in, taking
 // the block's number: its nodes are that text now); the rest are
 // replaced where they differ (replaceChanged: a caret in the paragraph
-// or list they changed stays on its character), in one undoable
-// transaction that maps the selection. A pending
+// or list they changed stays on its character), in one transaction that
+// maps the selection and is no undo step (their change isn't the user's
+// to undo). A pending
 // upload's chip in a replaced run goes where its place maps to. The blocks
 // put in (no run kept for them: another's changes) are then marked fresh
 // for a while (markFresh) when marked (another user's change; not the
@@ -466,8 +467,13 @@ function applyText(editor, map, text, { marked = false } = {}) {
   const items = blocks.map((b, j) => (at[j] === undefined ? { b } : { b, run: runs[at[j]] }));
   docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
   const tr = editor.state.tr, put = new Set();
+  // The editor's empty last paragraph (Tiptap's trailingNode) stays: it
+  // writes nothing, and the user's step that put it in, still in their
+  // history, would take out what replaced it on an undo.
+  const { doc } = editor.state, last = doc.lastChild;
+  const trailing = last.type.name === 'paragraph' && !last.childCount && last.attrs.blk === null ? last.nodeSize : 0;
   const anchors = [{ run: { to: 0 }, index: -1 }, ...items.map((it, index) => ({ ...it, index })).filter(it => it.run),
-    { run: { from: editor.state.doc.content.size }, index: items.length }];
+    { run: { from: doc.content.size - trailing }, index: items.length }];
   for (let k = anchors.length - 1; k > 0; k--) {
     const a = anchors[k - 1], z = anchors[k];
     const between = items.slice(a.index + 1, z.index).map(it => ({ id: it.b.id, nodes: it.b.content.map(n => editor.schema.nodeFromJSON(n)) }));
@@ -484,13 +490,11 @@ function applyText(editor, map, text, { marked = false } = {}) {
   map.head = head;
   map.add(blocks.filter(b => !map.blocks.has(b.id) || map.blocks.get(b.id).raw !== b.raw));
   for (const b of blocks) Object.assign(map.blocks.get(b.id), { next: b.next });
-  // One undo step of its own: not joined to the typing before it, nor to
-  // what is typed right after (prosemirror-history's closeHistory meta),
-  // so an undo of that typing leaves the merged lines in, as markdown's.
-  if (tr.docChanged) {
-    editor.view.dispatch(tr.setMeta(CLOSE_HISTORY, true));
-    editor.view.dispatch(editor.state.tr.setMeta(CLOSE_HISTORY, true));
-  }
+  // Not the user's to undo: kept out of the history (addToHistory false),
+  // which maps the user's steps before it through it, so an undo takes
+  // back their own typing and leaves these lines in; the typing after
+  // starts a step of its own (prosemirror-history's closeHistory meta).
+  if (tr.docChanged) editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta(CLOSE_HISTORY, true));
   map.snapshot(new Set(blocks.map(b => b.id)));
   if (marked && put.size) markFresh(editor, put);
 }

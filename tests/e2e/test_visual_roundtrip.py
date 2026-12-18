@@ -11,8 +11,8 @@ saved block as saved, written without serializing it again. Edits go
 through surface.editor, the member the surface keeps for tests.
 
 Then the surface's own: a paragraph's lines stay its lines when edited
-(soft breaks), setText is no edit, applyText is one undoable edit of the
-changed blocks, a ticked checkbox records when, and getText fails closed;
+(soft breaks), setText is no edit, applyText changes only the changed
+blocks and is no undo step, a ticked checkbox records when, and getText fails closed;
 text that would read as markdown somewhere (TRICKY) is written so it
 reads back as it was, an autolink is live only to the web or mail, an
 entity shows its character and is written as it was."""
@@ -214,7 +214,7 @@ def test_set_text_is_no_edit_and_counts_a_revision(page, wiki):
     assert visual_rt(page, "(() => { try { s.setText('a\\r\\nb\\r\\n'); return 'read'; } catch (e) { return e.name; } })()") == "CantRead"
 
 
-def test_apply_text_replaces_only_the_changed_blocks_undoably(page, wiki):
+def test_apply_text_replaces_only_the_changed_blocks_and_is_no_undo_step(page, wiki):
     visual_rt_mount(page, wiki)
     text = "# Title\n\nOne paragraph.\n\nTwo paragraph.\n\n- an item\n- another\n"
     visual_rt(page, "s.setText(arg)", text)
@@ -227,8 +227,9 @@ def test_apply_text_replaces_only_the_changed_blocks_undoably(page, wiki):
     assert visual_rt(page, "s.getText()") == merged
     assert visual_rt(page, "ed.state.doc.child(1) === window.visualRtFirst") is True
     assert visual_rt(page, "ed.state.doc.textBetween(ed.state.selection.from - 2, ed.state.selection.from)") == "Tw"
+    # Not the user's typing: an undo leaves the text as merged.
     visual_rt(page, "ed.commands.undo()")
-    assert visual_rt(page, "s.getText()") == text
+    assert visual_rt(page, "s.getText()") == merged
 
 
 # The selection set from after the first occurrence of arg[0] to after

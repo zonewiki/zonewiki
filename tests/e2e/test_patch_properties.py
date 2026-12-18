@@ -19,8 +19,9 @@ the scroll doesn't move.
 Visual (paragraphs, headings, lists, tasks, a fence, a table): getText is
 the new text; a selection in a block some shortest block script keeps is
 in that block at the same offsets; the blocks tinted as the other's are
-as many as a shortest script puts in; undo as in markdown; the text it
-holds already changes no node of the page.
+as many as a shortest script puts in; one undo takes back the typing
+before the patch, never the patch, and a second does nothing more; the
+text it holds already changes no node of the page.
 """
 
 import random
@@ -467,9 +468,8 @@ def patch_visual_problem(c, r):
         return f"{r['fresh']} blocks tinted as the other's, not the {fresh} a shortest block script puts in"
     if c["new"] == c["old"] and not r["sameDom"]:
         return "the text it held already changed the page's nodes"
-    steps = ([c["old"]] if c["new"] != c["old"] else []) + ([c["old0"]] if c["old0"] != c["old"] else [])
-    want1 = steps[0] if steps else c["new"]
-    want2 = steps[1] if len(steps) > 1 else want1
+    # Undo takes back only the typing (its Z, the only one), never the patch.
+    want1 = want2 = c["new"].replace("Z", "", 1) if c["old0"] != c["old"] else c["new"]
     if r["undo1"] != want1:
         return f"one undo gave {r['undo1']!r}, not {want1!r}"
     if r["undo2"] != want2:
