@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import wait_until
-from editor_driver import page_editor, switch_editor
+from editor_driver import ask_now, page_editor, switch_editor
 from tests import settings
 
 PAGE = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
@@ -293,18 +293,55 @@ def test_a_section_editor_takes_no_note_for_another_section(editors, wiki):
     assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. By Alice.")
 
 
-def test_an_idle_editor_types_on_unsaved_and_takes_nothing(editors, wiki):
-    """alice's typing isn't saved (her saves fail): she doesn't ask about,
-    nor is given, a change made elsewhere; her next save merges it."""
+def test_unsaved_typing_takes_a_change_in_other_lines_and_stays_unsaved(editors, wiki):
+    """alice's typing isn't saved (her saves fail): her question asks with
+    the hash all the same, and bob's change, in another line, goes in over
+    her typing; the dot stays on, the page holds his change alone."""
     alice, bob = editors
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
     alice.route("**/api/save/**", lambda route: route.abort())
-    type_after(alice, " By Alice.", "First.")
-    alice.wait_for_timeout(2500)   # her auto-save tried and failed
-    asks_nothing(alice)
-    page_editor(alice).expect_text(PAGE.replace("First.", "First. By Alice."))
-    no_merge_note(alice)
+    with alice.expect_request("**/api/save/**"):   # her auto-save tried and failed
+        type_after(alice, " By Alice.", "First.")
+    alice.unroute("**/api/page-hash/**")
+    ask_now(alice)
+    page_editor(alice).expect_text(PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob."))
+    expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
+    expect(alice.locator("#save-dot")).to_have_class("save-dot unsaved")
+    assert wiki.read("plans") == PAGE.replace("Second.", "Second. By Bob.")
+
+
+@pytest.mark.both_surfaces
+def test_typing_on_takes_the_other_persons_lines_before_a_pause(editors, wiki, editor_surface):
+    """alice types on while each of her saves is on its way (a pause
+    shorter than a save's round trip; her saves held by a route) and bob
+    adds a line elsewhere: his line shows in her editor at her first
+    save's answer, while her next save is still held; her caret stays on
+    its character, and all of her typing is in the page at the end."""
+    alice, bob = editors
+    type_after(bob, "\n\nBob's line.", "Second.")
+    saved(bob)
+    held = []
+    alice.route("**/api/save/**", lambda route: held.append(route))
+    type_after(alice, " A", "First.")
+    wait_until(alice, lambda: held, settled=False)      # her first save on its way
+    alice.keyboard.type("B")
+    held[0].continue_()
+    editor = page_editor(alice)
+    editor.expect_text(re.compile(r"First\. AB\n[\s\S]*Second\.\n\nBob's line\."))
+    expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
+    expect(alice.locator("#save-dot")).to_have_class("save-dot unsaved")
+    assert editor.caret_spot().before.endswith("First. AB")
+    alice.keyboard.type("C")
+    editor.expect_text(re.compile(r"First\. ABC\n"))
+    alice.unroute("**/api/save/**")
+    for route in held[1:]:
+        route.continue_()
+    saved(alice)
+    want = PAGE.replace("First.", "First. ABC").replace("Second.", "Second.\n\nBob's line.")
+    editor.expect_text(want)
+    assert wiki.read("plans") == want
+    expect(alice.locator(".conflict-banner")).to_have_count(0)
 
 
 def test_an_editor_with_the_banner_up_asks_nothing(clash):

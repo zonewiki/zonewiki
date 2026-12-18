@@ -22,9 +22,13 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None,
                                 reason="node not installed")
 
 # editsync.js as an .mjs file: an older Node only loads a file as an ES
-# module by that extension (there is no package.json to say so).
+# module by that extension (there is no package.json to say so); its one
+# import, linediff.js, beside it as one too.
 SYNC_MJS = Path(tempfile.mkdtemp(prefix="editsync_")) / "editsync.mjs"
-SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8"), encoding="utf-8")
+SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8").replace("'./linediff.js'", "'./linediff.mjs'"),
+                    encoding="utf-8")
+(SYNC_MJS.parent / "linediff.mjs").write_text((SYNC.parent / "linediff.js").read_text(encoding="utf-8"),
+                                              encoding="utf-8")
 
 # The fakes. editsyncEditor(opts) makes one editor: `s` the sync, `surf`
 # the surface (type() as a key does: a new revision, then typed();
@@ -276,9 +280,117 @@ def test_a_merged_answer_goes_in_only_where_the_editor_holds_what_was_sent():
     }
 
 
+def test_a_merged_answer_while_typing_takes_theirs_in_other_lines():
+    """Taken while typing (save): typed on during the save, bob's line far
+    from it: his line goes in over her typing, the merged text and hash
+    noted, the dot stays on, the note; the auto-save her key set is
+    neither restarted nor dropped, and sends the field's text from the
+    merged hash; typed back to the merged text, nothing is sent."""
+    got = editsync_run("""
+      const e = editsyncEditor({ text: 'one\\n\\ntwo\\n\\nthree\\n' });
+      e.surf.type('one A\\n\\ntwo\\n\\nthree\\n');
+      const d = later();
+      e.answers.push(d.promise);
+      const p = e.s.autoSave();
+      await settle();
+      e.surf.type('one AB\\n\\ntwo\\n\\nthree\\n');
+      const set = e.clock.setTimeout;
+      let timersSet = 0;
+      e.clock.setTimeout = (...a) => { timersSet++; return set(...a); };
+      d.resolve(answer(200, { merged: true, by: 'bob', file_hash: 'hm', sent_hash: 'hs',
+                             content: 'one A\\n\\ntwo\\n\\nthree\\nbob\\n' }));
+      await p;
+      const out = { text: e.surf.text, dot: e.ui.dot, notes: e.ui.notes, hash: e.ui.hash, saved: e.s.saved(),
+                    timersSet, timers: e.clock.pending() };
+      e.answers.push(answer(200, { file_hash: 'h9' }));
+      e.clock.fire();
+      await settle(); await settle();
+      out.next = Object.fromEntries(e.sent.at(-1).save);
+      out.nextDot = e.ui.dot;
+      const b = editsyncEditor({ text: 'one\\n\\ntwo\\n' });
+      b.surf.type('one A\\n\\ntwo\\n');
+      const d2 = later();
+      b.answers.push(d2.promise);
+      const p2 = b.s.autoSave();
+      await settle();
+      b.surf.type('one AB\\n\\ntwo\\n');
+      d2.resolve(answer(200, { merged: true, by: 'bob', file_hash: 'hm', sent_hash: 'hs',
+                              content: 'one A\\n\\ntwo bob\\n' }));
+      await p2;
+      b.surf.type('one A\\n\\ntwo bob\\n');
+      await b.s.autoSave();
+      out.typedBack = { sent: b.sent.length, dot: b.ui.dot };
+      return out;
+    """)
+    assert got["next"]["content"] == "one AB\n\ntwo\n\nthree\nbob\n"
+    del got["next"]["content"]
+    assert got == {"text": "one AB\n\ntwo\n\nthree\nbob\n", "dot": True, "notes": ["bob"], "hash": "hm",
+                   "saved": False, "timersSet": 0, "timers": [2000],
+                   "next": {"file_hash": "hm", "merge": "1"}, "nextDot": False,
+                   "typedBack": {"sent": 1, "dot": False}}
+
+
+@pytest.mark.parametrize("theirs", [
+    "one A\n\ntwo bob\n\nthree\n",       # the line she types in
+    "one A\n\ntwo\nbob\n\nthree\n",     # a line added right below hers
+    "one A\n\nbob\ntwo\n\nthree\n",     # a line added right above hers
+    "one A\n\ntwo\nbob\nthree\n",       # the line below hers changed
+    "one A\n\ntwo\nthree\n",            # the line below hers taken out
+])
+def test_a_merged_answer_while_typing_next_to_theirs_is_left(theirs):
+    """Not taken while typing: a run of bob's touches or is next to her
+    typing (line two), counted in the sent text's lines: the field is
+    left, the hash the save was made at, the timer restarted, the note."""
+    got = editsync_run(f"""
+      const e = editsyncEditor({{ text: 'one\\n\\ntwo\\n\\nthree\\n' }});
+      e.surf.type('one A\\n\\ntwo\\n\\nthree\\n');
+      const d = later();
+      e.answers.push(d.promise);
+      const p = e.s.autoSave();
+      await settle();
+      e.surf.type('one A\\n\\ntwo B\\n\\nthree\\n');
+      e.s.cancelTimer();
+      d.resolve(answer(200, {{ merged: true, by: 'bob', file_hash: 'hm', sent_hash: 'hs', content: {json.dumps(theirs)} }}));
+      await p;
+      return {{ text: e.surf.text, hash: e.ui.hash, notes: e.ui.notes, timers: e.clock.pending(), dot: e.ui.dot }};
+    """)
+    assert got == {"text": "one A\n\ntwo B\n\nthree\n", "hash": "hs", "notes": ["bob"], "timers": [2000],
+                   "dot": True}
+
+
+@pytest.mark.parametrize("base, mine, theirs, want", [
+    # her line at the text's start, bob's at its end
+    ("a\nb\nc\nd\n", "new\na\nb\nc\nd\n", "a\nb\nc\nd!\n", "new\na\nb\nc\nd!\n"),
+    # her line at the text's end, bob's at its start
+    ("a\nb\nc\nd\n", "a\nb\nc\nd\nmore", "a!\nb\nc\nd\n", "a!\nb\nc\nd\nmore"),
+    # bob takes out lines above hers
+    ("a\nb\nc\nd\ne\nf\n", "a\nb\nc\nd\ne!\nf\n", "a\nd\ne\nf\n", "a\nd\ne!\nf\n"),
+    # bob adds lines below hers, she takes one out
+    ("a\nb\nc\nd\ne\n", "b\nc\nd\ne\n", "a\nb\nc\nx\ny\nd\ne\n", "b\nc\nx\ny\nd\ne\n"),
+])
+def test_a_poll_while_typing_takes_theirs_in_other_lines(base, mine, theirs, want):
+    """Taken while typing (poll): asked with the hash though typed, bob's
+    runs put in over hers, none of hers lost or doubled; the hash noted,
+    the dot on, the note; the next save sends the field's text from it."""
+    got = editsync_run(f"""
+      const e = editsyncEditor({{ text: {json.dumps(base)} }});
+      e.surf.type({json.dumps(mine)});
+      e.answers.push(answer(200, {{ file_hash: 'h2', content: {json.dumps(theirs)}, by: 'bob' }}));
+      await e.s.poll();
+      const out = {{ query: e.sent[0].hash, text: e.surf.text, hash: e.ui.hash, dot: e.ui.dot, notes: e.ui.notes,
+                    saved: e.s.saved() }};
+      e.answers.push(answer(200, {{ file_hash: 'h3' }}));
+      await e.s.autoSave();
+      out.next = Object.fromEntries(e.sent.at(-1).save);
+      return out;
+    """)
+    assert got == {"query": {"hash": "h1"}, "text": want, "hash": "h2", "dot": True, "notes": ["bob"],
+                   "saved": False, "next": {"content": want, "file_hash": "h2", "merge": "1"}}
+
+
 def test_a_poll_takes_the_page_only_while_nothing_was_typed():
-    """R7: asked with the hash (and the heading of a section) while
-    nothing is typed; without it once typed or in a conflict. Taken: the
+    """R7: asked with the hash (and the heading of a section), typed or
+    not; without it in a conflict. Taken: the
     text, the hash, the note; the same text: the hash alone; typed while
     asking, or the hash changed meanwhile: nothing; a hand merge: asked
     without it; a text that can't be put in isn't tried again for its
@@ -353,12 +465,12 @@ def test_a_poll_takes_the_page_only_while_nothing_was_typed():
                             "editing": [{"name": "bob"}]}
     assert got["same"] == {"hash": "h3", "notes": 1}
     assert got["typedWhileAsking"] == {"text": "alice typed\n", "hash": "h3"}
-    assert got["typedQuery"] == {}
+    assert got["typedQuery"] == {"hash": "h3"}
     assert got["refused"] == {"query": {"hash": "h1", "h": "## S"}, "text": "# A\n\nalice\n", "hash": "h1"}
     assert got["conflict"] == {"query": {}, "text": "# A\n\nalice\n"}
     assert got["leftAsked"] == 0
     assert got["handMerge"] == {"query": {}, "held": True}
-    assert got["sectionTyped"] == {"h": "## S"}
+    assert got["sectionTyped"] == {"hash": "h1", "h": "## S"}
     assert got["hashChanged"] == {"text": "mine\n", "hash": "hX"}
 
 

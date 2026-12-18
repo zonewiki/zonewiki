@@ -834,8 +834,18 @@ in lines it changed, by their text against the text of the lines that replaced t
 a backward selection stays backward;
 a note under Done says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
 The visual editor tints the blocks that came in (`applyText`'s blocks with no run kept: the other's, never the user's own) for 4 seconds (`zv-fresh`, `markFresh` in `js/visual/surface.js`): a ProseMirror node decoration, mapped through the typing after, that changes no text, selection or undo step, put on after the text is in (a mark that fails is only not shown); it fades out, or just goes with reduced motion. Keep mine of changes left puts the user's own text back: no mark.
-Typed on meanwhile: the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent;
-it settles at the first pause in typing.
+Typed on meanwhile: the other's lines go in over the typing where they are other lines (Taken while you type, below);
+where they aren't, the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent (or brings up the banner).
+
+#### Taken while you type
+
+An answer that brings the other's changes while the user has typed since (a merged save's, the text sent; a live change's, Live changes below, the text last saved) still takes them, so someone typing with short pauses sees them at once, not only after a pause longer than a save's round trip (`takeWhileTyping`, `theirsOnMine` in `js/editsync.js`).
+Its text (the page, or section, now) was made from a text the editor knows, the base: the text the save sent, or for a live change the text the editor last knew as the page's.
+The line diff (`changedLineRuns`) gives the runs of lines the other changed (base to the answer's text) and the runs the user typed since (base to the field's text).
+Where no run of theirs touches a line of a run of the user's or is next to one, counted in the base's lines (a line between them, at least), the field becomes its own text with theirs' runs put in: through the surface's `applyText`, as a merged text goes in (caret, selection and scroll kept, the lines marked as the other's), the note "Merged bob's changes" as for a merged save (a save's answer) or a live take.
+The editor then notes the answer's text and hash as the page's: the dot stays on while the field differs from that text, and the auto-save the typing set, neither restarted nor delayed by the change landing, sends the field's text from that hash, an ordinary save (`test_typing_on_takes_the_other_persons_lines_before_a_pause`).
+Where they touch or are next to each other, the field is left alone, as above: the next save lets the server merge, or brings up the banner. Nothing is decided inside a line.
+The same holds for a section's editor (its text and the answer's are the section's) and on the visual surface (its text as markdown, the take its `applyText`).
 
 ### Where a change landed
 
@@ -850,7 +860,7 @@ The visual editor lays none yet: there only the note says a change came in.
 
 ### Live changes
 
-An open editor takes others' changes while its user pauses, not only at its own save.
+An open editor takes others' changes while its user pauses or types, not only at its own save.
 Every 5 seconds, while its tab is in front and someone used it since the last time (a key, the pointer, a scroll: `whileUsed` in `js/util.js`, so a tab left alone asks nothing), and when the tab comes to the front, it asks `POST /api/page-hash/<slug>?hash=<the hash it holds>` (`h=<its heading line>` for a section) whether the page changed (`takeLive` in `js/editsync.js`, in the save queue, so never across a save).
 
 | The editor | What it does |
@@ -859,7 +869,8 @@ Every 5 seconds, while its tab is in front and someone used it since the last ti
 | Everything typed is saved, the page changed | takes the page as it is now as a merged save's text is taken (`applyMerged`, A merged save in the editor): one undoable step, the note "Merged bob's changes", the new hash and section range |
 | A section editor, only other sections changed (its text the same) | takes the new hash and range alone: no note |
 | The text can't be put in (the visual editor can't show it, nor go to markdown) | nothing, no note, and not tried again for that hash |
-| Typed since its last save | asks without `hash` (for who else is editing alone), takes nothing: the auto-save, 2 s after the last key, merges (Merge on save) or brings up the banner (A clash) |
+| Typed since its last save, the page changed in other lines | takes the changes over the typing (Taken while you type): the note, the new hash and range, the dot still on; the auto-save, 2 s after the last key, saves from that hash |
+| Typed since its last save, the page changed in the lines typed or next to them | takes nothing: the auto-save merges (Merge on save) or brings up the banner (A clash) |
 | The banner up, Merge by hand's markers | asks without `hash`, takes nothing |
 | Done sent, a new page not saved yet | asks nothing |
 
@@ -873,7 +884,7 @@ Who may ask is who may open the page's editor (`refusePage`, `refuseWrite`), a v
 An open editor says in its file row, after who sees the page and in a tinted pill, who else has the page's editor open: "bob is also editing", or "bob is editing ‘Setup’" when bob's editor is a section's, several joined by commas (`#editing-note` in `file_row`, `editingNote` in `js/editor.js`).
 The page's view says "bob is editing now" in place of "bob's edits, not saved yet" while the draft's writer has its editor open (Edits not saved yet in `docs/spec/routes.md`).
 
-It rides on Live changes' question: the editor asks once on opening and then as Live changes says, with `h` for a section's editor, also while it has typed or the banner is up (then without `hash`, so nothing comes to take).
+It rides on Live changes' question: the editor asks once on opening and then as Live changes says, with `h` for a section's editor, also while it has typed (with `hash`, Taken while you type) or the banner is up (then without `hash`, so nothing comes to take).
 Each question notes its asker as editing the page, on the section `h` heads in the page as it stands (`Pages.SeenEditing`): the heading's text without its marks (a setext heading's too), found as a save finds its section (`render.FindSection`), cut to 120 characters; an `h` that heads no section of the page once (made up, or gone) notes the whole page.
 Its answer lists the others seen within the last 30 seconds (`editing`, `Pages.EditingNow`), by name.
 The question is a POST because it notes: behind the Origin check, so a link or form of another site notes and drops no one (`TestAnEditorsPollFromAnotherSiteNotesNoOne`).

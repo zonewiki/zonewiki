@@ -23,13 +23,38 @@
 //   canSave, canPoll, editPath and viewPath: the editor's and the page's
 //   paths, which Done's post is sent on to).
 //
-// Import-free, so a test runs it in Node (tests/test_editsync.py).
+// Its one import, the line diff, is import-free too, so a test runs it in
+// Node (tests/test_editsync.py).
+
+import { changedLineRuns } from './linediff.js';
 
 // Git's conflict markers, at the start of a line.
 export const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
 
 // A hidden input's value as the DOM would hold it.
 const asValue = v => (v === null || v === undefined ? '' : String(v));
+
+// The other's changes taken while typing (docs/spec/editor.md, Taken
+// while you type): mine, the field's text, with theirs' runs of lines put
+// in, both line diffs (changedLineRuns) from base, the text both were made
+// from; null where a run of theirs touches a run of mine or is next to
+// one, counted in base's lines: the next save's merge decides there, never
+// a guess inside a line.
+function theirsOnMine(base, theirs, mine) {
+  const b = base.split('\n');
+  const runsOf = text => {
+    const lines = text.split('\n');
+    return changedLineRuns(base, text).map(r => ({ ...r, lines }));
+  };
+  const their = runsOf(theirs), my = runsOf(mine);
+  if (their.some(t => my.some(m => t.oldFrom <= m.oldTo && m.oldFrom <= t.oldTo))) return null;
+  let out = [], at = 0;
+  for (const r of [...their, ...my].sort((x, y) => x.oldFrom - y.oldFrom)) {
+    out = out.concat(b.slice(at, r.oldFrom), r.lines.slice(r.from, r.to));
+    at = r.oldTo;
+  }
+  return out.concat(b.slice(at)).join('\n');
+}
 
 export function editSync({ surface, clock, transport, ui, page }) {
   const fields = {
@@ -195,9 +220,10 @@ export function editSync({ surface, clock, transport, ui, page }) {
 
   // A save merged with someone else's change: the merged text goes into
   // the field if it still holds what was sent (only the lines that
-  // differ, one undoable step). Typed on meanwhile: the field is left
-  // alone, and the next save goes from the text this one sent, which the
-  // server merges again; it settles at the next pause in typing. A merge
+  // differ, one undoable step). Typed on meanwhile: theirs' lines go in
+  // over the typing where they are other lines (takeWhileTyping); else the
+  // field is left alone, and the next save goes from the text this one
+  // sent, which the server merges again (or brings up the banner). A merge
   // that met nothing new (the text it shows already) is marked saved as
   // any save; one that put text in changed the revision, so isn't.
   function takeMerged(json, sent) {
@@ -206,12 +232,43 @@ export function editSync({ surface, clock, transport, ui, page }) {
       lastSaved = mark(json.content);
       setHash(json.file_hash, json.start_char, json.end_char);
       ui.dot(false);
-    } else {
+    } else if (holds(sent) || !takeWhileTyping(sent.content, json)) {
       lastSaved = sent;
       setHash(json.sent_hash, json.sent_start, json.sent_end);
       restartTimer();
     }
     ui.mergeNote(json.by);
+  }
+
+  // Typed since base, the text the page's hash is of as this editor knew
+  // it (a save's sent text, the poll's last known): json's text, the page
+  // (or section) now, made from base, goes into the field over the typing
+  // where no run of it touches one of the typing (theirsOnMine), as a
+  // merged text is put in (applyMerged: caret, selection and scroll kept,
+  // the lines marked as the other's). The page's text and hash are noted
+  // as saved, so the dot stays on while the field differs and the next
+  // auto-save sends the field's text from that hash, an ordinary save;
+  // that auto-save stays where the typing put it (applying: the take's
+  // input restarts no timer). False: the field is left alone (the runs
+  // touch, the text can't be read, or can't be shown: not tried again by
+  // the poll for that hash).
+  let applying = false;
+  function takeWhileTyping(base, json) {
+    const mine = surface().getText();
+    if (mine === null || typeof json.content !== 'string') return false;
+    const text = theirsOnMine(base, json.content, mine);
+    if (text === null) return false;
+    applying = true;
+    let put;
+    try {
+      put = ui.applyMerged(text, { marked: true });
+    } finally {
+      applying = false;
+    }
+    if (!put) { liveRefused = json.file_hash; return false; }
+    lastSaved = { content: json.content, rev: null, surface: surface() };
+    setHash(json.file_hash, json.start_char, json.end_char);
+    return true;
   }
 
   function autoSave() {
@@ -246,12 +303,13 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // as it is now, as a merged save's text is taken (applyMerged: one
   // undoable step, the note); a section whose text is the same takes the
   // hash and range alone, no note; a text the editor can't show isn't
-  // tried again for the same hash. Typed: nothing here, the auto-save
-  // that comes merges. In the save queue, so it never crosses a save;
-  // nothing is written. The same question notes this editor as open, on
-  // its section (h), and its answer names who else is editing: asked
-  // also while there is typing or a conflict, without the hash then, so
-  // nothing comes to take.
+  // tried again for the same hash. Typed: the page's changes taken over
+  // the typing where they are in other lines (takeWhileTyping, from the
+  // text last saved), else nothing: the auto-save that comes merges. In
+  // the save queue, so it never crosses a save; nothing is written. The
+  // same question notes this editor as open, on its section (h), and its
+  // answer names who else is editing: asked also while there is a
+  // conflict, without the hash then, so nothing comes to take.
   let liveRefused = '';
   // The page going (pagehide): no question after it, which would note
   // this editor again; back from the back/forward cache, asked again.
@@ -260,7 +318,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     return queueSave(async () => {
       const held = page.hasHashField ? fields.hash : undefined;
       if (!held || formSubmitting || leftEditor) return;
-      const taking = !sectionConflict && !handMerge && holds(lastSaved);
+      const taking = !sectionConflict && !handMerge;
       const q = taking ? { hash: held } : {};
       if (fields.section) q.h = fields.section.heading;
       let json;
@@ -271,7 +329,12 @@ export function editSync({ surface, clock, transport, ui, page }) {
       } catch { return; }
       ui.editing(json.editing);
       if (!taking || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
-      if (fields.hash !== held || !holds(lastSaved)) return;
+      if (fields.hash !== held) return;
+      if (!holds(lastSaved)) {
+        if (json.content === lastSaved.content) setHash(json.file_hash, json.start_char, json.end_char);
+        else if (takeWhileTyping(lastSaved.content, json)) ui.mergeNote(json.by);
+        return;
+      }
       if (json.content !== lastSaved.content) {
         if (!ui.applyMerged(json.content, { marked: true })) { liveRefused = json.file_hash; return; }
         ui.mergeNote(json.by);
@@ -490,7 +553,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // after the last change.
     typed() {
       ui.dot(true);
-      restartTimer();
+      if (!applying) restartTimer();
     },
     autoSave,
     poll: takeLive,
