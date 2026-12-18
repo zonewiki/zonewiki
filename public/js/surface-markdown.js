@@ -65,6 +65,9 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     getText: () => textarea.value,
     // Not undoable, no input event: a load, not an edit.
     setText: t => { textarea.value = t; undo?.reset(); rev++; },
+    // The field's own undo history forgets every step, as after setText:
+    // text put in that holds another's side (Merge by hand, Keep mine).
+    resetUndo: () => undo?.reset(),
     revision: () => rev,
     composing: () => composing,
     // marked: the text is another user's change, shown where it landed,
@@ -163,7 +166,9 @@ function fieldUndo(textarea) {
 
   textarea.addEventListener('beforeinput', e => {
     byUser = e.inputType;
-    if (!isHistory(e.inputType)) return;
+    // Not cancelable: the browser's own runs all the same, and the input
+    // after it runs ours (one step, not two).
+    if (!isHistory(e.inputType) || !e.cancelable) return;
     e.preventDefault();
     step(e.inputType === 'historyRedo');
   });

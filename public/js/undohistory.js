@@ -274,15 +274,21 @@ function keptLines(old, text) {
   if (!old.endsWith('\n') && (kept[l] !== b.length - 1 || adds)) kept[l] = -1;
   const unsure = new Set(), head = new Array(a.length).fill(0), tail = new Array(a.length).fill(0);
   for (const r of runs) {
+    // A kept line right before or after a run that holds a line equal to
+    // it: the change could have kept that one instead.
+    for (const k of [r.oldFrom - 1, r.oldTo]) {
+      if (kept[k] >= 0 && (a.slice(r.oldFrom, r.oldTo).includes(a[k]) || b.slice(r.from, r.to).includes(a[k]))) unsure.add(k);
+    }
     slide(b, r.from, r.to, k => back[k], unsure);
     slide(a, r.oldFrom, r.oldTo, k => (kept[k] >= 0 ? k : -1), unsure);
     // The kept line right after a run, as far as it starts as the run's
     // first line does, and the one right before, as far as it ends as the
     // run's last line does: the run could be a line break taken out or put
-    // in inside it, those characters the run's (head, tail: how many).
+    // in inside it, those characters the run's (head, tail: how many). Only
+    // for a run only taken out or only put in (a rewritten one would need a
+    // second change besides).
     const ends = (x, y, back) => { let n = 0; while (n < x.length && n < y.length && x.at(back ? -1 - n : n) === y.at(back ? -1 - n : n)) n++; return n; };
-    const sides = r.oldTo > r.oldFrom ? [[a[r.oldFrom], a[r.oldTo - 1]]] : [];
-    if (r.to > r.from) sides.push([b[r.from], b[r.to - 1]]);
+    const sides = r.to === r.from ? [[a[r.oldFrom], a[r.oldTo - 1]]] : r.oldTo === r.oldFrom ? [[b[r.from], b[r.to - 1]]] : [];
     for (const [first, last] of sides) {
       if (kept[r.oldTo] >= 0) head[r.oldTo] = Math.max(head[r.oldTo], ends(a[r.oldTo], first, false));
       if (kept[r.oldFrom - 1] >= 0) tail[r.oldFrom - 1] = Math.max(tail[r.oldFrom - 1], ends(a[r.oldFrom - 1], last, true));

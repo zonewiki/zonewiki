@@ -103,19 +103,40 @@ def patch_md_concrete(case):
     """The case as texts and offsets: old0 (before the typing), old, new,
     the typing (at p, ins), the selection (a, b, its direction dir) and the
     scroll's fraction."""
-    old = "\n".join(case["lines"])
-    lines = old.split("\n")
+    text = "\n".join(case["lines"])
+    p, ins = 0, ""
+    if case["typed"] and text:
+        p = patch_index(case["typed"][0], len(text) - 1)
+        ins = text[p:p + case["typed"][1]]
+    old0, mode = text[:p] + text[p + len(ins):], case.get("mode", "type")
+    # The text the change lands on: after my typing or deletion, or, for a
+    # redo, after the typing was undone.
+    old = old0 if mode == "redo" else text
+    lines, origins = old.split("\n"), list(range(old.count("\n") + 1))
     for e in case["edits"]:
-        lines = patch_apply_md(lines, e)
+        lines, origins = patch_apply_md(lines, e), patch_origins(lines, origins, e)
     new = "\n".join(lines)
     a, b = (patch_index(f, len(old)) for f in case["sel"])
-    p, ins = 0, ""
-    if case["typed"] and old:
-        p = patch_index(case["typed"][0], len(old) - 1)
-        ins = old[p:p + case["typed"][1]]
-    return {"old0": old[:p] + old[p + len(ins):], "p": p, "ins": ins, "old": old, "new": new,
+    return {"old0": old0, "start": text[:p] + ins + text[p:] if mode == "delete" else old0, "mode": mode,
+            "p": p, "ins": ins, "old": old, "new": new, "origins": origins,
             "a": a, "b": b, "dir": "backward" if case.get("backward") and a < b else "forward",
             "scroll": case["scroll"], "marked": case.get("marked", False)}
+
+
+def patch_origins(lines, origins, edit):
+    """Which line of the change's old text each line is, after edit (as
+    patch_apply_md makes it), or None for a line put in or rewritten."""
+    origins = list(origins)
+    i = patch_index(edit["at"], len(lines))
+    if edit["kind"] == "insert":
+        origins[i:i] = [None] * edit["n"]
+    elif i == len(lines):
+        pass
+    elif edit["kind"] == "delete":
+        del origins[i:i + edit["n"]]
+    elif patch_apply_md(lines, edit)[i] != lines[i]:
+        origins[i] = None
+    return origins
 
 
 def patch_shrinks(case, lines_key):
@@ -158,11 +179,15 @@ PATCH_MD_RUN = """async cases => {
         t.style.width = '20em';
         document.body.prepend(t);
         const s = markdownSurface(t, { ownUndo: true });
-        s.setText(c.old0);
+        s.setText(c.start);
         s.focus();
-        if (c.ins) {
+        if (c.ins && c.mode === 'delete') {
+            t.setSelectionRange(c.p, c.p + c.ins.length);
+            document.execCommand('delete');
+        } else if (c.ins) {
             t.setSelectionRange(c.p, c.p);
             document.execCommand('insertText', false, c.ins);
+            if (c.mode === 'redo') document.execCommand('undo');
         }
         const typed = t.value;
         t.setSelectionRange(c.a, c.b, c.dir);
@@ -172,6 +197,12 @@ PATCH_MD_RUN = """async cases => {
         Object.assign(r, { text: t.value, a: t.selectionStart, b: t.selectionEnd, dir: t.selectionDirection,
                            focused: document.activeElement === t, scroll: t.scrollTop,
                            maxScroll: t.scrollHeight - t.clientHeight });
+        if (c.mode === 'redo') {
+            t.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyRedo', cancelable: true }));
+            r.redo1 = t.value;
+            t.remove();
+            return r;
+        }
         document.execCommand('undo');
         r.undo1 = t.value;
         document.execCommand('undo');
@@ -291,34 +322,55 @@ def patch_md_problem(c, r):
 
 
 def patch_md_marked_problem(c, r):
-    """Their change (applyText marked): undo takes back the typing only,
-    where it still stands (whole, in lines the change kept: at its place
-    there), else nothing; a second undo has nothing left; redo puts back
-    what undo took."""
-    new, ins, undo = c["new"], c["ins"], r["undo1"]
-    outs = {new} | {new[:i] + new[i + len(ins):] for i in range(len(new)) if ins and new.startswith(ins, i)}
-    if undo not in outs:
-        return f"one undo gave {undo!r}: more than the typing went"
-    if r["undo2"] != undo:
-        return f"a second undo gave {r['undo2']!r}, not {undo!r}"
+    """Their change (applyText marked): an undo (or a redo) takes back (puts
+    back) exactly my typing or deletion where it really is, in the lines
+    the change left as they were (by which line each is, not by text), or
+    does nothing; never other text, never an equal text elsewhere. A second
+    undo has nothing left; redo puts back what undo took."""
+    new, ins, mode = c["new"], c["ins"], c["mode"]
+    so, sn = patch_starts(c["old"]), patch_starts(new)
+    line_of = lambda pos: max(k for k, at in enumerate(so) if at <= pos)
+    first = line_of(c["p"])
+    last = line_of(c["p"] + len(ins)) if mode == "type" else first
+    outs = {new}
+    if new == c["old"]:
+        # Nothing landed (the edits undid each other): a plain undo or redo.
+        outs = {c["old0"] if mode == "type" else c["start"] if mode == "delete" else c["old0"][:c["p"]] + ins + c["old0"][c["p"]:]}
+    elif ins:
+        def exact(j):
+            q = sn[j] + c["p"] - so[first]
+            return new[:q] + new[q + len(ins):] if mode == "type" else new[:q] + ins + new[q:]
+        mine = list(range(first, last + 1))
+        j = c["origins"].index(first) if first in c["origins"] else None
+        if j is not None and c["origins"][j:j + len(mine)] == mine:
+            outs.add(exact(j))
+        else:
+            # The change rewrote my lines, some maybe to the same text: where
+            # a shortest line script keeps them all the same, the text can't
+            # tell, so there too.
+            place = patch_line_map(c["old"], new, r["runs"])
+            kept = [place[k] for k in mine]
+            if all(isinstance(k, int) for k in kept) and kept == list(range(kept[0], kept[0] + len(kept))):
+                outs.add(exact(kept[0]))
+    got = r["redo1"] if mode == "redo" else r["undo1"]
+    if got not in outs:
+        return f"one {'redo' if mode == 'redo' else 'undo'} gave {got!r}, not one of {sorted(outs)!r}"
+    if mode == "redo":
+        return None
+    if r["undo2"] != got:
+        return f"a second undo gave {r['undo2']!r}, not {got!r}"
     if r["redo2"] != new:
         return f"two redos gave {r['redo2']!r}, not {new!r}"
-    so = patch_starts(c["old"])
-    first = max(k for k, s in enumerate(so) if s <= c["p"])
-    last = max(k for k, s in enumerate(so) if s <= c["p"] + len(ins))
-    place = patch_line_map(c["old"], new, r["runs"])
-    kept = [place[k] for k in range(first, last + 1)]
-    if ins and all(isinstance(k, int) for k in kept) and kept == list(range(kept[0], kept[0] + len(kept))):
-        q = patch_md_where(c, r["runs"], c["p"])
-        want = new[:q] + new[q + len(ins):]
-        if undo != want:
-            return f"one undo gave {undo!r}, not {want!r} (the typing, in lines the change kept)"
     return None
 
 
 def patch_md_check(page, seed, count, marked=False):
     rng = random.Random(seed)
     cases = [{**patch_md_case(rng), "marked": marked} for _ in range(count)]
+    if marked:
+        # Mine under their change: typing, a deletion, or typing undone
+        # and redone over it.
+        cases = [{**case, "mode": rng.choice(["type", "type", "delete", "redo"])} for case in cases]
     results = page.evaluate(PATCH_MD_RUN, [patch_md_concrete(c) for c in cases])
 
     def fails(case):
@@ -353,7 +405,7 @@ def test_the_markdown_patch_of_theirs_leaves_only_my_typing_to_undo(page, wiki, 
 @pytest.mark.parametrize("old0,ins,new", [("", "\n", "x"), ("c", "\n\n", "c\n"), ("", "b\n\n", "b\n")])
 def test_line_breaks_typed_at_the_end_undo_after_a_patch(page, wiki, old0, ins, new):
     patch_open(page, wiki)
-    c = {"old0": old0, "p": len(old0), "ins": ins, "old": old0 + ins, "new": new, "a": 0, "b": 0, "scroll": 0}
+    c = {"old0": old0, "start": old0, "mode": "type", "p": len(old0), "ins": ins, "old": old0 + ins, "new": new, "a": 0, "b": 0, "scroll": 0}
     r = page.evaluate(PATCH_MD_RUN, [c])[0]
     assert [r["undo1"], r["undo2"]] == [c["old"], old0], r
 

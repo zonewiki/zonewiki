@@ -159,6 +159,8 @@ In the visual editor, the paragraphs that came in are tinted for a few seconds, 
 When everything you typed is saved, others' changes come into your editor by themselves, with the same note, within a few seconds of your moving the pointer, typing or scrolling, or of your coming back to the tab; so you go on writing in the page as it is now.
 In the markdown editor the lines they changed light up for a few seconds, so you see where their change landed.
 In the markdown editor, Undo (Ctrl+Z) takes back only what you typed: their change stays, however often you undo.
+What you typed in a line they changed too stays as well: Undo skips it.
+After **Merge by hand** or **Keep mine**, there is nothing to undo.
 
 Above the text, beside who sees the page, a tinted note says who else has the page open in their editor: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
 It goes away within half a minute of Ben leaving his editor or no longer using it.

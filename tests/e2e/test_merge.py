@@ -585,6 +585,42 @@ def test_reload_theirs_sets_aside_what_was_typed_after_the_banner(clash, wiki):
     assert "First. By Alice. Later." in wiki.git("show", "HEAD~1:plans.md")
 
 
+def test_merge_by_hand_leaves_nothing_to_undo(clash):
+    """The markers hold bob's side: one Ctrl+Z must not take it out (the
+    field's own history starts over, docs/spec/editor.md, Undo)."""
+    alice, _, banner = clash
+    banner.get_by_role("button", name="Merge by hand").click()
+    field = alice.locator("#editor-textarea")
+    expect(field).to_have_value(re.compile(r"=======\nFirst\. By Bob\.\n>>>>>>> bob"))
+    merged = field.input_value()
+    field.focus()
+    alice.keyboard.press("Control+z")
+    alice.keyboard.press("Control+z")
+    alice.wait_for_timeout(300)
+    assert field.input_value() == merged
+
+
+def test_keep_mine_of_changes_left_leaves_nothing_to_undo(editors, wiki):
+    """Keep mine puts her left text over his: one Ctrl+Z must not bring
+    his back over hers."""
+    alice, bob = editors
+    type_after(bob, " By Bob.", "First.")
+    saved(bob)
+    type_after(alice, " By Alice.", "First.")
+    alice.goto("/page/index")
+    wait_until(alice, (wiki.root / ".zone/drafts/alice/plans.json").exists)
+    alice.goto("/edit/plans")
+    banner = alice.locator(".conflict-banner")
+    banner.get_by_role("button", name="Keep mine").click()
+    expect(banner).to_have_count(0)
+    field = alice.locator("#editor-textarea")
+    expect(field).to_have_value(PAGE.replace("First.", "First. By Alice."))
+    field.focus()
+    alice.keyboard.press("Control+z")
+    alice.wait_for_timeout(300)
+    assert field.input_value() == PAGE.replace("First.", "First. By Alice.")
+
+
 @pytest.mark.both_surfaces
 def test_keep_mine_writes_what_was_typed_after_the_banner(clash, wiki):
     alice, _, banner = clash

@@ -3,7 +3,8 @@
 // and every decision on them, without the DOM. js/editor.js hands in
 //
 // - surface: () => the live surface (getText, revision, markSaved?, applyText,
-//   composing: an input method's composition open);
+//   composing: an input method's composition open, resetUndo?: its own undo
+//   history forgets every step, as after a load);
 // - clock: { setTimeout, clearTimeout };
 // - transport: save(fields, { keepalive }) posts the [name, value] pairs to
 //   /api/save/<slug>; hash(query) asks /api/page-hash/<slug>; leaving()
@@ -221,7 +222,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
 
   // A save merged with someone else's change: the merged text goes into
   // the field if it still holds what was sent (only the lines that
-  // differ, one undoable step). Typed on meanwhile: theirs' lines go in
+  // differ, no step for undo in markdown). Typed on meanwhile: theirs' lines go in
   // over the typing where they are other lines (takeWhileTyping); else the
   // field is left alone, and the next save goes from the text this one
   // sent, which the server merges again (or brings up the banner). A merge
@@ -305,8 +306,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // Live changes: asked every 5 s while the tab is in front and used
   // (js/editor.js's whileUsed), whether the page changed since the text
   // this editor holds. Nothing typed since the last save: take the page
-  // as it is now, as a merged save's text is taken (applyMerged: one
-  // undoable step, the note); a section whose text is the same takes the
+  // as it is now, as a merged save's text is taken (applyMerged: no
+  // step for undo in markdown, the note); a section whose text is the same takes the
   // hash and range alone, no note; a text the editor can't show isn't
   // tried again for the same hash. Typed: the page's changes taken over
   // the typing where they are in other lines (takeWhileTyping, from the
@@ -460,6 +461,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
     setHash(made.file_hash);
     const s = surface();
     s.applyText(made.conflict);
+    // Their side is in the text now: one undo must not take it out.
+    s.resetUndo?.();
     s.placeCaret(0);
     const first = s.getText().search(conflictMarkers);
     if (first >= 0) s.placeCaret(first);
@@ -472,6 +475,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
   async function keepMine() {
     const { info, fromDone, banner } = clash;
     if (info.left && !ui.applyMerged(info.left.content)) return;
+    // Hers put back is no step of mine to undo, nor what I had before.
+    if (info.left) surface().resetUndo?.();
     const content = surface().getText();
     if (content === null) { ui.saveFailed(null); return; }
     const sent = mark(content);

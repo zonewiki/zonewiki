@@ -20,7 +20,6 @@ BASE = "one\ntwo\nthree"
 LANDINGS = {
     "above": ("ONE\ntwo mine\nthree", "ONE\ntwo\nthree"),
     "below": ("one\ntwo mine\nthree and theirs", "one\ntwo\nthree and theirs"),
-    "in my line": ("one\nX two mine\nthree", "one\nX two\nthree"),
 }
 
 
@@ -68,6 +67,18 @@ def undo_mine_core(page, wiki, where):
 @pytest.mark.parametrize("where", LANDINGS)
 def test_undo_takes_back_my_typing_not_their_change(page, wiki, where):
     undo_mine_core(page, wiki, where)
+
+
+def test_their_change_in_my_line_leaves_my_step_there(page, wiki):
+    # Where in a line they changed my typing now stands only a search could
+    # guess: undo does nothing rather than take their text.
+    field = undo_mine_field(page, wiki)
+    undo_mine_after(page, "two")
+    page.keyboard.type(" mine")
+    undo_mine_land(page, "one\nX two mine\nthree")
+    page.keyboard.press("Control+z")
+    page.wait_for_timeout(200)
+    expect(field).to_have_value("one\nX two mine\nthree")
 
 
 def test_redo_by_ctrl_y_and_the_preview_follows(page, wiki):
@@ -154,6 +165,21 @@ def test_the_menus_undo_and_the_browsers_own_are_mine_only(page, wiki):
     surface_md(page, "document.execCommand('undo')")
     surface_md(page, "document.execCommand('undo')")
     expect(field).to_have_value("ONE\ntwo\nthree")
+
+
+def test_an_undo_the_browser_runs_all_the_same_is_one_step(page, wiki):
+    # A beforeinput historyUndo that can't be cancelled: the browser's own
+    # undo runs all the same, and its input historyUndo runs ours, once.
+    field = undo_mine_field(page, wiki)
+    undo_mine_after(page, "two")
+    page.keyboard.type(" a")
+    undo_mine_after(page, "three")
+    page.keyboard.type(" b")
+    undo_mine_land(page, "ONE\ntwo a\nthree b")
+    surface_md(page, """s.element.dispatchEvent(new InputEvent('beforeinput',
+        { inputType: 'historyUndo', cancelable: false, bubbles: true }))""")
+    surface_md(page, "document.execCommand('undo')")
+    expect(field).to_have_value("ONE\ntwo a\nthree")
 
 
 def test_a_change_that_landed_under_a_dialog_leaves_my_undo(page, wiki):
