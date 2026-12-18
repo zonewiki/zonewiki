@@ -149,6 +149,14 @@ export function editSync({ surface, clock, transport, ui, page }) {
     return 'failed';
   }
 
+  // A 409's answer: what clashed (who, the lines with markers), or {}
+  // when it says nothing readable (null, not JSON): a refused save all
+  // the same, never one made.
+  async function clashOf(res) {
+    const body = await res.json().catch(() => null);
+    return body && typeof body === 'object' ? body : {};
+  }
+
   const restartTimer = () => {
     clock.clearTimeout(timer);
     timer = clock.setTimeout(autoSave, 2000);
@@ -226,7 +234,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
         if (got.ok) {
           saved(got.body, sent);
         } else if (got.status === 409) {
-          conflict(false, await got.res.json().catch(() => ({})));
+          conflict(false, await clashOf(got.res));
         }
       } catch { /* ignore */ }
     });
@@ -288,7 +296,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     const data = [['content', content], ...saveFields()].map(([k, v]) => (k === 'merge' ? [k, merge] : [k, v]));
     try {
       const got = await queueSave(() => postSave(data, { keepalive: false }));
-      if (got.status === 409) return await got.res.json();
+      if (got.status === 409) return await clashOf(got.res);
       if (got.ok) {
         saved(got.body, sent);
         return null;
@@ -324,7 +332,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     postSave(data, { keepalive: true })
       .then(async got => {
         if (got.ok) return saved(got.body, sent);
-        if (got.status === 409) conflict(false, await got.res.json().catch(() => ({})));
+        if (got.status === 409) conflict(false, await clashOf(got.res));
       })
       .catch(() => {});
   }

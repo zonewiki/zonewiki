@@ -653,3 +653,33 @@ def test_a_json_answer_not_shaped_as_the_saves_is_a_failed_save():
     assert got["keep"] == {"removed": 0, "failed": [None], "saved": False}
     assert got["reload"] == {"went": [], "said": ["setAside"]}
     assert got["reloadOk"] == ["reload"]
+
+
+def test_a_409_without_its_body_is_a_failed_save():
+    """A 409 whose JSON is null (or no object) is a refused save with
+    nothing to tell: the banner with its general words, never "saved
+    after all", so Done doesn't go again (and again)."""
+    got = editsync_run("""
+      const out = {};
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      e.s.cancelTimer();
+      e.answers.push(answer(409, null));
+      await e.s.autoSave();
+      out.autoSave = { conflicts: e.ui.conflicts, saved: e.s.saved() };
+      const c = editsyncEditor();
+      c.surf.type('alice\\n');
+      c.answers.push(editsyncConflictRedirect(), answer(409, null));
+      await c.s.done();
+      await settle();
+      out.done = { conflicts: c.ui.conflicts, went: c.ui.went };
+      const l = editsyncEditor();
+      l.surf.type('alice\\n');
+      l.answers.push(answer(409, 'x'));
+      l.s.leave();
+      await settle();
+      out.leave = l.ui.conflicts;
+      return out;
+    """)
+    assert got == {"autoSave": {"conflicts": [{}], "saved": False},
+                   "done": {"conflicts": [{}], "went": []}, "leave": [{}]}
