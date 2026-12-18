@@ -267,9 +267,13 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   const matching = q => pageMatches(q, where());
   const newPrivate = (q, found) => newPageOffers(q, found, where());
 
-  function update(onlyIfFocused = false) {
+  // typed: false where a script set the text and told the field with a
+  // plain input event, no inputType (another user's change landing,
+  // replaceChangedLines): a :name: before the caret then was not just
+  // closed by her, and stays as it is.
+  function update(onlyIfFocused = false, typed = true) {
     if (onlyIfFocused && document.activeElement !== ta) return;
-    if (completeShortcode()) return;
+    if (typed && completeShortcode()) return;
     const [kind, q] = context();
     // Sharing mode: no list of pages or tasks before two letters are typed.
     if (!kind || (kind !== 'emoji' && sharingOn() && q.trim().length < 2)) { hide(); return; }
@@ -430,7 +434,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
 
   // Out of every completion: the next one opens wherever it starts.
   ta.addEventListener('input', () => { if (!context()[0]) dismissed = null; });
-  ta.addEventListener('input', update);
+  ta.addEventListener('input', e => update(true, !!e.inputType));
   // A tap or click in the text closes the list (a phone has no Escape) until
   // a new completion is started or the field is left. A finger's scroll or
   // long press is no tap: it ends in pointercancel, not click. The

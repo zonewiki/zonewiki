@@ -504,6 +504,29 @@ def test_the_completion_closes_when_its_link_is_taken_out(together, wiki):
     expect(alice.locator(".wikilink-ac")).to_have_count(0)
 
 
+def test_a_landing_completes_no_shortcode_at_her_caret(together, wiki):
+    # A literal :tada: in the page, her caret right after it: only typing
+    # the closing colon turns it into the emoji, not a change of his.
+    alice, editor, bob = kept_view_open(together)
+    with alice.expect_response("**/api/save/plans"):   # her typing saved: his changes land live
+        editor.type(" :smi")                             # the emoji's names loaded
+        expect(alice.locator(".wikilink-ac-item").first).to_contain_text("smile")
+        editor.press("Escape")
+    kept_view_land(alice, bob, wiki, lambda t: t.replace("Intro line 23.", "Intro line 23 :tada:"))
+    editor.caret_after("Intro line 23 :tada:")
+    kept_view_land(alice, bob, wiki, LANDS["above"])
+    assert "Intro line 23 :tada:" in editor.text()
+
+
+def test_the_completion_closes_when_its_link_is_taken_out(together, wiki):
+    alice, editor, bob = kept_view_open(together, "word here.")
+    with alice.expect_response("**/api/save/plans"):
+        alice.keyboard.type(" [[g")
+    expect(alice.locator(".wikilink-ac")).to_be_visible()
+    kept_view_land(alice, bob, wiki, lambda t: t.replace("here. [[g", "here."))
+    expect(alice.locator(".wikilink-ac")).to_have_count(0)
+
+
 class TestFirefox:
     """The Firefox cells: the same, in Firefox."""
 
