@@ -575,6 +575,10 @@ export function editSync({ surface, clock, transport, ui, page }) {
       try {
         json = await timed(POLL_LIMIT, async signal => {
           const res = await transport.hash(q, { signal });
+          // A server in trouble (5xx) is a failed question, as one that
+          // threw: who is editing and where stays as last told. Only an
+          // answer that refuses (4xx) says no one is to be shown.
+          if (!res.ok && res.status >= 500) throw new Error('server');
           return res.ok ? res.json() : null;
         }, ctl);
       } catch { return; } finally { if (polling === ctl) polling = null; }

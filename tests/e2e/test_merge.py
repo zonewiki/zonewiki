@@ -448,7 +448,7 @@ def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
         };
     }""")
     type_after(alice, " A", "First.")
-    alice.wait_for_timeout(2300)             # the save is out, its answer held back
+    alice.wait_for_timeout(1300)             # the save is out (1 s after the key), its answer held back
     alice.keyboard.type("B")
     saved(alice)
     want = PAGE.replace("First.", "First. AB").replace("Second.", "Second. By Bob.")

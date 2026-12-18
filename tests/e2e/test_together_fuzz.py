@@ -72,7 +72,7 @@ FUZZ_CHUNK_MS = 500
 FUZZ_EDITSYNC = Path(__file__).resolve().parents[2] / "public" / "js" / "editsync.js"
 FUZZ_POLL_MS = int(re.search(r"^export const POLL_EVERY = (\d+);",
                              FUZZ_EDITSYNC.read_text(encoding="utf-8"), re.M).group(1))
-FUZZ_POLL_PHASE_MS = 1000
+FUZZ_POLL_PHASE_MS = FUZZ_POLL_MS // 2
 # Rounds of everyone pausing (past an auto-save's 1 s, a question's 2 s) at
 # the end, until every editor holds the saved page or a clash.
 FUZZ_SETTLE_ROUNDS = 4

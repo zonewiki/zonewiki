@@ -1912,7 +1912,8 @@ def test_the_others_lines_come_down_into_the_text_held():
     typed over or taken out, past the text's end, or none, is no place.
     At a hash not held, nobody new is shown, and who was keeps their place,
     followed through the typing, while the answer gives them a line; named
-    without one, or no longer, gone at once. A poll that throws keeps them;
+    without one, or no longer, gone at once. A poll that throws or meets a
+    server in trouble (5xx) keeps them;
     a refused answer, the banner and leaving clear all."""
     got = editsync_run(EDITSYNC_PLACES + """
       const out = {};
@@ -1938,6 +1939,8 @@ def test_the_others_lines_come_down_into_the_text_held():
       out.stale = shown(e);
       await asked(e, 'throw');
       out.threw = shown(e);
+      await asked(e, answer(502, 'bad gateway', 'text/plain'));
+      out.down = shown(e);
       await asked(e, stale([{ name: 'bob', line: 4 }, { name: 'carol' }]));
       out.noLine = shown(e);
       await asked(e, stale([]));
@@ -1975,6 +1978,8 @@ def test_the_others_lines_come_down_into_the_text_held():
     # where they were, a line further down for the line typed at the top.
     assert got["stale"] == [{"name": "carol", "line": 1}, {"name": "bob", "line": 4}]
     assert got["threw"] == got["stale"]
+    # A server in trouble (5xx) is a failed question too, not a refusal.
+    assert got["down"] == got["stale"]
     assert got["noLine"] == [{"name": "bob", "line": 4}]
     assert got["gone"] == []
     assert got["refused"] == []
