@@ -69,14 +69,12 @@ EDITSIM_ORDERS = int(os.environ.get("SIM_ORDERS", "200"))
 # the case fails as expected, on the rule its "fails" names and nothing
 # else (strict: once fixed it passes, and the run says so); the random
 # orders let exactly that symptom pass (tests/sim/driver.mjs's
-# NOTE_OVER_UNMERGED, LOST_ANSWER_SELF_CLASH, TAKE_UNDER_COMPOSITION). A fix
+# NOTE_OVER_UNMERGED, LOST_ANSWER_SELF_CLASH). A fix
 # removes its line.
 KNOWN = {
     "no-merged-note-while-typing-on": "a merged answer while typing on shows the merged note over a field without the merge",
     "a-lost-save-merged-with-another-change-is-no-clash-with-itself":
         "a save whose answer was lost, merged with another's change: the next save is refused against the lost one",
-    "nothing-is-taken-while-a-composition-is-open":
-        "with nothing typed since the last save, the page's text is put in under an open composition",
     "typing-after-done-before-it-answers-is-kept": "typing after Done, before it is answered, goes with the page",
     "done-whose-request-fails-keeps-the-text":
         "Done's request failing keeps the text, Not saved, but nothing tries the save again: the editor never reaches the page",

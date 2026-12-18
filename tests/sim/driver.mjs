@@ -110,12 +110,6 @@ const NOTE_OVER_UNMERGED = 'no-merged-note-while-typing-on';
 // hold that save's text as sent, so the editor shows the banner. While known, a refusal that rule 5 judges
 // 'self' after such a loss is counted, not failed.
 const LOST_ANSWER_SELF_CLASH = 'a-lost-save-merged-with-another-change-is-no-clash-with-itself';
-// A take with nothing typed since the last save (a save went while the
-// composition was open) puts the answer's text in under an open
-// composition: only the take over typing checks for one. While known, a
-// take under a composition of exactly the answer's text (plain) is
-// counted, not failed.
-const TAKE_UNDER_COMPOSITION = 'nothing-is-taken-while-a-composition-is-open';
 // The ways Done and leaving lose text, by their cases: while known, the
 // random orders don't draw the steps that reach them (typing after Done
 // before it is answered, a fault on Done's request or the form posted
@@ -211,7 +205,7 @@ export class Sim {
     this.counts.m = { token: 0 };
     this.counts.h = { token: 0 };
     this.stats = { done: 0, left: 0, visits: 0, offered: 0, choices: {}, sectionEditors: sections.filter(Boolean).length,
-                   placed: {}, merged: 0, taken: 0, banners: 0, statuses: {}, verdicts: {}, unmergedNotes: 0, restored: 0, stale: 0, selfClashes: 0, composedTakes: 0,
+                   placed: {}, merged: 0, taken: 0, banners: 0, statuses: {}, verdicts: {}, unmergedNotes: 0, restored: 0, stale: 0, selfClashes: 0,
                    writes: { m: 0, h: 0 } };
     this.planted = false;
     this.requests = 0;
@@ -485,7 +479,6 @@ export class Sim {
     if (ed.gone) return;
     const notes = ed.state.notes;
     const applied = ed.state.applied;
-    const bad = ed.state.badTakes.length;
     const banners = ed.state.shown;
     // An answer lost (or the request aborted after the server took it):
     // a save the server wrote that the editor saw fail.
@@ -495,8 +488,6 @@ export class Sim {
     await quiet();
     if (!lost && ed.state.notes > notes) this.noteShown(ed, req, res);
     if (!lost) this.agree(ed, req, res, ed.state.applied > applied);
-    const content = !lost && res.type.includes('json') ? JSON.parse(res.body).content : undefined;
-    for (const t of ed.state.badTakes.slice(bad)) t.plain = t.text === content;
     if (!lost && req.kind === 'save' && res.status === 409) ed.refused = true;
     // A banner put up now stands on the last refusal: one rule 5 judged no
     // real clash fails here.
@@ -868,8 +859,7 @@ export class Sim {
     this.stats.restored = restored;
     for (const ed of this.editors) {
       for (const t of ed.state.badTakes) {
-        if (t.why === 'composing' && t.plain && this.known.has(TAKE_UNDER_COMPOSITION)) this.stats.composedTakes++;
-        else failures.push({ rule: 'take', who: ed.who, ...t });
+        failures.push({ rule: 'take', who: ed.who, ...t });
       }
       if (ed.state.banner && !ed.refused) {
         failures.push({ rule: 5, who: ed.who, verdict: 'a banner with no refused save' });
@@ -1026,7 +1016,6 @@ function tally(sum, run) {
   sum.unmergedNotes += run.stats.unmergedNotes;
   sum.stale += run.stats.stale;
   sum.selfClashes += run.stats.selfClashes;
-  sum.composedTakes += run.stats.composedTakes;
   sum.writes += run.stats.writes.m + run.stats.writes.h;
   for (const k of ['done', 'left', 'visits', 'offered', 'sectionEditors']) sum[k] = (sum[k] || 0) + run.stats[k];
   for (const [k, v] of Object.entries(run.stats.choices)) sum.choices[k] = (sum.choices[k] || 0) + v;
@@ -1048,7 +1037,7 @@ async function main() {
   const env = { cfg, editSync, users: await signIn(cfg), assistant: serverAssistant(cfg.base, cfg.assistant),
                 until: cfg.seconds ? began + cfg.seconds * 1000 : Infinity };
   const sum = { orders: 0, failed: 0, steps: 0, byProfile: {}, maxRounds: 0, checked: 0, underTwo: 0, banners: 0,
-                merged: 0, taken: 0, statuses: {}, tag: cfg.tag ?? 'r', editorsAll: 0, unmergedNotes: 0, restored: 0, writes: 0, stale: 0, selfClashes: 0, composedTakes: 0,
+                merged: 0, taken: 0, statuses: {}, tag: cfg.tag ?? 'r', editorsAll: 0, unmergedNotes: 0, restored: 0, writes: 0, stale: 0, selfClashes: 0,
                 verdicts: {}, rules: {}, choices: {}, placed: {} };
   const tag = cfg.tag ?? 'r';
   if (cfg.mode === 'twice') {

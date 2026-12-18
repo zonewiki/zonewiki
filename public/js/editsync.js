@@ -386,8 +386,10 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // sent, which the server merges again (or brings up the banner). A merge
   // that met nothing new (the text it shows already) is marked saved as
   // any save; one that put text in changed the revision, so isn't.
+  // A composition open: nothing put in (takeWhileTyping); the poll after
+  // it ends takes the page.
   function takeMerged(json, sent) {
-    if (holds(sent) && ui.applyMerged(json.content, { marked: true })) {
+    if (holds(sent) && !surface().composing() && ui.applyMerged(json.content, { marked: true })) {
       if (surface() === sent.surface) surface().markSaved?.(sent.rev);
       lastSaved = mark(json.content);
       setHash(json.file_hash, json.start_char, json.end_char);
@@ -541,6 +543,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
       return;
     }
     if (json.content !== lastSaved.content) {
+      // A composition open: taken by the poll after it ends.
+      if (surface().composing()) return;
       if (!ui.applyMerged(json.content, { marked: true })) { liveRefused = json.file_hash; return; }
       ui.mergeNote(json.by);
     }

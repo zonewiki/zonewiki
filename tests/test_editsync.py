@@ -432,6 +432,41 @@ def test_nothing_is_taken_while_typing_under_a_composition():
                    "saved": {"text": "one AB\n\ntwo\n\nthree\n", "hash": "hs"}}
 
 
+def test_nothing_is_taken_with_nothing_typed_under_a_composition():
+    """Nothing typed since the last save (it went while the composition
+    was open), a composition open: neither the poll's text nor a merged
+    save's goes into the field; the poll after it ends takes the page."""
+    got = editsync_run("""
+      const live = { file_hash: 'h2', content: 'one\\n\\ntwo bob\\n', by: 'bob' };
+      const e = editsyncEditor({ text: 'one\\n\\ntwo\\n' });
+      e.surf.comp = true;
+      e.answers.push(answer(200, live), answer(200, live));
+      await e.s.poll();
+      const out = { poll: { text: e.surf.text, hash: e.ui.hash, notes: e.ui.notes.length } };
+      e.surf.comp = false;
+      await e.s.poll();
+      out.after = { text: e.surf.text, hash: e.ui.hash, dot: e.ui.dot };
+      const m = editsyncEditor({ text: 'one\\n\\ntwo\\n' });
+      m.surf.type('one A\\n\\ntwo\\n');
+      m.s.cancelTimer();
+      m.answers.push(answer(200, { merged: true, by: 'bob', file_hash: 'hm', sent_hash: 'hs',
+                                   content: 'one A\\n\\ntwo bob\\n' }),
+                     answer(200, { file_hash: 'hm', content: 'one A\\n\\ntwo bob\\n', by: 'bob' }));
+      m.surf.comp = true;
+      await m.s.autoSave();
+      out.merged = { text: m.surf.text, hash: m.ui.hash };
+      m.surf.comp = false;
+      m.clock.fire(2000);
+      await m.s.poll();
+      out.mergedAfter = { text: m.surf.text, hash: m.ui.hash, sent: m.sent.length };
+      return out;
+    """)
+    assert got == {"poll": {"text": "one\n\ntwo\n", "hash": "h1", "notes": 0},
+                   "after": {"text": "one\n\ntwo bob\n", "hash": "h2", "dot": False},
+                   "merged": {"text": "one A\n\ntwo\n", "hash": "hs"},
+                   "mergedAfter": {"text": "one A\n\ntwo bob\n", "hash": "hm", "sent": 2}}
+
+
 def test_nothing_is_taken_under_a_banner_that_came_up_while_asking():
     """The banner comes up (Done's conflict, outside the queue) while a
     poll's question is out: its answer is not taken, typed or not."""
