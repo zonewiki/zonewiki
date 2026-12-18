@@ -438,9 +438,10 @@ def ask_now(pg, timeout: float = 8000):
     5 s while someone is at the tab (js/util.js whileUsed, which also asks
     when the tab comes to the front: the visibilitychange this sends), and
     waits for the answer. Its routes for /api/page-hash/ are up to the test
-    (an abort there leaves it asking nothing)."""
-    with pg.expect_response("**/api/page-hash/**", timeout=timeout):
+    (an abort there leaves it asking nothing). Gives the answer."""
+    with pg.expect_response("**/api/page-hash/**", timeout=timeout) as asked:
         pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    return asked.value
 
 
 def save_elsewhere(request, slug: str, text: str) -> str:

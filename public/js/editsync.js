@@ -35,7 +35,7 @@
 // Its one import, the line diff, is import-free too, so a test runs it in
 // Node (tests/test_editsync.py).
 
-import { changedLineRuns } from './linediff.js';
+import { changedLineRuns, lineThrough, placesDown } from './linediff.js';
 
 // Git's conflict markers, at the start of a line.
 export const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
@@ -83,50 +83,6 @@ function theirsOnMine(base, theirs, mine) {
   return out.concat(b.slice(at)).join('\n');
 }
 
-// ── Where the others are ─────────────────────────────────────────────────────
-// A place is a 0-based line of the text both editors hold, the text of
-// the hash (docs/spec/editor.md, Who else is editing).
-
-// lineThrough(old, text): where a line of old is in text, by the line
-// diff: a line kept, its line; one in a run of changed lines, the line at
-// its place in the run's new lines, the last one if they are fewer; one
-// taken out, where it was, kept inside text's lines. A line old hasn't:
-// null.
-function lineThrough(old, text) {
-  const runs = changedLineRuns(old, text), n = old.split('\n').length, m = text.split('\n').length;
-  return line => {
-    if (!Number.isInteger(line) || line < 0 || line >= n) return null;
-    let shift = 0;
-    for (const r of runs) {
-      if (line < r.oldFrom) break;
-      if (line < r.oldTo) return r.to > r.from ? r.from + Math.min(line - r.oldFrom, r.to - r.from - 1) : Math.min(r.from, m - 1);
-      shift = r.to - r.oldTo;
-    }
-    return line + shift;
-  };
-}
-
-// placeUp: the line of base (the text of the hash held) that line of
-// text, the editor's, is at; lines typed in map to their place in base,
-// so the typist's place stays while they type. null: none.
-export function placeUp(base, text, line) {
-  return lineThrough(text, base)(line);
-}
-
-// Places in order: by line, then by name.
-const byPlace = (a, b) => a.line - b.line || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-
-// placesDown: places ({name, line}, line one of base's) as lines of text,
-// sorted by line and name; one with no line, or past base's end, dropped.
-export function placesDown(base, text, places) {
-  const told = places.filter(p => typeof p?.name === 'string' && Number.isInteger(p.line));
-  if (!told.length) return [];
-  const down = lineThrough(base, text);
-  return told.map(p => ({ name: p.name, line: down(p.line) }))
-    .filter(p => p.line !== null)
-    .sort(byPlace);
-}
-
 export function editSync({ surface, clock, transport, ui, page }) {
   const fields = {
     hash: page.hash || '',
@@ -134,6 +90,10 @@ export function editSync({ surface, clock, transport, ui, page }) {
     section: page.section ? { ...page.section } : null,
   };
   let timer = null;
+  // The hash lastSaved's text is of (the frame of the places, caretAt):
+  // fields.hash but after Merge by hand, whose markers are no hash's text
+  // until a save or a take gives the editor one again (null).
+  let frameHash = fields.hash;
   // What was saved last: its text, and the surface and revision it was
   // taken at (mark), so that whether the editor still holds it is a
   // comparison of two numbers (holds), not a serialisation of the page.
@@ -195,6 +155,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
   function setHash(hash, start, end) {
     const changed = {};
     if (page.hasHashField && hash) fields.hash = changed.hash = asValue(hash);
+    frameHash = fields.hash;
     if (fields.section && start !== undefined) {
       fields.section.start = changed.start = asValue(start);
       fields.section.end = changed.end = asValue(end);
@@ -385,6 +346,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     clock.clearTimeout(timer);
     clash = { info, fromDone, banner: null };
     surface().setReadOnly(true);
+    showPlaces(null);
     clash.banner = ui.conflict(info);
   }
   function conflictGone() {
@@ -587,36 +549,59 @@ export function editSync({ surface, clock, transport, ui, page }) {
     ui.dot(false);
   }
 
-  // The caret's place sent up (at): its line in the text of the hash
-  // sent, the last saved; null: none (a surface without a caret line, a
-  // text that can't be read).
+  // Whether lastSaved's text is the text of the hash held, the places'
+  // frame: not under the banner, in Merge by hand, or after it until a
+  // save (frameHash).
+  const inFrame = () => frameHash === fields.hash && !sectionConflict && !handMerge;
+
+  // The caret's place sent up (at): the line of the text of the hash
+  // sent, the last saved, that the caret's line is at (lineThrough, not
+  // exact: a line typed in at its place there); null: none (out of the
+  // frame, a surface without a caret line or whose caretLine fails, a text
+  // that can't be read).
   function caretAt() {
-    const line = surface().caretLine?.();
+    if (!inFrame()) return null;
+    let line;
+    try {
+      line = surface().caretLine?.();
+    } catch {
+      return null;
+    }
     const text = surface().getText();
     if (!Number.isInteger(line) || typeof text !== 'string') return null;
-    return placeUp(lastSaved.content, text, line);
+    return lineThrough(text, lastSaved.content)(line);
   }
 
-  // The places shown, as lines of the text they were shown in, so the next
-  // answer can keep them: a person keeps their last place, followed
-  // through the typing and the changes taken since, until an answer gives
-  // a new one or names them no longer. An answer's lines are shown only
-  // where the editor holds its file_hash after taking it (else they are of
-  // another text); null (no answer, the banner, leaving): none.
+  // The places shown (placesDown), with the text they are lines of. An
+  // answer's lines are shown where the editor holds its file_hash once it
+  // has taken it; at another hash (its text not taken) they are of another
+  // text, so who is given a line there keeps the place last shown,
+  // followed through the typing and the changes taken since. Named without
+  // a line, or no longer named: gone. null (a refused answer, the banner,
+  // Merge by hand, leaving): none. A poll without an answer (it failed,
+  // or a save aborted it) changes nothing.
   let places = { text: '', list: [] };
   function showPlaces(json) {
-    const text = json ? surface().getText() : null;
+    const text = json && !leftEditor && inFrame() ? surface().getText() : null;
     let list = [];
     if (typeof text === 'string') {
       const editing = Array.isArray(json.editing) ? json.editing : [];
-      const told = fields.hash === json.file_hash ? placesDown(lastSaved.content, text, editing) : [];
-      const names = new Set(editing.map(o => o?.name));
-      const keep = places.list.filter(p => names.has(p.name) && !told.some(t => t.name === p.name));
-      list = [...told, ...placesDown(places.text, text, keep)]
-        .sort(byPlace);
+      if (fields.hash === json.file_hash) list = placesDown(lastSaved.content, text, editing);
+      else {
+        const lined = new Set(editing.filter(o => Number.isInteger(o?.line)).map(o => o.name));
+        list = placesDown(places.text, text, places.list.filter(p => lined.has(p.name)));
+      }
     }
     places = { text: text ?? '', list };
-    surface().showPlaces?.(list);
+    putPlaces(list);
+  }
+  // A surface that fails to show them stops nothing else.
+  function putPlaces(list) {
+    try {
+      surface().showPlaces?.(list);
+    } catch (e) {
+      console.error('the others\' places could not be shown', e);
+    }
   }
 
   // After Done's conflict: what an auto-save is told (who, and the lines
@@ -736,6 +721,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
     conflictGone();
     handMerge = true;
     setHash(made.file_hash);
+    frameHash = null;
+    showPlaces(null);
     const s = surface();
     s.applyText(made.conflict);
     // Their side is in the text now: one undo must not take it out.
@@ -898,7 +885,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
       const text = surface().getText();
       if (typeof text !== 'string') return;
       places = { text, list: placesDown(places.text, text, places.list) };
-      surface().showPlaces?.(places.list);
+      putPlaces(places.list);
     },
     cancelTimer: () => clock.clearTimeout(timer),
     leaving(on) { formSubmitting = on; },

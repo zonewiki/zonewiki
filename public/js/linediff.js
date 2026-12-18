@@ -57,6 +57,48 @@ function inRun(was, now, k) {
   return now.length - tail;
 }
 
+// ── Lines through a change ───────────────────────────────────────────────────
+// Where another editor is (docs/spec/editor.md, Where the others are): a
+// line of the text both hold, the caret's taken up to it (js/editsync.js),
+// the others' brought down into the field's text (editsync, and the
+// markdown surface's pills while the user types).
+
+// lineThrough(old, text, exact): where a line of old is in text, by the
+// line diff (changedLineRuns): a line kept, its line; past old's end, or
+// not an index, null. A line in a run of changed lines: with exact, null
+// (it isn't in text); else the line at its place among the run's new
+// lines, the last one if they are fewer, and for lines taken out, where
+// they were, kept inside text's lines (the caret's line, so it stays
+// while its user types).
+export function lineThrough(old, text, exact = false) {
+  const runs = changedLineRuns(old, text), n = old.split('\n').length, m = text.split('\n').length;
+  return line => {
+    if (!Number.isInteger(line) || line < 0 || line >= n) return null;
+    let shift = 0;
+    for (const r of runs) {
+      if (line < r.oldFrom) break;
+      if (line < r.oldTo) {
+        if (exact) return null;
+        return r.to > r.from ? r.from + Math.min(line - r.oldFrom, r.to - r.from - 1) : Math.min(r.from, m - 1);
+      }
+      shift = r.to - r.oldTo;
+    }
+    return line + shift;
+  };
+}
+
+// placesDown: places ({name, line}, line one of base's) as lines of text,
+// sorted by line, then name; one with no line, past base's end, or in
+// lines changed or taken out between the two, dropped.
+export function placesDown(base, text, places) {
+  const told = places.filter(p => typeof p?.name === 'string' && Number.isInteger(p.line));
+  if (!told.length) return [];
+  const down = lineThrough(base, text, true);
+  return told.map(p => ({ name: p.name, line: down(p.line) }))
+    .filter(p => p.line !== null)
+    .sort((a, b) => a.line - b.line || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
 // ── Myers' diff ──────────────────────────────────────────────────────────────
 
 // The most edits looked at: past it the texts count as rewritten between

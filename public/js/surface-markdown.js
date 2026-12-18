@@ -2,9 +2,8 @@ import { markdownEditor } from './mdedit.js';
 import { textCoords } from './completion.js';
 import { taskListDialog } from './tasklist.js';
 import { toggleCheckboxText } from './mdtext.js';
-import { changedLineRuns, lineStarts, offsetMap } from './linediff.js';
+import { changedLineRuns, lineStarts, offsetMap, placesDown } from './linediff.js';
 import { undoHistory } from './undohistory.js';
-import { placesDown } from './editsync.js';
 
 // ── The markdown surface ─────────────────────────────────────────────────────
 // A markdown field (the page editor's textarea, a task's notes, a comment)
@@ -348,17 +347,25 @@ function changeBands(textarea) {
 // show(list) lays a pill with the names ({name, line}, the line one of
 // the field's) beside each line, outside the field on its right, in the
 // accent; where there is no room for it there (a phone, or less than 40px
-// to the window's edge) a thin bar in the field's left padding, the
-// names its title. Under no pointer, hidden from assistive technology
+// to the card's edge and the gap after it) a thin bar in the field's
+// left padding, the names its title. Under no pointer, hidden from assistive technology
 // (the file row's note names them), the names text: the field's value,
 // caret, focus, scroll and undo are never touched. The pills stay on
 // input, followed through it (placesDown from the text they were laid
-// for), and are laid again in the next frame after an input, a scroll or
-// a change of size of the field or the page (a note above moves it);
-// none while the field is hidden.
+// for), and are laid again in the next frame after an input above the
+// last of them, a scroll, or a change of the field's place or size or
+// the window's width (a note above moves it); none while the field is
+// hidden. The room on the right is the card's padding and the gap after
+// it, never over the preview or a side column.
 function placePills(textarea) {
-  let laid = { text: textarea.value, list: [] }, pills = [], frame = 0;
+  let laid = { text: textarea.value, list: [] }, pills = [], frame = 0, layout = '';
   const later = () => { frame ||= requestAnimationFrame(() => { frame = 0; lay(); }); };
+  // The field's place and size, and the window's width: what the pills'
+  // places depend on besides the lines above them.
+  const layoutNow = () => {
+    const r = textarea.getBoundingClientRect();
+    return [r.left, r.top + window.scrollY, r.width, textarea.scrollTop, document.documentElement.clientWidth].join();
+  };
   textarea.addEventListener('input', later);
   textarea.addEventListener('scroll', later);
   window.addEventListener('resize', later);
@@ -366,8 +373,17 @@ function placePills(textarea) {
   sized.observe(textarea);
   sized.observe(document.body);
   function lay() {
-    const text = textarea.value;
-    if (text !== laid.text) laid = { text, list: placesDown(laid.text, text, laid.list) };
+    const text = textarea.value, now = layoutNow();
+    if (text !== laid.text) {
+      // Typed below the last pill's line: the pills' lines and tops are
+      // as they were, so measured again only if the field moved.
+      const last = laid.list.at(-1)?.line ?? -1;
+      const below = changedLineRuns(laid.text, text).every(r => r.oldFrom > last);
+      laid = { text, list: below ? laid.list : placesDown(laid.text, text, laid.list) };
+      if (!below) layout = '';
+    }
+    if (now === layout) return;
+    layout = now;
     const shown = laid.list.length && !textarea.hidden && textarea.offsetParent;
     const lines = shown ? [...new Set(laid.list.map(p => p.line))] : [];
     // Each pill kept, moved where it goes: none taken out and put back.
@@ -376,7 +392,11 @@ function placePills(textarea) {
     const starts = lineStarts(text);
     const coords = textCoords(textarea, lines.map(line => starts[line]));
     const top = textarea.offsetTop + textarea.clientTop - textarea.scrollTop;
-    const room = document.documentElement.clientWidth - textarea.getBoundingClientRect().right - 8;
+    // The room on the field's right: to the card's edge and the gap after
+    // it (the preview or a side column beyond), within the window.
+    const col = textarea.closest('.page-col');
+    const edge = col ? col.getBoundingClientRect().right + (parseFloat(getComputedStyle(col.parentElement).columnGap) || 0) : Infinity;
+    const room = Math.min(edge, document.documentElement.clientWidth) - textarea.getBoundingClientRect().right - 8;
     const bar = room < 40 || matchMedia('(max-width: 640px)').matches;
     lines.forEach((line, k) => {
       const names = laid.list.filter(p => p.line === line).map(p => p.name).join(', ');
@@ -399,7 +419,7 @@ function placePills(textarea) {
       });
     });
   }
-  return { show(list) { laid = { text: textarea.value, list }; lay(); } };
+  return { show(list) { laid = { text: textarea.value, list }; layout = ''; lay(); } };
 }
 
 // replaceChangedLines puts text into the textarea as one undoable insert

@@ -1656,10 +1656,12 @@ def test_the_caret_line_goes_up_as_a_line_of_the_saved_text():
 
 def test_the_others_lines_come_down_into_the_text_held():
     """The answer's lines are shown where the editor holds its file_hash:
-    mapped through what was typed since, sorted by line; a line past the
-    text's end, or none, is no place. At a hash not held, nobody new is
-    shown, and who was keeps their place, mapped through the typing; gone
-    from editing, gone; a failed answer, the banner and leaving clear all."""
+    mapped through what was typed since, sorted by line; a line in lines
+    typed over or taken out, past the text's end, or none, is no place.
+    At a hash not held, nobody new is shown, and who was keeps their place,
+    followed through the typing, while the answer gives them a line; named
+    without one, or no longer, gone at once. A poll that throws keeps them;
+    a refused answer, the banner and leaving clear all."""
     got = editsync_run(EDITSYNC_PLACES + """
       const out = {};
       const e = placed(editsyncEditor({ text: 'a\\nb\\nc\\nd' }), 0);
@@ -1673,41 +1675,87 @@ def test_the_others_lines_come_down_into_the_text_held():
       e.surf.type('a\\nnew\\nb\\nC!\\nd');
       await asked(e, at('h1', [{ name: 'bob', line: 2 }, { name: 'carol', line: 1 }]));
       out.inMyRun = shown(e);
+      e.surf.type('a\\nnew\\nC!\\nd');
+      await asked(e, at('h1', [{ name: 'bob', line: 3 }, { name: 'carol', line: 1 }]));
+      out.deleted = shown(e);
+      await asked(e, at('h1', [{ name: 'bob', line: 3 }, { name: 'carol', line: 0 }]));
       e.ui.refuse = true;
-      e.surf.type('top\\na\\nnew\\nb\\nC!\\nd');
-      e.answers.push(answer(200, { file_hash: 'h2', content: 'a\\nb\\nc\\nd\\ne', editing: [
-        { name: 'bob', line: 4 }, { name: 'carol', line: 1 }, { name: 'eve', line: 0 }] }));
-      await e.s.poll();
+      e.surf.type('top\\na\\nnew\\nC!\\nd');
+      const stale = editing => answer(200, { file_hash: 'h2', content: 'a\\nb\\nc\\nd\\ne', editing });
+      await asked(e, stale([{ name: 'bob', line: 4 }, { name: 'carol', line: 1 }, { name: 'eve', line: 0 }]));
       out.stale = shown(e);
-      await asked(e, at('h2', [{ name: 'carol' }]));
+      await asked(e, 'throw');
+      out.threw = shown(e);
+      await asked(e, stale([{ name: 'bob', line: 4 }, { name: 'carol' }]));
+      out.noLine = shown(e);
+      await asked(e, stale([]));
       out.gone = shown(e);
+      await asked(e, stale([{ name: 'bob', line: 4 }]));
       await asked(e, answer(403, 'no', 'text/plain'));
-      out.failed = shown(e);
+      out.refused = shown(e);
       const c = placed(editsyncEditor(), 0);
       await asked(c, at('h1', [{ name: 'bob', line: 2 }]));
       c.s.leftDraft({ left: { content: 'x', at: 'then' } });
-      await asked(c, at('h1', [{ name: 'bob', line: 2 }]));
       out.banner = shown(c);
       const l = placed(editsyncEditor(), 0);
       await asked(l, at('h1', [{ name: 'bob', line: 2 }]));
+      const d = later();
+      l.answers.push(d.promise);
+      const p = l.s.poll();
+      await settle();
       l.s.leave();
+      d.resolve(at('h1', [{ name: 'bob', line: 2 }]));
+      await p;
       out.leaving = shown(l);
-      const w = placed(editsyncEditor(), 0);
-      await asked(w, at('h1', [{ name: 'bob', line: 2 }]));
+      const w = placed(editsyncEditor({ text: 'a\\nb\\nc\\nd' }), 0);
+      await asked(w, at('h1', [{ name: 'bob', line: 2 }, { name: 'carol', line: 3 }]));
+      w.surf.text = 'a\\nb\\nC\\nd';
       out.swapped = shown(w.swap());
       return out;
     """)
     assert got["held"] == [{"name": "carol", "line": 0}, {"name": "bob", "line": 2}]
     assert got["typedAbove"] == [{"name": "carol", "line": 2}, {"name": "bob", "line": 3}]
-    assert got["inMyRun"] == [{"name": "carol", "line": 2}, {"name": "bob", "line": 3}]
+    # bob's line typed over (c to C!): no pill for him, not one beside it.
+    assert got["inMyRun"] == [{"name": "carol", "line": 2}]
+    # carol's line taken out: no pill for her.
+    assert got["deleted"] == [{"name": "bob", "line": 3}]
     # h2 not held (its text not taken): eve isn't shown, bob and carol stay
     # where they were, a line further down for the line typed at the top.
-    assert got["stale"] == [{"name": "carol", "line": 3}, {"name": "bob", "line": 4}]
-    assert got["gone"] == [{"name": "carol", "line": 3}]
-    assert got["failed"] == []
+    assert got["stale"] == [{"name": "carol", "line": 1}, {"name": "bob", "line": 4}]
+    assert got["threw"] == got["stale"]
+    assert got["noLine"] == [{"name": "bob", "line": 4}]
+    assert got["gone"] == []
+    assert got["refused"] == []
     assert got["banner"] == []
     assert got["leaving"] == []
-    assert got["swapped"] == [{"name": "bob", "line": 2}]
+    # The other surface's text has bob's line otherwise (c to C): gone.
+    assert got["swapped"] == [{"name": "carol", "line": 3}]
+
+
+def test_no_caret_line_goes_up_where_it_cant_be_right():
+    """After Merge by hand, until a save gives the text a hash again, the
+    text held is no hash's: no at, no lines (a failed save keeps it so).
+    A surface whose caretLine throws asks all the same, without at. Merge
+    by hand clears the places at once."""
+    got = editsync_run(EDITSYNC_PLACES + """
+      const out = {};
+      const at = (h, editing) => answer(200, { file_hash: h, editing });
+      const e = placed(editsyncEditor(), 0);
+      await asked(e, at('h1', [{ name: 'bob', line: 2 }]));
+      e.surf.focused = false;
+      await editsyncHandMerge(e, '<<<<<<< a\\nx\\n=======\\ny\\n>>>>>>> b\\n');
+      out.handMerge = shown(e);
+      e.surf.type('x\\ny\\n');
+      e.answers.push('throw');
+      await e.s.autoSave();
+      out.query = await asked(e, at('h1', [{ name: 'bob', line: 0 }]));
+      out.shown = shown(e);
+      const t = placed(editsyncEditor(), 0);
+      t.surf.caretLine = () => { throw new Error('no caret'); };
+      out.threw = await asked(t, at('h1', []));
+      return out;
+    """)
+    assert got == {"handMerge": [], "query": {"hash": "h1"}, "shown": [], "threw": {"hash": "h1"}}
 
 
 def test_a_section_editors_places_are_lines_of_its_section():
