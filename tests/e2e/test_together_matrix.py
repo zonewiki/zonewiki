@@ -571,6 +571,54 @@ def test_the_completion_closes_when_its_link_is_taken_out(together, wiki):
     expect(alice.locator(".wikilink-ac")).to_have_count(0)
 
 
+# A selection across two blocks (the end of one, the start of the next),
+# and bob's change, made on the page as it is: her selection's text after
+# it, read as the driver reads it (a newline between blocks).
+SELECT_ACROSS_LANDS = {
+    "above": (lambda t: t.replace("## Intro\n\n", "## Intro\n\nNew by bob.\n\n", 1), "line 22.\nIntro"),
+    "same_block": (lambda t: t.replace("Intro line 23.", "Intro line 23 by bob."), "line 22.\nIntro"),
+    "between": (lambda t: t.replace("Intro line 22.\n\n", "Intro line 22.\n\nNew by bob.\n\n"),
+                "line 22.\nNew by bob.\nIntro"),
+    # The block an end is in taken out: that end where it was, at the
+    # start of the block after it, so the join stays selected.
+    "deleted": (lambda t: t.replace("Intro line 23.\n\n", ""), "line 22.\n"),
+}
+
+
+@pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
+@pytest.mark.parametrize("place", SELECT_ACROSS_LANDS)
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_change_landing_keeps_a_selection_across_two_blocks(place, backward, editor_surface, together, wiki):
+    open_, bob = together
+    alice = open_("visual")
+    editor = page_editor(alice)
+    editor.select_across("line 22.", "Intro")
+    if backward:
+        editor.select_across("line 22.", "Intro", backward=True)
+    assert (editor.selected_text(), editor.selection_backward()) == ("line 22.\nIntro", backward)
+    change, selected = SELECT_ACROSS_LANDS[place]
+    kept_view_land(alice, bob, wiki, change)
+    assert (editor.selected_text(), editor.selection_backward()) == (selected, backward), \
+        "her selection stays on its text, each end in its place"
+
+
+@pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_change_landing_keeps_a_selection_across_from_a_twin_block(backward, editor_surface, together, wiki):
+    """Her selection's end in the second of two equal blocks, bob takes one
+    out: hers is the one that stays."""
+    wiki.write("plans", PAGE.replace("Intro line 21.", "Twin.").replace("Intro line 22.", "Twin."))
+    wiki.git("commit", "-qam", "Twins")
+    open_, bob = together
+    alice = open_("visual")
+    editor = page_editor(alice)
+    editor.select_across("win.", "Intro", backward=backward, skip=1)
+    assert (editor.selected_text(), editor.selection_backward()) == ("win.\nIntro", backward)
+    kept_view_land(alice, bob, wiki, lambda t: t.replace("Twin.\n\nTwin.\n\n", "Twin.\n\n"))
+    assert (editor.selected_text(), editor.selection_backward()) == ("win.\nIntro", backward), \
+        "her selection stays on its text, each end in its place"
+
+
 class TestFirefox:
     """The Firefox cells: the same, in Firefox."""
 

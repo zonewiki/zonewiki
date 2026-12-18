@@ -204,6 +204,29 @@ _VISUAL_CARET_AFTER = """async ([text, select]) => {
 }""" % _LIVE
 
 
+# Selects from the start of a text (past skip others) to the end of a later one (each in one
+# text node), backward or not, and focuses the editor.
+_VISUAL_SELECT_ACROSS = """async ([start, end, backward, skip]) => {
+    %s
+    const ed = s.editor;
+    let from = -1, to = -1;
+    ed.state.doc.descendants((node, pos) => {
+        if (to >= 0 || !node.isText) return to < 0;
+        if (from < 0) {
+            const i = node.text.indexOf(start);
+            if (i < 0 || skip-- > 0) return false;
+            from = pos + i;
+        }
+        const j = node.text.indexOf(end, Math.max(0, from + start.length - pos));
+        if (j >= 0) to = pos + j + end.length;
+    });
+    if (to < 0) throw new Error('not in the editor: ' + start + ' … ' + end);
+    ed.view.focus();
+    const { selection, tr } = ed.state, Sel = selection.constructor;
+    ed.view.dispatch(tr.setSelection(Sel.create(ed.state.doc, backward ? to : from, backward ? from : to)));
+}""" % _LIVE
+
+
 # The visual caret's spot: its block's text around it (a leaf inline node
 # as U+FFFC), and its line's top in the viewport (ProseMirror's coordsAtPos).
 _VISUAL_SPOT = """async n => {
@@ -351,6 +374,13 @@ class VisualField:
         """Focuses the editor and selects the first occurrence of text (as
         it reads, within one text node)."""
         self.page.evaluate(_VISUAL_CARET_AFTER, [text, True])
+
+    def select_across(self, start: str, end: str, backward: bool = False, skip: int = 0):
+        """Focuses the editor and selects from the start of the first
+        occurrence of start (past skip others) to the end of the first
+        occurrence of end after it (each within one text node, so across
+        blocks), the head at the start where backward."""
+        self.page.evaluate(_VISUAL_SELECT_ACROSS, [start, end, backward, skip])
 
 
 # The surface a test runs on (the editor_surface fixture, when the test

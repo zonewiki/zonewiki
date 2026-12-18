@@ -463,8 +463,8 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
 // the block's number: its nodes are that text now); the rest are
 // replaced where they differ (replaceChanged: a caret in the paragraph
 // or list they changed stays on its character), in one transaction that
-// maps the selection and is no undo step (their change isn't the user's
-// to undo). A pending
+// maps the selection (each end by itself: keepEnds) and is no undo step
+// (their change isn't the user's to undo). A pending
 // upload's chip in a replaced run goes where its place maps to. The blocks
 // put in (no run kept for them: another's changes) are then marked fresh
 // for a while (markFresh) when marked (another user's change; not the
@@ -477,9 +477,12 @@ function applyText(editor, map, text, { marked = false } = {}) {
     return run.edited ? map.write(run) : map.blocks.get(run.blk).raw;
   });
   // Each new block: the old run it keeps, by a shortest diff of their
-  // texts (the line diff's, a block an item), or none.
-  const caret = editor.state.selection.head, caretRun = runs.find(r => r.from <= caret && caret < r.to);
-  const at = keptAt(raws, blocks.map(b => b.raw), runs.indexOf(caretRun));
+  // texts (the line diff's, a block an item), or none. The runs of the
+  // selection's ends (the caret's, the head's, first) kept where they can be.
+  const { selection } = editor.state, runAt = pos => runs.find(r => r.from <= pos && pos < r.to);
+  const caretRun = runAt(selection.head), anchorRun = selection.empty ? null : runAt(selection.anchor);
+  const ends = [caretRun, anchorRun].filter((r, i, rs) => r && rs.indexOf(r) === i);
+  const at = keptAt(raws, blocks.map(b => b.raw), ends.map(r => runs.indexOf(r)));
   const items = blocks.map((b, j) => (at[j] === undefined ? { b } : { b, run: runs[at[j]] }));
   docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
   const tr = editor.state.tr, put = new Set(), renumbered = new Set();
@@ -504,12 +507,12 @@ function applyText(editor, map, text, { marked = false } = {}) {
     }
     else if (z.b) z.b.id = z.run.blk;
     if (!between.length && a.run.to === z.run.from) continue;
-    const c = caretRun && a.run.to <= caretRun.from && caretRun.to <= z.run.from ? caretRun : null;
-    replaceBetween(tr, a.run.to, z.run.from, between, c);
+    replaceBetween(tr, a.run.to, z.run.from, between, ends.filter(r => a.run.to <= r.from && r.to <= z.run.from));
     for (const b of between) put.add(b.id);
   }
   if (!tr.doc.childCount) tr.insert(0, editor.schema.nodes.paragraph.create());
   keepUploadChips(editor.state.doc, tr);
+  if (!selection.empty && selection instanceof TextSelection) keepEnds(tr, selection);
   blocks.forEach((b, i) => { b.next = blocks[i + 1]?.id ?? null; });
   map.head = head;
   map.add(blocks.filter(b => !map.blocks.has(b.id) || map.blocks.get(b.id).raw !== b.raw));
@@ -566,19 +569,22 @@ function readLine(view) {
 const scrolledOf = scroller => (scroller === window ? window.scrollY : scroller.scrollTop);
 
 // For each item of b, the index of the item of a it keeps (undefined:
-// none): alignment's; of equally short ones, one that keeps item s of a
-// (the selection's block) where one does. A few of b's items equal to it
-// are tried, each a diff of the items before and after the pair.
+// none): alignment's; of equally short ones, one that keeps the items ss
+// of a (the blocks of the selection's ends, the first before the other)
+// where one does, never losing one alignment's keeps. A few of b's items
+// equal to each are tried, each a diff of the items before and after the
+// pair (keeping the other there).
 const KEEP_TRIES = 4;
-function keptAt(a, b, s) {
+function keptAt(a, b, ss) {
   const at = alignment(a, b);
-  if (s < 0 || at.includes(s)) return at;
   const count = xs => xs.filter(i => i !== undefined).length, kept = count(at);
-  const pairs = b.map((x, j) => j).filter(j => b[j] === a[s]).slice(0, KEEP_TRIES);
-  for (const j of pairs) {
-    const tail = alignment(a.slice(s + 1), b.slice(j + 1)).map(i => (i === undefined ? i : i + s + 1));
-    const around = [...alignment(a.slice(0, s), b.slice(0, j)), s, ...tail];
-    if (count(around) >= kept) return around;
+  for (const s of ss.filter(x => x >= 0 && !at.includes(x))) {
+    const pairs = b.map((x, j) => j).filter(j => b[j] === a[s]).slice(0, KEEP_TRIES);
+    for (const j of pairs) {
+      const tail = keptAt(a.slice(s + 1), b.slice(j + 1), ss.map(x => x - s - 1)).map(i => (i === undefined ? i : i + s + 1));
+      const around = [...keptAt(a.slice(0, s), b.slice(0, j), ss.filter(x => x < s)), s, ...tail];
+      if (count(around) >= kept && ss.every(x => !at.includes(x) || around.includes(x))) return around;
+    }
   }
   return at;
 }
@@ -615,32 +621,38 @@ function firstMatches(a, b, run, at) {
 }
 
 // The runs from..to of tr.doc made the blocks between ({ id, nodes }):
-// where the caret's run c is among them, it is made the block most like
+// where the run of an end of the selection (cs: the caret's, the head's,
+// first; then the anchor's) is among them, it is made the block most like
 // it (the most text in common at their start and end) and the runs
-// before and after it the blocks before and after that one, each by
-// replaceChanged, so a change in another block next to the caret's is a
-// change of its own; else all at once.
-function replaceBetween(tr, from, to, between, c) {
+// before and after it the blocks before and after that one, each so in
+// turn, so a change in another block next to an end's is a change of its
+// own; else all at once (replaceChanged).
+function replaceBetween(tr, from, to, between, cs) {
   const flat = bs => bs.flatMap(b => b.nodes);
-  if (c && isBlank(c.nodes[0]) && c.nodes.length === 1) {
-    // The caret in an empty paragraph of the user's (an Enter): it stays,
-    // the blocks like the one before it before it, the rest after it.
-    const before = tr.doc.resolve(c.from).nodeBefore;
-    const j = before && c.from > from ? likest(tr.doc.slice(c.from - before.nodeSize, c.from).content, between) : -1;
-    replaceChanged(tr, c.to, to, flat(between.slice(j + 1)));
-    replaceChanged(tr, from, c.from, flat(between.slice(0, j + 1)));
-    return;
-  }
-  const j = c ? likest(tr.doc.slice(c.from, c.to).content, between) : -1;
-  if (j < 0) {
+  if (!cs.length) {
     replaceChanged(tr, from, to, flat(between));
     return;
   }
-  replaceChanged(tr, c.to, to, flat(between.slice(j + 1)));
+  const [c, ...rest] = cs, after = rest.filter(r => r.from >= c.to), before = rest.filter(r => r.to <= c.from);
+  if (isBlank(c.nodes[0]) && c.nodes.length === 1) {
+    // An end in an empty paragraph of the user's (an Enter): it stays,
+    // the blocks like the one before it before it, the rest after it.
+    const prev = tr.doc.resolve(c.from).nodeBefore;
+    const j = prev && c.from > from ? likest(tr.doc.slice(c.from - prev.nodeSize, c.from).content, between) : -1;
+    replaceBetween(tr, c.to, to, between.slice(j + 1), after);
+    replaceBetween(tr, from, c.from, between.slice(0, j + 1), before);
+    return;
+  }
+  const j = likest(tr.doc.slice(c.from, c.to).content, between);
+  if (j < 0) {
+    replaceBetween(tr, from, to, between, rest);
+    return;
+  }
+  replaceBetween(tr, c.to, to, between.slice(j + 1), after);
   const keep = emptyAtCaret(tr, c, between[j].nodes);
   if (keep) replaceKeeping(tr, c.from, c.to, between[j].nodes, keep);
   else replaceChanged(tr, c.from, c.to, between[j].nodes);
-  replaceChanged(tr, from, c.from, flat(between.slice(0, j)));
+  replaceBetween(tr, from, c.from, between.slice(0, j), before);
 }
 
 // The caret in an empty item, or an empty paragraph in a quote or an
@@ -720,6 +732,21 @@ function replaceChanged(tr, from, to, nodes) {
     return;
   }
   for (const step of probe.steps) tr.step(step);
+}
+
+// The selection anchor..head (a TextSelection, not empty) through tr, each
+// end mapped by itself: one that lands between blocks (its block taken
+// out, or replaced whole) goes to the nearest text outside the selection,
+// so the join it was next to stays selected, where TextSelection's own
+// mapping would make the selection a caret.
+function keepEnds(tr, { anchor, head }) {
+  const end = (pos, dir) => {
+    const $pos = tr.doc.resolve(tr.mapping.map(pos));
+    if ($pos.parent.inlineContent) return $pos;
+    return (TextSelection.findFrom($pos, dir, true) || TextSelection.findFrom($pos, -dir, true))?.$head;
+  };
+  const out = head < anchor ? -1 : 1, $head = end(head, out), $anchor = end(anchor, -out);
+  if ($head && $anchor) tr.setSelection(new TextSelection($anchor, $head));
 }
 
 // An empty paragraph of no block: it writes nothing.
