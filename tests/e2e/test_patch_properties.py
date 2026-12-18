@@ -14,7 +14,10 @@ change kept (by changedLineRuns, checked here to be a shortest line script)
 is at the same column of that line, one in a changed run placed by the
 run's old text against its new one (common start, common end, the end of
 the new middle between); a backward selection stays backward; the focus
-stays and the scroll doesn't move. Undo is the field's own (ownUndo): a
+stays; the line being read (the caret's where it is in view, else the
+first line in view) stays where it was on the screen where the change kept
+it and the field can scroll that far, and the scroll doesn't move where no
+line is in view. Undo is the field's own (ownUndo): a
 change of the user's own (applyText unmarked) is one step, then the typing
 before it, two redos put both back; another user's (marked) is none: one
 undo takes the typing back where it still stands (at its place where the
@@ -173,6 +176,18 @@ def patch_shrink(case, fails, lines_key):
 PATCH_MD_RUN = """async cases => {
     const { markdownSurface } = await import('/public/js/surface-markdown.js');
     const { changedLineRuns } = await import('/public/js/linediff.js');
+    const { textCoords } = await import('/public/js/completion.js');
+    const { lineStarts, offsetMap } = await import('/public/js/linediff.js');
+    // The line being read: the caret's in view, else the first in view;
+    // its top in the window.
+    const yOf = (t, at) => t.getBoundingClientRect().top - t.scrollTop + textCoords(t, [at])[0].top;
+    const readAt = t => {
+        const top = t.getBoundingClientRect().top + t.clientTop, bottom = top + t.clientHeight;
+        const head = t.selectionDirection === 'backward' ? t.selectionStart : t.selectionEnd;
+        const lineH = textCoords(t, [head])[0].height;
+        if (yOf(t, head) >= top && yOf(t, head) + lineH <= bottom) return head;
+        return lineStarts(t.value).find(s => yOf(t, s) >= top) ?? null;
+    };
     return cases.map(c => {
         const t = document.createElement('textarea');
         t.rows = 4;
@@ -192,8 +207,11 @@ PATCH_MD_RUN = """async cases => {
         const typed = t.value;
         t.setSelectionRange(c.a, c.b, c.dir);
         t.scrollTop = Math.round(c.scroll * (t.scrollHeight - t.clientHeight));
-        const r = { typed, scroll0: t.scrollTop, runs: changedLineRuns(c.old, c.new) };
+        const read = readAt(t);
+        const r = { typed, scroll0: t.scrollTop, runs: changedLineRuns(c.old, c.new), read,
+                    readY: read === null ? null : yOf(t, read) };
         s.applyText(c.new, { marked: !!c.marked });
+        if (read !== null) r.readY2 = yOf(t, offsetMap(c.old, c.new)(read));
         Object.assign(r, { text: t.value, a: t.selectionStart, b: t.selectionEnd, dir: t.selectionDirection,
                            focused: document.activeElement === t, scroll: t.scrollTop,
                            maxScroll: t.scrollHeight - t.clientHeight });
@@ -305,7 +323,12 @@ def patch_md_problem(c, r):
         return f"the {c['dir']} selection came back {r['dir']}"
     if not r["focused"]:
         return "the field lost the focus"
-    if r["scroll"] != min(r["scroll0"], r["maxScroll"]):
+    read = r["read"]
+    if read is not None and r["scroll"] not in (0, r["maxScroll"]):
+        line = max(k for k, s in enumerate(patch_starts(c["old"])) if s <= read)
+        if isinstance(patch_line_map(c["old"], c["new"], r["runs"])[line], int) and abs(r["readY2"] - r["readY"]) > 1:
+            return f"the line read (at {read}) moved from y {r['readY']} to {r['readY2']}"
+    elif read is None and r["scroll"] != min(r["scroll0"], r["maxScroll"]):
         return f"the scroll moved from {r['scroll0']} to {r['scroll']}"
     if c.get("marked"):
         return patch_md_marked_problem(c, r)

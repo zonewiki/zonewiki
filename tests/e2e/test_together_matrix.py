@@ -71,7 +71,7 @@ typing       markdown  T     T     T         X    T    T       T
 typing       visual    T     T     T         X    T    T       T
 typing       section   T     T     T         X    T    X       T
 typing       phone     T     -     T         -    T    -       -
-typing       firefox   X     -     -         -    T    -       -
+typing       firefox   T     -     -         -    T    -       -
 select_fwd   markdown  T     T     T         -    T    T       T
 select_fwd   visual    T     T     T         -    T    T       T
 select_fwd   section   T     -     -         -    T    X       -
@@ -106,7 +106,7 @@ scrolled     markdown  T     T     T         -    T    T       T
 scrolled     visual    T     T     T         -    T    T       T
 scrolled     section   -     -     -         -    -    -       -
 scrolled     phone     T     T     -         -    -    -       -
-scrolled     firefox   -     -     -         -    -    -       -
+scrolled     firefox   T     -     -         -    -    -       -
 upload       markdown  T     -     -         -    T    -       -
 upload       visual    T     -     -         -    T    -       -
 upload       section   -     -     -         -    -    -       -
@@ -121,8 +121,6 @@ XFAIL = {
     ("typing", "section", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
     ("ime", "visual", "above"): "a change landing mid-composition ends it in the visual editor: the composed か stays beside the committed 漢",
     ("completion", "markdown", "above"): "the markdown editor's completion closes when a change lands",
-    ("typing", "firefox", "above"): "in Firefox the caret's line moves down by the lines put in above (46 px); "
-                                    "in Chromium it stays; the editor itself does nothing to keep it",
     ("typing", "section", "heading"): "specified design (editor.md, No merge: a section's heading not there once afterwards), "
                                       "kept as a known break of rule 5: the banner (409), though no line of hers changed",
     ("select_fwd", "section", "heading"): "specified design (editor.md, the live answer gives no text where the heading isn't "
@@ -134,7 +132,7 @@ XFAIL = {
 WHY_NOT = [
     (("*", "*", "next"), "a live take has nothing of hers to merge: the next line matters only to a save's merge (typing)"),
     (("ime", "firefox", "*"), "untestable: Firefox has no DevTools protocol to compose with"),
-    (("*", "firefox", "*"), "Firefox runs a smoke subset only (typing and a backward selection), for time"),
+    (("*", "firefox", "*"), "Firefox runs a smoke subset only (typing, a backward selection, a line read above the change), for time"),
     (("ime", "*", "*"), "a composition is typing to the save that merges: the typing row covers each place, this row where it lands"),
     (("scrolled", "section", "*"), "untestable: a section's editor holds one short section, the window has nothing to scroll"),
     (("dialog", "section", "*"), "untestable: a section's editor has no Rename… (a whole page's only)"),
@@ -425,3 +423,4 @@ class TestFirefox:
                              indirect=["editor_surface"])
     def test_a_change_lands(self, doing, surface, place, editor_surface, together, wiki):
         run_cell(doing, surface, place, together, wiki)
+

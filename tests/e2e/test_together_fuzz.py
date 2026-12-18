@@ -799,20 +799,6 @@ class FuzzRun:
 # Cases found by the fuzz: (the check that fails, why), the case. Each is
 # expected to fail that check until its finding is fixed.
 FUZZ_CASES = {
-    'a_line_put_in_above_pushes_the_markdown_caret_down': (
-        '3d', "a line another put in above moves the markdown caret's line down on the screen (the window's scroll isn't held yet)",
-        {"seed": 23, "people": [('alice', 'markdown'), ('bob', 'markdown'), ('carol', 'visual')],
-         "steps": [
-             {'who': 0, 'kind': 'type', 'pick': 0.007, 'place': 'line'},
-             {'who': 1, 'kind': 'type', 'pick': 0.042, 'place': 'start'},
-             {'who': 2, 'kind': 'select', 'pick': 0.433, 'n': 5, 'back': True},
-             {'who': 2, 'kind': 'select', 'pick': 0.32, 'n': 3, 'back': False},
-             {'who': 1, 'kind': 'select', 'pick': 0.328, 'n': 4, 'back': True},
-             {'who': 1, 'kind': 'answer', 'button': 'keep'},
-             {'who': 2, 'kind': 'type', 'pick': 0.033, 'place': 'end'},
-             {'who': 2, 'kind': 'select', 'pick': 0.453, 'n': 5, 'back': True},
-             {'who': 0, 'kind': 'type', 'pick': 0.01, 'place': 'start'},
-         ]}),
     'a_block_put_in_above_pushes_the_visual_caret_down': (
         '3d', "a list item another put in above moves the visual caret's line down on the screen (the window's scroll isn't held yet)",
         {"seed": 16, "people": [('alice', 'visual'), ('bob', 'visual'), ('carol', 'visual')],
@@ -820,16 +806,6 @@ FUZZ_CASES = {
              {'who': 2, 'kind': 'type', 'pick': 0.216, 'place': 'item'},
              {'who': 0, 'kind': 'type', 'pick': 0.489, 'place': 'start'},
              {'who': 0, 'kind': 'pause', 'ms': 6000},
-         ]}),
-    'a_take_scrolls_the_window_to_the_top': (
-        '3d', "another's change landing in the markdown editor scrolls the window to the top",
-        {"seed": 46, "people": [('alice', 'visual'), ('bob', 'markdown')],
-         "detail": 'the window scrolled to the top',
-         "steps": [
-             {'who': 0, 'kind': 'type', 'pick': 0.018, 'place': 'middle'},
-             {'who': 0, 'kind': 'type', 'pick': 0.34, 'place': 'item'},
-             {'who': 1, 'kind': 'type', 'pick': 0.572, 'place': 'start'},
-             {'who': 1, 'kind': 'pause', 'ms': 6000},
          ]}),
 }
 
@@ -930,6 +906,38 @@ def test_a_case_found(together, name):
     if failure and failure.check == check and re.search(case.get("detail", ""), failure.detail):
         raise failure
     pytest.fail(f"{name}: expected check {check} to fail, got {failure or 'none'}")
+
+
+# Found by the fuzz: the markdown editor's screen when another's change
+# landed (rule 3, 3d): a line put in above moved the caret's line down; a
+# change of lines above it scrolled the window to the top (the browser's
+# insert showed what it put in). The line being read is held now.
+SCREEN_HELD = {
+    'a_line_put_in_above_pushes_the_markdown_caret_down': {"seed": 23, "people": [('alice', 'markdown'), ('bob', 'markdown'), ('carol', 'visual')],
+         "steps": [
+             {'who': 0, 'kind': 'type', 'pick': 0.007, 'place': 'line'},
+             {'who': 1, 'kind': 'type', 'pick': 0.042, 'place': 'start'},
+             {'who': 2, 'kind': 'select', 'pick': 0.433, 'n': 5, 'back': True},
+             {'who': 2, 'kind': 'select', 'pick': 0.32, 'n': 3, 'back': False},
+             {'who': 1, 'kind': 'select', 'pick': 0.328, 'n': 4, 'back': True},
+             {'who': 1, 'kind': 'answer', 'button': 'keep'},
+             {'who': 2, 'kind': 'type', 'pick': 0.033, 'place': 'end'},
+             {'who': 2, 'kind': 'select', 'pick': 0.453, 'n': 5, 'back': True},
+             {'who': 0, 'kind': 'type', 'pick': 0.01, 'place': 'start'},
+         ]},
+    'a_take_scrolls_the_window_to_the_top': {"seed": 46, "people": [('alice', 'visual'), ('bob', 'markdown')],
+         "steps": [
+             {'who': 0, 'kind': 'type', 'pick': 0.018, 'place': 'middle'},
+             {'who': 0, 'kind': 'type', 'pick': 0.34, 'place': 'item'},
+             {'who': 1, 'kind': 'type', 'pick': 0.572, 'place': 'start'},
+             {'who': 1, 'kind': 'pause', 'ms': 6000},
+         ]},
+}
+
+
+@pytest.mark.parametrize("name", SCREEN_HELD)
+def test_a_change_landing_holds_the_markdown_screen(together, name):
+    fuzz_check(together, fuzz_named(SCREEN_HELD[name]))
 
 
 # Found by the fuzz when undo was the browser's: alice's undo after bob's

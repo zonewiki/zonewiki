@@ -401,7 +401,8 @@ function placePills(textarea) {
 // replaceChangedLines puts text into the textarea as one undoable insert
 // over only the lines that differ (the common start and end stay), the
 // cursor and selection kept on their lines (offsetMap), a backward
-// selection backward.
+// selection backward, and the line being read where it was on the screen
+// (readLine).
 export function replaceChangedLines(textarea, text) {
   const old = textarea.value;
   if (old === text) return;
@@ -416,6 +417,7 @@ export function replaceChangedLines(textarea, text) {
   endOld += rest; endNew += rest;
   const shift = offsetMap(old, text);
   const [a, b, dir, scroll] = [textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection, textarea.scrollTop];
+  const read = readLine(textarea);
   textarea.focus();
   // Typed in (undoable) only where the textarea has the focus: under a
   // dialog it can't, and the insert would go into the dialog's field. Else,
@@ -430,6 +432,36 @@ export function replaceChangedLines(textarea, text) {
   if (textarea.value !== text) textarea.value = text;
   textarea.setSelectionRange(shift(a), shift(b), dir);
   textarea.scrollTop = scroll;
+  if (read) keepOnScreen(textarea, shift(read.at), read.y);
+}
+
+// The line being read (docs/spec/editor.md, rule 3): the caret's, where it
+// is in view, else the first line in view, both in the field and in the
+// window: { at, an offset of it; y, its line's top in the window }, or
+// null where none is in view.
+function readLine(ta) {
+  if (ta.hidden || !ta.offsetParent) return null;
+  const box = ta.getBoundingClientRect();
+  const top = Math.max(box.top + ta.clientTop, 0);
+  const bottom = Math.min(box.top + ta.clientTop + ta.clientHeight, window.innerHeight);
+  if (bottom <= top) return null;
+  const y = c => box.top - ta.scrollTop + c.top;
+  const head = ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd;
+  const [caret] = textCoords(ta, [head]);
+  if (y(caret) >= top && y(caret) + caret.height <= bottom) return { at: head, y: y(caret) };
+  const starts = lineStarts(ta.value), coords = textCoords(ta, starts);
+  const k = coords.findIndex(c => y(c) >= top);
+  return k < 0 || y(coords[k]) >= bottom ? null : { at: starts[k], y: y(coords[k]) };
+}
+
+// Scrolls what holds the field's text (the field, or the window where the
+// field is as tall as its text) so that offset at's line is at was again.
+function keepOnScreen(ta, at, was) {
+  if (ta.hidden || !ta.offsetParent) return;
+  const moved = ta.getBoundingClientRect().top - ta.scrollTop + textCoords(ta, [at])[0].top - was;
+  if (Math.abs(moved) < 1) return;
+  if (ta.scrollHeight - ta.clientHeight > 1) ta.scrollTop += moved;
+  else window.scrollBy(0, moved);
 }
 
 // A click on a checkbox of the preview ticks its item in the textarea, at
