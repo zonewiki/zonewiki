@@ -29,6 +29,7 @@ import { zoneCompletion } from './complete.js';
 import { zoneLinkDialog } from './linkdialog.js';
 import { TickStamp } from './ticks.js';
 import { attachFiles, uploading, uploadsDone, visualUploads } from './uploads.js';
+import { changedRuns } from '../linediff.js';
 
 export { CantRead };
 
@@ -437,31 +438,26 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
 
 // ── Merge on save ────────────────────────────────────────────────────────────
 
-// The doc made the text's: a block equal to a run's text keeps the run's
-// nodes (an unedited one renumbered if what follows it changed, an edited
-// one, the block typed in, taking the block's number: its nodes are that
-// text now); the rest are replaced, in one undoable transaction that maps
-// the selection. A pending upload's chip in a replaced run goes where its
-// place maps to. The blocks put in (no run kept for them: another's
-// changes) are then marked fresh for a while (markFresh) when marked
-// (another user's change; not the user's own text put back). Throws CantRead.
+// The doc made the text's: a block a shortest diff of the blocks' texts
+// keeps (changedRuns) keeps the run's nodes (an unedited one renumbered
+// if what follows it changed, an edited one, the block typed in, taking
+// the block's number: its nodes are that text now); the rest are
+// replaced, in one undoable transaction that maps the selection. A pending
+// upload's chip in a replaced run goes where its place maps to. The blocks
+// put in (no run kept for them: another's changes) are then marked fresh
+// for a while (markFresh) when marked (another user's change; not the
+// user's own text put back). Throws CantRead.
 function applyText(editor, map, text, { marked = false } = {}) {
   const { head, blocks } = map.read(text);
   const runs = runsOf(editor.state.doc);
-  const byRaw = new Map();
-  runs.forEach((run, i) => {
+  const raws = runs.map(run => {
     run.edited = !map.kept(run);
-    const raw = run.edited ? map.write(run) : map.blocks.get(run.blk).raw;
-    byRaw.set(raw, [...(byRaw.get(raw) || []), i]);
+    return run.edited ? map.write(run) : map.blocks.get(run.blk).raw;
   });
-  // Each new block: the old run it keeps (in order), or none.
-  let last = -1;
-  const items = blocks.map(b => {
-    const at = (byRaw.get(b.raw) || []).find(i => i > last);
-    if (at === undefined) return { b };
-    last = at;
-    return { b, run: runs[at] };
-  });
+  // Each new block: the old run it keeps, by a shortest diff of their
+  // texts (the line diff's, a block an item), or none.
+  const at = keptAt(raws, blocks.map(b => b.raw));
+  const items = blocks.map((b, j) => (at[j] === undefined ? { b } : { b, run: runs[at[j]] }));
   docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
   const tr = editor.state.tr, put = new Set();
   const anchors = [{ run: { to: 0 }, index: -1 }, ...items.map((it, index) => ({ ...it, index })).filter(it => it.run),
@@ -490,6 +486,19 @@ function applyText(editor, map, text, { marked = false } = {}) {
   }
   map.snapshot(new Set(blocks.map(b => b.id)));
   if (marked && put.size) markFresh(editor, put);
+}
+
+// For each item of b, the index of the item of a that changedRuns keeps
+// for it (undefined: none).
+function keptAt(a, b) {
+  const at = new Array(b.length);
+  let i = 0, j = 0;
+  for (const r of [...changedRuns(a, b), { from: b.length, to: b.length, oldTo: a.length }]) {
+    while (j < r.from) at[j++] = i++;
+    i = r.oldTo;
+    j = r.to;
+  }
+  return at;
 }
 
 // The upload chips of doc that tr took out, put back where their place

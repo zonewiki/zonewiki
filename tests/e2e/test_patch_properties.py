@@ -16,9 +16,9 @@ run's old text against its new one (common start, common end, the end of
 the new middle between); a backward selection stays backward; one undo
 takes the patch back, a second the typing before it; the focus stays and
 the scroll doesn't move.
-Visual: getText is the new text; a selection in a block the change kept
-is in that block at the same offsets (but where applyText's greedy matching
-replaces the block, a known failure); undo as in markdown.
+Visual: getText is the new text; a selection in a block every shortest
+block script keeps is in that block at the same offsets; undo as in
+markdown.
 """
 
 import random
@@ -429,19 +429,12 @@ PATCH_VISUAL_RUN = """async cases => {
 }"""
 
 
-def patch_greedy_drops(c):
-    """Whether applyText's matching (each new block the first equal old one
-    after the last kept) leaves the selected block unmatched though the
-    change kept it: test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one."""
+def patch_kept_block(c):
+    """Whether every shortest block script of old to new keeps the selected
+    block (it holds the only Z: one that drops it keeps fewer blocks)."""
     old, new = c["old"].rstrip("\n").split("\n\n"), c["new"].rstrip("\n").split("\n\n")
-    last = -1
-    for j, b in enumerate(new):
-        at = next((i for i in range(last + 1, len(old)) if old[i] == b), None)
-        if at is not None:
-            if j == c["nsel"]:
-                return at != c["sel"]
-            last = at
-    return True
+    without = patch_lcs(old[:c["sel"]] + old[c["sel"] + 1:], new[:c["nsel"]] + new[c["nsel"] + 1:])
+    return without < patch_lcs(old, new)
 
 
 def patch_visual_problem(c, r):
@@ -453,7 +446,7 @@ def patch_visual_problem(c, r):
         return f"applyText threw {r['error']}"
     if r["text"] != c["new"]:
         return f"getText is {r['text']!r}"
-    if c["nsel"] is not None and not patch_greedy_drops(c) and r["sel"] != [c["from"], c["to"]]:
+    if c["nsel"] is not None and patch_kept_block(c) and r["sel"] != [c["from"], c["to"]]:
         return f"the selection {[c['from'], c['to']]} in its block went to {r['sel']}"
     if c["new"] == c["old"]:   # an undo step of no change: test_the_visual_patch_of_its_own_text_is_no_undo_step
         return None
@@ -489,13 +482,11 @@ def test_the_visual_patch_keeps_text_selection_and_undo(page, wiki, seed):
     patch_visual_check(page, seed, 80)
 
 
-# applyText keeps an old block for a new one by the first equal block after
-# the last kept (greedy), not by a shortest block diff: a block put in above
-# that equals one further down takes that one's place, and the blocks between
-# are replaced though the change kept them, the selection in them moved out
-# (and tinted as another's). The random cases leave out the selection of
-# such a case (patch_greedy_drops); this is the smallest.
-@pytest.mark.xfail(strict=True, reason="the visual applyText matches blocks greedily: a kept block can be replaced")
+# A block put in above that equals one further down: a match of each new
+# block to the first equal old one after the last kept would give it that
+# one's place and replace the blocks between, though the change kept them,
+# the selection in them moved out (and tinted as another's). The blocks'
+# shortest diff keeps them.
 def test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one(page, wiki):
     patch_open(page, wiki)
     c = {"old0": "# EZps\n\n## Delta\n", "old": "# EZps\n\n## Delta\n", "new": "## Delta\n\n# EZps\n\n## Delta\n",

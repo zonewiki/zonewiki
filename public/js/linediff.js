@@ -1,7 +1,9 @@
 // ── Line diff ────────────────────────────────────────────────────────────────
 // Which lines of a new text differ from an old one, to show where another
-// user's change landed (docs/spec/editor.md, Where a change landed).
-// Myers' diff on whole lines, after the common first and last lines are cut.
+// user's change landed (docs/spec/editor.md, Where a change landed), and
+// which blocks the visual editor keeps when one is patched in.
+// Myers' diff on whole lines (or items), after the common first and last
+// ones are cut.
 
 // The most edits looked at: past it the texts count as rewritten between
 // their common start and end, one run (the work and the steps kept grow
@@ -16,8 +18,13 @@ const MAX_EDITS = 400;
 // (oldFrom, oldTo: none where oldFrom === oldTo); the lines between two
 // runs are the same in both texts.
 export function changedLineRuns(old, text) {
-  if (old === text) return [];
-  const a = old.split('\n'), b = text.split('\n');
+  return old === text ? [] : changedRuns(old.split('\n'), text.split('\n'));
+}
+
+// changedRuns: changedLineRuns over two lists of strings (each an item, as
+// a line there): the runs of items of b that aren't in a, with the items
+// of a each replaced; the visual surface's blocks by their text.
+export function changedRuns(a, b) {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let endA = a.length, endB = b.length;
