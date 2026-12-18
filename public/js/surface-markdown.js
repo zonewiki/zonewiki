@@ -2,7 +2,7 @@ import { markdownEditor } from './mdedit.js';
 import { textCoords } from './completion.js';
 import { taskListDialog } from './tasklist.js';
 import { toggleCheckboxText } from './mdtext.js';
-import { changedLineRuns } from './linediff.js';
+import { changedLineRuns, lineStarts, offsetMap } from './linediff.js';
 
 // ── The markdown surface ─────────────────────────────────────────────────────
 // A markdown field (the page editor's textarea, a task's notes, a comment)
@@ -178,54 +178,6 @@ function changeBands(textarea) {
     timer = setTimeout(clear, 600);
   }
   return { show };
-}
-
-// Where each line of text starts.
-function lineStarts(text) {
-  const starts = [0];
-  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
-  return starts;
-}
-
-// Where an offset of old goes in text, by the line diff (changedLineRuns):
-// in a line the change kept, to the same column of that line; in lines it
-// changed, by their text against the text of the lines that replaced them
-// (inRun).
-function offsetMap(old, text) {
-  const runs = changedLineRuns(old, text), so = lineStarts(old), sn = lineStarts(text);
-  // Lines from to end (not included) as offsets, the last one's break not
-  // in them; for no lines, where they would start.
-  const span = (starts, t, from, end) => {
-    const at = from < starts.length ? starts[from] : t.length;
-    return [at, from === end ? at : end < starts.length ? starts[end] - 1 : t.length];
-  };
-  return pos => {
-    const line = so.findLastIndex(s => s <= pos);
-    let shift = 0;
-    for (const r of runs) {
-      if (line < r.oldFrom) break;
-      if (line < r.oldTo) {
-        const [of, ot] = span(so, old, r.oldFrom, r.oldTo), [nf, nt] = span(sn, text, r.from, r.to);
-        return nf + inRun(old.slice(of, ot), text.slice(nf, nt), pos - of);
-      }
-      shift = r.to - r.oldTo;
-    }
-    return sn[line + shift] + pos - so[line];
-  };
-}
-
-// Where offset k of was goes in now, its replacement: in their common start
-// the same offset, in their common end the same distance from the end
-// (so a caret stays before the character it stood before), between at the
-// end of now's middle.
-function inRun(was, now, k) {
-  const n = Math.min(was.length, now.length);
-  let head = 0, tail = 0;
-  while (head < n && was[head] === now[head]) head++;
-  while (tail < n - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
-  if (k < head) return k;
-  if (k >= was.length - tail) return now.length - (was.length - k);
-  return now.length - tail;
 }
 
 // replaceChangedLines puts text into the textarea as one undoable insert
