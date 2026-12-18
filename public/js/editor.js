@@ -311,9 +311,12 @@ if (editorTextarea && previewPane) {
   // the field if it still holds what was sent (only the lines that
   // differ, one undoable step). Typed on meanwhile: the field is left
   // alone, and the next save goes from the text this one sent, which the
-  // server merges again; it settles at the next pause in typing.
+  // server merges again; it settles at the next pause in typing. A merge
+  // that met nothing new (the text it shows already) is marked saved as
+  // any save; one that put text in changed the revision, so isn't.
   function takeMerged(json, sent) {
     if (holds(sent) && applyMerged(json.content, { marked: true })) {
+      if (surface === sent.surface) surface.markSaved?.(sent.rev);
       lastSaved = mark(json.content);
       setHash(json.file_hash, json.start_char, json.end_char);
       saveDot.classList.remove('unsaved');

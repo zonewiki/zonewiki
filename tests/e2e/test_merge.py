@@ -126,6 +126,29 @@ def test_the_visual_editor_marks_the_blocks_it_took_for_a_while(editor_surface, 
 
 
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_merge_that_met_nothing_new_marks_the_visual_text_saved(editor_surface, editors, wiki):
+    """bob saved the very line alice then types: her save merges to her own
+    text, which the visual editor already shows. It takes it as saved (as
+    any save): her typed paragraph is its saved text again, written without
+    serializing it."""
+    alice, bob = editors
+    type_after(bob, " Same.", "First.")
+    saved(bob)
+    type_after(alice, " Same.", "First.")
+    saved(alice)
+    expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
+    calls = alice.evaluate("""async () => {
+        const s = (await import('/public/js/editor.js')).editorSurface, md = s.editor.markdown;
+        const serialize = md.serialize;
+        let calls = 0;
+        md.serialize = json => { calls++; return serialize.call(md, json); };
+        try { s.getText(); } finally { md.serialize = serialize; }
+        return calls;
+    }""")
+    assert (wiki.read("plans"), calls) == (PAGE.replace("First.", "First. Same."), 0)
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
 @pytest.mark.parametrize("broken", ["Decoration.node", "DecorationSet.prototype.add"])
 def test_a_tint_that_fails_takes_the_change_all_the_same(editor_surface, editors, wiki, broken):
     """The tint failing (a test breaks its parts) leaves the take as it is
