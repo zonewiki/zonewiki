@@ -27,7 +27,7 @@ case "$1" in
     [ -z "$FAKE_BUILD_FAILS" ] || exit 1
     while [ "$1" != --iidfile ]; do shift; done
     echo fake-image > "$2" ;;
-  compose) echo "env ZONE_BIND=$ZONE_BIND ZONE_UID=$ZONE_UID ZONE_GID=$ZONE_GID ZONE_BUILD=$ZONE_BUILD" >> "$FAKE_LOG" ;;
+  compose) echo "env ZONE_BIND=$ZONE_BIND ZONE_UID=$ZONE_UID ZONE_GID=$ZONE_GID ZONE_BUILD=$ZONE_BUILD ZONE_INIT=$ZONE_INIT" >> "$FAKE_LOG" ;;
   create) echo fake-container ;;
   ps) [ -z "$FAKE_PS" ] || echo "$FAKE_PS" ;;
   logs) echo "${FAKE_LOGS-Zonewiki 0.5 (fake) listening on [::]:5080}" ;;
@@ -849,6 +849,60 @@ def test_beside_compose_yaml_up_runs_the_prebuilt_image(beside_compose):
     (up,) = _compose_calls(log, " up ")
     assert up.startswith("compose -f compose.yaml ") and up.endswith(" up -d")
     assert "compose.build.yaml" not in log.read_text() and not _engine_calls(log, "build")
+
+
+def test_up_and_update_init_pass_zone_init_to_compose(beside_compose):
+    folder, env, log = beside_compose
+    for args, init in ((["up"], ""), (["up", "--init"], "1"), (["update", "--init"], "1")):
+        log.write_text("")
+        r = subprocess.run(["./run.sh", *args], cwd=folder, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        envs = [l for l in log.read_text().splitlines() if l.startswith("env ")]
+        assert envs and all(l.endswith(f" ZONE_INIT={init}") for l in envs), (args, envs)
+    for name in ("compose.yaml", "compose.build.yaml"):
+        assert "ZONE_INIT: ${ZONE_INIT:-}" in (REPO / name).read_text(), name
+
+
+def test_up_refuses_an_option_it_doesnt_know_and_starts_nothing(beside_compose):
+    folder, env, log = beside_compose
+    r = subprocess.run(["./run.sh", "up", "--int"], cwd=folder, env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and "Unknown option for ./run.sh up: --int" in r.stderr
+    assert not log.exists() or not _compose_calls(log, " up ")
+
+
+def test_help_lists_every_command_in_80_columns(sandbox):
+    repo, env, _ = sandbox
+    commands = set()
+    for label in re.findall(r"^  ([a-z|-]+)\)$", (REPO / "run.sh").read_text(), re.M):
+        commands.update(label.split("|"))
+    commands -= {"help", "-h", "--help"}
+    for flag in ("--help", "-h", "help"):
+        r = subprocess.run(["./run.sh", flag], cwd=repo, env=env, capture_output=True, text=True)
+        assert r.returncode == 0 and r.stdout.startswith("Usage: ./run.sh"), (flag, r.stderr)
+    listed = {line.split()[0] for line in r.stdout.splitlines() if line.startswith("  ") and line[2] != " "}
+    assert commands <= listed, commands - listed
+    assert "up [--init]" in r.stdout and "update [--init]" in r.stdout
+    assert all(len(line) <= 80 for line in r.stdout.splitlines()), [l for l in r.stdout.splitlines() if len(l) > 80]
+
+
+def test_help_needs_no_engine_and_no_compose_file(tmp_path):
+    """Only cat and dirname on PATH: no podman, docker or git."""
+    shutil.copy(REPO / "run.sh", tmp_path / "run.sh")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in ("cat", "dirname"):
+        (bin_dir / tool).symlink_to(shutil.which(tool))
+    env = {"PATH": str(bin_dir), "HOME": str(tmp_path)}
+    r = subprocess.run([shutil.which("bash"), "./run.sh", "--help"], cwd=tmp_path, env=env,
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.startswith("Usage: ./run.sh"), r.stderr
+
+
+def test_an_unknown_command_says_so_in_one_line(sandbox):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "bogus"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and r.stdout == ""
+    assert r.stderr == "Unknown command: ./run.sh bogus (./run.sh --help lists the commands)\n"
 
 
 def test_in_a_checkout_up_builds_from_it(sandbox, tmp_path):

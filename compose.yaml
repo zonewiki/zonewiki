@@ -55,6 +55,8 @@ services:
       # The wiki's folder on the host, for the MCP tools' file: lines.
       ZONE_HOST_DATA: ${ZONE_DATA}
       TZ: ${TZ:-UTC}
+      # ./run.sh up --init: make a folder that holds files a wiki; else .env's.
+      ZONE_INIT: ${ZONE_INIT:-}
     ports:
       # Localhost only unless ZONE_BIND=0.0.0.0; ZONE_PORT for another port
       # on the host (default 5080: not 5000, which a Synology's DSM and a Mac's AirPlay Receiver have).

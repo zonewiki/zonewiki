@@ -8,6 +8,86 @@
 # ZONE_ALLOW_REMOTE, your user ID, the host's timezone, and the wiki path.
 set -e
 
+# The commands, for ./run.sh --help.
+usage() {
+  cat <<'USAGE'
+Usage: ./run.sh [COMMAND] [ARGS…]
+
+Runs Zonewiki with compose: in a checkout of Zonewiki, the image built from
+it; beside compose.yaml alone, the prebuilt image.
+
+Running Zonewiki:
+  up [--init]              start it (the default); in a checkout, build its
+                           image first. --init: make a folder that holds files
+                           already a wiki (as ZONE_INIT=1 in .env)
+  down                     stop it
+  logs                     follow its log
+  update [--init]          pull the newest code (checkout) or image, and start
+                           it again
+
+The wiki's settings file:
+  user list                list the users
+  user ACTION NAME         ACTION: add, passwd, token, role, email, group,
+                           disable, enable, shared, invite, reset, remove
+  group list               list the groups
+  group includes NAME [+G] [-G]
+                           make a group of groups
+  group owners NAME [+U] [-U]
+                           set a group's owners
+  space list [--member U]  list the spaces (those U is a member of)
+  space add NAME +E…       add a space with its members
+  space members NAME [+E] [-W]
+                           change a space's members
+  space title NAME TEXT    set a space's title
+  config check             check the settings file
+  config set KEY VALUE     set a key
+  config unset KEY         set a key back to its default
+
+Moving a wiki:
+  export > FILE            write the whole wiki, its history and its users,
+                           to one file
+  import [OPTIONS] < FILE  make the wiki from such a file, in an empty wiki
+                           folder (--users-only, --max-size SIZE)
+
+Only in a checkout:
+  build                    build the container image only
+  test                     gofmt, go vet, go test -race, the unit/API tests
+  api                      the unit/API tests alone, for narrowed runs
+                           (-k, a file); a change lands after test
+  quick [go/PKG…] [tests/FILE…] [-run RE] [-k EXPR]
+                           while building: gofmt, go vet, go test (no -race)
+                           of the packages, pytest of the files; without
+                           any, what differs from main; not queued
+  e2e                      the browser and tasks-core tests
+  flaky [N]                run chosen browser tests N times each (20) on a
+                           busy machine, to find one that fails now and then
+  owncoverage [--lower]    raise go/owncoverage.txt from a run of the Go tests
+  bench                    the tasks at a team's size against their budgets,
+                           then under the race detector
+  bench-together           two people typing on one page, on each editor
+                           (ZONE_BENCH_TOGETHER_JSON=FILE: the table as JSON)
+  retrieval                search on the sample wiki against its floor
+  eval [FILE]              search on your wiki against the questions in FILE
+                           (in the wiki; default _eval/retrieval.json)
+  binaries                 the release binaries (Linux and macOS, amd64 and
+                           arm64) into dist/, with SHA256SUMS
+  leaks                    scan the git history for secrets
+  ask COMMAND…             gopls, ast-grep, go build or go vet in one
+                           long-running tools container
+  ask-stop                 stop that container
+  screenshots              redo the README's screenshots
+
+Extra args of test, api, e2e and flaky go to pytest; of leaks, to gitleaks.
+test, api, owncoverage, e2e, flaky, bench, bench-together and retrieval run
+one at a time on a machine, across worktrees (ZONE_NO_TEST_LOCK=1: no wait).
+USAGE
+}
+
+# Help works without an engine or a compose file.
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+esac
+
 # Where it was called from: ask runs its command there.
 CALLER_DIR=$(pwd -P)
 cd "$(dirname "$0")"
@@ -265,6 +345,22 @@ needs_wiki() {
   fi
 }
 
+# up's and update's options: --init makes a folder that holds files a wiki
+# at this start, as ZONE_INIT=1 in .env does (the compose files pass it on).
+start_options() {
+  local cmd=$1 a
+  shift
+  for a in "$@"; do
+    case "$a" in
+      --init) export ZONE_INIT=1 ;;
+      *)
+        echo "Unknown option for ./run.sh $cmd: $a (./run.sh --help lists the commands)" >&2
+        exit 1
+        ;;
+    esac
+  done
+}
+
 # Start Zonewiki (up, update): a checkout builds the image first, compose.yaml
 # pulls the prebuilt one if it isn't here yet.
 start() {
@@ -335,9 +431,11 @@ case "${1:-up}" in
     say "Built. ./run.sh up starts it; ./run.sh binaries builds binaries into dist/."
     ;;
   up)
+    start_options up "${@:2}"
     start
     ;;
   update)
+    start_options update "${@:2}"
     # A checkout pulls the code and builds it; beside compose.yaml, the
     # newest prebuilt image. Then Zonewiki starts again on it.
     if [[ -n "$CHECKOUT" ]]; then
@@ -870,36 +968,7 @@ case "${1:-up}" in
     compose run --rm --no-deps "${tty[@]}" zonewiki /app/zonewiki "$@"
     ;;
   *)
-    echo "Usage: $0 [up|down|logs|update|user|group|space|config|export|import|build|test|api|e2e|flaky|bench|bench-together|retrieval|binaries|leaks|ask|ask-stop|screenshots|eval]"
-    echo "In a checkout, Zonewiki's image is built from it; beside compose.yaml alone, the prebuilt image runs."
-    echo "  up     - start Zonewiki (default); in a checkout, build its image first"
-    echo "  down   - stop Zonewiki"
-    echo "  logs   - follow container logs"
-    echo "  update - pull the newest code (checkout) or prebuilt image, and start Zonewiki again"
-    echo "  user add|passwd|token|role|email|group|disable|enable|shared|invite|reset|remove NAME, user list - the users in the wiki's settings file"
-    echo "  group includes NAME [+G] [-G], group owners NAME [+U] [-U], group list - groups made of groups and a group's owners, in the wiki's settings file"
-    echo "  space list [--member U], space add NAME +E…, space members NAME [+E] [-W], space title NAME TEXT - the spaces' member lists"
-    echo "  config check|set|unset - the wiki's settings file: check it, set or unset a key"
-    echo "  export > FILE - write the whole wiki to one file, with its history and its users, to move it to another Zonewiki"
-    echo "  import < FILE - make the wiki from such a file, in an empty wiki folder (--users-only, --max-size SIZE before the <)"
-    echo "Only in a checkout:"
-    echo "  build  - build the container image only"
-    echo "  test   - gofmt, go vet, go test -race and the unit/API tests in the tools image (extra args go to pytest)"
-    echo "  api    - the unit/API tests alone, without the Go checks: for narrowed runs while building (-k, a file); a change lands after test"
-    echo "  quick [go/PKG…] [tests/FILE…] [-run RE] [-k EXPR] - while building: gofmt, go vet, go test (no -race) of the packages, pytest of the files; without any, those changed against main; not queued"
-    echo "  owncoverage [--lower] - raise go/owncoverage.txt, each package's own coverage, from a run of the Go tests"
-    echo "  e2e    - run browser and tasks-core tests in the tools image (extra args go to pytest)"
-    echo "  flaky [N] - run chosen browser tests N times each (20) on a busy machine, to find one that fails now and then (extra args go to pytest)"
-    echo "  bench  - measure the tasks at a team's size against their budgets, then under the race detector"
-    echo "  bench-together - measure two people typing on one page in the browser, on each editor, against its budgets (ZONE_BENCH_TOGETHER_JSON=FILE: the table as JSON)"
-    echo "  retrieval - measure search on the sample wiki (tests/retrieval) against its floor, by keywords and by meaning"
-    echo "  binaries - build the release binaries (Linux and macOS, amd64 and arm64) into dist/, with SHA256SUMS"
-    echo "  leaks  - scan the git history for secrets (extra args go to gitleaks git)"
-    echo "  ask COMMAND… - run gopls, ast-grep, go build or go vet in one long-running tools container, started if it isn't running"
-    echo "  ask-stop - stop that container"
-    echo "  screenshots - redo the README's screenshots (docs/screenshots/)"
-    echo "  eval [FILE] - measure search on your wiki against questions in FILE (in the wiki)"
-    echo "test, api, owncoverage, e2e, flaky, bench, bench-together and retrieval run one at a time on a machine, across worktrees: a second waits (ZONE_NO_TEST_LOCK=1 doesn't)."
+    echo "Unknown command: ./run.sh $1 (./run.sh --help lists the commands)" >&2
     exit 1
     ;;
 esac

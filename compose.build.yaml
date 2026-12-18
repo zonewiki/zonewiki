@@ -46,6 +46,8 @@ services:
       ZONE_HOST_DATA: ${ZONE_DATA:-~/zonewiki}
       # The user's timezone, so "today" is their day; run.sh sets the host's.
       TZ: ${TZ:-UTC}
+      # ./run.sh up --init: make a folder that holds files a wiki; else .env's.
+      ZONE_INIT: ${ZONE_INIT:-}
     ports:
       # Localhost only unless ZONE_ALLOW_REMOTE (run.sh sets ZONE_BIND=0.0.0.0);
       # ZONE_PORT for another port on the host.

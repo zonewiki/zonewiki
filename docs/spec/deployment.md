@@ -188,10 +188,10 @@ edited by hand or with `./run.sh user …`/`./run.sh group …`/`./run.sh config
 | Command | What it does |
 |---------|--------------|
 | `./run.sh` | Start Zonewiki (default: "up") |
-| `./run.sh up` | Start in detached mode: in a checkout built first (`compose up -d --build`), beside `compose.yaml` the prebuilt image (`compose up -d`) |
+| `./run.sh up [--init]` | Start in detached mode: in a checkout built first (`compose up -d --build`), beside `compose.yaml` the prebuilt image (`compose up -d`); `--init` sets `ZONE_INIT=1` for this start (the compose files pass it on, else `.env`'s), so a folder that holds files becomes a wiki (A new wiki, below) |
 | `./run.sh down` | Stop and remove the container (`compose down`) |
 | `./run.sh logs` | Follow the container's logs |
-| `./run.sh update` | Pull the newest code (`git pull`) or prebuilt image (`compose pull`), then `up` |
+| `./run.sh update [--init]` | Pull the newest code (`git pull`) or prebuilt image (`compose pull`), then `up` |
 | `./run.sh user …` | The users in the wiki's settings file (`zonewiki user`) |
 | `./run.sh group …` | Groups made of groups and a group's owners (`zonewiki group`) |
 | `./run.sh config …` | The wiki's settings file (`zonewiki config`) |
@@ -211,6 +211,7 @@ edited by hand or with `./run.sh user …`/`./run.sh group …`/`./run.sh config
 | `./run.sh eval [FILE]` | Measure retrieval on your wiki, in the app image |
 
 From `test` on, the commands need a checkout (run.sh, above).
+`./run.sh --help` (`-h`, `help`) lists every command on stdout, within 80 columns, also without podman, Docker or a compose file; an unknown command or an option `up` and `update` don't know is refused in one line on stderr that points to `--help`, and nothing runs.
 
 Each command says what it does, in lines starting with `==>` on stderr:
 the image it builds and from which file (a first build, that it takes minutes; the build's own output only when it fails),

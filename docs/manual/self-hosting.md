@@ -111,7 +111,7 @@ Beside `compose.yaml` it runs the prebuilt image; in a checkout of the repositor
 To run compose without it, see [Without run.sh](../spec/deployment.md#without-runsh).
 
 The wiki folder must exist before Zonewiki starts, so a typo can't create a new one.
-To use a folder of Markdown notes you already have, set `ZONE_DATA` to it, and `ZONE_INIT=1` for the first start.
+To use a folder of Markdown notes you already have, set `ZONE_DATA` to it, and start it the first time with `./run.sh up --init` (or `ZONE_INIT=1` in `.env`).
 Zonewiki makes it a git repository if it isn't one, and adds a home page.
 A folder inside another git repository must be in that repository's `.gitignore` first, or Zonewiki doesn't start.
 What ends up in the folder: [Your data](your-data.md).
