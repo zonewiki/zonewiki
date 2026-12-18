@@ -220,11 +220,9 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_su
     type_after(bob, "!", "By Bob.")
     saved(bob)
     page_editor(bob).expect_text(re.compile("First. By Alice."))
+    # Undo takes back only his own typing, never her line that came in.
     bob.keyboard.press("Control+z")
-    if editor_surface == "markdown":   # the merge came in as one undoable step
-        page_editor(bob).expect_text(PAGE.replace("Second.", "Second. By Bob.!"))
-    else:   # undo takes back only his own typing: alice's line stays
-        page_editor(bob).expect_text(PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob."))
+    page_editor(bob).expect_text(PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob."))
 
 
 def test_both_adding_an_item_at_a_lists_end_is_no_clash(editors, wiki):

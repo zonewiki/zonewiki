@@ -38,6 +38,7 @@ if (editorTextarea && previewPane) {
   // (Choosing the editor, below).
   const editorForm = document.getElementById('editor-form');
   const md = markdownSurface(editorTextarea, {
+    ownUndo: true,
     bar: document.getElementById('format-bar'),
     attachInput: document.getElementById('fmt-attach-input'),
     onChange: schedulePreview,

@@ -3,6 +3,7 @@ import { textCoords } from './completion.js';
 import { taskListDialog } from './tasklist.js';
 import { toggleCheckboxText } from './mdtext.js';
 import { changedLineRuns, lineStarts, offsetMap } from './linediff.js';
+import { undoHistory } from './undohistory.js';
 
 // ── The markdown surface ─────────────────────────────────────────────────────
 // A markdown field (the page editor's textarea, a task's notes, a comment)
@@ -10,11 +11,15 @@ import { changedLineRuns, lineStarts, offsetMap } from './linediff.js';
 // so its callers need not touch the textarea. markdownEditor (js/mdedit.js)
 // gives it its keys, bar, completion and uploads.
 //
-// opts: those of markdownEditor, and taskListDialog (true: the bar's Task
-// list opens the list settings dialog, js/tasklist.js).
+// opts: those of markdownEditor, taskListDialog (true: the bar's Task
+// list opens the list settings dialog, js/tasklist.js) and ownUndo (true:
+// undo and redo take back only the user's own input, fieldUndo; else the
+// browser's).
 
-export function markdownSurface(textarea, { taskListDialog: listDialog = false, formats = {}, onChange = () => {}, ...opts } = {}) {
+export function markdownSurface(textarea, { taskListDialog: listDialog = false, ownUndo = false, formats = {}, onChange = () => {}, ...opts } = {}) {
   let ed = null;
+  // First, so that its input listener sees an input before any other.
+  const undo = ownUndo ? fieldUndo(textarea) : null;
   // A count that only grows: every input, every change set without one (an
   // upload's, onChange) and every setText (revision).
   let rev = 0;
@@ -24,7 +29,7 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
   let composing = false;
   textarea.addEventListener('compositionstart', () => { composing = true; });
   textarea.addEventListener('compositionend', () => { composing = false; });
-  const changed = () => { rev++; onChange(); };
+  const changed = () => { undo?.sync(); rev++; onChange(); };
   const landed = changeBands(textarea);
   const tasklist = () => taskListDialog(textarea, { replaceRange: ed.replaceRange, insertBlockAfterLine: ed.insertBlockAfterLine });
   ed = markdownEditor(textarea, { ...opts, onChange: changed, formats: listDialog ? { ...formats, tasklist } : formats });
@@ -59,13 +64,15 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     element: textarea,
     getText: () => textarea.value,
     // Not undoable, no input event: a load, not an edit.
-    setText: t => { textarea.value = t; rev++; },
+    setText: t => { textarea.value = t; undo?.reset(); rev++; },
     revision: () => rev,
     composing: () => composing,
-    // marked: the text is another user's change, shown where it landed.
+    // marked: the text is another user's change, shown where it landed,
+    // which undo never takes back; else the user's own, one undo step.
     applyText: (t, { marked = false } = {}) => {
       const old = textarea.value;
-      replaceChangedLines(textarea, t);
+      if (undo) undo.write(() => replaceChangedLines(textarea, t), marked);
+      else replaceChangedLines(textarea, t);
       // Decoration only: bands that can't be laid never fail the take.
       if (marked) try { landed.show(old); } catch (e) { console.error('the bands over a change could not be laid', e); }
     },
@@ -100,7 +107,11 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
       return Math.min(1, Math.max(0, -r.top / (r.height - window.innerHeight)));
     },
     onScroll: cb => window.addEventListener('scroll', () => { if (textarea.offsetParent) cb(); }, { passive: true }),
-    toggleCheckboxAt: at => toggleCheckboxInTextarea(textarea, at),
+    toggleCheckboxAt: at => {
+      const delta = toggleCheckboxInTextarea(textarea, at);
+      undo?.sync();   // its fallback sets the value: no input
+      return delta;
+    },
     placeCaret: at => textarea.setSelectionRange(at, at),
     fit: scroller => fitTextarea(textarea, scroller),
     // Where the text's offsets (ascending) are in the window: top(k), the
@@ -120,6 +131,144 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
       };
     },
   };
+}
+
+// The field's own undo and redo (docs/spec/editor.md, Undo): a history of
+// the user's own input (js/undohistory.js) that a change of another user's,
+// landed by write(fn, true), is never taken back by. Every writer of the
+// field reaches it: an input event (typing, paste, drop, an IME, and the
+// execCommand writers of the bar, the completion, list continuation and
+// uploads), sync() for a change set without one, reset() for a load,
+// write() for applyText. Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y, and a
+// beforeinput historyUndo or historyRedo (the context menu's or the Edit
+// menu's), run its undo instead of the browser's; where a browser sends no
+// beforeinput (execCommand('undo') in Chromium and Firefox) and runs its
+// own, the input historyUndo that follows is turned back and its undo
+// runs. The browser's stack still grows, but is never used.
+function fieldUndo(textarea) {
+  const h = undoHistory();
+  // last, the text the history ends at; quiet while a write of ours goes
+  // in; byUser, the type of the beforeinput the next input of the user's
+  // comes after (an execCommand sends none: an entry of its own); caret,
+  // where the last input left it (it moving elsewhere ends the step).
+  let last = textarea.value, quiet = false, byUser = null, caret = -1;
+  const isHistory = type => type === 'historyUndo' || type === 'historyRedo';
+
+  // A change the field took without an input event: the user's own.
+  function sync() {
+    if (textarea.value === last) return;
+    h.record(last, textarea.value, 'set', Date.now(), textarea.selectionEnd);
+    last = textarea.value;
+  }
+
+  textarea.addEventListener('beforeinput', e => {
+    byUser = e.inputType;
+    if (!isHistory(e.inputType)) return;
+    e.preventDefault();
+    step(e.inputType === 'historyRedo');
+  });
+  textarea.addEventListener('input', e => {
+    const user = byUser === e.inputType;
+    byUser = null;
+    if (quiet) { last = textarea.value; return; }
+    if (isHistory(e.inputType)) {
+      // The browser's own undo ran: what it did goes, ours runs.
+      e.stopImmediatePropagation();
+      const [a, b] = [textarea.selectionStart, textarea.selectionEnd];
+      textarea.value = last;
+      textarea.setSelectionRange(Math.min(a, last.length), Math.min(b, last.length));
+      step(e.inputType === 'historyRedo');
+      return;
+    }
+    h.record(last, textarea.value, user ? inputKind(e) : 'command', Date.now(), textarea.selectionEnd);
+    last = textarea.value;
+    caret = textarea.selectionEnd;
+  });
+  textarea.addEventListener('keydown', e => {
+    byUser = null;
+    if (/^(Arrow|Page)|^(Home|End)$/.test(e.key)) h.close();
+    if (e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    const redo = key === 'z' ? e.shiftKey : key === 'y' && e.ctrlKey && !e.shiftKey;
+    if (key !== 'z' && !redo) return;
+    e.preventDefault();
+    step(redo);
+  });
+  textarea.addEventListener('compositionend', () => h.close());
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement !== textarea) return;
+    if (textarea.selectionStart !== textarea.selectionEnd || textarea.selectionEnd !== caret) h.close();
+  });
+
+  function step(redo) {
+    if (textarea.readOnly || textarea.disabled) return;
+    sync();
+    const r = redo ? h.redo(textarea.value) : h.undo(textarea.value);
+    if (r) put(r.text, r.caret);
+  }
+
+  // Puts text in as a landed change is (replaceChangedLines): over only
+  // what differs, typed in where the field has the focus (an input event:
+  // preview, dot and auto-save follow), the caret at `at`, the scroll kept.
+  function put(text, at) {
+    const old = textarea.value, scroll = textarea.scrollTop;
+    let start = 0, endOld = old.length, endNew = text.length;
+    while (start < endOld && start < endNew && old[start] === text[start]) start++;
+    while (endOld > start && endNew > start && old[endOld - 1] === text[endNew - 1]) { endOld--; endNew--; }
+    const insert = text.slice(start, endNew);
+    quiet = true;
+    try {
+      if (document.activeElement === textarea) {
+        textarea.setSelectionRange(start, endOld);
+        document.execCommand(insert ? 'insertText' : 'delete', false, insert);
+      }
+      if (textarea.value !== text) {
+        textarea.value = text;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } finally {
+      quiet = false;
+    }
+    last = textarea.value;
+    caret = at;
+    textarea.setSelectionRange(at, at);
+    textarea.scrollTop = scroll;
+  }
+
+  // Runs fn, a write of applyText's: theirs (a change that landed) or the
+  // user's own, an entry of its own.
+  function write(fn, theirs) {
+    sync();
+    const old = textarea.value;
+    quiet = true;
+    try {
+      fn();
+    } finally {
+      quiet = false;
+    }
+    if (theirs) h.landed(old, textarea.value);
+    else h.record(old, textarea.value, 'set', Date.now(), textarea.selectionEnd);
+    last = textarea.value;
+  }
+
+  return {
+    sync,
+    reset: () => { h.reset(); last = textarea.value; },
+    write,
+  };
+}
+
+// The undo history's kind of an input of the user's: one or two
+// characters typed or a line break (typing, joined into one step), a
+// character deleted, an IME's composing; anything else (a paste, a drop,
+// a word deleted) its own.
+function inputKind(e) {
+  const type = e.inputType;
+  if (type === 'insertCompositionText') return 'compose';
+  if (type === 'deleteContentBackward' || type === 'deleteContentForward') return 'delete';
+  if (type === 'insertLineBreak' || type === 'insertParagraph') return 'type';
+  if (type === 'insertText' && (e.data || '').length <= 2) return 'type';
+  return type;
 }
 
 // Where another user's change landed in the field (docs/spec/editor.md,

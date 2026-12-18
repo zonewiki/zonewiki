@@ -70,7 +70,7 @@ A server makes the wiki a git repository at start (`GitSetup`), so every module'
 ### Browser tests (`tests/e2e/`)
 
 End-to-end tests drive the real app in headless Chromium via Playwright.
-One file, `test_firefox.py`, runs in Firefox (the image has it): what the two browsers do differently where a bug hid in the difference (which card a press that became a drag carries), and nothing else.
+One file, `test_firefox.py`, runs in Firefox (the image has it): what the two browsers do differently where a bug hid in the difference (which card a press that became a drag carries), or where the code takes another way in each (the markdown field's own undo), and nothing else.
 They run in the tools image (`Containerfile.tools`, based on Microsoft's Playwright image; it also has Go, Node, gitleaks, pngquant for the README's screenshots, and gopls and ast-grep for questions about the code) so the app image stays browser-free and the app still has no build step or npm.
 Every local `./run.sh` command in an image (not CI's copy) mounts `/tmp` as a tmpfs of at most 8 GB, which counts as memory (a full `./run.sh test` peaked at 3.4 GB on 2026-12-09, Go's tests and pytest still one after the other): the tests make and delete many small wikis there, and on the container's overlay one package of Go tests wrote 1.27 GB to the SSD, in memory 19 MB.
 A command run by hand with `podman run` adds `--tmpfs /tmp:rw,exec,size=8g` for the same reason.
@@ -555,6 +555,7 @@ The tagged file may import the store, the storage interface and the SQLite store
 | `test_task_refs.py` | tasks.md | Ticking task chips, completion, Make task |
 | `test_tasks.py` | tasks.md | The task app: views, boards, selection, drag, lists' dialogs and pills, long lists |
 | `test_touch.py` | tasks.md, editor.md | The task app and the editor on a touch phone |
+| `test_undo_mine.py` | editor.md | The page editor's markdown field undoes only the user's own input: their change landed above, below or in my line stays through Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y, the menu's beforeinput and the browser's own undo, until nothing of mine is left and in the next save; the caret where the step was; a step ends at a caret move or a 1 s pause; a paste, Tab, a bar command, a completion, an IME's composition and a text put in unmarked are a step each; a load leaves nothing to undo |
 | `test_usability.py` | tasks.md, editor.md | Filter field, phone toolbars, card swipes, a checkbox's undo |
 
 ## Shared case files

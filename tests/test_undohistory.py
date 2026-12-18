@@ -177,6 +177,11 @@ class TestTheirs:
         assert run("text = 'abc def'; paste('foo', 4); undo(); theirs('abc def', 'abcdef');"
                    "return redo();") == "abcfoodef"
 
+    def test_their_line_above_that_starts_as_mine_stays(self):
+        # Their "a" line put in above my "a" typed at a line's start: by
+        # characters it could be read as "\na" put in after my "a".
+        assert run("text = ' b'; type('a', 0); land('a\\n' + text); return undo();") == "a\n b"
+
     def test_two_changes_of_theirs_in_my_line_my_word_still_undoes(self):
         assert run("text = 'one  three'; type('two', 4); theirs('one', 'ONE'); theirs('three', 'THREE');"
                    "return undo();") == "ONE  THREE"

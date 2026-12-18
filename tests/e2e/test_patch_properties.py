@@ -13,9 +13,12 @@ Markdown: the field holds the new text; a selection end in a line the
 change kept (by changedLineRuns, checked here to be a shortest line script)
 is at the same column of that line, one in a changed run placed by the
 run's old text against its new one (common start, common end, the end of
-the new middle between); a backward selection stays backward; one undo
-takes the patch back, a second the typing before it; the focus stays and
-the scroll doesn't move.
+the new middle between); a backward selection stays backward; the focus
+stays and the scroll doesn't move. Undo is the field's own (ownUndo): a
+change of the user's own (applyText unmarked) is one step, then the typing
+before it, two redos put both back; another user's (marked) is none: one
+undo takes the typing back where it still stands (at its place where the
+change kept its lines), else nothing, and never anything of theirs.
 Visual (paragraphs, headings, lists, tasks, a fence, a table): getText is
 the new text; a selection in a block some shortest block script keeps is
 in that block at the same offsets; the blocks tinted as the other's are
@@ -112,7 +115,7 @@ def patch_md_concrete(case):
         ins = old[p:p + case["typed"][1]]
     return {"old0": old[:p] + old[p + len(ins):], "p": p, "ins": ins, "old": old, "new": new,
             "a": a, "b": b, "dir": "backward" if case.get("backward") and a < b else "forward",
-            "scroll": case["scroll"]}
+            "scroll": case["scroll"], "marked": case.get("marked", False)}
 
 
 def patch_shrinks(case, lines_key):
@@ -154,7 +157,7 @@ PATCH_MD_RUN = """async cases => {
         t.rows = 4;
         t.style.width = '20em';
         document.body.prepend(t);
-        const s = markdownSurface(t);
+        const s = markdownSurface(t, { ownUndo: true });
         s.setText(c.old0);
         s.focus();
         if (c.ins) {
@@ -165,7 +168,7 @@ PATCH_MD_RUN = """async cases => {
         t.setSelectionRange(c.a, c.b, c.dir);
         t.scrollTop = Math.round(c.scroll * (t.scrollHeight - t.clientHeight));
         const r = { typed, scroll0: t.scrollTop, runs: changedLineRuns(c.old, c.new) };
-        s.applyText(c.new);
+        s.applyText(c.new, { marked: !!c.marked });
         Object.assign(r, { text: t.value, a: t.selectionStart, b: t.selectionEnd, dir: t.selectionDirection,
                            focused: document.activeElement === t, scroll: t.scrollTop,
                            maxScroll: t.scrollHeight - t.clientHeight });
@@ -173,6 +176,9 @@ PATCH_MD_RUN = """async cases => {
         r.undo1 = t.value;
         document.execCommand('undo');
         r.undo2 = t.value;
+        t.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyRedo', cancelable: true }));
+        t.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyRedo', cancelable: true }));
+        r.redo2 = t.value;
         t.remove();
         return r;
     });
@@ -270,20 +276,49 @@ def patch_md_problem(c, r):
         return "the field lost the focus"
     if r["scroll"] != min(r["scroll0"], r["maxScroll"]):
         return f"the scroll moved from {r['scroll0']} to {r['scroll']}"
+    if c.get("marked"):
+        return patch_md_marked_problem(c, r)
     steps = ([c["old"]] if c["new"] != c["old"] else []) + ([c["old0"]] if c["ins"] else [])
     want1 = steps[0] if steps else c["new"]
     want2 = steps[1] if len(steps) > 1 else want1
     if r["undo1"] != want1:
         return f"one undo gave {r['undo1']!r}, not {want1!r}"
-    if r["undo2"] != want2 and not (c["p"] == len(c["old0"]) and c["ins"].endswith("\n")):
-        # Line breaks typed at the field's end: test_line_breaks_typed_at_the_end_undo_after_a_patch
+    if r["undo2"] != want2:
         return f"a second undo gave {r['undo2']!r}, not {want2!r}"
+    if r["redo2"] != c["new"]:
+        return f"two redos gave {r['redo2']!r}, not {c['new']!r}"
     return None
 
 
-def patch_md_check(page, seed, count):
+def patch_md_marked_problem(c, r):
+    """Their change (applyText marked): undo takes back the typing only,
+    where it still stands (whole, in lines the change kept: at its place
+    there), else nothing; a second undo has nothing left; redo puts back
+    what undo took."""
+    new, ins, undo = c["new"], c["ins"], r["undo1"]
+    outs = {new} | {new[:i] + new[i + len(ins):] for i in range(len(new)) if ins and new.startswith(ins, i)}
+    if undo not in outs:
+        return f"one undo gave {undo!r}: more than the typing went"
+    if r["undo2"] != undo:
+        return f"a second undo gave {r['undo2']!r}, not {undo!r}"
+    if r["redo2"] != new:
+        return f"two redos gave {r['redo2']!r}, not {new!r}"
+    so = patch_starts(c["old"])
+    first = max(k for k, s in enumerate(so) if s <= c["p"])
+    last = max(k for k, s in enumerate(so) if s <= c["p"] + len(ins))
+    place = patch_line_map(c["old"], new, r["runs"])
+    kept = [place[k] for k in range(first, last + 1)]
+    if ins and all(isinstance(k, int) for k in kept) and kept == list(range(kept[0], kept[0] + len(kept))):
+        q = patch_md_where(c, r["runs"], c["p"])
+        want = new[:q] + new[q + len(ins):]
+        if undo != want:
+            return f"one undo gave {undo!r}, not {want!r} (the typing, in lines the change kept)"
+    return None
+
+
+def patch_md_check(page, seed, count, marked=False):
     rng = random.Random(seed)
-    cases = [patch_md_case(rng) for _ in range(count)]
+    cases = [{**patch_md_case(rng), "marked": marked} for _ in range(count)]
     results = page.evaluate(PATCH_MD_RUN, [patch_md_concrete(c) for c in cases])
 
     def fails(case):
@@ -303,11 +338,18 @@ def test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll(page, wiki, s
     patch_md_check(page, seed, 150)
 
 
-# Chromium: typing that ends in a line break at the end of a textarea,
-# then a patch (an insertText over the field's text): one undo takes the
-# patch back, and the typing no longer undoes, or only part of it. Typing
-# anywhere else, or ending in a letter, undoes.
-@pytest.mark.xfail(strict=True, reason="Chromium can't undo line breaks typed at a textarea's end once text was inserted over it")
+# The same change as another user's (marked): undo takes back only the
+# typing before it (docs/spec/editor.md, Undo).
+@pytest.mark.parametrize("seed", range(8))
+def test_the_markdown_patch_of_theirs_leaves_only_my_typing_to_undo(page, wiki, seed):
+    patch_open(page, wiki)
+    patch_md_check(page, seed, 150, marked=True)
+
+
+# Typing that ends in a line break at the end of a textarea, then a
+# patch: one undo takes the patch back, a second the typing. Chromium's own
+# undo couldn't (the typing no longer undid, or only part of it); the
+# field's own history can.
 @pytest.mark.parametrize("old0,ins,new", [("", "\n", "x"), ("c", "\n\n", "c\n"), ("", "b\n\n", "b\n")])
 def test_line_breaks_typed_at_the_end_undo_after_a_patch(page, wiki, old0, ins, new):
     patch_open(page, wiki)

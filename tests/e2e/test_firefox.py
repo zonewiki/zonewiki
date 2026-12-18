@@ -3,6 +3,7 @@ run in Firefox, where the two differ in a way a bug hid in."""
 import pytest
 
 from test_tasks import press_below_an_open_card
+from test_undo_mine import undo_mine_core
 from test_visual_editor import LIST_PAGE, visual_uploads_open, visual_uploads_text
 
 
@@ -27,3 +28,9 @@ def test_text_typed_on_a_clicked_task_list_goes_before_it(page, wiki):
     page.keyboard.type("milk")
     head, rest = LIST_PAGE.split("[[tasks:", 1)
     assert visual_uploads_text(page) == head + "milk\n\n[[tasks:" + rest
+
+
+def test_undo_takes_back_my_typing_not_their_change(page, wiki):
+    # Firefox, too, sends a beforeinput for Ctrl+Z, and runs its own undo
+    # for execCommand('undo') with only an input after it.
+    undo_mine_core(page, wiki, "in my line")

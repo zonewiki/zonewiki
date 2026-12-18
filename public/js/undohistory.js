@@ -177,14 +177,28 @@ function putTheirs(stack, op, after) {
   if (op.del || op.ins) stack.push({ mine: false, ...op });
 }
 
+// Their op (from before) out to the whole lines it touches, as
+// replaceChangedLines puts a landed change in: text of mine in those lines
+// is then placed by the line diff (offsetMap, in under), not by characters
+// that happen to be equal on both sides of the op (a line of theirs put in
+// above a line I typed the same start of).
+function wholeLines(op, before) {
+  const end = op.at + op.del.length;
+  const from = op.at ? before.lastIndexOf('\n', op.at - 1) + 1 : 0;
+  const nl = before.indexOf('\n', end), to = nl < 0 ? before.length : nl;
+  const head = before.slice(from, op.at), tail = before.slice(end, to);
+  return { at: from, del: head + op.del + tail, ins: head + op.ins + tail };
+}
+
 // Where my entry m stands in current, their op t having turned before
 // (where m's ins stands at m.at) into current; -1 where its ins no longer
-// stands whole there (they rewrote or deleted it). Above or below t, by
-// t's lengths. Where t's range reaches over it: m's ins in t's
+// stands whole there (they rewrote or deleted it). Above or below t (out
+// to its whole lines, where m put text in), by t's lengths. Where t's range reaches over it: m's ins in t's
 // replacement, the one nearest to where offsetMap puts m (my text whole,
 // whatever else they changed in that line); m's place if it put in
 // nothing (a deletion to put back), out of a word of theirs.
 function under(t, before, current, m) {
+  if (m.ins) t = wholeLines(t, before);
   const tEnd = t.at + t.del.length, mEnd = m.at + m.ins.length;
   if (mEnd <= t.at && (m.ins || m.at <= t.at)) return m.at;
   if (m.at >= tEnd) return m.at + t.ins.length - t.del.length;
