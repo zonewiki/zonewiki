@@ -183,6 +183,25 @@ func TestAnEditorsPlaceIsALineOfThePage(t *testing.T) {
 			}
 		}
 	}
+	// Characters of several bytes before and in a section: its lines are
+	// counted by characters, as a save finds it; a CRLF page's section
+	// ends as its editor holds it, the blank lines after it trimmed.
+	for _, c := range []struct {
+		page, at string
+		want     map[string]int
+	}{
+		{"# Ä\n\nüöäßé€😀\n\n## S\n\nx 😀\n\n## T\n", "2", map[string]int{"": 6, "## S": 2, "## T": -1}},
+		{"# Ä\n\nüöäßé€😀\n\n## S\n\nx 😀\n\n## T\n", "3", map[string]int{"": -1, "## S": -1}},
+		{"# A\r\n\r\n## S\r\n\r\nx\r\n\r\n## T\r\n", "2", map[string]int{"": 4, "## S": 2}},
+		{"# A\r\n\r\n## S\r\n\r\nx\r\n\r\n## T\r\n", "3", map[string]int{"": -1, "## S": -1}},
+	} {
+		cn.SeenEditing(bob, "m", c.page, "## S", mdtext.ContentHash(c.page), c.at, at)
+		for h, want := range c.want {
+			if got := editingLinesTold(cn, alice, "m", c.page, h, at); !reflect.DeepEqual(got, map[string]int{"bob": want}) {
+				t.Errorf("bob at %q of ## S in %q, to alice on %q: %v, want %d", c.at, c.page, h, got, want)
+			}
+		}
+	}
 }
 
 // A line is told only to an editor of the page (who may write it), never

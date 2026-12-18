@@ -168,7 +168,9 @@ func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
 
 // The line alice's caret is in comes to bob in his poll's answer, in his
 // frame: the page's line, his section's, none outside his section, 0
-// told; whatever hash he holds (the answer's file_hash says which text).
+// told; an h sent empty is the whole page's frame, as the editor opened
+// with it holds the page; whatever hash he holds (the answer's file_hash
+// says which text).
 // Which lines are noted and told is Pages.SeenEditing's and EditingAt's
 // (TestAnEditorsPlaceIsALineOfThePage).
 func TestAnEditorsPlaceComesToTheOthers(t *testing.T) {
@@ -184,6 +186,7 @@ func TestAnEditorsPlaceComesToTheOthers(t *testing.T) {
 		{nil, map[string]any{"name": "alice", "section": "Setup", "line": 6.0}},
 		{url.Values{"h": {"## Setup"}, "hash": {held}}, map[string]any{"name": "alice", "section": "Setup", "line": 2.0}},
 		{url.Values{"h": {"# P"}}, map[string]any{"name": "alice", "section": "Setup"}},
+		{url.Values{"h": {""}}, map[string]any{"name": "alice", "section": "Setup", "line": 6.0}}, // an empty h: the whole page, as /edit opens it
 		{url.Values{"hash": {mdtext.ContentHash("# P\n")}}, map[string]any{"name": "alice", "section": "Setup", "line": 6.0}},
 	} {
 		if _, a := pageHashAsk(t, wk, "bob", "p", c.q); !reflect.DeepEqual(editingWebOthers(a), []any{c.want}) {

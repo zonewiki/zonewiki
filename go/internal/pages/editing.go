@@ -255,10 +255,13 @@ func editingLine(page, h, held, at string) (int, string) {
 	return frame.first + n, hash
 }
 
-// frameOf: the lines of page an editor holds: all of them where h is "",
-// else the section whose heading line h is (render.FindSection, as a
-// save finds it), its trailing newlines trimmed as its editor holds it;
-// false where page has no such section once.
+// frameOf: the lines of page an editor holds: all of them where h is ""
+// (sent empty too: the editor opened with an empty h holds the whole
+// page, editPage, and is noted on it, sectionHeading), else the section
+// whose heading line h is (render.FindSection, as a save finds it), its
+// trailing line ends trimmed as its editor holds it (editPage: "\r\n",
+// so a CRLF page's blank lines too); false where page has no such
+// section once.
 func frameOf(page, h string) (editingFrame, bool) {
 	if h == "" {
 		return editingFrame{first: 0, n: strings.Count(page, "\n") + 1}, true
@@ -267,6 +270,6 @@ func frameOf(page, h string) (editingFrame, bool) {
 	if !ok {
 		return editingFrame{}, false
 	}
-	body := strings.TrimRight(mdtext.RuneSlice(page, start, end), "\n")
+	body := strings.TrimRight(mdtext.RuneSlice(page, start, end), "\r\n")
 	return editingFrame{first: strings.Count(mdtext.RuneSlice(page, 0, start), "\n"), n: strings.Count(body, "\n") + 1}, true
 }
