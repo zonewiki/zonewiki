@@ -118,15 +118,22 @@ export function editSync({ surface, clock, transport, ui, page }) {
     return run;
   }
 
-  // A save sent: only the save API's JSON answers it. Any other 200 (the
-  // login page a lost session is sent to, a proxy's page) is a failed
-  // save, as a request that fails is: nothing counts as saved, so the dot
-  // stays and the save on leaving sends the text again.
-  function postSave(data, opts) {
-    return transport.save(data, opts).then(res => {
-      if (res.ok && !res.headers.get('content-type')?.includes('json')) throw new Error('not the save API\'s answer');
-      return res;
-    });
+  // A save sent: only the save API's JSON answers it, in its shape: a
+  // file_hash, which every save it makes answers (a whole page, a
+  // section, a new page, a merged one; the server's answer), or for Reload
+  // theirs set_aside; and not from somewhere it was sent on to. Any other
+  // 200 (the login page a lost session is sent to, a proxy's page, a JSON
+  // null or error) is a failed save, as a request that fails is: nothing
+  // counts as saved, so the dot stays and the save on leaving sends the
+  // text again. Answers { ok, status, res, body }: body the answer of a
+  // save made.
+  const isSaved = body => typeof body?.file_hash === 'string';
+  async function postSave(data, opts, isAnswer = isSaved) {
+    const res = await transport.save(data, opts);
+    if (!res.ok) return { ok: false, status: res.status, res };
+    const body = res.headers.get('content-type')?.includes('json') ? await res.json() : undefined;
+    if (res.redirected || !isAnswer(body)) throw new Error('not the save API\'s answer');
+    return { ok: true, status: res.status, res, body };
   }
 
   // Done's post (or a link's) answered: saved when it is sent on to the
@@ -164,18 +171,18 @@ export function editSync({ surface, clock, transport, ui, page }) {
     sectionConflict = false;
   }
 
-  // Take a successful save's answer: the new hash and section range, and
-  // what it wrote (sent: mark's, not what the field holds by now).
-  async function saved(res, sent) {
+  // Take a successful save's answer (json, postSave's body): the new hash
+  // and section range, and what it wrote (sent: mark's, not what the field
+  // holds by now).
+  function saved(json, sent) {
     fields.leftBase = null;
     ui.fields({ leftBase: null });
-    const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-    if (json?.merged) return takeMerged(json, sent);
+    if (json.merged) return takeMerged(json, sent);
     noteSavedHeading(sent.content);
     lastSaved = sent;
     if (holds(sent)) ui.dot(false);
     sent.surface.markSaved?.(sent.rev);
-    if (json) setHash(json.file_hash, json.start_char, json.end_char);
+    setHash(json.file_hash, json.start_char, json.end_char);
   }
 
   // A save merged with someone else's change: the merged text goes into
@@ -215,11 +222,11 @@ export function editSync({ surface, clock, transport, ui, page }) {
       }
       const data = [['content', content], ...saveFields()];
       try {
-        const res = await postSave(data, { keepalive: false });
-        if (res.ok) {
-          await saved(res, sent);
-        } else if (res.status === 409) {
-          conflict(false, await res.json().catch(() => ({})));
+        const got = await postSave(data, { keepalive: false });
+        if (got.ok) {
+          saved(got.body, sent);
+        } else if (got.status === 409) {
+          conflict(false, await got.res.json().catch(() => ({})));
         }
       } catch { /* ignore */ }
     });
@@ -280,10 +287,10 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // Done couldn't merge: no merge now either.
     const data = [['content', content], ...saveFields()].map(([k, v]) => (k === 'merge' ? [k, merge] : [k, v]));
     try {
-      const res = await queueSave(() => postSave(data, { keepalive: false }));
-      if (res.status === 409) return await res.json();
-      if (res.ok) {
-        await saved(res, sent);
+      const got = await queueSave(() => postSave(data, { keepalive: false }));
+      if (got.status === 409) return await got.res.json();
+      if (got.ok) {
+        saved(got.body, sent);
         return null;
       }
     } catch { /* ignore */ }
@@ -315,9 +322,9 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // answer still arrives and updates the hash, so the next save isn't
     // refused for the change this one made. keepalive outlives the page.
     postSave(data, { keepalive: true })
-      .then(async res => {
-        if (res.ok) return saved(res, sent);
-        if (res.status === 409) conflict(false, await res.json().catch(() => ({})));
+      .then(async got => {
+        if (got.ok) return saved(got.body, sent);
+        if (got.status === 409) conflict(false, await got.res.json().catch(() => ({})));
       })
       .catch(() => {});
   }
@@ -330,9 +337,11 @@ export function editSync({ surface, clock, transport, ui, page }) {
     const mine = info.left ? info.left.content : surface().getText();
     const data = [['content', mine], ['set_aside', '1'], ...leftBaseFields(), ...sectionFields('force_section')];
     try {
-      const res = mine === null ? null : await queueSave(() => postSave(data, { keepalive: false }));
-      if (!res?.ok) {
-        await banner.say('setAside', res);
+      const got = mine === null
+        ? null
+        : await queueSave(() => postSave(data, { keepalive: false }, body => typeof body?.set_aside === 'boolean'));
+      if (!got?.ok) {
+        await banner.say('setAside', got?.res);
         return;
       }
     } catch {
@@ -390,15 +399,15 @@ export function editSync({ surface, clock, transport, ui, page }) {
     const sent = mark(content);
     const data = [['content', content], ['overwrite', '1'], ...leftBaseFields(), ...sectionFields('force_section')];
     try {
-      const res = await queueSave(() => postSave(data, { keepalive: false }));
-      if (res.ok) {
+      const got = await queueSave(() => postSave(data, { keepalive: false }));
+      if (got.ok) {
         conflictGone();
-        await saved(res, sent);
+        saved(got.body, sent);
         if (fromDone) ui.submitChecked();
-      } else if (res.status === 409) {
+      } else if (got.status === 409) {
         banner.say('sectionGone');
       } else {
-        ui.saveFailed(res);
+        ui.saveFailed(got.res);
       }
     } catch {
       // Not the save API's answer, or no answer: not saved, the banner stays.

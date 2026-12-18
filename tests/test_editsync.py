@@ -597,3 +597,59 @@ def test_done_a_link_and_the_banners_choices_take_only_the_saves_answer():
     assert got["reload"] == {"went": [], "said": ["setAside"], "removed": 0, "leaving": False}
     # The banner still up: the auto-save after sends nothing.
     assert got["keep"] == {"went": [], "failed": [None], "removed": 0, "saved": False, "saves": 1}
+
+
+def test_a_json_answer_not_shaped_as_the_saves_is_a_failed_save():
+    """A 200 JSON answer counts as a save only in the save API's shape: a
+    file_hash (every save it answers: whole page, section, new page,
+    merged), or set_aside for Reload theirs; and not sent on from
+    elsewhere. null, {}, an error, or a redirected answer is a failed
+    save: the dot stays, Done's question answers as for a failure, the
+    banner stays."""
+    got = editsync_run("""
+      const out = {};
+      const bodies = { null: null, empty: {}, error: { error: 'nope' }, number: { file_hash: 7 } };
+      for (const [name, body] of Object.entries(bodies)) {
+        const e = editsyncEditor();
+        e.surf.type('alice\\n');
+        e.s.cancelTimer();
+        e.answers.push(answer(200, body));
+        await e.s.autoSave();
+        out[name] = { dot: e.ui.dot, saved: e.s.saved(), hash: e.ui.hash };
+      }
+      const r = editsyncEditor();
+      r.surf.type('alice\\n');
+      r.s.cancelTimer();
+      r.answers.push(answer(200, { file_hash: 'h2' }, 'application/json', { redirected: true, url: 'http://elsewhere/x' }));
+      await r.s.autoSave();
+      out.redirected = { dot: r.ui.dot, saved: r.s.saved(), hash: r.ui.hash };
+      const c = editsyncEditor();
+      c.surf.type('alice\\n');
+      c.answers.push(editsyncConflictRedirect(), answer(200, {}));
+      await c.s.done();
+      await settle();
+      out.done = { conflicts: c.ui.conflicts, went: c.ui.went };
+      const k = editsyncEditor();
+      k.s.leftDraft({ left: { content: 'mine\\n', at: 'then' } });
+      k.answers.push(answer(200, null));
+      await k.s.keepMine();
+      out.keep = { removed: k.ui.removed, failed: k.ui.failed, saved: k.s.saved() };
+      const t = editsyncEditor();
+      t.s.leftDraft({ left: { content: 'mine\\n', at: 'then' } });
+      t.answers.push(answer(200, { error: 'nope' }));
+      await t.s.reloadTheirs();
+      out.reload = { went: t.ui.went, said: t.ui.said };
+      const ok = editsyncEditor();
+      ok.s.leftDraft({ left: { content: 'mine\\n', at: 'then' } });
+      ok.answers.push(answer(200, { set_aside: false }));
+      await ok.s.reloadTheirs();
+      out.reloadOk = ok.ui.went;
+      return out;
+    """)
+    failed = {"dot": True, "saved": False, "hash": "h1"}
+    assert {k: got[k] for k in ("null", "empty", "error", "number", "redirected")} == dict.fromkeys(
+        ("null", "empty", "error", "number", "redirected"), failed)
+    assert got["done"] == {"conflicts": [{}], "went": []}
+    assert got["keep"] == {"removed": 0, "failed": [None], "saved": False}
+    assert got["reload"] == {"went": [], "said": ["setAside"]}
+    assert got["reloadOk"] == ["reload"]
