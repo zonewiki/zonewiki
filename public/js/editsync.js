@@ -115,6 +115,17 @@ export function editSync({ surface, clock, transport, ui, page }) {
     return run;
   }
 
+  // A save sent: only the save API's JSON answers it. Any other 200 (the
+  // login page a lost session is sent to, a proxy's page) is a failed
+  // save, as a request that fails is: nothing counts as saved, so the dot
+  // stays and the save on leaving sends the text again.
+  function postSave(data, opts) {
+    return transport.save(data, opts).then(res => {
+      if (res.ok && !res.headers.get('content-type')?.includes('json')) throw new Error('not the save API\'s answer');
+      return res;
+    });
+  }
+
   const restartTimer = () => {
     clock.clearTimeout(timer);
     timer = clock.setTimeout(autoSave, 2000);
@@ -180,7 +191,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
       }
       const data = [['content', content], ...saveFields()];
       try {
-        const res = await transport.save(data, { keepalive: false });
+        const res = await postSave(data, { keepalive: false });
         if (res.ok) {
           await saved(res, sent);
         } else if (res.status === 409) {
@@ -245,7 +256,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // Done couldn't merge: no merge now either.
     const data = [['content', content], ...saveFields()].map(([k, v]) => (k === 'merge' ? [k, merge] : [k, v]));
     try {
-      const res = await queueSave(() => transport.save(data, { keepalive: false }));
+      const res = await queueSave(() => postSave(data, { keepalive: false }));
       if (res.status === 409) return await res.json();
       if (res.ok) {
         await saved(res, sent);
@@ -279,7 +290,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // Not a beacon: if the page comes back from the back/forward cache, this
     // answer still arrives and updates the hash, so the next save isn't
     // refused for the change this one made. keepalive outlives the page.
-    transport.save(data, { keepalive: true })
+    postSave(data, { keepalive: true })
       .then(async res => {
         if (res.ok) return saved(res, sent);
         if (res.status === 409) conflict(false, await res.json().catch(() => ({})));

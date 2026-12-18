@@ -460,3 +460,34 @@ def test_dones_conflict_question_has_three_answers():
     assert got["clash"]["sent"] == [["content", "alice\n"], ["file_hash", "h1"], ["merge", ""]]
     assert got["saved"]["got"] is None and got["saved"]["hash"] == "h2"
     assert got["refused"]["got"] == {} and got["threw"]["got"] == {}
+
+
+def test_an_answer_that_isnt_the_save_apis_json_is_a_failed_save():
+    """A 200 that isn't JSON (the login page a lost session is sent to, a
+    proxy's page) is a failed save: the dot stays, nothing counts as
+    saved, Done's question answers as for a failed request, and the save
+    on leaving sends the text again."""
+    got = editsync_run("""
+      const out = {};
+      const html = () => answer(200, '<html>Sign in</html>', 'text/html; charset=utf-8');
+      const e = editsyncEditor({ leftBase: ['left_base', 'b0'] });
+      e.surf.type('alice\\n');
+      e.s.cancelTimer();
+      e.answers.push(html());
+      await e.s.autoSave();
+      out.autoSave = { dot: e.ui.dot, saved: e.s.saved(), hash: e.s.hash(), fields: e.ui.fields, timers: e.clock.pending() };
+      e.answers.push(html());
+      out.conflictInfo = await e.s.conflictInfo();
+      e.answers.push(html());
+      e.s.leave();
+      await settle();
+      out.leave = { hash: e.s.hash(), fields: e.ui.fields };
+      out.leftSaves = e.sent.filter(x => x.save).map(x => x.save[0][1]);
+      return out;
+    """)
+    assert got == {
+        "autoSave": {"dot": True, "saved": False, "hash": "h1", "fields": [], "timers": []},
+        "conflictInfo": {},
+        "leave": {"hash": "h1", "fields": []},
+        "leftSaves": ["alice\n", "alice\n", "alice\n"],
+    }

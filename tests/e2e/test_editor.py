@@ -91,6 +91,27 @@ def test_navigating_away_saves_pending_edit(page, wiki, editor_surface):
     assert wiki.read("draft").endswith(typed_end("not yet auto-saved", editor_surface))
 
 
+def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
+    """With the session gone, an auto-save is sent to the login page,
+    whose 200 isn't the save's answer: the dot stays, and the text goes
+    with the save on leaving once signed in again."""
+    wiki.write("draft", "# Draft\n\n")
+    page.goto("/edit/draft")
+    page_editor(page)
+    signed_in = page.context.cookies()
+    page.context.clear_cookies()
+    page.keyboard.press("Control+End")
+    with page.expect_response(lambda r: "/login?next=%2Fapi%2Fsave" in r.url, timeout=6000):
+        page.keyboard.type("typed while signed out")
+    # Nothing happens after that answer: the dot doesn't go off.
+    page.wait_for_timeout(300)
+    expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
+    page.context.add_cookies(signed_in)
+    # Not settled first: the login page's answer, a failed save, is never read.
+    page.goto("/page/index", settled=False)
+    wait_until(page, lambda: wiki.read("draft").endswith("typed while signed out"))
+
+
 @pytest.fixture()
 def slow_saves(browser, base_url, wiki):
     """A page that reaches Zonewiki through a proxy: auto-saves write the file at

@@ -988,6 +988,8 @@ Known to fail, each a test marked to fail until it is fixed:
 
 `queueSave` in `js/editsync.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons): each sends the file hash the previous save returned.
 That module holds the editor's saves, live changes and merges, their state and decisions, without the DOM: `js/editor.js` hands it the live surface, the timers, the requests (as `[name, value]` pairs of fields) and the effects on the page (the dot, the notes, the hidden inputs, the banner), so Node runs it with fakes (`tests/test_editsync.py`).
+Only the save API's JSON answers a save: any other 200, such as the login page a lost session's save is sent on to or a proxy's page, is a failed save (`postSave`), so the dot stays, Done's conflict question answers as for a failed request and the save on leaving sends the text again (`test_an_auto_save_answered_by_the_login_page_is_not_saved`).
+Done, Enter on a wikilink and the banner's Reload theirs and Keep mine still read such an answer as saved (their requests are still in `js/editor.js`).
 Two in flight at once (a slow connection, or Done right after an auto-save started) both sent the older hash, and the second was refused with the "modified on disk" banner.
 Ctrl+S uses `requestSubmit()` so it goes through the same submit handler; `form.submit()` skipped it.
 
