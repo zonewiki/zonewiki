@@ -73,7 +73,9 @@ EDITSIM_ORDERS = int(os.environ.get("SIM_ORDERS", "200"))
 # removes its line.
 KNOWN = {
     "no-merged-note-while-typing-on": "a merged answer while typing on shows the merged note over a field without the merge",
-    "a-leaving-save-that-fails-is-kept": "a save on leaving that fails is lost with the page",
+    "a-leaving-save-that-fails-is-kept":
+        "a save on leaving that fails is lost with a closed tab: only a copy kept in the browser could keep it "
+        "(a page back from the back/forward cache tries it again)",
     "leaving-while-its-save-is-answered-is-no-clash-with-itself":
         "leaving while an auto-save's answer is on its way: the save on leaving is refused against that save",
     "a-section-whose-heading-changed":

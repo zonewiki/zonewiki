@@ -125,6 +125,7 @@ On the `pagehide` event, if the textarea content differs from the last auto-save
 This silently preserves edits when the user follows a link or presses the back button (no git commit).
 Not `sendBeacon`: a page restored from the back/forward cache still gets the answer and its new file hash.
 While Done's post (or a link's) is out, not answered yet, leaving still sends it when the text isn't confirmed saved; once Done is answered, nothing more is sent.
+A save on leaving that fails is tried again as any failed save (When a save fails), which a page back from the back/forward cache does, its timers running on; from a closed tab nothing can try again, and a text the server never got is lost (a copy kept in the browser would be the only cure, not built).
 
 ### When a save fails
 

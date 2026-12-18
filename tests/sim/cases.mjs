@@ -645,7 +645,10 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // a's save on leaving fails (a 500): the page is gone, the text with it.
+    // a's save on leaving fails (a 500): the tab is closed, the text lost
+    // with it. A page back from the back/forward cache would try it again
+    // (its timers run on); a closed tab can't, and the server never got
+    // the text: only a copy kept in the browser could keep it.
     name: 'a-leaving-save-that-fails-is-kept',
     fails: { rule: 1, who: 'a' },
     editors: 2,

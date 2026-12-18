@@ -701,12 +701,15 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // Not a beacon: if the page comes back from the back/forward cache, this
     // answer still arrives and updates the hash, so the next save isn't
     // refused for the change this one made. keepalive outlives the page.
+    // Failed: tried again as any failed save, which a page back from the
+    // cache does (its timers run on); a closed tab's text is lost then.
     postSave(data, { keepalive: true })
       .then(async got => {
         if (got.ok) return saved(got.body, sent);
         if (got.status === 409) conflict(false, await clashOf(got.res));
+        else failed(sent, got.res);
       })
-      .catch(() => {});
+      .catch(e => failed(sent, e.res));
   }
 
   // The banner's three choices. Reload theirs: yours first into the

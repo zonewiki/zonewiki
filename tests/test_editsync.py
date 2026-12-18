@@ -694,6 +694,32 @@ def test_a_failed_request_changes_nothing():
     assert got == {"threw": unchanged, "refused": unchanged, "pollRefused": [], "pollThrew": [{"name": "bob"}]}
 
 
+def test_a_failed_save_on_leaving_is_tried_again_back_from_the_cache():
+    """The save on leaving fails (no answer, a 5xx): set to be tried again
+    as any failed save, so a page back from the back/forward cache, whose
+    timers run on, sends it; a closed tab can't."""
+    got = editsync_run("""
+      const out = {};
+      for (const [name, a] of [['threw', 'throw'], ['failed', answer(502, 'bad gateway', 'text/plain')]]) {
+        const e = editsyncEditor();
+        e.surf.type('alice\\n');
+        e.answers.push(a, answer(200, { file_hash: 'h2' }), answer(200, { file_hash: 'h2' }));
+        e.s.leave();
+        await settle(); await settle();
+        const timers = e.clock.pending();
+        e.s.shown(true);
+        e.clock.fire(2000);
+        await settle(); await settle();
+        out[name] = { timers, sent: e.sent.map(x => x.save ? [Object.fromEntries(x.save).leaving ?? '', x.keepalive]
+                                                        : Object.keys(x)[0]),
+                      hash: e.ui.hash, dot: e.ui.dot };
+      }
+      return out;
+    """)
+    want = {"timers": [2000], "sent": [["1", True], "hash", ["", False]], "hash": "h2", "dot": False}
+    assert got == {"threw": want, "failed": want}
+
+
 def test_leaving_the_page_sends_what_its_branch_says():
     """R9 (F5's branches): after Done or without a save URL nothing; saved,
     the same text, or no text outside a conflict: leaving=1 alone; changed:
