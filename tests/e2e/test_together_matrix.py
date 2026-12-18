@@ -87,7 +87,7 @@ ime          visual    X     -     -         -    T    -       -
 ime          section   -     -     -         -    -    -       -
 ime          phone     -     -     -         -    -    -       -
 ime          firefox   -     -     -         -    -    -       -
-completion   markdown  X     -     -         -    T    -       -
+completion   markdown  T     -     -         -    T    -       -
 completion   visual    T     -     -         -    T    -       -
 completion   section   T     -     -         -    -    -       -
 completion   phone     -     -     -         -    -    -       -
@@ -120,7 +120,6 @@ XFAIL = {
     ("typing", "visual", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
     ("typing", "section", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
     ("ime", "visual", "above"): "a change landing mid-composition ends it in the visual editor: the composed か stays beside the committed 漢",
-    ("completion", "markdown", "above"): "the markdown editor's completion closes when a change lands",
     ("typing", "section", "heading"): "specified design (editor.md, No merge: a section's heading not there once afterwards), "
                                       "kept as a known break of rule 5: the banner (409), though no line of hers changed",
     ("select_fwd", "section", "heading"): "specified design (editor.md, the live answer gives no text where the heading isn't "
@@ -412,6 +411,61 @@ def test_a_change_lands(doing, surface, place, editor_surface, together, wiki):
     run_cell(doing, surface, place, together, wiki)
 
 
+# ── The screen as she sees it (rule 3), on the markdown surface ─────────────
+# bob's change lands live (her editor's question, asked now) while alice
+# works: what she sees stays where it is.
+
+# bob's change in two lines far apart above her caret: one run of changed
+# lines, taller than the window.
+KEPT_VIEW_SPAN = lambda t: t.replace("# Plans", "# Plans by bob").replace("Intro line 23.", "Intro line 23 by bob.")
+
+
+def kept_view_open(together, at="Alpha tar"):
+    """alice's markdown editor, the caret after at, its line in the
+    window's middle; bob's request context."""
+    open_, bob = together
+    alice = open_("markdown")
+    editor = page_editor(alice)
+    editor.caret_after(at)
+    alice.evaluate("y => window.scrollBy(0, y)", editor.caret_spot().top - 400)
+    return alice, editor, bob
+
+
+def kept_view_land(alice, bob, wiki, change):
+    """bob saves change(the page), alice's editor asks and takes it."""
+    want = change(wiki.read("plans"))
+    bobs = save_elsewhere(bob, "plans", want)
+    alice.unroute("**/api/page-hash/**")
+    ask_now(alice)
+    expect(alice.locator("#section-file-hash")).to_have_value(bobs)
+    page_editor(alice).expect_text(want)
+
+
+def kept_view_window_stays(together, wiki):
+    alice, editor, bob = kept_view_open(together)
+    spot, y = editor.caret_spot(), alice.evaluate("scrollY")
+    # Where the window is as the change goes in (its input event: the
+    # preview and the completion follow it), and after.
+    editor.locator.evaluate("ta => { window.keptViewScrolls = []; "
+                            "ta.addEventListener('input', () => keptViewScrolls.push(scrollY)); }")
+    kept_view_land(alice, bob, wiki, KEPT_VIEW_SPAN)
+    alice.wait_for_timeout(300)   # a scroll the browser puts off to its next frame
+    went = alice.evaluate("keptViewScrolls") + [alice.evaluate("scrollY")]
+    assert set(went) == {y}, f"the window scrolled from {y} through {went}"
+    assert abs(editor.caret_spot().top - spot.top) <= 4, "the caret's line stays where it was in the window"
+
+
+def test_a_change_landing_never_scrolls_the_window(together, wiki):
+    kept_view_window_stays(together, wiki)
+
+
+def test_a_change_landing_takes_no_focus(together, wiki):
+    alice, editor, bob = kept_view_open(together)
+    editor.blur()
+    kept_view_land(alice, bob, wiki, LANDS["above"])
+    assert alice.evaluate("document.activeElement === document.body"), "the field took the focus"
+
+
 class TestFirefox:
     """The Firefox cells: the same, in Firefox."""
 
@@ -424,3 +478,6 @@ class TestFirefox:
     def test_a_change_lands(self, doing, surface, place, editor_surface, together, wiki):
         run_cell(doing, surface, place, together, wiki)
 
+
+    def test_a_change_landing_never_scrolls_the_window(self, together, wiki):
+        kept_view_window_stays(together, wiki)

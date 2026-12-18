@@ -221,9 +221,11 @@ PATCH_MD_RUN = """async cases => {
             t.remove();
             return r;
         }
-        document.execCommand('undo');
+        // The field's own undo, as the menu's Undo asks it.
+        const undo = () => t.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyUndo', cancelable: true }));
+        undo();
         r.undo1 = t.value;
-        document.execCommand('undo');
+        undo();
         r.undo2 = t.value;
         t.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyRedo', cancelable: true }));
         t.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyRedo', cancelable: true }));

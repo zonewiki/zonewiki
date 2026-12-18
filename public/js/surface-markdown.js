@@ -76,7 +76,9 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     // which undo never takes back; else the user's own, one undo step.
     applyText: (t, { marked = false } = {}) => {
       const old = textarea.value;
-      if (undo) undo.write(() => replaceChangedLines(textarea, t), marked);
+      // The field's own undo holds the step: set, not typed in, but under
+      // an open composition, which only the browser's insert keeps whole.
+      if (undo) undo.write(() => replaceChangedLines(textarea, t, { typed: composing }), marked);
       else replaceChangedLines(textarea, t);
       // Decoration only: bands that can't be laid never fail the take.
       if (marked) try { landed.show(old); } catch (e) { console.error('the bands over a change could not be laid', e); }
@@ -398,12 +400,17 @@ function placePills(textarea) {
   return { show(list) { laid = { text: textarea.value, list }; layout = ''; lay(); } };
 }
 
-// replaceChangedLines puts text into the textarea as one undoable insert
-// over only the lines that differ (the common start and end stay), the
-// cursor and selection kept on their lines (offsetMap), a backward
-// selection backward, and the line being read where it was on the screen
-// (readLine).
-export function replaceChangedLines(textarea, text) {
+// replaceChangedLines puts text into the textarea over only the lines that
+// differ (the common start and end stay), the cursor and selection kept on
+// their lines (offsetMap), a backward selection backward, and the line
+// being read where it was on the screen (readLine). typed: as one insert
+// of the browser's, its own undo step (the default); else set
+// (setRangeText), for a field whose undo is its own (fieldUndo): the
+// browser's insert takes the focus, scrolls the window to what it put in
+// (to the top, where that is taller than the window), and tells the
+// completion of a caret at its end. Set, an input event follows (preview,
+// completion), the selection back in place.
+export function replaceChangedLines(textarea, text, { typed = true } = {}) {
   const old = textarea.value;
   if (old === text) return;
   let start = 0;
@@ -418,20 +425,25 @@ export function replaceChangedLines(textarea, text) {
   const shift = offsetMap(old, text);
   const [a, b, dir, scroll] = [textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection, textarea.scrollTop];
   const read = readLine(textarea);
-  textarea.focus();
-  // Typed in (undoable) only where the textarea has the focus: under a
-  // dialog it can't, and the insert would go into the dialog's field. Else,
-  // or if it didn't take, set whole, so it never holds other text than the
-  // editor's hash says.
-  if (document.activeElement === textarea) {
-    textarea.setSelectionRange(start, endOld);
-    const insert = text.slice(start, endNew);
-    if (insert) document.execCommand('insertText', false, insert);
-    else document.execCommand('delete');
+  const insert = text.slice(start, endNew);
+  if (typed) {
+    textarea.focus();
+    // Typed in (undoable) only where the textarea has the focus: under a
+    // dialog it can't, and the insert would go into the dialog's field.
+    // Else, or if it didn't take, set whole, so it never holds other text
+    // than the editor's hash says.
+    if (document.activeElement === textarea) {
+      textarea.setSelectionRange(start, endOld);
+      if (insert) document.execCommand('insertText', false, insert);
+      else document.execCommand('delete');
+    }
+  } else {
+    textarea.setRangeText(insert, start, endOld);
   }
   if (textarea.value !== text) textarea.value = text;
   textarea.setSelectionRange(shift(a), shift(b), dir);
   textarea.scrollTop = scroll;
+  if (!typed) textarea.dispatchEvent(new Event('input', { bubbles: true }));
   if (read) keepOnScreen(textarea, shift(read.at), read.y);
 }
 
