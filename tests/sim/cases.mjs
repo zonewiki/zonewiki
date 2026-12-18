@@ -1,10 +1,11 @@
 // Named orders of the simulation of several editors (tests/sim/driver.mjs),
-// each run by tests/test_editsim.py: {name, editors, lines, steps, expect}.
-// lines: the page's lines at the start (L1 … Ln); steps: as the driver
-// runs them; expect: the rule that fails (null: none) and how many
-// editors end with the banner up. A failure the random orders find is
-// kept here under a name, as its failure line prints its steps; a known
-// fault not yet fixed is marked as an expected failure in the test file.
+// each run by tests/test_editsim.py: {name, editors, lines, steps, expect,
+// suspect}. lines: the page's lines at the start (L1 … Ln); steps: as the
+// driver runs them; expect: how many editors end with the banner up, no
+// rule failing. A failure the random orders find is kept here under a
+// name, as its failure line prints its steps. suspect: a fault of the
+// editor this case shows (S1 …); while it stands (test_editsim.py's
+// KNOWN) the case is an expected failure, and passes once it is fixed.
 
 export const cases = [
   {
@@ -22,7 +23,7 @@ export const cases = [
       { op: 'release', who: 'b' },
       { op: 'release', who: 'a' },
     ],
-    expect: { rule: null, banners: 0 },
+    expect: { banners: 0 },
   },
   {
     // An editor with nothing typed takes the other's saved change at its
@@ -37,7 +38,7 @@ export const cases = [
       { op: 'poll', who: 'b' },
       { op: 'flush' },
     ],
-    expect: { rule: null, banners: 0 },
+    expect: { banners: 0 },
   },
   {
     // Both type on the same line, the saves crossed: the second is a real
@@ -54,7 +55,7 @@ export const cases = [
       { op: 'release', who: 'a' },
       { op: 'release', who: 'b' },
     ],
-    expect: { rule: null, banners: 1 },
+    expect: { banners: 1 },
   },
   {
     // Three editors, a hidden tab and one without the focus: all end on
@@ -77,6 +78,110 @@ export const cases = [
       { op: 'advance', ms: 2000 },
       { op: 'flush' },
     ],
-    expect: { rule: null, banners: 0 },
+    expect: { banners: 0 },
+  },
+  {
+    // S1: a's save is answered 500, then a pauses. Nothing tries it again:
+    // a's dot stays on and its line never reaches the page (rule 2).
+    name: 'S1-a-failed-save-is-tried-again',
+    suspect: 'S1',
+    editors: 2,
+    lines: 6,
+    steps: [
+      { op: 'type', who: 'a', line: 'L2', token: 'a1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'fail', who: 'a' },
+      { op: 'release', who: 'a' },
+      { op: 'advance', ms: 60000 },
+    ],
+    expect: { banners: 0 },
+  },
+  {
+    // S2: a's session ends (signed out in another tab), a types; the save
+    // follows the redirect to the login page, which isn't the save API's
+    // answer: not saved, the dot stays. a signs in again and pauses: the
+    // save isn't tried again, a never reaches the page (rule 2).
+    name: 'S2-a-save-after-the-session-ended',
+    suspect: 'S2',
+    editors: 2,
+    lines: 6,
+    steps: [
+      { op: 'logout', who: 'a' },
+      { op: 'type', who: 'a', line: 'L2', token: 'a1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+      { op: 'login', who: 'a' },
+      { op: 'advance', ms: 60000 },
+    ],
+    expect: { banners: 0 },
+  },
+  {
+    // S4: a's poll is sent and its answer never comes (held); a types and
+    // 60 s pass: the save waits behind the poll in the queue, none is sent.
+    name: 'S4-a-hung-poll-holds-no-save-back',
+    suspect: 'S4',
+    editors: 2,
+    lines: 6,
+    steps: [
+      { op: 'poll', who: 'a' },
+      { op: 'deliver', who: 'a' },
+      { op: 'type', who: 'a', line: 'L2', token: 'a1' },
+      { op: 'advance', ms: 60000 },
+      { op: 'expect-save', who: 'a' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
+    // S7: b saves; a's save, crossed with b's, is merged, and a types on
+    // before the answer comes: the field is left alone (right), but the
+    // note "merged with bob's changes" shows over a field without them.
+    name: 'S7-merged-note-while-typing-on',
+    suspect: 'S7',
+    editors: 2,
+    lines: 8,
+    steps: [
+      { op: 'type', who: 'a', line: 'L1', token: 'a1' },
+      { op: 'type', who: 'b', line: 'L7', token: 'b1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'deliver', who: 'b' },
+      { op: 'release', who: 'b' },
+      { op: 'deliver', who: 'a' },
+      { op: 'type', who: 'a', line: 'L2', token: 'a2' },
+      { op: 'release', who: 'a' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
+    // Both put a line in after L3, saves crossed: no clash (rule 5), the
+    // second is merged, bob's line first, then alice's.
+    name: 'both-add-at-one-place-merge',
+    editors: 2,
+    lines: 6,
+    steps: [
+      { op: 'newline', who: 'a', after: 'L3', id: 'a.L1', token: 'a1' },
+      { op: 'newline', who: 'b', after: 'L3', id: 'b.L1', token: 'b1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'deliver', who: 'b' },
+      { op: 'deliver', who: 'a' },
+      { op: 'release', who: 'b' },
+      { op: 'release', who: 'a' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
+    // The assistant and the hand change lines while both type elsewhere:
+    // every save merged, everyone on the page.
+    name: 'assistant-and-hand-write-meanwhile',
+    editors: 2,
+    lines: 9,
+    steps: [
+      { op: 'type', who: 'a', line: 'L1', token: 'a1' },
+      { op: 'assistant', line: 'L5', token: 'm1' },
+      { op: 'type', who: 'b', line: 'L9', token: 'b1' },
+      { op: 'hand', line: 'L3', token: 'h1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+    ],
+    expect: { banners: 0 },
   },
 ];

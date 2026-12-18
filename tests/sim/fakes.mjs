@@ -92,8 +92,10 @@ export function simClock() {
 // counts changes. applyText(t) (a merged or live text put in) with the
 // focus is an input as typing is (sets the text, a new revision, the
 // input event, so the sync's typed() runs); without it the text alone
-// changes, no event and no new revision (as a textarea's value set while
-// it isn't focused). type(t) is a key.
+// changes, no event and no new revision. The real markdown surface
+// focuses its textarea first, so it fires the input even when the field
+// had lost the focus; it doesn't while a dialog holds the focus: focus
+// false here is that, a dialog open (no typing either). type(t) is a key.
 export function fakeSurface(text, onInput) {
   return {
     text,
@@ -217,6 +219,25 @@ export function serverUser(base, name) {
     async login(password) {
       const res = await request('/login', { method: 'POST', body: new URLSearchParams({ username: name, password }) });
       if (res.status !== 302 || !jar.has('session')) throw new Error(`${name}'s sign-in: ${res.status}`);
+    },
+  };
+}
+
+// The assistant: MCP's edit_page with a user's token (POST /mcp), as an
+// AI client writes a page. Answers whether it wrote.
+export function serverAssistant(base, token) {
+  let id = 0;
+  return {
+    async editPage(slug, oldString, newString) {
+      const res = await fetch(`${base}/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call',
+                               params: { name: 'edit_page', arguments: { slug, old_string: oldString, new_string: newString } } }),
+      });
+      const json = await res.json();
+      if (res.status !== 200 || !json.result) throw new Error(`the assistant's edit_page: ${res.status} ${JSON.stringify(json)}`);
+      return !json.result.isError;
     },
   };
 }

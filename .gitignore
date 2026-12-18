@@ -8,3 +8,6 @@ tests/e2e/_screenshots/
 # Claude Code files that stay on one machine
 CLAUDE.local.md
 .claude/settings.local.json
+
+# The simulation of several editors writes a failed order's case here (tests/test_editsim.py).
+/tests/sim/failed/
