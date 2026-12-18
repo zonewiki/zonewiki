@@ -257,12 +257,13 @@ export function editSync({ surface, clock, transport, ui, page }) {
     told = null;
   }
   // A save of sent failed with res (none: no answer, or not the save
-  // API's): told once for each reason in a row; tried again with a backoff while the editor holds
+  // API's; unreachable: sent, and none came): told once for each reason
+  // in a row; tried again with a backoff while the editor holds
   // unsaved text (autoSave sends nothing once it holds what was saved),
   // unless refused for good. A refusal wrote nothing; anything else may
-  // have.
-  function failed(sent, res) {
-    if (told !== toldOf(res, !res)) tell(res, !res);
+  // have. Done's post (or a link's) that failed too: the editor stays.
+  function failed(sent, res, unreachable = !res) {
+    if (told !== toldOf(res, unreachable)) tell(res, unreachable);
     if (res && refusedForGood(res.status)) return;
     noteLost(sent, res);
     clock.clearTimeout(timer);
@@ -797,7 +798,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     clock.clearTimeout(timer);
     formSubmitting = true;
     if (!(page.hasHashField && fields.hash)) return null;
-    return postForm().then(({ res, got, unreachable }) => {
+    return postForm().then(({ res, got, sent, unreachable }) => {
       if (got === 'saved') { ui.go(res.url); return; }
       formSubmitting = false;
       if (got === 'conflict') {
@@ -808,19 +809,21 @@ export function editSync({ surface, clock, transport, ui, page }) {
       } else {
         // Not written or not committed (a git that fails keeps the text
         // as the user's draft), not the save's answer, or none (in
-        // time): said here, the text left as it is.
-        tell(res, unreachable);
+        // time): said here, the text left as it is and tried again.
+        failed(sent, res, unreachable);
       }
     });
   }
 
   // Done's post or a link's, in the queue, with the text read at its turn
-  // (none if it can't be written) and the time limit. Answers { res, got }:
-  // got postAnswer's word, res null when nothing was sent or no answer
-  // came (in time). A failure that may have written (all but a refusal
-  // and the login page) notes its text as a save whose answer was lost.
+  // (none if it can't be written) and the time limit. Answers { res, got,
+  // sent }: got postAnswer's word, res null when nothing was sent or no
+  // answer came (in time), sent the text's mark. While it is out the
+  // field is read-only, so nothing is typed that the post doesn't carry;
+  // writable again unless it saved (the page goes).
   async function postForm() {
     posting = true;
+    surface().setReadOnly(true);
     let sent = null;
     let res = null;
     try {
@@ -836,8 +839,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
     } catch { /* no answer: failed */ }
     posting = false;
     const got = res ? postAnswer(res) : 'failed';
-    if (got === 'failed') noteLost(sent, res);
-    return { res, got, unreachable: !!sent && !res };
+    if (got !== 'saved') surface().setReadOnly(sectionConflict);
+    return { res, got, sent, unreachable: !!sent && !res };
   }
 
   // A wikilink followed (Enter on it), after saving as Done does; left
@@ -846,11 +849,11 @@ export function editSync({ surface, clock, transport, ui, page }) {
   async function follow(href) {
     formSubmitting = true;
     clock.clearTimeout(timer);
-    const { res, got, unreachable } = await postForm();
+    const { res, got, sent, unreachable } = await postForm();
     if (got === 'saved') { ui.go(href); return; }
     formSubmitting = false;
     if (got === 'conflict') conflictInfo().then(info => { if (info) conflict(true, info); else if (info === null) ui.go(href); });
-    else tell(res, unreachable);
+    else failed(sent, res, unreachable);
   }
 
   return {
@@ -884,7 +887,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // before): what was saved is marked on it.
     swapped(kept) {
       if (kept) lastSaved = mark(lastSaved.content);
-      surface().setReadOnly(sectionConflict);
+      surface().setReadOnly(sectionConflict || posting);
       // The places shown go along, into the text the surface shown holds.
       const text = surface().getText();
       if (typeof text !== 'string') return;

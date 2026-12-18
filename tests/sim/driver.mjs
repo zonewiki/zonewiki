@@ -44,7 +44,7 @@
 //   fixed yet, by their case's name (KNOWN in test_editsim.py): exactly
 //   their symptom is let pass in random orders (LOST_ANSWER_SELF_CLASH,
 //   NOTE_OVER_UNMERGED, …), or the steps that reach it aren't drawn
-//   (DONE_TYPING, …), everything else is checked;
+//   (LEAVING_FAULT), everything else is checked;
 //   seconds: the run's time, past which the order running fails (rule
 //   bound) and the run ends;
 //   mode: 'random' (seed, orders, first, profiles; stop: a rule, the
@@ -110,14 +110,10 @@ const NOTE_OVER_UNMERGED = 'no-merged-note-while-typing-on';
 // hold that save's text as sent, so the editor shows the banner. While known, a refusal that rule 5 judges
 // 'self' after such a loss is counted, not failed.
 const LOST_ANSWER_SELF_CLASH = 'a-lost-save-merged-with-another-change-is-no-clash-with-itself';
-// The ways Done and leaving lose text, by their cases: while known, the
-// random orders don't draw the steps that reach them (typing after Done
-// before it is answered, a fault on Done's request or the form posted
-// natively, a fault on a gone tab's save) and
-// a save on leaving refused against the tab's own save whose answer the
-// page didn't live to get is counted as a lost answer's.
-const DONE_TYPING = 'typing-after-done-before-it-answers-is-kept';
-const DONE_FAULT = 'done-whose-request-fails-keeps-the-text';
+// The ways leaving loses text, by their cases: while known, the random
+// orders don't draw a fault on a gone tab's save, and a save on leaving
+// refused against the tab's own save whose answer the page didn't live
+// to get is counted as a lost answer's.
 const LEAVING_FAULT = 'a-leaving-save-that-fails-is-kept';
 const LEAVING_SELF_CLASH = 'leaving-while-its-save-is-answered-is-no-clash-with-itself';
 
@@ -592,7 +588,9 @@ export class Sim {
     this.trace.push({ step });
     const ed = step.who ? this.editor(step.who, step.ghost) : null;
     if (step.ghost && !ed) return;
-    const canType = ed && !ed.gone && !ed.ghost && !ed.hidden && ed.surface.focus && !ed.state.banner;
+    // A key in a read-only field (the banner up, Done's post out) types
+    // nothing.
+    const canType = ed && !ed.gone && !ed.ghost && !ed.hidden && ed.surface.focus && !ed.state.banner && !ed.surface.readOnly;
     const at = (lines, id) => {
       const i = lines.findIndex(l => idOf(l) === id);
       return i >= 0 ? i : lines.length - 1;
@@ -772,10 +770,11 @@ export class Sim {
     }
     if (FAULTS.includes(op)) {
       // Half of them on a save where one waits: polls outnumber saves.
-      // While known, not on a gone tab's save nor on Done's posts.
-      const posts = ['post', 'native'];
+      // While known, not on a gone tab's save; never on the form posted
+      // natively: the browser shows its error page then, whose Back may
+      // give the form back, which isn't modelled.
       const ready = [...this.editors, ...this.ghosts].filter(e => e.net.outbox.length
-        && !(e.ghost && this.known.has(LEAVING_FAULT)) && !(posts.includes(e.net.outbox[0].kind) && this.known.has(DONE_FAULT)));
+        && !(e.ghost && this.known.has(LEAVING_FAULT)) && e.net.outbox[0].kind !== 'native');
       const saves = ready.filter(e => e.net.outbox[0].kind === 'save');
       if (ready.length) return { op, ...at(c.pick(saves.length && c.chance(0.5) ? saves : ready)) };
       op = 'poll';
@@ -788,10 +787,6 @@ export class Sim {
       const at = c.pick(ready).who;
       return op === 'choose' ? { op, who: at, which: c.pick(['theirs', 'hand', 'mine']) } : { op, who: at };
     }
-    // No typing after Done until it is answered (typing then: a named
-    // case).
-    const doneWaits = !ed.gone && ed.sync.isLeaving();
-    if (doneWaits && this.known.has(DONE_TYPING) && ['type', 'newline', 'delete'].includes(op)) return { op: 'poll', who };
     // Never on a heading: a section's place stays where it was.
     const lines = linesOf(ed.surface.text).filter(l => !isHeading(l));
     if (!lines.length) return { op: 'poll', who };

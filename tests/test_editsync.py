@@ -1109,7 +1109,7 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
     the page: gone there; refused: Not saved with the answer; a request
     that throws: Not saved, the editor stays. A link: saved, followed; a
     conflict: the banner, from Done; a clash gone by the question: followed;
-    failed: Not saved. A 409 on auto-save (R6): the banner once (also
+    failed: Not saved, tried again as a failed save. A 409 on auto-save (R6): the banner once (also
     when Done meets a conflict with it up), its timer cleared, polls
     without the hash; Done ends a hand merge."""
     got = editsync_run("""
@@ -1194,7 +1194,7 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
     assert got["followClash"]["conflicts"] == [{"error": "file_changed", "by": "bob"}]
     assert got["followClash"]["went"] == []
     assert got["followClean"]["went"] == ["/page/q"] and got["followClean"]["conflicts"] == []
-    assert got["followThrew"] == {"went": [], "failed": [[None, "unreachable"]], "conflicts": [], "timers": []}
+    assert got["followThrew"] == {"went": [], "failed": [[None, "unreachable"]], "conflicts": [], "timers": [2000]}
     assert got["timerAfterKey"] == [2000]
     assert got["clash"] == {"conflicts": [{"error": "file_changed", "by": "bob"}], "saves": 1, "query": {}}
     assert got["bannerOnce"] == 1
@@ -1405,6 +1405,67 @@ def test_done_that_fails_or_hangs_stays_and_leaving_meanwhile_saves():
     assert got["hung"] == {"failed": [[None, "unreachable"]], "leaving": False, "went": [], "text": "alice\n"}
     assert got["followHung"] == {"failed": [[None, "unreachable"]], "went": [], "leaving": False}
     assert got["leftAfterDone"] == ["post"]
+
+
+def test_the_field_is_read_only_while_dones_post_is_out():
+    """Done (or a link) pressed: the field read-only until it is answered,
+    on the surface shown after a swap too, so nothing is typed its post
+    doesn't carry; saved, it stays so as the page goes; failed, writable
+    again."""
+    got = editsync_run("""
+      const out = {};
+      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      const d = later();
+      e.answers.push(d.promise);
+      const done = e.s.done();
+      await settle();
+      out.out = e.surf.ro;
+      const shown = e.swap();
+      out.swapped = shown.ro;
+      d.resolve(toPage());
+      await done;
+      out.saved = shown.ro;
+      const f = editsyncEditor();
+      f.surf.type('alice\\n');
+      const l = later();
+      f.answers.push(l.promise);
+      const following = f.s.follow('/page/q');
+      await settle();
+      out.linkOut = f.surf.ro;
+      l.resolve(answer(502, 'bad gateway', 'text/plain'));
+      await following;
+      out.linkFailed = f.surf.ro;
+      return out;
+    """)
+    assert got == {"out": True, "swapped": True, "saved": True, "linkOut": True, "linkFailed": False}
+
+
+def test_a_failed_done_is_tried_again_as_a_failed_save():
+    """Done's post failed (no answer, a 5xx, the login page): Not saved,
+    the editor stays, and the text goes out by the auto-save's retry, as
+    any failed save's; a refusal for good is told, not tried again."""
+    got = editsync_run("""
+      const out = {};
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      e.answers.push('throw', answer(200, { file_hash: 'h2' }));
+      await e.s.done();
+      out.failed = { failed: e.ui.failed, timers: e.clock.pending(), ro: e.surf.ro };
+      e.clock.fire(2000);
+      await settle(); await settle();
+      out.retried = { sent: e.sent.map(x => Object.keys(x)[0]), hash: e.ui.hash, dot: e.ui.dot, gone: e.ui.gone };
+      const r = editsyncEditor();
+      r.surf.type('alice\\n');
+      r.answers.push(answer(413, 'too large', 'text/plain'));
+      await r.s.done();
+      out.refused = { failed: r.ui.failed, timers: r.clock.pending() };
+      return out;
+    """)
+    assert got == {"failed": {"failed": [[None, "unreachable"]], "timers": [2000], "ro": False},
+                   "retried": {"sent": ["post", "save"], "hash": "h2", "dot": False, "gone": 1},
+                   "refused": {"failed": [413], "timers": []}}
 
 
 def test_the_field_is_read_only_while_a_banner_shows():

@@ -232,10 +232,9 @@ export const cases = [
   {
     // a's composition stays open (an input method's candidates), the
     // text composed so far goes out with the auto-save, so a holds what
-    // it saved; b's change comes with a's next poll and is put into the
-    // field under the open composition.
+    // it saved; b's change comes with a's next poll: nothing goes into the
+    // field under the open composition; the poll after it ends takes it.
     name: 'nothing-is-taken-while-a-composition-is-open',
-    fails: { rule: 'take', who: 'a' },
     editors: 2,
     lines: 8,
     steps: [
@@ -561,9 +560,8 @@ export const cases = [
   {
     // a's session ends, a types and presses Done: the post follows to the
     // login page, not saved, the text stays. a signs in again and pauses:
-    // the text is saved.
+    // the auto-save's retry saves the text.
     name: 'done-after-the-session-ended-is-saved-after-signing-in',
-    fails: { rule: 2, who: 'a' },
     editors: 2,
     lines: 8,
     steps: [
@@ -600,10 +598,9 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // Done's request fails (the network), twice: the page must keep a's
-    // text since the last save and save it once the network is back.
+    // Done's request fails (the network), twice: the page keeps a's text
+    // since the last save, Not saved, and the auto-save's retry saves it.
     name: 'done-whose-request-fails-keeps-the-text',
-    fails: { rule: 2, who: 'a' },
     editors: 2,
     lines: 8,
     steps: [
@@ -634,10 +631,10 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // a presses Done and types on before it is answered: the page goes
-    // with the text Done read.
+    // a presses Done and types on before it is answered: the field is
+    // read-only while Done's post is out, so nothing typed is lost with
+    // the page.
     name: 'typing-after-done-before-it-answers-is-kept',
-    fails: { rule: 1, who: 'a' },
     editors: 2,
     lines: 8,
     steps: [

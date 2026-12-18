@@ -75,14 +75,9 @@ KNOWN = {
     "no-merged-note-while-typing-on": "a merged answer while typing on shows the merged note over a field without the merge",
     "a-lost-save-merged-with-another-change-is-no-clash-with-itself":
         "a save whose answer was lost, merged with another's change: the next save is refused against the lost one",
-    "typing-after-done-before-it-answers-is-kept": "typing after Done, before it is answered, goes with the page",
-    "done-whose-request-fails-keeps-the-text":
-        "Done's request failing keeps the text, Not saved, but nothing tries the save again: the editor never reaches the page",
     "a-leaving-save-that-fails-is-kept": "a save on leaving that fails is lost with the page",
     "leaving-while-its-save-is-answered-is-no-clash-with-itself":
         "leaving while an auto-save's answer is on its way: the save on leaving is refused against that save",
-    "done-after-the-session-ended-is-saved-after-signing-in":
-        "Done answered with the login page stops the auto-save: signed in again, the text is never saved",
     "a-section-whose-heading-changed":
         "a section whose heading someone else changed: its editor's next save is refused as a clash",
 }
