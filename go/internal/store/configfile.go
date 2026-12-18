@@ -172,17 +172,23 @@ func (st *Store) BetweenRequests(s *Settings) {
 	st.Draining.Add(1)
 	go func() {
 		defer st.Draining.Done()
+		// The timer says when the wait is over (expired, under FlightMu),
+		// not a deadline read from the clock: a timer that fired a moment
+		// before such a deadline woke the loop to find time left, and it
+		// slept again with nothing left to wake it, so a request that
+		// didn't end held the change up for good.
+		expired := false
 		timer := time.AfterFunc(people.DrainWait, func() {
 			st.FlightMu.Lock()
+			expired = true
 			st.flightDone.Broadcast()
 			st.FlightMu.Unlock()
 		})
 		defer timer.Stop()
-		deadline := time.Now().Add(people.DrainWait)
 		st.FlightMu.Lock()
 		// Until EndRequest took the change: then this wait is over, also
 		// when a later change already started a wait of its own.
-		for st.waiting != nil && st.waits == wait && st.InFlight > 0 && time.Now().Before(deadline) {
+		for st.waiting != nil && st.waits == wait && st.InFlight > 0 && !expired {
 			st.flightDone.Wait()
 		}
 		if st.waiting == nil || st.waits != wait {
