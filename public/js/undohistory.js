@@ -12,8 +12,15 @@ import { changedLineRuns, lineStarts } from './linediff.js';
 // top's in the current text. On undo the ops lead from older texts up to
 // now; on redo from the texts to redo back down to now. An entry of theirs
 // (mine: false) is never taken back: it only says how the lines moved
-// between the entries of mine around it; each landing is one, in both
-// stacks, so that a step of mine is moved through each change as it came.
+// between the entries of mine around it. The landings in a row, with no
+// entry of mine between, are one entry of theirs in each stack: its ops
+// (parts, in order) and the map of their lines (lineMap) composed of each
+// landing's, so that a step of mine is moved through each change as it
+// came, and an undo diffs no text for them.
+
+// How many ops an entry of theirs keeps apart (ops that touch are joined);
+// past it, they are one op over the text before them.
+const PARTS = 16;
 
 // How long a pause ends a step of typing (ms).
 const PAUSE = 1000;
@@ -23,9 +30,11 @@ const PAUSE = 1000;
 // entry of its own. compose (an IME's) joins without the pause rule.
 const JOINING = new Set(['type', 'delete', 'compose']);
 
-// undoHistory: an empty history; maxSteps entries of mine at most and
-// maxChars characters of del and ins in both stacks, the oldest dropped.
-export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
+// undoHistory: an empty history; maxSteps entries of mine at most,
+// maxEntries entries in a stack (a step of mine that stays is one too)
+// and maxChars characters of del and ins in both stacks, the oldest
+// dropped.
+export function undoHistory({ maxSteps = 300, maxEntries = 2 * maxSteps + 2, maxChars = 2_000_000 } = {}) {
   let undos = [], redos = [];
   // The text both stacks end at (null: not known yet, nothing in them).
   // Any text handed in that isn't it means a change the history wasn't
@@ -59,16 +68,33 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   }
 
   // landed: another user's change turned old into text. It goes on both
-  // stacks (where they hold anything): an undo or redo then finds my
-  // entries under it again.
+  // stacks (where they hold anything), onto the entry of theirs on top
+  // where there is one: an undo or redo then finds my entries under it
+  // again.
   function landed(old, text) {
     if (end !== null && old !== end) reset();
     end = text;
     open = null;
-    if (old === text) return;
-    const op = oneEdit(old, text);
-    for (const stack of [undos, redos]) if (stack.length) stack.push({ mine: false, ...op });
+    if (old === text || !(undos.length || redos.length)) return;
+    const op = oneEdit(old, text), map = lineMap(old, text);
+    for (const stack of [undos, redos]) {
+      const top = stack[stack.length - 1];
+      if (!top) continue;
+      if (top.mine || !top.map) stack.push({ mine: false, ops: [op], map });
+      else follow(top, op, map, text);
+    }
     bound();
+  }
+
+  // Adds op, a change after top's that turned it into text, to top: map,
+  // its lines' map, composed with top's; joined with top's last op where
+  // they touch.
+  function follow(top, op, map, text) {
+    top.map = composeMaps(top.map, map);
+    const last = top.ops[top.ops.length - 1];
+    if (op.at <= last.at + last.ins.length && op.at + op.del.length >= last.at) top.ops[top.ops.length - 1] = joined(last, op);
+    else top.ops.push(op);
+    if (top.ops.length > PARTS) top.ops = [oneEdit(back(top, text), text)];
   }
 
   // undo, redo: the text with my last step (or the last undone) taken back
@@ -91,14 +117,14 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
     let text = current;
     for (let i = from.length - 1; i >= 0; i--) {
       const e = from[i];
-      if (!holds(text, e.at, e.ins)) return lost();
-      const before = unapply(e, text);
+      const before = back(e, text);
+      if (before === null) return lost();
       if (e.mine) {
         const ats = moveUp(e, above);
         if (ats) return takeOut(from, to, i, text, above, ats);
       }
       // A step of mine that stays is moved over by its own op, exactly.
-      above.push({ before, after: text, own: e.mine || e.own ? e : null });
+      above.push({ before, after: text, own: e.mine || e.own ? e : null, map: e.map });
       text = before;
     }
     // No step of mine can be taken back: what stays is all changes.
@@ -112,8 +138,8 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
     const ats = new Array(above.length);
     let at = m.at;
     for (let k = above.length - 1; k >= 0; k--) {
-      const { before, after, own } = above[k];
-      at = own ? past(own, { ...m, at }) : under(before, after, { ...m, at });
+      const { after, own } = above[k];
+      at = own ? past(own, { ...m, at }) : under(measured(above[k]), { ...m, at });
       if (at >= 0 && !holds(after, at, m.ins)) at = -1;
       if (at < 0) return null;
       ats[k] = at;
@@ -131,12 +157,17 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
     const rest = from.slice(0, i);
     for (let k = above.length - 1; k >= 0; k--) {
       const after = without(above[k].after, ats[k]), own = above[k].own;
+      const was = k === above.length - 1 ? m.at : ats[k + 1];
       if (own) {
         // m stood before or after it, never in it (past).
-        const was = k === above.length - 1 ? m.at : ats[k + 1];
         const shift = was < own.at ? m.del.length - m.ins.length : 0;
         rest.push({ mine: false, own: true, at: own.at + shift, del: own.del, ins: own.ins });
-      } else if (after !== below) rest.push({ mine: false, ...oneEdit(below, after) });
+      } else {
+        // Its lines' map as it was (moveUp measured it), m's lines as m
+        // leaves them: no text diffed again. Kept where it changes no
+        // text: lines taken out and put in again are no lines kept.
+        rest.push({ mine: false, ops: [oneEdit(below, after)], map: withoutStep(above[k], was, m) });
+      }
       below = after;
     }
     from.length = 0;
@@ -186,6 +217,7 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   // entries of theirs under it, from undo first, then from redo.
   function bound() {
     while (undos.filter(e => e.mine).length > maxSteps) dropOldest(undos);
+    for (const stack of [undos, redos]) while (stack.length > maxEntries) dropOldest(stack);
     while (chars(undos) + chars(redos) > maxChars && (undos.length || redos.length)) {
       dropOldest(undos.length ? undos : redos);
     }
@@ -200,20 +232,61 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   return { record, landed, undo, redo, close, reset, size };
 }
 
-// Where my entry m stands in current, their change having turned before
-// (where m's ins stands at m.at) into current; -1 where that can't be said
-// for sure. Only by position, never by searching for text: the change is
-// the line runs of before -> current (changedLineRuns), and m moves by the
-// exact offset of the lines its range lies in, where the change kept all
-// of them, in a row, and kept each surely (keptLines). m's range: the lines
-// from the one it starts in to the one it ends in; for an m that put in
-// nothing, the line its point stands in. Anything
+// The map of a change x (measured) once my step m, at at in x.before, kept
+// by it in a row (under), is taken back on both sides: m's lines become
+// the lines of what m deleted, kept as the change kept m's, the head of
+// the first and the tail of the last as they were (m stood outside them).
+function withoutStep(x, at, m) {
+  const { so, map } = x, lineOf = pos => so.findLastIndex(s => s <= pos);
+  const first = lineOf(at), last = lineOf(at + m.ins.length), to = map.kept[first];
+  const span = m.del.split('\n').length, shift = span - 1 - (last - first);
+  const n = map.kept.length + shift;
+  const kept = new Int32Array(n), head = new Int32Array(n), tail = new Int32Array(n);
+  const apart = new Uint8Array(n), ends = new Uint8Array(n);
+  const moved = k => (k > to + last - first ? k + shift : k);
+  for (let l = 0; l < n; l++) {
+    const o = l < first ? l : l >= first + span ? l - shift : -1;
+    if (o >= 0) {
+      kept[l] = map.kept[o] < 0 ? -1 : moved(map.kept[o]);
+      [head[l], tail[l], apart[l], ends[l]] = [map.head[o], map.tail[o], map.apart[o], map.ends[o]];
+    } else {
+      const j = l - first;
+      kept[l] = to + j;
+      head[l] = j === 0 ? map.head[first] : 0;
+      tail[l] = j === span - 1 ? map.tail[last] : 0;
+      apart[l] = j === span - 1 ? map.apart[last] : 0;
+      ends[l] = j === span - 1 ? map.ends[last] : 1;
+    }
+  }
+  return { kept, head, tail, apart, ends };
+}
+
+// A change above a step being taken back (takeBack's above), its texts
+// before and after, with what under() reads of them: the map of its lines
+// (the entry's, else made now) and where each text's lines start.
+function measured(x) {
+  if (!x.so) {
+    x.map ??= lineMap(x.before, x.after);
+    x.so = lineStarts(x.before);
+    x.sn = lineStarts(x.after);
+  }
+  return x;
+}
+
+// Where my entry m stands in after, their change (measured) having turned
+// before (where m's ins stands at m.at) into after; -1 where that can't be
+// said for sure. Only by position, never by searching for text: the change
+// is the line runs of before -> after (changedLineRuns, lineMap), and m
+// moves by the exact offset of the lines its range lies in, where the
+// change kept all of them, in a row, and kept each surely (keptLines).
+// m's range: the lines from the one it starts in to the one it ends in;
+// for an m that put in nothing, the line its point stands in. Anything
 // else (a line of m rewritten or deleted, lines of theirs put in between
 // m's lines, a pairing of equal lines that could have gone another way) is
 // no place for sure: m is dropped. Their lines put in where my point stands
 // at a line's start go before it (their text stays whole either way).
-function under(before, current, m) {
-  const { kept, head, tail } = keptLines(before, current), so = lineStarts(before), sn = lineStarts(current);
+function under({ before, so, sn, map }, m) {
+  const { kept, head, tail, apart, ends } = map;
   const lineOf = pos => {
     let lo = 0, hi = so.length - 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (so[mid] <= pos) lo = mid; else hi = mid - 1; }
@@ -227,7 +300,7 @@ function under(before, current, m) {
   const first = lineOf(m.at), last = lineOf(q) + (m.del && before[q] === '\n' ? 1 : 0);
   const to = kept[first];
   if (to < 0) return -1;
-  for (let l = first + 1; l <= last; l++) if (kept[l] !== to + l - first) return -1;
+  for (let l = first + 1; l <= last; l++) if (kept[l] !== to + l - first || apart[l - 1]) return -1;
   // Not in a kept line's characters that could be a run's (keptLines); a
   // point at the line's very start or end stays there, its text whole.
   const lineEnd = l => (l + 1 < so.length ? so[l + 1] - 1 : before.length);
@@ -238,7 +311,7 @@ function under(before, current, m) {
   }
   // Text to put back at the end of the text, where their lines were added
   // after it: before or after them is open.
-  if (m.del && m.at + m.ins.length === before.length && kept[last] !== sn.length - 1) return -1;
+  if (m.del && m.at + m.ins.length === before.length && !ends[last]) return -1;
   const at = sn[to] + m.at - so[first];
   return at;
 }
@@ -252,6 +325,36 @@ function past(own, m) {
   if (b < c || (b === c && !m.del && a < b)) return a;
   if (a > d || (a === d && !m.del && a < b)) return a + own.ins.length - own.del.length;
   return -1;
+}
+
+// lineMap: what under() reads of the change old -> text, for each line of
+// old: kept, head and tail (keptLines); apart, whether the line after it
+// is kept other than right after it; ends, false for the last line where
+// it isn't kept as the last. Composed over changes in a row (composeMaps),
+// it says what each of them says in turn: a line is kept where each kept
+// it, apart where one put lines between, unsure as far as any said.
+function lineMap(old, text) {
+  const { kept, head, tail } = keptLines(old, text);
+  const n = kept.length, last = text.split('\n').length - 1;
+  const apart = new Uint8Array(n), ends = new Uint8Array(n).fill(1);
+  for (let l = 0; l + 1 < n; l++) apart[l] = kept[l + 1] !== kept[l] + 1 ? 1 : 0;
+  ends[n - 1] = kept[n - 1] === last ? 1 : 0;
+  return { kept, head, tail, apart, ends };
+}
+
+// The map of p's change, then q's.
+function composeMaps(p, q) {
+  const n = p.kept.length, kept = new Int32Array(n), head = new Int32Array(n), tail = new Int32Array(n);
+  const apart = new Uint8Array(n), ends = new Uint8Array(n);
+  for (let l = 0; l < n; l++) {
+    const k = p.kept[l];
+    kept[l] = k < 0 ? -1 : q.kept[k];
+    head[l] = k < 0 ? 0 : Math.max(p.head[l], q.head[k]);
+    tail[l] = k < 0 ? 0 : Math.max(p.tail[l], q.tail[k]);
+    apart[l] = p.apart[l] || (k >= 0 && q.apart[k]) ? 1 : 0;
+    ends[l] = p.ends[l] && (k < 0 || q.ends[k]) ? 1 : 0;
+  }
+  return { kept, head, tail, apart, ends };
 }
 
 // keptLines: for each line of old, the line of text it is kept as, or -1
@@ -348,6 +451,17 @@ function oneEdit(before, after, caret) {
   return { at, del: before.slice(at, at + delLen), ins: after.slice(at, at + insLen) };
 }
 
+// The text before entry e, from text (where its ops end), or null where
+// text doesn't hold what they put in.
+function back(e, text) {
+  const ops = e.ops ?? [e];
+  for (let i = ops.length - 1; i >= 0; i--) {
+    if (!holds(text, ops[i].at, ops[i].ins)) return null;
+    text = unapply(ops[i], text);
+  }
+  return text;
+}
+
 // Whether text holds s at at.
 function holds(text, at, s) {
   return text.startsWith(s, at);
@@ -365,6 +479,6 @@ function inverse({ at, del, ins }) {
 
 function chars(stack) {
   let sum = 0;
-  for (const e of stack) sum += e.del.length + e.ins.length;
+  for (const e of stack) for (const op of e.ops ?? [e]) sum += op.del.length + op.ins.length;
   return sum;
 }

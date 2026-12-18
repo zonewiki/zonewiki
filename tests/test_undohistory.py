@@ -156,10 +156,17 @@ class TestTheirs:
                    "theirs('omega', 'OMEGA'); theirs('alpha\\n', ''); return [text, undo(), redo()];") == [
             "\ngamma\nOMEGA", "beta\ngamma\nOMEGA", "\ngamma\nOMEGA"]
 
-    def test_each_landing_is_an_entry_between_mine(self):
+    def test_landings_in_a_row_are_one_entry_between_mine(self):
         assert run("text = 'p\\nq\\n'; type('a\\n'); type('b\\n'); theirs('p', 'P'); theirs('q', 'Q');"
                    "theirs('P', 'PP'); return [h.size().entries, undo(), undo(), undo()];") == [
-            5, "PP\nQ\na\n", "PP\nQ\n", None]
+            3, "PP\nQ\na\n", "PP\nQ\n", None]
+
+    def test_lines_taken_out_and_put_in_again_keep_no_step_in_them(self):
+        # Two landings in a row that change no text together: my step in
+        # the lines they took out is no step to take back in theirs.
+        assert run("text = '\\n\\nba\\n\\n'; type('\\n', 1); h.close(); type('a b', 2);"
+                   "land('a b\\nba\\n\\n'); land('\\n\\na b\\nba\\n\\n'); return [undo(), undo()];") == [
+            "\n\n\nba\n\n", None]
 
     def test_a_landing_between_undo_and_redo(self):
         assert run("text = 'x\\n'; type('y\\n'); type('z'); undo(); undo(); theirs('x', 'their x');"
@@ -417,3 +424,61 @@ def test_random_editing_alone_is_a_plain_stack():
 @pytest.mark.parametrize("first", range(451, 551, 50))
 def test_random_editing_in_a_small_history(first):
     assert property_run(range(first, first + 50), landings=True, maxSteps=5, maxChars=200) == [300] * 50
+
+
+# The cost of an undo under many landings: each diff of two texts
+# (changedLineRuns) counted, in a copy of linediff.js, not timed.
+@functools.cache
+def _undo_cost_dir() -> Path:
+    folder = Path(tempfile.mkdtemp(prefix="undohistory_cost_"))
+    (folder / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+    (folder / "undohistory.js").write_text((JS / "undohistory.js").read_text(encoding="utf-8"), encoding="utf-8")
+    diff = (JS / "linediff.js").read_text(encoding="utf-8")
+    assert "export function changedLineRuns(" in diff
+    diff = diff.replace("export function changedLineRuns(", "function uncountedLineRuns(") + (
+        "\nexport function changedLineRuns(a, b) { globalThis.diffs = (globalThis.diffs || 0) + 1;"
+        " return uncountedLineRuns(a, b); }\n")
+    (folder / "linediff.js").write_text(diff, encoding="utf-8")
+    return folder
+
+
+def undo_cost_run(body: str) -> object:
+    """body after PRELUDE over a 3000-line page; diffs() counts the diffs
+    since its last call, line(k) is the page's line k."""
+    module = (_undo_cost_dir() / "undohistory.js").as_uri()
+    script = (f"import {{ undoHistory }} from {json.dumps(module)};" + PRELUDE.replace("OPTS", "{}")
+              + "text = Array.from({ length: 3000 }, (_, i) => `line ${i} of the page`).join('\\n') + '\\n';"
+              + "const diffs = () => { const n = globalThis.diffs || 0; globalThis.diffs = 0; return n; };"
+              + "const line = k => text.split('\\n')[k];"
+              + "process.stdout.write(JSON.stringify((() => {" + body + "})()));")
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=300)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_an_undo_under_a_thousand_landings_diffs_no_text():
+    # One step of mine, then 1000 landings far below it, each a line of
+    # theirs changed: one entry of theirs, its map made as they came.
+    got = undo_cost_run("""
+        type('mine ', 0); diffs();
+        for (let i = 0; i < 1000; i++) theirs(line(2000 + i), `their ${i}`);
+        const landing = diffs(), entries = h.size().entries;
+        const r = undo();
+        return [landing, entries, diffs(), r.slice(0, 7)];""")
+    assert got == [1000, 2, 0, "line 0 "]
+
+
+def test_an_undo_dropping_every_step_under_landings_stays_bounded():
+    # 150 steps of mine, a landing after each, then one change of theirs
+    # to every line of mine: the undo drops them all, each tried through
+    # every entry above it, and diffs no text for them.
+    got = undo_cost_run("""
+        for (let i = 0; i < 150; i++) {
+            type('m', text.indexOf(line(10 * i)) + 4); h.close();
+            theirs(line(2000 + i), `their ${i}`);
+        }
+        land(text.replace(/^linem/gm, 'LINE'));
+        diffs();
+        const r = undo();
+        return [h.size().entries, r, diffs()];""")
+    assert got == [0, None, 0]
