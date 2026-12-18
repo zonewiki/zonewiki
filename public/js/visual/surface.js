@@ -30,6 +30,7 @@ import { zoneLinkDialog } from './linkdialog.js';
 import { TickStamp } from './ticks.js';
 import { attachFiles, uploading, uploadsDone, visualUploads } from './uploads.js';
 import { changedRuns } from '../linediff.js';
+import { scrollerOf, shownBox } from '../util.js';
 
 export { CantRead };
 
@@ -413,7 +414,7 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
     getText,
     setText,
     // The text it shows already: nothing changes (no undo step, no node).
-    applyText: (text, opts) => { if (text !== getText()) applyText(editor, map, text, opts); },
+    applyText: (text, opts) => { if (text !== getText()) keepingReadLine(editor.view, () => applyText(editor, map, text, opts)); },
     onInput: cb => { inputs.push(cb); },
     revision: () => rev,
     // An input method's composition open: nothing put in meanwhile.
@@ -509,6 +510,34 @@ function applyText(editor, map, text, { marked = false } = {}) {
   }
   map.snapshot(new Set(blocks.map(b => b.id)));
   if (marked && put.size) markFresh(editor, put);
+  return tr;
+}
+
+// The line the person reads kept where it is on screen while change()
+// puts another's text in: the caret's line where the window (or the box
+// the editor scrolls in) shows it, else the top line it shows, the
+// scroller moved by what that line moved. The browser's scroll anchoring
+// doesn't do it with the window at its top, nor when the element it holds
+// on to is one the change replaced. change() gives its transaction.
+function keepingReadLine(view, change) {
+  const read = readLine(view);
+  const tr = change();
+  if (!read || !tr.docChanged) return;
+  const at = read.caret ? view.state.selection.head : tr.mapping.map(read.pos);
+  const dy = view.coordsAtPos(at).top - read.top;
+  if (Math.abs(dy) >= 1) read.scroller.scrollBy(0, dy);
+}
+
+// The caret's line where it is shown, else the first line shown below
+// the window's top bar (style.css, Top bar); null when none of the text is.
+function readLine(view) {
+  const scroller = scrollerOf(view.dom), box = shownBox(scroller), host = view.dom.getBoundingClientRect();
+  const top = scroller === window ? parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0 : box.top;
+  const caret = view.coordsAtPos(view.state.selection.head);
+  if (caret.top >= top && caret.bottom <= box.bottom) return { scroller, caret: true, top: caret.top };
+  const y = Math.max(top, host.top) + 1;
+  const found = y < Math.min(box.bottom, host.bottom) && view.posAtCoords({ left: host.left + 1, top: y });
+  return found ? { scroller, pos: found.pos, top: view.coordsAtPos(found.pos).top } : null;
 }
 
 // For each item of b, the index of the item of a it keeps (undefined:

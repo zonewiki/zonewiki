@@ -8,6 +8,7 @@
 
 import { enlargeable, enlargeImages } from './enlarge.js';
 import { putHtml, trusted } from './html.js';
+import { scrollerOf, shownBox } from './util.js';
 
 const KATEX = new URL('../vendor/katex/', import.meta.url).href;
 const MERMAID = new URL('../vendor/mermaid/mermaid.min.js', import.meta.url).href;
@@ -66,20 +67,12 @@ function keepInPlace(anchor, swap) {
   const el = anchor?.();
   if (!el) { swap(); return; }
   const scroller = scrollerOf(el);
-  const box = scroller === window ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+  const box = shownBox(scroller);
   const top = el.getBoundingClientRect().top;
   swap();
   if (!el.isConnected || top < box.top || top > box.bottom) return;
   const dy = el.getBoundingClientRect().top - top;
   if (dy) scroller.scrollBy(0, dy);
-}
-
-function scrollerOf(el) {
-  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-    const overflow = getComputedStyle(p).overflowY;
-    if ((overflow === 'auto' || overflow === 'scroll') && p.scrollHeight > p.clientHeight) return p;
-  }
-  return window;
 }
 
 async function renderMath(root, anchor) {

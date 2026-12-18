@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import wait_until
-from editor_driver import ask_now, markdown_field, page_editor, switch_editor
+from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere, switch_editor
 from tests import settings
 
 PAGE = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
@@ -974,3 +974,44 @@ def test_a_merge_the_visual_editor_cant_show_goes_into_markdown(editor_surface, 
     page_editor(alice).expect_text(want)
     assert wiki.read("plans") == want
 
+
+
+LONG = ("# Plans\n\n" + "".join(f"Intro paragraph {i}.\n\n" for i in range(3)) + "## List\n\n"
+        + "".join(f"- Item {i:02d}\n" for i in range(40)) + "\n## End\n\nLast.\n")
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+@pytest.mark.parametrize("where", ["top", "scrolled", "away"])
+def test_their_item_above_leaves_the_read_line_where_it_was(editor_surface, page, new_page, wiki, monkeypatch, where):
+    """bob adds an item above the line alice reads, in her list: the line
+    stays where it was on screen (within 2 px), the window scrolled by what
+    came in. She reads the caret's line where the window shows it (top: the
+    window at its top; scrolled: further down), else the top line it shows
+    (away: the caret above the window). Her caret stays on its character,
+    the editor keeps the focus."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    wiki.write("plans", LONG)
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Plans")
+    alice, bob = page, new_page()
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    alice.goto("/edit/plans")
+    no_live_changes(alice)
+    editor = page_editor(alice)
+    caret, read, before = {"top": ("Item 06", "Item 06", "Item 01"), "scrolled": ("Item 30", "Item 30", "Item 02"),
+                           "away": ("Item 03", "Item 25", "Item 10")}[where]
+    editor.caret_after(caret)
+    if where != "top":
+        alice.evaluate("y => window.scrollBy(0, y)", editor.text_top(read) - 400)
+    assert alice.evaluate("scrollY > 0") == (where != "top")
+    spot, top = editor.caret_spot(5), editor.text_top(read)
+    assert 0 < top < alice.viewport_size["height"]
+    save_elsewhere(bob.request, "plans", LONG.replace(f"- {before}\n", f"- By bob\n- {before}\n"))
+    alice.unroute("**/api/page-hash/**")
+    ask_now(alice)
+    editor.expect_text(re.compile("- By bob\n"))
+    assert abs(editor.text_top(read) - top) <= 2, "the line she reads stays where it was"
+    now = editor.caret_spot(5)
+    assert (now.before, now.after) == (spot.before, spot.after), "the caret stays on its character"
+    expect(editor.locator).to_be_focused()

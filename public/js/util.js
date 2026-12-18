@@ -118,6 +118,23 @@ export async function pasteUrlAsLink(ta, e) {
   return true;
 }
 
+// scrollerOf: what scrolls el into view, the nearest box around it that
+// scrolls (a dialog's), else the window; shownBox: the viewport's band
+// of it the reader sees. For keeping what one reads where it is on
+// screen when something above it changes height.
+export function scrollerOf(el) {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const overflow = getComputedStyle(p).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return window;
+}
+
+export function shownBox(scroller) {
+  if (scroller !== window) return scroller.getBoundingClientRect();
+  return { top: 0, bottom: innerHeight };
+}
+
 // ── List continuation ─────────────────────────────────────────────────────────
 
 // Enter at the end of a list item starts the next one (a checkbox item gets
