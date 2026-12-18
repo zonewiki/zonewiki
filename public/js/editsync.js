@@ -6,20 +6,24 @@
 //   composing: an input method's composition open, resetUndo?: its own undo
 //   history forgets every step, as after a load);
 // - clock: { setTimeout, clearTimeout };
-// - transport: save(fields, { keepalive }) posts the [name, value] pairs to
-//   /api/save/<slug>; hash(query) asks /api/page-hash/<slug>; leaving()
-//   tells it the editor goes; post(text) posts the form (Done, a link
-//   followed) with the text. Each answers a promise of a fetch Response
-//   (ok, status, headers.get, json, text) or rejects as fetch does;
+// - transport: save(fields, { keepalive, signal }) posts the [name, value]
+//   pairs to /api/save/<slug>; hash(query, { signal }) asks
+//   /api/page-hash/<slug>; leaving() tells it the editor goes;
+//   post(text, { signal }) posts the form (Done, a link followed) with the
+//   text. Each answers a promise of a fetch Response (ok, status, redirected,
+//   url, headers.get, json, text) or rejects as fetch does; signal: an
+//   AbortSignal, aborted when the request is out past its time limit;
 // - ui: dot(unsaved), mergeNote(by), editing(others), applyMerged(text,
 //   opts) → bool, fields(changed) (the form's hidden inputs: hash, start,
 //   end, heading; leftBase: null drops the draft's base), conflict(info)
 //   (builds the banner, whose buttons call reloadTheirs, mergeByHand and
 //   keepMine; answers its handle: say(what, res) puts the banner's words
 //   for 'setAside', 'unmerged' or 'sectionGone', remove() takes it away),
-//   saveFailed(res), toMarkdown(why) → bool, reload(), go(url),
+//   toMarkdown(why) → bool, reload(), go(url),
 //   resubmit() (Done again, through its submit listener), submitChecked()
-//   (the form posted natively);
+//   (the form posted natively); saveFailed(res, why) the Not saved notice
+//   (res: the answer, or null; why 'signedOut': the session has ended),
+//   saveFailedGone() takes it away;
 // - page: what the editor opened with (hash, hasHashField, isNew, leftBase
 //   and linkFields as pairs, section: null or {start, end, idx, heading},
 //   canSave, canPoll, editPath and viewPath: the editor's and the page's
@@ -32,6 +36,23 @@ import { changedLineRuns } from './linediff.js';
 
 // Git's conflict markers, at the start of a line.
 export const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
+
+// How long a request may be out (Saves run one at a time): a save, Done's
+// post or a link's 30 s, the poll's question 10 s; past it the request is
+// aborted and failed, and an answer that comes later is dropped.
+const SAVE_LIMIT = 30000;
+const POLL_LIMIT = 10000;
+
+// A save that failed and may succeed when tried again: after 2 s, then
+// twice as long each time, at most 30 s.
+const retryDelay = failures => Math.min(2000 * 2 ** failures, 30000);
+
+// A refusal no try again can change (a bad request, not allowed, no such
+// page, too large): told, not tried again.
+const refusedForGood = status => [400, 403, 404, 413].includes(status);
+
+// An answer sent on to the login page: the session has ended.
+const signedOut = res => !!res?.redirected && new URL(res.url).pathname === '/login';
 
 // A hidden input's value as the DOM would hold it.
 const asValue = v => (v === null || v === undefined ? '' : String(v));
@@ -76,6 +97,9 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // Done, a link followed, a dialog's or Reload theirs' post under way:
   // nothing more is saved or asked on the way out.
   let formSubmitting = false;
+  // Done's post (or a link's) out, not answered yet: leaving meanwhile
+  // still saves a text not confirmed saved (leave).
+  let posting = false;
   // The conflict banner is up.
   let sectionConflict = false;
 
@@ -135,6 +159,19 @@ export function editSync({ surface, clock, transport, ui, page }) {
   let handMerge = false;
   const unresolved = () => handMerge && conflictMarkers.test(surface().getText());
 
+  // A request given ms to answer (send(signal)'s promise, everything read
+  // of it included): past them the signal aborts it and it fails, so a
+  // request that hangs holds no save back; its answer, if it comes later,
+  // is dropped.
+  function timed(ms, send) {
+    const ctl = new AbortController();
+    let limit;
+    const late = new Promise((_, reject) => {
+      limit = clock.setTimeout(() => { ctl.abort(); reject(new Error('no answer in time')); }, ms);
+    });
+    return Promise.race([send(ctl.signal), late]).finally(() => clock.clearTimeout(limit));
+  }
+
   // Saves run one at a time. Each sends the file hash the previous one
   // returned; two in flight at once would both send the older hash, and the
   // second would be refused as if someone else had changed the file.
@@ -153,14 +190,87 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // null or error) is a failed save, as a request that fails is: nothing
   // counts as saved, so the dot stays and the save on leaving sends the
   // text again. Answers { ok, status, res, body }: body the answer of a
-  // save made.
+  // save made; or rejects (no answer, none in time, not the save API's:
+  // the error's res then).
   const isSaved = body => typeof body?.file_hash === 'string';
-  async function postSave(data, opts, isAnswer = isSaved) {
-    const res = await transport.save(data, opts);
-    if (!res.ok) return { ok: false, status: res.status, res };
-    const body = res.headers.get('content-type')?.includes('json') ? await res.json() : undefined;
-    if (res.redirected || !isAnswer(body)) throw new Error('not the save API\'s answer');
-    return { ok: true, status: res.status, res, body };
+  function postSave(data, opts, isAnswer = isSaved) {
+    return timed(SAVE_LIMIT, async signal => {
+      const res = await transport.save(data, { ...opts, signal });
+      if (!res.ok) return { ok: false, status: res.status, res };
+      const body = res.headers.get('content-type')?.includes('json') ? await res.json() : undefined;
+      if (res.redirected || !isAnswer(body)) throw Object.assign(new Error('not the save API\'s answer'), { res });
+      return { ok: true, status: res.status, res, body };
+    });
+  }
+
+  // The Not saved notice for an answer (none: nothing sent), in the words
+  // for a session that has ended when it was sent on to the login page;
+  // unreachable: sent, and no answer came (in time).
+  function tell(res, unreachable = false) {
+    told = true;
+    ui.saveFailed(res || null, signedOut(res) ? 'signedOut' : (unreachable ? 'unreachable' : undefined));
+  }
+
+  // Saves that failed since the last one that succeeded: how many (the
+  // retry's delay), whether the notice was shown for them (once), and the
+  // texts they sent that may have been written all the same, their answer
+  // lost on the way (a dropped connection, a time limit, a 5xx after the
+  // write): the last ten, as mark's.
+  let failures = 0;
+  let told = false;
+  let lost = [];
+  // A save succeeded: the notice goes, the failures are forgotten.
+  function confirmed() {
+    failures = 0;
+    lost = [];
+    if (told) ui.saveFailedGone();
+    told = false;
+  }
+  // A save of sent failed with res (none: no answer, or not the save
+  // API's): told once; tried again with a backoff while the editor holds
+  // unsaved text (autoSave sends nothing once it holds what was saved),
+  // unless refused for good. A refusal wrote nothing; anything else may
+  // have.
+  function failed(sent, res) {
+    if (!told) tell(res, !res);
+    if (res && refusedForGood(res.status)) return;
+    noteLost(sent, res);
+    clock.clearTimeout(timer);
+    timer = clock.setTimeout(autoSave, retryDelay(failures++));
+  }
+
+  // A save of sent (a mark) that failed with res, noted unless nothing
+  // was written for sure (nothing sent, refused, the login page's).
+  function noteLost(sent, res) {
+    if (!sent || signedOut(res) || (res && refusedForGood(res.status))) return;
+    lost = [...lost.filter(l => l.content !== sent.content), sent].slice(-10);
+  }
+
+  // A lost answer (the server wrote a save, the editor saw it fail): the
+  // page's text now, from the poll's answer (json), is one this editor
+  // sent in a failed save. Taken as that save's answer, its hash held, so
+  // the next save is no clash with the editor's own text. True: taken.
+  function tookLost(json) {
+    const was = typeof json?.content === 'string' && lost.find(l => l.content === json.content);
+    if (!was || typeof json.file_hash !== 'string') return false;
+    saved({ file_hash: json.file_hash, start_char: json.start_char, end_char: json.end_char }, was);
+    return true;
+  }
+  // Before a clash is shown after a failed save: the poll's question asked
+  // (not queued: called in the queue), its answer to tookLost.
+  async function askLost() {
+    if (!lost.length || !page.canPoll || !fields.hash) return false;
+    const q = { hash: fields.hash };
+    if (fields.section) q.h = fields.section.heading;
+    try {
+      const json = await timed(POLL_LIMIT, async signal => {
+        const res = await transport.hash(q, { signal });
+        return res.ok ? res.json() : null;
+      });
+      return tookLost(json);
+    } catch {
+      return false;
+    }
   }
 
   // Done's post (or a link's) answered: saved when it is sent on to the
@@ -210,6 +320,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // and section range, and what it wrote (sent: mark's, not what the field
   // holds by now).
   function saved(json, sent) {
+    confirmed();
     fields.leftBase = null;
     ui.fields({ leftBase: null });
     if (json.merged) return takeMerged(json, sent);
@@ -289,17 +400,27 @@ export function editSync({ surface, clock, transport, ui, page }) {
       if (content === lastSaved.content) {
         lastSaved = sent;
         ui.dot(false);
+        confirmed();
         return;
       }
-      const data = [['content', content], ...saveFields()];
+      // A clash after a failed save may be with that save's own text,
+      // written: then sent again from its hash (askLost), unless that was
+      // all there was to save.
+      const post = () => postSave([['content', content], ...saveFields()], { keepalive: false });
+      let got;
       try {
-        const got = await postSave(data, { keepalive: false });
-        if (got.ok) {
-          saved(got.body, sent);
-        } else if (got.status === 409) {
-          conflict(false, await clashOf(got.res));
+        got = await post();
+        if (got.status === 409 && await askLost()) {
+          if (holds(lastSaved)) return;
+          got = await post();
         }
-      } catch { /* ignore */ }
+      } catch (e) {
+        failed(sent, e.res);
+        return;
+      }
+      if (got.ok) saved(got.body, sent);
+      else if (got.status === 409) conflict(false, await clashOf(got.res));
+      else failed(sent, got.res);
     });
   }
 
@@ -311,8 +432,13 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // hash and range alone, no note; a text the editor can't show isn't
   // tried again for the same hash. Typed: the page's changes taken over
   // the typing where they are in other lines (takeWhileTyping, from the
-  // text last saved), else nothing: the auto-save that comes merges. In
-  // the save queue, so it never crosses a save; nothing is written. The
+  // text last saved), else nothing: the auto-save that comes merges.
+  // The page's text one this editor sent in a failed save: that save's
+  // answer, lost (tookLost). In the save queue, so it never crosses a
+  // save, with a time limit (POLL_LIMIT), so a question that hangs holds
+  // the saves after it back that long at most; one waiting in the queue
+  // is the next one too, so questions don't pile up before a save while a
+  // request hangs. Nothing is written. The
   // same question notes this editor as open, on its section (h), and its
   // answer names who else is editing: asked also while there is a
   // conflict, without the hash then, so nothing comes to take.
@@ -320,8 +446,11 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // The page going (pagehide): no question after it, which would note
   // this editor again; back from the back/forward cache, asked again.
   let leftEditor = false;
+  let pollWaits = null;
   function takeLive() {
-    return queueSave(async () => {
+    if (pollWaits) return pollWaits;
+    const run = queueSave(async () => {
+      pollWaits = null;
       const held = page.hasHashField ? fields.hash : undefined;
       if (!held || formSubmitting || leftEditor) return;
       const taking = !sectionConflict && !handMerge;
@@ -329,15 +458,17 @@ export function editSync({ surface, clock, transport, ui, page }) {
       if (fields.section) q.h = fields.section.heading;
       let json;
       try {
-        const res = await transport.hash(q);
-        if (!res.ok) { ui.editing([]); return; }
-        json = await res.json();
+        json = await timed(POLL_LIMIT, async signal => {
+          const res = await transport.hash(q, { signal });
+          return res.ok ? res.json() : null;
+        });
       } catch { return; }
+      if (!json) { ui.editing([]); return; }
       ui.editing(json.editing);
       // The banner may have come up while the question was out (Done's
       // conflict, outside the queue): nothing taken under it.
       if (!taking || sectionConflict || handMerge || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
-      if (fields.hash !== held) return;
+      if (fields.hash !== held || tookLost(json)) return;
       if (!holds(lastSaved)) {
         if (json.content === lastSaved.content) setHash(json.file_hash, json.start_char, json.end_char);
         else if (takeWhileTyping(lastSaved.content, json)) ui.mergeNote(json.by);
@@ -351,6 +482,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
       setHash(json.file_hash, json.start_char, json.end_char);
       ui.dot(false);
     });
+    pollWaits = run;
+    return run;
   }
 
   // After Done's conflict: what an auto-save is told (who, and the lines
@@ -361,13 +494,20 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // merge '1' (Merge by hand): a clean merge is saved too (null).
   async function conflictInfo(merge = '') {
     const content = surface().getText();
-    if (content === null) { ui.saveFailed(null); return false; }
+    if (content === null) { tell(null); return false; }
     const sent = mark(content);
-    // Done couldn't merge: no merge now either.
-    const data = [['content', content], ...saveFields()].map(([k, v]) => (k === 'merge' ? [k, merge] : [k, v]));
+    // Done couldn't merge: no merge now either. A clash with the editor's
+    // own failed save (askLost): asked again from its hash.
+    const post = () => postSave([['content', content], ...saveFields()].map(([k, v]) => (k === 'merge' ? [k, merge] : [k, v])),
+      { keepalive: false });
     try {
-      const got = await queueSave(() => postSave(data, { keepalive: false }));
+      const got = await queueSave(async () => {
+        const first = await post();
+        if (first.status !== 409 || !await askLost()) return first;
+        return holds(lastSaved) ? { ok: true, body: null } : post();
+      });
       if (got.status === 409) return await clashOf(got.res);
+      if (got.ok && !got.body) return null;
       if (got.ok) {
         saved(got.body, sent);
         return null;
@@ -378,10 +518,12 @@ export function editSync({ surface, clock, transport, ui, page }) {
 
   // The page going (pagehide): its text saved if it changed (no git
   // commit), else only the poll's leaving=1, so others' editors stop
-  // saying this one is open (a save on leaving says it too).
+  // saying this one is open (a save on leaving says it too). Nothing once
+  // Done (or a dialog, Reload theirs) is under way, but while Done's post
+  // is out, not answered: it may never be.
   function leave() {
     leftEditor = true;
-    if (formSubmitting || !page.canSave) return;
+    if ((formSubmitting && !posting) || !page.canSave) return;
     // The banner up, or markers left: nothing is written, but the text is
     // kept for the next visit (keep_left), as for a save refused on leaving.
     const inConflict = sectionConflict || unresolved();
@@ -478,7 +620,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // Hers put back is no step of mine to undo, nor what I had before.
     if (info.left) surface().resetUndo?.();
     const content = surface().getText();
-    if (content === null) { ui.saveFailed(null); return; }
+    if (content === null) { tell(null); return; }
     const sent = mark(content);
     const data = [['content', content], ['overwrite', '1'], ...leftBaseFields(), ...sectionFields('force_section')];
     try {
@@ -490,11 +632,11 @@ export function editSync({ surface, clock, transport, ui, page }) {
       } else if (got.status === 409) {
         banner.say('sectionGone');
       } else {
-        ui.saveFailed(got.res);
+        tell(got.res);
       }
-    } catch {
+    } catch (e) {
       // Not the save API's answer, or no answer: not saved, the banner stays.
-      ui.saveFailed(null);
+      tell(e.res, !e.res);
     }
   }
 
@@ -509,32 +651,44 @@ export function editSync({ surface, clock, transport, ui, page }) {
     clock.clearTimeout(timer);
     formSubmitting = true;
     if (!(page.hasHashField && fields.hash)) return null;
-    return queueSave(() => {
-      const text = surface().getText();
-      return text === null ? null : transport.post(text);
-    })
-      .then(res => {
-        const got = res && postAnswer(res);
-        if (!res) {
-          formSubmitting = false;
-          ui.saveFailed(null);
-        } else if (got === 'conflict') {
-          formSubmitting = false;
-          conflictInfo().then(info => {
-            if (info) conflict(true, info);
-            else if (info === null) ui.resubmit();
-          });
-        } else if (got === 'failed') {
-          // Not written or not committed (a git that fails keeps the text
-          // as the user's draft), or not the save's answer: said here, the
-          // text left as it is.
-          formSubmitting = false;
-          ui.saveFailed(res);
-        } else {
-          ui.go(res.url);
-        }
-      })
-      .catch(() => ui.submitChecked());
+    return postForm().then(({ res, got, unreachable }) => {
+      if (got === 'saved') { ui.go(res.url); return; }
+      formSubmitting = false;
+      if (got === 'conflict') {
+        conflictInfo().then(info => {
+          if (info) conflict(true, info);
+          else if (info === null) ui.resubmit();
+        });
+      } else {
+        // Not written or not committed (a git that fails keeps the text
+        // as the user's draft), not the save's answer, or none (in
+        // time): said here, the text left as it is.
+        tell(res, unreachable);
+      }
+    });
+  }
+
+  // Done's post or a link's, in the queue, with the text read at its turn
+  // (none if it can't be written) and the time limit. Answers { res, got }:
+  // got postAnswer's word, res null when nothing was sent or no answer
+  // came (in time). A failure that may have written (all but a refusal
+  // and the login page) notes its text as a save whose answer was lost.
+  async function postForm() {
+    posting = true;
+    let sent = null;
+    let res = null;
+    try {
+      res = await queueSave(() => {
+        const text = surface().getText();
+        if (text === null) return null;
+        sent = mark(text);
+        return timed(SAVE_LIMIT, signal => transport.post(text, { signal }));
+      });
+    } catch { /* no answer: failed */ }
+    posting = false;
+    const got = res ? postAnswer(res) : 'failed';
+    if (got === 'failed') noteLost(sent, res);
+    return { res, got, unreachable: !!sent && !res };
   }
 
   // A wikilink followed (Enter on it), after saving as Done does; left
@@ -543,16 +697,11 @@ export function editSync({ surface, clock, transport, ui, page }) {
   async function follow(href) {
     formSubmitting = true;
     clock.clearTimeout(timer);
-    // The text read at its turn, as Done's: none if it can't be written.
-    const res = await queueSave(() => {
-      const text = surface().getText();
-      return text === null ? null : transport.post(text);
-    }).catch(() => null);
-    const got = res && postAnswer(res);
+    const { res, got, unreachable } = await postForm();
     if (got === 'saved') { ui.go(href); return; }
     formSubmitting = false;
     if (got === 'conflict') conflictInfo().then(info => { if (info) conflict(true, info); else if (info === null) ui.go(href); });
-    else ui.saveFailed(res);
+    else tell(res, unreachable);
   }
 
   return {

@@ -116,6 +116,26 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     wait_until(page, lambda: wiki.read("draft").endswith("typed while signed out"))
 
 
+def test_an_auto_save_that_fails_is_told_and_tried_again(page, wiki):
+    """An auto-save with no answer (the network gone): the dot stays and
+    Not saved says so, once; the save is tried again, and once Zonewiki
+    answers the text is written and the notice goes."""
+    wiki.write("draft", "# Draft\n\n")
+    page.goto("/edit/draft")
+    page_editor(page)
+    page.route("**/api/save/**", lambda r: r.abort())
+    page.keyboard.press("Control+End")
+    page.keyboard.type("typed offline")
+    notice = page.locator("#save-failed")
+    expect(notice).to_contain_text("Not saved: Zonewiki couldn’t be reached.", timeout=6000)
+    expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
+    page.unroute("**/api/save/**")
+    # Tried again after 2 s, then 4 s: within 8 s of the notice.
+    expect(notice).to_have_count(0, timeout=10000)
+    expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved")
+    assert wiki.read("draft").endswith("typed offline")
+
+
 @pytest.fixture()
 def slow_saves(browser, base_url, wiki):
     """A page that reaches Zonewiki through a proxy: auto-saves write the file at

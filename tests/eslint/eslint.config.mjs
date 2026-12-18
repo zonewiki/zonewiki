@@ -15,7 +15,7 @@ const browser = [
   'console', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval',
   'requestAnimationFrame', 'cancelAnimationFrame', 'queueMicrotask', 'performance', 'crypto', 'alert', 'confirm',
   'getComputedStyle', 'getSelection', 'matchMedia', 'innerHeight',
-  'AbortSignal', 'CSS', 'CustomEvent', 'DOMParser', 'Event', 'FormData', 'HTMLFormElement', 'Node', 'NodeFilter',
+  'AbortController', 'AbortSignal', 'CSS', 'CustomEvent', 'DOMParser', 'Event', 'FormData', 'HTMLFormElement', 'Node', 'NodeFilter',
   'MutationObserver', 'Option', 'ResizeObserver', 'URL', 'URLSearchParams',
   'hljs', // highlight.js, loaded by the layout before the modules (public/vendor/highlight/)
 ];

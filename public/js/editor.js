@@ -230,14 +230,14 @@ if (editorTextarea && previewPane) {
     surface: () => surface,
     clock: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) },
     transport: {
-      save: (pairs, { keepalive }) => fetch(autoSaveUrl, { method: 'POST', body: formOf(pairs), keepalive }),
-      hash: query => fetch(`${pageHashUrl}?${new URLSearchParams(query)}`, { method: 'POST', redirect: 'manual' }),
+      save: (pairs, { keepalive, signal }) => fetch(autoSaveUrl, { method: 'POST', body: formOf(pairs), keepalive, signal }),
+      hash: (query, { signal }) => fetch(`${pageHashUrl}?${new URLSearchParams(query)}`, { method: 'POST', redirect: 'manual', signal }),
       leaving: () => fetch(`${pageHashUrl}?leaving=1`, { method: 'POST', keepalive: true }),
       // Done's form (and a link's), posted with the text.
-      post: text => {
+      post: (text, { signal }) => {
         const body = new FormData(editorForm);
         body.set('content', text);
-        return fetch(editorForm.action, { method: 'POST', body, redirect: 'follow' });
+        return fetch(editorForm.action, { method: 'POST', body, redirect: 'follow', signal });
       },
     },
     ui: {
@@ -248,6 +248,7 @@ if (editorTextarea && previewPane) {
       fields: putFields,
       conflict: showConflictBanner,
       saveFailed: showSaveFailed,
+      saveFailedGone: () => document.getElementById('save-failed')?.remove(),
       toMarkdown,
       reload: () => window.location.reload(),
       go: url => { window.location.href = url; },
@@ -355,11 +356,14 @@ if (editorTextarea && previewPane) {
     };
   }
 
-  // Done that wasn't saved: a banner where the conflict banner goes, with
-  // the refusal's words when the answer is one (pageFailed's plain text,
-  // not a proxy's HTML page). res null: nothing was sent (the visual
-  // editor couldn't write its text).
-  async function showSaveFailed(res) {
+  // A save that wasn't saved (Done, a link, an auto-save): a banner where
+  // the conflict banner goes, with the refusal's words when the answer is
+  // one (pageFailed's plain text, not a proxy's HTML page). res null:
+  // nothing was sent (the visual editor couldn't write its text). why
+  // 'signedOut': the session has ended (the answer was the login page);
+  // 'unreachable': no answer (in time). It goes at the next save that
+  // succeeds.
+  async function showSaveFailed(res, why) {
     const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
     const said = plain && [400, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
     document.getElementById('save-failed')?.remove();
@@ -367,8 +371,11 @@ if (editorTextarea && previewPane) {
     banner.id = 'save-failed';
     banner.className = 'conflict-banner';
     banner.setAttribute('role', 'alert');
-    banner.textContent = '⚠ Not saved: ' + (said || 'Zonewiki couldn’t write the page (its log says why).')
-      + ' Your text is still here.';
+    const reason = {
+      signedOut: 'you’re no longer signed in. Log in again in another tab, then come back here.',
+      unreachable: 'Zonewiki couldn’t be reached.',
+    }[why] || said || 'Zonewiki couldn’t write the page (its log says why).';
+    banner.textContent = '⚠ Not saved: ' + reason + ' Your text is still here.';
     editorForm.closest('.editor-body').before(banner);   // above the formatting bar
   }
 

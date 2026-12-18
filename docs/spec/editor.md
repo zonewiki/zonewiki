@@ -116,6 +116,7 @@ Of the saves it is the one that commits the page (auto-save doesn't; a conflict'
 renaming, an uploaded file and tasks made from lines are commits of their own.
 Ctrl+S does the same as Done.
 When the save is refused or its commit fails (a git that fails keeps the text as its writer's draft), the editor stays open with the text as it is, and a banner above it says "⚠ Not saved:" with the refusal's words, or "Zonewiki couldn't write the page (its log says why).", then "Your text is still here."; Done tries again. A section's Done says the same.
+Done with no answer (the network gone, or none within 30 seconds) is the same: the editor stays, the banner says "Zonewiki couldn’t be reached.", never a form posted on its own that leaves the page unconfirmed; so does Enter on a wikilink.
 A new note whose write or commit fails says "Not saved: Zonewiki couldn't write the note (its log says why)." in an alert, as a full wiki says "The wiki is full".
 
 ### Auto-save on navigate away
@@ -123,6 +124,21 @@ A new note whose write or commit fails says "Not saved: Zonewiki couldn't write 
 On the `pagehide` event, if the textarea content differs from the last auto-saved content, a `fetch(…, { keepalive: true })` POSTs to `POST /api/save/<slug>`.
 This silently preserves edits when the user follows a link or presses the back button (no git commit).
 Not `sendBeacon`: a page restored from the back/forward cache still gets the answer and its new file hash.
+While Done's post (or a link's) is out, not answered yet, leaving still sends it when the text isn't confirmed saved; once Done is answered, nothing more is sent.
+
+### When a save fails
+
+An auto-save that fails, with no answer (the network gone, a time limit), a server error (5xx) or an answer that isn't the save API's (a proxy's page, the login page of a session that ended), keeps the dot on and shows the "⚠ Not saved:" banner once, "Zonewiki couldn’t be reached." or "Zonewiki couldn’t write the page (its log says why).", for an ended session "you’re no longer signed in. Log in again in another tab, then come back here.", then "Your text is still here." (`failed` in `js/editsync.js`).
+It is tried again after 2 seconds, then 4, 8, 16, at most every 30, while the editor holds text not saved, until a save succeeds; a key typed meanwhile sends it 2 seconds after the last key, as always.
+A refusal no try can change (400, 403, 404, 413) is told the same way and not tried again; the next key tries.
+The next save that succeeds, from any path (an auto-save, Keep mine, the question below), takes the banner away, whichever path showed it.
+
+Every request has a time limit, set through the editor's timers: a save, Done's post and a link's 30 seconds, Live changes' question 10 seconds; past it the request is aborted and failed, and an answer that comes later is dropped.
+The question stays in the save queue (Saves run one at a time), so it never crosses a save: a question that hangs holds the save after it back for 10 seconds at most, and while one waits in the queue another isn't added, so questions don't pile up before a save.
+
+A save whose answer is lost (the server wrote it, the editor saw a failure) would make the next save a clash with the editor's own text.
+So the texts of failed saves that may have been written (all but a refusal and the login page's) are kept in the editor, the last ten, until a save succeeds; before a 409 is shown as a clash (an auto-save's, Done's conflict question), the editor asks Live changes' question, and where the page's text is one of them, takes its hash as saved and sends again from it; Live changes' answer is taken the same way.
+No new request or stored state: the question's answer carries the page's text.
 
 ### Saved after 10 minutes
 
@@ -1039,13 +1055,14 @@ The patch's tests (`tests/e2e/test_patch_properties.py`) put seeded random cases
 3,000 markdown (1,800 of them the user's own text put in, 1,200 another user's) and 240 visual cases a run, a failing one shown with its seed and cut down to the fewest edits and lines that still fail.
 Known to fail, each a test marked to fail until it is fixed:
 
-- Found by the fuzz of several editors (`FUZZ_CASES` in `tests/e2e/test_together_fuzz.py`): a line put in above the caret moves its line down the screen, both surfaces (3: the window's scroll); a change landing in the markdown editor can scroll the window to the top (3); an auto-save that failed isn't tried again (1).
+- Found by the fuzz of several editors (`FUZZ_CASES` in `tests/e2e/test_together_fuzz.py`): a line put in above the caret moves its line down the screen, both surfaces (3: the window's scroll); a change landing in the markdown editor can scroll the window to the top (3).
 
 ## How it works
 
 ### Saves run one at a time
 
-`queueSave` in `js/editsync.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons): each sends the file hash the previous save returned.
+`queueSave` in `js/editsync.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons) and Live changes' question: each sends the file hash the previous save returned.
+Each has a time limit (`timed`, When a save fails), so none that hangs holds the others back for good.
 That module holds the editor's saves, live changes and merges, their state and decisions, without the DOM: `js/editor.js` hands it the live surface, the timers, the requests (as `[name, value]` pairs of fields) and the effects on the page (the dot, the notes, the hidden inputs, the banner), so Node runs it with fakes (`tests/test_editsync.py`).
 The conflict banner's three choices (what each sends and does with the answer), Done's post and a followed wikilink's are the module's too (`reloadTheirs`, `mergeByHand`, `keepMine`, `done`, `follow`); `js/editor.js` builds the banner, its words and its buttons, and does what the module asks of the page (reload, go to a page, post the form).
 Only the save API's JSON answers a save, in its shape (a `file_hash`, which every save it makes answers; `set_aside` for Reload theirs) and not sent on from elsewhere: any other 200, such as the login page a lost session's save is sent on to, a proxy's page or a JSON `null`, is a failed save (`postSave`), so the dot stays, Done's conflict question answers as for a failed request and the save on leaving sends the text again (`test_an_auto_save_answered_by_the_login_page_is_not_saved`).
