@@ -2662,9 +2662,10 @@ body.editing .zone-build { display: none; }
 .changed-out { height: 3px; margin-top: -1.5px; background: var(--accent); }
 .changed-fading { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .changed-band { transition: none; } }
-/* Where another editor's caret is (js/surface-markdown.js, placePills):
+/* Where another editor's caret is (js/placepills.js, both editors'):
    their name in a pill in the accent beside the line, outside the field on
-   its right; without room there, a thin bar in the field's left padding. */
+   its right; without room there, a thin bar in the field's left padding
+   (the visual editor's: left of its text). */
 .place-pill {
   position: absolute; z-index: 1;
   pointer-events: none; user-select: none;

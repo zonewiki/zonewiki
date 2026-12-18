@@ -31,6 +31,7 @@ import { TickStamp } from './ticks.js';
 import { attachFiles, uploading, uploadsDone, visualUploads } from './uploads.js';
 import { changedRuns } from '../linediff.js';
 import { scrollerOf, shownBox } from '../util.js';
+import { visualPlaces } from './places.js';
 
 export { CantRead };
 
@@ -348,9 +349,10 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
   const map = blockMap(editor, embedPatterns(embedKinds));
   const inputs = [];
   const placedRanges = new Set();
-  let rev = 0, disabled = false;
+  let rev = 0, disabled = false, places = null;
   // setReadOnly: whether the editor had the focus when it was made read-only.
   let refocus = false;
+  const placesOf = () => (places ||= visualPlaces(editor, host, map));
 
   editor.on('transaction', ({ transaction: tr }) => {
     if (!tr.docChanged) return;
@@ -447,6 +449,9 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
     uploading: () => uploading(editor),
     uploadsDone: () => uploadsDone(editor),
     taskListTarget: () => taskListTarget(editor, placedRanges),
+    // Where the others are (places.js), made at the first question.
+    caretLine: () => placesOf().caretLine(),
+    showPlaces: list => placesOf().show(list),
   };
 }
 

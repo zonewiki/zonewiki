@@ -3,11 +3,13 @@ file row who else has the page's editor open, and on which section; the
 page's view says "bob is editing now" while bob's draft is open in his
 editor."""
 
+import json
 import time
 
+import pytest
 from playwright.sync_api import expect
 
-from editor_driver import ask_now, editor_focused, page_editor
+from editor_driver import ask_now, editor_focused, page_editor, selection_spot
 from tests import layout
 from tests import settings
 
@@ -138,4 +140,154 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
     # bob leaves his editor: no pill.
     bob.goto("/page/garden")
     ask_now(alice)
+    expect(pill).to_have_count(0)
+
+
+# A page of each kind of block the visual editor maps a line to: a heading,
+# a paragraph, a nested list, a table, a code block; its lines, 0-based:
+# Garden 0, Roses. 2, Tulips 4, Red tulips 5, Daisies 6, Beds 8, the
+# table's rows 10 to 13 (11 the delimiter), the code 15 to 18, Lilies. 20.
+GARDEN = ("# Garden\n\nRoses.\n\n- Tulips\n  - Red tulips\n- Daisies\n\n## Beds\n\n"
+          "| Bed | Plant |\n| --- | --- |\n| North | Roses |\n| South | Lilies |\n\n"
+          "```\nmake beds\nwater\n```\n\nLilies.\n")
+# Lines enough below it that the window scrolls.
+FIELD = "".join(f"\nField {k}.\n" for k in range(40))
+
+
+def _visual_pill_beside(pg, field, text):
+    """The one pill in pg's visual editor sits beside the line of text: at
+    its height, right of the field."""
+    pill = pg.locator(".place-pill")
+    expect(pill).to_have_count(1)
+    box, edge = pill.bounding_box(), field.locator.bounding_box()
+    assert abs(box["y"] - field.text_top(text)) < 6, (text, box, field.text_top(text))
+    assert box["x"] >= edge["x"] + edge["width"]
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_the_visual_editor_shows_the_pill_on_the_block_of_the_line(page, new_page, wiki, monkeypatch):
+    """Where the others are (docs/spec/editor.md), in the visual editor:
+    bob's pill beside the block alice sees for the line his caret is in (a
+    list item in a list in an item, a heading, a paragraph); it follows him
+    and goes when he leaves. Laying it moves nothing of alice's: her
+    selection, her focus, the window's scroll, and her editor has no
+    change to save."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    wiki.write("garden", GARDEN + FIELD)
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Garden")
+    alice, bob = page, new_page()
+    for pg, name in ((alice, "alice"), (bob, "bob")):
+        pg.request.post("/login", form={"username": name, "password": "pw"})
+    alice.goto("/edit/garden")
+    mine = page_editor(alice)
+    mine.expect_text(GARDEN + FIELD)
+    bob.goto("/edit/garden")
+    his = page_editor(bob)
+    his.expect_text(GARDEN + FIELD)
+
+    his.caret_after("Gard")
+    assert "at=0" in ask_now(bob).request.url
+    ask_now(alice)
+    _visual_pill_beside(alice, mine, "Garden")
+    pill = alice.locator(".place-pill")
+    expect(pill).to_have_text("bob")
+    expect(pill).to_have_attribute("aria-hidden", "true")
+
+    # It moves with him, and moves nothing of alice's.
+    his.caret_after("Red tul")
+    assert "at=5" in ask_now(bob).request.url
+    mine.select_text("Lilies.")
+    alice.evaluate("window.scrollTo(0, 120)")
+    before = (selection_spot(mine), alice.evaluate("scrollY"))
+    ask_now(alice)
+    _visual_pill_beside(alice, mine, "Red tulips")
+    assert (selection_spot(mine), alice.evaluate("scrollY")) == before
+    assert editor_focused(alice)
+    expect(alice.locator("#save-dot")).not_to_have_class("save-dot unsaved")
+    mine.expect_text(GARDEN + FIELD)
+
+    for text, line in (("Beds", 8), ("Roses.", 2)):
+        his.caret_after(text)
+        assert f"at={line}" in ask_now(bob).request.url
+        ask_now(alice)
+        _visual_pill_beside(alice, mine, text)
+
+    # On a phone's width: a thin bar, his name its title.
+    alice.set_viewport_size({"width": 390, "height": 800})
+    expect(pill).to_have_class("place-pill place-bar")
+    expect(pill).to_have_attribute("title", "bob")
+    alice.set_viewport_size({"width": 1280, "height": 800})
+
+    bob.goto("/page/garden")
+    ask_now(alice)
+    expect(pill).to_have_count(0)
+    mine.expect_text(GARDEN + FIELD)
+
+
+def _answer_with(pg, editing):
+    """pg's next questions answered as the server answers them, but with
+    editing (who else is editing, and on which line) in place of its list."""
+    def answer(route):
+        res = route.fetch()
+        body = res.json()
+        body["editing"] = editing[0]
+        route.fulfill(response=res, body=json.dumps(body))
+    pg.route("**/api/page-hash/**", answer)
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_the_visual_pill_shows_a_line_on_its_block_or_not_at_all(page, wiki):
+    """Each line on the block the visual editor has it in: the first, an item
+    in a list in an item, a table's header (and its delimiter) and a row, a
+    code block's line, the last; a blank line between blocks, no line, or no
+    block (an empty page) shows none. Two on one block share its pill; a
+    name is text. Undo after a pill was laid takes back only the typing."""
+    wiki.write("garden", GARDEN)
+    wiki.write("empty", "")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Garden")
+    page.goto("/edit/garden")
+    mine = page_editor(page)
+    mine.expect_text(GARDEN)
+    mine.caret_after("Lilies.")
+    with page.expect_response("**/api/save/garden") as saved:
+        mine.type(" Too.")
+    assert saved.value.ok
+    editing = [[]]
+    _answer_with(page, editing)
+    pill = page.locator(".place-pill")
+    for line, text in ((0, "Garden"), (5, "Red tulips"), (10, "Plant"), (11, "Plant"), (13, "South"),
+                       (17, "water"), (20, "Lilies.")):
+        editing[0] = [{"name": "bob", "line": line}]
+        ask_now(page)
+        expect(pill).to_have_attribute("data-line", str(line))
+        _visual_pill_beside(page, mine, text)
+        expect(pill).to_have_text("bob")
+
+    editing[0] = [{"name": "<b>bob</b>", "line": 4}, {"name": "carol", "line": 4}]
+    ask_now(page)
+    _visual_pill_beside(page, mine, "Tulips")
+    expect(pill).to_have_text("<b>bob</b>, carol")
+    expect(pill.locator("b")).to_have_count(0)
+
+    # Laying it was no step: one undo takes back the typing, the pill stays.
+    with page.expect_response("**/api/save/garden") as saved:
+        mine.press("Control+z")
+        mine.expect_text(GARDEN)
+    assert saved.value.ok
+    expect(pill).to_have_count(1)
+
+    for editing[0] in ([{"name": "bob", "line": 3}], [{"name": "bob"}], []):
+        ask_now(page)
+        expect(pill).to_have_count(0)
+        editing[0] = [{"name": "bob", "line": 4}]
+        ask_now(page)
+        expect(pill).to_have_count(1)
+
+    page.goto("/edit/empty")
+    page_editor(page).expect_text("")
+    editing[0] = [{"name": "bob", "line": 0}]
+    ask_now(page)
+    expect(page.locator("#editing-note")).to_contain_text("bob")
     expect(pill).to_have_count(0)

@@ -955,7 +955,7 @@ Nothing is kept across a restart: the next questions fill it again.
 
 ### Where the others are
 
-While two people edit one page, each sees beside the line the other's caret is in a small pill with the other's name (the markdown editor's below; the visual editor shows none yet).
+While two people edit one page, each sees beside the line the other's caret is in a small pill with the other's name (each editor's below).
 It follows the other's caret once their question has told the server and yours has asked after it: each asks every 5 seconds while its tab is used, so within about 10 seconds.
 It stays on its line while you type above it or a change is taken; after a save it goes until the other's next question notes their line at the new hash.
 
@@ -966,10 +966,16 @@ A question without an answer (it failed, or a save aborted it) changes nothing; 
 Nothing is ever guessed from the line's text.
 `editsync.js` stays without the DOM: it asks the surface for the caret's line (`caretLine`) and hands it the places to show (`showPlaces([{name, line}])`, sorted by line and name, `[]` for none), both optional, so a surface without them shows nothing, and a `caretLine` or `showPlaces` that fails stops no question (no `at` is sent); after a switch of editor the places go to the surface shown, mapped into its text.
 
-In the markdown editor (`placePills` in `js/surface-markdown.js`) each line with someone on it has one pill, the names joined by commas (so several people on one line never overlap), in the accent, outside the field on its right beside the line's first row, where the line's top is measured in a mirror of the field as the bands of Where a change landed are (`textCoords`), so it follows wrapped lines and the window's scroll; cut with an ellipsis to the room to the card's edge and the column gap after it (10rem at most), so it never lies over the preview or a side column.
+In the markdown editor (`placePills` in `js/surface-markdown.js`) each line with someone on it has one pill, the names joined by commas (so several people on one line never overlap), in the accent, outside the field on its right beside the line's first row, where the line's top is measured in a mirror of the field as the bands of Where a change landed are (`textCoords`), so it follows wrapped lines and the window's scroll; cut with an ellipsis to the room up to the next column right of the card, or the window's edge where none shows (10rem at most), so it never lies over the preview or a side column (`layPills` in `js/placepills.js`, which the visual editor's pills share).
 Where that room is under 40px, or the window is a phone's (640px and narrower), it is a 3px bar in the accent in the field's left padding instead, the names its title.
 The pills lie under no pointer and are hidden from assistive technology (the file row's note says who is editing); they never take the focus or touch the field's value, caret, scroll or undo, and the names are text.
 They stay through typing, followed through it, and are measured again in the next frame only when the places, the lines above the last of them, the field's place or size, its scroll or the window's width changed (typing below them measures nothing); none while the field is hidden (`test_a_pill_shows_the_line_the_other_editor_is_in` in `tests/e2e/test_editing_now.py`).
+
+In the visual editor (`visualPlaces` in `js/visual/places.js`) a line is shown on the block the editor shows it in, found through the surface's block map (the page's pieces, each a run of top-level nodes and the markdown it writes, as `getText` writes them): a paragraph or a heading, a box (the frontmatter, an embed) as a whole; within a list the item whose line it is, within a table the row (the delimiter line the header's), within a fenced code block the code's line, each only where the piece's lines match its nodes (as many item lines as items, one line more than rows), else the piece's first node.
+A blank line between blocks, the head before the first, a line past the end and an empty page show none; nothing is guessed.
+The caret's line going up (`caretLine`) is the line of the block the selection's head is in, the same way (a paragraph's first line); in the empty last paragraph, which writes nothing, or where the page can't be written, there is none.
+The pills are the markdown editor's (`.place-pill`, laid after the editor's host, outside its DOM, the bar left of its text): nothing is dispatched for them, so they are never in the doc, the markdown written, the undo history or the selection, close no completion and make no change to save.
+Each follows the edits after through the doc's mapping, and goes when its node or character is taken out or a new text is set; they are laid again in the next frame after an edit or a change of the editor's or the window's size (`test_the_visual_editor_shows_the_pill_on_the_block_of_the_line`, `test_the_visual_pill_shows_a_line_on_its_block_or_not_at_all`).
 
 ### A clash
 

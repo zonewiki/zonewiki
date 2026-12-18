@@ -4,6 +4,7 @@ import { taskListDialog } from './tasklist.js';
 import { toggleCheckboxText } from './mdtext.js';
 import { changedLineRuns, lineStarts, offsetMap, placesDown } from './linediff.js';
 import { undoHistory } from './undohistory.js';
+import { layPills } from './placepills.js';
 
 // ── The markdown surface ─────────────────────────────────────────────────────
 // A markdown field (the page editor's textarea, a task's notes, a comment)
@@ -386,38 +387,13 @@ function placePills(textarea) {
     layout = now;
     const shown = laid.list.length && !textarea.hidden && textarea.offsetParent;
     const lines = shown ? [...new Set(laid.list.map(p => p.line))] : [];
-    // Each pill kept, moved where it goes: none taken out and put back.
-    for (const pill of pills.splice(lines.length)) pill.remove();
-    if (!lines.length) return;
     const starts = lineStarts(text);
-    const coords = textCoords(textarea, lines.map(line => starts[line]));
-    const top = textarea.offsetTop + textarea.clientTop - textarea.scrollTop;
-    // The room on the field's right: to the card's edge and the gap after
-    // it (the preview or a side column beyond), within the window.
-    const col = textarea.closest('.page-col');
-    const edge = col ? col.getBoundingClientRect().right + (parseFloat(getComputedStyle(col.parentElement).columnGap) || 0) : Infinity;
-    const room = Math.min(edge, document.documentElement.clientWidth) - textarea.getBoundingClientRect().right - 8;
-    const bar = room < 40 || matchMedia('(max-width: 640px)').matches;
-    lines.forEach((line, k) => {
-      const names = laid.list.filter(p => p.line === line).map(p => p.name).join(', ');
-      if (!pills[k]) {
-        pills[k] = document.createElement('div');
-        pills[k].setAttribute('aria-hidden', 'true');
-        textarea.after(pills[k]);
-      }
-      const pill = pills[k];
-      pill.className = bar ? 'place-pill place-bar' : 'place-pill';
-      if (pill.textContent !== names) pill.textContent = names;
-      pill.title = names;
-      pill.dataset.line = line;
-      Object.assign(pill.style, {
-        top: `${top + coords[k].top}px`,
-        height: `${coords[k].height}px`,
-        lineHeight: `${coords[k].height}px`,
-        left: `${textarea.offsetLeft + (bar ? textarea.clientLeft + 6 : textarea.offsetWidth + 4)}px`,
-        maxWidth: bar ? '' : `min(10rem, ${room}px)`,
-      });
-    });
+    const coords = lines.length ? textCoords(textarea, lines.map(line => starts[line])) : [];
+    const top = textarea.clientTop - textarea.scrollTop;
+    layPills(textarea, pills, lines.map((line, k) => ({
+      line, names: laid.list.filter(p => p.line === line).map(p => p.name).join(', '),
+      top: top + coords[k].top, height: coords[k].height,
+    })), textarea.clientLeft + 6);
   }
   return { show(list) { laid = { text: textarea.value, list }; layout = ''; lay(); } };
 }

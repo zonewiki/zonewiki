@@ -41,13 +41,13 @@ _SELECT = """(ta, [start, end, focus]) => {
     ta.setSelectionRange(at(start), at(end));
 }"""
 
-# Puts the caret right after the first occurrence of a text, after focusing
-# the field.
-_CARET_AFTER = """(ta, text) => {
+# Puts the caret right after the first occurrence of a text, or selects
+# that occurrence (select), after focusing the field.
+_CARET_AFTER = """(ta, [text, select]) => {
     const i = ta.value.indexOf(text);
     if (i < 0) throw new Error('not in the field: ' + text);
     ta.focus();
-    ta.setSelectionRange(i + text.length, i + text.length);
+    ta.setSelectionRange(select ? i : i + text.length, i + text.length);
 }"""
 
 
@@ -170,7 +170,11 @@ class MarkdownField:
     def caret_after(self, text: str):
         """Focuses the field and puts the caret right after the first
         occurrence of text."""
-        self.locator.evaluate(_CARET_AFTER, text)
+        self.locator.evaluate(_CARET_AFTER, [text, False])
+
+    def select_text(self, text: str):
+        """Focuses the field and selects the first occurrence of text."""
+        self.locator.evaluate(_CARET_AFTER, [text, True])
 
 
 class MarkdownOnly(Exception):
@@ -183,8 +187,9 @@ class MarkdownOnly(Exception):
 _LIVE = "const s = (await import('/public/js/editor.js')).editorSurface;"
 
 # Puts the caret right after the first occurrence of a text in the doc's
-# text (one text node: not across a mark's edge), and focuses the editor.
-_VISUAL_CARET_AFTER = """async text => {
+# text (one text node: not across a mark's edge), or selects that
+# occurrence (select), and focuses the editor.
+_VISUAL_CARET_AFTER = """async ([text, select]) => {
     %s
     const ed = s.editor;
     let at = -1;
@@ -195,7 +200,7 @@ _VISUAL_CARET_AFTER = """async text => {
     });
     if (at < 0) throw new Error('not in the editor: ' + text);
     ed.view.focus();   // now: Tiptap's focus command waits for the next frame, and keys before it go elsewhere
-    ed.commands.setTextSelection(at);
+    ed.commands.setTextSelection(select ? { from: at - text.length, to: at } : at);
 }""" % _LIVE
 
 
@@ -340,7 +345,12 @@ class VisualField:
     def caret_after(self, text: str):
         """Focuses the editor and puts the caret right after the first
         occurrence of text (as it reads, not as markdown)."""
-        self.page.evaluate(_VISUAL_CARET_AFTER, text)
+        self.page.evaluate(_VISUAL_CARET_AFTER, [text, False])
+
+    def select_text(self, text: str):
+        """Focuses the editor and selects the first occurrence of text (as
+        it reads, within one text node)."""
+        self.page.evaluate(_VISUAL_CARET_AFTER, [text, True])
 
 
 # The surface a test runs on (the editor_surface fixture, when the test

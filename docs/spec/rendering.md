@@ -885,6 +885,7 @@ They share code by `import`, not through `window`:
 | `js/shortcuts.js` | Keyboard shortcuts |
 | `js/mdedit.js` | `markdownEditor`: the markdown helpers of the editor and the task app's task description (formatting bar, completion, snippets, lists, uploads) |
 | `js/surface-markdown.js` | `markdownSurface`: a markdown field behind the editor surface's interface (The editor surface in `editor.md`), over `markdownEditor` |
+| `js/placepills.js` | `layPills`: the pills with the other editors' names beside their lines, both surfaces' (Where the others are in `editor.md`) |
 | `js/editor.js` | The editor: auto-save, preview, Enter on a wikilink, Make task, the text saved before Rename… or Delete…; which surface is live, the switch, the visual editor's `actions` |
 | `js/place.js` | The reader's place between a page's view and its editor (The reader's place in `editor.md`) |
 | `js/edittoc.js` | The editor's live contents in the left column (The contents while editing in `editor.md`) |
@@ -896,6 +897,7 @@ They share code by `import`, not through `window`:
 | `js/visual/uploads.js` | Files pasted, dropped or attached: a placeholder chip, then the link, through `uploadFile` (`js/uploads.js`) |
 | `js/visual/ticks.js` | A task item's tick stamped (`<!--d:…-->`) in the same transaction, as `toggleCheckboxText` does |
 | `js/visual/frontform.js` | The frontmatter's form (tags, TL;DR), writing only the key's lines |
+| `js/visual/places.js` | `visualPlaces`: the visual surface's `caretLine` and `showPlaces`, a markdown line to the block it is shown in (Where the others are in `editor.md`) |
 | `js/visual/paste.js` | The paste gate: clipboard HTML cleaned, office HTML made plain, images (The visual editor's paste in `editor.md`) |
 | `js/page.js` | Page view: checkboxes, `[[task:…]]` chips, sortable tables, syntax highlighting |
 | `js/figures.js` | `renderFigures`: math (KaTeX) and Mermaid diagrams, loading each library on first use (Math and diagrams) |
