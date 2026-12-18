@@ -96,13 +96,16 @@ export function simClock() {
 // focuses its textarea first, so it fires the input even when the field
 // had lost the focus; it doesn't while a dialog holds the focus: focus
 // false here is that, a dialog open (no typing either). type(t) is a key.
+// comp: an input method's composition open (composing()).
 export function fakeSurface(text, onInput) {
   return {
     text,
     rev: 0,
     focus: true,
+    comp: false,
     getText() { return this.text; },
     revision() { return this.rev; },
+    composing() { return this.comp; },
     applyText(t) {
       this.text = t;
       if (!this.focus) return;
@@ -142,8 +145,10 @@ export function heldResponse({ status, type, body, redirected = false, url = '' 
 // The transport, with two places a request waits: the outbox (made, not
 // yet sent: deliver sends the oldest) and the inbox (answered, not yet
 // handed to the module: release hands over the oldest). What a request
-// is: {kind: 'save' | 'hash' | 'leaving', pairs, query, keepalive}.
-export function heldTransport() {
+// is: {kind: 'save' | 'hash' | 'leaving' | 'post', pairs, query,
+// keepalive}; post is Done's form (or a link's): form() its fields as the
+// page's hidden inputs hold them, with the text.
+export function heldTransport(form) {
   const outbox = [];
   const inbox = [];
   const hold = req => {
@@ -157,16 +162,22 @@ export function heldTransport() {
     api: {
       save: (pairs, { keepalive }) => hold({ kind: 'save', pairs: pairs.map(([k, v]) => [k, v == null ? '' : String(v)]), keepalive: !!keepalive }),
       hash: query => hold({ kind: 'hash', query: { ...query } }),
-      leaving: () => hold({ kind: 'leaving', query: { leaving: '1' } }),
+      leaving: () => hold({ kind: 'leaving', query: { leaving: '1' }, keepalive: true }),
+      post: text => hold({ kind: 'post', pairs: [...form(), ['content', text]] }),
     },
   };
 }
 
 // The ui: every effect recorded in log (as {ui, …}, what the trace
 // compares), the dot's and the banner's state kept for the oracles.
-// applyMerged puts the text into the surface, as the page does.
-export function recordingUi(surface, log) {
-  const state = { dot: false, banner: false, notes: 0, applied: 0 };
+// applyMerged puts the text into the surface, as the page does; one put in
+// while a composition is open or the banner is up (but by Keep mine,
+// putting a left draft back: state.choosing) is noted in state.badTakes.
+// fields: the form's hidden inputs, as the module leaves them. Where the
+// page goes (reload, go, resubmit, submitChecked) is handed to away(what,
+// url), which the driver acts on.
+export function recordingUi(surface, log, fields, away) {
+  const state = { dot: false, banner: false, notes: 0, applied: 0, badTakes: [], said: [], choosing: false };
   const ui = {
     dot(unsaved) { state.dot = unsaved; log.push({ ui: 'dot', unsaved }); },
     mergeNote(by) { state.notes++; log.push({ ui: 'mergeNote', by }); },
@@ -174,17 +185,34 @@ export function recordingUi(surface, log) {
     // is open), so it is kept apart from what a trace compares.
     editing(others) { state.editing = (others || []).map(o => o.name); },
     applyMerged(text) {
+      if (surface().comp) state.badTakes.push({ why: 'composing', text });
+      if (state.banner && !state.choosing) state.badTakes.push({ why: 'banner', text });
       state.applied++;
       surface().applyText(text);
       log.push({ ui: 'applyMerged', text });
       return true;
     },
-    fields(changed) { log.push({ ui: 'fields', changed }); },
-    conflict(fromDone, info) {
+    fields(changed) {
+      log.push({ ui: 'fields', changed });
+      if ('hash' in changed) fields.set('file_hash', changed.hash);
+      if ('start' in changed) { fields.set('start_char', changed.start); fields.set('end_char', changed.end); }
+      if ('heading' in changed) fields.set('section_heading', changed.heading);
+      if ('leftBase' in changed) fields.delete('left_base');
+    },
+    conflict(info) {
       state.banner = true;
-      log.push({ ui: 'conflict', fromDone, error: info?.error ?? null });
+      log.push({ ui: 'conflict', error: info?.error ?? null, left: !!info?.left });
+      return {
+        say: async (what, res) => { state.said.push(what); log.push({ ui: 'say', what, status: res?.status ?? null }); },
+        remove: () => { state.banner = false; log.push({ ui: 'bannerGone' }); },
+      };
     },
     saveFailed(res) { log.push({ ui: 'saveFailed', status: res?.status ?? null }); },
+    toMarkdown() { return true; },
+    reload() { log.push({ ui: 'reload' }); away('reload'); },
+    go(url) { log.push({ ui: 'go', url: new URL(url).pathname }); away('go', url); },
+    resubmit() { log.push({ ui: 'resubmit' }); away('resubmit'); },
+    submitChecked() { log.push({ ui: 'submitChecked' }); away('submitChecked'); },
   };
   return { ui, state };
 }
@@ -261,9 +289,25 @@ export function editPage(html) {
   // The HTML parser drops one line break right after <textarea>.
   const text = unescape(area[1]).replace(/^\n/, '');
   const hash = input('section-file-hash');
+  // The form's hidden inputs, by name, as Done's post sends them.
+  const form = new Map(['section-file-hash', 'left-draft-base', 'editor-new', 'space-new-on', 'space-new-slug',
+                        'section-start-char', 'section-end-char', 'section-idx', 'section-heading']
+    .map(input).filter(Boolean));
+  const action = html.match(/<form id="editor-form"[^>]*action="([^"]*)"/);
+  const editPath = action ? unescape(action[1]) : null;
+  // Changes left here in conflict (#left-draft): offered with the banner.
+  const leftOf = id => {
+    const m = html.match(new RegExp(`<textarea id="${id}"[^>]*>([\\s\\S]*?)</textarea>`));
+    return m ? unescape(m[1]).replace(/^\n/, '') : null;
+  };
+  const leftAt = html.match(/<div id="left-draft" hidden data-at="([^"]*)"/);
+  const left = leftAt ? { left: { content: leftOf('left-draft-content'), at: unescape(leftAt[1]) },
+                          conflict: leftOf('left-draft-conflict') ?? undefined } : null;
   const start = input('section-start-char');
   return {
     text,
+    form,
+    left,
     page: {
       hash: hash ? hash[1] : undefined,
       hasHashField: !!hash,
@@ -275,6 +319,8 @@ export function editPage(html) {
         : null,
       canSave: true,
       canPoll: true,
+      editPath,
+      viewPath: editPath && editPath.replace(/^\/edit\//, '/page/'),
     },
   };
 }

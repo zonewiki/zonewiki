@@ -63,12 +63,12 @@ export const EDITORS = [['a', 'alice'], ['b', 'bob'], ['c', 'carol']];
 // was used since (use: a pointer moved; typing and focus are uses too).
 export const PROFILES = {
   calm: { type: 30, newline: 5, delete: 4, advance: 25, poll: 8, use: 3, flush: 20, deliver: 3, release: 3,
-          hide: 1, show: 1, focus: 1, blur: 1, reload: 1, assistant: 1, hand: 1 },
+          hide: 1, show: 1, focus: 1, blur: 1, reload: 1, assistant: 1, hand: 1, compose: 3 },
   racy: { type: 22, newline: 5, delete: 5, advance: 12, poll: 12, use: 3, flush: 3, deliver: 16, release: 16,
-          hide: 2, show: 2, focus: 1, blur: 1, reload: 2, assistant: 2, hand: 1 },
+          hide: 2, show: 2, focus: 1, blur: 1, reload: 2, assistant: 2, hand: 1, compose: 4 },
   faulty: { type: 22, newline: 4, delete: 4, advance: 14, poll: 10, use: 3, flush: 6, deliver: 12, release: 12,
             'lose-request': 3, 'lose-answer': 3, fail: 3, garbage: 2, hide: 1, show: 1, focus: 1, blur: 1,
-            reload: 1, assistant: 3, hand: 2 },
+            reload: 1, assistant: 3, hand: 2, compose: 2 },
 };
 
 // The faults of the network, each on the oldest request of an editor's
@@ -91,6 +91,12 @@ const NOTE_OVER_UNMERGED = 'no-merged-note-while-typing-on';
 // editor's own lost save. While known, a refusal that rule 5 judges
 // 'self' after such a loss is counted, not failed.
 const LOST_ANSWER_SELF_CLASH = 'a-save-whose-answer-was-lost-is-no-clash-with-itself';
+// A take with nothing typed since the last save (a save went while the
+// composition was open) puts the answer's text in under an open
+// composition: only the take over typing checks for one. While known, a
+// take under a composition of exactly the answer's text (plain) is
+// counted, not failed.
+const TAKE_UNDER_COMPOSITION = 'nothing-is-taken-while-a-composition-is-open';
 
 // The page's lines, and a text from them.
 export const linesOf = text => text.split('\n').filter((l, i, all) => !(l === '' && i === all.length - 1));
@@ -122,7 +128,7 @@ export class Sim {
     this.counts = Object.fromEntries(this.editors.map(e => [e.who, { token: 0, line: 0 }]));
     this.counts.m = { token: 0 };
     this.counts.h = { token: 0 };
-    this.stats = { merged: 0, taken: 0, banners: 0, statuses: {}, verdicts: {}, unmergedNotes: 0, restored: 0, stale: 0, selfClashes: 0,
+    this.stats = { merged: 0, taken: 0, banners: 0, statuses: {}, verdicts: {}, unmergedNotes: 0, restored: 0, stale: 0, selfClashes: 0, composedTakes: 0,
                    writes: { m: 0, h: 0 } };
     this.planted = false;
     this.known = new Set(cfg.known || []);
@@ -153,12 +159,14 @@ export class Sim {
     ed.used = true;
     ed.clock?.drop();
     ed.clock = editorClock(this.clock);
-    ed.net = heldTransport();
+    ed.form = loaded.form;
+    ed.net = heldTransport(() => [...ed.form]);
     ed.hidden = false;
     ed.surface = fakeSurface(loaded.text, () => ed.sync.typed());
     const log = { push: e => this.trace.push({ who: ed.who, ...e }) };
-    const { ui, state } = recordingUi(() => ed.surface, log);
+    const { ui, state } = recordingUi(() => ed.surface, log, ed.form, (what, url) => { ed.away = { what, url }; });
     ed.state = state;
+    ed.away = null;
     ed.sync = this.editSync({ surface: () => ed.surface, clock: ed.clock, transport: ed.net.api, ui, page: loaded.page });
   }
 
@@ -265,21 +273,27 @@ export class Sim {
   async release(ed) {
     const { req, res, lost } = ed.net.inbox.shift();
     const notes = ed.state.notes;
+    const applied = ed.state.applied;
+    const bad = ed.state.badTakes.length;
     if (lost) req.settle.reject(new TypeError('Failed to fetch'));
     else req.settle.resolve(heldResponse(res));
     await quiet();
     if (!lost && ed.state.notes > notes) this.noteShown(ed, req, res);
-    if (!lost) this.agree(ed, req, res);
+    if (!lost) this.agree(ed, req, res, ed.state.applied > applied);
+    const content = !lost && res.type.includes('json') ? JSON.parse(res.body).content : undefined;
+    for (const t of ed.state.badTakes.slice(bad)) t.plain = t.text === content;
     if (!lost && req.kind === 'save' && res.status === 409) ed.refused = true;
   }
 
   // The text ed and the page agree on after an answer handed over: a
-  // save's (200): the text sent, or the merged one if the field took it;
-  // a poll's with the page's text, if the field took it.
-  agree(ed, req, res) {
+  // save's (200): the text sent, or the merged one if the field took it
+  // (all of it, or its lines over the typing); a poll's with the page's
+  // text, if the field took it, or its lines over the typing (put: the
+  // answer put text into the field).
+  agree(ed, req, res, put) {
     if (res.status !== 200 || !res.type.includes('json')) return;
     const json = JSON.parse(res.body);
-    const taken = typeof json.content === 'string' && ed.surface.text === json.content;
+    const taken = typeof json.content === 'string' && (put || ed.surface.text === json.content);
     if (req.kind === 'save') ed.saveFault = ed.lostSaved = null;
     if (req.kind === 'save') ed.agreed = json.merged && taken ? json.content : new Map(req.pairs).get('content');
     else if (taken) ed.agreed = json.content;
@@ -414,6 +428,15 @@ export class Sim {
       case 'use':
         ed.used = true;
         break;
+      case 'compose':
+        // An input method's composition, open for ms (typing goes on in
+        // it): the module takes nothing into the field meanwhile.
+        if (canType && !ed.surface.comp) {
+          const s = ed.surface;
+          s.comp = true;
+          this.clock.setTimeout(() => { s.comp = false; }, step.ms);
+        }
+        break;
       case 'lose-request':
       case 'lose-answer':
       case 'fail':
@@ -438,6 +461,12 @@ export class Sim {
         if (ed.state.dot && ![...ed.net.outbox, ...ed.net.inbox.map(x => x.req)].some(r => r.kind === 'save')) {
           this.failures.push({ rule: 'saves', who: ed.who, why: 'typed, the dot on, and no save on its way',
                                time: this.clock.now() });
+        }
+        break;
+      case 'expect-text':
+        // A scripted check: ed's field lacks a token (nothing taken yet).
+        if (ed.surface.text.split(/\s+/).includes(step.lacks)) {
+          this.failures.push({ rule: 'take', who: ed.who, why: `${step.lacks} taken too early`, text: ed.surface.text });
         }
         break;
       case 'flush':
@@ -508,6 +537,7 @@ export class Sim {
       case 'advance': return { op, ms: c.pick([300, 2000, 5000]) };
       case 'flush': return { op };
       case 'show': return { op, who, bfcache: c.chance(0.3) };
+      case 'compose': return { op, who, ms: c.pick([300, 2000, 7000]) };
       case 'assistant': return { op, line, token: `m${++this.counts.m.token}` };
       case 'hand': return { op, line, token: `h${++this.counts.h.token}` };
       default: return { op, who };
@@ -562,6 +592,10 @@ export class Sim {
     const { failures, restored } = rule1(file, this.typed, this.deleted, this.editors);
     this.stats.restored = restored;
     for (const ed of this.editors) {
+      for (const t of ed.state.badTakes) {
+        if (t.why === 'composing' && t.plain && this.known.has(TAKE_UNDER_COMPOSITION)) this.stats.composedTakes++;
+        else failures.push({ rule: 'take', who: ed.who, ...t });
+      }
       if (ed.state.banner && !ed.refused) {
         failures.push({ rule: 5, who: ed.who, verdict: 'a banner with no refused save' });
       }
@@ -660,6 +694,7 @@ function tally(sum, run) {
   sum.stale += run.stats.stale;
   sum.excused += run.stats.excused;
   sum.selfClashes += run.stats.selfClashes;
+  sum.composedTakes += run.stats.composedTakes;
   sum.writes += run.stats.writes.m + run.stats.writes.h;
   sum.restored += run.stats.restored;
   for (const [k, v] of Object.entries(run.stats.verdicts)) sum.verdicts[k] = (sum.verdicts[k] || 0) + v;
@@ -676,7 +711,7 @@ async function main() {
   const env = { cfg, editSync, users: await signIn(cfg), assistant: serverAssistant(cfg.base, cfg.assistant) };
   const began = Date.now();
   const sum = { orders: 0, failed: 0, steps: 0, byProfile: {}, maxRounds: 0, checked: 0, underTwo: 0, banners: 0,
-                merged: 0, taken: 0, statuses: {}, tag: cfg.tag ?? 'r', editorsAll: 0, unmergedNotes: 0, restored: 0, writes: 0, stale: 0, excused: 0, selfClashes: 0,
+                merged: 0, taken: 0, statuses: {}, tag: cfg.tag ?? 'r', editorsAll: 0, unmergedNotes: 0, restored: 0, writes: 0, stale: 0, excused: 0, selfClashes: 0, composedTakes: 0,
                 verdicts: {}, rules: {} };
   const tag = cfg.tag ?? 'r';
   if (cfg.mode === 'twice') {

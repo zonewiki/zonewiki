@@ -49,9 +49,6 @@ SYNC = REPO / "public" / "js" / "editsync.js"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 
-# editsync.js as an .mjs file: an older Node only loads a file as an ES
-# module by that extension (there is no package.json to say so).
-
 # The editors' users (tests/sim/driver.mjs's EDITORS): a, b and c; carol's
 # MCP token is the assistant's.
 EDITSIM_TOKEN = "sim-token-carol"
@@ -75,30 +72,36 @@ KNOWN = {
     "no-merged-note-while-typing-on": "a merged answer while typing on shows the merged note over a field without the merge",
     "a-save-whose-answer-was-lost-is-no-clash-with-itself":
         "a save whose answer was lost: the next save names the older text and is refused against the lost one",
+    "nothing-is-taken-while-a-composition-is-open":
+        "with nothing typed since the last save, the page's text is put in under an open composition",
 }
 
 # Faults put into a copy of editsync.js, each to be caught by one rule
-# within the default orders: name -> (the text replaced, its replacement,
-# the rule).
+# within the default orders: name -> (the texts replaced, each with its
+# replacement; the rule).
 EDITSIM_PLANTS = {
     # Typing never saved: the timer is never set.
-    "never-saves": ("timer = clock.setTimeout(autoSave, 2000);", "timer = null;", "2"),
+    "never-saves": ([("timer = clock.setTimeout(autoSave, 2000);", "timer = null;")], "2"),
     # A save sends the text without its first line's last token, and marks
     # the field saved: the token in no page and no field that says so.
-    "sends-less": ("const content = surface().getText();\n      if (content === null) return;\n      const sent",
-                   "const content = surface().getText()?.replace(/ [a-z]\\d+\\n/, '\\n');\n"
-                   "      if (content === null) return;\n      const sent", "1"),
+    "sends-less": ([("const content = surface().getText();\n      if (content === null) return;\n      const sent",
+                     "const content = surface().getText()?.replace(/ [a-z]\\d+\\n/, '\\n');\n"
+                     "      if (content === null) return;\n      const sent")], "1"),
     # A plain save keeps the hash it had: the next save is refused against
     # the editor's own earlier one.
-    "old-hash": ("    if (json) setHash(json.file_hash, json.start_char, json.end_char);\n  }",
-                 "  }", "5"),
+    "old-hash": ([("    sent.surface.markSaved?.(sent.rev);\n    setHash(json.file_hash, json.start_char, json.end_char);\n",
+                   "    sent.surface.markSaved?.(sent.rev);\n")], "5"),
     # A merged answer taken without its hash.
-    "merged-old-hash": ("      setHash(json.file_hash, json.start_char, json.end_char);\n      ui.dot(false);\n    } else {",
-                        "      ui.dot(false);\n    } else {", "5"),
+    "merged-old-hash": ([("      lastSaved = mark(json.content);\n      setHash(json.file_hash, json.start_char, json.end_char);\n"
+                          "      ui.dot(false);\n    } else if",
+                          "      lastSaved = mark(json.content);\n      ui.dot(false);\n    } else if")], "5"),
     # A save answered with the login page counts as saved: the dot goes
     # off over a text the page never got.
-    "login-page-saved": ("      if (res.ok && !res.headers.get('content-type')?.includes('json')) throw new Error('not the save API\\'s answer');\n",
-                         "", "1"),
+    "login-page-saved": ([("    if (res.redirected || !isAnswer(body)) throw new Error('not the save API\\'s answer');\n",
+                           "    if (res.redirected || !isAnswer(body)) return { ok: true, status: res.status, res, body: { file_hash: '' } };\n")],
+                         "1"),
+    # The other's lines taken while a composition is open.
+    "takes-while-composing": ([("    if (surface().composing()) return false;\n", "")], "take"),
 }
 
 
@@ -106,10 +109,18 @@ EDITSIM_PLANTS = {
 def editsim_sync(tmp_path_factory) -> Path:
     """A folder with editsync.js as an .mjs file: an older Node only loads
     a file as an ES module by that extension (there is no package.json to
-    say so)."""
+    say so); linediff.js beside it."""
     folder = tmp_path_factory.mktemp("editsim")
-    (folder / "editsync.mjs").write_text(SYNC.read_text(encoding="utf-8"), encoding="utf-8")
+    editsim_copy(SYNC.read_text(encoding="utf-8"), folder / "editsync.mjs")
     return folder
+
+
+def editsim_copy(text: str, path: Path) -> None:
+    """editsync.js's text as the .mjs file path, its one import,
+    linediff.js, beside it as an .mjs file too."""
+    path.write_text(text.replace("'./linediff.js'", "'./linediff.mjs'"), encoding="utf-8")
+    (path.parent / "linediff.mjs").write_text((SYNC.parent / "linediff.js").read_text(encoding="utf-8"),
+                                             encoding="utf-8")
 
 
 @pytest.fixture()
@@ -154,11 +165,12 @@ def editsim_failures(lines: list[dict]) -> str:
 def editsim_planted(name: str, folder: Path) -> str:
     """A copy of editsync.js in folder with the planted fault name
     (EDITSIM_PLANTS), as a file: URL."""
-    old, new, _ = EDITSIM_PLANTS[name]
     text = SYNC.read_text(encoding="utf-8")
-    assert text.count(old) == 1, f"plant {name}: its text is no longer in editsync.js"
+    for old, new in EDITSIM_PLANTS[name][0]:
+        assert text.count(old) == 1, f"plant {name}: its text is no longer in editsync.js"
+        text = text.replace(old, new)
     path = folder / f"editsync-{name}.mjs"
-    path.write_text(text.replace(old, new), encoding="utf-8")
+    editsim_copy(text, path)
     return path.as_uri()
 
 
@@ -223,7 +235,7 @@ def test_a_planted_fault_fails_its_rule(editsim_server, tmp_path, plant):
     """A fault put into editsync.js (or, merged-409, into the server's
     answer: a clean merge refused) fails its rule within the default
     orders, seed 1's first."""
-    rule = EDITSIM_PLANTS[plant][2] if plant in EDITSIM_PLANTS else "5"
+    rule = EDITSIM_PLANTS[plant][1] if plant in EDITSIM_PLANTS else "5"
     cfg = {"sync": editsim_planted(plant, tmp_path)} if plant in EDITSIM_PLANTS else {"plant": plant}
     (seed, orders), _ = editsim_default_orders()
     lines, summary = editsim_run(editsim_server, tmp_path, seed=seed, orders=orders, stop=rule, tag=f"p-{plant}", **cfg)
@@ -238,13 +250,16 @@ def test_a_planted_fault_fails_rule_2_with_its_seed(editsim_server, tmp_path):
     again, while the same steps without the fault pass."""
     lines, summary = editsim_run(editsim_server, tmp_path, seed=EDITSIM_SEED, orders=40, profile="racy",
                                  plant="merged-text", stop=2, tag="plant")
+    # The order the run stopped at: rule 2 failed there (an earlier one may
+    # fail on rule 5 alone: the editor's next save refused, as its field
+    # lost the other side's lines).
     assert lines, summary
-    first = lines[0]
-    assert first["rule"] == 2 and first["seed"] == EDITSIM_SEED and first["case"]["steps"]
+    first = lines[-1]
+    assert any(f["rule"] == 2 for f in first["failures"]) and first["seed"] == EDITSIM_SEED and first["case"]["steps"], editsim_failures(lines)
     assert "SIM_SEED=1 " in first["replay"]
     again, _ = editsim_run(editsim_server, tmp_path, mode="steps", file=first["stepsFile"], plant="merged-text",
                            tag="plant-again")
-    assert again and again[0]["rule"] == 2
+    assert again and any(f["rule"] == 2 for f in again[0]["failures"])
     clean, summary = editsim_run(editsim_server, tmp_path, mode="steps", file=first["stepsFile"], tag="clean")
     assert not clean and summary["orders"] == 1, editsim_failures(clean)
 

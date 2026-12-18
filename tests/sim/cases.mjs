@@ -134,8 +134,9 @@ export const cases = [
   },
   {
     // b saves; a's save, crossed with b's, is merged, and a types on
-    // before the answer comes: the field is left alone (right), but the
-    // note "merged with bob's changes" shows over a field without them.
+    // before the answer comes, next to b's line: the field is left alone
+    // (right), but the note "merged with bob's changes" shows over a
+    // field without them.
     name: 'no-merged-note-while-typing-on',
     fails: { rule: 'note', who: 'a' },
     editors: 2,
@@ -147,7 +148,7 @@ export const cases = [
       { op: 'deliver', who: 'b' },
       { op: 'release', who: 'b' },
       { op: 'deliver', who: 'a' },
-      { op: 'type', who: 'a', line: 'L2', token: 'a2' },
+      { op: 'type', who: 'a', line: 'L8', token: 'a2' },
       { op: 'release', who: 'a' },
     ],
     expect: { banners: 0 },
@@ -201,6 +202,46 @@ export const cases = [
       { op: 'type', who: 'a', line: 'L3', token: 'a2' },
       { op: 'advance', ms: 2000 },
       { op: 'flush' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
+    // a's composition stays open (an input method's candidates), the
+    // text composed so far goes out with the auto-save, so a holds what
+    // it saved; b's change comes with a's next poll and is put into the
+    // field under the open composition.
+    name: 'nothing-is-taken-while-a-composition-is-open',
+    fails: { rule: 'take', who: 'a' },
+    editors: 2,
+    lines: 8,
+    steps: [
+      { op: 'compose', who: 'a', ms: 7000 },
+      { op: 'type', who: 'a', line: 'L1', token: 'a1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+      { op: 'type', who: 'b', line: 'L7', token: 'b1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+      { op: 'poll', who: 'a' },
+      { op: 'flush' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
+    // a types in an open composition when b's change comes with a poll:
+    // the field is left alone; once it ends, everyone meets on the page.
+    name: 'typing-in-a-composition-takes-after-it-ends',
+    editors: 2,
+    lines: 8,
+    steps: [
+      { op: 'type', who: 'b', line: 'L7', token: 'b1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+      { op: 'compose', who: 'a', ms: 2000 },
+      { op: 'type', who: 'a', line: 'L1', token: 'a1' },
+      { op: 'poll', who: 'a' },
+      { op: 'flush' },
+      { op: 'expect-text', who: 'a', lacks: 'b1' },
     ],
     expect: { banners: 0 },
   },
