@@ -220,7 +220,11 @@ export class Sim {
   }
 
   // GET /edit/<slug> as the editor's user, and a new editSync from it.
+  // The requests a gone tab of the same user still has out (keepalive: the
+  // save on leaving) reach the server first: a browser sends them as the
+  // tab goes, before the user can open the page again.
   async load(ed) {
+    for (const g of this.ghosts) if (g.who === ed.who) while (g.net.outbox.length) await this.deliver(g);
     const res = await this.users[ed.user].request(`/edit/${this.slug}${ed.section ? `?section=${ed.section}` : ''}`,
                                                   { redirect: 'follow' });
     const loaded = res.status === 200 ? editPage(res.body) : null;
