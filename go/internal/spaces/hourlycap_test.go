@@ -2,6 +2,7 @@ package spaces
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -26,7 +27,8 @@ func TestHourlyCap(t *testing.T) {
 	t.Parallel()
 	wk := testSpaces(t, nil)
 	c := newHourlyCap(2)
-	if !c.Take(wk.Spaces, "a") || !c.Take(wk.Spaces, "a") || c.Take(wk.Spaces, "a") || !c.Take(wk.Spaces, "b") {
-		t.Error("cap")
+	took := []bool{c.Take(wk.Spaces, "a"), c.Take(wk.Spaces, "a"), c.Take(wk.Spaces, "a"), c.Take(wk.Spaces, "b")}
+	if want := []bool{true, true, false, true}; !slices.Equal(took, want) {
+		t.Errorf("a, a, a, b took %v; want %v", took, want)
 	}
 }

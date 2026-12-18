@@ -117,8 +117,10 @@ func TestCountMail(t *testing.T) {
 	if ok, _ := web(wk).countMail("reset", "bob", resetsPerUserDay, resetsPerWikiHour); ok {
 		t.Error("bob gets a fourth reset in a day")
 	}
-	if !count("bob") || !count("bob") {
-		t.Error("bob's resets stop his confirmation links")
+	for i := 1; i < confirmsPerUserDay; i++ { // one was sent after the broken file
+		if !count("bob") {
+			t.Fatalf("bob's resets stop his confirmation link %d", i+1)
+		}
 	}
 }
 

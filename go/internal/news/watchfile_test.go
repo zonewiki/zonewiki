@@ -75,8 +75,11 @@ func TestSetMailsSaysAWatchFileIsUnread(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) || !wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) {
+	if !wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) {
 		t.Error("refused, with the file mended")
+	}
+	if !wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) {
+		t.Error("refused the same choice again, which changes nothing")
 	}
 	if w := wk.WatchesOf("alice"); w.Watch["notes"] != 1 || !slices.Equal(w.Mail, []string{"mentioned"}) {
 		t.Errorf("after the write: %+v", w)
