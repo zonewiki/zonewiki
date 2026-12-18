@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import wait_until
-from editor_driver import ask_now, page_editor, switch_editor
+from editor_driver import ask_now, markdown_field, page_editor, switch_editor
 from tests import settings
 
 PAGE = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
@@ -503,7 +503,8 @@ def test_the_text_is_read_only_while_the_banner_shows(clash, wiki):
     editor = page_editor(alice)
     held = editor.text()
     # The field itself (the visual one isn't contenteditable now).
-    alice.locator("#editor-textarea:visible, #editor-form .zv-host .ProseMirror").first.click()
+    field = markdown_field(alice).locator
+    (field if field.is_visible() else alice.locator("#editor-form .zv-host .ProseMirror")).click()
     alice.keyboard.type(" Later.")
     alice.locator(".format-bar:visible, .zv-toolbar:visible").first.get_by_role("button", name="Table", exact=True).click()
     alice.wait_for_timeout(100)
@@ -562,7 +563,7 @@ def test_merge_by_hand_leaves_nothing_to_undo(clash):
     field's own history starts over, docs/spec/editor.md, Undo)."""
     alice, _, banner = clash
     banner.get_by_role("button", name="Merge by hand").click()
-    field = alice.locator("#editor-textarea")
+    field = markdown_field(alice).locator
     expect(field).to_have_value(re.compile(r"=======\nFirst\. By Bob\.\n>>>>>>> bob"))
     merged = field.input_value()
     field.focus()
@@ -585,7 +586,7 @@ def test_keep_mine_of_changes_left_leaves_nothing_to_undo(editors, wiki):
     banner = alice.locator(".conflict-banner")
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_have_count(0)
-    field = alice.locator("#editor-textarea")
+    field = markdown_field(alice).locator
     expect(field).to_have_value(PAGE.replace("First.", "First. By Alice."))
     field.focus()
     alice.keyboard.press("Control+z")

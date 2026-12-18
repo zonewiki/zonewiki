@@ -32,7 +32,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, wait_until
-from editor_driver import ask_now, page_editor, save_elsewhere
+from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere
 from tests import settings
 
 DOING = {
@@ -368,7 +368,7 @@ def run_cell(doing, surface, place, together, wiki):
             # nor holding a caret to keep (the markdown field keeps both).
             expect(alice.locator("#editor-form .zv-host .ProseMirror")).to_have_attribute("contenteditable", "false")
             return
-        expect(alice.locator("#editor-textarea")).to_have_js_property("readOnly", True)
+        expect(markdown_field(alice).locator).to_have_js_property("readOnly", True)
     else:
         editor.expect_text(want)
         expect(alice.locator(".conflict-banner")).to_have_count(0)

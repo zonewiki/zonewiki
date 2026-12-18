@@ -33,4 +33,4 @@ def test_text_typed_on_a_clicked_task_list_goes_before_it(page, wiki):
 def test_undo_takes_back_my_typing_not_their_change(page, wiki):
     # Firefox, too, sends a beforeinput for Ctrl+Z, and runs its own undo
     # for execCommand('undo') with only an input after it.
-    undo_mine_core(page, wiki, "in my line")
+    undo_mine_core(page, wiki, "above")
