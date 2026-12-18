@@ -48,6 +48,9 @@ func naiveSpaceChanges(wk *spacesTestWiki, user access.Asker, name string) []Spa
 		}
 		out = append(out, c)
 	}
+	if sc.Err() != nil {
+		return []SpaceChange{}
+	}
 	slices.Reverse(out)
 	return out
 }
@@ -87,5 +90,26 @@ func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 				t.Errorf("%s, %s: %+v, alone %+v", who, name, got[name], want)
 			}
 		}
+	}
+}
+
+// A log with a line too long to read (over 1 MB) can't say the latest
+// changes: it lists none, as an unreadable log does, rather than those
+// before the line as if they were the latest.
+func TestSpacesChangesListNoneOfALogCutShort(t *testing.T) {
+	t.Parallel()
+	wk := spacesOpsWiki(t)
+	log := `{"at":"2026-12-01T10:00:00Z","by":"alice","space":"garden","added":["u1"]}` + "\n" +
+		`{"at":"2026-12-02T10:00:00Z","by":"alice","space":"garden","added":["` + strings.Repeat("u", 1<<20) + `"]}` + "\n" +
+		`{"at":"2026-12-03T10:00:00Z","by":"alice","space":"garden","added":["u3"]}` + "\n"
+	if err := os.WriteFile(wk.StatePath(people.SpacesLogName), []byte(log), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, shown := wk.SpacesChanges(access.AsUser("alice"), "garden")["garden"]
+	if !shown || len(got) != 0 {
+		t.Errorf("shown %v, %+v; want shown, none", shown, got)
+	}
+	if alone := naiveSpaceChanges(wk, access.AsUser("alice"), "garden"); !reflect.DeepEqual(alone, got) {
+		t.Errorf("alone %+v, batch %+v", alone, got)
 	}
 }

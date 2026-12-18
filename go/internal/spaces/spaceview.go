@@ -298,8 +298,8 @@ func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
 // (ManagesSpace): so an admin who lets themselves in, and out again, is
 // seen to by its members. No key (nil) for a space anyone else asks of,
 // nor for an ended space, which is no one's, and a line of such a space is
-// passed over. A log that can't be read lists none: the list itself is
-// what holds.
+// passed over. A log that can't be read, or not to its end, lists none:
+// the list itself is what holds.
 func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string][]SpaceChange {
 	out := map[string][]SpaceChange{}
 	for _, name := range names {
@@ -329,21 +329,31 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string]
 		if !shown {
 			continue
 		}
-		c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left}
-		c.At, _ = time.Parse(time.RFC3339, l.At)
-		if l.Title != nil {
-			c.Title = cmp.Or(*l.Title, l.Space) // none: its name
-		}
-		if l.Listed != nil {
-			c.Listed = map[bool]string{true: "on", false: "off"}[*l.Listed]
-		}
 		if len(got) == spaceChangesShown {
 			got = got[1:]
 		}
-		out[l.Space] = append(got, c)
+		out[l.Space] = append(got, spaceChangeOf(l))
+	}
+	if sc.Err() != nil { // a line over 1 MB: the latest changes can't be told
+		for name := range out {
+			out[name] = []SpaceChange{}
+		}
 	}
 	for _, got := range out {
 		slices.Reverse(got)
 	}
 	return out
+}
+
+// spaceChangeOf: the row a line of the spaces log is in SpacesChanges.
+func spaceChangeOf(l people.SpaceLogLine) SpaceChange {
+	c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left}
+	c.At, _ = time.Parse(time.RFC3339, l.At)
+	if l.Title != nil {
+		c.Title = cmp.Or(*l.Title, l.Space) // none: its name
+	}
+	if l.Listed != nil {
+		c.Listed = map[bool]string{true: "on", false: "off"}[*l.Listed]
+	}
+	return c
 }
