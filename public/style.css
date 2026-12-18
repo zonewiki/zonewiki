@@ -901,8 +901,10 @@ main {
 .page-content hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
 
 .page-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .875rem; }
-/* Rows apart by lines only, no grid: the header row on a firmer line. */
+/* Rows apart by lines, the header row on a firmer line; columns apart by a
+   fainter line between them, none on the table's outer edges. */
 .page-content th, .page-content td { padding: .45rem .75rem; border: 0; border-bottom: 1px solid var(--border); text-align: left; }
+.page-content :is(th, td) + :is(th, td) { border-inline-start: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .page-content th { font-weight: 600; border-bottom: 1.5px solid color-mix(in srgb, var(--muted) 45%, var(--border)); }
 /* Sortable tables (zonewiki.js): the arrow shows the sort; a faint ↕ on hover
    says the header can be clicked. */
