@@ -80,25 +80,76 @@ def test_an_idle_editor_takes_a_change_made_elsewhere(editors, wiki, editor_surf
     expect(alice.locator(".conflict-banner")).to_have_count(0)
 
 
+def fresh_clock_held(pg):
+    """pg's timers stopped (page.clock), so a tint stays until the test runs
+    the clock on. While held, expect() and actions that wait for the page
+    would wait for ever (page_editor's first look too): look with
+    fresh_texts and fresh_seen instead, and resume before them."""
+    pg.clock.install()
+    pg.clock.pause_at(pg.evaluate("Date.now()") + 1000)
+
+
+def fresh_seen(pg, predicate):
+    """wait_until for a page whose clock is held."""
+    wait_until(pg, predicate, settled=False)
+
+
+def fresh_texts(pg):
+    return pg.locator(".zv-host .zv-fresh").all_text_contents()
+
+
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
 def test_the_visual_editor_marks_the_blocks_it_took_for_a_while(editor_surface, editors, wiki):
     """alice's visual editor, taking bob's line, marks its paragraph (not
-    the others) and unmarks it after its time; her text and undo are as
-    without the mark."""
+    the others) for 4 s; her text and undo are as without the mark."""
     alice, bob = editors
-    alice.clock.install()
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
-    took_live(alice, PAGE.replace("Second.", "Second. By Bob."))
-    fresh = alice.locator(".zv-host .zv-fresh")
-    expect(fresh).to_have_count(1)
-    expect(fresh).to_have_text("Second. By Bob.")
-    type_after(alice, " By Alice.", "First.")
-    expect(fresh).to_have_text("Second. By Bob.")   # mapped through her typing
-    alice.clock.fast_forward(4100)
-    expect(fresh).to_have_count(0)
+    editor = page_editor(alice)
+    fresh_clock_held(alice)
+    alice.unroute("**/api/page-hash/**")
+    alice.mouse.move(3, 3)
+    alice.clock.run_for(5500)               # to the editor's next question
+    fresh_seen(alice, lambda: fresh_texts(alice) == ["Second. By Bob."])
+    editor.caret_after("First.")
+    alice.keyboard.type(" By Alice.")
+    fresh_seen(alice, lambda: "By Alice" in editor.text())
+    assert fresh_texts(alice) == ["Second. By Bob."]    # mapped through her typing
+    alice.clock.run_for(3900)
+    assert fresh_texts(alice) == ["Second. By Bob."]
+    alice.clock.run_for(200)
+    assert fresh_texts(alice) == []
+    alice.clock.resume()
+    expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
     alice.keyboard.press("Control+z")
-    page_editor(alice).expect_text(PAGE.replace("Second.", "Second. By Bob."))
+    editor.expect_text(PAGE.replace("Second.", "Second. By Bob."))
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+@pytest.mark.parametrize("broken", ["Decoration.node", "DecorationSet.prototype.add"])
+def test_a_tint_that_fails_takes_the_change_all_the_same(editor_surface, editors, wiki, broken):
+    """The tint failing (a test breaks its parts) leaves the take as it is
+    without it: bob's line in, the visual editor kept, and alice's next save
+    writes both lines."""
+    alice, bob = editors
+    alice.evaluate("""async broken => {
+        const m = await import('/public/vendor/tiptap/tiptap.js');
+        const [cls, ...path] = broken.split('.'), name = path.pop();
+        const at = path.reduce((o, k) => o[k], m[cls]), was = at[name];
+        at[name] = function (...args) {   // the tint's calls only (zvFresh in a decoration's spec)
+            if (args.flat().some(a => a?.zvFresh !== undefined || a?.spec?.zvFresh !== undefined)) throw new Error('a test: no tint');
+            return was.apply(this, args);
+        };
+    }""", broken)
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    want = PAGE.replace("Second.", "Second. By Bob.")
+    took_live(alice, want)
+    expect(alice.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(alice.locator(".zv-host .zv-fresh")).to_have_count(0)
+    type_after(alice, " By Alice.", "First.")
+    saved(alice)
+    assert wiki.read("plans") == want.replace("First.", "First. By Alice.")
 
 
 def test_an_idle_section_editor_takes_a_change_to_its_section(editors, wiki):
@@ -120,9 +171,16 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_su
     alice, bob = editors
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
-    type_after(alice, " By Alice.", "First.")
-    saved(alice)
     editor = page_editor(alice)
+    fresh_clock_held(alice)
+    editor.caret_after("First.")
+    alice.keyboard.type(" By Alice.")
+    alice.clock.run_for(2500)        # to her auto-save
+    fresh_seen(alice, lambda: "By Bob" in editor.text())
+    if editor_surface == "visual":
+        assert fresh_texts(alice) == ["Second. By Bob."]   # his, not hers
+    alice.clock.resume()
+    saved(alice)
     editor.expect_text(PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob."))
     expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
     expect(alice.locator(".conflict-banner")).to_have_count(0)
@@ -131,7 +189,6 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_su
     if editor_surface == "markdown":
         assert editor.caret() == editor.text().index("By Alice.") + len("By Alice.")
     else:
-        expect(alice.locator(".zv-host .zv-fresh")).to_have_text(["Second. By Bob."])   # his, not hers
         editor.type("!")
         editor.expect_text(re.compile(r"First\. By Alice\.!\n"))
         alice.keyboard.press("Control+z")
@@ -352,8 +409,11 @@ def test_changes_left_in_conflict_come_back_on_the_next_visit(editors, wiki):
     banner = alice.locator(".conflict-banner")
     expect(banner).to_contain_text("You left changes here")
     expect(banner.get_by_role("button", name="Merge by hand")).to_be_visible()
-    banner.get_by_role("button", name="Keep mine").click()
-    expect(banner).to_have_count(0)
+    fresh_clock_held(alice)
+    banner.get_by_role("button", name="Keep mine").dispatch_event("click")
+    fresh_seen(alice, lambda: banner.count() == 0)
+    assert fresh_texts(alice) == []       # her own text: no tint
+    alice.clock.resume()
     assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice.")
     assert not kept.exists()
     assert "First. By Bob." in wiki.git("show", "HEAD:plans.md")     # his, in git

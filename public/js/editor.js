@@ -509,7 +509,7 @@ if (editorTextarea && previewPane) {
       if (first >= 0) surface.placeCaret(first);
     });
     document.getElementById('conflict-overwrite').addEventListener('click', async () => {
-      if (info.left && !applyMerged(info.left.content)) return;
+      if (info.left && !applyMerged(info.left.content)) return;   // hers: not marked as another's
       const content = surface.getText();
       if (content === null) { showSaveFailed(null); return; }
       const sent = mark(content);

@@ -255,10 +255,10 @@ function scrollBelowTopBar(view) {
 }
 
 // The blocks another's changes brought in (applyText's fresh ones) marked
-// for a while (zv-fresh, a node decoration: no change to the doc, the
+// for FRESH_MS (zv-fresh, a node decoration: no change to the doc, the
 // selection or the history), mapped through the edits after; a meta
-// { add: decorations } or { drop: id } on a transaction. The time is the
-// host's data-fresh-ms if it has one (the tests shorten it), else 4 s.
+// { add: decorations } or { drop: id } on a transaction. A mark that
+// fails is only a mark not shown: its state is then empty.
 const FRESH = new PluginKey('zvFresh');
 const FRESH_MS = 4000;
 const freshMarks = Extension.create({
@@ -269,11 +269,16 @@ const freshMarks = Extension.create({
       state: {
         init: () => DecorationSet.empty,
         apply(tr, set) {
-          const meta = tr.getMeta(FRESH);
-          set = set.map(tr.mapping, tr.doc);
-          if (meta?.add) return set.add(tr.doc, meta.add);
-          if (meta?.drop !== undefined) return set.remove(set.find(undefined, undefined, spec => spec.zvFresh === meta.drop));
-          return set;
+          try {
+            const meta = tr.getMeta(FRESH);
+            set = set.map(tr.mapping, tr.doc);
+            if (meta?.add) return set.add(tr.doc, meta.add);
+            if (meta?.drop !== undefined) return set.remove(set.find(undefined, undefined, spec => spec.zvFresh === meta.drop));
+            return set;
+          } catch (e) {
+            console.error('visual editor: the fresh blocks could not be marked', e);
+            return DecorationSet.empty;
+          }
         },
       },
       props: { decorations: state => FRESH.getState(state) },
@@ -283,24 +288,23 @@ const freshMarks = Extension.create({
 
 let freshId = 0;
 
-// The top-level nodes of tr's doc in ranges ({ from, to, step }: placed
-// by tr's step number step, mapped through the steps after it), marked
-// fresh on tr, unmarked after the time.
-function markFresh(editor, tr, ranges) {
-  const id = freshId++, add = [];
-  for (const r of ranges) {
-    const rest = tr.mapping.slice(r.step);
-    tr.doc.nodesBetween(rest.map(r.from, 1), rest.map(r.to, -1), (node, pos) => {
-      add.push(Decoration.node(pos, pos + node.nodeSize, { class: 'zv-fresh' }, { zvFresh: id }));
-      return false;
+// The doc's top-level nodes that are nodes (those applyText put in, as
+// they still are) marked fresh, unmarked after FRESH_MS. A step of its
+// own after the text is in: a failure here never stops the text.
+function markFresh(editor, nodes) {
+  try {
+    const id = freshId++, add = [];
+    editor.state.doc.forEach((node, pos) => {
+      if (nodes.has(node)) add.push(Decoration.node(pos, pos + node.nodeSize, { class: 'zv-fresh' }, { zvFresh: id }));
     });
+    if (!add.length) return;
+    editor.view.dispatch(editor.state.tr.setMeta(FRESH, { add }).setMeta('addToHistory', false));
+    setTimeout(() => {
+      if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FRESH, { drop: id }).setMeta('addToHistory', false));
+    }, FRESH_MS);
+  } catch (e) {
+    console.error('visual editor: the fresh blocks could not be marked', e);
   }
-  if (!add.length) return;
-  tr.setMeta(FRESH, { add });
-  const ms = Number(editor.view.dom.closest('[data-fresh-ms]')?.dataset.freshMs) || FRESH_MS;
-  setTimeout(() => {
-    if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FRESH, { drop: id }).setMeta('addToHistory', false));
-  }, ms);
 }
 
 // The editor: Tiptap with Zonewiki's nodes, its textbox labelled, in the
@@ -407,7 +411,7 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
     editor,
     getText,
     setText,
-    applyText: text => applyText(editor, map, text),
+    applyText: (text, opts) => applyText(editor, map, text, opts),
     onInput: cb => { inputs.push(cb); },
     revision: () => rev,
     markSaved,
@@ -439,8 +443,9 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
 // text now); the rest are replaced, in one undoable transaction that maps
 // the selection. A pending upload's chip in a replaced run goes where its
 // place maps to. The blocks put in (no run kept for them: another's
-// changes) are marked fresh for a while (markFresh). Throws CantRead.
-function applyText(editor, map, text) {
+// changes) are then marked fresh for a while (markFresh) when marked
+// (another user's change; not the user's own text put back). Throws CantRead.
+function applyText(editor, map, text, { marked = false } = {}) {
   const { head, blocks } = map.read(text);
   const runs = runsOf(editor.state.doc);
   const byRaw = new Map();
@@ -458,7 +463,7 @@ function applyText(editor, map, text) {
     return { b, run: runs[at] };
   });
   docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
-  const tr = editor.state.tr, fresh = [];
+  const tr = editor.state.tr, put = new Set();
   const anchors = [{ run: { to: 0 }, index: -1 }, ...items.map((it, index) => ({ ...it, index })).filter(it => it.run),
     { run: { from: editor.state.doc.content.size }, index: items.length }];
   for (let k = anchors.length - 1; k > 0; k--) {
@@ -468,11 +473,10 @@ function applyText(editor, map, text) {
     else if (z.b) z.b.id = z.run.blk;
     if (!nodes.length && a.run.to === z.run.from) continue;
     tr.replaceWith(a.run.to, z.run.from, nodes);
-    if (nodes.length) fresh.push({ from: a.run.to, to: a.run.to + nodes.reduce((n, node) => n + node.nodeSize, 0), step: tr.steps.length });
+    for (const n of nodes) put.add(n);
   }
   if (!tr.doc.childCount) tr.insert(0, editor.schema.nodes.paragraph.create());
   keepUploadChips(editor.state.doc, tr);
-  if (tr.docChanged) markFresh(editor, tr, fresh);
   blocks.forEach((b, i) => { b.next = blocks[i + 1]?.id ?? null; });
   map.head = head;
   map.add(blocks.filter(b => !map.blocks.has(b.id) || map.blocks.get(b.id).raw !== b.raw));
@@ -485,6 +489,7 @@ function applyText(editor, map, text) {
     editor.view.dispatch(editor.state.tr.setMeta(CLOSE_HISTORY, true));
   }
   map.snapshot(new Set(blocks.map(b => b.id)));
+  if (marked && put.size) markFresh(editor, put);
 }
 
 // The upload chips of doc that tr took out, put back where their place

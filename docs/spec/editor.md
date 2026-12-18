@@ -824,7 +824,7 @@ Its texts' lines end in `"\n"`, as every page's do (the stores and the doors nor
 A merged answer goes into the textarea if it still holds what was sent, as one undoable insert over only the lines that differ (common start and end kept),
 the cursor and selection where they were relative to the text around (`takeMerged`, `replaceChangedLines` in `js/surface-markdown.js`);
 a note under Done says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
-The visual editor tints the blocks that came in (`applyText`'s blocks with no run kept: the other's, never the user's own) for 4 seconds (`zv-fresh`, `markFresh` in `js/visual/surface.js`): a ProseMirror node decoration, mapped through the typing after, that changes no text, selection or undo step; it fades out, or just goes with reduced motion.
+The visual editor tints the blocks that came in (`applyText`'s blocks with no run kept: the other's, never the user's own) for 4 seconds (`zv-fresh`, `markFresh` in `js/visual/surface.js`): a ProseMirror node decoration, mapped through the typing after, that changes no text, selection or undo step, put on after the text is in (a mark that fails is only not shown); it fades out, or just goes with reduced motion. Keep mine of changes left puts the user's own text back: no mark.
 Typed on meanwhile: the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent;
 it settles at the first pause in typing.
 
