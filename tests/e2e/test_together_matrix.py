@@ -693,11 +693,15 @@ def test_a_change_taking_out_all_of_a_selection_leaves_the_blocks_beside_it(besi
     editor.expect_text(re.compile(apart))
 
 
-# bob's change in her block around her selection "line 21", her own text
-# left unchanged inside it: what he put in at an end stays outside.
+# bob's change in her block around her selection, her own text left
+# unchanged inside it: what he put in at an end stays outside. Each: the
+# block's text before, what she selects (select_across: start, end,
+# skip), bob's block, the block after her Backspace.
 SELECT_AROUND_LANDS = {
-    "both_ends": (lambda t: t.replace("Intro line 21.", "Intro XXline 21YY."), r"Intro XXYY\."),
-    "one_end_and_past": (lambda t: t.replace("Intro line 21.", "Intro XXline 21!"), r"Intro XX!"),
+    "both_ends": ("Intro line 21.", ("line 2", "1", 2), "Intro XXline 21YY.", "Intro XXYY."),
+    "one_end_and_past": ("Intro line 21.", ("line 2", "1", 2), "Intro XXline 21!", "Intro XX!"),
+    # One character: a single kept character between his runs is hers.
+    "one_char": ("Intro line 2Q1.", ("Q", "", 0), "Intro line 2XQY1.", "Intro line 2XY1."),
 }
 
 
@@ -707,19 +711,23 @@ SELECT_AROUND_LANDS = {
 def test_a_change_around_a_selection_leaves_it_on_her_text(change, backward, editor_surface, together, wiki):
     """His text put in at both ends of her selection, or at one end with a
     change past the other, lands as steps around her text, not one
-    replace over it: her selection stays on "line 21", and a Backspace
-    takes out none of his text."""
+    replace over it: her selection stays on her text, and a Backspace
+    takes out none of his."""
+    block, (start, end, skip), his, left = SELECT_AROUND_LANDS[change]
+    if block != "Intro line 21.":
+        wiki.write("plans", PAGE.replace("Intro line 21.", block))
+        wiki.git("commit", "-qam", "Her block")
     open_, bob = together
     alice = open_("visual")
     editor = page_editor(alice)
-    editor.select_across("line 2", "1", backward=backward, skip=2)   # in "Intro line 21."
-    assert (editor.selected_text(), editor.selection_backward()) == ("line 21", backward)
-    land, left = SELECT_AROUND_LANDS[change]
-    kept_view_land(alice, bob, wiki, land)
-    assert (editor.selected_text(), editor.selection_backward()) == ("line 21", backward), \
+    editor.select_across(start, end, backward=backward, skip=skip)
+    selected = editor.selected_text()
+    assert (selected, editor.selection_backward()) == ("Q" if change == "one_char" else "line 21", backward)
+    kept_view_land(alice, bob, wiki, lambda t: t.replace(block, his))
+    assert (editor.selected_text(), editor.selection_backward()) == (selected, backward), \
         "her selection stays on her text, his outside it"
     editor.press("Backspace")
-    editor.expect_text(re.compile(left))
+    editor.expect_text(re.compile(re.escape(left)))
 
 
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)

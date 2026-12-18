@@ -703,11 +703,12 @@ function likest(fragment, bs) {
 // what differs, their common start and end kept to the character (the
 // blocks' numbers aside, set after), so the selection maps through as
 // through typing: before the change it stays, after it it keeps its
-// characters, inside it it goes to the end of what came in. Where the
-// change is inside one text block, each run of it is a replace of its
-// own (by changedRuns over inlineItems), so text put in around her own (a selection's) maps
-// as typed there, outside it. Where the fitted replace wouldn't give the
-// nodes, the whole range is replaced.
+// characters, inside it it goes to the end of what came in. Inside one
+// text block, each run of change (changedRuns over inlineItems) is a
+// replace of its own, so the text kept between two runs maps as typing
+// would map it: text put in at a selection's end stays outside it.
+// Where the fitted replace wouldn't give the nodes, the whole range is
+// replaced.
 function replaceChanged(tr, from, to, nodes) {
   const Fragment = tr.doc.content.constructor;
   const fresh = Fragment.from(nodes), probe = EditorState.create({ doc: tr.doc }).tr;
@@ -720,16 +721,19 @@ function replaceChanged(tr, from, to, nodes) {
     const doc = tr.doc.type.create(null, fresh);
     const old = inlineItems(tr.doc, from + start, from + endA), put = inlineItems(doc, start, endB);
     // A single character kept between two runs is chance (a word
-    // rewritten), not her text: those runs are one.
+    // rewritten): those runs are one, so a caret there goes to the end of
+    // what came in; not where a held selection's end is at that character.
+    const { empty, from: selFrom, to: selTo } = tr.selection, base = from + start;
+    const held = (a, b) => !empty && [selFrom, selTo].some(e => e >= base + a && e <= base + b);
     const runs = (old && put ? changedRuns(old, put) : []).reduce((rs, r) => {
       const last = rs[rs.length - 1];
-      if (last && r.oldFrom - last.oldTo < 2) Object.assign(last, { to: r.to, oldTo: r.oldTo });
+      if (last && r.oldFrom - last.oldTo < 2 && !held(last.oldTo, r.oldFrom)) Object.assign(last, { to: r.to, oldTo: r.oldTo });
       else rs.push({ ...r });
       return rs;
     }, []);
     try {
       if (runs.length > 1) {
-        for (const r of runs.reverse()) probe.replace(from + start + r.oldFrom, from + start + r.oldTo, doc.slice(start + r.from, start + r.to));
+        for (const r of runs.reverse()) probe.replace(base + r.oldFrom, base + r.oldTo, doc.slice(start + r.from, start + r.to));
       } else probe.replace(from + start, from + endA, doc.slice(start, endB));
     } catch {
       tr.replaceWith(from, to, nodes);   // a slice that doesn't fit there
