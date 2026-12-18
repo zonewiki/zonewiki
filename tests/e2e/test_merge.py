@@ -461,6 +461,30 @@ def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
     expect(alice.locator("#left-draft-base")).to_have_count(0)
 
 
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_merge_by_hand_before_the_visual_editor_loads_says_why(clash, wiki):
+    """Merge by hand pressed while the visual editor is still loading: the
+    page stays in markdown, and the note says why, as after a swap."""
+    alice, _, _ = clash
+    alice.goto("/page/index")
+    assert wait_for(alice, wiki.root / ".zone/drafts/alice/plans.json")
+    held = []
+    alice.route("**/js/visual/surface.js*", lambda route: held.append(route))
+    alice.goto("/edit/plans")
+    banner = alice.locator(".conflict-banner")
+    banner.get_by_role("button", name="Merge by hand").click()
+    expect(banner).to_have_count(0)
+    form = alice.locator("#editor-form")
+    expect(form).to_have_attribute("data-surface", "markdown")
+    expect(alice.locator("#editor-note")).to_have_text("Merging by hand is done in the markdown editor.")
+    for route in held:
+        route.continue_()
+    alice.unroute("**/js/visual/surface.js*")
+    alice.wait_for_timeout(300)   # the visual editor loaded meanwhile stays out
+    expect(form).to_have_attribute("data-surface", "markdown")
+    assert page_editor(alice).text().count("<<<<<<<") == 1
+
+
 @pytest.mark.both_surfaces
 def test_a_merge_under_a_dialog_still_reaches_the_textarea(editors, wiki):
     """The merged answer comes while the search dialog is open (the textarea

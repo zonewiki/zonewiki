@@ -82,7 +82,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
   It hands the text over as it is, byte for byte, so the unsaved dot stays as it was.
   Where the page has `data-editor-remember`, the switch keeps the choice (`POST /api/editor-choice`, `redirect: 'manual'`); anything but a 204 (a 500, a 403, a redirect to `/login`) keeps the swap for this page only, and a note says the choice wasn't remembered. Without it (a visitor) nothing is posted.
 - **Markdown instead**, a note above the editor (`#editor-note`, `role=status`) saying why: the visual editor can't show the page's text safely (its `setText` threw), a chat page (frontmatter `chat: true`), or the visual editor didn't load.
-  Merge by hand (the conflict banner, or changes left here) is done in markdown: it swaps first, with a note.
+  Merge by hand (the conflict banner, or changes left here) is done in markdown: it swaps first, with a note; pressed while the visual editor is still loading, the page stays in markdown with the same note.
   A swap the editor makes itself is never kept as the user's choice.
 - **In visual**, the formatting bar, the preview and the phone's Preview button are hidden, and F2 does nothing; a section's edit shows the section, as in markdown.
   The editor's own buttons reach the visual toolbar as its `actions` (`js/editor.js`): Attach, Make task (the selected text, or a line per block the selection touches; a list item keeps its kind of item, so a checklist item keeps its box beside the task's chip), and Task list (the list settings dialog over the caret's block: a `[[tasks: …]]` box selected is changed, else a new box goes after the block).

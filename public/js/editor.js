@@ -885,9 +885,18 @@ if (editorTextarea && previewPane) {
 
   // Markdown, whatever was chosen (no choice kept), the note saying why.
   let markdownForced = false;
+  // The visual editor chosen and still loading, nothing having put the
+  // page in markdown since.
+  const visualComing = () => editorTextarea.dataset.editor === 'visual' && !editorForm.dataset.surface && !markdownForced;
   function toMarkdown(why) {
+    // Visual still loading won't come now: the note says why.
+    const visualStopped = visualComing();
     markdownForced = true;
-    if (surface === md) { settleMarkdown(); return true; }
+    if (surface === md) {
+      settleMarkdown();
+      if (visualStopped) note(why);
+      return true;
+    }
     if (!swapTo(md)) return false;
     note(why);
     return true;
@@ -929,7 +938,6 @@ if (editorTextarea && previewPane) {
   // load, for uploads) is dropped when another press came after it.
   const switchItem = document.getElementById('editor-switch-item');
   let presses = 0, pressed = null;
-  const visualComing = () => editorTextarea.dataset.editor === 'visual' && !editorForm.dataset.surface && !markdownForced;
   const askedVisual = () => pressed ?? (surface === visual || visualComing());
   async function switchEditor(toVisual) {
     const press = ++presses;
