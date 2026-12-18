@@ -107,15 +107,14 @@ func TestMergeSaveOfASectionFindsItAgain(t *testing.T) {
 }
 
 // No merge is made where it can't be: no file now, no hash, a base no
-// longer kept (an old tab), a binary text (with git and without). The
-// save is then not taken (ok false: the caller says it conflicts), never
-// written over the page. Without git a merge is made all the same
-// (textmerge's), and a conflict there isn't written either.
+// longer kept (an old tab), a binary text. The save is then not taken
+// (ok false: the caller says it conflicts), never written over the page;
+// a conflict (both changed the line) isn't written either.
 func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 	t.Parallel()
 	theirs := "# P\n\nbob's\n"
 	cn, path := pastContentMergePage(t, theirs)
-	hash := cn.KeepGivenBase("# P\n\n")
+	hash := cn.KeepGivenBase("# P\n\nfirst\n")
 	for what, s := range map[string]*EditorSave{
 		"no file":         {Path: path, Text: "# P\n\nmine\n", FileHash: hash},
 		"no hash":         {Path: path, Text: "# P\n\nmine\n", Current: &theirs},
@@ -125,15 +124,12 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 			t.Errorf("%s: merged %q", what, m.Content)
 		}
 	}
-	for _, git := range []bool{true, false} {
-		cn.Cfg.Caps.History = git
-		if m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\x00\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
-			t.Errorf("git %v: merged a binary text: %q", git, m.Content)
-		}
+	if m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\x00\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
+		t.Errorf("merged a binary text: %q", m.Content)
 	}
 	m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\n", FileHash: hash, Current: &theirs}, access.AsUser("alice"))
 	if want := "# P\n\n<<<<<<< yours\nmine\n=======\nbob's\n>>>>>>> bob\n"; !ok || m.Clean || m.Content != want {
-		t.Errorf("without git: %v %v %q, want the conflict %q", ok, m.Clean, m.Content, want)
+		t.Errorf("%v %v %q, want the conflict %q", ok, m.Clean, m.Content, want)
 	}
 	if got := storeFile(t, cn, path); got != theirs {
 		t.Errorf("the page after the refused merges: %q", got)

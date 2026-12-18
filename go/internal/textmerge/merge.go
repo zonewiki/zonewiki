@@ -1,8 +1,10 @@
 // Package textmerge: the three-way merge of two texts made from one
-// (Merge3), as git merge-file merges them, for every wiki, with git or
-// without: the editor's and the assistants' saves onto a page changed
-// meanwhile. A leaf: it imports of Zonewiki only textdiff, whose edit
-// script it walks, and is held to git merge-file by its tests.
+// (Merge3), as git merge-file merges them but for lines both only added
+// at one place, which it keeps both, for every wiki, with git or without:
+// the editor's and the assistants' saves onto a page changed meanwhile;
+// and two texts of no common base marked as one (Mark2). A leaf: it
+// imports of Zonewiki only textdiff, whose edit script it walks, and is
+// held to git merge-file by its tests.
 //
 // How it merges, as git's xdiff merge (xmerge.c) does at the level
 // merge-file asks for (zealous, alnum): each side diffed against the base
@@ -11,7 +13,9 @@
 // on both sides taken once); each conflict's two sides diffed in turn and
 // only the lines they differ in kept as conflicts; conflicts at most
 // three lines apart, or apart only by lines with no ASCII letter or digit,
-// joined into one.
+// joined into one. Then, unlike git, a conflict with no line of the base
+// in it (both sides only added there) is written as theirs' lines and
+// mine's after them, no conflict (write).
 package textmerge
 
 import (
@@ -26,8 +30,11 @@ import (
 var ErrBinary = errors.New("cannot merge binary texts")
 
 // Merge3: the three-way merge of mine and theirs, both made from base, as
-// git merge-file -p -L yours -L base -L theirName writes it: clean where
-// no line changed on both sides; otherwise merged holds each conflict
+// git merge-file -p -L yours -L base -L theirName writes it, but for lines
+// both only added at one place (a conflict whose base side is empty, as
+// git finds it): those are no clash, theirs' lines are kept and mine's
+// after them (theirs is the text saved first). Clean where no line
+// changed on both sides; otherwise merged holds each conflict
 // between "<<<<<<< yours", "=======" and ">>>>>>> theirName" lines, mine
 // above, theirs below, a side's last line without "\n" given one before a
 // marker. Lines end at "\n", the line ends of every caller's text (a
@@ -39,6 +46,12 @@ var ErrBinary = errors.New("cannot merge binary texts")
 // between its versions). An error (ErrBinary) where a text is binary,
 // nothing merged.
 func Merge3(mine, base, theirs, theirName string) (merged string, clean bool, err error) {
+	return merge3(mine, base, theirs, theirName, true)
+}
+
+// merge3: Merge3, and with keepAdded false git merge-file's merge exactly
+// (additions at one place a conflict too), the form its tests hold to git.
+func merge3(mine, base, theirs, theirName string, keepAdded bool) (merged string, clean bool, err error) {
 	if textdiff.Binary(mine) || textdiff.Binary(base) || textdiff.Binary(theirs) {
 		return "", false, ErrBinary
 	}
@@ -50,7 +63,7 @@ func Merge3(mine, base, theirs, theirName string) (merged string, clean bool, er
 		return mine, true, nil
 	}
 	x1, x2 := lines(mine), lines(theirs)
-	merged, clean = finish(walk(h1, h2, len(lines(base)), x1, x2), x1, x2, theirName)
+	merged, clean = finish(walk(h1, h2, len(lines(base)), x1, x2), x1, x2, theirName, keepAdded)
 	return merged, clean, nil
 }
 
@@ -70,17 +83,18 @@ func Mark2(mine, theirs, theirName string) (merged string, clean bool, err error
 		return mine, true, nil
 	}
 	x1, x2 := lines(mine), lines(theirs)
-	merged, clean = finish([]part{{mode: conflict, chg1: len(x1), chg2: len(x2)}}, x1, x2, theirName)
+	merged, clean = finish([]part{{mode: conflict, chg1: len(x1), chg2: len(x2)}}, x1, x2, theirName, false)
 	return merged, clean, nil
 }
 
 // finish: the merge's parts ps refined, joined and written (Merge3's
-// steps after the walk); clean where no conflict is left.
-func finish(ps []part, x1, x2 []string, theirName string) (merged string, clean bool) {
+// steps after the walk), with keepAdded the conflicts of lines both only
+// added kept both (write); clean where no conflict is left.
+func finish(ps []part, x1, x2 []string, theirName string, keepAdded bool) (merged string, clean bool) {
 	ps = refine(ps, x1, x2)
 	ps = join(ps, x1)
 	var b strings.Builder
-	clean = write(&b, ps, x1, x2, theirName)
+	clean = write(&b, ps, x1, x2, theirName, keepAdded)
 	return b.String(), clean
 }
 
@@ -288,15 +302,20 @@ func anyAlnum(ls []string) bool {
 
 // write: the merge into b (xdl_fill_merge_buffer): mine's lines between
 // the parts, each part's side, each conflict between its markers; true
-// where there was no conflict. x1, x2: mine's and theirs' lines.
-func write(b *strings.Builder, ps []part, x1, x2 []string, theirName string) (clean bool) {
+// where there was no conflict. With keepAdded a conflict over no line of
+// the base (both sides only added there; a piece of a refined conflict
+// has the whole conflict's base lines, so none either) is no conflict:
+// theirs' lines, then mine's (added). x1, x2: mine's and theirs' lines.
+func write(b *strings.Builder, ps []part, x1, x2 []string, theirName string, keepAdded bool) (clean bool) {
 	clean = true
 	i := 0
 	for _, p := range ps {
-		switch p.mode {
-		case same:
+		switch {
+		case p.mode == same:
 			continue
-		case conflict:
+		case p.mode == conflict && keepAdded && p.chg0 == 0:
+			added(b, p, x1[i:p.i1], x1, x2)
+		case p.mode == conflict:
 			clean = false
 			copyLines(b, x1[i:p.i1], false)
 			b.WriteString("<<<<<<< yours\n")
@@ -304,9 +323,9 @@ func write(b *strings.Builder, ps []part, x1, x2 []string, theirName string) (cl
 			b.WriteString("=======\n")
 			copyLines(b, x2[p.i2:p.i2+p.chg2], true)
 			b.WriteString(">>>>>>> " + theirName + "\n")
-		case mineOnly:
+		case p.mode == mineOnly:
 			copyLines(b, x1[i:p.i1+p.chg1], false)
-		case theirsOnly:
+		case p.mode == theirsOnly:
 			copyLines(b, x1[i:p.i1], false)
 			copyLines(b, x2[p.i2:p.i2+p.chg2], false)
 		}
@@ -314,6 +333,15 @@ func write(b *strings.Builder, ps []part, x1, x2 []string, theirName string) (cl
 	}
 	copyLines(b, x1[i:], false)
 	return clean
+}
+
+// added: the conflict p of lines both sides only added, after the lines
+// before it: theirs' lines, then mine's; theirs' last line given a "\n"
+// where mine's text goes on after it (it lacks one only as theirs' last).
+func added(b *strings.Builder, p part, before, x1, x2 []string) {
+	copyLines(b, before, false)
+	copyLines(b, x2[p.i2:p.i2+p.chg2], p.i1 < len(x1))
+	copyLines(b, x1[p.i1:p.i1+p.chg1], false)
 }
 
 // copyLines: ls into b, a "\n" after the last where it has none and nl

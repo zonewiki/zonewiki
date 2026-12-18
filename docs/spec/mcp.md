@@ -486,7 +486,7 @@ Content gets one trailing newline.
 - **`base_hash`** (with `overwrite`; read_page's `hash:`): if the page changed since the model read it (the user edited it meanwhile), the model's text is merged with that change as the editor's saves are (`mergeWrite`, `MergeText`; Merge on save in `editor.md`), and the result says it merged.
   Where both changed the same lines nothing is written, and the error shows only the clashing blocks with git's markers (`ConflictBlocks`).
   A hash Zonewiki no longer keeps (a restart), or texts that won't merge (a binary one): nothing written, read it again.
-  The merge is Zonewiki's own, as git's (`textmerge`), with git or without.
+  The merge is Zonewiki's own, as git's but for lines both only added at one place, which it keeps both (`textmerge`; Merge on save in `docs/spec/editor.md`), with git or without.
 - Without `base_hash`, an overwrite replaces whatever the page holds (what it held uncommitted committed first: Pages open in the editor).
 
 **A new page's result** names up to five pages whose title or file name is close (`similarPages`: `difflib` ratio ≥ 0.8 on normalised titles and last slug parts), so the model notices when it should extend one instead.

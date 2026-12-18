@@ -793,6 +793,9 @@ What happens when a page changes under an open editor: another editor's save, an
 ### Merge on save
 
 A save onto a page that changed since the editor loaded it is merged line by line from the text the editor started from, when the two changed different lines.
+Lines both only added at one place are no clash either (two people adding items at the end of one list): both are kept, the lines already on the page first, then the save's (the one that arrives second), and lines both added alike once (`TestMerge3Cases`, `TestMerge3KeepsAdditionsInTheOrderOfArrival`, `test_both_adding_at_one_place_is_no_conflict`, `test_both_adding_an_item_at_a_lists_end_is_no_clash`).
+That holds where the merge, as git's, finds a conflict with no line of the started-from text in it; an addition next to a line the other side changed or deleted (above or below it, as the line diff aligns them), or a change made with it, still clashes,
+and two such places at most three lines apart, or apart only by lines with no letter or digit, are one clash, as git joins them.
 
 - Auto-save merges only when the editor sends `merge=1` (it then takes the merged text into its textarea; an editor that doesn't would undo the other's change with its next save),
   and answers `{file_hash, merged: true, by, content, sent_hash}`
@@ -803,7 +806,7 @@ A save onto a page that changed since the editor loaded it is merged line by lin
 - A section edit is spliced into the text it came from, merged as a whole page, and gets its new range: the one section whose heading line is the one the editor's text starts with (`render.FindSection`).
 
 **No merge** (409 or Done's `?conflict=1`, as before; the 409 says `by`, gives the file's hash, kept as a base, and for a whole page `conflict`, the merged text with git's markers) when:
-the same lines changed on both sides,
+the same lines changed on both sides (a line one side changed or deleted that the other changed, deleted or added next to),
 the hash's text is no longer kept (an old tab, a restart),
 a text is binary (a NUL byte in its first 8000),
 or a section's heading isn't there exactly once afterwards.
@@ -818,7 +821,7 @@ the texts handed out (`KeepGivenBase`: every text `/edit` gives, read_page's, a 
 each the 200 most recent,
 at most 20 MB,
 and merges with Zonewiki's own `textmerge.Merge3` (`MergeText`, `MergeSave`; `go/internal/textmerge`), with git or without:
-it merges as `git merge-file` does at the level git uses, the same merged text, conflicts and markers, held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
+it merges as `git merge-file` does at the level git uses, the same merged text, conflicts and markers, but for lines both only added at one place, which it keeps both (above); held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
 It is Zonewiki's own, not git's, as it takes less time (no process, no files: about 15 ms for a page of 5,000 lines with 50 changes a side) and works the same on every store.
 Its texts' lines end in `"\n"`, as every page's do (the stores and the doors normalize them, `pagefiles.Newlines`); a `"\r"` is text in a line, and its markers end in `"\n"`
 (git decides per conflict from the lines around it and ends its markers with `"\r\n"` where those do; no caller hands such line ends).
@@ -974,7 +977,7 @@ These rules are what every test of several editors checks; each says which tests
 | 2. All editors show the same text once everyone pauses. | not yet |
 | 3. A change that lands never moves the caret off its character, drops the selection, shifts the line being read, takes the focus or closes the completion. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll` (caret, selection and its direction, focus, the field's own scroll) and `test_the_visual_patch_keeps_text_selection_and_undo` (the selection in a block some shortest block script keeps, and only the blocks a shortest script puts in tinted as the other's; the visual surface keeps an old block for a new one by a shortest diff of the blocks' texts, `changedRuns`, the line diff's over blocks, so a block put in above that equals one further down leaves the blocks between as they are: `test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one`; of equally short ones, the one that keeps the selection's block: `test_the_visual_patch_keeps_the_selected_block_of_equally_short_scripts`; past the diff's limit the blocks the change kept: `test_the_visual_patch_past_the_diff_limit_keeps_the_blocks_it_kept`); the window's scroll and the completion not yet |
 | 4. Undo takes back only the user's own typing: the change that landed is one undo step of its own. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll`, `test_the_visual_patch_keeps_text_selection_and_undo`; the text an editor holds already, put in again (a merge that met nothing new), is no undo step and, in the visual surface, changes no node (`test_the_visual_patch_of_its_own_text_is_no_undo_step`) |
-| 5. The banner shows only when the same lines really changed. | not yet |
+| 5. The banner shows only when the same lines really changed: a line of the text both started from changed or deleted on one side, and changed, deleted or added next to on the other; lines both only added at one place are kept both. | the merge alone: `TestMerge3Cases`, `TestMerge3KeepsAdditionsInTheOrderOfArrival`; `test_both_adding_an_item_at_a_lists_end_is_no_clash` |
 
 The patch's tests (`tests/e2e/test_patch_properties.py`) put seeded random cases through each surface's `applyText`: an old text, a new one made from it by one to four edits of whole lines (blocks: paragraphs, headings, lists, tasks open and done, a fence, a table) or within one, a selection, and typing just before;
 1,800 markdown and 240 visual cases a run, a failing one shown with its seed and cut down to the fewest edits and lines that still fail.

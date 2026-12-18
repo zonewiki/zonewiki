@@ -48,7 +48,18 @@ var textmergeCases = []textmergeCase{
 		"<<<<<<< yours\nA\n=======\nZ\n>>>>>>> bob\nb2\nc2\nd2\ne2\nf2\ng2\n<<<<<<< yours\nH\n=======\nY\n>>>>>>> bob\n", false},
 	{"T9 overlapping hunks, one line changed alike", "X\nb\n", "a\nb\n", "X\nB\n", "X\n<<<<<<< yours\nb\n=======\nB\n>>>>>>> bob\n", false},
 	{"T10 touching hunks", "a\nb", "a\nb\n", "A\nb\n", "<<<<<<< yours\na\nb\n=======\nA\nb\n>>>>>>> bob\n", false},
-	{"insertions at one place", "a\nM\nb\n", "a\nb\n", "a\nT\nb\n", "a\n<<<<<<< yours\nM\n=======\nT\n>>>>>>> bob\nb\n", false},
+	{"insertions at one place: theirs, then mine", "a\nM\nb\n", "a\nb\n", "a\nT\nb\n", "a\nT\nM\nb\n", true},
+	{"both append to a list", "# N\n\n- a\n- b\n- alice's\n", "# N\n\n- a\n- b\n", "# N\n\n- a\n- b\n- bob's\n",
+		"# N\n\n- a\n- b\n- bob's\n- alice's\n", true},
+	{"both insert at the top", "M\nM2\na\n", "a\n", "T\na\n", "T\nM\nM2\na\n", true},
+	{"both insert the same lines: once", "a\nX\nY\nb\n", "a\nb\n", "a\nX\nY\nb\n", "a\nX\nY\nb\n", true},
+	{"both insert, a line in common: once", "a\nX\nM\nb\n", "a\nb\n", "a\nX\nT\nb\n", "a\nX\nT\nM\nb\n", true},
+	{"both write an empty page", "M\n", "", "T\n", "T\nM\n", true},
+	{"both append without a last newline", "a\nM", "a\n", "a\nT", "a\nT\nM", true},
+	{"insert against a change of the line above", "a\nb\nM\n", "a\nb\n", "a\nB\n", "a\n<<<<<<< yours\nb\nM\n=======\nB\n>>>>>>> bob\n", false},
+	{"insert against a change of the line below", "a\nM\nb\n", "a\nb\n", "a\nB\n", "a\n<<<<<<< yours\nM\nb\n=======\nB\n>>>>>>> bob\n", false},
+	{"insert against a deletion of the line above", "a\nb\nM\n", "a\nb\n", "a\n", "a\n<<<<<<< yours\nb\nM\n=======\n>>>>>>> bob\n", false},
+	{"insert and change against insert", "a\nM\nB\n", "a\nb\n", "a\nT\nb\n", "a\n<<<<<<< yours\nM\nB\n=======\nT\nb\n>>>>>>> bob\n", false},
 	{"delete against edit", "a\nc\n", "a\nb\nc\n", "a\nB\nc\n", "a\n<<<<<<< yours\n=======\nB\n>>>>>>> bob\nc\n", false},
 	{"a conflict whose sides come out equal", "b\n-\na\nä\nb", "b\n-\na\na\nä\nb\n", "b\nc\n-\n-\na\nä\nb\n", "b\nc\n-\n-\na\nä\nb", true},
 	{"digits between conflicts keep them apart", "A\n1\n-\n-\n-\nE\n", "a\n1\n-\n-\n-\ne\n", "X\n1\n-\n-\n-\nY\n",
@@ -80,23 +91,32 @@ func textmergeGit(t *testing.T, mine, base, theirs, name string) (merged string,
 	return string(out), err == nil, true
 }
 
-// textmergeCheck: Merge3 of the texts is git's, bytes and cleanness, and
-// holds the invariants that catch a side lost (textmergeInvariants).
+// textmergeCheck: merge3 without keeping additions is git's merge, bytes
+// and cleanness; Merge3 is git's wherever git's is clean (it differs only
+// in conflicts of lines both added, which it keeps); both hold the
+// invariants that catch a side lost (textmergeInvariants).
 func textmergeCheck(t *testing.T, mine, base, theirs, name string) {
 	t.Helper()
 	got, clean, err := Merge3(mine, base, theirs, name)
-	if err != nil {
-		t.Fatalf("%q %q %q: %v", mine, base, theirs, err)
+	plain, plainClean, perr := merge3(mine, base, theirs, name, false)
+	if err != nil || perr != nil {
+		t.Fatalf("%q %q %q: %v %v", mine, base, theirs, err, perr)
 	}
 	textmergeInvariants(t, mine, base, theirs, got, clean)
-	if want, wantClean, ok := textmergeGit(t, mine, base, theirs, name); ok && (got != want || clean != wantClean) {
-		t.Errorf("mine %q base %q theirs %q:\ngot %v %q\ngit %v %q", mine, base, theirs, clean, got, wantClean, want)
+	textmergeInvariants(t, mine, base, theirs, plain, plainClean)
+	want, wantClean, ok := textmergeGit(t, mine, base, theirs, name)
+	if ok && (plain != want || plainClean != wantClean) {
+		t.Errorf("mine %q base %q theirs %q:\ngot %v %q\ngit %v %q", mine, base, theirs, plainClean, plain, wantClean, want)
+	}
+	if ok && wantClean && (got != want || !clean) {
+		t.Errorf("mine %q base %q theirs %q: git clean %q, kept additions gave %v %q", mine, base, theirs, want, clean, got)
 	}
 }
 
 // textmergeInvariants: what holds without git: a side unchanged gives the
 // other, the same change on both sides is that change, and a clean merge
-// holds every line each side added.
+// holds every line each side added (a last line without "\n" may be
+// given one: Merge3 keeps theirs' added lines before mine's).
 func textmergeInvariants(t *testing.T, mine, base, theirs, got string, clean bool) {
 	t.Helper()
 	for _, c := range [][4]string{{mine, base, base, mine}, {base, base, theirs, theirs}, {mine, base, mine, mine}} {
@@ -109,14 +129,14 @@ func textmergeInvariants(t *testing.T, mine, base, theirs, got string, clean boo
 	}
 	have := map[string]int{}
 	for _, l := range lines(got) {
-		have[l]++
+		have[strings.TrimSuffix(l, "\n")]++
 	}
 	for _, side := range []string{mine, theirs} {
 		added := map[string]int{}
 		_, cb := textdiff.Changes(base, side)
 		for i, l := range lines(side) {
 			if cb[i] {
-				added[l]++
+				added[strings.TrimSuffix(l, "\n")]++
 			}
 		}
 		for l, n := range added {
@@ -135,6 +155,25 @@ func TestMerge3Cases(t *testing.T) {
 			t.Errorf("%s: %q %v %v, want %q %v", c.name, got, clean, err, c.want, c.clean)
 		}
 		textmergeCheck(t, c.mine, c.base, c.theirs, "bob")
+	}
+}
+
+// Saves from one base arriving one after another, each merged onto the
+// page the ones before made, keep all their additions at one place in
+// the order they arrived.
+func TestMerge3KeepsAdditionsInTheOrderOfArrival(t *testing.T) {
+	t.Parallel()
+	base := "# Notes\n\n- a\n"
+	page := base
+	for _, who := range []string{"alice", "bob", "carol", "dave"} {
+		merged, clean, err := Merge3(base+"- "+who+"'s\n", base, page, "theirs")
+		if err != nil || !clean {
+			t.Fatalf("%s's save: %q %v %v", who, merged, clean, err)
+		}
+		page = merged
+	}
+	if want := base + "- alice's\n- bob's\n- carol's\n- dave's\n"; page != want {
+		t.Errorf("%q, want %q", page, want)
 	}
 }
 

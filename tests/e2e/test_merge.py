@@ -225,6 +225,27 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_su
     page_editor(bob).expect_text(PAGE.replace("Second.", "Second. By Bob.!"))
 
 
+def test_both_adding_an_item_at_a_lists_end_is_no_clash(editors, wiki):
+    """alice and bob both add an item at the end of one list: no banner;
+    the page and both editors hold bob's item, saved first, then hers."""
+    alice, bob = editors
+    listed = PAGE + "\n- one\n- two\n"
+    wiki.write("plans", listed)
+    wiki.git("commit", "-qam", "A list")
+    for pg in editors:
+        pg.goto("/edit/plans")
+    for pg, item in ((bob, "bob's"), (alice, "alice's")):
+        page_editor(pg).caret_after("- two")
+        page_editor(pg).insert("\n- " + item)
+        saved(pg)
+    want = listed + "- bob's\n- alice's\n"
+    page_editor(alice).expect_text(want)
+    expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
+    expect(alice.locator(".conflict-banner")).to_have_count(0)
+    assert wiki.read("plans") == want
+    took_live(bob, want, by="alice")
+
+
 def live_asked(pg):
     """pg's editor, live changes on, asked whether its page changed (the
     pointer moved, someone is at the tab) and had its answer."""

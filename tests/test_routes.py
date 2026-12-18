@@ -839,6 +839,16 @@ class TestMergeOnSave:
         assert resp.status_code == 409 and resp.get_json()["error"] == "file_changed"
         assert "First, A." in page.read_text()
 
+    def test_both_adding_at_one_place_is_no_conflict(self, client, page):
+        """Two saves from one base both adding a list's items at its end:
+        the second is merged, the items saved first before its own, no 409."""
+        alice = self.PAGE + "\n- alice's one\n- alice's two\n"
+        assert self.save(client, alice).status_code == 200
+        resp = self.save(client, self.PAGE + "\n- bob's\n")
+        both = alice + "- bob's\n"
+        assert resp.status_code == 200 and page.read_text() == both
+        assert resp.get_json()["merged"] and resp.get_json()["content"] == both
+
     def test_without_git_changes_in_different_lines_both_land(self, client, page, monkeypatch):
         """Without git the merge is the same (textmerge's, as with git)."""
         monkeypatch.setattr(settings, "GIT_ENABLED", False)
