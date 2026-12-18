@@ -594,22 +594,25 @@ func (pg *Pages) LeaveDraft(ph shared.PagesHeld, user, slug, content, base strin
 // withEarlierDraft: content, user's draft of slug to be kept, made from
 // base, with their earlier one there merged in (none, or it is base or
 // content: as it is), from base where the earlier one was made from it
-// too, else from nothing (both whole, every clash marked); an error where they won't merge (binary, git
-// failed), the earlier one then not written over. One that doesn't parse
-// isn't offered (DraftLeft) and is replaced, as before.
+// too, else both whole, every clash marked (textmerge's Mark2); an error
+// where they won't merge (binary), the earlier one then not written over.
+// One that doesn't parse isn't offered (DraftLeft) and is replaced, as
+// before.
 func (pg *Pages) withEarlierDraft(user, slug, content, base string) (string, error) {
 	d, ok := pg.DraftLeft(user, slug)
 	if !ok || d.Content == base || d.Content == content {
 		return content, nil
 	}
-	from := base
-	if d.Base != base {
+	var merged string
+	var err error
+	if d.Base == base {
+		merged, _, err = pg.MergeText(base, d.Content, content, "earlier draft")
+	} else {
 		// Made from another text: merged from either base, the lines changed
 		// between the two would read as one draft changing them back,
-		// unmarked. From none, every line they don't share is marked.
-		from = ""
+		// unmarked. Both whole instead, every line they don't share marked.
+		merged, _, err = textmerge.Mark2(content, d.Content, "earlier draft")
 	}
-	merged, _, err := pg.MergeText(from, d.Content, content, "earlier draft")
 	if err != nil {
 		return "", fmt.Errorf("the earlier draft won't merge, kept: %v", err)
 	}

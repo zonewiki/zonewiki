@@ -50,12 +50,38 @@ func Merge3(mine, base, theirs, theirName string) (merged string, clean bool, er
 		return mine, true, nil
 	}
 	x1, x2 := lines(mine), lines(theirs)
-	ps := walk(h1, h2, len(lines(base)), x1, x2)
+	merged, clean = finish(walk(h1, h2, len(lines(base)), x1, x2), x1, x2, theirName)
+	return merged, clean, nil
+}
+
+// Mark2: two whole texts made apart, with no base in common (two drafts
+// of other bases), as one text: the lines they share once, each run they
+// differ in between markers as Merge3 writes them, mine above, theirs
+// below; git merge-file's merge of them from an empty base. clean: they
+// are equal, or one is empty (the other then). An error (ErrBinary) where a text is binary.
+func Mark2(mine, theirs, theirName string) (merged string, clean bool, err error) {
+	if textdiff.Binary(mine) || textdiff.Binary(theirs) {
+		return "", false, ErrBinary
+	}
+	switch {
+	case mine == "":
+		return theirs, true, nil
+	case theirs == "":
+		return mine, true, nil
+	}
+	x1, x2 := lines(mine), lines(theirs)
+	merged, clean = finish([]part{{mode: conflict, chg1: len(x1), chg2: len(x2)}}, x1, x2, theirName)
+	return merged, clean, nil
+}
+
+// finish: the merge's parts ps refined, joined and written (Merge3's
+// steps after the walk); clean where no conflict is left.
+func finish(ps []part, x1, x2 []string, theirName string) (merged string, clean bool) {
 	ps = refine(ps, x1, x2)
 	ps = join(ps, x1)
 	var b strings.Builder
 	clean = write(&b, ps, x1, x2, theirName)
-	return b.String(), clean, nil
+	return b.String(), clean
 }
 
 // lines: s cut after each "\n", a last line without one kept (textdiff's

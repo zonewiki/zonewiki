@@ -236,3 +236,34 @@ func TestMerge3LongTextsAgainstGit(t *testing.T) {
 		}
 	}
 }
+
+// Mark2 of two texts is git merge-file's merge of them from an empty
+// base (every run they differ in between markers, the lines they share
+// once), for the cases' sides and for random texts; a binary text is an
+// error.
+func TestMark2IsGitsMergeFromNothing(t *testing.T) {
+	t.Parallel()
+	seed := rand.Uint64()
+	r := rand.New(rand.NewPCG(seed, 2))
+	t.Logf("seed %d", seed)
+	pairs := [][2]string{{"", ""}, {"a\n", ""}, {"", "b\n"}, {"a\nb\n", "a\nb\n"}, {"a\nb\nc\n", "a\nB\nc\n"}, {"x", "y"}}
+	for _, c := range textmergeCases {
+		pairs = append(pairs, [2]string{c.mine, c.theirs})
+	}
+	for range 500 {
+		base := textmergeText(r, r.IntN(12))
+		pairs = append(pairs, [2]string{textmergeEdit(r, base), textmergeEdit(r, base)})
+	}
+	for _, p := range pairs {
+		got, clean, err := Mark2(p[0], p[1], "bob")
+		if err != nil {
+			t.Fatalf("%q %q: %v", p[0], p[1], err)
+		}
+		if want, wantClean, ok := textmergeGit(t, p[0], "", p[1], "bob"); ok && (got != want || clean != wantClean) {
+			t.Fatalf("seed %d, mine %q theirs %q:\ngot %v %q\ngit %v %q", seed, p[0], p[1], clean, got, wantClean, want)
+		}
+	}
+	if _, _, err := Mark2("a\x00\n", "b\n", "bob"); !errors.Is(err, ErrBinary) {
+		t.Errorf("binary: %v", err)
+	}
+}
