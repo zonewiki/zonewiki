@@ -505,8 +505,8 @@ def test_replace_changed_lines(page, wiki, old, new):
 # Each band over alice's field: which lines it covers, by its top and height
 # against the field's own (short lines: none wraps), and whether it is a
 # thin one where lines were taken out.
-CHANGED_BANDS_JS = """() => {
-    const t = document.getElementById('editor-textarea'), cs = getComputedStyle(t);
+CHANGED_BANDS_JS = """t => {
+    const cs = getComputedStyle(t);
     const lh = parseFloat(cs.lineHeight), top0 = t.getBoundingClientRect().top + t.clientTop + parseFloat(cs.paddingTop);
     return [...document.querySelectorAll('.changed-band')].map(b => {
         const r = b.getBoundingClientRect();
@@ -520,8 +520,8 @@ def changed_bands(pg, ms=None):
     """The bands over pg's field ({line, lines, hidden, events}, by line);
     with ms, bands laid from now on stay ms (the field's data-changed-ms)."""
     if ms is not None:
-        pg.evaluate("ms => { document.getElementById('editor-textarea').dataset.changedMs = ms; }", str(ms))
-    return pg.evaluate(CHANGED_BANDS_JS)
+        page_editor(pg).locator.evaluate("(t, ms) => { t.dataset.changedMs = ms; }", str(ms))
+    return page_editor(pg).locator.evaluate(CHANGED_BANDS_JS)
 
 
 def changed_band(line, lines=1):
@@ -575,7 +575,7 @@ def test_the_bands_go_when_the_field_gets_narrower(editors, wiki):
     """Its lines may wrap otherwise: no resize of the window needed."""
     alice, bob = editors
     bob_changed_second(alice, bob)
-    alice.evaluate("document.getElementById('editor-textarea').style.width = '60%'")
+    page_editor(alice).locator.evaluate("t => { t.style.width = '60%'; }")
     expect(alice.locator(".changed-band")).to_have_count(0)
 
 
@@ -597,7 +597,7 @@ def test_bands_that_cant_be_laid_leave_the_take_alone(editors, wiki):
     alice, bob = editors
     errors = []
     alice.on("console", lambda m: m.type == "error" and errors.append(m.text))
-    alice.evaluate("() => { document.getElementById('editor-textarea').after = () => { throw new Error('a test: no bands'); }; }")
+    page_editor(alice).locator.evaluate("t => { t.after = () => { throw new Error('a test: no bands'); }; }")
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
     took_live(alice, PAGE.replace("Second.", "Second. By Bob."))
