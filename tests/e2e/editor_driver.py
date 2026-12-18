@@ -454,3 +454,44 @@ def save_elsewhere(request, slug: str, text: str) -> str:
     res = request.post(f"/api/save/{slug}", form={"content": text, "file_hash": found.group(1), "merge": "1"})
     assert res.ok and not res.json().get("merged"), f"the save onto {slug}: {res.status} {res.text()[:200]}"
     return res.json()["file_hash"]
+
+
+# ── For the fuzz of several editors (test_together_fuzz.py) ──────────────────
+# Read while the page's clock is held (page.clock paused): none of these
+# waits for a frame or an element, as page_editor and expect do.
+
+class SelectionSpot(NamedTuple):
+    """What a selection holds and which way it was made: backward when its
+    head (where the caret is) comes before its anchor."""
+    text: str
+    backward: bool
+
+
+_MARKDOWN_SELECTION = """ta => [ta.value.slice(ta.selectionStart, ta.selectionEnd),
+                                ta.selectionDirection === 'backward']"""
+
+_VISUAL_SELECTION = """async () => {
+    %s
+    const { from, to, head, anchor } = s.editor.state.selection;
+    return [s.editor.state.doc.textBetween(from, to, '\\n'), head < anchor];
+}""" % _LIVE
+
+
+def selection_spot(field) -> SelectionSpot:
+    """The field's selection (empty for a caret) and its direction."""
+    if isinstance(field, VisualField):
+        return SelectionSpot(*field.page.evaluate(_VISUAL_SELECTION))
+    return SelectionSpot(*field.locator.evaluate(_MARKDOWN_SELECTION))
+
+
+def field_now(page):
+    """The page editor's field on the surface it is on now, without
+    waiting (page_editor waits for frames, which a held clock never
+    draws): after Merge by hand the visual editor's page is in markdown."""
+    surface = page.evaluate("() => document.getElementById('editor-form')?.dataset.surface")
+    return VisualField(page) if surface == "visual" else markdown_field(page)
+
+
+def editor_focused(page) -> bool:
+    """Whether the focus is in the page editor's field (either surface)."""
+    return page.evaluate("() => !!document.activeElement?.closest('#editor-form')")
