@@ -68,12 +68,14 @@ type editingMap struct {
 // text as it stands: its heading's text is kept (sectionHeading), cut to
 // editingSectionMax runes; "" (the whole page) where h is "" or heads no
 // section of page, so a section told is always one of the page's. Its
-// caret is in line at of its frame, noted as a line of page where held,
-// the hash of the editor's text, is page's (editingLine); else none.
+// caret is in line at of its frame (the whole page, or with inSection,
+// the editor holding a section, the one h heads), noted as a line of
+// page where held, the hash of the editor's text, is page's
+// (editingLine); else none.
 // Noted only for a signed-in user who may write the page, not a visitor,
 // not in sharing mode; nothing else is noted, and a check that fails
 // notes nothing.
-func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h, held, at string, now time.Time) {
+func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h string, inSection bool, held, at string, now time.Time) {
 	user, ok := editingAsker(rq)
 	if !ok || !pg.CanWrite(user, slug) {
 		return
@@ -82,7 +84,7 @@ func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h, held, at string, now
 	if r := []rune(section); len(r) > editingSectionMax {
 		section = string(r[:editingSectionMax])
 	}
-	line, hash := editingLine(page, h, held, at)
+	line, hash := editingLine(page, h, inSection, held, at)
 	ed := &pg.editing
 	ed.Lock()
 	defer ed.Unlock()
@@ -129,12 +131,12 @@ func (pg *Pages) editingNow(rq *shared.Req, slug string, now time.Time) []Editin
 }
 
 // EditingAt: editingNow's list for the editor of slug that asks, rq's,
-// with each other's line in its frame, page's whole text or the section
-// whose heading line is h (found once): only a line noted at page's hash,
+// with each other's line in its frame, page's whole text or, with
+// inSection, the section whose heading line is h (found once): only a line noted at page's hash,
 // page the text as it stands, and inside that frame. Lines are told only
 // to who may be noted (SeenEditing: may write the page); where a check
 // fails or the section isn't there once, no lines, never the page's.
-func (pg *Pages) EditingAt(rq *shared.Req, slug, page, h string, now time.Time) []EditingUser {
+func (pg *Pages) EditingAt(rq *shared.Req, slug, page, h string, inSection bool, now time.Time) []EditingUser {
 	user, ok := editingAsker(rq)
 	if !ok || !pg.CanSee(user, slug) {
 		return nil
@@ -142,7 +144,7 @@ func (pg *Pages) EditingAt(rq *shared.Req, slug, page, h string, now time.Time) 
 	if !pg.CanWrite(user, slug) {
 		return pg.editing.others(user.Name, slug, now, nil)
 	}
-	frame, found := frameOf(page, h)
+	frame, found := frameOf(page, h, inSection)
 	if !found {
 		return pg.editing.others(user.Name, slug, now, nil)
 	}
@@ -229,11 +231,11 @@ func sectionHeading(page, h string) string {
 }
 
 // editingLine: the page line an editor's caret is in, its line at (1 to
-// editingLineDigits ASCII digits) of its frame (frameOf: page, or the
-// section h heads, found once), with page's hash; -1 and no hash where
+// editingLineDigits ASCII digits) of its frame (frameOf: page, or with
+// inSection the section h heads, found once), with page's hash; -1 and no hash where
 // held, the hash of the editor's text, isn't page's, at is no such line
 // or the section isn't there once.
-func editingLine(page, h, held, at string) (int, string) {
+func editingLine(page, h string, inSection bool, held, at string) (int, string) {
 	n := 0
 	if at == "" || len(at) > editingLineDigits {
 		return -1, ""
@@ -244,7 +246,7 @@ func editingLine(page, h, held, at string) (int, string) {
 		}
 		n = n*10 + int(c-'0')
 	}
-	frame, found := frameOf(page, h)
+	frame, found := frameOf(page, h, inSection)
 	if !found || n >= frame.n {
 		return -1, ""
 	}
@@ -255,16 +257,19 @@ func editingLine(page, h, held, at string) (int, string) {
 	return frame.first + n, hash
 }
 
-// frameOf: the lines of page an editor holds: all of them where h is ""
-// (sent empty too: the editor opened with an empty h holds the whole
-// page, editPage, and is noted on it, sectionHeading), else the section
-// whose heading line h is (render.FindSection, as a save finds it), its
+// frameOf: the lines of page an editor holds: all of them for a whole
+// page's editor (not inSection: it sends no h), else the section whose
+// heading line h is (render.FindSection, as a save finds it), its
 // trailing line ends trimmed as its editor holds it (editPage: "\r\n",
 // so a CRLF page's blank lines too); false where page has no such
-// section once.
-func frameOf(page, h string) (editingFrame, bool) {
-	if h == "" {
+// section once, or h is "": a section's editor whose heading line was
+// blanked holds a section, never the whole page.
+func frameOf(page, h string, inSection bool) (editingFrame, bool) {
+	if !inSection {
 		return editingFrame{first: 0, n: strings.Count(page, "\n") + 1}, true
+	}
+	if h == "" {
+		return editingFrame{}, false
 	}
 	_, start, end, ok := render.FindSection(page, 0, render.HeadingKey(h))
 	if !ok {

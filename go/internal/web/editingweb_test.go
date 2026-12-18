@@ -151,7 +151,7 @@ func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
 		t.Errorf("the editor's own poll: %d, not noted", code)
 	}
 	alicesLine := func() *int {
-		others := wk.Pages.EditingAt(bob, "p", "# P\n", "", *at)
+		others := wk.Pages.EditingAt(bob, "p", "# P\n", "", false, *at)
 		if len(others) != 1 {
 			t.Fatalf("alice not noted: %v", others)
 		}
@@ -168,9 +168,9 @@ func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
 
 // The line alice's caret is in comes to bob in his poll's answer, in his
 // frame: the page's line, his section's, none outside his section, 0
-// told; an h sent empty is the whole page's frame, as the editor opened
-// with it holds the page; whatever hash he holds (the answer's file_hash
-// says which text).
+// told; none to an h sent empty (a section's editor whose heading line
+// was blanked holds a section, not the page), nor is his own line noted
+// then; whatever hash he holds (the answer's file_hash says which text).
 // Which lines are noted and told is Pages.SeenEditing's and EditingAt's
 // (TestAnEditorsPlaceIsALineOfThePage).
 func TestAnEditorsPlaceComesToTheOthers(t *testing.T) {
@@ -186,12 +186,17 @@ func TestAnEditorsPlaceComesToTheOthers(t *testing.T) {
 		{nil, map[string]any{"name": "alice", "section": "Setup", "line": 6.0}},
 		{url.Values{"h": {"## Setup"}, "hash": {held}}, map[string]any{"name": "alice", "section": "Setup", "line": 2.0}},
 		{url.Values{"h": {"# P"}}, map[string]any{"name": "alice", "section": "Setup"}},
-		{url.Values{"h": {""}}, map[string]any{"name": "alice", "section": "Setup", "line": 6.0}}, // an empty h: the whole page, as /edit opens it
+		{url.Values{"h": {""}}, map[string]any{"name": "alice", "section": "Setup"}},                 // a section's editor whose heading line was blanked
+		{url.Values{"h": {""}, "hash": {held}}, map[string]any{"name": "alice", "section": "Setup"}}, // with its hash too
 		{url.Values{"hash": {mdtext.ContentHash("# P\n")}}, map[string]any{"name": "alice", "section": "Setup", "line": 6.0}},
 	} {
 		if _, a := pageHashAsk(t, wk, "bob", "p", c.q); !reflect.DeepEqual(editingWebOthers(a), []any{c.want}) {
 			t.Errorf("bob asking %v: %v, want %v", c.q, a, c.want)
 		}
+	}
+	pageHashAsk(t, wk, "bob", "p", url.Values{"h": {""}, "hash": {held}, "at": {"0"}})
+	if _, a := pageHashAsk(t, wk, "alice", "p", nil); !reflect.DeepEqual(editingWebOthers(a), []any{map[string]any{"name": "bob"}}) {
+		t.Errorf("bob's line with an empty h, noted as the page's: %v", a)
 	}
 	pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}, "at": {"0"}})
 	if _, a := pageHashAsk(t, wk, "bob", "p", nil); !reflect.DeepEqual(editingWebOthers(a), []any{map[string]any{"name": "alice", "line": 0.0}}) {

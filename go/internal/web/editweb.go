@@ -598,20 +598,23 @@ func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 	}
 	q, text := r.URL.Query(), *s.Current
 	now := sv.wk.Store.Now()
+	// A section's editor sends h, empty where its heading line was blanked
+	// (still a section, found nowhere); a whole page's editor sends none.
+	inSection := q.Has("h")
 	if q.Get("leaving") == "1" { // the editor's last word as its page goes, nothing to save
 		sv.wk.Pages.LeftEditing(rq, slug)
 	} else {
-		sv.wk.Pages.SeenEditing(rq, slug, text, q.Get("h"), q.Get("hash"), q.Get("at"), now)
+		sv.wk.Pages.SeenEditing(rq, slug, text, q.Get("h"), inSection, q.Get("hash"), q.Get("at"), now)
 	}
 	answer := M{"file_hash": mdtext.ContentHash(text)}
-	if others := sv.wk.Pages.EditingAt(rq, slug, text, q.Get("h"), now); len(others) > 0 {
+	if others := sv.wk.Pages.EditingAt(rq, slug, text, q.Get("h"), inSection, now); len(others) > 0 {
 		answer["editing"] = others
 	}
 	if held := q.Get("hash"); held == "" || held == answer["file_hash"] {
 		writeJSON(w, http.StatusOK, answer)
 		return
 	}
-	if q.Has("h") {
+	if inSection {
 		_, start, end, ok := render.FindSection(text, 0, render.HeadingKey(q.Get("h")))
 		if !ok { // the section isn't there once: nothing to take
 			writeJSON(w, http.StatusOK, answer)
