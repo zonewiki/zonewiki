@@ -949,7 +949,7 @@ Nothing is kept across a restart: the next questions fill it again.
 
 ### Where the others are
 
-While two people edit one page, each sees beside the line the other's caret is in a small pill with the other's name (the markdown editor's below; the visual editor's to come).
+While two people edit one page, each sees beside the line the other's caret is in a small pill with the other's name (the markdown editor's below; the visual editor shows none yet).
 It follows the other's caret at their next question, within about 5 seconds, and stays on its line while you type above it or a change is taken.
 
 The answer's lines are shown only where the editor holds the answer's `file_hash` once it has taken the answer (Live changes): else they are lines of another text.
@@ -957,6 +957,11 @@ Each is moved into the field's text through what was typed since the last save (
 A person keeps the place last shown, followed through the typing and the changes taken since, until an answer gives a new one or no longer names them, so the pill doesn't blink out between a save and the next question.
 A failed answer, the banner, Merge by hand and leaving show no place; nothing is ever guessed from the line's text.
 `editsync.js` stays without the DOM: it asks the surface for the caret's line (`caretLine`) and hands it the places to show (`showPlaces([{name, line}])`, sorted by line and name, `[]` for none), both optional, so a surface without them shows nothing; after a switch of editor the places go to the surface shown.
+
+In the markdown editor (`placePills` in `js/surface-markdown.js`) each line with someone on it has one pill, the names joined by commas (so several people on one line never overlap), in the accent, outside the field on its right beside the line's first row, where the line's top is measured in a mirror of the field as the bands of Where a change landed are (`textCoords`), so it follows wrapped lines and the window's scroll; cut with an ellipsis to the room to the window's edge (10rem at most).
+Where that room is under 40px, or the window is a phone's (640px and narrower), it is a 3px bar in the accent in the field's left padding instead, the names its title.
+The pills lie under no pointer and are hidden from assistive technology (the file row's note says who is editing); they never take the focus or touch the field's value, caret, scroll or undo, and the names are text.
+They stay through typing, followed through it, and are laid again in the next frame after an input, a scroll, or a change of size of the field or the page; none while the field is hidden (`test_a_pill_shows_the_line_the_other_editor_is_in` in `tests/e2e/test_editing_now.py`).
 
 ### A clash
 

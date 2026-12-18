@@ -4,6 +4,7 @@ import { taskListDialog } from './tasklist.js';
 import { toggleCheckboxText } from './mdtext.js';
 import { changedLineRuns, lineStarts, offsetMap } from './linediff.js';
 import { undoHistory } from './undohistory.js';
+import { placesDown } from './editsync.js';
 
 // ── The markdown surface ─────────────────────────────────────────────────────
 // A markdown field (the page editor's textarea, a task's notes, a comment)
@@ -31,6 +32,7 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
   textarea.addEventListener('compositionend', () => { composing = false; });
   const changed = () => { undo?.sync(); rev++; onChange(); };
   const landed = changeBands(textarea);
+  let pills = null;
   const tasklist = () => taskListDialog(textarea, { replaceRange: ed.replaceRange, insertBlockAfterLine: ed.insertBlockAfterLine });
   ed = markdownEditor(textarea, { ...opts, onChange: changed, formats: listDialog ? { ...formats, tasklist } : formats });
 
@@ -94,6 +96,14 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     uploadsDone: ed.uploadsDone,
     skipUploads: ed.skipUploads,
     linksFor: ed.linksFor,
+
+    // Where the others are (js/editsync.js): the caret's line, kept after
+    // the field loses focus; the others' places, pills laid at the first.
+    caretLine: () => lineStarts(textarea.value).findLastIndex(at => at <= textarea.selectionStart),
+    showPlaces: list => {
+      pills ||= placePills(textarea);
+      pills.show(list);
+    },
 
     // The markdown surface's own: a caller checks they are there.
     caretOffset: () => textarea.selectionStart,
@@ -332,6 +342,64 @@ function changeBands(textarea) {
     timer = setTimeout(clear, 600);
   }
   return { show };
+}
+
+// Where the others are (docs/spec/editor.md, Where the others are):
+// show(list) lays a pill with the names ({name, line}, the line one of
+// the field's) beside each line, outside the field on its right, in the
+// accent; where there is no room for it there (a phone, or less than 40px
+// to the window's edge) a thin bar in the field's left padding, the
+// names its title. Under no pointer, hidden from assistive technology
+// (the file row's note names them), the names text: the field's value,
+// caret, focus, scroll and undo are never touched. The pills stay on
+// input, followed through it (placesDown from the text they were laid
+// for), and are laid again in the next frame after an input, a scroll or
+// a change of size of the field or the page (a note above moves it);
+// none while the field is hidden.
+function placePills(textarea) {
+  let laid = { text: textarea.value, list: [] }, pills = [], frame = 0;
+  const later = () => { frame ||= requestAnimationFrame(() => { frame = 0; lay(); }); };
+  textarea.addEventListener('input', later);
+  textarea.addEventListener('scroll', later);
+  window.addEventListener('resize', later);
+  const sized = new ResizeObserver(later);
+  sized.observe(textarea);
+  sized.observe(document.body);
+  function lay() {
+    const text = textarea.value;
+    if (text !== laid.text) laid = { text, list: placesDown(laid.text, text, laid.list) };
+    const shown = laid.list.length && !textarea.hidden && textarea.offsetParent;
+    const lines = shown ? [...new Set(laid.list.map(p => p.line))] : [];
+    // Each pill kept, moved where it goes: none taken out and put back.
+    for (const pill of pills.splice(lines.length)) pill.remove();
+    if (!lines.length) return;
+    const starts = lineStarts(text);
+    const coords = textCoords(textarea, lines.map(line => starts[line]));
+    const top = textarea.offsetTop + textarea.clientTop - textarea.scrollTop;
+    const room = document.documentElement.clientWidth - textarea.getBoundingClientRect().right - 8;
+    const bar = room < 40 || matchMedia('(max-width: 640px)').matches;
+    lines.forEach((line, k) => {
+      const names = laid.list.filter(p => p.line === line).map(p => p.name).join(', ');
+      if (!pills[k]) {
+        pills[k] = document.createElement('div');
+        pills[k].setAttribute('aria-hidden', 'true');
+        textarea.after(pills[k]);
+      }
+      const pill = pills[k];
+      pill.className = bar ? 'place-pill place-bar' : 'place-pill';
+      if (pill.textContent !== names) pill.textContent = names;
+      pill.title = names;
+      pill.dataset.line = line;
+      Object.assign(pill.style, {
+        top: `${top + coords[k].top}px`,
+        height: `${coords[k].height}px`,
+        lineHeight: `${coords[k].height}px`,
+        left: `${textarea.offsetLeft + (bar ? textarea.clientLeft + 6 : textarea.offsetWidth + 4)}px`,
+        maxWidth: bar ? '' : `min(10rem, ${room}px)`,
+      });
+    });
+  }
+  return { show(list) { laid = { text: textarea.value, list }; lay(); } };
 }
 
 // replaceChangedLines puts text into the textarea as one undoable insert

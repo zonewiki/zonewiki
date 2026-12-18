@@ -167,6 +167,7 @@ After **Merge by hand** or **Keep mine**, there is nothing to undo.
 
 Above the text, beside who sees the page, a tinted note says who else has the page open in their editor: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
 It goes away within half a minute of Ben leaving his editor or no longer using it.
+In the markdown editor, a small pill with Ben's name sits to the right of the line Ben's cursor is in, and follows it within a few seconds of his moving it; on a phone it is a thin coloured bar at the line's left edge.
 On the page itself, while Ben's edits aren't saved as a version yet and he is still in the editor, the line above the title says **Ben is editing now**.
 
 ### When changes clash

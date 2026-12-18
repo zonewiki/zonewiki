@@ -2662,6 +2662,22 @@ body.editing .zone-build { display: none; }
 .changed-out { height: 3px; margin-top: -1.5px; background: var(--accent); }
 .changed-fading { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .changed-band { transition: none; } }
+/* Where another editor's caret is (js/surface-markdown.js, placePills):
+   their name in a pill in the accent beside the line, outside the field on
+   its right; without room there, a thin bar in the field's left padding. */
+.place-pill {
+  position: absolute; z-index: 1;
+  pointer-events: none; user-select: none;
+  box-sizing: border-box; width: max-content; max-width: 10rem;
+  padding: 0 .45rem; border-radius: 999px;
+  background: var(--accent); color: var(--bg);
+  font-size: .72rem; font-weight: 600; line-height: 1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.place-pill.place-bar {
+  width: 3px; padding: 0; border-radius: 2px;
+  font-size: 0; color: transparent;
+}
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
    toolbar in the editor's bar; the switch between the two
    an item of the page's ⋯ menu.
