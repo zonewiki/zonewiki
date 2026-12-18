@@ -778,16 +778,6 @@ class FuzzRun:
 # Cases found by the fuzz: (the check that fails, why), the case. Each is
 # expected to fail that check until its finding is fixed.
 FUZZ_CASES = {
-    'the_visual_caret_leaves_a_list_another_changed': (
-        '3a', "the visual editor's caret (and selection) in a list goes to the next block's start when another's item lands in the list",
-        {"seed": 37, "people": [('alice', 'markdown'), ('bob', 'visual')],
-         "steps": [
-             {'who': 1, 'kind': 'pause', 'ms': 1000},
-             {'who': 0, 'kind': 'type', 'pick': 0.171, 'place': 'item'},
-             {'who': 1, 'kind': 'select', 'pick': 0.42, 'n': 4, 'back': False},
-             {'who': 1, 'kind': 'answer', 'button': 'reload'},
-             {'who': 0, 'kind': 'pause', 'ms': 2500},
-         ]}),
     'a_line_put_in_above_pushes_the_markdown_caret_down': (
         '3d', "a line another put in above moves the markdown caret's line down on the screen (the window's scroll isn't held yet)",
         {"seed": 23, "people": [('alice', 'markdown'), ('bob', 'markdown'), ('carol', 'visual')],

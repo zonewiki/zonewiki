@@ -289,14 +289,14 @@ const freshMarks = Extension.create({
 
 let freshId = 0;
 
-// The doc's top-level nodes that are nodes (those applyText put in, as
-// they still are) marked fresh, unmarked after FRESH_MS. A step of its
+// The doc's top-level nodes of the blocks numbered ids (those applyText
+// put in) marked fresh, unmarked after FRESH_MS. A step of its
 // own after the text is in: a failure here never stops the text.
-function markFresh(editor, nodes) {
+function markFresh(editor, ids) {
   try {
     const id = freshId++, add = [];
     editor.state.doc.forEach((node, pos) => {
-      if (nodes.has(node)) add.push(Decoration.node(pos, pos + node.nodeSize, { class: 'zv-fresh' }, { zvFresh: id }));
+      if (ids.has(node.attrs.blk)) add.push(Decoration.node(pos, pos + node.nodeSize, { class: 'zv-fresh' }, { zvFresh: id }));
     });
     if (!add.length) return;
     editor.view.dispatch(editor.state.tr.setMeta(FRESH, { add }).setMeta('addToHistory', false));
@@ -445,7 +445,9 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
 // keeps (changedRuns) keeps the run's nodes (an unedited one renumbered
 // if what follows it changed, an edited one, the block typed in, taking
 // the block's number: its nodes are that text now); the rest are
-// replaced, in one undoable transaction that maps the selection. A pending
+// replaced where they differ (replaceChanged: a caret in the paragraph
+// or list they changed stays on its character), in one undoable
+// transaction that maps the selection. A pending
 // upload's chip in a replaced run goes where its place maps to. The blocks
 // put in (no run kept for them: another's changes) are then marked fresh
 // for a while (markFresh) when marked (another user's change; not the
@@ -459,8 +461,8 @@ function applyText(editor, map, text, { marked = false } = {}) {
   });
   // Each new block: the old run it keeps, by a shortest diff of their
   // texts (the line diff's, a block an item), or none.
-  const caret = editor.state.selection.head;
-  const at = keptAt(raws, blocks.map(b => b.raw), runs.findIndex(r => r.from <= caret && caret < r.to));
+  const caret = editor.state.selection.head, caretRun = runs.find(r => r.from <= caret && caret < r.to);
+  const at = keptAt(raws, blocks.map(b => b.raw), runs.indexOf(caretRun));
   const items = blocks.map((b, j) => (at[j] === undefined ? { b } : { b, run: runs[at[j]] }));
   docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
   const tr = editor.state.tr, put = new Set();
@@ -468,12 +470,13 @@ function applyText(editor, map, text, { marked = false } = {}) {
     { run: { from: editor.state.doc.content.size }, index: items.length }];
   for (let k = anchors.length - 1; k > 0; k--) {
     const a = anchors[k - 1], z = anchors[k];
-    const nodes = items.slice(a.index + 1, z.index).flatMap(it => it.b.content).map(n => editor.schema.nodeFromJSON(n));
+    const between = items.slice(a.index + 1, z.index).map(it => ({ id: it.b.id, nodes: it.b.content.map(n => editor.schema.nodeFromJSON(n)) }));
     if (z.b && (z.run.edited || map.blocks.get(z.run.blk).after !== z.b.after)) retag(tr, z.run, z.b.id);
     else if (z.b) z.b.id = z.run.blk;
-    if (!nodes.length && a.run.to === z.run.from) continue;
-    tr.replaceWith(a.run.to, z.run.from, nodes);
-    for (const n of nodes) put.add(n);
+    if (!between.length && a.run.to === z.run.from) continue;
+    const c = caretRun && a.run.to <= caretRun.from && caretRun.to <= z.run.from ? caretRun : null;
+    replaceBetween(tr, a.run.to, z.run.from, between, c);
+    for (const b of between) put.add(b.id);
   }
   if (!tr.doc.childCount) tr.insert(0, editor.schema.nodes.paragraph.create());
   keepUploadChips(editor.state.doc, tr);
@@ -539,6 +542,83 @@ function firstMatches(a, b, run, at) {
     while (ats.length && ats[ats.length - 1] <= last) ats.pop();
     if (ats.length) at[j] = last = ats.pop();
   }
+}
+
+// The runs from..to of tr.doc made the blocks between ({ id, nodes }):
+// where the caret's run c is among them, it is made the block most like
+// it (the most text in common at their start and end) and the runs
+// before and after it the blocks before and after that one, each by
+// replaceChanged, so a change in another block next to the caret's is a
+// change of its own; else all at once.
+function replaceBetween(tr, from, to, between, c) {
+  const flat = bs => bs.flatMap(b => b.nodes);
+  const j = c ? likest(tr.doc.slice(c.from, c.to).content, between) : -1;
+  if (j < 0) {
+    replaceChanged(tr, from, to, flat(between));
+    return;
+  }
+  replaceChanged(tr, c.to, to, flat(between.slice(j + 1)));
+  replaceChanged(tr, c.from, c.to, between[j].nodes);
+  replaceChanged(tr, from, c.from, flat(between.slice(0, j)));
+}
+
+// The index of the block of bs whose nodes have the most text in common
+// with the fragment at their start and end, -1 where none has any.
+function likest(fragment, bs) {
+  const was = unnumbered(fragment);
+  let best = -1, most = 0;
+  bs.forEach((b, i) => {
+    const now = unnumbered(fragment.constructor.from(b.nodes));
+    const start = was.findDiffStart(now, 0);
+    if (start === null) { best = i; most = Infinity; return; }
+    const { a } = was.findDiffEnd(now);
+    const same = Math.min(start + was.size - a, was.size, now.size);
+    if (same > most) { best = i; most = same; }
+  });
+  return best;
+}
+
+// The top-level nodes from..to of tr.doc made nodes by replacing only
+// what differs, their common start and end kept to the character (the
+// blocks' numbers aside, set after), so the selection maps through as
+// through typing: before the change it stays, after it it keeps its
+// characters, inside it it goes to the end of what came in. Where the
+// fitted replace wouldn't give the nodes, the whole range is replaced.
+function replaceChanged(tr, from, to, nodes) {
+  const Fragment = tr.doc.content.constructor;
+  const fresh = Fragment.from(nodes), probe = EditorState.create({ doc: tr.doc }).tr;
+  const was = unnumbered(tr.doc.slice(from, to).content), now = unnumbered(fresh);
+  const start = was.findDiffStart(now, 0);
+  if (start !== null) {
+    let { a: endA, b: endB } = was.findDiffEnd(now);
+    const over = start - Math.min(endA, endB);   // a run repeated: the change after the common start
+    if (over > 0) { endA += over; endB += over; }
+    try {
+      probe.replace(from + start, from + endA, tr.doc.type.create(null, fresh).slice(start, endB));
+    } catch {
+      tr.replaceWith(from, to, nodes);   // a slice that doesn't fit there
+      return;
+    }
+  }
+  let pos = from;
+  for (const n of nodes) {
+    const at = probe.doc.nodeAt(pos);
+    if (at && at.type === n.type && at.attrs.blk !== n.attrs.blk) probe.setNodeMarkup(pos, undefined, { ...at.attrs, blk: n.attrs.blk });
+    pos += n.nodeSize;
+  }
+  if (!probe.doc.slice(from, from + fresh.size).content.eq(fresh)) {
+    tr.replaceWith(from, to, nodes);
+    return;
+  }
+  for (const step of probe.steps) tr.step(step);
+}
+
+// Top-level nodes without their blocks' numbers.
+function unnumbered(fragment) {
+  const nodes = [];
+  fragment.forEach(n => nodes.push(n.attrs.blk === null || n.attrs.blk === undefined ? n
+    : n.type.create({ ...n.attrs, blk: null }, n.content, n.marks)));
+  return fragment.constructor.from(nodes);
 }
 
 // The upload chips of doc that tr took out, put back where their place

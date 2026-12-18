@@ -231,6 +231,50 @@ def test_apply_text_replaces_only_the_changed_blocks_undoably(page, wiki):
     assert visual_rt(page, "s.getText()") == text
 
 
+# The selection set from after the first occurrence of arg[0] to after
+# that of arg[1] (in text nodes), and the text around it read back: up to
+# five characters before its from, its text, up to five after its to.
+APPLY_SELECT = """(() => { const after = t => { let at = -1;
+  ed.state.doc.descendants((n, pos) => { if (at < 0 && n.isText && n.text.includes(t)) at = pos + n.text.indexOf(t) + t.length; return at < 0; });
+  return at; };
+  ed.commands.setTextSelection({ from: after(arg[0]), to: after(arg[1]) }); return true; })()"""
+APPLY_AROUND = """(() => { const { from, to } = ed.state.selection, d = ed.state.doc;
+  return [d.textBetween(Math.max(1, from - 5), from, '|'), d.textBetween(from, to, '|'),
+    d.textBetween(to, Math.min(d.content.size - 1, to + 5), '|')]; })()"""
+
+
+# Another's change in the list or paragraph the selection is in (an item
+# put in before hers, another item changed, another line of her
+# paragraph, and the block above changed too) replaces only what differs:
+# the selection stays on its characters, in its item, not at the next
+# block's start.
+@pytest.mark.parametrize("text,merged,sel", [
+    ("- one\n- two two\n- three\n", "- zero\n- one by bob\n- two two\n- three\n", ("tw", "two t")),
+    ("- one\n- two two\n- three\n", "- one\n- two two\n- three by bob\n- four\n", ("tw", "tw")),
+    ("First line here.\nSecond line here.\n", "First line here by bob.\nSecond line here.\n", ("Sec", "Second li")),
+    ("First line here.\nSecond line here.\n", "First line here.\nSecond line here by bob.\n", ("Sec", "Sec")),
+    ("Above it.\n\nMy target here.\n", "Above it by bob.\n\nMy target here by bob.\n", ("My tar", "My tar")),
+], ids=["item-before", "item-after", "line-before", "line-after", "and-the-block-above"])
+def test_apply_text_keeps_the_selection_in_a_block_they_changed(page, wiki, text, merged, sel):
+    visual_rt_mount(page, wiki)
+    visual_rt(page, "s.setText(arg)", text)
+    visual_rt(page, APPLY_SELECT, list(sel))
+    around = visual_rt(page, APPLY_AROUND)
+    visual_rt(page, "s.applyText(arg, { marked: true })", merged)
+    assert visual_rt(page, "s.getText()") == merged
+    assert visual_rt(page, APPLY_AROUND) == around
+
+
+# A caret inside the text another's change replaced goes to the end of
+# what replaced it (as the markdown field's, Where a change landed).
+def test_apply_text_puts_a_caret_in_replaced_text_at_its_end(page, wiki):
+    visual_rt_mount(page, wiki)
+    visual_rt(page, "s.setText(arg)", "Alpha target word.\n")
+    visual_rt(page, APPLY_SELECT, ["Alpha tar", "Alpha tar"])
+    visual_rt(page, "s.applyText(arg)", "Alpha goal word.\n")
+    assert visual_rt(page, APPLY_AROUND) == [" goal", "", " word"]
+
+
 def test_a_ticked_checkbox_records_when_and_get_text_fails_closed(page, wiki):
     visual_rt_mount(page, wiki)
     text = "- [ ] Print the agenda\n- [x] Book the room <!--d:2026-12-01T18:30:00-->\n"
@@ -436,3 +480,4 @@ def test_a_changed_lazy_line_keeps_its_indent_only_where_its_item_stays(page, wi
     assert run("- a\n- ## b\n  text", "- a\n  - ## b\n    textX") == "- a\n  - ## b\n    textX"
     # After code moved into the item: not taken out of it.
     assert run("- a\n  ```\n  x\n  ```\ntext", "- a\n  ```\n  x\n  ```\n  textX").endswith("\n  textX")
+

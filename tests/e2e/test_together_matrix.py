@@ -68,17 +68,17 @@ SURFACES = {
 MATRIX = """
 doing        surface   above below paragraph next line heading deleted
 typing       markdown  T     T     T         X    T    T       T
-typing       visual    T     T     X         X    T    T       T
+typing       visual    T     T     T         X    T    T       T
 typing       section   T     T     T         X    T    X       T
 typing       phone     T     -     T         -    T    -       -
 typing       firefox   X     -     -         -    T    -       -
 select_fwd   markdown  T     T     T         -    T    T       T
-select_fwd   visual    T     T     X         -    X    T       T
+select_fwd   visual    T     T     T         -    T    T       T
 select_fwd   section   T     -     -         -    T    X       -
 select_fwd   phone     -     -     -         -    -    -       -
 select_fwd   firefox   -     -     -         -    -    -       -
 select_back  markdown  T     T     T         -    T    T       T
-select_back  visual    T     T     X         -    X    T       T
+select_back  visual    T     T     T         -    T    T       T
 select_back  section   -     -     -         -    -    -       -
 select_back  phone     T     -     -         -    T    -       -
 select_back  firefox   -     -     -         -    T    -       -
@@ -98,12 +98,12 @@ dialog       section   -     -     -         -    -    -       -
 dialog       phone     -     -     -         -    -    -       -
 dialog       firefox   -     -     -         -    -    -       -
 undo         markdown  T     -     T         -    T    -       -
-undo         visual    T     -     X         -    T    -       -
+undo         visual    T     -     T         -    T    -       -
 undo         section   T     -     -         -    -    -       -
 undo         phone     -     -     -         -    -    -       -
 undo         firefox   -     -     -         -    -    -       -
 scrolled     markdown  T     T     T         -    T    T       T
-scrolled     visual    T     T     X         -    X    T       T
+scrolled     visual    T     T     T         -    T    T       T
 scrolled     section   -     -     -         -    -    -       -
 scrolled     phone     T     T     -         -    -    -       -
 scrolled     firefox   -     -     -         -    -    -       -
@@ -114,22 +114,11 @@ upload       phone     -     -     -         -    -    -       -
 upload       firefox   -     -     -         -    -    -       -
 """
 
-VISUAL_BLOCK = ("the visual editor puts a changed paragraph in whole: her caret and selection "
-                "leave their characters for the next block")
-
 # Why a cell marked X fails today: (doing, surface, place).
 XFAIL = {
     ("typing", "markdown", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
     ("typing", "visual", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
     ("typing", "section", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
-    ("typing", "visual", "paragraph"): VISUAL_BLOCK,
-    ("select_fwd", "visual", "paragraph"): VISUAL_BLOCK,
-    ("select_fwd", "visual", "line"): VISUAL_BLOCK,
-    ("select_back", "visual", "paragraph"): VISUAL_BLOCK,
-    ("select_back", "visual", "line"): VISUAL_BLOCK,
-    ("scrolled", "visual", "paragraph"): VISUAL_BLOCK,
-    ("scrolled", "visual", "line"): VISUAL_BLOCK,
-    ("undo", "visual", "paragraph"): VISUAL_BLOCK,
     ("ime", "visual", "above"): "a change landing mid-composition ends it in the visual editor: the composed か stays beside the committed 漢",
     ("completion", "markdown", "above"): "the markdown editor's completion closes when a change lands",
     ("typing", "firefox", "above"): "in Firefox the caret's line moves down by the lines put in above (46 px); "
