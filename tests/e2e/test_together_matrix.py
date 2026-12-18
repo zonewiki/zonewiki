@@ -579,9 +579,10 @@ SELECT_ACROSS_LANDS = {
     "same_block": (lambda t: t.replace("Intro line 23.", "Intro line 23 by bob."), "line 22.\nIntro"),
     "between": (lambda t: t.replace("Intro line 22.\n\n", "Intro line 22.\n\nNew by bob.\n\n"),
                 "line 22.\nNew by bob.\nIntro"),
-    # The block an end is in taken out: that end where it was, at the
-    # start of the block after it, so the join stays selected.
-    "deleted": (lambda t: t.replace("Intro line 23.\n\n", ""), "line 22.\n"),
+    # The block an end is in taken out: that end goes back inside, to the
+    # end of the block before it; the join to the block after it isn't
+    # selected.
+    "deleted": (lambda t: t.replace("Intro line 23.\n\n", ""), "line 22."),
     # Text put in right at an end stays outside the selection.
     "at_end": (lambda t: t.replace("Intro line 23.", "Introduction line 23."), "line 22.\nIntro"),
 }
@@ -621,13 +622,14 @@ def test_a_change_landing_keeps_a_selection_across_from_a_twin_block(backward, e
         "her selection stays on its text, each end in its place"
 
 
-# A block that holds no text (a rule, a table) next to the block of an end
-# that bob takes out: the end goes back into her selection, never over
-# that block or into it (a Backspace would take it out, a key typed would
-# go into the table's cell).
+# A block next to the block of an end that bob takes out: the end goes
+# back into her selection, never over that block or into it (a Backspace
+# would take out the rule, or join the rest of her block to the code; a
+# key typed would go into the table's cell).
 SELECT_ACROSS_BESIDE = {
     "rule": "---",
     "table": "| h1 | h2 |\n|---|---|\n| c1 | c2 |",
+    "code": "```\ncode\n```",
 }
 
 
@@ -652,6 +654,37 @@ def test_a_change_landing_moves_no_selection_end_over_a_block_beside_it(beside, 
     editor.press("Backspace")
     editor.expect_text(re.compile(re.escape(block)))
     assert editor.text().count(block) == 2, "nothing she didn't select is taken out"
+
+
+# The block before her selection when bob takes out all of it.
+SELECT_ACROSS_BEFORE = {
+    "paragraph": "Before.",
+    "heading": "### Before",
+    "code": "```\nbefore\n```",
+}
+
+
+@pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
+@pytest.mark.parametrize("before", SELECT_ACROSS_BEFORE)
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_change_taking_out_all_of_a_selection_joins_no_blocks(before, backward, editor_surface, together, wiki):
+    """Nothing of her selection left: no join of the blocks beside it
+    selected, so a key typed and a Backspace leave them apart."""
+    block = SELECT_ACROSS_BEFORE[before]
+    wiki.write("plans", PAGE.replace("Intro line 20.", block))
+    wiki.git("commit", "-qam", "Block before")
+    open_, bob = together
+    alice = open_("visual")
+    editor = page_editor(alice)
+    editor.select_across("line 21.", "Intro", backward=backward)
+    assert (editor.selected_text(), editor.selection_backward()) == ("line 21.\nIntro", backward)
+    kept_view_land(alice, bob, wiki, lambda t: t.replace("Intro line 21.\n\nIntro line 22.\n\n", ""))
+    assert editor.selected_text() == "", "nothing of her selection is left"
+    apart = re.escape(block) + r"\n\nX?Intro line 23\."
+    editor.type("X")
+    editor.expect_text(re.compile(apart))
+    editor.press("Backspace")
+    editor.expect_text(re.compile(apart))
 
 
 class TestFirefox:
