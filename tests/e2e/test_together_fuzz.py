@@ -800,26 +800,6 @@ FUZZ_CASES = {
              {'who': 0, 'kind': 'type', 'pick': 0.489, 'place': 'start'},
              {'who': 0, 'kind': 'pause', 'ms': 6000},
          ]}),
-    'undo_takes_back_the_change_that_landed': (
-        '4', "a bug: undo after another's change landed takes that change back; undo takes back only the person's own typing (rule 4)",
-        {"seed": 19, "people": [('alice', 'markdown'), ('bob', 'markdown')],
-         "steps": [
-             {'who': 1, 'kind': 'type', 'pick': 0.598, 'place': 'middle'},
-             {'who': 0, 'kind': 'answer', 'button': 'merge'},
-             {'who': 0, 'kind': 'type', 'pick': 0.847, 'place': 'start'},
-             {'who': 1, 'kind': 'undo'},
-             {'who': 0, 'kind': 'type', 'pick': 0.172, 'place': 'start'},
-             {'who': 1, 'kind': 'undo'},
-             {'who': 0, 'kind': 'redo'},
-             {'who': 0, 'kind': 'answer', 'button': 'merge'},
-             {'who': 0, 'kind': 'delete', 'pick': 0.152},
-             {'who': 0, 'kind': 'type', 'pick': 0.392, 'place': 'start'},
-             {'who': 1, 'kind': 'type', 'pick': 0.916, 'place': 'line'},
-             {'who': 0, 'kind': 'pause', 'ms': 2500},
-             {'who': 1, 'kind': 'select', 'pick': 0.183, 'n': 5, 'back': False},
-             {'who': 0, 'kind': 'delete', 'pick': 0.008},
-             {'who': 1, 'kind': 'undo'},
-         ]}),
     'a_failed_auto_save_is_not_retried': (
         '1', "known, being fixed: an auto-save that failed isn't tried again, so the typing stays in the editor alone",
         {"seed": 24, "people": [('alice', 'markdown'), ('bob', 'markdown'), ('carol', 'markdown')],
@@ -936,6 +916,33 @@ def test_a_case_found(together, name):
     if failure and failure.check == check and re.search(case.get("detail", ""), failure.detail):
         raise failure
     pytest.fail(f"{name}: expected check {check} to fail, got {failure or 'none'}")
+
+
+# Found by the fuzz when undo was the browser's: alice's undo after bob's
+# change landed took that change back. The field's own history takes back
+# only her typing (rule 4).
+UNDO_AFTER_A_LANDING = {"seed": 19, "people": [('alice', 'markdown'), ('bob', 'markdown')],
+         "steps": [
+             {'who': 1, 'kind': 'type', 'pick': 0.598, 'place': 'middle'},
+             {'who': 0, 'kind': 'answer', 'button': 'merge'},
+             {'who': 0, 'kind': 'type', 'pick': 0.847, 'place': 'start'},
+             {'who': 1, 'kind': 'undo'},
+             {'who': 0, 'kind': 'type', 'pick': 0.172, 'place': 'start'},
+             {'who': 1, 'kind': 'undo'},
+             {'who': 0, 'kind': 'redo'},
+             {'who': 0, 'kind': 'answer', 'button': 'merge'},
+             {'who': 0, 'kind': 'delete', 'pick': 0.152},
+             {'who': 0, 'kind': 'type', 'pick': 0.392, 'place': 'start'},
+             {'who': 1, 'kind': 'type', 'pick': 0.916, 'place': 'line'},
+             {'who': 0, 'kind': 'pause', 'ms': 2500},
+             {'who': 1, 'kind': 'select', 'pick': 0.183, 'n': 5, 'back': False},
+             {'who': 0, 'kind': 'delete', 'pick': 0.008},
+             {'who': 1, 'kind': 'undo'},
+         ]}
+
+
+def test_undo_after_a_landing_takes_back_only_my_typing(together):
+    fuzz_check(together, fuzz_named(UNDO_AFTER_A_LANDING))
 
 
 def test_a_token_lost_on_the_way_fails_check_1(together):
