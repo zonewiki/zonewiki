@@ -149,16 +149,6 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 			t.Errorf("%s: Unversioned's writers: %v %v, want %v", name, got, err, want)
 		}
 	}
-	// The history of a HistoryReader reads the same drafts, or refuses:
-	// never a draft as nobody's.
-	hr, err := st.HistoryReader().history()
-	if err != nil {
-		t.Fatal(err)
-	}
-	us, err := hr.Unversioned(ctx, storage.UnversionedAsk{Rel: "a.md"})
-	if err == nil && (len(us) != 1 || us[0].Writer != "alice") {
-		t.Errorf("HistoryReader: Unversioned of a.md: %v, want alice's or a refusal", us)
-	}
 }
 
 // On git a draft typed back to its version's text stays among the

@@ -5,11 +5,8 @@
 package history
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -272,51 +269,6 @@ func logRecordOf(record string) LogRecord {
 	}
 	return LogRecord{head, fields}
 }
-
-// EachLogRecord streams git log -z's output (a format that starts with
-// \x1e) to each, a commit at a time, until each returns true (it has what
-// it wanted) or the output ends; as LogRecords, a commit starts only after
-// a NUL. False when it ended before each had enough; an error where the
-// output couldn't be read to its end (a commit over logRecordMax, a broken
-// pipe), which is no end of the log.
-func EachLogRecord(out io.Reader, each func(LogRecord) bool) (enough bool, err error) {
-	sc := bufio.NewScanner(out)
-	sc.Buffer(make([]byte, 0, 64*1024), logRecordMax)
-	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
-		if i := bytes.Index(data, []byte("\x00\x1e")); i >= 0 {
-			return i + 2, data[:i+1], nil // the NUL ends its file names
-		}
-		if atEOF && len(data) > 0 {
-			return len(data), data, nil
-		}
-		return 0, nil, nil
-	})
-	// A record is handed on only once the next one began, or the output
-	// ended: the scanner hands what it holds when the read fails, a commit
-	// cut short.
-	var held []LogRecord
-	for first := true; sc.Scan(); first = false {
-		record := sc.Text()
-		if first {
-			var ok bool
-			if record, ok = strings.CutPrefix(record, "\x1e"); !ok {
-				return false, nil // not a log of records
-			}
-		}
-		if len(held) > 0 && each(held[0]) {
-			return true, nil
-		}
-		held = []LogRecord{logRecordOf(record)}
-	}
-	if err := sc.Err(); err != nil {
-		return false, err
-	}
-	return len(held) > 0 && each(held[0]), nil
-}
-
-// logRecordMax: the longest commit EachLogRecord reads (its file names: an
-// import of a large wiki is one commit of every page).
-const logRecordMax = 256 << 20
 
 // GitEntry is a commit of a page: its sha, day, relative date, time
 // (YYYY-MM-DD HH:MM), message, author (CommitAuthor), lines added and

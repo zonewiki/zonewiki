@@ -23,17 +23,13 @@ func historyDelegatesRepo(t *testing.T) (st *Store, wrote, changed, removed stri
 // Each of the history's reads that the store hands on (its delegates
 // over the git store's History) answers "couldn't say" where the git it
 // runs fails (here each of git's reads), never "none", "no" or "no
-// history": Head, the HistoryReader's Head, CommittedSince, RemovalsSince,
+// history": Head, CommittedSince, RemovalsSince,
 // RemovedTexts and LastRemoval.
 func TestHistoryDelegatesRefuseWhereGitFails(t *testing.T) {
 	st, wrote, changed, removed := historyDelegatesRepo(t)
-	h := st.HistoryReader()
 	deletedHistoryFailingGit(t, "rev-parse", "log", "cat-file", "ls-tree", "diff-tree", "merge-base", "symbolic-ref", "for-each-ref")
 	if sha, ok := st.Head(); ok {
 		t.Errorf("Head: %q", sha)
-	}
-	if sha, ok := h.Head(); ok {
-		t.Errorf("HistoryReader's Head: %q", sha)
 	}
 	if committed, ok := st.CommittedSince(wrote); ok {
 		t.Errorf("CommittedSince: %v", committed)
@@ -55,18 +51,11 @@ func TestHistoryDelegatesRefuseWhereGitFails(t *testing.T) {
 func TestHistoryDelegatesRefuseWithoutTheRepository(t *testing.T) {
 	t.Parallel()
 	st, wrote, changed, removed := historyDelegatesRepo(t)
-	h := st.HistoryReader()
 	if err := os.Rename(filepath.Join(st.Cfg.Data, ".git"), filepath.Join(st.Cfg.Data, ".git-away")); err != nil {
 		t.Fatal(err)
 	}
 	if sha, ok := st.Head(); ok {
 		t.Errorf("Head: %q", sha)
-	}
-	if sha, ok := h.Head(); ok {
-		t.Errorf("HistoryReader's Head: %q", sha)
-	}
-	if _, err := h.Stamp(t.Context()); err == nil {
-		t.Error("HistoryReader's Stamp: no error")
 	}
 	if committed, ok := st.CommittedSince(wrote); ok {
 		t.Errorf("CommittedSince: %v", committed)

@@ -1,14 +1,10 @@
 package history
 
 import (
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
-	"testing/iotest"
 )
 
 func TestCommitMessage(t *testing.T) {
@@ -34,19 +30,6 @@ func TestLogRecordsStartAfterANul(t *testing.T) {
 	}
 	if got := LogRecords(out); !reflect.DeepEqual(got, want) {
 		t.Errorf("%q", got)
-	}
-}
-
-// A log that can't be read to its end (a commit over logRecordMax, a
-// broken pipe) is an error, not a log that ended.
-func TestEachLogRecordTellsAnUnreadableLog(t *testing.T) {
-	t.Parallel()
-	broke := errors.New("pipe broke")
-	out := io.MultiReader(strings.NewReader("\x1eaaa\x00\x1ebbb"), iotest.ErrReader(broke))
-	seen := 0
-	enough, err := EachLogRecord(out, func(LogRecord) bool { seen++; return false })
-	if enough || !errors.Is(err, broke) || seen != 1 {
-		t.Errorf("enough %v, err %v, seen %d; want false, %v, 1", enough, err, seen, broke)
 	}
 }
 

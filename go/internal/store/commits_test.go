@@ -211,3 +211,41 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 	}
 	st.Cfg.Data = data
 }
+
+// committedSinceRepo: a wiki with git, and its commit after each of the
+// files written (each a commit of its own).
+func committedSinceRepo(t *testing.T, rels ...string) (*Store, []string) {
+	t.Helper()
+	st, g := deletedHistoryRepo(t)
+	var shas []string
+	for i, rel := range rels {
+		g.write(st, rel, "# "+rel+" "+Itoa(i)+"\n")
+		shas = append(shas, commitsHead(t, st))
+	}
+	return st, shas
+}
+
+// CommittedSince: whether a commit after one touched a folder; ok false
+// for a commit git doesn't have, or a rev that is none.
+func TestCommittedSince(t *testing.T) {
+	t.Parallel()
+	st, shas := committedSinceRepo(t, "d/a.md", "e/b.md", "e/c.md")
+	for _, c := range []struct {
+		sha           string
+		folders       []string
+		committed, ok bool
+	}{
+		{shas[0], []string{"d"}, false, true},
+		{shas[0], []string{"e"}, true, true},
+		{shas[0], []string{"d", "e"}, true, true},
+		{shas[0], nil, true, true},
+		{shas[2], []string{"e"}, false, true},
+		{shas[0][:7] + "^", []string{"d"}, true, true},
+		{strings.Repeat("0", 40), []string{"d"}, false, false},
+		{"--all", []string{"d"}, false, false},
+	} {
+		if committed, ok := st.CommittedSince(c.sha, c.folders...); committed != c.committed || ok != c.ok {
+			t.Errorf("CommittedSince(%.9s, %v) = %v %v", c.sha, c.folders, committed, ok)
+		}
+	}
+}

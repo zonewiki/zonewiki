@@ -51,7 +51,7 @@ var storeNotForDoors = []string{
 	"DBFiles", "DBName", "FirstFormat", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
 	"Landing", "Step", "StepCommit", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
 	// The history's and files' readers and what they hand the layers.
-	"ChangeTime", "FilesOf", "OwnFolder", "Commit", "CommitMark", "FileChange", "GitEntry", "HistoryReader",
+	"ChangeTime", "FilesOf", "OwnFolder", "Commit", "CommitMark", "FileChange", "GitEntry",
 	"LogEntry", "Pages", "Removal", "Settings", "SettingsLock", "UncommittedFile", "User",
 }
 

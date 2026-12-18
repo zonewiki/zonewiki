@@ -138,3 +138,28 @@ func (st *Store) IsAncestor(a, b string) (is, ok bool) {
 	}
 	return false, true
 }
+
+// CommittedSince: whether a commit after the commit sha, up to HEAD,
+// touched something under one of the folders (relative to the wiki;
+// none: anything); ok false where the history couldn't say, and where sha
+// is no longer in HEAD's line (a history rewritten: the caller looks
+// again).
+func (st *Store) CommittedSince(sha string, folders ...string) (committed, ok bool) {
+	if !commitRev(sha) {
+		return false, false
+	}
+	h, ctx, cancel, err := st.history()
+	if err != nil {
+		return false, false
+	}
+	defer cancel()
+	v, ok := versionOf(ctx, h, sha)
+	if !ok {
+		return false, false
+	}
+	err = h.Log(ctx, storage.LogAsk{In: scopeOf(folders), After: v, Max: 1}, func(storage.Change) bool {
+		committed = true
+		return false
+	})
+	return committed, err == nil
+}

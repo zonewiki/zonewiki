@@ -107,7 +107,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **internal/storage**, **gitstore**: the storage interface, the git store
   (its pages; its Land: placing, take-back, commit; its grep).
 - **internal/store**: land.go, openstore.go, gitstore.go, pagehistory.go,
-  deletedhistory.go, commits.go, historyreader.go,
+  deletedhistory.go, commits.go,
   configfile.go, config.go, mail.go, spool.go,
   usage.go, storage.go, throttle.go, secret.go, wikiformat.go.
 - **internal/access**: the access layer Shared embeds (*Access, ac;
