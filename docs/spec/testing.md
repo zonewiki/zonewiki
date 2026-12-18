@@ -83,7 +83,7 @@ Without Playwright installed they skip, so plain `pytest tests/` is unaffected.
   A request to any other host is aborted (offline, deterministic) and fails the test: Zonewiki loads nothing from a CDN.
   Uncaught page JS errors fail the test.
 - A test that never ends: under load Playwright's driver or the browser sometimes dies (`new_page` fails with "Target crashed" or "Connection closed while reading from the driver"), and the next call of its sync API then waits forever, which nothing inside the test can interrupt.
-  So `conftest.py` stops the process of a test that runs longer than `TEST_TIMEOUT` (120 s; the slowest takes under 10), setup and teardown included (`pytest_runtest_protocol`), after writing which test it was and where every thread stood.
+  So `conftest.py` stops the process of a test that runs longer than `TEST_TIMEOUT` (120 s; the slowest takes under 10; a module that runs long on purpose, as the bench of two people on one page, sets its own), setup and teardown included (`pytest_runtest_protocol`), after writing which test it was and where every thread stood.
   With pytest-xdist that process is one worker: the run reports the test as failed ("worker crashed while running …") and goes on with a new worker, instead of standing still until someone stops it.
   Such a failure says the machine was short of CPU or memory, not that Zonewiki is wrong: run the test again by itself.
 - A page is ready before a test acts on it: `page.goto`, `page.reload` and `page.wait_for_url` return only once Zonewiki's code has started on the page and every task list that started shows its tasks (`_wait_when_there`, `READY_JS` in `conftest.py`).
@@ -111,6 +111,7 @@ Without Playwright installed they skip, so plain `pytest tests/` is unaffected.
   What fits itself to its room does so a frame after the room changed (the narrow breadcrumb's folders, by a `ResizeObserver`, when the uncommitted badge arrives), and a size read in between is the old layout in the new room.
 - The markdown fields (the page editor, a task's notes, its comment field) are reached through `editor_driver.py`: `page_editor(page)`, `task_notes(modal)` and `task_comment(modal)` give a field's text, put text in (`set_text`, Playwright's fill; `type`, key by key), select, press keys and wait for a text (`expect_text`), each written once there.
   They are textareas now, and a visual editor surface is to run the same tests later by another implementation of the driver; a test that checks the textarea as an element on purpose (its box, its font, a property only a textarea has) uses the field's `locator`, and a guard fails for a test file other than the driver that names one of the three ids, in any form (Guards, below).
+  `caret_spot()` gives where the caret is as a person sees it, on both surfaces: a few characters of its line on each side and its line's viewport y (the bench of two people on one page).
 - A view opened is there: `open_tab(page, view)` returns once the view has what it asked the server for (it settles).
   Completed loads after its link's click and draws the list again; `data-loaded` is from the page's load and says nothing of it.
   A test that looks between two steps of a gesture that a timer ends (the open card closing 400 ms after a press on another) stops the page's clock meanwhile (`page.clock.pause_at`, then `resume`), or a slow machine runs the timer out between the looks.
@@ -583,6 +584,7 @@ The `*_cases.json` files are edited by hand: add the case, then change both side
 | `./run.sh e2e` | The browser tests and the Node tests (`tests/test_tasks_core.py`) in the tools image |
 | `./run.sh flaky [N] [pytest args]` | The chosen browser tests N times each (20) on a machine made busy |
 | `./run.sh bench` | `tests/bench_tasks.py` with its budgets, then against a race-built server; then `tests/bench_import.py` with its budgets |
+| `./run.sh bench-together` | `tests/e2e/bench_together.py`: two people typing on one page in Chromium, on each editor, with its budgets (Two people on one page, below) |
 | `./run.sh retrieval` | Search on `tests/retrieval/` by keywords and by meaning, in the app's image with the model |
 | `./run.sh leaks` | gitleaks over the git history |
 | `./run.sh ask CMD…` | gopls, ast-grep, a quick go build or go vet in one long-running tools container (Asking about the code, below); not a check |
@@ -658,6 +660,41 @@ Its parts:
 - **A long history** (`test_a_long_history`): a wiki given 100,000 commits before its server starts (with `git fast-import`: pages in folders edited, made and deleted, task-like files changed more often, a page renamed twice), so the start writes its commit-graph (The commit-graph in `docs/spec/deployment.md`).
   It measures how long that takes, a page's history, a renamed page's, a link to a page that never was (Zonewiki asks whether it was deleted) and the deleted pages a second time (the first look, which reads every commit, is printed).
   A history read with `--follow`, or without the graph, passes the budgets many times over.
+
+#### Two people on one page
+
+`tests/e2e/bench_together.py` measures how editing one page together feels, in real browsers: `./run.sh bench-together` (about 11 minutes, one test at a time; no part of the suites or of CI).
+Its numbers judge the design of Several editors in `docs/spec/editor.md` (a save 2 s after the last key, a question every 5 s, the three-way line merge, the merged text patched in), so nothing in it is shortened or stubbed: the editor's own timers, no route stopped.
+alice and bob, each in a browser context of their own, type scripted phrases into one page, key by key, 0.12 to 0.28 s apart (about 5 a second) with 1 to 3 s between phrases, for about 45 s, from a fixed seed (`ZONE_BENCH_SEED`).
+Each phrase ends in a token of its own (`qqa03`, alice's third), so the text can be followed.
+It runs five sessions, each on the markdown and on the visual editor:
+
+| Session | alice | bob |
+|---|---|---|
+| `meeting-notes` | adds items to the end of a list | the same |
+| `own-sections` | adds lines in one section | in another |
+| `touching-lines` | adds lines right below a paragraph | types a new paragraph over it, then adds to it |
+| `top-and-bottom` | types at the bottom of a page longer than the window | adds lines at the top |
+| `same-paragraph` | adds sentences after the paragraph's first | after its last |
+
+One process drives both browsers and looks at both editors between keys (about every 0.1 s), acting as a person would: the conflict banner is answered with Merge by hand (Keep mine where it isn't offered), the markers replaced by both sides' lines (a line both changed as one line with the words of both), and typing goes on where it was.
+At the end both pause, moving the pointer as a reader does, at least 10 s and until each phrase was seen or 30 s passed.
+
+| Measure | What it counts |
+|---|---|
+| `clashes` | times the conflict banner came up |
+| `see_median_s`, `see_max_s` | from a phrase's last key until the other editor shows its token |
+| `lost_to_view` | phrases the other editor didn't show within 30 s |
+| `caret_jumps` | keys after which the typed character isn't right before the caret, and keys before which the caret's line around it isn't what the person's last key left (the caret is then put back) |
+| `view_shifts`, `max_shift_px` | changes taken while the person wasn't typing that moved the caret's line in the viewport by more than 2 px, and the largest |
+| `lost_or_doubled` | tokens not held exactly once (or between conflict markers) by each editor and the saved page at the end |
+| `typed_text_gone` | times the text a person had typed before the caret was gone after a banner was answered (the caret then goes after their last whole phrase) |
+| `merge_notes` | how often "Merged …'s changes" showed |
+| `key_lag_max_s` | how late a key was against its script: a busy machine shows here |
+
+It prints the table and fails where a measure is over its budget (`BUDGETS`, per session and editor); `ZONE_BENCH_TOGETHER_JSON=FILE` writes it, with each person's log and the texts at the end, as JSON.
+Lost or doubled text has a budget of 0.
+The other budgets are what was measured when they were set plus room, so a regression fails: they record the state, not a goal; `ZONE_BENCH_SLACK` multiplies the budgets of times.
 
 ### Go benchmarks
 

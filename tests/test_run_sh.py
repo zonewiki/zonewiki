@@ -865,7 +865,7 @@ def test_in_a_checkout_up_builds_from_it(sandbox, tmp_path):
 
 def test_beside_compose_yaml_the_checkouts_commands_say_they_need_one(beside_compose):
     folder, env, log = beside_compose
-    for cmd in ("build", "test", "api", "quick", "e2e", "flaky", "bench", "retrieval", "binaries", "leaks", "ask", "ask-stop",
+    for cmd in ("build", "test", "api", "quick", "e2e", "flaky", "bench", "bench-together", "retrieval", "binaries", "leaks", "ask", "ask-stop",
                 "screenshots", "eval"):
         r = subprocess.run(["./run.sh", cmd], cwd=folder, env=env, capture_output=True, text=True)
         assert r.returncode == 1 and "needs a checkout of Zonewiki" in r.stderr, (cmd, r.stderr)

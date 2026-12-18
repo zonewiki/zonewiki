@@ -570,6 +570,27 @@ case "${1:-up}" in
        echo; echo "A big vault imported (tests/bench_import.py, with its budgets):"
        python3 -m pytest -q -p no:cacheprovider -n 0 -s tests/bench_import.py' -- "${@:2}"
     ;;
+  bench-together)
+    needs_checkout bench-together
+    test_lock bench-together
+    # Two people on one page (tests/e2e/bench_together.py): alice and bob
+    # type scripted phrases into one page at a person's pace, in Chromium, on
+    # each editor, with the editor's own timers; a table of clashes, how long
+    # a phrase takes to show in the other editor, caret jumps, view shifts and
+    # lost text, against its budgets. One test at a time (-n 0): two browsers
+    # beside another test's would make the times the machine's.
+    # ZONE_BENCH_TOGETHER_JSON=FILE writes the table as JSON there too.
+    image=$(build_image zonewiki-tools -f Containerfile.tools)
+    out=()
+    if [[ -n "${ZONE_BENCH_TOGETHER_JSON:-}" ]]; then
+      json=$(realpath -m "$ZONE_BENCH_TOGETHER_JSON")
+      mkdir -p "$(dirname "$json")"
+      out=(-v "$(dirname "$json"):/bench-out:z" -e "ZONE_BENCH_TOGETHER_JSON=/bench-out/$(basename "$json")")
+    fi
+    say "Measuring two people on one page in the tools image (tests/e2e/bench_together.py, about 11 minutes)…"
+    in_image "$image" --ipc=host "${out[@]}" ${ZONE_BENCH_SLACK:+-e ZONE_BENCH_SLACK="$ZONE_BENCH_SLACK"} -- sh -c \
+      'python3 -m pytest -q -p no:cacheprovider -n 0 -s tests/e2e/bench_together.py "$@"' -- "${@:2}"
+    ;;
   e2e)
     needs_checkout e2e
     test_lock e2e
@@ -848,7 +869,7 @@ case "${1:-up}" in
     compose run --rm --no-deps "${tty[@]}" zonewiki /app/zonewiki "$@"
     ;;
   *)
-    echo "Usage: $0 [up|down|logs|update|user|group|space|config|export|import|build|test|api|e2e|flaky|bench|retrieval|binaries|leaks|ask|ask-stop|screenshots|eval]"
+    echo "Usage: $0 [up|down|logs|update|user|group|space|config|export|import|build|test|api|e2e|flaky|bench|bench-together|retrieval|binaries|leaks|ask|ask-stop|screenshots|eval]"
     echo "In a checkout, Zonewiki's image is built from it; beside compose.yaml alone, the prebuilt image runs."
     echo "  up     - start Zonewiki (default); in a checkout, build its image first"
     echo "  down   - stop Zonewiki"
@@ -869,6 +890,7 @@ case "${1:-up}" in
     echo "  e2e    - run browser and tasks-core tests in the tools image (extra args go to pytest)"
     echo "  flaky [N] - run chosen browser tests N times each (20) on a busy machine, to find one that fails now and then (extra args go to pytest)"
     echo "  bench  - measure the tasks at a team's size against their budgets, then under the race detector"
+    echo "  bench-together - measure two people typing on one page in the browser, on each editor, against its budgets (ZONE_BENCH_TOGETHER_JSON=FILE: the table as JSON)"
     echo "  retrieval - measure search on the sample wiki (tests/retrieval) against its floor, by keywords and by meaning"
     echo "  binaries - build the release binaries (Linux and macOS, amd64 and arm64) into dist/, with SHA256SUMS"
     echo "  leaks  - scan the git history for secrets (extra args go to gitleaks git)"
@@ -876,7 +898,7 @@ case "${1:-up}" in
     echo "  ask-stop - stop that container"
     echo "  screenshots - redo the README's screenshots (docs/screenshots/)"
     echo "  eval [FILE] - measure search on your wiki against questions in FILE (in the wiki)"
-    echo "test, api, owncoverage, e2e, flaky, bench and retrieval run one at a time on a machine, across worktrees: a second waits (ZONE_NO_TEST_LOCK=1 doesn't)."
+    echo "test, api, owncoverage, e2e, flaky, bench, bench-together and retrieval run one at a time on a machine, across worktrees: a second waits (ZONE_NO_TEST_LOCK=1 doesn't)."
     exit 1
     ;;
 esac

@@ -48,6 +48,8 @@ TOUCH_PHONE = {"viewport": PHONE, "has_touch": True, "is_mobile": True}
 # driver"), and the next call of its sync API waits forever. It held a whole
 # run up for 19 minutes once, with nothing to say which test it was.
 TEST_TIMEOUT = 120
+# A module whose tests take longer on purpose (a bench that replays a minute
+# of typing at a person's pace) sets its own TEST_TIMEOUT.
 
 
 @pytest.hookimpl(wrapper=True)
@@ -64,12 +66,13 @@ def pytest_runtest_protocol(item, nextitem):
             item.config.pluginmanager.getplugin("capturemanager").suspend_global_capture(in_=True)
         except Exception:
             pass
-        sys.stderr.write(f"\n{item.nodeid} ran longer than {TEST_TIMEOUT} s: its browser or Playwright's driver no "
+        sys.stderr.write(f"\n{item.nodeid} ran longer than {limit} s: its browser or Playwright's driver no "
                          "longer answers. Stopping this test process; where it stood:\n")
         faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
         sys.stderr.flush()
         os._exit(70)
-    timer = threading.Timer(TEST_TIMEOUT, stuck)
+    limit = getattr(item.module, "TEST_TIMEOUT", TEST_TIMEOUT)
+    timer = threading.Timer(limit, stuck)
     timer.daemon = True
     timer.start()
     try:
