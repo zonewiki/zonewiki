@@ -178,7 +178,12 @@ The task app's task description has it too, without Task list and Make task (see
 ### How the bar fits
 
 The whole bar fits in the card from a 1280px window up (compact buttons, the wikilink button `[[]]`);
-on narrower screens it scrolls sideways;
+on narrower screens it scrolls sideways, and shows where it does (`js/scrollhint.js`):
+an edge with buttons beyond it fades out under an arrow, ‹ or ›, a tap on which scrolls the bar three quarters of its width that way, without taking the textarea's focus;
+nothing shows at an edge the bar has reached, or on a bar that fits.
+The arrows are hints, not buttons: hidden from a screen reader and out of the Tab order (the bar's `scroll-padding-inline` keeps a focused button clear of them); they are the bar's siblings, placed over its ends, so they stay put while it scrolls.
+A swipe or a sideways wheel that starts on an arrow scrolls the bar, as it would on the buttons under it.
+The visual editor's toolbar shows it too (The phone bar, below), and so does the task dialog's description bar (`docs/spec/tasks.md`).
 under `(pointer: coarse)` the buttons are finger-sized.
 Buttons `preventDefault` on pointer/mouse down so the textarea keeps focus and selection (on a phone, the keyboard stays up).
 Every change goes through `execCommand('insertText')` (`replaceRange`), so one Ctrl+Z undoes it and preview/auto-save follow as for typing.
@@ -1113,7 +1118,7 @@ It takes the room the buttons leave; what doesn't fit folds behind More (below).
 In markdown the toolbar is hidden (`hidden`, with its wrap).
 Where the bar has no room for all its buttons (a narrow window, a table's controls shown), the lists, the table, undo and redo and the editor's own fold behind **More formatting** (`⋯`, `aria-haspopup`; not the page's ⋯, More actions), a panel under it (fixed, placed by the script, and again as the page scrolls, as the style menu is); its buttons act on the selection as the bar's do, and a click, `Esc` or the focus leaving closes it.
 Unfolded first, then measured: on a resize of the bar, and when the table's controls come or go; the focus in the panel then goes to More formatting.
-With no room even folded, the bar scrolls sideways, More sticking at its end.
+With no room even folded, the bar scrolls sideways, More sticking at its end (no › over it: More is at that end; ‹ shows once it has scrolled).
 
 **`actions`** are the editor's own buttons, functions `js/editor.js` hands in: `link` (the link dialog), `attach`, `maketask`, `tasklist` and `follow(inner)` (Enter on a selected wikilink chip).
 An action not given has no button, so the toolbar imports none of the pieces behind them.
@@ -1125,7 +1130,7 @@ The code block's own shortcut (`Ctrl+Alt+C`) does nothing.
 Each toggle's `aria-pressed`, and the style button's name, follow the selection; the style menu is a `role=menu` of `menuitemradio`s.
 In the text, Tab indents a list item or moves to the next cell, so `Esc` then `Tab` leaves the editor (`escapeThenTab`).
 
-**The phone bar.** At 640px and narrower the toolbar is in the editor's bar as on a wide screen, alone in it from side to side (Done and ⋯ are in the row above), and scrolls sideways, its buttons finger-sized; it never folds. The editor's bar sticks under the top bar at the window's top and stays in sight with a keyboard up (The editor's bar, above).
+**The phone bar.** At 640px and narrower the toolbar is in the editor's bar as on a wide screen, alone in it from side to side (Done and ⋯ are in the row above), and scrolls sideways, its buttons finger-sized, an arrow over each edge with buttons beyond it as on the formatting bar (How the bar fits, above); it never folds. The editor's bar sticks under the top bar at the window's top and stays in sight with a keyboard up (The editor's bar, above).
 A button's `mousedown` is prevented, so the text keeps its selection and the keyboard stays up.
 
 ### The visual editor's paste

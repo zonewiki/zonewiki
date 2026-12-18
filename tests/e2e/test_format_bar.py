@@ -512,3 +512,47 @@ def test_the_bar_is_in_the_editors_bar_at_every_width(page, wiki):
     editor.select(2, 5)   # "Fmt"
     bar.locator('.fmt-btn[data-fmt="bold"]').click()
     editor.expect_text("# **Fmt**\n")
+
+
+def hint_scrolls(page, bar_css, field):
+    """A bar that scrolls sideways shows › at its end, not ‹ at its start; a
+    tap on › scrolls it on and keeps the text's focus; at its end only ‹
+    shows; a tap on ‹ goes back."""
+    bar = page.locator(bar_css)
+    start, end = page.locator(f".scroll-hint-start:has(+ {bar_css})"), page.locator(f"{bar_css} + .scroll-hint-end")
+    expect(end).to_be_visible()
+    expect(start).to_be_hidden()
+    # Over the bar's end, in the band, and it takes the tap.
+    b, e = box_of(bar), box_of(end)
+    assert abs(e["x"] + e["width"] - (b["x"] + b["width"])) <= 1 and abs(e["y"] - b["y"]) <= 1, (e, b)
+    assert end.evaluate("a => a === document.elementFromPoint(a.getBoundingClientRect().right - 8, a.getBoundingClientRect().y + 8)")
+    assert end.get_attribute("aria-hidden") == "true"
+    end.tap()
+    wait_until(page, lambda: bar.evaluate("b => b.scrollLeft") > 50)
+    expect(start).to_be_visible()
+    s = box_of(start)
+    assert abs(s["x"] - b["x"]) <= 1 and abs(s["y"] - b["y"]) <= 1, (s, b)
+    expect(field).to_be_focused()
+    bar.evaluate("b => { b.style.scrollBehavior = 'auto'; b.scrollLeft = b.scrollWidth; }")
+    expect(end).to_be_hidden()
+    expect(start).to_be_visible()
+    start.tap()
+    wait_until(page, lambda: bar.evaluate("b => b.scrollLeft < b.scrollWidth - b.clientWidth - 50"))
+    expect(end).to_be_visible()
+
+
+def test_on_a_phone_the_bar_shows_where_it_scrolls(new_page, wiki):
+    """The phone's formatting bar is wider than the screen: its edges with
+    buttons beyond them fade under an arrow (js/scrollhint.js); a wide
+    screen's bar fits, and shows none."""
+    wiki.write("fmt", "# Fmt\n")
+    page = new_page(**TOUCH_PHONE)
+    page.goto("/edit/fmt")
+    field = page_editor(page).locator
+    field.focus()
+    hint_scrolls(page, "#format-bar", field)
+    wide = new_page(viewport={"width": 1440, "height": 900})
+    wide.goto("/edit/fmt")
+    expect(wide.locator("#format-bar")).to_be_visible()
+    assert wide.locator("#format-bar").evaluate("b => b.scrollWidth <= b.clientWidth")
+    expect(wide.locator(".scroll-hint:visible")).to_have_count(0)

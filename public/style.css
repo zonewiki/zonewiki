@@ -2569,6 +2569,27 @@ body.has-notice { padding-top: var(--notice-h); }
 /* The build's corner would sit on the card when the preview moves it left. */
 body.editing .zone-build { display: none; }
 .format-bar::-webkit-scrollbar { display: none; }
+/* Where a bar scrolls sideways (the formatting bar, the visual editor's
+   toolbar), an edge with buttons beyond it fades out under an arrow, a tap
+   on which scrolls that way (js/scrollhint.js places them over the bar's
+   ends). A focused button stops clear of them. The fade is the colour
+   behind the bar: the editor's bar's tint, else the page's or a dialog's. */
+.format-bar, .zv-toolbar { scroll-padding-inline: 2.5rem; }
+.scroll-hint {
+  position: absolute; z-index: 1;
+  display: flex; align-items: center;
+  box-sizing: border-box; width: 2.5rem; padding-inline: .3rem;
+  color: var(--muted); font-size: 1.4rem; line-height: 1;
+  cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none;
+  --hint-bg: var(--edit-tint, var(--bg));
+}
+.scroll-hint[hidden] { display: none; }
+.scroll-hint:hover { color: var(--fg); }
+.scroll-hint-start { justify-content: flex-start; background: linear-gradient(to right, var(--hint-bg) 55%, transparent); }
+.scroll-hint-end { justify-content: flex-end; translate: -100% 0; background: linear-gradient(to left, var(--hint-bg) 55%, transparent); }
+.task-edit-modal .scroll-hint { --hint-bg: var(--surface); }
+/* Folded, More stays at the bar's end itself: no arrow over it. */
+.zv-toolbar.zv-folded + .scroll-hint-end { display: none; }
 .fmt-btn {
   display: inline-flex;
   align-items: center;

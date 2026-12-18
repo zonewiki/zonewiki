@@ -10,6 +10,7 @@ from conftest import PHONE, TOUCH_PHONE, box_of, wait_until
 from playwright.sync_api import expect
 
 from editor_driver import markdown_field, switch_editor
+from test_format_bar import hint_scrolls
 from tests import settings
 
 # A page whose markdown the visual editor would write otherwise: written
@@ -1959,6 +1960,20 @@ def test_tab_indents_in_a_list_and_moves_in_a_table_and_esc_tab_leaves(page, wik
     page.keyboard.press("Tab")
     expect(box).to_be_focused()
     assert re.search(r"- one\n +- two", visual_toolbar_text(page))
+
+
+def test_on_a_phone_the_toolbar_shows_where_it_scrolls(new_page, wiki):
+    """The phone's toolbar, wider than the screen, shows where it scrolls as
+    the formatting bar does (js/scrollhint.js): an arrow over each edge with
+    buttons beyond it, a tap scrolling the bar, the text keeping the focus."""
+    page = new_page(**TOUCH_PHONE)
+    bar, box = visual_toolbar_open(page, wiki)
+    box.locator("p").first.click()
+    hint_scrolls(page, ".zv-toolbar", box)
+    # In markdown the toolbar's arrows go with it, the formatting bar's show.
+    switch_editor(page, "markdown")
+    expect(page.locator(".scroll-hint-start:has(+ .zv-toolbar):visible, .zv-toolbar + .scroll-hint-end:visible")).to_have_count(0)
+    expect(page.locator("#format-bar + .scroll-hint-end")).to_be_visible()
 
 
 def test_on_a_phone_the_bars_stick_to_the_windows_top(new_page, wiki):

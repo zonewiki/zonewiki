@@ -3,6 +3,7 @@ import { linkAutocomplete } from './completion.js';
 import { showNotice } from './taskutil.js';
 import { uploadFile, uploadMarkdown } from './uploads.js';
 import { escapeLabel } from './textescape.js';
+import { scrollHint } from './scrollhint.js';
 
 // ── Markdown textarea ─────────────────────────────────────────────────────────
 // What makes a textarea Zonewiki's markdown editor, shared by the page editor
@@ -489,6 +490,8 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     const btn = e.target.closest('.fmt-btn');
     if (btn) applyFormat(btn.dataset.fmt);
   });
+  // Where it scrolls sideways, a fade and an arrow at each edge with more.
+  if (bar) scrollHint(bar);
 
   return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone, skipUploads, linksFor };
 }

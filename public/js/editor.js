@@ -10,6 +10,7 @@ import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { editSync } from './editsync.js';
 import { html, putHtml, trusted } from './html.js';
+import { scrollHint } from './scrollhint.js';
 
 // ── Editor ────────────────────────────────────────────────────────────────────
 
@@ -502,7 +503,7 @@ if (editorTextarea && previewPane) {
   // says so). Made once: a call while it loads gets the same promise (a
   // second surface would take the typing the first one's save never
   // sees); after a failed load, the next call tries again.
-  let visual = null, visualWrap = null, visualTools = null, previewWasOn = previewAtStart, visualLoading = null;
+  let visual = null, visualWrap = null, visualTools = null, visualHint = null, previewWasOn = previewAtStart, visualLoading = null;
   // The visual editor's toolbar is in the editor's bar (.edit-bar), as the
   // formatting bar is (style.css Editor layout).
   const editBar = document.querySelector('.edit-bar');
@@ -545,12 +546,14 @@ if (editorTextarea && previewPane) {
       visualTools = visualWrap.querySelector(':scope > .zv-toolbar');
       visualTools.hidden = true;
       editBar.append(visualTools);
+      visualHint = scrollHint(visualTools);
       return visual;
     } catch (e) {
       console.error('visual editor: not loaded', e);
       visualWrap?.remove();
+      visualHint?.remove();
       visualTools?.remove();
-      visual = visualWrap = visualTools = null;
+      visual = visualWrap = visualTools = visualHint = null;
       note('The visual editor didn’t load, so this page is in markdown.');
       return null;
     }

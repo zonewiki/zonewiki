@@ -8,8 +8,9 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, add_tab_menu, today_tabs, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
+from conftest import TABLET, TOUCH_PHONE, add_tab_menu, today_tabs, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
 from editor_driver import END, task_comment, task_notes
+from test_format_bar import hint_scrolls
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -7790,3 +7791,16 @@ def test_a_box_of_a_list_opens_on_default_in_its_dialog(page, wiki):
     view.select_option("Alpha")
     page.locator("#task-settings-modal").get_by_role("button", name="Save").click()
     wait_until(page, lambda: "view=Alpha" in (wiki.root / "shopping.md").read_text())
+
+
+def test_on_a_phone_the_descriptions_bar_shows_where_it_scrolls(new_page, wiki):
+    """The description's formatting bar, wider than a phone's dialog, shows
+    where it scrolls as the editor's does (js/scrollhint.js): › over its
+    end, on the dialog's colour, ‹ once scrolled; a tap keeps the field's
+    focus."""
+    page = new_page(**TOUCH_PHONE)
+    page.goto("/tasks?view=open&group=none")
+    page.locator("#task-add-btn").click()
+    notes = task_notes(page.locator("#task-edit-modal"))
+    notes.click()
+    hint_scrolls(page, "#task-edit-format", notes.locator)
