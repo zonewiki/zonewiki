@@ -41,7 +41,7 @@
 //   file: URL of an .mjs copy; users: {alice: password, …};
 //   assistant: carol's MCP token; known: the faults of the editor not
 //   fixed yet, by their case's name (KNOWN in test_editsim.py): exactly
-//   their symptom is let pass in random orders (FAILED_SAVE_NOT_TRIED,
+//   their symptom is let pass in random orders (LOST_ANSWER_SELF_CLASH,
 //   NOTE_OVER_UNMERGED, …), or the steps that reach it aren't drawn
 //   (DONE_TYPING, …), everything else is checked;
 //   mode: 'random' (seed, orders, first, profiles; stop: a rule, the
@@ -98,19 +98,15 @@ for (const name of ['calm', 'racy', 'faulty']) Object.assign(PROFILES[name], END
 const FAULTS = ['lose-request', 'lose-answer', 'fail', 'garbage'];
 
 // Known faults of the editor, by their case's name in tests/sim/cases.mjs.
-// A save that met a fault isn't tried again: while known, an editor whose
-// last save met one (the login page: the second) may end with its dot on
-// and its text not on the page, nothing pending; rule 1 still holds its
-// tokens in its field. The merged note over a field without the merge:
-// while known, counted, not failed.
-const FAILED_SAVE_NOT_TRIED = { 'a-failed-save-is-tried-again': ['lose-request', 'lose-answer', 'fail'],
-                                'a-save-after-the-session-ended-is-tried-again': ['garbage'] };
+// The merged note over a field without the merge: while known, counted,
+// not failed.
 const NOTE_OVER_UNMERGED = 'no-merged-note-while-typing-on';
-// A save the server took whose answer was lost: the editor's next save
-// names the older text, and the server refuses it as a clash with the
-// editor's own lost save. While known, a refusal that rule 5 judges
+// A save the server took, merged with another's change, whose answer was
+// lost: the editor's next save names the older text, the server refuses
+// it as a clash with the editor's own lost save, and the page doesn't
+// hold that save's text as sent, so the editor shows the banner. While known, a refusal that rule 5 judges
 // 'self' after such a loss is counted, not failed.
-const LOST_ANSWER_SELF_CLASH = 'a-save-whose-answer-was-lost-is-no-clash-with-itself';
+const LOST_ANSWER_SELF_CLASH = 'a-lost-save-merged-with-another-change-is-no-clash-with-itself';
 // A take with nothing typed since the last save (a save went while the
 // composition was open) puts the answer's text in under an open
 // composition: only the take over typing checks for one. While known, a
@@ -120,12 +116,11 @@ const TAKE_UNDER_COMPOSITION = 'nothing-is-taken-while-a-composition-is-open';
 // The ways Done and leaving lose text, by their cases: while known, the
 // random orders don't draw the steps that reach them (typing after Done
 // before it is answered, a fault on Done's request or the form posted
-// natively, leaving while Done waits, a fault on a gone tab's save) and
+// natively, a fault on a gone tab's save) and
 // a save on leaving refused against the tab's own save whose answer the
 // page didn't live to get is counted as a lost answer's.
 const DONE_TYPING = 'typing-after-done-before-it-answers-is-kept';
 const DONE_FAULT = 'done-whose-request-fails-keeps-the-text';
-const DONE_HANG = 'a-done-that-never-answers-lets-the-leaving-save-go';
 const LEAVING_FAULT = 'a-leaving-save-that-fails-is-kept';
 const LEAVING_SELF_CLASH = 'leaving-while-its-save-is-answered-is-no-clash-with-itself';
 
@@ -247,6 +242,7 @@ export class Sim {
     ed.sectionId = ed.section ? idOf(linesOf(loaded.text)[0]) : null;
     ed.gone = false;
     ed.refused = false;
+    ed.unjust = null;
     ed.used = true;
     ed.clock?.drop();
     ed.clock = editorClock(this.clock);
@@ -347,7 +343,6 @@ export class Sim {
       this.depart(ed);
       return;
     }
-    if (req.kind === 'save') ed.saveFault = fault;
     if (fault === 'lose-request') {
       this.count(`${req.kind} lost`);
       this.trace.push({ who: ed.who, deliver: req.kind, fault });
@@ -412,7 +407,7 @@ export class Sim {
   // last agreed on, by the answers the driver handed it (ed.agreed), not
   // the one behind the hash it sent: a save that names an older text
   // (stale, counted) would make a clash of the editor's own earlier save.
-  // A refusal (409, the banner) must stand on a real clash: a base line
+  // A refusal (409) the editor shows as the banner must stand on a real clash: a base line
   // both changed, theirs' change someone else's (or a place git's merge
   // can't tell from one: oracles.mjs's verdict).
   judge(ed, req, theirs, status, json) {
@@ -439,8 +434,15 @@ export class Sim {
       this.stats.selfClashes++;
       return;
     }
-    this.failures.push({ rule: 5, who: ed.who, verdict: rec.verdict,
-                         error: json?.error ?? null, regions: rec.regions, base, mine, theirs });
+    const failure = { rule: 5, who: ed.who, verdict: rec.verdict,
+                      error: json?.error ?? null, regions: rec.regions, base, mine, theirs };
+    // A gone tab's save refused: its text is offered as a left draft with
+    // the banner when it comes back. An open editor's refusal is a banner
+    // only if the editor shows one for it (a refusal of its own save whose
+    // answer was lost it sends again instead): judged when the banner
+    // comes (release).
+    if (ed.ghost) this.failures.push(failure);
+    else ed.unjust = failure;
   }
 
   // Hands the oldest answer of ed's inbox to the module (one whose answer
@@ -452,6 +454,10 @@ export class Sim {
     const notes = ed.state.notes;
     const applied = ed.state.applied;
     const bad = ed.state.badTakes.length;
+    const banners = ed.state.shown;
+    // An answer lost (or the request aborted after the server took it):
+    // a save the server wrote that the editor saw fail.
+    if (lost && req.kind === 'save' && res.status === 200) ed.lostSaved = true;
     if (lost) req.settle.reject(new TypeError('Failed to fetch'));
     else req.settle.resolve(heldResponse(res));
     await quiet();
@@ -460,6 +466,10 @@ export class Sim {
     const content = !lost && res.type.includes('json') ? JSON.parse(res.body).content : undefined;
     for (const t of ed.state.badTakes.slice(bad)) t.plain = t.text === content;
     if (!lost && req.kind === 'save' && res.status === 409) ed.refused = true;
+    // A banner put up now stands on the last refusal: one rule 5 judged no
+    // real clash fails here.
+    if (ed.state.shown > banners && ed.unjust) this.failures.push(ed.unjust);
+    if (ed.state.shown > banners || (!lost && req.kind === 'save' && res.status === 200)) ed.unjust = null;
     if (!lost && req.kind === 'save' && res.status === 200 && res.type.includes('json')) {
       const pairs = new Map(req.pairs);
       if (pairs.get('set_aside') === '1' && JSON.parse(res.body).set_aside === true) this.historyFor.add(ed.who);
@@ -479,7 +489,7 @@ export class Sim {
     if (res.status !== 200 || !res.type.includes('json')) return;
     const json = JSON.parse(res.body);
     const taken = typeof json.content === 'string' && (put || ed.surface.text === json.content);
-    if (req.kind === 'save') ed.saveFault = ed.lostSaved = null;
+    if (req.kind === 'save') ed.lostSaved = null;
     if (req.kind === 'save') ed.agreed = json.merged && taken ? json.content : new Map(req.pairs).get('content');
     else if (taken) ed.agreed = json.content;
   }
@@ -766,7 +776,6 @@ export class Sim {
     // case).
     const doneWaits = !ed.gone && ed.sync.isLeaving();
     if (doneWaits && this.known.has(DONE_TYPING) && ['type', 'newline', 'delete'].includes(op)) return { op: 'poll', who };
-    if (doneWaits && this.known.has(DONE_HANG) && op === 'leave') return { op: 'poll', who };
     // Never on a heading: a section's place stays where it was.
     const lines = linesOf(ed.surface.text).filter(l => !isHeading(l));
     if (!lines.length) return { op: 'poll', who };
@@ -826,13 +835,6 @@ export class Sim {
     return { rounds, failed };
   }
 
-  // An editor whose last save met a fault of a known case, its dot on,
-  // nothing of it pending: that fault's symptom.
-  failedSaveKnown(ed) {
-    const known = Object.entries(FAILED_SAVE_NOT_TRIED).some(([k, faults]) => this.known.has(k) && faults.includes(ed.saveFault));
-    return known && ed.state.dot && !ed.net.outbox.length && !ed.net.inbox.length;
-  }
-
   // Rules 1 and 5 after the pause: every token somewhere (rule1), and
   // every editor with the banner up got it from a refusal rule 5 judged.
   async rules() {
@@ -877,13 +879,11 @@ export class Sim {
   }
 
   // Rule 2: all editors show the same text once everyone pauses. An editor
-  // with the banner up is left out (its order ended at the banner), and
-  // one that shows exactly a known fault's symptom (FAILED_SAVE_NOT_TRIED).
+  // with the banner up is left out (its order ended at the banner).
   async rule2() {
     const file = await readFile(this.file(), 'utf8');
     for (const ed of this.editors) {
       if (ed.gone || ed.state.banner) continue;
-      if (this.failedSaveKnown(ed)) continue;
       // A section's editor: its section as the page has it.
       const want = ed.sectionId ? textOf(sectionOf(linesOf(file), ed.sectionId)) : file;
       const held = ed.sectionId ? textOf(linesOf(ed.surface.text)) : ed.surface.text;
@@ -923,9 +923,8 @@ export async function runOrder(env, { seed = 0, order = 0, profile, editors, lin
   }
   const { rounds, failed } = await sim.settle();
   const failures = [...(failed ? [failed] : []), ...sim.failures, ...await sim.rules()];
-  const checked = sim.editors.filter(e => !e.state.banner && !sim.failedSaveKnown(e)).length;
+  const checked = sim.editors.filter(e => !e.state.banner).length;
   sim.stats.banners = sim.editors.filter(e => e.state.banner).length;
-  sim.stats.excused = sim.editors.filter(e => !e.state.banner && sim.failedSaveKnown(e)).length;
   sim.stats.taken = sim.editors.reduce((n, e) => n + e.state.applied, 0);
   return { seed, order, profile, editors, lines, sections, steps: done, rounds, failure: failures[0] ?? null, failures, checked,
            stats: sim.stats, trace: sim.trace };
@@ -978,7 +977,6 @@ function tally(sum, run) {
   sum.editorsAll += run.editors;
   sum.unmergedNotes += run.stats.unmergedNotes;
   sum.stale += run.stats.stale;
-  sum.excused += run.stats.excused;
   sum.selfClashes += run.stats.selfClashes;
   sum.composedTakes += run.stats.composedTakes;
   sum.writes += run.stats.writes.m + run.stats.writes.h;
@@ -1000,7 +998,7 @@ async function main() {
   const env = { cfg, editSync, users: await signIn(cfg), assistant: serverAssistant(cfg.base, cfg.assistant) };
   const began = Date.now();
   const sum = { orders: 0, failed: 0, steps: 0, byProfile: {}, maxRounds: 0, checked: 0, underTwo: 0, banners: 0,
-                merged: 0, taken: 0, statuses: {}, tag: cfg.tag ?? 'r', editorsAll: 0, unmergedNotes: 0, restored: 0, writes: 0, stale: 0, excused: 0, selfClashes: 0, composedTakes: 0,
+                merged: 0, taken: 0, statuses: {}, tag: cfg.tag ?? 'r', editorsAll: 0, unmergedNotes: 0, restored: 0, writes: 0, stale: 0, selfClashes: 0, composedTakes: 0,
                 verdicts: {}, rules: {}, choices: {}, placed: {} };
   const tag = cfg.tag ?? 'r';
   if (cfg.mode === 'twice') {

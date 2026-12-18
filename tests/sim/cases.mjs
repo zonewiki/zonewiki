@@ -187,6 +187,30 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
+    // b's change lands, then a's save is merged with it, its answer lost;
+    // a types on next to its lost line. The next save names the text
+    // before both and is refused; the page holds a's lost text merged with
+    // b's, not as a sent it, so the editor doesn't know it as its own and
+    // shows the banner on a clash with a's own lost save (rule 5).
+    name: 'a-lost-save-merged-with-another-change-is-no-clash-with-itself',
+    fails: { rule: 5, who: 'a' },
+    editors: 2,
+    lines: 6,
+    steps: [
+      { op: 'type', who: 'b', line: 'L1', token: 'b1' },
+      { op: 'type', who: 'a', line: 'L3', token: 'a1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'deliver', who: 'b' },
+      { op: 'release', who: 'b' },
+      { op: 'lose-answer', who: 'a' },
+      { op: 'release', who: 'a' },
+      { op: 'type', who: 'a', line: 'L3', token: 'a2' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
     // a's save reaches the server, its answer is lost; a types on next to
     // it. The next save names the text before the lost one, and is
     // refused as a clash with a's own lost save (rule 5).
@@ -553,10 +577,10 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // Done's request fails (the network): the form is posted natively, and
-    // that fails too; the page goes, a's text since the last save with it.
+    // Done's request fails (the network), twice: the page must keep a's
+    // text since the last save and save it once the network is back.
     name: 'done-whose-request-fails-keeps-the-text',
-    fails: { rule: 1, who: 'a' },
+    fails: { rule: 2, who: 'a' },
     editors: 2,
     lines: 8,
     steps: [

@@ -67,23 +67,17 @@ EDITSIM_ORDERS = int(os.environ.get("SIM_ORDERS", "200"))
 # the case fails as expected, on the rule its "fails" names and nothing
 # else (strict: once fixed it passes, and the run says so); the random
 # orders let exactly that symptom pass (tests/sim/driver.mjs's
-# FAILED_SAVE_NOT_TRIED, NOTE_OVER_UNMERGED, LOST_ANSWER_SELF_CLASH). A fix
+# NOTE_OVER_UNMERGED, LOST_ANSWER_SELF_CLASH, TAKE_UNDER_COMPOSITION). A fix
 # removes its line.
 KNOWN = {
-    "a-failed-save-is-tried-again": "a save that failed (500, lost) is not tried again: the editor never reaches the page",
-    "a-save-after-the-session-ended-is-tried-again":
-        "a save answered with the login page is not tried again after signing in",
-    "a-hung-poll-holds-no-save-back": "a poll whose answer never comes holds every later save in the queue",
     "no-merged-note-while-typing-on": "a merged answer while typing on shows the merged note over a field without the merge",
-    "a-save-whose-answer-was-lost-is-no-clash-with-itself":
-        "a save whose answer was lost: the next save names the older text and is refused against the lost one",
+    "a-lost-save-merged-with-another-change-is-no-clash-with-itself":
+        "a save whose answer was lost, merged with another's change: the next save is refused against the lost one",
     "nothing-is-taken-while-a-composition-is-open":
         "with nothing typed since the last save, the page's text is put in under an open composition",
     "typing-after-done-before-it-answers-is-kept": "typing after Done, before it is answered, goes with the page",
     "done-whose-request-fails-keeps-the-text":
-        "Done's request failing posts the form natively; that failing too, the text since the last save is lost",
-    "a-done-that-never-answers-lets-the-leaving-save-go":
-        "a Done that never answers keeps the save on leaving from going: the text since the last save is lost",
+        "Done's request failing keeps the text, Not saved, but nothing tries the save again: the editor never reaches the page",
     "a-leaving-save-that-fails-is-kept": "a save on leaving that fails is lost with the page",
     "leaving-while-its-save-is-answered-is-no-clash-with-itself":
         "leaving while an auto-save's answer is on its way: the save on leaving is refused against that save",
@@ -115,8 +109,8 @@ EDITSIM_PLANTS = {
                           "      lastSaved = mark(json.content);\n      ui.dot(false);\n    } else if")], "5"),
     # A save answered with the login page counts as saved: the dot goes
     # off over a text the page never got.
-    "login-page-saved": ([("    if (res.redirected || !isAnswer(body)) throw new Error('not the save API\\'s answer');\n",
-                           "    if (res.redirected || !isAnswer(body)) return { ok: true, status: res.status, res, body: { file_hash: '' } };\n")],
+    "login-page-saved": ([("      if (res.redirected || !isAnswer(body)) throw Object.assign(new Error('not the save API\\'s answer'), { res });\n",
+                           "      if (res.redirected || !isAnswer(body)) return { ok: true, status: res.status, res, body: { file_hash: '' } };\n")],
                          "1"),
     # The other's lines taken while the banner is up (a left draft's,
     # on coming back: the polls take the page's changes then).

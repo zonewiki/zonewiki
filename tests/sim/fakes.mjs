@@ -95,14 +95,17 @@ export function simClock() {
 // changes, no event and no new revision. The real markdown surface
 // focuses its textarea first, so it fires the input even when the field
 // had lost the focus; it doesn't while a dialog holds the focus: focus
-// false here is that, a dialog open (no typing either). type(t) is a key.
-// comp: an input method's composition open (composing()).
+// false here is that, a dialog open (no typing either). type(t) is a key;
+// a key in a read-only field (setReadOnly, under the banner) changes
+// nothing, as the browser's field. comp: an input method's composition
+// open (composing()).
 export function fakeSurface(text, onInput) {
   return {
     text,
     rev: 0,
     focus: true,
     comp: false,
+    readOnly: false,
     getText() { return this.text; },
     revision() { return this.rev; },
     composing() { return this.comp; },
@@ -112,7 +115,9 @@ export function fakeSurface(text, onInput) {
       this.rev++;
       onInput();
     },
+    setReadOnly(on) { this.readOnly = !!on; },
     type(t) {
+      if (this.readOnly) return;
       this.text = t;
       this.rev++;
       onInput();
@@ -147,23 +152,33 @@ export function heldResponse({ status, type, body, redirected = false, url = '' 
 // handed to the module: release hands over the oldest). What a request
 // is: {kind: 'save' | 'hash' | 'leaving' | 'post', pairs, query,
 // keepalive}; post is Done's form (or a link's): form() its fields as the
-// page's hidden inputs hold them, with the text.
+// page's hidden inputs hold them, with the text. A request whose signal
+// aborts (its time limit, a poll's question as a save is queued) fails as
+// fetch's does: not sent yet, it leaves the outbox and never reaches the
+// server; answered already, its answer is lost (release fails it).
 export function heldTransport(form) {
   const outbox = [];
   const inbox = [];
-  const hold = req => {
+  const hold = (req, signal) => {
     const d = later();
-    outbox.push({ ...req, settle: d });
+    const held = { ...req, settle: d };
+    outbox.push(held);
+    signal?.addEventListener('abort', () => {
+      const at = outbox.indexOf(held);
+      if (at >= 0) outbox.splice(at, 1);
+      for (const x of inbox) if (x.req === held) x.lost = true;
+      d.reject(new DOMException('The operation was aborted.', 'AbortError'));
+    });
     return d.promise;
   };
   return {
     outbox,
     inbox,
     api: {
-      save: (pairs, { keepalive }) => hold({ kind: 'save', pairs: pairs.map(([k, v]) => [k, v == null ? '' : String(v)]), keepalive: !!keepalive }),
-      hash: query => hold({ kind: 'hash', query: { ...query } }),
+      save: (pairs, { keepalive, signal } = {}) => hold({ kind: 'save', pairs: pairs.map(([k, v]) => [k, v == null ? '' : String(v)]), keepalive: !!keepalive }, signal),
+      hash: (query, { signal } = {}) => hold({ kind: 'hash', query: { ...query } }, signal),
       leaving: () => hold({ kind: 'leaving', query: { leaving: '1' }, keepalive: true }),
-      post: text => hold({ kind: 'post', pairs: [...form(), ['content', text]] }),
+      post: (text, { signal } = {}) => hold({ kind: 'post', pairs: [...form(), ['content', text]] }, signal),
     },
   };
 }
@@ -177,7 +192,7 @@ export function heldTransport(form) {
 // page goes (reload, go, resubmit, submitChecked) is handed to away(what,
 // url), which the driver acts on.
 export function recordingUi(surface, log, fields, away) {
-  const state = { dot: false, banner: false, notes: 0, applied: 0, badTakes: [], said: [], choosing: false };
+  const state = { dot: false, banner: false, notes: 0, applied: 0, badTakes: [], said: [], choosing: false, notSaved: null, shown: 0 };
   const ui = {
     dot(unsaved) { state.dot = unsaved; log.push({ ui: 'dot', unsaved }); },
     mergeNote(by) { state.notes++; log.push({ ui: 'mergeNote', by }); },
@@ -201,13 +216,19 @@ export function recordingUi(surface, log, fields, away) {
     },
     conflict(info) {
       state.banner = true;
+      state.shown++;
       log.push({ ui: 'conflict', error: info?.error ?? null, left: !!info?.left });
       return {
         say: async (what, res) => { state.said.push(what); log.push({ ui: 'say', what, status: res?.status ?? null }); },
         remove: () => { state.banner = false; log.push({ ui: 'bannerGone' }); },
       };
     },
-    saveFailed(res) { log.push({ ui: 'saveFailed', status: res?.status ?? null }); },
+    // The Not saved notice: up (its reason) until saveFailedGone.
+    saveFailed(res, why) {
+      state.notSaved = why ?? 'failed';
+      log.push({ ui: 'saveFailed', status: res?.status ?? null, why: why ?? null });
+    },
+    saveFailedGone() { state.notSaved = null; log.push({ ui: 'saveFailedGone' }); },
     toMarkdown() { return true; },
     reload() { log.push({ ui: 'reload' }); away('reload'); },
     go(url) { log.push({ ui: 'go', url: new URL(url).pathname }); away('go', url); },
