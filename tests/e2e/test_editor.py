@@ -93,8 +93,9 @@ def test_navigating_away_saves_pending_edit(page, wiki, editor_surface):
 
 def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     """With the session gone, an auto-save is sent to the login page,
-    whose 200 isn't the save's answer: the dot stays, and the text goes
-    with the save on leaving once signed in again."""
+    whose 200 isn't the save's answer: the dot stays. Done's post, sent
+    there too, isn't one either: the editor stays and says Not saved.
+    The text goes with the save on leaving once signed in again."""
     wiki.write("draft", "# Draft\n\n")
     page.goto("/edit/draft")
     page_editor(page)
@@ -103,32 +104,16 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     page.keyboard.press("Control+End")
     with page.expect_response(lambda r: "/login?next=%2Fapi%2Fsave" in r.url, timeout=6000):
         page.keyboard.type("typed while signed out")
-    # Nothing happens after that answer: the dot doesn't go off.
-    page.wait_for_timeout(300)
+    # Done posts only after that answer is handled (saves run one at a
+    # time), so its banner showing is the auto-save's answer taken.
+    page.locator("button[form=editor-form]").click()
+    expect(page.locator("#save-failed")).to_be_visible()
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
+    assert "/edit/draft" in page.url
     page.context.add_cookies(signed_in)
     # Not settled first: the login page's answer, a failed save, is never read.
     page.goto("/page/index", settled=False)
     wait_until(page, lambda: wiki.read("draft").endswith("typed while signed out"))
-
-
-def test_done_answered_by_the_login_page_stays_in_the_editor(page, wiki):
-    """With the session gone, Done's post is sent on to the login page:
-    not a save, so the editor stays with the text and says it wasn't
-    saved, and the save on leaving, signed in again, writes it."""
-    wiki.write("draft", "# Draft\n\n")
-    page.goto("/edit/draft")
-    page_editor(page)
-    page.keyboard.press("Control+End")
-    page.keyboard.type("typed before Done")
-    signed_in = page.context.cookies()
-    page.context.clear_cookies()
-    page.locator("button[form=editor-form]").click()
-    expect(page.locator("#save-failed")).to_be_visible()
-    assert "/edit/draft" in page.url
-    page.context.add_cookies(signed_in)
-    page.goto("/page/index", settled=False)
-    wait_until(page, lambda: wiki.read("draft").endswith("typed before Done"))
 
 
 @pytest.fixture()
