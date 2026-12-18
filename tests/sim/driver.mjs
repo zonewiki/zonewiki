@@ -174,6 +174,7 @@ function editorClock(shared) {
     },
     clearTimeout(id) { mine.delete(id); shared.clearTimeout(id); },
     drop() { for (const id of mine) shared.clearTimeout(id); mine.clear(); },
+    pending: () => mine.size,
   };
 }
 
@@ -699,8 +700,10 @@ export class Sim {
         await this.users[ed.user].login(this.cfg.users[ed.user]);
         break;
       case 'expect-save':
-        // A scripted check: typed, the dot on, so a save is on its way.
-        if (ed.state.dot && ![...ed.net.outbox, ...ed.net.inbox.map(x => x.req)].some(r => r.kind === 'save')) {
+        // A scripted check: typed, the dot on, so a save is on its way: sent,
+        // or after failures the question it asks first, or its retry's timer.
+        if (ed.state.dot && ![...ed.net.outbox, ...ed.net.inbox.map(x => x.req)].some(r => r.kind === 'save')
+            && !ed.net.outbox.some(r => r.kind === 'hash') && !ed.clock.pending()) {
           this.failures.push({ rule: 'saves', who: ed.who, why: 'typed, the dot on, and no save on its way',
                                time: this.clock.now() });
         }

@@ -125,7 +125,7 @@ On the `pagehide` event, if the textarea content differs from the last auto-save
 This silently preserves edits when the user follows a link or presses the back button (no git commit).
 Not `sendBeacon`: a page restored from the back/forward cache still gets the answer and its new file hash.
 While Done's post (or a link's) is out, not answered yet, leaving still sends it when the text isn't confirmed saved; once Done is answered, nothing more is sent.
-A save on leaving that fails is tried again as any failed save (When a save fails), which a page back from the back/forward cache does, its timers running on; from a closed tab nothing can try again, and a text the server never got is lost (a copy kept in the browser would be the only cure, not built).
+A save on leaving that fails is tried again as any failed save (When a save fails), which a page back from the back/forward cache does, its timers running on (rarely: the editor's pages are served `no-store`, which most browsers keep out of that cache); from a closed tab nothing can try again, and a text the server never got is lost (a copy kept in the browser would be the only cure, not built).
 
 ### When a save fails
 
@@ -133,17 +133,18 @@ An auto-save that fails, with no answer (the network gone, a time limit), a serv
 It is tried again after 2 seconds, then 4, 8, 16, at most every 30, while the editor holds text not saved, until a save succeeds; a key typed meanwhile sends it 2 seconds after the last key, as always.
 An ended session is tried again too, so the save goes through once the user has logged in again in another tab; nothing is tried while Done's post (or a link's) is under way, which carries the text.
 Done's post (or a link's) that fails the same way keeps the user in the editor with the same banner, and its text goes out by the same tries.
-While that post is out, the text is read-only, on either surface (the surface's `setReadOnly`, as under the conflict banner), so nothing is typed that the post doesn't carry; it takes keys again when the post fails or meets a conflict, and stays read-only as a saved Done leaves for the page.
+While that post is out, the text is read-only, on either surface (the surface's `setReadOnly`, as under the conflict banner), so nothing is typed that the post doesn't carry; it takes keys again when the post fails or meets a conflict, the visual editor with the focus and selection it had (`test_a_refused_done_leaves_the_caret_where_it_was`), and stays read-only as a saved Done leaves for the page.
 A refusal no try can change (400, 403, 404, 413) is told the same way and not tried again; the next key tries.
 The next save that succeeds, from any path (an auto-save, Keep mine, the question below), takes the banner away, whichever path showed it.
 
 Every request has a time limit, set through the editor's timers: a save, Done's post and a link's 30 seconds, Live changes' question 10 seconds; past it the request is aborted and failed, and an answer that comes later is dropped; the limit covers reading the answer's body too (a 409's clash, a refusal's words), so a body that never comes is a failed save, told and tried again.
 The question waits in the save queue (Saves run one at a time) behind a save, but a save never waits for a question: one out when a save is queued is aborted, and its answer dropped whenever it comes, so no answer is taken after a save it didn't see; while one waits in the queue another isn't added, so questions don't pile up.
 
-A save whose answer is lost (the server wrote it, the editor saw a failure) would make the next save a clash with the editor's own text.
-So the texts of failed saves that may have been written (all but a refusal and the login page's) are kept in the editor, the last ten, until a save succeeds; before a 409 is shown as a clash (an auto-save's, Done's conflict question), the editor asks Live changes' question, and where the page's text is one of them, takes its hash as saved and sends again from it; Live changes' answer is taken the same way.
+A save whose answer is lost (the server wrote it, the editor saw a failure) would make the next save a clash with the editor's own text, or, where it added lines, a clean merge that adds them again.
+So the texts of failed saves that may have been written (all but a refusal and the login page's) are kept in the editor, the last ten, with the text each was sent from, until a save succeeds; while any is kept, nothing is sent again (an auto-save and its retries, Done, Done's conflict question) before the editor has asked Live changes' question, and where the page's text is one of them, it takes its hash as saved and sends from it; where none is in the page, it sends from the hash it had.
+The question unanswered sends nothing (the next try, by the backoff, asks again); leaving meanwhile can't ask, so its text is kept for the next visit as a refused save on leaving is (offered with the banner), never merged from the old hash. Live changes' answer is taken the same way.
 The server may have merged the lost save with someone else's change: where the page holds every change of a failed save's text (from the text it was sent from) as sent, and the other's changes touch none of them, so that the other's change alone, put on that text, makes the page, the page is taken as that save's merged answer: put into the field if it still holds what was sent, else its other lines over the typing (Taken while you type), with the merged note, and the field's text sent again from its hash.
-Anything else (the page without one of those changes, another's change on or next to them, the typing next to theirs) is not decided by the editor: the banner, as for any clash, so another's text is never taken for one's own and written over.
+Under an open composition nothing is put in: the next try takes it. Anything else (the page without one of those changes, another's change on or next to them, the typing next to theirs) is not decided by the editor: the save goes from the hash it had, its clash the banner, so another's text is never taken for one's own and written over.
 No new request or stored state: the question's answer carries the page's text.
 
 ### Saved after 10 minutes

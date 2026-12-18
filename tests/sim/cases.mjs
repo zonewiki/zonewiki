@@ -210,6 +210,27 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
+    // a adds a line at the page's end; its save is written, its answer
+    // lost. a adds another line above it and types into the first: the
+    // retry, from the old hash, would merge cleanly and put a's first
+    // line in twice (both sides added at one place). It asks first what
+    // the page holds, takes its lost save, and saves from its hash.
+    name: 'a-save-after-a-lost-answer-asks-first-and-adds-no-line-twice',
+    editors: 2,
+    lines: 6,
+    steps: [
+      { op: 'newline', who: 'a', after: 'L6', id: 'a.L1', token: 'a1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'lose-answer', who: 'a' },
+      { op: 'release', who: 'a' },
+      { op: 'newline', who: 'a', after: 'L6', id: 'a.L2', token: 'a2' },
+      { op: 'type', who: 'a', line: 'a.L1', token: 'a3' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
     // a's save reaches the server, its answer is lost; a types on next to
     // it. The next save names the text before the lost one, and is
     // refused as a clash with a's own lost save (rule 5).

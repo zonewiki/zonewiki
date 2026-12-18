@@ -91,9 +91,9 @@ EDITSIM_PLANTS = {
     "never-saves": ([("timer = clock.setTimeout(autoSave, 2000);", "timer = null;")], "2"),
     # A save sends the text without its first line's last token, and marks
     # the field saved: the token in no page and no field that says so.
-    "sends-less": ([("const content = surface().getText();\n      if (content === null) return;\n      let sent",
-                     "const content = surface().getText()?.replace(/ [a-z]\\d+\\n/, '\\n');\n"
-                     "      if (content === null) return;\n      let sent")], "1"),
+    "sends-less": ([("    const content = surface().getText();\n    return content === null ? null",
+                     "    const content = surface().getText()?.replace(/ [a-z]\\d+\\n/, '\\n');\n"
+                     "    return content === null ? null")], "1"),
     # A plain save keeps the hash it had: the next save is refused against
     # the editor's own earlier one.
     "old-hash": ([("    sent.surface.markSaved?.(sent.rev);\n    setHash(json.file_hash, json.start_char, json.end_char);\n",
