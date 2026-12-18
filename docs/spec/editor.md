@@ -833,7 +833,8 @@ When the markdown editor takes another user's change (a merged save, `takeMerged
 The runs come from a line diff (`changedLineRuns`, Myers' on whole lines, in `js/linediff.js`, for the visual editor to reuse), so two far-apart changes give two bands; lines only taken out give a thin band where they were.
 The text held is the user's own, so their typing is never banded, only what came in (`test_a_merged_save_bands_only_the_other_users_lines`).
 The bands are `.changed-band` divs beside the field, absolutely placed by `textCoords` (`js/completion.js`), `pointer-events: none` and `aria-hidden`: they never touch the text, caret, selection or undo.
-Any input, a resize of the window, or a new take removes them, as the lines under them may move; Keep mine of changes left puts in the user's own text and lays none.
+Any input, a change of the field's width (a resize, the switch to the visual editor hiding it: a `ResizeObserver`), or a new take removes them, as the lines under them may move; Keep mine of changes left puts in the user's own text and lays none.
+Bands that can't be laid are logged and left out: the take goes on as it would without them, never into `applyMerged`'s fallback to markdown (`test_bands_that_cant_be_laid_leave_the_take_alone`).
 The browser tests shorten the time by `data-changed-ms` on the field.
 The visual editor lays none yet: there only the note says a change came in.
 

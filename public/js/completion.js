@@ -197,7 +197,10 @@ export function textCoords(el, offsets) {
     width: computed.width,
     paddingTop: computed.paddingTop, paddingRight: computed.paddingRight,
     paddingBottom: computed.paddingBottom, paddingLeft: computed.paddingLeft,
+    // The field's borders, unseen, so its content box is as wide.
+    borderStyle: 'solid', borderColor: 'transparent',
     borderTopWidth: computed.borderTopWidth, borderLeftWidth: computed.borderLeftWidth,
+    borderRightWidth: computed.borderRightWidth, borderBottomWidth: computed.borderBottomWidth,
     fontFamily: computed.fontFamily, fontSize: computed.fontSize,
     fontWeight: computed.fontWeight, lineHeight: computed.lineHeight,
     letterSpacing: computed.letterSpacing,

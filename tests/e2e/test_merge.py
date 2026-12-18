@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import wait_until
-from editor_driver import page_editor
+from editor_driver import page_editor, switch_editor
 from tests import settings
 
 PAGE = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
@@ -470,6 +470,80 @@ def test_a_merged_save_bands_only_the_other_users_lines(editors, wiki):
     assert changed_bands(alice) == [changed_band(8)]
     alice.keyboard.type("!")
     expect(alice.locator(".changed-band")).to_have_count(0)
+
+
+def bob_changed_second(alice, bob, ms=60000):
+    """bob's line comes into alice's idle editor: one band, at line 8,
+    staying ms (long: what takes it away is then what the test does)."""
+    changed_bands(alice, ms=ms)
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    took_live(alice, PAGE.replace("Second.", "Second. By Bob."))
+    assert changed_bands(alice) == [changed_band(8)]
+
+
+def test_the_bands_go_on_a_switch_to_the_visual_editor(editors, wiki):
+    alice, bob = editors
+    bob_changed_second(alice, bob)
+    switch_editor(alice, "visual")
+    expect(alice.locator(".changed-band")).to_have_count(0)
+
+
+def test_the_bands_go_when_the_field_gets_narrower(editors, wiki):
+    """Its lines may wrap otherwise: no resize of the window needed."""
+    alice, bob = editors
+    bob_changed_second(alice, bob)
+    alice.evaluate("document.getElementById('editor-textarea').style.width = '60%'")
+    expect(alice.locator(".changed-band")).to_have_count(0)
+
+
+def test_the_bands_go_without_fading_under_reduced_motion(editors, wiki):
+    alice, bob = editors
+    alice.emulate_media(reduced_motion="reduce")
+    alice.evaluate("""() => new MutationObserver(ms => {
+        if (ms.some(m => m.target.classList.contains('changed-fading'))) window.bandFaded = true;
+    }).observe(document.getElementById('editor-form'), { subtree: true, attributeFilter: ['class'] })""")
+    bob_changed_second(alice, bob, ms=800)
+    expect(alice.locator(".changed-band")).to_have_count(0)
+    assert alice.evaluate("window.bandFaded") is None
+
+
+def test_bands_that_cant_be_laid_leave_the_take_alone(editors, wiki):
+    """The bands are decoration: one that fails (here: put beside the field)
+    takes nothing from the take, nor counts as the visual editor failing,
+    which would keep the editor in markdown."""
+    alice, bob = editors
+    errors = []
+    alice.on("console", lambda m: m.type == "error" and errors.append(m.text))
+    alice.evaluate("() => { document.getElementById('editor-textarea').after = () => { throw new Error('a test: no bands'); }; }")
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    took_live(alice, PAGE.replace("Second.", "Second. By Bob."))
+    expect(alice.locator(".changed-band")).to_have_count(0)
+    assert not [e for e in errors if "visual editor" in e]
+    switch_editor(alice, "visual")
+    expect(alice.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+
+
+def test_lines_taken_out_at_the_end_band_below_the_last_line(page, wiki):
+    """A text with no line break at its end loses its last line: the thin
+    band lies below the line now last (line 2), not over it."""
+    wiki.write("plans", PAGE)
+    page.goto("/page/plans")
+    line = page.evaluate("""async () => {
+        const { markdownSurface } = await import('/public/js/surface-markdown.js');
+        const t = document.createElement('textarea');
+        t.rows = 6;
+        t.style.lineHeight = '20px';
+        document.body.prepend(t);
+        const s = markdownSurface(t);
+        s.setText('a\\nb\\nc');
+        s.applyText('a\\nb', { marked: true });
+        const cs = getComputedStyle(t), band = document.querySelector('.changed-out');
+        const top0 = t.getBoundingClientRect().top + t.clientTop + parseFloat(cs.paddingTop);
+        return (band.getBoundingClientRect().top + band.offsetHeight / 2 - top0) / parseFloat(cs.lineHeight);
+    }""")
+    assert abs(line - 2) < 0.2
 
 
 @pytest.mark.parametrize("old,new,runs", [

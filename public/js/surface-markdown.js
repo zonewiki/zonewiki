@@ -60,7 +60,8 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     applyText: (t, { marked = false } = {}) => {
       const old = textarea.value;
       replaceChangedLines(textarea, t);
-      if (marked) landed.show(old);
+      // Decoration only: bands that can't be laid never fail the take.
+      if (marked) try { landed.show(old); } catch (e) { console.error('the bands over a change could not be laid', e); }
     },
     onInput: cb => textarea.addEventListener('input', cb),
     focus({ atEnd = false, preventScroll = false } = {}) {
@@ -121,7 +122,8 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
 // they were), for 4 s (data-changed-ms on the field, the browser tests'),
 // then fades it (at once with reduced motion). The bands lie over the field
 // in its parent, under no pointer, hidden from assistive technology; any
-// input or resize takes them away, as the text under them may move.
+// input or change of the field's width (a resize, the switch to the visual
+// editor hiding it) takes them away, as the text under them may move.
 function changeBands(textarea) {
   let bands = [], timer = 0;
   const clear = () => {
@@ -130,7 +132,11 @@ function changeBands(textarea) {
     bands = [];
   };
   textarea.addEventListener('input', clear);
-  window.addEventListener('resize', clear);
+  let width = -1;
+  new ResizeObserver(([entry]) => {
+    if (entry.contentRect.width !== width) clear();
+    width = entry.contentRect.width;
+  }).observe(textarea);
   function show(old) {
     clear();
     const text = textarea.value, runs = changedLineRuns(old, text);
@@ -150,7 +156,8 @@ function changeBands(textarea) {
       band.setAttribute('aria-hidden', 'true');
       const first = coords[k++], last = from === to ? first : coords[k++];
       Object.assign(band.style, {
-        top: `${top + first.top}px`,
+        // Lines taken out after a last line that has no line break: below it.
+        top: `${top + first.top + (from === starts.length ? first.height : 0)}px`,
         height: from === to ? '' : `${last.top + last.height - first.top}px`,
         left: `${textarea.offsetLeft + textarea.clientLeft}px`,
         width: `${textarea.clientWidth}px`,
