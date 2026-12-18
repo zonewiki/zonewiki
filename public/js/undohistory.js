@@ -1,4 +1,4 @@
-import { offsetMap } from './linediff.js';
+import { changedLineRuns, lineStarts } from './linediff.js';
 
 // ── Undo history ─────────────────────────────────────────────────────────────
 // The markdown field's own undo and redo, so that undo takes back only my
@@ -11,9 +11,9 @@ import { offsetMap } from './linediff.js';
 // an entry's ins stands in the text its upper neighbour started from, the
 // top's in the current text. On undo the ops lead from older texts up to
 // now; on redo from the texts to redo back down to now. An entry of theirs
-// (mine: false) is never taken back: it only says how the offsets moved
-// between the entries of mine around it; it sits in both stacks, and two of
-// theirs next to each other are joined into one.
+// (mine: false) is never taken back: it only says how the lines moved
+// between the entries of mine around it; each landing is one, in both
+// stacks, so that a step of mine is moved through each change as it came.
 
 // How long a pause ends a step of typing (ms).
 const PAUSE = 1000;
@@ -67,8 +67,7 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
     open = null;
     if (old === text) return;
     const op = oneEdit(old, text);
-    putTheirs(undos, op, text);
-    putTheirs(redos, op, text);
+    for (const stack of [undos, redos]) if (stack.length) stack.push({ mine: false, ...op });
     bound();
   }
 
@@ -78,39 +77,75 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   const redo = current => takeBack(redos, undos, current);
 
   // Takes the top entry of mine of from back in current and puts its
-  // inverse on to. Over an entry of theirs, T, mine (m) is looked for again
-  // in current by the offsets T moved; where T rewrote or deleted what m
-  // put in, m has nothing left to take back and is dropped.
+  // inverse on to. Under entries of theirs, mine (m) is moved up through
+  // each of them (under); where one can't place it for sure, m stays in the
+  // text, as a change like theirs, and the next entry of mine down is
+  // tried. The entries above the one taken back are then the same changes
+  // over texts without it.
   function takeBack(from, to, current) {
     open = null;
     if (end !== null && current !== end) return lost();
-    for (;;) {
-      const top = from[from.length - 1];
-      if (!top) return null;
-      if (top.mine) {
-        if (!holds(current, top.at, top.ins)) return lost();
-        from.pop();
-        to.push(inverse(top));
-        end = unapply(top, current);
-        bound();
-        return { text: end, caret: top.at + top.del.length };
+    // The changes above, outermost first, each with the texts it turned
+    // before into after.
+    const above = [];
+    let text = current;
+    for (let i = from.length - 1; i >= 0; i--) {
+      const e = from[i];
+      if (!holds(text, e.at, e.ins)) return lost();
+      const before = unapply(e, text);
+      if (e.mine) {
+        const ats = moveUp(e, above);
+        if (ats) return takeOut(from, to, i, text, above, ats);
       }
-      const m = from[from.length - 2];
-      const before = unapply(top, current);
-      if (!m?.mine || !holds(before, m.at, m.ins)) return lost();
-      const older = unapply(m, before);
-      const at = under(top, before, current, m);
-      from.length -= 2;
-      if (at >= 0) {
-        const moved = { ...m, at }, text = unapply(moved, current);
-        putTheirs(from, oneEdit(older, text), text);
-        to.push(inverse(moved));
-        end = text;
-        bound();
-        return { text, caret: at + m.del.length };
-      }
-      putTheirs(from, oneEdit(older, current), current);
+      // A step of mine that stays is moved over by its own op, exactly.
+      above.push({ before, after: text, own: e.mine || e.own ? e : null });
+      text = before;
     }
+    // No step of mine can be taken back: what stays is all changes.
+    from.length = 0;
+    return null;
+  }
+
+  // m's place in each text above it (outermost first), or null where a
+  // change can't place it for sure.
+  function moveUp(m, above) {
+    const ats = new Array(above.length);
+    let at = m.at;
+    for (let k = above.length - 1; k >= 0; k--) {
+      const { before, after, own } = above[k];
+      at = own ? past(own, { ...m, at }) : under(before, after, { ...m, at });
+      if (at >= 0 && !holds(after, at, m.ins)) at = -1;
+      if (at < 0) return null;
+      ats[k] = at;
+    }
+    return ats;
+  }
+
+  // Takes m (from[i], standing in text) back: the changes above it become
+  // the same changes over the texts without m, entries of theirs (own: a
+  // step of mine that stays).
+  function takeOut(from, to, i, text, above, ats) {
+    const m = from[i];
+    const without = (t, at) => t.slice(0, at) + m.del + t.slice(at + m.ins.length);
+    let below = unapply(m, text);
+    const rest = from.slice(0, i);
+    for (let k = above.length - 1; k >= 0; k--) {
+      const after = without(above[k].after, ats[k]), own = above[k].own;
+      if (own) {
+        // m stood before or after it, never in it (past).
+        const was = k === above.length - 1 ? m.at : ats[k + 1];
+        const shift = was < own.at ? m.del.length - m.ins.length : 0;
+        rest.push({ mine: false, own: true, at: own.at + shift, del: own.del, ins: own.ins });
+      } else if (after !== below) rest.push({ mine: false, ...oneEdit(below, after) });
+      below = after;
+    }
+    from.length = 0;
+    from.push(...rest);
+    const at = above.length ? ats[0] : m.at;
+    to.push(inverse({ ...m, at }));
+    end = below;
+    bound();
+    return { text: below, caret: at + m.del.length };
   }
 
   // The text isn't the one the history ends at (a change it wasn't told
@@ -165,61 +200,107 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   return { record, landed, undo, redo, close, reset, size };
 }
 
-// Puts an entry of theirs on a stack that holds an entry of mine, joined
-// with one of theirs on its top; after is the text op ended at.
-function putTheirs(stack, op, after) {
-  const top = stack[stack.length - 1];
-  if (!top) return;
-  if (!top.mine) {
-    stack.pop();
-    op = oneEdit(unapply(top, unapply(op, after)), after);
+// Where my entry m stands in current, their change having turned before
+// (where m's ins stands at m.at) into current; -1 where that can't be said
+// for sure. Only by position, never by searching for text: the change is
+// the line runs of before -> current (changedLineRuns), and m moves by the
+// exact offset of the lines its range lies in, where the change kept all
+// of them, in a row, and kept each surely (keptLines). m's range: the lines
+// from the one it starts in to the one it ends in; for an m that put in
+// nothing, the line its point stands in. Anything
+// else (a line of m rewritten or deleted, lines of theirs put in between
+// m's lines, a pairing of equal lines that could have gone another way) is
+// no place for sure: m is dropped. Their lines put in where my point stands
+// at a line's start go before it (their text stays whole either way).
+function under(before, current, m) {
+  const { kept, head, tail } = keptLines(before, current), so = lineStarts(before), sn = lineStarts(current);
+  const lineOf = pos => {
+    let lo = 0, hi = so.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (so[mid] <= pos) lo = mid; else hi = mid - 1; }
+    return lo;
+  };
+  // Up to the line its range ends in (a line break taken out joins it),
+  // and where m puts text back (del), the next one if it ends at a line's
+  // end: lines of theirs put in right after it could stand before or after
+  // the text put back.
+  const q = m.at + m.ins.length;
+  const first = lineOf(m.at), last = lineOf(q) + (m.del && before[q] === '\n' ? 1 : 0);
+  const to = kept[first];
+  if (to < 0) return -1;
+  for (let l = first + 1; l <= last; l++) if (kept[l] !== to + l - first) return -1;
+  // Not in a kept line's characters that could be a run's (keptLines); a
+  // point at the line's very start or end stays there, its text whole.
+  const lineEnd = l => (l + 1 < so.length ? so[l + 1] - 1 : before.length);
+  for (let l = first; l <= last; l++) {
+    const from = Math.max(m.at, so[l]) - so[l], end = Math.min(q, lineEnd(l)) - so[l], len = lineEnd(l) - so[l];
+    const edge = !m.ins && (from === 0 || from === len);
+    if (!edge && ((head[l] && from < head[l]) || (tail[l] && end > len - tail[l]))) return -1;
   }
-  if (op.del || op.ins) stack.push({ mine: false, ...op });
+  // Text to put back at the end of the text, where their lines were added
+  // after it: before or after them is open.
+  if (m.del && m.at + m.ins.length === before.length && kept[last] !== sn.length - 1) return -1;
+  const at = sn[to] + m.at - so[first];
+  return at;
 }
 
-// Their op (from before) out to the whole lines it touches, as
-// replaceChangedLines puts a landed change in: text of mine in those lines
-// is then placed by the line diff (offsetMap, in under), not by characters
-// that happen to be equal on both sides of the op (a line of theirs put in
-// above a line I typed the same start of).
-function wholeLines(op, before) {
-  const end = op.at + op.del.length;
-  const from = op.at ? before.lastIndexOf('\n', op.at - 1) + 1 : 0;
-  const nl = before.indexOf('\n', end), to = nl < 0 ? before.length : nl;
-  const head = before.slice(from, op.at), tail = before.slice(end, to);
-  return { at: from, del: head + op.del + tail, ins: head + op.ins + tail };
+// Where my entry m stands after own, a step of mine that stays, its op
+// known exactly: before or after it, by its lengths; -1 where m's range
+// overlaps it, or touches it where m puts text back (that text could stand
+// before or after own's).
+function past(own, m) {
+  const a = m.at, b = m.at + m.ins.length, c = own.at, d = own.at + own.del.length;
+  if (b < c || (b === c && !m.del && a < b)) return a;
+  if (a > d || (a === d && !m.del && a < b)) return a + own.ins.length - own.del.length;
+  return -1;
 }
 
-// Where my entry m stands in current, their op t having turned before
-// (where m's ins stands at m.at) into current; -1 where its ins no longer
-// stands whole there (they rewrote or deleted it). Above or below t (out
-// to its whole lines, where m put text in), by t's lengths. Where t's range reaches over it: m's ins in t's
-// replacement, the one nearest to where offsetMap puts m (my text whole,
-// whatever else they changed in that line); m's place if it put in
-// nothing (a deletion to put back), out of a word of theirs.
-function under(t, before, current, m) {
-  if (m.ins) t = wholeLines(t, before);
-  const tEnd = t.at + t.del.length, mEnd = m.at + m.ins.length;
-  if (mEnd <= t.at && (m.ins || m.at <= t.at)) return m.at;
-  if (m.at >= tEnd) return m.at + t.ins.length - t.del.length;
-  const guess = offsetMap(before, current)(m.at);
-  if (!m.ins) {
-    let at = Math.min(Math.max(guess, t.at), t.at + t.ins.length);
-    while (at > 0 && WORD.test(current[at - 1]) && WORD.test(current[at] ?? '')) at--;
-    return at;
+// keptLines: for each line of old, the line of text it is kept as, or -1
+// where the change rewrote or deleted it, or where it is kept but an equal
+// line next to a run of the change could pair with it instead (a run that
+// can slide over it: which of the equal lines is the old one is open).
+function keptLines(old, text) {
+  const a = old.split('\n'), b = text.split('\n');
+  const kept = new Array(a.length).fill(-1), back = new Array(b.length).fill(-1);
+  const runs = changedLineRuns(old, text);
+  let i = 0, j = 0;
+  const keep = end => { for (; i < end; i++, j++) { kept[i] = j; back[j] = i; } };
+  for (const r of runs) { keep(r.oldFrom); i = r.oldTo; j = r.to; }
+  keep(a.length);
+  // A last line without a line break is the same line only as the last,
+  // and not where lines put in right before it start as it does: text
+  // added after it (a line break, more lines) could have made those.
+  const l = a.length - 1;
+  const adds = runs.some(r => r.oldTo === l && r.to - r.from > r.oldTo - r.oldFrom && b[r.from].startsWith(a[l]));
+  if (!old.endsWith('\n') && (kept[l] !== b.length - 1 || adds)) kept[l] = -1;
+  const unsure = new Set(), head = new Array(a.length).fill(0), tail = new Array(a.length).fill(0);
+  for (const r of runs) {
+    slide(b, r.from, r.to, k => back[k], unsure);
+    slide(a, r.oldFrom, r.oldTo, k => (kept[k] >= 0 ? k : -1), unsure);
+    // The kept line right after a run, as far as it starts as the run's
+    // first line does, and the one right before, as far as it ends as the
+    // run's last line does: the run could be a line break taken out or put
+    // in inside it, those characters the run's (head, tail: how many).
+    const ends = (x, y, back) => { let n = 0; while (n < x.length && n < y.length && x.at(back ? -1 - n : n) === y.at(back ? -1 - n : n)) n++; return n; };
+    const sides = r.oldTo > r.oldFrom ? [[a[r.oldFrom], a[r.oldTo - 1]]] : [];
+    if (r.to > r.from) sides.push([b[r.from], b[r.to - 1]]);
+    for (const [first, last] of sides) {
+      if (kept[r.oldTo] >= 0) head[r.oldTo] = Math.max(head[r.oldTo], ends(a[r.oldTo], first, false));
+      if (kept[r.oldFrom - 1] >= 0) tail[r.oldFrom - 1] = Math.max(tail[r.oldFrom - 1], ends(a[r.oldFrom - 1], last, true));
+    }
   }
-  // m's ins may reach out of t's range on either side (where equal
-  // characters leave t's place open, by all of its length).
-  const from = Math.max(0, t.at - m.ins.length), to = t.at + t.ins.length + m.ins.length;
-  let best = -1;
-  for (let i = current.indexOf(m.ins, from); i >= 0 && i + m.ins.length <= to; i = current.indexOf(m.ins, i + 1)) {
-    if (best < 0 || Math.abs(i - guess) < Math.abs(best - guess)) best = i;
-  }
-  return best;
+  for (const k of unsure) kept[k] = -1;
+  return { kept, head, tail };
 }
 
-// A character of a word: a letter, a digit or _.
-const WORD = /[\p{L}\p{N}_]/u;
+// The lines of the run [from, to) of lines could also have been the ones
+// above or below it, as far as equal lines let it slide; the old lines
+// (oldOf: the old line a line of lines is kept from, or -1) it slides over
+// go into unsure.
+function slide(lines, from, to, oldOf, unsure) {
+  if (from === to) return;
+  for (let f = from, t = to; f > 0 && oldOf(f - 1) >= 0 && lines[f - 1] === lines[t - 1]; f--, t--) unsure.add(oldOf(f - 1));
+  for (let f = from, t = to; t < lines.length && oldOf(t) >= 0 && lines[f] === lines[t]; f++, t++) unsure.add(oldOf(t));
+}
 
 // Whether input op (from the text e ended at) joins entry e: typing goes
 // on at e's end, deleting at its start (Backspace) or end (Delete); an

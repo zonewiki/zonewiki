@@ -1,11 +1,12 @@
 """Tests for the markdown field's own undo history, public/js/undohistory.js.
 
 Undo takes back only my typing: another user's change that landed in my
-editor stays, and my steps under it are found again by the offsets it
-moved (docs/spec/editor.md). The module is pure (no DOM, the time handed
-in), so these tests import it in Node, as test_js_html.py does html.js,
-and skip without Node: named cases first, then a seeded property test of
-random typing, landings, undo and redo.
+editor stays, and my steps under it move by the lines it kept, or are
+dropped (docs/spec/editor.md, Undo). The module is pure (no DOM, the time
+handed in), so these tests import it in Node, as test_js_html.py does
+html.js, and skip without Node: named cases first, then seeded property
+tests of random typing, landings, undo and redo, one against a model of
+who typed each character (tests/undohistory_model.mjs).
 """
 
 import functools
@@ -116,14 +117,13 @@ class TestSteps:
 
     def test_a_run_of_equal_characters_is_taken_back_where_the_caret_was(self):
         # Backspace after the first a of "aab": the common start alone would
-        # put the op after the second a.
-        assert run("type('aab'); h.close(); caret = 1; backspace(); theirs('ab', 'aXb');"
-                   "return undo();") == "aaXb"
+        # put the op after the second a, and the caret after it.
+        assert run("type('aab'); h.close(); caret = 1; backspace(); return [undo(), caret];") == ["aab", 1]
 
 
 class TestTheirs:
     def test_a_landing_is_no_step(self):
-        assert run("type('mine '); land('theirs ' + text); return [undo(), undo()];") == ["theirs ", None]
+        assert run("type('mine'); land('theirs\\n' + text); return [undo(), undo()];") == ["theirs\n", None]
 
     def test_my_step_below_their_change(self):
         assert run("text = 'top\\n\\nend'; type('mine', 4); theirs('top', 'TOP!');"
@@ -133,30 +133,33 @@ class TestTheirs:
         assert run("text = 'top\\n\\nend'; type('mine', 4); theirs('end', 'the end');"
                    "return [undo(), redo()];") == ["top\n\nthe end", "top\nmine\nthe end"]
 
-    def test_their_change_inside_my_line_my_text_whole(self):
+    # A change of theirs in a line my step lies in: where in that line my
+    # step now stands only a search could guess, so it is dropped, and the
+    # line stays as it is (docs/spec/editor.md, Undo).
+    def test_their_change_in_my_line_drops_my_step(self):
         assert run("text = 'say  to bob'; type('hi', 4); theirs('bob', 'alice');"
-                   "return [undo(), redo()];") == ["say  to alice", "say hi to alice"]
+                   "return [undo(), redo(), text];") == [None, None, "say hi to alice"]
 
-    def test_their_text_right_after_mine_stays(self):
-        assert run("text = 'ab'; type('XY', 1); theirs('XY', 'XYz'); return undo();") == "azb"
+    def test_their_text_right_after_mine_drops_my_step(self):
+        assert run("text = 'ab'; type('XY', 1); theirs('XY', 'XYz'); return [undo(), text];") == [None, "aXYzb"]
 
     def test_typing_they_rewrote_is_dropped_from_undo(self):
-        assert run("type('one '); h.close(); type('two'); theirs('two', 'TWO');"
-                   "return [undo(), undo(), redo(), redo()];") == ["TWO", None, "one TWO", None]
+        assert run("text = '\\n'; type('one', 0); h.close(); type('two'); theirs('two', 'TWO');"
+                   "return [undo(), undo(), redo(), redo()];") == ["\nTWO", None, "one\nTWO", None]
 
     def test_typing_they_deleted_is_dropped_from_undo(self):
-        assert run("type('keep\\n'); type('gone'); theirs('gone', '');"
-                   "return [undo(), undo()];") == ["", None]
+        assert run("text = '\\n'; type('keep', 0); type('gone'); theirs('gone', '');"
+                   "return [undo(), undo()];") == ["\n", None]
 
     def test_my_deletion_comes_back_beside_their_change(self):
-        assert run("type('alpha beta gamma'); h.close(); caret = 11; backspace(5, 2000);"
-                   "theirs('gamma', 'delta'); theirs('alpha ', ''); return [text, undo(), redo()];") == [
-            "delta", "beta delta", "delta"]
+        assert run("text = 'alpha\\nbeta\\ngamma\\nomega'; caret = 10; backspace(4, 2000);"
+                   "theirs('omega', 'OMEGA'); theirs('alpha\\n', ''); return [text, undo(), redo()];") == [
+            "\ngamma\nOMEGA", "beta\ngamma\nOMEGA", "\ngamma\nOMEGA"]
 
-    def test_two_landings_are_one_entry_between_mine(self):
+    def test_each_landing_is_an_entry_between_mine(self):
         assert run("text = 'p\\nq\\n'; type('a\\n'); type('b\\n'); theirs('p', 'P'); theirs('q', 'Q');"
                    "theirs('P', 'PP'); return [h.size().entries, undo(), undo(), undo()];") == [
-            3, "PP\nQ\na\n", "PP\nQ\n", None]
+            5, "PP\nQ\na\n", "PP\nQ\n", None]
 
     def test_a_landing_between_undo_and_redo(self):
         assert run("text = 'x\\n'; type('y\\n'); type('z'); undo(); undo(); theirs('x', 'their x');"
@@ -167,24 +170,60 @@ class TestTheirs:
         assert run("type('ab cd'); h.close(); forwardDelete(0, 3); undo(); theirs('ab ', 'AB ');"
                    "return [redo(), text];") == [None, "AB cd"]
 
-    def test_their_space_deleted_before_my_word_my_word_still_undoes(self):
-        assert run("text = 'abc '; type('foo'); theirs('abc foo', 'abcfoo'); return undo();") == "abc"
+    def test_their_space_deleted_before_my_word_drops_it(self):
+        assert run("text = 'abc '; type('foo'); theirs('abc foo', 'abcfoo'); return undo();") is None
 
-    def test_their_letter_typed_right_before_my_word(self):
-        assert run("text = 'x '; type('foo'); theirs('x foo', 'x Zfoo'); return undo();") == "x Z"
+    def test_their_letter_typed_right_before_my_word_drops_it(self):
+        assert run("text = 'x '; type('foo'); theirs('x foo', 'x Zfoo'); return undo();") is None
 
     def test_redo_puts_my_word_back_where_it_was(self):
-        assert run("text = 'abc def'; paste('foo', 4); undo(); theirs('abc def', 'abcdef');"
-                   "return redo();") == "abcfoodef"
+        assert run("text = 'abc def\\nend'; paste('foo', 4); undo(); theirs('end', 'END');"
+                   "return redo();") == "abc foodef\nEND"
 
-    def test_their_line_above_that_starts_as_mine_stays(self):
+    def test_their_line_above_that_starts_as_mine_drops_my_step(self):
         # Their "a" line put in above my "a" typed at a line's start: by
-        # characters it could be read as "\na" put in after my "a".
-        assert run("text = ' b'; type('a', 0); land('a\\n' + text); return undo();") == "a\n b"
+        # characters it could be read as "\na" put in after my "a", so
+        # which "a" is mine is open; theirs stays either way.
+        assert run("text = ' b'; type('a', 0); land('a\\n' + text); return [undo(), text];") == [None, "a\na b"]
 
-    def test_two_changes_of_theirs_in_my_line_my_word_still_undoes(self):
-        assert run("text = 'one  three'; type('two', 4); theirs('one', 'ONE'); theirs('three', 'THREE');"
-                   "return undo();") == "ONE  THREE"
+    def test_two_changes_of_theirs_around_my_line_my_word_still_undoes(self):
+        assert run("text = 'one\\n \\nthree'; type('two', 4); theirs('one', 'ONE'); theirs('three', 'THREE');"
+                   "return undo();") == "ONE\n \nTHREE"
+
+    # The review's cases (undo-p2): undo or redo after a landing took text
+    # that wasn't mine, or put mine in the wrong place.
+    def test_f1_an_equal_word_elsewhere_in_the_line_stays(self):
+        assert run("text = 'the cat sat on the mat, said '; type('cat');"
+                   "land('the cat sat on the mat, said cow'); return [undo(), text];") == [
+            None, "the cat sat on the mat, said cow"]
+
+    def test_f2_a_cut_list_line_comes_back_whole(self):
+        assert run("text = '- a\\n- b\\n- c\\n'; input(4, 8, '', 'deleteByCut', 100); land('- c\\n');"
+                   "return undo();") == "- b\n- c\n"
+
+    def test_f2_a_cut_line_comes_back_under_their_new_top_line(self):
+        assert run("text = '- a\\n- b\\n- c\\n'; input(4, 8, '', 'deleteByCut', 100);"
+                   "land('- z\\n- a\\n- c\\n'); return undo();") == "- z\n- a\n- b\n- c\n"
+
+    def test_f2_redo_of_a_typed_line_after_their_line_above_went(self):
+        assert run("text = '- one\\n- two\\n'; type('- new\\n', 6); undo(); land('- two\\n');"
+                   "return redo();") == "- new\n- two\n"
+
+    def test_f2_crlf_redo_of_a_typed_line_after_their_line_above_went(self):
+        assert run("text = '- one\\r\\n- two\\r\\n'; type('- new\\r\\n', 7); undo(); land('- two\\r\\n');"
+                   "return redo();") == "- new\r\n- two\r\n"
+
+    def test_f3_a_blank_line_tie_never_takes_their_word(self):
+        # Their line above, the blank one below dropped: by characters the
+        # nearest "new " was theirs.
+        assert run("text = 'one two\\n\\n'; type('new ', 4); land('\\nnew line\\none new two\\n');"
+                   "const r = undo(); return [r, text];") in (
+            [None, "\nnew line\none new two\n"], ["\nnew line\none two\n", "\nnew line\none two\n"])
+
+    def test_f3_their_line_above_my_space_a_blank_line_gone(self):
+        assert run("text = 'a b\\n\\n'; type(' ', 2); land('\\nR Q\\na  b\\n');"
+                   "const r = undo(); return [r, text];") in (
+            [None, "\nR Q\na  b\n"], ["\nR Q\na b\n", "\nR Q\na b\n"])
 
 
 class TestUnknownText:
@@ -349,11 +388,26 @@ def property_run(seeds: range, landings: bool, length: int = 300, **opts) -> lis
     return run(f"const one = SEED => {{{prelude}{body}}}; return {json.dumps(list(seeds))}.map(one);", **opts)
 
 
-# A word of mine put back in the middle of a word: about one seed in fifty
-# with landings, hence many.
-@pytest.mark.parametrize("first", range(1, 401, 50))
-def test_random_editing_with_their_changes(first):
-    assert property_run(range(first, first + 50), landings=True) == [300] * 50
+# The model (tests/undohistory_model.mjs): every character knows who put
+# it in and which of my steps deleted it. Where a step is strict (their
+# changes keep clear of its lines, no line of it in the text twice) undo
+# and redo give exactly the model's text; anywhere else the model's text,
+# a drop, or nothing; never a character lost. Their text drawn from other
+# letters than mine (unique), or the same.
+@pytest.mark.parametrize("kind,first", [("unique", 1), ("equal", 1), ("unique", 20001), ("equal", 20001)])
+def test_the_history_against_a_model_of_who_typed_each_character(kind, first):
+    module = (_module_dir() / "undohistory.js").as_uri()
+    out = subprocess.run(["node", str(Path(__file__).with_name("undohistory_model.mjs")), module,
+                          "20000", str(first), kind], capture_output=True, text=True, timeout=300)
+    assert out.returncode == 0, out.stderr
+    stats = json.loads(out.stdout)
+    wrong = {k: v for k, v in stats["kinds"].items() if k != "null-on-well-defined"}
+    assert (wrong, stats["throws"], stats["lostChars"]) == ({}, 0, 0), wrong
+    assert stats["strictChecked"] > 70_000
+    # Strict steps dropped all the same: where their change in a line next
+    # to mine starts or ends as my line does, or an undo of mine joined
+    # their line to an older step's (about 0.2 %).
+    assert stats["nullStrict"] < stats["strictChecked"] // 200, stats["kinds"]["null-on-well-defined"]["shortest"]
 
 
 def test_random_editing_alone_is_a_plain_stack():
