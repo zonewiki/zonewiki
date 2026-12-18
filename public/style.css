@@ -2425,6 +2425,8 @@ body.has-notice { padding-top: var(--notice-h); }
   background: var(--accent);
 }
 .editing-note[hidden] { display: none; }
+/* A new page's or a section's editor: a row with nothing else in it is there only once someone is. */
+.page-file-row:has(> .editing-note[hidden]:only-child) { display: none; }
 
 /* Formatting bar (templates/partials/format_bar.html, applyFormat in js/mdedit.js): one
    line of quiet buttons above the textarea; on a narrow screen it scrolls
