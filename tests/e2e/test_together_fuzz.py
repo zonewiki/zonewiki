@@ -82,6 +82,15 @@ FUZZ_PLACES = ["start", "end", "middle", "line", "item"]
 
 FUZZ_SHORT_SEEDS = [1, 5, 8, 14, 21, 31]
 FUZZ_SHORT_STEPS = 25
+# Short seeds that reach a known failure: (the check, the words it fails
+# with, why), each expected to fail so until its finding is fixed, then
+# back into FUZZ_SHORT_SEEDS.
+FUZZ_SHORT_KNOWN = {
+    6: ('3d', "the caret's line moved",
+        "a block another put in above moves the visual caret's line down on the screen (the window's scroll isn't "
+        "held yet), as in a_block_put_in_above_pushes_the_visual_caret_down; reached once a failed save is tried "
+        "again"),
+}
 
 # Counts each page's fetches to the two routes held (sent, settled) and
 # the answers' bodies being read, so the test knows when a page has taken
@@ -308,6 +317,11 @@ class FuzzRun:
                        "save": "/api/save/" in req.url, "dirty": dict(p.dirty), "near": set(p.near),
                        "answer": p.answer})
 
+    def dropped(self, p, req):
+        """A request the page aborted itself (a poll's question as a save
+        is queued, a time limit): no longer held, nothing to answer."""
+        p.held = [h for h in p.held if h["route"].request != req]
+
     def holder(self, p):
         return lambda route: self.hold(p, route)
 
@@ -457,6 +471,7 @@ class FuzzRun:
                 pg.route(url, self.holder(p))
             pg.on("framenavigated", lambda frame, p=p: setattr(p, "gen", p.gen + 1)
                   if frame == p.page.main_frame else None)
+            pg.on("requestfailed", lambda req, p=p: self.dropped(p, req))
             pg.goto(f"/edit/{self.slug}")
             self.open(p)
         self.calm = False
@@ -942,6 +957,16 @@ UNDO_AFTER_A_LANDING = {"seed": 19, "people": [('alice', 'markdown'), ('bob', 'm
 
 def test_undo_after_a_landing_takes_back_only_my_typing(together):
     fuzz_check(together, fuzz_named(UNDO_AFTER_A_LANDING))
+
+
+@pytest.mark.parametrize("seed", [pytest.param(seed, marks=pytest.mark.xfail(strict=True, raises=FuzzFailure, reason=why))
+                                  for seed, (_, _, why) in FUZZ_SHORT_KNOWN.items()])
+def test_a_short_seed_known_to_fail(together, seed):
+    check, words, _ = FUZZ_SHORT_KNOWN[seed]
+    failure = together(fuzz_case(seed, FUZZ_SHORT_STEPS))
+    if failure and failure.check == check and words in failure.detail:
+        raise failure
+    pytest.fail(f"seed {seed}: expected check {check} to fail ({words}), got {failure or 'none'}")
 
 
 def test_a_token_lost_on_the_way_fails_check_1(together):

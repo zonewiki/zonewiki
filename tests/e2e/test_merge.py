@@ -494,9 +494,10 @@ def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki, editor_surface):
 
 @pytest.mark.both_surfaces
 def test_the_text_is_read_only_while_the_banner_shows(clash, wiki):
-    """Under the banner keys change nothing (a choice would replace what
-    they typed), and the banner says so; Keep mine writes the text the
-    field holds, and the field takes keys again once the banner is gone."""
+    """Under the banner keys and the formatting bar change nothing (a
+    choice would replace what they typed), and the banner says so; Keep
+    mine writes the text the field holds, and the field takes keys again
+    once the banner is gone."""
     alice, _, banner = clash
     expect(banner).to_contain_text("The text can’t be changed until you choose.")
     editor = page_editor(alice)
@@ -504,6 +505,8 @@ def test_the_text_is_read_only_while_the_banner_shows(clash, wiki):
     # The field itself (the visual one isn't contenteditable now).
     alice.locator("#editor-textarea:visible, #editor-form .zv-host .ProseMirror").first.click()
     alice.keyboard.type(" Later.")
+    alice.locator(".format-bar:visible, .zv-toolbar:visible").first.get_by_role("button", name="Table", exact=True).click()
+    alice.wait_for_timeout(100)
     assert editor.text() == held
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_have_count(0)

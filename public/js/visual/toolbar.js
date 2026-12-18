@@ -103,8 +103,13 @@ export function visualToolbar(editor, { actions = {} } = {}) {
   bar.setAttribute('aria-label', 'Formatting');
   // The text focused now: Tiptap's focus() would focus it a frame later,
   // taking the focus from where the keys went meanwhile (the style menu
-  // opened again).
-  const run = fn => () => { editor.view.focus(); fn(editor.chain().focus(), editor).run(); };
+  // opened again). Not while the text is read-only (the conflict banner):
+  // Tiptap's commands don't check it.
+  const run = fn => () => {
+    if (!editor.isEditable) return;
+    editor.view.focus();
+    fn(editor.chain().focus(), editor).run();
+  };
   const updates = [];
 
   // The style menu: a button naming the caret's style, a menu of them.

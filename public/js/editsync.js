@@ -39,7 +39,8 @@ export const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
 
 // How long a request may be out (Saves run one at a time): a save, Done's
 // post or a link's 30 s, the poll's question 10 s; past it the request is
-// aborted and failed, and an answer that comes later is dropped.
+// aborted and failed, and an answer that comes later is dropped. A save
+// doesn't wait for a poll's question out: that is aborted (takeLive).
 const SAVE_LIMIT = 30000;
 const POLL_LIMIT = 10000;
 
@@ -162,12 +163,12 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // A request given ms to answer (send(signal)'s promise, everything read
   // of it included): past them the signal aborts it and it fails, so a
   // request that hangs holds no save back; its answer, if it comes later,
-  // is dropped.
-  function timed(ms, send) {
-    const ctl = new AbortController();
+  // is dropped. Aborted sooner by ctl (a poll's), it fails as well.
+  function timed(ms, send, ctl = new AbortController()) {
     let limit;
     const late = new Promise((_, reject) => {
-      limit = clock.setTimeout(() => { ctl.abort(); reject(new Error('no answer in time')); }, ms);
+      ctl.signal.addEventListener('abort', () => reject(new Error('no answer in time')));
+      limit = clock.setTimeout(() => ctl.abort(), ms);
     });
     return Promise.race([send(ctl.signal), late]).finally(() => clock.clearTimeout(limit));
   }
@@ -175,11 +176,19 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // Saves run one at a time. Each sends the file hash the previous one
   // returned; two in flight at once would both send the older hash, and the
   // second would be refused as if someone else had changed the file.
+  // A poll's question out is aborted (polling, its AbortController) as a
+  // save is queued: a save never waits for it, and its answer, which might
+  // come after the save, is never taken.
   let saveQueue = Promise.resolve();
-  function queueSave(fn) {
+  let polling = null;
+  function queue(fn) {
     const run = saveQueue.then(fn);
     saveQueue = run.catch(() => {});
     return run;
+  }
+  function queueSave(fn) {
+    polling?.abort();
+    return queue(fn);
   }
 
   // A save sent: only the save API's JSON answers it, in its shape: a
@@ -191,48 +200,61 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // counts as saved, so the dot stays and the save on leaving sends the
   // text again. Answers { ok, status, res, body }: body the answer of a
   // save made; or rejects (no answer, none in time, not the save API's:
-  // the error's res then).
+  // the error's res then). A refusal's body is read in the time limit
+  // (readRefusal), so reading its clash or its words later can't hang.
   const isSaved = body => typeof body?.file_hash === 'string';
   function postSave(data, opts, isAnswer = isSaved) {
     return timed(SAVE_LIMIT, async signal => {
       const res = await transport.save(data, { ...opts, signal });
-      if (!res.ok) return { ok: false, status: res.status, res };
+      if (!res.ok) return { ok: false, status: res.status, res: await readRefusal(res) };
       const body = res.headers.get('content-type')?.includes('json') ? await res.json() : undefined;
       if (res.redirected || !isAnswer(body)) throw Object.assign(new Error('not the save API\'s answer'), { res });
       return { ok: true, status: res.status, res, body };
     });
   }
 
+  // A refused answer (or Done's not sent on), its body read: the same
+  // answer, whose text() and json() give that body.
+  async function readRefusal(res) {
+    const body = await res.text();
+    return { ok: res.ok, status: res.status, redirected: res.redirected, url: res.url, headers: res.headers,
+             text: async () => body, json: async () => JSON.parse(body) };
+  }
+
   // The Not saved notice for an answer (none: nothing sent), in the words
   // for a session that has ended when it was sent on to the login page;
-  // unreachable: sent, and no answer came (in time).
+  // unreachable: sent, and no answer came (in time). told: the reason
+  // shown (why, else the answer's status), so the notice is put up again
+  // when the reason changes.
+  const reasonOf = (res, unreachable) => (signedOut(res) ? 'signedOut' : (unreachable ? 'unreachable' : undefined));
+  const toldOf = (res, unreachable) => reasonOf(res, unreachable) || String(res?.status ?? 'unsent');
   function tell(res, unreachable = false) {
-    told = true;
-    ui.saveFailed(res || null, signedOut(res) ? 'signedOut' : (unreachable ? 'unreachable' : undefined));
+    told = toldOf(res, unreachable);
+    ui.saveFailed(res || null, reasonOf(res, unreachable));
   }
 
   // Saves that failed since the last one that succeeded: how many (the
-  // retry's delay), whether the notice was shown for them (once), and the
+  // retry's delay), the reason the notice shows for them (null: none), and the
   // texts they sent that may have been written all the same, their answer
   // lost on the way (a dropped connection, a time limit, a 5xx after the
   // write): the last ten, as mark's.
   let failures = 0;
-  let told = false;
+  let told = null;
   let lost = [];
   // A save succeeded: the notice goes, the failures are forgotten.
   function confirmed() {
     failures = 0;
     lost = [];
     if (told) ui.saveFailedGone();
-    told = false;
+    told = null;
   }
   // A save of sent failed with res (none: no answer, or not the save
-  // API's): told once; tried again with a backoff while the editor holds
+  // API's): told once for each reason in a row; tried again with a backoff while the editor holds
   // unsaved text (autoSave sends nothing once it holds what was saved),
   // unless refused for good. A refusal wrote nothing; anything else may
   // have.
   function failed(sent, res) {
-    if (!told) tell(res, !res);
+    if (told !== toldOf(res, !res)) tell(res, !res);
     if (res && refusedForGood(res.status)) return;
     noteLost(sent, res);
     clock.clearTimeout(timer);
@@ -306,9 +328,12 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // While it is up the field is read-only (the surface's setReadOnly, the
   // one shown after a swap too), so nothing is typed that a choice would
   // replace; writable again when it goes.
+  // Up already: only the banner that couldn't read what clashed is put up
+  // again, with what Done asked again could read.
   let clash = null;
   function conflict(fromDone, info = {}) {
-    if (sectionConflict) return;
+    if (sectionConflict && !(fromDone && clash.info.unread && !info.unread)) return;
+    if (sectionConflict) clash.banner.remove();
     sectionConflict = true;
     clock.clearTimeout(timer);
     clash = { info, fromDone, banner: null };
@@ -403,7 +428,9 @@ export function editSync({ surface, clock, transport, ui, page }) {
 
   function autoSave() {
     return queueSave(async () => {
-      if (!page.canSave || sectionConflict || unresolved()) return;
+      // Done (or a link) under way: its post carries the text, a retry set
+      // meanwhile sends nothing.
+      if (!page.canSave || sectionConflict || formSubmitting || unresolved()) return;
       handMerge = false;
       if (holds(lastSaved)) return;
       // Fail-closed: a text that can't be written is not saved, the dot stays.
@@ -449,9 +476,10 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // The page's text one this editor sent in a failed save: that save's
   // answer, lost (tookLost). In the save queue, so it never crosses a
   // save, with a time limit (POLL_LIMIT), so a question that hangs holds
-  // the saves after it back that long at most; one waiting in the queue
-  // is the next one too, so questions don't pile up before a save while a
-  // request hangs. Nothing is written. The
+  // the polls after it back that long at most, and a save queued aborts
+  // it (queueSave): its answer is dropped, whenever it comes, so none is
+  // taken after a save it didn't see. One waiting in the queue is the next
+  // one too, so questions don't pile up. Nothing is written. The
   // same question notes this editor as open, on its section (h), and its
   // answer names who else is editing: asked also while there is a
   // conflict, without the hash then, so nothing comes to take.
@@ -462,7 +490,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
   let pollWaits = null;
   function takeLive() {
     if (pollWaits) return pollWaits;
-    const run = queueSave(async () => {
+    const run = queue(async () => {
       pollWaits = null;
       const held = page.hasHashField ? fields.hash : undefined;
       if (!held || formSubmitting || leftEditor) return;
@@ -470,12 +498,14 @@ export function editSync({ surface, clock, transport, ui, page }) {
       const q = taking ? { hash: held } : {};
       if (fields.section) q.h = fields.section.heading;
       let json;
+      const ctl = new AbortController();
+      polling = ctl;
       try {
         json = await timed(POLL_LIMIT, async signal => {
           const res = await transport.hash(q, { signal });
           return res.ok ? res.json() : null;
-        });
-      } catch { return; }
+        }, ctl);
+      } catch { return; } finally { if (polling === ctl) polling = null; }
       if (!json) { ui.editing([]); return; }
       ui.editing(json.editing);
       // The banner may have come up while the question was out (Done's
@@ -716,7 +746,10 @@ export function editSync({ surface, clock, transport, ui, page }) {
         const text = surface().getText();
         if (text === null) return null;
         sent = mark(text);
-        return timed(SAVE_LIMIT, signal => transport.post(text, { signal }));
+        return timed(SAVE_LIMIT, async signal => {
+          const got = await transport.post(text, { signal });
+          return got.redirected ? got : readRefusal(got);
+        });
       });
     } catch { /* no answer: failed */ }
     posting = false;

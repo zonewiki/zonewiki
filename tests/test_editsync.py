@@ -51,7 +51,7 @@ const settle = () => new Promise(r => setImmediate(r));
 const answer = (status, body, type = 'application/json', { redirected = false, url = '' } = {}) => ({
   ok: status >= 200 && status < 300, status, redirected, url,
   headers: { get: k => (k.toLowerCase() === 'content-type' ? type : null) },
-  json: async () => body, text: async () => String(body),
+  json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
 });
 function later() {
   let resolve;
@@ -1165,10 +1165,10 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
     assert got["handMergeEnded"] == ["post", "save"]
 
 
-def test_a_failed_auto_save_is_told_once_and_tried_again():
+def test_a_failed_auto_save_is_told_and_tried_again():
     """Saving fails: a save with no answer, a 5xx, the login page (a
     session that ended: its own words) or none in time keeps the dot on,
-    shows Not saved once and is tried again after 2 s, 4 s, 8 s … at
+    shows Not saved once for each reason in a row and is tried again after 2 s, 4 s, 8 s … at
     most 30 s; the next save that succeeds takes the notice away and
     starts the backoff again. A refusal no try can change (400, 403,
     404, 413) is told, not tried again. Nothing is tried once the editor
@@ -1224,10 +1224,10 @@ def test_a_failed_auto_save_is_told_once_and_tried_again():
       out.typedBack = { saves: b.sent.length, gone: b.ui.gone, timers: b.clock.pending() };
       return out;
     """)
-    assert got["failing"] == {"delays": [2000, 4000, 8000, 16000, 30000, 30000], "failed": [[None, "unreachable"]],
+    assert got["failing"] == {"delays": [2000, 4000, 8000, 16000, 30000, 30000], "failed": [[None, "unreachable"], 502, [200, "signedOut"], [None, "unreachable"]],
                               "dot": True, "saves": 6}
     assert got["after"] == {"gone": 1, "dot": False, "timers": [], "hash": "h2"}
-    assert got["again"] == {"failed": 2, "timers": [2000]}
+    assert got["again"] == {"failed": 5, "timers": [2000]}
     for status in ("400", "403", "404", "413"):
         assert got[status] == {"failed": [int(status)], "timers": []}
     assert got["signedOut"] == [[200, "signedOut"]]
@@ -1236,8 +1236,7 @@ def test_a_failed_auto_save_is_told_once_and_tried_again():
 
 def test_a_hung_request_ends_at_its_time_limit():
     """A poll's question gets 10 s, a save 30 s: past it the request fails
-    (aborted), so a question that hangs holds the save after it back that
-    long at most, and its answer, coming later, is dropped. Questions asked
+    (aborted), and its answer, coming later, is dropped. Questions asked
     while one waits in the queue don't pile up before a save."""
     got = editsync_run("""
       const out = {};
@@ -1246,14 +1245,9 @@ def test_a_hung_request_ends_at_its_time_limit():
       e.answers.push(d.promise);
       const p = e.s.poll();
       await settle();
-      e.surf.type('alice\\n');
-      e.s.cancelTimer();
-      e.answers.push(answer(200, { file_hash: 'h2' }));
-      const saving = e.s.autoSave();
-      await settle();
-      out.waiting = { sent: e.sent.length, timers: e.clock.pending() };
+      out.waiting = e.clock.pending();
       e.clock.fire(10000);
-      await p; await saving;
+      await p;
       d.resolve(answer(200, { file_hash: 'h9', content: 'bob\\n', by: 'bob' }));
       await settle();
       out.after = { sent: e.sent.map(x => Object.keys(x)[0]), hash: e.ui.hash, text: e.surf.text, notes: e.ui.notes };
@@ -1271,8 +1265,8 @@ def test_a_hung_request_ends_at_its_time_limit():
       out.hungSave = { failed: h.ui.failed, sent: h.sent.map(x => Object.keys(x)[0]), timers: h.clock.pending() };
       return out;
     """)
-    assert got["waiting"] == {"sent": 1, "timers": [10000]}
-    assert got["after"] == {"sent": ["hash", "save"], "hash": "h2", "text": "alice\n", "notes": []}
+    assert got["waiting"] == [10000]
+    assert got["after"] == {"sent": ["hash"], "hash": "h1", "text": "# A\n\nalice\n", "notes": []}
     assert got["saveTimers"] == [30000]
     assert got["hungSave"] == {"failed": [[None, "unreachable"]], "sent": ["save", "hash"], "timers": [2000]}
 
@@ -1480,3 +1474,121 @@ def test_done_waits_for_a_banners_choice_and_never_posts_twice():
     assert got["fromDone"] == {"kinds": ["post", "save", "save"], "went": ["submitChecked"], "same": True}
     assert got["waits"] == 1
     assert got["leftDraft"] == {"kinds": ["save", "post"], "went": ["http://wiki/page/p"], "hash": "h6"}
+
+
+def test_the_not_saved_notice_follows_the_reason_now():
+    """Saves failing for one reason, then another: the notice says the
+    reason of the failure now (no answer, then the session ended: log in
+    again), once per reason, and the retries go on, so a save after
+    logging in again goes through."""
+    got = editsync_run("""
+      const login = () => answer(200, '<html>Sign in</html>', 'text/html',
+                                 { redirected: true, url: 'http://wiki/login?next=%2Fapi%2Fsave%2Fp' });
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      e.s.cancelTimer();
+      e.answers.push('throw', login(), login(), answer(200, { file_hash: 'h2' }));
+      await e.s.autoSave();
+      for (let i = 0; i < 3; i++) { e.clock.fire(); await settle(); await settle(); }
+      return { failed: e.ui.failed, gone: e.ui.gone, hash: e.ui.hash, saves: e.sent.length };
+    """)
+    assert got == {"failed": [[None, "unreachable"], [200, "signedOut"]], "gone": 1, "hash": "h2", "saves": 4}
+
+
+def test_a_409_whose_body_never_comes_is_a_failed_save():
+    """A 409 whose body hangs: past the save's time limit it is a failed
+    save, told and tried again, and the queue goes on (a poll, Done); Done's
+    question so answered brings up the banner saying the page couldn't be
+    read."""
+    got = editsync_run("""
+      const out = {};
+      const hung = () => ({ ...answer(409, null), json: () => new Promise(() => {}), text: () => new Promise(() => {}) });
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      e.s.cancelTimer();
+      e.answers.push(hung());
+      const saving = e.s.autoSave();
+      await settle(); await settle();
+      e.clock.fire(30000);
+      await saving;
+      out.autoSave = { failed: e.ui.failed, timers: e.clock.pending(), conflicts: e.ui.conflicts };
+      e.answers.push(answer(200, { file_hash: 'h1', editing: [] }));
+      await e.s.poll();
+      out.polled = e.sent.map(x => Object.keys(x)[0]);
+      const c = editsyncEditor();
+      c.surf.type('alice\\n');
+      c.answers.push(editsyncConflictRedirect(), hung());
+      const done = c.s.done();
+      for (let i = 0; i < 4; i++) await settle();
+      c.clock.fire(30000);
+      await done;
+      for (let i = 0; i < 4; i++) await settle();
+      out.done = c.ui.conflicts;
+      return out;
+    """)
+    assert got["autoSave"] == {"failed": [[None, "unreachable"]], "timers": [2000], "conflicts": []}
+    assert got["polled"] == ["save", "hash"]
+    assert got["done"] == [{"unread": True}]
+
+
+def test_a_save_passes_a_poll_out_and_its_late_answer_is_dropped():
+    """A poll's question out (hanging) when a save is due: the question is
+    dropped and the save goes at once; the question's answer, coming after
+    the save, takes nothing."""
+    got = editsync_run("""
+      const e = editsyncEditor();
+      const d = later();
+      e.answers.push(d.promise);
+      const p = e.s.poll();
+      await settle();
+      e.surf.type('alice\\n');
+      e.s.cancelTimer();
+      e.answers.push(answer(200, { file_hash: 'h2' }));
+      await e.s.autoSave();
+      await p;
+      d.resolve(answer(200, { file_hash: 'h9', content: 'bob\\n', by: 'bob' }));
+      await settle(); await settle();
+      return { sent: e.sent.map(x => Object.keys(x)[0]), hash: e.ui.hash, text: e.surf.text, notes: e.ui.notes,
+               timers: e.clock.pending() };
+    """)
+    assert got == {"sent": ["hash", "save"], "hash": "h2", "text": "alice\n", "notes": [], "timers": []}
+
+
+def test_done_again_under_the_unread_banner_shows_what_clashed():
+    """Done's question failed (the banner: couldn't read what clashed, try
+    Done again): Done again with a clash it can read puts that banner up
+    instead, Merge by hand offered."""
+    got = editsync_run("""
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      e.answers.push(editsyncConflictRedirect(), 'throw');
+      await e.s.done();
+      await settle(); await settle();
+      e.answers.push(editsyncConflictRedirect(), answer(409, { error: 'file_changed', by: 'bob', conflict: '<<<' }));
+      await e.s.done();
+      await settle(); await settle();
+      return { conflicts: e.ui.conflicts, removed: e.ui.removed, ro: e.surf.ro };
+    """)
+    assert got == {"conflicts": [{"unread": True}, {"error": "file_changed", "by": "bob", "conflict": "<<<"}],
+                   "removed": 1, "ro": True}
+
+
+def test_no_retry_is_sent_once_done_has_saved():
+    """An auto-save that fails while Done waits behind it sets its retry;
+    Done's post saves: the retry sends nothing."""
+    got = editsync_run("""
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      e.s.cancelTimer();
+      const d = later();
+      e.answers.push(d.promise, answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
+      const saving = e.s.autoSave();
+      await settle();
+      const done = e.s.done();
+      d.resolve(answer(502, 'bad gateway', 'text/plain'));
+      await saving; await done;
+      e.clock.fire(2000);
+      await settle(); await settle();
+      return { sent: e.sent.map(x => Object.keys(x)[0]), went: e.ui.went };
+    """)
+    assert got == {"sent": ["save", "post"], "went": ["http://wiki/page/p"]}

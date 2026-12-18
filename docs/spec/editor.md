@@ -128,13 +128,14 @@ While Done's post (or a link's) is out, not answered yet, leaving still sends it
 
 ### When a save fails
 
-An auto-save that fails, with no answer (the network gone, a time limit), a server error (5xx) or an answer that isn't the save API's (a proxy's page, the login page of a session that ended), keeps the dot on and shows the "⚠ Not saved:" banner once, "Zonewiki couldn’t be reached." or "Zonewiki couldn’t write the page (its log says why).", for an ended session "you’re no longer signed in. Log in again in another tab, then come back here.", then "Your text is still here." (`failed` in `js/editsync.js`).
+An auto-save that fails, with no answer (the network gone, a time limit), a server error (5xx) or an answer that isn't the save API's (a proxy's page, the login page of a session that ended), keeps the dot on and shows the "⚠ Not saved:" banner once for each reason in a row (put up again when the reason changes, as from no answer to a session that ended), "Zonewiki couldn’t be reached." or "Zonewiki couldn’t write the page (its log says why).", for an ended session "you’re no longer signed in. Log in again in another tab, then come back here.", then "Your text is still here." (`failed` in `js/editsync.js`).
 It is tried again after 2 seconds, then 4, 8, 16, at most every 30, while the editor holds text not saved, until a save succeeds; a key typed meanwhile sends it 2 seconds after the last key, as always.
+An ended session is tried again too, so the save goes through once the user has logged in again in another tab; nothing is tried while Done's post (or a link's) is under way, which carries the text.
 A refusal no try can change (400, 403, 404, 413) is told the same way and not tried again; the next key tries.
 The next save that succeeds, from any path (an auto-save, Keep mine, the question below), takes the banner away, whichever path showed it.
 
-Every request has a time limit, set through the editor's timers: a save, Done's post and a link's 30 seconds, Live changes' question 10 seconds; past it the request is aborted and failed, and an answer that comes later is dropped.
-The question stays in the save queue (Saves run one at a time), so it never crosses a save: a question that hangs holds the save after it back for 10 seconds at most, and while one waits in the queue another isn't added, so questions don't pile up before a save.
+Every request has a time limit, set through the editor's timers: a save, Done's post and a link's 30 seconds, Live changes' question 10 seconds; past it the request is aborted and failed, and an answer that comes later is dropped; the limit covers reading the answer's body too (a 409's clash, a refusal's words), so a body that never comes is a failed save, told and tried again.
+The question waits in the save queue (Saves run one at a time) behind a save, but a save never waits for a question: one out when a save is queued is aborted, and its answer dropped whenever it comes, so no answer is taken after a save it didn't see; while one waits in the queue another isn't added, so questions don't pile up.
 
 A save whose answer is lost (the server wrote it, the editor saw a failure) would make the next save a clash with the editor's own text.
 So the texts of failed saves that may have been written (all but a refusal and the login page's) are kept in the editor, the last ten, until a save succeeds; before a 409 is shown as a clash (an auto-save's, Done's conflict question), the editor asks Live changes' question, and where the page's text is one of them, takes its hash as saved and sends again from it; Live changes' answer is taken the same way.
@@ -948,8 +949,8 @@ Nothing is kept across a restart: the next questions fill it again.
 ### A clash
 
 The banner for a clash says "bob changed the same lines while you were editing." (or "This page was changed …" when Zonewiki doesn't know who, and for a visitor);
-after Done's conflict the editor asks once with an auto-save for the details (`conflictInfo`); where that question fails, the banner says "This page was changed, and Zonewiki couldn’t read it just now to show what clashed. Try Done again." with the same buttons.
-While the banner shows (and the one for changes left here, below), the text is read-only, on either surface (the surface's `setReadOnly`, the one shown after a switch too), and the banner says "The text can’t be changed until you choose.": a choice replaces the text, so keys typed under it would be lost; the field takes keys again once the banner goes (Keep mine saved, Merge by hand with the merged text in).
+after Done's conflict the editor asks once with an auto-save for the details (`conflictInfo`); where that question fails, the banner says "This page was changed, and Zonewiki couldn’t read it just now to show what clashed. Try Done again." with the same buttons; Done again with a clash it can read puts that clash's banner up instead (Merge by hand offered where it has the lines).
+While the banner shows (and the one for changes left here, below), the text is read-only, on either surface (the surface's `setReadOnly`, the one shown after a switch too), and the banner says "The text can’t be changed until you choose." (the formatting bar changes nothing either): a choice replaces the text, so keys typed under it would be lost; the field takes keys again once the banner goes (Keep mine saved, Merge by hand with the merged text in).
 The browser's scroll anchoring doesn't hold a read-only field's line, so the editor scrolls by the banner's height itself, the line read kept in place (not at the window's top, where the text moves down, as the browser does).
 It offers three buttons;
 while one's request runs all three wait (disabled), and come back if it ends with the banner still up; a second press is the same request (`oneChoice`).
@@ -1064,7 +1065,7 @@ Known to fail, each a test marked to fail until it is fixed:
 
 ### Saves run one at a time
 
-`queueSave` in `js/editsync.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons) and Live changes' question: each sends the file hash the previous save returned.
+`queueSave` in `js/editsync.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons) and Live changes' question (aborted by a save queued after it): each sends the file hash the previous save returned.
 Each has a time limit (`timed`, When a save fails), so none that hangs holds the others back for good.
 That module holds the editor's saves, live changes and merges, their state and decisions, without the DOM: `js/editor.js` hands it the live surface, the timers, the requests (as `[name, value]` pairs of fields) and the effects on the page (the dot, the notes, the hidden inputs, the banner), so Node runs it with fakes (`tests/test_editsync.py`).
 The conflict banner's three choices (what each sends and does with the answer), Done's post and a followed wikilink's are the module's too (`reloadTheirs`, `mergeByHand`, `keepMine`, `done`, `follow`); `js/editor.js` builds the banner, its words and its buttons, and does what the module asks of the page (reload, go to a page, post the form).
