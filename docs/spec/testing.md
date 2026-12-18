@@ -666,7 +666,7 @@ Its parts:
 `tests/e2e/bench_together.py` measures how editing one page together feels, in real browsers: `./run.sh bench-together` (about 11 minutes, one test at a time; no part of the suites or of CI).
 Its numbers judge the design of Several editors in `docs/spec/editor.md` (a save 2 s after the last key, a question every 5 s, the three-way line merge, the merged text patched in), so nothing in it is shortened or stubbed: the editor's own timers, no route stopped.
 alice and bob, each in a browser context of their own, type scripted phrases into one page, key by key, 0.12 to 0.28 s apart (about 5 a second) with 1 to 3 s between phrases, for about 45 s, from a fixed seed (`ZONE_BENCH_SEED`).
-Each phrase ends in a token of its own (`qqa03`, alice's third), so the text can be followed.
+Each phrase ends in a token of its own (`qqa03`, alice's third), so the other editor's showing it can be followed.
 It runs five sessions, each on the markdown and on the visual editor:
 
 | Session | alice | bob |
@@ -677,7 +677,7 @@ It runs five sessions, each on the markdown and on the visual editor:
 | `top-and-bottom` | types at the bottom of a page longer than the window | adds lines at the top |
 | `same-paragraph` | adds sentences after the paragraph's first | after its last |
 
-One process drives both browsers and looks at both editors between keys (about every 0.1 s), acting as a person would: the conflict banner is answered with Merge by hand (Keep mine where it isn't offered), the markers replaced by both sides' lines (a line both changed as one line with the words of both), and typing goes on where it was.
+One process drives both browsers and looks at both editors between keys (about every 0.1 s), acting as a person would: the conflict banner is answered with Merge by hand (Keep mine where it isn't offered), the markers replaced by both sides' lines (a line both changed as one line with the sentences of both, so no phrase is cut in two), and typing goes on where it was: after what was typed of the phrase, else after the last whole phrase (what was typed is then gone, which the lost count shows), else where the person began.
 At the end both pause, moving the pointer as a reader does, at least 10 s and until each phrase was seen or 30 s passed.
 
 | Measure | What it counts |
@@ -687,13 +687,12 @@ At the end both pause, moving the pointer as a reader does, at least 10 s and un
 | `lost_to_view` | phrases the other editor didn't show within 30 s |
 | `caret_jumps` | keys after which the typed character isn't right before the caret, and keys before which the caret's line around it isn't what the person's last key left (the caret is then put back) |
 | `view_shifts`, `max_shift_px` | changes taken while the person wasn't typing that moved the caret's line in the viewport by more than 2 px, and the largest |
-| `lost_or_doubled` | tokens not held exactly once (or between conflict markers) by each editor and the saved page at the end |
-| `typed_text_gone` | times the text a person had typed before the caret was gone after a banner was answered (the caret then goes after their last whole phrase) |
+| `lost`, `doubled` | typed phrases, whole (words, token, end), that an editor or the saved page doesn't hold, or holds more than once, at the end (between conflict markers, once a side, counts as kept; the bench neither reloads theirs nor leaves the page, so nothing is set aside or left as a draft) |
 | `merge_notes` | how often "Merged …'s changes" showed |
 | `key_lag_max_s` | how late a key was against its script: a busy machine shows here |
 
 It prints the table and fails where a measure is over its budget (`BUDGETS`, per session and editor); `ZONE_BENCH_TOGETHER_JSON=FILE` writes it, with each person's log and the texts at the end, as JSON.
-Lost or doubled text has a budget of 0.
+Lost or doubled text has a budget of 0, per session and editor.
 The other budgets are what was measured when they were set plus room, so a regression fails: they record the state, not a goal; `ZONE_BENCH_SLACK` multiplies the budgets of times.
 
 ### Go benchmarks

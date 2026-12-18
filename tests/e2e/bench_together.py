@@ -98,28 +98,27 @@ SESSIONS = {
 # the largest shift half as much again; times (s) are multiplied by
 # ZONE_BENCH_SLACK. The numbers came out the same to a tenth of a second on
 # an idle machine and on one with a load of 60, as the timers set them.
-LOST_BUDGET = 0
 BUDGETS = {
     # measured at most (three runs, 2026-12-18): clashes 3, see_median_s 14.2, see_max_s 27.4, lost_to_view 5, caret_jumps 0, view_shifts 0, max_shift_px 0, typed_text_gone 1 (a run under load)
-    ("meeting-notes", "markdown"): {"clashes": 5, "see_median_s": 22, "see_max_s": 42, "lost_to_view": 7, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10, "typed_text_gone": 2},
+    ("meeting-notes", "markdown"): {"clashes": 5, "see_median_s": 22, "see_max_s": 42, "lost_to_view": 7, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10},
     # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 9.4, see_max_s 23.6, lost_to_view 0, caret_jumps 0, view_shifts 4, max_shift_px 46, typed_text_gone 0
-    ("own-sections", "markdown"): {"clashes": 2, "see_median_s": 15, "see_max_s": 36, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 6, "max_shift_px": 69, "typed_text_gone": 1},
+    ("own-sections", "markdown"): {"clashes": 2, "see_median_s": 15, "see_max_s": 36, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 6, "max_shift_px": 69},
     # measured at most (three runs, 2026-12-18): clashes 4, see_median_s 11.2, see_max_s 29.5, lost_to_view 2, caret_jumps 0, view_shifts 0, max_shift_px 0, typed_text_gone 0
-    ("touching-lines", "markdown"): {"clashes": 6, "see_median_s": 17, "see_max_s": 45, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10, "typed_text_gone": 1},
+    ("touching-lines", "markdown"): {"clashes": 6, "see_median_s": 17, "see_max_s": 45, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10},
     # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 14.8, see_max_s 25.3, lost_to_view 0, caret_jumps 0, view_shifts 0, max_shift_px 0, typed_text_gone 0
-    ("top-and-bottom", "markdown"): {"clashes": 2, "see_median_s": 23, "see_max_s": 38, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10, "typed_text_gone": 1},
+    ("top-and-bottom", "markdown"): {"clashes": 2, "see_median_s": 23, "see_max_s": 38, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10},
     # measured at most (three runs, 2026-12-18): clashes 3, see_median_s 9.7, see_max_s 23.6, lost_to_view 2, caret_jumps 0, view_shifts 1, max_shift_px 23, typed_text_gone 0
-    ("same-paragraph", "markdown"): {"clashes": 5, "see_median_s": 15, "see_max_s": 36, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 35, "typed_text_gone": 1},
+    ("same-paragraph", "markdown"): {"clashes": 5, "see_median_s": 15, "see_max_s": 36, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 35},
     # measured at most (three runs, 2026-12-18): clashes 3, see_median_s 13.0, see_max_s 27.1, lost_to_view 4, caret_jumps 0, view_shifts 1, max_shift_px 240, typed_text_gone 0
-    ("meeting-notes", "visual"): {"clashes": 5, "see_median_s": 20, "see_max_s": 41, "lost_to_view": 6, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 360, "typed_text_gone": 1},
+    ("meeting-notes", "visual"): {"clashes": 5, "see_median_s": 20, "see_max_s": 41, "lost_to_view": 6, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 360},
     # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 10.9, see_max_s 23.6, lost_to_view 1, caret_jumps 0, view_shifts 3, max_shift_px 158, typed_text_gone 0
-    ("own-sections", "visual"): {"clashes": 2, "see_median_s": 17, "see_max_s": 36, "lost_to_view": 3, "caret_jumps": 2, "view_shifts": 5, "max_shift_px": 237, "typed_text_gone": 1},
+    ("own-sections", "visual"): {"clashes": 2, "see_median_s": 17, "see_max_s": 36, "lost_to_view": 3, "caret_jumps": 2, "view_shifts": 5, "max_shift_px": 237},
     # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 10.9, see_max_s 25.1, lost_to_view 0, caret_jumps 0, view_shifts 1, max_shift_px 26, typed_text_gone 0
-    ("touching-lines", "visual"): {"clashes": 2, "see_median_s": 17, "see_max_s": 38, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 39, "typed_text_gone": 1},
+    ("touching-lines", "visual"): {"clashes": 2, "see_median_s": 17, "see_max_s": 38, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 39},
     # measured at most (three runs, 2026-12-18): clashes 0, see_median_s 14.9, see_max_s 25.4, lost_to_view 0, caret_jumps 0, view_shifts 0, max_shift_px 0, typed_text_gone 0
-    ("top-and-bottom", "visual"): {"clashes": 2, "see_median_s": 23, "see_max_s": 39, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10, "typed_text_gone": 1},
+    ("top-and-bottom", "visual"): {"clashes": 2, "see_median_s": 23, "see_max_s": 39, "lost_to_view": 2, "caret_jumps": 2, "view_shifts": 2, "max_shift_px": 10},
     # measured at most (three runs, 2026-12-18): clashes 3, see_median_s 9.7, see_max_s 23.3, lost_to_view 2, caret_jumps 0, view_shifts 1, max_shift_px 23, typed_text_gone 0
-    ("same-paragraph", "visual"): {"clashes": 5, "see_median_s": 15, "see_max_s": 35, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 35, "typed_text_gone": 1},
+    ("same-paragraph", "visual"): {"clashes": 5, "see_median_s": 15, "see_max_s": 35, "lost_to_view": 4, "caret_jumps": 2, "view_shifts": 3, "max_shift_px": 35},
 }
 
 
@@ -129,6 +128,8 @@ class Key:
     key: str          # one character, "\n" (Enter) or a key's name
     token: str        # the phrase's token
     last: bool        # the phrase's last key
+    phrase: str       # the phrase's text: its words, its token, its end
+    typed: int        # how much of it is typed after this key (0: a key before it)
 
 
 @dataclass
@@ -139,6 +140,7 @@ class Person:
     keys: list
     start: str                    # the text the caret starts after
     end: str                      # what ends each phrase after its token
+    lead: str                     # what opens each phrase before its words
     i: int = 0
     delay: float = 0.0            # how far an answered banner put the script back
     after_key: object = None      # the caret's spot after the last key
@@ -165,12 +167,13 @@ def script(rng, who, spec, start):
         words = " ".join(rng.choice(WORDS) for _ in range(rng.randint(3, 6)))
         if spec["end"]:
             words = words[0].upper() + words[1:]
-        text = (spec["lead"] if not first else "") + f"{words} {token}{spec['end']}"
-        phrase = first + list(text)
+        body = f"{words} {token}{spec['end']}"
+        phrase = first + list((spec["lead"] if not first else "") + body)
         first = []
+        off = len(phrase) - len(body)
         for j, k in enumerate(phrase):
             t += rng.uniform(0.12, 0.28)
-            keys.append(Key(t, k, token, j == len(phrase) - 1))
+            keys.append(Key(t, k, token, j == len(phrase) - 1, body, max(0, j - off + 1)))
         t += rng.uniform(1, 3)
     return keys
 
@@ -179,13 +182,18 @@ def has(token, text):
     return re.search(rf"\b{token}\b", text) is not None
 
 
+def count_whole(phrase, text):
+    """How often text holds phrase as it was typed, not part of a longer word."""
+    return len(re.findall(rf"(?<!\w){re.escape(phrase)}(?!\w)", text))
+
+
 MARKERS = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n?", re.M | re.S)
 
 
 def both_sides(ours, theirs):
     """What a person makes of a clash: both sides' lines, theirs first; a
     line both changed (two versions of one paragraph) as one line with the
-    words of both."""
+    sentences of both, so no phrase is cut in two."""
     a, b = theirs.splitlines(keepends=True), ours.splitlines(keepends=True)
     out = []
     for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
@@ -200,19 +208,21 @@ def both_sides(ours, theirs):
     return "".join(out)
 
 
-def _words(line):
-    return re.findall(r"\S+|\s+", line)
+def _sentences(line):
+    """A line's sentences and the spaces between them, in order."""
+    return [u for u in re.split(r"(?<=[.!?])(\s+)", line) if u]
 
 
 def _alike(theirs, ours):
-    """Two versions of one line (five words in common at least), not two
-    lines each added (two list items)."""
-    m = difflib.SequenceMatcher(None, theirs.split(), ours.split(), autojunk=False)
-    return sum(b.size for b in m.get_matching_blocks()) >= 5
+    """Two versions of one line (sentences of five words in common at
+    least), not two lines each added (two list items)."""
+    a, b = _sentences(theirs), _sentences(ours)
+    m = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return sum(len(u.split()) for blk in m.get_matching_blocks() for u in a[blk.a:blk.a + blk.size]) >= 5
 
 
 def _both_lines(theirs, ours):
-    a, b = _words(theirs), _words(ours)
+    a, b = _sentences(theirs), _sentences(ours)
     out = []
     for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         out += a[a1:a2]
@@ -328,23 +338,32 @@ class Session:
         if k.last:
             self.pending[k.token] = (p.name, self.now())
 
-    def put_back(self, p):
+    def put_back(self, p, rewind=False):
         """Puts the caret back where the person was typing, as they would
-        on seeing it elsewhere: after what was before it."""
-        for anchor in (p.after_key.before, p.after_key.before[-6:]):
-            if anchor.strip():
-                try:
-                    p.field.caret_after(anchor)
-                    break
-                except Exception:
-                    continue
-        else:
-            # Gone (Merge by hand put in the text of the refused save): on
-            # after the person's last whole phrase, else where they began.
-            p.log.append(f"{self.now():.1f}s the text the caret was after is gone: {p.after_key.before!r}")
-            text = p.field.text()
-            done = [k.token + p.end for k in p.keys[:p.i] if k.last]
-            p.field.caret_after(next((t for t in reversed(done) if t in text), p.start))
+        on seeing it elsewhere: after what they typed of the phrase they are
+        in, else after their last whole phrase, else where they began; each
+        only where the page holds it once (a text across lines is no anchor:
+        the visual editor finds one within a block). With rewind, keys
+        before a phrase's words (its lead) are typed again when none of its
+        words were: they are no text to lose, and without them the words
+        would run into the last phrase."""
+        text = p.field.text()
+        k = p.keys[p.i - 1] if p.i else None
+        typed = k.phrase[:k.typed] if k and not k.last else ""
+        if rewind and k and not k.last and not typed:
+            while p.i and not p.keys[p.i - 1].last:
+                p.i -= 1
+        done = [d.phrase for d in p.keys[:p.i] if d.last]
+        anchors = [a + p.lead + typed for a in done[-1:] + [p.start]] + [typed] if typed else []
+        anchors += [d for d in reversed(done) if text.count(d) == 1][:1] + [p.start]
+        anchor = next((a for a in anchors if a and "\n" not in a and text.count(a) == 1), None)
+        assert anchor is not None, f"{p.name}: nothing typed nor where they began is on the page once: {text!r}"
+        if typed and not anchor.endswith(typed):
+            # Lost, the whole-phrase check fails on it (the known case: Merge
+            # by hand puts in the refused save's text, without what was typed
+            # after that save went out).
+            p.log.append(f"{self.now():.1f}s what was typed of the phrase is gone: {typed!r}")
+        p.field.caret_after(anchor)
         p.after_key = p.field.caret_spot()
 
     def answer_banner(self, p):
@@ -365,25 +384,30 @@ class Session:
         p.pg.locator(".conflict-banner").wait_for(state="detached", timeout=5000)
         p.field = page_editor(p.pg)
         if p.after_key is not None:
-            self.put_back(p)
+            self.put_back(p, rewind=True)
         p.seen_text, p.seen_top = p.field.text(), p.field.caret_spot().top
         p.last_key_at = self.now()
         if p.i < len(p.keys):   # a person takes a moment before typing on
             p.delay = max(p.delay, self.now() + 1.0 - p.keys[p.i].t)
 
-    def lost_or_doubled(self):
-        """Tokens not held exactly once by each editor and the saved page
-        (one between conflict markers counts as kept)."""
+    def lost_and_doubled(self):
+        """Typed phrases, whole, that each editor and the saved page don't
+        hold (lost) or hold more than once (doubled) at the end; between
+        conflict markers, once on each side, counts as kept. The bench neither
+        reloads theirs nor leaves the page, so no text is set aside or left
+        as a draft: these three places are all there is."""
         places = {p.name: p.field.text() for p in self.people}
         places["saved"] = self.wiki.read(self.slug)
-        bad = []
-        for token in {k.token for p in self.people for k in p.keys[:p.i]}:
+        lost, doubled = [], []
+        for phrase in [k.phrase for p in self.people for k in p.keys[:p.i] if k.last]:
             for where, text in places.items():
-                inside = any(has(token, m.group(0)) for m in MARKERS.finditer(text))
-                n = len(re.findall(rf"\b{token}\b", text))
-                if n != 1 and not inside:
-                    bad.append(f"{token} x{n} in {where}")
-        return sorted(bad), places
+                inside = sum(count_whole(phrase, m.group(0)) for m in MARKERS.finditer(text))
+                outside = count_whole(phrase, MARKERS.sub("", text))
+                if outside + inside == 0:
+                    lost.append(f"{phrase!r} in {where}")
+                elif outside > 1 or (outside and inside) or inside > 2:
+                    doubled.append(f"{phrase!r} x{outside + inside} in {where}")
+        return lost, doubled, places
 
 
 RESULTS = []
@@ -394,7 +418,7 @@ def table():
     yield
     print("\n\nTwo people on one page (alice and bob), per session and editor:\n")
     cols = ["clashes", "see_median_s", "see_max_s", "lost_to_view", "caret_jumps", "view_shifts",
-            "max_shift_px", "lost_or_doubled", "typed_text_gone", "merge_notes", "key_lag_max_s"]
+            "max_shift_px", "lost", "doubled", "merge_notes", "key_lag_max_s"]
     print(f"  {'session':16s} {'editor':9s} " + " ".join(f"{c:>15s}" for c in cols))
     for r in RESULTS:
         print(f"  {r['session']:16s} {r['editor']:9s} " + " ".join(f"{r[c]!s:>15s}" for c in cols))
@@ -425,7 +449,8 @@ def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeyp
         pg.goto(f"/edit/{slug}")
         fld = page_editor(pg)
         pg.evaluate(_COUNT_NOTES)
-        people.append(Person(who, pg, fld, script(rng, who, spec[who], start), spec[who]["at"], spec[who]["end"]))
+        people.append(Person(who, pg, fld, script(rng, who, spec[who], start), spec[who]["at"], spec[who]["end"],
+                             spec[who]["lead"]))
     for p in people:
         p.field.caret_after(p.start)
         p.after_key = p.field.caret_spot()
@@ -433,7 +458,7 @@ def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeyp
 
     s = Session(wiki, slug, people)
     s.run()
-    bad, places = s.lost_or_doubled()
+    lost, doubled, places = s.lost_and_doubled()
 
     times = sorted(s.seen.values())
     row = {
@@ -448,13 +473,14 @@ def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeyp
         "view_shifts": sum(p.shifts for p in people),
         "max_shift_px": round(max(p.max_shift for p in people)),
         "takes": sum(p.takes for p in people),
-        "lost_or_doubled": len(bad),
+        "lost": len(lost),
+        "doubled": len(doubled),
         "merge_notes": sum(p.pg.evaluate("() => window.benchNotes ?? -1") for p in people),
         "key_lag_max_s": round(max(max(p.lag) for p in people), 2),
         "surfaces_at_end": {p.name: p.pg.locator("#editor-form").get_attribute("data-surface") for p in people},
         "phrases": len(s.seen) + len(s.lost_to_view),
-        "typed_text_gone": sum("is gone" in line for p in people for line in p.log),
-        "lost_or_doubled_tokens": bad,
+        "lost_phrases": lost,
+        "doubled_phrases": doubled,
         "lost_to_view_tokens": s.lost_to_view,
         "seen_after_s": s.waited,
         "log": {p.name: p.log for p in people},
@@ -463,7 +489,7 @@ def test_two_people_on_one_page(session, editor_surface, wiki, new_page, monkeyp
     RESULTS.append(row)
     save_results()
 
-    assert len(bad) <= LOST_BUDGET, f"lost or doubled: {bad}"
+    assert not lost and not doubled, f"lost: {lost}; doubled: {doubled}"
     over = []
     for name, budget in BUDGETS.get((session, editor_surface), {}).items():
         if name.endswith("_s"):
