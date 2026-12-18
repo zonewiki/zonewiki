@@ -264,11 +264,11 @@ class TestBounds:
     def test_the_oldest_steps_go_past_the_characters_with_theirs_under_them(self):
         assert run("type('aaaa\\n'); theirs('aaaa', 'AAAA'); type('bbbb\\n'); type('cccc');"
                    "return [h.size(), undo(), undo(), undo()];", maxChars=20) == [
-            {"undo": 2, "redo": 0, "entries": 2, "chars": 9}, "AAAA\nbbbb\n", "AAAA\n", None]
+            {"undo": 2, "redo": 0, "entries": 2, "chars": 9, "numbers": 0}, "AAAA\nbbbb\n", "AAAA\n", None]
 
     def test_reset_empties_both_stacks(self):
         assert run("type('a'); h.close(); type('b'); undo(); h.reset(); return [h.size(), undo(), redo()];") == [
-            {"undo": 0, "redo": 0, "entries": 0, "chars": 0}, None, None]
+            {"undo": 0, "redo": 0, "entries": 0, "chars": 0, "numbers": 0}, None, None]
 
 
 # Random typing, deleting, landings, undo and redo over texts of tokens:
@@ -482,3 +482,19 @@ def test_an_undo_dropping_every_step_under_landings_stays_bounded():
         const r = undo();
         return [h.size().entries, r, diffs()];""")
     assert got == [0, None, 0]
+
+
+def test_the_maps_of_landings_follow_their_changes_not_the_page():
+    # 300 steps of mine on a 3000-line page, each followed by a landing
+    # of one line of theirs: the line maps the entries of theirs keep
+    # hold a few numbers per landing, not one per line of the page (a
+    # map per line was 4.5 million numbers here).
+    got = undo_cost_run("""
+        for (let i = 0; i < 300; i++) {
+            type('m', text.indexOf(line(i)) + 4); h.close();
+            theirs(line(2000 + i), `their ${i}`);
+        }
+        const { undo: steps, entries, numbers } = h.size();
+        return [steps, entries, numbers];""")
+    assert got[:2] == [300, 600]
+    assert got[2] <= 300 * 12, got

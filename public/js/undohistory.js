@@ -201,8 +201,9 @@ export function undoHistory({ maxSteps = 300, maxEntries = 2 * maxSteps + 2, max
     end = null;
   }
 
-  // size: the entries of mine in each stack, all entries and their
-  // characters; for tests and for whether Undo has anything to do.
+  // size: the entries of mine in each stack, all entries, their
+  // characters and the numbers their line maps hold; for tests and for
+  // whether Undo has anything to do.
   function size() {
     const all = [...undos, ...redos];
     return {
@@ -210,6 +211,7 @@ export function undoHistory({ maxSteps = 300, maxEntries = 2 * maxSteps + 2, max
       redo: redos.filter(e => e.mine).length,
       entries: all.length,
       chars: chars(all),
+      numbers: all.reduce((n, { map }) => n + (map ? map.segs.length + map.head.length + map.tail.length : 0), 0),
     };
   }
 
@@ -234,31 +236,29 @@ export function undoHistory({ maxSteps = 300, maxEntries = 2 * maxSteps + 2, max
 
 // The map of a change x (measured) once my step m, at at in x.before, kept
 // by it in a row (under), is taken back on both sides: m's lines become
-// the lines of what m deleted, kept as the change kept m's, the head of
-// the first and the tail of the last as they were (m stood outside them).
+// the lines of what m deleted, kept as the change kept m's, in m's run,
+// the runs after it moved by as many lines; the head of the first and the
+// tail of the last as they were (m stood outside them).
 function withoutStep(x, at, m) {
   const { so, map } = x, lineOf = pos => so.findLastIndex(s => s <= pos);
-  const first = lineOf(at), last = lineOf(at + m.ins.length), to = map.kept[first];
-  const span = m.del.split('\n').length, shift = span - 1 - (last - first);
-  const n = map.kept.length + shift;
-  const kept = new Int32Array(n), head = new Int32Array(n), tail = new Int32Array(n);
-  const apart = new Uint8Array(n), ends = new Uint8Array(n);
-  const moved = k => (k > to + last - first ? k + shift : k);
-  for (let l = 0; l < n; l++) {
-    const o = l < first ? l : l >= first + span ? l - shift : -1;
-    if (o >= 0) {
-      kept[l] = map.kept[o] < 0 ? -1 : moved(map.kept[o]);
-      [head[l], tail[l], apart[l], ends[l]] = [map.head[o], map.tail[o], map.apart[o], map.ends[o]];
-    } else {
-      const j = l - first;
-      kept[l] = to + j;
-      head[l] = j === 0 ? map.head[first] : 0;
-      tail[l] = j === span - 1 ? map.tail[last] : 0;
-      apart[l] = j === span - 1 ? map.apart[last] : 0;
-      ends[l] = j === span - 1 ? map.ends[last] : 1;
-    }
+  const first = lineOf(at), last = lineOf(at + m.ins.length);
+  const shift = m.del.split('\n').length - 1 - (last - first);
+  const segs = Int32Array.from(map.segs);
+  for (let i = 0; i < segs.length; i += 3) {
+    if (segs[i] > last) { segs[i] += shift; segs[i + 1] += shift; } else if (segs[i] + segs[i + 2] > first) segs[i + 2] += shift;
   }
-  return { kept, head, tail, apart, ends };
+  // A head or tail on m's lines stays only at m's first line (head) or
+  // its last (tail).
+  const moved = (pairs, edge, to) => {
+    const out = [];
+    for (let i = 0; i < pairs.length; i += 2) {
+      const l = pairs[i];
+      if (l < first || l > last) out.push(l > last ? l + shift : l, pairs[i + 1]);
+      else if (l === edge) out.push(to, pairs[i + 1]);
+    }
+    return Int32Array.from(out);
+  };
+  return { segs, head: moved(map.head, first, first), tail: moved(map.tail, last, last + shift), ends: map.ends };
 }
 
 // A change above a step being taken back (takeBack's above), its texts
@@ -286,7 +286,7 @@ function measured(x) {
 // no place for sure: m is dropped. Their lines put in where my point stands
 // at a line's start go before it (their text stays whole either way).
 function under({ before, so, sn, map }, m) {
-  const { kept, head, tail, apart, ends } = map;
+  const { segs, head, tail, ends } = map;
   const lineOf = pos => {
     let lo = 0, hi = so.length - 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (so[mid] <= pos) lo = mid; else hi = mid - 1; }
@@ -298,22 +298,35 @@ function under({ before, so, sn, map }, m) {
   // the text put back.
   const q = m.at + m.ins.length;
   const first = lineOf(m.at), last = lineOf(q) + (m.del && before[q] === '\n' ? 1 : 0);
-  const to = kept[first];
-  if (to < 0) return -1;
-  for (let l = first + 1; l <= last; l++) if (kept[l] !== to + l - first || apart[l - 1]) return -1;
+  // All of them in one run of lines kept.
+  const s = runOf(segs, first);
+  if (s < 0 || last >= segs[s] + segs[s + 2]) return -1;
+  const to = segs[s + 1] + first - segs[s];
   // Not in a kept line's characters that could be a run's (keptLines); a
   // point at the line's very start or end stays there, its text whole.
   const lineEnd = l => (l + 1 < so.length ? so[l + 1] - 1 : before.length);
-  for (let l = first; l <= last; l++) {
+  const sure = (l, h, t) => {
     const from = Math.max(m.at, so[l]) - so[l], end = Math.min(q, lineEnd(l)) - so[l], len = lineEnd(l) - so[l];
     const edge = !m.ins && (from === 0 || from === len);
-    if (!edge && ((head[l] && from < head[l]) || (tail[l] && end > len - tail[l]))) return -1;
-  }
+    return edge || !((h && from < h) || (t && end > len - t));
+  };
+  for (let i = 0; i < head.length; i += 2) if (head[i] >= first && head[i] <= last && !sure(head[i], head[i + 1], 0)) return -1;
+  for (let i = 0; i < tail.length; i += 2) if (tail[i] >= first && tail[i] <= last && !sure(tail[i], 0, tail[i + 1])) return -1;
   // Text to put back at the end of the text, where their lines were added
   // after it: before or after them is open.
-  if (m.del && m.at + m.ins.length === before.length && !ends[last]) return -1;
+  if (m.del && m.at + m.ins.length === before.length && !ends) return -1;
   const at = sn[to] + m.at - so[first];
   return at;
+}
+
+// The run of lines kept (segs: oldFrom, from, length) that line l of the
+// text before is in (of the text after: side 1), as its index in segs, or
+// -1 where l isn't kept.
+function runOf(segs, l, side = 0) {
+  let lo = 0, hi = segs.length / 3 - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (segs[3 * mid + side] <= l) lo = mid; else hi = mid - 1; }
+  const s = 3 * lo;
+  return s < segs.length && segs[s + side] <= l && l < segs[s + side] + segs[s + 2] ? s : -1;
 }
 
 // Where my entry m stands after own, a step of mine that stays, its op
@@ -327,34 +340,52 @@ function past(own, m) {
   return -1;
 }
 
-// lineMap: what under() reads of the change old -> text, for each line of
-// old: kept, head and tail (keptLines); apart, whether the line after it
-// is kept other than right after it; ends, false for the last line where
-// it isn't kept as the last. Composed over changes in a row (composeMaps),
-// it says what each of them says in turn: a line is kept where each kept
-// it, apart where one put lines between, unsure as far as any said.
+// lineMap: what under() reads of the change old -> text, its size that of
+// the change, not of the text: segs, the runs of lines kept in a row, as
+// oldFrom, from (the run's first line in old and in text) and length, in
+// order (keptLines: every line between two runs is changed, or unsure);
+// head and tail, as line and count, the kept lines that have them; ends,
+// whether the last line is kept as the last. Composed over changes in a
+// row (composeMaps), it says what each of them says in turn: a line is
+// kept where each kept it, in a run where each kept the run's lines in a
+// row, unsure as far as any said.
 function lineMap(old, text) {
   const { kept, head, tail } = keptLines(old, text);
-  const n = kept.length, last = text.split('\n').length - 1;
-  const apart = new Uint8Array(n), ends = new Uint8Array(n).fill(1);
-  for (let l = 0; l + 1 < n; l++) apart[l] = kept[l + 1] !== kept[l] + 1 ? 1 : 0;
-  ends[n - 1] = kept[n - 1] === last ? 1 : 0;
-  return { kept, head, tail, apart, ends };
+  const segs = [];
+  for (let l = 0; l < kept.length; l++) {
+    if (kept[l] < 0) continue;
+    const s = segs.length - 3;
+    if (s >= 0 && segs[s] + segs[s + 2] === l && segs[s + 1] + segs[s + 2] === kept[l]) segs[s + 2]++;
+    else segs.push(l, kept[l], 1);
+  }
+  const pairs = counts => Int32Array.from(counts.flatMap((n, l) => (n && kept[l] >= 0 ? [l, n] : [])));
+  return { segs: Int32Array.from(segs), head: pairs(head), tail: pairs(tail), ends: kept.at(-1) === text.split('\n').length - 1 };
 }
 
-// The map of p's change, then q's.
+// The map of p's change, then q's: each run of p cut where q's runs cut
+// the lines it kept; a head or tail the most either says.
 function composeMaps(p, q) {
-  const n = p.kept.length, kept = new Int32Array(n), head = new Int32Array(n), tail = new Int32Array(n);
-  const apart = new Uint8Array(n), ends = new Uint8Array(n);
-  for (let l = 0; l < n; l++) {
-    const k = p.kept[l];
-    kept[l] = k < 0 ? -1 : q.kept[k];
-    head[l] = k < 0 ? 0 : Math.max(p.head[l], q.head[k]);
-    tail[l] = k < 0 ? 0 : Math.max(p.tail[l], q.tail[k]);
-    apart[l] = p.apart[l] || (k >= 0 && q.apart[k]) ? 1 : 0;
-    ends[l] = p.ends[l] && (k < 0 || q.ends[k]) ? 1 : 0;
+  const segs = [], ps = p.segs, qs = q.segs;
+  let j = 0;
+  for (let i = 0; i < ps.length; i += 3) {
+    const from = ps[i + 1], to = from + ps[i + 2];
+    while (j < qs.length && qs[j] + qs[j + 2] <= from) j += 3;
+    for (let k = j; k < qs.length && qs[k] < to; k += 3) {
+      const lo = Math.max(from, qs[k]), hi = Math.min(to, qs[k] + qs[k + 2]);
+      if (lo < hi) segs.push(ps[i] + lo - from, qs[k + 1] + lo - qs[k], hi - lo);
+    }
   }
-  return { kept, head, tail, apart, ends };
+  const out = { segs: Int32Array.from(segs), ends: p.ends && q.ends };
+  // q's line back in p's text: the line of p's run kept as it.
+  const back = l => { const s = runOf(ps, l, 1); return s < 0 ? -1 : ps[s] + l - ps[s + 1]; };
+  for (const side of ['head', 'tail']) {
+    const most = new Map();
+    const put = (l, n) => { if (l >= 0 && runOf(out.segs, l) >= 0) most.set(l, Math.max(most.get(l) ?? 0, n)); };
+    for (let i = 0; i < p[side].length; i += 2) put(p[side][i], p[side][i + 1]);
+    for (let i = 0; i < q[side].length; i += 2) put(back(q[side][i]), q[side][i + 1]);
+    out[side] = Int32Array.from([...most].sort((a, b) => a[0] - b[0]).flat());
+  }
+  return out;
 }
 
 // keptLines: for each line of old, the line of text it is kept as, or -1
