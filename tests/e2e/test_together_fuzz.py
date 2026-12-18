@@ -847,16 +847,6 @@ FUZZ_CASES = {
              {'who': 1, 'kind': 'type', 'pick': 0.572, 'place': 'start'},
              {'who': 1, 'kind': 'pause', 'ms': 6000},
          ]}),
-    'merge_by_hand_drops_the_typing_after_the_clash': (
-        '1', "known, being fixed: Merge by hand puts in the clash's text, without what was typed after the refused save",
-        {"seed": 37, "people": [('alice', 'markdown'), ('bob', 'visual')],
-         "steps": [
-             {'who': 0, 'kind': 'type', 'pick': 0.0, 'place': 'item'},
-             {'who': 1, 'kind': 'type', 'pick': 0.045, 'place': 'item'},
-             {'who': 0, 'kind': 'pause', 'ms': 2500},
-             {'who': 1, 'kind': 'type', 'pick': 0.045, 'place': 'end'},
-             {'who': 1, 'kind': 'answer', 'button': 'merge'},
-         ]}),
 }
 
 

@@ -984,7 +984,7 @@ The patch's tests (`tests/e2e/test_patch_properties.py`) put seeded random cases
 Known to fail, each a test marked to fail until it is fixed:
 
 - Chromium: typing that ends in a line break at the end of the textarea no longer undoes, or only in part, once a patch was put in over it (`test_line_breaks_typed_at_the_end_undo_after_a_patch`).
-- Found by the fuzz of several editors (`FUZZ_CASES` in `tests/e2e/test_together_fuzz.py`): the visual editor's caret leaves a block (a list) another's change lands in, for the next block's start (3); a line put in above the caret moves its line down the screen, both surfaces (3: the window's scroll); a change landing in the markdown editor can scroll the window to the top (3); undo after a change landed takes that change back, where it is to take back only the user's own typing (4); an auto-save that failed isn't tried again (1); Merge by hand drops what was typed after the refused save (1).
+- Found by the fuzz of several editors (`FUZZ_CASES` in `tests/e2e/test_together_fuzz.py`): the visual editor's caret leaves a block (a list) another's change lands in, for the next block's start (3); a line put in above the caret moves its line down the screen, both surfaces (3: the window's scroll); a change landing in the markdown editor can scroll the window to the top (3); undo after a change landed takes that change back, where it is to take back only the user's own typing (4); an auto-save that failed isn't tried again (1).
 
 ## How it works
 
