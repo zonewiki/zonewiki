@@ -36,7 +36,7 @@ SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8").replace("'./linediff.js'", 
 # applyText as the visual surface's, and the focused markdown one's, does:
 # a new revision and the input, so typed() too (focused false: the markdown
 # one's out of focus, which sets the text alone); markSaved as the visual
-# one's, its revisions in `marked`), `clock`
+# one's, its revisions in `marked`; the places shown on it in `shown`), `clock`
 # its timers (fire() runs the ones due, fire(ms) those set for ms), `sent` the requests made, `answer`
 # what the next requests get (an answer, 'throw', or a promise the test
 # resolves; post() is Done's form, answered from the same list), `ui` what
@@ -73,6 +73,7 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
     markSaved(rev) { this.marked.push(rev); },
     type(t) { this.text = t; this.rev++; s.typed(); },
     placeCaret(at) { this.caret = at; },
+    showPlaces(list) { (this.shown ||= []).push(list); },
   });
   const surf = makeSurface(text);
   let live = surf;
@@ -1592,3 +1593,132 @@ def test_no_retry_is_sent_once_done_has_saved():
       return { sent: e.sent.map(x => Object.keys(x)[0]), went: e.ui.went };
     """)
     assert got == {"sent": ["save", "post"], "went": ["http://wiki/page/p"]}
+
+
+# Where the others are (docs/spec/editor.md, Who else is editing): a
+# surface that tells its caret's line (caretLine: optional, the others'
+# fake surface has none), the places shown on it (showPlaces) by shown().
+EDITSYNC_PLACES = """
+  const placed = (e, line) => {
+    e.surf.caret = line;
+    e.surf.caretLine = function () { return this.caret; };
+    return e;
+  };
+  const asked = async (e, a) => {
+    e.answers.push(a);
+    await e.s.poll();
+    return e.sent.at(-1).hash;
+  };
+  const shown = e => (e.surf || e).shown?.at(-1);
+"""
+
+
+def test_the_caret_line_goes_up_as_a_line_of_the_saved_text():
+    """at: the caret's line in the text of the hash sent (the last saved):
+    exact in a line not typed in; in a run typed in, by position in the
+    lines it replaced; in lines added, where they were added, clamped to
+    the saved text's lines. None without hash (under the banner), and the
+    poll with leaving=1 carries none."""
+    got = editsync_run(EDITSYNC_PLACES + """
+      const out = {};
+      const ask = async (text, caret, base = '# A\\n\\nalice\\n') => {
+        const e = placed(editsyncEditor({ text: base }), caret);
+        if (text !== base) e.surf.type(text);
+        return asked(e, answer(200, { file_hash: 'h1', editing: [] }));
+      };
+      out.unchanged = await ask('# A\\n\\nalice\\n', 2);
+      out.below = await ask('# A\\nnew\\nnewer\\n\\nalice\\n', 4);
+      out.changed = await ask('# A\\n\\nalice bob\\n', 2);
+      out.replaced = await ask('# A\\nx\\ny\\nz\\nalice\\n', 3);
+      out.atStart = await ask('x\\ny\\n# A\\n\\nalice\\n', 1);
+      out.atEnd = await ask('a\\nb\\nc\\nd', 3, 'a\\nb');
+      out.none = await ask('# A\\n\\nalice\\n', null);
+      const c = placed(editsyncEditor(), 2);
+      c.s.leftDraft({ left: { content: 'x', at: 'then' } });
+      out.banner = await asked(c, answer(200, { file_hash: 'h1', editing: [] }));
+      const l = placed(editsyncEditor(), 2);
+      l.s.leave();
+      await settle();
+      out.leaving = l.sent;
+      return out;
+    """)
+    assert got["unchanged"] == {"hash": "h1", "at": 2}
+    assert got["below"] == {"hash": "h1", "at": 2}
+    assert got["changed"] == {"hash": "h1", "at": 2}
+    # Three lines typed over one: each at that one.
+    assert got["replaced"] == {"hash": "h1", "at": 1}
+    assert got["atStart"] == {"hash": "h1", "at": 0}
+    assert got["atEnd"] == {"hash": "h1", "at": 1}
+    assert got["none"] == {"hash": "h1"}
+    assert got["banner"] == {}
+    assert got["leaving"] == [{"leaving": True}]
+
+
+def test_the_others_lines_come_down_into_the_text_held():
+    """The answer's lines are shown where the editor holds its file_hash:
+    mapped through what was typed since, sorted by line; a line past the
+    text's end, or none, is no place. At a hash not held, nobody new is
+    shown, and who was keeps their place, mapped through the typing; gone
+    from editing, gone; a failed answer, the banner and leaving clear all."""
+    got = editsync_run(EDITSYNC_PLACES + """
+      const out = {};
+      const e = placed(editsyncEditor({ text: 'a\\nb\\nc\\nd' }), 0);
+      const at = (h, editing) => answer(200, { file_hash: h, editing });
+      await asked(e, at('h1', [{ name: 'bob', line: 2 }, { name: 'carol', line: 0 }, { name: 'dan' },
+                               { name: 'erin', line: 4 }]));
+      out.held = shown(e);
+      e.surf.type('a\\nnew\\nb\\nc\\nd');
+      await asked(e, at('h1', [{ name: 'bob', line: 2 }, { name: 'carol', line: 1 }]));
+      out.typedAbove = shown(e);
+      e.surf.type('a\\nnew\\nb\\nC!\\nd');
+      await asked(e, at('h1', [{ name: 'bob', line: 2 }, { name: 'carol', line: 1 }]));
+      out.inMyRun = shown(e);
+      e.ui.refuse = true;
+      e.surf.type('top\\na\\nnew\\nb\\nC!\\nd');
+      e.answers.push(answer(200, { file_hash: 'h2', content: 'a\\nb\\nc\\nd\\ne', editing: [
+        { name: 'bob', line: 4 }, { name: 'carol', line: 1 }, { name: 'eve', line: 0 }] }));
+      await e.s.poll();
+      out.stale = shown(e);
+      await asked(e, at('h2', [{ name: 'carol' }]));
+      out.gone = shown(e);
+      await asked(e, answer(403, 'no', 'text/plain'));
+      out.failed = shown(e);
+      const c = placed(editsyncEditor(), 0);
+      await asked(c, at('h1', [{ name: 'bob', line: 2 }]));
+      c.s.leftDraft({ left: { content: 'x', at: 'then' } });
+      await asked(c, at('h1', [{ name: 'bob', line: 2 }]));
+      out.banner = shown(c);
+      const l = placed(editsyncEditor(), 0);
+      await asked(l, at('h1', [{ name: 'bob', line: 2 }]));
+      l.s.leave();
+      out.leaving = shown(l);
+      const w = placed(editsyncEditor(), 0);
+      await asked(w, at('h1', [{ name: 'bob', line: 2 }]));
+      out.swapped = shown(w.swap());
+      return out;
+    """)
+    assert got["held"] == [{"name": "carol", "line": 0}, {"name": "bob", "line": 2}]
+    assert got["typedAbove"] == [{"name": "carol", "line": 2}, {"name": "bob", "line": 3}]
+    assert got["inMyRun"] == [{"name": "carol", "line": 2}, {"name": "bob", "line": 3}]
+    # h2 not held (its text not taken): eve isn't shown, bob and carol stay
+    # where they were, a line further down for the line typed at the top.
+    assert got["stale"] == [{"name": "carol", "line": 3}, {"name": "bob", "line": 4}]
+    assert got["gone"] == [{"name": "carol", "line": 3}]
+    assert got["failed"] == []
+    assert got["banner"] == []
+    assert got["leaving"] == []
+    assert got["swapped"] == [{"name": "bob", "line": 2}]
+
+
+def test_a_section_editors_places_are_lines_of_its_section():
+    """A section's editor sends its caret's line in the section's text,
+    with h, and shows the lines told in that frame."""
+    got = editsync_run(EDITSYNC_PLACES + """
+      const e = placed(editsyncEditor({ text: '## S\\none\\ntwo', section: { start: '9', end: '20', idx: '1',
+                                                                          heading: '## S' } }), 2);
+      e.surf.type('## S\\nzero\\none\\ntwo');
+      e.surf.caret = 3;
+      const q = await asked(e, answer(200, { file_hash: 'h1', editing: [{ name: 'bob', section: 'S', line: 1 }] }));
+      return { q, shown: shown(e) };
+    """)
+    assert got == {"q": {"hash": "h1", "h": "## S", "at": 2}, "shown": [{"name": "bob", "line": 2}]}

@@ -4,7 +4,10 @@
 //
 // - surface: () => the live surface (getText, revision, markSaved?, applyText,
 //   composing: an input method's composition open, resetUndo?: its own undo
-//   history forgets every step, as after a load);
+//   history forgets every step, as after a load; caretLine?: the caret's
+//   0-based line in getText(), or null; showPlaces?(list): show each other
+//   editor's place, [{name, line}] with line one of getText()'s, sorted by
+//   line and name; [] shows none);
 // - clock: { setTimeout, clearTimeout };
 // - transport: save(fields, { keepalive, signal }) posts the [name, value]
 //   pairs to /api/save/<slug>; hash(query, { signal }) asks
@@ -78,6 +81,50 @@ function theirsOnMine(base, theirs, mine) {
     at = r.oldTo;
   }
   return out.concat(b.slice(at)).join('\n');
+}
+
+// ── Where the others are ─────────────────────────────────────────────────────
+// A place is a 0-based line of the text both editors hold, the text of
+// the hash (docs/spec/editor.md, Who else is editing).
+
+// lineThrough(old, text): where a line of old is in text, by the line
+// diff: a line kept, its line; one in a run of changed lines, the line at
+// its place in the run's new lines, the last one if they are fewer; one
+// taken out, where it was, kept inside text's lines. A line old hasn't:
+// null.
+function lineThrough(old, text) {
+  const runs = changedLineRuns(old, text), n = old.split('\n').length, m = text.split('\n').length;
+  return line => {
+    if (!Number.isInteger(line) || line < 0 || line >= n) return null;
+    let shift = 0;
+    for (const r of runs) {
+      if (line < r.oldFrom) break;
+      if (line < r.oldTo) return r.to > r.from ? r.from + Math.min(line - r.oldFrom, r.to - r.from - 1) : Math.min(r.from, m - 1);
+      shift = r.to - r.oldTo;
+    }
+    return line + shift;
+  };
+}
+
+// placeUp: the line of base (the text of the hash held) that line of
+// text, the editor's, is at; lines typed in map to their place in base,
+// so the typist's place stays while they type. null: none.
+export function placeUp(base, text, line) {
+  return lineThrough(text, base)(line);
+}
+
+// Places in order: by line, then by name.
+const byPlace = (a, b) => a.line - b.line || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+// placesDown: places ({name, line}, line one of base's) as lines of text,
+// sorted by line and name; one with no line, or past base's end, dropped.
+export function placesDown(base, text, places) {
+  const told = places.filter(p => typeof p?.name === 'string' && Number.isInteger(p.line));
+  if (!told.length) return [];
+  const down = lineThrough(base, text);
+  return told.map(p => ({ name: p.name, line: down(p.line) }))
+    .filter(p => p.line !== null)
+    .sort(byPlace);
 }
 
 export function editSync({ surface, clock, transport, ui, page }) {
@@ -482,7 +529,9 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // one too, so questions don't pile up. Nothing is written. The
   // same question notes this editor as open, on its section (h), and its
   // answer names who else is editing: asked also while there is a
-  // conflict, without the hash then, so nothing comes to take.
+  // conflict, without the hash then, so nothing comes to take. With the
+  // hash it says the caret's line (at, caretAt), and the answer's lines
+  // are shown (showPlaces).
   let liveRefused = '';
   // The page going (pagehide): no question after it, which would note
   // this editor again; back from the back/forward cache, asked again.
@@ -497,6 +546,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
       const taking = !sectionConflict && !handMerge;
       const q = taking ? { hash: held } : {};
       if (fields.section) q.h = fields.section.heading;
+      const at = taking ? caretAt() : null;
+      if (at !== null) q.at = at;
       let json;
       const ctl = new AbortController();
       polling = ctl;
@@ -506,27 +557,66 @@ export function editSync({ surface, clock, transport, ui, page }) {
           return res.ok ? res.json() : null;
         }, ctl);
       } catch { return; } finally { if (polling === ctl) polling = null; }
-      if (!json) { ui.editing([]); return; }
+      if (!json) { ui.editing([]); showPlaces(null); return; }
       ui.editing(json.editing);
+      if (taking) takeAnswer(json, held);
       // The banner may have come up while the question was out (Done's
-      // conflict, outside the queue): nothing taken under it.
-      if (!taking || sectionConflict || handMerge || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
-      if (fields.hash !== held || tookLost(json)) return;
-      if (!holds(lastSaved)) {
-        if (json.content === lastSaved.content) setHash(json.file_hash, json.start_char, json.end_char);
-        else if (takeWhileTyping(lastSaved.content, json)) ui.mergeNote(json.by);
-        return;
-      }
-      if (json.content !== lastSaved.content) {
-        if (!ui.applyMerged(json.content, { marked: true })) { liveRefused = json.file_hash; return; }
-        ui.mergeNote(json.by);
-      }
-      lastSaved = mark(json.content);
-      setHash(json.file_hash, json.start_char, json.end_char);
-      ui.dot(false);
+      // conflict, outside the queue): nothing taken or shown under it.
+      showPlaces(taking && !sectionConflict && !handMerge ? json : null);
     });
     pollWaits = run;
     return run;
+  }
+
+  // The poll's answer (json) to a question with the hash held: the page's
+  // text taken, as takeLive says.
+  function takeAnswer(json, held) {
+    if (sectionConflict || handMerge || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
+    if (fields.hash !== held || tookLost(json)) return;
+    if (!holds(lastSaved)) {
+      if (json.content === lastSaved.content) setHash(json.file_hash, json.start_char, json.end_char);
+      else if (takeWhileTyping(lastSaved.content, json)) ui.mergeNote(json.by);
+      return;
+    }
+    if (json.content !== lastSaved.content) {
+      if (!ui.applyMerged(json.content, { marked: true })) { liveRefused = json.file_hash; return; }
+      ui.mergeNote(json.by);
+    }
+    lastSaved = mark(json.content);
+    setHash(json.file_hash, json.start_char, json.end_char);
+    ui.dot(false);
+  }
+
+  // The caret's place sent up (at): its line in the text of the hash
+  // sent, the last saved; null: none (a surface without a caret line, a
+  // text that can't be read).
+  function caretAt() {
+    const line = surface().caretLine?.();
+    const text = surface().getText();
+    if (!Number.isInteger(line) || typeof text !== 'string') return null;
+    return placeUp(lastSaved.content, text, line);
+  }
+
+  // The places shown, as lines of the text they were shown in, so the next
+  // answer can keep them: a person keeps their last place, followed
+  // through the typing and the changes taken since, until an answer gives
+  // a new one or names them no longer. An answer's lines are shown only
+  // where the editor holds its file_hash after taking it (else they are of
+  // another text); null (no answer, the banner, leaving): none.
+  let places = { text: '', list: [] };
+  function showPlaces(json) {
+    const text = json ? surface().getText() : null;
+    let list = [];
+    if (typeof text === 'string') {
+      const editing = Array.isArray(json.editing) ? json.editing : [];
+      const told = fields.hash === json.file_hash ? placesDown(lastSaved.content, text, editing) : [];
+      const names = new Set(editing.map(o => o?.name));
+      const keep = places.list.filter(p => names.has(p.name) && !told.some(t => t.name === p.name));
+      list = [...told, ...placesDown(places.text, text, keep)]
+        .sort(byPlace);
+    }
+    places = { text: text ?? '', list };
+    surface().showPlaces?.(list);
   }
 
   // After Done's conflict: what an auto-save is told (who, and the lines
@@ -567,6 +657,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // is out, not answered: it may never be.
   function leave() {
     leftEditor = true;
+    showPlaces(null);
     if ((formSubmitting && !posting) || !page.canSave) return;
     // The banner up, or markers left: nothing is written, but the text is
     // kept for the next visit (keep_left), as for a save refused on leaving.
@@ -803,6 +894,11 @@ export function editSync({ surface, clock, transport, ui, page }) {
     swapped(kept) {
       if (kept) lastSaved = mark(lastSaved.content);
       surface().setReadOnly(sectionConflict);
+      // The places shown go along, into the text the surface shown holds.
+      const text = surface().getText();
+      if (typeof text !== 'string') return;
+      places = { text, list: placesDown(places.text, text, places.list) };
+      surface().showPlaces?.(places.list);
     },
     cancelTimer: () => clock.clearTimeout(timer),
     leaving(on) { formSubmitting = on; },

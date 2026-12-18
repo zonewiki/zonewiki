@@ -930,7 +930,8 @@ It is noted as a line of the page only where `hash` is the page's hash now, `at`
 The server keeps the page's line and the page's hash it was noted at, never the editor's text; `at` with `leaving=1` is ignored.
 Its answer lists the others seen within the last 30 seconds (`editing`, `Pages.EditingAt`), by name, each with `line` where theirs was noted at the page's hash now (none for a line noted before a save, until their next question), told in the asker's frame: the page's line to a whole-page editor, the line inside its section to a section's editor (found once), none outside its section or where its `h` heads no section once, never the page's line instead (`TestAnEditorsPlaceIsALineOfThePage`).
 Lines are told whatever hash the asker sent: the answer's `file_hash` says which text they are of (`TestAnEditorsPlaceComesToTheOthers`).
-The editor sends no `at` yet and shows no line: this is the server's side alone.
+The editor sends its caret's line as `at` with every question that has `hash` (`caretAt` in `js/editsync.js`), also after the field loses focus, never under the banner, during Merge by hand, or with `leaving=1`.
+It is the line of the text of the hash sent, the last one saved, that the caret's line of the field is at (`placeUp`, by the line diff): a line not typed in, exactly; a line in lines typed over, the one at its place among the lines they replaced (the last one if they are fewer); a line added, where it was added, kept inside the saved text's lines; so a person's place stays while they type.
 The question is a POST because it notes: behind the Origin check, so a link or form of another site notes and drops no one (`TestAnEditorsPollFromAnotherSiteNotesNoOne`).
 A save on leaving (`leaving=1`), Done, and the question with `leaving=1` that an editor left with nothing to save sends as its page goes (`pagehide`, `keepalive`) drop the asker's note (`Pages.LeftEditing`), and the editor asks nothing more (back from the back/forward cache, it asks again); an editor whose last word didn't arrive, or no longer used, drops out after 30 seconds.
 A known limit: a question already on its way when its editor left can arrive after the drop and note the user again for up to 30 seconds, and so can another tab of the same user's on the page, which keeps no note of its own (one note per user and page): the same user in two tabs has one section and one line, the last told.
@@ -945,6 +946,17 @@ A known limit: a question already on its way when its editor left can arrive aft
 The notes live in memory only, a field of `Pages` with its own lock (never the pages lock), by page and user with the section, the line and the page's hash it was noted at, and when last seen (`go/internal/pages/editing.go`);
 a page's old notes go at each question about it, and past 1000 pages noted all old notes are swept.
 Nothing is kept across a restart: the next questions fill it again.
+
+### Where the others are
+
+While two people edit one page, each sees beside the line the other's caret is in a small pill with the other's name (the markdown editor's below; the visual editor's to come).
+It follows the other's caret at their next question, within about 5 seconds, and stays on its line while you type above it or a change is taken.
+
+The answer's lines are shown only where the editor holds the answer's `file_hash` once it has taken the answer (Live changes): else they are lines of another text.
+Each is moved into the field's text through what was typed since the last save (`placesDown` in `js/editsync.js`, by the line diff, as the caret's line goes up the other way): a line not typed in, exactly; a line typed over, the one at its place among the lines that replaced it; a line taken out, where it was; a line past the text's end is no place.
+A person keeps the place last shown, followed through the typing and the changes taken since, until an answer gives a new one or no longer names them, so the pill doesn't blink out between a save and the next question.
+A failed answer, the banner, Merge by hand and leaving show no place; nothing is ever guessed from the line's text.
+`editsync.js` stays without the DOM: it asks the surface for the caret's line (`caretLine`) and hands it the places to show (`showPlaces([{name, line}])`, sorted by line and name, `[]` for none), both optional, so a surface without them shows nothing; after a switch of editor the places go to the surface shown.
 
 ### A clash
 
