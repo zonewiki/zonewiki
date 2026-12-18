@@ -97,6 +97,10 @@ class TestSteps:
     def test_close_ends_a_step(self):
         assert run("type('a'); h.close(); type('b'); return [undo(), undo()];") == ["a", ""]
 
+    def test_two_compositions_closed_between_are_two_steps(self):
+        assert run("input(0, 0, 'か', 'compose', 100); h.close(); input(1, 1, 'な', 'compose', 100);"
+                   "return [undo(), undo()];") == ["か", ""]
+
     def test_an_ime_composition_is_one_step_with_pauses(self):
         assert run("type('x'); input(1, 1, 'k', 'compose', 100); input(1, 2, 'ka', 'compose', 5000);"
                    "input(1, 3, 'か', 'compose', 5000); return [text, undo(), undo()];") == ["xか", "x", ""]
@@ -163,8 +167,41 @@ class TestTheirs:
         assert run("type('ab cd'); h.close(); forwardDelete(0, 3); undo(); theirs('ab ', 'AB ');"
                    "return [redo(), text];") == [None, "AB cd"]
 
-    def test_a_text_the_history_doesnt_know_starts_it_over(self):
-        assert run("type('abc'); text = 'xyz'; return [undo(), h.size().undo];") == [None, 0]
+    def test_their_space_deleted_before_my_word_my_word_still_undoes(self):
+        assert run("text = 'abc '; type('foo'); theirs('abc foo', 'abcfoo'); return undo();") == "abc"
+
+    def test_their_letter_typed_right_before_my_word(self):
+        assert run("text = 'x '; type('foo'); theirs('x foo', 'x Zfoo'); return undo();") == "x Z"
+
+    def test_redo_puts_my_word_back_where_it_was(self):
+        assert run("text = 'abc def'; paste('foo', 4); undo(); theirs('abc def', 'abcdef');"
+                   "return redo();") == "abcfoodef"
+
+    def test_two_changes_of_theirs_in_my_line_my_word_still_undoes(self):
+        assert run("text = 'one  three'; type('two', 4); theirs('one', 'ONE'); theirs('three', 'THREE');"
+                   "return undo();") == "ONE  THREE"
+
+
+class TestUnknownText:
+    """A text the history doesn't end at (a change it wasn't told of): undo
+    and redo give nothing and the history starts over, even where the
+    characters it would take back happen to stand there."""
+
+    def test_undo(self):
+        assert run("h.record('abQRxy', 'abxyQRxy', 'paste', 0, 4);"
+                   "return [h.undo('abxy'), h.size().undo];") == [None, 0]
+
+    def test_redo(self):
+        assert run("h.record('ab', 'abcd', 'paste', 0, 4); h.undo('abcd');"
+                   "return [h.redo('zzab'), h.size().redo];") == [None, 0]
+
+    def test_an_input_from_another_text_starts_over(self):
+        assert run("h.record('a', 'ab', 'paste', 0, 2); h.record('zz', 'zzz', 'paste', 100, 3);"
+                   "return [h.size().undo, h.undo('zzz')];") == [1, {"text": "zz", "caret": 2}]
+
+    def test_a_landing_on_another_text_starts_over(self):
+        assert run("h.record('a', 'ab', 'paste', 0, 2); h.landed('zz', 'zzz');"
+                   "return [h.size().undo, h.undo('zzz')];") == [0, None]
 
 
 class TestBounds:
@@ -208,17 +245,28 @@ const effect = (mine, s, back) => {
   return mine.filter(w => !out.includes(w)).concat(put);
 };
 // Undo or redo, checked: their words stay; mine change by the newest step
-// of from, steps above it only where a landing may have dropped them
-// (typing on undo, deleting on redo); it goes to to.
+// of from; steps above it, or all on a null, only where a landing hit
+// them (rewrote or deleted a word of theirs, or split them); it goes to to.
+// A step of typing also counts as hit where its words no longer stand
+// as one run (an undo of mine left a word of theirs in the middle).
+const whole = s => {
+  const at = s.added.map(w => [text.search(new RegExp(`(?<![0-9])${w}(?![0-9])`)), w]).sort((x, y) => x[0] - y[0]);
+  return at.every(([p], i) => p >= 0 && (!i || /^[ \\n]$/.test(text.slice(at[i - 1][0] + at[i - 1][1].length, p))));
+};
+const hitNow = (s, back) => s.hit || (back && !whole(s));
 function step(go, from, to, back) {
   const before = text, after = go();
-  if (after === null) { from.length = 0; return; }
+  if (after === null) {
+    if (ordered && from.some(s => !hitNow(s, back))) fail(`null with a step standing: ${JSON.stringify(before)}`);
+    from.length = 0;
+    return;
+  }
   if (!same(words(after, 't'), words(before, 't'))) fail(`their words changed: ${show(before, after)}`);
   if (!ordered) return;
   for (let s = from.pop(); ; s = from.pop()) {
     if (!s) fail(`not a step of mine: ${show(before, after)}`);
     if (same(words(after, 'm'), effect(words(before, 'm'), s, back))) { to.push(s); break; }
-    if (!landings || !(back ? s.added : s.removed).length) fail(`not the newest step: ${show(before, after)}`);
+    if (!hitNow(s, back)) fail(`not the newest step: ${show(before, after)}`);
   }
   if (!landings && after !== (back ? to.at(-1).before : to.at(-1).after)) fail(`not a plain stack: ${show(before, after)}`);
 }
@@ -242,11 +290,22 @@ for (n = 0; n < LENGTH; n++) {
   } else if (r < 8) {
     step(redo, undone, steps, false);
   } else {
-    // Their change: a word of theirs put in, or a word deleted or rewritten.
+    // Their change: a word of theirs put in, or a word deleted, rewritten
+    // or joined to the next (the space after it deleted). The steps it
+    // hits: those with the word, and those it lands in the middle of.
     landings++;
-    const b = starts(), all = [...text.matchAll(/[mt]\\d+[ \\n]/g)], k = rand(3);
-    if (k === 0 || !all.length) { const w = b[rand(b.length)]; land(text.slice(0, w) + word('t') + text.slice(w)); }
-    else { const w = all[rand(all.length)]; land(text.slice(0, w.index) + (k === 1 ? '' : word('t')) + text.slice(w.index + w[0].length)); }
+    const b = starts(), all = [...text.matchAll(/[mt]\\d+[ \\n]/g)], k = rand(4);
+    const hit = name => { for (const s of [...steps, ...undone]) if (s.added.includes(name) || s.removed.includes(name)) s.hit = true; };
+    if (k === 0 || !all.length) {
+      const w = b[rand(b.length)];
+      const left = text.slice(0, w).match(/([mt]\\d+)[ \\n]$/)?.[1], right = text.slice(w).match(/^[mt]\\d+/)?.[0];
+      for (const s of [...steps, ...undone]) if (s.added.includes(left) && s.added.includes(right)) s.hit = true;
+      land(text.slice(0, w) + word('t') + text.slice(w));
+    } else {
+      const w = all[rand(all.length)], name = w[0].slice(0, -1), end = w.index + w[0].length;
+      hit(name);
+      land(text.slice(0, w.index) + (k === 3 ? name : k === 1 ? '' : word('t')) + text.slice(end));
+    }
   }
   const size = h.size();
   if (size.undo > bounds.maxSteps || size.chars > bounds.maxChars) fail(`over the bounds: ${JSON.stringify(size)}`);

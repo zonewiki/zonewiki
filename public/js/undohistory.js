@@ -27,6 +27,11 @@ const JOINING = new Set(['type', 'delete', 'compose']);
 // maxChars characters of del and ins in both stacks, the oldest dropped.
 export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   let undos = [], redos = [];
+  // The text both stacks end at (null: not known yet, nothing in them).
+  // Any text handed in that isn't it means a change the history wasn't
+  // told of: it starts over rather than place anything in a text it
+  // doesn't know.
+  let end = null;
   // The entry of mine on top of undos that the next input may still join,
   // and when the last input came.
   let open = null, last = 0;
@@ -35,8 +40,11 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   // compose or any other word; now the time in ms; caret, where the caret
   // stands after it if known, places the op where a run of equal
   // characters leaves it open. Joins the open entry or starts one, and
-  // empties redo.
+  // empties redo. An IME's compositionend calls close(), so that the next
+  // composition is a step of its own.
   function record(before, after, kind, now, caret) {
+    if (end !== null && before !== end) reset();
+    end = after;
     if (before === after) return;
     const op = oneEdit(before, after, caret);
     redos = [];
@@ -54,6 +62,8 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   // stacks (where they hold anything): an undo or redo then finds my
   // entries under it again.
   function landed(old, text) {
+    if (end !== null && old !== end) reset();
+    end = text;
     open = null;
     if (old === text) return;
     const op = oneEdit(old, text);
@@ -73,6 +83,7 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
   // put in, m has nothing left to take back and is dropped.
   function takeBack(from, to, current) {
     open = null;
+    if (end !== null && current !== end) return lost();
     for (;;) {
       const top = from[from.length - 1];
       if (!top) return null;
@@ -80,19 +91,21 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
         if (!holds(current, top.at, top.ins)) return lost();
         from.pop();
         to.push(inverse(top));
+        end = unapply(top, current);
         bound();
-        return { text: unapply(top, current), caret: top.at + top.del.length };
+        return { text: end, caret: top.at + top.del.length };
       }
       const m = from[from.length - 2];
       const before = unapply(top, current);
       if (!m?.mine || !holds(before, m.at, m.ins)) return lost();
       const older = unapply(m, before);
-      const at = offsetMap(before, current)(m.at);
+      const at = under(top, before, current, m);
       from.length -= 2;
-      if (holds(current, at, m.ins)) {
+      if (at >= 0) {
         const moved = { ...m, at }, text = unapply(moved, current);
         putTheirs(from, oneEdit(older, text), text);
         to.push(inverse(moved));
+        end = text;
         bound();
         return { text, caret: at + m.del.length };
       }
@@ -119,6 +132,7 @@ export function undoHistory({ maxSteps = 300, maxChars = 2_000_000 } = {}) {
     undos = [];
     redos = [];
     open = null;
+    end = null;
   }
 
   // size: the entries of mine in each stack, all entries and their
@@ -162,6 +176,36 @@ function putTheirs(stack, op, after) {
   }
   if (op.del || op.ins) stack.push({ mine: false, ...op });
 }
+
+// Where my entry m stands in current, their op t having turned before
+// (where m's ins stands at m.at) into current; -1 where its ins no longer
+// stands whole there (they rewrote or deleted it). Above or below t, by
+// t's lengths. Where t's range reaches over it: m's ins in t's
+// replacement, the one nearest to where offsetMap puts m (my text whole,
+// whatever else they changed in that line); m's place if it put in
+// nothing (a deletion to put back), out of a word of theirs.
+function under(t, before, current, m) {
+  const tEnd = t.at + t.del.length, mEnd = m.at + m.ins.length;
+  if (mEnd <= t.at && (m.ins || m.at <= t.at)) return m.at;
+  if (m.at >= tEnd) return m.at + t.ins.length - t.del.length;
+  const guess = offsetMap(before, current)(m.at);
+  if (!m.ins) {
+    let at = Math.min(Math.max(guess, t.at), t.at + t.ins.length);
+    while (at > 0 && WORD.test(current[at - 1]) && WORD.test(current[at] ?? '')) at--;
+    return at;
+  }
+  // m's ins may reach out of t's range on either side (where equal
+  // characters leave t's place open, by all of its length).
+  const from = Math.max(0, t.at - m.ins.length), to = t.at + t.ins.length + m.ins.length;
+  let best = -1;
+  for (let i = current.indexOf(m.ins, from); i >= 0 && i + m.ins.length <= to; i = current.indexOf(m.ins, i + 1)) {
+    if (best < 0 || Math.abs(i - guess) < Math.abs(best - guess)) best = i;
+  }
+  return best;
+}
+
+// A character of a word: a letter, a digit or _.
+const WORD = /[\p{L}\p{N}_]/u;
 
 // Whether input op (from the text e ended at) joins entry e: typing goes
 // on at e's end, deleting at its start (Backspace) or end (Delete); an

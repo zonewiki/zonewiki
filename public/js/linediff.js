@@ -7,7 +7,7 @@
 
 // ── Offsets through a change ─────────────────────────────────────────────────
 // The caret kept on its line when a change lands (surface-markdown.js), and
-// an undo step found again after another user's change (undohistory.js).
+// where an undo step goes back after another user's change (undohistory.js).
 
 // lineStarts: where each line of text starts, as offsets.
 export function lineStarts(text) {
@@ -43,44 +43,11 @@ export function offsetMap(old, text) {
   };
 }
 
-// Where offset k of was goes in now, its replacement, by a diff of their
-// words (changedRuns over words and the characters between them, so that
-// an offset between two words stays between words): in words both keep,
-// before the same character; before words now replaced, before their
-// replacement; in them, by the common start and end of the old words and
-// the new (inWords), an offset that stood between words at the start of
-// the word it falls in. A deletion that equal words leave open ("b a" or
-// "a b" taken out of "a b a b c") is placed so that an offset at its end
-// stays at its end, before the c, rather than inside what is left.
+// Where offset k of was goes in now, its replacement: in their common start
+// the same offset, in their common end the same distance from the end
+// (so a caret stays before the character it stood before), between at the
+// end of now's middle.
 function inRun(was, now, k) {
-  if (was === now) return k;
-  const a = words(was), b = words(now), sa = wordStarts(a), sb = wordStarts(b);
-  const i = sa.findLastIndex(s => s <= k), inner = k - sa[i];
-  let shift = 0;
-  for (const r of changedRuns(a, b)) {
-    if (i < r.oldFrom) break;
-    if (i < r.oldTo) {
-      if (r.from !== r.to) {
-        if (i === r.oldFrom && !inner) return sb[r.from];
-        const gone = a.slice(r.oldFrom, r.oldTo).join(''), put = b.slice(r.from, r.to).join('');
-        let at = inWords(gone, put, k - sa[r.oldFrom]);
-        // An offset that stood between words stays between words.
-        while (!inner && at > 0 && WORD.test(put[at - 1]) && WORD.test(put[at] ?? '')) at--;
-        return sb[r.from] + at;
-      }
-      let slide = 0;
-      while (r.oldFrom - slide > 0 && a[r.oldFrom - 1 - slide] === a[r.oldTo - 1 - slide]) slide++;
-      return !inner && i >= r.oldTo - slide ? sb[r.from - (r.oldTo - i)] : sb[r.from];
-    }
-    shift = r.to - r.oldTo;
-  }
-  return sb[i + shift] + inner;
-}
-
-// Where offset k of was goes in now: in their common start the same
-// offset, in their common end the same distance from the end, between at
-// the end of now's middle.
-function inWords(was, now, k) {
   const n = Math.min(was.length, now.length);
   let head = 0, tail = 0;
   while (head < n && was[head] === now[head]) head++;
@@ -88,21 +55,6 @@ function inWords(was, now, k) {
   if (k < head) return k;
   if (k >= was.length - tail) return now.length - (was.length - k);
   return now.length - tail;
-}
-
-// A character of a word: a letter, a digit or _.
-const WORD = /[\p{L}\p{N}_]/u;
-
-// A text's words and each character between them.
-function words(text) {
-  return text.match(/[\p{L}\p{N}_]+|[^]/gu) || [];
-}
-
-// Where each of the words starts in their text, and its length last.
-function wordStarts(list) {
-  const starts = [0];
-  for (const w of list) starts.push(starts[starts.length - 1] + w.length);
-  return starts;
 }
 
 // ── Myers' diff ──────────────────────────────────────────────────────────────
