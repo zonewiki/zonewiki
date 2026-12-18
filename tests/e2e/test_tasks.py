@@ -4882,7 +4882,7 @@ def test_checkboxes_in_task_notes(page, wiki):
     expect(card(page, "Bake").locator(".task-desc")).not_to_contain_text("[ ]")
 
     checks.nth(0).check()
-    wait_until(page, lambda: re.fullmatch(r"Need:\n- \[x\] eggs <!--d:\S+-->\n- \[x\] flour",
+    wait_until(page, lambda: re.fullmatch(r"Need:\n- \[x\] eggs <!--d:\S+ by:" + settings.TEST_USER + r"-->\n- \[x\] flour",
                                           task_by_title(page, "Bake")["description"]))
     expect(card(page, "Bake").locator(".task-desc .task-date-done")).to_have_text(date.today().isoformat())
     expect(page.locator("#task-edit-modal")).to_be_hidden()
