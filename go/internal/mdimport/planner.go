@@ -55,6 +55,7 @@ type planner struct {
 	collect bool
 	report  map[*[]string]map[string]bool
 	rep     Report
+	noLink  string // the first slug Options.Link wrote no link to: Convert fails
 }
 
 // Convert reads the folder fsys and plans it as pages under o.Folder,
@@ -125,6 +126,9 @@ func (p *planner) plan(s source) (*Plan, error) {
 	p.rep.Source = s.kind()
 	plan.Report = p.rep
 	plan.Index = Page{Slug: p.o.Folder + "/index", Text: p.indexText(s.kind(), notes, head)}
+	if p.noLink != "" {
+		return nil, errors.New("mdimport: no link to " + p.noLink)
+	}
 	return plan, nil
 }
 
@@ -253,9 +257,14 @@ func (p *planner) indexName() string {
 
 // linkTo: a wikilink to the page of the full slug, at the anchor after
 // it ("#section", "" for none), with the label (mdtext.PageWikilink), its
-// page part written by Options.Link.
+// page part written by Options.Link; where Link writes none, the slug is
+// kept (noLink) and the plan fails, so no page holds a link to nothing.
 func (p *planner) linkTo(slug, at, label string) string {
-	return mdtext.PageWikilink(p.o.Link(slug)+at, label)
+	page, ok := p.o.Link(slug)
+	if !ok && p.noLink == "" {
+		p.noLink = slug
+	}
+	return mdtext.PageWikilink(page+at, label)
 }
 
 // anchor: a wikilink's "#section" for the section, "" for none.

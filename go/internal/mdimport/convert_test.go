@@ -36,7 +36,7 @@ func options() Options {
 			return name, nil
 		},
 		FileURL: func(name string) string { return "/_assets/" + url.PathEscape(name) },
-		Link:    func(slug string) string { return slug },
+		Link:    func(slug string) (string, bool) { return slug, true },
 	}
 }
 
@@ -612,7 +612,7 @@ func TestImportLinkWritesEveryWikilink(t *testing.T) {
 		"b.md": {Data: []byte("# B\n## Sec\n")},
 	}
 	o := options()
-	o.Link = func(slug string) string { return "/dev/" + slug }
+	o.Link = func(slug string) (string, bool) { return "/dev/" + slug, true }
 	plan, err := Convert(fsys, o)
 	if err != nil {
 		t.Fatal(err)
@@ -629,5 +629,19 @@ func TestImportLinkWritesEveryWikilink(t *testing.T) {
 	o.Link = nil
 	if _, err := Convert(fsys, o); err == nil {
 		t.Error("Convert planned without Link")
+	}
+}
+
+// TestImportFailsWhereLinkWritesNone: a page Link can write no link to
+// (false) fails the plan, which holds no page with [[#Sec|…]] instead.
+func TestImportFailsWhereLinkWritesNone(t *testing.T) {
+	fsys := fstest.MapFS{
+		"a.md": {Data: []byte("[[b#Sec]]\n")},
+		"b.md": {Data: []byte("# B\n## Sec\n")},
+	}
+	o := options()
+	o.Link = func(slug string) (string, bool) { return "", slug != "my-vault/b" }
+	if plan, err := Convert(fsys, o); err == nil || !strings.Contains(err.Error(), "my-vault/b") {
+		t.Errorf("Convert: %v, %v; want it to fail naming my-vault/b", plan, err)
 	}
 }

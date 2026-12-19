@@ -119,30 +119,33 @@ func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Optio
 			return name, err
 		},
 		FileURL: func(name string) string { return pagefiles.UploadURL(to.Up, name) },
-		Link:    func(slug string) string { return place.LinkFor(into, "", slug) },
+		Link: func(slug string) (string, bool) {
+			link := place.LinkFor(into, "", slug)
+			return link, link != ""
+		},
 	}, nil
 }
 
 // importFrom: the From an import's pages and their index write their
 // links from under l: the space of the folder imported into
-// (place.FromSpace); an error where the folder is in no space's store.
+// (place.FromSpace); refused where the folder is in no space's store.
 func importFrom(l place.StoreLayout, folder string) (place.From, error) {
 	key, _, ok := place.StoreOf(l, folder)
 	if !ok {
-		return place.From{}, errors.New("import: " + folder + " is in no space")
+		return place.From{}, refusal.Refuse(msgImportFolderNoSpace, folder)
 	}
 	return place.FromSpace(l, key), nil
 }
 
 // importLink: the page part of the home page's line (ImportLine) to the
-// import's index, written from the home page under l; an error where
+// import's index, written from the home page under l; refused where
 // either is no one's.
 func importLink(l place.StoreLayout, home, index string) (string, error) {
 	f, ok := place.FromPage(l, home)
 	if link := place.LinkFor(f, "", index); ok && link != "" {
 		return link, nil
 	}
-	return "", errors.New("import: no link from " + home + " to " + index)
+	return "", refusal.Refuse(msgImportNoHomeLink, home, index)
 }
 
 // importNameTries: how many names freeImportName tries for a file.
@@ -250,11 +253,13 @@ func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string,
 	if err := pg.CheckRoom(room); err != nil {
 		return 0, err
 	}
-	home, homeAt, err := pg.importHome(ph, user, to)
+	// Before importHome, which may commit a new home: a refused link
+	// leaves nothing behind.
+	link, err := importLink(pg.Layout(), to.home, plan.Index.Slug)
 	if err != nil {
 		return 0, err
 	}
-	link, err := importLink(pg.Layout(), to.home, plan.Index.Slug)
+	home, homeAt, err := pg.importHome(ph, user, to)
 	if err != nil {
 		return 0, err
 	}

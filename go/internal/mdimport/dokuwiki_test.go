@@ -449,7 +449,7 @@ func TestADokuWikisLinksAreWrittenByLink(t *testing.T) {
 	}
 	o := options()
 	o.Folder = "dw"
-	o.Link = func(slug string) string { return "/dev/" + slug }
+	o.Link = func(slug string) (string, bool) { return "/dev/" + slug, true }
 	plan, err := Convert(fsys, o)
 	if err != nil {
 		t.Fatal(err)

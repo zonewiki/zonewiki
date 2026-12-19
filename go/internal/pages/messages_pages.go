@@ -121,6 +121,9 @@ const (
 	msgImportFolderBadName message = "%q can't be a folder's name: name one like my-notes or projects/my-notes"
 	msgImportFolderIsPlace message = "“%s” holds the place's other pages: import into a new folder inside it"
 	msgImportFolderExists  message = "A folder named “%s” is there already: import into a new one, so nothing clashes"
+	// msgImportFolderNoSpace: the folder is in no space's store, so the
+	// imported pages' links can't be written from it (importFrom).
+	msgImportFolderNoSpace message = "Nothing was imported: “%s” is in no space, so its pages' links would lead nowhere"
 )
 
 // Writing what is imported (ImportOp).
@@ -130,6 +133,9 @@ const (
 	msgImportBadUploadName     message = "Nothing was imported: %q can't be an upload's name there"
 	msgImportUploadedMeanwhile message = "Nothing was imported: a file named %q was uploaded there meanwhile. Import again."
 	msgImportUploadUnwritable  message = "Nothing was imported: %q can't be written now (see Zonewiki's log)"
+	// msgImportNoHomeLink: the home page can't link the import's index
+	// under the layout (importLink): one of them is in no space.
+	msgImportNoHomeLink message = "Nothing was imported: the home page “%s” can't link “%s”"
 	// msgImportChangedMeanwhile: a page the import replaces changed
 	// between its look and the write (storage.ErrChanged).
 	msgImportChangedMeanwhile message = "Nothing was imported: “%s” was changed meanwhile. Import again."

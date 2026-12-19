@@ -213,6 +213,7 @@ func TestWithLine(t *testing.T) {
 // space where the home page is another's; a folder or page no space's
 // writes none.
 func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
+	isRefusal := func(err error) bool { _, ok := refusal.RefusalOf(err); return ok }
 	for _, c := range []struct {
 		l                   place.StoreLayout
 		folder, home, index string
@@ -230,10 +231,10 @@ func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
 			t.Errorf("%v %s: the home's link %q, %v; want %q", c.l, c.home, got, err, c.line)
 		}
 	}
-	if _, err := importFrom(place.SpaceStores, "v"); err == nil {
-		t.Error("a folder in no space: no error")
+	if _, err := importFrom(place.SpaceStores, "v"); !isRefusal(err) {
+		t.Errorf("a folder in no space: %v, want a refusal", err)
 	}
-	if _, err := importLink(place.SpaceStores, "index", "dev/v/index"); err == nil {
-		t.Error("a home page in no space: no error")
+	if _, err := importLink(place.SpaceStores, "index", "dev/v/index"); !isRefusal(err) {
+		t.Errorf("a home page in no space: %v, want a refusal", err)
 	}
 }
