@@ -2,6 +2,7 @@ package pages
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
@@ -56,5 +57,30 @@ func TestAMovedPagesSpacedRelativeUploadLinkMovesWhole(t *testing.T) {
 	}
 	if got := movedHrefsText(t, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "y"), text); got != text {
 		t.Errorf("a rename beside it: %q", got)
+	}
+}
+
+// A link with a query, a fragment, no extension or a "(title)" ends at its
+// own ")": moved, it and the spaced link after it on the line are each
+// written for the new folder; the cross-place scanner reads an address
+// with spaces after such a link whole (review 6a4, finding 1).
+func TestAMovedPagesUploadLinksBesideASpacedOneMoveEachAlone(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	for in, want := range map[string]string{
+		"[p](_assets/a.pdf?v=1) [b](_assets/c.pdf) [d](_assets/e f.pdf)\n": "[p](../_assets/a.pdf?v=1) [b](../_assets/c.pdf) [d](../_assets/e%20f.pdf)\n",
+		"[a](_assets/notes) and [b](_assets/y z.pdf)\n":                    "[a](../_assets/notes) and [b](../_assets/y%20z.pdf)\n",
+		"[x](_assets/a.png (v1.2))\n":                                      "[x](../_assets/a.png (v1.2))\n",
+	} {
+		if got := movedHrefsText(t, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "deep/x"), in); got != want {
+			t.Errorf("moved down: %q, want %q", got, want)
+		}
+	}
+	var files []string
+	for _, r := range UploadRefs("[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)", "") {
+		files = append(files, r.Folder+"|"+r.File)
+	}
+	if !slices.Equal(files, []string{"|c d.pdf"}) {
+		t.Errorf("the scanner's refs: %q", files)
 	}
 }

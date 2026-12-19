@@ -22,7 +22,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 		want string
 	}{
 		{"OwnUploadRE", place.OwnUploadRE, `(?:https?://[^\s()<>"'/]+)?/(?:(spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+))/)?_assets/([^\s()"'<>/]+)`},
-		{"SpacedUploadRE", place.SpacedUploadRE, `(\]\()((?:/(?:spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/)?|(?:\.{1,2}/)*)_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
+		{"SpacedUploadRE", place.SpacedUploadRE, `(\]\()((?:/(?:spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/)?|(?:\.{1,2}/)*)_assets/(?:[^\n<>"()\]]|\([^\n<>"()\]]*\))*?\.[A-Za-z0-9]{1,8})(\))`},
 		{"QuicknoteRE", place.QuicknoteRE, `^(?:spaces/~/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
 	} {
 		if got := c.re.String(); got != c.want {
@@ -197,5 +197,30 @@ func TestOnlyTheSharedOwnerIsFiledAtTheTop(t *testing.T) {
 	}
 	if place.OwnerFolder(taskmodel.SharedOwner()) != "" {
 		t.Errorf("the shared tasks are filed in %q", place.OwnerFolder(taskmodel.SharedOwner()))
+	}
+}
+
+// SpacedUploadRE's matches end at their own link's ")": a link with a
+// query, a fragment, no extension or a "(title)" leaves the next link on
+// the line to be matched alone (review 6a4, findings 1 and 2); a name's
+// own parentheses that close in it are part of it.
+func TestSpacedUploadMatchesStayInTheirLink(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string][]string{
+		"[p](_assets/a.pdf?v=1) [b](_assets/c.pdf) [d](_assets/e f.pdf)":   {"_assets/c.pdf", "_assets/e f.pdf"},
+		"[a](_assets/notes) and [b](_assets/y z.pdf)":                      {"_assets/y z.pdf"},
+		"[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)":                     {"/_assets/c d.pdf"},
+		"[x](_assets/a.png (v1.2))":                                        nil,
+		"[p](_assets/a.pdf#page=3) and [b](_assets/c d.pdf)":               {"_assets/c d.pdf"},
+		"[d](../_assets/My Deck (1).pdf) [e](/spaces/dev/_assets/a b.pdf)": {"../_assets/My Deck (1).pdf", "/spaces/dev/_assets/a b.pdf"},
+		"[a](/_assets/x.pdf#p) [b](/_assets/c d.pdf)":                      {"/_assets/c d.pdf"},
+	} {
+		var got []string
+		for _, m := range place.SpacedUploadRE.FindAllStringSubmatch(in, -1) {
+			got = append(got, m[2])
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

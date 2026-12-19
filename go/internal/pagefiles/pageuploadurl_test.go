@@ -59,6 +59,9 @@ func TestEncodeUploadLinksTakesRelativeSpacedLinks(t *testing.T) {
 		"[d](x/_assets/a b.pdf)":           "[d](x/_assets/a b.pdf)",
 		"[d](.../_assets/a b.pdf)":         "[d](.../_assets/a b.pdf)",
 		"`[d](_assets/a b.pdf)`":           "`[d](_assets/a b.pdf)`",
+		// Each link alone, a title not part of the name (review 6a4, finding 2).
+		"[p](_assets/a.pdf#page=3) and [b](_assets/c d.pdf)": "[p](_assets/a.pdf#page=3) and [b](_assets/c%20d.pdf)",
+		"[x](_assets/a.png (v1.2))":                          "[x](_assets/a.png (v1.2))",
 	} {
 		if got := EncodeUploadLinks(in); got != want {
 			t.Errorf("EncodeUploadLinks(%q) = %q; want %q", in, got, want)

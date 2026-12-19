@@ -496,8 +496,13 @@ var (
 	// wrote such links for every attached file with a space in its name,
 	// until uploadURL encoded them. Group 2 is the target, up to the file's
 	// extension before the closing bracket; a relative one starts with
-	// "_assets/", "./" or "../", never "/".
-	SpacedUploadRE = regexp.MustCompile(`(\]\()((?:/(?:` + spaceAddress + `/)?|(?:\.{1,2}/)*)_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`)
+	// "_assets/", "./" or "../", never "/". The target holds no "]" and
+	// only parentheses that close in it ("My Deck (1).pdf"), as a link's
+	// destination does: a match never runs past its own link's ")" into the
+	// next link on the line, nor takes a "(title)" for part of the name
+	// (whoever takes the matches reads such a link another way).
+	SpacedUploadRE = regexp.MustCompile(`(\]\()((?:/(?:` + spaceAddress + `/)?|(?:\.{1,2}/)*)_assets/` +
+		`(?:[^\n<>"()\]]|\([^\n<>"()\]]*\))*?\.[A-Za-z0-9]{1,8})(\))`)
 	// QuicknoteRE: a note's slug's shape, at the top of a user's private
 	// folder (IsQuicknote checks that), or at the top level as notes were
 	// before users (now pages); the first group is its timestamp.
