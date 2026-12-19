@@ -2223,22 +2223,22 @@ The history shows no name for a commit by `Zonewiki` (`CommitAuthor`), nor by `Z
 A commit made by hand in their name with another address (`alice <alice@example.com>`) is someone else's, as is an author git can't give; so is one from 2026-10-27 to 10-31, when Zonewiki wrote `alice <alice@leaf>`.
 The SQLite store's versions carry the same author and address: the store hands the address down in the `Landing` (`storage.Landing.Email`, `history.AuthorEmail`; a visitor's version is `anonymous <anonymous@zone>`, Zonewiki's own has none), so a user's own change is theirs on either store (`TestASQLiteVersionCarriesItsAuthorsEmail`, `TestNewsOwnChangeIsNoNewsOnEveryStore`). A version a SQLite wiki made before 2026-12-14 has no address and reads as someone else's: its change is told once more rather than never.
 
-#### A draft is committed in its author's name
+#### A draft is committed in its writers' names
 
-Zonewiki remembers who auto-saved a page's uncommitted text (`drafts`, a field of `Wiki` in `go/internal/wiki/wiki.go`, in memory: the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
-Before another user's save,
-Done or checkbox tick on that page (and before a write that changes other pages on the way: a rename re-pointing links, a folder move, Append to page, `CommitOthersDrafts`, of the files that write writes alone: the pages and task files whose links it re-points, and those it moves or appends to),
-the draft is committed first as its author's `Save <slug>` (`CommitOthersDraft`),
-so it is in git under their name,
-not in the other's commit;
+Zonewiki remembers who wrote a page's uncommitted text, the last writer last (`store.Drafts`: in memory on git, in the entry's row on SQLite; the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
+An editor's save that rests on the page's text (its hash checked, merged, a tick: Another user's draft in `docs/spec/editor.md`) joins another user's draft there, no version between; the version that later takes the draft has its last writer (or who pressed Done) as author and the others as co-writers.
+Before a write that changes other pages on the way (a rename re-pointing links, a folder move, Append to page: `CommitOthersDrafts`, of the files that write writes alone: the pages and task files whose links it re-points, and those it moves or appends to),
+a draft another user wrote in is committed first as the draft's `Save <slug>` (`CommitOthersDraft`),
+so it is in git under their names,
+not in the other's commit as theirs alone;
 one person's own auto-saves stay uncommitted.
-A write that replaces or removes the page's text (a delete, rename or restore, Keep mine, Reload theirs, and every assistant's write) commits whatever the page holds uncommitted first,
+A write that replaces or removes the page's text (a delete, rename or restore, Keep mine, Reload theirs, every assistant's write, and an editor's save that names no hash, unless the draft is its user's alone) commits whatever the page holds uncommitted first,
 the writer's own draft too,
-so it is never lost and the write's own commit holds only its change (`KeepPending` in `go/internal/pages/pageops.go`, `KeepPendingPages` in `placelanding.go`: one commit per author);
-Commit file and Commit all commit a draft as its author too (`CommitFile`).
-Before Zonewiki exits idle (`ZONE_IDLE_EXIT`) it commits every draft as its author's `Save <slug>` (`CommitDrafts`), as who wrote it is only in memory;
+so it is never lost and the write's own commit holds only its change (`KeepPending` in `go/internal/pages/pageops.go`, `KeepPendingPages` in `placelanding.go`: one commit per writer set, so none names a co-writer of a page they didn't write);
+Commit file and Commit all commit a draft as its writers' too (`CommitFile`).
+Before Zonewiki exits idle (`ZONE_IDLE_EXIT`) it commits every draft as its writers' `Save <slug>` (`CommitDrafts`), as who wrote it is only in memory;
 what a write of Zonewiki's own left uncommitted (its commit failed) is committed then as Zonewiki's.
-A page's draft left idle (10 minutes since its last write, 2 for ticks alone) is committed the same way, as its author's `Save <slug>` (`CommitIdleDraft`; Saved after 10 minutes in `docs/spec/editor.md`), and its watchers are told as of the author's change.
+A page's draft left idle (10 minutes since its last write, 2 for ticks alone) is committed the same way, as its writers' `Save <slug>` (`CommitIdleDraft`; Saved after 10 minutes in `docs/spec/editor.md`), and its watchers are told as of the author's change.
 Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a restart) is committed by the one committing, or by Zonewiki for an assistant's write.
 
 #### In another user's private folder

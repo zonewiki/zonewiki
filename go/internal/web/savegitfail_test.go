@@ -9,12 +9,15 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // A save of the editor that git fails answers an error; the text it wrote
-// stays its writer's: the next save, by another user, commits it in its
-// writer's name first, not in the other's.
+// stays its writer's: the next save, by another user and naming no hash,
+// commits it in its writer's name first, not in the other's. (Alice's
+// names the hash it rests on: one naming none would ask git first what
+// the page holds not in a version, and write nothing.)
 func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing, and git's log")
 	wk := wikitest.New(t, nil)
@@ -26,8 +29,8 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
 	wikitest.LandFiles(wk, "", "Add p", path)
-	save := func(user, text string) int {
-		form := url.Values{"content": {text}}
+	save := func(user, text, hash string) int {
+		form := url.Values{"content": {text}, "file_hash": {hash}}
 		r := httptest.NewRequest("POST", "/edit/p", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.SetPathValue("slug", "p")
@@ -36,13 +39,17 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 		underPagesLock(sv, sv.savePage)(w, withAsker(r, access.AsUser(user), ""))
 		return w.Code
 	}
+	added, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	realPath := os.Getenv("PATH")
 	wikitest.FailingGit(t, "")
-	if code := save("alice", "# P\n\nalice's line\n"); code < 500 {
+	if code := save("alice", "# P\n\nalice's line\n", mdtext.ContentHash(string(added))); code < 500 {
 		t.Fatalf("a save git fails answers %d", code)
 	}
 	t.Setenv("PATH", realPath)
-	if code := save("bob", "# P\n\nalice's line\n\nbob's line\n"); code != 302 {
+	if code := save("bob", "# P\n\nalice's line\n\nbob's line\n", ""); code != 302 {
 		t.Fatalf("bob's save answers %d", code)
 	}
 	if got := pageLog(t, wk.Store.Cfg.Data); got != "bob:Update p|alice:Save p|Zonewiki:Add p" {

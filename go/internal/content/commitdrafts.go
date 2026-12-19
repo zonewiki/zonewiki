@@ -17,7 +17,7 @@ import (
 // CommitDrafts commits every draft in its author's name (CommitMessage: "Save <slug>"),
 // before Zonewiki exits idle: who wrote an uncommitted text is only in memory,
 // and the next Zonewiki would commit it in the name of whoever writes next.
-// Each is committed as typed (as commitOthersDraft's), so an editor still
+// Each is committed as typed (as CommitOthersDraft's), so an editor still
 // open goes on from the file it holds. A commit that fails is logged and stops nothing: the text is in its file;
 // the errors are returned joined.
 // A task file (a task write placed and not committed) is committed as a

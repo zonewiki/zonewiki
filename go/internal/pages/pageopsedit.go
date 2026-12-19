@@ -697,8 +697,10 @@ func (pg *Pages) pointIntoSpace(slug, text string) (string, []string) {
 // first (PointIntoSpace: a draft keeps the text as typed, so the
 // editor's textarea is what was sent), commits it as "Update <slug>",
 // also when only the file was dirty. s.Written: the text it writes.
-// Either continues the writer's text, so only another user's draft there
-// is committed first (commitOthersDraft), not the writer's own. A page's
+// A save that rests on the text read joins the draft there, another
+// user's too: one draft, its writers named by the version that takes it
+// (store.Store.LandWrites); one that may not is kept from taking text
+// not its own (keepUnlessJoined). A page's
 // first save makes it, so it needs room (CheckRoom); an edit never does.
 // The write rests on that stamp: a page changed since (by hand, between the
 // read and the write) refuses it, nothing written (ChangedMeanwhile).
@@ -714,7 +716,7 @@ func (pg *Pages) WriteDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 }
 
 // writeDraft: WriteDraft, first done (where not nil) once the write may be
-// made, before another user's draft is committed.
+// made, in place of keepUnlessJoined (Keep mine's keepPending).
 func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string, commit bool, first func() error) error {
 	slug, path, current := s.Slug, s.Path, s.Current
 	if !pg.CanWrite(user, slug) || !pg.savesItsPage(s) {
@@ -725,13 +727,9 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 			return err
 		}
 	}
-	others := func() error {
-		if first != nil {
-			if err := first(); err != nil {
-				return err
-			}
-		}
-		return pg.CommitOthersDraft(ph, user, slug, path)
+	others := first
+	if others == nil {
+		others = func() error { return pg.keepUnlessJoined(ph, user, s) }
 	}
 	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit}
 	if current != nil && *current == text {
@@ -747,6 +745,32 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 		oplog.Logf("the draft of %s, written: %v", slug, err)
 		return nil
 	}
+	return err
+}
+
+// keepUnlessJoined: before the save s writes, what its page holds not in
+// a version is committed first (keepPending), unless the save joins the
+// draft there: it rests on the text read (EditorSave.rests: the editor's
+// hash was the page's, merged onto it, a tick, the user's own new page),
+// there is no page yet, or the draft is user's alone. So a save whose
+// text may not come from the page (a script's, Done without a hash)
+// never takes text of another writer, or of none known (a restart, a
+// hand edit), into its own draft or version. Writers that can't be read
+// stop the write (PendingUnknown), nothing written.
+func (pg *Pages) keepUnlessJoined(ph shared.PagesHeld, user access.Asker, s *EditorSave) error {
+	if s.rests || s.Current == nil {
+		return nil
+	}
+	if rel, ok := pg.WikiRel(s.Path); ok {
+		d, err := pg.DraftHeld(ph, rel)
+		if err != nil {
+			return shared.PendingUnknown(err)
+		}
+		if len(d.Writers) == 1 && d.Writers[0] == user.Name {
+			return nil
+		}
+	}
+	_, err := pg.KeepPending(ph, s.Path, s.Slug)
 	return err
 }
 

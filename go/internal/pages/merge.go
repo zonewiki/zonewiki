@@ -36,15 +36,17 @@ import (
 	"zonewiki/internal/textmerge"
 )
 
-// commitOthersDraft: before user writes, moves or deletes the page at path,
-// the draft someone else saved there is committed in their name ("Save
-// <slug>"), so it is in git under its author whatever user's write does to
-// it, and not in user's commit. It is committed as typed, its links not
+// CommitOthersDraft: CommitOthersDrafts' step for the page at path: a
+// draft another user than user wrote in (a writer other than user in its
+// set) is committed first as the draft's ("Save <slug>": its last writer
+// the author, the others co-writers), so it is in git under its writers
+// whatever user's write (a rename re-pointing links, a move) does to it,
+// and not in that write's commit. It is committed as typed, its links not
 // pointed into the space (PointIntoSpace): the file stays what the
-// author's editor holds, and user's write rests on it as read; the
-// author's Done points them. One person's own drafts stay uncommitted
-// (no commit per pause in typing). A commit that fails stops the write,
-// as keepPending's does.
+// writers' editors hold; their Done points them. A draft user's alone
+// stays uncommitted; an editor's save never comes here, it joins the
+// draft (writeDraft). A commit that fails stops the write, as
+// keepPending's does.
 func (pg *Pages) CommitOthersDraft(ph shared.PagesHeld, user access.Asker, slug, path string) error {
 	if err := pg.CheckHeld(ph, "CommitOthersDraft"); err != nil {
 		return err
@@ -53,11 +55,12 @@ func (pg *Pages) CommitOthersDraft(ph shared.PagesHeld, user access.Asker, slug,
 	if !ok {
 		return nil
 	}
-	author, err := pg.WriterHeld(ph, rel)
+	d, err := pg.DraftHeld(ph, rel)
 	if err != nil {
 		return shared.PendingUnknown(err)
 	}
-	if author == "" || author == user.Name {
+	author := d.Writer()
+	if lastOtherWriter(d.Writers, user.Name) == "" {
 		return nil
 	}
 	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
@@ -74,7 +77,7 @@ func (pg *Pages) CommitOthersDraft(ph shared.PagesHeld, user access.Asker, slug,
 
 // unseenNotCommitted: what the writer is told when what another left
 // uncommitted in a place the writer doesn't see couldn't be committed
-// first (commitOthersDraft, CommitOthersDrafts): that nothing was
+// first (CommitOthersDrafts): that nothing was
 // changed, not whose it is nor where (git's error, which names the file,
 // is for the log alone).
 func (pg *Pages) unseenNotCommitted(err error) error {
@@ -83,16 +86,16 @@ func (pg *Pages) unseenNotCommitted(err error) error {
 }
 
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
-// Zonewiki knows of other users than user, those the function in takes;
-// an error where the store can't say who wrote them.
+// Zonewiki knows another user than user wrote in, those the function in
+// takes; an error where the store can't say who wrote them.
 func (pg *Pages) othersDrafts(user access.Asker, in func(rel string) bool) ([]string, error) {
-	writers, err := pg.Writers()
+	drafts, err := pg.Drafts()
 	if err != nil {
 		return nil, err
 	}
 	var rels []string
-	for rel, author := range writers {
-		if author != user.Name && in(rel) {
+	for rel, d := range drafts {
+		if lastOtherWriter(d.Writers, user.Name) != "" && in(rel) {
 			rels = append(rels, rel)
 		}
 	}
@@ -100,10 +103,21 @@ func (pg *Pages) othersDrafts(user access.Asker, in func(rel string) bool) ([]st
 	return rels, nil
 }
 
-// CommitOthersDrafts: commitOthersDraft for every page in (a file's path
+// lastOtherWriter: the last of a draft's writers who isn't user ("":
+// none, the draft user's alone or no one's known).
+func lastOtherWriter(writers []string, user string) string {
+	for i := len(writers) - 1; i >= 0; i-- {
+		if writers[i] != user {
+			return writers[i]
+		}
+	}
+	return ""
+}
+
+// CommitOthersDrafts: CommitOthersDraft for every page in (a file's path
 // from the wiki's folder; nil: every page), before a write that may change
-// many (a rename re-pointing links, a folder move, an append): each other
-// user's draft committed in their name first. A file the write doesn't
+// many (a rename re-pointing links, a folder move, an append): each
+// draft another user wrote in committed first, in its writers' names. A file the write doesn't
 // write is left as it is (writtenBy), in a place it writes in too:
 // committing it would be a write where its writer may not write, or of
 // what isn't the write's.
@@ -364,6 +378,11 @@ type EditorSave struct {
 	Section              bool
 	Current              *string
 	at                   storage.Stamp // the read Current came from
+	// rests: the text sent is known to come from Current, so its write
+	// joins the draft there (writeDraft); set only by pages' own checks
+	// (ChangedSince, SpliceSent, MergeSave, OwnNewPage, TickRead), never
+	// read from FileHash alone.
+	rests bool
 }
 
 // EditorRead: the page slug as a save to it rests on: its path, its text
@@ -381,6 +400,17 @@ func (pg *Pages) EditorRead(slug string) (*EditorSave, error) {
 		s.Current, s.at = &text, at
 	}
 	return s, nil
+}
+
+// TickRead: EditorRead for a checkbox's tick, which toggles the text
+// read here, under the pages lock: so it rests on it (a draft there is
+// joined, not committed first).
+func (pg *Pages) TickRead(slug string) (*EditorSave, error) {
+	s, err := pg.EditorRead(slug)
+	if s != nil {
+		s.rests = true
+	}
+	return s, err
 }
 
 // savesItsPage: s names its page by the path PagePathKey gives its slug
@@ -401,13 +431,15 @@ func (pg *Pages) OwnNewPage(s *EditorSave, user string) bool {
 		return false
 	}
 	if *s.Current == s.Text {
+		s.rests = true
 		return true
 	}
 	if user == "" || user == store.Visitor {
 		return false
 	}
 	writer, err := pg.PathWriter(s.Path)
-	return err == nil && writer == user
+	s.rests = err == nil && writer == user
+	return s.rests
 }
 
 // ChangedMeanwhile: err says a save's page changed after the read it
@@ -418,9 +450,26 @@ func (pg *Pages) ChangedMeanwhile(err error) bool {
 	return !pagefiles.WrittenAnyway(err) && errors.Is(err, storage.ErrChanged)
 }
 
-// ChangedSince: the page changed since the editor loaded it (whole-page edits).
+// ChangedSince: the page changed since the editor loaded it (whole-page
+// edits). Where the editor's hash is the page's, the save rests on the
+// text read (its write joins the draft there).
 func (s *EditorSave) ChangedSince() bool {
-	return s.FileHash != "" && s.Current != nil && mdtext.ContentHash(*s.Current) != s.FileHash
+	if s.FileHash == "" || s.Current == nil {
+		return false
+	}
+	changed := mdtext.ContentHash(*s.Current) != s.FileHash
+	s.rests = s.rests || !changed
+	return changed
+}
+
+// SpliceSent: a section's save spliced into the page read
+// (mdtext.SpliceSection of Text at Start-End, guarded by FileHash); ok
+// false where the page changed since or the range is off. Spliced, the
+// save rests on the text read.
+func (s *EditorSave) SpliceSent() (content, hash string, start, end int, ok bool) {
+	content, hash, start, end, ok = mdtext.SpliceSection(s.Current, s.FileHash, s.Start, s.End, s.Text)
+	s.rests = s.rests || ok
+	return content, hash, start, end, ok
 }
 
 // MergeOutcome: an editor's save merged with the file as it is now.
@@ -475,26 +524,32 @@ func (pg *Pages) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok
 	}
 	if m.Clean {
 		m.SentHash = pg.KeepBase(mine)
+		s.rests = true // merged onto the text read
 	}
 	return m, true
 }
 
 // OtherAuthor: who other than user changed path last, as far as Zonewiki
-// knows: the draft's author, else the last commit's ("": none, Zonewiki,
-// or the draft's author can't be read: the last commit's author may not
-// have written the text pending).
+// knows: the draft's last writer other than user, else the last commit's
+// ("": none, Zonewiki, the draft user's alone, or its writers can't be
+// read: the last commit's author may not have written the text pending).
 func (pg *Pages) OtherAuthor(path, user string) string {
 	// A public wiki's visitor learns no user's name ("theirs" in a merge).
 	if user == store.Visitor {
 		return ""
 	}
-	a, err := pg.PathWriter(path)
-	if err != nil {
-		oplog.Logf("who wrote %s's text not in a version yet: %v", path, err) // not known: no name
-		return ""
+	var writers []string
+	if rel, ok := pg.WikiRel(path); ok {
+		d, err := pg.Draft(rel)
+		if err != nil {
+			oplog.Logf("who wrote %s's text not in a version yet: %v", path, err) // not known: no name
+			return ""
+		}
+		writers = d.Writers
 	}
-	if a != "" {
-		if a == user {
+	if len(writers) > 0 {
+		a := lastOtherWriter(writers, user)
+		if a == "" {
 			return ""
 		}
 		if a == store.Visitor {

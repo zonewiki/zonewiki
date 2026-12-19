@@ -84,8 +84,8 @@ func (u Uncommitted) Has(pg *Pages, rel, path string) (bool, error) {
 // committed first by whoever wrote it ("Save <slug>"; Zonewiki if not known),
 // the writer's own draft too: so the write never loses text that was never
 // in git, and its own commit holds only its change. True when it did.
-// (A write that continues the text, an auto-save or a checkbox, commits
-// only another user's draft: commitOthersDraft.) A commit that fails
+// (An editor's save that rests on the text, an auto-save or a checkbox,
+// joins the draft instead: keepUnlessJoined.) A commit that fails
 // stops the write: the text would be lost; so does a page the store
 // couldn't say is there.
 func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, error) {

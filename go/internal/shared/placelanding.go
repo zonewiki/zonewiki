@@ -387,10 +387,13 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 }
 
 // KeepPendingPages: keepPending for a write to many pages: those with
-// uncommitted changes are committed first, one commit per author, as
-// "Save <what>". Returns how many were; a commit that fails stops the
-// write, and so does a git that can't say which are pending: the write's
-// own commit would take their text as its author's.
+// uncommitted changes are committed first, one commit per writer set (the
+// draft's whole Writers: its last the author, the rest the co-writers
+// store.Store.LandWrites names, so no version names one who wrote none of
+// its pages), as "Save <what>". Returns how many were; a commit that
+// fails stops the write, and so does a git that can't say which are
+// pending or who wrote them: the write's own commit would take their text
+// as its author's.
 func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (int, error) {
 	if err := sh.CheckHeld(ph, "KeepPendingPages"); err != nil {
 		return 0, err
@@ -403,25 +406,29 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 	for _, f := range files {
 		pending[filepath.Join(sh.Cfg.Data, f.Rel)] = true
 	}
-	// One commit per author, in the order they first come.
-	var authors []string
-	byAuthor := map[string][]string{}
+	// One commit per writer set, in the order they first come.
+	var sets [][]string
+	bySet := map[string][]string{}
 	n := 0
 	for _, p := range paths {
 		if pending[p] {
-			a, err := sh.CommitAuthorOf(ph, p, "")
-			if err != nil {
-				return 0, PendingUnknown(err)
+			var d storage.Unversioned
+			if rel, ok := sh.WikiRel(p); ok {
+				if d, err = sh.DraftHeld(ph, rel); err != nil {
+					return 0, PendingUnknown(err)
+				}
 			}
-			if byAuthor[a] == nil {
-				authors = append(authors, a)
+			key := strings.Join(d.Writers, "\n") // a name holds no line break (place.UserNameRE)
+			if bySet[key] == nil {
+				sets = append(sets, d.Writers)
 			}
-			byAuthor[a] = append(byAuthor[a], p)
+			bySet[key] = append(bySet[key], p)
 			n++
 		}
 	}
-	for _, a := range authors {
-		if err := sh.CommitThere(ph, a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
+	for _, set := range sets {
+		author := storage.Unversioned{Writers: set}.Writer()
+		if err := sh.CommitThere(ph, author, commitwords.PageSaved.Say(what), bySet[strings.Join(set, "\n")]...); err != nil {
 			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
 		}
 	}
@@ -468,7 +475,7 @@ func (sh *Shared) PathWriter(path string) (string, error) {
 	return sh.Writer(rel)
 }
 
-// PathWriterHeld: PathWriter, read by WriterHeld under the pages lock.
+// PathWriterHeld: PathWriter, the Writer of DraftHeld under the pages lock.
 func (sh *Shared) PathWriterHeld(ph PagesHeld, path string) (string, error) {
 	if err := sh.CheckHeld(ph, "PathWriterHeld"); err != nil {
 		return "", err
@@ -476,14 +483,6 @@ func (sh *Shared) PathWriterHeld(ph PagesHeld, path string) (string, error) {
 	rel, ok := sh.WikiRel(path)
 	if !ok {
 		return "", nil
-	}
-	return sh.WriterHeld(ph, rel)
-}
-
-// WriterHeld: the Writer of DraftHeld.
-func (sh *Shared) WriterHeld(ph PagesHeld, rel string) (string, error) {
-	if err := sh.CheckHeld(ph, "WriterHeld"); err != nil {
-		return "", err
 	}
 	d, err := sh.DraftHeld(ph, rel)
 	return d.Writer(), err

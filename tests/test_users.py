@@ -858,10 +858,18 @@ def git(wiki, *args):
                           env=settings.GIT_ENV).stdout
 
 
+def co_writers(wiki, rev="HEAD"):
+    """The co-writers rev's message names (its Co-authored-by trailers), by name."""
+    out = git(wiki, "log", "-1", "--format=%(trailers:key=Co-authored-by,valueonly)", rev)
+    return [line.split(" <")[0] for line in out.splitlines() if line.strip()]
+
+
 class TestDrafts:
-    """Several people on one page: the text someone auto-saved is
-    committed in their name before another's write to the page, so it is
-    in git under its author and not in the other's commit."""
+    """Several people on one page: an editor's save that rests on the
+    page's text joins the draft there, and the version that takes it
+    names its writers (author the last, the rest co-writers); every other
+    write to the page commits the draft first, in its writers' names, so
+    it is never in another's commit as theirs alone."""
 
     PAGE = "# Plans\n\nThe start.\n\n- [ ] Item\n"
     BOBS = "# Plans\n\nThe start.\n\n- [ ] Item\n\nBob's line.\n"
@@ -879,21 +887,53 @@ class TestDrafts:
         login(client, "alice", "alice-pw")
         return git_wiki_dir
 
-    def test_another_users_save_commits_the_draft_first(self, client, bobs_draft):
+    @staticmethod
+    def plans_log(wiki):
+        """The subjects of plans.md's versions, newest first."""
+        return git(wiki, "log", "--format=%s", "--", "plans.md").splitlines()
+
+    def as_user(self, client, name):
+        client.post("/logout", headers=HOST)
+        login(client, name, f"{name}-pw")
+
+    def test_saves_in_turns_leave_one_version_after_done(self, client, bobs_draft):
         alices = self.BOBS + "\nAlice's line.\n"
         assert client.post("/api/save/plans", data={"content": alices, "file_hash": content_hash(self.BOBS)},
                            headers=HOST).status_code == 200
+        self.as_user(client, "bob")
+        bobs = alices + "\nBob's second.\n"
+        assert client.post("/api/save/plans", data={"content": bobs, "file_hash": content_hash(alices)},
+                           headers=HOST).status_code == 200
+        self.as_user(client, "alice")
+        done = bobs + "\nAlice's last.\n"
+        assert client.post("/api/save/plans", data={"content": done, "file_hash": content_hash(bobs)},
+                           headers=HOST).status_code == 200
+        assert self.plans_log(bobs_draft) == ["Plans"]   # no version while they type in turns
+        client.post("/edit/plans", data={"content": done, "file_hash": content_hash(done)}, headers=HOST)
+        assert self.plans_log(bobs_draft) == ["Update plans", "Plans"]
+        assert authors(bobs_draft)[0] == ("alice", "Update plans") and co_writers(bobs_draft) == ["bob"]
+        assert git(bobs_draft, "show", "HEAD:plans.md") == done
+
+    def test_a_save_naming_no_hash_commits_the_draft_first(self, client, bobs_draft):
+        alices = self.BOBS + "\nAlice's line.\n"
+        assert client.post("/api/save/plans", data={"content": alices}, headers=HOST).status_code == 200
         assert authors(bobs_draft)[0] == ("bob", "Save plans")
         assert git(bobs_draft, "show", "HEAD:plans.md") == self.BOBS
         client.post("/edit/plans", data={"content": alices, "file_hash": content_hash(alices)}, headers=HOST)
         assert authors(bobs_draft)[:2] == [("alice", "Update plans"), ("bob", "Save plans")]
+        assert co_writers(bobs_draft) == []
         diff = git(bobs_draft, "show", "HEAD", "--format=")
         assert "+Alice's line." in diff and "+Bob's line." not in diff
 
-    def test_done_by_another_user_doesnt_take_the_draft(self, client, bobs_draft):
+    def test_done_by_another_user_names_the_drafts_writer(self, client, bobs_draft):
         client.post("/edit/plans", data={"content": self.BOBS, "file_hash": content_hash(self.BOBS)}, headers=HOST)
-        assert authors(bobs_draft)[0] == ("bob", "Save plans")
+        assert authors(bobs_draft)[0] == ("alice", "Update plans") and co_writers(bobs_draft) == ["bob"]
         assert git(bobs_draft, "status", "--porcelain") == ""
+
+    def test_a_tick_joins_the_draft(self, client, bobs_draft):
+        assert client.post("/api/toggle-checkbox/plans", data={"idx": "0"}, headers=HOST).status_code == 200
+        assert self.plans_log(bobs_draft) == ["Plans"]
+        assert "Bob's line." in (bobs_draft / "plans.md").read_text()
 
     def test_ones_own_drafts_stay_uncommitted(self, client, bobs_draft):
         client.post("/logout", headers=HOST)
@@ -904,12 +944,10 @@ class TestDrafts:
         client.post("/edit/plans", data={"content": more, "file_hash": content_hash(more)}, headers=HOST)
         assert authors(bobs_draft)[0] == ("bob", "Update plans")
 
-    @pytest.mark.parametrize("write", ["checkbox", "delete", "rename", "commit-all", "commit-file", "mcp"])
+    @pytest.mark.parametrize("write", ["delete", "rename", "commit-all", "commit-file", "mcp"])
     def test_other_writes_commit_the_draft_first(self, client, bobs_draft, write):
         """Bob's line goes into git in a commit of his, never in one of alice's."""
-        if write == "checkbox":
-            client.post("/api/toggle-checkbox/plans", data={"idx": "0"}, headers=HOST)
-        elif write == "delete":
+        if write == "delete":
             client.post("/delete/plans", headers=HOST)
         elif write == "rename":
             client.post("/rename/plans", data={"new_name": "plans-2"}, headers=HOST)
@@ -953,7 +991,7 @@ class TestDrafts:
 
     def test_a_merge_names_whose_change_it_met(self, client, git_wiki_dir, users):
         """alice's save from the page as it was meets bob's draft: merged,
-        named, and his draft committed as his first."""
+        named, and joined (the merge rests on the text): no version yet."""
         (git_wiki_dir / "plans.md").write_text(self.PAGE)
         login(client, "alice", "alice-pw")
         client.get("/edit/plans", headers=HOST)
@@ -965,4 +1003,4 @@ class TestDrafts:
         resp = client.post("/api/save/plans", data={"content": self.PAGE.replace("The start.", "The begin."),
                                                     "file_hash": content_hash(self.PAGE), "merge": "1"}, headers=HOST)
         assert resp.get_json()["by"] == "bob" and "Bob's line." in resp.get_json()["content"]
-        assert authors(git_wiki_dir)[0] == ("bob", "Save plans")
+        assert "Save plans" not in [s for a, s in authors(git_wiki_dir)]

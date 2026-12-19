@@ -1,5 +1,5 @@
 // What isn't committed (storage.History's Unversioned, B6.4b2c): the
-// files a write commits first (keepPending, commitOthersDraft), the
+// files a write commits first (keepPending, CommitOthersDrafts), the
 // Uncommitted list (UncommittedFiles), a file's uncommitted diff
 // (UncommittedDiff) and the page view's "changed" line (PageChange), read
 // from the pages' store's history, not from git status run above the

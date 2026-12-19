@@ -622,10 +622,11 @@ func (sv *Server) tickFailed(w http.ResponseWriter, r *http.Request, err error) 
 }
 
 // readToTick: the page a checkbox is ticked on, its text and the stamp
-// the tick rests on (EditorRead); ok false where it was answered (it
-// couldn't be read, or went away since the look before).
+// the tick rests on (TickRead: a draft there is joined); ok false where
+// it was answered (it couldn't be read, or went away since the look
+// before).
 func (sv *Server) readToTick(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
-	s, err := sv.wk.Pages.EditorRead(r.PathValue("slug"))
+	s, err := sv.wk.Pages.TickRead(r.PathValue("slug"))
 	if err == nil && s.Current == nil {
 		err = errors.New("the page went away while it was read")
 	}

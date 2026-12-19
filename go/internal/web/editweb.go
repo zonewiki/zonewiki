@@ -475,7 +475,7 @@ func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 	var changed bool
 	if s.Section {
 		var spliced string
-		if spliced, _, _, _, ok = mdtext.SpliceSection(s.Current, s.FileHash, s.Start, s.End, content); ok {
+		if spliced, _, _, _, ok = s.SpliceSent(); ok {
 			content = spliced
 		}
 		changed = !ok
@@ -817,7 +817,7 @@ func (sv *Server) checkSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.
 		t.content, t.hash, t.start, t.end, _ = mdtext.SpliceSection(s.Current, mdtext.ContentHash(*s.Current), start, end, s.Text)
 	case s.Section:
 		var ok bool
-		if t.content, t.hash, t.start, t.end, ok = mdtext.SpliceSection(s.Current, s.FileHash, s.Start, s.End, s.Text); !ok && sv.saveConflict(ph, w, r, s, t) {
+		if t.content, t.hash, t.start, t.end, ok = s.SpliceSent(); !ok && sv.saveConflict(ph, w, r, s, t) {
 			return nil, false
 		}
 	default:

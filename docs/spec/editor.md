@@ -106,7 +106,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 
 ### Auto-save while typing
 
-Debounced 2 s after the user stops typing (`SAVE_AFTER` in `js/editsync.js`; not sooner: two typing in one paragraph would meet more clashes, and the writer changing make more versions), the editor silently POSTs to `POST /api/save/<slug>`, which writes the file to disk (no git commit, no redirect).
+Debounced 2 s after the user stops typing (`SAVE_AFTER` in `js/editsync.js`; not sooner: two typing in one paragraph would meet more clashes), the editor silently POSTs to `POST /api/save/<slug>`, which writes the file to disk (no git commit, no redirect).
 An unsaved-changes indicator (`●` dot beside Done) appears while there are unsaved changes and disappears when auto-save completes.
 Until a version takes the text, the page's view says whose edits it is: "Your edits, not saved yet" with Continue editing and Save as a version to its writer, "bob's edits, not saved yet" with the changes to others who see the page, "bob is editing now" while bob has its editor open (Edits not saved yet in `docs/spec/routes.md`).
 
@@ -193,7 +193,8 @@ Tests: `test_a_copy_left_is_posted_again_before_the_first_auto_save`, `test_a_co
 
 ### Saved after 10 minutes
 
-A draft nobody finishes becomes a version of its own: 10 minutes after its last write (an auto-save, a tick), or 2 minutes where it differs from the page's newest version by ticks alone, Zonewiki commits it as its writer's `Save <slug>`, as the idle exit does (`CommitIdleDraft` in `go/internal/content/idledrafts.go`).
+A draft nobody finishes becomes a version of its own: 10 minutes after its last write (an auto-save, a tick), or 2 minutes where it differs from the page's newest version by ticks alone, Zonewiki commits it as its writers' `Save <slug>` (its last writer the author, the others co-writers: Another user's draft below), as the idle exit does (`CommitIdleDraft` in `go/internal/content/idledrafts.go`).
+Two people typing in turns make one version when both stop for 10 minutes, or when one presses Done.
 The times are fixed, no setting.
 An editor left open goes on as before: the file is as it wrote it, so its next save is accepted and starts a new draft, and its Done later makes another version.
 A wiki's loop looks every 30 seconds (`StartIdleSaves` in `go/internal/wiki/idlesaves.go`, started beside the morning's mail and stopped by `Settle`): it reads the drafts without the page lock, then takes the lock for each one due and decides again under it, so a save that came meanwhile, its time moved, keeps the draft.
@@ -892,9 +893,10 @@ and two such places at most three lines apart, or apart only by lines with no le
 - Auto-save merges only when the editor sends `merge=1` (it then takes the merged text into its textarea; an editor that doesn't would undo the other's change with its next save),
   and answers `{file_hash, merged: true, by, content, sent_hash}`
   (`content` the section's, with `start_char`/`end_char` and `sent_start`/`sent_end`, for a section edit;
-  `by` whose change it met: the draft's author or the file's last commit's, none where the draft's author can't be read (the last commit's may not have written it);
+  `by` whose change it met: the draft's last writer other than the saver, else the file's last commit's author, none where the draft's writers can't be read (the last commit's may not have written it);
   `sent_hash` the save's own text as a whole page, kept as a base).
 - Done merges too and commits the result.
+- A clean merge rests on the page's text, so it joins the draft there (Another user's draft, below).
 - A section edit is spliced into the text it came from, merged as a whole page, and gets its new range: the one section whose heading line is the one the editor's text starts with (`render.FindSection`).
 
 **No merge** (409 or Done's `?conflict=1`, as before; the 409 says `by`, gives the file's hash, kept as a base, and for a whole page `conflict`, the merged text with git's markers) when:
@@ -902,7 +904,7 @@ the same lines changed on both sides (a line one side changed or deleted that th
 the hash's text is no longer kept (an old tab, a restart),
 a text is binary (a NUL byte in its first 8000),
 or a section's heading isn't there exactly once afterwards.
-A new page's editor's save before its first one gave it a hash (it sends `new=1`, the form's `editor-new`) onto a page someone else made since the editor opened is such a conflict too (`madeMeanwhile`), never a write over their page (`TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict`); Done's refusal there (a form post, `?conflict=1`) keeps the posted text as the user's left draft first (`newPagesConflict`), so the editor it goes to offers it with the banner (`TestANewPagesDoneOntoAPageMadeSinceKeepsTheText`), and answers 500 where it can't be kept; a save with no hash and no `new=1` (a script, Keep mine) writes as before. A page made by the user's own save is no such conflict (`OwnNewPage`): it holds the save's text, or its text not yet in a version is this signed-in user's (never a visitor's, as all visitors are one), as when the editor's `pagehide` save was sent while its first auto-save, which made the page, was on its way (`TestANewPagesSaveAfterItsOwnFirstAutoSaveIsNoConflict`); the same user's other tab on that new page is taken as theirs too.
+A new page's editor's save before its first one gave it a hash (it sends `new=1`, the form's `editor-new`) onto a page someone else made since the editor opened is such a conflict too (`madeMeanwhile`), never a write over their page (`TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict`); Done's refusal there (a form post, `?conflict=1`) keeps the posted text as the user's left draft first (`newPagesConflict`), so the editor it goes to offers it with the banner (`TestANewPagesDoneOntoAPageMadeSinceKeepsTheText`), and answers 500 where it can't be kept; a save with no hash and no `new=1` (a script, Keep mine) writes as before, committing first what the page holds not in a version unless it is the user's alone (Another user's draft, below). A page made by the user's own save is no such conflict (`OwnNewPage`): it holds the save's text, or its text not yet in a version was last written by this signed-in user (never a visitor's, as all visitors are one; where another wrote after them, their stale save is the conflict, not written over the other's lines), as when the editor's `pagehide` save was sent while its first auto-save, which made the page, was on its way (`TestANewPagesSaveAfterItsOwnFirstAutoSaveIsNoConflict`); the same user's other tab on that new page is taken as theirs too.
 Then the banner shows (A clash, below).
 
 #### The texts merged from
@@ -976,7 +978,7 @@ Every 2 seconds (`POLL_EVERY` in `js/editsync.js`), while its tab is in front an
 
 The answer is the page's hash alone (`{file_hash}`, `mdtext.ContentHash` of the file as the store reads it, no git) while it is the one sent;
 changed, it adds the text (`content`, a section's with `start_char`/`end_char`, none where its heading isn't there once) and `by`, as a merged save's, and keeps the text as a given base, which the editor's next save merges from (The texts merged from), only where neither list has it (a hand edit, an assistant's write): a save's text is kept by the save, and an idle editor asking after each of a busy page's saves would otherwise push out the bases of editors typing on (`TestAnEditorsQuestionKeepsNoBaseTwice`).
-Nothing is written: a save of the editor's unchanged text with `merge=1` would merge to the page's text, but a save of the text a page holds commits another user's draft there first and notes its writer where nobody is (`sameTextDraft`), so asking would make a version or a draft of someone who typed nothing.
+Nothing is written: a save of the editor's unchanged text with `merge=1` would merge to the page's text, but a save of the text a page holds notes its writer where nobody is (`sameTextDraft`), and one with no hash commits another user's draft there first, so asking would make a version or a draft of someone who typed nothing.
 Who may ask is who may open the page's editor (`refusePage`, `refuseWrite`), a visitor of a wiki public to edit too (`visitorEdits`); it isn't use for the idle exit (`countRequests`, Started by systemd in `docs/spec/deployment.md`).
 
 ### Who else is editing
@@ -1122,20 +1124,22 @@ A note that can't be written is logged and changes nothing: the save's own outco
 
 ### Another user's draft
 
-Before your save onto a page someone else auto-saved and didn't commit,
-their draft is committed in their name (`Save <slug>`, `CommitOthersDraft`; Commits in `docs/spec/users.md`),
-so your Done never commits their text as yours,
-and Keep mine can't lose it for good.
+One draft per page, shared: an editor's save onto a page someone else auto-saved and didn't commit joins their draft when it rests on the page's text (`keepUnlessJoined` in `go/internal/pages/pageopsedit.go`), no version made between.
+It rests on the text where pages' own checks mark it so (`EditorSave`'s mark, never read from `file_hash` alone): its hash is the page's (`ChangedSince`, a section's `SpliceSent`), it was merged cleanly onto the page (`MergeSave`; a save replayed from the browser's copy is checked against its `base` so), it is a tick (the text toggled is the one read under the lock, `TickRead`), it is the user's own new page (`OwnNewPage`), or there is no page yet.
+The version that later takes the draft (Done, Commit, the idle save, the exit's, or a write that commits it first) has its last writer as author, or the one who pressed Done, and every other writer as a `Co-authored-by: name <name@zone>` trailer (`store.Store.LandWrites`; Commits in `docs/spec/users.md`): alice and bob saving in turns, then alice's Done, make one version, alice's, naming bob.
+A save that doesn't rest on the text (a script's save or Done with no `file_hash`) commits whatever the page holds not in a version first (`KeepPending`: `Save <slug>`, in its writers' names, or Zonewiki's where none is known: a hand edit, a draft whose writer a restart forgot), unless the draft is the user's alone; where the writers can't be read, nothing is written.
+Keep mine and `force_section` commit it first always.
+Every write that isn't an editor's save (delete, restore, rename, move, MCP writes, appends) commits a draft another wrote in first, as the draft's (`KeepPending`, `CommitOthersDrafts`), so their text is never in another's commit as theirs alone, and Keep mine can't lose it for good; a write to many pages commits one version per writer set (`KeepPendingPages`), so no version names a co-writer of a page they didn't write.
 A draft records its writers, the last writer last, and since when: the time of the last write that left its text out of a version (an auto-save, a tick, a write whose commit failed; a commit of the draft that failed keeps its time), in memory on git, so a restart forgets both, and in the entry's row on SQLite, the names a line each in its writer column (`storage.Unversioned`'s `Writers` and `Since`, `store.Drafts`).
 A draft landing onto a draft its file still bears (or that it can't read: a read error never drops a writer), or a write whose commit failed, joins its writers, the writer moved to the end (`storage.JoinWriters`); Zonewiki's own write joins none, and a failed write leaves Zonewiki's own draft its own. The name a commit of the draft carries is its last writer's (`Unversioned.Writer`).
-On git the note also holds the hash of the file as that write left it (`gitstore.DraftMap` takes it itself): where the file holds anything else now (edited on disk after, perhaps after a commit made by hand with git, removed by hand, or a folder or a file that can't be read in its place), the note is no one's draft, so no commit puts a hand edit in the old writer's name. A reader leaves such a note out (`Store.Draft`, `Writer`, `Drafts`: the page view's name, the editor's poll, the history's list of what isn't committed); it is forgotten only where a commit decides its author, under the page lock (`Shared.DraftHeld`, `WriterHeld`, which take its `PagesHeld`), so it never races a failed write's keeping its writers. A file that can't be read forgets no note: it tells no writer until it reads again.
+On git the note also holds the hash of the file as that write left it (`gitstore.DraftMap` takes it itself): where the file holds anything else now (edited on disk after, perhaps after a commit made by hand with git, removed by hand, or a folder or a file that can't be read in its place), the note is no one's draft, so no commit puts a hand edit in the old writer's name. A reader leaves such a note out (`Store.Draft`, `Writer`, `Drafts`: the page view's name, the editor's poll, the history's list of what isn't committed); it is forgotten only where a commit decides its author, under the page lock (`Shared.DraftHeld`, which takes its `PagesHeld`), so it never races a failed write's keeping its writers. A file that can't be read forgets no note: it tells no writer until it reads again.
 On git a draft typed back to its version's text stays listed until a commit takes the page, so what acts on a draft asks first whether the page still differs from its version (`Unversioned`).
 Whether a draft is ticks alone is read, not recorded: its text against the page's newest version, each line as it is but a task item's line, which may be what ticks make of it (its box and the stamp a tick writes or takes away, nothing else) (`render.OnlyTicksApart`, `DraftOnlyTicks`).
-A draft left idle is committed in its writer's name too, a visitor's as the visitor (Saved after 10 minutes, under Saving); an editor saving meanwhile waits for the page lock, and its save moved the draft's time, so it stays a draft.
+A draft left idle is committed in its writers' names too, a visitor's as the visitor (Saved after 10 minutes, under Saving); an editor saving meanwhile waits for the page lock, and its save moved the draft's time, so it stays a draft.
 
 ### An AI assistant writing the open page
 
-Over MCP, its write tools first commit the draft the editor auto-saved, as its author's `Save <slug>` (see Pages open in the editor in `docs/spec/mcp.md`), so the draft is neither part of the assistant's commit nor lost to its overwrite.
+Over MCP, its write tools first commit the draft the editor auto-saved, as its writers' `Save <slug>` (the last the author, the others co-writers) (see Pages open in the editor in `docs/spec/mcp.md`), so the draft is neither part of the assistant's commit nor lost to its overwrite.
 The editor's next save then carries a stale hash and is merged with the assistant's change (Merge on save, above), or, where they clash, shows the banner.
 
 ### What holds when a change lands

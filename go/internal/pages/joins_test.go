@@ -1,0 +1,267 @@
+package pages
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
+)
+
+// joinsEditorSave: the editor's save of text to slug by its hash, as an
+// editor that loaded the page now sends it (resting on the text: its
+// hash checked, ChangedSince).
+func joinsEditorSave(t *testing.T, cn *Pages, slug, text string) *EditorSave {
+	t.Helper()
+	s, err := cn.EditorRead(slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Text = text
+	if s.Current != nil {
+		s.FileHash = mdtext.ContentHash(*s.Current)
+	}
+	if s.ChangedSince() {
+		t.Fatal("the page changed between the read and the save")
+	}
+	return s
+}
+
+// joinsSave: user's auto-save (commit false) or Done (true) of text to
+// slug, resting on the page as it is (joinsEditorSave).
+func joinsSave(t *testing.T, cn *Pages, ph shared.PagesHeld, user, slug, text string, commit bool) {
+	t.Helper()
+	if err := cn.WriteDraft(ph, access.AsUser(user), joinsEditorSave(t, cn, slug, text), text, commit); err != nil {
+		t.Fatalf("%s's save of %s: %v", user, slug, err)
+	}
+}
+
+// joinsLog: rel's versions, newest first, each "author: message" and
+// " with a, b" where it names co-writers.
+func joinsLog(t *testing.T, cn *Pages, rel string) []string {
+	t.Helper()
+	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range log {
+		line := e.Author + ": " + e.Msg
+		if len(e.With) > 0 {
+			line += " with " + strings.Join(e.With, ", ")
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// joinsWriters: the writers of rel's draft ("error" where they can't be
+// read).
+func joinsWriters(cn *Pages, rel string) []string {
+	d, err := cn.Draft(rel)
+	if err != nil {
+		return []string{"error"}
+	}
+	return d.Writers
+}
+
+// joinsOnWiki: run on importOpContent with the page p (committed),
+// held. Git's store alone: pages' tests have no SQLite store under the
+// tag (content's joins_test.go runs the version's co-writers on both).
+func joinsOnWiki(t *testing.T, run func(t *testing.T, cn *Pages, ph shared.PagesHeld)) {
+	t.Helper()
+	cn := importOpContent(t)
+	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md") })
+	pastContentCommitPage(t, cn, "p.md", "# P\n\n- [ ] a\n", "Create p")
+	run(t, cn, sharedtest.HoldPages(t, cn))
+}
+
+// Alice and bob saving p in turns from their editors make one draft of
+// both, no version between; alice's Done then makes one version, hers,
+// naming bob as co-writer.
+func TestJoinsSavesInTurnsMakeOneVersionNamingBoth(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		before := joinsLog(t, cn, "p.md")
+		joinsSave(t, cn, ph, "bob", "p", "# P\n\n- [ ] a\n\nbob's\n", false)
+		joinsSave(t, cn, ph, "alice", "p", "# P\n\nalice's\n\n- [ ] a\n\nbob's\n", false)
+		joinsSave(t, cn, ph, "bob", "p", "# P\n\nalice's\n\n- [ ] a\n\nbob's, more\n", false)
+		if got := joinsLog(t, cn, "p.md"); len(got) != len(before) {
+			t.Fatalf("saves in turns made versions: %q", got[:len(got)-len(before)])
+		}
+		if got := joinsWriters(cn, "p.md"); !slices.Equal(got, []string{"alice", "bob"}) {
+			t.Errorf("the draft's writers: %q, want alice then bob", got)
+		}
+		joinsSave(t, cn, ph, "alice", "p", "# P\n\nalice's, done\n\n- [ ] a\n\nbob's, more\n", true)
+		got := joinsLog(t, cn, "p.md")
+		if want := []string{"alice: Update p with bob"}; !slices.Equal(got[:len(got)-len(before)], want) {
+			t.Errorf("Done's versions: %q, want %q", got[:len(got)-len(before)], want)
+		}
+	})
+}
+
+// A tick onto bob's draft rests on the text read (TickRead): alice joins
+// the draft, no version made.
+func TestJoinsATickOntoAnothersDraftJoins(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		before := joinsLog(t, cn, "p.md")
+		joinsSave(t, cn, ph, "bob", "p", "# P\n\n- [ ] a\n\nbob's\n", false)
+		s, err := cn.TickRead("p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cn.WriteDraft(ph, access.AsUser("alice"), s, strings.Replace(*s.Current, "[ ]", "[x]", 1), false); err != nil {
+			t.Fatal(err)
+		}
+		if got := joinsLog(t, cn, "p.md"); len(got) != len(before) {
+			t.Errorf("a tick onto bob's draft made versions: %q", got[:len(got)-len(before)])
+		}
+		if got := joinsWriters(cn, "p.md"); !slices.Equal(got, []string{"bob", "alice"}) {
+			t.Errorf("the draft's writers: %q, want bob then alice", got)
+		}
+	})
+}
+
+// A save that names no hash (a script's) may not hold the text read: bob's
+// draft is committed first as his, and the save is alice's alone; her
+// next such save, onto her own draft, commits nothing.
+func TestJoinsAHashlessSaveCommitsAnothersDraftFirst(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		before := joinsLog(t, cn, "p.md")
+		joinsSave(t, cn, ph, "bob", "p", "# P\n\nbob's\n", false)
+		alice := access.AsUser("alice")
+		if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, "p"), "# P\n\nalice's\n", false); err != nil {
+			t.Fatal(err)
+		}
+		if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, "p"), "# P\n\nalice's, more\n", false); err != nil {
+			t.Fatal(err)
+		}
+		got := joinsLog(t, cn, "p.md")
+		if want := []string{"bob: Save p"}; !slices.Equal(got[:len(got)-len(before)], want) {
+			t.Errorf("the versions: %q, want %q", got[:len(got)-len(before)], want)
+		}
+		if got := joinsWriters(cn, "p.md"); !slices.Equal(got, []string{"alice"}) {
+			t.Errorf("the draft's writers: %q, want alice alone", got)
+		}
+	})
+}
+
+// So is text of no writer known (a hand edit, or a draft whose writer a
+// restart forgot): kept in a version before a hashless save writes over
+// it, never taken into the save's draft.
+func TestJoinsAHashlessSaveKeepsTextOfNoKnownWriter(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		before := joinsLog(t, cn, "p.md")
+		if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "p.md"), []byte("# P\n\nby hand\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := cn.WriteDraft(ph, access.AsUser("alice"), draftSaveRead(cn, "p"), "# P\n\nalice's\n", false); err != nil {
+			t.Fatal(err)
+		}
+		got := joinsLog(t, cn, "p.md")
+		if len(got)-len(before) != 1 || !strings.HasSuffix(got[0], ": Save p") {
+			t.Errorf("the versions: %q, want the hand edit's Save p", got[:len(got)-len(before)])
+		}
+	})
+}
+
+// Where the writers can't be read (on git: the noted file unreadable), a
+// save that names no hash writes nothing: never read as no other writer.
+func TestJoinsAHashlessSaveWritesNothingWhereWritersCantBeRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file of mode 000")
+	}
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		bobs := "# P\n\nbob's\n"
+		joinsSave(t, cn, ph, "bob", "p", bobs, false)
+		s := draftSaveRead(cn, "p")
+		path := filepath.Join(cn.Cfg.Data, "p.md")
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		err := cn.WriteDraft(ph, access.AsUser("alice"), s, "# P\n\nalice's\n", false)
+		if err := os.Chmod(path, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err == nil {
+			t.Error("a hashless save onto writers that can't be read: written")
+		}
+		if got := storePage(cn, "p.md"); got != bobs {
+			t.Errorf("the page holds %q, want bob's %q", got, bobs)
+		}
+	})
+}
+
+// A rename by bob commits a shared draft first, as the draft's (alice
+// wrote in it too): of the page it moves, and of a page whose links it
+// re-points.
+func TestJoinsARenameCommitsASharedDraftFirst(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		pastContentCommitPage(t, cn, "q.md", "# Q\n\n[[p]]\n", "Create q")
+		for _, slug := range []string{"p", "q"} {
+			joinsSave(t, cn, ph, "alice", slug, storePage(cn, slug+".md")+"\nalice's\n", false)
+			joinsSave(t, cn, ph, "bob", slug, storePage(cn, slug+".md")+"\nbob's\n", false)
+		}
+		if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "p", "r", "", "yes"); err != nil {
+			t.Fatal(err)
+		}
+		for rel, want := range map[string]string{"r.md": "bob: Save p with alice", "q.md": "bob: Save q with alice"} {
+			got := joinsLog(t, cn, rel)
+			if len(got) < 2 || got[1] != want {
+				t.Errorf("%s's versions: %q, want %q before the rename's", rel, got, want)
+			}
+		}
+	})
+}
+
+// The other writer a merge names is the draft's last writer other than
+// the saver.
+func TestJoinsOtherAuthorIsTheLastOtherWriter(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		joinsSave(t, cn, ph, "bob", "p", "# P\n\nbob's\n", false)
+		joinsSave(t, cn, ph, "alice", "p", "# P\n\nalice's\n", false)
+		path := filepath.Join(cn.Cfg.Data, "p.md")
+		for user, want := range map[string]string{"alice": "bob", "bob": "alice", "vera": "alice"} {
+			if got := cn.OtherAuthor(path, user); got != want {
+				t.Errorf("the other author for %s: %q, want %q", user, got, want)
+			}
+		}
+	})
+}
+
+// A new page's stale save finds the page's text its user's own only where
+// they wrote last: bob's lines after alice's are a conflict for her.
+func TestJoinsOwnNewPageIsTheLastWriters(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		joinsSave(t, cn, ph, "alice", "p", "# P\n\nalice's\n", false)
+		joinsSave(t, cn, ph, "bob", "p", "# P\n\nalice's\n\nbob's\n", false)
+		s := draftSaveRead(cn, "p")
+		s.Text = "# P\n\nalice's, stale\n"
+		if cn.OwnNewPage(s, "alice") || !cn.OwnNewPage(s, "bob") {
+			t.Errorf("own new page: alice %v, bob %v; want false, true", cn.OwnNewPage(s, "alice"), cn.OwnNewPage(s, "bob"))
+		}
+	})
+}
+
+// A write to many pages commits their drafts first one version per
+// writer set, so none names a co-writer of a page it doesn't hold.
+func TestJoinsKeepPendingPagesGroupsByWriterSet(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		pastContentCommitPage(t, cn, "q.md", "# Q\n", "Create q")
+		joinsSave(t, cn, ph, "bob", "p", "# P\n\nbob's\n", false)
+		joinsSave(t, cn, ph, "alice", "p", "# P\n\nalice's\n", false)
+		joinsSave(t, cn, ph, "alice", "q", "# Q\n\nalice's\n", false)
+		at := func(rel string) string { return filepath.Join(cn.Cfg.Data, rel) }
+		if n, err := cn.KeepPendingPages(ph, []string{at("p.md"), at("q.md")}, "two"); err != nil || n != 2 {
+			t.Fatalf("kept %d, %v", n, err)
+		}
+		for rel, want := range map[string]string{"p.md": "alice: Save two with bob", "q.md": "alice: Save two"} {
+			if got := joinsLog(t, cn, rel); got[0] != want {
+				t.Errorf("%s's last version: %q, want %q", rel, got[0], want)
+			}
+		}
+	})
+}

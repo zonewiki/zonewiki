@@ -49,10 +49,12 @@ func saveChangedPost(wk *wiki.Wiki, user, target string, form url.Values, h func
 }
 
 // A save whose page is edited by hand between its read and its write
-// (here: while another's draft is committed first) writes nothing and
-// answers as for a page changed since the editor loaded it: Done goes
-// to the conflict, an auto-save and Keep mine answer 409 file_changed,
-// a tick 409 page_changed (before B6.1b1 each wrote over the hand edit).
+// (here: while another's draft is committed first, before a save that
+// names no hash) writes nothing and answers as for a page changed since
+// the editor loaded it: Done goes to the conflict, an auto-save and Keep
+// mine answer 409 file_changed (before B6.1b1 each wrote over the hand
+// edit). A tick joins the draft (Pages.TickRead), so nothing is committed
+// between its read and its write; its write rests on the same stamp.
 func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 	t.Parallel()
 	hand := "# P\n\n- [ ] one\n\nbob's line\n\nby hand\n"
@@ -66,9 +68,6 @@ func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 		"Done":      {"/edit/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.savePage }, 302, "?conflict=1"},
 		"auto-save": {"/api/save/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
 		"Keep mine": {"/api/save/p", url.Values{"content": {"# P\n\nalice's\n"}, "overwrite": {"1"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
-		"a tick": {"/api/toggle-checkbox/p", url.Values{"idx": {"0"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) {
-			return sv.apiToggleCheckbox
-		}, 409, "page_changed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
