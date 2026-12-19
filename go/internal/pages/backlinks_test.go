@@ -24,7 +24,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 		"a": "# A\n\n[Golf](golf.md#werkstatt)\n",
 		"b": "# B\n\n[Golf](golf \"the car\")\n",
 	})
-	targets := pagefiles.PageLinkTargets(pageText(t, cn, "state"), cn.linksFromPage("state"))
+	targets := pagefiles.PageLinkTargets(pageText(t, cn, "state"), cn.LinksFrom("state"))
 	for _, want := range []string{"ivo-petrenko", "signals", "people/ivo"} {
 		if !targets[want] {
 			t.Errorf("%s not a target of state: %v", want, targets)

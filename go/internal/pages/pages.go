@@ -231,13 +231,13 @@ func (pg *Pages) PageMetaEntryOf(slug string) pagefiles.PageMetaEntry {
 
 // MetaAt: the meta entry of the page slug, which the store stamped at
 // (just now: its listing or Stat), from MetaCache while the entry is of
-// that stamp, else read and kept with the stamp of the text read. A page
+// that stamp and of the wiki's layout (its Targets' rels), else read and kept with the stamp of the text read. A page
 // that can't be read has its display name alone, kept nowhere.
 func (pg *Pages) MetaAt(ctx context.Context, slug string, at storage.Stamp) pagefiles.PageMetaEntry {
 	pg.MetaMu.Lock()
 	cached, ok := pg.MetaCache[slug]
 	pg.MetaMu.Unlock()
-	if ok && cached.At == at {
+	if ok && cached.At == at && cached.Layout == pg.Store.Layout() {
 		return cached
 	}
 	text, read, err := pg.PageStore().Read(ctx, slug)
@@ -263,15 +263,18 @@ func noPageMeta(slug string) pagefiles.PageMetaEntry {
 func (pg *Pages) PageMetaOf(slug string, at storage.Stamp, text string) pagefiles.PageMetaEntry {
 	text = strings.ToValidUTF8(text, "�")
 	// A clone: the title is a piece of the text, and would keep all of it in memory.
-	return pagefiles.PageMetaEntry{At: at, Title: strings.Clone(mdtext.PageTitle(text, slug)),
-		Targets: pagefiles.PageLinkTargets(text, pg.linksFromPage(slug)), Refs: pg.Kinds.Refs(text),
+	layout := pg.Store.Layout()
+	f, _ := place.FromPage(layout, slug)
+	return pagefiles.PageMetaEntry{At: at, Layout: layout, Title: strings.Clone(mdtext.PageTitle(text, slug)),
+		Targets: pagefiles.PageLinkTargets(text, f), Refs: pg.Kinds.Refs(text),
 		ForReaders: pg.Kinds.ForReaders(text)}
 }
 
-// linksFromPage: the From the page slug's links resolve from, under the
-// wiki's layout as it is now (asked, never kept); the zero From, which
-// resolves none, where the slug is no one's.
-func (pg *Pages) linksFromPage(slug string) place.From {
+// LinksFrom: the From the page slug's links resolve from, under the
+// wiki's layout as it is now (asked, never kept): the one source of it
+// for pages, web and mcp. The zero From, which resolves none, where the
+// slug is no one's.
+func (pg *Pages) LinksFrom(slug string) place.From {
 	f, _ := place.FromPage(pg.Store.Layout(), slug)
 	return f
 }

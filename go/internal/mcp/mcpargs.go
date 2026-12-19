@@ -253,14 +253,6 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 	return slug, nil
 }
 
-// linksFromPage: the From the page slug's links resolve from, under the
-// wiki's layout as it is now (asked, never kept); the zero From, which
-// resolves none, where the slug is no one's.
-func (tl *Tools) linksFromPage(slug string) place.From {
-	f, _ := place.FromPage(tl.wk.Store.Layout(), slug)
-	return f
-}
-
 // missingLinks: the links in content, a page at slug, that lead to no
 // page user may see is there (linkMisses, from the page's From, the pages
 // slugs): each link as written → the rel it resolves to, to suggest a near
@@ -270,7 +262,7 @@ func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string
 	masked = tl.wk.Pages.Kinds.Strip(masked, nil) // an embed is no wikilink: [[tasks: …]], [[task:…]]
 	sees := func(rel string) bool { return tl.wk.Access.CanSee(user, rel) }
 	isPage := func(rel string) bool { return slugs[rel] }
-	return linkMisses(masked, content, tl.linksFromPage(slug), sees, isPage)
+	return linkMisses(masked, content, tl.wk.Pages.LinksFrom(slug), sees, isPage)
 }
 
 // linkMisses: the [[wikilinks]] of masked (its code and embeds masked)

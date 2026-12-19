@@ -232,7 +232,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 		}
 		var links []string
 		for _, link := range tasksyntax.SortedKeys(missing) {
-			links = append(links, link+linkSuggestion(tl.linksFromPage(p.Slug), missing[link], all, byBase))
+			links = append(links, link+linkSuggestion(tl.wk.Pages.LinksFrom(p.Slug), missing[link], all, byBase))
 		}
 		total += len(links)
 		out = append(out, p.Slug+": "+strings.Join(links, ", "))
@@ -248,14 +248,17 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 // linkSuggestion: what check_links adds to a broken link to rel ("" for
 // one that resolves to none: nothing is guessed from its text) on a page
 // read from f: the page it was probably meant for (linkGuess, matched by
-// the rel's slug, as the pages' names mostly are), written as a link in
-// that page's text (place.LinkFor: inside its space, "/key/inner" from
-// another); "" where none is close.
+// the rel with the part inside its space slugged, as the pages' names
+// mostly are, its space's key kept), written as a link in that page's
+// text (place.LinkFor: inside its space, "/key/inner" from another); ""
+// where none is close.
 func linkSuggestion(f place.From, rel string, all []string, byBase map[string][]string) string {
-	if rel == "" {
+	inner, ok := place.InnerRel(f, rel)
+	if rel == "" || !ok {
 		return ""
 	}
-	if link := place.LinkFor(f, "", linkGuess(mdtext.ToSlug(rel), all, byBase)); link != "" {
+	key := rel[:len(rel)-len(inner)] + mdtext.ToSlug(inner)
+	if link := place.LinkFor(f, "", linkGuess(key, all, byBase)); link != "" {
 		return " (maybe [[" + link + "]]?)"
 	}
 	return ""

@@ -85,14 +85,14 @@ func replaceMdLinks(text string, fn func(m mdLinkMatch) string) string {
 // out whether or not a page is there; isPage is asked only of a rel sees.
 // External links, anchors, folders (a trailing /), files (another
 // extension), hrefs that name nothing ("/page/", ".md") and Zonewiki's own
-// _folders and views are not checked.
+// _folders and views (the first name inside the space) are not checked.
 func MdLinkMisses(content string, f place.From, sees, isPage func(rel string) bool) map[string]string {
 	text, _ := mdtext.MaskCode(content)
 	misses := map[string]string{}
 	for _, m := range mdLinks(text) {
 		href := m.href
 		switch {
-		case href == "/page/":
+		case href == "/page/" || strings.HasPrefix(href, "/page/_"):
 			continue
 		case strings.HasPrefix(href, "/page/"):
 		case pagefiles.HasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") || strings.HasSuffix(href, "/"):
@@ -105,10 +105,11 @@ func MdLinkMisses(content string, f place.From, sees, isPage func(rel string) bo
 			continue // and "." or ".." last: a bare href names something
 		}
 		target, _, ok := place.ResolveHref(f, href)
+		inner, _ := place.InnerRel(f, target)
 		switch {
 		case !ok:
 			misses[text[m.start:m.end]] = ""
-		case strings.HasPrefix(strings.Split(target, "/")[0], "_"):
+		case strings.HasPrefix(inner, "_"):
 			// Zonewiki's own folders and views
 		case sees(target) && !isPage(target):
 			misses[text[m.start:m.end]] = target

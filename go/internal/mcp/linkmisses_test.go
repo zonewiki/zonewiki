@@ -4,8 +4,11 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/place"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // linkMissesAsked6b2b: a sees and an isPage over the rels seen and pages
@@ -79,5 +82,61 @@ func TestLinkSuggestionWritesFromThePage(t *testing.T) {
 		if got := linkSuggestion(c.f, c.rel, all, byBase); got != c.want {
 			t.Errorf("linkSuggestion(%+v, %q): %q; want %q", c.f, c.rel, got, c.want)
 		}
+	}
+}
+
+// The guess is matched by the rel with only the part inside its space
+// slugged: a private space's key keeps its "~", so a page of another
+// space whose name merely looks like the key slugged doesn't win.
+func TestLinkSuggestionKeepsTheSpacesKey(t *testing.T) {
+	t.Parallel()
+	all := []string{"~/alice/home/notes", "alice/home/notez-1"}
+	byBase := map[string][]string{"notes": {"~/alice/home/notes"}, "notez-1": {"alice/home/notez-1"}}
+	home, ok := place.FromPage(place.SpaceStores, "~/alice/home/p")
+	if !ok {
+		t.Fatal("no From of alice's home")
+	}
+	if got := linkSuggestion(home, "~/alice/home/Notez", all, byBase); got != " (maybe [[notes]]?)" {
+		t.Errorf("suggestion %q; want notes in alice's home", got)
+	}
+}
+
+// missingLinks, through Access.CanSee: a link into another user's private
+// folder is never reported, whether or not the page is there; its owner
+// is told of the missing one alone.
+func TestMissingLinksLeaveAnotherUsersPagesOut(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"index": "# Home\n", "spaces/~/bob/diary": "# Diary\n"})
+	wikitest.WithGroups(t, wk, nil, "alice", "bob")
+	text := "[[spaces/~/bob/diary]] [[spaces/~/bob/plans]] [d](/page/spaces/~/bob/diary) [p](/page/spaces/~/bob/plans) [[Nowhere]]\n"
+	missing := func(who string) map[string]string {
+		return toolsFor(wk).missingLinks(text, wk.Shared.SlugSet(), "notes/x", access.AsUser(who))
+	}
+	if got, want := missing("alice"), map[string]string{"[[Nowhere]]": "nowhere"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("alice: %v; want %v", got, want)
+	}
+	want := map[string]string{"[[Nowhere]]": "nowhere", "[[spaces/~/bob/plans]]": "spaces/~/bob/plans",
+		"[p](/page/spaces/~/bob/plans)": "spaces/~/bob/plans"}
+	if got := missing("bob"); !reflect.DeepEqual(got, want) {
+		t.Errorf("bob: %v; want %v", got, want)
+	}
+}
+
+// closeInContent leaves out the pages a new text links to, resolved from
+// its page (Pages.LinksFrom): a link to golf, relative from a folder,
+// keeps golf from the pages it names as close.
+func TestCloseInContentLeavesItsLinksOut(t *testing.T) {
+	wk := wikitest.New(t, maps.Clone(wikitest.SemanticPages))
+	wikitest.WithGroups(t, wk, nil, "alice")
+	x := wikitest.SemanticIndex(t, wk)
+	x.Sync()
+	wk.Search.Semantic = x
+	t.Cleanup(func() { wk.Search.Semantic = nil })
+	tl := toolsFor(wk)
+	text := "# Car\n\nBremsen beim Mechaniker, Werkstatt.\n"
+	if got := tl.closeInContent("cars/new", text, map[string]bool{}, access.AsUser("alice")); !strings.Contains(got, "golf") {
+		t.Fatalf("without a link golf should be close: %q", got)
+	}
+	if got := tl.closeInContent("cars/new", text+"[g](../golf.md)\n", map[string]bool{}, access.AsUser("alice")); strings.Contains(got, "golf") {
+		t.Errorf("a page linked to is named as close: %q", got)
 	}
 }

@@ -133,6 +133,18 @@ func TargetRels(f From, page string) []string {
 	return LinkCandidates(f, page)
 }
 
+// InnerRel: the part of rel inside its space under f's layout (StoreOf),
+// a suffix of rel: under OneStore all of it, under SpaceStores what
+// follows the space's key. False from the zero From and where rel is no
+// one's.
+func InnerRel(f From, rel string) (string, bool) {
+	if !f.set {
+		return "", false
+	}
+	_, inner, ok := StoreOf(f.layout, rel)
+	return inner, ok
+}
+
 // ResolveLink: the page a wikilink's page part (trimmed) names from f:
 // the name as written where isPage has it, else its slug. Under OneStore
 // LinkSlug's answer, from the top; under SpaceStores a bare link is in

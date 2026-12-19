@@ -373,7 +373,10 @@ func PageLinkTargets(content string, f place.From) map[string]bool {
 // the store stamped At: its title, the pages it links to, what its embeds
 // point to.
 type PageMetaEntry struct {
-	At      storage.Stamp
+	At storage.Stamp
+	// Layout: the wiki's layout its Targets were resolved under: an entry
+	// of another is stale (MetaAt), whatever its stamp.
+	Layout  place.StoreLayout
 	Title   string
 	Targets map[string]bool
 	// Refs: what the page's embeds point to, outside code (Kinds.Refs): the

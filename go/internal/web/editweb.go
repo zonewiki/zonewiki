@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -320,21 +319,13 @@ func (sv *Server) spaceNewOf(rq *shared.Req, slug, on string) (target, group str
 	return target, group
 }
 
-// linksFromPage: the From the page slug's links resolve from, under the
-// wiki's layout as it is now (asked, never kept); the zero From, which
-// resolves none, where the slug is no one's.
-func (sv *Server) linksFromPage(slug string) place.From {
-	f, _ := place.FromPage(sv.wk.Store.Layout(), slug)
-	return f
-}
-
 // sameNameOf: the pages of slug's name elsewhere, when the page on, which
 // the user may change, links to slug (Did you mean).
 func (sv *Server) sameNameOf(rq *shared.Req, slug, on string) []string {
 	if on == "" || on != mdtext.ToSlug(on) || !sv.wk.Access.CanWrite(rq.User, on) {
 		return nil
 	}
-	if s, err := sv.wk.Pages.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, sv.linksFromPage(on))[slug] {
+	if s, err := sv.wk.Pages.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, sv.wk.Pages.LinksFrom(on))[slug] {
 		return sv.wk.Pages.SameNamePages(rq, slug, pages.MaxSameName)
 	}
 	return nil
