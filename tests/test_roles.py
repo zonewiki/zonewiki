@@ -523,8 +523,8 @@ def test_a_viewers_token_uploads_nothing_and_reads_files(client, wiki):
     assert resp.status_code == 403 and shared_state(wiki) == before
     (wiki / layout.uploads()).mkdir(exist_ok=True)
     (wiki / layout.uploads(layout.MAIN, "seen.txt")).write_text("shared words")
-    assert client.get("/" + layout.uploads(layout.MAIN, "seen.txt"), headers=token).data == b"shared words"
-    assert "shared words" in mcp(client, "read_file", url="/" + layout.uploads(layout.MAIN, "seen.txt"))
+    assert client.get(layout.upload_url(layout.MAIN, "seen.txt"), headers=token).data == b"shared words"
+    assert "shared words" in mcp(client, "read_file", url=layout.upload_url(layout.MAIN, "seen.txt"))
 
 
 class TestWhatTheyAreTold:

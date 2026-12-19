@@ -1218,7 +1218,8 @@ class TestUploadTicket:
         assert not (git_wiki_dir / layout.uploads(layout.MAIN, "loaf.png")).exists()
         big = PNG + b"x" * (1 << 20)                       # more than a tool call takes
         resp = self.send(client, ticket, big)
-        assert resp.get_json() == {"url": "/" + layout.uploads(layout.MAIN, "loaf.png"), "markdown": "![loaf.png](/_assets/loaf.png)"}
+        assert resp.get_json() == {"url": layout.upload_url(layout.MAIN, "loaf.png"),
+                                   "markdown": f"![loaf.png]({layout.upload_url(layout.MAIN, 'loaf.png')})"}
         assert (git_wiki_dir / layout.uploads(layout.MAIN, "loaf.png")).read_bytes() == big
         # An assistant's upload, as the tool's is.
         assert self_log(git_wiki_dir)[0] == "Upload loaf.png (MCP)"
@@ -1244,7 +1245,7 @@ class TestUploadTicket:
         ticket = self.ticket(client, filename="a.txt")
         resp = self.send(client, ticket, b"new", name="other.bin", filename="evil.txt", overwrite="1",
                          unique="1", page=layout.own("alice", "diary"), task="0" * 8)
-        assert resp.get_json()["url"] == "/" + layout.uploads(layout.MAIN, "a-2.txt")   # a taken name gets a number, when it is sent
+        assert resp.get_json()["url"] == layout.upload_url(layout.MAIN, "a-2.txt")   # a taken name gets a number, when it is sent
         assert (wiki_dir / layout.uploads(layout.MAIN, "a.txt")).read_text() == "kept"
         assert sorted(p.name for p in (wiki_dir / layout.uploads()).iterdir()) == ["a-2.txt", "a.txt"]
 
@@ -1252,7 +1253,7 @@ class TestUploadTicket:
         (wiki_dir / layout.uploads(layout.MAIN, "a.txt")).write_text("x")
         ticket = self.ticket(client, filename="b.txt")
         bearer = {**HOST, "Authorization": f"Bearer {ticket}"}
-        assert client.get("/" + layout.uploads(layout.MAIN, "a.txt"), headers=bearer).status_code == 401
+        assert client.get(layout.upload_url(layout.MAIN, "a.txt"), headers=bearer).status_code == 401
         assert rpc(client, "tools/list", headers=bearer).status_code == 401
         for method, path in (("GET", "/page/index"), ("POST", "/api/tasks"), ("POST", "/api/save/index")):
             resp = client.open(path, method=method, headers=bearer, json={"title": "x"} if method == "POST" else None)
@@ -1284,16 +1285,16 @@ class TestReadFile:
     def test_a_text_file_comes_as_text(self, client, wiki_dir):
         (wiki_dir / layout.uploads(layout.MAIN, "data.csv")).write_text("a,b\n1,2\n")
         (wiki_dir / layout.uploads(layout.MAIN, "drawing.svg")).write_text("<svg></svg>")
-        assert call(client, "read_file", url="/" + layout.uploads(layout.MAIN, "data.csv")) == ("data.csv (text/csv, 8 bytes):\n\na,b\n1,2\n", False)
-        assert "<svg></svg>" in call(client, "read_file", url="/" + layout.uploads(layout.MAIN, "drawing.svg"))[0]      # SVG is text
+        assert call(client, "read_file", url=layout.upload_url(layout.MAIN, "data.csv")) == ("data.csv (text/csv, 8 bytes):\n\na,b\n1,2\n", False)
+        assert "<svg></svg>" in call(client, "read_file", url=layout.upload_url(layout.MAIN, "drawing.svg"))[0]      # SVG is text
         # A long one is cut off, at a character, and says so.
         (wiki_dir / layout.uploads(layout.MAIN, "long.txt")).write_text("ä" * 150_000)
-        text, err = call(client, "read_file", url="/" + layout.uploads(layout.MAIN, "long.txt"))
+        text, err = call(client, "read_file", url=layout.upload_url(layout.MAIN, "long.txt"))
         assert not err and text.count("ä") == 102_400 and "[cut off after 200 KB." in text
 
     def test_other_files_are_named_with_the_way_to_fetch_them(self, client, wiki_dir):
         (wiki_dir / layout.uploads(layout.MAIN, "deck.pdf")).write_bytes(b"%PDF-1.4\x00\xff\xfe binary")
-        text, err = call(client, "read_file", url="/" + layout.uploads(layout.MAIN, "deck.pdf"))
+        text, err = call(client, "read_file", url=layout.upload_url(layout.MAIN, "deck.pdf"))
         assert not err and text.startswith("deck.pdf (application/pdf, ")
         assert "can't be shown here" in text and "curl -H 'Authorization: Bearer <token>' -o NAME http://localhost:5000<url>" in text
         assert "binary" not in text
@@ -1302,8 +1303,8 @@ class TestReadFile:
         (wiki_dir / layout.uploads(layout.MAIN, ".hidden")).write_text("x")
         (wiki_dir / layout.uploads(layout.MAIN, "sub")).mkdir()
         (wiki_dir / layout.uploads(layout.MAIN, "sub/a.txt")).write_text("x")
-        for url in ("/" + layout.uploads(layout.MAIN, "missing.png"), "/_assets/../index.md", "/_assets/..%2Findex.md", "/index.md", "/page/index",
-                    "/" + layout.uploads(layout.MAIN, ".hidden"), "/_assets/sub/a.txt", "/" + layout.uploads(layout.MAIN, "sub"), "/_assets/", "/_tasks/tasks.json",
+        for url in ("/_assets/missing.png", "/_assets/../index.md", "/_assets/..%2Findex.md", "/index.md", "/page/index",
+                    "/_assets/.hidden", "/_assets/sub/a.txt", "/_assets/sub", "/_assets/", "/_tasks/tasks.json",
                     "/spaces/~x/_assets/a.txt"):
             text, err = call(client, "read_file", url=url)
             assert err and text.startswith("No such file"), url
@@ -1324,21 +1325,21 @@ class TestFileRoutesWithTheToken:
                            content_type="multipart/form-data", headers={**HOST, **headers})
 
     def test_upload_and_download(self, client, wiki_dir):
-        assert self.upload(client, "deck.pdf", b"%PDF-1").get_json() == {"url": "/" + layout.uploads(layout.MAIN, "deck.pdf")}
+        assert self.upload(client, "deck.pdf", b"%PDF-1").get_json() == {"url": layout.upload_url(layout.MAIN, "deck.pdf")}
         assert (wiki_dir / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == b"%PDF-1"
         # Nobody to ask about a taken name: it gets a number, and overwrite counts for nothing.
-        assert self.upload(client, "deck.pdf", b"%PDF-2").get_json() == {"url": "/" + layout.uploads(layout.MAIN, "deck-2.pdf")}
-        assert self.upload(client, "deck.pdf", b"%PDF-3", overwrite="1").get_json() == {"url": "/" + layout.uploads(layout.MAIN, "deck-3.pdf")}
+        assert self.upload(client, "deck.pdf", b"%PDF-2").get_json() == {"url": layout.upload_url(layout.MAIN, "deck-2.pdf")}
+        assert self.upload(client, "deck.pdf", b"%PDF-3", overwrite="1").get_json() == {"url": layout.upload_url(layout.MAIN, "deck-3.pdf")}
         assert (wiki_dir / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == b"%PDF-1"
-        got = client.get("/" + layout.uploads(layout.MAIN, "deck-2.pdf"), headers={**HOST, **AUTH})
+        got = client.get(layout.upload_url(layout.MAIN, "deck-2.pdf"), headers={**HOST, **AUTH})
         assert got.status_code == 200 and got.data == b"%PDF-2"
 
     def test_without_the_token_it_is_the_login_as_ever(self, client, wiki_dir):
         (wiki_dir / layout.uploads(layout.MAIN, "a.txt")).write_text("x")
-        assert client.get("/" + layout.uploads(layout.MAIN, "a.txt"), headers=HOST).status_code == 302
+        assert client.get(layout.upload_url(layout.MAIN, "a.txt"), headers=HOST).status_code == 302
         assert self.upload(client, "b.txt", b"x", headers={}).status_code == 302
         wrong = {"Authorization": "Bearer nope"}
-        assert client.get("/" + layout.uploads(layout.MAIN, "a.txt"), headers={**HOST, **wrong}).status_code == 401
+        assert client.get(layout.upload_url(layout.MAIN, "a.txt"), headers={**HOST, **wrong}).status_code == 401
         resp = self.upload(client, "b.txt", b"x", headers=wrong)
         assert resp.status_code == 401 and "invalid_token" in resp.headers["WWW-Authenticate"]
         assert not (wiki_dir / layout.uploads(layout.MAIN, "b.txt")).exists()

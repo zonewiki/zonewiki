@@ -124,14 +124,14 @@ def test_its_files_are_served_to_no_one_until_it_is_restored(client, wiki):
     own that links it lists no file; Restore serves it again."""
     ended(client, wiki)
     notes = layout.own("alice", "notes")
-    resp = client.post(f"/edit/{notes}", data={"content": "# Notes\n\n[a](/spaces/garden/_assets/a.png)\n"}, headers=HOST)
+    resp = client.post(f"/edit/{notes}", data={"content": f"# Notes\n\n[a]({layout.upload_url('garden', 'a.png')})\n"}, headers=HOST)
     assert resp.status_code in (302, 303), body(resp)[:300]
     (wiki / layout.uploads(layout.space("garden"), "a.png")).parent.mkdir(parents=True, exist_ok=True)
     (wiki / layout.uploads(layout.space("garden"), "a.png")).write_bytes(b"png")
 
     def answers(who, name):
-        resp = client.get(f"/spaces/garden/_assets/{name}", headers=HOST)
-        said = tool(client, who, "read_file", url=f"/spaces/garden/_assets/{name}")
+        resp = client.get(layout.upload_url("garden", name), headers=HOST)
+        said = tool(client, who, "read_file", url=layout.upload_url("garden", name))
         return resp.status_code, resp.get_data(as_text=True), said.replace(name, "…")
 
     for who in ("alice", "bob", "dana"):
@@ -142,8 +142,8 @@ def test_its_files_are_served_to_no_one_until_it_is_restored(client, wiki):
     sign_in(client, "alice")
     assert "page-files" not in page(client, f"/page/{notes}")
     assert restore(client)[1].status_code == 303
-    assert until(lambda: client.get("/" + layout.uploads(layout.space("garden"), "a.png"), headers=HOST).status_code == 200)
-    assert "a.png (image/png, 3 bytes)" in tool(client, "alice", "read_file", url="/" + layout.uploads(layout.space("garden"), "a.png"))
+    assert until(lambda: client.get(layout.upload_url("garden", "a.png"), headers=HOST).status_code == 200)
+    assert "a.png (image/png, 3 bytes)" in tool(client, "alice", "read_file", url=layout.upload_url("garden", "a.png"))
     assert "page-files" in page(client, f"/page/{notes}")
 
 
@@ -191,13 +191,13 @@ def test_end_keeps_its_files_closed_and_restore_brings_them_back(client, wiki):
     upload = wiki / layout.uploads(layout.space("garden"), "a.png")
     upload.parent.mkdir(parents=True, exist_ok=True)
     upload.write_bytes(b"png")
-    assert client.get("/" + layout.uploads(layout.space("garden"), "a.png"), headers=HOST).status_code == 200
+    assert client.get(layout.upload_url("garden", "a.png"), headers=HOST).status_code == 200
     end(client)
-    assert until(lambda: client.get("/" + layout.uploads(layout.space("garden"), "a.png"), headers=HOST).status_code == 404)
+    assert until(lambda: client.get(layout.upload_url("garden", "a.png"), headers=HOST).status_code == 404)
     assert upload.read_bytes() == b"png"
     asked, yes = restore(client)
     assert say.RESTORE_FILES_BACK in plain(body(asked)) and yes.status_code == 303
-    assert until(lambda: client.get("/" + layout.uploads(layout.space("garden"), "a.png"), headers=HOST).status_code == 200)
+    assert until(lambda: client.get(layout.upload_url("garden", "a.png"), headers=HOST).status_code == 200)
 
     assert make(client, "shed", "bob", "The shed").status_code == 303
     (wiki / layout.uploads(layout.space("shed"), "b.pdf")).parent.mkdir(parents=True, exist_ok=True)
@@ -396,7 +396,7 @@ def test_its_lists_close_with_it_and_come_back_with_restore(client, wiki):
     assert resp.status_code == 201, body(resp)[:300]
     tid = resp.get_json()["id"]
     assert client.post("/edit/plans", data={"content": "# Plans\n\n[[tasks: tag=leafy]]\n"}, headers=HOST).status_code in (302, 303)
-    folder = layout.space("garden", layout.tasks())
+    folder = layout.tasks(layout.space("garden"))
     files = {p: p.read_bytes() for p in (wiki / folder).rglob("*") if p.is_file()}
 
     def sees(who):

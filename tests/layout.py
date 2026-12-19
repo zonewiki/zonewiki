@@ -7,6 +7,9 @@ A place's folder: own(user) for a personal space, space(name) for a made
 one, "" (MAIN) for the main space, which is the wiki's top. The functions
 for what a place keeps take that folder first. Tests of the layout itself
 (the upgrade's, the access probes' tables) spell their paths out.
+
+An upload's URL is an address, not a folder: upload_url and task_upload_url
+spell it, apart from the folder it is kept in.
 """
 
 MAIN = ""                                         # the main space's folder: the wiki's top
@@ -75,3 +78,14 @@ def task_upload(folder, task_id, name=None):
 def member_list(name):
     """A space's member list and title (main for the main space's)."""
     return f".zone/spaces/{name}"
+
+
+def upload_url(space, name):
+    """An upload's URL: the space's name in URLs (MAIN, "dev", "~alice", or
+    "~alice/trips" for a folder in it) and the file's name."""
+    return f"/spaces/{space}/_assets/{name}" if space != MAIN else f"/_assets/{name}"
+
+
+def task_upload_url(task_id, name):
+    """The URL of one of a task's uploads."""
+    return f"/_tasks/files/{task_id}/_assets/{name}"

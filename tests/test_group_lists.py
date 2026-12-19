@@ -1038,7 +1038,7 @@ def test_a_tasks_files_are_seen_by_who_sees_the_task(client, wiki):
     uploads."""
     sign_in(client, "alice")
     url = upload(client, task=IDS["open"]).get_json()["url"]
-    assert url == "/" + layout.task_upload(layout.MAIN, IDS['open'], "offer.png")
+    assert url == layout.task_upload_url(IDS['open'], "offer.png")
     assert (wiki / layout.task_upload(layout.space("hiring"), IDS['open'], "offer.png")).read_bytes() == PNG
     assert not (wiki / url[1:]).exists() and not (wiki / layout.uploads(layout.MAIN, "offer.png")).exists()
     assert client.get(url, headers=HOST).data == PNG
@@ -1183,7 +1183,7 @@ def test_a_new_tasks_files_are_its_own_from_the_first(client, wiki):
     sign_in(client, "alice")
     id = "0a1b2c3d-0000-4000-8000-00000000abcd"
     url = upload(client, task=id).get_json()["url"]
-    assert url == "/" + layout.task_upload(layout.MAIN, id, "offer.png")
+    assert url == layout.task_upload_url(id, "offer.png")
     assert client.get(url, headers=HOST).status_code == 200                        # the dialog's preview
     made = client.post("/api/tasks", json={"title": "With a file", "list": REF, "id": id,
                                            "description": f"![]({url})"}, headers=HOST)
@@ -1261,7 +1261,7 @@ def test_a_tasks_id_in_another_case_is_no_way_in(client, wiki):
     for who in ("alice", "bob"):
         sign_in(client, who)
         assert upload(client, task=upper, filename="x.png").status_code == 404, who
-        assert client.get("/" + layout.task_upload(layout.MAIN, upper, "offer.png"), headers=HOST).status_code == 404
+        assert client.get(layout.task_upload_url(upper, "offer.png"), headers=HOST).status_code == 404
     assert not (wiki / layout.task_files(layout.MAIN, upper)).exists()
     sign_in(client, "alice")
     [restored] = client.post("/api/tasks/restore", json={"tasks": [{"title": "Twin", "id": upper}]}, headers=HOST).get_json() or [None]
@@ -1584,7 +1584,7 @@ def test_a_new_tasks_dialog_files_wait_in_its_uploaders_space(client, wiki):
     assert put_yes(client, tid, {"list": REF}).status_code == 200
     assert (wiki / layout.task_upload(layout.space("hiring"), tid, "draft.txt")).read_bytes() == b"FIRST"
     sign_in(client, "carol")
-    assert client.get("/" + layout.task_upload(layout.MAIN, tid, "draft.txt"), headers=HOST).data == b"FIRST"
+    assert client.get(layout.task_upload_url(tid, "draft.txt"), headers=HOST).data == b"FIRST"
     for text in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, "carol", "history")):
         assert f"Upload {layout.task_files(layout.own('alice'), tid)}" not in text and f"Upload {layout.task_files(layout.MAIN, tid)}" not in text
         assert f"~/alice/_tasks/files/{tid}" not in text
@@ -1635,7 +1635,7 @@ def test_a_start_takes_a_tasks_files_to_its_space(client, wiki):
         (wiki / rel).write_bytes(PNG)
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "Files as an earlier start left them")
-    url = "/" + layout.task_upload(layout.MAIN, tid, "old.png")
+    url = layout.task_upload_url(tid, "old.png")
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 404
     client.live.stop()      # the next request starts it again
     assert sign_in(client, "carol").get(url, headers=HOST).data == PNG
@@ -1660,7 +1660,7 @@ def test_a_restored_or_imported_task_takes_up_no_other_spaces_files(client, wiki
     restored = client.post("/api/tasks/restore", json={"tasks": [{"title": "Mine now", "id": own["id"], "list": "team"}]}, headers=HOST)
     assert not (restored.get_json() or [])
     client.live.stop()
-    assert sign_in(client, "bob").get("/" + layout.task_upload(layout.MAIN, own['id'], "passport.png"), headers=HOST).status_code == 404
+    assert sign_in(client, "bob").get(layout.task_upload_url(own['id'], "passport.png"), headers=HOST).status_code == 404
     assert (wiki / layout.task_upload(layout.own("alice"), own['id'], "passport.png")).exists()
 
 

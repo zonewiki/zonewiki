@@ -368,7 +368,7 @@ class TestMakeShared:
         assert (git_wiki_dir / layout.uploads(layout.MAIN, "a.png")).read_bytes() == b"A"
         assert (git_wiki_dir / layout.uploads(layout.MAIN, "b-2.png")).read_bytes() == b"B"
         assert (git_wiki_dir / layout.uploads(layout.MAIN, "b.png")).read_bytes() == b"other b"
-        assert (mine / "a.png").exists() and "/spaces/~alice/_assets/a.png" in (git_wiki_dir / layout.own("alice", "other.md")).read_text()
+        assert (mine / "a.png").exists() and layout.upload_url("~alice", "a.png") in (git_wiki_dir / layout.own("alice", "other.md")).read_text()
         # One commit, with the copies.
         shown = subprocess.run(["git", "log", "-1", "--grep=Rename spaces/~/alice/trip", "--name-only", "--format="],
                                cwd=git_wiki_dir, capture_output=True, text=True, check=True).stdout

@@ -122,7 +122,7 @@ def test_share_carries_the_journals_lists_and_bob_sees_them_only_after_the_yes(c
     sign_in(client, "alice")
     fields = dict(re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)">', text))
     assert share(client, fields).status_code == 303
-    assert (wiki / "spaces/journal/_tasks/lists/todo/tasks.json").exists()
+    assert (wiki / layout.tasks_file(layout.space("journal"), "todo")).exists()
     assert not (wiki / layout.member_list("~alice/journal")).exists(), "the private space's file is left"
     sign_in(client, "bob")
     todo = lambda: client.get("/api/tasks", query_string={"list": "journal/todo"}, headers=HOST)

@@ -498,7 +498,7 @@ def test_a_task_someone_gave_you_is_marked_new(alice, wiki):
     # bob sets its date afterwards: news too, but the card still says "new" (headline).
     # (It was given earlier, in its file: a date in the minute it was given
     # is part of giving it, and the API takes no made-up history.)
-    path = wiki.root / "_tasks/lists/team/tasks.json"
+    path = wiki.root / layout.tasks_file(layout.MAIN, "team")
     path.write_text(path.read_text().replace(f'"{task(alice, "From bob")["history"][0]["at"]}"', '"2026-01-05T09:00"'))
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
     alice.request.put(f"/api/tasks/{task(alice, 'From bob')['id']}", data={"due_date": "2029-12-01"})

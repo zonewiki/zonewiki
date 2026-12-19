@@ -164,8 +164,8 @@ def test_ordinary_work_on_what_is_shared_goes_on(client, private_wiki, without_p
     assert P._alices_files(private_wiki) == before
     # Her private upload isn't served to its token, and an upload for a private page of hers isn't kept with it.
     auth = {**HOST, "Authorization": f"Bearer {a}"}
-    assert client.get("/spaces/~alice/_assets/photo.png", headers=auth).status_code == 404
-    assert client.get("/spaces/~alice/_assets/photo.png", headers={**HOST, "Authorization": "Bearer alice-token"}).status_code == 200
+    assert client.get(layout.upload_url("~alice", "photo.png"), headers=auth).status_code == 404
+    assert client.get(layout.upload_url("~alice", "photo.png"), headers={**HOST, "Authorization": "Bearer alice-token"}).status_code == 200
     text, refused = errors(client, a, "upload_file", filename="smuggled.txt", text="x", page=P.DIARY)
     assert refused and "this connection wasn't given yours" in text, text
     assert not (private_wiki / layout.uploads(layout.own("alice"), "smuggled.txt")).exists()
@@ -454,7 +454,7 @@ def test_without_the_main_space_it_reaches_what_it_was_given(client, main_wiki):
             assert said == call(client, crew, tool, query=q.replace("in:main", "in:nosuch"), **args), (tool, q)
         assert (P.TASK_ID[:8] in call(client, access, "search_tasks", list="secretlist", status="all")) == sees
         auth = {**HOST, "Authorization": f"Bearer {access}"}
-        assert (client.get("/" + layout.uploads(layout.MAIN, "photo.png"), headers=auth).status_code == 200) == sees
+        assert (client.get(layout.upload_url(layout.MAIN, "photo.png"), headers=auth).status_code == 200) == sees
     for slug in ("plans", "nosuch", M.DIARY):
         assert call(client, crew, "read_page", slug=slug).startswith(f'No page "{slug}"'), slug
     assert "wombatfern" not in call(client, crew, "search_wiki", query="in:nosuch wombatfern")

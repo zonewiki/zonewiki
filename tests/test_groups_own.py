@@ -86,7 +86,7 @@ def said(resp):
 def space(wiki, name, members=None):
     """The space name's members value; with members, its file is written
     so first (by hand, as the host would)."""
-    path = wiki / ".zone/spaces" / name
+    path = wiki / layout.member_list(name)
     if members is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"members = {members}\n")
@@ -389,7 +389,7 @@ def test_a_rename_carries_the_groups_entries(client, wiki, launch):
     for who in ("alice", "bob", "carol"):
         sign_in(client, who)
         assert until(lambda: "onlylaunch" in page(client, f"/page/{layout.space('launch', 'roadmap')}"))
-        assert client.get("/" + layout.uploads(layout.space("launch"), "plan.png"), headers=HOST).data == b"plan"
+        assert client.get(layout.upload_url("launch", "plan.png"), headers=HOST).data == b"plan"
     assert "The group is called artemis now" in page(sign_in(client, "alice"), "/groups?done=renamed&group=artemis")
     sign_in(client, "dana")
     assert client.get(f"/page/{layout.space('launch', 'roadmap')}", headers=HOST).status_code == 404

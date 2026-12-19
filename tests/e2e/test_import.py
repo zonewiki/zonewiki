@@ -53,7 +53,7 @@ def test_upload_report_import_and_undo(page, wiki):
     expect(page.locator("article h2", has_text="Links to nothing")).to_be_visible()
     page.locator("article a", has_text="Garden").first.click()
     page.wait_for_url("**/page/my-vault/garden")
-    expect(page.locator("article img")).to_have_attribute("src", "/" + layout.uploads(layout.MAIN, "pic.png"))
+    expect(page.locator("article img")).to_have_attribute("src", layout.upload_url(layout.MAIN, "pic.png"))
     # Undone from Changes, whole: the pages, the file, the home's line.
     page.goto("/changes")
     row = page.locator(".changes-row").first

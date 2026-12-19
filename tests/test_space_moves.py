@@ -541,12 +541,12 @@ def test_a_page_moved_to_fewer_people_takes_its_files_there_not_to_everyone(clie
     assert moved(client, layout.space("dev", "plans"), layout.own("alice", "plans")).headers["Location"] == f"/page/{layout.own('alice', 'plans')}"
     assert not (wiki / layout.uploads(layout.MAIN, "photo.png")).exists()
     assert (wiki / layout.uploads(layout.own("alice"), "photo.png")).read_bytes() == b"dev's photo"
-    assert "/spaces/~alice/_assets/photo.png" in (wiki / layout.own("alice", "plans.md")).read_text()
-    assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).data == b"dev's photo"
+    assert layout.upload_url("~alice", "photo.png") in (wiki / layout.own("alice", "plans.md")).read_text()
+    assert client.get(layout.upload_url("~alice", "photo.png"), headers=HOST).data == b"dev's photo"
     assert layout.uploads(layout.own("alice"), "photo.png") in git(wiki, "show", "--name-only", "--format=", "HEAD")    # in the move's commit
     sign_in(client, "bob")
-    assert client.get("/" + layout.uploads(layout.MAIN, "photo.png"), headers=HOST).status_code == 404
-    assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).status_code == 404
+    assert client.get(layout.upload_url(layout.MAIN, "photo.png"), headers=HOST).status_code == 404
+    assert client.get(layout.upload_url("~alice", "photo.png"), headers=HOST).status_code == 404
 
 
 # ── What the space it left keeps ────────────────────────────────────────────
@@ -747,7 +747,7 @@ def test_a_page_takes_along_only_the_files_of_the_space_it_leaves(client, wiki):
     assert (wiki / layout.own("alice", "plans.md")).read_text() == "# Plans\n\n" + shows.replace("/spaces/dev/", "/spaces/~alice/")
     assert sorted(p.name for p in (wiki / layout.uploads(layout.own("alice"))).iterdir()) == ["d.png"]
     assert moved(client, "plans", layout.space("ops", "plans")).status_code == 302
-    assert (wiki / layout.space("ops", "plans.md")).read_text() == "# Plans\n\n" + shows.replace("/" + layout.uploads(layout.MAIN, "m.png"), "/" + layout.uploads(layout.space("ops"), "m.png"))
+    assert (wiki / layout.space("ops", "plans.md")).read_text() == "# Plans\n\n" + shows.replace(layout.upload_url(layout.MAIN, "m.png"), layout.upload_url("ops", "m.png"))
     assert sorted(p.name for p in (wiki / layout.uploads(layout.space("ops"))).iterdir()) == ["m.png", "o.png"]
     assert not (wiki / layout.uploads(layout.space("ops"), "d.png")).exists()
 
@@ -804,8 +804,8 @@ def test_a_moved_pages_copies_have_their_past_in_the_new_space_alone(client, wik
     sign_in(client, "alice")
     assert moved(client, "plans", layout.space("ops", "plans")).headers["Location"] == f"/page/{layout.space('ops', 'plans')}"
     sign_in(client, "bob")
-    assert client.get("/" + layout.uploads(layout.space("ops"), "photo.png"), headers=HOST).data == b"main's photo"
-    assert client.get("/" + layout.uploads(layout.MAIN, "photo.png"), headers=HOST).status_code == 404
+    assert client.get(layout.upload_url("ops", "photo.png"), headers=HOST).data == b"main's photo"
+    assert client.get(layout.upload_url(layout.MAIN, "photo.png"), headers=HOST).status_code == 404
     for text in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, "bob", "history")):
         assert layout.uploads(layout.space("ops"), "photo.png") in text and "The photo from the trip" not in text, text
     log = git(wiki, "log", "--format=%s", "--", layout.uploads(layout.space("ops"), "photo.png")).splitlines()

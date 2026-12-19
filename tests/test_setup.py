@@ -84,7 +84,7 @@ class TestBeforeALoginIsSet:
         assert LEFTOVER_TOKEN in config(fresh)
         assert resp.status_code == 403 and "has no users yet" in resp.get_data(as_text=True)
         assert client.post("/api/upload", headers=bearer, data={"file": "x"}).status_code == 403
-        assert client.get("/" + layout.uploads(layout.MAIN, "x.png"), headers=bearer).headers["Location"] == "/setup"
+        assert client.get(layout.upload_url(layout.MAIN, "x.png"), headers=bearer).headers["Location"] == "/setup"
         for path in ("/.well-known/oauth-authorization-server", "/signup", "/welcome/" + "0" * 64):
             assert client.get(path, headers=HOST).headers["Location"] == "/setup", path
         assert client.post("/oauth/register", headers=HOST, json={}).status_code == 403

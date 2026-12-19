@@ -469,7 +469,7 @@ def test_copy_image_uploads_its_file_and_says_nothing(page, wiki):
 ALT_XSS = "<img src=x onerror='window.visualPasteHit=1' a=&quot;"
 
 
-@pytest.mark.parametrize("src", ["/" + layout.uploads(layout.MAIN, "a.png"), f"data:image/png;base64,{PNG}"], ids=["wiki", "data"])
+@pytest.mark.parametrize("src", [layout.upload_url(layout.MAIN, "a.png"), f"data:image/png;base64,{PNG}"], ids=["wiki", "data"])
 def test_an_images_description_is_written_as_text(page, wiki, src):
     visual_paste_open(page, wiki, "")
     visual_rt(page, "ed.commands.focus('start')")
