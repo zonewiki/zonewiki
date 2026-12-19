@@ -74,7 +74,8 @@ func oauthFlowAsk(clientID string) url.Values {
 // makes it.
 func oauthFlowCode(sv *Server, clientID string) string {
 	return sv.newCode(access.AuthCode{User: "alice", Client: "C", ClientHash: people.HashToken(clientID),
-		RedirectURI: oauthFlowCallback, RedirectHost: "client.example", Challenge: oauthFlowChallenge(oauthFlowVerifier)})
+		RedirectURI: oauthFlowCallback, RedirectHost: "client.example", Challenge: oauthFlowChallenge(oauthFlowVerifier),
+		Stamp: sv.passwordStamp(sv.wk.Store.LatestSettings(), "alice")})
 }
 
 // oauthFlowExchange: the token request for code.
