@@ -93,8 +93,8 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	if out := TakenText(plan, "x", cn.PlaceOf(layouttest.Space("dev", "x")), text); out != want {
 		t.Errorf("the text: %q, want %q", out, want)
 	}
-	if got, w := copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "a.png:true"), layouttest.Uploads(layouttest.Space("dev"), "b-2.png:false"),
-		layouttest.Uploads(layouttest.Space("dev"), "b-2-2.png:false")}; !slices.Equal(got, w) {
+	if got, w := copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "a.png") + ":true", layouttest.Uploads(layouttest.Space("dev"), "b-2.png") + ":false",
+		layouttest.Uploads(layouttest.Space("dev"), "b-2-2.png") + ":false"}; !slices.Equal(got, w) {
 		t.Errorf("the copies: %q, want %q", got, w)
 	}
 	// Within one space, nothing goes anywhere.

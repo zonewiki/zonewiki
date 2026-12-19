@@ -39,8 +39,8 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		{bob, layouttest.Own("alice", "notes"), "plan", refusal.RefusedNotFound, own, "bob doesn't see alice's private page"},
 		{vera, layouttest.Space("dev", "notes"), "plan", 0, dev, "vera reads dev alone"},
 		{alice, "notes", "plan", refusal.RefusedNotFound, main, "the main space's page is a shared one"},
-		{alice, layouttest.Own("alice", "notes"), layouttest.Space("dev", "plan"), 0, own, layouttest.Space("dev", "plan is no shared page")},
-		{alice, layouttest.Own("alice", "other"), "there", 0, "", layouttest.Own("alice", "there is there already")},
+		{alice, layouttest.Own("alice", "notes"), layouttest.Space("dev", "plan"), 0, own, "spaces/dev/plan is no shared page"},
+		{alice, layouttest.Own("alice", "other"), "there", 0, "", "spaces/~/alice/there is there already"},
 		{alice, layouttest.Own("alice", "missing"), "plan", refusal.RefusedNotFound, "", "no page on"},
 	} {
 		target, err := cn.LinkNewOp(ph, c.who, c.on, c.slug)
@@ -167,7 +167,7 @@ func TestSameNamePagesAreOnlyWhatTheUserSees(t *testing.T) {
 		want    string
 	}{
 		{"alice", false, 9, "secret/plan spaces/dev/plan spaces/~/alice/plan"},
-		{"alice", true, 9, layouttest.Space("dev", "plan spaces/~/alice/plan")},
+		{"alice", true, 9, layouttest.Space("dev", "plan") + " " + layouttest.Own("alice", "plan")},
 		{"alice", false, 1, "secret/plan"},
 		{"bob", false, 9, "secret/plan spaces/far/plan"},
 		{"erin", false, 9, "secret/plan"},

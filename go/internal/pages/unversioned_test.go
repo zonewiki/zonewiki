@@ -78,8 +78,8 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		t.Skip("no git")
 	}
 	for _, c := range []struct{ files, want string }{
-		{layouttest.Space("dev", "a.md spaces/dev/b.md"), "Save 2 files in spaces/dev"},
-		{layouttest.Own("alice", "a.md spaces/~/alice/notes/b.md"), "Save 2 files in spaces/~/alice"},
+		{layouttest.Space("dev", "a.md") + " " + layouttest.Space("dev", "b.md"), "Save 2 files in " + layouttest.Space("dev")},
+		{layouttest.Own("alice", "a.md") + " " + layouttest.Own("alice", "notes/b.md"), "Save 2 files in " + layouttest.Own("alice")},
 	} {
 		cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 		ph := sharedtest.HoldPages(t, cn)

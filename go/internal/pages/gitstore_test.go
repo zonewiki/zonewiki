@@ -202,14 +202,14 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 		t.Errorf("with users: %q", got)
 	}
 	g.move(cn, layouttest.Own("alice", "plans.md"), "plans.md")
-	if got := list(); !reflect.DeepEqual(got, []string{layouttest.Own("alice", "plans: plans"), "gone: gone"}) {
+	if got := list(); !reflect.DeepEqual(got, []string{layouttest.Own("alice", "plans") + ": plans", "gone: gone"}) {
 		t.Errorf("moved back: %q", got)
 	}
 	// Renamed again inside its place, read from what is new: the older
 	// deletion stays behind it.
 	g.write(cn, "gone.md", "# gone a third time\n")
 	g.move(cn, "gone.md", "kept-too.md")
-	if got := list(); !reflect.DeepEqual(got, []string{layouttest.Own("alice", "plans: plans"), "gone: gone"}) {
+	if got := list(); !reflect.DeepEqual(got, []string{layouttest.Own("alice", "plans") + ": plans", "gone: gone"}) {
 		t.Errorf("renamed again: %q", got)
 	}
 }
