@@ -42,6 +42,10 @@ type UploadPlan struct {
 	names  map[string]map[string]string
 	host   string
 	files  storage.Files // the store the copies are read from, and where they go looked at
+	// there: SpacedUploadLinks's exists for a page moving where it takes
+	// no copies (spacedUploadThere), whose relative links TakenText still
+	// writes as the file's address
+	there func(slug string, from place.Place) func(target string) bool
 }
 
 // uploadCopy: one upload a move takes along: the page that takes it first
@@ -108,6 +112,9 @@ func (pg *Pages) ownHost() string {
 // whoever moves the page writes in.
 func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost(), files: pg.FileStore()}
+	plan.there = func(slug string, from place.Place) func(string) bool {
+		return pg.spacedUploadThere(slug, from, plan.host)
+	}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range slices.Sorted(maps.Keys(moved)) {
 		from, to := pg.PlaceOf(slug), pg.PlaceOf(moved[slug])
@@ -491,6 +498,9 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 	}
 	var edits []edit
 	there := plan.takes(oldSlug, from)
+	if !takesUploads(from, to) && plan.there != nil {
+		there = plan.there(oldSlug, from) // no copies: a link left is read whole where its file is
+	}
 	for _, r := range UploadRefs(masked, plan.host, there) {
 		if name, ok := plan.names[oldSlug][r.Folder+"/"+r.File]; ok {
 			u := pagefiles.UploadURL(to, name)

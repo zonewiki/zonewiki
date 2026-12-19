@@ -125,3 +125,29 @@ func TestAMovedPagesLinksToNamesWithBracketsTakeTheirFiles(t *testing.T) {
 		}
 	}
 }
+
+// A page moved between spaces of the same people with a relative link to
+// a name with a "]", its file left where it is: the link is written whole
+// as the file's address, never cut at the name's first space, so a later
+// move to other people's space still reads it and takes the file along
+// (review 6a4 round 3).
+func TestASamePeopleMoveWritesABracketedNameWholeAsItsAddress(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "Scan [2] j.png"), []byte("j"))
+	from, to := layouttest.Own("alice", "x"), layouttest.Own("alice", "journal/x")
+	plan, err := cn.PlanUploads(map[string]string{from: to})
+	if err != nil || len(plan.Copies) != 0 {
+		t.Fatalf("copies %q, %v", copiesSaid(plan), err)
+	}
+	want := "![j](/uploads/~alice/Scan%20%5B2%5D%20j.png)\n"
+	if got := takenTextOf(t, cn, plan, from, to, "![j](_assets/Scan [2] j.png)\n"); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	movesPutFile(t, cn, to+".md", []byte(want))
+	plan, err = cn.PlanUploads(map[string]string{to: layouttest.Space("dev", "x")})
+	if err != nil || !slices.Equal(copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "Scan [2] j.png") + ":false"}) {
+		t.Errorf("on to dev: copies %q, %v", copiesSaid(plan), err)
+	}
+}
