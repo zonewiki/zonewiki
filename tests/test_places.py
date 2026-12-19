@@ -1640,8 +1640,13 @@ def _answer(client, resp):
 # The headers an answer is set beside another's by: its kind, a file's
 # name, a version's tag and date, how long it may be kept; each differs
 # where a file is there. Not Date (the second it is sent), Content-Length
-# (its text's, compared itself), Set-Cookie (a session's own, made anew)
-# nor Vary (the same for every answer of a route).
+# (its text's, compared itself), Set-Cookie nor Vary (the same for every
+# answer of a route). Set-Cookie: the session's, made anew; and the two
+# that name places, the spaces opened last and the tasks view shown last
+# (web/views.go rememberSpace, rememberTasksPlace), set only after a read
+# that succeeds and only of places the asker sees, and not again while
+# the browser holds the same value: so set or not by what was asked
+# before, not by what is there.
 ANSWER_HEADERS = ("Content-Type", "Content-Disposition", "ETag", "Last-Modified", "Cache-Control")
 
 
