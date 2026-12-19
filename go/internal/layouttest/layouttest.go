@@ -9,9 +9,17 @@
 // for what a place keeps take that folder first. Use it in a test that
 // needs a path under spaces/, _tasks/, _assets/ or .zone/spaces/ as a
 // fixture or an expectation; a test whose subject is the layout itself (a
-// probe table, an upgrade's before and after) spells its paths out. Only
-// the tests of packages place doesn't import may use it (not storage,
-// mdtext, taskfiles' dependencies): they would cycle.
+// probe table, an upgrade's before and after) spells its paths out.
+//
+// What has no function here: the folder of all places is place.SpacesDir
+// (spaces), of the users' places place.UsersDir (spaces/~). A URL path is
+// "/" before the folder's path: "/"+Uploads(Space("dev"), "a.png").
+//
+// Only the tests of packages layouttest doesn't import may use it, or they
+// would cycle: not asker, atomicfile, jsonobj, oplog, storage, mdtext,
+// taskmodel, taskfiles or place (go list -deps ./internal/layouttest). Their
+// tests keep their literal paths; for taskfiles, whose tests spell most of
+// the task paths, the task layout is its own subject as well.
 package layouttest
 
 import (
@@ -26,6 +34,9 @@ const Main = ""
 
 // assetsDir: a place's uploads' folder (place has it only inside Uploads).
 const assetsDir = "_assets"
+
+// Latest: ClosedFile's month for the latest closed tasks, not a month's.
+const Latest = ""
 
 // memberDir: where a space's member list is kept, in the wiki's .zone/.
 const memberDir = ".zone/spaces"
@@ -68,8 +79,15 @@ func ListsFile(folder string) string { return Tasks(folder, taskfiles.ListsName)
 // ListDir: a list's folder in a place.
 func ListDir(folder, name string) string { return Tasks(folder, taskfiles.ListsDirName, name) }
 
-// inList: a list's folder, or the place's tasks' folder with no list.
+// ListsDir: the folder of a place's lists.
+func ListsDir(folder string) string { return Tasks(folder, taskfiles.ListsDirName) }
+
+// inList: a list's folder, or the place's tasks' folder with no list; more
+// than one list is a test's mistake.
 func inList(folder string, list []string) string {
+	if len(list) > 1 {
+		panic("layouttest: more than one list: " + strings.Join(list, ", "))
+	}
 	if len(list) > 0 {
 		return ListDir(folder, list[0])
 	}
@@ -82,23 +100,24 @@ func TasksFile(folder string, list ...string) string {
 }
 
 // ClosedFile: the closed tasks of a list (or of a place in no list), of a
-// month (YYYY-MM) or, month "", the latest.
+// month (YYYY-MM) or, month Latest, the latest.
 func ClosedFile(folder, month string, list ...string) string {
 	name := "closed.json"
-	if month != "" {
+	if month != Latest {
 		name = "closed-" + month + ".json"
 	}
 	return join(inList(folder, list), name)
 }
 
 // TaskFiles: the folder of a task's own files, kept by its place.
-func TaskFiles(folder, id string) string { return Tasks(folder, "files", id) }
+func TaskFiles(folder, id string) string { return join(folder, place.TaskFilesDir, id) }
 
 // TaskUpload: a task's uploads' folder, or one of them (name).
 func TaskUpload(folder, id string, name ...string) string {
 	return join(append([]string{TaskFiles(folder, id), assetsDir}, name...)...)
 }
 
-// MemberList: a space's member list and title (place.MainSpaceFile for the
-// main space's).
+// MemberList: a space's member list and title, by the space's name as its
+// folder below spaces/ has it: MemberList("dev"), MemberList("~alice/shed")
+// for alice's space shed (place.MainSpaceFile for the main space's).
 func MemberList(name string) string { return join(memberDir, name) }

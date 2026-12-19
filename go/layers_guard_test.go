@@ -770,8 +770,9 @@ var testOnlyLeaves = map[string]string{
 }
 
 // testOnlyHelpers: the packages made for tests alone that import of
-// Zonewiki only shared, which the tests of the layers above shared may
-// import though the wiki doesn't, each with why.
+// Zonewiki shared, or what testOnlyHelperImports lists for it, which the
+// tests of the layers above shared may import though the wiki doesn't,
+// each with why.
 var testOnlyHelpers = map[string]string{
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest); imports of Zonewiki only place and taskfiles",
@@ -805,7 +806,8 @@ func belowTheWikiForTests(path string) bool {
 // under go/ imports it but a test's (_test.go), so a layer's tests that
 // may import it reach nothing above them through it, and no code of
 // Zonewiki's leans on a test's helper. Each of testOnlyHelpers the same,
-// but that its own files import shared, nothing else of Zonewiki.
+// but that its own files import of Zonewiki shared, or what
+// testOnlyHelperImports lists for it, nothing else.
 func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
 	fset := token.NewFileSet()
 	read := 0

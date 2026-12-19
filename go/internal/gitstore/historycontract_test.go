@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -323,7 +324,7 @@ func historyDamagedCheck(t *testing.T, dir, sha string) {
 func TestGitstoreTextAtTakesOnlyACommit(t *testing.T) {
 	t.Parallel()
 	h, vs := historyGitMake(t, storagetest.Rules(), []storagetest.HistoryStep{
-		{User: "alice", Message: "first", At: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC), Put: map[string]string{"spaces/priv/p.md": "secret\n"}},
+		{User: "alice", Message: "first", At: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC), Put: map[string]string{layouttest.Space("priv", "p.md"): "secret\n"}},
 	}, nil)
 	dir := h.(*Store).root
 	tree := historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(vs[0])+":spaces/priv")

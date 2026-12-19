@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -59,7 +60,7 @@ func TestGitstoreHeadWhereHEADNamesNoCommitBesideOthers(t *testing.T) {
 // made by hand with another address.
 func TestGitstoreLogFoldsFoldersLiterallyAndTakesLeafAuthors(t *testing.T) {
 	t.Parallel()
-	dir, h := historyMovedRepo(t, "alice", "spaces/dev/x.md")
+	dir, h := historyMovedRepo(t, "alice", layouttest.Space("dev", "x.md"))
 	for _, author := range []string{"carol <carol@leaf>", "dave <dave@example.org>"} {
 		historyGitWrite(t, dir, author[:4]+".md", "# "+author+"\n")
 		historyGitRun(t, dir, "x", time.Now(), "add", "-A")

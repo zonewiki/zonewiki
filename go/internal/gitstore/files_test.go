@@ -52,7 +52,7 @@ func TestGitstoreFilesGoThroughNoLink(t *testing.T) {
 	if err := os.WriteFile(outsideFile, []byte("outside"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	for link, to := range map[string]string{layouttest.Uploads(layouttest.Own("dave")): filepath.Join(st.root, "spaces", "~", "erin", layouttest.Uploads(layouttest.Main)),
+	for link, to := range map[string]string{layouttest.Uploads(layouttest.Own("dave")): filepath.Join(st.root, layouttest.Uploads(layouttest.Own("erin"))),
 		layouttest.Space("dev"): "/nonexistent-outside", layouttest.Own("tofile"): outsideFile, layouttest.Own("throughfile"): filepath.Join(outsideFile, "x"),
 		layouttest.Own("chain"): "tofile", layouttest.Own("bob", "tofile"): filepath.Join(st.root, "notes", "x.pdf")} {
 		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
@@ -180,9 +180,9 @@ func TestGitstoreFilesEntriesNameLinks(t *testing.T) {
 func TestGitstoreFilesEntriesNameWhatTheStoreWontName(t *testing.T) {
 	t.Parallel()
 	st := gitstoreWith(t, storagetest.Rules(), map[string]string{layouttest.TasksFile(layouttest.Main, "git~1"): "[]", layouttest.TasksFile(layouttest.Main, "shop"): "[]",
-		layouttest.Tasks(layouttest.Main, "lists/shop/ZONE~1"): "x", "notes/.git/config": "an inner repository", "other/git~2/x.md": "# X\n"})
+		layouttest.ListDir(layouttest.Main, "shop") + "/ZONE~1": "x", "notes/.git/config": "an inner repository", "other/git~2/x.md": "# X\n"})
 	var got []string
-	err := st.Files().Entries(context.Background(), storage.Under(layouttest.Tasks(layouttest.Main, "lists"), "notes"), func(e storage.Entry) bool {
+	err := st.Files().Entries(context.Background(), storage.Under(layouttest.ListsDir(layouttest.Main), "notes"), func(e storage.Entry) bool {
 		got = append(got, e.Rel)
 		return true
 	})
@@ -249,7 +249,7 @@ func TestGitstoreFilesOpenNoLinkSwappedIn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(outside, "b.png"), []byte("secret"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	file, dir, kept := filepath.Join(st.root, layouttest.Uploads(layouttest.Main), "a.png"), filepath.Join(st.root, "spaces", "dev", layouttest.Uploads(layouttest.Main)), filepath.Join(st.root, "kept")
+	file, dir, kept := filepath.Join(st.root, layouttest.Uploads(layouttest.Main), "a.png"), filepath.Join(st.root, layouttest.Uploads(layouttest.Space("dev"))), filepath.Join(st.root, "kept")
 	var stop atomic.Bool
 	done := make(chan struct{})
 	go func() {

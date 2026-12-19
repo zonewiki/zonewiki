@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -702,7 +703,7 @@ func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
 func TestSizeOfTheWikisFolder(t *testing.T) {
 	dir := t.TempDir()
 	wiki := filepath.Join(dir, "wiki")
-	for rel, text := range map[string]string{"index.md": "12345", "_assets/x.png": "123", ".git/HEAD": "ref", ".zone/config": "secret", "notes/.x/y": "12"} {
+	for rel, text := range map[string]string{"index.md": "12345", layouttest.Uploads(layouttest.Main, "x.png"): "123", ".git/HEAD": "ref", ".zone/config": "secret", "notes/.x/y": "12"} {
 		p := filepath.Join(wiki, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)

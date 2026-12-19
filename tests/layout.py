@@ -41,9 +41,14 @@ def lists_file(folder=MAIN):
     return tasks(folder, "lists.json")
 
 
+def lists_dir(folder=MAIN):
+    """The folder of a place's lists."""
+    return tasks(folder, "lists")
+
+
 def list_dir(folder, name):
     """A list's folder in a place."""
-    return tasks(folder, "lists", name)
+    return _join(lists_dir(folder), name)
 
 
 def tasks_file(folder=MAIN, list=None):

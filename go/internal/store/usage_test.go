@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 )
 
 // countingStore: a fresh wiki that counts, as a serving Zonewiki does, with
@@ -52,12 +53,12 @@ func TestUsageCommitsByKind(t *testing.T) {
 	t.Parallel()
 	st := countingStore(t)
 	st.usageCommit("Update index", []string{"index.md"})
-	st.usageCommit("Add a file", []string{"_assets/a.png", "notes/a.md"})
-	st.usageCommit("Update task", []string{"_tasks/tasks.json"})
-	st.usageCommit("Update task", []string{"spaces/~/ana/_tasks/tasks.json", "spaces/dev/_tasks/lists/x/tasks.json"})
-	st.usageCommit("Rename a page", []string{"a.md", "_tasks/tasks.json"}) // a rename re-points tasks: a page's change
+	st.usageCommit("Add a file", []string{layouttest.Uploads(layouttest.Main, "a.png"), "notes/a.md"})
+	st.usageCommit("Update task", []string{layouttest.TasksFile(layouttest.Main)})
+	st.usageCommit("Update task", []string{layouttest.TasksFile(layouttest.Own("ana")), layouttest.TasksFile(layouttest.Space("dev"), "x")})
+	st.usageCommit("Rename a page", []string{"a.md", layouttest.TasksFile(layouttest.Main)}) // a rename re-points tasks: a page's change
 	st.usageCommit("Update index (MCP)"+history.CommitTrailers("Claude", ""), []string{"index.md"})
-	st.usageCommit("Update task (MCP)"+history.CommitTrailers("", ""), []string{"_tasks/tasks.json"})
+	st.usageCommit("Update task (MCP)"+history.CommitTrailers("", ""), []string{layouttest.TasksFile(layouttest.Main)})
 	// A message is one line unless an assistant's: a page named like the trailer is no assistant.
 	st.usageCommit("Update Assistant: notes", []string{"assistant-notes.md"})
 	st.FlushUsage()
@@ -158,7 +159,7 @@ func TestUsageCountsALandingWithoutGit(t *testing.T) {
 	if _, err := st.Land(Landing{Message: "Update index", Paths: []string{filepath.Join(st.Cfg.Data, "index.md")}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Land(Landing{Message: "Update task", Paths: []string{filepath.Join(st.Cfg.Data, "_tasks", "tasks.json")}}); err != nil {
+	if _, err := st.Land(Landing{Message: "Update task", Paths: []string{filepath.Join(st.Cfg.Data, filepath.FromSlash(layouttest.TasksFile(layouttest.Main)))}}); err != nil {
 		t.Fatal(err)
 	}
 	st.FlushUsage()

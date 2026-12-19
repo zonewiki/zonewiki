@@ -12,6 +12,7 @@ internal/gitrepo 192/209 91.9%
 internal/gitstore 1792/1911 93.8%
 internal/history 309/419 73.7%
 internal/jsonobj 37/57 64.9%
+internal/layouttest 25/25 100.0%
 internal/mcp 1145/2696 42.5%
 internal/mdimport 1010/1032 97.9%
 internal/mdtext 504/547 92.1%

@@ -35,10 +35,10 @@ func storeBenchTree(t testing.TB, dir string, pages int) {
 	t.Helper()
 	para := strings.Repeat("Some words of a page, as a wiki holds them, and a few more. ", 8) + "\n\n"
 	files := map[string]string{
-		layouttest.TasksFile(layouttest.Main):      `[{"id":"1","title":"a task"}]`,
-		layouttest.ClosedFile(layouttest.Main, ""): "[]",
-		"handput/scan.pdf":                         strings.Repeat("%PDF", 1024),
-		".git/HEAD":                                "ref: refs/heads/main\n",
+		layouttest.TasksFile(layouttest.Main):                     `[{"id":"1","title":"a task"}]`,
+		layouttest.ClosedFile(layouttest.Main, layouttest.Latest): "[]",
+		"handput/scan.pdf": strings.Repeat("%PDF", 1024),
+		".git/HEAD":        "ref: refs/heads/main\n",
 	}
 	for i := range pages {
 		folder := fmt.Sprintf("f%03d", i/storeBenchPerFolder)
