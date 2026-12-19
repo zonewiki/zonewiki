@@ -50,6 +50,42 @@ func (tk *Tasks) SetUpTasks() {
 	tk.markTasksChecked(ok)
 }
 
+// CommitLeftTaskFiles: the task files an earlier run left uncommitted (a
+// kill between a write and its commit) committed at the start, in one
+// commit in Zonewiki's name (LandTaskDrafts with ""): who wrote them was
+// in that run's memory only (the draft notes), and left for later the
+// next task write's commit would take them in under its own writer's
+// name. Pages, registries and a task's files stay as they are. Without
+// git it does nothing; where git can't say what is uncommitted it logs
+// that and commits nothing (the next write's catch-up refuses as it
+// would: PendingUnknown). Before the start's other landings of task
+// files (MakeReady), so none takes a leftover into its own commit.
+func (tk *Tasks) CommitLeftTaskFiles() {
+	if !tk.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(tk.Cfg.Data, ".git")) {
+		return
+	}
+	dirs := tk.taskDirs()
+	if len(dirs) == 0 {
+		return
+	}
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	files, err := tk.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(dirs...)})
+	if err != nil {
+		oplog.Logf("The task files not committed before couldn't be listed, so none is committed now: %v", err)
+		return
+	}
+	var paths []string
+	for _, f := range files {
+		if _, ok := tk.TaskFiles.FileOwner(f.Rel); ok {
+			paths = append(paths, filepath.Join(tk.Cfg.Data, filepath.FromSlash(f.Rel)))
+		}
+	}
+	if len(paths) > 0 {
+		tk.LandTaskDrafts(map[string][]string{"": paths}) // its errors logged: the start goes on
+	}
+}
+
 // filedOwners: the owners whose task files a start files (EveryOwner):
 // not an ended space's, whose lists are closed until it is restored, nor
 // one whose space's file can't be read (TasksClosed).

@@ -158,7 +158,8 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 
 // MakeReady: the wiki made ready to serve: the session key, the store's
 // own start (Upkeep's AtStart: the git store's repository, its excludes,
-// .zone/ out of git), its users as StartFromSettings found them
+// .zone/ out of git; then the task files an earlier run left uncommitted:
+// CommitLeftTaskFiles), its users as StartFromSettings found them
 // (NameAtStart: the wiki named, or a new one noted as format 1), the home
 // page, what an earlier run left (drafts, imports, and where the store has
 // upkeep staged copies and cut-off writes' temp files; the start's warning
@@ -179,6 +180,9 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 		for _, w := range warnings {
 			oplog.Logf("%s", w)
 		}
+		// A task file an earlier run left uncommitted, in Zonewiki's name,
+		// before the naming's and MendTaskFiles' landings could take it in.
+		wk.Tasks.CommitLeftTaskFiles()
 	}
 	if err := wk.Spaces.NameAtStart(format, kind); err != nil {
 		Fatal(err)

@@ -1,6 +1,9 @@
 package tasks
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -151,5 +154,39 @@ func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 	}
 	if left := must(cn.UncommittedFiles()); len(left) != 0 {
 		t.Errorf("still uncommitted: %v", left)
+	}
+}
+
+// A task file a killed run left uncommitted has no draft note after the
+// restart (who wrote it was in that run's memory): the start commits it
+// on its own in Zonewiki's name, naming the tasks it changed, rather than
+// leaving it for the next task write's commit under that writer's name.
+// A page left uncommitted, and a file in the task folders that is no task
+// file, stay as they are.
+func TestAStartCommitsATaskFileLeftUncommitted(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	second, file := catchUpLeftover(t, ph, cn)
+	rel, _ := cn.WikiRel(file)
+	cn.ForgetDrafts(rel) // the restart: no draft note
+	page := filepath.Join(cn.Cfg.Data, "index.md")
+	other := filepath.Join(filepath.Dir(file), "notes.txt")
+	for path, text := range map[string]string{page: "# Home\n\nEdited by hand.\n", other: "not a task file\n"} {
+		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cn.CommitLeftTaskFiles()
+	if got, want := catchUpCommit(cn, "HEAD"), "Zonewiki\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+		t.Errorf("the start's commit: %q, want %q", got, want)
+	}
+	var left []string
+	for _, f := range must(cn.UncommittedFiles()) {
+		left = append(left, filepath.Base(f.Filepath))
+	}
+	slices.Sort(left)
+	if want := []string{"index.md", "notes.txt"}; !slices.Equal(left, want) {
+		t.Errorf("uncommitted after the start: %v, want %v", left, want)
 	}
 }
