@@ -291,21 +291,13 @@ type NoshareEntry struct {
 }
 
 // ResolveRelativeLink resolves a link target (without .md) against the
-// source page's folder, ../ and ./ normalized; "" when nothing is left.
+// source page's folder, ../ and ./ normalized, ".." stopping at the top;
+// "" when nothing is left. The wiki's one store's answer
+// (place.ResolvePath under place.OneStore).
 func ResolveRelativeLink(href, source string) string {
-	parts := strings.Split(source, "/")
-	var norm []string
-	for _, part := range append(parts[:len(parts)-1:len(parts)-1], strings.Split(href, "/")...) {
-		switch {
-		case part == "..":
-			if len(norm) > 0 {
-				norm = norm[:len(norm)-1]
-			}
-		case part != "" && part != ".":
-			norm = append(norm, part)
-		}
-	}
-	return strings.Join(norm, "/")
+	f, _ := place.FromPage(place.OneStore, source)
+	rel, _ := place.ResolvePath(f, href)
+	return rel
 }
 
 // HasAnyPrefix: s starts with one of prefixes.
@@ -335,20 +327,25 @@ func ResolveBareLink(href, source string) string {
 }
 
 // LinkTarget: the slug a relative markdown link from source leads to ("" when
-// external), and whether it names the file (.md).
+// external, "/page/…" too), and whether it names the file (.md). The
+// wiki's one store's answer (place.ResolveHref under place.OneStore).
 func LinkTarget(href, source string) (string, bool) {
-	if strings.HasSuffix(href, ".md") {
-		return ResolveMdLink(href, source), true
+	md := strings.HasSuffix(href, ".md")
+	f, _ := place.FromPage(place.OneStore, source)
+	if rel, form, ok := place.ResolveHref(f, href); ok && form != place.Abs {
+		return rel, md
 	}
-	return ResolveBareLink(href, source), false
+	return "", md
 }
 
-// RelHref: a relative link to target from the folder dir, as a .md link or bare.
+// RelHref: a relative link to target from the folder dir, as a .md link or
+// bare (place.HrefFor under place.OneStore, from a page in dir).
 func RelHref(target, dir string, md bool) string {
+	f, _ := place.FromPage(place.OneStore, dir+"/x")
 	if md {
-		return RelPath(target, dir) + ".md"
+		return place.HrefFor(f, target, place.RelMd)
 	}
-	return RelPath(target, dir)
+	return place.HrefFor(f, target, place.RelBare)
 }
 
 // NotSpace: a character of a link's href in markdown, which ends at a

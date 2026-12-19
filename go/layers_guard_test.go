@@ -451,6 +451,7 @@ var renderImports = map[string]string{
 // imports, each with why: leaves. What a place is reads no file and knows
 // no asker or wiki, so neither os nor any package above it.
 var placeImports = map[string]string{
+	"zonewiki/internal/mdtext":    "a wikilink's slug and whether it is written from the top, which a link resolves by (links.go)",
 	"zonewiki/internal/taskfiles": "the tasks' folder, which a task's files' folder is in",
 	"zonewiki/internal/taskmodel": "a task's owner, whose place OwnerFolder and FolderOwner give",
 }

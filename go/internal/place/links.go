@@ -1,0 +1,440 @@
+// Links resolved and written under the layout of the time: a wikilink's
+// page, a markdown link's href, from the text they are written in
+// (design-6b). Under OneStore every answer is the one the wiki gave
+// before (mdtext.LinkSlug, pagefiles.LinkTarget and RelHref); under
+// SpaceStores a link is its space's: a bare one in the text's own space,
+// a "/"-led one in the space it names first.
+
+package place
+
+import (
+	"path"
+	"strings"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/taskmodel"
+)
+
+// From: where a text's links are resolved from, under its layout: the
+// space it is in (its store's key) and the folders below that space's
+// top it is in. Made by FromPage, FromSpace or FromNowhere only: the
+// zero From (a field never set) resolves no link and writes none, in
+// either layout, so that nothing resolves from the top by default.
+type From struct {
+	set    bool
+	layout StoreLayout
+	key    string // the space's store key (StoreOf); "" under OneStore
+	spaced bool   // a space is known: every From under OneStore, none of FromNowhere's under SpaceStores
+	dir    string // the folders the text is in, below the space's top, as its page's rel spells them
+}
+
+// personalSpaceName: the private space under a user's folder that is
+// their personal space, where their own tasks are (OwnerSpace).
+const personalSpaceName = "home"
+
+// FromPage: the From of the page rel's text under l; false where the
+// rel is no one's (StoreOf) or, under SpaceStores, spelled with an empty,
+// "." or ".." name inside its space.
+func FromPage(l StoreLayout, rel string) (From, bool) {
+	key, inner, ok := StoreOf(l, rel)
+	if !ok || l == SpaceStores && !cleanRel(inner) {
+		return From{}, false
+	}
+	dir := inner[:max(strings.LastIndex(inner, "/"), 0)] // "" at the top
+	return From{set: true, layout: l, key: key, spaced: true, dir: dir}, true
+}
+
+// FromSpace: the From of a text with no page that is kept in the space
+// key (a task's note: OwnerSpace), at the space's top. Under OneStore the
+// key is not asked: every text is the one store's, and such a text's
+// links resolve from the wiki's top, as before. The zero From where key
+// is no space's under SpaceStores, or l is no layout.
+func FromSpace(l StoreLayout, key string) From {
+	switch {
+	case l == OneStore:
+		return From{set: true, layout: l, spaced: true}
+	case l == SpaceStores && spaceKey(key):
+		return From{set: true, layout: l, key: key, spaced: true}
+	}
+	return From{}
+}
+
+// FromNowhere: the From of a text no space is known for (a link copied to
+// be pasted anywhere). Under SpaceStores it resolves only links that name
+// their space ("/dev/x", "/page/dev/x") and writes every link so; under
+// OneStore it is the wiki's top.
+func FromNowhere(l StoreLayout) From {
+	switch l {
+	case OneStore:
+		return From{set: true, layout: l, spaced: true}
+	case SpaceStores:
+		return From{set: true, layout: l}
+	}
+	return From{}
+}
+
+// OwnerSpace: the space an owner's tasks are kept in under SpaceStores,
+// the From of their texts: the shared owner's main, a user's their
+// personal space (~/<user>/home), a private space's its own, a group's
+// the space of its name; false for the zero Owner and an owner no space
+// is (a name StoreOf refuses, a group called main).
+func OwnerSpace(o taskmodel.Owner) (key string, ok bool) {
+	g, group := o.Group()
+	u, user := o.User()
+	space, private := o.Space()
+	switch {
+	case o.Check() != nil:
+		return "", false
+	case o.Shared():
+		return MainSpaceName, true
+	case group && g != MainSpaceName:
+		key = g
+	case user && private && space != personalSpaceName:
+		key = UserMark + "/" + u + "/" + space
+	case user && !private:
+		key = UserMark + "/" + u + "/" + personalSpaceName
+	}
+	if !spaceKey(key) {
+		return "", false
+	}
+	return key, true
+}
+
+// LinkCandidates: the rels a wikilink's page part (trimmed, as LinkSlug
+// takes it) may name from f, in order: the name as written (a file synced
+// in, "Meeting Notes"), then its slug; once where they are one, none
+// where the link resolves to nothing (ResolveLink).
+func LinkCandidates(f From, page string) []string {
+	written, slug, ok := linkRels(f, page)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, rel := range []string{written, slug} {
+		if rel != "" && (len(out) == 0 || out[0] != rel) {
+			out = append(out, rel)
+		}
+	}
+	return out
+}
+
+// ResolveLink: the page a wikilink's page part (trimmed) names from f:
+// the name as written where isPage has it, else its slug. Under OneStore
+// LinkSlug's answer, from the top; under SpaceStores a bare link is in
+// f's space (from its top, not the page's folder), a "/"-led one in the
+// space its first names say (lowercased; the rest is slugged, never the
+// space's key); false where it names no space, f knows none for a bare
+// link, or nothing is left.
+func ResolveLink(f From, page string, isPage func(rel string) bool) (rel string, ok bool) {
+	written, slug, ok := linkRels(f, page)
+	if !ok {
+		return "", false
+	}
+	if written != "" && isPage(written) {
+		return written, true
+	}
+	return slug, slug != ""
+}
+
+// linkRels: the written-name rel ("" where it can't be one) and the slug
+// rel ("" where nothing is left) a wikilink's page names from f; false
+// where it names none (ResolveLink).
+func linkRels(f From, page string) (written, slug string, ok bool) {
+	switch {
+	case !f.set:
+		return "", "", false
+	case f.layout == OneStore:
+		return page, mdtext.ToSlug(page), true
+	case mdtext.TopLink(page):
+		key, inner, ok := topLinkSpace(page)
+		if !ok {
+			return "", "", false
+		}
+		return spaceRels(key, inner)
+	case f.spaced:
+		return spaceRels(f.key, page)
+	}
+	return "", "", false
+}
+
+// spaceRels: linkRels' rels for the page part inner of the space key.
+func spaceRels(key, inner string) (written, slug string, ok bool) {
+	if cleanRel(inner) {
+		written = key + "/" + inner
+	}
+	if s := mdtext.ToSlug(inner); s != "" {
+		slug = key + "/" + s
+	}
+	return written, slug, written != "" || slug != ""
+}
+
+// topLinkSpace: the space a "/"-led wikilink's first names say (one name,
+// or three after "~": "/~/alice/home/x"), each trimmed and lowercased,
+// and the rest of the link as written; false where they are no space's or
+// nothing follows.
+func topLinkSpace(page string) (key, inner string, ok bool) {
+	names := strings.Split(strings.TrimPrefix(strings.TrimSpace(page), "/"), "/")
+	n := 1
+	if strings.TrimSpace(names[0]) == UserMark {
+		n = 3
+	}
+	if len(names) <= n {
+		return "", "", false
+	}
+	for i := range n {
+		names[i] = strings.ToLower(strings.TrimSpace(names[i]))
+	}
+	key = strings.Join(names[:n], "/")
+	return key, strings.Join(names[n:], "/"), spaceKey(key)
+}
+
+// HrefForm: how a markdown link's href is written: relative to its
+// text's folder, to the page's file (RelMd, "x.md") or bare (RelBare,
+// "x"), or from the top (Abs, "/page/x").
+type HrefForm int
+
+const (
+	// RelMd: relative to the text's folder, to the page's file ("../x.md").
+	RelMd HrefForm = iota
+	// RelBare: relative to the text's folder, without an extension ("../x").
+	RelBare
+	// Abs: from the top, the page's address ("/page/x").
+	Abs
+)
+
+// ResolveHref: the page a markdown link's href leads to from f, and how
+// it is written. It only resolves: which hrefs a caller leaves alone (a
+// folder, a file of another extension, Zonewiki's own _folders) stays the
+// caller's. False for an external href (a scheme, "//", "/" but
+// "/page/", an anchor) and where nothing is left. Under OneStore
+// pagefiles.LinkTarget's answer ("..": clamped at the top) or the rel
+// after "/page/" as written; under SpaceStores a relative href is in f's
+// space, ".." above its top refused, and "/page/" must name a space.
+func ResolveHref(f From, href string) (rel string, form HrefForm, ok bool) {
+	if !f.set {
+		return "", RelBare, false
+	}
+	if rest, abs := strings.CutPrefix(href, "/page/"); abs {
+		if f.layout == SpaceStores {
+			if _, inner, ok := StoreOf(SpaceStores, rest); !ok || !cleanRel(inner) {
+				return "", Abs, false
+			}
+		}
+		return rest, Abs, rest != ""
+	}
+	if p, md := strings.CutSuffix(href, ".md"); md {
+		if hasAnyPrefix(href, "http://", "https://", "//", "/") {
+			return "", RelMd, false
+		}
+		rel, ok = ResolvePath(f, p)
+		return rel, RelMd, ok
+	}
+	if hasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") {
+		return "", RelBare, false
+	}
+	rel, ok = ResolvePath(f, href)
+	return rel, RelBare, ok
+}
+
+// ResolvePath: the rel a path relative to f's folder names, "." and ".."
+// normalized (pagefiles.ResolveRelativeLink's step, without the href's
+// rules): under OneStore ".." stops at the top, as before; under
+// SpaceStores ".." above the space's top is refused, and so is a path of
+// FromNowhere. False where nothing is left.
+func ResolvePath(f From, p string) (string, bool) {
+	if !f.set || !f.spaced {
+		return "", false
+	}
+	var names, norm []string
+	if f.dir != "" {
+		names = strings.Split(f.dir, "/")
+	}
+	for _, name := range append(names, strings.Split(p, "/")...) {
+		switch {
+		case name == ".." && len(norm) > 0:
+			norm = norm[:len(norm)-1]
+		case name == ".." && f.layout == SpaceStores:
+			return "", false
+		case name != ".." && name != "" && name != ".":
+			norm = append(norm, name)
+		}
+	}
+	rel := strings.Join(norm, "/")
+	if f.layout == SpaceStores && rel != "" {
+		rel = f.key + "/" + rel
+	}
+	return rel, rel != ""
+}
+
+// LinkFor: the page part of a wikilink to rel written in f's text, where
+// written is the page part it replaces (a writer keeps its words). Under
+// OneStore rel, "/"-led where written was; under SpaceStores the rel
+// inside the space where rel is in f's and written wasn't "/"-led, else
+// "/<key>/<inner>". "" where f or rel is no one's.
+func LinkFor(f From, written, rel string) string {
+	switch {
+	case !f.set:
+		return ""
+	case f.layout == OneStore && mdtext.TopLink(written):
+		return "/" + rel
+	case f.layout == OneStore:
+		return rel
+	}
+	key, inner, ok := StoreOf(f.layout, rel)
+	switch {
+	case !ok:
+		return ""
+	case f.spaced && key == f.key && !mdtext.TopLink(written):
+		return inner
+	}
+	return "/" + key + "/" + inner
+}
+
+// HrefFor: a markdown link's href to rel from f in the form asked: a
+// relative one from f's folder (pagefiles.RelHref's), or "/page/rel".
+// Under SpaceStores a relative form only to a rel of f's own space, else
+// "/page/rel". "" where f or rel is no one's.
+func HrefFor(f From, rel string, form HrefForm) string {
+	if !f.set {
+		return ""
+	}
+	inner := rel
+	if f.layout == SpaceStores {
+		key, in, ok := StoreOf(f.layout, rel)
+		if !ok {
+			return ""
+		}
+		if !f.spaced || key != f.key {
+			form = Abs
+		}
+		inner = in
+	}
+	switch form {
+	case Abs:
+		return "/page/" + rel
+	case RelMd:
+		return relPath(inner, f.dir) + ".md"
+	}
+	return relPath(inner, f.dir)
+}
+
+// Converter: links rewritten from one From to another, through a map of
+// rels (6c's change of layout: Convert).
+type Converter struct {
+	from, to From
+	moved    func(oldRel string) (string, bool)
+}
+
+// Convert: a Converter that resolves a link under from, maps its rel by
+// moved (any rel, a page's or not; false: it has no place under to) and
+// writes it under to.
+func Convert(from, to From, moved func(oldRel string) (string, bool)) Converter {
+	return Converter{from, to, moved}
+}
+
+// Link: a wikilink's page part rewritten (isPage: the pages under from);
+// as written and false where it doesn't resolve, moved has no place for
+// it or to can't write it.
+func (c Converter) Link(page string, isPage func(rel string) bool) (string, bool) {
+	rel, ok := ResolveLink(c.from, page, isPage)
+	if !ok {
+		return page, false
+	}
+	if rel, ok = c.moved(rel); !ok {
+		return page, false
+	}
+	if out := LinkFor(c.to, page, rel); out != "" {
+		return out, true
+	}
+	return page, false
+}
+
+// Href: a markdown link's href rewritten in its form where to can write
+// that (HrefFor); as written and false as Link.
+func (c Converter) Href(href string) (string, bool) {
+	rel, form, ok := ResolveHref(c.from, href)
+	if !ok {
+		return href, false
+	}
+	if rel, ok = c.moved(rel); !ok {
+		return href, false
+	}
+	if out := HrefFor(c.to, rel, form); out != "" {
+		return out, true
+	}
+	return href, false
+}
+
+// spaceKey: key is a space's store key under SpaceStores, as spelled.
+func spaceKey(key string) bool {
+	k, _, ok := StoreOf(SpaceStores, key+"/x")
+	return ok && k == key
+}
+
+// cleanRel: rel names a file by names alone: none empty, "." or "..".
+func cleanRel(rel string) bool {
+	for name := range strings.SplitSeq(rel, "/") {
+		if name == "" || name == "." || name == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+func hasAnyPrefix(s string, prefixes ...string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// relPath: target relative to the folder start, as filepath.Rel spells it
+// on a system of "/" (pagefiles.RelPath, whose answers RelHref gave), or
+// target where it can't be.
+func relPath(target, start string) string {
+	if start == "" {
+		start = "."
+	}
+	base, targ := path.Clean(start), path.Clean(target)
+	if targ == base {
+		return "."
+	}
+	if base == "." {
+		base = ""
+	}
+	if (base != "" && base[0] == '/') != (targ != "" && targ[0] == '/') {
+		return target
+	}
+	b0, bi, t0 := firstDiffering(base, targ)
+	switch {
+	case base[b0:bi] == "..":
+		return target
+	case b0 == len(base):
+		return targ[t0:]
+	}
+	up := ".." + strings.Repeat("/..", strings.Count(base[b0:], "/"))
+	if t0 != len(targ) {
+		up += "/" + targ[t0:]
+	}
+	return path.Clean(up)
+}
+
+// firstDiffering: where the first name base and targ differ in starts
+// (base[b0:bi], targ[t0:]), as filepath.Rel walks them.
+func firstDiffering(base, targ string) (b0, bi, t0 int) {
+	ti := 0
+	for {
+		for bi < len(base) && base[bi] != '/' {
+			bi++
+		}
+		for ti < len(targ) && targ[ti] != '/' {
+			ti++
+		}
+		if targ[t0:ti] != base[b0:bi] {
+			return b0, bi, t0
+		}
+		bi, ti = min(bi+1, len(base)), min(ti+1, len(targ))
+		b0, t0 = bi, ti
+	}
+}
