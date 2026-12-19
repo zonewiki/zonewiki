@@ -2660,6 +2660,22 @@ def test_a_copy_refused_as_another_users_stays_for_its_own_user():
     assert got == {"named": "alice", "posts": 1, "left": ["old"], "next": ["zone-copy|alice|p|old"]}
 
 
+def test_a_copy_names_its_user_as_signed_in_whatever_the_key_encodes():
+    """copy_user is the user as the body's data-user has it (the server
+    compares it with the signed-in user's name as is), not as its key
+    encodes it: a name with a '|', '%' or a letter outside ASCII."""
+    got = editsync_run("""
+      const st = fakeStorage();
+      const user = 'Zoë|50%';
+      const store = copyStore({ storage: () => st, user, now: () => 1000 });
+      store.editor('p').keep({ text: 'mine\\n', fields: [['leaving', '1']] });
+      const copy = store.editor('p').waiting()[0];
+      return { key: copy.key.startsWith('zone-copy|Zo%C3%AB%7C50%25|p|'),
+               named: Object.fromEntries(store.editor('p').data(copy)).copy_user };
+    """)
+    assert got == {"key": True, "named": "Zoë|50%"}
+
+
 def test_a_copy_of_the_text_loaded_goes_unsent_and_a_new_page_takes_only_new_pages_copies():
     """Replay 1-2: a copy of the editor's kind (whole page, or the same
     section heading) holding the text loaded goes with no request; one of
@@ -2772,7 +2788,8 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       out.limit = timers.filter(t => t.fn).map(t => t.ms);
       timers.filter(t => t.fn).forEach(t => t.fn());
       await settle(); await settle();
-      out.posts = posts.map(p => [p.url, p.data.find(([n]) => n === 'content')[1], p.data.some(([n, v]) => n === 'replay' && v === '1')]);
+      out.posts = posts.map(p => [p.url, p.data.find(([n]) => n === 'content')[1], p.data.some(([n, v]) => n === 'replay' && v === '1'),
+                                  p.data.find(([n]) => n === 'copy_user')?.[1] ?? null]);
       out.submitted = submitted.slice();
       // Back from the back/forward cache: the button as it was.
       h.pageshow({ persisted: true });
@@ -2796,8 +2813,8 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
     assert got["busy"] == ["Signing out…", "true"]
     assert got["restored"] == ["Sign out", None]
     assert got["second"] == [True, True, [["zone-copy-signedout|alice"]]] and got["secondAfter"] == 1
-    assert got["posts"] == [["/api/save/p", "first", True], ["/api/save/caf%C3%A9", "second", True],
-                            ["/api/save/q", "third", True]]
+    assert got["posts"] == [["/api/save/p", "first", True, "alice"], ["/api/save/caf%C3%A9", "second", True, "alice"],
+                            ["/api/save/q", "third", True, "alice"]]
     assert got["submitted"] == [["zone-copy-signedout|alice"]]
     assert got["empty"] is False and got["emptySubmitted"] == 0
 
