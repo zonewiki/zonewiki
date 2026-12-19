@@ -109,13 +109,19 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // adds (a write expected not to be there) the wiki has no room for
 // (CheckRoom) is refused before the store is asked, unless it AsksNoRoom.
 // l.Placing is called by the store, as storage.Landing's: at most once in
-// all (an ErrBusy try never called it), its func once after it.
+// all (an ErrBusy try never called it), its func once after it. A
+// version names the co-writers of the drafts it takes in (withCoWriters);
+// where they can't be read nothing is written.
 func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
+	message := l.Message
 	defer func() {
 		if err != nil {
-			oplog.Logf("commit %q: %v", l.Message, err)
+			oplog.Logf("commit %q: %v", message, err)
 		}
 	}()
+	if l.Message, err = st.withCoWriters(l); err != nil {
+		return storage.Landed{}, err
+	}
 	if !l.places() {
 		return st.landPaths(l)
 	}
@@ -142,6 +148,48 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 			return d, err
 		}
 	}
+}
+
+// withCoWriters: l's message with a Co-authored-by trailer for every
+// writer of the drafts of the rels it writes or commits (Writes, Paths,
+// Also) other than its author (versionAuthor, so a visitor is named as
+// the history names them), each once, in the order the drafts name them;
+// l's message alone for a draft (no version) or where no other wrote. The
+// one place a co-writer is written. An error where a draft can't be read,
+// or a path is outside the wiki: the landing is refused, nothing written,
+// never a version without its co-writers.
+//
+// Read before the store's commit lock, as the store's join of a draft's
+// writers is decided under it: sound because every page write holds the
+// pages lock (pages' LandFiles and CommitThere check it held), and a task
+// commit takes it before the task files' lock, so no write joins a draft
+// between this read and the commit. A move's From is not read: a moved
+// page's draft is committed before the move.
+func (st *Store) withCoWriters(l Landing) (string, error) {
+	if l.Draft {
+		return l.Message, nil
+	}
+	rels, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
+	if err != nil {
+		return "", err
+	}
+	for _, w := range l.Writes {
+		rels = append(rels, w.Rel)
+	}
+	author, _ := versionAuthor(l.User)
+	var names, lines []string
+	for _, rel := range rels {
+		draft, err := st.Draft(rel)
+		if err != nil {
+			return "", fmt.Errorf("commit %q: who wrote %s's draft can't be read, so its co-writers can't be named: nothing written: %w", l.Message, rel, err)
+		}
+		for _, w := range draft.Writers {
+			if name, _ := versionAuthor(w); name != "" && name != author && !slices.Contains(names, name) {
+				names, lines = append(names, name), append(lines, history.CoWriterTrailerKey+": "+commitAuthor(w))
+			}
+		}
+	}
+	return history.WithTrailers(l.Message, lines), nil
 }
 
 // places: l is the git store's to place or commit under its lock
