@@ -18,11 +18,17 @@ import (
 
 // ResolveUpload: the file of p's uploads that href, a link's target on the
 // page kept at pageRel (its path in the wiki, "spaces/dev/recipes/soup.md")
-// whose place is p (the caller's PlaceOf(pageRel)), reaches: ok only where
-// href, walked from the page's folder, ends in p's own uploads' folder
-// (UploadRel(p, name)) with name one an upload can have (UploadNamed).
-// The wiki's guide's links reach the main space's uploads, where its
-// uploads are kept (UploadPlace).
+// whose place is p, reaches: ok only where href, walked from the page's
+// folder, ends in p's own uploads' folder (UploadRel(p, name)) with name
+// one an upload can have (UploadNamed). The wiki's guide's links reach the
+// main space's uploads, where its uploads are kept (UploadPlace): the
+// caller maps a guide's p to Everyone itself before UploadRel or UploadURL.
+//
+// p must be PlaceOf(pageRel), of the very rel resolved (on a move, the
+// page's old rel's place, not the target's): which folders are private
+// spaces is the settings', which this can't read, so a personal p given
+// for a page of one of its user's private spaces is not caught, and
+// resolves in the personal space's uploads (the same user's files).
 //
 // Refused (ok false), never clamped: a ".." above p's folder, which also
 // keeps a private space's link from its user's personal space; a link
