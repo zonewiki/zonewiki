@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -449,3 +450,136 @@ func TestRouterOneStoreKeepsItsErrors(t *testing.T) {
 		t.Errorf("Names in an unopened store: %v", err)
 	}
 }
+
+// Under OneStore Taken is the store's own: a page it holds is taken, a
+// case variant of it too, a free name not.
+func TestRouterOneStoreTakenIsTheStores(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "idea.md"), []byte("# Idea\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	open := func(Key, string, storage.NameRules) (storage.Store, error) {
+		return gitstore.Open(dir, routerRules, gitstore.Options{NoHistory: true})
+	}
+	oneStore := func(rel string) (Key, string, bool) { return "", rel, true }
+	r := New(oneStore, func() []Key { return []Key{""} }, open, routerRules)
+	for rel, want := range map[string]bool{"idea.md": true, "Idea.MD": true, "free.md": false} {
+		if got, err := r.Taken(ctx, rel); err != nil || got != want {
+			t.Errorf("Taken(%q): %v, %v; want %v", rel, got, err, want)
+		}
+	}
+}
+
+// A store's error that says "not there", or a store dropped from the
+// keys while a listing runs, never makes the listing's error read as
+// storage.ErrNotExist (a folder not there, nothing in it): it fails
+// closed. An open's other causes stay reachable, its text naming none.
+func TestRouterListingNeverReadsAsNotThere(t *testing.T) {
+	t.Parallel()
+	keys := []Key{"main", "dev"}
+	errs := map[Key]error{"dev": storage.ErrNotExist}
+	var refused error
+	open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+		if key == "dev" && refused != nil {
+			return nil, refused
+		}
+		return routerListing{errs: errs, key: key}, nil
+	}
+	r := New(routerSpaces, func() []Key { return keys }, open, routerRules)
+	if _, err := routerNames(r, storage.Whole()); !errors.Is(err, ErrStore) || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("a store's ErrNotExist: %v reads as not there %v", err, errors.Is(err, storage.ErrNotExist))
+	}
+
+	r = New(routerSpaces, func() []Key { return keys }, open, routerRules)
+	errs["dev"] = nil
+	err := r.Names(context.Background(), storage.Whole(), func(string) bool { keys = []Key{"main"}; return true })
+	keys = []Key{"main", "dev"}
+	if errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("a store dropped mid-listing: %v reads as not there", err)
+	}
+
+	r = New(routerSpaces, func() []Key { return keys }, open, routerRules)
+	for _, cause := range []error{os.ErrPermission, storage.ErrNotExist} {
+		refused = cause
+		_, err := routerNames(r, storage.Whole())
+		_, _, readErr := r.Read(context.Background(), "dev/p")
+		if errors.Is(err, os.ErrPermission) != (cause == os.ErrPermission) || errors.Is(err, storage.ErrNotExist) ||
+			errors.Is(readErr, os.ErrPermission) != (cause == os.ErrPermission) || errors.Is(readErr, storage.ErrNotExist) {
+			t.Errorf("an open failing with %v: listing %v, read %v", cause, err, readErr)
+		}
+		if routerLeaks(err, "permission") != "" || strings.Contains(err.Error(), "dev") {
+			t.Errorf("the listing's error names the store or its cause: %q", err)
+		}
+	}
+}
+
+// The routed files and folders reach their store, or say why; PagePath
+// is ErrNotExist for no one's slug and ErrNoFile where the store keeps
+// no file; Store refuses a key that is none; Close closes each store
+// opened and forgets it.
+func TestRouterRoutesFilesAndCloses(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r, _ := routerRoots(t, nil)
+	f, err := r.Files().Open(ctx, "dev/notes/a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(f); err != nil || string(got) != "# A\n" || f.Info().Rel != "dev/notes/a.md" {
+		t.Errorf("Files().Open: %q, %v, %q", got, err, f.Info().Rel)
+	}
+	f.Close()
+	if _, err := r.Files().Open(ctx, "recipes/top.md"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Files().Open of no one's: %v", err)
+	}
+	if _, err := r.Files().Stat(ctx, "recipes/top.md"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Files().Stat of no one's: %v", err)
+	}
+	if got, err := r.Files().List(ctx, "dev/notes"); err != nil || len(got) != 1 || got[0].Rel != "dev/notes/a.md" {
+		t.Errorf("Files().List(dev/notes): %+v, %v", got, err)
+	}
+	if _, err := r.PagePath(ctx, "recipes/top"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("PagePath of no one's: %v", err)
+	}
+	if _, err := r.Store("other"); err == nil {
+		t.Error("Store of no key: no error")
+	}
+
+	broken := map[Key]error{"dev": errors.New("gone")}
+	b, _ := routerRoots(t, broken)
+	if _, err := b.Folders(ctx, "dev/notes"); err == nil {
+		t.Error("Folders in an unopened store: no error")
+	}
+	if _, err := b.Files().List(ctx, "dev"); err == nil {
+		t.Error("Files().List in an unopened store: no error")
+	}
+	if _, err := b.Files().Open(ctx, "dev/idea.md"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Files().Open in an unopened store: %v", err)
+	}
+
+	closed, opened := 0, 0
+	open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+		opened++
+		return routerClosing{routerListing{key: key}, &closed}, nil
+	}
+	c := New(routerSpaces, func() []Key { return []Key{"main", "dev"} }, open, routerRules)
+	if _, err := c.PagePath(ctx, "dev/p"); !errors.Is(err, storage.ErrNoFile) {
+		t.Errorf("PagePath in a store of no files: %v", err)
+	}
+	if err := c.Close(); err != nil || closed != 1 {
+		t.Errorf("Close: %v, %d closed; want the one opened", err, closed)
+	}
+	if _, err := c.Store("dev"); err != nil || opened != 2 || c.Close() != nil || closed != 2 {
+		t.Errorf("after Close the store isn't opened again: %d opened, %d closed", opened, closed)
+	}
+}
+
+// routerClosing: a store that counts its Close.
+type routerClosing struct {
+	routerListing
+	closed *int
+}
+
+func (c routerClosing) Close() error { *c.closed++; return nil }

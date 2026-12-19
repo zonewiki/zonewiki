@@ -87,12 +87,11 @@ func (r *Router) Store(key Key) (Entry, error) {
 	}
 	prefix := string(key)
 	raw, err := r.open(key, prefix, r.rules.Below(prefix))
-	// Not wrapped: a folder not there would read as "no page" (ErrNotExist).
 	switch {
 	case err != nil && key == "":
-		return Entry{}, fmt.Errorf("the pages' store couldn't be opened: %v", err) // as before the router
+		return Entry{}, fmt.Errorf("the pages' store couldn't be opened: %w", reachable(err)) // as before the router
 	case err != nil:
-		return Entry{}, fmt.Errorf("the store of %q couldn't be opened: %v", key, err)
+		return Entry{}, fmt.Errorf("the store of %q couldn't be opened: %w", key, reachable(err))
 	}
 	e := Entry{Key: key, Prefix: prefix, Raw: raw, Store: under(prefix, raw)}
 	r.opened[key] = e
@@ -318,8 +317,25 @@ type storeError struct{ cause error }
 // Error: ErrStore's text, naming no store and no word of the cause.
 func (e *storeError) Error() string { return ErrStore.Error() }
 
-// Unwrap: ErrStore and the cause, for errors.Is and errors.As.
-func (e *storeError) Unwrap() []error { return []error{ErrStore, e.cause} }
+// Unwrap: ErrStore and the cause, for errors.Is and errors.As; the
+// cause only if it isn't storage.ErrNotExist, which over several stores
+// would read as "nothing there" (fails closed; the log keeps it).
+func (e *storeError) Unwrap() []error {
+	if errors.Is(e.cause, storage.ErrNotExist) {
+		return []error{ErrStore}
+	}
+	return []error{ErrStore, e.cause}
+}
+
+// reachable: err to wrap for errors.Is and errors.As, unless it is
+// storage.ErrNotExist: a store's folder not there must not read as "no
+// page"; then only its words.
+func reachable(err error) error {
+	if errors.Is(err, storage.ErrNotExist) {
+		return errors.New(err.Error())
+	}
+	return err
+}
 
 // Folders: the folders directly in under holding something: its store's
 // where under is a store's folder or below one; else from the keys, the
