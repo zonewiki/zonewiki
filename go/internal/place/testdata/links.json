@@ -93,6 +93,8 @@
     {"from": {"page": "dev/notes/p"}, "form": "md", "one": {"rel": "dev/idea", "want": "../idea.md"}, "spaces": {"rel": "dev/idea", "want": "../idea.md"}},
     {"from": {"page": "dev/notes/p"}, "form": "bare", "one": {"rel": "dev/notes/x", "want": "x"}, "spaces": {"rel": "dev/notes/x", "want": "x"}},
     {"from": {"page": "dev/notes/p"}, "form": "bare", "one": {"rel": "dev/notes", "want": "."}, "spaces": {"rel": "dev/notes", "want": "."}},
+    {"from": {"page": "dev/notes/p"}, "form": "bare", "one": {"rel": "/a", "want": "/a"}, "spaces": {"rel": "/a"}},
+    {"from": {"page": "../q/p"}, "form": "bare", "one": {"rel": "a", "want": "a"}, "spaces": {"rel": "a"}},
     {"from": {"page": "dev/notes/p"}, "form": "abs", "one": {"rel": "dev/x", "want": "/page/dev/x"}, "spaces": {"rel": "dev/x", "want": "/page/dev/x"}},
     {"from": {"page": "dev/notes/p"}, "form": "md", "one": {"rel": "x", "want": "../../x.md"}, "spaces": {"rel": "main/x", "want": "/page/main/x"}},
     {"from": {"page": "dev/p"}, "form": "bare", "spaces": {"rel": "~/alice/home/x", "want": "/page/~/alice/home/x"}},
