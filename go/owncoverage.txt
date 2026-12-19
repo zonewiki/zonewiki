@@ -19,13 +19,13 @@ internal/mdtext 514/558 92.1%
 internal/modetest 14/20 70.0%
 internal/news 512/728 70.3%
 internal/oplog 15/17 88.2%
-internal/pagefiles 135/284 47.5%
+internal/pagefiles 163/288 56.6%
 internal/pages 2666/3234 82.4%
 internal/people 961/1025 93.8%
-internal/place 200/201 99.5%
+internal/place 379/380 99.7%
 internal/refusal 0/8 0.0%
-internal/render 636/681 93.4%
-internal/router 442/498 88.8%
+internal/render 886/927 95.6%
+internal/router 462/518 89.2%
 internal/router/routertest 0/52 0.0%
 internal/said 0/2 0.0%
 internal/search 836/997 83.9%
@@ -36,7 +36,7 @@ internal/shared/sharedtest 42/43 97.7%
 internal/spaces 1946/2269 85.8%
 internal/storage 365/367 99.5%
 internal/storage/storagetest 0/1541 0.0%
-internal/store 1701/1971 86.3%
+internal/store 1755/2027 86.6%
 internal/taskfiles 1438/1558 92.3%
 internal/tasklogic 424/595 71.3%
 internal/taskmodel 205/212 96.7%
@@ -46,7 +46,7 @@ internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 4224/7079 59.7%
+internal/web 4279/7093 60.3%
 internal/wiki 277/395 70.1%
 internal/wiki/wikitest 30/340 8.8%
 internal/wikiarchive 291/306 95.1%
