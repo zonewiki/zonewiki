@@ -3,6 +3,7 @@ package wiki
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -17,8 +18,8 @@ func tabStepStartWiki(t *testing.T, shared string) *Wiki {
 	if _, err := wk.Store.WriteWikiFormat(store.SpacesFormat); err != nil {
 		t.Fatal(err)
 	}
-	putFile(t, wk, "spaces/~/alice/_tasks/lists.json", []byte(`{"lists": [], "mine": {"labels": "Mine,Now", "view": "open"}}`))
-	putFile(t, wk, "_tasks/lists.json", []byte(shared))
+	putFile(t, wk, layouttest.ListsFile(layouttest.Own("alice")), []byte(`{"lists": [], "mine": {"labels": "Mine,Now", "view": "open"}}`))
+	putFile(t, wk, layouttest.ListsFile(layouttest.Main), []byte(shared))
 	if r := wk.Store.RunGit("add", "-A"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -76,7 +77,7 @@ func TestAStepThatStopsLeavesTheFormat(t *testing.T) {
 	wk := tabStepStartWiki(t, `{"lists": [`)
 	log := wk.Store.RunGit("log", "--format=%s").Stdout
 	err := tabStepStartStep(wk)
-	if err == nil || !strings.Contains(err.Error(), "_tasks/lists.json") || !strings.Contains(err.Error(), "mend that and start again") {
+	if err == nil || !strings.Contains(err.Error(), layouttest.ListsFile(layouttest.Main)) || !strings.Contains(err.Error(), "mend that and start again") {
 		t.Fatalf("the step: %v", err)
 	}
 	if got := tabStepStartFormat(t, wk); got != "2\n" {
@@ -85,7 +86,7 @@ func TestAStepThatStopsLeavesTheFormat(t *testing.T) {
 	if again := wk.Store.RunGit("log", "--format=%s").Stdout; again != log {
 		t.Errorf("a stopped step wrote:\n%s", again)
 	}
-	putFile(t, wk, "_tasks/lists.json", []byte(`{"lists": []}`))
+	putFile(t, wk, layouttest.ListsFile(layouttest.Main), []byte(`{"lists": []}`))
 	if err := tabStepStartStep(wk); err != nil {
 		t.Fatal(err)
 	}

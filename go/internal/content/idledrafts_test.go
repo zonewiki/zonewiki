@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -91,9 +92,9 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 	idleDraftsSave(t, ph, cn, "p.md", time.Now().Add(time.Hour))
 	if store.OpenerInUse() == nil {
 		writeTestPage(t, cn, "x.md") // by hand: no writer noted
-		cn.NoteDraft(cn.Cfg.Data+"/_assets/x.png", "alice")
+		cn.NoteDraft(cn.Cfg.Data+"/"+layouttest.Uploads(layouttest.Main, "x.png"), "alice")
 		idleDraftsSave(t, ph, cn, "x.md", time.Now().Add(time.Hour))
-		idleDraftsSave(t, ph, cn, "_assets/x.png", time.Now().Add(time.Hour))
+		idleDraftsSave(t, ph, cn, layouttest.Uploads(layouttest.Main, "x.png"), time.Now().Add(time.Hour))
 	}
 	if storeHead(t, cn) != head {
 		t.Error("a text without a writer, or what isn't a page, was saved")

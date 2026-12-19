@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -189,7 +190,7 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md")
 	})
-	for name, rel := range map[string]string{"page text": "p.md", "upload": "spaces/~/alice/_assets/x.bin"} {
+	for name, rel := range map[string]string{"page text": "p.md", "upload": layouttest.Uploads(layouttest.Own("alice"), "x.bin")} {
 		t.Run(name, func(t *testing.T) {
 			*fault = nil
 			cn := importOpContent(t)

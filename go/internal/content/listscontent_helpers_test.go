@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
@@ -47,7 +48,7 @@ func listsContentOpsWiki(t *testing.T) *Content {
 	cn := membersWiki(t)
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
-	writeTestPage(t, cn, "spaces/garden/beds.md")
+	writeTestPage(t, cn, layouttest.Space("garden", "beds.md"))
 	return cn
 }
 

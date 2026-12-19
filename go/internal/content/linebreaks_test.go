@@ -3,6 +3,7 @@ package content
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -17,14 +18,14 @@ var lineBreaks = []string{"\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e"
 // line).
 func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
+	cn := pullsWiki(t, false, map[string]string{layouttest.Space("ops", "p.md"): "# P\n\n[[tasks: tag=old]]\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	for _, br := range lineBreaks {
 		_, err := cn.RenameTagOp(ph, access.AsUser("dana"), "old", "new"+br+"@other.md", false, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the rename isn't refused: %v", br, err)
 		}
-		if got := wikiFile(cn, "spaces/ops/p.md"); got != "# P\n\n[[tasks: tag=old]]\n" {
+		if got := wikiFile(cn, layouttest.Space("ops", "p.md")); got != "# P\n\n[[tasks: tag=old]]\n" {
 			t.Fatalf("%q: the rename wrote %q", br, got)
 		}
 	}

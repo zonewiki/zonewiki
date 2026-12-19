@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -489,10 +490,10 @@ func gateWikiPassword(t *testing.T) (*wiki.Wiki, *Server, http.Handler, *http.Co
 // too: not at /mcp, not for an assistant's upload or download.
 func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "mcp-token = "+people.HashToken("wiki-token-1")+"\n")
-	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "_assets"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main)), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "_assets", "x.png"), []byte("\x89PNG"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main), "x.png"), []byte("\x89PNG"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	h := web(wk).NewHandler()
@@ -506,7 +507,7 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 	if !gateHeld(w) {
 		t.Errorf("/mcp with the wiki's token: %d %.200s", w.Code, w.Body)
 	}
-	for _, c := range []struct{ method, path string }{{"POST", "/api/upload"}, {"GET", "/_assets/x.png"}, {"HEAD", "/_assets/x.png"}} {
+	for _, c := range []struct{ method, path string }{{"POST", "/api/upload"}, {"GET", "/" + layouttest.Uploads(layouttest.Main, "x.png")}, {"HEAD", "/" + layouttest.Uploads(layouttest.Main, "x.png")}} {
 		if w := gatesDo(t, h, c.method, "localhost:5080", c.path, http.Header{"Authorization": {"Bearer wiki-token-1"}}, nil); !gateHeld(w) {
 			t.Errorf("%s %s with the wiki's token: %d %.200s", c.method, c.path, w.Code, w.Body)
 		}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -35,8 +36,8 @@ func listMoveLandingWiki(t *testing.T) *Tasks {
 	if _, err := cn.FollowListOp(alice, "board", true); err != nil {
 		t.Fatal(err)
 	}
-	listsContentWriteWikiFiles(t, cn, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
-		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
+	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n",
+		layouttest.Own("alice", "mine.md"), "# P\n\n[go](/tasks?list=board)\n")
 	return cn
 }
 
@@ -85,7 +86,7 @@ func TestAMoveRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 	cn := listMoveLandingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	err := listMoveLandingMove(t, ph, cn, func() {
-		listMoveLandingPut(t, cn, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]] by hand\n")
+		listMoveLandingPut(t, cn, layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]] by hand\n")
 	})
 	if pagefiles.WrittenAnyway(err) || !listsContentRefusedWith(err, refusal.RefusedConflict) {
 		t.Errorf("told %v, not the lists' refusal", err)
@@ -104,7 +105,7 @@ func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
 	cn := listMoveLandingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	err := listMoveLandingMove(t, ph, cn, func() {
-		listMoveLandingPut(t, cn, "spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board) by hand\n")
+		listMoveLandingPut(t, cn, layouttest.Own("alice", "mine.md"), "# P\n\n[go](/tasks?list=board) by hand\n")
 	})
 	if !pagefiles.WrittenAnyway(err) || err == nil || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), shared.MsgListsMadeInPart.With().String()) {
 		t.Errorf("told %v, not in part", err)
@@ -128,14 +129,14 @@ func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
 	cn := listMoveLandingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	err := listMoveLandingMove(t, ph, cn, func() {
-		x1InTheWay(t, cn, "spaces/dev/_tasks/lists/board/tasks.json")
+		x1InTheWay(t, cn, layouttest.TasksFile(layouttest.Space("dev"), "board"))
 	})
 	var said *pagefiles.WriteError
 	told := fmt.Sprint(err)
 	if store.OpenerInUse() != nil && errors.As(err, &said) {
 		told = said.Said() // the commit's failure (x1InTheWay) under what the user is told
 	}
-	if err == nil || strings.Contains(told, cn.Cfg.Data) || strings.Contains(told, "_tasks") {
+	if err == nil || strings.Contains(told, cn.Cfg.Data) || strings.Contains(told, layouttest.Tasks(layouttest.Main)) {
 		t.Errorf("told %v", err)
 	}
 	if _, refused := refusal.RefusalOf(err); !refused && !errors.As(err, &said) {

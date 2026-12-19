@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
@@ -47,7 +48,7 @@ func TestATaskRestoreOrImportIsRefusedWhileAnyTaskFileCantBeRead(t *testing.T) {
 			if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), taskfiles.ErrCorrupt.Error()) {
 				t.Errorf("%s: %d %s", path, w.Code, w.Body)
 			}
-			if strings.Contains(w.Body.String(), "bob") || strings.Contains(w.Body.String(), "_tasks") {
+			if strings.Contains(w.Body.String(), "bob") || strings.Contains(w.Body.String(), layouttest.Tasks(layouttest.Main)) {
 				t.Errorf("%s names bob's file: %s", path, w.Body)
 			}
 			filepath.WalkDir(wk.Store.Cfg.Data, func(p string, d os.DirEntry, err error) error {

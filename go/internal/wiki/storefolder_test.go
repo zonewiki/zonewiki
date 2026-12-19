@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -28,7 +29,7 @@ func storeFolderWiki(t *testing.T, wk *Wiki, files map[string]string) string {
 		}
 	}
 	c := *wk.Store.Cfg
-	c.Data, c.Uploads = dir, filepath.Join(dir, "_assets")
+	c.Data, c.Uploads = dir, filepath.Join(dir, layouttest.Uploads(layouttest.Main))
 	wk.Store.Cfg = &c
 	return dir
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -17,8 +18,8 @@ import (
 // it alone may lack the main space); before naming, in spaces/ none.
 func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 	t.Parallel()
-	slugs := []string{"notes/x", "spaces/~/alice/x", "Spaces/~/Alice/x", "spaces/~/bob/x", "spaces/~/zed/x", "spaces/~/x",
-		"spaces/dev/x", "spaces/ops/x", "spaces/nobody/x", "spaces/Not_A_Group/x"}
+	slugs := []string{"notes/x", layouttest.Own("alice", "x"), "Spaces/~/Alice/x", layouttest.Own("bob", "x"), layouttest.Own("zed", "x"), layouttest.Own("x"),
+		layouttest.Space("dev", "x"), layouttest.Space("ops", "x"), layouttest.Space("nobody", "x"), layouttest.Space("Not_A_Group", "x")}
 	seen := func(cn *Tasks, slug string, tasks []*access.Task) []string {
 		refs := make([]string, 0, 2*len(tasks)+1)
 		for _, task := range tasks {
@@ -61,8 +62,8 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 			newTestTask(t, ph, cn, "bob", "Bob's", true), newTestTask(t, ph, cn, "alice", "Dev's", false, "list", devList),
 			newTestTask(t, ph, cn, "bob", "Ops's", false, "list", opsList)}
 		alices := []string{"Alice's by id", "Alice's by start"}
-		want := map[string][]string{"notes/x": {"Shared by id", "Shared by start"}, "spaces/~/alice/x": alices, "Spaces/~/Alice/x": alices,
-			"spaces/~/bob/x": {"Bob's by id", "Bob's by start"}}
+		want := map[string][]string{"notes/x": {"Shared by id", "Shared by start"}, layouttest.Own("alice", "x"): alices, "Spaces/~/Alice/x": alices,
+			layouttest.Own("bob", "x"): {"Bob's by id", "Bob's by start"}}
 		for _, when := range []string{"alice in dev", "alice in no group"} {
 			if when == "alice in no group" {
 				withGroups(t, cn, nil, "alice", "bob:ops", "carol:dev")
@@ -117,16 +118,16 @@ func TestTasksEveryReaderSeesByPlaceKind(t *testing.T) {
 		t.Fatal("wiki-guide is not the guide's place")
 	}
 	for _, c := range []struct{ when, slug, want string }{
-		{"open", "spaces/~/alice/x", "Alice's"},
-		{"open", "spaces/~/bob/x", "Bob's"},
+		{"open", layouttest.Own("alice", "x"), "Alice's"},
+		{"open", layouttest.Own("bob", "x"), "Bob's"},
 		{"open", "notes/x", "Shared"},
 		{"open", "wiki-guide", "Shared"},
-		{"open", "spaces/dev/x", ""},
-		{"open", "spaces/nobody/x", ""},
-		{"narrowed", "spaces/~/alice/x", "Alice's"},
+		{"open", layouttest.Space("dev", "x"), ""},
+		{"open", layouttest.Space("nobody", "x"), ""},
+		{"narrowed", layouttest.Own("alice", "x"), "Alice's"},
 		{"narrowed", "notes/x", "Shared"},
 		{"narrowed", "wiki-guide", ""},
-		{"narrowed", "spaces/dev/x", ""},
+		{"narrowed", layouttest.Space("dev", "x"), ""},
 	} {
 		if c.when == "narrowed" && cn.Within(cn.PlaceOf("wiki-guide"), place.Everyone()) {
 			writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")

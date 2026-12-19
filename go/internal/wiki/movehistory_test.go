@@ -13,6 +13,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
@@ -74,36 +75,36 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
-	commitText(t, wk, "alice", "spaces/dev/f/a.md", "# A\n\none\n", "Create spaces/dev/f/a")
-	commitText(t, wk, "alice", "spaces/dev/f/a.md", "# A\n\ntwo\n", "Update spaces/dev/f/a")
+	commitText(t, wk, "alice", layouttest.Space("dev", "f/a.md"), "# A\n\none\n", "Create spaces/dev/f/a")
+	commitText(t, wk, "alice", layouttest.Space("dev", "f/a.md"), "# A\n\ntwo\n", "Update spaces/dev/f/a")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, _, _, err := wk.Pages.MoveFolderOp(ph, alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(wk, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
+		if _, _, _, err := wk.Pages.MoveFolderOp(ph, alice, layouttest.Space("dev", "f"), layouttest.Space("ops", "f"), "", folderYes(wk, alice, layouttest.Space("dev", "f"), layouttest.Space("ops", "f"))); err != nil {
 			t.Fatal(err)
 		}
 	})
 	commitText(t, wk, "alice", "m.md", "# M\n\none\n", "Create m")
 	commitText(t, wk, "alice", "m.md", "# M\n\ntwo\n", "Update m")
-	movePageTo(t, wk, alice, "m", "spaces/dev/m")
-	commitText(t, wk, "alice", "spaces/~/alice/q.md", "# Q\n\none\n", "Create spaces/~/alice/q")
-	commitText(t, wk, "alice", "spaces/~/alice/q.md", "# Q\n\ntwo\n", "Update spaces/~/alice/q")
-	movePageTo(t, wk, alice, "spaces/~/alice/q", "spaces/dev/q")
-	for _, rel := range []string{"spaces/ops/f/a.md", "spaces/dev/m.md", "spaces/dev/q.md"} {
+	movePageTo(t, wk, alice, "m", layouttest.Space("dev", "m"))
+	commitText(t, wk, "alice", layouttest.Own("alice", "q.md"), "# Q\n\none\n", "Create spaces/~/alice/q")
+	commitText(t, wk, "alice", layouttest.Own("alice", "q.md"), "# Q\n\ntwo\n", "Update spaces/~/alice/q")
+	movePageTo(t, wk, alice, layouttest.Own("alice", "q"), layouttest.Space("dev", "q"))
+	for _, rel := range []string{layouttest.Space("ops", "f/a.md"), layouttest.Space("dev", "m.md"), layouttest.Space("dev", "q.md")} {
 		if log := logOf(wk, alice, rel); len(log) != 1 {
 			t.Errorf("%s: %d versions, want the move alone", rel, len(log))
 		}
 	}
-	q := logOf(wk, carol, "spaces/dev/q.md")
+	q := logOf(wk, carol, layouttest.Space("dev", "q.md"))
 	if len(q) != 1 || history.VersionLabel(q[0], q) != commitwords.MovedInMessage {
 		t.Errorf("carol's history of a page from alice's own space: %+v", q)
 	}
 
 	ended := gitOpsWiki(t)
 	writeSpace(t, ended, "shed", "members = alice:owns\n")
-	commitText(t, ended, "alice", "spaces/garden/beds.md", "# Beds\n\nmore\n", "Update spaces/garden/beds")
+	commitText(t, ended, "alice", layouttest.Space("garden", "beds.md"), "# Beds\n\nmore\n", "Update spaces/garden/beds")
 	if _, err := endIt(t, ended, access.AsUser("alice"), "garden", spaces.SpacePagesMove, "shed", "old-garden"); err != nil {
 		t.Fatal(err)
 	}
-	if log := logOf(ended, access.AsUser("alice"), "spaces/shed/old-garden/beds.md"); len(log) != 1 {
+	if log := logOf(ended, access.AsUser("alice"), layouttest.Space("shed", "old-garden/beds.md")); len(log) != 1 {
 		t.Errorf("an ended space's page in shed: %d versions, want the move alone", len(log))
 	}
 }
@@ -117,7 +118,7 @@ func opsWiki(t *testing.T) *Wiki {
 	wk := membersWiki(t)
 	wk.Store.Settings().Users["frank"] = &User{Name: "frank"}
 	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
-	writeTestPage(t, wk, "spaces/garden/beds.md")
+	writeTestPage(t, wk, layouttest.Space("garden", "beds.md"))
 	return wk
 }
 
@@ -146,7 +147,7 @@ func gitOpsWiki(t *testing.T) *Wiki {
 	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.Store.GitCommit("alice", "Save", filepath.Join(wk.Store.Cfg.Data, "spaces/garden/beds.md")); err != nil {
+	if err := wk.Store.GitCommit("alice", "Save", filepath.Join(wk.Store.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
 	return wk

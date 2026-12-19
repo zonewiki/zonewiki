@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -80,14 +81,14 @@ func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 		}
 	}
 	// What the check found on pages is told only where the user sees it.
-	writePages(t, cn, "spaces/~/bob/list")
-	storeByHand(t, cn, "spaces/~/bob/list.md", storeText("# L\n\n[[tasks: tag=shared]]\n"))
+	writePages(t, cn, layouttest.Own("bob", "list"))
+	storeByHand(t, cn, layouttest.Own("bob", "list.md"), storeText("# L\n\n[[tasks: tag=shared]]\n"))
 	storeByHand(t, cn, "board.md", storeText("# B\n\n[[tasks: tag=shared]]\n"))
 	plan, err := cn.CheckTagRename(alice, "shared", "common", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := plan.VisibleSlugs(cn, alice); !slices.Contains(got, "board") || slices.Contains(got, "spaces/~/bob/list") {
+	if got := plan.VisibleSlugs(cn, alice); !slices.Contains(got, "board") || slices.Contains(got, layouttest.Own("bob", "list")) {
 		t.Errorf("alice is told of %v: board, never bob's private page", got)
 	}
 }

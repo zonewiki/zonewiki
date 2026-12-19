@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -82,7 +83,7 @@ func TestAPlainListNameInAPrivateSpaceWithAnUnreadableFileIsNoList(t *testing.T)
 // there her own list, though the count of files is the same (none).
 func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	t.Parallel()
-	cn := testTasks(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
+	cn := testTasks(t, map[string]string{layouttest.Own("alice", "journal/day"): "# Day\n\n[[tasks: list=todo]]\n"})
 	withUsers(t, cn, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "todo", true)
@@ -93,7 +94,7 @@ func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	}
 	listsContentUnreadable(t, filepath.Dir(file))
 	cn.TakeSpacesNow()
-	alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
+	alice, day := access.AsUser("alice"), layouttest.Own("alice", "journal/day")
 	if l, ok := cn.ListOnPage("todo", day, cn.TaskLists(alice)); ok {
 		t.Fatalf("unreadable: the plain name is %+v", l)
 	}
@@ -126,7 +127,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	if l, ok := cn.TaskLists(alice)[ref]; !ok || l.Owner != listsContentJournalOwner {
 		t.Errorf("the new list: %+v %v", l, ok)
 	}
-	if !storeHas(cn, filepath.Join(cn.Cfg.Data, "spaces/~/alice/journal/_tasks/lists.json")) {
+	if !storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "journal/_tasks/lists.json"))) {
 		t.Error("not kept in the journal's folder")
 	}
 	if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "errands") {
@@ -153,7 +154,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	for _, who := range []access.Asker{access.AsUser("bob"), access.AsUser("dana"), access.AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
 		refused(who, "journal", who.Name)
 	}
-	for _, space := range []string{"nospace", "../alice", "journal/x", "_tasks", "@dev", "dev"} {
+	for _, space := range []string{"nospace", "../alice", "journal/x", layouttest.Tasks(layouttest.Main), "@dev", "dev"} {
 		refused(alice, space, "alice")
 	}
 	writeSpace(t, cn, "~alice/journal", "[[[\n")

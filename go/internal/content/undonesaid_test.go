@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -25,8 +26,8 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	pastContentCommitPage(t, cn, "spaces/~/alice/diary.md", "# Diary\n\nfirst\n", "Create spaces/~/alice/diary")
-	edit := pastContentCommitPage(t, cn, "spaces/~/alice/diary.md", "# Diary\n\nsecond\n", "Save spaces/~/alice/diary")
+	pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nfirst\n", "Create spaces/~/alice/diary")
+	edit := pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nsecond\n", "Save spaces/~/alice/diary")
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.UndoChangesOp(ph, alice, []string{edit}, "", nil); err != nil {
 		t.Fatal(err)
@@ -68,7 +69,7 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 		}
 	}
 	writeFile("notes/p.md", "# Real Title\n\nunsaved\n")
-	writeFile("_assets/x.png", "png")
+	writeFile(layouttest.Uploads(layouttest.Main, "x.png"), "png")
 	if err := os.Symlink("secret.md", filepath.Join(cn.Cfg.Data, "link.md")); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +82,9 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 		got[f.Filepath] = [2]string{f.Slug, f.Title}
 	}
 	want := map[string][2]string{
-		"notes/p.md":    {"notes/p", "Real Title"},
-		"_assets/x.png": {"", "_assets/x.png"},
-		"link.md":       {"link", mdtext.SlugDisplayName("link")},
+		"notes/p.md": {"notes/p", "Real Title"},
+		layouttest.Uploads(layouttest.Main, "x.png"): {"", layouttest.Uploads(layouttest.Main, "x.png")},
+		"link.md": {"link", mdtext.SlugDisplayName("link")},
 	}
 	for path, w := range want {
 		if g, ok := got[path]; !ok || g != w {

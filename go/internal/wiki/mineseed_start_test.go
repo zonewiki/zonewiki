@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
@@ -101,7 +102,7 @@ func TestMyTasksTabsAreGivenAtAStartAndAReload(t *testing.T) {
 	if tabs, _ := mineSeedStartTabs(wk, "vera"); tabs != "" {
 		t.Errorf("the viewer was given %q", tabs)
 	}
-	log := wk.Store.RunGit("log", "--format=%an %s", "--", "spaces/~/bob/_tasks/lists.json").Stdout
+	log := wk.Store.RunGit("log", "--format=%an %s", "--", layouttest.ListsFile(layouttest.Own("bob"))).Stdout
 	if strings.TrimSpace(log) != "Zonewiki Give My tasks its tabs" {
 		t.Errorf("bob's registry's history:\n%s", log)
 	}

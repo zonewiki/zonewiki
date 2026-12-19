@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
@@ -18,7 +19,7 @@ import (
 // (no question asked, the file written over).
 func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 	wk := gardenWiki(t)
-	beds := wk.Access.PlaceOf("spaces/garden/beds")
+	beds := wk.Access.PlaceOf(layouttest.Space("garden", "beds"))
 	status := func(err error) int {
 		pe, ok := refusal.RefusalOf(err)
 		if !ok {
@@ -30,7 +31,7 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 		t.Errorf("a name no upload can have: %v", err)
 	}
 	wikitest.OnDiskOnly(t, "a folder whose mode refuses its listing")
-	dir := filepath.Join(wk.Store.Cfg.Data, "spaces/garden/_assets")
+	dir := filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("garden")))
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -54,12 +55,12 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 // there kept.
 func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	wk := gardenWiki(t)
-	beds := wk.Access.PlaceOf("spaces/garden/beds")
+	beds := wk.Access.PlaceOf(layouttest.Space("garden", "beds"))
 	seen, taken, err := wk.Pages.SeeUpload(beds, "a.png")
 	if taken || err != nil {
 		t.Fatalf("nothing there yet: %v %v", taken, err)
 	}
-	path := filepath.Join(wk.Store.Cfg.Data, "spaces/garden/_assets/a.png")
+	path := filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("garden"), "a.png"))
 	suiteByHand(t, wk, path, "theirs")
 	w := httptest.NewRecorder()
 	r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")

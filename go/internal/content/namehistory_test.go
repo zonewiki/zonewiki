@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 )
 
@@ -52,7 +53,7 @@ func TestAUsersStateFileIsThereOrAnError(t *testing.T) {
 // can't be listed, names every folder; no folder at all names none.
 func TestWatchesUnderNamesAFolderOrCantTell(t *testing.T) {
 	cn := testContent(t, nil)
-	if cn.WatchesUnder("spaces/garden", "garden#") {
+	if cn.WatchesUnder(layouttest.Space("garden"), "garden#") {
 		t.Fatal("no watch folder names the garden")
 	}
 	for text, under := range map[string]bool{
@@ -67,7 +68,7 @@ func TestWatchesUnderNamesAFolderOrCantTell(t *testing.T) {
 		`{not json`:                                 true,
 	} {
 		nameHistoryWriteText(t, filepath.Join(cn.WatchDir(), "bob.json"), text)
-		if got := cn.WatchesUnder("spaces/garden", "garden#"); got != under {
+		if got := cn.WatchesUnder(layouttest.Space("garden"), "garden#"); got != under {
 			t.Errorf("%q: %v", text, got)
 		}
 	}
@@ -76,7 +77,7 @@ func TestWatchesUnderNamesAFolderOrCantTell(t *testing.T) {
 		return
 	}
 	nameHistoryLock(t, cn.WatchDir())
-	if !cn.WatchesUnder("spaces/garden", "garden#") {
+	if !cn.WatchesUnder(layouttest.Space("garden"), "garden#") {
 		t.Error("a watch folder that can't be listed names no folder")
 	}
 }

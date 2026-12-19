@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -25,8 +26,8 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 		t.Fatal("t-dev's files aren't in dev's folder after the upgrade")
 	}
 	pastContentCommitFiles(t, cn, "a carry cut off, then uploaded again", map[string]string{
-		"_tasks/files/t-dev/_assets/report.txt": "OLD", space + "report.txt": "NEW",
-		"_tasks/files/t-dev/_assets/spec.txt": "spec", // as in dev's folder
+		layouttest.TaskUpload(layouttest.Main, "t-dev", "report.txt"): "OLD", space + "report.txt": "NEW",
+		layouttest.TaskUpload(layouttest.Main, "t-dev", "spec.txt"): "spec", // as in dev's folder
 	})
 	cn.MendTaskFiles()
 	for name, want := range map[string]string{"report.txt": "NEW", "report-2.txt": "OLD", "spec.txt": "spec"} {
@@ -34,7 +35,7 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 			t.Errorf("%s in the task's space after the mend: %q, want %q", name, got, want)
 		}
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, space, "spec-2.txt")) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_tasks/files/t-dev")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, space, "spec-2.txt")) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.TaskFiles(layouttest.Main, "t-dev"))) {
 		t.Error("a file that holds the same bytes went beside, or the leftover is still there")
 	}
 	if got := pastContentGitOut(cn, "show", "HEAD:"+space+"report-2.txt"); got != "OLD" || pastContentGitOut(cn, "status", "--porcelain") != "" {
@@ -86,10 +87,10 @@ func TestAMendTakesAPrivateSpacesTaskFilesToIt(t *testing.T) {
 	cn.GitSetup()
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	listsContentJournalList(t, cn, "todo")
-	pastContentCommitFiles(t, cn, "a carry cut off", map[string]string{"_tasks/files/j-todo/_assets/a.txt": "day"})
+	pastContentCommitFiles(t, cn, "a carry cut off", map[string]string{layouttest.TaskUpload(layouttest.Main, "j-todo", "a.txt"): "day"})
 	cn.MendTaskFiles()
-	own := "spaces/~/alice/journal/_tasks/files/j-todo/_assets/a.txt"
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))); got != "day" || pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_tasks/files/j-todo")) {
+	own := layouttest.Own("alice", "journal/_tasks/files/j-todo/_assets/a.txt")
+	if got := fileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))); got != "day" || pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.TaskFiles(layouttest.Main, "j-todo"))) {
 		t.Errorf("the task's file in its private space: %q, or still in the main space's folder", got)
 	}
 	if got := pastContentGitOut(cn, "show", "HEAD:"+own); got != "day" {

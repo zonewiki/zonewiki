@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -94,8 +95,8 @@ func TestUndoHistoryRefusesAMoveAMergeAndAHiddenFile(t *testing.T) {
 	changesLogGit(t, cn, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
 	undoHistoryRefused(t, ph, cn, refusal.RefusedNotFound, []string{headSHA(t, cn)}, "side.md", "s.md")
 
-	both := undoHistoryCommit(t, cn, "Both", map[string]string{"s.md": "# S\n\nboth\n", "spaces/~/bob/x.md": "# X\n"})
-	undoHistoryRefused(t, ph, cn, refusal.RefusedNotFound, []string{both}, "s.md", "spaces/~/bob/x.md")
+	both := undoHistoryCommit(t, cn, "Both", map[string]string{"s.md": "# S\n\nboth\n", layouttest.Own("bob", "x.md"): "# X\n"})
+	undoHistoryRefused(t, ph, cn, refusal.RefusedNotFound, []string{both}, "s.md", layouttest.Own("bob", "x.md"))
 }
 
 // undoHistoryMany: a wiki whose last commit changed UndoBatch+1 pages
@@ -201,7 +202,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 	})
 	t.Run("upload", func(t *testing.T) {
 		cn := importOpContent(t)
-		rel := "spaces/~/alice/_assets/x.bin"
+		rel := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
 		parent := undoHistoryCommit(t, cn, "Upload", map[string]string{rel: "one\r\n"})
 		sha := undoHistoryCommit(t, cn, "Upload again", map[string]string{rel: "two\r\n"})
 		failingGit(t, parent+"^{commit}:"+rel)
@@ -242,7 +243,7 @@ func undoHistoryTaskFile(t *testing.T, cn *Content, sha, title string) string {
 func TestUndoHistoryPutsBackAnUploadByteForByte(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	rel := "spaces/~/alice/_assets/x.bin"
+	rel := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
 	undoHistoryCommit(t, cn, "Upload", map[string]string{rel: "one\r\n"})
 	sha := undoHistoryCommit(t, cn, "Upload again", map[string]string{rel: "two\r\n"})
 	ph := sharedtest.HoldPages(t, cn)

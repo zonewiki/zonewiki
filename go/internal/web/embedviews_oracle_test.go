@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
@@ -157,7 +158,7 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 	for name, rq := range reqs {
 		for _, text := range texts {
 			for oi, o := range []RenderOpts{{}, {Page: "notes/x"}, {Page: "notes/x", EditSlug: "notes/x", HeadingIDs: render.HeadingAsID},
-				{Page: "spaces/~/alice/x", EditSlug: "spaces/~/alice/x", HeadingIDs: render.HeadingPID}} {
+				{Page: layouttest.Own("alice", "x"), EditSlug: layouttest.Own("alice", "x"), HeadingIDs: render.HeadingPID}} {
 				var toc1, toc2 []render.TOCEntry
 				o1, o2 := o, o
 				if oi >= 2 {

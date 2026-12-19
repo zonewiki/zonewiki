@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -25,7 +26,7 @@ func tabStepTextWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn, _ := tabStepWiki(t)
 	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", tabStepTextPage,
-		"spaces/~/alice/mine.md", "[[tasks: mine=1 limit=2]]\n")
+		layouttest.Own("alice", "mine.md"), "[[tasks: mine=1 limit=2]]\n")
 	path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json")
 	storeTasksByHand(t, cn, path, &access.Task{ID: "0a1b2c3d-0000-4000-8000-0000000000a1", Title: "Shop", List: "shop",
 		Description: "See [[tasks: list=shop view=today]].", CreatedAt: "2026-01-01T10:00:00"})
@@ -55,7 +56,7 @@ func TestTabStepRewritesPagesAndTasksOnce(t *testing.T) {
 	if got := tabStepTextOf(t, cn, "plans.md"); got != want {
 		t.Errorf("plans.md:\n%s\nwant\n%s", got, want)
 	}
-	if got := tabStepTextOf(t, cn, "spaces/~/alice/mine.md"); got != "[[tasks: list=mine]]\n" {
+	if got := tabStepTextOf(t, cn, layouttest.Own("alice", "mine.md")); got != "[[tasks: list=mine]]\n" {
 		t.Errorf("alice's page: %q", got)
 	}
 	tasks := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json"))
@@ -82,12 +83,12 @@ func TestTabStepTextCutOffDoesTheRest(t *testing.T) {
 	}
 	plans := tabStepTextOf(t, cn, "plans.md")
 	tabStepWrite(t, cn, taskmodel.UserOwner("alice"), oldReg) // her place's landing not made
-	listsContentWriteWikiFiles(t, cn, "By hand", "spaces/~/alice/mine.md", "[[tasks: mine=1 limit=2]]\n")
+	listsContentWriteWikiFiles(t, cn, "By hand", layouttest.Own("alice", "mine.md"), "[[tasks: mine=1 limit=2]]\n")
 	subjects := x3Subjects(t, cn)
 	if err := tabStepRun(t, cn); err != nil {
 		t.Fatal(err)
 	}
-	if got := tabStepTextOf(t, cn, "spaces/~/alice/mine.md"); got != "[[tasks: list=mine]]\n" {
+	if got := tabStepTextOf(t, cn, layouttest.Own("alice", "mine.md")); got != "[[tasks: list=mine]]\n" {
 		t.Errorf("alice's page after the rest: %q", got)
 	}
 	if got := tabStepTextOf(t, cn, "plans.md"); got != plans {
@@ -125,7 +126,7 @@ func TestTabStepSkipsAPageItCantRead(t *testing.T) {
 	if got := tabStepTextOf(t, cn, "plans.md"); got != tabStepTextPage {
 		t.Errorf("plans.md changed:\n%s", got)
 	}
-	if got := tabStepTextOf(t, cn, "spaces/~/alice/mine.md"); got != "[[tasks: list=mine]]\n" {
+	if got := tabStepTextOf(t, cn, layouttest.Own("alice", "mine.md")); got != "[[tasks: list=mine]]\n" {
 		t.Errorf("alice's page: %q", got)
 	}
 }
@@ -162,7 +163,7 @@ func TestTabStepLandsEachPageInItsPlace(t *testing.T) {
 				break
 			}
 		}
-		if slices.Contains(files, "spaces/~/alice/mine.md") || slices.Contains(files, "plans.md") {
+		if slices.Contains(files, layouttest.Own("alice", "mine.md")) || slices.Contains(files, "plans.md") {
 			found++
 		}
 	}
@@ -201,7 +202,7 @@ func TestTabStepSkipsATaskFileItCantRead(t *testing.T) {
 	if got := storeFile(t, cn, path); got != before {
 		t.Errorf("the task file changed:\n%s", got)
 	}
-	if got := tabStepTextOf(t, cn, "spaces/~/alice/mine.md"); got != "[[tasks: list=mine]]\n" {
+	if got := tabStepTextOf(t, cn, layouttest.Own("alice", "mine.md")); got != "[[tasks: list=mine]]\n" {
 		t.Errorf("alice's page: %q", got)
 	}
 	if shop := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json")); !strings.Contains(shop, "view=Now") {
@@ -215,7 +216,7 @@ func TestTabStepSkipsATaskFileItCantRead(t *testing.T) {
 func TestTabStepStopsWhereAListingFails(t *testing.T) {
 	storeOnDiskOnly(t, "a folder its mode makes unlistable")
 	t.Parallel()
-	for _, folder := range []string{"notes", "_tasks/lists/shop"} {
+	for _, folder := range []string{"notes", layouttest.ListDir(layouttest.Main, "shop")} {
 		cn := tabStepTextWiki(t)
 		tabStepWrite(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
 		listsContentWriteWikiFiles(t, cn, "Pages", "notes/a.md", "A\n")

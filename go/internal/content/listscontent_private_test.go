@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
@@ -22,16 +23,16 @@ import (
 func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{
-		"spaces/~/alice/journal/day":  "# Day\n\n[[tasks: list=todo]]\n",
-		"spaces/~/alice/journal/away": "# Away\n\n[[tasks: list=todo]]\n",
-		"spaces/~/alice/note":         "# Note\n\n[[tasks: list=todo]]\n",
+		layouttest.Own("alice", "journal/day"):  "# Day\n\n[[tasks: list=todo]]\n",
+		layouttest.Own("alice", "journal/away"): "# Away\n\n[[tasks: list=todo]]\n",
+		layouttest.Own("alice", "note"):         "# Note\n\n[[tasks: list=todo]]\n",
 	})
 	withUsers(t, cn, "alice", "bob")
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "todo", true)
 	listsContentJournalList(t, cn, "todo")
-	alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
+	alice, day := access.AsUser("alice"), layouttest.Own("alice", "journal/day")
 	lists := cn.TaskLists(alice)
 	if l, ok := cn.ListOnPage("todo", day, lists); !ok || l.Owner != listsContentJournalOwner {
 		t.Errorf("the embed shows %+v %v", l, ok)
@@ -54,7 +55,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if text, _ := x1PageText(cn, day); !strings.Contains(text, "[[tasks: list=todo]]") {
 		t.Errorf("a rename of her own list rewrote the journal's page: %s", text)
 	}
-	if text, _ := x1PageText(cn, "spaces/~/alice/note"); !strings.Contains(text, "[[tasks: list=chores]]") {
+	if text, _ := x1PageText(cn, layouttest.Own("alice", "note")); !strings.Contains(text, "[[tasks: list=chores]]") {
 		t.Errorf("a rename of her own list left her own page: %s", text)
 	}
 	if _, err := cn.RenameListOp(ph, alice, "private/journal/todo", "days", ""); err != nil {
@@ -63,23 +64,23 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if text, _ := x1PageText(cn, day); !strings.Contains(text, "[[tasks: list=days]]") {
 		t.Errorf("a rename of the journal's list left its page: %s", text)
 	}
-	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/~/alice/note", "spaces/~/alice/journal/note", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Own("alice", "note"), layouttest.Own("alice", "journal/note"), "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := x1PageText(cn, "spaces/~/alice/journal/note"); !strings.Contains(text, "[[tasks: list=private/chores]]") {
+	if text, _ := x1PageText(cn, layouttest.Own("alice", "journal/note")); !strings.Contains(text, "[[tasks: list=private/chores]]") {
 		t.Errorf("a move into the journal: %s", text)
 	}
-	if _, _, err := cn.RenamePageOp(ph, alice, day, "spaces/~/alice/day", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, day, layouttest.Own("alice", "day"), "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := x1PageText(cn, "spaces/~/alice/day"); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
+	if text, _ := x1PageText(cn, layouttest.Own("alice", "day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
 		t.Errorf("a move out of the journal: %s", text)
 	}
 	if err := os.Remove(cn.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
 		t.Fatal(err)
 	}
 	cn.TakeSpacesNow()
-	if l, ok := cn.ListOnPage("chores", "spaces/~/alice/journal/away", cn.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
+	if l, ok := cn.ListOnPage("chores", layouttest.Own("alice", "journal/away"), cn.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
 		t.Errorf("without the space's file its folder's plain name: %+v %v", l, ok)
 	}
 }

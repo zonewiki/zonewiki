@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -62,7 +63,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	msg, files := moveHeadCommit(t, cn)
-	want := []string{"_assets/deck.pdf", "_assets/pic.png", "index.md", "my-vault/deep/notes.md", "my-vault/garden.md", "my-vault/index.md"}
+	want := []string{layouttest.Uploads(layouttest.Main, "deck.pdf"), layouttest.Uploads(layouttest.Main, "pic.png"), "index.md", "my-vault/deep/notes.md", "my-vault/garden.md", "my-vault/index.md"}
 	if msg != "Import 2 pages and 2 files from My Vault (test)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
@@ -74,14 +75,14 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	home := "# Home\n\nWelcome.\n\n- [[garden]]\n- [[my-vault/index|My Vault]]\n"
 	for rel, text := range map[string]string{
 		"index.md": home, "my-vault/garden.md": moveVaultPlan("my-vault").Pages[0].Text,
-		"_assets/pic.png": string(moveVaultFiles["My Vault/attachments/pic.png"].Data), "_assets/deck.pdf": "%PDF-1.4\n",
+		layouttest.Uploads(layouttest.Main, "pic.png"): string(moveVaultFiles["My Vault/attachments/pic.png"].Data), layouttest.Uploads(layouttest.Main, "deck.pdf"): "%PDF-1.4\n",
 	} {
 		if got, _ := moveDataFile(t, cn, rel); got != text {
 			t.Errorf("%s: %q, want %q", rel, got, text)
 		}
 	}
 	if store.OpenerInUse() == nil {
-		if b, ok := cn.GitBlob("HEAD", "_assets/pic.png"); !ok || string(b) != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
+		if b, ok := cn.GitBlob("HEAD", layouttest.Uploads(layouttest.Main, "pic.png")); !ok || string(b) != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
 			t.Errorf("the picture in git: %q", b)
 		}
 	}
@@ -102,7 +103,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	if len(u.Gone) != 3 || len(u.FilesGone) != 2 || !slices.Equal(u.Back, []string{"index"}) {
 		t.Errorf("undone: %+v", u)
 	}
-	for _, rel := range []string{"my-vault/index.md", "my-vault/garden.md", "my-vault/deep/notes.md", "_assets/pic.png", "_assets/deck.pdf"} {
+	for _, rel := range []string{"my-vault/index.md", "my-vault/garden.md", "my-vault/deep/notes.md", layouttest.Uploads(layouttest.Main, "pic.png"), layouttest.Uploads(layouttest.Main, "deck.pdf")} {
 		if _, there := moveDataFile(t, cn, rel); there {
 			t.Errorf("%s is still there", rel)
 		}
@@ -115,7 +116,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := moveDataFile(t, cn, "_assets/pic.png"); got != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
+	if got, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
 		t.Errorf("the picture back: %q", got)
 	}
 	if got, _ := moveDataFile(t, cn, "index.md"); got != home {
@@ -133,37 +134,37 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 func TestImportOpIntoAPlace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	plan := moveVaultPlan("spaces/~/alice/vault")
+	plan := moveVaultPlan(layouttest.Own("alice", "vault"))
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "spaces/~/alice/vault", plan, moveVaultFiles, "", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), layouttest.Own("alice", "vault"), plan, moveVaultFiles, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	msg, files := moveHeadCommit(t, cn)
-	if msg != "Import 2 pages and 2 files from vault" || !slices.Contains(files, "spaces/~/alice/_assets/pic.png") || !slices.Contains(files, "spaces/~/alice/index.md") {
+	if msg != "Import 2 pages and 2 files from vault" || !slices.Contains(files, layouttest.Uploads(layouttest.Own("alice"), "pic.png")) || !slices.Contains(files, layouttest.Own("alice", "index.md")) {
 		t.Errorf("the commit: %q %v", msg, files)
 	}
 	if got := x2Before(t, cn); got != "Create spaces/~/alice/index" {
 		t.Errorf("the home made first: %q", got)
 	}
-	if got, _ := moveDataFile(t, cn, "spaces/~/alice/index.md"); got != access.PrivateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
+	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
-	if got, _ := moveDataFile(t, cn, "spaces/~/alice/index.md"); got != access.PrivateHomeText {
+	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText {
 		t.Errorf("the private home after the undo: %q", got)
 	}
 
-	plan = moveVaultPlan("spaces/dev/notes")
+	plan = moveVaultPlan(layouttest.Space("dev", "notes"))
 	plan.Files = nil
-	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "spaces/dev/notes", plan, moveVaultFiles, "Notes", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), layouttest.Space("dev", "notes"), plan, moveVaultFiles, "Notes", ""); err != nil {
 		t.Fatal(err)
 	}
 	if msg, _ := moveHeadCommit(t, cn); msg != "Import 2 pages from Notes" {
 		t.Errorf("the commit: %q", msg)
 	}
-	if got, _ := moveDataFile(t, cn, "spaces/dev/index.md"); got != access.GroupHomeText("dev")+"- [[spaces/dev/notes/index|Notes]]\n" {
+	if got, _ := moveDataFile(t, cn, layouttest.Space("dev", "index.md")); got != access.GroupHomeText("dev")+"- [[spaces/dev/notes/index|Notes]]\n" {
 		t.Errorf("the group's home: %q", got)
 	}
 }

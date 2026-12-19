@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -159,7 +160,7 @@ func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
 // A user with private pages is listed with them, and their removal says
 // those stay.
 func TestOnBothStoresAUsersPrivatePagesAreSeen(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"spaces/~/bob/diary": "# Diary\n"}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{layouttest.Own("bob", "diary"): "# Diary\n"}, func(t *testing.T, wk *wiki.Wiki) {
 		wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
 		sv := web(wk)
 		v := sv.usersData(withUser(httptest.NewRequest("GET", "/admin/users", nil), "alice"))

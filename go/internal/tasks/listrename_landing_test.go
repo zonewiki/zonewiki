@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -34,7 +35,7 @@ func listRenameLandingWiki(t *testing.T) *Tasks {
 	if _, err := cn.FollowListOp(bob, "board", true); err != nil {
 		t.Fatal(err)
 	}
-	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", "# P\n\n[[tasks: list=board]]\n", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n")
+	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", "# P\n\n[[tasks: list=board]]\n", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
 	return cn
 }
 
@@ -112,7 +113,7 @@ func listRenameLandingOnePlace(t *testing.T, cn *Tasks) {
 // list has.
 func TestARenameRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 	t.Parallel()
-	for _, rel := range []string{"_tasks/lists.json", "plans.md"} {
+	for _, rel := range []string{layouttest.ListsFile(layouttest.Main), "plans.md"} {
 		t.Run(rel, func(t *testing.T) {
 			t.Parallel()
 			cn := listRenameLandingWiki(t)
@@ -193,7 +194,7 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 	cn := listRenameLandingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	err := listRenameLandingApply(t, ph, cn, func() {
-		listRenameLandingPut(t, cn, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]] by hand\n")
+		listRenameLandingPut(t, cn, layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]] by hand\n")
 	})
 	if !pagefiles.WrittenAnyway(err) || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), shared.MsgListsMadeInPart.With().String()) {
 		t.Errorf("told %v, not in part", err)

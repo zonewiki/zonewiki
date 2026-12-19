@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -30,7 +31,7 @@ func TestTheGuidesGivenAreThoseTheCheckCounts(t *testing.T) {
 		guides     int
 	}{
 		{"the wiki's", "zz", []string{"wiki-guide", "CLAUDE", "AGENTS", "a", "b", "c", "d", "e", "sub/f"}, 3},
-		{"a space's", "spaces/dev/sub/zz", []string{"spaces/dev/CLAUDE", "spaces/dev/sub/AGENTS", "spaces/dev/a", "spaces/dev/b", "spaces/dev/c", "spaces/dev/sub/d", "spaces/dev/sub/e"}, 2},
+		{"a space's", layouttest.Space("dev", "sub/zz"), []string{layouttest.Space("dev", "CLAUDE"), layouttest.Space("dev", "sub/AGENTS"), layouttest.Space("dev", "a"), layouttest.Space("dev", "b"), layouttest.Space("dev", "c"), layouttest.Space("dev", "sub/d"), layouttest.Space("dev", "sub/e")}, 2},
 	}
 	rng := rand.New(rand.NewPCG(1, 2))
 	for _, c := range cases {
@@ -113,7 +114,7 @@ func TestTheWikisGuideInAnotherCaseIsGiven(t *testing.T) {
 func TestAGuideChangedOnDiskIsGivenAsTheCheckCountsIt(t *testing.T) {
 	for _, c := range []struct{ name, guide, y, page string }{
 		{"the wiki's", "wiki-guide", "y", "zz"},
-		{"a space's", "spaces/dev/CLAUDE", "spaces/dev/y", "spaces/dev/zz"},
+		{"a space's", layouttest.Space("dev", "CLAUDE"), layouttest.Space("dev", "y"), layouttest.Space("dev", "zz")},
 	} {
 		wk := wikitest.New(t, map[string]string{
 			c.guide: "# G\n\nRule G.\n", c.y: "# Y\n\nRule-Y-end\n", c.page: "# P\n",

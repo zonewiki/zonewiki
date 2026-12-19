@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -155,7 +156,7 @@ func TestCommitDraftsCommitsZonewikisOwnTaskDraftAsZonewikis(t *testing.T) {
 	cn := importOpContent(t)
 	fail := true
 	taskDraftFailing(cn, &fail)
-	rel := "_tasks/tasks.json"
+	rel := layouttest.TasksFile(layouttest.Main)
 	text := `[{"id":"t1","title":"Mend the fence","status":"open"}]` + "\n"
 	// As ArchiveOldClosed lands at start: by Zonewiki itself.
 	cn.PageStore()

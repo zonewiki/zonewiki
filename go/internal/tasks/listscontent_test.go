@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -25,10 +26,10 @@ import (
 func TestRenameList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, map[string]string{
-		"shopping":             "# Shopping\n\n[[tasks: list=shop view=open]]\n\nAlso [here](/tasks?list=shop&view=open), `[[tasks: list=shop]]`.\n",
-		"other":                "# Other\n\n[[tasks: list=shopping tag=shop]]\n",
-		"spaces/~/alice/gifts": "# Mine\n\n[[tasks: list=gifts]] and [[tasks: list=main/shop]] and [[tasks: list=shop]]\n",
-		"spaces/~/bob/gifts":   "# Bob's\n\n[[tasks: list=gifts]]\n",
+		"shopping":                       "# Shopping\n\n[[tasks: list=shop view=open]]\n\nAlso [here](/tasks?list=shop&view=open), `[[tasks: list=shop]]`.\n",
+		"other":                          "# Other\n\n[[tasks: list=shopping tag=shop]]\n",
+		layouttest.Own("alice", "gifts"): "# Mine\n\n[[tasks: list=gifts]] and [[tasks: list=main/shop]] and [[tasks: list=shop]]\n",
+		layouttest.Own("bob", "gifts"):   "# Bob's\n\n[[tasks: list=gifts]]\n",
 	})
 	withUsers(t, cn, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
@@ -57,7 +58,7 @@ func TestRenameList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done.Ref != "market" || done.Tasks != 1 || !slices.Equal(done.Pages, []string{"shopping", "spaces/~/alice/gifts"}) {
+	if done.Ref != "market" || done.Tasks != 1 || !slices.Equal(done.Pages, []string{"shopping", layouttest.Own("alice", "gifts")}) {
 		t.Errorf("renamed: %+v", done)
 	}
 	got := openByID(cn, "alice")[milk.ID]
@@ -71,7 +72,7 @@ func TestRenameList(t *testing.T) {
 	if text, _ := x1PageText(cn, "other"); !strings.Contains(text, "list=shopping tag=shop") {
 		t.Errorf("another list's page: %s", text)
 	}
-	if text, _ := x1PageText(cn, "spaces/~/alice/gifts"); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
+	if text, _ := x1PageText(cn, layouttest.Own("alice", "gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
 		t.Errorf("her page: %s", text)
 	}
 	for _, u := range []string{"alice", "bob"} {
@@ -86,10 +87,10 @@ func TestRenameList(t *testing.T) {
 	if openByID(cn, "alice")[cake.ID].List != "presents" || openByID(cn, "bob")[bobs.ID].List != "gifts" {
 		t.Error("the private rename's tasks")
 	}
-	if text, _ := x1PageText(cn, "spaces/~/alice/gifts"); !strings.Contains(text, "list=presents") {
+	if text, _ := x1PageText(cn, layouttest.Own("alice", "gifts")); !strings.Contains(text, "list=presents") {
 		t.Errorf("her page: %s", text)
 	}
-	if text, _ := x1PageText(cn, "spaces/~/bob/gifts"); !strings.Contains(text, "list=gifts") {
+	if text, _ := x1PageText(cn, layouttest.Own("bob", "gifts")); !strings.Contains(text, "list=gifts") {
 		t.Errorf("bob's page: %s", text)
 	}
 	if got := listsContentRefsOf(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))); !slices.Equal(got, []string{"market", "private/presents"}) {
@@ -112,9 +113,9 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	mustList(t, ph, cn, "alice", "shop", false)
 	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	pages := map[string]string{
-		"shopping":           "# Shopping\n\n[[tasks: list=shop view=open]]\n",
-		"spaces/~/bob/notes": "# Notes\n\nSee [the shop](/tasks?list=shop&view=open).\n",
-		"other":              "# Other\n\n[[tasks: list=shopping]]\n",
+		"shopping":                     "# Shopping\n\n[[tasks: list=shop view=open]]\n",
+		layouttest.Own("bob", "notes"): "# Notes\n\nSee [the shop](/tasks?list=shop&view=open).\n",
+		"other":                        "# Other\n\n[[tasks: list=shopping]]\n",
 	}
 	var paths []string
 	for slug, text := range pages {
@@ -153,8 +154,8 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		texts[p.Slug] = p.Text
 	}
 	if want := map[string]string{
-		"shopping":           "# Shopping\n\n[[tasks: list=market view=open]]\n",
-		"spaces/~/bob/notes": "# Notes\n\nSee [the shop](/tasks?list=market&view=open).\n",
+		"shopping":                     "# Shopping\n\n[[tasks: list=market view=open]]\n",
+		layouttest.Own("bob", "notes"): "# Notes\n\nSee [the shop](/tasks?list=market&view=open).\n",
 	}; !maps.Equal(texts, want) {
 		t.Errorf("the pages: %v", texts)
 	}
@@ -188,7 +189,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	if _, ok := cn.TaskLists(alice)["market"]; !ok || openByID(cn, "alice")[milk.ID].List != "market" {
 		t.Error("the list or its task wasn't renamed")
 	}
-	if subject, files := x5Commit(t, cn, 0); subject != "Re-point links and pins to a renamed list" || !slices.Equal(files, []string{"spaces/~/bob/notes.md"}) {
+	if subject, files := x5Commit(t, cn, 0); subject != "Re-point links and pins to a renamed list" || !slices.Equal(files, []string{layouttest.Own("bob", "notes.md")}) {
 		t.Errorf("Zonewiki's commit: %q %v", subject, files)
 	}
 	if r := x5Show(t, cn, 1); !strings.HasPrefix(r, "Rename list #shop to #market (test)\n") || !strings.Contains(r, "\nshopping.md") || strings.Contains(r, "~bob") {

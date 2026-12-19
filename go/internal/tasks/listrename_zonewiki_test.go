@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -88,10 +89,10 @@ func TestZonewikisListRenameRepointsEveryPlace(t *testing.T) {
 		t.Run(map[bool]string{false: "open", true: "narrowed"}[narrowed], func(t *testing.T) {
 			t.Parallel()
 			files := []string{"plans.md", "# P\n\n[[tasks: list=board]]\n",
-				"spaces/dev/AGENTS.md", "# Dev guide\n\n@style.md\n",
-				"spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n"}
+				layouttest.Space("dev", "AGENTS.md"), "# Dev guide\n\n@style.md\n",
+				layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n"}
 			if !narrowed { // bob sees no main-space list where only dev reads it
-				files = append(files, "spaces/~/bob/notes.md", "# N\n\n[[tasks: list=main/board]]\n")
+				files = append(files, layouttest.Own("bob", "notes.md"), "# N\n\n[[tasks: list=main/board]]\n")
 			}
 			cn := listRenameZonewikiWiki(t, files...)
 			if narrowed {
@@ -101,9 +102,9 @@ func TestZonewikisListRenameRepointsEveryPlace(t *testing.T) {
 				t.Fatalf("Zonewiki's rename refused: %v", err)
 			}
 			listRenameZonewikiRepointed(t, cn, "plans.md", "board")
-			listRenameZonewikiRepointed(t, cn, "spaces/dev/plans.md", "main/board")
+			listRenameZonewikiRepointed(t, cn, layouttest.Space("dev", "plans.md"), "main/board")
 			if !narrowed {
-				listRenameZonewikiRepointed(t, cn, "spaces/~/bob/notes.md", "main/board")
+				listRenameZonewikiRepointed(t, cn, layouttest.Own("bob", "notes.md"), "main/board")
 			}
 		})
 	}
@@ -116,8 +117,8 @@ func listRenameZonewikiGuides(t *testing.T) *Tasks {
 	return listRenameZonewikiWiki(t,
 		"wiki-guide.md", "# Guide\n\n@notes/style.md\n\n[[tasks: list=board]]\n",
 		"notes/style.md", "# S\n\n[[tasks: list=board]]\n",
-		"spaces/dev/AGENTS.md", "# Dev guide\n\n@style.md\n\n[[tasks: list=main/board]]\n",
-		"spaces/dev/style.md", "# S\n\n[[tasks: list=main/board]]\n")
+		layouttest.Space("dev", "AGENTS.md"), "# Dev guide\n\n@style.md\n\n[[tasks: list=main/board]]\n",
+		layouttest.Space("dev", "style.md"), "# S\n\n[[tasks: list=main/board]]\n")
 }
 
 // Zonewiki's own rename re-points a list on the guides too (the wiki's, a
@@ -130,7 +131,7 @@ func TestZonewikisListRenameRepointsGuides(t *testing.T) {
 	if err := listRenameZonewikiApply(t, cn, true); err != nil {
 		t.Fatalf("Zonewiki's rename refused: %v", err)
 	}
-	for rel, ref := range map[string]string{"wiki-guide.md": "board", "notes/style.md": "board", "spaces/dev/AGENTS.md": "main/board", "spaces/dev/style.md": "main/board"} {
+	for rel, ref := range map[string]string{"wiki-guide.md": "board", "notes/style.md": "board", layouttest.Space("dev", "AGENTS.md"): "main/board", layouttest.Space("dev", "style.md"): "main/board"} {
 		listRenameZonewikiRepointed(t, cn, rel, ref)
 	}
 }
@@ -145,7 +146,7 @@ func TestAListRenameAsNoUserSkipsGuidesWithoutZonewikisPlan(t *testing.T) {
 		t.Fatalf("the rename refused: %v", err)
 	}
 	listRenameZonewikiRepointed(t, cn, "notes/style.md", "board")
-	for _, rel := range []string{"wiki-guide.md", "spaces/dev/AGENTS.md", "spaces/dev/style.md"} {
+	for _, rel := range []string{"wiki-guide.md", layouttest.Space("dev", "AGENTS.md"), layouttest.Space("dev", "style.md")} {
 		if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); strings.Contains(b, "-list") {
 			t.Errorf("%s, a guide no user wrote, re-pointed: %q", rel, b)
 		}

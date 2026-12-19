@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -120,10 +121,10 @@ func b3cTaskFilesWiki(t *testing.T) *Tasks {
 		t.Fatal(err)
 	}
 	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
-		"spaces/~/alice/_tasks/files/t-alice/_assets/scan.png": storeText("PNG"),
-		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt":       storeText("spec"),
-		"_tasks/files/t-shared/_assets/s.txt":                  storeText("s"),
-		"_tasks/files/t-gone/_assets/g.txt":                    storeText("g"),
+		layouttest.TaskUpload(layouttest.Own("alice"), "t-alice", "scan.png"): storeText("PNG"),
+		layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "spec.txt"):   storeText("spec"),
+		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"):           storeText("s"),
+		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):             storeText("g"),
 	})
 	return cn
 }
@@ -411,7 +412,7 @@ func listsContentOpsWiki(t *testing.T) *Tasks {
 	cn := membersWiki(t)
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
-	writeTestPage(t, cn, "spaces/garden/beds.md")
+	writeTestPage(t, cn, layouttest.Space("garden", "beds.md"))
 	return cn
 }
 
@@ -428,7 +429,7 @@ func listsContentOrdinaryGeneralYes(t *testing.T, op func(yes string) error) err
 
 func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 	{
-		cn := testTasks(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
+		cn := testTasks(t, map[string]string{layouttest.Own("alice", "journal/day"): "# Day\n\n[[tasks: list=todo]]\n"})
 		withUsers(t, cn, "alice", "bob")
 		ph := sharedtest.HoldPages(t, cn)
 		mustList(t, ph, cn, "alice", "todo", true)
@@ -451,7 +452,7 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 			listsContentUnreadable(t, cn.StatePath(people.SpaceFilesDir))
 		}
 		cn.TakeSpacesNow()
-		alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
+		alice, day := access.AsUser("alice"), layouttest.Own("alice", "journal/day")
 		if l, ok := cn.ListOnPage("todo", day, cn.TaskLists(alice)); ok {
 			t.Errorf("%s: the plain name is %+v", how, l)
 		}
@@ -464,10 +465,10 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 		if _, err := cn.CreateListOp(ph, alice, "errands", true, false, "journal", ""); err == nil {
 			t.Errorf("%s: a list is made in the space", how)
 		}
-		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "spaces/~/alice/journal/_tasks")); err == nil {
+		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "journal/_tasks"))); err == nil {
 			t.Errorf("%s: written into the space's folder", how)
 		}
-		if l, ok := cn.ListOnPage("todo", "spaces/~/alice/note", cn.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
+		if l, ok := cn.ListOnPage("todo", layouttest.Own("alice", "note"), cn.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
 			t.Errorf("%s: her own page's plain name: %+v %v", how, l, ok)
 		}
 	}
@@ -770,10 +771,10 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 func pastContentTaskPastMove(t *testing.T, cn *Tasks) (int, error) {
 	t.Helper()
 	for from, to := range map[string]string{
-		"private/alice/_tasks/tasks.json": "spaces/~/alice/_tasks/tasks.json",
-		"groups/dev/_tasks/tasks.json":    "spaces/dev/_tasks/tasks.json",
-		"_tasks/files/t-alice":            "spaces/~/alice/_tasks/files/t-alice",
-		"_tasks/files/t-dev":              "spaces/dev/_tasks/files/t-dev",
+		"private/alice/_tasks/tasks.json":                layouttest.TasksFile(layouttest.Own("alice")),
+		"groups/dev/_tasks/tasks.json":                   layouttest.TasksFile(layouttest.Space("dev")),
+		layouttest.TaskFiles(layouttest.Main, "t-alice"): layouttest.TaskFiles(layouttest.Own("alice"), "t-alice"),
+		layouttest.TaskFiles(layouttest.Main, "t-dev"):   layouttest.TaskFiles(layouttest.Space("dev"), "t-dev"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
 			t.Fatal(err)
@@ -807,18 +808,18 @@ func pastContentTaskPastWiki(t *testing.T) *Tasks {
 		t.Fatal(err)
 	}
 	for rel, text := range map[string]string{
-		".zone-format":                          "1\n",
-		"_tasks/files/t-alice/_assets/scan.png": "PNG",
-		"_tasks/files/t-dev/_assets/spec.txt":   "spec",
-		"_tasks/files/t-dev/_assets/old.txt":    "old",
-		"_tasks/files/t-shared/_assets/s.txt":   "s",
-		"_tasks/files/t-gone/_assets/g.txt":     "g",
+		".zone-format": "1\n",
+		layouttest.TaskUpload(layouttest.Main, "t-alice", "scan.png"): "PNG",
+		layouttest.TaskUpload(layouttest.Main, "t-dev", "spec.txt"):   "spec",
+		layouttest.TaskUpload(layouttest.Main, "t-dev", "old.txt"):    "old",
+		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"):   "s",
+		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):     "g",
 	} {
 		pastContentWriteRel(t, cn, rel, text)
 	}
 	pastContentTaskPastTasks(t, cn, "private/alice/_tasks/tasks.json", "t-alice")
 	pastContentTaskPastTasks(t, cn, "groups/dev/_tasks/tasks.json", "t-dev")
-	pastContentTaskPastTasks(t, cn, "_tasks/tasks.json", "t-shared")
+	pastContentTaskPastTasks(t, cn, layouttest.TasksFile(layouttest.Main), "t-shared")
 	pastContentGitIn(t, cn, "add", "-A")
 	pastContentGitIn(t, cn, "commit", "-q", "-m", "Tasks and their files in the earlier layout")
 	return cn

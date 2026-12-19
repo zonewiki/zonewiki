@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -52,13 +53,13 @@ func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
 	if err := moveLandingPage(ph, cn, "x", "x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if got := x5Show(t, cn, 1); !strings.HasPrefix(got, "Move\n") || !strings.Contains(got, "_tasks/lists/team/tasks.json") || strings.Contains(got, "spaces/~/alice") {
+	if got := x5Show(t, cn, 1); !strings.HasPrefix(got, "Move\n") || !strings.Contains(got, layouttest.TasksFile(layouttest.Main, "team")) || strings.Contains(got, layouttest.Own("alice")) {
 		t.Errorf("the mover's commit: %s", got)
 	}
-	if got := x5Show(t, cn, 0); !strings.HasPrefix(got, "Re-point links to x2\n") || !strings.Contains(got, "spaces/~/alice/_tasks/lists/own/tasks.json") {
+	if got := x5Show(t, cn, 0); !strings.HasPrefix(got, "Re-point links to x2\n") || !strings.Contains(got, layouttest.TasksFile(layouttest.Own("alice"), "own")) {
 		t.Errorf("Zonewiki's commit: %s", got)
 	}
-	if !strings.Contains(moveLandingFile(cn, "_tasks/lists/team/tasks.json"), "[[x2]]") || !strings.Contains(moveLandingFile(cn, "spaces/~/alice/_tasks/lists/own/tasks.json"), "[[x2]]") {
+	if !strings.Contains(moveLandingFile(cn, layouttest.TasksFile(layouttest.Main, "team")), "[[x2]]") || !strings.Contains(moveLandingFile(cn, layouttest.TasksFile(layouttest.Own("alice"), "own")), "[[x2]]") {
 		t.Error("a task's link isn't re-pointed")
 	}
 	if st := x5Unversioned(t, cn); st != "" {
@@ -82,7 +83,7 @@ func moveLandingDevTask(t *testing.T, ph shared.PagesHeld, cn *Content) string {
 		t.Fatal(err)
 	}
 	newTestTask(t, ph, cn, "alice", "Other", false)
-	return filepath.Join(cn.Cfg.Data, "_tasks/lists/team/tasks.json")
+	return filepath.Join(cn.Cfg.Data, layouttest.TasksFile(layouttest.Main, "team"))
 }
 
 // A move within dev re-points dev's task links in the mover's commit, and
@@ -115,7 +116,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := pastContentChangesSay(cn, "bob")
-	if err := moveLandingPage(ph, cn, "spaces/dev/x", "spaces/dev/x9", func() {}); err != nil {
+	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "x9"), func() {}); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(storeHeadFiles(t, cn, ""), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
@@ -161,13 +162,13 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	}
 	// The bad file's own links can't be looked at: said (linkErrors), the
 	// move made.
-	if err := moveLandingPage(ph, cn, "spaces/dev/x", "spaces/dev/x9", func() {}); moveLandingFile(cn, "spaces/dev/x9.md") == "" || (err != nil && !strings.Contains(err.Error(), "re-pointed")) {
+	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "x9"), func() {}); moveLandingFile(cn, layouttest.Space("dev", "x9.md")) == "" || (err != nil && !strings.Contains(err.Error(), "re-pointed")) {
 		t.Fatalf("moved past another place's bad file: %v", err)
 	}
 	if got := moveLandingDevList(t, cn); !strings.Contains(got, "[[spaces/dev/x9]]") {
 		t.Errorf("dev's task link isn't re-pointed: %s", got)
 	}
-	if moveLandingFile(cn, "_tasks/lists/team/tasks.json") != "{not json\n" {
+	if moveLandingFile(cn, layouttest.TasksFile(layouttest.Main, "team")) != "{not json\n" {
 		t.Error("the bad file is changed")
 	}
 	devs := x2Glob(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
@@ -178,8 +179,8 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if err := storeCommit(t, cn, "carol", "Break dev", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
-	if err := moveLandingPage(ph, cn, "spaces/dev/x9", "spaces/dev/x8", func() {}); err == nil || moveLandingFile(cn, "spaces/dev/x8.md") == "" {
-		t.Errorf("a bad file where the pages went: %v, page moved %v", err, moveLandingFile(cn, "spaces/dev/x8.md") != "")
+	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x9"), layouttest.Space("dev", "x8"), func() {}); err == nil || moveLandingFile(cn, layouttest.Space("dev", "x8.md")) == "" {
+		t.Errorf("a bad file where the pages went: %v, page moved %v", err, moveLandingFile(cn, layouttest.Space("dev", "x8.md")) != "")
 	}
 	if got := moveLandingFile(cn, strings.TrimPrefix(devs[0], cn.Cfg.Data+"/")); got != "{not json\n" {
 		t.Errorf("dev's bad file: %q", got)

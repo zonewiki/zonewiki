@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
@@ -54,10 +55,10 @@ func (s guidedFoldersSkipping) Close() error { return s.Store.(interface{ Close(
 func pageWritesMovesGarden(t *testing.T) (cn *Content, fail *bool) {
 	t.Helper()
 	cn, fail, _ = pageWritesWiki(t)
-	writersLand(t, cn, "bob", "spaces/garden/p.md", "# P\n", false)
-	writersLand(t, cn, "alice", "spaces/garden/AGENTS.md", "# Guide\n\n@new.md\n", false)
-	writersLand(t, cn, "alice", "spaces/~/alice/home.md", "# Home\n", false)
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "spaces/garden/AGENTS.md")})
+	writersLand(t, cn, "bob", layouttest.Space("garden", "p.md"), "# P\n", false)
+	writersLand(t, cn, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\n@new.md\n", false)
+	writersLand(t, cn, "alice", layouttest.Own("alice", "home.md"), "# Home\n", false)
+	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), layouttest.Space("garden", "AGENTS.md"))})
 	return cn, fail
 }
 
@@ -65,9 +66,9 @@ func pageWritesMovesGarden(t *testing.T) (cn *Content, fail *bool) {
 // viewer, nor bob on a page garden's guide pulls in.
 func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
 	cn, _ := pageWritesMovesGarden(t)
-	writersLand(t, cn, "alice", "spaces/garden/new.md", "# New\n\nOne.\n", false)
-	writersLand(t, cn, "alice", "spaces/garden/new.md", "# New\n\nTwo.\n", false)
-	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, "spaces/garden/new.md"), 1)
+	writersLand(t, cn, "alice", layouttest.Space("garden", "new.md"), "# New\n\nOne.\n", false)
+	writersLand(t, cn, "alice", layouttest.Space("garden", "new.md"), "# New\n\nTwo.\n", false)
+	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "new.md")), 1)
 	if err != nil || len(log) != 1 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
@@ -77,7 +78,7 @@ func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
 			t.Errorf("%s's undo: not refused", who)
 		}
 	}
-	if got := pageWritesText(t, cn, "spaces/garden/new"); got != "# New\n\nTwo.\n" {
+	if got := pageWritesText(t, cn, layouttest.Space("garden", "new")); got != "# New\n\nTwo.\n" {
 		t.Errorf("the page after the refused undos: %q", got)
 	}
 }

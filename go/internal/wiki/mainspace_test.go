@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -36,11 +37,11 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 // with no file is said.
 func TestSpacesStartLinesBeforeNaming(t *testing.T) {
 	t.Parallel()
-	old := testWiki(t, map[string]string{"spaces/x/p": "# P\n", "notes/a": "# A\n"})
+	old := testWiki(t, map[string]string{layouttest.Space("x", "p"): "# P\n", "notes/a": "# A\n"})
 	_ = os.Remove(old.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	old.Access.TakeSpacesNow()
 	lines := strings.Join(old.Spaces.SpacesStartLines(), "\n")
-	if !strings.Contains(lines, "spaces/x") || strings.Contains(lines, "isn't there") {
+	if !strings.Contains(lines, layouttest.Space("x")) || strings.Contains(lines, "isn't there") {
 		t.Errorf("not named yet, with spaces/x: %q", lines)
 	}
 	fresh := testWiki(t, nil)

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 )
 
@@ -44,11 +45,11 @@ func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 	t.Parallel()
 	cn := oldLayout(t)
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
-	p := spacesPastWrite(t, cn, "spaces/~/alice/diary.md", "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
+	p := spacesPastWrite(t, cn, layouttest.Own("alice", "diary.md"), "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
 	if err := cn.GitCommit("alice", "Tag spaces/~/alice/diary", p); err != nil {
 		t.Fatal(err)
 	}
-	if all := sharingChanges(cn); strings.Contains(all, "spaces/~/alice/diary") {
+	if all := sharingChanges(cn); strings.Contains(all, layouttest.Own("alice", "diary")) {
 		t.Errorf("the #noshare page's commits in sharing mode: %q", all)
 	}
 	if strings.Contains(sharingChanges(cn), "private/alice/diary") != strings.Contains(aliceChanges(cn), "private/alice/diary") {

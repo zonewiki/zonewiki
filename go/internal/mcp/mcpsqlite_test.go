@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -82,7 +83,7 @@ func TestOnSQLiteHistoryKeepsAPageThere(t *testing.T) {
 // page, from the store: what answers it then is the operation (done, or
 // its refusal), never the read of a file the note doesn't have.
 func TestOnSQLiteFileNoteReadsTheNoteFromTheStore(t *testing.T) {
-	note := "spaces/~/alice/2026-12-01_10-00-00_idea"
+	note := layouttest.Own("alice", "2026-12-01_10-00-00_idea")
 	_, tl := mcpOnSQLite(t, map[string]string{"plans": "# Plans\n", note: "# Seed list\n\nTomatoes.\n"})
 	out, err := writeHeld(tl, (*Tools).fileNote, storeReadsArgs("slug", note, "page", "plans"), "", access.AsUser("alice"))
 	if _, refused := refusal.RefusalOf(err); err != nil && !refused {

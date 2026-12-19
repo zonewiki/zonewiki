@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -21,22 +22,22 @@ var uploadLandingFaultCases = map[string]struct {
 	run   func(t *testing.T, ph shared.PagesHeld, cn *Content) (err error, want map[string]string)
 }{
 	"an upload over a file": {"write:1:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
-		putFile(t, cn, "_assets/a.png", []byte("old"))
+		putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("old"))
 		seen, _, err := cn.SeeUpload(cn.PlaceOf("index"), "a.png")
 		if err != nil {
 			t.Fatal(err)
 		}
 		return cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("index"), "a.png", strings.NewReader("new"), "", seen),
-			map[string]string{"_assets/a.png": "old"}
+			map[string]string{layouttest.Uploads(layouttest.Main, "a.png"): "old"}
 	}},
 	"an import": {"write:6:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
 		_, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", moveVaultPlan("vault"), moveVaultFiles, "", "")
-		return err, map[string]string{"_assets/pic.png": "", "_assets/deck.pdf": "", "vault/index.md": "", "vault/garden.md": "", "index.md": "# Home\n\nWelcome.\n"}
+		return err, map[string]string{layouttest.Uploads(layouttest.Main, "pic.png"): "", layouttest.Uploads(layouttest.Main, "deck.pdf"): "", "vault/index.md": "", "vault/garden.md": "", "index.md": "# Home\n\nWelcome.\n"}
 	}},
 	"an undo of a page and an upload": {"write:2:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
-		sha := uploadLandingUndoable(t, cn, "spaces/~/alice/_assets/x.bin", []byte("one"), []byte("two"))
+		sha := uploadLandingUndoable(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin"), []byte("one"), []byte("two"))
 		_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil)
-		return err, map[string]string{"spaces/~/alice/Notes.md": "# Notes\n\ntwo\n", "spaces/~/alice/_assets/x.bin": "two"}
+		return err, map[string]string{layouttest.Own("alice", "Notes.md"): "# Notes\n\ntwo\n", layouttest.Uploads(layouttest.Own("alice"), "x.bin"): "two"}
 	}},
 }
 

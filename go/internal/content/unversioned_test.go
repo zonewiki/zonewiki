@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -25,7 +26,7 @@ func unversionedWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := importOpContent(t)
 	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md") })
-	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "notes/gone.md", "spaces/~/bob/x.md", "a b.md", "ü.md"} {
+	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "notes/gone.md", layouttest.Own("bob", "x.md"), "a b.md", "ü.md"} {
 		pastContentCommitPage(t, cn, rel, "# "+rel+"\n", "Create "+rel)
 	}
 	write := func(rel, text string) {
@@ -35,7 +36,7 @@ func unversionedWiki(t *testing.T) *Content {
 			t.Fatal("can't write", rel)
 		}
 	}
-	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "new.md", "spaces/~/bob/new.md", "added.md", "a b.md", "ü.md", "sub/s.md"} {
+	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "new.md", layouttest.Own("bob", "new.md"), "added.md", "a b.md", "ü.md", "sub/s.md"} {
 		write(rel, "# "+rel+"\nchanged\n")
 	}
 	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "p.md"), "alice")
@@ -109,7 +110,7 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 	if got, want := now(storage.UnversionedAsk{In: storage.Under("spaces")}), old("spaces"); !slices.Equal(got, want) || len(want) != 1 {
 		t.Errorf("the spaces': %q, git status said %q", got, want)
 	}
-	for _, rel := range append(whole, "notes/x.md", "index.md", "spaces/~/bob/x.md", "sub/s.md") {
+	for _, rel := range append(whole, "notes/x.md", "index.md", layouttest.Own("bob", "x.md"), "sub/s.md") {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		was := slices.Contains(whole, rel)
 		is, err := cn.IsUncommitted(path)

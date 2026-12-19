@@ -3,6 +3,7 @@ package tasks
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -23,7 +24,7 @@ func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	if text, ok := cn.taskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
 		t.Fatalf("%q: %q %v", rel, text, ok)
 	}
-	if text, ok := cn.taskFileAtHead("_tasks/none.json"); !ok || text != "" {
+	if text, ok := cn.taskFileAtHead(layouttest.Tasks(layouttest.Main, "none.json")); !ok || text != "" {
 		t.Errorf("a file new since: %q %v", text, ok)
 	}
 	t.Run("log", func(t *testing.T) {

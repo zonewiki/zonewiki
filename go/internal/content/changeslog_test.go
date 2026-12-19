@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -73,7 +74,7 @@ func changesLogWiki(t *testing.T) *Content {
 	commit("", "Create top", "top.md", "x/a.md")
 	commit("2020-01-02T23:30:00+09:00", "Update a\nfrom a remote", "x/a.md", "secret/s.md")
 	commit("", "Update b (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"), "x/b.md")
-	commit("", history.WithTrailers("Update task", []string{"Task: 1"}), "_tasks/tasks.json", "top.md")
+	commit("", history.WithTrailers("Update task", []string{"Task: 1"}), layouttest.TasksFile(layouttest.Main), "top.md")
 	commit("", "Save state", ".zone/state.json")
 	git("", "rm", "-q", "--cached", ".zone/state.json")
 	git("", "commit", "-q", "-m", history.UntrackMessage)
@@ -449,8 +450,8 @@ func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	pastContentWriteRel(t, cn, "pub.md", "# Pub\n")
-	pastContentWriteRel(t, cn, "spaces/~/bob/mine.md", "# Mine\n")
-	changesLogGit(t, cn, "add", "pub.md", "spaces/~/bob/mine.md")
+	pastContentWriteRel(t, cn, layouttest.Own("bob", "mine.md"), "# Mine\n")
+	changesLogGit(t, cn, "add", "pub.md", layouttest.Own("bob", "mine.md"))
 	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and mine\n\n"+storage.CoWriterTrailer("carol"))
 	sha := headSHA(t, cn)
 	for _, c := range []struct {
@@ -476,8 +477,8 @@ func TestChangesByTakesACoWrittenVersionOnlySeenWhole(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	pastContentWriteRel(t, cn, "pub.md", "# Pub\n")
-	pastContentWriteRel(t, cn, "spaces/~/bob/mine.md", "# Mine\n")
-	changesLogGit(t, cn, "add", "pub.md", "spaces/~/bob/mine.md")
+	pastContentWriteRel(t, cn, layouttest.Own("bob", "mine.md"), "# Mine\n")
+	changesLogGit(t, cn, "add", "pub.md", layouttest.Own("bob", "mine.md"))
 	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and mine\n\n"+storage.CoWriterTrailer("carol"))
 	sha := headSHA(t, cn)
 	for _, c := range []struct {

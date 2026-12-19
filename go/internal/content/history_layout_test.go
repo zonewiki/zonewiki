@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -46,7 +47,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, rel := range []string{"Private/Alice/caps.md", "groups/apollo/a.md", "spaces/~/ghost/g.md"} {
+			for _, rel := range []string{"Private/Alice/caps.md", "groups/apollo/a.md", layouttest.Own("ghost", "g.md")} {
 				p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 				storeByHandAt(t, cn, p, storeFile(t, cn, p)+" [["+note+"]]\n")
 			}
@@ -86,22 +87,22 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 				storeByHandAt(t, cn, at(rel), text)
 			}
 			if store.OpenerInUse() != nil {
-				storeLand(t, cn, "bob", "Save", map[string]string{"spaces/~/ghost/g.md": "# G\n\n[[notes/shared]]\n",
+				storeLand(t, cn, "bob", "Save", map[string]string{layouttest.Own("ghost", "g.md"): "# G\n\n[[notes/shared]]\n",
 					"notes/shared.md": "# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"})
 			} else {
-				writeTestPage(t, cn, "spaces/~/ghost/g.md")
-				if err := os.WriteFile(at("spaces/~/ghost/g.md"), []byte("# G\n\n[[notes/shared]]\n"), 0o666); err != nil {
+				writeTestPage(t, cn, layouttest.Own("ghost", "g.md"))
+				if err := os.WriteFile(at(layouttest.Own("ghost", "g.md")), []byte("# G\n\n[[notes/shared]]\n"), 0o666); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(at("notes/shared.md"), []byte("# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"), 0o666); err != nil {
 					t.Fatal(err)
 				}
-				if err := cn.GitCommit("bob", "Save", at("notes/shared.md"), at("spaces/~/ghost/g.md")); err != nil {
+				if err := cn.GitCommit("bob", "Save", at("notes/shared.md"), at(layouttest.Own("ghost", "g.md"))); err != nil {
 					t.Fatal(err)
 				}
 			}
 			setup := storeHead(t, cn)
-			ghost := storeFile(t, cn, at("spaces/~/ghost/g.md"))
+			ghost := storeFile(t, cn, at(layouttest.Own("ghost", "g.md")))
 			sha := c.do(t, ph, cn)
 			// Nothing of them left uncommitted on git; on the SQLite store
 			// they were versions already, so only the change below says it.
@@ -127,7 +128,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 					t.Errorf("%s isn't in the change (%q) or alice's Changes", rel, out)
 				}
 			}
-			if (c.name == "a rename" || c.name == "a folder's move") && storeFile(t, cn, at("spaces/~/ghost/g.md")) != ghost {
+			if (c.name == "a rename" || c.name == "a folder's move") && storeFile(t, cn, at(layouttest.Own("ghost", "g.md"))) != ghost {
 				t.Error("a no one's page outside the main space was rewritten")
 			}
 		})

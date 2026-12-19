@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -71,17 +72,21 @@ func TestListPagesSaysThePagesCouldntBeListed(t *testing.T) {
 // that something is.
 func TestAPageNotSeenThatCantBeLookedAtIsNoPage(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"spaces/~/alice/a": "# A\n"})
+	wk := wikitest.New(t, map[string]string{layouttest.Own("alice", "a"): "# A\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "spaces", "~", "bob", "x.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	tl, alice := toolsFor(wk), access.AsUser("alice")
 	for name, call := range map[string]func() (string, error){
-		"read_page":  func() (string, error) { return tl.readPage(storeReadsArgs("slug", "spaces/~/bob/x"), "", alice) },
-		"watch_page": func() (string, error) { return tl.watchPageTool(storeReadsArgs("slug", "spaces/~/bob/x"), "", alice) },
+		"read_page": func() (string, error) {
+			return tl.readPage(storeReadsArgs("slug", layouttest.Own("bob", "x")), "", alice)
+		},
+		"watch_page": func() (string, error) {
+			return tl.watchPageTool(storeReadsArgs("slug", layouttest.Own("bob", "x")), "", alice)
+		},
 		"write_page": func() (string, error) {
-			return writeHeld(tl, (*Tools).writePage, storeReadsArgs("slug", "spaces/~/bob/x", "content", "# X\n"), "", alice)
+			return writeHeld(tl, (*Tools).writePage, storeReadsArgs("slug", layouttest.Own("bob", "x"), "content", "# X\n"), "", alice)
 		},
 	} {
 		got, err := call()

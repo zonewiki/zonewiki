@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -58,7 +59,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 			{Slug: "a", Text: "# A\n\nnew a\n"},
 			{Slug: "new", Text: "# New\n", IsNew: true},
 			{Slug: "b", Text: "# B\n\nnew b\n"},
-			{Slug: "spaces/~/alice/deep/mine", Text: "# Mine\n", IsNew: true},
+			{Slug: layouttest.Own("alice", "deep/mine"), Text: "# Mine\n", IsNew: true},
 		},
 		Message: "Import pages (MCP)",
 		What:    "pages before the import",
@@ -67,14 +68,14 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	for rel, want := range map[string]string{
-		"a.md": "# A\n\nnew a\n", "new.md": "# New\n", "b.md": "# B\n\nnew b\n", "spaces/~/alice/deep/mine.md": "# Mine\n",
+		"a.md": "# A\n\nnew a\n", "new.md": "# New\n", "b.md": "# B\n\nnew b\n", layouttest.Own("alice", "deep/mine.md"): "# Mine\n",
 	} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
 	}
 	msg, files := moveHeadCommit(t, cn)
-	if want := []string{"a.md", "b.md", "new.md", "spaces/~/alice/deep/mine.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
+	if want := []string{"a.md", "b.md", "new.md", layouttest.Own("alice", "deep/mine.md")}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
 	if store.OpenerInUse() == nil { // text kept first: only git has text outside its versions
@@ -222,7 +223,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 	storeOnDiskOnly(t, "a broken .git/index")
 	t.Parallel()
 	cn := importOpContent(t)
-	up := filepath.Join(cn.Cfg.Data, "_assets", "pic.png")
+	up := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "pic.png")
 	if err := os.MkdirAll(filepath.Dir(up), 0o777); err != nil {
 		t.Fatal(err)
 	}

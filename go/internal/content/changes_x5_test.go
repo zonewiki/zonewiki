@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 )
@@ -48,13 +49,13 @@ func TestAMoveSeenFromOneSideIsToldAsThatSide(t *testing.T) {
 		t.Skip("no git")
 	}
 	storeLand(t, cn, "alice", "Create pages", map[string]string{
-		"plan.md": "# Plan\n", "spaces/~/alice/hideout.md": "# Hideout\n",
+		"plan.md": "# Plan\n", layouttest.Own("alice", "hideout.md"): "# Hideout\n",
 	})
-	x5MoveOne(t, cn, "alice", "Move plan to spaces/~/alice/plan", "plan.md", "spaces/~/alice/plan.md")
+	x5MoveOne(t, cn, "alice", "Move plan to spaces/~/alice/plan", "plan.md", layouttest.Own("alice", "plan.md"))
 	if said := strings.Split(pastContentChangesSay(cn, "bob"), "\n")[0]; said != commitwords.PageMovedOut.Say("plan") {
 		t.Errorf("bob reads the move out as %q, want %q", said, commitwords.PageMovedOut.Say("plan"))
 	}
-	x5MoveOne(t, cn, "alice", "Move spaces/~/alice/hideout to idea", "spaces/~/alice/hideout.md", "idea.md")
+	x5MoveOne(t, cn, "alice", "Move spaces/~/alice/hideout to idea", layouttest.Own("alice", "hideout.md"), "idea.md")
 	said := pastContentChangesSay(cn, "bob")
 	if first := strings.Split(said, "\n")[0]; first != commitwords.MovedInMessage {
 		t.Errorf("bob reads the move in as %q, want %q", first, commitwords.MovedInMessage)

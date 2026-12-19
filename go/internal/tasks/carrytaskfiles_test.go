@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -18,7 +19,7 @@ func TestACarriedTasksFilesGoToItsNewSpaceOnly(t *testing.T) {
 	if err := carryToGarden(t, cn, id); err != nil {
 		t.Fatal(err)
 	}
-	if storeFile(t, cn, filepath.Join(folder(garden), "_assets", "scan.png")) != "scan" {
+	if storeFile(t, cn, filepath.Join(folder(garden), layouttest.Uploads(layouttest.Main), "scan.png")) != "scan" {
 		t.Error("the file isn't in the new space's folder")
 	}
 	if left := x1Under(t, cn, folder(taskmodel.SharedOwner())); left != nil {
@@ -36,7 +37,7 @@ func TestACarryOntoAFileThereLeavesItAndMovesTheTask(t *testing.T) {
 	t.Parallel()
 	cn, id, folder := carryTaskWiki(t)
 	garden := taskmodel.SpaceOwner("garden")
-	there := filepath.Join(folder(garden), "_assets", "scan.png")
+	there := filepath.Join(folder(garden), layouttest.Uploads(layouttest.Main), "scan.png")
 	if err := os.MkdirAll(filepath.Dir(there), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func TestACarryOntoAFileThereLeavesItAndMovesTheTask(t *testing.T) {
 	if got := storeFile(t, cn, there); got != "newer" {
 		t.Errorf("the file there holds %q, want it untouched", got)
 	}
-	if got := storeFile(t, cn, filepath.Join(folder(taskmodel.SharedOwner()), "_assets", "scan.png")); got != "scan" {
+	if got := storeFile(t, cn, filepath.Join(folder(taskmodel.SharedOwner()), layouttest.Uploads(layouttest.Main), "scan.png")); got != "scan" {
 		t.Errorf("the carried file holds %q where it was", got)
 	}
 	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != garden {
@@ -61,7 +62,7 @@ func TestACarryWhoseFilesCantBeListedRefusesTheMove(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a folder its mode makes unlistable")
 	cn, id, folder := carryTaskWiki(t)
-	assets := filepath.Join(folder(taskmodel.SharedOwner()), "_assets")
+	assets := filepath.Join(folder(taskmodel.SharedOwner()), layouttest.Uploads(layouttest.Main))
 	if err := os.Chmod(assets, 0); err != nil {
 		t.Fatal(err)
 	}

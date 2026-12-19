@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -171,7 +172,7 @@ func TestTabStepStopsOnARegistryItCantRead(t *testing.T) {
 func TestTabStepStopsOnARenameThatFails(t *testing.T) {
 	t.Parallel()
 	cn, heard := tabStepWiki(t)
-	tasks := filepath.Join(cn.Cfg.Data, "_tasks", "lists", "all", "tasks.json")
+	tasks := filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Main), "lists", "all", "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(tasks), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +182,7 @@ func TestTabStepStopsOnARenameThatFails(t *testing.T) {
 	if err := storeCommit(t, cn, "", "By hand", tasks); err != nil {
 		t.Fatal(err)
 	}
-	x1InTheWay(t, cn, "_tasks/lists/all-list/tasks.json")
+	x1InTheWay(t, cn, layouttest.TasksFile(layouttest.Main, "all-list"))
 	*heard = nil
 	mainBefore, aliceBefore := tabStepText(cn, taskmodel.SharedOwner()), tabStepText(cn, taskmodel.UserOwner("alice"))
 	err := tabStepRun(t, cn)

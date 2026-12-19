@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -25,7 +26,7 @@ import (
 
 // A visit to Private whose home is there doesn't wait for a page write.
 func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"spaces/~/alice/index": "# Alice\n"})
+	wk := wikitest.New(t, map[string]string{layouttest.Own("alice", "index"): "# Alice\n"})
 	s := *wk.Store.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice"}}
 	wk.Store.Current.Store(&s)
@@ -58,19 +59,19 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	root := wk.Store.Cfg.Data
-	for _, dir := range []string{"_assets", "spaces/~/alice/_assets", "spaces/~/bob"} {
+	for _, dir := range []string{layouttest.Uploads(layouttest.Main), layouttest.Uploads(layouttest.Own("alice")), layouttest.Own("bob")} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(root, "spaces/~/alice/_assets/photo.png"), []byte("hers"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(root, layouttest.Uploads(layouttest.Own("alice"), "photo.png")), []byte("hers"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	for link, target := range map[string]string{
-		"_assets/leak.png":     filepath.Join(root, "spaces/~/alice/_assets/photo.png"),
-		"_assets/passwd.txt":   "/etc/passwd",
-		"_assets/gone.png":     filepath.Join(root, "nowhere.png"),
-		"spaces/~/bob/_assets": filepath.Join(root, "spaces/~/alice/_assets"),
+		layouttest.Uploads(layouttest.Main, "leak.png"):   filepath.Join(root, layouttest.Uploads(layouttest.Own("alice"), "photo.png")),
+		layouttest.Uploads(layouttest.Main, "passwd.txt"): "/etc/passwd",
+		layouttest.Uploads(layouttest.Main, "gone.png"):   filepath.Join(root, "nowhere.png"),
+		layouttest.Uploads(layouttest.Own("bob")):         filepath.Join(root, layouttest.Uploads(layouttest.Own("alice"))),
 	} {
 		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
 			t.Fatal(err)
@@ -102,13 +103,13 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 			t.Errorf("UploadPath(%v, %q) = %s", c.p, c.name, p)
 		}
 	}
-	if p, ok := wk.Shared.UploadPath(alice, "photo.png"); !ok || p != "spaces/~/alice/_assets/photo.png" {
+	if p, ok := wk.Shared.UploadPath(alice, "photo.png"); !ok || p != layouttest.Uploads(layouttest.Own("alice"), "photo.png") {
 		t.Errorf("her own upload: %q %v", p, ok)
 	}
 	if st, err := wk.Shared.StatUpload(alice, "photo.png"); err != nil || st.Size() != 4 || st.Name() != "photo.png" {
 		t.Errorf("her own upload's facts: %v %v", st, err)
 	}
-	if p, ok := wk.Shared.UploadPath(shared, "new.png"); !ok || p != "_assets/new.png" {
+	if p, ok := wk.Shared.UploadPath(shared, "new.png"); !ok || p != layouttest.Uploads(layouttest.Main, "new.png") {
 		t.Errorf("a new shared upload: %q %v", p, ok)
 	}
 	if pagefiles.UploadName(`C:\Users\bob\pic.png`) != "" || pagefiles.UploadName("pic.") != "" || pagefiles.UploadName("dir/pic.png") != "pic.png" {
@@ -130,8 +131,8 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	for rel, text := range map[string]string{
-		"spaces/~/alice/_assets/a b.png": "hers", "spaces/dev/_assets/d.png": "the group's",
-		"spaces/alice/_assets/g.png": "the group alice's", "spaces/~/ghost/_assets/x.png": "no one's",
+		"spaces/~/alice/_assets/a b.png": "hers", layouttest.Uploads(layouttest.Space("dev"), "d.png"): "the group's",
+		layouttest.Uploads(layouttest.Space("alice"), "g.png"): "the group alice's", layouttest.Uploads(layouttest.Own("ghost"), "x.png"): "no one's",
 		"private/alice/_assets/a b.png": "from before", "groups/dev/_assets/d.png": "from before",
 	} {
 		wikitest.ByHand(t, wk, rel, &text)
@@ -154,9 +155,9 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
-	hers := pagefiles.UploadURL(wk.Access.PlaceOf("spaces/~/alice/x"), "a b.png")
-	devs := pagefiles.UploadURL(wk.Access.PlaceOf("spaces/dev/x"), "d.png")
-	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/spaces/dev/_assets/d.png" {
+	hers := pagefiles.UploadURL(wk.Access.PlaceOf(layouttest.Own("alice", "x")), "a b.png")
+	devs := pagefiles.UploadURL(wk.Access.PlaceOf(layouttest.Space("dev", "x")), "d.png")
+	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/"+layouttest.Uploads(layouttest.Space("dev"), "d.png") {
 		t.Fatalf("the links: %s, %s", hers, devs)
 	}
 	for _, c := range []struct {
@@ -169,9 +170,9 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		{"bob", hers, ""},
 		{"bob", "/spaces/%7Ealice/_assets/a%20b.png", ""},
 		{"bob", "/spaces/~bob/../~alice/_assets/a%20b.png", ""},
-		{"alice", "/spaces/~Alice/_assets/a%20b.png", ""}, // a folder only folded to hers: as a link spells it, or not at all
-		{"alice", "/spaces/alice/_assets/g.png", ""},      // the group alice's, which she isn't in
-		{"alice", "/spaces/~ghost/_assets/x.png", ""},     // of no user
+		{"alice", "/spaces/~Alice/_assets/a%20b.png", ""},                           // a folder only folded to hers: as a link spells it, or not at all
+		{"alice", "/" + layouttest.Uploads(layouttest.Space("alice"), "g.png"), ""}, // the group alice's, which she isn't in
+		{"alice", "/spaces/~ghost/_assets/x.png", ""},                               // of no user
 		{"alice", devs, "the group's"},
 		{"bob", devs, ""},
 		{"alice", "/spaces/~dev/_assets/d.png", ""},
@@ -231,14 +232,14 @@ func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
 		web(wk).saveUpload(w, r, "a.png", func(ph shared.PagesHeld, via string) error {
-			return wk.Pages.StoreUpload(ph, userOf(r), wk.Access.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, shared.UploadSeen{})
+			return wk.Pages.StoreUpload(ph, userOf(r), wk.Access.PlaceOf(layouttest.Space("garden", "beds")), "a.png", strings.NewReader("png"), via, shared.UploadSeen{})
 		})
 		return w.Code
 	})
 	if code != http.StatusForbidden {
 		t.Errorf("the upload: %d", code)
 	}
-	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "spaces/garden/_assets/a.png")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("garden"), "a.png"))); err == nil {
 		t.Error("its file is in the ended space")
 	}
 }
@@ -298,7 +299,7 @@ func TestATaskRestoreOrImportWaitsForTheEndOfItsSpace(t *testing.T) {
 			if code < 400 {
 				t.Errorf("%s: %d", path, code)
 			}
-			filepath.WalkDir(filepath.Join(wk.Store.Cfg.Data, "spaces/garden"), func(p string, d os.DirEntry, err error) error {
+			filepath.WalkDir(filepath.Join(wk.Store.Cfg.Data, layouttest.Space("garden")), func(p string, d os.DirEntry, err error) error {
 				if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), "Sow the beans") {
 					t.Errorf("a task file in the ended space: %s", p)
 				}
@@ -316,7 +317,7 @@ func TestAnUploadIsServedAsTheStoreOpensIt(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	root := wk.Store.Cfg.Data
 	abc := "abcdef"
-	wikitest.ByHand(t, wk, "_assets/a.txt", &abc)
+	wikitest.ByHand(t, wk, layouttest.Uploads(layouttest.Main, "a.txt"), &abc)
 	sv := web(wk)
 	serve := func(name, rng string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/_assets/"+name, nil)
@@ -331,7 +332,7 @@ func TestAnUploadIsServedAsTheStoreOpensIt(t *testing.T) {
 		t.Errorf("a range of a.txt: %d %q", w.Code, w.Body)
 	}
 	wikitest.OnDiskOnly(t, "a link to an upload")
-	if err := os.Symlink(filepath.Join(root, "_assets/a.txt"), filepath.Join(root, "_assets/l.txt")); err != nil {
+	if err := os.Symlink(filepath.Join(root, layouttest.Uploads(layouttest.Main, "a.txt")), filepath.Join(root, layouttest.Uploads(layouttest.Main, "l.txt"))); err != nil {
 		t.Fatal(err)
 	}
 	if w := serve("l.txt", ""); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "abc") {

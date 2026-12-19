@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -45,7 +46,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	commit("notes (MCP).md", "Update notes (MCP)")
 	commit("p.md", "Update p (MCP)"+history.CommitTrailers("", ""))
 	commit("p.md", "Append to p: from the mail (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"))
-	commit("_tasks/tasks.json", history.WithTrailers("Update task", []string{"Task: 1"}))
+	commit(layouttest.TasksFile(layouttest.Main), history.WithTrailers("Update task", []string{"Task: 1"}))
 	type seen struct {
 		what, assistant, via, source string
 		by                           bool
@@ -94,7 +95,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 func TestWhatIsUndoneTogether(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
-	tasks := "_tasks/tasks.json"
+	tasks := layouttest.TasksFile(layouttest.Main)
 	latest := history.RecentCommits{
 		Files: map[string][]string{"garden.md": {"c3", "c1"}, tasks: {"c4", "c2"}},
 		Tasks: map[string]history.TaskMark{"c4": {Tasks: []string{"b"}}, "c2": {Tasks: []string{"a"}}},
@@ -148,7 +149,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		t.Skip("no git")
 	}
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
-	pages := []string{"spaces/~/alice/a.md", "spaces/~/alice/b.md", "spaces/~/alice/_assets/f.png", "spaces/~/bob/c.md", "spaces/~/bob/d.md", "spaces/~/bob/e.md"}
+	pages := []string{layouttest.Own("alice", "a.md"), layouttest.Own("alice", "b.md"), layouttest.Uploads(layouttest.Own("alice"), "f.png"), layouttest.Own("bob", "c.md"), layouttest.Own("bob", "d.md"), layouttest.Own("bob", "e.md")}
 	var made, moved []string
 	for _, rel := range pages {
 		_ = os.MkdirAll(filepath.Dir(at(rel)), 0o777)
@@ -385,7 +386,7 @@ func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := "# Plans\n\nSee [it](/tasks?list=" + ref + ").\n"
-	pastContentWriteWikiFiles(t, cn, "Plans", "plans.md", link, "spaces/dev/plans.md", link)
+	pastContentWriteWikiFiles(t, cn, "Plans", "plans.md", link, layouttest.Space("dev", "plans.md"), link)
 	before := pastContentChangesSay(cn, "bob")
 	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), ref, "plank", ""); err != nil {
 		t.Fatal(err)
@@ -393,7 +394,7 @@ func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md")); got != link {
 		t.Errorf("the main space's page reads:\n%s", got)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(link, ref, "dev/plank", 1) {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); got != strings.Replace(link, ref, "dev/plank", 1) {
 		t.Errorf("dev's page reads:\n%s", got)
 	}
 	if said := pastContentChangesSay(cn, "bob"); said != before {
@@ -474,18 +475,18 @@ func pastContentPastWiki(t *testing.T) *Content {
 	write("Create private/alice/old", "private/alice/old.md")
 	write("Create groups/dev/old", "groups/dev/old.md")
 	write("Create plan", "plan.md")
-	write("Create spaces/dev/plan", "spaces/dev/plan.md")
-	write("Create spaces/ops/run", "spaces/ops/run.md")
-	write("Create spaces/~/alice/diary", "spaces/~/alice/diary.md")
-	write("Create spaces/~/bob/b", "spaces/~/bob/b.md")
-	write("Update the guides", "AGENTS.md", "spaces/dev/AGENTS.md")
-	write("Upload spaces/dev/_assets/chart.png", "spaces/dev/_assets/chart.png")
-	write("Update task", "spaces/dev/_tasks/tasks.json", "spaces/dev/_tasks/files/t-dev/_assets/a.txt", "_tasks/files/t-main/_assets/b.txt")
+	write("Create spaces/dev/plan", layouttest.Space("dev", "plan.md"))
+	write("Create spaces/ops/run", layouttest.Space("ops", "run.md"))
+	write("Create spaces/~/alice/diary", layouttest.Own("alice", "diary.md"))
+	write("Create spaces/~/bob/b", layouttest.Own("bob", "b.md"))
+	write("Update the guides", "AGENTS.md", layouttest.Space("dev", "AGENTS.md"))
+	write("Upload spaces/dev/_assets/chart.png", layouttest.Uploads(layouttest.Space("dev"), "chart.png"))
+	write("Update task", layouttest.TasksFile(layouttest.Space("dev")), layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "a.txt"), layouttest.TaskUpload(layouttest.Main, "t-main", "b.txt"))
 	write("Update spaces/dev/plan, spaces/ops/run, spaces/~/alice/diary and plan",
-		"spaces/dev/plan.md", "spaces/ops/run.md", "spaces/~/alice/diary.md", "plan.md")
-	move("spaces/dev/plan.md", "spaces/ops/plan.md")
-	move("spaces/~/alice/diary.md", "diary.md")
-	move("spaces/ops/plan.md", "spaces/ops/plans/plan.md")
+		layouttest.Space("dev", "plan.md"), layouttest.Space("ops", "run.md"), layouttest.Own("alice", "diary.md"), "plan.md")
+	move(layouttest.Space("dev", "plan.md"), layouttest.Space("ops", "plan.md"))
+	move(layouttest.Own("alice", "diary.md"), "diary.md")
+	move(layouttest.Space("ops", "plan.md"), layouttest.Space("ops", "plans/plan.md"))
 	// Files whose place shares a key with another's or is no one's: an
 	// ended space, one whose file can't be read, one without a file, a
 	// user there is none of, folders in another case, the old layout's
@@ -493,21 +494,21 @@ func pastContentPastWiki(t *testing.T) *Content {
 	// upload, a guide and a task's files in it.
 	writeSpace(t, cn, "gone", "members = alice:owns\nended = yes\n")
 	writeSpace(t, cn, "broken", "members = alice:owns\nbogus = 1\n")
-	write("Create pages at places that are few people's", "spaces/gone/x.md", "spaces/broken/x.md", "spaces/nosuch/x.md",
-		"spaces/~/ghost/x.md", "Spaces/Dev/x.md", "spaces/DEV/y.md", "private/Alice/x.md", "spaces/~/Bob/x.md", "groups/ops/x.md",
-		"spaces/~/bob/_assets/up.png", "spaces/~/bob/AGENTS.md", "spaces/~/bob/_tasks/files/t-b/_assets/c.txt", "spaces/~/bob/_tasks/tasks.json")
+	write("Create pages at places that are few people's", layouttest.Space("gone", "x.md"), layouttest.Space("broken", "x.md"), layouttest.Space("nosuch", "x.md"),
+		layouttest.Own("ghost", "x.md"), "Spaces/Dev/x.md", layouttest.Space("DEV", "y.md"), "private/Alice/x.md", layouttest.Own("Bob", "x.md"), "groups/ops/x.md",
+		layouttest.Uploads(layouttest.Own("bob"), "up.png"), layouttest.Own("bob", "AGENTS.md"), layouttest.TaskUpload(layouttest.Own("bob"), "t-b", "c.txt"), layouttest.TasksFile(layouttest.Own("bob")))
 	var many []string
 	for i := range 1200 {
-		many = append(many, []string{"import", "spaces/dev/import", "spaces/ops/import", "spaces/~/alice/import", "spaces/~/bob/import",
-			"spaces/~/carol/import"}[i%6]+fmt.Sprintf("/p%04d.md", i))
+		many = append(many, []string{"import", layouttest.Space("dev", "import"), layouttest.Space("ops", "import"), layouttest.Own("alice", "import"), layouttest.Own("bob", "import"),
+			layouttest.Own("carol", "import")}[i%6]+fmt.Sprintf("/p%04d.md", i))
 	}
-	write("Import 1,200 pages", append(many, "plan.md", "spaces/ops/run.md")...)
+	write("Import 1,200 pages", append(many, "plan.md", layouttest.Space("ops", "run.md"))...)
 	// A merge: a commit on a side branch, one on main, then both joined.
 	head := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
-	write("Update spaces/ops/run", "spaces/ops/run.md")
+	write("Update spaces/ops/run", layouttest.Space("ops", "run.md"))
 	side := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
 	cn.RunGit("reset", "-q", "--hard", head)
-	write("Update spaces/dev/import/p0001", "spaces/dev/import/p0001.md")
+	write("Update spaces/dev/import/p0001", layouttest.Space("dev", "import/p0001.md"))
 	if r := cn.RunGit("merge", "-q", "--no-ff", "-m", "Merge", side); r.Code != 0 {
 		t.Fatalf("the merge: %s", r.Stderr)
 	}
@@ -560,7 +561,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 				}
 			}
 		}
-		for _, of := range []history.ChangesOf{{}, {Under: "spaces/dev"}, {Under: "spaces/ops"}, {Sharing: true}} {
+		for _, of := range []history.ChangesOf{{}, {Under: layouttest.Space("dev")}, {Under: layouttest.Space("ops")}, {Sharing: true}} {
 			if got, want := pastContentNoRel(must(cn.WikiChanges(a, of, 100))), pastContentNoRel(must(cn.ChangesSeen(each, of, 100))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, Changes of %+v:\n%+v\nwant\n%+v", name, of, got, want)
 			}
@@ -628,7 +629,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 		t.Skip("no git")
 	}
 	var paths []string
-	for _, rel := range []string{"p.md", "spaces/~/alice/x.md"} {
+	for _, rel := range []string{"p.md", layouttest.Own("alice", "x.md")} {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
 		if err := os.WriteFile(p, []byte("# "+rel+"\n"), 0o666); err != nil {

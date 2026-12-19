@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
@@ -39,7 +40,7 @@ func TestUploadTickets(t *testing.T) {
 		t.Fatalf("ticket %q", ticket)
 	}
 	// Only the upload route takes it, and asking elsewhere doesn't spend it.
-	for _, r := range []*http.Request{with("GET", "/api/upload", ticket), with("POST", "/mcp", ticket), with("GET", "/_assets/a.png", ticket)} {
+	for _, r := range []*http.Request{with("GET", "/api/upload", ticket), with("POST", "/mcp", ticket), with("GET", "/"+layouttest.Uploads(layouttest.Main, "a.png"), ticket)} {
 		if _, ok := web(wk).takeUploadTicket(r); ok {
 			t.Errorf("%s %s takes a ticket", r.Method, r.URL.Path)
 		}

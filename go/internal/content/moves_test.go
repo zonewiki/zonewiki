@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -48,7 +49,7 @@ func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 		}
 		tasks[c.space] = newTestTask(t, ph, cn, c.user.Name, "See [[spaces/dev/x]]", false, "list", list)
 	}
-	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(cn, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("dev", "x"), layouttest.Space("ops", "y"), "", yesTo(cn, alice, layouttest.Space("dev", "x"), layouttest.Space("ops", "y"))); err != nil {
 		t.Fatal(err)
 	}
 	for space, task := range tasks {
@@ -96,7 +97,7 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 	}
 	cn := movesWiki(t)
 	alice := access.AsUser("alice")
-	mine := filepath.Join(cn.Cfg.Data, "spaces/~/alice/mine.md")
+	mine := filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))
 	storeByHand(t, cn, storeRel(cn, mine), storeText("See [[x]].\n"))
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "See [[x]]", true)
@@ -169,13 +170,13 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Fatalf("not all committed: %s", r.Stdout)
 	}
 	files := placeLinks(t, cn, "x", "~alice")
-	other := filepath.Join(cn.Cfg.Data, "spaces/~/alice/other.md")
-	movesPage(t, cn, "spaces/~/alice/other.md")
-	movesPage(t, cn, "spaces/dev/loose.md")
+	other := filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "other.md"))
+	movesPage(t, cn, layouttest.Own("alice", "other.md"))
+	movesPage(t, cn, layouttest.Space("dev", "loose.md"))
 	for _, p := range []string{files["~alice"], other} {
 		cn.NoteDraft(p, "alice")
 	}
-	t.Cleanup(func() { cn.ForgetDrafts("spaces/~/alice/links.md", "spaces/~/alice/other.md") })
+	t.Cleanup(func() { cn.ForgetDrafts(layouttest.Own("alice", "links.md"), layouttest.Own("alice", "other.md")) })
 	var taskFile string
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
 		if strings.Contains(storeFile(t, cn, f.Path), "See [[x]]") {
@@ -202,7 +203,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	for _, f := range must(cn.UncommittedFiles()) {
 		left[f.Filepath] = true
 	}
-	if !left["spaces/~/alice/other.md"] || !left["spaces/dev/loose.md"] || len(left) != 2 {
+	if !left[layouttest.Own("alice", "other.md")] || !left[layouttest.Space("dev", "loose.md")] || len(left) != 2 {
 		t.Errorf("left uncommitted: %v; want her other draft and dev's loose file alone", left)
 	}
 }
@@ -234,7 +235,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	if said[0] != said[1] {
 		t.Errorf("undo says %q where nothing hidden links, %q where alice's private page does", said[0], said[1])
 	}
-	theirs := movesLast(t, cn, "spaces/~/alice/links.md")
+	theirs := movesLast(t, cn, layouttest.Own("alice", "links.md"))
 	if theirs.Author == "" {
 		theirs.Author = "Zonewiki" // the history names no author of Zonewiki's own
 	}
@@ -314,8 +315,8 @@ func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
 func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 	t.Parallel()
 	cn, files := gitMoveWiki(t, "~alice")
-	dev := filepath.Join(cn.Cfg.Data, "spaces/dev/links.md")
-	ops := filepath.Join(cn.Cfg.Data, "spaces/ops/links.md")
+	dev := filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "links.md"))
+	ops := filepath.Join(cn.Cfg.Data, layouttest.Space("ops", "links.md"))
 	storeByHand(t, cn, storeRel(cn, dev), storeText("See [[y]] and [[x]].\n"))
 	storeByHand(t, cn, storeRel(cn, ops), storeText("See [[x]].\n"))
 	storeByHand(t, cn, storeRel(cn, files["~alice"]), storeText("See [[y]] and [[x]].\n"))
@@ -367,7 +368,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 	}
 	movesPage(t, cn, "f/p.md")
 	links := "See [[x]], [[f/p]] and [[" + note + "]].\n"
-	for _, rel := range []string{"links.md", "spaces/~/alice/links.md", "spaces/dev/links.md"} {
+	for _, rel := range []string{"links.md", layouttest.Own("alice", "links.md"), layouttest.Space("dev", "links.md")} {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(path), 0o777)
 		storeByHand(t, cn, storeRel(cn, path), storeText(links))
@@ -521,22 +522,22 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 	}
 	plan := "# Plan\n\n[[tasks: list=todo]] [[tasks: list=Board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
 		"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n"
-	moveWriteFiles(t, cn, "Pages", "spaces/dev/plan.md", plan, "spaces/dev/out.md", plan, "notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
-		"spaces/~/alice/mine.md", "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
-	for _, m := range [][2]string{{"spaces/dev/plan", "spaces/~/alice/plan"}, {"spaces/dev/out", "out"}, {"spaces/~/alice/mine", "mine"}} {
+	moveWriteFiles(t, cn, "Pages", layouttest.Space("dev", "plan.md"), plan, layouttest.Space("dev", "out.md"), plan, "notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
+		layouttest.Own("alice", "mine.md"), "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
+	for _, m := range [][2]string{{layouttest.Space("dev", "plan"), layouttest.Own("alice", "plan")}, {layouttest.Space("dev", "out"), "out"}, {layouttest.Own("alice", "mine"), "mine"}} {
 		if _, _, err := cn.RenamePageOp(ph, alice, m[0], m[1], "", yesTo(cn, alice, m[0], m[1])); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, _, _, err := cn.MoveFolderOp(ph, alice, "notes", "spaces/dev/notes", "", folderYes(cn, alice, "notes", "spaces/dev/notes")); err != nil {
+	if _, _, _, err := cn.MoveFolderOp(ph, alice, "notes", layouttest.Space("dev", "notes"), "", folderYes(cn, alice, "notes", layouttest.Space("dev", "notes"))); err != nil {
 		t.Fatal(err)
 	}
 	for slug, want := range map[string]string{
-		"spaces/~/alice/plan.md": "# Plan\n\n[[tasks: list=dev/todo]] [[tasks: list=dev/board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
+		layouttest.Own("alice", "plan.md"): "# Plan\n\n[[tasks: list=dev/todo]] [[tasks: list=dev/board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
 			"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n",
-		"out.md":                plan,
-		"mine.md":               "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n",
-		"spaces/dev/notes/a.md": "# A\n\n[[tasks: list=main/todo]]\n",
+		"out.md":                              plan,
+		"mine.md":                             "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n",
+		layouttest.Space("dev", "notes/a.md"): "# A\n\n[[tasks: list=main/todo]]\n",
 	} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); got != want {
 			t.Errorf("%s reads:\n%s", slug, got)
@@ -587,11 +588,11 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := "# Plan\n\n[[tasks: list=todo]] [Plan](/page/spaces/dev/plan)\n"
-	moveWriteFiles(t, cn, "Pages", "spaces/dev/plan.md", text, "spaces/dev/other.md", text, "pantry.md", "# Pantry\n")
+	moveWriteFiles(t, cn, "Pages", layouttest.Space("dev", "plan.md"), text, layouttest.Space("dev", "other.md"), text, "pantry.md", "# Pantry\n")
 	tasksKinds := cn.Kinds
 	rec := &kindsRecorder{}
 	cn.Kinds = embeds.Of(rec)
-	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/dev/plan", "spaces/~/alice/plan", "", yesTo(cn, alice, "spaces/dev/plan", "spaces/~/alice/plan")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("dev", "plan"), layouttest.Own("alice", "plan"), "", yesTo(cn, alice, layouttest.Space("dev", "plan"), layouttest.Own("alice", "plan"))); err != nil {
 		t.Fatal(err)
 	}
 	content := "[[tasks: list=jam]]\n"
@@ -602,22 +603,22 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", ""); err != nil {
 		t.Fatal(err)
 	}
-	want := []embeds.Move{{Slug: "spaces/dev/plan", NewSlug: "spaces/~/alice/plan", Moves: map[string]string{"spaces/dev/plan": "spaces/~/alice/plan"}, Follows: true},
+	want := []embeds.Move{{Slug: layouttest.Space("dev", "plan"), NewSlug: layouttest.Own("alice", "plan"), Moves: map[string]string{layouttest.Space("dev", "plan"): layouttest.Own("alice", "plan")}, Follows: true},
 		{Slug: note, NewSlug: "pantry"}}
 	if !reflect.DeepEqual(rec.moves, want) {
 		t.Errorf("the kinds were asked for %+v, want %+v", rec.moves, want)
 	}
-	for slug, want := range map[string]string{"spaces/~/alice/plan.md": "[[tasks: list=todo]] [Plan](/page/spaces/~/alice/plan)" + kindsRecorderMark,
+	for slug, want := range map[string]string{layouttest.Own("alice", "plan.md"): "[[tasks: list=todo]] [Plan](/page/spaces/~/alice/plan)" + kindsRecorderMark,
 		"pantry.md": "[[tasks: list=jam]]" + kindsRecorderMark} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); !strings.Contains(got, want) {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}
 	cn.Kinds = tasksKinds
-	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/dev/other", "spaces/~/alice/other", "", yesTo(cn, alice, "spaces/dev/other", "spaces/~/alice/other")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("dev", "other"), layouttest.Own("alice", "other"), "", yesTo(cn, alice, layouttest.Space("dev", "other"), layouttest.Own("alice", "other"))); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/~/alice/other.md")); !strings.Contains(got, "[[tasks: list=dev/todo]]") || strings.Contains(got, kindsRecorderMark) {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "other.md"))); !strings.Contains(got, "[[tasks: list=dev/todo]]") || strings.Contains(got, kindsRecorderMark) {
 		t.Errorf("moved with the tasks' kinds, the page reads:\n%s", got)
 	}
 }
@@ -660,14 +661,14 @@ func moveGitOpsContent(t *testing.T) *Content {
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	cn.Cfg.Caps.History = true
 	if store.OpenerInUse() != nil {
-		storeLand(t, cn, "alice", "Save", map[string]string{"spaces/garden/beds.md": "# P\n"})
+		storeLand(t, cn, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 		return cn
 	}
-	movesPage(t, cn, "spaces/garden/beds.md")
+	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, "spaces/garden/beds.md")); err != nil {
+	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
 	return cn

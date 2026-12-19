@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki/wikitest"
@@ -27,12 +28,12 @@ func editFrameChip(body string) string {
 // gets no editor and no frame.
 func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
-		"x":                     "# X\n\nShared.\n",
-		"y":                     "# Y\n\nSee [[x]].\n",
-		"spaces/~/bob/moonbeam": "# Moonbeam plan\n\nSee [[x]].\n",
-		"spaces/~/bob/index":    "# Bob\n",
-		"spaces/~/alice/index":  "# Alice\n",
-		"spaces/~/carol/index":  "# Carol\n",
+		"x":                               "# X\n\nShared.\n",
+		"y":                               "# Y\n\nSee [[x]].\n",
+		layouttest.Own("bob", "moonbeam"): "# Moonbeam plan\n\nSee [[x]].\n",
+		layouttest.Own("bob", "index"):    "# Bob\n",
+		layouttest.Own("alice", "index"):  "# Alice\n",
+		layouttest.Own("carol", "index"):  "# Carol\n",
 	})
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
@@ -94,11 +95,11 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 // meta row with the frontmatter's tags and tldr, which the text shows.
 func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
-		"spaces/~/alice/titled": "# Titled page\n\nText.\n\n## Part\n\nMore.\n",
-		"spaces/~/alice/front":  "---\ntags: [shed]\n---\n\n# Front page\n\nText.\n",
-		"spaces/~/alice/plain":  "---\ntldr: Short.\n---\nJust text.\n\n# Late title\n",
-		"spaces/~/alice/index":  "# Alice\n",
-		"spaces/~/alice/chat":   "---\nchat: true\n---\n# Chat page\n\nMe: hi\n",
+		layouttest.Own("alice", "titled"): "# Titled page\n\nText.\n\n## Part\n\nMore.\n",
+		layouttest.Own("alice", "front"):  "---\ntags: [shed]\n---\n\n# Front page\n\nText.\n",
+		layouttest.Own("alice", "plain"):  "---\ntldr: Short.\n---\nJust text.\n\n# Late title\n",
+		layouttest.Own("alice", "index"):  "# Alice\n",
+		layouttest.Own("alice", "chat"):   "---\nchat: true\n---\n# Chat page\n\nMe: hi\n",
 	})
 	wikitest.WithUsers(t, wk, "alice")
 	frameH1 := regexp.MustCompile(`<header class="page-header frame-header">\s*<h1>`)

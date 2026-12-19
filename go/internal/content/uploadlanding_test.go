@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -82,8 +83,8 @@ func (f uploadLandingFS) Open(name string) (fs.File, error) {
 // changed in one commit: that commit's sha.
 func uploadLandingUndoable(t *testing.T, cn *Content, upload string, before, after []byte) string {
 	t.Helper()
-	undoHistoryCommit(t, cn, "Create", map[string]string{"spaces/~/alice/Notes.md": "# Notes\n", upload: string(before)})
-	return undoHistoryCommit(t, cn, "Save", map[string]string{"spaces/~/alice/Notes.md": "# Notes\n\ntwo\n", upload: string(after)})
+	undoHistoryCommit(t, cn, "Create", map[string]string{layouttest.Own("alice", "Notes.md"): "# Notes\n", upload: string(before)})
+	return undoHistoryCommit(t, cn, "Save", map[string]string{layouttest.Own("alice", "Notes.md"): "# Notes\n\ntwo\n", upload: string(after)})
 }
 
 // An undo of a page and an upload whose upload can't be written (its
@@ -91,7 +92,7 @@ func uploadLandingUndoable(t *testing.T, cn *Content, upload string, before, aft
 func TestUndoLandingIsAllOrNone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	upload := "spaces/~/alice/_assets/x.bin"
+	upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
 	sha := uploadLandingUndoable(t, cn, upload, []byte("one"), []byte("two"))
 	if store.OpenerInUse() != nil { // no folder's mode: the landing fails at its commit
 		cn.Steps = func(step store.Step, l store.Landing) error {
@@ -101,13 +102,13 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 			return nil
 		}
 	} else {
-		uploadLandingLocked(t, cn, "spaces/~/alice/_assets", 0o555)
+		uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Own("alice")), 0o555)
 	}
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil {
 		t.Fatal("undone")
 	}
-	if got := uploadLandingFile(t, cn, "spaces/~/alice/Notes.md"); got != "# Notes\n\ntwo\n" {
+	if got := uploadLandingFile(t, cn, layouttest.Own("alice", "Notes.md")); got != "# Notes\n\ntwo\n" {
 		t.Errorf("the page: %q", got)
 	}
 	if got := uploadLandingFile(t, cn, upload); got != "two" {
@@ -121,10 +122,10 @@ func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
 	storeOnDiskOnly(t, "a folder made a symlink on disk")
 	t.Parallel()
 	cn := importOpContent(t)
-	upload := "spaces/~/alice/_assets/x.bin"
+	upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
 	sha := uploadLandingUndoable(t, cn, upload, []byte("one"), []byte("two"))
-	dir := filepath.Join(cn.Cfg.Data, "spaces/~/alice/_assets")
-	elsewhere := filepath.Join(cn.Cfg.Data, "spaces/~/bob/_assets")
+	dir := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Own("alice")))
+	elsewhere := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Own("bob")))
 	if err := os.MkdirAll(filepath.Dir(elsewhere), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +139,7 @@ func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil {
 		t.Error("undone through a link")
 	}
-	if got := uploadLandingFile(t, cn, "spaces/~/bob/_assets/x.bin"); got != "two" {
+	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Own("bob"), "x.bin")); got != "two" {
 		t.Errorf("the file the link leads to: %q", got)
 	}
 }
@@ -150,7 +151,7 @@ func TestUndoLandingHoldsNoCopy(t *testing.T) {
 	storeNotYet(t, "an undo of an upload holds copies of its bytes (37 MiB for one of 16 MiB); owed b6-8b3 (content's undo or sqlitestore's reads)")
 	alloc := func(size int) uint64 {
 		cn := importOpContent(t)
-		sha := uploadLandingUndoable(t, cn, "spaces/~/alice/_assets/x.bin", bytes.Repeat([]byte("o"), size), bytes.Repeat([]byte("n"), size))
+		sha := uploadLandingUndoable(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin"), bytes.Repeat([]byte("o"), size), bytes.Repeat([]byte("n"), size))
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
@@ -159,7 +160,7 @@ func TestUndoLandingHoldsNoCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		runtime.ReadMemStats(&after)
-		if got := uploadLandingFile(t, cn, "spaces/~/alice/_assets/x.bin"); len(got) != size || got[0] != 'o' {
+		if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin")); len(got) != size || got[0] != 'o' {
 			t.Fatalf("undone to %d bytes", len(got))
 		}
 		return after.TotalAlloc - before.TotalAlloc
@@ -176,7 +177,7 @@ func TestUndoLandingHoldsNoCopy(t *testing.T) {
 func TestUndoLandingWithATaskWritesTheUploadBack(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	upload := "spaces/~/alice/_assets/x.bin"
+	upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
 	undoHistoryCommit(t, cn, "Upload", map[string]string{upload: "one"})
 	changed := undoHistoryCommit(t, cn, "Upload again", map[string]string{upload: "two"})
 	ph := sharedtest.HoldPages(t, cn)
@@ -199,7 +200,7 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	sha := uploadLandingUndoable(t, cn, "spaces/~/alice/_assets/x.bin", []byte("uno"), []byte("dos"))
+	sha := uploadLandingUndoable(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin"), []byte("uno"), []byte("dos"))
 	plan, err := cn.undoPlanOf(alice, []string{sha})
 	if err != nil {
 		t.Fatal(err)
@@ -209,12 +210,12 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 			plan.Steps[i].Size--
 		}
 	}
-	unread := pages.MsgUndoFileUnreadable.With("spaces/~/alice/_assets/x.bin").String()
+	unread := pages.MsgUndoFileUnreadable.With(layouttest.Uploads(layouttest.Own("alice"), "x.bin")).String()
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.landUndo(ph, alice, plan, nil, plan.Message()); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("a write failure answered %v", err)
 	}
-	if got := uploadLandingFile(t, cn, "spaces/~/alice/_assets/x.bin"); got != "dos" {
+	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin")); got != "dos" {
 		t.Errorf("the upload: %q", got)
 	}
 }

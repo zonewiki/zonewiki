@@ -12,6 +12,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
@@ -280,7 +281,7 @@ func TestListSettings(t *testing.T) {
 	if err := cn.SetListSettingsOp(alice, "nope", map[string]string{"keep": "1"}); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	if !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "_tasks", "lists.json")), "{\"name\": \"shop\", \"keep\": \"1\", \"new\": \"food\", \"owners\": [\"alice\"], \"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"}\n    ]}") {
+	if !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Main), "lists.json")), "{\"name\": \"shop\", \"keep\": \"1\", \"new\": \"food\", \"owners\": [\"alice\"], \"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"}\n    ]}") {
 		t.Errorf("the registry:\n%s", storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
 	}
 }

@@ -1007,6 +1007,7 @@ var tasksImports = map[string]string{
 // import besides tasksImports, each with why: only packages below the wiki
 // that don't import tasks.
 var tasksTestImports = map[string]string{
+	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 }
@@ -1091,6 +1092,7 @@ var contentImports = map[string]string{
 // files) may import besides contentImports, each with why: only packages
 // below the wiki that don't import content.
 var contentTestImports = map[string]string{
+	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings)",
 	"zonewiki/internal/modetest":          "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
@@ -1260,6 +1262,7 @@ var wikiImports = map[string]string{
 // Nothing of package main's side either: a test's wiki is made below the
 // layers that use it.
 var wikiTestImports = map[string]string{
+	"zonewiki/internal/layouttest":    "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/wiki":          "the wiki itself, which they test (external tests) or make for a test (wikitest)",
 	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of both packages share (external tests only)",
 	"zonewiki/internal/modetest":      "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
@@ -1299,6 +1302,7 @@ var mcpImports = map[string]string{
 // mcpTestImports: what of Zonewiki the tools' tests may import besides
 // mcpImports, each with why.
 var mcpTestImports = map[string]string{
+	"zonewiki/internal/layouttest":    "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/people":        "a user's role, which a test gives the users of its wiki",
 	"zonewiki/internal/spaces":        "a space's members as its file spells them (ParseSpaceEntries), which a test gives a space it makes; only spacesForDoors' names (TestOnlyTheWikiMakes/Spaces)",
 	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
@@ -1346,6 +1350,7 @@ var webImports = map[string]string{
 // webTestImports: what of Zonewiki the web's tests may import besides
 // webImports, each with why.
 var webTestImports = map[string]string{
+	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that waits on a door while a write holds it (HoldPages)",
 	"zonefiles":                           "Zonewiki's own files built into the binary, which the web serves as the browser's files and the docs",
 	"zonewiki/internal/web":               "the web itself, which the external tests (package web_test) test",

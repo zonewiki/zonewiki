@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -200,7 +201,7 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 	if l, ok := tasksyntax.ResolveList("dev/plans", lists); !ok || l.Owner != dev || l.Ref != "dev/plans" {
 		t.Errorf("dev/plans: %+v", l)
 	}
-	if l, ok := cn.ListOnPage("plans", "spaces/dev/notes", lists); !ok || l.Owner != dev {
+	if l, ok := cn.ListOnPage("plans", layouttest.Space("dev", "notes"), lists); !ok || l.Owner != dev {
 		t.Errorf("plans on a page of dev: %+v", l)
 	}
 	if l, ok := cn.ListOnPage("plans", "index", lists); ok {
@@ -210,10 +211,10 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 		t.Errorf("dev/plans on the home page: %+v", l)
 	}
 	mustList(t, ph, cn, "alice", "board", false)
-	if l, ok := cn.ListOnPage("main/board", "spaces/dev/notes", cn.TaskLists(access.AsUser("alice"))); !ok || !l.Owner.Shared() {
+	if l, ok := cn.ListOnPage("main/board", layouttest.Space("dev", "notes"), cn.TaskLists(access.AsUser("alice"))); !ok || !l.Owner.Shared() {
 		t.Errorf("main/board on a page of dev: %+v", l)
 	}
-	if l, ok := cn.ListOnPage("board", "spaces/dev/notes", cn.TaskLists(access.AsUser("alice"))); ok {
+	if l, ok := cn.ListOnPage("board", layouttest.Space("dev", "notes"), cn.TaskLists(access.AsUser("alice"))); ok {
 		t.Errorf("board on a page of dev is %q's", l.Owner)
 	}
 	if _, ok := tasksyntax.ResolveList("dev/plans", cn.TaskLists(access.AsUser("bob"))); ok {
@@ -260,8 +261,8 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		}
 	}
 	pages := map[string]string{
-		"notes":            "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/todo]] [go](/tasks?list=todo)\n",
-		"spaces/dev/notes": "# Dev\n\n[[tasks: list=todo]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/todo)\n",
+		"notes":                          "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/todo]] [go](/tasks?list=todo)\n",
+		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=todo]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/todo)\n",
 	}
 	texts := map[string]string{}
 	for slug, text := range pages {
@@ -275,8 +276,8 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Fatalf("dev's rename: %+v, %v", done, err)
 	}
 	for slug, want := range map[string]string{
-		"notes":            pages["notes"],
-		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/doing)\n",
+		"notes":                          pages["notes"],
+		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/doing)\n",
 	} {
 		if text, _ := x1PageText(cn, slug); text != want {
 			t.Errorf("%s after dev's rename:\n%s", slug, text)
@@ -294,8 +295,8 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Fatalf("the main space's rename: %+v, %v", done, err)
 	}
 	for slug, want := range map[string]string{
-		"notes":            "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/todo]] [go](/tasks?list=doing)\n",
-		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/doing]] [go](/tasks?list=doing) [dev](/tasks?list=dev/doing)\n",
+		"notes":                          "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/todo]] [go](/tasks?list=doing)\n",
+		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/doing]] [go](/tasks?list=doing) [dev](/tasks?list=dev/doing)\n",
 	} {
 		if text, _ := x1PageText(cn, slug); text != want {
 			t.Errorf("%s after the main space's rename:\n%s", slug, text)
@@ -343,10 +344,10 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	mustList(t, ph, cn, "alice", "board", false)
 	task := newTestTask(t, ph, cn, "alice", "Own", false, "list", "board")
 	note := newTestTask(t, ph, cn, "alice", "Note", true, "description", "[go](/tasks?list=board)")
-	listsContentWriteWikiFiles(t, cn, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
-		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
+	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n",
+		layouttest.Own("alice", "mine.md"), "# P\n\n[go](/tasks?list=board)\n")
 	block := func([]string) error {
-		x1InTheWay(t, cn, "spaces/dev/_tasks/lists/board/tasks.json")
+		x1InTheWay(t, cn, layouttest.TasksFile(layouttest.Space("dev"), "board"))
 		return nil
 	}
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
@@ -364,13 +365,13 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	if got := openByID(cn, "alice")[note.ID]; got == nil || got.Description != "[go](/tasks?list=board)" {
 		t.Errorf("alice's note: %+v", got)
 	}
-	if got := x1Pending(t, cn, "spaces/dev/plans.md", "spaces/~/alice"); got != "" {
+	if got := x1Pending(t, cn, layouttest.Space("dev", "plans.md"), layouttest.Own("alice")); got != "" {
 		t.Errorf("left uncommitted:\n%s", got)
 	}
 	if got := x1Subjects(t, cn); strings.Contains(got, "Move list") || strings.Contains(got, "Re-point") {
 		t.Errorf("committed:\n%s", got)
 	}
-	for rel, want := range map[string]string{"spaces/dev/plans.md": "main/board", "spaces/~/alice/mine.md": "list=board)"} {
+	for rel, want := range map[string]string{layouttest.Space("dev", "plans.md"): "main/board", layouttest.Own("alice", "mine.md"): "list=board)"} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); !strings.Contains(got, want) {
 			t.Errorf("%s re-pointed: %q", rel, got)
 		}
@@ -386,14 +387,14 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "board", false)
-	listsContentWriteWikiFiles(t, cn, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n")
+	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
 	draft := "# P\n\n[[tasks: list=main/board]]\n\nA draft line\n"
 	if store.OpenerInUse() == nil {
-		if err := pagefiles.WriteText(filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md"), draft, false); err != nil {
+		if err := pagefiles.WriteText(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md")), draft, false); err != nil {
 			t.Fatal(err)
 		}
 	} else { // no text stays out of a version there but a draft: Zonewiki's own
-		x1LandDraft(t, cn, "spaces/dev/plans.md", "", draft)
+		x1LandDraft(t, cn, layouttest.Space("dev", "plans.md"), "", draft)
 	}
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var err error
@@ -401,10 +402,10 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := x1SubjectsOf(t, cn, "spaces/dev/plans.md"); len(got) < 2 || got[1] != "Save pages before moving list #board" {
+	if got := x1SubjectsOf(t, cn, layouttest.Space("dev", "plans.md")); len(got) < 2 || got[1] != "Save pages before moving list #board" {
 		t.Errorf("the commits before the move: %q", got)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(draft, "main/board", "board", 1) {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); got != strings.Replace(draft, "main/board", "board", 1) {
 		t.Errorf("the page reads:\n%s", got)
 	}
 }
@@ -417,8 +418,8 @@ func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "board", false)
-	pages := []string{"plans.md", "# P\n\n[[tasks: list=board]]\n", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
-		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n"}
+	pages := []string{"plans.md", "# P\n\n[[tasks: list=board]]\n", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n",
+		layouttest.Own("alice", "mine.md"), "# P\n\n[go](/tasks?list=board)\n"}
 	listsContentWriteWikiFiles(t, cn, "Pages", pages...)
 	narrowed := access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"})
 	var err error

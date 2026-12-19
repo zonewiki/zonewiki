@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -151,13 +152,13 @@ func TestOnSQLiteTheEditorOffersItsUsersDraftOfThatPage(t *testing.T) {
 // changes)"); another user's private page answers as one that isn't
 // there, a 404 alike, on either store.
 func TestOnBothStoresAPagesUncommittedDiffIsAskedOfTheStore(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"notes": "# Notes\n\nKept words.\n", "spaces/~/bob/diary": "# Diary\n\nBob's secret.\n"}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"notes": "# Notes\n\nKept words.\n", layouttest.Own("bob", "diary"): "# Diary\n\nBob's secret.\n"}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
 		if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/notes", "notes"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "(no changes)") {
 			t.Errorf("notes: %d %.300s", w.Code, w.Body.String())
 		}
 		gone := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/gone", "gone")
-		bobs := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/spaces/~/bob/diary", "spaces/~/bob/diary")
+		bobs := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/spaces/~/bob/diary", layouttest.Own("bob", "diary"))
 		if gone.Code != http.StatusNotFound || bobs.Code != gone.Code || bobs.Body.String() != gone.Body.String() {
 			t.Errorf("bob's diary to alice: %d %.300q; a page that isn't there: %d %.300q", bobs.Code, bobs.Body.String(), gone.Code, gone.Body.String())
 		}

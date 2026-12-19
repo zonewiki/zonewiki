@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/embeds"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -41,7 +42,7 @@ func TestTheTaskKindsNameTheirListsAndGiveTitles(t *testing.T) {
 		t.Errorf("Refs: %v, want %v", got, want)
 	}
 	for _, c := range []struct{ slug, want string }{
-		{"spaces/~/alice/x", "Alice's own"},
+		{layouttest.Own("alice", "x"), "Alice's own"},
 		{"notes/x", ""},
 		{"", ""},
 	} {
@@ -51,7 +52,7 @@ func TestTheTaskKindsNameTheirListsAndGiveTitles(t *testing.T) {
 			t.Errorf("Words at %q: %q, want %q", c.slug, got, wantText)
 		}
 	}
-	if got := kinds.Words(embeds.Site{Slug: "spaces/~/alice/x"}, "no task"); got != "no task" {
+	if got := kinds.Words(embeds.Site{Slug: layouttest.Own("alice", "x")}, "no task"); got != "no task" {
 		t.Errorf("Words of a text with none: %q", got)
 	}
 }

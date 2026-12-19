@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -114,8 +115,8 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		}
 	}
 	embed, link := "# P\n\n[[tasks: list=board]]\n", "# P\n\n[go](/tasks?list=board)\n"
-	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", embed, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
-		"spaces/~/alice/mine.md", link, "spaces/~/bob/mine.md", link)
+	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", embed, layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n",
+		layouttest.Own("alice", "mine.md"), link, layouttest.Own("bob", "mine.md"), link)
 	before := listsContentChangesSay(cn, "bob")
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var ref string
@@ -125,10 +126,10 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}
 	for slug, want := range map[string]string{
-		"plans.md":               embed,
-		"spaces/dev/plans.md":    "# P\n\n[[tasks: list=board]]\n",
-		"spaces/~/alice/mine.md": "# P\n\n[go](/tasks?list=dev/board)\n",
-		"spaces/~/bob/mine.md":   link,
+		"plans.md":                          embed,
+		layouttest.Space("dev", "plans.md"): "# P\n\n[[tasks: list=board]]\n",
+		layouttest.Own("alice", "mine.md"):  "# P\n\n[go](/tasks?list=dev/board)\n",
+		layouttest.Own("bob", "mine.md"):    link,
 	} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); got != want {
 			t.Errorf("%s reads:\n%s", slug, got)

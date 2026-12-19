@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 )
 
 // A start files no task of an ended space, nor of one whose file can't be
@@ -14,7 +15,7 @@ import (
 func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 	storeNotYet(t, "a start's filing of tasks is read from the task files on disk; owed b6-8b3c")
 	t.Parallel()
-	const rel = "spaces/garden/_tasks/lists/x/tasks.json"
+	rel := layouttest.TasksFile(layouttest.Space("garden"), "x")
 	for _, c := range []struct {
 		name, file string
 		filed      bool
@@ -24,7 +25,7 @@ func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 		{"unreadable", "members = alice:owns\n[x\n", false},
 	} {
 		cn := listsContentOpsWiki(t)
-		movesPutFile(t, cn, "spaces/garden/_tasks/lists.json", []byte(`{"lists":[{"name":"x"}]}`))
+		movesPutFile(t, cn, layouttest.ListsFile(layouttest.Space("garden")), []byte(`{"lists":[{"name":"x"}]}`))
 		movesPutFile(t, cn, rel, []byte(ownerHoldsOneTask))
 		writeSpace(t, cn, "garden", c.file)
 		cn.TakeSpacesNow()
@@ -34,7 +35,7 @@ func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 		if filed := string(got) != ownerHoldsOneTask; filed != c.filed {
 			t.Errorf("%s: filed %v: %s", c.name, filed, got)
 		}
-		if held := tasksHolding(t, cn, "spaces/garden/_tasks", `"Water"`); len(held) != 1 {
+		if held := tasksHolding(t, cn, layouttest.Tasks(layouttest.Space("garden")), `"Water"`); len(held) != 1 {
 			t.Errorf("%s: the space's task is in %q", c.name, held)
 		}
 	}
@@ -46,11 +47,11 @@ func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 func TestAStartBeforeNamingLosesNoSpaceTask(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	putFile(t, cn, "spaces/garden/_tasks/lists.json", []byte(`{"lists":[{"name":"x"}]}`))
-	putFile(t, cn, "spaces/garden/_tasks/lists/x/tasks.json", []byte(ownerHoldsOneTask))
+	putFile(t, cn, layouttest.ListsFile(layouttest.Space("garden")), []byte(`{"lists":[{"name":"x"}]}`))
+	putFile(t, cn, layouttest.TasksFile(layouttest.Space("garden"), "x"), []byte(ownerHoldsOneTask))
 	_ = os.Remove(cn.TasksCheckedPath())
 	cn.SetUpTasks()
-	if held := tasksHolding(t, cn, "spaces/garden/_tasks", `"Water"`); len(held) != 1 {
+	if held := tasksHolding(t, cn, layouttest.Tasks(layouttest.Space("garden")), `"Water"`); len(held) != 1 {
 		t.Errorf("the space's task is in %q", held)
 	}
 }

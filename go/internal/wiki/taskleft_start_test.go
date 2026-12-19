@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/layouttest"
 )
 
 // A task file an earlier run left uncommitted (killed between its write
@@ -13,7 +14,7 @@ import (
 func TestAStartCommitsALeftTaskFileFirst(t *testing.T) {
 	wk := tabStepStartWiki(t, `{"lists": [{"name": "shop"}]}`)
 	head := strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
-	putFile(t, wk, "_tasks/tasks.json", []byte(`[{"id": "left1", "title": "Left behind", "list": "shop"}]`))
+	putFile(t, wk, layouttest.TasksFile(layouttest.Main), []byte(`[{"id": "left1", "title": "Left behind", "list": "shop"}]`))
 	mineSeedStart(t, wk)
 	log := strings.Split(strings.TrimSpace(wk.Store.RunGit("log", "--reverse", "--format=%an %s", head+"..HEAD").Stdout), "\n")
 	if len(log) < 2 || log[0] != "Zonewiki "+commitwords.TasksUncommittedSaved.Say() {

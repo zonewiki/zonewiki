@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -56,7 +57,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 // pages for the top (FoundFolder), which ends at the first one found.
 func TestNewPageEditorWalksNone(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"index": "---\ntags: [noshare]\n---\n# Home\n",
-		"secret/soup": "# Soup\n", "spaces/dev/a": "# A\n"})
+		"secret/soup": "# Soup\n", layouttest.Space("dev", "a"): "# A\n"})
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
 	for _, at := range [][2]string{{"/edit/secret/new-page", ""}, {"/edit/secret/deep/new-page", ""}, {"/edit/nowhere/new-page", ""},

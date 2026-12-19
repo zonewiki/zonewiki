@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
 )
@@ -21,7 +22,7 @@ func uploadReadsRefused(err error, k refusal.Refusal) bool {
 func TestAnUploadThatCantBeLookedAtIsNoMissingOne(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("png"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("png"))
 	main := cn.PlaceOf("index")
 	if f, err := cn.OpenUpload(main, "a.png"); err != nil {
 		t.Fatalf("OpenUpload of a readable upload: %v", err)
@@ -31,13 +32,13 @@ func TestAnUploadThatCantBeLookedAtIsNoMissingOne(t *testing.T) {
 	if _, err := cn.OpenUpload(main, ".a.png"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("OpenUpload of a name no upload has: %v; want not there", err)
 	}
-	putFile(t, cn, "_assets/dir.png/x.md", []byte("# X\n"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "dir.png/x.md"), []byte("# X\n"))
 	if _, err := cn.StatUpload(main, "dir.png"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("StatUpload of a folder at an upload's name: %v; want not there", err)
 	}
 	t.Run("unreadable", func(t *testing.T) {
 		storeOnDiskOnly(t, "a folder its mode makes unreadable")
-		modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "_assets"))
+		modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main)))
 		if f, err := cn.OpenUpload(main, "a.png"); err == nil || errors.Is(err, fs.ErrNotExist) {
 			if f != nil {
 				f.Close()
@@ -58,15 +59,15 @@ func TestAMoveRefusesAFileItCantLookAt(t *testing.T) {
 	storeOnDiskOnly(t, "an upload and a folder their modes make unreadable")
 	t.Parallel()
 	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "spaces/dev/_assets/a.png", []byte("b"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("b"))
 	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "spaces/dev/_assets/a.png"))
-	if _, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"}); !uploadReadsRefused(err, refusal.RefusedConflict) {
+	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png")))
+	if _, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")}); !uploadReadsRefused(err, refusal.RefusedConflict) {
 		t.Errorf("a copy that can't be compared with what is there: %v; want refused", err)
 	}
-	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "_assets"))
-	if plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"}); !uploadReadsRefused(err, refusal.RefusedConflict) {
+	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main)))
+	if plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")}); !uploadReadsRefused(err, refusal.RefusedConflict) {
 		t.Errorf("a file of the space that can't be looked at: %q, %v; want refused", copiesSaid(plan), err)
 	}
 }

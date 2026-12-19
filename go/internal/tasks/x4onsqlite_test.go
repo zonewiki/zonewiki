@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
@@ -109,7 +110,7 @@ func TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) 
 	if !cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
 		t.Fatal("alice doesn't claim a new id")
 	}
-	*fault = x4Unreadable("_tasks/files")
+	*fault = x4Unreadable(layouttest.Tasks(layouttest.Main, "files"))
 	if cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000bbbb") {
 		t.Error("a dialog's upload claims an id while _tasks/files can't be looked into")
 	}
@@ -137,7 +138,7 @@ func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	if text, ok := cn.taskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
 		t.Fatalf("%q: %q %v", rel, text, ok)
 	}
-	if text, ok := cn.taskFileAtHead("_tasks/none.json"); !ok || text != "" {
+	if text, ok := cn.taskFileAtHead(layouttest.Tasks(layouttest.Main, "none.json")); !ok || text != "" {
 		t.Errorf("a file new since: %q %v", text, ok)
 	}
 	*fault = x4Failing("Log", "Changes")

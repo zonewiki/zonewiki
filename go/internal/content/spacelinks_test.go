@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -31,7 +32,7 @@ func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
 	typed := "start\n[[idea]]\n"
 	ph := sharedtest.HoldPages(t, cn)
-	for _, slug := range []string{"spaces/dev/left", "spaces/dev/taken", "spaces/dev/saved"} {
+	for _, slug := range []string{layouttest.Space("dev", "left"), layouttest.Space("dev", "taken"), layouttest.Space("dev", "saved")} {
 		if err := cn.CreatePageOp(ph, alice, slug, "start\n", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -40,28 +41,28 @@ func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 		}
 	}
 	// carol's auto-save and Done, each committing alice's draft first.
-	if err := cn.WriteDraft(ph, carol, draftSaveRead(cn, "spaces/dev/taken"), typed+"carol\n", false); err != nil {
+	if err := cn.WriteDraft(ph, carol, draftSaveRead(cn, layouttest.Space("dev", "taken")), typed+"carol\n", false); err != nil {
 		t.Errorf("carol's auto-save over alice's draft: %v", err)
 	}
-	if err := cn.WriteDraft(ph, carol, draftSaveRead(cn, "spaces/dev/saved"), typed+"carol\n", true); err != nil {
+	if err := cn.WriteDraft(ph, carol, draftSaveRead(cn, layouttest.Space("dev", "saved")), typed+"carol\n", true); err != nil {
 		t.Errorf("carol's Done over alice's draft: %v", err)
 	}
-	if got, want := spaceLinksFile(t, cn, "spaces/dev/saved"), "start\n[[spaces/dev/idea|idea]]\ncarol\n"; got != want {
+	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "saved")), "start\n[[spaces/dev/idea|idea]]\ncarol\n"; got != want {
 		t.Errorf("carol's Done: %q, want %q", got, want)
 	}
 	cn.CommitDrafts(ph)
-	if got := spaceLinksFile(t, cn, "spaces/dev/left"); got != typed {
+	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "left")); got != typed {
 		t.Errorf("committed at the exit: %q, want it as typed", got)
 	}
-	if held, err := cn.IsUncommitted(cn.SafePath("spaces/dev/left")); held || err != nil {
+	if held, err := cn.IsUncommitted(cn.SafePath(layouttest.Space("dev", "left"))); held || err != nil {
 		t.Errorf("left uncommitted (%v)", err)
 	}
 	// alice's editor goes on from the file it holds: her Done points it.
-	s := draftSaveRead(cn, "spaces/dev/left")
+	s := draftSaveRead(cn, layouttest.Space("dev", "left"))
 	if err := cn.WriteDraft(ph, alice, s, typed, true); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := spaceLinksFile(t, cn, "spaces/dev/left"), "start\n[[spaces/dev/idea|idea]]\n"; got != want {
+	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "left")), "start\n[[spaces/dev/idea|idea]]\n"; got != want {
 		t.Errorf("alice's Done: %q, want %q", got, want)
 	}
 }

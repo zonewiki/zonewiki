@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -176,7 +177,7 @@ func TestAnUndoOverAChangedTaskFileIsAConflict(t *testing.T) {
 }
 
 // tagUndoTaskRel: the task file of tagUndoLandingWiki's task.
-const tagUndoTaskRel = "_tasks/lists/team/tasks.json"
+var tagUndoTaskRel = layouttest.TasksFile(layouttest.Main, "team")
 
 // tagUndoTaskFile: tagUndoTaskRel's path.
 func tagUndoTaskFile(t *testing.T, cn *Content) string {

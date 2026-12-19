@@ -10,6 +10,7 @@ import (
 	"errors"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 )
@@ -61,14 +62,14 @@ func digestOf(err error) string {
 func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
-	writeTestPage(t, wk, "spaces/dev/y.md")
+	writeTestPage(t, wk, layouttest.Space("dev", "y.md"))
 	alice := access.AsUser("alice")
-	targets := wk.Spaces.ShareTargets(alice, "spaces/dev/y")
+	targets := wk.Spaces.ShareTargets(alice, layouttest.Space("dev", "y"))
 	if len(targets) == 0 {
 		t.Fatal("spaces/dev/y: no Move to space… targets")
 	}
 	for _, st := range targets {
-		if st.Confirm != st.Slug+"#"+yesTo(wk, alice, "spaces/dev/y", st.Slug) {
+		if st.Confirm != st.Slug+"#"+yesTo(wk, alice, layouttest.Space("dev", "y"), st.Slug) {
 			t.Errorf("%s: Move to space…'s yes %q, not the move's", st.Slug, st.Confirm)
 		}
 	}

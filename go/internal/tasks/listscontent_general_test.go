@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
@@ -132,7 +133,7 @@ func TestOnlyItsSpacesOwnersMakeAGeneral(t *testing.T) {
 	if err := cn.CheckNewList(bob, tasksyntax.GeneralListName, false, "garden"); !listsContentGeneralNameRefusal(err, tasksyntax.GeneralListName, garden) {
 		t.Errorf("New list…'s check of bob's general in garden: %v", err)
 	}
-	if _, _, _, ok := cn.NewListAt(bob, "general", "spaces/garden/beds.md"); ok {
+	if _, _, _, ok := cn.NewListAt(bob, "general", layouttest.Space("garden", "beds.md")); ok {
 		t.Error("Create the list offered bob garden's general")
 	}
 	if _, err := cn.CreateListOp(ph, alice, tasksyntax.GeneralListName, false, false, "garden", ""); err != nil {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -42,7 +43,7 @@ func TestAnEditorAsksWhetherItsPageChanged(t *testing.T) {
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	p, private := "# P\n\none\n\n## S\n\ntwo\n", "# Mine\n"
-	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p, "spaces/~/bob/mine.md": &private})
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p, layouttest.Own("bob", "mine.md"): &private})
 	held := mdtext.ContentHash(p)
 	if code, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}}); code != 200 || a["file_hash"] != held || a["content"] != nil {
 		t.Fatalf("unchanged: %d %v", code, a)
@@ -66,7 +67,7 @@ func TestAnEditorAsksWhetherItsPageChanged(t *testing.T) {
 	if a["content"] != "## S\n\ntwo, bob's" || a["start_char"] != float64(len("# P\n\none\n\n")) || a["end_char"] != float64(len(bobs)) {
 		t.Errorf("a section: %v", a)
 	}
-	if code, _ := pageHashAsk(t, wk, "alice", "spaces/~/bob/mine", url.Values{"hash": {"x"}}); code != 404 {
+	if code, _ := pageHashAsk(t, wk, "alice", layouttest.Own("bob", "mine"), url.Values{"hash": {"x"}}); code != 404 {
 		t.Errorf("bob's private page, to alice: %d", code)
 	}
 }

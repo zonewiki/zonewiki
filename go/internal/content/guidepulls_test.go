@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -78,7 +79,7 @@ func wikiFile(cn *Content, rel string) string {
 // line with a "?" or "[" pulls nothing, and the rename adds no pull.
 func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
+	cn := pullsWiki(t, false, map[string]string{layouttest.Space("ops", "p.md"): "# P\n\n[[tasks: tag=old]]\n"})
 	dana := access.AsUser("dana")
 	line := "@spaces/[/tasks?tag=old,a/..&z=/../../../diary.md"
 	ph := sharedtest.HoldPages(t, cn)
