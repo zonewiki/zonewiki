@@ -82,3 +82,30 @@ func TestWrittenByNamesTheCoWriters(t *testing.T) {
 		t.Error("OthersWith: only a co-writer other than the name counts")
 	}
 }
+
+// By takes a version its user wrote or co-wrote; asked with an
+// assistant or a connection, the author's alone: the assistant acted for
+// them, not for a co-writer.
+func TestChangesOfByTakesTheCoWriters(t *testing.T) {
+	coWritten := CommitMark{With: []string{"bob"}}
+	throughClaude := CommitMark{Assistant: "Claude", With: []string{"bob"}}
+	for _, c := range []struct {
+		of     ChangesOf
+		author string
+		m      CommitMark
+		want   bool
+	}{
+		{ChangesOf{By: "bob"}, "alice", coWritten, true},
+		{ChangesOf{By: "alice"}, "alice", coWritten, true},
+		{ChangesOf{By: "carol"}, "alice", coWritten, false},
+		{ChangesOf{By: "bob"}, "alice", CommitMark{}, false},
+		{ChangesOf{By: "bob"}, "alice", throughClaude, true},
+		{ChangesOf{By: "bob", Assistant: true}, "alice", throughClaude, false},
+		{ChangesOf{By: "bob", Via: "Claude"}, "alice", throughClaude, false},
+		{ChangesOf{By: "alice", Via: "Claude"}, "alice", throughClaude, true},
+	} {
+		if got := c.of.Takes(c.author, c.m); got != c.want {
+			t.Errorf("%+v takes %s's %+v: %v, want %v", c.of, c.author, c.m, got, c.want)
+		}
+	}
+}

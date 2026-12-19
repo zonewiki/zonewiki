@@ -83,7 +83,7 @@ What is set stands beside the button ("by ben", "in projects/").
 
 | Filter | Shows |
 |---|---|
-| **By** | the changes of one person (only once someone else uses the wiki) |
+| **By** | the changes of one person, also those they wrote together with others (only once someone else uses the wiki) |
 | **Only by an assistant** | the changes AI assistants made |
 | **Through** | the changes one assistant made: a name it gave when it was connected, or **MCP token** for one that uses a token |
 | **Only text from outside** | the changes whose text an assistant said came from elsewhere, a web page or a mail |

@@ -467,3 +467,25 @@ func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
 		}
 	}
 }
+
+// Changes by=carol takes a version carol co-wrote, to who sees all its
+// files; to one who doesn't see one of them it isn't taken, as its row
+// names no carol (else the filter would tell them she co-wrote it).
+func TestChangesByTakesACoWrittenVersionOnlySeenWhole(t *testing.T) {
+	storeOnDiskOnly(t, "a commit by hand of two files")
+	t.Parallel()
+	cn := importOpContent(t)
+	pastContentWriteRel(t, cn, "pub.md", "# Pub\n")
+	pastContentWriteRel(t, cn, "spaces/~/bob/mine.md", "# Mine\n")
+	changesLogGit(t, cn, "add", "pub.md", "spaces/~/bob/mine.md")
+	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and mine\n\n"+storage.CoWriterTrailer("carol"))
+	sha := headSHA(t, cn)
+	for _, c := range []struct {
+		user string
+		want bool
+	}{{"bob", true}, {"alice", false}} {
+		if _, ok := changesLogEntry(t, cn, c.user, history.ChangesOf{By: "carol"}, sha); ok != c.want {
+			t.Errorf("by=carol to %s: listed %v, want %v", c.user, ok, c.want)
+		}
+	}
+}

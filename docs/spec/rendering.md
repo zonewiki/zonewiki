@@ -724,7 +724,7 @@ Zonewiki's words are worked out from the files the reader sees alone, so they do
 | nothing they see (a commit whose files aren't known) | "Change files you don't see" |
 
 These are Zonewiki's own commit messages' words, so a page's History names them by kind as it names those (Update → Edited, Create → Created, Rename → Renamed from “…”), and each name is on one line.
-The same words at every door that shows a commit's message: Changes and its filtered lists, the MCP tool `history`, a page's History, a version's revision and diff; Changes' filters by assistant, by connection (`via`) and of what an assistant said is from outside (`outside`), and the connections it offers to filter by, ask what the reader is told, so a commit they don't see all of is in none of them (`test_a_move_says_where_it_went_only_to_who_sees_both_spaces` and the tests after it in `tests/test_space_moves.py`).
+The same words at every door that shows a commit's message: Changes and its filtered lists, the MCP tool `history`, a page's History, a version's revision and diff; Changes' filters by assistant, by connection (`via`), of what an assistant said is from outside (`outside`) and by a co-writer (`user`), and the connections it offers to filter by, ask what the reader is told, so a commit they don't see all of is in none of them (`test_a_move_says_where_it_went_only_to_who_sees_both_spaces` and the tests after it in `tests/test_space_moves.py`).
 
 #### The tasks a commit changed
 
@@ -749,7 +749,7 @@ They are a GET form, so a filtered list has an address:
 
 | Filter | Parameter | |
 |---|---|---|
-| **By** a user | `?user=` | with someone else in the wiki (The team's doors in `docs/spec/navigation.md`); the commit's author; a name no user has is ignored |
+| **By** a user | `?user=` | with someone else in the wiki (The team's doors in `docs/spec/navigation.md`); the commit's author or a co-writer of it (`CommitMark.With`), as its row names them, so of a commit the reader doesn't see all of only its author (`changesKept`); with **Only by an assistant** or **Through**, the author alone, whom the assistant acted for (`ChangesOf.Takes`); a name no user has is ignored |
 | **Only by an assistant** | `?assistant=1` | its `Assistant` trailer, Which assistant in `docs/spec/mcp.md` |
 | **Through** a connection | `?via=` | the `Assistant` trailer's value: a client's name, `MCP token`, `An MCP client`; offered: the reader's own connections, `MCP token` when they have one, the names on the commits listed (`changesVias`); shown when there is one |
 | **Only text from outside** | `?outside=1` | an assistant said where its text is from (its `Source` trailer, Where the text is from in `docs/spec/mcp.md`) |

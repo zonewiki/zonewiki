@@ -320,7 +320,7 @@ func FromWhere(source string) string {
 }
 
 // ChangesOf: which of the wiki's commits to list. Since a day (YYYY-MM-DD),
-// Under a folder, By a user (the commit's author), Assistant: only what an
+// Under a folder, By a user (the commit's author or a co-writer of it), Assistant: only what an
 // assistant wrote; Via: only what one wrote through this connection (its
 // Assistant trailer, as CommitMarkOf reads it: a client's name, TokenVia,
 // NoClientName); Outside: only what an assistant said its text is from
@@ -335,9 +335,13 @@ type ChangesOf struct {
 }
 
 // Takes: of says to list a commit with this author and mark (the filters
-// asked of each commit as it is read: the wiki's changesLog's keep).
+// asked of each commit as it is read: the wiki's changesLog's keep); By
+// takes a version its user wrote or co-wrote (CommitMark.With), as its
+// row names them; but asked with Assistant or Via, the author alone,
+// whom the assistant acted for (WrittenBy).
 func (of ChangesOf) Takes(author string, m CommitMark) bool {
-	return (of.By == "" || author == of.By) && (!of.Assistant || m.ByAssistant()) &&
+	coWrote := !of.Assistant && of.Via == "" && slices.Contains(m.With, of.By)
+	return (of.By == "" || author == of.By || coWrote) && (!of.Assistant || m.ByAssistant()) &&
 		(of.Via == "" || m.Assistant == of.Via) && (!of.Outside || m.Source != "")
 }
 

@@ -169,9 +169,9 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 // the reader of past, of the files it sees (shown): as of filters it.
 func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, path string) bool) func(history.LogEntry) bool {
 	return func(e history.LogEntry) bool {
-		// Who made it through what and its source, as CommitSaid tells
-		// them: none of a commit they don't see all of.
-		if (of.Assistant || of.Via != "" || of.Outside) && !seesWhole(past, e.Sha, allChanges(e)) {
+		// Who made it through what, with whom and its source, as
+		// CommitSaid tells them: none of a commit they don't see all of.
+		if (of.Assistant || of.Via != "" || of.Outside || of.By != "") && !seesWhole(past, e.Sha, allChanges(e)) {
 			e.CommitMark = history.CommitMark{}
 		}
 		return of.Takes(e.Author, e.CommitMark) &&
