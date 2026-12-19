@@ -305,6 +305,29 @@ func TestGitstoreDraftWritersHandedOutStay(t *testing.T) {
 	}
 }
 
+// The sets DraftOfHeld and WritersBefore hand out are copies too: a
+// caller changing one changes no note.
+func TestGitstoreDraftWritersHeldAndBeforeHandedOutStay(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.md"), []byte("# a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var d DraftMap
+	d.NoteDraft(root, "a.md", "alice", nil)
+	d.NoteDraft(root, "a.md", "bob", []string{"alice"})
+	held, _ := d.DraftOfHeld(root, "a.md")
+	before, borne := d.WritersBefore(root, "a.md")
+	if !slices.Equal(held, []string{"alice", "bob"}) || !borne || !slices.Equal(before, []string{"alice", "bob"}) {
+		t.Fatalf("handed out: %q and %q (%v); want alice,bob both, borne out", held, before, borne)
+	}
+	held[0] = "mallory"
+	before[1] = "mallory"
+	if got := gitstoreDraftWriter(&d, root, "a.md"); got != "alice,bob" {
+		t.Errorf("after a caller changed the sets handed out: %q, want alice,bob (each a copy)", got)
+	}
+}
+
 // The writers a write joins: the note's where the file bears it out or
 // can't be read (fail closed, a writer never dropped for a read error),
 // none where a hand edit changed the file or nothing is noted.

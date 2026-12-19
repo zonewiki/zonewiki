@@ -55,11 +55,12 @@ func TestAGitDraftIsItsNoteWhileTheFileBearsItOut(t *testing.T) {
 	}
 }
 
-// A Land's write (bob's) after alice's draft, then its failed commit
-// (keepDrafts, noting the writers read before the write): Draft and Writer, as a reader without the pages lock reads
-// them (the page view, the editor's poll) between the two, forget no
-// note, so KeepDraft keeps alice's set, bob joined last; without that
-// read too.
+// A Land committing alice's draft along (Also) while the file no longer
+// bears her note out, then its failed commit (KeepDraft, which reads
+// the map then): Draft and Writer, as a reader without the pages lock
+// reads them (the page view, the editor's poll) between the two, forget
+// no note, so KeepDraft keeps alice's and notes no bob; her text put
+// back is hers again. Without that read too.
 // Not parallel: it sets the opener to git's.
 func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
 	set(t, &openStore, nil)
@@ -67,14 +68,15 @@ func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
 		st := testStore(t, map[string]string{"p": "# P\n"})
 		st.Cfg.Caps.History = true
 		path := filepath.Join(st.Cfg.Data, "p.md")
-		if err := os.WriteFile(path, []byte("# P\n\nalice typed\n"), 0o644); err != nil {
-			t.Fatal(err)
+		put := func(text string) {
+			t.Helper()
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
+		put("# P\n\nalice typed\n")
 		st.NoteDraft(path, "alice")
-		before, borne := st.drafts.WritersBefore(st.Cfg.Data, "p.md") // as bob's Land reads it, before it writes
-		if err := os.WriteFile(path, []byte("# P\n\nalice typed\n\nbob's line\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		put("# P\n\nalice typed\n\nby hand\n")
 		if read {
 			if w, err := st.Writer("p.md"); w != "" || err != nil {
 				t.Fatalf("writer mid-Land: %q, %v; want none told", w, err)
@@ -83,12 +85,10 @@ func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
 				t.Fatalf("draft mid-Land: %+v, %v; want none told", d, err)
 			}
 		}
-		if !borne {
-			t.Fatal("alice's note, before bob's write: not borne out")
-		}
-		st.drafts.NoteDraft(st.Cfg.Data, "p.md", "bob", before) // his failed commit's keepDrafts
-		if d, err := st.Draft("p.md"); err != nil || !slices.Equal(d.Writers, []string{"alice", "bob"}) {
-			t.Errorf("read mid-Land %v: writers after bob's failed Land: %q, %v; want alice, then bob", read, d.Writers, err)
+		st.drafts.KeepDraft(st.Cfg.Data, "p.md", "bob") // bob's failed commit's keepDrafts
+		put("# P\n\nalice typed\n")
+		if d, err := st.Draft("p.md"); err != nil || !slices.Equal(d.Writers, []string{"alice"}) {
+			t.Errorf("read mid-Land %v: writers after bob's failed Land, alice's text put back: %q, %v; want alice alone", read, d.Writers, err)
 		}
 	}
 }
