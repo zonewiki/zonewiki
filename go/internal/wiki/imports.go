@@ -272,7 +272,7 @@ func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
 		// In its folder as its pages spell it (PrivateSpaceHome). A space
 		// of that name gone since the form is no folder at all (""),
 		// which the folder's check refuses: never the main space's.
-		own := strings.TrimSuffix(wk.Access.PrivateSpaceHome(user, space), "/index")
+		own := strings.TrimSuffix(wk.Access.PrivateSpaceHome(user, space), "/"+place.IndexPage)
 		if space == "" || own == "" {
 			return ""
 		}

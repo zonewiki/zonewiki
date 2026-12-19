@@ -198,7 +198,7 @@ func landPuts(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"index.md", "notes/c.md"}) || !slices.Equal(d.Written, []string{"notes/c.md", "index.md"}) {
 		t.Errorf("changed %q, written %q", d.Changed, d.Written)
 	}
-	for slug, want := range map[string]string{"notes/c": "# C\n", place.IndexPage: "# Home 2\n"} {
+	for slug, want := range map[string]string{"notes/c": "# C\n", "index": "# Home 2\n"} {
 		if text, at, err := st.Read(ctx, slug); err != nil || text != want || at != d.At[slug+".md"] || at.IsZero() {
 			t.Errorf("%s: %q at %v, %v; landed at %v", slug, text, at, err, d.At[slug+".md"])
 		}
@@ -411,7 +411,7 @@ func landRemovesAndMoves(t *testing.T, ctx context.Context, st landPages, h *hoo
 	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"index.md", "moved/a.md", "notes/a.md", "notes/b.md", "renamed.md"}) {
 		t.Errorf("changed %q", d.Changed)
 	}
-	for _, gone := range []string{"notes/a", "notes/b", place.IndexPage} {
+	for _, gone := range []string{"notes/a", "notes/b", "index"} {
 		if _, _, err := st.Read(ctx, gone); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("%s after its removal or move: %v", gone, err)
 		}

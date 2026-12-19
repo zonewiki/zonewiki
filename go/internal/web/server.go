@@ -594,7 +594,7 @@ func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/private", http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, "/page/index", http.StatusFound)
+	http.Redirect(w, r, "/page/"+place.IndexPage, http.StatusFound)
 }
 
 // visitorGate lets a visitor through to the routes that are a visitor's

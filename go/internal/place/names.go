@@ -16,6 +16,18 @@ const (
 	AdminsEntry   = "admins"
 )
 
+// IndexPage: the name of a folder's index page, and of the wiki's home.
+const IndexPage = "index"
+
+// IndexOf: the slug of folder's index page, folder/index; the wiki's home
+// (IndexPage) for the top folder "".
+func IndexOf(folder string) string {
+	if folder == "" {
+		return IndexPage
+	}
+	return folder + "/" + IndexPage
+}
+
 // PrivateSpaceName: name can be a private space's, its folder's in its
 // user's: a space's name (SpaceName: never empty, no "/", no "." or "_"
 // first, so no Zonewiki folder such as _tasks or _assets, none of the

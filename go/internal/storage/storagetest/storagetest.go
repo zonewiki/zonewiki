@@ -108,7 +108,7 @@ var pagesWiki = map[string]string{
 }
 
 // pagesThere: the pages of pagesWiki.
-var pagesThere = []string{"empty", place.IndexPage, "notes-x/c", "notes/a", "notes/deep/b", place.SpaceFolder("dev") + "/d", alice + "/e"}
+var pagesThere = []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b", place.SpaceFolder("dev") + "/d", alice + "/e"}
 
 // refusedNames: slugs no method may reach a file by: they leave the wiki,
 // name the store's own files, or the rules refuse them (each is a file of
@@ -193,7 +193,7 @@ func RunPages(t *testing.T, make Maker, unlistable Unlistable) {
 // page "" with one; a page that isn't there, and every refused name,
 // ErrNotExist.
 func contractRead(t *testing.T, ctx context.Context, st storage.Pages) {
-	text, at, err := st.Read(ctx, place.IndexPage)
+	text, at, err := st.Read(ctx, "index")
 	if err != nil || text != "# Home\nline\n" || at.IsZero() {
 		t.Errorf("index: %q, %v, %v", text, at, err)
 	}
@@ -243,13 +243,13 @@ func contractListing(t *testing.T, ctx context.Context, st storage.Pages, list f
 		want []string
 	}{
 		{"Whole()", storage.Whole(), pagesThere},
-		{`In("")`, storage.In(""), []string{"empty", place.IndexPage}},
+		{`In("")`, storage.In(""), []string{"empty", "index"}},
 		{`Under("notes")`, storage.Under("notes"), []string{"notes/a", "notes/deep/b"}},
 		{`In("notes")`, storage.In("notes"), []string{"notes/a"}},
 		{"Under(alice)", storage.Under(alice), []string{alice + "/e"}},
-		{`Whole().But("spaces")`, storage.Whole().But(place.SpacesDir), []string{"empty", place.IndexPage, "notes-x/c", "notes/a", "notes/deep/b"}},
-		{`Whole().But("notes/a", place.IndexPage)`, storage.Whole().But("notes/a", place.IndexPage), []string{"empty", "notes-x/c", "notes/deep/b", place.SpaceFolder("dev") + "/d", alice + "/e"}},
-		{`In("").And(Under("spaces"))`, storage.In("").And(storage.Under(place.SpacesDir)), []string{"empty", place.IndexPage, place.SpaceFolder("dev") + "/d", alice + "/e"}},
+		{`Whole().But("spaces")`, storage.Whole().But(place.SpacesDir), []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b"}},
+		{`Whole().But("notes/a", "index")`, storage.Whole().But("notes/a", "index"), []string{"empty", "notes-x/c", "notes/deep/b", place.SpaceFolder("dev") + "/d", alice + "/e"}},
+		{`In("").And(Under("spaces"))`, storage.In("").And(storage.Under(place.SpacesDir)), []string{"empty", "index", place.SpaceFolder("dev") + "/d", alice + "/e"}},
 		{`Under("missing")`, storage.Under("missing"), nil},
 		{"zero", storage.Scope{}, nil},
 		{"Under()", storage.Under(), nil},

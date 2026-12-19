@@ -51,7 +51,7 @@ func (pg *Pages) checkImportFolder(user access.Asker, folder string) (ImportInto
 	}
 	// The name judged without a file (PageNamed): on a store that keeps
 	// none a folder is one too; what is in it the store says (FolderUse).
-	probe := folder + "/index"
+	probe := place.IndexOf(folder)
 	if !pg.PageNamed(probe) {
 		return ImportInto{}, pg.UnsafeRefusal(user, probe, folder, false)
 	}

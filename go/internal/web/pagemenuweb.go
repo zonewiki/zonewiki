@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
@@ -271,7 +272,7 @@ func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	}
 	next := r.PostFormValue("next")
 	if !isLocalPath(next) || strings.Contains(next, "/page/"+slug) || strings.Contains(next, "/edit/"+slug) {
-		next = "/page/index"
+		next = "/page/" + place.IndexPage
 	}
 	http.Redirect(w, r, next, http.StatusFound)
 }

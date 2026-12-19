@@ -30,12 +30,14 @@ import (
 //go:embed examples/tour/*.md
 var examplesFS embed.FS
 
-// examplesFolder: where Add example pages puts them, and their index.
-const (
-	examplesFolder = "tour"
-	ExamplesIndex  = examplesFolder + "/index"
-	examplesLine   = "- [[" + ExamplesIndex + "|A tour of Zonewiki]]"
-)
+// examplesFolder: where Add example pages puts them.
+const examplesFolder = "tour"
+
+// ExamplesIndex: the index of the example pages, which the home page's
+// line (examplesLine) links and Getting started looks for.
+var ExamplesIndex = place.IndexOf(examplesFolder)
+
+var examplesLine = "- [[" + ExamplesIndex + "|A tour of Zonewiki]]"
 
 // examplePages: the example pages by slug, as examples/tour/ holds them.
 func examplePages() ([]pagespkg.PageWrite, error) {

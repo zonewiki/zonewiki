@@ -31,7 +31,7 @@ func PrivateSpaceHomeText(title string) string {
 // user (PrivateFolder).
 func (ac *Access) PrivateHomeSlug(user Asker) string {
 	if folder := ac.PrivateFolder(user); folder != "" {
-		return folder + "/index"
+		return place.IndexOf(folder)
 	}
 	return ""
 }
@@ -56,7 +56,7 @@ func (ac *Access) PrivateSpaceHome(user Asker, name string) string {
 	case ac.PrivateSpaceTitle(user, name) == "":
 		return ""
 	}
-	home := ac.PrivateFolder(user) + "/" + name + "/index"
+	home := place.IndexOf(ac.PrivateFolder(user) + "/" + name)
 	folder, found := strings.Count(home, "/"), home // the folder's names; in any case as PlaceOf folds them (spaces/~/alice/ſcrap is scrap)
 	for _, p := range ac.SortedPages() {
 		parts := strings.SplitN(p.Slug, "/", folder+1)
@@ -66,7 +66,7 @@ func (ac *Access) PrivateSpaceHome(user Asker, name string) string {
 		case strings.EqualFold(p.Slug, home):
 			found = p.Slug
 		case found == home && len(parts) > folder && place.FoldName(strings.Join(parts[:folder], "/")) == place.FoldName(path.Dir(home)):
-			found = strings.Join(parts[:folder], "/") + "/index"
+			found = place.IndexOf(strings.Join(parts[:folder], "/"))
 		}
 	}
 	return found
@@ -81,7 +81,7 @@ func GroupHomeText(group string) string {
 }
 
 // GroupHomeSlug: the home of a group's folder ("spaces/dev/index").
-func GroupHomeSlug(group string) string { return place.SpaceFolder(group) + "/index" }
+func GroupHomeSlug(group string) string { return place.IndexOf(place.SpaceFolder(group)) }
 
 // GroupHomeURL: the URL of a group's home, the route GET /groups/{group}
 // (groupRoute; the templates link it as the route too): a route's, spelled
