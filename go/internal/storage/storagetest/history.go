@@ -404,8 +404,9 @@ func historyCoWroteSteps() []HistoryStep {
 
 // LogAuthorCoWrote: Author picks the versions a user wrote or co-wrote
 // (a Co-authored-by trailer with their name and the address Zonewiki
-// writes for it), with every other pick too; another address, or
-// another name at theirs, is no co-writer's.
+// writes for it), with every other pick too (Max counts only theirs,
+// Since and Lines hold as without Author); another address, or another
+// name at theirs, is no co-writer's.
 func historyLogAuthorCoWrote(t *testing.T, h storage.History, v []storage.Version) {
 	for _, c := range []struct {
 		ask  storage.LogAsk
@@ -421,10 +422,17 @@ func historyLogAuthorCoWrote(t *testing.T, h storage.History, v []storage.Versio
 		{storage.LogAsk{In: storage.Whole(), Author: "bob"}, []int{1}},
 		{storage.LogAsk{In: storage.Whole(), Author: "dave"}, nil},
 		{storage.LogAsk{In: storage.Whole(), Author: "car"}, nil},
+		{storage.LogAsk{In: storage.Whole(), Author: "alice", Max: 1}, []int{0}},
+		{storage.LogAsk{In: storage.Whole(), Author: "carol", Since: historyAt.Add(time.Hour)}, []int{2}},
+		{storage.LogAsk{In: storage.Whole(), Author: "alice", Since: historyAt.Add(time.Hour)}, nil},
 	} {
 		if got := historyIDs(t, h, c.ask); !slices.Equal(got, historyPick(v, c.want...)) {
 			t.Errorf("Log(%+v): %q, want versions %v", c.ask, got, c.want)
 		}
+	}
+	got := historyChanges(t, h, storage.LogAsk{Rel: "notes/a.md", Author: "carol", Lines: true})
+	if want := []storage.FileChange{{Rel: "notes/a.md", How: storage.Added, Added: 1}}; len(got) != 1 || !slices.Equal(got[0].Files, want) {
+		t.Errorf("Log of notes/a.md by carol with Lines: %+v, want v0 with %+v", got, want)
 	}
 }
 
