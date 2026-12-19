@@ -131,7 +131,10 @@ type RenderOpts struct {
 	// Rel: the file whose text is rendered, as it was named at that version
 	// ("spaces/dev/x.md"; a revision's the rel it had then), whose own
 	// space's uploads its relative upload links name (uploadLinks); "": no
-	// page's text, every relative link left as written.
+	// page's text, every relative link left as written. Not derived from
+	// Page: a revision's text has a Rel and no Page (its rel then, not the
+	// page's now), and the search's preview leaves Page out on purpose (no
+	// embed of a list as the page has it) but resolves its links.
 	Rel string
 }
 
@@ -155,7 +158,7 @@ func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
 // uploadLinks: render.Env.Uploads for the text of the page kept at rel:
 // a relative link to an upload of the page's own place (ResolveUpload,
 // from rel and PlaceOf of that very rel) as that upload's /uploads/… URL
-// (UploadsURL), built from the place, never from the link, so it names
+// (UploadAddressURL), built from the place, never from the link, so it names
 // no other space; the link's query and fragment kept. Whether the reader
 // may have the file is the route's to judge, as for any upload. nil for
 // no page (rel ""): nothing resolves.
@@ -166,10 +169,10 @@ func (sv *Server) uploadLinks(rel string) func(href string) (string, bool) {
 	p := sv.wk.Access.PlaceOf(rel)
 	return func(href string) (string, bool) {
 		name, ok := pagefiles.ResolveUpload(p, rel, href)
-		u := pagefiles.UploadsURL(p, name)
-		if !ok || u == "" {
+		if !ok {
 			return "", false
 		}
+		u := pagefiles.UploadAddressURL(p, name) // never "": ok means p keeps uploads
 		if i := strings.IndexAny(href, "?#"); i >= 0 {
 			u += href[i:]
 		}

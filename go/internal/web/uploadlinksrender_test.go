@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -105,24 +106,39 @@ func TestUploadLinksRenderNothingWithoutAPage(t *testing.T) {
 	}
 }
 
-// The page view, the search's preview and the editor's preview (?page=,
-// only a page the asker may see) resolve from the page whose text it is.
+// The page view, the editor's Files, the search's preview and the
+// editor's preview (?page=, only a page the asker may see) resolve from
+// the page whose text it is, and name no other /uploads/ URL.
 func TestUploadLinksRenderAtEveryPageDoor(t *testing.T) {
 	t.Parallel()
 	wk := uploadLinksRenderWiki(t)
-	text := "# X\n\n![i](_assets/a.png)\n"
+	text, file := "# X\n\n![i](_assets/a.png)\n", "an image"
 	wikitest.LandTexts(t, wk, "alice", "pages", map[string]*string{layouttest.Space("dev", "x.md"): &text, layouttest.Own("alice", "journal/y.md"): &text})
+	for _, rel := range []string{layouttest.Uploads(layouttest.Space("dev"), "a.png"), layouttest.Uploads(layouttest.Own("alice", "journal"), "a.png")} {
+		wikitest.ByHand(t, wk, rel, &file) // so the Files list them
+	}
 	h := web(wk).NewHandler()
-	for path, want := range map[string]string{
-		"/page/" + layouttest.Space("dev", "x"):                     "/uploads/dev/a.png",
-		"/api/page-preview/" + layouttest.Space("dev", "x"):         "/uploads/dev/a.png",
-		"/page/" + layouttest.Own("alice", "journal/y"):             "/uploads/~alice/journal/a.png",
-		"/api/page-preview/" + layouttest.Own("alice", "journal/y"): "/uploads/~alice/journal/a.png",
+	for _, c := range []struct{ path, want string }{
+		{"/page/" + layouttest.Space("dev", "x"), "/uploads/dev/a.png"},
+		{"/edit/" + layouttest.Space("dev", "x"), "/uploads/dev/a.png"},
+		{"/api/page-preview/" + layouttest.Space("dev", "x"), "/uploads/dev/a.png"},
+		{"/page/" + layouttest.Own("alice", "journal/y"), "/uploads/~alice/journal/a.png"},
+		{"/edit/" + layouttest.Own("alice", "journal/y"), "/uploads/~alice/journal/a.png"},
+		{"/api/page-preview/" + layouttest.Own("alice", "journal/y"), "/uploads/~alice/journal/a.png"},
 	} {
-		w := editorChoiceDo(t, wk, h, "alice", "GET", path, nil, nil)
-		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
-			t.Errorf("GET %s: %d, no %s", path, w.Code, want)
+		w := editorChoiceDo(t, wk, h, "alice", "GET", c.path, nil, nil)
+		body := w.Body.String()
+		if strings.HasPrefix(c.path, "/api/") {
+			var got struct{ HTML string }
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Errorf("GET %s: %v", c.path, err)
+			}
+			body = got.HTML
 		}
+		if w.Code != http.StatusOK {
+			t.Errorf("GET %s: %d", c.path, w.Code)
+		}
+		uploadLinksRenderOnly(t, "GET "+c.path, body, c.want)
 	}
 	sv := web(wk)
 	for _, c := range []struct{ who, page, want string }{
@@ -166,4 +182,30 @@ func TestUploadLinksRenderARevisionFromItsOldRel(t *testing.T) {
 		}
 		uploadLinksRenderOnly(t, "revision of "+name, w.Body.String(), c.want)
 	}
+}
+
+// A deleted page's version that the history of its name no longer reaches
+// (a page renamed onto the name since, then deleted too: Deleted Pages'
+// line, DeletedVersion) resolves from the name it was read at.
+func TestUploadLinksRenderADeletedPagesRevision(t *testing.T) {
+	t.Parallel()
+	wikitest.OnDiskOnly(t, "a deleted page's version is git's history")
+	wk := uploadLinksRenderWiki(t)
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	x, y := layouttest.Space("dev", "x.md"), layouttest.Space("dev", "y.md")
+	text, other := "# X\n\n![i](_assets/a.png)\n", "# Y\n\nAnother page.\n"
+	wikitest.LandTexts(t, wk, "alice", "written", map[string]*string{x: &text})
+	wikitest.LandTexts(t, wk, "alice", "deleted", map[string]*string{x: nil})
+	deleted := wikitest.HeadSHA(t, wk)
+	wikitest.LandTexts(t, wk, "alice", "y", map[string]*string{y: &other})
+	wikitest.LandTexts(t, wk, "alice", "y renamed onto x", map[string]*string{y: nil, x: &other})
+	wikitest.LandTexts(t, wk, "alice", "deleted again", map[string]*string{x: nil})
+	w := editorChoiceDo(t, wk, web(wk).NewHandler(), "alice", "GET", "/revision/"+strings.TrimSuffix(x, ".md")+"/"+deleted, nil, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("revision %s: %d", deleted, w.Code)
+	}
+	uploadLinksRenderOnly(t, "deleted page's revision", w.Body.String(), "/uploads/dev/a.png")
 }

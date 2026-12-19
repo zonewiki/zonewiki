@@ -39,7 +39,9 @@ func UploadRel(p place.Place, file string) string {
 // it: percent-encoded (mdtext.PathURL), since a space in a link's target ends the
 // link and a bracket may ("My Deck (v2).pdf"); a personal space's by its
 // name (/spaces/~alice/_assets/…, AddressFolder), where it is kept in
-// spaces/~/alice/_assets/. "" for no one's, which keeps none.
+// spaces/~/alice/_assets/. "" for no one's, which keeps none. It builds
+// the older form, which the writers keep until 6c moves them to the
+// /uploads/ form (UploadAddressURL).
 func UploadURL(p place.Place, file string) string {
 	folder, ok := p.AddressFolder()
 	if !ok || UploadRel(p, file) == "" {
@@ -52,13 +54,13 @@ func UploadURL(p place.Place, file string) string {
 	return mdtext.PathURL(parts...)
 }
 
-// UploadsURL: the address file in a place's uploads is served under
+// UploadAddressURL: the address file in a place's uploads is served under
 // (place.UploadsPrefix), built from the place alone: /uploads/main/<file>
 // for the main space and the wiki's guide (whose uploads are the main
 // space's, UploadPlace), /uploads/dev/<file>, /uploads/~alice/<file>,
 // /uploads/~alice/journal/<file>, a task's /uploads/_tasks/<id>/<file>;
 // percent-encoded as UploadURL. "" for no one's, which keeps none.
-func UploadsURL(p place.Place, file string) string {
+func UploadAddressURL(p place.Place, file string) string {
 	if p.WikiGuide() {
 		p = place.Everyone()
 	}
