@@ -156,7 +156,11 @@ func linkRels(f From, page string) (written, slug string, ok bool) {
 	return "", "", false
 }
 
-// spaceRels: linkRels' rels for the page part inner of the space key.
+// spaceRels: linkRels' rels for the page part inner of the space key. A
+// wikilink is a name, never a path that climbs: its written name is a
+// candidate only where it is clean, and its slug drops any "..", so it
+// stays in the space key ([[../x]] from dev is dev/x; decided in 6b1's
+// review, round 1).
 func spaceRels(key, inner string) (written, slug string, ok bool) {
 	if cleanRel(inner) {
 		written = key + "/" + inner
@@ -225,22 +229,23 @@ func ResolveHref(f From, href string) (rel string, form HrefForm, ok bool) {
 		if hasAnyPrefix(href, "http://", "https://", "//", "/") {
 			return "", RelMd, false
 		}
-		rel, ok = ResolvePath(f, p)
+		rel, ok = resolvePath(f, p)
 		return rel, RelMd, ok
 	}
 	if hasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") {
 		return "", RelBare, false
 	}
-	rel, ok = ResolvePath(f, href)
+	rel, ok = resolvePath(f, href)
 	return rel, RelBare, ok
 }
 
-// ResolvePath: the rel a path relative to f's folder names, "." and ".."
-// normalized (pagefiles.ResolveRelativeLink's step, without the href's
-// rules): under OneStore ".." stops at the top, as before; under
-// SpaceStores ".." above the space's top is refused, and so is a path of
-// FromNowhere. False where nothing is left.
-func ResolvePath(f From, p string) (string, bool) {
+// resolvePath: the rel a path relative to f's folder names, "." and ".."
+// normalized (ResolveHref's step, after its rules): under OneStore ".."
+// stops at the top, as before; under SpaceStores ".." above the space's
+// top is refused, so is a name a browser may read as a climb
+// (climbsInBrowser), and so is a path of FromNowhere. False where nothing
+// is left.
+func resolvePath(f From, p string) (string, bool) {
 	if !f.set || !f.spaced {
 		return "", false
 	}
@@ -252,7 +257,7 @@ func ResolvePath(f From, p string) (string, bool) {
 		switch {
 		case name == ".." && len(norm) > 0:
 			norm = norm[:len(norm)-1]
-		case name == ".." && f.layout == SpaceStores:
+		case f.layout == SpaceStores && (name == ".." || climbsInBrowser(name)):
 			return "", false
 		case name != ".." && name != "" && name != ".":
 			norm = append(norm, name)
@@ -281,7 +286,7 @@ func LinkFor(f From, written, rel string) string {
 	}
 	key, inner, ok := StoreOf(f.layout, rel)
 	switch {
-	case !ok:
+	case !ok || !cleanRel(inner):
 		return ""
 	case f.spaced && key == f.key && !mdtext.TopLink(written):
 		return inner
@@ -300,7 +305,7 @@ func HrefFor(f From, rel string, form HrefForm) string {
 	inner := rel
 	if f.layout == SpaceStores {
 		key, in, ok := StoreOf(f.layout, rel)
-		if !ok {
+		if !ok || !cleanRel(in) {
 			return ""
 		}
 		if !f.spaced || key != f.key {
@@ -370,14 +375,23 @@ func spaceKey(key string) bool {
 	return ok && k == key
 }
 
-// cleanRel: rel names a file by names alone: none empty, "." or "..".
+// cleanRel: rel names a file by names alone: none empty, "." or "..",
+// nor one a browser may read as a climb (climbsInBrowser).
 func cleanRel(rel string) bool {
 	for name := range strings.SplitSeq(rel, "/") {
-		if name == "" || name == "." || name == ".." {
+		if name == "" || name == "." || name == ".." || climbsInBrowser(name) {
 			return false
 		}
 	}
 	return true
+}
+
+// climbsInBrowser: a name of an href a browser may read as more names or
+// as a dot segment, though it isn't "." or "..": one holding a backslash
+// (a separator in an http URL) or a percent-encoded dot (%2e, in any
+// case). Refused under SpaceStores, where a climb may leave the space.
+func climbsInBrowser(name string) bool {
+	return strings.Contains(name, `\`) || strings.Contains(strings.ToLower(name), "%2e")
 }
 
 func hasAnyPrefix(s string, prefixes ...string) bool {

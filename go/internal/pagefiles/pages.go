@@ -290,16 +290,6 @@ type NoshareEntry struct {
 	Hidden bool
 }
 
-// ResolveRelativeLink resolves a link target (without .md) against the
-// source page's folder, ../ and ./ normalized, ".." stopping at the top;
-// "" when nothing is left. The wiki's one store's answer
-// (place.ResolvePath under place.OneStore).
-func ResolveRelativeLink(href, source string) string {
-	f, _ := place.FromPage(place.OneStore, source)
-	rel, _ := place.ResolvePath(f, href)
-	return rel
-}
-
 // HasAnyPrefix: s starts with one of prefixes.
 func HasAnyPrefix(s string, prefixes ...string) bool {
 	for _, p := range prefixes {
@@ -310,20 +300,20 @@ func HasAnyPrefix(s string, prefixes ...string) bool {
 	return false
 }
 
-// ResolveMdLink: a relative .md link as a slug, "" when external.
+// ResolveMdLink: a relative link to a page's file (an href that ends in
+// .md) as a slug, ".." stopping at the top; "" when external or nothing
+// is left. The wiki's one store's answer (place.ResolveHref under
+// place.OneStore), as LinkTarget's.
 func ResolveMdLink(href, source string) string {
-	if HasAnyPrefix(href, "http://", "https://", "//", "/") {
-		return ""
-	}
-	return ResolveRelativeLink(href[:len(href)-3], source)
+	rel, _ := LinkTarget(href, source)
+	return rel
 }
 
-// ResolveBareLink: a bare relative link (no extension) as a slug, "" when external.
+// ResolveBareLink: a bare relative link (no extension: an href that ends
+// in .md is ResolveMdLink's) as a slug, as ResolveMdLink.
 func ResolveBareLink(href, source string) string {
-	if HasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") {
-		return ""
-	}
-	return ResolveRelativeLink(href, source)
+	rel, _ := LinkTarget(href, source)
+	return rel
 }
 
 // LinkTarget: the slug a relative markdown link from source leads to ("" when

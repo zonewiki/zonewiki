@@ -200,9 +200,6 @@ func TestZeroFromResolvesNothing(t *testing.T) {
 		if rel, _, ok := place.ResolveHref(zero, href); ok || rel != "" {
 			t.Errorf("ResolveHref(From{}, %q): %q, %v", href, rel, ok)
 		}
-		if rel, ok := place.ResolvePath(zero, href); ok || rel != "" {
-			t.Errorf("ResolvePath(From{}, %q): %q, %v", href, rel, ok)
-		}
 	}
 	for _, form := range []place.HrefForm{place.RelMd, place.RelBare, place.Abs} {
 		if got := place.HrefFor(zero, "dev/a", form); got != "" {
@@ -212,6 +209,11 @@ func TestZeroFromResolvesNothing(t *testing.T) {
 	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores, place.StoreLayout(99)} {
 		if f, ok := place.FromPage(l, "x"); l != place.OneStore && (ok || f != zero) {
 			t.Errorf("FromPage(%v, x), no one's: %+v, %v", l, f, ok)
+		}
+	}
+	for _, rel := range []string{"dev/../p", "dev/a//p", "dev/./p", "dev/a/", "dev/%2e%2e/p", "dev/a%2Eb/p", "dev/a\\b/p"} {
+		if f, ok := place.FromPage(place.SpaceStores, rel); ok || f != zero {
+			t.Errorf("FromPage(SpaceStores, %q), a name inside the space unclean: %+v, %v", rel, f, ok)
 		}
 	}
 	if place.FromNowhere(place.StoreLayout(99)) != zero || place.FromSpace(place.SpaceStores, "spaces") != zero {
@@ -324,6 +326,58 @@ func TestConverterRewritesThroughMoved(t *testing.T) {
 		}
 		if got, ok := conv.Href(c.href); got != c.wantH || ok != c.okH {
 			t.Errorf("Href(%q): %q, %v; want %q, %v", c.href, got, ok, c.wantH, c.okH)
+		}
+	}
+}
+
+// A wikilink is a name, never a path that climbs: under SpaceStores its
+// ".." names are slugged away and it stays in the from's space (its
+// written name, holding them, is no candidate), even where a page of
+// the climbed-to rel exists. Decided in round 1 of 6b1's review: only a
+// markdown href's ".." climbs, and above the space's top it is refused.
+func TestAWikilinkNeverClimbsOutOfItsSpace(t *testing.T) {
+	t.Parallel()
+	f, _ := place.FromPage(place.SpaceStores, "dev/notes/p")
+	every := func(string) bool { return true }
+	for link, want := range map[string]string{"../x": "dev/x", "../../main/x": "dev/main/x", "./../~/alice/home/x": "dev/alice/home/x", "/dev/../main/x": "dev/main/x"} {
+		if rel, ok := place.ResolveLink(f, link, every); rel != want || !ok {
+			t.Errorf("ResolveLink(dev/notes/p, %q): %q, %v; want %q", link, rel, ok, want)
+		}
+	}
+}
+
+// Under OneStore a wikilink resolves as mdtext.LinkSlug resolved it, from
+// the top, whatever page it is on, and a writer writes the rel, "/"-led
+// where the link it replaces was (pages/repointlinks.go before 6b).
+func TestOneStoreWikilinksAnswerAsLinkSlug(t *testing.T) {
+	t.Parallel()
+	sources := []string{"", "p", "a/b/p", "spaces/dev/notes/p", "spaces/~/alice/x", "../a/p", "/p", "Meeting Notes/x"}
+	pages := []string{"", "x", "/x", "idea", "Idea", "Meeting Notes", "/Meeting Notes", "spaces/~/Alice/x", "~/alice/x", "a/../b", "%%", " x ",
+		"Spaces/Dev/Idea", "/spaces/dev/x", "a_b", "über", "a/b/", " /x"}
+	rels := []string{"", "x", "a/x", "../x", "/x", "Meeting Notes", "a//x", "./x"}
+	for _, source := range sources {
+		f, ok := place.FromPage(place.OneStore, source)
+		if !ok {
+			t.Fatalf("FromPage(OneStore, %q) not ok", source)
+		}
+		for _, page := range pages {
+			for _, isPage := range []func(string) bool{
+				func(string) bool { return false }, func(string) bool { return true }, func(r string) bool { return r == page },
+			} {
+				want := mdtext.LinkSlug(page, isPage)
+				if rel, ok := place.ResolveLink(f, page, isPage); rel != want || ok != (want != "") {
+					t.Errorf("ResolveLink(OneStore %q, %q): %q, %v; was %q", source, page, rel, ok, want)
+				}
+			}
+			for _, rel := range rels {
+				want := rel
+				if mdtext.TopLink(page) {
+					want = "/" + rel
+				}
+				if got := place.LinkFor(f, page, rel); got != want {
+					t.Errorf("LinkFor(OneStore %q, %q, %q): %q; was %q", source, page, rel, got, want)
+				}
+			}
 		}
 	}
 }

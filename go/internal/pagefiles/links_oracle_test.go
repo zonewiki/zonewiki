@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 )
 
@@ -27,17 +26,25 @@ func linksOracleResolveRelativeLink(href, source string) string {
 	return strings.Join(norm, "/")
 }
 
+func linksOracleResolveMdLink(href, source string) string {
+	if HasAnyPrefix(href, "http://", "https://", "//", "/") {
+		return ""
+	}
+	return linksOracleResolveRelativeLink(href[:len(href)-3], source)
+}
+
+func linksOracleResolveBareLink(href, source string) string {
+	if HasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") {
+		return ""
+	}
+	return linksOracleResolveRelativeLink(href, source)
+}
+
 func linksOracleLinkTarget(href, source string) (string, bool) {
 	if strings.HasSuffix(href, ".md") {
-		if HasAnyPrefix(href, "http://", "https://", "//", "/") {
-			return "", true
-		}
-		return linksOracleResolveRelativeLink(href[:len(href)-3], source), true
+		return linksOracleResolveMdLink(href, source), true
 	}
-	if HasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") {
-		return "", false
-	}
-	return linksOracleResolveRelativeLink(href, source), false
+	return linksOracleResolveBareLink(href, source), false
 }
 
 func linksOracleRelHref(target, dir string, md bool) string {
@@ -62,16 +69,16 @@ var (
 	linksOracleHrefs   = []string{"", ".", "..", "x", "x.md", "./x", "../x", "../../x.md", "../../../../x", "a/b", "a//b/./c.md", "a/../../b",
 		"/page/x", "/page/a/b.md", "/page/", "/page/../x", "/x", "/x.md", "//h/x", "http://h/x.md", "https://h/x", "#top", "x#top", "mailto:a@b",
 		"x:y.md", "img.png", "dir/", "_tasks/x", "Meeting Notes.md", "~/a", "..md", ".md", "x.MD", " x"}
-	linksOraclePages = []string{"", "x", "/x", "idea", "Idea", "Meeting Notes", "/Meeting Notes", "spaces/~/Alice/x", "~/alice/x", "a/../b", "%%", " x ",
-		"Spaces/Dev/Idea", "/spaces/dev/x", "a_b", "über", "a/b/"}
 	linksOracleDirs = []string{"", ".", "a", "a/b", "a/", "../a", "/a", "a/../b", "x"}
 	linksOracleRels = []string{"", "x", "a/x", "a/b/x", "b/x", "../x", "/x", "a", "Meeting Notes", "a//x", "./x"}
 )
 
-// Under OneStore every answer is the old functions': a wikilink's rel is
-// LinkSlug's, an href's is LinkTarget's after the "/page/" its callers
-// strip, a written link is the rel ("/"-led when written so), an href
-// RelHref's or "/page/rel"; and the three wrappers give what they gave.
+// Under OneStore every href answer is the old functions': a link's rel
+// is LinkTarget's after the "/page/" its callers strip, an href written
+// RelHref's or "/page/rel"; and the four wrappers give what they gave,
+// ResolveMdLink for an href that ends in .md and ResolveBareLink for
+// one that doesn't, as their callers route them (pages/repointlinks.go;
+// a wikilink's answers: place's TestOneStoreWikilinksAnswerAsLinkSlug).
 func TestOneStoreLinksAnswerAsBefore(t *testing.T) {
 	t.Parallel()
 	for _, source := range linksOracleSources {
@@ -80,8 +87,12 @@ func TestOneStoreLinksAnswerAsBefore(t *testing.T) {
 			t.Fatalf("FromPage(OneStore, %q) not ok", source)
 		}
 		for _, href := range linksOracleHrefs {
-			if got, want := ResolveRelativeLink(href, source), linksOracleResolveRelativeLink(href, source); got != want {
-				t.Errorf("ResolveRelativeLink(%q, %q): %q; was %q", href, source, got, want)
+			if strings.HasSuffix(href, ".md") {
+				if got, want := ResolveMdLink(href, source), linksOracleResolveMdLink(href, source); got != want {
+					t.Errorf("ResolveMdLink(%q, %q): %q; was %q", href, source, got, want)
+				}
+			} else if got, want := ResolveBareLink(href, source), linksOracleResolveBareLink(href, source); got != want {
+				t.Errorf("ResolveBareLink(%q, %q): %q; was %q", href, source, got, want)
 			}
 			gotT, gotMd := LinkTarget(href, source)
 			wantT, wantMd := linksOracleLinkTarget(href, source)
@@ -95,25 +106,6 @@ func TestOneStoreLinksAnswerAsBefore(t *testing.T) {
 			rel, form, ok := place.ResolveHref(f, href)
 			if rel != wantT || ok != (wantT != "") || ok && form != wantForm {
 				t.Errorf("ResolveHref(OneStore %q, %q): %q, %v, %v; was %q, %v", source, href, rel, form, ok, wantT, wantForm)
-			}
-		}
-		for _, page := range linksOraclePages {
-			for _, isPage := range []func(string) bool{
-				func(string) bool { return false }, func(string) bool { return true }, func(r string) bool { return r == page },
-			} {
-				want := mdtext.LinkSlug(page, isPage)
-				if rel, ok := place.ResolveLink(f, page, isPage); rel != want || ok != (want != "") {
-					t.Errorf("ResolveLink(OneStore %q, %q): %q, %v; was %q", source, page, rel, ok, want)
-				}
-			}
-			for _, rel := range linksOracleRels {
-				want := rel
-				if mdtext.TopLink(page) {
-					want = "/" + rel
-				}
-				if got := place.LinkFor(f, page, rel); got != want {
-					t.Errorf("LinkFor(OneStore %q, %q, %q): %q; was %q", source, page, rel, got, want)
-				}
 			}
 		}
 	}
