@@ -70,7 +70,7 @@ type LogAsk struct {
 	Rel    string    // one file's versions, at this name only (not followed through moves); or, with Rel "":
 	In     Scope     // the versions that changed something in it (Whole(): every version, one that changed no file too); the zero Scope: none, the store asks nothing
 	Fold   bool      // In's folders compared in any case (ASCII), a file at a folder's own name counted as in it
-	Author string    // only versions this user wrote
+	Author string    // only versions this user wrote or co-wrote (a CoWriterTrailer of theirs in the message; one that only quotes it counts too)
 	Since  time.Time // only what landed at or after it
 	After  Version   // only what landed after it, exclusive; not in Upto's line: ErrNoVersion
 	Upto   Version   // the newest one asked for, inclusive ("" the newest); ErrNoVersion where unknown
@@ -79,6 +79,15 @@ type LogAsk struct {
 	Files  bool      // fill Change.Files
 	Moves  bool      // a move as Moved with From, not Removed and Added
 	Lines  bool      // count the lines of the Rel's change (with Rel only: ErrUnsupported else)
+}
+
+// CoWriterTrailer: the trailer line a version's message carries for a
+// co-writer, the user name (store's LandWrites writes it, history's
+// CommitMarkOf reads it): git's Co-authored-by key, the name and the
+// address Zonewiki writes for it (history.AuthorEmail). What LogAsk.Author
+// finds beside the author.
+func CoWriterTrailer(name string) string {
+	return "Co-authored-by: " + name + " <" + name + "@zone>"
 }
 
 // ChangesAsk: how Changes reads its versions.

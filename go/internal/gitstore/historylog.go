@@ -14,10 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -263,16 +265,14 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	if err != nil || len(revs) == 0 {
 		return err
 	}
-	var lines map[string]map[string]int
-	var ownText []string
-	if ask.Lines {
-		if ownText, err = s.ownTextEnv(ctx); err != nil {
-			return err
-		}
-		if lines, err = s.lineCounts(ctx, ownText, revs, ask); err != nil {
-			return s.failedOn(ctx, err, unchecked...)
-		}
-		see = s.movesCounted(ctx, ownText, ask.Rel, see, &err)
+	ids, stop, err := s.logAuthors(ctx, ask, revs, unchecked)
+	if stop {
+		return err
+	}
+	var countErr error
+	lines, see, err := s.logLines(ctx, ask, revs, unchecked, ids, see, &countErr)
+	if err != nil {
+		return err
 	}
 	args, env, in, apart := logArgs(ask, revs)
 	keep := logKeeper(ask, in, lines, see)
@@ -280,10 +280,11 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	if apart {
 		keep = s.mergesRead(ctx, ask.Moves, keep, &mergeErr)
 	}
+	keep = authorsKept(ids, keep)
 	if logErr := s.logStream(ctx, env, keep, args...); logErr != nil {
 		return s.logFailed(ctx, logErr, revs, unchecked)
 	}
-	return cmp.Or(mergeErr, err)
+	return cmp.Or(mergeErr, countErr)
 }
 
 // logRevsOf: logRevs of ask's versions; HEAD itself where none pins the
@@ -485,12 +486,84 @@ func globEscape(name string) string {
 	return b.String()
 }
 
-// logPicks: git log's flags for ask's Author and Since.
+// authorsIDs: the commits of revs (since ask's Since) that ask's Author
+// wrote or co-wrote, by two git rev-lists, as git ands an --author with a
+// --grep: those whose author's address is the user's (Zonewiki's, or the
+// one it wrote from 2026-10-27 to 10-31), and those whose message holds
+// the user's storage.CoWriterTrailer, in any case (one that only quotes
+// it is taken too: a name is taken rather than found free). An error,
+// errNoneRead in it, where either failed (logFailed tells a repository
+// without a commit from a failure).
+func (s *Store) authorsIDs(ctx context.Context, ask storage.LogAsk, revs []string) (map[string]bool, error) {
+	ids := map[string]bool{}
+	for _, picks := range [][]string{
+		{"--author=<" + ask.Author + "@zone>", "--author=<" + ask.Author + "@leaf>"},
+		{"--regexp-ignore-case", "--grep=" + storage.CoWriterTrailer(ask.Author)},
+	} {
+		args := append(append(append(append([]string{}, logConfig...), "rev-list", "--fixed-strings"), picks...), logPicks(ask)...)
+		r, err := s.historyGit(ctx, "", nil, append(append(args, "--end-of-options"), revs...)...)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errNoneRead, err)
+		} else if r.Code != 0 {
+			return nil, fmt.Errorf("%w: %w", errNoneRead, gitFailed("rev-list", r))
+		}
+		for _, id := range strings.Fields(r.Stdout) {
+			ids[id] = true
+		}
+	}
+	return ids, nil
+}
+
+// logAuthors: the commits Log of ask over revs may hand out by its
+// Author (authorsIDs); nil where it asks none. stop where the Author has
+// none, or they couldn't be read (with the error logFailed makes of it:
+// none for a repository with no commit yet): the log isn't read, never
+// read as one of every author's.
+func (s *Store) logAuthors(ctx context.Context, ask storage.LogAsk, revs []string, unchecked []storage.Version) (ids map[string]bool, stop bool, err error) {
+	if ask.Author == "" {
+		return nil, false, nil
+	}
+	if ids, err = s.authorsIDs(ctx, ask, revs); err != nil {
+		return nil, true, s.logFailed(ctx, err, revs, unchecked)
+	}
+	return ids, len(ids) == 0, nil
+}
+
+// logLines: for a Log that counts Lines, the counts of its versions
+// (lineCounts, of ids alone where an Author picks them) and see handed
+// each change with its move's lines counted (movesCounted, a count that
+// fails in *failed); none and see itself where it counts none.
+func (s *Store) logLines(ctx context.Context, ask storage.LogAsk, revs []string, unchecked []storage.Version, ids map[string]bool,
+	see func(storage.Change) bool, failed *error) (map[string]map[string]int, func(storage.Change) bool, error) {
+	if !ask.Lines {
+		return nil, see, nil
+	}
+	ownText, err := s.ownTextEnv(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	lines, err := s.lineCounts(ctx, ownText, revs, ask, ids)
+	if err != nil {
+		return nil, nil, s.failedOn(ctx, err, unchecked...)
+	}
+	return lines, s.movesCounted(ctx, ownText, ask.Rel, see, failed), nil
+}
+
+// authorsKept: keep, handed only the commits of ids (authorsIDs; nil:
+// every commit); the others are passed over, the walk going on.
+func authorsKept(ids map[string]bool, keep func(storage.Change) bool) func(storage.Change) bool {
+	if ids == nil {
+		return keep
+	}
+	return func(c storage.Change) bool {
+		return !ids[string(c.ID)] || keep(c)
+	}
+}
+
+// logPicks: git log's flags for ask's Since (its Author is picked by
+// authorsIDs: git ors no author with a line of the message).
 func logPicks(ask storage.LogAsk) []string {
 	var args []string
-	if ask.Author != "" {
-		args = append(args, "--fixed-strings", "--author=<"+ask.Author+"@zone>", "--author=<"+ask.Author+"@leaf>")
-	}
 	if !ask.Since.IsZero() {
 		args = append(args, "--since="+strconv.FormatInt(ask.Since.Unix(), 10))
 	}
@@ -709,16 +782,24 @@ func hasFile(files []storage.FileChange, rel string) bool {
 // of its own text (env ownTextEnv's; no textconv nor external diff), from
 // one git log --numstat of the Rel alone (never a whole commit's count),
 // of the commits Log hands out: as ask picks them, in its order, at most
-// its Max. No merge counted (--diff-merges=off): a mode that counts one
+// its Max; with an Author, each of its commits (ids, authorsIDs: none
+// where it has none), whatever Max. No merge counted (--diff-merges=off): a mode that counts one
 // makes git walk the whole history, past the versions Log hands out
 // (logArgs), so Max would stop it short of them.
-func (s *Store) lineCounts(ctx context.Context, env, revs []string, ask storage.LogAsk) (map[string]map[string]int, error) {
+func (s *Store) lineCounts(ctx context.Context, env, revs []string, ask storage.LogAsk, ids map[string]bool) (map[string]map[string]int, error) {
 	args := append(append([]string{}, logConfig...), "log", "-z", "--date-order", "--format=%x1e%H", "--numstat", "--no-textconv", "--no-ext-diff", "--diff-merges=off")
-	if ask.Max > 0 {
+	input := ""
+	switch {
+	case ids != nil && len(ids) == 0:
+		return map[string]map[string]int{}, nil
+	case ids != nil: // an Author's commits (authorsIDs), each counted, as git can't pick them
+		args = append(args, "--no-walk=unsorted", "--stdin")
+		revs, input = nil, strings.Join(slices.Collect(maps.Keys(ids)), "\n")+"\n"
+	case ask.Max > 0:
 		args = append(args, "--max-count="+strconv.Itoa(ask.Max))
 	}
 	args = append(append(args, logPicks(ask)...), "--end-of-options")
-	r, err := s.historyGit(ctx, "", env, append(append(args, revs...), "--", ask.Rel)...)
+	r, err := s.historyGit(ctx, input, env, append(append(args, revs...), "--", ask.Rel)...)
 	if err != nil {
 		return nil, err
 	} else if r.Code != 0 {

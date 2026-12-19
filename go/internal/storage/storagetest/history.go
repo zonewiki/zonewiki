@@ -125,6 +125,11 @@ func RunHistory(t *testing.T, kit HistoryKit) {
 		h, v := kit.Make(t, Rules(), historyTakenAgainSteps(), nil)
 		historyTakenAgain(t, h, v)
 	})
+	t.Run("LogAuthorCoWrote", func(t *testing.T) {
+		t.Parallel()
+		h, v := kit.Make(t, Rules(), historyCoWroteSteps(), nil)
+		historyLogAuthorCoWrote(t, h, v)
+	})
 	t.Run("LogNoFileAndFoldersFile", func(t *testing.T) {
 		t.Parallel()
 		h, v := kit.Make(t, Rules(), historyNoFileSteps(), nil)
@@ -380,6 +385,45 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 	} {
 		if err := h.Log(ctx, ask, func(storage.Change) bool { return true }); !errors.Is(err, storage.ErrNoVersion) {
 			t.Errorf("Log(%+v): %v, want ErrNoVersion", ask, err)
+		}
+	}
+}
+
+// historyCoWroteSteps: v0 alice's page carol co-wrote, v1 bob's whose
+// trailers name carol at another address and another name at carol's,
+// v2 carol's own.
+func historyCoWroteSteps() []HistoryStep {
+	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
+	return []HistoryStep{
+		{User: "alice", Message: "a page\n\nCo-authored-by: carol <carol@zone>", At: at(0), Put: map[string]string{"notes/a.md": "# A\n"}},
+		{User: "bob", Message: "other\n\nCo-authored-by: carol <carol@leaf>\nCo-authored-by: dave <carol@zone>", At: at(1),
+			Put: map[string]string{"notes/b.md": "# B\n"}},
+		{User: "carol", Message: "own", At: at(2), Put: map[string]string{"x.md": "# X\n"}},
+	}
+}
+
+// LogAuthorCoWrote: Author picks the versions a user wrote or co-wrote
+// (a Co-authored-by trailer with their name and the address Zonewiki
+// writes for it), with every other pick too; another address, or
+// another name at theirs, is no co-writer's.
+func historyLogAuthorCoWrote(t *testing.T, h storage.History, v []storage.Version) {
+	for _, c := range []struct {
+		ask  storage.LogAsk
+		want []int
+	}{
+		{storage.LogAsk{In: storage.Whole(), Author: "carol"}, []int{2, 0}},
+		{storage.LogAsk{In: storage.Whole(), Author: "carol", Max: 1}, []int{2}},
+		{storage.LogAsk{In: storage.Under("notes"), Author: "carol"}, []int{0}},
+		{storage.LogAsk{Rel: "notes/a.md", Author: "carol"}, []int{0}},
+		{storage.LogAsk{Rel: "notes/a.md", Author: "carol", Lines: true}, []int{0}},
+		{storage.LogAsk{In: storage.Whole(), Author: "carol", Upto: v[1]}, []int{0}},
+		{storage.LogAsk{In: storage.Whole(), Author: "alice"}, []int{0}},
+		{storage.LogAsk{In: storage.Whole(), Author: "bob"}, []int{1}},
+		{storage.LogAsk{In: storage.Whole(), Author: "dave"}, nil},
+		{storage.LogAsk{In: storage.Whole(), Author: "car"}, nil},
+	} {
+		if got := historyIDs(t, h, c.ask); !slices.Equal(got, historyPick(v, c.want...)) {
+			t.Errorf("Log(%+v): %q, want versions %v", c.ask, got, c.want)
 		}
 	}
 }

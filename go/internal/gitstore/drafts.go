@@ -76,12 +76,14 @@ func (n draftNote) bears(root, rel string) bool {
 // own), where the file still holds what that write left (draftHash),
 // the set as noted (never changed later: draftNote); a note the file no longer bears out is
 // left out, not forgotten: a reader without the pages lock must not
-// forget a note a failed Land is about to keep (KeepDraft).
+// forget a note a failed Land is about to keep (KeepDraft). A rel with
+// no note isn't read (store's LandWrites asks of every file it lands,
+// an upload's too).
 func (d *DraftMap) DraftOf(root, rel string) ([]string, time.Time) {
 	d.mu.Lock()
-	n := d.by[rel]
+	n, noted := d.by[rel]
 	d.mu.Unlock()
-	if n.bears(root, rel) {
+	if noted && n.bears(root, rel) {
 		return slices.Clone(n.writers), n.since
 	}
 	return nil, time.Time{}

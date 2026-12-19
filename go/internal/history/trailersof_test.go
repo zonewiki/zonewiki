@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/storage"
 )
 
 // trailersOfIDs: n task ids, as TaskTrailers takes them.
@@ -242,6 +243,9 @@ func TestCoWritersOfAMessage(t *testing.T) {
 		if got := CommitMarkOfMessage(msg).With; !slices.Equal(got, want) {
 			t.Errorf("With of %q: %q, want %q", msg, got, want)
 		}
+	}
+	if got := CommitMarkOfMessage(WithTrailers("Update a", []string{storage.CoWriterTrailer("bob")})).With; !slices.Equal(got, []string{"bob"}) {
+		t.Errorf("the trailer LandWrites writes for bob reads as %q", got)
 	}
 	if m := CommitMarkOfMessage("Update a\n\nAssistant: Claude\nCo-authored-by: bob <bob@zone>"); m.Assistant != "Claude" {
 		t.Errorf("a co-written assistant's commit: %+v, want Claude's", m)

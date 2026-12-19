@@ -185,7 +185,7 @@ func (st *Store) withCoWriters(l Landing) (string, error) {
 		}
 		for _, w := range draft.Writers {
 			if name, _ := versionAuthor(w); name != "" && name != author && !slices.Contains(names, name) {
-				names, lines = append(names, name), append(lines, history.CoWriterTrailerKey+": "+commitAuthor(w))
+				names, lines = append(names, name), append(lines, storage.CoWriterTrailer(name))
 			}
 		}
 	}

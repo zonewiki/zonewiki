@@ -85,21 +85,27 @@ func TestGitstoreLogWhoseMoveCantBeCountedFails(t *testing.T) {
 
 // Log's Lines count only the versions the log hands out: at most its Max
 // (owed point 7, L-1: no count of every version back to the first), and
-// those of its Author.
+// those of its Author alone (the ids authorsIDs gave).
 func TestGitstoreLogCountsLinesOfTheVersionsItHandsOut(t *testing.T) {
 	t.Parallel()
 	dir, h, _ := historyLinesRepo(t)
 	s := h.(*Store)
 	revs := []string{"HEAD"}
+	var newest string
+	if err := h.Log(t.Context(), storage.LogAsk{Rel: "a.md", Max: 1}, func(c storage.Change) bool { newest = string(c.ID); return true }); err != nil || newest == "" {
+		t.Fatalf("the newest version: %q, %v", newest, err)
+	}
 	for _, c := range []struct {
 		ask  storage.LogAsk
+		ids  map[string]bool
 		want int
 	}{
-		{storage.LogAsk{Rel: "a.md"}, 3},
-		{storage.LogAsk{Rel: "a.md", Max: 1}, 1},
-		{storage.LogAsk{Rel: "a.md", Author: "nobody"}, 0},
+		{storage.LogAsk{Rel: "a.md"}, nil, 3},
+		{storage.LogAsk{Rel: "a.md", Max: 1}, nil, 1},
+		{storage.LogAsk{Rel: "a.md", Author: "nobody"}, map[string]bool{}, 0},
+		{storage.LogAsk{Rel: "a.md", Author: "somebody", Max: 3}, map[string]bool{newest: true}, 1},
 	} {
-		got, err := s.lineCounts(t.Context(), nil, revs, c.ask)
+		got, err := s.lineCounts(t.Context(), nil, revs, c.ask, c.ids)
 		if err != nil || len(got) != c.want {
 			t.Errorf("lineCounts(%+v) in %s: %d versions %v, want %d", c.ask, dir, len(got), err, c.want)
 		}
