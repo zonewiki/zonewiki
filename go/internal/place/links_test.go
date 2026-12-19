@@ -248,6 +248,32 @@ func TestLinkCandidatesInOrder(t *testing.T) {
 	}
 }
 
+// A wikilink's target rels: every candidate under SpaceStores, the slug
+// alone under OneStore (as before), none from the zero From.
+func TestTargetRelsKeepEveryCandidate(t *testing.T) {
+	t.Parallel()
+	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
+	one, _ := place.FromPage(place.OneStore, "spaces/dev/p")
+	for _, c := range []struct {
+		f    place.From
+		link string
+		want []string
+	}{
+		{one, "Meeting Notes", []string{"meeting-notes"}},
+		{one, "/Idea", []string{"idea"}},
+		{one, "???", nil},
+		{dev, "Meeting Notes", []string{"dev/Meeting Notes", "dev/meeting-notes"}},
+		{dev, "/main/Idea", []string{"main/Idea", "main/idea"}},
+		{dev, "/x", nil},
+		{place.FromNowhere(place.SpaceStores), "idea", nil},
+		{place.From{}, "idea", nil},
+	} {
+		if got := place.TargetRels(c.f, c.link); !slices.Equal(got, c.want) {
+			t.Errorf("TargetRels(%+v, %q): %q; want %q", c.f, c.link, got, c.want)
+		}
+	}
+}
+
 // The space an owner's tasks are in under SpaceStores, their text's From:
 // the shared ones main, a user's their personal space, a private space's
 // and a group's their own; none for the zero Owner or an owner no space

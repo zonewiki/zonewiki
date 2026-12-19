@@ -345,26 +345,25 @@ const NotSpace = `[^)#?\s\v\pZ\x{85}]`
 // anyMdLinkRE: any markdown link's href, for link targets.
 var anyMdLinkRE = regexp.MustCompile(`\[(?:[^\]]*)\]\((` + NotSpace + `+)[^)]*\)`)
 
-// PageLinkTargets: every slug a page links to (wikilinks, markdown links),
-// not in code or math, which show them as text (mdtext.MaskCode).
-func PageLinkTargets(content, slug string) map[string]bool {
+// PageLinkTargets: every rel a page's text, read from f (its page's From),
+// links to (wikilinks, markdown links), not in code or math, which show
+// them as text (mdtext.MaskCode). Free of which pages are there, so the
+// entry keeps with the page's own stamp (PageMetaEntry): a wikilink is
+// listed under each of its rels (place.TargetRels), a markdown link under
+// the one its href leads to (place.ResolveHref, "/page/rel" as written).
+func PageLinkTargets(content string, f place.From) map[string]bool {
 	content, _ = mdtext.MaskCode(content)
 	targets := map[string]bool{}
 	for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(content, -1) {
 		if page, _, _ := mdtext.SplitWikilink(m[1]); page != "" {
-			targets[mdtext.ToSlug(page)] = true
+			for _, rel := range place.TargetRels(f, page) {
+				targets[rel] = true
+			}
 		}
 	}
 	for _, m := range anyMdLinkRE.FindAllStringSubmatch(content, -1) {
-		href := m[1]
-		var resolved string
-		if strings.HasPrefix(href, "/page/") {
-			resolved = href[len("/page/"):] // absolute, as a rename re-points it
-		} else {
-			resolved, _ = LinkTarget(href, slug)
-		}
-		if resolved != "" {
-			targets[resolved] = true
+		if rel, _, ok := place.ResolveHref(f, m[1]); ok {
+			targets[rel] = true
 		}
 	}
 	return targets

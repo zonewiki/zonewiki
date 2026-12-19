@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
@@ -231,10 +232,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 		}
 		var links []string
 		for _, link := range tasksyntax.SortedKeys(missing) {
-			if guess := linkGuess(mdtext.ToSlug(missing[link]), all, byBase); guess != "" {
-				link += " (maybe [[" + guess + "]]?)"
-			}
-			links = append(links, link)
+			links = append(links, link+linkSuggestion(tl.linksFromPage(p.Slug), missing[link], all, byBase))
 		}
 		total += len(links)
 		out = append(out, p.Slug+": "+strings.Join(links, ", "))
@@ -245,6 +243,22 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	return fmt.Sprintf("%d links%s point to pages that don't exist, on %d pages "+
 		"(fix the link, or create the page):\n", total, where, len(out)) + strings.Join(out, "\n"), nil
+}
+
+// linkSuggestion: what check_links adds to a broken link to rel ("" for
+// one that resolves to none: nothing is guessed from its text) on a page
+// read from f: the page it was probably meant for (linkGuess, matched by
+// the rel's slug, as the pages' names mostly are), written as a link in
+// that page's text (place.LinkFor: inside its space, "/key/inner" from
+// another); "" where none is close.
+func linkSuggestion(f place.From, rel string, all []string, byBase map[string][]string) string {
+	if rel == "" {
+		return ""
+	}
+	if link := place.LinkFor(f, "", linkGuess(mdtext.ToSlug(rel), all, byBase)); link != "" {
+		return " (maybe [[" + link + "]]?)"
+	}
+	return ""
 }
 
 // linkGuess: the page a broken link to name (a slug) was probably meant

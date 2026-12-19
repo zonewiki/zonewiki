@@ -433,7 +433,7 @@ func (tl *Tools) closeInContent(slug, content string, named map[string]bool, use
 	known := tl.wk.Access.VisibleSlugs(user)
 	delete(known, slug)
 	exclude := maps.Clone(named)
-	for s := range pagefiles.PageLinkTargets(content, slug) {
+	for s := range pagefiles.PageLinkTargets(content, tl.linksFromPage(slug)) {
 		exclude[s] = true
 	}
 	close := tl.wk.Search.Semantic.RelatedToText(slug, content, known, exclude, 3)

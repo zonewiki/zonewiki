@@ -6,6 +6,7 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -252,30 +253,55 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 	return slug, nil
 }
 
+// linksFromPage: the From the page slug's links resolve from, under the
+// wiki's layout as it is now (asked, never kept); the zero From, which
+// resolves none, where the slug is no one's.
+func (tl *Tools) linksFromPage(slug string) place.From {
+	f, _ := place.FromPage(tl.wk.Store.Layout(), slug)
+	return f
+}
+
 // missingLinks: the links in content, a page at slug, that lead to no
-// page: the [[wikilinks]] (as rendering decides it: the name as a slug,
-// else slugified) and the markdown links (MdLinkMisses). Each link as
-// written → the name or slug it was meant for, to suggest a near match.
+// page user may see is there (linkMisses, from the page's From, the pages
+// slugs): each link as written → the rel it resolves to, to suggest a near
+// match; "" for a link that resolves to none.
 func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string, user asker.Asker) map[string]string {
 	masked, _ := mdtext.MaskCode(content)
 	masked = tl.wk.Pages.Kinds.Strip(masked, nil) // an embed is no wikilink: [[tasks: …]], [[task:…]]
+	sees := func(rel string) bool { return tl.wk.Access.CanSee(user, rel) }
+	isPage := func(rel string) bool { return slugs[rel] }
+	return linkMisses(masked, content, tl.linksFromPage(slug), sees, isPage)
+}
+
+// linkMisses: the [[wikilinks]] of masked (its code and embeds masked)
+// and the markdown links of content (pages.MdLinkMisses), a text read
+// from f, that lead to no page: each link as written → its rel. A
+// wikilink's rel is its last candidate (place.LinkCandidates: the slug,
+// else the name as written), asked of sees before anything else: a link
+// to a page the reader may not see is never reported, whether or not the
+// page is there, as "no such page" would tell which ones exist. It is
+// missing where no candidate is a page, isPage asked only of a candidate
+// sees. A link with no candidate (one that names no space) is reported
+// by its text, → "", nothing asked.
+func linkMisses(masked, content string, f place.From, sees, isPage func(rel string) bool) map[string]string {
 	missing := map[string]string{}
 	for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(masked, -1) {
 		name, _, _ := mdtext.SplitWikilink(m[1])
-		if name != "" && !slugs[name] && !slugs[mdtext.ToSlug(name)] {
-			missing["[["+name+"]]"] = name
+		if name == "" {
+			continue
 		}
-	}
-	for k, v := range pages.MdLinkMisses(content, slug, slugs) {
-		missing[k] = v
-	}
-	// A link into a private folder that isn't user's is never reported, whether
-	// or not the page is there: "no such page" would tell which ones exist.
-	for k, v := range missing {
-		if !tl.wk.Access.CanSee(user, mdtext.ToSlug(v)) {
-			delete(missing, k)
+		cands := place.LinkCandidates(f, name)
+		if len(cands) == 0 {
+			missing["[["+name+"]]"] = ""
+			continue
 		}
+		rel := cands[len(cands)-1]
+		if !sees(rel) || slices.ContainsFunc(cands, func(c string) bool { return sees(c) && isPage(c) }) {
+			continue
+		}
+		missing["[["+name+"]]"] = rel
 	}
+	maps.Copy(missing, pages.MdLinkMisses(content, f, sees, isPage))
 	return missing
 }
 

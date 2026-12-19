@@ -264,8 +264,16 @@ func (pg *Pages) PageMetaOf(slug string, at storage.Stamp, text string) pagefile
 	text = strings.ToValidUTF8(text, "�")
 	// A clone: the title is a piece of the text, and would keep all of it in memory.
 	return pagefiles.PageMetaEntry{At: at, Title: strings.Clone(mdtext.PageTitle(text, slug)),
-		Targets: pagefiles.PageLinkTargets(text, slug), Refs: pg.Kinds.Refs(text),
+		Targets: pagefiles.PageLinkTargets(text, pg.linksFromPage(slug)), Refs: pg.Kinds.Refs(text),
 		ForReaders: pg.Kinds.ForReaders(text)}
+}
+
+// linksFromPage: the From the page slug's links resolve from, under the
+// wiki's layout as it is now (asked, never kept); the zero From, which
+// resolves none, where the slug is no one's.
+func (pg *Pages) linksFromPage(slug string) place.From {
+	f, _ := place.FromPage(pg.Store.Layout(), slug)
+	return f
 }
 
 // fillPageMeta: MetaCache filled for every page by one read of them all

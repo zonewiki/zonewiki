@@ -77,36 +77,55 @@ func replaceMdLinks(text string, fn func(m mdLinkMatch) string) string {
 	return b.String()
 }
 
-// MdLinkMisses: the markdown links in content (code aside) that lead to no
-// page: each link as written → the slug it resolves to. External links,
-// anchors, folders (a trailing /), files (another extension) and Zonewiki's own
+// MdLinkMisses: the markdown links in content (code aside), a text read
+// from f, that lead to no page: each link as written → the rel it
+// resolves to (place.ResolveHref), "" where f refuses an href that names
+// a page ("../x" above its space's top), reported by its text with
+// nothing asked. A rel is asked of sees first, and one it refuses is left
+// out whether or not a page is there; isPage is asked only of a rel sees.
+// External links, anchors, folders (a trailing /), files (another
+// extension), hrefs that name nothing ("/page/", ".md") and Zonewiki's own
 // _folders and views are not checked.
-func MdLinkMisses(content, slug string, slugs map[string]bool) map[string]string {
+func MdLinkMisses(content string, f place.From, sees, isPage func(rel string) bool) map[string]string {
 	text, _ := mdtext.MaskCode(content)
 	misses := map[string]string{}
 	for _, m := range mdLinks(text) {
 		href := m.href
-		var target string
 		switch {
+		case href == "/page/":
+			continue
 		case strings.HasPrefix(href, "/page/"):
-			target = href[len("/page/"):]
 		case pagefiles.HasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") || strings.HasSuffix(href, "/"):
 			continue
 		case strings.HasSuffix(href, ".md"):
-			target = pagefiles.ResolveMdLink(href, slug)
+			if namesNothing(strings.TrimSuffix(href, ".md")) {
+				continue
+			}
 		case strings.Contains(href[strings.LastIndex(href, "/")+1:], "."):
-			continue
-		default:
-			target = pagefiles.ResolveBareLink(href, slug)
+			continue // and "." or ".." last: a bare href names something
 		}
-		if target != "" && strings.HasPrefix(strings.Split(target, "/")[0], "_") {
-			continue // Zonewiki's own folders and views
-		}
-		if target != "" && !slugs[target] {
+		target, _, ok := place.ResolveHref(f, href)
+		switch {
+		case !ok:
+			misses[text[m.start:m.end]] = ""
+		case strings.HasPrefix(strings.Split(target, "/")[0], "_"):
+			// Zonewiki's own folders and views
+		case sees(target) && !isPage(target):
 			misses[text[m.start:m.end]] = target
 		}
 	}
 	return misses
+}
+
+// namesNothing: a relative path with no name in it, only "", "." and
+// ".." (MdLinkMisses: "../.md"): it leads to no page in either layout.
+func namesNothing(p string) bool {
+	for name := range strings.SplitSeq(p, "/") {
+		if name != "" && name != "." && name != ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // slashDir is posixpath.dirname ("a" → "").

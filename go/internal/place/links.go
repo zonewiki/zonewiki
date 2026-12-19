@@ -117,6 +117,22 @@ func LinkCandidates(f From, page string) []string {
 	return out
 }
 
+// TargetRels: the rels a wikilink's page part (trimmed) is listed under
+// as a page's target (its backlinks, pagefiles.PageLinkTargets), asking
+// no page whether it is there, so a page's targets keep with its own text
+// (cached by its stamp; design-6b M2). Under SpaceStores every candidate
+// (LinkCandidates): where both pages are there, both list the link; under
+// OneStore its slug alone, as before (none where nothing is left).
+func TargetRels(f From, page string) []string {
+	if f.set && f.layout == OneStore {
+		if slug := mdtext.ToSlug(page); slug != "" {
+			return []string{slug}
+		}
+		return nil
+	}
+	return LinkCandidates(f, page)
+}
+
 // ResolveLink: the page a wikilink's page part (trimmed) names from f:
 // the name as written where isPage has it, else its slug. Under OneStore
 // LinkSlug's answer, from the top; under SpaceStores a bare link is in

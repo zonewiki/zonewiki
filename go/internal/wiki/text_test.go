@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -28,7 +29,7 @@ func settledWiki(t *testing.T) *wiki.Wiki {
 func TestSectionLinks(t *testing.T) {
 	t.Parallel()
 	wk := settledWiki(t)
-	if got := pagefiles.PageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
+	if got := pagefiles.PageLinkTargets("[[Garden#Beds]] [[#Here]]", place.FromSpace(place.OneStore, "")); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
 		t.Errorf("targets %v", got)
 	}
 	if got := wk.Pages.RewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "garden", "yard", "", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {

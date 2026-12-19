@@ -2480,6 +2480,7 @@ var layerMembersToday = map[string]bool{
 	"internal/mcp Store.Cfg":                     true,
 	"internal/mcp Store.CountUsage":              true,
 	"internal/mcp Store.GitSetup":                true,
+	"internal/mcp Store.Layout":                  true, // the layout links resolve under (place.FromPage, design-6b): no access
 	"internal/mcp Store.Settings":                true,
 	"internal/mcp Store.UsageActive":             true,
 	"internal/mcp Store.Zone":                    true,
@@ -2495,6 +2496,7 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.FlushUsageSoon":          true,
 	"internal/web Store.GitSetup":                true,
 	"internal/web Store.InFlight":                true,
+	"internal/web Store.Layout":                  true, // the layout links resolve under (place.FromPage, design-6b): no access
 	"internal/web Store.LatestSettings":          true,
 	"internal/web Store.Layout":                  true, // the layout a link is written under (pasteLink, design-6b): no access given
 	"internal/web Store.LoadUsage":               true,
