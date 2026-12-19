@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
@@ -407,5 +408,69 @@ func TestUseStoreSetsTheOpenerInUse(t *testing.T) {
 	t.Setenv("ZONE_ENVIRON_TEST", "x")
 	if got := Environ("ZONE_ENVIRON_TEST"); got != "x" {
 		t.Errorf("Environ read %q, want the environment's %q", got, "x")
+	}
+}
+
+// openStoreSized: an openStoreFake whose entries hold size bytes (Size),
+// and Read answers that the page isn't there.
+type openStoreSized struct {
+	*openStoreFake
+	size int64
+}
+
+// Size: size, what its entries hold now.
+func (s *openStoreSized) Size(context.Context) (int64, error) { return s.size, nil }
+
+// Read: no page.
+func (s *openStoreSized) Read(context.Context, string) (string, storage.Stamp, error) {
+	return "", storage.Stamp{}, storage.ErrNotExist
+}
+
+// The storage-max figure of a store openStore names is its files' size
+// on disk (the database keeps a deleted page's bytes, its old versions),
+// not what its entries hold now: delete and upload again can't take the
+// files past the limit.
+func TestAStoreOtherThanGitsUsageIsItsFilesOnDisk(t *testing.T) {
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+			return &openStoreSized{openStoreFake: &openStoreFake{}, size: 10}, nil
+		}})
+	st := testStore(t, nil)
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	for name, n := range map[string]int{DBName: 5000, DBName + "-wal": 700} {
+		if err := os.WriteFile(filepath.Join(st.Cfg.Data, name), make([]byte, n), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	freshUsage(t, st)
+	if got, err := st.UsedBytes(true); err != nil || got < 5700 {
+		t.Errorf("UsedBytes = %d, %v; want at least the database's 5700 bytes on disk", got, err)
+	}
+}
+
+// The Pages OpenPages handed out over a store openStore names, held
+// across ClosePages, fail every call after it (router.ErrClosed) and
+// open no store again.
+func TestAStoreOtherThanGitsClosedPagesRefuse(t *testing.T) {
+	opened := 0
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+			opened++
+			return &openStoreSized{openStoreFake: &openStoreFake{}}, nil
+		}})
+	st := testStore(t, nil)
+	pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	if _, _, err := pages.Read(context.Background(), "a"); !errors.Is(err, storage.ErrNotExist) || opened != 1 {
+		t.Fatalf("before ClosePages: %v, %d opened", err, opened)
+	}
+	st.ClosePages()
+	if _, _, err := pages.Read(context.Background(), "a"); !errors.Is(err, router.ErrClosed) {
+		t.Errorf("Read after ClosePages: %v, want ErrClosed", err)
+	}
+	if err := pages.Names(context.Background(), storage.Whole(), func(string) bool { return true }); !errors.Is(err, router.ErrClosed) {
+		t.Errorf("Names after ClosePages: %v, want ErrClosed", err)
+	}
+	if opened != 1 {
+		t.Errorf("%d stores opened, want the one: none opened again after ClosePages", opened)
 	}
 }

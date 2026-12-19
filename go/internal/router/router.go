@@ -54,7 +54,19 @@ type Router struct {
 
 	mu     sync.Mutex
 	opened map[Key]Entry
+	closed bool // Close: no store opened again (ErrClosed)
 }
+
+// ErrClosed: a call to a router after its Close: it opens no store
+// again, and every call that would ask one fails with this.
+var ErrClosed = errors.New("the wiki's stores are closed")
+
+// folderOf: the folder of the store key in the wiki ("" for the store
+// ""): the prefix of every rel it holds. The one place the router turns
+// a key into its folder; place.StoreFolder's mapping, which the store's
+// repositories use (the router may not import place; the store's test
+// pins the two together).
+func folderOf(key Key) string { return string(key) }
 
 // Entry: an opened store of the router.
 type Entry struct {
@@ -80,7 +92,7 @@ func RelsOf(key Key) Rels {
 	if key == "" {
 		return Rels{}
 	}
-	n := Below(string(key))
+	n := Below(folderOf(key))
 	return Rels{&n}
 }
 
@@ -129,17 +141,20 @@ func New(layout Layout, keys func() []Key, open Opener, rules storage.NameRules)
 func (r *Router) Keys() []Key { return r.keys() }
 
 // Store: the store of key, opened now if it wasn't; an error naming key
-// where it can't be, or isn't one of the wiki's.
+// where it can't be, or isn't one of the wiki's; ErrClosed after Close.
 func (r *Router) Store(key Key) (Entry, error) {
 	if !slices.Contains(r.keys(), key) {
 		return Entry{}, fmt.Errorf("%q is none of the wiki's stores: %w", key, storage.ErrNotExist)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed {
+		return Entry{}, ErrClosed
+	}
 	if e, ok := r.opened[key]; ok {
 		return e, nil
 	}
-	prefix := string(key)
+	prefix := folderOf(key)
 	raw, err := r.open(key, prefix, r.rules.Below(prefix))
 	switch {
 	case err != nil && key == "":
@@ -153,10 +168,12 @@ func (r *Router) Store(key Key) (Entry, error) {
 }
 
 // Close: every store opened closed where it holds something open
-// (io.Closer), and forgotten; the first error.
+// (io.Closer), and forgotten; the first error. The router is closed for
+// good: a later call opens no store but fails (ErrClosed).
 func (r *Router) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.closed = true
 	var first error
 	for key, e := range r.opened {
 		if c, ok := e.Raw.(io.Closer); ok {
@@ -325,7 +342,7 @@ func (r *Router) fanOut(in storage.Scope, ask func(st storage.Store, more *bool)
 			break
 		}
 		if key != "" {
-			if _, reached := Below(string(key)).Scope(in, false); !reached {
+			if _, reached := Below(folderOf(key)).Scope(in, false); !reached {
 				continue
 			}
 		}
@@ -406,7 +423,7 @@ func (r *Router) Folders(ctx context.Context, under string) ([]string, error) {
 	}
 	var out []string
 	for _, key := range r.keys() {
-		next, ok := nextToward(under, string(key))
+		next, ok := nextToward(under, folderOf(key))
 		if !ok || slices.Contains(out, next) {
 			continue
 		}
@@ -425,7 +442,7 @@ func (r *Router) Folders(ctx context.Context, under string) ([]string, error) {
 // folder lies above every store's, or beside them.
 func (r *Router) folderKey(folder string) (Key, bool) {
 	for _, key := range r.keys() {
-		k := string(key)
+		k := folderOf(key)
 		if k == "" || folder == k || strings.HasPrefix(folder, k+"/") {
 			return key, true
 		}
@@ -489,7 +506,7 @@ func (r *Router) Taken(ctx context.Context, rel string) (bool, error) {
 	parts := strings.Split(rel, "/")
 	var first error
 	for _, key := range r.keys() {
-		kp := strings.Split(string(key), "/")
+		kp := strings.Split(folderOf(key), "/")
 		switch {
 		case len(parts) <= len(kp) && foldedLead(parts, kp):
 			return true, nil // the store's folder lies at rel or below it

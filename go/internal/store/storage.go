@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"time"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/router"
@@ -60,8 +61,15 @@ func (st *Store) UsedBytes(fresh bool) (int64, error) {
 // contentSize: what the wiki's stores hold now (router.Size, the sum):
 // OpenPages' router's; before OpenPages opened it, one opened on
 // readRules for this question alone (openBare) and closed after it, as
-// the store's own reads do (openedStore).
+// the store's own reads do (openedStore). The store openStore names
+// (SQLite, a wiki kept whole: D5) is its files' size on disk, as before
+// the router: its database keeps every old version and a deleted page's
+// bytes, so a delete doesn't lower the figure and delete and upload
+// again can't take the files past storage-max.
 func (st *Store) contentSize(ctx context.Context) (int64, error) {
+	if openStore != nil {
+		return gitstore.SizeOf(ctx, st.Cfg.Data)
+	}
 	st.pageStore.Lock()
 	r := st.pageStore.router
 	if st.pageStore.data != st.Cfg.Data {

@@ -8,6 +8,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"testing"
 	"zonewiki/internal/gitstore"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -208,5 +210,111 @@ func TestRoutedUsageIsTheStoresSum(t *testing.T) {
 	}
 	if got, err := st.UsedBytes(true); err != nil || got != want || want == 0 {
 		t.Errorf("UsedBytes = %d, %v; want main's and dev's %d", got, err, want)
+	}
+}
+
+// Files on disk in a store other than "" land there: Paths by their
+// rels inside it, an Also file beside a write too; what LandWrites hands
+// back and the hook's Commit name the wiki's rels and the store.
+func TestRoutedFilesOnDiskLandInTheirStore(t *testing.T) {
+	st, main, dev, heard := routedStore(t)
+	mainHead := main.RunGit("rev-parse", "HEAD").Stdout
+	for _, name := range []string{"loose.md", "also.md"} {
+		if err := os.WriteFile(filepath.Join(dev.dir(), name), []byte(name+"\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range []struct {
+		l           Landing
+		inner, wiki []string
+	}{
+		{Landing{Paths: []string{filepath.Join(dev.dir(), "loose.md")}}, []string{"loose.md"}, []string{"dev/loose.md"}},
+		{Landing{Writes: []storage.Write{routedText("dev/c.md", "c\n")}, Also: []string{filepath.Join(dev.dir(), "also.md")}},
+			[]string{"also.md", "c.md"}, []string{"dev/also.md", "dev/c.md"}},
+	} {
+		c.l.User, c.l.Message = "alice", fmt.Sprintf("Land %d", i)
+		d, err := st.LandWrites(t.Context(), c.l)
+		if err != nil {
+			t.Fatalf("%d: %v", i, err)
+		}
+		if got := strings.Fields(dev.RunGit("show", "--format=", "--name-only", "HEAD").Stdout); !slices.Equal(got, c.inner) {
+			t.Errorf("%d: dev's last commit names %q, want %q", i, got, c.inner)
+		}
+		changed := slices.Sorted(slices.Values(d.Changed))
+		if !slices.Equal(changed, c.wiki) {
+			t.Errorf("%d: LandWrites' Changed %q, want %q", i, d.Changed, c.wiki)
+		}
+		commits := heard()
+		if len(commits) != i+1 {
+			t.Fatalf("%d: the hook heard %d commits, want %d", i, len(commits), i+1)
+		}
+		if got := commits[i]; got.Key != "dev" || !slices.Equal(slices.Sorted(slices.Values(got.Changed)), c.wiki) {
+			t.Errorf("%d: the hook's Commit %+v, want key dev, changed %q", i, got, c.wiki)
+		}
+	}
+	if got := main.RunGit("rev-parse", "HEAD").Stdout; got != mainHead {
+		t.Errorf("main's HEAD moved: %s, was %s", got, mainHead)
+	}
+}
+
+// A landing whose store can't be opened after storeFor found it (dev's
+// folder a file now) is an error: nothing written in either store, no
+// draft, no hook told. A rel in no store is a bad name to storeFor.
+func TestRoutedLandingInAStoreThatWontOpen(t *testing.T) {
+	st, main, dev, heard := routedStore(t)
+	before := routedRepoState(t, main)
+	if err := os.Rename(dev.dir(), dev.dir()+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dev.dir(), []byte("not a folder\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, draft := range []bool{false, true} {
+		_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write", Draft: draft, AsksNoRoom: true,
+			Writes: []storage.Write{routedText("dev/index.md", "x\n")}})
+		if err == nil {
+			t.Errorf("draft %v: landed in a store that can't be opened", draft)
+		}
+	}
+	if b, err := os.ReadFile(dev.dir()); err != nil || string(b) != "not a folder\n" {
+		t.Errorf("dev's place: %q, %v", b, err)
+	}
+	if got := routedRepoState(t, main); got != before {
+		t.Errorf("main changed:\n%s\nwas\n%s", got, before)
+	}
+	if ds, err := st.Drafts(); err != nil || len(ds) > 0 {
+		t.Errorf("drafts noted: %v, %v", ds, err)
+	}
+	if got := heard(); len(got) > 0 {
+		t.Errorf("the hook heard %+v", got)
+	}
+	if _, err := st.storeFor(storage.Landing{Writes: []storage.Write{routedText("top.md", "x\n")}}); !errors.Is(err, storage.ErrBadName) {
+		t.Errorf("a rel in no store: %v, want ErrBadName", err)
+	}
+}
+
+// The wiki's layout (Layout) is the one layoutOf reads: OneStore for a
+// wiki kept whole, SpaceStores where a test splits it; each store's
+// folder is the same to the router (its Prefix) and to its repository
+// (place.StoreFolder).
+func TestRoutedLayoutAndFoldersAreOne(t *testing.T) {
+	if got := testStore(t, nil).Layout(); got != place.OneStore {
+		t.Errorf("a wiki kept whole: Layout %v, want OneStore", got)
+	}
+	st, main, dev, _ := routedStore(t)
+	if got := st.Layout(); got != place.SpaceStores {
+		t.Errorf("a split wiki: Layout %v, want SpaceStores", got)
+	}
+	st.pageStore.Lock()
+	r := st.pageStore.router
+	st.pageStore.Unlock()
+	for _, rp := range []*repo{main, dev} {
+		e, err := r.Store(rp.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if folder := place.StoreFolder(string(rp.key)); e.Prefix != folder || rp.dir() != filepath.Join(st.Cfg.Data, folder) {
+			t.Errorf("%s: the router's folder %q, the repository's %s, place's %q", rp.key, e.Prefix, rp.dir(), folder)
+		}
 	}
 }

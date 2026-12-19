@@ -578,8 +578,61 @@ func TestRouterRoutesFilesAndCloses(t *testing.T) {
 	if err := c.Close(); err != nil || closed != 1 {
 		t.Errorf("Close: %v, %d closed; want the one opened", err, closed)
 	}
-	if _, err := c.Store("dev"); err != nil || opened != 2 || c.Close() != nil || closed != 2 {
-		t.Errorf("after Close the store isn't opened again: %d opened, %d closed", opened, closed)
+	if _, err := c.Store("dev"); !errors.Is(err, ErrClosed) {
+		t.Errorf("Store after Close: %v, want ErrClosed", err)
+	}
+	if _, _, err := c.Read(ctx, "main/p"); !errors.Is(err, ErrClosed) {
+		t.Errorf("Read after Close: %v, want ErrClosed", err)
+	}
+	if err := c.Names(ctx, storage.Whole(), func(string) bool { return true }); !errors.Is(err, ErrClosed) {
+		t.Errorf("Names after Close: %v, want ErrClosed", err)
+	}
+	if _, err := c.Size(ctx); !errors.Is(err, ErrClosed) {
+		t.Errorf("Size after Close: %v, want ErrClosed", err)
+	}
+	if opened != 1 || c.Close() != nil || closed != 1 {
+		t.Errorf("after Close: %d opened, %d closed; want the one, none again", opened, closed)
+	}
+}
+
+// RelsOf: the store ""'s Rels change nothing (its store and hooks handed
+// out as they are, every rel its own); a store's below its folder take
+// the folder off a wiki rel (none of another's), put it back on what its
+// store landed, and hand its hooks the wiki's rels.
+func TestRouterRelsOfAStore(t *testing.T) {
+	t.Parallel()
+	st := &routerListing{key: "x"}
+	top := RelsOf("")
+	if got := top.Store(st); got != storage.Store(st) {
+		t.Errorf("RelsOf(\"\").Store: %T, want the store itself", got)
+	}
+	if inner, ok := top.Inner("main/a.md"); !ok || inner != "main/a.md" {
+		t.Errorf("RelsOf(\"\").Inner: %q, %v", inner, ok)
+	}
+	d := storage.Landed{Changed: []string{"a.md"}}
+	if got := top.Out(d); !reflect.DeepEqual(got, d) {
+		t.Errorf("RelsOf(\"\").Out: %+v", got)
+	}
+	var heard []string
+	h := storage.Hooks{Landed: func(l storage.Landing, d storage.Landed) { heard = append(append(heard, d.Changed...), l.Also...) }}
+	top.Hooks(h).Landed(storage.Landing{Also: []string{"b.md"}}, d)
+
+	dev := RelsOf("dev")
+	for rel, want := range map[string]string{"dev/a.md": "a.md", "dev/notes/b.md": "notes/b.md", "main/a.md": "", "dev": "", "devx/a.md": ""} {
+		if inner, ok := dev.Inner(rel); ok != (want != "") || inner != want && ok {
+			t.Errorf("RelsOf(dev).Inner(%q) = %q, %v; want %q", rel, inner, ok, want)
+		}
+	}
+	out := dev.Out(storage.Landed{Changed: []string{"a.md"}, Written: []string{"n/b.md"}, At: map[string]storage.Stamp{"a.md": {}}})
+	if !slices.Equal(out.Changed, []string{"dev/a.md"}) || !slices.Equal(out.Written, []string{"dev/n/b.md"}) || len(out.At) != 1 || out.At["dev/a.md"] != (storage.Stamp{}) {
+		t.Errorf("RelsOf(dev).Out: %+v", out)
+	}
+	dev.Hooks(h).Landed(storage.Landing{Also: []string{"b.md"}}, storage.Landed{Changed: []string{"a.md"}})
+	if want := []string{"a.md", "b.md", "dev/a.md", "dev/b.md"}; !slices.Equal(heard, want) {
+		t.Errorf("the hooks heard %q, want %q", heard, want)
+	}
+	if got := dev.Store(st); got == storage.Store(st) {
+		t.Error("RelsOf(dev).Store: the store itself, not seen with the wiki's names")
 	}
 }
 

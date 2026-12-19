@@ -61,10 +61,11 @@ type Store struct {
 	// spoolMu: one mail is counted and written at a time, so the mail
 	// folder never holds more than SpoolMax.
 	spoolMu sync.Mutex
-	// used: what the wiki holds, in bytes, as storage-max counts it: every
-	// file in the data directory but .git/ and Zonewiki's own folder
-	// (.zone/: the settings, the session key, the search's cache), which
-	// the user doesn't control. Walked only when a write asks (CheckRoom),
+	// used: what the wiki holds, in bytes, as storage-max counts it
+	// (contentSize): what its git repositories' files hold (.git/ not
+	// counted), or the SQLite store's files on disk; never Zonewiki's own
+	// folder (.zone/: the settings, the session key, the search's cache),
+	// which the user doesn't control. Walked only when a write asks (CheckRoom),
 	// and then at most once a minute (a walk takes milliseconds: 20,000
 	// files in 10 ms); a write that adds a file adds it meanwhile (Added),
 	// so a burst of uploads can't slip past the limit. Its own lock.

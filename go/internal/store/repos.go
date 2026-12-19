@@ -133,11 +133,16 @@ func (st *Store) allRepos() []*repo {
 // inside it; false where it is no one's. The repositories (repoAt) and
 // the router (newRouter) are both told it here, never each their own.
 func (st *Store) layoutOf(rel string) (storage.StoreKey, string, bool) {
-	st.repos.Lock()
-	layout := st.repos.layout
-	st.repos.Unlock()
-	key, inner, ok := place.StoreOf(layout, rel)
+	key, inner, ok := place.StoreOf(st.Layout(), rel)
 	return storage.StoreKey(key), inner, ok
+}
+
+// Layout: the wiki's layout of stores (repos.layout), which layoutOf
+// reads too: place.OneStore but in a test that splits the wiki.
+func (st *Store) Layout() place.StoreLayout {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	return st.repos.layout
 }
 
 // storeKeys: the wiki's stores, a copy: those a test set (repos.keys),
