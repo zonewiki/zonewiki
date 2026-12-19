@@ -111,7 +111,7 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // (CheckRoom) is refused before the store is asked, unless it AsksNoRoom.
 // l.Placing is called by the store, as storage.Landing's: at most once in
 // all (an ErrBusy try never called it), its func once after it. A
-// version names the co-writers of the drafts it takes in (withCoWriters);
+// version names the co-writers of the drafts it takes in (coWriterLines);
 // where they can't be read nothing is written.
 func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
 	message := l.Message
@@ -120,9 +120,11 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 			oplog.Logf("commit %q: %v", message, err)
 		}
 	}()
-	if l.Message, err = st.withCoWriters(l); err != nil {
+	lines, err := st.coWriterLines(l)
+	if err != nil {
 		return storage.Landed{}, err
 	}
+	l.Message = history.WithTrailers(l.Message, lines)
 	if !l.places() {
 		return st.landPaths(l)
 	}
@@ -151,16 +153,16 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 	}
 }
 
-// withCoWriters: l's message with a Co-authored-by trailer for every
-// writer of the drafts of the rels it writes or commits (Writes, Paths,
-// Also) other than its author (versionAuthor, so a visitor is named as
-// the history names them), each once, in the order the drafts name them;
-// l's message alone for a draft (no version) or where no other wrote. The
-// one place a co-writer is written. An error where a draft can't be read,
-// a path is outside the wiki, or the message is empty (git would take
-// the first trailer for its subject; refused without a history too):
-// the landing is refused, nothing written, never a version without its
-// co-writers.
+// coWriterLines: the Co-authored-by trailer lines for l's message
+// (history.WithTrailers), one for every writer of the drafts of the rels
+// it writes or commits (Writes, Paths, Also) other than its author
+// (versionAuthor, so a visitor is named as the history names them), each
+// once, in the order the drafts name them; none for a draft (no version)
+// or where no other wrote. The one place a co-writer is named. An error
+// where a draft can't be read, a path is outside the wiki, or the message
+// is empty (git would take the first trailer for its subject; refused
+// without a history too): the landing is refused, nothing written, never
+// a version without its co-writers.
 //
 // Read before the store's commit lock, as the store's join of a draft's
 // writers is decided under it: sound because every page write holds the
@@ -169,16 +171,16 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 // between this read and the commit. A Write's From (where a move takes
 // it from) is not read: a moved page's draft is committed before the
 // move (Paths name both ends of a move, and both are read).
-func (st *Store) withCoWriters(l Landing) (string, error) {
+func (st *Store) coWriterLines(l Landing) ([]string, error) {
 	if l.Draft {
-		return l.Message, nil
+		return nil, nil
 	}
 	if strings.TrimSpace(l.Message) == "" {
-		return "", errors.New("a version without a message: refused, nothing written")
+		return nil, errors.New("a version without a message: refused, nothing written")
 	}
 	rels, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	for _, w := range l.Writes {
 		rels = append(rels, w.Rel)
@@ -188,11 +190,11 @@ func (st *Store) withCoWriters(l Landing) (string, error) {
 	for _, rel := range rels {
 		draft, err := st.Draft(rel)
 		if err != nil {
-			return "", fmt.Errorf("commit %q: who wrote %s's draft can't be read, so its co-writers can't be named: nothing written: %w", l.Message, rel, err)
+			return nil, fmt.Errorf("commit %q: who wrote %s's draft can't be read, so its co-writers can't be named: nothing written: %w", l.Message, rel, err)
 		}
 		names, lines = coWritersAdded(l.Message, rel, author, draft.Writers, names, lines)
 	}
-	return history.WithTrailers(l.Message, lines), nil
+	return lines, nil
 }
 
 // coWritersAdded: names and their trailer lines with each of writers

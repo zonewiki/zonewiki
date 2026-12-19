@@ -80,7 +80,7 @@ func (n draftNote) bears(root, rel string) bool {
 // pages lock must not forget a note a failed Land is about to keep
 // (KeepDraft). An error where rel is noted and its file can't be read:
 // who wrote it can't be told, and a commit taking it would drop its
-// writers (store's withCoWriters refuses on it). A rel with no note
+// writers (store's coWriterLines refuses on it). A rel with no note
 // isn't read (store's LandWrites asks of every file it lands, an
 // upload's too).
 func (d *DraftMap) DraftOf(root, rel string) ([]string, time.Time, error) {
