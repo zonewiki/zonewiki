@@ -9,9 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -82,13 +83,13 @@ func saveDoorForgotten(t *testing.T) (wk *wiki.Wiki, sv *Server, base, mine stri
 	return wk, sv, base, "# Notes\n\none by alice\n\ntwo\n\nthree\n"
 }
 
-// A whole page's save that carries the text it was made from (base,
-// checked by its hash) merges with the change made since, though
+// A whole page's save on leaving that carries the text it was made from
+// (base, checked by its hash) merges with the change made since, though
 // Zonewiki forgot that text (a restart): before, a conflict with nothing
 // to merge from.
 func TestASaveCarryingItsBaseMergesAfterTheBaseIsForgotten(t *testing.T) {
 	wk, sv, base, mine := saveDoorForgotten(t)
-	w := saveDoorPost(sv, "alice", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(base)}, "base": {base}, "merge": {"1"}})
+	w := saveDoorPost(sv, "alice", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(base)}, "base": {base}, "merge": {"1"}, "leaving": {"1"}})
 	if a := saveDoorAnswer(t, w); w.Code != http.StatusOK || a["merged"] != true {
 		t.Errorf("alice's save with its base: %d %.300s", w.Code, w.Body.String())
 	}
@@ -102,7 +103,7 @@ func TestASaveCarryingItsBaseMergesAfterTheBaseIsForgotten(t *testing.T) {
 func TestABaseOfAnotherHashIsIgnored(t *testing.T) {
 	wk, sv, base, mine := saveDoorForgotten(t)
 	other := base + "\nmore\n"
-	w := saveDoorPost(sv, "alice", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(base)}, "base": {other}, "merge": {"1"}})
+	w := saveDoorPost(sv, "alice", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(base)}, "base": {other}, "merge": {"1"}, "leaving": {"1"}})
 	if w.Code != http.StatusConflict {
 		t.Errorf("alice's save with another base: %d %.300s", w.Code, w.Body.String())
 	}
@@ -160,8 +161,7 @@ func TestAReplayOfATakenTextWritesNothing(t *testing.T) {
 
 // Every save on leaving Zonewiki takes is noted: written, kept by
 // keep_left=1, or refused and kept as the left draft; none for a
-// refused auto-save, and none for a visitor (no file in the drafts'
-// folder).
+// refused auto-save.
 func TestEverySaveOnLeavingTakenIsNoted(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
@@ -172,22 +172,14 @@ func TestEverySaveOnLeavingTakenIsNoted(t *testing.T) {
 		"written": {"content": {"# Notes\n\nwritten\n"}, "file_hash": {mdtext.ContentHash(text)}, "leaving": {"1"}},
 	} {
 		saveDoorPost(sv, "alice", form)
-		if !wk.Pages.Taken("alice", "notes", mdtext.ContentHash(form.Get("content"))) {
+		if !wk.Pages.Taken("alice", saveDoorTaken(form)) {
 			t.Errorf("%s: not noted", what)
 		}
 	}
 	auto := "# Notes\n\nan auto-save refused\n"
 	saveDoorPost(sv, "alice", url.Values{"content": {auto}, "file_hash": {"0000"}})
-	if wk.Pages.Taken("alice", "notes", mdtext.ContentHash(auto)) {
+	if wk.Pages.Taken("alice", &pages.EditorSave{Slug: "notes", Text: auto, FileHash: "0000"}) {
 		t.Error("a refused auto-save noted")
-	}
-	wk.Store.Cfg.Public = store.PublicEdit
-	visitors := "# Notes\n\na visitor's\n"
-	if w := saveDoorPost(sv, store.Visitor, url.Values{"content": {visitors}, "leaving": {"1"}, "overwrite": {"1"}}); w.Code != http.StatusOK {
-		t.Fatalf("the visitor's save: %d %.300s", w.Code, w.Body.String())
-	}
-	if _, err := os.Stat(filepath.Join(wk.Pages.LeftDraftsDir(), store.Visitor)); !os.IsNotExist(err) {
-		t.Errorf("a visitor's note: %v", err)
 	}
 }
 
@@ -206,24 +198,77 @@ func TestASaveWhoseNoteCantBeWrittenStands(t *testing.T) {
 	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
 		t.Errorf("notes: %q, %v", got, err)
 	}
-	if wk.Pages.Taken("alice", "notes", mdtext.ContentHash(mine)) {
+	if wk.Pages.Taken("alice", &pages.EditorSave{Slug: "notes", Text: mine, FileHash: mdtext.ContentHash(text)}) {
 		t.Error("noted")
 	}
 }
 
-// A note older than a left draft is kept is no note.
-func TestAnOldNoteIsNoNote(t *testing.T) {
+// saveDoorTaken: the whole page's save form posts to notes.
+func saveDoorTaken(form url.Values) *pages.EditorSave {
+	return &pages.EditorSave{Slug: "notes", Text: form.Get("content"), FileHash: form.Get("file_hash")}
+}
+
+// A replay of a text taken once but saved over since is no taken one:
+// alice left the page at x (noted), typed "foo" (auto-saved), took it
+// out again offline and closed the tab; her copy, x sent from x+foo's
+// hash, is saved (x again), never dropped as taken.
+func TestAReplayOfATextSavedOverSinceIsNotTaken(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
 	sv := web(wk)
-	mine := "# Notes\n\nAlice's words.\n"
-	saveDoorPost(sv, "alice", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}, "leaving": {"1"}})
-	p := filepath.Join(wk.Pages.LeftDraftsDir(), "alice", "notes.taken")
-	old, _ := json.Marshal(map[string]any{"hash": mdtext.ContentHash(mine), "at": time.Now().Add(-31 * 24 * time.Hour)})
-	if err := os.WriteFile(p, old, 0o600); err != nil {
-		t.Fatal(err)
+	x := "# Notes\n\nAlice's words.\n"
+	if w := saveDoorPost(sv, "alice", url.Values{"content": {x}, "file_hash": {mdtext.ContentHash(text)}, "leaving": {"1"}}); w.Code != http.StatusOK {
+		t.Fatalf("alice's save on leaving: %d %.300s", w.Code, w.Body.String())
 	}
-	if wk.Pages.Taken("alice", "notes", mdtext.ContentHash(mine)) {
-		t.Error("a note of 31 days ago is taken")
+	foo := x + "\nfoo\n"
+	if w := saveDoorPost(sv, "alice", url.Values{"content": {foo}, "file_hash": {mdtext.ContentHash(x)}}); w.Code != http.StatusOK {
+		t.Fatalf("alice's auto-save of foo: %d %.300s", w.Code, w.Body.String())
+	}
+	w := saveDoorPost(sv, "alice", url.Values{"content": {x}, "file_hash": {mdtext.ContentHash(foo)}, "leaving": {"1"}, "merge": {"1"}, "replay": {"1"}})
+	if a := saveDoorAnswer(t, w); w.Code != http.StatusOK || a["taken"] != nil {
+		t.Errorf("the replay of x from x+foo: %d %.300s", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != x {
+		t.Errorf("notes after the replay: %q, %v", got, err)
+	}
+}
+
+// A replay comes from an editor just opened: it drops no one from who is
+// editing, as a save on leaving does.
+func TestAReplayLeavesWhoIsEditing(t *testing.T) {
+	text := "# Notes\n\nKept words.\n"
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	sv := web(wk)
+	now := wk.Store.Now()
+	alice, bob := &shared.Req{User: asker.User("alice")}, &shared.Req{User: asker.User("bob")}
+	for _, replay := range []string{"1", ""} {
+		wk.Pages.SeenEditing(alice, "notes", text, "", false, mdtext.ContentHash(text), "", now)
+		saveDoorPost(sv, "alice", url.Values{"content": {text + "\nmore " + replay + "\n"}, "file_hash": {"0000"}, "leaving": {"1"}, "replay": {replay}})
+		if got := wk.Pages.IsEditingNow(bob, "notes", "alice", now); got != (replay == "1") {
+			t.Errorf("replay=%q: alice still editing: %v", replay, got)
+		}
+	}
+}
+
+// A posted base is kept only for a whole page's save on leaving
+// (leaving=1, keep_left=1) of a signed-in user: an auto-save's, a
+// section's and a visitor's are not, so no one fills the list of texts
+// merged from at will.
+func TestABaseIsKeptOnlyForAWholePagesSaveOnLeaving(t *testing.T) {
+	wk, sv, base, mine := saveDoorForgotten(t)
+	h := mdtext.ContentHash(base)
+	for what, f := range map[string]struct {
+		user string
+		form url.Values
+	}{
+		"an auto-save": {"alice", url.Values{"content": {mine}, "file_hash": {h}, "base": {base}}},
+		"a section":    {"alice", url.Values{"content": {"one by alice\n"}, "file_hash": {h}, "start_char": {"9"}, "end_char": {"13"}, "base": {base}, "leaving": {"1"}}},
+		"a visitor's":  {store.Visitor, url.Values{"content": {mine}, "file_hash": {h}, "base": {base}, "leaving": {"1"}}},
+	} {
+		wk.Store.Cfg.Public = store.PublicEdit
+		saveDoorPost(sv, f.user, f.form)
+		if _, ok := wk.Pages.BaseText(h); ok {
+			t.Errorf("%s: its base kept", what)
+		}
 	}
 }

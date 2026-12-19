@@ -575,7 +575,7 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 // written, so the editor drops the copy (true). Any other is saved as
 // any save on leaving (false).
 func (sv *Server) replayTaken(w http.ResponseWriter, r *http.Request, s *pages.EditorSave) bool {
-	if r.PostFormValue("replay") != "1" || !sv.wk.Pages.Taken(userOf(r).Name, s.Slug, mdtext.ContentHash(s.Text)) {
+	if r.PostFormValue("replay") != "1" || !sv.wk.Pages.Taken(userOf(r).Name, s) {
 		return false
 	}
 	answer := M{"taken": true}
@@ -593,18 +593,21 @@ func (sv *Server) replayTaken(w http.ResponseWriter, r *http.Request, s *pages.E
 // here: the save's outcome stands; its copy is then offered again as a
 // clash, never lost.
 func (sv *Server) noteTaken(ph shared.PagesHeld, r *http.Request, s *pages.EditorSave) {
-	_ = sv.wk.Pages.NoteTaken(ph, userOf(r).Name, s.Slug, mdtext.ContentHash(s.Text))
+	_ = sv.wk.Pages.NoteTaken(ph, userOf(r).Name, s)
 }
 
-// keepPostedBase: the save's base, the text its editor loaded (the
-// browser's copy sends it for a whole page), kept as a given base where
-// its hash is the save's file_hash and no list has that text: after a
-// restart the save would otherwise have no merge and no Merge by hand.
-// The user hands in only the text of their own save's hash, checked, and
-// could fill that list by /edit loads already.
+// keepPostedBase: the base of a whole page's save on leaving (leaving=1
+// or keep_left=1; the browser's copy sends it), the text its editor
+// loaded, kept as a given base where its hash is the save's file_hash and
+// no list has that text: after a restart the save would otherwise have no
+// merge and no Merge by hand. The hash check guards against a base that
+// isn't the save's (a copy gone wrong), not against a user, who posts
+// both: so it is taken only where the browser's copy sends it, a
+// signed-in user's whole page's save on leaving.
 func (sv *Server) keepPostedBase(r *http.Request, s *pages.EditorSave) {
 	base := r.PostFormValue("base")
-	if base == "" || s.FileHash == "" || mdtext.ContentHash(base) != s.FileHash {
+	leaving := r.PostFormValue("leaving") == "1" || r.PostFormValue("keep_left") == "1"
+	if base == "" || !leaving || s.Section || userOf(r).Name == store.Visitor || s.FileHash == "" || mdtext.ContentHash(base) != s.FileHash {
 		return
 	}
 	if _, ok := sv.wk.Pages.BaseText(s.FileHash); !ok {

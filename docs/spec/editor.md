@@ -869,10 +869,11 @@ at most 20 MB,
 and merges with Zonewiki's own `textmerge.Merge3` (`MergeText`, `MergeSave`; `go/internal/textmerge`), with git or without:
 it merges as `git merge-file` does at the level git uses, the same merged text, conflicts and markers, but for lines both only added at one place, which it keeps both (above); held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
 It is Zonewiki's own, not git's, as it takes less time (no process, no files: about 15 ms for a page of 5,000 lines with 50 changes a side) and works the same on every store.
-A whole page's save may carry the text it was made from (`base`; the browser's copy of an unsaved text sends it, Limits of a copy kept in the browser):
+A whole page's save on leaving (`leaving=1` or `keep_left=1`) may carry the text it was made from (`base`; the browser's copy of an unsaved text sends it, Limits of a copy kept in the browser):
 where its hash is the save's `file_hash` and neither list has that text (a restart forgot it), it is kept as a handed-out text before the save is checked (`keepPostedBase` in `go/internal/web/editweb.go`), so the save merges, or its conflict offers Merge by hand, as it would have before the restart;
 a `base` of another hash is ignored (`TestASaveCarryingItsBaseMergesAfterTheBaseIsForgotten`, `TestABaseOfAnotherHashIsIgnored`).
-The user hands in only the text behind their own save's hash, checked, and could fill the list by `/edit` loads already.
+The hash check guards against a base that isn't the save's (a copy gone wrong), not against a user, who posts both `base` and `file_hash`:
+so a base is taken only where the browser's copy sends it, a signed-in user's whole page's save on leaving, never an auto-save's, a section's or a visitor's (`TestABaseIsKeptOnlyForAWholePagesSaveOnLeaving`).
 Its texts' lines end in `"\n"`, as every page's do (the stores and the doors normalize them, `pagefiles.Newlines`); a `"\r"` is text in a line, and its markers end in `"\n"`
 (git decides per conflict from the lines around it and ends its markers with `"\r\n"` where those do; no caller hands such line ends).
 
@@ -1054,12 +1055,13 @@ a file that doesn't parse all the same (a crash, a full disk) is not offered but
 
 #### The note of a save on leaving taken
 
-Beside the left drafts, the server notes, per user and page, the content hash of the last save on leaving it took (`leaving=1` or `keep_left=1`; written, merged, or kept as the left draft): `.zone/drafts/<user>/<slug>.taken`, `{hash, at}`, by the page's name on any store as the draft is (`NoteTaken` in `go/internal/pages/takennote.go`), written whole into place under the page lock, over the one before; none for a visitor, none for a refused save that kept nothing.
-It answers the browser's copy of an unsaved text, posted again by the next editor of the page with `replay=1`: a replay whose text's hash (`content`, as posted) is the note is answered 200 `{"taken": true, "file_hash": <the page's hash now>}` (no `file_hash` where no page is) and writes nothing, no draft and no commit (`replayTaken`, `TestAReplayOfATakenTextWritesNothing`);
-any other replay (another text, another user's note, no note) is saved as any save on leaving.
-A replay is no editor leaving: it drops no one from Who else is editing.
+Beside the left drafts, the server notes, per user and page, the last save on leaving it took (`leaving=1` or `keep_left=1`; written, merged, or kept as the left draft): `.zone/drafts/<user>/<slug>.taken`: the save as a whole, the hash of its `content` as posted, the `file_hash` it was sent from and a section's range in that text (`start_char`, `end_char`), and when, by the page's name on any store as the draft is (`NoteTaken` in `go/internal/pages/takennote.go`), written whole into place under the page lock, over the one before; none for a visitor, none for a refused save that kept nothing.
+It answers the browser's copy of an unsaved text, posted again by the next editor of the page with `replay=1`: a replay that is the noted save, all of it (the same text sent from the same hash, the same section), is answered 200 `{"taken": true, "file_hash": <the page's hash now>}` (no `file_hash` where no page is) and writes nothing, no draft and no commit (`replayTaken`, `TestAReplayOfATakenTextWritesNothing`);
+any other replay (another text, another user's note, no note) is saved as any save on leaving;
+so is the same text sent from another hash, a save that went back to the noted text since (left at x, "foo" typed and saved, taken out again offline): taken by the text alone, its copy would go and "foo" stay unseen (`TestATakenNoteMatchesTheWholeSave`, `TestAReplayOfATextSavedOverSinceIsNotTaken`).
+A replay is no editor leaving: it drops no one from Who else is editing (`TestAReplayLeavesWhoIsEditing`).
 The note is a file, so it holds over a restart; it is no note after 30 days (`Taken`), and goes at start with the left drafts (`CleanLeftDrafts`, by its file's age);
-one that can't be read or doesn't parse is no note (the copy is then saved again, never dropped unseen).
+one that can't be read or doesn't parse is no note (the copy is then saved again, never dropped unseen; `TestAnOldOrBrokenNoteIsNoNote`).
 A note that can't be written is logged and changes nothing: the save's own outcome stands (written 200, kept 204 or 409), never a refusal turned into a write nor a save into a failure (`TestASaveWhoseNoteCantBeWrittenStands`); the cost is that copy offered again later as a clash, never a loss.
 
 #### Limits of a copy kept in the browser
@@ -1067,6 +1069,7 @@ A note that can't be written is logged and changes nothing: the save's own outco
 - A page renamed or deleted meanwhile: the copy waits under the old name, as a left draft does (drafts don't follow a page rename), and goes after 30 days.
 - A base the server forgot (restart): `base` restores it for a whole page (The texts merged from); a section's copy is spliced into the page as it is (`keepLeftDraft`) and offered with no Merge by hand.
 - A tab killed without `pagehide` (mobile) keeps only what a failed save wrote.
+- A page reverted or deleted since its save was taken still answers `taken` (without `file_hash` where no page is), and the copy goes without a word: the text did arrive, and what was done to the page after is in its history (Version history in `docs/spec/rendering.md`), from where it is brought back as any change undone; saving the copy again would undo that later change unseen.
 
 ### Another user's draft
 
