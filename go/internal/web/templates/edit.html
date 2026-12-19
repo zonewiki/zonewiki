@@ -91,6 +91,8 @@
   <form id="editor-form" method="post" action="{{url "edit" .Slug}}">
     {{- /* The file's hash, for conflict detection (whole page and section edits). */}}
     <input type="hidden" name="file_hash" id="section-file-hash" value="{{.FileHash}}">
+    {{- /* Whom the editor was opened for ("" a visitor): every save names them, and the server refuses one under another user's session (refuseOtherUsersSave). */}}
+    <input type="hidden" name="editor_user" id="editor-user" value="{{.Shell.User}}">
     {{- /* A new page's editor: a save before its first one made the page is a conflict where someone else made it meanwhile. */}}
     {{- /* The draft left offered here (LeftDraft): its base's hash, so a save from this editor drops it and not one left since (DropDraft). */}}
     {{- with .LeftDraft}}{{with .Base}}

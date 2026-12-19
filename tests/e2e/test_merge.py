@@ -673,6 +673,27 @@ def test_changes_left_in_conflict_come_back_on_the_next_visit(editors, wiki):
     assert "First. By Bob." in wiki.git("show", "HEAD:plans.md")     # his, in git
 
 
+
+def test_an_editor_left_open_never_saves_as_the_next_user_signed_in(editors, wiki):
+    """alice's session ends without Sign out and bob signs in in her
+    browser: her editor still open saves nothing as his, neither its
+    auto-save nor Done; the Not saved notice says someone else is signed
+    in. Signed in again, her text is saved as hers."""
+    alice, _ = editors
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    type_after(alice, " By Alice.", "First.")
+    failed = alice.locator("#save-failed")
+    expect(failed).to_contain_text("someone else is signed in", timeout=8000)
+    alice.get_by_role("button", name="Done").click()
+    expect(failed).to_contain_text("someone else is signed in")
+    settle(alice)
+    assert "/edit/plans" in alice.url
+    assert wiki.read("plans") == PAGE
+    assert not (wiki.root / ".zone/drafts/bob/plans.json").exists()
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    alice.reload()
+    wait_until(alice, lambda: "First. By Alice." in wiki.read("plans"))
+
 def wait_for(pg, path):
     for _ in range(50):
         if path.exists():

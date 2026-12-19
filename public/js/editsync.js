@@ -30,7 +30,8 @@
 // - page: what the editor opened with (hash, hasHashField, isNew, leftBase
 //   and linkFields as pairs, section: null or {start, end, idx, heading},
 //   canSave, canPoll, editPath and viewPath: the editor's and the page's
-//   paths, which Done's post is sent on to).
+//   paths, which Done's post is sent on to; user: the pair naming whom
+//   the editor was opened for, editor_user, or null).
 //
 // Its one import, the line diff, is import-free too, so a test runs it in
 // Node (tests/test_editsync.py).
@@ -148,6 +149,13 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     return out;
   }
 
+  // A save of this editor's, posted with the user it was opened for
+  // (page.user): the server refuses it under another user's session
+  // (alice's ended, bob signed in in this browser), so her text is never
+  // saved as his. A copy posted again names its own user (copies.data),
+  // and is kept without it.
+  const sendSave = (data, opts) => transport.save(page.user ? [...data, page.user] : data, opts);
+
   // The save on leaving the page: refused, its text is kept for this user
   // and offered on the next visit (the server's leftDraft).
   const leavingFields = () => [['leaving', '1'], ...sectionFields('section_idx')];
@@ -229,7 +237,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   const isSaved = body => typeof body?.file_hash === 'string';
   function postSave(data, opts, isAnswer = isSaved) {
     return timed(SAVE_LIMIT, async signal => {
-      const res = await transport.save(data, { ...opts, signal });
+      const res = await sendSave(data, { ...opts, signal });
       if (!res.ok) return { ok: false, status: res.status, res: await readRefusal(res) };
       const body = res.headers.get('content-type')?.includes('json') ? await res.json() : undefined;
       if (res.redirected || !isAnswer(body)) throw Object.assign(new Error('not the save API\'s answer'), { res });
@@ -843,7 +851,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     const data = [['content', sent.content], ...saveFields(), ...leavingFields()];
     if (inConflict) {
       data.push(['keep_left', '1']);
-      transport.save(data, { keepalive: true }).catch(() => {});
+      sendSave(data, { keepalive: true }).catch(() => {});
       return;
     }
     // Not a beacon: if the page comes back from the back/forward cache, this

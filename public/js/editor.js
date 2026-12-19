@@ -265,6 +265,7 @@ if (editorTextarea && previewPane) {
       hasHashField: !!sectionHashEl,
       isNew: !!document.getElementById('editor-new'),
       leftBase: inputPair('left-draft-base'),
+      user: inputPair('editor-user'),
       linkFields: ['space-new-on', 'space-new-slug'].map(inputPair).filter(Boolean),
       section: sectionStartEl
         ? { start: sectionStartEl.value, end: sectionEndEl.value, idx: sectionIdxEl.value, heading: sectionHeadingEl.value }

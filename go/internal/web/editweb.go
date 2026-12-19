@@ -389,16 +389,17 @@ func postedContent(r *http.Request) (string, bool) {
 // empty the page.
 const saveNoContent = "No text came with this save, so nothing was saved: reload the editor and try again."
 
-// readEditorSave reads the editor's post, or answers it (bad slug, write
-// refused, a replay of another user's copy (refuseOthersReplay), no
-// content field, error).
+// readEditorSave reads the editor's post, or answers it (bad slug, a save
+// from another user's editor (refuseOtherUsersSave, before the write
+// check: its reason the one to tell), write refused, no content field,
+// error).
 func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
 	slug := r.PathValue("slug")
 	if !sv.wk.Access.PageNamed(slug) {
 		badPageName(w, slug)
 		return nil, false
 	}
-	if sv.refuseWrite(w, r, slug) || refuseOthersReplay(w, r) {
+	if refuseOtherUsersSave(w, r) || sv.refuseWrite(w, r, slug) {
 		return nil, false
 	}
 	text, ok := postedContent(r)
@@ -504,18 +505,36 @@ func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
 }
 
-// refuseOthersReplay: a replay (replay=1) whose copy_user isn't the
-// signed-in user (a copy of another user's, or of no one named, posted
-// again from their stale editor under this session) is refused, 403
-// (true): theirs, never saved as this user's, it stays in the browser
-// for its own user.
-func refuseOthersReplay(w http.ResponseWriter, r *http.Request) bool {
-	if r.PostFormValue("replay") != "1" || r.PostFormValue("copy_user") == userOf(r).Name {
+// refuseOtherUsersSave: a save from an editor opened for another user
+// than the signed-in one (editor_user, the user the page was opened for,
+// "" for a visitor's: their session ended without Sign out, another
+// signed in in the same browser, their stale editor saving or posting a
+// copy again under this session) is refused, 403 (true), before anything
+// is read: theirs, never saved as this user's, its copy stays in the
+// browser for its own user. A save naming no user is the editor's from
+// before editor_user (still open across a deploy) and goes on; a replay
+// naming none is refused, as every replay names its copy's user.
+func refuseOtherUsersSave(w http.ResponseWriter, r *http.Request) bool {
+	replay := r.PostFormValue("replay") == "1" // parses the form
+	named, ok := r.PostForm["editor_user"]
+	if !ok && !replay {
 		return false
 	}
-	http.Error(w, "This copy was kept for another user: nothing was saved.", http.StatusForbidden)
+	user := userOf(r).Name
+	if user == store.Visitor {
+		user = "" // a visitor's page names no one (the shell's data-user)
+	}
+	if ok && named[0] == user {
+		return false
+	}
+	http.Error(w, otherUserSignedIn, http.StatusForbidden)
 	return true
 }
+
+// otherUserSignedIn: why a save from another user's editor wasn't saved,
+// the Not saved notice's reason (js/editor.js's showSaveFailed); a
+// user's copy stays in the browser for their next sign-in.
+const otherUserSignedIn = "someone else is signed in in this browser now than whom this editor was opened for, so it can't save as you."
 
 // apiSave: the editor's auto-save (no commit): a whole page, a section
 // (guarded by the file's hash), or force_section (spliced where the section

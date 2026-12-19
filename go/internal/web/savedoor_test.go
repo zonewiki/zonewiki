@@ -28,11 +28,11 @@ func saveDoorAnswer(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 }
 
 // saveDoorPost: user's auto-save form to the page notes, answered by
-// apiSave under the page lock; a replay without copy_user as user's own
+// apiSave under the page lock; a replay without editor_user as user's own
 // copy posts it.
 func saveDoorPost(sv *Server, user string, form url.Values) *httptest.ResponseRecorder {
-	if form.Get("replay") == "1" && !form.Has("copy_user") {
-		own := url.Values{"copy_user": {user}}
+	if form.Get("replay") == "1" && !form.Has("editor_user") {
+		own := url.Values{"editor_user": {user}}
 		for k, v := range form {
 			own[k] = v
 		}
@@ -53,7 +53,7 @@ func TestAReplayOfAnotherUsersCopyIsRefused(t *testing.T) {
 	mine := "# Notes\n\nAlice's words.\n"
 	h := mdtext.ContentHash(text)
 	copyOf := func(who string) url.Values {
-		return url.Values{"content": {mine}, "file_hash": {h}, "base": {text}, "leaving": {"1"}, "merge": {"1"}, "replay": {"1"}, "copy_user": {who}}
+		return url.Values{"content": {mine}, "file_hash": {h}, "base": {text}, "leaving": {"1"}, "merge": {"1"}, "replay": {"1"}, "editor_user": {who}}
 	}
 	for what, form := range map[string]url.Values{"alice's": copyOf("alice"), "no one's": copyOf("")} {
 		w := saveDoorPost(sv, "bob", form)
@@ -258,6 +258,97 @@ func saveDoorTaken(form url.Values) *pages.EditorSave {
 	return &pages.EditorSave{Slug: "notes", Text: form.Get("content"), FileHash: form.Get("file_hash")}
 }
 
+// A save from an editor opened for another user than the signed-in one
+// (alice's session ended without Sign out, bob signed in in the same
+// browser, her open editor saving under his session): its auto-save, its
+// save on leaving (leaving=1, keep_left=1) and Done are refused (403),
+// nothing written, merged, kept as a draft or noted; an empty name (a
+// visitor's page) is refused under a session too. Her save under her own
+// session, and a save naming no user (an editor still running the script
+// from before a deploy), are saved.
+func TestASaveFromAnotherUsersEditorIsRefused(t *testing.T) {
+	text := "# Notes\n\nKept words.\n"
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	sv := web(wk)
+	mine := "# Notes\n\nAlice's words.\n"
+	h := mdtext.ContentHash(text)
+	done := func(user string, form url.Values) *httptest.ResponseRecorder {
+		return editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), user, "/edit/notes", "notes", form)
+	}
+	saves := map[string]func(who string) url.Values{
+		"auto-save": func(who string) url.Values {
+			return url.Values{"content": {mine}, "file_hash": {h}, "merge": {"1"}, "editor_user": {who}}
+		},
+		"save on leaving": func(who string) url.Values {
+			return url.Values{"content": {mine}, "file_hash": {h}, "leaving": {"1"}, "merge": {"1"}, "editor_user": {who}}
+		},
+		"keep_left": func(who string) url.Values {
+			return url.Values{"content": {mine}, "file_hash": {"0000"}, "leaving": {"1"}, "keep_left": {"1"}, "editor_user": {who}}
+		},
+		"Done": func(who string) url.Values {
+			return url.Values{"content": {mine}, "file_hash": {h}, "editor_user": {who}}
+		},
+	}
+	for what, form := range saves {
+		for _, who := range []string{"alice", ""} {
+			post := saveDoorPost
+			if what == "Done" {
+				post = func(_ *Server, user string, f url.Values) *httptest.ResponseRecorder { return done(user, f) }
+			}
+			w := post(sv, "bob", form(who))
+			if w.Code != http.StatusForbidden {
+				t.Errorf("bob posting %s for %q: %d %.300s", what, who, w.Code, w.Body.String())
+			}
+			if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != text {
+				t.Fatalf("%s for %q: notes %q, %v", what, who, got, err)
+			}
+			for _, u := range []string{"alice", "bob"} {
+				if _, ok := wk.Pages.DraftLeft(u, "notes"); ok {
+					t.Errorf("%s for %q: a left draft of %s's", what, who, u)
+				}
+				if wk.Pages.Taken(u, saveDoorTaken(form(who))) {
+					t.Errorf("%s for %q: noted taken for %s", what, who, u)
+				}
+			}
+			if _, ok := wk.Pages.BaseText(h); ok {
+				t.Errorf("%s for %q: its base kept", what, who)
+			}
+		}
+	}
+	if w := saveDoorPost(sv, "alice", saves["auto-save"]("alice")); w.Code != http.StatusOK {
+		t.Errorf("alice's own auto-save: %d %.300s", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
+		t.Errorf("notes after alice's auto-save: %q, %v", got, err)
+	}
+	unnamed := "# Notes\n\nBob's words.\n"
+	if w := saveDoorPost(sv, "bob", url.Values{"content": {unnamed}, "file_hash": {mdtext.ContentHash(mine)}}); w.Code != http.StatusOK {
+		t.Errorf("bob's save naming no user: %d %.300s", w.Code, w.Body.String())
+	}
+	if w := done("bob", url.Values{"content": {unnamed}, "file_hash": {mdtext.ContentHash(unnamed)}, "editor_user": {"bob"}}); w.Code != http.StatusFound {
+		t.Errorf("bob's own Done: %d %.300s", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != unnamed {
+		t.Errorf("notes after bob's saves: %q, %v", got, err)
+	}
+}
+
+// A visitor's editor names no one (editor_user empty): saved under the
+// visitor's session, refused under a user's.
+func TestAVisitorsEditorNamesNoOne(t *testing.T) {
+	post := func(user, named string) bool {
+		r := httptest.NewRequest("POST", "/api/save/notes", strings.NewReader(url.Values{"editor_user": {named}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return refuseOtherUsersSave(httptest.NewRecorder(), withUser(r, user))
+	}
+	if post(store.Visitor, "") {
+		t.Error("a visitor's own save refused")
+	}
+	if !post(store.Visitor, "alice") || !post("alice", "") {
+		t.Error("a save named for someone else not refused")
+	}
+}
+
 // A replay of a text taken once but saved over since is no taken one:
 // alice left the page at x (noted), typed "foo" (auto-saved), took it
 // out again offline and closed the tab; her copy, x sent from x+foo's
@@ -412,5 +503,16 @@ func TestAReplayOfANewPageMadeAgainAfterItsDeleteMakesIt(t *testing.T) {
 	}
 	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != x.Get("content") {
 		t.Errorf("notes after the replay: %q, %v", got, err)
+	}
+}
+
+// The editor's form names the user it was opened for (editor_user), so
+// Done's post and every save the editor builds from it carry the name.
+func TestTheEditorNamesWhomItWasOpenedFor(t *testing.T) {
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	sv := web(wk)
+	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	if !strings.Contains(w.Body.String(), `<input type="hidden" name="editor_user" id="editor-user" value="alice">`) {
+		t.Errorf("editor: %d, no editor_user for alice in %.300s", w.Code, w.Body.String())
 	}
 }
