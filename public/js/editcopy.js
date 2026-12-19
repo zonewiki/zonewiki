@@ -252,7 +252,14 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   store?.purgeOthers();
   store?.signedIn();
   let signingOut = false;
-  window.addEventListener('pageshow', e => { if (e.persisted) signedOutHere = signingOut = false; });
+  // The button saying "Signing out…" and its own text, put back when the
+  // page comes back from the back/forward cache.
+  let busy = null;
+  window.addEventListener('pageshow', e => {
+    if (!e.persisted) return;
+    signedOutHere = signingOut = false;
+    if (busy) { busy.button.textContent = busy.text; busy.button.removeAttribute('aria-busy'); busy = null; }
+  });
   // Bubbling, after forms.js: a form it cancelled (one in a page's own
   // HTML) signs no one out and removes nothing. Also without a user (the
   // setup page's Sign out of a password-only session). The user's copies
@@ -282,7 +289,11 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
     e.preventDefault();
     signingOut = true;
     const button = form.querySelector?.('button');
-    if (button) { button.textContent = 'Signing out…'; button.setAttribute('aria-busy', 'true'); }
+    if (button) {
+      busy = { button, text: button.textContent };
+      button.textContent = 'Signing out…';
+      button.setAttribute('aria-busy', 'true');
+    }
     sendCopies(waiting, post).finally(finish);
   });
 }

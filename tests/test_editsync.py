@@ -2707,7 +2707,8 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
     encoded), all at once, with 5 s in all to answer, the button busy;
     those answered as Replay 4 says go, then every copy and the form
     submitted. No answer, or none in time, still signs out; a second press
-    signs out at once. Nothing waiting: the form goes at once."""
+    signs out at once. Nothing waiting: the form goes at once. Back from
+    the back/forward cache, the button is as it was."""
     got = editsync_run("""
       const h = {};
       const st = fakeStorage();
@@ -2730,7 +2731,8 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       const mod = await import(COPY_URI + '?signout');
       const put = (slug, id, at, text) => st.items.set(`zone-copy|alice|${encodeURIComponent(slug)}|${id}`,
         JSON.stringify({ v: 1, at, text, fields: [['leaving', '1']] }));
-      const button = { textContent: 'Sign out', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+      const button = { textContent: 'Sign out', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
+                       removeAttribute(k) { delete this.attrs[k]; } };
       const form = { getAttribute: () => '/logout', querySelector: () => button };
       const logout = () => { const ev = { defaultPrevented: false, target: form,
                                           preventDefault() { this.defaultPrevented = true; } }; h.submit(ev); return ev.defaultPrevented; };
@@ -2738,7 +2740,9 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       put('caf%C3%A9', 'b', 20, 'second');
       put('p', 'a', 10, 'first');
       put('q', 'c', 30, 'third');
-      replies.push(answer(200, { file_hash: 'h2' }), answer(500, 'boom', 'text/plain'), 'hang');
+      // Every post hangs: all three are out before any limit fires, under
+      // one limit for all, not one per copy in turn.
+      replies.push('hang', 'hang', 'hang');
       out.held = logout();
       await settle(); await settle();
       out.beforeLimit = submitted.length;
@@ -2749,7 +2753,9 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       await settle(); await settle();
       out.posts = posts.map(p => [p.url, p.data.find(([n]) => n === 'content')[1], p.data.some(([n, v]) => n === 'replay' && v === '1')]);
       out.submitted = submitted.slice();
+      // Back from the back/forward cache: the button as it was.
       h.pageshow({ persisted: true });
+      out.restored = [button.textContent, button.attrs['aria-busy'] ?? null];
       submitted.length = 0;
       out.empty = logout();
       out.emptySubmitted = submitted.length;
@@ -2767,6 +2773,7 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
     assert got["held"] is True
     assert got["beforeLimit"] == 0 and got["limit"] == [5000] and got["postedAtOnce"] == 3
     assert got["busy"] == ["Signing out…", "true"]
+    assert got["restored"] == ["Sign out", None]
     assert got["second"] == [True, True, [["zone-copy-signedout|alice"]]] and got["secondAfter"] == 1
     assert got["posts"] == [["/api/save/p", "first", True], ["/api/save/caf%C3%A9", "second", True],
                             ["/api/save/q", "third", True]]
@@ -2789,22 +2796,29 @@ def test_a_copy_gone_from_storage_or_signed_out_from_is_not_posted_again():
     """A copy whose first post failed is read again from storage before
     each try: removed since (Sign out, another tab), or its user signed
     out from this browser, it is not posted (no text of theirs under the
-    next user's session)."""
+    next user's session). The mark alone, the copy still there (its
+    removal refused, or written again by a stale tab), or a mark that
+    can't be read, is enough."""
     got = editsync_run(f"""
       const out = {{}};
-      for (const how of ['signOut', 'removed']) {{
+      for (const how of ['signOut', 'removed', 'markOnly', 'markThrows']) {{
         const e = copyEditor({{}}, {{ left: [{REPLAY_COPY}] }});
         e.answers.push(answer(500, 'boom', 'text/plain'), answer(200, {{ file_hash: 'h2' }}));
         await settle(); await settle();
         if (how === 'signOut') signOut(() => e.storage, 'alice');
-        else e.storage.items.delete('zone-copy|alice|p|old');
+        else if (how === 'removed') e.storage.items.delete('zone-copy|alice|p|old');
+        else if (how === 'markOnly') e.storage.items.set('zone-copy-signedout|alice', '1');
+        else {{
+          const get = e.storage.getItem;
+          e.storage.getItem = k => {{ if (k.startsWith('zone-copy-signedout')) throw new Error('storage: get'); return get.call(e.storage, k); }};
+        }}
         e.clock.fire();
         await settle(); await settle();
         out[how] = e.sent.length;
       }}
       return out;
     """)
-    assert got == {"signOut": 1, "removed": 1}
+    assert got == {"signOut": 1, "removed": 1, "markOnly": 1, "markThrows": 1}
 
 
 def test_typing_while_the_replay_reloads_is_saved_on_leaving_and_a_copy_not_removed_reloads_nothing():
