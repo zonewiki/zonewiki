@@ -49,6 +49,9 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 			t.Errorf("SpaceStores %q: %q, %q, %v; want %+v", c.rel, key, inner, ok, c.spaces)
 		}
 	}
+	if key, inner, ok := place.StoreOf(place.StoreLayout(99), "dev/a.md"); (at{key, inner, ok}) != none {
+		t.Errorf("an unknown layout: %q, %q, %v; want no one's", key, inner, ok)
+	}
 	for _, key := range []string{"", "dev", "~/alice/home"} {
 		if got := place.StoreFolder(key); got != key {
 			t.Errorf("StoreFolder(%q): %q", key, got)

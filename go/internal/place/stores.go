@@ -22,7 +22,8 @@ const (
 // folder as written, "" the one store of OneStore), and the rel inside
 // it; false where it is no one's: under SpaceStores a rel at the top,
 // in no space's folder (spaces is reserved, a name no space may have
-// is none), or that is a space's folder itself. Read from the rel's
+// is none), or that is a space's folder itself; under a layout it
+// doesn't know, every rel. Read from the rel's
 // names alone, as spelled: whether such a space exists is the router's
 // question, never place's.
 func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
