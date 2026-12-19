@@ -153,3 +153,26 @@ func TestLandRefusesWhereADraftCantBeRead(t *testing.T) {
 		t.Errorf("versions: %d after, %d before; want none made", after, before)
 	}
 }
+
+// A version's message is never empty: git would read its first trailer
+// (a co-writer's) as its subject. A landing without one is refused,
+// nothing written; a draft, which makes no version, needs none.
+func TestLandRefusesAnEmptyMessage(t *testing.T) {
+	ctx := context.Background()
+	st := gitStoreRepo(t)
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	text := "# Draft\n"
+	if _, err := st.LandWrites(ctx, Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	before := coWritersVersions(t, st)
+	for _, message := range []string{"", " \n"} {
+		saved := "# Saved\n"
+		if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: message, Writes: []storage.Write{{Rel: "a.md", Text: &saved}}}); err == nil {
+			t.Errorf("landed with the message %q; want refused", message)
+		}
+	}
+	if after := coWritersVersions(t, st); after != before {
+		t.Errorf("versions: %d after, %d before; want none made", after, before)
+	}
+}

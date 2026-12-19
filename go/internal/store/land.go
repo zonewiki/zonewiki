@@ -157,18 +157,23 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 // the history names them), each once, in the order the drafts name them;
 // l's message alone for a draft (no version) or where no other wrote. The
 // one place a co-writer is written. An error where a draft can't be read,
-// or a path is outside the wiki: the landing is refused, nothing written,
-// never a version without its co-writers.
+// a path is outside the wiki, or the message is empty (git would take
+// the first trailer for its subject): the landing is refused, nothing
+// written, never a version without its co-writers.
 //
 // Read before the store's commit lock, as the store's join of a draft's
 // writers is decided under it: sound because every page write holds the
 // pages lock (pages' LandFiles and CommitThere check it held), and a task
 // commit takes it before the task files' lock, so no write joins a draft
-// between this read and the commit. A move's From is not read: a moved
-// page's draft is committed before the move.
+// between this read and the commit. A Write's From (where a move takes
+// it from) is not read: a moved page's draft is committed before the
+// move (Paths name both ends of a move, and both are read).
 func (st *Store) withCoWriters(l Landing) (string, error) {
 	if l.Draft {
 		return l.Message, nil
+	}
+	if strings.TrimSpace(l.Message) == "" {
+		return "", errors.New("a version without a message: refused, nothing written")
 	}
 	rels, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
 	if err != nil {
@@ -184,18 +189,26 @@ func (st *Store) withCoWriters(l Landing) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("commit %q: who wrote %s's draft can't be read, so its co-writers can't be named: nothing written: %w", l.Message, rel, err)
 		}
-		for _, w := range draft.Writers {
-			name, _ := versionAuthor(w)
-			switch {
-			case name == "" || name == author || slices.Contains(names, name):
-			case !coWriterNamed(name):
-				oplog.Logf("commit %q: %s's draft names a writer no user could be called, not named a co-writer: %q", l.Message, rel, name)
-			default:
-				names, lines = append(names, name), append(lines, storage.CoWriterTrailer(name))
-			}
-		}
+		names, lines = coWritersAdded(l.Message, rel, author, draft.Writers, names, lines)
 	}
 	return history.WithTrailers(l.Message, lines), nil
+}
+
+// coWritersAdded: names and their trailer lines with each of writers
+// added (versionAuthor's name) that is not author, not named yet, and a
+// name coWriterNamed takes; one it doesn't take is logged, never named.
+func coWritersAdded(message, rel, author string, writers, names, lines []string) ([]string, []string) {
+	for _, w := range writers {
+		name, _ := versionAuthor(w)
+		switch {
+		case name == "" || name == author || slices.Contains(names, name):
+		case !coWriterNamed(name):
+			oplog.Logf("commit %q: %s's draft names a writer no user could be called, not named a co-writer: %q", message, rel, name)
+		default:
+			names, lines = append(names, name), append(lines, storage.CoWriterTrailer(name))
+		}
+	}
+	return names, lines
 }
 
 // coWriterNamed: whether name is one a user may be called
