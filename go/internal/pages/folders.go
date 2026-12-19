@@ -49,7 +49,7 @@ func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderA
 		out.Folders = append(out.Folders, pagefiles.Subfolder{Name: name, Path: prefix + name, Pages: n})
 	}
 	sort.Slice(out.Folders, func(i, j int) bool { return out.Folders[i].Name < out.Folders[j].Name })
-	pagefiles.SortFolderPages(out.Pages, prefix+"index", ask.ByEdit)
+	pagefiles.SortFolderPages(out.Pages, prefix+place.IndexPage, ask.ByEdit)
 	return out, len(out.Pages)+len(out.Folders) > 0
 }
 

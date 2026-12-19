@@ -20,7 +20,7 @@ const (
 // user's: a space's name (SpaceName: never empty, no "/", no "." or "_"
 // first, so no Zonewiki folder such as _tasks or _assets, none of the
 // words that name a place), and not index, the name of a space's home.
-func PrivateSpaceName(name string) bool { return SpaceName(name) && name != "index" }
+func PrivateSpaceName(name string) bool { return SpaceName(name) && name != IndexPage }
 
 // GroupNameRE: what a group (and a made space) may be called. Groups
 // (docs/spec/users.md): who belongs together is said once, for

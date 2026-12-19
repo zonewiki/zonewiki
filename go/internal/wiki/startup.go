@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"time"
+	"zonewiki/internal/place"
 	"zonewiki/internal/tasks"
 
 	"zonewiki/internal/access"
@@ -293,7 +294,7 @@ func Fatal(err error) {
 // halfway leaves no cut-off home, which, being there, would never be
 // written again; a look that fails makes none, said in the log.
 func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
-	if _, err := wk.Pages.MakeHomeOp(ph, access.Asker{}, "index", "# Home\n\n"); err != nil {
+	if _, err := wk.Pages.MakeHomeOp(ph, access.Asker{}, place.IndexPage, "# Home\n\n"); err != nil {
 		oplog.Logf("the wiki's home page index.md: %v", err)
 	}
 }

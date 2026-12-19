@@ -282,6 +282,9 @@ func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 	return taskmodel.Owner{}, false
 }
 
+// IndexPage: the name of a folder's index page, and of the wiki's home.
+const IndexPage = "index"
+
 // Home: the slug of the place's home page, the hub of its pages: the
 // wiki's own (index) for everyone's, the index of its folder for a user's
 // (PrivateHomeSlug) and a group's (GroupHomeSlug); "" for a task's files
@@ -289,9 +292,9 @@ func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 func (p Place) Home() string {
 	switch p.Kind {
 	case OfEveryone:
-		return path.Join(MainFolder(), "index")
+		return path.Join(MainFolder(), IndexPage)
 	case OfUser, OfSpace:
-		return p.LinkedFolder() + "/index"
+		return p.LinkedFolder() + "/" + IndexPage
 	}
 	return ""
 }

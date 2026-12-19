@@ -19,6 +19,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	pagespkg "zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -74,17 +75,17 @@ func (wk *Wiki) examplePagesIn(ph shared.PagesHeld, user access.Asker, home stor
 	if err != nil {
 		return err
 	}
-	if _, err := wk.Pages.WritablePage(user, "index"); err != nil {
+	if _, err := wk.Pages.WritablePage(user, place.IndexPage); err != nil {
 		return err
 	}
-	text, at, err := home.Read(context.Background(), "index")
+	text, at, err := home.Read(context.Background(), place.IndexPage)
 	if errors.Is(err, storage.ErrNotExist) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHome)
 	}
 	if err != nil {
 		return err
 	}
-	pages = append(pages, pagespkg.PageWrite{Slug: "index", Text: pagespkg.WithLineAdded(text, examplesLine), At: at})
+	pages = append(pages, pagespkg.PageWrite{Slug: place.IndexPage, Text: pagespkg.WithLineAdded(text, examplesLine), At: at})
 	_, err = wk.Pages.WritePagesOp(ph, user, pagespkg.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
 	return err
 }

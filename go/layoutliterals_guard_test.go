@@ -90,3 +90,67 @@ func TestNoPathUnderSpacesIsALiteralOutsidePlace(t *testing.T) {
 		}
 	}
 }
+
+// indexLiteralExceptions: the literals "index" outside internal/place that
+// are not the name of a folder's index page, keyed by file and value, each
+// with why. A second "index" in a listed file is no exception.
+// (A struct tag `json:"index"` is no literal here.)
+var indexLiteralExceptions = map[layoutLiteral]string{
+	{"internal/gitstore/history.go", "index"}:       ".git/index, git's own file",
+	{"internal/mdimport/planner.go", "index"}:       "the folder's index page, but package mdimport doesn't reach package place, and guardlists_guard_test.go holds it out of heldFolders on that: left for the piece that decides it",
+	{"internal/search/semantic.go", "index"}:        "the state folder .zone/index/ of the index files, no page",
+	{"internal/search/searchindex.go", "index"}:     "the state folder .zone/index/ of the index files, no page",
+	{"internal/tasks/taskrecords.go", "index"}:      "the state folder .zone/index/ of the task records, no page",
+	{"internal/wiki/wikitest/wikitest.go", "index"}: "the state folder .zone/index/ of the embeddings, no page",
+}
+
+// The name of a folder's index page is place.IndexPage, never the literal
+// "index" in a non-test file outside package place, so that the name is
+// said once. Like the test above: every .go file under go/ is read, the
+// literals indexLiteralExceptions lists pass, and only the exact value
+// "index" is seen (not "/index" put on a folder, nor a case variant).
+func TestNoIndexPageNameIsALiteralOutsidePlace(t *testing.T) {
+	fset := token.NewFileSet()
+	var found []string
+	seen := map[layoutLiteral]bool{}
+	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		name := filepath.ToSlash(p)
+		if err != nil || d.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") ||
+			strings.HasPrefix(name, "internal/place/") {
+			return err
+		}
+		f, err := parser.ParseFile(fset, p, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			if v, err := strconv.Unquote(lit.Value); err != nil || v != "index" {
+				return true
+			}
+			if key := (layoutLiteral{name, "index"}); indexLiteralExceptions[key] != "" {
+				seen[key] = true
+			} else {
+				found = append(found, fset.Position(lit.Pos()).String())
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(found)
+	if len(found) > 0 {
+		t.Errorf("the literal \"index\" is outside package place:\n%s\nSpell a page's name with place.IndexPage; "+
+			"or, where it is no page, list its file in indexLiteralExceptions with why.", strings.Join(found, "\n"))
+	}
+	for key, why := range indexLiteralExceptions {
+		if !seen[key] {
+			t.Errorf("indexLiteralExceptions lists %s (%s), which isn't there: remove the entry", key.file, why)
+		}
+	}
+}

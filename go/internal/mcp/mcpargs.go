@@ -380,7 +380,7 @@ func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 	var out []reached
 	if folder := tl.wk.Access.PrivateFolder(user); own && folder != "" && !tl.wk.Access.LacksPrivate(user) {
 		// Theirs alone, whose owner goes without saying.
-		out = append(out, reached{name: folder + "/", writes: tl.wk.Access.Writes(tl.wk.Access.PlaceOf(path.Join(folder, "index")), user)})
+		out = append(out, reached{name: folder + "/", writes: tl.wk.Access.Writes(tl.wk.Access.PlaceOf(path.Join(folder, place.IndexPage)), user)})
 	}
 	for _, p := range tl.wk.Access.SpacePlaces(user) {
 		out = append(out, tl.reachedAs(user, p, p.LinkedFolder()+"/"))
