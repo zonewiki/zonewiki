@@ -61,7 +61,7 @@ func (tk *Tasks) SetUpTasks() {
 // write's commit, as before this step). Before the start's other landings of task
 // files (MakeReady), so none takes a leftover into its own commit.
 func (tk *Tasks) CommitLeftTaskFiles() {
-	if !tk.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(tk.Cfg.Data, ".git")) {
+	if !tk.hasHistory() {
 		return
 	}
 	dirs := tk.taskDirs()
@@ -84,6 +84,11 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 	if len(paths) > 0 {
 		tk.LandTaskDrafts(map[string][]string{"": paths}) // its errors logged: the start goes on
 	}
+}
+
+// hasHistory: the wiki keeps a history and git's folder is there yet.
+func (tk *Tasks) hasHistory() bool {
+	return tk.Cfg.Caps.History && pagefiles.IsDir(filepath.Join(tk.Cfg.Data, ".git"))
 }
 
 // filedOwners: the owners whose task files a start files (EveryOwner):
@@ -189,7 +194,7 @@ func (tk *Tasks) taskDirs() []string {
 // month's end leaves to file is seen without that (TaskFiles.Unfiled).
 func (tk *Tasks) TasksChecked() bool {
 	mark, err := os.ReadFile(tk.TasksCheckedPath())
-	if err != nil || !tk.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(tk.Cfg.Data, ".git")) {
+	if err != nil || !tk.hasHistory() {
 		return false
 	}
 	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(tk.tasksCheckedMark("")))
