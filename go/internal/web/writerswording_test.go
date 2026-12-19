@@ -40,6 +40,26 @@ func TestWritersWordingPutsTheAssistantAfterTheAuthor(t *testing.T) {
 	}
 }
 
+// A commit no user authored (Zonewiki's own) through an assistant with a
+// co-writer: the co-writers follow the chip with "and", not glued to it.
+func TestChangesRowOfNoAuthorPutsAndBeforeTheCoWriters(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, nil)
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	p := "# P\n"
+	wikitest.LandTexts(t, wk, "", "Update p (MCP)"+history.CommitTrailers("Claude", "")+"\n"+storage.CoWriterTrailer("bob"), map[string]*string{"p.md": &p})
+	row := writersWordingAround(html.UnescapeString(team15aGet(t, wk, "alice", "/changes").Body.String()), "changes-who")
+	if want := `>through Claude</span><span class="hist-by"> and bob</span>`; !strings.Contains(row, want) {
+		t.Errorf("Changes row lacks %q: %s", want, row)
+	}
+}
+
 // writersWordingAround: the 400 bytes of page from the first mark.
 func writersWordingAround(page, mark string) string {
 	i := strings.Index(page, mark)

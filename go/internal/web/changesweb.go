@@ -313,7 +313,7 @@ func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[
 			}
 			days, last = append(days, changeDay{Label: label}), day
 		}
-		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, CoWriters: history.CoWriters(e.Author, e.Author, e.With), Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
+		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, CoWriters: history.CoWriters(strings.TrimSpace(e.Author+e.Through()), e.Author, e.With), Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
 			UndoOffer: offers[e.Sha], What: history.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.Content.ChangeItems(e, ct),
 			New: fresh != nil && fresh(e)}
 		days[len(days)-1].Rows = append(days[len(days)-1].Rows, row)
