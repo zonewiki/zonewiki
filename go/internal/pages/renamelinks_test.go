@@ -1,10 +1,12 @@
 package pages
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -12,9 +14,19 @@ import (
 )
 
 // renameLinksSplit: cn on SpaceStores, its pages kept in the stores main,
-// dev and ops (SplitStores: a test's), for the links a rename writes.
-func renameLinksSplit(cn *Pages) *Pages {
-	cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "ops"})
+// dev and ops (SplitStores: a test's), each with its folder (Data/main
+// ...), so that every store opens and the guides are listed (a listing
+// that fails refuses who writes no guide there), for the links a rename
+// writes.
+func renameLinksSplit(t *testing.T, cn *Pages) *Pages {
+	t.Helper()
+	keys := []storage.StoreKey{"main", "dev", "ops"}
+	for _, k := range keys {
+		if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, string(k)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cn.SplitStores(place.SpaceStores, keys)
 	return cn
 }
 
@@ -64,7 +76,7 @@ func TestRenameLinksOneStoreAsBefore(t *testing.T) {
 // link has its words, so no access answer is asked of (design-6b: 6b5's).
 func TestRenameLinksSpaceStoresFromTheirPage(t *testing.T) {
 	t.Parallel()
-	cn := renameLinksSplit(testPages(t, nil))
+	cn := renameLinksSplit(t, testPages(t, nil))
 	const dev = "[[idea|a]] [[/dev/idea|b]] [[ ../idea |c]] [[/main/idea|d]] [[/spaces/dev/idea|e]] [[/DEV/Idea|f]]\n" +
 		"[g](../idea.md) [h](../../idea.md) [i](/page/dev/idea) [j](/page/idea) [k](idea.md)\n"
 	for _, c := range []struct{ source, to, text, want string }{
@@ -115,7 +127,7 @@ func TestRenameLinksTaskTextsFromTheOwnersSpace(t *testing.T) {
 	if got := renameLinksTask(t, one, "idea", "ideas/new", taskmodel.SharedOwner(), "[[idea]] [x](idea.md) [y](/page/idea)"); got != "[[ideas/new]] [x](ideas/new.md) [y](/page/ideas/new)" {
 		t.Errorf("OneStore: %q", got)
 	}
-	cn := renameLinksSplit(testPages(t, nil))
+	cn := renameLinksSplit(t, testPages(t, nil))
 	const text = "[[idea|a]] [[/dev/idea|b]] [x](idea.md) [y](/page/dev/idea)"
 	for _, c := range []struct {
 		owner taskmodel.Owner
@@ -150,14 +162,10 @@ func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 		}
 		cn := testPages(t, map[string]string{c.on: "See [[Plan]] and [[" + top + "|p]].\n", c.target: "# Real\n"})
 		if c.split {
-			renameLinksSplit(cn)
+			renameLinksSplit(t, cn)
 		}
-		withGroups(t, cn, nil, "dana")
-		if c.split {
-			// An admin: under SpaceStores the wiki's guide is read from no
-			// store yet, and who may write then is 6b5's (design-6b).
-			cn.Settings().Users["dana"].Role = people.RoleAdmin
-		}
+		// dana in dev and ops: a space the settings lack is no one's.
+		withGroups(t, cn, nil, "dana:dev,ops")
 		if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), c.on, c.slug, c.target); err != nil {
 			t.Fatalf("%s → %s: %v", c.slug, c.target, err)
 		}
