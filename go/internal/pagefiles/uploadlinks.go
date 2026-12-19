@@ -100,7 +100,9 @@ func uploadLinkParts(href string) ([]string, bool) {
 // place p (the caller's PlaceOf(pageRel)), to name in p's uploads,
 // percent-encoded as UploadURL encodes it: what ResolveUpload reads back
 // as name. ok false where ResolveUpload would refuse it: a name no upload
-// can have, a page not in p's folder, no one's place or a task's.
+// can have, a page not in p's folder, no one's place or a task's. A
+// personal p for a page of its user's private space isn't caught (see
+// ResolveUpload): the link it writes is one the right p refuses.
 func UploadHref(p place.Place, pageRel, name string) (string, bool) {
 	inside, ok := pageInPlace(p, pageRel)
 	if !ok || !uploadLinkName(name) {
