@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -31,7 +30,7 @@ import (
 // ZONE_GOLDEN_UPDATE=1 go test -run TestGolden writes what they give now
 // (check the mismatches it logs first).
 func TestGolden(t *testing.T) {
-	wk := wiki.NewWiki()
+	wk := wikitest.New(t, nil) // with settings: links are rewritten in the main space, which a wiki without settings has none of
 	f, err := os.Open("../../testdata/golden.json.gz")
 	if err != nil {
 		t.Fatal(err)

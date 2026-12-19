@@ -274,8 +274,8 @@ func (ac *Access) placeApart(slug string) place.Place { return ac.placeOf(slug, 
 // placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls).
 func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 	s := ac.Settings()
-	if s == nil { // no settings yet: a text function's test; a label alone, MembersIn takes no one in
-		return place.Everyone()
+	if s == nil { // no settings yet: no one's, so nothing reads as the main space's before they load
+		return place.Place{Kind: place.OfNoOne}
 	}
 	dir, rest, found := strings.Cut(path.Clean(rel), "/")
 	if !found {
@@ -372,8 +372,8 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 	name, after, inside := strings.Cut(place.ASCIILower(rest), "/")
 	user, _, in := strings.Cut(after, "/")
 	switch {
-	case s == nil: // no settings yet: PlaceOf's label alone
-		return ac.PlaceOf(rel)
+	case s == nil: // no settings yet: no one's, as PlaceOf says then
+		return place.Place{Kind: place.OfNoOne}
 	case place.ASCIILower(dir) == place.SpacesDir && !inside:
 		return place.Place{Kind: place.OfNoOne}
 	case place.ASCIILower(dir) == place.SpacesDir && name == place.UserMark && in && place.UserNameRE.MatchString(user) && s.Users[user] != nil:

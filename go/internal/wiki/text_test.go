@@ -12,10 +12,22 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
+// settledWiki: a wiki with settings, as Zonewiki runs on: without them every
+// page is no one's, the main space's links among them, and none is renamed.
+func settledWiki(t *testing.T) *wiki.Wiki {
+	t.Helper()
+	wk, err := wiki.NewWikiIn(t.TempDir(), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(wk.Settle)
+	return wk
+}
+
 // [[Page#Section]] links to the page: a backlink, renamed with it.
 func TestSectionLinks(t *testing.T) {
 	t.Parallel()
-	wk := wiki.NewWiki()
+	wk := settledWiki(t)
 	if got := pagefiles.PageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
 		t.Errorf("targets %v", got)
 	}
@@ -31,7 +43,7 @@ func TestSectionLinks(t *testing.T) {
 // round trip: mdtext's TestMaskLookalikes).
 func TestMaskLookalikes(t *testing.T) {
 	t.Parallel()
-	wk := wiki.NewWiki()
+	wk := settledWiki(t)
 	if got := wk.Pages.RewritePageLinks("`code` 0 [[old]]\n", "old", "new", "", ""); got != "`code` 0 [[new]]\n" {
 		t.Errorf("rename %q", got)
 	}
