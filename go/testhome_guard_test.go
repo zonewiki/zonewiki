@@ -108,6 +108,7 @@ const pagesAndTasksInContent = "reaches pages and tasks both, nothing of content
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
+	"internal/search TestTheGrepReadsTheStoreForWhoSeesIt":                           "content's grep, held here because search's suite is the lowest that runs on the SQLite store (searchstore_sqlite_test.go): moves to content when content's does (B6.8b3)",
 	"internal/wiki/wikitest TestByHandPutsAPageInTheWikisStore":                      "wikitest's own helpers ByHand and OnDiskOnly, which the guard counts as no package's code (a helper package): their test is wikitest's",
 	"internal/wiki/wikitest TestLandTextsLandsThroughTheWikisStore":                  "wikitest's own helper LandTexts, which the guard counts as no package's code (a helper package): its test is wikitest's",
 	"internal/content TestOnSQLiteDraftWriterIsTheEntrysWriter":                      "pages' DraftWriter on the SQLite store: content's suite is the lowest that opens one (writersOnSQLite); pages' own case is git's (TestDraftWriterIsToldWhoSeesThePage)",
@@ -130,6 +131,7 @@ var testHomeToday = map[string]string{
 	"internal/content TestAnAppendedNoteKeepsItsLists":                               pagesAndTasksInContent,
 	"internal/content TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites":  pagesAndTasksInContent,
 	"internal/content TestTheWikisDayIsItsTimezones":                                 pagesAndTasksInContent,
+	"internal/spaces TestAListMovesOnlyBetweenPlacesTheMoverWrites":                  "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
 	"internal/spaces TestAPrivateSpacesPagesStayInTheirUsersSight":                   "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
 	"internal/spaces TestAPrivateSpacesUploadIsKnownByItsAddress":                    "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
 	"internal/spaces TestCanManageListNeedsWrite":                                    "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
@@ -434,8 +436,8 @@ func (g *testHomeGraph) reach(n ast.Node, named map[string]bool, seen map[ast.No
 		}
 		file := g.shared.s.fset.Position(obj.Pos()).Filename
 		dir := filepath.ToSlash(filepath.Dir(file))
-		if testHomeFixtures[dir+" "+obj.Name()] {
-			return true
+		if testHomeFixtures[dir+" "+obj.Name()] || dir == "internal/layouttest" {
+			return true // layouttest only spells the layout's paths: it is no home
 		}
 		if strings.HasSuffix(file, "_test.go") || testHomeHelpers[dir] {
 			d := g.decls[obj.Pos()]
