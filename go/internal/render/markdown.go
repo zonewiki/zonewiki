@@ -86,10 +86,6 @@ type Env struct {
 	// ticked the box only where that was someone else (taskDates). "": no
 	// one signed in, so every name shows.
 	Reader string
-	// Uploads: the URL of an upload a relative link in the text names,
-	// resolved from the page whose text it is; ok false: not an upload
-	// link, left as written. nil: no page, every link left as written.
-	Uploads func(href string) (url string, ok bool)
 }
 
 // TOCEntry: a ## or ### heading as the side column lists it: its level,
