@@ -2,6 +2,7 @@ package pages
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/store"
@@ -49,4 +50,19 @@ func TestAVisitorIsToldOnlyTheVisitorsAuthor(t *testing.T) {
 	wantWho(t, "alice", whoFor(t, cn, access.AsUser("alice"), "v", "a", "h"), map[string]string{
 		"v": "by anonymous", "a": "by anonymous", "h": "by alice",
 	})
+}
+
+// A public wiki's visitor learns no co-writer's name in a page's history
+// either; a user sees them.
+func TestAVisitorIsToldNoCoWriter(t *testing.T) {
+	t.Parallel()
+	cn := lastCommitsWiki(t)
+	commitPage(t, cn, "w.md", "alice", "Update w\n\nCo-authored-by: bob <bob@zone>")
+	at := filepath.Join(cn.Cfg.Data, "w.md")
+	for who, want := range map[string][]string{store.Visitor: nil, "alice": {"bob"}} {
+		log, err := cn.PageLog(access.AsUser(who), at)
+		if err != nil || len(log) != 1 || !slices.Equal(log[0].With, want) {
+			t.Errorf("w's history, to %q: %+v %v, want the co-writers %q", who, log, err, want)
+		}
+	}
 }

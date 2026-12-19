@@ -274,6 +274,9 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
+		if user.Name == store.Visitor {
+			e.With = nil // nor a co-writer's
+		}
 		out[i] = *e
 	}
 	return out, nil

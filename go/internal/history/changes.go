@@ -123,8 +123,9 @@ type CommitMark struct {
 	// commit no assistant wrote.
 	Source string
 	// With: its co-writers, in the order its trailers name them, each
-	// once (coWritersOf); nil for none.
-	With []string
+	// once (coWritersOf); nil for none. Never encoded as JSON: a reader
+	// may not be told them (a public wiki's visitor: PageLog).
+	With []string `json:"-"`
 }
 
 // CommitMarkOf: the mark of a commit whose Assistant, Source and
