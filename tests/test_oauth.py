@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import re
+import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
@@ -1055,3 +1056,74 @@ class TestOAuthLog:
         line = oauth_log(client)[-1]
         assert line["status"] == 400 and line["answer"]["error"] == "invalid_grant"
         assert "not-a-code" not in client.live.log.read_text()
+
+
+# ── A removed user's ways in ─────────────────────────────────────────────────
+
+REMOVED_WORD = "removedquokka"
+
+
+def test_no_way_in_of_a_removed_user_is_let_in(client, users, wiki_dir, monkeypatch):
+    """Every way in bob had, taken before he is removed from the settings
+    file, is refused after: his session, his MCP token, a connection's
+    access and refresh tokens, a code he allowed, an upload ticket, a
+    reset link an admin made for him. He is removed from the file while
+    Zonewiki runs (/admin/users/.../remove also ends his connections
+    itself). Let in, a request would be asked as bob, who is no user: an
+    asker that sees what is labelled by his name alone, such as his old
+    tasks (OwnerPlace(UserOwner("bob"))), while his folder spaces/~/bob is
+    no one's."""
+    monkeypatch.setattr(settings, "USERS", {**USERS, "bob": ("bob-pw", "bob-token")})
+    (wiki_dir / "spaces/~/bob/_assets").mkdir(parents=True)
+    (wiki_dir / layout.own("bob", "diary.md")).write_text(f"# Diary\n\n{REMOVED_WORD}\n")
+    (wiki_dir / layout.uploads(layout.own("bob"), "note.txt")).write_text(REMOVED_WORD)
+    page = login(client, "alice").post("/admin/users/bob/reset", headers=HOST).data.decode()
+    link = re.search(r'<code class="users-link">https?://[^/]+(/welcome/[0-9a-f]{64})</code>', page).group(1)
+    login(client, "bob")
+    client_id, tokens = connect(client, "bob-pw")
+    text = mcp(client, tokens["access_token"], "upload_file", filename="late.txt")[1]
+    ticket = re.search(r"Bearer (upload-[0-9a-f]{64})", text)[1]
+    _, code = allow(client, asking(client_id), "bob-pw")
+    assert code and mcp(client, "bob-token", "read_page", slug=layout.own("bob", "diary"))[1].count(REMOVED_WORD)
+    assert REMOVED_WORD in client.get(f"/page/{layout.own('bob', 'diary')}", headers=HOST).data.decode()
+
+    # Out of the file the running Zonewiki reloads, as an editor would:
+    # changed settings would restart it, and with it forget the code and
+    # the ticket, which it keeps in memory.
+    server, config = client.live.server, wiki_dir / ".zone" / "config"
+    text = config.read_text()
+    assert "[user bob]" in text and "mcp-token" in text.partition("[user bob]")[2].partition("[user ")[0]
+    config.write_text(re.sub(r"\[user bob\]\n(?:[^\[].*\n)*", "", text))
+    time.sleep(1.1)   # Zonewiki looks at the file at most once a second, at a request
+    assert client.get(f"/page/{layout.own('bob', 'diary')}", headers=HOST).status_code == 302, "session"
+    assert REMOVED_WORD not in client.get(f"/page/{layout.own('bob', 'diary')}", headers=HOST).data.decode()
+    assert client.live.server is server and "[user bob]" not in config.read_text()
+    assert client.get("/private", headers=HOST).status_code == 302
+    # Each from an address of its own: refused, each counts against its
+    # client (5 free), and a throttled answer would prove nothing.
+    def from_(n):
+        return {**HOST, "X-Forwarded-For": f"203.0.113.{n}"}
+    for n, way in enumerate(("bob-token", tokens["access_token"])):
+        resp = client.post("/mcp", headers={**from_(n), "Authorization": f"Bearer {way}"}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "read_page", "arguments": {"slug": layout.own("bob", "diary")}}})
+        assert resp.status_code == 401 and REMOVED_WORD not in resp.data.decode(), way
+        resp = client.get(layout.upload_url("~bob", "note.txt"), headers={**from_(n), "Authorization": f"Bearer {way}"})
+        assert resp.status_code == 401 and REMOVED_WORD not in resp.data.decode(), way
+    resp = client.post("/oauth/token", headers=from_(10), data={
+        "grant_type": "refresh_token", "client_id": client_id, "refresh_token": tokens["refresh_token"],
+        "resource": BASE + "/mcp"})
+    assert resp.get_json()["error"] == "invalid_grant", "refresh"
+    resp = client.post("/oauth/token", headers=from_(11), data={
+        "grant_type": "authorization_code", "client_id": client_id, "code": code, "redirect_uri": CALLBACK,
+        "code_verifier": VERIFIER, "resource": BASE + "/mcp"})
+    assert resp.get_json()["error"] == "invalid_grant", "code"
+    resp = client.post("/api/upload", data={"file": (io.BytesIO(b"late"), "late.txt")}, content_type="multipart/form-data",
+                       headers={**from_(12), "Authorization": f"Bearer {ticket}"})
+    assert resp.status_code == 401 and not (wiki_dir / layout.uploads(layout.MAIN, "late.txt")).exists(), "ticket"
+    client.cookies.clear()
+    resp = client.post(link, headers=HOST, data={"password": "after the removal", "again": "after the removal"})
+    assert resp.status_code != 303 and REMOVED_WORD not in resp.data.decode(), "reset link"
+    client.cookies.clear()
+    assert client.post("/login", data={"username": "bob", "password": "after the removal"}, headers=HOST).status_code != 302
+    assert client.get(f"/page/{layout.own('bob', 'diary')}", headers=HOST).status_code == 302
