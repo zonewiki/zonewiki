@@ -40,6 +40,11 @@ type Options struct {
 	// FileURL: the URL a link to an upload of that name takes in a page
 	// (uploadURL: percent-encoded, the place's _assets/).
 	FileURL func(name string) string
+	// Link: the page part a wikilink in the imported pages takes to the
+	// page of that full slug (one under Folder): the server's
+	// place.LinkFor from the space imported into, so a link resolves
+	// there under any layout. Convert refuses to plan without it.
+	Link func(slug string) string
 }
 
 // Plan: what an import writes. Every page is new; Index is the folder's

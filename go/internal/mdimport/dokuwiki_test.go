@@ -438,3 +438,26 @@ func TestAHeadingHoldingLinesOfVerbatimTextLinksOnOneLine(t *testing.T) {
 		t.Errorf("md %q\nhtml %s", md, html)
 	}
 }
+
+// TestADokuWikisLinksAreWrittenByLink: a DokuWiki link to a page of the
+// import, and one to a page it hasn't, have their page part from
+// Options.Link, the section after it.
+func TestADokuWikisLinksAreWrittenByLink(t *testing.T) {
+	fsys := fstest.MapFS{
+		"pages/a.txt": {Data: []byte("====== A ======\n===== Sec =====\n[[#sec]] [[b]] [[gone#x_y]]\n")},
+		"pages/b.txt": {Data: []byte("====== B ======\n")},
+	}
+	o := options()
+	o.Folder = "dw"
+	o.Link = func(slug string) string { return "/dev/" + slug }
+	plan, err := Convert(fsys, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := page(t, plan, "dw/a")
+	for _, want := range []string{"[[/dev/dw/a#Sec|Sec]]", "[[/dev/dw/b|B]]", "[[/dev/dw/gone#x y|gone]]"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("a = %q, want %s in it", text, want)
+		}
+	}
+}

@@ -285,11 +285,7 @@ func (c *converter) wikilink(n *note, m string, embed bool, inner string) string
 		} else if section != "" {
 			label = name + " › " + section
 		}
-		slug := to.slug
-		if section != "" {
-			slug += "#" + section
-		}
-		out = mdtext.PageWikilink(slug, label)
+		out = c.linkTo(to.slug, anchor(section), label)
 	} else {
 		u, ok := c.fileURL(src)
 		if !ok {
@@ -343,15 +339,11 @@ func (c *converter) mdLink(n *note, m string, image bool, text, dest, title stri
 		if image {
 			c.add(&c.rep.Lost, fmt.Sprintf("%s: %s, an embedded note, is a link", code(n.src), code(m)))
 		}
-		slug := to.slug
-		if frag != "" {
-			slug += "#" + frag
-		}
 		label := text
 		if strings.TrimSpace(label) == "" {
 			label = to.title
 		}
-		return mdtext.PageWikilink(slug, label)
+		return c.linkTo(to.slug, anchor(frag), label)
 	}
 	u, ok := c.fileURL(src)
 	if !ok {

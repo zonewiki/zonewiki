@@ -543,21 +543,17 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 	}
 	if to == nil {
 		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no page", code(n.src), code(m)))
-		slug := d.wouldBe(full, start)
-		if section != "" {
-			slug += "#" + strings.ReplaceAll(section, "_", " ")
-		}
-		return mdtext.PageWikilink(slug, orElse(label, wikiLabel(strings.TrimSpace(id))))
+		return d.linkTo(d.wouldBe(full, start), anchor(strings.ReplaceAll(section, "_", " ")), orElse(label, wikiLabel(strings.TrimSpace(id))))
 	}
-	slug, title := to.slug, to.title
+	title, at := to.title, ""
 	if section != "" {
 		h := mdtext.WikilinkBreakers.ReplaceAllString(d.heading(to, section), "")
-		slug, title = slug+"#"+h, title+" › "+h
+		title, at = title+" › "+h, "#"+h
 		if own {
 			title = h
 		}
 	}
-	return mdtext.PageWikilink(slug, orElse(label, wikiLabel(title)))
+	return d.linkTo(to.slug, at, orElse(label, wikiLabel(title)))
 }
 
 // media: what {{…}} (m) in n becomes: an image, or a link to the file.

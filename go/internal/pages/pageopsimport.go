@@ -95,6 +95,10 @@ func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Optio
 	if err != nil {
 		return mdimport.Options{}, err
 	}
+	into, err := importFrom(pg.Layout(), folder)
+	if err != nil {
+		return mdimport.Options{}, err
+	}
 	given := map[string]bool{}
 	return mdimport.Options{
 		Folder:   folder,
@@ -115,7 +119,30 @@ func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Optio
 			return name, err
 		},
 		FileURL: func(name string) string { return pagefiles.UploadURL(to.Up, name) },
+		Link:    func(slug string) string { return place.LinkFor(into, "", slug) },
 	}, nil
+}
+
+// importFrom: the From an import's pages and their index write their
+// links from under l: the space of the folder imported into
+// (place.FromSpace); an error where the folder is in no space's store.
+func importFrom(l place.StoreLayout, folder string) (place.From, error) {
+	key, _, ok := place.StoreOf(l, folder)
+	if !ok {
+		return place.From{}, errors.New("import: " + folder + " is in no space")
+	}
+	return place.FromSpace(l, key), nil
+}
+
+// importLink: the page part of the home page's line (ImportLine) to the
+// import's index, written from the home page under l; an error where
+// either is no one's.
+func importLink(l place.StoreLayout, home, index string) (string, error) {
+	f, ok := place.FromPage(l, home)
+	if link := place.LinkFor(f, "", index); ok && link != "" {
+		return link, nil
+	}
+	return "", errors.New("import: no link from " + home + " to " + index)
 }
 
 // importNameTries: how many names freeImportName tries for a file.
@@ -227,7 +254,11 @@ func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string,
 	if err != nil {
 		return 0, err
 	}
-	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, ImportLine(folder, plan.Index.Slug, from)), At: homeAt})
+	link, err := importLink(pg.Layout(), to.home, plan.Index.Slug)
+	if err != nil {
+		return 0, err
+	}
+	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, ImportLine(folder, link, from)), At: homeAt})
 	if from == "" {
 		from = pagefiles.BaseName(folder)
 	}
@@ -274,10 +305,11 @@ func (pg *Pages) importHome(ph shared.PagesHeld, user access.Asker, to ImportInt
 	return text, at, err
 }
 
-// importLine: the line on the home page that links an import's index
-// ("- [[my-vault/index|My Vault]]"): its words what was imported (from),
-// without what would end the link, or else the folder's name.
-func ImportLine(folder, index, from string) string {
+// ImportLine: the line on the home page that links an import's index
+// ("- [[my-vault/index|My Vault]]"), by the page part written from the
+// home page (importLink): its words what was imported (from), without
+// what would end the link, or else the folder's name.
+func ImportLine(folder, link, from string) string {
 	label := strings.TrimSpace(strings.Map(func(r rune) rune {
 		switch {
 		case mdtext.LineBreak(r): // NEL, U+2028 and U+2029 too: the label stays on the home page's line
@@ -290,7 +322,7 @@ func ImportLine(folder, index, from string) string {
 	if label == "" {
 		label = pagefiles.BaseName(folder)
 	}
-	return "- [[" + index + "|" + label + "]]"
+	return "- [[" + link + "|" + label + "]]"
 }
 
 // WithLineAdded: text with line added at its end: a list's next item after a

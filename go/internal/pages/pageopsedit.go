@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
@@ -666,7 +667,18 @@ func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, 
 // where it is filed (MoveQuicknote, AppendQuicknote). Only a write of the
 // page's own text points it: LinkNewOp's pointLinksOp changes the one link
 // (ChangePageOp), never the page's others. Returns the pages pointed at.
+// Under the wiki's layout: pointIntoSpaceIn.
 func (pg *Pages) pointIntoSpace(slug, text string) (string, []string) {
+	return pg.pointIntoSpaceIn(pg.Layout(), slug, text)
+}
+
+// pointIntoSpaceIn: pointIntoSpace under the layout l. Under any but
+// OneStore (SpaceStores) the text stays as it is: a bare wikilink there is in its page's space
+// already (place.ResolveLink), so none is shared by mistake.
+func (pg *Pages) pointIntoSpaceIn(l place.StoreLayout, slug, text string) (string, []string) {
+	if l != place.OneStore {
+		return text, nil
+	}
 	folder := pg.PlaceOf(slug).LinkedFolder()
 	if folder == "" || pg.IsQuicknote(slug) || !strings.Contains(text, "[[") {
 		return text, nil

@@ -319,3 +319,25 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		}
 	}
 }
+
+// TestPasteLinkIsWrittenFromNowhere: the paste hint's link is the page's
+// rel under OneStore, as before, and names its space under SpaceStores,
+// so it leads there wherever it is pasted; none for a rel no space's.
+func TestPasteLinkIsWrittenFromNowhere(t *testing.T) {
+	for _, c := range []struct {
+		l    place.StoreLayout
+		slug string
+		want string
+	}{
+		{place.OneStore, "spaces/dev/x", "[[spaces/dev/x|X]]"},
+		{place.OneStore, "index", "[[index|X]]"},
+		{place.SpaceStores, "dev/notes/x", "[[/dev/notes/x|X]]"},
+		{place.SpaceStores, "~/alice/home/x", "[[/~/alice/home/x|X]]"},
+		{place.SpaceStores, "index", ""},
+		{place.SpaceStores, "dev/../x", ""},
+	} {
+		if got := pasteLink(c.l, c.slug, "X"); got != c.want {
+			t.Errorf("%v %q: %q, want %q", c.l, c.slug, got, c.want)
+		}
+	}
+}

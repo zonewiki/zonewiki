@@ -65,6 +65,9 @@ func Convert(fsys fs.FS, o Options) (*Plan, error) {
 	if o.Folder == "" {
 		return nil, errors.New("mdimport: no folder to import into")
 	}
+	if o.Link == nil {
+		return nil, errors.New("mdimport: no way to write a link")
+	}
 	if o.PagePart == nil {
 		o.PagePart = func(string) bool { return true }
 	}
@@ -248,6 +251,21 @@ func (p *planner) indexName() string {
 	return mdtext.SlugDisplayName(p.o.Folder)
 }
 
+// linkTo: a wikilink to the page of the full slug, at the anchor after
+// it ("#section", "" for none), with the label (mdtext.PageWikilink), its
+// page part written by Options.Link.
+func (p *planner) linkTo(slug, at, label string) string {
+	return mdtext.PageWikilink(p.o.Link(slug)+at, label)
+}
+
+// anchor: a wikilink's "#section" for the section, "" for none.
+func anchor(section string) string {
+	if section == "" {
+		return ""
+	}
+	return "#" + section
+}
+
 // indexText: the folder's index page: a title, or head (the source's own
 // start page, which has one), what was imported (kind), a list of every
 // page imported, the report.
@@ -263,7 +281,7 @@ func (p *planner) indexText(kind Source, notes []*note, head string) string {
 	}
 	fmt.Fprintf(&b, "Imported from %s: %d %s.\n\n## Pages\n\n", kind.Phrase(), len(notes), pages)
 	for _, n := range notes {
-		b.WriteString("- " + mdtext.PageWikilink(n.slug, n.listed) + "\n")
+		b.WriteString("- " + p.linkTo(n.slug, "", n.listed) + "\n")
 	}
 	for _, sec := range []struct {
 		title string

@@ -36,6 +36,7 @@ func options() Options {
 			return name, nil
 		},
 		FileURL: func(name string) string { return "/_assets/" + url.PathEscape(name) },
+		Link:    func(slug string) string { return slug },
 	}
 }
 
@@ -599,5 +600,34 @@ func TestConvertFailsWhereAFileNameCantBeTold(t *testing.T) {
 	o.FileName = func(string) (string, error) { return "", errors.New("can't look") }
 	if plan, err := Convert(vault, o); err == nil {
 		t.Errorf("converted: %+v", plan)
+	}
+}
+
+// TestImportLinkWritesEveryWikilink: every wikilink an import writes to a
+// page of it (a wikilink's, a markdown link's, the index's) has its page
+// part from Options.Link, its anchor after it; without Link no plan.
+func TestImportLinkWritesEveryWikilink(t *testing.T) {
+	fsys := fstest.MapFS{
+		"a.md": {Data: []byte("[[b#Sec]] and [to b](b.md#Sec)\n")},
+		"b.md": {Data: []byte("# B\n## Sec\n")},
+	}
+	o := options()
+	o.Link = func(slug string) string { return "/dev/" + slug }
+	plan, err := Convert(fsys, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := page(t, plan, "my-vault/a")
+	for _, want := range []string{"[[/dev/my-vault/b#Sec|b › Sec]]", "[[/dev/my-vault/b#Sec|to b]]"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("a = %q, want %s in it", text, want)
+		}
+	}
+	if !strings.Contains(plan.Index.Text, "- [[/dev/my-vault/a|") {
+		t.Errorf("index = %q, want its list through Link", plan.Index.Text)
+	}
+	o.Link = nil
+	if _, err := Convert(fsys, o); err == nil {
+		t.Error("Convert planned without Link")
 	}
 }

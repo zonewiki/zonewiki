@@ -1122,7 +1122,22 @@ func (sv *Server) pasteHint(rq *shared.Req, slug string, copied bool) *pasteHint
 	if err != nil {
 		return nil
 	}
-	return &pasteHintView{Link: mdtext.PageWikilink(slug, mdtext.PageTitle(text, slug)), Copied: copied}
+	link := pasteLink(sv.wk.Store.Layout(), slug, mdtext.PageTitle(text, slug))
+	if link == "" {
+		return nil
+	}
+	return &pasteHintView{Link: link, Copied: copied}
+}
+
+// pasteLink: the wikilink to the page slug, titled title, copied to be
+// pasted anywhere: written from no space (place.FromNowhere), so under
+// SpaceStores it names its space ("/dev/x"); "" where slug is no one's.
+func pasteLink(l place.StoreLayout, slug, title string) string {
+	page := place.LinkFor(place.FromNowhere(l), "", slug)
+	if page == "" {
+		return ""
+	}
+	return mdtext.PageWikilink(page, title)
 }
 
 // buildDeleteDialog: the page view's delete confirmation; none for the home page.

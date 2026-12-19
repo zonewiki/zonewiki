@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -203,5 +204,36 @@ func TestWithLine(t *testing.T) {
 	}
 	if got := ImportLine("a/my-vault", "a/my-vault/index", ""); got != "- [[a/my-vault/index|my-vault]]" {
 		t.Errorf("importLine without a name: %q", got)
+	}
+}
+
+// TestImportLinksAreWrittenFromTheSpaceImportedInto: an import's pages
+// link each other, and the home page links its index, as the rel under
+// OneStore (as before) and inside the space under SpaceStores, by its
+// space where the home page is another's; a folder or page no space's
+// writes none.
+func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
+	for _, c := range []struct {
+		l                   place.StoreLayout
+		folder, home, index string
+		page, line          string
+	}{
+		{place.OneStore, "spaces/dev/v", "spaces/dev/index", "spaces/dev/v/index", "spaces/dev/v/a", "spaces/dev/v/index"},
+		{place.SpaceStores, "dev/v", "dev/index", "dev/v/index", "v/a", "v/index"},
+		{place.SpaceStores, "dev/v", "main/index", "dev/v/index", "v/a", "/dev/v/index"},
+	} {
+		into, err := importFrom(c.l, c.folder)
+		if got := place.LinkFor(into, "", c.folder+"/a"); err != nil || got != c.page {
+			t.Errorf("%v %s: a page's link %q, %v; want %q", c.l, c.folder, got, err, c.page)
+		}
+		if got, err := importLink(c.l, c.home, c.index); err != nil || got != c.line {
+			t.Errorf("%v %s: the home's link %q, %v; want %q", c.l, c.home, got, err, c.line)
+		}
+	}
+	if _, err := importFrom(place.SpaceStores, "v"); err == nil {
+		t.Error("a folder in no space: no error")
+	}
+	if _, err := importLink(place.SpaceStores, "index", "dev/v/index"); err == nil {
+		t.Error("a home page in no space: no error")
 	}
 }
