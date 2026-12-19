@@ -26,6 +26,7 @@ package render
 import (
 	"bytes"
 	gohtml "html"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,58 +49,54 @@ func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
 	return resolveUploadAttrs(raw, r.env.Uploads, r.env.Links)
 }
 
-// dropRefused: dropRefusedHrefs of raw, a chunk of raw HTML (an inline
-// tag, an HTML block), read both alone and on from the chunks before it
-// that left a browser inside something (zoneRenderer.htmlCarry): a
-// <noscript> opened in one inline tag and closed in the next one's
-// comment makes the link after it live. Alone is how the browser reads
-// raw where the markup between closes what was left open (a tag, a
-// bogus comment), on from them where nothing between does (a comment,
-// an element's text). What a chunk left open is carried on until a
+// dropRefused: raw, a chunk of raw HTML (an inline tag, an HTML block),
+// without the hrefs dropRefusedHrefsAs drops, read both alone and on from
+// the chunks before it that left a browser inside something
+// (zoneRenderer.htmlCarry): a <noscript> opened in one inline tag and
+// closed in the next one's comment makes the link after it live. Alone is
+// how the browser reads raw where the markup between closes what was left
+// open (a tag, a bogus comment), on from them where nothing between does
+// (a comment, an element's text). Read as a browser with scripting on
+// and as one with it off (a <noscript>'s links live), each with its own
+// carry, as defuse leaves the bytes (htmlReading.defused), until no
+// reading finds more: dropping one may change what another reads. What a
+// chunk left open is carried on, as carryOn's short stand-in, until a
 // chunk closes it.
 func (r *zoneRenderer) dropRefused(raw []byte) []byte {
-	carry := slices.Clip(r.htmlCarry)
+	reads := [2]htmlReading{{scripting: true, defused: true}, {defused: true}}
+	for k := range reads {
+		reads[k].noStyle = r.env.NoStyle
+	}
 	for {
-		out := dropRefusedHrefs(append(carry, raw...), len(carry), r.env.Uploads, r.env.Refuses)[len(carry):]
-		out = dropRefusedHrefs(out, 0, r.env.Uploads, r.env.Refuses)
-		if len(out) == len(raw) {
+		out := raw
+		for k, rd := range reads {
+			carry := r.htmlCarry[k]
+			out = dropRefusedHrefsAs(append(slices.Clip(carry), out...), len(carry), r.env.Uploads, r.env.Refuses, rd)[len(carry):]
+			out = dropRefusedHrefsAs(out, 0, r.env.Uploads, r.env.Refuses, rd)
+		}
+		if len(out) == len(raw) { // only drops: the same length, the same bytes
 			break
 		}
 		raw = out
 	}
-	if r.htmlCarry = append(carry, raw...); !rawHTMLOpen(r.htmlCarry) {
-		r.htmlCarry = nil
+	for k, rd := range reads {
+		r.htmlCarry[k] = carryOn(append(slices.Clip(r.htmlCarry[k]), raw...), rd)
 	}
 	return raw
 }
 
-// dropRefusedHrefs: raw without each href or xlink:href attribute (its
+// dropRefusedHrefsAs: raw without each href or xlink:href attribute (its
 // name, "=" and value) at or past from whose link, decoded as a browser
 // reads it, refuses refuses and uploads (nil: none) doesn't resolve in an
 // href: such a link has no target, as a refused markdown link has none;
 // without a tag's last attribute where it runs to raw's end, whatever
-// its name (cut: what follows may make it an href). Read as a browser
-// with scripting on reads raw and as one with it off (a <noscript>'s
-// links live), until neither finds more: dropping one may change what
-// the other reads. Every other byte as it was; what is left of the tag
-// is defused after, as the author's own would be.
-func dropRefusedHrefs(raw []byte, from int, uploads func(string) (string, bool), refuses func(string) bool) []byte {
-	for {
-		out := dropRefusedHrefsAs(raw, from, uploads, refuses, true)
-		out = dropRefusedHrefsAs(out, from, uploads, refuses, false)
-		if len(out) == len(raw) { // only drops: the same length, the same bytes
-			return out
-		}
-		raw = out
-	}
-}
-
-// dropRefusedHrefsAs: dropRefusedHrefs's one pass, raw read as a browser
-// with scripting on or off reads it (readRawHTML).
-func dropRefusedHrefsAs(raw []byte, from int, uploads func(string) (string, bool), refuses func(string) bool, scripting bool) []byte {
+// its name (cut: what follows may make it an href). Raw read as rd says
+// (readRawHTML); every other byte as it was; what is left of the tag is
+// defused after, as the author's own would be.
+func dropRefusedHrefsAs(raw []byte, from int, uploads func(string) (string, bool), refuses func(string) bool, rd htmlReading) []byte {
 	var out []byte
 	last := 0
-	spans, unclosed, _ := readRawHTML(raw, scripting)
+	spans, unclosed, _ := readRawHTML(raw, rd)
 	for _, v := range append(spans, unclosed...) {
 		if v.attrStart < from || !v.href && !v.cut {
 			continue
@@ -128,13 +125,92 @@ func dropRefusedHrefsAs(raw []byte, from int, uploads func(string) (string, bool
 	return append(out, raw[last:]...)
 }
 
-// rawHTMLOpen: whether a browser with scripting on or off, reading raw
-// from its start, is left inside something at raw's end: a tag, a
-// comment, or the text of an element that holds no tags (readRawHTML).
-func rawHTMLOpen(raw []byte) bool {
-	_, _, on := readRawHTML(raw, true)
-	_, _, off := readRawHTML(raw, false)
-	return on || off
+// carryOn: what of raw, read as rd says, the next chunk is read on from
+// (zoneRenderer.htmlCarry): nil where raw leaves the browser inside
+// nothing, else what it is inside, from its "<": as written where that is
+// short, else a short stand-in that a browser reads on from as it reads
+// on from the whole, so a carry stays short however long what is left open
+// grows (a comment, an element's text, a quoted value running over many
+// chunks): a comment's start and its last bytes (its end may straddle the
+// chunks), a bogus comment's start (only a ">" ends it), an element's start
+// tag and the last bytes of its text, or a tag (tagCarry).
+func carryOn(raw []byte, rd htmlReading) []byte {
+	_, _, p := readRawHTML(raw, rd)
+	if p < 0 {
+		return nil
+	}
+	if raw = raw[p:]; len(raw) <= carryShort {
+		return slices.Clone(raw)
+	}
+	rest := raw[1:]
+	switch {
+	case bytes.HasPrefix(rest, []byte("!--")):
+		return append([]byte("<!-- "), raw[len(raw)-3:]...)
+	case rest[0] == '!' || rest[0] == '?' || rest[0] == '/' && !asciiLetter(rest[1]):
+		return []byte("<?")
+	case rest[0] == '/':
+		return tagCarry(raw, tagNameEnd(raw, 2))
+	}
+	nameEnd := tagNameEnd(raw, 1)
+	end, _ := tagAttrs(raw, nameEnd)
+	if end < 0 {
+		return tagCarry(raw, nameEnd)
+	}
+	name := asciiLower(raw[1:nameEnd])
+	if name == "plaintext" {
+		return []byte("<plaintext>")
+	}
+	text := raw[end:]
+	if tail := len(name) + 2; len(text) > tail { // "</" and the name, its end straddling
+		text = text[len(text)-tail:]
+	}
+	return append([]byte("<"+name+">"), text...)
+}
+
+// carryShort: the length up to which carryOn carries what is left open as
+// written.
+const carryShort = 64
+
+// tagCarry: carryOn's stand-in for raw, a start or end tag running to
+// raw's end whose name ends at p: its "<" and name, then where its last
+// attribute is (tagAttrs): none, a name, past a name, past its "=", in a
+// quoted value (its quote) or an unquoted one. The attributes' names and
+// values are not: what the next chunk holds of them starts before its
+// from (dropRefusedHrefsAs), and its alone reading cut them.
+func tagCarry(raw []byte, p int) []byte {
+	if p >= len(raw) {
+		return slices.Clone(raw) // the name goes on
+	}
+	out := slices.Clone(raw[:p])
+	for {
+		for p < len(raw) && (attrSpace(raw[p]) || raw[p] == '/') {
+			p++
+		}
+		if p >= len(raw) {
+			return append(out, ' ')
+		}
+		p = attrNameEnd(raw, p+1)
+		if p >= len(raw) {
+			return append(out, " a"...)
+		}
+		if q := skipAttrSpace(raw, p); q >= len(raw) {
+			return append(out, " a "...)
+		} else if p = q; raw[p] != '=' {
+			continue
+		}
+		v := skipAttrSpace(raw, p+1)
+		_, _, next := attrValue(raw, v)
+		switch {
+		case next >= 0:
+			p = next
+			continue
+		case v >= len(raw):
+			return append(out, " a="...)
+		case raw[v] == '"' || raw[v] == '\'':
+			return append(out, ' ', 'a', '=', raw[v])
+		}
+		return append(out, " a=a"...)
+	}
 }
 
 // resolveUploadAttrs: raw with each link uploads resolves in its src,
@@ -143,7 +219,7 @@ func rawHTMLOpen(raw []byte) bool {
 func resolveUploadAttrs(raw []byte, uploads func(href string) (string, bool), links *[]string) []byte {
 	var out []byte
 	last := 0
-	for _, v := range uploadAttrSpans(raw, true) {
+	for _, v := range uploadAttrSpans(raw, htmlReading{scripting: true}) {
 		if !v.upload {
 			continue
 		}
@@ -285,7 +361,7 @@ func SafeUploadURL(url string, srcset bool) (string, bool) {
 // HTML; srcset: a srcset's list of URLs, else one URL. attrStart and
 // attrEnd: where the whole attribute is, its name to past its value;
 // upload: its links may be uploads' (src, href, poster, srcset); href: it
-// is an href or an xlink:href (dropRefusedHrefs); cut: the last
+// is an href or an xlink:href (dropRefusedHrefsAs); cut: the last
 // attribute of a tag running to raw's end, itself unfinished (attrStart
 // to raw's end; no value).
 type attrSpan struct {
@@ -298,44 +374,69 @@ type attrSpan struct {
 // uploadAttrSpans: the values of src, href, poster, srcset and
 // xlink:href in raw's start tags that end in raw, in order; not in a
 // comment, an end tag or the text of an element that holds no tags
-// (rawTextElems), as a browser with scripting on or off reads them.
-// Where markup runs to raw's end, nothing more.
-func uploadAttrSpans(raw []byte, scripting bool) []attrSpan {
-	spans, _, _ := readRawHTML(raw, scripting)
+// (rawTextElems), as a browser reads them as rd says. Where markup runs
+// to raw's end, nothing more.
+func uploadAttrSpans(raw []byte, rd htmlReading) []attrSpan {
+	spans, _, _ := readRawHTML(raw, rd)
 	return spans
+}
+
+// htmlReading: how readRawHTML reads raw HTML. scripting: as a browser
+// with scripting on (a <noscript>'s text holds no tags) or off; defused:
+// as defuse leaves it, the tags it escapes (defusedTagRE's, and a <style>
+// where noStyle) text, so what they hold is markup; else as written.
+type htmlReading struct {
+	scripting, defused, noStyle bool
+}
+
+// textAt: whether rd reads the tag whose "<" is at i as text: defuse
+// escapes it.
+func (rd htmlReading) textAt(raw []byte, i int) bool {
+	if !rd.defused {
+		return false
+	}
+	w := raw[i:min(i+12, len(raw))] // the longest such start, "</optgroup>", fits
+	return startsMatch(defusedTagRE, w) || rd.noStyle && startsMatch(styleTagRE, w)
+}
+
+// startsMatch: whether re matches at b's start.
+func startsMatch(re *regexp.Regexp, b []byte) bool {
+	loc := re.FindIndex(b)
+	return loc != nil && loc[0] == 0
 }
 
 // readRawHTML: uploadAttrSpans's spans; unclosed: those of a start tag
 // running to raw's end, its last attribute cut where it is unfinished;
-// open: whether raw ends inside a tag, a comment or the text of an
-// element that holds no tags.
-func readRawHTML(raw []byte, scripting bool) (spans, unclosed []attrSpan, open bool) {
+// open: where what raw ends inside starts (a tag, a comment or an element
+// that holds no tags, its "<"), -1: nothing.
+func readRawHTML(raw []byte, rd htmlReading) (spans, unclosed []attrSpan, open int) {
 	for i := 0; i < len(raw); {
 		j := bytes.IndexByte(raw[i:], '<')
 		if j < 0 {
 			break
 		}
-		next, tag, inside := markupAt(raw, i+j, scripting)
+		next, tag, inside := markupAt(raw, i+j, rd)
 		if next < 0 {
-			return spans, tag, true
+			return spans, tag, i + j
 		}
 		spans = append(spans, tag...)
 		if inside {
-			return spans, nil, true
+			return spans, nil, i + j
 		}
 		i = next
 	}
-	return spans, nil, false
+	return spans, nil, -1
 }
 
 // markupAt: where what starts with the "<" at i ends, and its upload
-// attributes' values if it is a start tag, read with scripting on or
-// off; -1: it runs to raw's end (a start tag's spans then as tagAttrs
-// gives them); inside: raw ends in the text of an element that holds no
-// tags.
-func markupAt(raw []byte, i int, scripting bool) (next int, spans []attrSpan, inside bool) {
+// attributes' values if it is a start tag, read as rd says; -1: it runs
+// to raw's end (a start tag's spans then as tagAttrs gives them); inside:
+// raw ends in the text of an element that holds no tags.
+func markupAt(raw []byte, i int, rd htmlReading) (next int, spans []attrSpan, inside bool) {
 	rest := raw[i+1:]
 	switch {
+	case rd.textAt(raw, i):
+		return i + 1, nil, false
 	case bytes.HasPrefix(rest, []byte("!--")):
 		return commentEnd(raw, i+4), nil, false
 	case len(rest) > 0 && (rest[0] == '!' || rest[0] == '?'):
@@ -346,7 +447,7 @@ func markupAt(raw []byte, i int, scripting bool) (next int, spans []attrSpan, in
 	case len(rest) > 0 && rest[0] == '/':
 		return closeAfter(raw, i+2), nil, false
 	case len(rest) > 0 && asciiLetter(rest[0]):
-		return startTag(raw, i, scripting)
+		return startTag(raw, i, rd.scripting)
 	}
 	return i + 1, nil, false
 }

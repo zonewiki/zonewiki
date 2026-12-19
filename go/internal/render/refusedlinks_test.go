@@ -127,3 +127,90 @@ func TestRefusedLinksRawHTMLSplitOverParts(t *testing.T) {
 		expectIn(t, html, kept)
 	}
 }
+
+// A refused href inside a tag defuse makes text (<textarea>, <script>,
+// and with NoStyle <style>) is dropped: the browser reads what the tag
+// held as markup, so the link would be live. Without NoStyle a <style>'s
+// text holds no tags, and its bytes stay.
+func TestRefusedLinksInsideDefusedTags(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
+	for _, c := range []struct {
+		src     string
+		noStyle bool
+	}{
+		{`<textarea><a href="../../main/t1">z</a></textarea>`, false},
+		{`<script><a href="../../main/t1">z</a></script>`, false},
+		{`<style><a href="../../main/t1">z</a></style>`, true},
+		{"<div>\n<textarea title=\"<a href=../../main/t1>\">z</textarea>\n</div>", false},
+	} {
+		html := render(t, c.src+"\n", Env{Refuses: refuses, NoStyle: c.noStyle})
+		expectNot(t, html, "main/t1")
+		expectIn(t, html, ">z")
+	}
+	expectIn(t, render(t, "<style><a href=\"../../main/t1\">z</a></style>\n", Env{Refuses: refuses}), `<style><a href="../../main/t1">`)
+}
+
+// What a block leaves open over many chunks after it (an element's text,
+// a comment) is carried as a short stand-in, not its bytes (each chunk is
+// read once more, not all before it): the carry stays short, and a link
+// that only the browser reading on from the block sees live, after a
+// comment's "</xmp>" thousands of chunks later, is still dropped.
+func TestRefusedLinksLongOpenCarry(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
+	src := "<xmp>\n\n" + strings.Repeat("<b>x</b> ", 20000) +
+		"<!-- </xmp><a href=\"../../main/out\">o</a> -->\n"
+	expectNot(t, render(t, src, Env{Refuses: refuses}), "main/out")
+	for _, open := range []string{"<!--", "<xmp>", "<div title='"} {
+		r := &zoneRenderer{env: &Env{Refuses: refuses}}
+		r.dropRefused([]byte(open))
+		for range 1000 {
+			r.dropRefused([]byte("<b>x</b>"))
+		}
+		for k, c := range r.htmlCarry {
+			if len(c) > carryShort {
+				t.Errorf("%s: carry %d is %d bytes: %q", open, k, len(c), c)
+			}
+		}
+	}
+}
+
+// carryOn's stand-in for what a long chunk left open is read on from as
+// the whole is: the same hrefs dropped from the next chunk, which leaves
+// the browser inside something or not alike, in every reading.
+func TestRefusedLinksCarryOnStandIn(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
+	long := strings.Repeat("x y ", 30)
+	opens := []string{
+		"<!--" + long, "<!--" + long + "-", "<!--" + long + "--", "<!--" + long + "--!",
+		"<!x" + long, "<?" + long, "</ " + long, "</div title=\"" + long,
+		"<div title=\"" + long, "<div title='" + long, "<div title=" + strings.Repeat("x", 80),
+		"<div" + strings.Repeat(" a=b", 20) + " abc", "<div" + strings.Repeat(" a=b", 20) + " abc  ",
+		"<div" + strings.Repeat(" a=b", 20) + " abc = ", "<div" + strings.Repeat(" a=b", 20) + " / ",
+		"<title>" + long, "<title>" + long + "</tit", "<xmp>" + long + "<", "<noscript>" + long,
+		"<plaintext>" + long, "<" + strings.Repeat("a", 80),
+	}
+	nexts := []string{
+		`<a href="../../x">`, `le><a href="../../x">`, `"> <a href=../../x>`, `'> <a href=../../x>`,
+		`-> <a href=../../x>`, `> <a href=../../x>`, ` href=../../x>`, `=../../x> <a href=../../y>`,
+		`href=../../x>`, `<!-- x --> <a href=../../x>`, `</title> <a href=../../x>`,
+		`/xmp><a href=../../x>`, `</noscript><a href=../../x>`, `<b title="x">`,
+	}
+	for _, rd := range []htmlReading{{scripting: true, defused: true}, {defused: true}} {
+		for _, o := range opens {
+			carry := carryOn([]byte(o), rd)
+			if len(carry) > carryShort && carry[1] != 'a' { // a name going on stays
+				t.Fatalf("%v: carryOn(%q) = %q", rd, o, carry)
+			}
+			for _, n := range nexts {
+				whole := string(dropRefusedHrefsAs([]byte(o+n), len(o), nil, refuses, rd)[len(o):])
+				short := string(dropRefusedHrefsAs([]byte(string(carry)+n), len(carry), nil, refuses, rd)[len(carry):])
+				if whole != short || (carryOn([]byte(o+n), rd) == nil) != (carryOn([]byte(string(carry)+n), rd) == nil) {
+					t.Errorf("%v: %q then %q: whole %q, stand-in %q gives %q", rd, o, n, whole, carry, short)
+				}
+			}
+		}
+	}
+}
