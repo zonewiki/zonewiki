@@ -17,7 +17,7 @@ import (
 // Names: how the names a store keeps differ from those it is seen with:
 // the store's rel of a rel it is asked of, the rel it is seen with of
 // one it hands out, and its part of a scope. Below's are the wiki's
-// rels and those below a folder; routertest.Above's the reverse.
+// rels and those below a folder; routertest's above the reverse.
 type Names struct {
 	// Prefix: named before the error of every call ("" none), the
 	// error wrapped, so errors.Is and errors.As still hold.
@@ -41,9 +41,9 @@ type Names struct {
 // Renamed: st seen with n's names. It is a storage.Store and a
 // storage.Grepper (st's grep, or storage.GrepTexts where st has none);
 // what st holds beside them (Upkeep, Remote) it doesn't hand on, nor
-// a store's test hooks (storagetest's PlacingFailer, TaskLandingNoter):
-// they name st's own rels, and passing them on would mean translating
-// the rels in their arguments for tests alone. The texts it leaves as
+// a store's test hooks (storagetest's): they name st's own rels, which
+// n would have to translate for tests alone; routertest.Through, whose
+// round trip ends in st's rels, hands them on as they are. The texts it leaves as
 // they are: Diff's (its headers name st's rels), a Skipped entry's but
 // for a quoted rel it starts with (as gitstore's Files().Entries
 // writes them; the others are free words), and the words of st's

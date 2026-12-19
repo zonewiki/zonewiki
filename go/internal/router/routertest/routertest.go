@@ -1,8 +1,9 @@
 // Package routertest: the reverse of the router's prefix adapter, for
 // its tests: a store seen with its rels below a folder, so the storage
 // kits, which name top-level rels, run unchanged over a store under that
-// folder (Through: Above(prefix, under(prefix, st))), in each store's
-// own tests, with that store's own ways of making and breaking one.
+// folder (Through: under(prefix, st) seen with above's names), in each
+// store's own tests, with that store's own ways of making and breaking
+// one.
 package routertest
 
 import (
@@ -15,36 +16,84 @@ import (
 // Through: st, a store opened on ThroughRules and ThroughHooks, as the
 // router's prefix adapter of prefix (not "") hands it out, seen again
 // with the rels below prefix: a kit's rels make the round trip through
-// the wiki's.
+// the wiki's. Under gives st back. St's test hooks (storagetest's
+// PlacingFailer, TaskLandingNoter, TaskLandingFolders) are handed on as
+// they are, so the kits' parts that need them run: the round trip ends
+// in st's own rels, so the rels they take and give are the kit's.
 func Through(prefix string, st storage.Store) storage.Store {
-	return Above(prefix, router.Renamed(st, router.Below(prefix)))
+	wiki := router.Renamed(st, router.Below(prefix))
+	through := &passed{renamed: router.Renamed(wiki, above(prefix)).(renamed), under: st}
+	if h, ok := st.(testHooks); ok {
+		return &passedHooked{through, h}
+	}
+	switch st.(type) {
+	case interface{ FailPlacing(string) }, interface{ NoteLanding() func() []string }, interface{ FoldersBelow(string) []string }:
+		panic(fmt.Sprintf("routertest: %T has some of storagetest's hooks, not all three: hand them on (testHooks)", st))
+	}
+	return through
 }
+
+// passed: a store Through handed out.
+type passed struct {
+	renamed
+	under storage.Store
+}
+
+// renamed: what router.Renamed hands out, a store and its grep.
+type renamed interface {
+	storage.Store
+	storage.Grepper
+}
+
+// Under: the store under through, a store Through handed out.
+func Under(through any) storage.Store {
+	if h, ok := through.(*passedHooked); ok {
+		return h.under
+	}
+	return through.(*passed).under
+}
+
+// testHooks: storagetest's hooks of a store under test, which the
+// git store has, all three.
+type testHooks interface {
+	FailPlacing(rel string)
+	NoteLanding() func() []string
+	FoldersBelow(under string) []string
+}
+
+// passedHooked: a store Through handed out, with st's test hooks.
+type passedHooked struct {
+	*passed
+	h testHooks
+}
+
+// FailPlacing: st's own (storagetest.PlacingFailer), rel the kit's.
+func (p *passedHooked) FailPlacing(rel string) { p.h.FailPlacing(rel) }
+
+// NoteLanding: st's own (storagetest.TaskLandingNoter), the rels it
+// notes the kit's.
+func (p *passedHooked) NoteLanding() func() []string { return p.h.NoteLanding() }
+
+// FoldersBelow: st's own (storagetest.TaskLandingFolders), under and the
+// folders it gives the kit's rels.
+func (p *passedHooked) FoldersBelow(under string) []string { return p.h.FoldersBelow(under) }
 
 // ThroughRules: the rules a store under Through is opened on: r, a kit's,
 // asked through the wiki's names and back.
 func ThroughRules(prefix string, r storage.NameRules) storage.NameRules {
-	return AboveRules(prefix, r).Below(prefix)
+	return aboveRules(prefix, r).Below(prefix)
 }
 
 // ThroughHooks: the hooks a store under Through is opened with: h, a
 // kit's, handed what Through hands out.
 func ThroughHooks(prefix string, h storage.Hooks) storage.Hooks {
-	return router.Below(prefix).Hooks(AboveHooks(prefix, h))
+	return router.Below(prefix).Hooks(above(prefix).Hooks(h))
 }
 
-// Above: st, a store seen with the wiki's rels, seen with those below
-// prefix (not ""): a rel is asked of st as prefix/rel, and what st hands
-// out below prefix comes out without it.
-func Above(prefix string, st storage.Store) storage.Store { return router.Renamed(st, above(prefix)) }
-
-// AboveHooks: h, a kit's hooks, as a store seen with the wiki's rels
-// calls them (to be handed to router's under hooks in turn).
-func AboveHooks(prefix string, h storage.Hooks) storage.Hooks { return above(prefix).Hooks(h) }
-
-// AboveRules: r, a kit's rules of the rels below prefix, as the wiki's
+// aboveRules: r, a kit's rules of the rels below prefix, as the wiki's
 // rules: a rel below prefix asks r without it, any other is refused.
 // So rules.Below(prefix) of them is r again, asked through both.
-func AboveRules(prefix string, r storage.NameRules) storage.NameRules {
+func aboveRules(prefix string, r storage.NameRules) storage.NameRules {
 	above := func(rule func(string) bool) func(string) bool {
 		if rule == nil {
 			return nil

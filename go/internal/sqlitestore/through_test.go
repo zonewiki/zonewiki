@@ -3,7 +3,6 @@
 package sqlitestore
 
 import (
-	"sync"
 	"testing"
 	"zonewiki/internal/router/routertest"
 	"zonewiki/internal/storage"
@@ -14,24 +13,13 @@ import (
 // hold (the router's under).
 const throughDev = "dev"
 
-// throughStores: the SQLite store under each store throughSQLite handed
-// out.
-var throughStores sync.Map
-
 // throughSQLite: s as the router's prefix adapter of throughDev hands it
 // out, seen again with the kits' rels (routertest.Through).
-func throughSQLite(s *Store) storage.Store {
-	through := routertest.Through(throughDev, s)
-	throughStores.Store(through, s)
-	return through
-}
+func throughSQLite(s *Store) storage.Store { return routertest.Through(throughDev, s) }
 
 // throughOf: the SQLite store under through, one throughSQLite handed
 // out.
-func throughOf(through any) *Store {
-	s, _ := throughStores.Load(through)
-	return s.(*Store)
-}
+func throughOf(through any) *Store { return routertest.Under(through).(*Store) }
 
 // throughWith: sqliteWith through the prefix adapter.
 func throughWith(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {

@@ -1,7 +1,6 @@
 package gitstore
 
 import (
-	"sync"
 	"testing"
 	"zonewiki/internal/router/routertest"
 	"zonewiki/internal/storage"
@@ -12,21 +11,16 @@ import (
 // hold (the router's under).
 const throughDev = "dev"
 
-// throughStores: the git store under each store throughGit handed out.
-var throughStores sync.Map
-
 // throughGit: st as the router's prefix adapter of throughDev hands it
 // out, seen again with the kits' rels (routertest.Through).
-func throughGit(st *Store) storage.Store {
-	through := routertest.Through(throughDev, st)
-	throughStores.Store(through, st)
-	return through
-}
+func throughGit(st storage.Store) storage.Store { return routertest.Through(throughDev, st) }
 
 // throughOf: the git store under through, a store throughGit handed out.
 func throughOf(through any) *Store {
-	st, _ := throughStores.Load(through)
-	return st.(*Store)
+	if c, ok := routertest.Under(through).(gitContractStore); ok {
+		return c.Store
+	}
+	return routertest.Under(through).(*Store)
 }
 
 // throughRules: the kit's rules, through the wiki's names and back.
@@ -34,10 +28,11 @@ func throughRules(rules storage.NameRules) storage.NameRules {
 	return routertest.ThroughRules(throughDev, rules)
 }
 
-// throughLandStore: gitLandStore through the prefix adapter.
+// throughLandStore: gitLandStore through the prefix adapter, with the
+// test hooks of TestGitstoreHoldsTheStoresContract's (gitContractStore).
 func throughLandStore(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {
 	st, _ := gitLandStore(t, throughRules(rules), routertest.ThroughHooks(throughDev, hooks), files)
-	return throughGit(st)
+	return throughGit(gitContractStore{st})
 }
 
 // The git store holds every contract through the router's prefix
