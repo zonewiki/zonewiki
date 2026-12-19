@@ -57,8 +57,8 @@ func (tk *Tasks) SetUpTasks() {
 // next task write's commit would take them in under its own writer's
 // name. Pages, registries and a task's files stay as they are. Without
 // git it does nothing; where git can't say what is uncommitted it logs
-// that and commits nothing (the next write's catch-up refuses as it
-// would: PendingUnknown). Before the start's other landings of task
+// that and commits nothing (the leftover then stays for the next task
+// write's commit, as before this step). Before the start's other landings of task
 // files (MakeReady), so none takes a leftover into its own commit.
 func (tk *Tasks) CommitLeftTaskFiles() {
 	if !tk.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(tk.Cfg.Data, ".git")) {
