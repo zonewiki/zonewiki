@@ -374,7 +374,7 @@ def test_attach_uploads_and_inserts_a_link(page, wiki):
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
     editor.expect_text("# Fmt\n\nFile: [notes.txt](/_assets/notes.txt)")
-    assert (wiki.root / "_assets" / "notes.txt").read_bytes() == b"hello"
+    assert (wiki.root / layout.uploads(layout.MAIN, "notes.txt")).read_bytes() == b"hello"
 
 
 def test_an_uploaded_files_name_goes_in_as_text(page, wiki):
@@ -404,14 +404,14 @@ def test_a_refused_upload_says_why(page, wiki, monkeypatch):
     assert "Too large: at most 1 KB" in dialog.value.message
     dialog.value.accept()
     editor.expect_text("# Fmt\n\nFile: ")
-    assert not (wiki.root / "_assets" / "big.bin").exists()
+    assert not (wiki.root / layout.uploads(layout.MAIN, "big.bin")).exists()
 
 
 def test_attach_to_a_private_page_keeps_the_file_private(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     wiki.write(layout.own("alice", "fmt"), "# Fmt\n\n")
-    page.goto("/edit/spaces/~/alice/fmt")
+    page.goto(f"/edit/{layout.own('alice', 'fmt')}")
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
     page_editor(page).expect_text(

@@ -448,8 +448,8 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     id = re.search(r"files/([0-9a-f-]{36})/", notes.text()).group(1)
     modal.get_by_role("button", name="Save").click()
     wait_for(alice, "With a file", id=id)
-    assert (wiki.root / layout.tasks(layout.own("alice"), "files") / id / "_assets/notes.txt").read_bytes() == b"hello"
-    assert not (wiki.root / "_tasks/files" / id).exists()
+    assert (wiki.root / layout.task_upload(layout.own("alice"), id, "notes.txt")).read_bytes() == b"hello"
+    assert not (wiki.root / layout.task_files(layout.MAIN, id)).exists()
     # An edited task's files go by its id.
     alice.goto("/tasks?view=open&group=none")
     modal = open_edit(alice, "With a file")

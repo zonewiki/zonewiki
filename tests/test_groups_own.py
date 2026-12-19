@@ -126,7 +126,7 @@ def test_whoever_may_write_makes_a_group(client, wiki):
     row = body.split('data-group="apollo"', 1)[1].split("</li>", 1)[0]
     assert "<a " not in row and "newlist_for" not in row and "page" not in re.sub(r"<[^>]+>", "", row.split("<details", 1)[0])
     # No space is theirs by it: spaces/apollo/ has no file, and is no one's.
-    assert client.post("/api/save/spaces/apollo/roadmap", data={"content": "# Roadmap\n"}, headers=HOST).status_code in (403, 404)
+    assert client.post(f"/api/save/{layout.space('apollo', 'roadmap')}", data={"content": "# Roadmap\n"}, headers=HOST).status_code in (403, 404)
     assert not (wiki / layout.space("apollo")).exists()
     sign_in(client, "bob")
     body = page(client)
@@ -193,7 +193,7 @@ def test_a_folder_or_a_space_takes_no_groups_name(client, wiki):
     sign_in(client, "alice")
     assert make(client, "ghosts", "bob").status_code == 303
     assert section(wiki, "group ghosts") == ["owners = alice"]
-    assert client.get("/page/spaces/ghosts/old", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('ghosts', 'old')}", headers=HOST).status_code == 404
     sign_in(client, "dana")
     assert "<code>spaces/ghosts</code>" in page(client)
 
@@ -251,13 +251,13 @@ def test_a_name_a_group_went_by_is_free(client, wiki, monkeypatch):
     (wiki / layout.space("books")).mkdir()
     (wiki / layout.space("books", "q1.md")).write_text("# Q1\n\nonlybooks\n")
     space(wiki, "books", "@finance:writes, bob:owns")
-    assert until(lambda: "onlybooks" in page(client, "/page/spaces/books/q1"))
+    assert until(lambda: "onlybooks" in page(client, f"/page/{layout.space('books', 'q1')}"))
     assert client.post("/groups/finance/rename", data={"name": "zzz"}, headers=HOST).status_code == 303
     assert section(wiki, "group zzz") == ["owners = bob"] and space(wiki, "books") == "@zzz:writes, bob:owns"
     sign_in(client, "alice")
     assert make(client, "finance").status_code == 303 and make(client, "apollo").status_code == 303
     assert until(lambda: section(wiki, "user alice") == ["groups = apollo, finance"])
-    assert client.get("/page/spaces/books/q1", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('books', 'q1')}", headers=HOST).status_code == 404
 
 
 def test_a_viewer_makes_no_group(client, wiki):
@@ -327,7 +327,7 @@ def test_a_removed_user_owns_nothing_and_leaves_every_list(client, wiki):
     assert space(wiki, "garden") == "bob:writes"
     assert any(line["space"] == "garden" and line["removed"] == ["alice"] for line in log_lines(wiki))
     sign_in(client, "bob")
-    assert until(lambda: "onlygarden" in page(client, "/page/spaces/garden/plan"))
+    assert until(lambda: "onlygarden" in page(client, f"/page/{layout.space('garden', 'plan')}"))
 
 
 def test_making_a_group_takes_out_the_entries_naming_it(client, wiki):
@@ -339,14 +339,14 @@ def test_making_a_group_takes_out_the_entries_naming_it(client, wiki):
     (wiki / layout.space("board", "minutes.md")).write_text("# Minutes\n\nonlyboard\n")
     space(wiki, "board", "@ops:owns, carol:writes")
     sign_in(client, "bob")
-    assert client.get("/page/spaces/board/minutes", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('board', 'minutes')}", headers=HOST).status_code == 404
     assert make(client, "ops").status_code == 303
     assert until(lambda: "👥 ops" in page(client))
-    assert client.get("/page/spaces/board/minutes", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('board', 'minutes')}", headers=HOST).status_code == 404
     assert space(wiki, "board") == "carol:writes"
     assert {"space": "board", "by": "bob", "removed": ["@ops"]}.items() <= log_lines(wiki)[-1].items()
     sign_in(client, "carol")
-    assert "onlyboard" in page(client, "/page/spaces/board/minutes")
+    assert "onlyboard" in page(client, f"/page/{layout.space('board', 'minutes')}")
 
 
 @pytest.fixture()
@@ -365,7 +365,7 @@ def launch(client, wiki):
     sign_in(client, "dana")
     assert client.post("/groups/includes", data={"group": "program", "includes": "apollo"}, headers=HOST).status_code == 303
     sign_in(client, "alice")
-    assert until(lambda: "onlylaunch" in page(client, "/page/spaces/launch/roadmap"))
+    assert until(lambda: "onlylaunch" in page(client, f"/page/{layout.space('launch', 'roadmap')}"))
 
 
 def test_a_rename_carries_the_groups_entries(client, wiki, launch):
@@ -388,18 +388,18 @@ def test_a_rename_carries_the_groups_entries(client, wiki, launch):
     assert (wiki / ".zone/watch/alice.json").read_text() == watched
     for who in ("alice", "bob", "carol"):
         sign_in(client, who)
-        assert until(lambda: "onlylaunch" in page(client, "/page/spaces/launch/roadmap"))
-        assert client.get("/spaces/launch/_assets/plan.png", headers=HOST).data == b"plan"
+        assert until(lambda: "onlylaunch" in page(client, f"/page/{layout.space('launch', 'roadmap')}"))
+        assert client.get("/" + layout.uploads(layout.space("launch"), "plan.png"), headers=HOST).data == b"plan"
     assert "The group is called artemis now" in page(sign_in(client, "alice"), "/groups?done=renamed&group=artemis")
     sign_in(client, "dana")
-    assert client.get("/page/spaces/launch/roadmap", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('launch', 'roadmap')}", headers=HOST).status_code == 404
     # The old name is free, and keeps nothing.
     sign_in(client, "carol")
     assert make(client, "apollo", "vera").status_code == 303
     assert space(wiki, "launch") == "@artemis:writes, carol:owns"
     sign_in(client, "vera")
     assert until(lambda: "👥 apollo" in page(client))
-    assert client.get("/page/spaces/launch/roadmap", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('launch', 'roadmap')}", headers=HOST).status_code == 404
 
 
 def test_a_rename_onto_a_name_a_list_still_has_takes_that_entry_out(client, wiki, launch):
@@ -411,8 +411,8 @@ def test_a_rename_onto_a_name_a_list_still_has_takes_that_entry_out(client, wiki
     assert client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST).status_code == 303
     assert space(wiki, "secret") == "carol:owns" and space(wiki, "launch") == "@artemis:writes, carol:owns"
     sign_in(client, "bob")
-    assert until(lambda: "onlylaunch" in page(client, "/page/spaces/launch/roadmap"))
-    assert client.get("/page/spaces/secret/x", headers=HOST).status_code == 404
+    assert until(lambda: "onlylaunch" in page(client, f"/page/{layout.space('launch', 'roadmap')}"))
+    assert client.get(f"/page/{layout.space('secret', 'x')}", headers=HOST).status_code == 404
 
 
 def test_a_rename_is_its_owners_and_an_admins(client, wiki, launch):
@@ -441,12 +441,12 @@ def test_a_rename_is_its_owners_and_an_admins(client, wiki, launch):
     assert "The group is called core now" in page(client, resp.headers["Location"])
     assert section(wiki, "user carol") == ["groups = core"] and section(wiki, "group product") == ["includes = core, design"]
     assert space(wiki, "dev") == "@core:writes" and (wiki / layout.space("dev", "notes.md")).exists() and not (wiki / layout.space("core")).exists()
-    assert client.get("/page/spaces/dev/notes", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('dev', 'notes')}", headers=HOST).status_code == 404
     assert "Dev notes" not in page(client, "/search?q=onlydev")
     resp = rename("core", "apollo")                                      # refused on Groups, which says why
     assert resp.status_code in (400, 409) and "already" in said(resp) and "<h1>Groups</h1>" in said(resp)
     sign_in(client, "carol")
-    assert until(lambda: "onlydev" in page(client, "/page/spaces/dev/notes"))
+    assert until(lambda: "onlydev" in page(client, f"/page/{layout.space('dev', 'notes')}"))
 
 
 def test_groups_names_a_groups_spaces_only_to_who_is_in_them(client, wiki, launch):
@@ -491,7 +491,7 @@ def test_a_member_leaves_a_group(client, wiki, launch):
     assert client.post("/groups/apollo/people", data={"people": "alice, bob, carol", "owners": "alice"}, headers=HOST).status_code == 303
     sign_in(client, "bob")
     assert until(lambda: 'action="/groups/apollo/leave"' in page(client))
-    assert "onlylaunch" in page(client, "/page/spaces/launch/roadmap")
+    assert "onlylaunch" in page(client, f"/page/{layout.space('launch', 'roadmap')}")
     before = config(wiki)
     assert leave("nosuch").status_code == 404 and leave("dev").status_code == 404   # not his; and dev is an admin's
     assert config(wiki) == before
@@ -501,7 +501,7 @@ def test_a_member_leaves_a_group(client, wiki, launch):
     assert section(wiki, "group apollo") == ["owners = alice"]
     body = html.unescape(page(client, resp.headers["Location"]))
     assert "You are no longer in apollo" in body and 'data-group="apollo"' not in body
-    assert until(lambda: client.get("/page/spaces/launch/roadmap", headers=HOST).status_code == 404)
+    assert until(lambda: client.get(f"/page/{layout.space('launch', 'roadmap')}", headers=HOST).status_code == 404)
     assert leave("apollo").status_code == 404                            # not twice
     # The message is said to nobody it isn't true of.
     sign_in(client, "carol")
@@ -552,13 +552,13 @@ def test_a_groups_end_takes_its_entries_out_of_every_list(client, wiki, launch):
     assert files(wiki) == before and git(wiki, "rev-parse", "HEAD") == head
     for who, sees in (("alice", False), ("bob", False), ("carol", True), ("dana", False)):
         sign_in(client, who)
-        assert until(lambda: ("onlycrew" in page(client, "/page/spaces/crew/rota")) == sees), who
-        assert ("onlylaunch" in page(client, "/page/spaces/launch/roadmap")) == sees, who
+        assert until(lambda: ("onlycrew" in page(client, f"/page/{layout.space('crew', 'rota')}")) == sees), who
+        assert ("onlylaunch" in page(client, f"/page/{layout.space('launch', 'roadmap')}")) == sees, who
     # A group made later as apollo is in none of it.
     sign_in(client, "bob")
     assert make(client, "apollo").status_code == 303
     assert until(lambda: "👥 apollo" in page(client))
-    assert client.get("/page/spaces/crew/rota", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('crew', 'rota')}", headers=HOST).status_code == 404
 
 
 def test_a_group_without_spaces_is_removed_too(client, wiki):

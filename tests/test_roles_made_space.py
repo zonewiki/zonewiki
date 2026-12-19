@@ -128,7 +128,7 @@ def test_who_reads_a_made_space_changes_nothing_in_it(client, reader, method, pa
 def test_an_outsider_is_answered_as_for_a_space_that_isnt_there(client, outsider, method, path, kwargs):
     """The same write with hand's name and with one no space has: the same answer."""
     def ask(name):
-        swap = lambda s: s.replace("spaces/hand", f"spaces/{name}").replace("group:hand", f"group:{name}")
+        swap = lambda s: s.replace(layout.space("hand"), f"spaces/{name}").replace("group:hand", f"group:{name}")
         kw = {k: {kk: swap(vv.format(**IDS)) if isinstance(vv, str) else vv for kk, vv in (v() if callable(v) else v).items()}
               for k, v in kwargs.items()}
         resp = client.open(swap(path.format(**IDS)), method=method, headers=HOST, **kw)

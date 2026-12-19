@@ -31,7 +31,7 @@ import uuid
 
 import pytest
 
-from tests import settings
+from tests import layout, settings
 from tests.conftest import HOST
 
 SIZES = {"small": (10, 5, 300, 1000), "team": (100, 40, 5000, 25000)}
@@ -121,12 +121,12 @@ def team(git_wiki_dir, monkeypatch):
     root = git_wiki_dir
     dump = lambda path, data: (path.parent.mkdir(parents=True, exist_ok=True),
                                path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"))
-    dump(root / "_tasks/tasks.json", [task(rng, users, lists) for _ in range(OPEN)])
-    dump(root / "_tasks/closed.json", [task(rng, users, lists, closed=True) for _ in range(CLOSED)])
-    (root / "_tasks/lists.json").write_text(json.dumps(
+    dump(root / layout.tasks_file(), [task(rng, users, lists) for _ in range(OPEN)])
+    dump(root / layout.closed_file(), [task(rng, users, lists, closed=True) for _ in range(CLOSED)])
+    (root / layout.lists_file()).write_text(json.dumps(
         {"lists": [{"name": n} for n in lists], "pinned": lists[:3]}), encoding="utf-8")
     for u in users:      # everyone's Inbox
-        dump(root / f"spaces/~/{u}/_tasks/tasks.json", [task(rng, users, lists, private=True) for _ in range(10)])
+        dump(root / layout.tasks_file(layout.own(u)), [task(rng, users, lists, private=True) for _ in range(10)])
     (root / "plain.md").write_text("# Plain\n\nNo task list here.\n", encoding="utf-8")
     git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     git("add", "-A")
@@ -407,9 +407,9 @@ def test_the_tasks_at_a_teams_size(team, client):
     got["the server's memory (MB)"] = int(status.split("VmRSS:")[1].split()[0]) / 1024
 
     print(f"\n\nTasks at a team's size: {USERS} users, {LISTS} lists, {OPEN} open and {CLOSED} closed tasks; "
-          f"{sum(p.stat().st_size for p in (root / '_tasks').rglob('tasks.json')) / 1e6:.1f} MB open, "
-          f"{sum(p.stat().st_size for p in (root / '_tasks').rglob('closed*.json')) / 1e6:.1f} MB closed, "
-          f"in {len(list((root / '_tasks').rglob('*.json')))} files\n")
+          f"{sum(p.stat().st_size for p in (root / layout.tasks()).rglob('tasks.json')) / 1e6:.1f} MB open, "
+          f"{sum(p.stat().st_size for p in (root / layout.tasks()).rglob('closed*.json')) / 1e6:.1f} MB closed, "
+          f"in {len(list((root / layout.tasks()).rglob('*.json')))} files\n")
     report(got)
 
 
@@ -445,7 +445,7 @@ def paged(team, monkeypatch):
     for g in groups:
         (root / "spaces" / g).mkdir(parents=True)
         for i in range(GROUP_PAGES):
-            (root / f"spaces/{g}/note{i:03d}.md").write_text(page(f"{g} note {i}", f"Only for {g}: word{g}."), encoding="utf-8")
+            (root / layout.space(g, f"note{i:03d}.md")).write_text(page(f"{g} note {i}", f"Only for {g}: word{g}."), encoding="utf-8")
     (root / "AGENTS.md").write_text("# Guide\n\n@area00/page0000.md\n", encoding="utf-8")
     git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     git("add", "-A")
@@ -500,10 +500,10 @@ def test_pages_and_groups_at_a_teams_size(paged, client):
     # A group's word is found by who is in the group, and by nobody else.
     assert any(r.get("slug", "").startswith(f"spaces/{mine}/") for r in search(me, f"word{mine}").get_json())
     assert not [r for r in search(me, f"word{other}").get_json() if r.get("slug", "").startswith(f"spaces/{other}/")]
-    assert me.get(f"/page/spaces/{other}/note000", headers=HOST).status_code == 404
+    assert me.get(f"/page/{layout.space(other, 'note000')}", headers=HOST).status_code == 404
 
     get = lambda url: (lambda: me.get(url, headers=HOST))
-    ms, resp = timed(get(f"/page/spaces/{mine}/note000"))
+    ms, resp = timed(get(f"/page/{layout.space(mine, 'note000')}"))
     assert resp.status_code == 200
     got["a group's page (ms)"] = ms
     ms, resp = timed(get("/api/pages-list"))
@@ -610,7 +610,7 @@ def test_a_large_group(team, monkeypatch, client):
         path.parent.mkdir(exist_ok=True)
         path.write_text(page(f"Page {i}"), encoding="utf-8")
     for i in range(LARGE_GROUP):
-        path = root / f"spaces/big/f{i % 50:02d}/note{i:05d}.md"
+        path = root / layout.space("big", f"f{i % 50:02d}", f"note{i:05d}.md")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page(f"big note {i}", "Only for big: wordbig."), encoding="utf-8")
     git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
@@ -631,7 +631,7 @@ def test_a_large_group(team, monkeypatch, client):
     def edited(n):
         """A page of the group written anew, its mtime another than before."""
         time.sleep(1.1)
-        (root / f"spaces/big/f00/note{n * 50:05d}.md").write_text(page("Edited", f"zzedited{n}"), encoding="utf-8")
+        (root / layout.space("big", "f00", f"note{n * 50:05d}.md")).write_text(page("Edited", f"zzedited{n}"), encoding="utf-8")
 
     got = {}
     out, member = signed_in(users[0]), signed_in(users[1])

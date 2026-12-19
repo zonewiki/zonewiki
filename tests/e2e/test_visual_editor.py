@@ -12,7 +12,7 @@ from playwright.sync_api import expect
 
 from editor_driver import markdown_field, switch_editor
 from test_format_bar import hint_scrolls
-from tests import settings
+from tests import layout, settings
 
 # A page whose markdown the visual editor would write otherwise: written
 # back untouched, it must stay byte for byte.
@@ -1484,7 +1484,7 @@ def test_a_file_pasted_in_the_visual_editor_stands_as_a_chip_until_linked(page, 
     expect(box.locator(".zv-uploading")).to_have_count(0)
     expect(box.locator("a", has_text="notes.txt")).to_have_count(1)
     assert visual_uploads_text(page) == "# Files\n\nSee here [notes.txt](/_assets/notes.txt)\n"
-    assert (wiki.root / "_assets" / "notes.txt").read_bytes() == b"hello"
+    assert (wiki.root / layout.uploads(layout.MAIN, "notes.txt")).read_bytes() == b"hello"
 
 
 def test_an_image_attached_or_a_file_dropped_in_the_visual_editor_goes_in(page, wiki):
@@ -1519,8 +1519,8 @@ def test_a_files_name_goes_into_the_visual_editor_as_text(page, wiki):
 
 
 def test_a_name_clash_in_the_visual_editor_asks_for_another(page, wiki):
-    (wiki.root / "_assets").mkdir(exist_ok=True)
-    (wiki.root / "_assets" / "notes.txt").write_bytes(b"old")
+    (wiki.root / layout.uploads()).mkdir(exist_ok=True)
+    (wiki.root / layout.uploads(layout.MAIN, "notes.txt")).write_bytes(b"old")
     box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee\n")
     visual_uploads_caret_end(page, box, "See")
     page.evaluate(VISUAL_UPLOADS_PASTE, ["notes.txt", "text/plain"])
@@ -1530,7 +1530,7 @@ def test_a_name_clash_in_the_visual_editor_asks_for_another(page, wiki):
     page.locator("#upload-conflict-confirm").click()
     expect(box.locator("a", has_text="notes2.txt")).to_have_count(1)
     assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](/_assets/notes2.txt)\n"
-    assert (wiki.root / "_assets" / "notes.txt").read_bytes() == b"old"
+    assert (wiki.root / layout.uploads(layout.MAIN, "notes.txt")).read_bytes() == b"old"
     # Cancelled: the chip goes, nothing is linked.
     page.evaluate(VISUAL_UPLOADS_PASTE, ["notes.txt", "text/plain"])
     expect(modal).to_be_visible()

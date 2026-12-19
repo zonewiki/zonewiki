@@ -17,7 +17,7 @@ from playwright.sync_api import expect
 
 from test_visual_edits import visual_edits_caret
 from test_visual_roundtrip import visual_rt, visual_rt_mount
-from tests import settings
+from tests import layout, settings
 
 XSS = '<img src=x onerror="window.visualPasteHit=1">'
 # Raw HTML that would run on the page (tags, not &lt;… nor in a code block).
@@ -469,7 +469,7 @@ def test_copy_image_uploads_its_file_and_says_nothing(page, wiki):
 ALT_XSS = "<img src=x onerror='window.visualPasteHit=1' a=&quot;"
 
 
-@pytest.mark.parametrize("src", ["/_assets/a.png", f"data:image/png;base64,{PNG}"], ids=["wiki", "data"])
+@pytest.mark.parametrize("src", ["/" + layout.uploads(layout.MAIN, "a.png"), f"data:image/png;base64,{PNG}"], ids=["wiki", "data"])
 def test_an_images_description_is_written_as_text(page, wiki, src):
     visual_paste_open(page, wiki, "")
     visual_rt(page, "ed.commands.focus('start')")

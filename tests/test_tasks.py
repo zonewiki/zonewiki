@@ -737,7 +737,7 @@ class TestConcurrentWriteSafety:
         """A zero-length _deck.json (a torn write) must not be treated as an
         empty list and clobbered — the create is refused with 503."""
         create_task(client, title="Keeper")
-        tasks_file = wiki_dir / layout.tasks() / "tasks.json"
+        tasks_file = wiki_dir / layout.tasks_file()
         tasks_file.write_text("", encoding="utf-8")  # simulate a torn write
         resp = create_task(client, title="Would clobber")
         assert resp.status_code == 503
@@ -746,7 +746,7 @@ class TestConcurrentWriteSafety:
 
     def test_corrupt_tasks_file_is_not_overwritten(self, client, wiki_dir):
         create_task(client, title="Keeper")
-        tasks_file = wiki_dir / layout.tasks() / "tasks.json"
+        tasks_file = wiki_dir / layout.tasks_file()
         tasks_file.write_text("{ this is not json", encoding="utf-8")
         resp = create_task(client, title="Would clobber")
         assert resp.status_code == 503
@@ -754,7 +754,7 @@ class TestConcurrentWriteSafety:
 
     def test_genuinely_empty_tasks_still_creates(self, client, wiki_dir):
         """An empty tasks is stored as '[]', which must still accept new tasks."""
-        tasks_file = wiki_dir / layout.tasks() / "tasks.json"
+        tasks_file = wiki_dir / layout.tasks_file()
         tasks_file.write_text("[]", encoding="utf-8")
         resp = create_task(client, title="First")
         assert resp.status_code == 201
@@ -1630,7 +1630,7 @@ class TestTagCleaning:
         assert t["tags"] == ["a-b", "c"]
 
     def test_hand_edited_file_is_cleaned_on_read(self, client, wiki_dir):
-        (wiki_dir / layout.tasks() / "tasks.json").write_text(json.dumps([
+        (wiki_dir / layout.tasks_file()).write_text(json.dumps([
             {"id": "t", "title": "T", "tags": ["locallm xxx", "#x"], "created_at": "2026-01-01T00:00:00"},
         ]), encoding="utf-8")
         [t] = client.get("/api/tasks").get_json()
@@ -1709,7 +1709,7 @@ class TestLists:
         assert create_task(client, list="nope").status_code == 400
         # In the file after its tags, and only when it is in one.
         assert client.put(url, json={"list": "groceries"}).get_json()["list"] == "groceries"
-        text = (settings.ZONE_DATA / "_tasks/lists/groceries/tasks.json").read_text()       # in its list's folder
+        text = (settings.ZONE_DATA / layout.tasks_file(layout.MAIN, "groceries")).read_text()       # in its list's folder
         assert '    "tags": [\n      "x"\n    ],\n    "list": "groceries",\n' in text and text.count('"list"') == 1
         assert '"list"' not in own_tasks_file(settings.ZONE_DATA).read_text()
 
@@ -2376,7 +2376,7 @@ def test_a_page_brings_a_short_lists_tasks_only(client, wiki_dir):
     block = lambda: json.loads(client.get("/tasks").get_data(as_text=True)
                                .split('class="tasks-initial">', 1)[1].split("</script>", 1)[0])
     tasks = [{"id": f"t{i}", "title": f"Task {i}", "created_at": "2026-01-01T09:00:00"} for i in range(150)]
-    path = wiki_dir / layout.tasks() / "tasks.json"
+    path = wiki_dir / layout.tasks_file()
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(tasks))
     assert len(block()["tasks"]) == 150

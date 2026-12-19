@@ -86,7 +86,7 @@ class TestSave:
         # are All tasks' here, its tabs' names and WIP limits All tasks' tabs'.
         for own in ({"limit": "5"}, {"labels": "To_buy,Cart"}, {"new": "weekly"}):
             assert save(client, page="lists", index=1, was="tag=shop keep=1 assignee=me view=open group=none", set=own).status_code == 400
-        registry = wiki_dir / layout.tasks() / "lists.json"
+        registry = wiki_dir / layout.lists_file()
         old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
         registry.write_text(json.dumps({**old, "all_tabs": tabs_of_labels("To_buy,Cart", "5")}))
         html = client.get("/page/lists", headers=HOST).get_data(as_text=True)
@@ -124,7 +124,7 @@ class TestSave:
         for own in ({"limit": "5"}, {"labels": "To_buy,Cart"}):
             assert save(client, list="shop", set=own).status_code == 400
         assert save(client, list="shop", was_tabs=[{"name": "Open", "open": "1"}], tabs=tabs_of_labels("To_buy,Cart", "5")).status_code == 200
-        registry = wiki_dir / layout.tasks() / "lists.json"
+        registry = wiki_dir / layout.lists_file()
         assert ('    {"name": "shop", "group": "none", "keep": "1", "new": "weekly", '
                 f'"owners": ["{settings.TEST_USER}"], "tabs": [\n') in registry.read_text()
         assert path.read_text() == text             # no page is written
@@ -153,7 +153,7 @@ class TestSave:
         # of the others leaves as it is.
         assert save(client, all=True, was="", set={"limit": "4"}).status_code == 400
         assert save(client, all=True, was="", set={"labels": "Backlog,Now"}).status_code == 400
-        registry = wiki_dir / layout.tasks() / "lists.json"
+        registry = wiki_dir / layout.lists_file()
         old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
         registry.write_text(json.dumps({**old, "all": {"limit": "4", "labels": "Backlog,Now"}}))
         resp = save(client, all=True, was="", set={"view": "open"})
@@ -176,7 +176,7 @@ class TestSave:
         # is none (a name from before, written by hand): that one is left
         # out, not every setting beside it.
         make_list(client, "shop", headers=HOST)
-        registry = wiki_dir / layout.tasks() / "lists.json"
+        registry = wiki_dir / layout.lists_file()
         data = json.loads(registry.read_text())
         data["all"] = {"group": "week", "view": "open"}
         registry.write_text(json.dumps(data))
@@ -220,7 +220,7 @@ class TestSave:
                     tabs=[{"name": "Open", "open": "1", "limit": "20"}, {"name": "Soon", "filter": "by:+7"}]).status_code == 200
         data = json.loads(own_tasks_file(wiki_dir, "lists.json").read_text())
         assert data["inbox"] == {"view": "open", "group": "none"} and data["inbox_tabs"][1] == {"name": "Soon", "filter": "by:+7"}
-        shared = wiki_dir / layout.tasks() / "lists.json"
+        shared = wiki_dir / layout.lists_file()
         assert not shared.exists() or "inbox" not in json.loads(shared.read_text())
         html = client.get("/tasks?list=inbox", headers=HOST).get_data(as_text=True)
         assert ">Soon</button>" in html and 'data-tabs-whose="inbox"' in html and 'data-init-limit="20"' in html

@@ -155,7 +155,7 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
         assert asked(client, rename(client, "plans", layout.space("dev", "plans"), confirmed=wrong)), wrong
     assert (wiki / "plans.md").exists()
     resp = rename(client, "plans", layout.space("dev", "plans"), confirmed=yes_of(body))
-    assert resp.headers["Location"] == "/page/spaces/dev/plans"
+    assert resp.headers["Location"] == f"/page/{layout.space('dev', 'plans')}"
     assert (wiki / layout.space("dev", "plans.md")).exists() and not (wiki / "plans.md").exists()
     assert "See [[plans]]." in (wiki / "notes/b.md").read_text()          # the space it left keeps its links as they were
     # Back to more people, asked too, with who gains it.
@@ -196,23 +196,23 @@ def test_an_editor_takes_a_page_from_the_others_asked_first(client, wiki):
     space, takes a page everyone sees into her own, asked first."""
     sign_in(client, "erin")
     assert say.loses(what=say.quoted("plans"), left=say.MAIN, space=say.personal("erin"), seen=say.sees("erin")) in asked(client, rename(client, "plans", layout.own("erin", "plans")))
-    assert moved(client, "plans", layout.own("erin", "plans")).headers["Location"] == "/page/spaces/~/erin/plans"
+    assert moved(client, "plans", layout.own("erin", "plans")).headers["Location"] == f"/page/{layout.own('erin', 'plans')}"
 
 
 def test_a_page_its_sharer_shared_and_others_changed_is_taken_back_alike(client, wiki):
     """Taking back is no rule of its own any more: alice shares a draft, bob
     changes it, and she still moves it back, asked first, as anyone who
     writes in both may."""
-    client.post("/api/save/spaces/~/alice/draft", data={"content": "# Draft\n\nHers.\n"}, headers=HOST)
+    client.post(f"/api/save/{layout.own('alice', 'draft')}", data={"content": "# Draft\n\nHers.\n"}, headers=HOST)
     assert moved(client, layout.own("alice", "draft"), "draft").headers["Location"] == "/page/draft"
     sign_in(client, "bob")
     assert client.post("/api/save/draft", data={"content": "# Draft\n\nHers, and bob's.\n"}, headers=HOST).status_code == 200
     sign_in(client, "alice")
     assert say.loses(what=say.quoted("draft")) in asked(client, rename(client, "draft", layout.own("alice", "draft")))
-    assert moved(client, "draft", layout.own("alice", "draft")).headers["Location"] == "/page/spaces/~/alice/draft"
+    assert moved(client, "draft", layout.own("alice", "draft")).headers["Location"] == f"/page/{layout.own('alice', 'draft')}"
     # bob does the same with a page someone else wrote.
     sign_in(client, "bob")
-    assert moved(client, "plans", layout.own("bob", "plans")).headers["Location"] == "/page/spaces/~/bob/plans"
+    assert moved(client, "plans", layout.own("bob", "plans")).headers["Location"] == f"/page/{layout.own('bob', 'plans')}"
 
 
 def test_an_admin_moves_only_where_they_write(client, wiki):
@@ -253,7 +253,7 @@ def test_a_viewer_moves_nothing(client, wiki):
 def test_a_rename_within_a_space_asks_nothing(client, wiki):
     assert rename(client, "plans", "plans-2026").headers["Location"] == "/page/plans-2026"
     assert rename(client, "notes/a", "archive/a").headers["Location"] == "/page/archive/a"
-    assert rename(client, layout.space("dev", "roadmap"), layout.space("dev", "later/roadmap")).headers["Location"] == "/page/spaces/dev/later/roadmap"
+    assert rename(client, layout.space("dev", "roadmap"), layout.space("dev", "later/roadmap")).headers["Location"] == f"/page/{layout.space('dev', 'later', 'roadmap')}"
 
 
 def test_the_question_is_the_servers_not_the_links(client, wiki):
@@ -402,8 +402,8 @@ def test_a_connection_moves_only_between_spaces_it_was_given(client, wiki):
 # ── Move to space… and Make shared… ────────────────────────────────────────
 
 def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wiki):
-    client.post("/api/save/spaces/~/alice/idea", data={"content": "# Idea\n"}, headers=HOST)
-    body = client.get("/page/spaces/~/alice/idea", headers=HOST).get_data(as_text=True)
+    client.post(f"/api/save/{layout.own('alice', 'idea')}", data={"content": "# Idea\n"}, headers=HOST)
+    body = client.get(f"/page/{layout.own('alice', 'idea')}", headers=HOST).get_data(as_text=True)
     choices = share_choices(body)
     assert [c.split("#")[0] for c in choices] == [layout.space("dev", "idea"), layout.space("ops", "idea"), "idea"], choices
     assert all(re.fullmatch(r"[^#]+#[0-9a-f]{12}", c) for c in choices), choices
@@ -411,17 +411,17 @@ def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wi
     assert say.gains(say.quoted(layout.own("alice", "idea")), "@dev", "dev", say.sees("alice"), "carol and vera") in body
     assert 'name="confirmed"' not in body.split('id="page-privacy-dialog"', 1)[1].split("</dialog>", 1)[0]
     # The old word confirms nothing: asked, not moved.
-    resp = client.post("/rename/spaces/~/alice/idea", data={"from": "page", "new_name": layout.space("dev", "idea"), "confirmed": "share"}, headers=HOST)
+    resp = client.post(f"/rename/{layout.own('alice', 'idea')}", data={"from": "page", "new_name": layout.space("dev", "idea"), "confirmed": "share"}, headers=HOST)
     assert asked(client, resp) and (wiki / layout.own("alice", "idea.md")).exists()
     # Nor does a choice's name alone, or a name not offered with its yes.
     for wrong in (layout.space("dev", "idea"), "spaces/dev/later/idea#" + choices[0].split("#")[1]):
-        resp = client.post("/rename/spaces/~/alice/idea", data={"from": "page", "share_to": wrong}, headers=HOST)
+        resp = client.post(f"/rename/{layout.own('alice', 'idea')}", data={"from": "page", "share_to": wrong}, headers=HOST)
         assert asked(client, resp) and (wiki / layout.own("alice", "idea.md")).exists(), wrong
     # A choice is the yes to it.
-    resp = client.post("/rename/spaces/~/alice/idea", data={"from": "page", "share_to": choices[0]}, headers=HOST)
-    assert resp.headers["Location"] == "/page/spaces/dev/idea" and (wiki / layout.space("dev", "idea.md")).exists()
+    resp = client.post(f"/rename/{layout.own('alice', 'idea')}", data={"from": "page", "share_to": choices[0]}, headers=HOST)
+    assert resp.headers["Location"] == f"/page/{layout.space('dev', 'idea')}" and (wiki / layout.space("dev", "idea.md")).exists()
     # From a space, Move to space… offers the others she writes in and her own, the way back too.
-    body = client.get("/page/spaces/dev/idea", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.space('dev', 'idea')}", headers=HOST).get_data(as_text=True)
     assert [c.split("#")[0] for c in share_choices(body)] == [layout.space("ops", "idea"), layout.own("alice", "idea"), "idea"]
     # From the main space: her spaces and her own.
     body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
@@ -435,18 +435,18 @@ def test_share_offers_nothing_where_she_doesnt_write(client, wiki):
     assert [c.split("#")[0] for c in share_choices(body)] == [layout.own("erin", "plans")]
     assert layout.space("dev") not in body and "@dev" not in body
     sign_in(client, "vera")
-    body = client.get("/page/spaces/dev/roadmap", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.space('dev', 'roadmap')}", headers=HOST).get_data(as_text=True)
     assert "share_to" not in body and "Move to space…" not in body
 
 
 def test_make_shared_shows_the_question_and_is_the_yes(client, wiki):
     sign_in(client, "erin")
-    client.post("/api/save/spaces/~/erin/trip", data={"content": "# Trip\n"}, headers=HOST)
-    body = client.get("/page/spaces/~/erin/trip", headers=HOST).get_data(as_text=True)
+    client.post(f"/api/save/{layout.own('erin', 'trip')}", data={"content": "# Trip\n"}, headers=HOST)
+    body = client.get(f"/page/{layout.own('erin', 'trip')}", headers=HOST).get_data(as_text=True)
     dialog = body.split('id="page-privacy-dialog"', 1)[1].split("</dialog>", 1)[0]
     assert "Make shared" in dialog and say.gains(None, "everyone and admins", say.MAIN, say.sees("erin"), "") in dialog
     assert [c.split("#")[0] for c in share_choices(dialog)] == ["trip"] and 'name="confirmed"' not in dialog
-    resp = client.post("/rename/spaces/~/erin/trip", data={"from": "page", "share_to": share_choices(dialog)[0]}, headers=HOST)
+    resp = client.post(f"/rename/{layout.own('erin', 'trip')}", data={"from": "page", "share_to": share_choices(dialog)[0]}, headers=HOST)
     assert resp.headers["Location"] == "/page/trip"
 
 
@@ -480,11 +480,11 @@ def test_move_to_wiki_asks_and_offers_the_spaces_she_writes_in(client, wiki):
         resp = client.post(f"/promote/{note}", data={"folder": folder, "name": "standup", "confirmed": wrong}, headers=HOST)
         assert query(resp, "promote_to") == f"{folder}/standup" and (wiki / f"{note}.md").exists()
     resp = client.post(f"/promote/{note}", data={"folder": layout.space("dev"), "name": "standup", "confirmed": said}, headers=HOST)
-    assert resp.headers["Location"] == "/page/spaces/dev/standup" and (wiki / layout.space("dev", "standup.md")).exists()
+    assert resp.headers["Location"] == f"/page/{layout.space('dev', 'standup')}" and (wiki / layout.space("dev", "standup.md")).exists()
     # Into her own space it stays where it is: nothing to ask.
     note = note_of(client, "Mine")
     assert client.post(f"/promote/{note}", data={"folder": layout.own("alice", "ideas"), "name": "mine"}, headers=HOST).headers["Location"] \
-        == "/page/spaces/~/alice/ideas/mine"
+        == f"/page/{layout.own('alice', 'ideas', 'mine')}"
 
 
 def test_move_to_wiki_moves_nothing_where_she_doesnt_write(client, wiki):
@@ -515,9 +515,9 @@ def test_what_those_left_out_keep(client, wiki):
     """The question says they keep the page's versions up to now: they do
     (its history is read by its path), and nothing of what comes after."""
     assert moved(client, "plans", layout.space("dev", "plans")).status_code == 302
-    client.post("/api/save/spaces/dev/plans", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
+    client.post(f"/api/save/{layout.space('dev', 'plans')}", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
     sign_in(client, "bob")
-    assert client.get("/page/spaces/dev/plans", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('dev', 'plans')}", headers=HOST).status_code == 404
     first = git(wiki, "log", "--format=%h", "--diff-filter=A", "--", "plans.md").split()[-1]
     assert "The first version" in client.get(f"/revision/plans/{first}", headers=HOST).get_data(as_text=True)
     for path in ("/history/plans", "/page/plans", "/page/_deleted", "/api/search?q=reads", f"/revision/spaces/dev/plans/{first}"):
@@ -538,14 +538,14 @@ def test_a_page_moved_to_fewer_people_takes_its_files_there_not_to_everyone(clie
     (wiki / layout.space("dev", "plans.md")).write_text("# Plans\n\n![photo](/spaces/dev/_assets/photo.png)\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "dev's plans")
-    assert moved(client, layout.space("dev", "plans"), layout.own("alice", "plans")).headers["Location"] == "/page/spaces/~/alice/plans"
+    assert moved(client, layout.space("dev", "plans"), layout.own("alice", "plans")).headers["Location"] == f"/page/{layout.own('alice', 'plans')}"
     assert not (wiki / layout.uploads(layout.MAIN, "photo.png")).exists()
     assert (wiki / layout.uploads(layout.own("alice"), "photo.png")).read_bytes() == b"dev's photo"
     assert "/spaces/~alice/_assets/photo.png" in (wiki / layout.own("alice", "plans.md")).read_text()
     assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).data == b"dev's photo"
     assert layout.uploads(layout.own("alice"), "photo.png") in git(wiki, "show", "--name-only", "--format=", "HEAD")    # in the move's commit
     sign_in(client, "bob")
-    assert client.get("/_assets/photo.png", headers=HOST).status_code == 404
+    assert client.get("/" + layout.uploads(layout.MAIN, "photo.png"), headers=HOST).status_code == 404
     assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).status_code == 404
 
 
@@ -571,7 +571,7 @@ def test_a_page_moved_out_is_in_the_deleted_pages_of_the_space_it_left(client, w
     own, while the moved page stays where it went; nothing there names
     where it went."""
     assert moved(client, "plans", layout.space("dev", "plans")).status_code == 302
-    client.post("/api/save/spaces/dev/plans", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
+    client.post(f"/api/save/{layout.space('dev', 'plans')}", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
     sign_in(client, "bob")
     pages = deleted_pages(client)
     assert pages.get("plans", "").startswith("/restore-deleted/plans/"), pages
@@ -591,13 +591,13 @@ def test_a_page_moved_out_is_in_the_deleted_pages_of_the_space_it_left(client, w
 def test_the_prompt_at_the_old_name_brings_back_the_space_s_last_version(client, wiki):
     """bob, in ops alone, opens the old name of a page moved to dev after
     other pages were saved: its prompt restores ops's last version there."""
-    assert client.post("/api/save/spaces/ops/other", data={"content": "# Other\n"}, headers=HOST).status_code == 200
+    assert client.post(f"/api/save/{layout.space('ops', 'other')}", data={"content": "# Other\n"}, headers=HOST).status_code == 200
     assert moved(client, layout.space("ops", "run"), layout.space("dev", "run")).status_code == 302
     sign_in(client, "bob")
-    page = client.get("/page/spaces/ops/run", headers=HOST).get_data(as_text=True)
+    page = client.get(f"/page/{layout.space('ops', 'run')}", headers=HOST).get_data(as_text=True)
     assert layout.space("dev") not in page
     action = re.search(r'<form method="post" action="([^"]+)"', page)[1]
-    assert client.post(action, headers=HOST).headers["Location"] == "/page/spaces/ops/run"
+    assert client.post(action, headers=HOST).headers["Location"] == f"/page/{layout.space('ops', 'run')}"
     assert (wiki / layout.space("ops", "run.md")).read_text() == "# Run\n" and (wiki / layout.space("dev", "run.md")).exists()
 
 
@@ -616,7 +616,7 @@ def test_a_page_moved_between_spaces_is_deleted_only_in_the_one_it_left(client, 
     pages = deleted_pages(client)
     assert pages.get(layout.space("ops", "run"), "").startswith("/restore-deleted/spaces/ops/run/"), pages
     assert layout.space("dev") not in client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
-    assert client.post(pages[layout.space("ops", "run")], headers=HOST).headers["Location"] == "/page/spaces/ops/run"
+    assert client.post(pages[layout.space("ops", "run")], headers=HOST).headers["Location"] == f"/page/{layout.space('ops', 'run')}"
     assert (wiki / layout.space("ops", "run.md")).read_text() == "# Run\n" and (wiki / layout.space("dev", "run.md")).exists()
 
 
@@ -640,7 +640,7 @@ def test_a_folder_moved_out_lists_each_page(client, wiki):
 
 
 def test_a_page_moved_out_of_a_personal_space_is_deleted_for_its_user_alone(client, wiki):
-    client.post("/api/save/spaces/~/alice/draft", data={"content": "# Draft\n\nHers.\n"}, headers=HOST)
+    client.post(f"/api/save/{layout.own('alice', 'draft')}", data={"content": "# Draft\n\nHers.\n"}, headers=HOST)
     assert moved(client, layout.own("alice", "draft"), layout.space("dev", "draft")).status_code == 302
     assert layout.own("alice", "draft") in deleted_pages(client)
     for who in ("carol", "bob"):
@@ -686,7 +686,7 @@ def test_a_page_back_or_made_again_at_its_old_name_is_not_deleted(client, wiki):
     assert moved(client, layout.space("dev", "plans"), "plans").status_code == 302
     assert "plans" not in deleted_pages(client) and layout.space("dev", "plans") in deleted_pages(client)
     assert moved(client, layout.space("ops", "run"), layout.space("dev", "run")).status_code == 302
-    assert client.post("/api/save/spaces/ops/run", data={"content": "# Run\n\nA new one.\n"}, headers=HOST).status_code == 200
+    assert client.post(f"/api/save/{layout.space('ops', 'run')}", data={"content": "# Run\n\nA new one.\n"}, headers=HOST).status_code == 200
     assert layout.space("ops", "run") not in deleted_pages(client)
 
 
@@ -705,7 +705,7 @@ def test_a_page_moved_out_of_the_main_space_takes_its_files_along(client, wiki):
     (wiki / "plans.md").write_text("# Plans\n\n![photo](/_assets/photo.png) ![far](https://example.com/_assets/photo.png)\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "A photo")
-    assert moved(client, "plans", layout.space("dev", "plans")).headers["Location"] == "/page/spaces/dev/plans"
+    assert moved(client, "plans", layout.space("dev", "plans")).headers["Location"] == f"/page/{layout.space('dev', 'plans')}"
     text = (wiki / layout.space("dev", "plans.md")).read_text()
     assert "![photo](/spaces/dev/_assets/photo.png)" in text and "](https://example.com/_assets/photo.png)" in text, text
     assert (wiki / layout.uploads(layout.space("dev"), "photo.png")).read_bytes() == b"main's photo"
@@ -735,7 +735,7 @@ def test_a_folder_moved_out_of_the_main_space_takes_every_pages_files_along(clie
 def test_a_page_takes_along_only_the_files_of_the_space_it_leaves(client, wiki):
     """A file of any other space than the one the page leaves isn't copied:
     its link stays as it was, and nothing of that space is written."""
-    for f in ("_assets/m.png", layout.uploads(layout.space("ops"), "o.png"), layout.uploads(layout.space("dev"), "d.png")):
+    for f in (layout.uploads(layout.MAIN, "m.png"), layout.uploads(layout.space("ops"), "o.png"), layout.uploads(layout.space("dev"), "d.png")):
         (wiki / f).parent.mkdir(parents=True, exist_ok=True)
         (wiki / f).write_bytes(f.encode())
     shows = "![m](/_assets/m.png) ![o](/spaces/ops/_assets/o.png) ![d](/spaces/dev/_assets/d.png)\n"
@@ -747,7 +747,7 @@ def test_a_page_takes_along_only_the_files_of_the_space_it_leaves(client, wiki):
     assert (wiki / layout.own("alice", "plans.md")).read_text() == "# Plans\n\n" + shows.replace("/spaces/dev/", "/spaces/~alice/")
     assert sorted(p.name for p in (wiki / layout.uploads(layout.own("alice"))).iterdir()) == ["d.png"]
     assert moved(client, "plans", layout.space("ops", "plans")).status_code == 302
-    assert (wiki / layout.space("ops", "plans.md")).read_text() == "# Plans\n\n" + shows.replace("/_assets/m.png", "/spaces/ops/_assets/m.png")
+    assert (wiki / layout.space("ops", "plans.md")).read_text() == "# Plans\n\n" + shows.replace("/" + layout.uploads(layout.MAIN, "m.png"), "/" + layout.uploads(layout.space("ops"), "m.png"))
     assert sorted(p.name for p in (wiki / layout.uploads(layout.space("ops"))).iterdir()) == ["m.png", "o.png"]
     assert not (wiki / layout.uploads(layout.space("ops"), "d.png")).exists()
 
@@ -802,10 +802,10 @@ def test_a_moved_pages_copies_have_their_past_in_the_new_space_alone(client, wik
     sign_in(client, "bob")
     assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
     sign_in(client, "alice")
-    assert moved(client, "plans", layout.space("ops", "plans")).headers["Location"] == "/page/spaces/ops/plans"
+    assert moved(client, "plans", layout.space("ops", "plans")).headers["Location"] == f"/page/{layout.space('ops', 'plans')}"
     sign_in(client, "bob")
-    assert client.get("/spaces/ops/_assets/photo.png", headers=HOST).data == b"main's photo"
-    assert client.get("/_assets/photo.png", headers=HOST).status_code == 404
+    assert client.get("/" + layout.uploads(layout.space("ops"), "photo.png"), headers=HOST).data == b"main's photo"
+    assert client.get("/" + layout.uploads(layout.MAIN, "photo.png"), headers=HOST).status_code == 404
     for text in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, "bob", "history")):
         assert layout.uploads(layout.space("ops"), "photo.png") in text and "The photo from the trip" not in text, text
     log = git(wiki, "log", "--format=%s", "--", layout.uploads(layout.space("ops"), "photo.png")).splitlines()
@@ -817,9 +817,9 @@ def test_the_old_name_of_a_page_renamed_inside_its_space_offers_no_restore(clien
     Restore and is not in Deleted Pages, as a name never used isn't."""
     assert rename(client, layout.space("dev", "roadmap"), layout.space("dev", "road")).status_code == 302
     assert (wiki / layout.space("dev", "road.md")).exists()
-    resp = client.get("/page/spaces/dev/roadmap", headers=HOST)
+    resp = client.get(f"/page/{layout.space('dev', 'roadmap')}", headers=HOST)
     assert "restore-deleted" not in resp.get_data(as_text=True)
-    assert resp.status_code == client.get("/page/spaces/dev/nothere", headers=HOST).status_code
+    assert resp.status_code == client.get(f"/page/{layout.space('dev', 'nothere')}", headers=HOST).status_code
     assert layout.space("dev", "roadmap") not in deleted_pages(client)
 
 
@@ -939,12 +939,12 @@ def test_a_moved_pages_links_name_no_space_its_new_readers_dont_all_see(client, 
     same page from where run is now."""
     (wiki / layout.space("ops", "sib.md")).write_text("# Sib\n")
     text = "# Run\n\n[sib](sib) [md](sib.md) [also](./sib) [plans](../../plans) [road](../dev/roadmap.md)\n"
-    assert client.post("/api/save/spaces/ops/run", data={"content": text}, headers=HOST).status_code == 200
+    assert client.post(f"/api/save/{layout.space('ops', 'run')}", data={"content": text}, headers=HOST).status_code == 200
     assert moved(client, layout.space("ops", "run"), layout.space("dev", "run")).status_code == 302
     got = (wiki / layout.space("dev", "run.md")).read_text()
     assert got == "# Run\n\n[sib](sib) [md](sib.md) [also](./sib) [plans](../../plans) [road](roadmap.md)\n", got
     sign_in(client, "carol")
-    body = client.get("/page/spaces/dev/run", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.space('dev', 'run')}", headers=HOST).get_data(as_text=True)
     assert "ops" not in body.split('<article', 1)[1].split('</article>', 1)[0]
 
 
@@ -1088,10 +1088,10 @@ def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it(client, wiki):
     sign_in(client, "alice")
     assert moved(client, "notes/b", layout.space("ops", "b")).status_code == 302
     assert (wiki / layout.space("ops", "b.md")).read_text() == "# B\n\nSee [[plans]] and [the plans](../../plans).\n"
-    hers = client.get("/page/spaces/ops/b", headers=HOST).get_data(as_text=True)
+    hers = client.get(f"/page/{layout.space('ops', 'b')}", headers=HOST).get_data(as_text=True)
     assert hers.count('href="/page/plans"') == 2, hers
     sign_in(client, "bob")
-    his = client.get("/page/spaces/ops/b", headers=HOST).get_data(as_text=True)
+    his = client.get(f"/page/{layout.space('ops', 'b')}", headers=HOST).get_data(as_text=True)
     assert "/page/plans" not in his and "spaces/" not in his.split("<article", 1)[1].split("</article>", 1)[0]
 
 
@@ -1220,10 +1220,10 @@ def test_a_delete_beside_an_add_out_of_sight_is_no_move(client, wiki):
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):
     """A link's path names the space its new page is made in: one she
     writes in opens the editor, one she isn't in is no page."""
-    assert client.get("/page/spaces/dev/new-thing", headers=HOST).status_code in (200, 302)
+    assert client.get(f"/page/{layout.space('dev', 'new-thing')}", headers=HOST).status_code in (200, 302)
     sign_in(client, "erin")
-    assert client.get("/page/spaces/dev/new-thing", headers=HOST).status_code == 404
-    assert client.get("/edit/spaces/dev/new-thing", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('dev', 'new-thing')}", headers=HOST).status_code == 404
+    assert client.get(f"/edit/{layout.space('dev', 'new-thing')}", headers=HOST).status_code == 404
 
 
 # ── A main space everyone isn't in ─────────────────────────────────────────
@@ -1235,12 +1235,12 @@ def test_a_narrowed_main_space_is_moved_into_and_out_of_by_its_people_alone(clie
     (wiki / layout.member_list("main")).write_text("members = alice, carol:owns\n")
     sign_in(client, "erin")
     assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
-    client.post("/api/save/spaces/~/erin/trip", data={"content": "# Trip\n"}, headers=HOST)
+    client.post(f"/api/save/{layout.own('erin', 'trip')}", data={"content": "# Trip\n"}, headers=HOST)
     there = refused(client, rename(client, layout.own("erin", "trip"), "trip", confirmed="trip"))
     assert there and "alice" not in there and "carol" not in there and (wiki / layout.own("erin", "trip.md")).exists()
     resp = rename(client, "plans", layout.own("erin", "plans"), confirmed=layout.own("erin", "plans"))
     assert resp.status_code == rename(client, "nothere", layout.own("erin", "plans"), confirmed=layout.own("erin", "plans")).status_code == 404
-    body = client.get("/page/spaces/~/erin/trip", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.own('erin', 'trip')}", headers=HOST).get_data(as_text=True)
     assert "share_to" not in body and "Make shared…" not in body
     sign_in(client, "alice")
     assert asked(client, rename(client, "plans", layout.space("dev", "plans"))).startswith(
@@ -1294,8 +1294,8 @@ def test_restore_page_takes_no_folder(client, wiki):
     assert not (wiki / layout.space("dev", "f/p.md")).exists() and not (wiki / layout.space("dev", "f.md")).exists()
     assert git(wiki, "log", "-1", "--format=%H") == sha
     # bob, in ops alone: dev's folder is told as a folder nowhere is.
-    said = [errors(client, USERS["bob"][1], "restore_page", slug=s + "/", version=sha[:7]) for s in ("spaces/dev/f", "spaces/none/f")]
-    assert said[0][1] and said[0][0].replace("spaces/dev/f", "spaces/none/f") == said[1][0], said
+    said = [errors(client, USERS["bob"][1], "restore_page", slug=s + "/", version=sha[:7]) for s in (layout.space("dev", "f"), layout.space("none", "f"))]
+    assert said[0][1] and said[0][0].replace(layout.space("dev", "f"), layout.space("none", "f")) == said[1][0], said
 
 
 def test_a_restore_of_a_whole_move_from_before_reads_as_written(client, wiki):
@@ -1311,7 +1311,7 @@ def test_a_restore_of_a_whole_move_from_before_reads_as_written(client, wiki):
     subject = f"Restore spaces/dev/f/ from before {sha[:7]}"
     git(wiki, "commit", "-qm", subject)
     assert subject in changes_what(review_changes(client, "carol"))
-    resp = client.get("/history/spaces/dev/f/p", headers=HOST)
+    resp = client.get(f"/history/{layout.space('dev', 'f', 'p')}", headers=HOST)
     assert resp.status_code == 200 and subject in html.unescape(resp.get_data(as_text=True))
     for who in ("bob", "erin"):
         assert "from before" not in review_changes(client, who), who

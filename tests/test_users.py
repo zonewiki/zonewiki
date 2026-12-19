@@ -248,11 +248,11 @@ class TestPrivateHome:
     def test_opens_your_own_home_and_makes_it_once(self, client, git_wiki_dir, users):
         login(client, "alice", "alice-pw")
         resp = client.get("/private", headers=HOST)
-        assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/~/alice/index"
+        assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.own('alice', 'index')}"
         home = git_wiki_dir / layout.own("alice", "index.md")
         assert home.read_text().startswith("# Private\n") and "## Links" in home.read_text()
         assert authors(git_wiki_dir)[0] == ("alice", "Create spaces/~/alice/index")
-        assert "hidden from the other users of this wiki." in client.get("/page/spaces/~/alice/index", headers=HOST).data.decode()
+        assert "hidden from the other users of this wiki." in client.get(f"/page/{layout.own('alice', 'index')}", headers=HOST).data.decode()
         home.write_text("# Mine\n\n[[plans]]\n")
         client.get("/private", headers=HOST)
         assert home.read_text() == "# Mine\n\n[[plans]]\n"   # a later visit leaves it alone
@@ -263,7 +263,7 @@ class TestPrivateHome:
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
         resp = client.get("/private", headers=HOST)
-        assert resp.headers["Location"] == "/page/spaces/~/bob/index"
+        assert resp.headers["Location"] == f"/page/{layout.own('bob', 'index')}"
         assert (git_wiki_dir / layout.own("bob", "index.md")).exists()
 
     def test_needs_a_login(self, client, users):
@@ -274,8 +274,8 @@ class TestPrivateHome:
         login(client, "alice", "alice-pw")
         client.get("/private", headers=HOST)
         home = wiki_dir / layout.own("alice", "index.md")
-        assert client.post("/delete/spaces/~/alice/index", headers=HOST).status_code == 400
-        assert client.post("/rename/spaces/~/alice/index", data={"new_name": layout.own("alice", "start")},
+        assert client.post(f"/delete/{layout.own('alice', 'index')}", headers=HOST).status_code == 400
+        assert client.post(f"/rename/{layout.own('alice', 'index')}", data={"new_name": layout.own("alice", "start")},
                            headers=HOST).status_code == 400
         for tool, args in [("delete_page", {"slug": layout.own("alice", "index")}),
                            ("rename_page", {"slug": layout.own("alice", "index"), "new_slug": layout.own("alice", "start")})]:
@@ -285,7 +285,7 @@ class TestPrivateHome:
         # Another page in the folder is an ordinary private page.
         write = wiki_dir / layout.own("alice", "diary.md")
         write.write_text("# Diary\n")
-        assert client.post("/delete/spaces/~/alice/diary", headers=HOST).status_code in (200, 302)
+        assert client.post(f"/delete/{layout.own('alice', 'diary')}", headers=HOST).status_code in (200, 302)
 
 class TestMakeShared:
     """Make shared (the page menu: a rename out of the user's private folder), a
@@ -358,8 +358,8 @@ class TestMakeShared:
         (git_wiki_dir / layout.own("alice", "other.md")).write_text("# Other\n\n![a](/spaces/~alice/_assets/a.png)\n")
         subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
         subprocess.run(["git", "commit", "-qm", "Her pages"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
-        body = alice.get("/page/spaces/~/alice/trip", headers=HOST).get_data(as_text=True)
-        resp = alice.post("/rename/spaces/~/alice/trip", data={"from": "page", "share_to": share_choice(body, "trip")}, headers=HOST)
+        body = alice.get(f"/page/{layout.own('alice', 'trip')}", headers=HOST).get_data(as_text=True)
+        resp = alice.post(f"/rename/{layout.own('alice', 'trip')}", data={"from": "page", "share_to": share_choice(body, "trip")}, headers=HOST)
         assert resp.headers["Location"] == "/page/trip"
         assert (git_wiki_dir / "trip.md").read_text() == (
             "# Trip\n\n![a](/_assets/a.png) ![b](/_assets/b-2.png)\n`/spaces/~alice/_assets/a.png`\n"
@@ -372,7 +372,7 @@ class TestMakeShared:
         # One commit, with the copies.
         shown = subprocess.run(["git", "log", "-1", "--grep=Rename spaces/~/alice/trip", "--name-only", "--format="],
                                cwd=git_wiki_dir, capture_output=True, text=True, check=True).stdout
-        assert "_assets/b-2.png" in shown and "_assets/a.png" in shown and "trip.md" in shown
+        assert layout.uploads(layout.MAIN, "b-2.png") in shown and layout.uploads(layout.MAIN, "a.png") in shown and "trip.md" in shown
 
     def test_making_it_shared_re_points_every_link(self, alice, git_wiki_dir):
         """Her own pages and tasks, and the shared page that linked to her private
@@ -385,7 +385,7 @@ class TestMakeShared:
         alice.post("/tasks/new-list", data={"name": "own", "private": "1"}, headers=HOST)
         mine = alice.post("/api/tasks", json={"title": "Think about [[spaces/~/alice/ideas]]", "list": "private/own"}).get_json()["id"]
         yes = move_yes(alice, layout.own("alice", "ideas"), "shared-ideas")
-        alice.post("/rename/spaces/~/alice/ideas", data={"from": "page", "new_name": "shared-ideas", "confirmed": yes}, headers=HOST)
+        alice.post(f"/rename/{layout.own('alice', 'ideas')}", data={"from": "page", "new_name": "shared-ideas", "confirmed": yes}, headers=HOST)
         want = "# {}\n\n[[shared-ideas]] [[shared-ideas|Our ideas]] [x](/page/shared-ideas) `[[spaces/~/alice/ideas]]`\n"
         assert (git_wiki_dir / layout.own("alice", "diary.md")).read_text() == want.format("Diary")
         assert (git_wiki_dir / "plans.md").read_text() == want.format("Plans")
@@ -485,7 +485,7 @@ class TestModuleMenu:
         (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n")
         note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
         (git_wiki_dir / "plans.md").write_text("# Plans\n")
-        for url, module in [("/page/spaces/~/alice/index", "private"), ("/page/spaces/~/alice/diary", "private"),
+        for url, module in [(f"/page/{layout.own('alice', 'index')}", "private"), (f"/page/{layout.own('alice', 'diary')}", "private"),
                             ("/notes", "notes"), (f"/page/{note}", "notes"),
                             ("/page/plans", "wiki"), ("/tasks", "tasks")]:
             body = client.get(url, headers=HOST).data.decode()
@@ -557,7 +557,7 @@ class TestSharedNewPage:
             body = alice.get(f"/edit/garden?from=private&on={on}", headers=HOST).data.decode()
             assert 'action="/link-new"' not in body and "<code>spaces/~/alice/garden</code>" in body, on
         resp = alice.post("/link-new", data={"slug": "garden", "on": layout.own("alice", "diary")}, headers=HOST)
-        assert resp.status_code == 303 and resp.headers["Location"] == "/edit/spaces/~/alice/garden"
+        assert resp.status_code == 303 and resp.headers["Location"] == f"/edit/{layout.own('alice', 'garden')}"
         after = (git_wiki_dir / layout.own("alice", "diary.md")).read_text()
         assert "[[Garden]]" not in after and "[[garden#" not in after and after.count(layout.own("alice", "garden")) == 2, after
         assert "[[Plans]]" in after and not (git_wiki_dir / "garden.md").exists()
@@ -610,7 +610,7 @@ class TestSharedNewPage:
         login(alice, "alice", "alice-pw")
         yes = move_yes(alice, "garden", layout.own("alice", "garden"))
         resp = alice.post("/rename/garden", data={"new_name": layout.own("alice", "garden"), "confirmed": yes}, headers=HOST)
-        assert resp.headers["Location"] == "/page/spaces/~/alice/garden"
+        assert resp.headers["Location"] == f"/page/{layout.own('alice', 'garden')}"
         assert not (git_wiki_dir / "garden.md").exists() and (git_wiki_dir / layout.own("alice", "garden.md")).exists()
 
 

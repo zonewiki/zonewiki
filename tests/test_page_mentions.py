@@ -222,7 +222,7 @@ def test_a_name_that_tells_is_a_chip(alice, smtp, wiki_dir):
     # On her private page nobody else is told: only her own name is a chip.
     login(alice, "alice")
     save(alice, layout.own("alice", "diary"), "# Diary\n\n@bob and @alice.\n")
-    html = alice.get("/page/spaces/~/alice/diary", headers=HOST).get_data(as_text=True)
+    html = alice.get(f"/page/{layout.own('alice', 'diary')}", headers=HOST).get_data(as_text=True)
     assert '@bob and <span class="mention mention-me" title="That is you">@alice</span>.' in html
     # The editor's preview shows what the page will.
     resp = alice.post("/api/preview?page=team", data="Hi @bob and @nobody", headers={**HOST, "Content-Type": "text/plain"})

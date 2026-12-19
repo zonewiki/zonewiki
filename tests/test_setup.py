@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from tests import settings
+from tests import layout, settings
 from tests.conftest import HOST, write_page
 from tests.goserver import GoServer, _flags, _settings, token_hash
 
@@ -67,7 +67,7 @@ class TestBeforeALoginIsSet:
             assert resp.status_code == 403 and "has no users yet" in resp.get_data(as_text=True), path
             assert "secret" not in resp.get_data(as_text=True)
         assert (fresh / "plans.md").read_text() == "# Plans\n\nsecret words\n"
-        assert not (fresh / "_tasks" / "tasks.json").exists()
+        assert not (fresh / layout.tasks_file()).exists()
 
     def test_the_browser_code_the_healthcheck_and_sign_out_answer(self, client, fresh):
         assert client.get("/public/style.css", headers=HOST).status_code == 200
@@ -84,7 +84,7 @@ class TestBeforeALoginIsSet:
         assert LEFTOVER_TOKEN in config(fresh)
         assert resp.status_code == 403 and "has no users yet" in resp.get_data(as_text=True)
         assert client.post("/api/upload", headers=bearer, data={"file": "x"}).status_code == 403
-        assert client.get("/_assets/x.png", headers=bearer).headers["Location"] == "/setup"
+        assert client.get("/" + layout.uploads(layout.MAIN, "x.png"), headers=bearer).headers["Location"] == "/setup"
         for path in ("/.well-known/oauth-authorization-server", "/signup", "/welcome/" + "0" * 64):
             assert client.get(path, headers=HOST).headers["Location"] == "/setup", path
         assert client.post("/oauth/register", headers=HOST, json={}).status_code == 403

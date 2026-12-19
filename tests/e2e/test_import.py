@@ -9,7 +9,7 @@ import re
 
 from playwright.sync_api import expect
 
-from tests import settings
+from tests import layout, settings
 from tests.conftest import notes_zip
 from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, settle
 
@@ -53,14 +53,14 @@ def test_upload_report_import_and_undo(page, wiki):
     expect(page.locator("article h2", has_text="Links to nothing")).to_be_visible()
     page.locator("article a", has_text="Garden").first.click()
     page.wait_for_url("**/page/my-vault/garden")
-    expect(page.locator("article img")).to_have_attribute("src", "/_assets/pic.png")
+    expect(page.locator("article img")).to_have_attribute("src", "/" + layout.uploads(layout.MAIN, "pic.png"))
     # Undone from Changes, whole: the pages, the file, the home's line.
     page.goto("/changes")
     row = page.locator(".changes-row").first
     expect(row).to_contain_text("Import 2 pages and 1 file from My Vault")
     row.get_by_role("button", name="Undo", exact=True).click()
     page.wait_for_url("**/changes?undone=**")
-    assert not (wiki.root / "my-vault/garden.md").exists() and not (wiki.root / "_assets/pic.png").exists()
+    assert not (wiki.root / "my-vault/garden.md").exists() and not (wiki.root / layout.uploads(layout.MAIN, "pic.png")).exists()
     assert "my-vault" not in wiki.read("index")
 
 

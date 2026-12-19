@@ -56,11 +56,11 @@ def make_wiki(git_wiki_dir, monkeypatch):
     (w / GROUP / "2026-10-27_09-00-00_idea.md").write_text(f"# Idea {SECRET}\n\n{QUERY} {SECRET}\n")
     (w / GROUP / "deck.md").write_text(f"# Tasks {SECRET}\n\n[[tasks: list=team]]\n")
     (w / GROUP / "AGENTS.md").write_text(f"# How dev writes {SECRET}\n\nWrite {QUERY} {SECRET} everywhere.\n")
-    (w / GROUP / "_assets/photo.png").write_bytes(SECRET.encode())
+    (w / layout.uploads(GROUP, "photo.png")).write_bytes(SECRET.encode())
     (w / GROUP / f"_assets/{SECRET} Größe.pdf").write_bytes(b"%PDF-1.4\n")   # a name git quotes without -z
     (w / "plans.md").write_text(f"# Plans\n\nSee [[{DIARY}]] and [[{DIARY}|the diary]].\n")
-    (w / "_tasks").mkdir(exist_ok=True)
-    (w / "_tasks/lists.json").write_text('{\n  "lists": [\n    {"name": "team"}\n  ]\n}\n')
+    (w / layout.tasks()).mkdir(exist_ok=True)
+    (w / layout.lists_file()).write_text('{\n  "lists": [\n    {"name": "team"}\n  ]\n}\n')
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "The group's pages")
     git(w, "rm", "-q", f"{GROUP}/old.md")
@@ -124,7 +124,7 @@ def test_their_greps_read_none_of_it(client, wiki, who):
     """grep_wiki's regex reads only what its asker sees (test_privacy.gives_up_on):
     an outsider's, an admin's too, never the group's pages or uploads."""
     (wiki / GROUP / "long.md").write_text(f"{SECRET}page{test_privacy.LONG}")
-    (wiki / GROUP / "_assets/notes.md").write_text(f"{SECRET}upload{test_privacy.LONG}")
+    (wiki / layout.uploads(GROUP, "notes.md")).write_text(f"{SECRET}upload{test_privacy.LONG}")
     for word in ("page", "upload"):
         assert not test_privacy.grep_fails(client, SECRET + word, USERS[who][1]), word
     assert test_privacy.grep_fails(client, SECRET + "page", USERS["carol"][1])
@@ -132,7 +132,7 @@ def test_their_greps_read_none_of_it(client, wiki, who):
 
 def test_a_visitor_and_a_stranger_see_none_of_it(client, wiki):
     client.post("/logout", headers=HOST)
-    for path in (f"/page/{DIARY}", "/spaces/dev/_assets/photo.png", "/api/search?q=" + QUERY):
+    for path in (f"/page/{DIARY}", "/" + layout.uploads(layout.space("dev"), "photo.png"), "/api/search?q=" + QUERY):
         resp = client.get(path, headers=HOST)
         assert resp.status_code in (302, 401, 404) and SECRET not in resp.get_data(as_text=True)
 
@@ -146,8 +146,8 @@ def test_its_members_see_it_and_change_it(client, wiki):
     assert 'href="/page/spaces/dev/diary"' in client.get("/page/plans", headers=HOST).get_data(as_text=True)
     assert "Diary" in client.get("/api/search", query_string={"q": SECRET}, headers=HOST).get_data(as_text=True)
     assert DIARY in [p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()]
-    assert client.get("/spaces/dev/_assets/photo.png", headers=HOST).data == SECRET.encode()
-    assert client.get("/spaces/dev/_assets/photo.png", headers={**HOST, "Authorization": "Bearer carol-token"}).data == SECRET.encode()
+    assert client.get("/" + layout.uploads(layout.space("dev"), "photo.png"), headers=HOST).data == SECRET.encode()
+    assert client.get("/" + layout.uploads(layout.space("dev"), "photo.png"), headers={**HOST, "Authorization": "Bearer carol-token"}).data == SECRET.encode()
     assert "The group" in client.get(f"/history/{DIARY}", headers=HOST).get_data(as_text=True)
     assert layout.space("dev", "draft") in client.get("/uncommitted", headers=HOST).get_data(as_text=True)
     assert layout.space("dev", "old") in client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
@@ -159,7 +159,7 @@ def test_its_members_see_it_and_change_it(client, wiki):
     assert SECRET in mcp(client, "carol", "read_page", slug=DIARY)
     assert SECRET in mcp(client, "carol", "search_wiki", query=SECRET)
     assert "Uploaded" in mcp(client, "carol", "upload_file", filename="notes.txt", text="hers", page=DIARY)
-    assert (wiki / GROUP / "_assets/notes.txt").read_text() == "hers"
+    assert (wiki / layout.uploads(GROUP, "notes.txt")).read_text() == "hers"
     out = mcp(client, "carol", "write_page", slug=f"{GROUP}/howto", content="# How to\n\nBy carol.\n",
               guides=[g for g in re.findall(r"[\w/-]+:[0-9a-f]{8}", mcp(client, "carol", "read_guides", slug=f"{GROUP}/howto"))])
     assert (wiki / GROUP / "howto.md").exists(), out
@@ -179,10 +179,10 @@ def test_a_viewer_in_the_group_reads_and_changes_nothing(client, wiki):
 def test_an_upload_for_a_groups_page_is_the_groups(client, wiki):
     sign_in(client, "alice")
     resp = client.post("/api/upload", data={"file": (BytesIO(b"plan"), "plan.png"), "page": DIARY}, headers=HOST)
-    assert resp.get_json() == {"url": "/spaces/dev/_assets/plan.png"}
-    assert (wiki / GROUP / "_assets/plan.png").read_bytes() == b"plan" and not (wiki / layout.uploads(layout.MAIN, "plan.png")).exists()
+    assert resp.get_json() == {"url": "/" + layout.uploads(layout.space("dev"), "plan.png")}
+    assert (wiki / layout.uploads(GROUP, "plan.png")).read_bytes() == b"plan" and not (wiki / layout.uploads(layout.MAIN, "plan.png")).exists()
     assert git(wiki, "log", "-n1", "--format=%an|%s") == "alice|Upload spaces/dev/_assets/plan.png"
-    assert client.get("/spaces/dev/_assets/plan.png", headers=HOST).data == b"plan"
+    assert client.get("/" + layout.uploads(layout.space("dev"), "plan.png"), headers=HOST).data == b"plan"
     assert client.get("/spaces/dev/sub/plan.png", headers=HOST).status_code == 404
     # A file for a page of a group she isn't in is refused, as for another
     # user's page: left with the shared ones, it would be everyone's.
@@ -191,15 +191,15 @@ def test_an_upload_for_a_groups_page_is_the_groups(client, wiki):
     assert not (wiki / layout.uploads(layout.MAIN, "x.png")).exists()
     for who in OUTSIDERS:
         sign_in(client, who)
-        assert client.get("/spaces/dev/_assets/plan.png", headers=HOST).status_code == 404
+        assert client.get("/" + layout.uploads(layout.space("dev"), "plan.png"), headers=HOST).status_code == 404
         token = {**HOST, "Authorization": f"Bearer {USERS[who][1]}"}
         client.post("/logout", headers=HOST)
-        assert client.get("/spaces/dev/_assets/plan.png", headers=token).status_code == 404
+        assert client.get("/" + layout.uploads(layout.space("dev"), "plan.png"), headers=token).status_code == 404
         resp = client.post("/api/upload", data={"file": (BytesIO(b"theirs"), "plan.png"), "page": DIARY}, headers=token)
         assert resp.status_code == 404 and not (wiki / layout.uploads(layout.MAIN, "plan.png")).exists()
-        assert (wiki / GROUP / "_assets/plan.png").read_bytes() == b"plan"
-        assert "No such file" in mcp(client, who, "read_file", url="/spaces/dev/_assets/plan.png")
-    assert "plan.png (image/png" in mcp(client, "carol", "read_file", url="/spaces/dev/_assets/plan.png")
+        assert (wiki / layout.uploads(GROUP, "plan.png")).read_bytes() == b"plan"
+        assert "No such file" in mcp(client, who, "read_file", url="/" + layout.uploads(layout.space("dev"), "plan.png"))
+    assert "plan.png (image/png" in mcp(client, "carol", "read_file", url="/" + layout.uploads(layout.space("dev"), "plan.png"))
     assert "only who is in @dev" in mcp(client, "carol", "upload_file", filename="c.txt", text="c", page=DIARY)
 
 
@@ -227,7 +227,7 @@ def test_who_leaves_the_group_no_longer_sees_it_and_who_joins_does(client, wiki)
     _set_config(wiki, lambda t: t.replace("[user alice]\n", "[user alice]\n# was in dev\n", 1).replace("groups = dev\n", "", 1))
     assert _until(lambda: client.get(f"/page/{DIARY}", headers=HOST).status_code == 404)       # no restart
     assert "Diary" not in client.get("/api/search", query_string={"q": SECRET}, headers=HOST).get_data(as_text=True)
-    assert client.get("/spaces/dev/_assets/photo.png", headers=HOST).status_code == 404
+    assert client.get("/" + layout.uploads(layout.space("dev"), "photo.png"), headers=HOST).status_code == 404
     sign_in(client, "bob")
     _set_config(wiki, lambda t: t.replace("[user bob]\n", "[user bob]\ngroups = dev\n"))
     assert _until(lambda: client.get(f"/page/{DIARY}", headers=HOST).status_code == 200)
@@ -250,12 +250,12 @@ def test_a_group_made_of_groups_has_a_folder_too(client, wiki, monkeypatch):
     (wiki / layout.space("product", "roadmap.md")).write_text(f"# Roadmap {SECRET}\n")
     sign_in(client, "alice")            # the server is up: it takes the change below
     _set_config(wiki, lambda t: t.replace("[user bob]\n", "[user bob]\ngroups = design\n") + "\n[group product]\nincludes = dev, design\n")
-    assert _until(lambda: client.get("/page/spaces/product/roadmap", headers=HOST).status_code == 200), client.live.log.read_text()[-1500:]
+    assert _until(lambda: client.get(f"/page/{layout.space('product', 'roadmap')}", headers=HOST).status_code == 200), client.live.log.read_text()[-1500:]
     sign_in(client, "bob")              # in design: in product, not in dev
-    assert client.get("/page/spaces/product/roadmap", headers=HOST).status_code == 200
+    assert client.get(f"/page/{layout.space('product', 'roadmap')}", headers=HOST).status_code == 200
     assert client.get(f"/page/{DIARY}", headers=HOST).status_code == 404
     sign_in(client, "dana")
-    assert client.get("/page/spaces/product/roadmap", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('product', 'roadmap')}", headers=HOST).status_code == 404
 
 
 def test_the_groups_search_index_is_in_files_of_its_own(client, wiki):
@@ -298,16 +298,16 @@ def test_the_groups_search_index_is_in_files_of_its_own(client, wiki):
 
 
 def test_a_folder_of_no_group_is_seen_by_no_one(client, wiki):
-    for rel in (layout.space("ghosts", "x.md"), layout.space("loose.md"), "spaces/Not_A_Group/y.md"):
+    for rel in (layout.space("ghosts", "x.md"), layout.space("loose.md"), layout.space("Not_A_Group", "y.md")):
         (wiki / rel).parent.mkdir(parents=True, exist_ok=True)
         (wiki / rel).write_text(f"# Hidden {SECRET}\n")
     client.live.stop()      # the next request starts it again, and a start logs what no one sees
     for who in ("alice", "dana"):
         sign_in(client, who)
-        for slug in (layout.space("ghosts", "x"), layout.space("loose"), "spaces/Not_A_Group/y", layout.space("not_a_group", "y")):
+        for slug in (layout.space("ghosts", "x"), layout.space("loose"), layout.space("Not_A_Group", "y"), layout.space("not_a_group", "y")):
             assert client.get(f"/page/{slug}", headers=HOST).status_code == 404, slug
         listed = [p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()]
-        assert not any(s.startswith((layout.space("ghosts"), layout.space("loose"), "spaces/Not")) for s in listed)
+        assert not any(s.startswith((layout.space("ghosts"), layout.space("loose"), layout.space("Not"))) for s in listed)
     log = client.live.log.read_text()
     named = next(line for line in log.splitlines() if "no space's file names them" in line)
     assert layout.space("ghosts") in named and layout.space("loose.md") in named and "--existing-folder" in named
@@ -600,24 +600,24 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     _set_config(wiki, lambda t: t + "\n[group product]\nincludes = dev\n\n[group other]\nincludes = design\n")
     choices = lambda slug: [v.split("#")[0] for v in re.findall(r'name="share_to" value="([^"]+)"', client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))]  # noqa: E731
     assert _until(lambda: layout.space("product", "notes/idea") in choices(layout.own("alice", "notes/idea")))
-    body = client.get("/page/spaces/~/alice/notes/idea", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.own('alice', 'notes', 'idea')}", headers=HOST).get_data(as_text=True)
     # Her spaces, A–Z, then the main space.
     assert choices(layout.own("alice", "notes/idea")) == [layout.space("dev", "notes/idea"), layout.space("product", "notes/idea"), "notes/idea"]
     assert 'data-action="privacy">Move to space…</button>' in body and "Make shared…" not in body
     assert "<strong>dev</strong>" in body and "<strong>the main space</strong>" in body
     assert say.gains(None, "@dev", "dev", say.sees("alice"), "carol and vera") in body
     # Into the group: its members see it, with the file it shows.
-    assert client.post("/rename/spaces/~/alice/notes/idea", data={"from": "page", "share_to": share_choice(body, layout.space("dev", "notes/idea"))},
+    assert client.post(f"/rename/{layout.own('alice', 'notes', 'idea')}", data={"from": "page", "share_to": share_choice(body, layout.space("dev", "notes/idea"))},
                        headers=HOST).status_code == 302
-    assert "/spaces/dev/_assets/a.png" in (wiki / layout.space("dev", "notes/idea.md")).read_text()
+    assert "/" + layout.uploads(layout.space("dev"), "a.png") in (wiki / layout.space("dev", "notes/idea.md")).read_text()
     assert (wiki / layout.uploads(layout.space("dev"), "a.png")).read_bytes() == b"hers" and (wiki / layout.uploads(layout.own("alice"), "a.png")).exists()
     sign_in(client, "carol")
-    assert client.get("/spaces/dev/_assets/a.png", headers=HOST).data == b"hers"
+    assert client.get("/" + layout.uploads(layout.space("dev"), "a.png"), headers=HOST).data == b"hers"
     # From the group's folder: carol's other spaces, her own, and the main space; never one she isn't in.
-    body = client.get("/page/spaces/dev/notes/idea", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.space('dev', 'notes', 'idea')}", headers=HOST).get_data(as_text=True)
     assert choices(layout.space("dev", "notes/idea")) == [layout.space("product", "notes/idea"), layout.own("carol", "notes/idea"), "notes/idea"]
     assert layout.space("other") not in body
-    assert client.post("/rename/spaces/dev/notes/idea", data={"from": "page", "share_to": share_choice(body, "notes/idea")},
+    assert client.post(f"/rename/{layout.space('dev', 'notes', 'idea')}", data={"from": "page", "share_to": share_choice(body, "notes/idea")},
                        headers=HOST).status_code == 302
     assert "(/_assets/a.png)" in (wiki / "notes/idea.md").read_text() and (wiki / layout.uploads(layout.MAIN, "a.png")).read_bytes() == b"hers"
     # A guide's reader and a viewer are offered nothing.
@@ -630,7 +630,7 @@ def test_a_private_page_of_someone_in_no_group_keeps_make_shared(client, wiki):
     (wiki / layout.own("bob")).mkdir(parents=True)
     (wiki / layout.own("bob", "x.md")).write_text("# X\n")
     sign_in(client, "bob")
-    body = client.get("/page/spaces/~/bob/x", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.own('bob', 'x')}", headers=HOST).get_data(as_text=True)
     assert "Make shared…" in body and "Move to space…" not in body and share_choice(body, "x")
 
 
@@ -647,7 +647,7 @@ def test_a_note_is_filed_into_a_groups_folder(client, wiki):
     resp = client.post(f"/promote/{note}", data={"folder": layout.space("fresh"), "name": "standup", "confirmed": yes}, headers=HOST)
     assert resp.status_code == 302 and (wiki / layout.space("fresh", "standup.md")).exists()
     sign_in(client, "carol")            # in dev, not in fresh
-    assert client.get("/page/spaces/fresh/standup", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('fresh', 'standup')}", headers=HOST).status_code == 404
     sign_in(client, "bob")
     assert not re.search(r"spaces/(?!~)", " ".join(re.findall(r'<option value="([^"]*)"', client.get(
         "/page/" + client.post("/api/notes", data={"title": "His"}, headers=HOST).get_json()["slug"], headers=HOST).get_data(as_text=True))))
@@ -698,7 +698,7 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     assert 'action="/link-new"' in body and "Make it a page of @dev" in body
     assert 'action="/link-new"' not in client.get("/edit/brand-new?from=group:dev&on=spaces/ops/x", headers=HOST).get_data(as_text=True)
     resp = client.post("/link-new", data={"slug": "brand-new", "on": layout.space("dev", "standup")}, headers=HOST)
-    assert resp.status_code == 303 and resp.headers["Location"] == "/edit/spaces/dev/brand-new"
+    assert resp.status_code == 303 and resp.headers["Location"] == f"/edit/{layout.space('dev', 'brand-new')}"
     assert layout.space("dev", "brand-new") in (wiki / layout.space("dev", "standup.md")).read_text()
     for url in ("/edit/brand-new?from=group:design", "/edit/brand-new?from=group:", "/edit/plans?from=group:dev",
                 "/edit/spaces/dev/brand-new?from=group:dev"):                # not her group; no group; a page that is there; the group's already
@@ -717,9 +717,9 @@ def test_new_page_asks_whom_it_is_for(client, wiki):
     form = client.get("/new", headers=HOST).get_data(as_text=True)
     select = re.search(r'<select id="page-for" name="for">(.*?)</select>', form, re.S).group(1)
     assert re.findall(r'<option value="([^"]*)"', select) == ["", "group:dev", "private"] and 'name="private"' not in form
-    assert client.post("/new", data={"slug": "Retro Notes", "for": "group:dev"}, headers=HOST).headers["Location"] == "/edit/spaces/dev/retro-notes"
+    assert client.post("/new", data={"slug": "Retro Notes", "for": "group:dev"}, headers=HOST).headers["Location"] == f"/edit/{layout.space('dev', 'retro-notes')}"
     assert (wiki / layout.space("dev", "retro-notes.md")).exists()
-    assert client.post("/new", data={"slug": "Mine", "for": "private"}, headers=HOST).headers["Location"] == "/edit/spaces/~/alice/mine"
+    assert client.post("/new", data={"slug": "Mine", "for": "private"}, headers=HOST).headers["Location"] == f"/edit/{layout.own('alice', 'mine')}"
     assert client.post("/new", data={"slug": "Open", "for": ""}, headers=HOST).headers["Location"] == "/edit/open"
     # A group she isn't in, or no group's name: the page is a shared one, as typed.
     assert client.post("/new", data={"slug": "Sneak", "for": "group:ops"}, headers=HOST).headers["Location"] == "/edit/sneak"
@@ -762,20 +762,20 @@ def test_a_groups_home_is_made_by_a_member_and_stays(client, wiki):
     assert not (wiki / GROUP / "index.md").exists()
     sign_in(client, "carol")
     resp = client.get("/groups/dev", headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/dev/index"
+    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.space('dev', 'index')}"
     text = (wiki / GROUP / "index.md").read_text()
     assert text.startswith("# dev\n") and "Pages in this space are seen by its members" in text and "## Links" in text
     assert git(wiki, "log", "-n1", "--format=%an|%s") == "carol|Create spaces/dev/index"
-    assert client.get("/groups/dev", headers=HOST).headers["Location"] == "/page/spaces/dev/index"     # there: nothing made
+    assert client.get("/groups/dev", headers=HOST).headers["Location"] == f"/page/{layout.space('dev', 'index')}"     # there: nothing made
     assert git(wiki, "log", "-n1", "--format=%s") == "Create spaces/dev/index"
     assert '"><span class="group-name">' not in client.get("/groups", headers=HOST).get_data(as_text=True)   # a group is people: Groups links to no home
-    body = client.get("/page/spaces/dev/index", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.space('dev', 'index')}", headers=HOST).get_data(as_text=True)
     assert "Rename…" not in body and "Move to space…" not in body
-    assert client.post("/delete/spaces/dev/index", headers=HOST).status_code == 400
-    assert client.post("/rename/spaces/dev/index", data={"new_name": layout.space("dev", "start")}, headers=HOST).status_code == 400
+    assert client.post(f"/delete/{layout.space('dev', 'index')}", headers=HOST).status_code == 400
+    assert client.post(f"/rename/{layout.space('dev', 'index')}", data={"new_name": layout.space("dev", "start")}, headers=HOST).status_code == 400
     assert "can't be" in rename(client, "carol", layout.space("dev", "index"), layout.space("dev", "start")) and (wiki / GROUP / "index.md").exists()
     sign_in(client, "vera")                 # now it is there, she reads it
-    assert client.get("/groups/dev", headers=HOST).headers["Location"] == "/page/spaces/dev/index"
+    assert client.get("/groups/dev", headers=HOST).headers["Location"] == f"/page/{layout.space('dev', 'index')}"
     for bad in ("/groups/nobody", "/groups/Dev", "/groups/dev%2F..", "/groups/_x"):
         assert client.get(bad, headers=HOST).status_code in (400, 404), bad
 
@@ -798,7 +798,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")                 # then the backlinks' chip
     assert '<a href="/folder/spaces/dev">👥 dev</a>' in body
     assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› 👥 dev › Tasks")
-    body = client.get("/page/spaces/~/alice/notes/own", headers=HOST).get_data(as_text=True)
+    body = client.get(f"/page/{layout.own('alice', 'notes', 'own')}", headers=HOST).get_data(as_text=True)
     assert crumbs(body).startswith("› 🔒 Private › Notes › Own") and '<a href="/folder/spaces/~/alice">🔒 Private</a>' in body
     assert f'<span class="page-seen">{say.PRIVATE_PAGE}</span>' in body and 'class="page-seen" href' not in body
     plans = client.get("/page/plans", headers=HOST).get_data(as_text=True)
@@ -926,7 +926,7 @@ def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):
     assert client.get_cookie(RECENT).value == "dev.hiring"
     client.get("/page/plans", headers=HOST)                                              # a shared page: no change
     assert client.get_cookie(RECENT).value == "dev.hiring"
-    assert client.get("/folder/spaces/hiring", headers=HOST).status_code == 200           # a folder of hiring
+    assert client.get(f"/folder/{layout.space('hiring')}", headers=HOST).status_code == 200           # a folder of hiring
     assert client.get_cookie(RECENT).value == "hiring.dev"
     # At most eight names: the oldest goes.
     _spaces(wiki, **{f"s{i}": "members = alice:writes\n" for i in range(8)})
@@ -1103,10 +1103,10 @@ def test_a_groups_space_has_no_new_page_button(client, wiki):
     Groups, not on the private home. /new still takes For, for a browser
     without JavaScript. Groups offers no list: a group has none."""
     sign_in(client, "alice")
-    home = client.get("/page/spaces/dev/index", headers=HOST)
+    home = client.get(f"/page/{layout.space('dev', 'index')}", headers=HOST)
     if home.status_code != 200:                                  # made on the first visit
         client.get("/groups/dev", headers=HOST)
-        home = client.get("/page/spaces/dev/index", headers=HOST)
+        home = client.get(f"/page/{layout.space('dev', 'index')}", headers=HOST)
     assert "/new?" not in home.get_data(as_text=True) and ">New page<" not in home.get_data(as_text=True)
     form = client.get("/new?for=group:dev", headers=HOST).get_data(as_text=True)
     assert '<option value="group:dev" selected>' in form
@@ -1118,4 +1118,4 @@ def test_a_groups_space_has_no_new_page_button(client, wiki):
     tasks = client.get("/tasks?newlist_for=@dev", headers=HOST).get_data(as_text=True)
     assert 'data-params="newlist_name newlist_for" data-open' in tasks and '<option value="group:dev" selected>' in tasks
     client.get("/private", headers=HOST)
-    assert "/new?" not in client.get("/page/spaces/~/alice/index", headers=HOST).get_data(as_text=True)
+    assert "/new?" not in client.get(f"/page/{layout.own('alice', 'index')}", headers=HOST).get_data(as_text=True)

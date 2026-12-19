@@ -17,7 +17,7 @@ from playwright.sync_api import expect
 
 from test_spaces import make_garden
 from test_visual_editor import visual_editor_default, visual_editor_open
-from tests import settings
+from tests import layout, settings
 
 # Two widths: with the side columns (the view's column 46rem) and without
 # them (main's 800px less its padding). Tall, so the screenshot holds the
@@ -198,7 +198,7 @@ def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page,
 # meta row (its tags, with frontmatter).
 FRAME_PAGE = "# The garden shed and its winter plan\n\nThe first paragraph.\n\n## Later\n\nMore.\n"
 FRAME_FRONT = "---\ntags: [garden, plans]\n---\n"
-FRAME_SLUG = "spaces/~/tester/shed"
+FRAME_SLUG = layout.own("tester", "shed")
 
 FRAME_JS = """(edit) => {
   const box = sel => { const el = document.querySelector(sel); if (!el) return null;
@@ -383,7 +383,7 @@ def test_a_spaces_page_keeps_its_title_where_the_view_has_it(new_page, wiki, mon
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     make_garden(page)
-    slug = "spaces/garden/shed"
+    slug = layout.space("garden", "shed")
     wiki.write(slug, FRAME_PAGE.replace("winter plan", "winter plan, the beds and the long list of tools"))
     page.goto("/page/" + slug)
     expect(page.locator(".page-header .page-seen")).to_have_count(0)
@@ -438,7 +438,7 @@ def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
     markdown's formatting bar, is a band tinted with it, and the saved page's column stands back
     until the pointer or the focus is in it. The view has none of it."""
     wiki.write(FRAME_SLUG, FRAME_PAGE)
-    wiki.write("spaces/~/tester/tools", f"# Tools\n\nKept in [[{FRAME_SLUG}]].\n")
+    wiki.write(layout.own("tester", "tools"), f"# Tools\n\nKept in [[{FRAME_SLUG}]].\n")
     page = new_page(viewport={"width": 1440, "height": 900})
     page.goto("/page/" + FRAME_SLUG)
     expect(page.locator(".rail-context")).to_contain_text("Tools")

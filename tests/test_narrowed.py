@@ -454,7 +454,7 @@ def test_without_the_main_space_it_reaches_what_it_was_given(client, main_wiki):
             assert said == call(client, crew, tool, query=q.replace("in:main", "in:nosuch"), **args), (tool, q)
         assert (P.TASK_ID[:8] in call(client, access, "search_tasks", list="secretlist", status="all")) == sees
         auth = {**HOST, "Authorization": f"Bearer {access}"}
-        assert (client.get("/_assets/photo.png", headers=auth).status_code == 200) == sees
+        assert (client.get("/" + layout.uploads(layout.MAIN, "photo.png"), headers=auth).status_code == 200) == sees
     for slug in ("plans", "nosuch", M.DIARY):
         assert call(client, crew, "read_page", slug=slug).startswith(f'No page "{slug}"'), slug
     assert "wombatfern" not in call(client, crew, "search_wiki", query="in:nosuch wombatfern")
@@ -617,7 +617,7 @@ def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, 
     signed_in()
     assert until(lambda: client.post("/groups", data={"name": "apollo"}, headers=HOST).status_code == 303)
     assert until(lambda: "👥 apollo" in client.get("/groups", headers=HOST).get_data(as_text=True))
-    assert client.get("/page/spaces/apollo/plan", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('apollo', 'plan')}", headers=HOST).status_code == 404
     assert "wombatquill" not in call(client, only_apollo, "read_page", slug=layout.space("apollo", "plan"))
     assert "wombatquill" not in call(client, only_apollo, "search_wiki", query="wombatquill")
 

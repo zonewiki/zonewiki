@@ -6,6 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
+from tests import layout
 from tests.e2e.conftest import open_tab, wait_ready, wait_until
 
 ATTACKS = (
@@ -47,7 +48,7 @@ def test_uploaded_script_does_not_run(page, wiki):
     # servable as a script: it comes as application/octet-stream with nosniff.
     # A page's raw HTML makes no <script> (it shows as text), so the script
     # element is made here as any other way into the page would.
-    (wiki.root / "_assets" / "x.js").write_text("window.pwned = 'upload'\n")
+    (wiki.root / layout.uploads(layout.MAIN, "x.js")).write_text("window.pwned = 'upload'\n")
     wiki.write("loader", '# Loader\n\n<script src="/_assets/x.js"></script>\n')
     page.goto("/page/loader")
     expect(page.locator("article.page-content")).to_contain_text('<script src="/_assets/x.js"></script>')
@@ -74,8 +75,8 @@ def test_a_page_cannot_hand_the_task_lists_their_tasks(page, wiki):
                f'<div id="tasks-initial" class="tasks-initial" hidden>{fake}</div>\n\n'
                f'<script type="application/json" id="tasks-initial" class="tasks-initial">{fake}</script>\n\n'
                "[[tasks: view=open]]\n")
-    (wiki.root / "_tasks").mkdir(exist_ok=True)
-    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+    (wiki.root / layout.tasks()).mkdir(exist_ok=True)
+    (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": "real-1", "title": "Real task", "created_at": today + "T09:00:00", "due_date": today}]))
     page.goto("/page/plans")
     expect(page.locator(".tasks-app .task-item", has_text="Real task")).to_have_count(1)
@@ -123,7 +124,7 @@ def test_a_page_frames_no_page_of_zones(page, wiki):
     # (one click there removes a user or undoes a change) over a decoy: no
     # view of Zonewiki's may be framed, by another site or by Zonewiki itself. An
     # upload may: a page shows a PDF or a picture in an iframe.
-    (wiki.root / "_assets" / "note.txt").write_text("framed upload\n")
+    (wiki.root / layout.uploads(layout.MAIN, "note.txt")).write_text("framed upload\n")
     wiki.write("decoy", "# Decoy\n\n"
                '<iframe id="zone" src="/page/index" style="opacity:0.01"></iframe>\n\n'
                '<iframe id="tasks" src="/tasks"></iframe>\n\n'
@@ -142,8 +143,8 @@ def test_a_tasks_id_is_text_on_its_card(page, wiki):
     # the card shows the task, and the id makes no element of its own.
     import json
     evil = 'x"></span><form id="evil" method="post" action="/delete/index"><button>ok</button></form><span data-x="'
-    (wiki.root / "_tasks").mkdir(exist_ok=True)
-    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+    (wiki.root / layout.tasks()).mkdir(exist_ok=True)
+    (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": evil, "title": "Odd id", "created_at": "2026-01-01T10:00:00"}, {
         "id": "done-1", "title": "Odd day", "created_at": "2026-01-01T10:00:00",
         "due_date": "<i id=evil2>", "start_date": "<i id=evil3>"}]))
@@ -163,8 +164,8 @@ def test_what_a_tasks_file_says_is_text_on_its_cards(page, wiki):
     # test_a_tasks_id_is_text_on_its_card.
     import json
     from tests import settings
-    (wiki.root / "_tasks").mkdir(exist_ok=True)
-    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+    (wiki.root / layout.tasks()).mkdir(exist_ok=True)
+    (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": "odd-3", "title": "<i id=evil7>t</i> & [go](javascript:history.back)",
         "created_at": "2026-01-01T10:00:00", "tags": ["<i/id=evil8>"], "assignee": "<i id=evil9>"}, {
         "id": "odd-4", "title": "Said to me", "created_at": "2026-01-01T10:00:00",
@@ -197,8 +198,8 @@ def test_a_tasks_tag_is_text_in_the_tags_dialog(page, wiki):
     # (public/js/taskselect.js), and makes no element. A list's label (its
     # space's title) in the Move dialog: test_a_spaces_title_is_text_in_every_dialog.
     import json
-    (wiki.root / "_tasks").mkdir(exist_ok=True)
-    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+    (wiki.root / layout.tasks()).mkdir(exist_ok=True)
+    (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": "odd-1", "title": "Odd tag", "created_at": "2026-01-01T10:00:00",
         "tags": ["<i/id=evil>"]}]))
     page.goto("/tasks?view=open&group=none")
@@ -228,8 +229,8 @@ def test_who_did_what_is_text_in_a_tasks_history_and_comments(page, wiki):
     # The names in a task's history and on its comments, written by hand,
     # show as text in its dialog (public/js/taskcomments.js).
     import json
-    (wiki.root / "_tasks").mkdir(exist_ok=True)
-    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+    (wiki.root / layout.tasks()).mkdir(exist_ok=True)
+    (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": "odd-2", "title": "Odd names", "created_at": "2026-01-01T10:00:00",
         "history": [{"at": "2026-01-02T10:00", "event": "assigned", "by": "<i id=evil4>",
                      "to": "<i id=evil5>"}],

@@ -98,7 +98,7 @@ def test_a_list_named_outside_ascii_is_named_to_no_one_else(client, wiki):
 def test_it_is_kept_in_the_groups_folder(wiki):
     assert LIST not in (wiki / layout.lists_file()).read_text()
     assert {"name": LIST, "owners": ["alice"], "tabs": DEFAULT_TABS} in json.loads((wiki / layout.lists_file(layout.space("hiring"))).read_text())["lists"]
-    assert SECRET in (wiki / FOLDER / "tasks.json").read_text() and SECRET in (wiki / FOLDER / "closed.json").read_text()
+    assert SECRET in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text() and SECRET in (wiki / layout.closed_file(layout.space("hiring"), list=LIST)).read_text()
     assert not (wiki / layout.list_dir(layout.MAIN, LIST)).exists()
 
 
@@ -392,7 +392,7 @@ def test_who_reads_its_space_leaves_its_filing_to_who_writes(client, readers):
     hand: bob's own writes and the main space's go through and leave the
     space's files as they are (only a writer's write files it); his change
     of its task is refused whole."""
-    closed = readers / FOLDER / "closed.json"
+    closed = readers / layout.closed_file(layout.space("hiring"), list=LIST)
     old = re.sub(r'("(?:closed_at|completed_at)": ?")\d{4}-\d{2}', r"\g<1>2020-01", closed.read_text())
     assert old != closed.read_text()
     closed.write_text(json.dumps(json.loads(old)))     # by hand: compact
@@ -476,14 +476,14 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
     assert place_list(client, REF, "").headers["Location"] == f"/tasks?list={LIST}"
     assert {"name": LIST, "owners": ["alice"], "tabs": DEFAULT_TABS} in json.loads((wiki / layout.lists_file()).read_text())["lists"]
     assert LIST not in (wiki / layout.lists_file(layout.space("hiring"))).read_text()
-    assert SECRET in (wiki / layout.tasks_file(layout.MAIN, LIST)).read_text() and not (wiki / FOLDER / "tasks.json").exists()
+    assert SECRET in (wiki / layout.tasks_file(layout.MAIN, LIST)).read_text() and not (wiki / layout.tasks_file(layout.space("hiring"), LIST)).exists()
     assert git(wiki, "log", "-2", "--format=%s").strip() == f"{say.REPOINT_MOVED_LIST}\n{say.move_list(LIST, say.MAIN)}"
     sign_in(client, "bob")
     assert SECRET in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     # The group's again: gone for bob at once, its tasks as they were.
     sign_in(client, "alice")
     assert place_list(client, LIST, "group:hiring").status_code == 302
-    assert SECRET in (wiki / FOLDER / "tasks.json").read_text() and LIST not in (wiki / layout.lists_file()).read_text()
+    assert SECRET in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text() and LIST not in (wiki / layout.lists_file()).read_text()
     sign_in(client, "bob")
     assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
 
@@ -902,7 +902,7 @@ def test_a_list_is_of_groups_there_are(client, wiki):
     assert "That is none of the places to choose from" in html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
     resp = client.post("/tasks/list-for", data={"list": REF, "for": "group:nosuch"}, headers=HOST)
     assert "for_to=" in resp.headers["Location"]
-    assert SECRET in (wiki / FOLDER / "tasks.json").read_text()
+    assert SECRET in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text()
     out = mcp(client, "alice", "create_task_list", name="ghosts", space="nosuch", summary="x")
     assert '"nosuch" is no space reached here; the spaces reached are main, private, hiring' in out, out
     assert not (wiki / layout.space("nosuch")).exists()
@@ -1038,7 +1038,7 @@ def test_a_tasks_files_are_seen_by_who_sees_the_task(client, wiki):
     uploads."""
     sign_in(client, "alice")
     url = upload(client, task=IDS["open"]).get_json()["url"]
-    assert url == f"/_tasks/files/{IDS['open']}/_assets/offer.png"
+    assert url == "/" + layout.task_upload(layout.MAIN, IDS['open'], "offer.png")
     assert (wiki / layout.task_upload(layout.space("hiring"), IDS['open'], "offer.png")).read_bytes() == PNG
     assert not (wiki / url[1:]).exists() and not (wiki / layout.uploads(layout.MAIN, "offer.png")).exists()
     assert client.get(url, headers=HOST).data == PNG
@@ -1093,11 +1093,11 @@ def test_a_tasks_files_go_with_the_task(client, wiki):
     sign_in(client, "alice")
     url = upload(client, task=IDS["open"]).get_json()["url"]
     hiring, main = layout.task_files(layout.space("hiring"), IDS['open']), layout.task_files(layout.MAIN, IDS['open'])
-    assert (wiki / hiring / "_assets/offer.png").read_bytes() == PNG and not (wiki / main).exists()
+    assert (wiki / layout.uploads(hiring, "offer.png")).read_bytes() == PNG and not (wiki / main).exists()
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
     sign_in(client, "alice")
     assert put_yes(client, IDS['open'], {"list": "team"}).status_code == 200
-    assert (wiki / main / "_assets/offer.png").read_bytes() == PNG and not (wiki / hiring).exists()
+    assert (wiki / layout.uploads(main, "offer.png")).read_bytes() == PNG and not (wiki / hiring).exists()
     moved = git(wiki, "show", "--no-renames", "--name-status", "--format=", "HEAD")
     assert f"D\t{hiring}/_assets/offer.png" in moved and f"A\t{main}/_assets/offer.png" in moved
     assert layout.tasks_file(layout.MAIN, "team") in moved and not git(wiki, "status", "--porcelain")
@@ -1152,7 +1152,7 @@ def test_a_task_moved_back_takes_its_files_back(client, wiki):
     moved = git(wiki, "rev-parse", "HEAD").strip()
     assert "undone=" not in client.post("/changes/undo", data={"sha": moved}, headers=HOST).headers["Location"]
     assert put_yes(client, IDS['open'], {"list": REF}).status_code == 200
-    assert IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
+    assert IDS["open"] in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text()
     assert (wiki / layout.task_upload(layout.space("hiring"), IDS['open'], "offer.png")).read_bytes() == PNG
     assert not (wiki / layout.task_files(layout.MAIN, IDS['open'])).exists() and not git(wiki, "status", "--porcelain")
     assert sign_in(client, "carol").get(url, headers=HOST).data == PNG
@@ -1166,13 +1166,13 @@ def test_a_list_moved_to_another_space_takes_its_tasks_files(client, wiki):
     url = upload(client, task=IDS["done"]).get_json()["url"]      # a closed task's too
     hiring, main = layout.task_files(layout.space("hiring"), IDS['done']), layout.task_files(layout.MAIN, IDS['done'])
     assert place_list(client, REF, "").status_code == 302
-    assert (wiki / main / "_assets/offer.png").read_bytes() == PNG and not (wiki / hiring).exists()
+    assert (wiki / layout.uploads(main, "offer.png")).read_bytes() == PNG and not (wiki / hiring).exists()
     # The move's commit, before Zonewiki's that re-points her pin of it.
     assert f"{main}/_assets/offer.png" in git(wiki, "show", "--no-renames", "--name-only", "--format=", "HEAD~1")
     assert sign_in(client, "bob").get(url, headers=HOST).data == PNG
     sign_in(client, "alice")
     assert place_list(client, LIST, "group:hiring").status_code == 302
-    assert (wiki / hiring / "_assets/offer.png").read_bytes() == PNG and not (wiki / main).exists()
+    assert (wiki / layout.uploads(hiring, "offer.png")).read_bytes() == PNG and not (wiki / main).exists()
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
     assert not git(wiki, "status", "--porcelain")
 
@@ -1183,7 +1183,7 @@ def test_a_new_tasks_files_are_its_own_from_the_first(client, wiki):
     sign_in(client, "alice")
     id = "0a1b2c3d-0000-4000-8000-00000000abcd"
     url = upload(client, task=id).get_json()["url"]
-    assert url == f"/_tasks/files/{id}/_assets/offer.png"
+    assert url == "/" + layout.task_upload(layout.MAIN, id, "offer.png")
     assert client.get(url, headers=HOST).status_code == 200                        # the dialog's preview
     made = client.post("/api/tasks", json={"title": "With a file", "list": REF, "id": id,
                                            "description": f"![]({url})"}, headers=HOST)
@@ -1261,7 +1261,7 @@ def test_a_tasks_id_in_another_case_is_no_way_in(client, wiki):
     for who in ("alice", "bob"):
         sign_in(client, who)
         assert upload(client, task=upper, filename="x.png").status_code == 404, who
-        assert client.get(f"/_tasks/files/{upper}/_assets/offer.png", headers=HOST).status_code == 404
+        assert client.get("/" + layout.task_upload(layout.MAIN, upper, "offer.png"), headers=HOST).status_code == 404
     assert not (wiki / layout.task_files(layout.MAIN, upper)).exists()
     sign_in(client, "alice")
     [restored] = client.post("/api/tasks/restore", json={"tasks": [{"title": "Twin", "id": upper}]}, headers=HOST).get_json() or [None]
@@ -1421,10 +1421,10 @@ def test_a_tags_rename_writes_only_where_he_writes(client, wiki):
     what he is told counts only the task he sees."""
     sign_in(client, "bob")
     client.post("/api/tasks", json={"title": "Buy offers", "list": "team", "tags": ["offers"]}, headers=HOST)
-    before = (wiki / FOLDER / "tasks.json").read_text()
+    before = (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text()
     out = mcp(client, "bob", "rename_task_tag", tag="offers", new_tag="deals")
     assert "in one commit: 1 task." in out, out
-    assert (wiki / FOLDER / "tasks.json").read_text() == before
+    assert (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text() == before
 
 
 @pytest.mark.parametrize("door", ["browser", "mcp"])
@@ -1437,7 +1437,7 @@ def test_an_undo_takes_no_task_back_to_another_space(client, wiki, door):
     sign_in(client, "carol")
     assert put_yes(client, IDS["open"], {"list": "team"}).status_code == 200
     moved = git(wiki, "rev-parse", "HEAD").strip()
-    assert IDS["open"] not in (wiki / FOLDER / "tasks.json").read_text()
+    assert IDS["open"] not in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text()
 
     def undo(who):
         if door == "browser":
@@ -1455,10 +1455,10 @@ def test_an_undo_takes_no_task_back_to_another_space(client, wiki, door):
         assert "was in another space: move it back instead, which asks first" in undo(who)
     said = undo("bob")
     assert said == "404" if door == "browser" else "No change" in said
-    assert IDS["open"] not in (wiki / FOLDER / "tasks.json").read_text()
+    assert IDS["open"] not in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text()
     sign_in(client, "carol")
     assert put_yes(client, IDS["open"], {"list": REF}).status_code == 200      # moved back, asked first
-    assert IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
+    assert IDS["open"] in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text()
 
 
 def delete_options(client, name):
@@ -1584,7 +1584,7 @@ def test_a_new_tasks_dialog_files_wait_in_its_uploaders_space(client, wiki):
     assert put_yes(client, tid, {"list": REF}).status_code == 200
     assert (wiki / layout.task_upload(layout.space("hiring"), tid, "draft.txt")).read_bytes() == b"FIRST"
     sign_in(client, "carol")
-    assert client.get(f"/_tasks/files/{tid}/_assets/draft.txt", headers=HOST).data == b"FIRST"
+    assert client.get("/" + layout.task_upload(layout.MAIN, tid, "draft.txt"), headers=HOST).data == b"FIRST"
     for text in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, "carol", "history")):
         assert f"Upload {layout.task_files(layout.own('alice'), tid)}" not in text and f"Upload {layout.task_files(layout.MAIN, tid)}" not in text
         assert f"~/alice/_tasks/files/{tid}" not in text
@@ -1617,7 +1617,7 @@ def test_a_move_whose_files_cant_go_along_is_refused(client, wiki):
     head = git(wiki, "rev-parse", "HEAD")
     r = put_yes(client, IDS['open'], {"list": "team"})
     assert r.status_code == 409 and "can't go with it" in r.get_data(as_text=True)
-    assert git(wiki, "rev-parse", "HEAD") == head and IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
+    assert git(wiki, "rev-parse", "HEAD") == head and IDS["open"] in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text()
     for name in ("a.png", "b.png"):
         assert (wiki / layout.task_upload(layout.space("hiring"), IDS['open'], name)).read_bytes() == PNG
     for who in ("alice", "carol"):
@@ -1635,7 +1635,7 @@ def test_a_start_takes_a_tasks_files_to_its_space(client, wiki):
         (wiki / rel).write_bytes(PNG)
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "Files as an earlier start left them")
-    url = f"/_tasks/files/{tid}/_assets/old.png"
+    url = "/" + layout.task_upload(layout.MAIN, tid, "old.png")
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 404
     client.live.stop()      # the next request starts it again
     assert sign_in(client, "carol").get(url, headers=HOST).data == PNG
@@ -1660,7 +1660,7 @@ def test_a_restored_or_imported_task_takes_up_no_other_spaces_files(client, wiki
     restored = client.post("/api/tasks/restore", json={"tasks": [{"title": "Mine now", "id": own["id"], "list": "team"}]}, headers=HOST)
     assert not (restored.get_json() or [])
     client.live.stop()
-    assert sign_in(client, "bob").get(f"/_tasks/files/{own['id']}/_assets/passport.png", headers=HOST).status_code == 404
+    assert sign_in(client, "bob").get("/" + layout.task_upload(layout.MAIN, own['id'], "passport.png"), headers=HOST).status_code == 404
     assert (wiki / layout.task_upload(layout.own("alice"), own['id'], "passport.png")).exists()
 
 

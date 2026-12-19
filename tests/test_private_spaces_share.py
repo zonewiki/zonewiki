@@ -10,6 +10,7 @@ admin, vera a viewer."""
 
 import re
 
+from tests import layout
 from tests.conftest import HOST
 from tests.test_private_spaces_own import TITLE, body, make
 from tests.test_spaces_own import sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
@@ -20,12 +21,12 @@ PNG = b"\x89PNG\r\n\x1a\nshared"
 def journal(client, wiki):
     """alice's journal: day showing an upload of the space and linking a
     personal page of hers; her personal plans linking day."""
-    (wiki / "spaces/~/alice/journal/_assets").mkdir(parents=True)
-    (wiki / "spaces/~/alice/journal/_assets/p.png").write_bytes(PNG)
-    (wiki / "spaces/~/alice/journal/day.md").write_text(
+    (wiki / layout.uploads(layout.own("alice", "journal"))).mkdir(parents=True)
+    (wiki / layout.uploads(layout.own("alice", "journal"), "p.png")).write_bytes(PNG)
+    (wiki / layout.own("alice", "journal", "day.md")).write_text(
         "# Day\n\n![p](/spaces/~alice/journal/_assets/p.png)\n\n[[spaces/~/alice/secret]]\n")
-    (wiki / "spaces/~/alice/secret.md").write_text("# Secret\n")
-    (wiki / "spaces/~/alice/plans.md").write_text("# Plans\n\n[[spaces/~/alice/journal/day]]\n")
+    (wiki / layout.own("alice", "secret.md")).write_text("# Secret\n")
+    (wiki / layout.own("alice", "plans.md")).write_text("# Plans\n\n[[spaces/~/alice/journal/day]]\n")
     sign_in(client, "alice")
     make(client, "journal", TITLE)
     assert until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
@@ -43,26 +44,26 @@ def test_share_asks_who_will_see_and_bob_sees_the_pages_only_after_the_yes(clien
     assert asked.status_code == 200
     text = body(asked)
     assert "will be seen by bob and alice (" + TITLE + ")" in text and "New to it: bob." in text
-    assert not (wiki / ".zone/spaces/journal").exists() and not (wiki / "spaces/journal").exists()
+    assert not (wiki / layout.member_list("journal")).exists() and not (wiki / layout.space("journal")).exists()
     sign_in(client, "bob")
-    assert client.get("/page/spaces/~/alice/journal/day", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.own('alice', 'journal', 'day')}", headers=HOST).status_code == 404
     sign_in(client, "alice")
     fields = dict(re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)">', text))
     assert fields["members"] == "bob:writes" and fields["name"] == "journal"
     done = share(client, fields)
     assert done.status_code == 303 and done.headers["Location"] == "/groups/journal"
-    assert not (wiki / ".zone/spaces/~alice/journal").exists(), "the private space's file is left"
+    assert not (wiki / layout.member_list("~alice/journal")).exists(), "the private space's file is left"
     # Her link follows as Move folder… makes it follow, though the made
     # space isn't in effect yet in the request that moves the pages.
-    assert "[[spaces/journal/day]]" in (wiki / "spaces/~/alice/plans.md").read_text(), "her link follows"
-    day = (wiki / "spaces/journal/day.md").read_text()
+    assert "[[spaces/journal/day]]" in (wiki / layout.own("alice", "plans.md")).read_text(), "her link follows"
+    day = (wiki / layout.space("journal", "day.md")).read_text()
     assert "[[spaces/~/alice/secret]]" in day, "a link to her personal page stays as written"
     shown = re.search(r"!\[p\]\(([^)]+)\)", day).group(1)
     assert shown != "/spaces/~alice/journal/_assets/p.png"
     sign_in(client, "bob")
-    assert until(lambda: client.get("/page/spaces/journal/day", headers=HOST).status_code == 200)
+    assert until(lambda: client.get(f"/page/{layout.space('journal', 'day')}", headers=HOST).status_code == 200)
     assert client.get(shown, headers=HOST).data == PNG, "the upload copied"
-    assert client.get("/page/spaces/~/alice/secret", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.own('alice', 'secret')}", headers=HOST).status_code == 404
 
 
 def test_share_is_hers_alone_and_refuses_what_make_a_space_refuses(client, wiki):
@@ -73,12 +74,12 @@ def test_share_is_hers_alone_and_refuses_what_make_a_space_refuses(client, wiki)
         none = client.post("/spaces/private/notebook/share", data={"name": "jj"}, headers=HOST)
         assert (hers.status_code, body(hers)) == (none.status_code, body(none)), other
         assert hers.status_code == (403 if other == "vera" else 404), other
-    assert not (wiki / ".zone/spaces/jj").exists()
+    assert not (wiki / layout.member_list("jj")).exists()
     sign_in(client, "alice")
     assert share(client, {"name": "jj", "members": "nobody"}).status_code == 400, "a name no one has"
     client.post("/spaces", data={"name": "taken", "members": "carol"}, headers=HOST)
     assert share(client, {"name": "taken"}).status_code == 409
-    assert (wiki / ".zone/spaces/~alice/journal").exists() and (wiki / "spaces/~/alice/journal/day.md").exists()
+    assert (wiki / layout.member_list("~alice/journal")).exists() and (wiki / layout.own("alice", "journal", "day.md")).exists()
 
 
 def test_make_private_after_share_takes_back_the_folder_the_uploads_kept(client, wiki):
@@ -89,17 +90,17 @@ def test_make_private_after_share_takes_back_the_folder_the_uploads_kept(client,
     asked = share(client, {"name": "journal", "title": "", "members": ""})
     fields = dict(re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)">', body(asked)))
     assert share(client, fields).status_code == 303
-    assert (wiki / "spaces/~/alice/journal/_assets/p.png").read_bytes() == PNG, "the original stays"
-    assert until(lambda: client.get("/page/spaces/journal/day", headers=HOST).status_code == 200)
+    assert (wiki / layout.uploads(layout.own("alice", "journal"), "p.png")).read_bytes() == PNG, "the original stays"
+    assert until(lambda: client.get(f"/page/{layout.space('journal', 'day')}", headers=HOST).status_code == 200)
     asked = client.post("/spaces/journal/make-private", data={"confirmed": ""}, headers=HOST)
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(asked))
     assert asked.status_code == 200 and yes, body(asked)
     done = client.post("/spaces/journal/make-private", data={"confirmed": yes[1]}, headers=HOST)
     assert done.status_code == 303, body(done)
-    assert (wiki / "spaces/~/alice/journal/day.md").exists() and not (wiki / "spaces/journal/day.md").exists()
-    assert (wiki / "spaces/~/alice/journal/_assets/p.png").read_bytes() == PNG
-    assert (wiki / ".zone/spaces/~alice/journal").exists()
-    assert "ended = private" in (wiki / ".zone/spaces/journal").read_text()
+    assert (wiki / layout.own("alice", "journal", "day.md")).exists() and not (wiki / layout.space("journal", "day.md")).exists()
+    assert (wiki / layout.uploads(layout.own("alice", "journal"), "p.png")).read_bytes() == PNG
+    assert (wiki / layout.member_list("~alice/journal")).exists()
+    assert "ended = private" in (wiki / layout.member_list("journal")).read_text()
 
 
 def test_share_carries_the_journals_lists_and_bob_sees_them_only_after_the_yes(client, wiki):
@@ -122,7 +123,7 @@ def test_share_carries_the_journals_lists_and_bob_sees_them_only_after_the_yes(c
     fields = dict(re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)">', text))
     assert share(client, fields).status_code == 303
     assert (wiki / "spaces/journal/_tasks/lists/todo/tasks.json").exists()
-    assert not (wiki / ".zone/spaces/~alice/journal").exists(), "the private space's file is left"
+    assert not (wiki / layout.member_list("~alice/journal")).exists(), "the private space's file is left"
     sign_in(client, "bob")
     todo = lambda: client.get("/api/tasks", query_string={"list": "journal/todo"}, headers=HOST)
     assert until(lambda: todo().status_code == 200 and tid in todo().data.decode())

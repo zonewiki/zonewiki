@@ -59,7 +59,7 @@ def test_a_move_to_other_people_asks_as_the_assistants_does_and_its_yes_moves(cl
         assert dialog(client, move(client, "notes", layout.space("dev"), "notes", confirmed=wrong))[0] == asked, wrong
     assert (wiki / "notes/a.md").exists()
     resp = move(client, "notes", layout.space("dev"), "notes", confirmed=yes)
-    assert resp.headers["Location"] == "/folder/spaces/dev/notes"
+    assert resp.headers["Location"] == f"/folder/{layout.space('dev', 'notes')}"
     assert (wiki / layout.space("dev", "notes/a.md")).exists() and not (wiki / "notes").exists()
     assert git(wiki, "log", "-1", "--format=%s") == "Move notes/ to spaces/dev/notes/"
     # Links follow only where every reader sees where the pages went.
@@ -78,7 +78,7 @@ def test_a_yes_to_a_question_changed_since_asks_again(client, wiki):
     commit(wiki, {"notes/c.md": "# C\n"})
     again, _, newer = dialog(client, move(client, "notes", layout.space("dev"), "notes", confirmed=yes))
     assert again and newer != yes and (wiki / "notes/c.md").exists()
-    assert move(client, "notes", layout.space("dev"), "notes", confirmed=newer).headers["Location"] == "/folder/spaces/dev/notes"
+    assert move(client, "notes", layout.space("dev"), "notes", confirmed=newer).headers["Location"] == f"/folder/{layout.space('dev', 'notes')}"
     assert (wiki / layout.space("dev", "notes/c.md")).exists()
 
 
