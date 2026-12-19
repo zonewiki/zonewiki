@@ -15,6 +15,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -122,8 +123,9 @@ type exportRun struct {
 	said     io.Writer     // what the command says: not into the archive
 	stop     *transferStop // for its git calls: ended when the command is stopped (onInterrupt)
 
-	tmp       string   // the folder the export is put together in, removed at the end
-	clone     string   // the wiki's repository cloned in tmp: what the archive holds
+	tmp       string // the folder the export is put together in, removed at the end
+	clone     string // the folder in tmp the wiki's repositories are cloned in: what the archive holds
+	repos     []exportRepo
 	hasConfig bool     // the settings file came along
 	withFiles int      // of how many users their own files came along
 	spaces    int      // how many spaces' files came along
@@ -268,28 +270,58 @@ func (r *exportRun) makeTmp(wk *wiki.Wiki) error {
 	return nil
 }
 
-// cloneWiki: the wiki's repository cloned into the export's folder.
+// exportRepo: one git repository of the wiki an export writes: its folder
+// relative to ZONE_DATA ("": the top), as the archive names it, and the
+// folder it is in.
+type exportRepo struct {
+	folder, dir string
+}
+
+// exportRepos: the wiki's repositories, today the one at the top.
+func exportRepos(wk *wiki.Wiki) []exportRepo {
+	return []exportRepo{{folder: "", dir: wk.Store.Cfg.Data}}
+}
+
+// cloneWiki: the wiki's repositories cloned into the export's folder, each
+// at its folder, the top's first.
 func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
-	// --no-local: as a client fetches it, not a copy of the repository's
-	// files, which Zonewiki packs and prunes while it runs. The clone's files
-	// are plain ones (a link in the history is a file that names its
-	// target), as an import's are. The clone makes the repository, so the
-	// call names none (gitrepo.Repo.Find); git takes wk.Store.Cfg.Data for the
-	// repository's own folder and looks no further up.
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
-	if res := transferGit(r.stop, gitrepo.Repo{Dir: r.tmp, Find: true},
-		"clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.Store.Cfg.Data, r.clone); res.Code != 0 {
-		return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
+	r.repos = exportRepos(wk)
+	for _, repo := range r.repos {
+		// --no-local: as a client fetches it, not a copy of the repository's
+		// files, which Zonewiki packs and prunes while it runs. The clone's
+		// files are plain ones (a link in the history is a file that names
+		// its target), as an import's are. The clone makes the repository,
+		// so the call names none (gitrepo.Repo.Find); git takes repo.dir for
+		// the repository's own folder and looks no further up.
+		clone := filepath.Join(r.clone, filepath.FromSlash(repo.folder))
+		if res := transferGit(r.stop, gitrepo.Repo{Dir: r.tmp, Find: true},
+			"clone", "--quiet", "--no-local", "-c", "core.symlinks=false", repo.dir, clone); res.Code != 0 {
+			return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
+		}
+		// origin would name the folder the wiki was in.
+		if res := transferGit(r.stop, gitrepo.Repo{Dir: clone}, "remote", "remove", "origin"); res.Code != 0 {
+			return fmt.Errorf("the copy of the repository couldn't be finished: %s", strings.TrimSpace(res.Stderr))
+		}
+		history.ExcludeState(clone)
+		// What git still keeps in .zone/ (a git add -f, a wiki not started
+		// since its import) is checked out, but isn't the wiki's: the
+		// archive's .zone/ is what addSettings writes.
+		if err := os.RemoveAll(filepath.Join(clone, people.StateDirName)); err != nil {
+			return err
+		}
 	}
-	// origin would name the folder the wiki was in.
-	if res := transferGit(r.stop, gitrepo.Repo{Dir: r.clone}, "remote", "remove", "origin"); res.Code != 0 {
-		return fmt.Errorf("the copy of the repository couldn't be finished: %s", strings.TrimSpace(res.Stderr))
+	return nil
+}
+
+// archivedRepos: the folders of the repositories the export writes, for
+// its archive's list.
+func (r *exportRun) archivedRepos() []string {
+	var folders []string
+	for _, repo := range r.repos {
+		folders = append(folders, repo.folder)
 	}
-	history.ExcludeState(r.clone)
-	// What git still keeps in .zone/ (a git add -f, a wiki not started since
-	// its import) is checked out, but isn't the wiki's: the archive's .zone/
-	// is what addSettings writes.
-	return os.RemoveAll(filepath.Join(r.clone, people.StateDirName))
+	return folders
 }
 
 // addSettings: the settings file into the clone, if the wiki has one, and
@@ -307,7 +339,9 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 	}
 	r.hasConfig = true
 	// What the users keep beside the wiki; of users the file doesn't
-	// name (one removed since) nothing.
+	// name (one removed since) nothing. The archive keeps them a
+	// repository, at its folder (wiki/<folder>/.zone/): today the top's,
+	// from where Zonewiki keeps them.
 	if f, err := people.ParseConfig(string(b)); err == nil {
 		var names []string
 		for _, u := range f.Users {
@@ -326,9 +360,9 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 // writeArchive: the archive of the clone, to stdout or as the new file.
 func (r *exportRun) writeArchive() error {
 	if r.toStdout {
-		return wikiarchive.Write(r.stdout, r.clone)
+		return wikiarchive.Write(r.stdout, r.clone, r.archivedRepos())
 	}
-	size, err := writeArchiveFile(r.output, r.clone)
+	size, err := writeArchiveFile(r.output, r.clone, r.archivedRepos())
 	r.size = size
 	return err
 }
@@ -367,13 +401,13 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 // writeArchiveFile writes the archive of dir as the new file at path, for
 // its owner alone, and returns its size. The file is there whole or not at
 // all, and one that appeared meanwhile isn't written over.
-func writeArchiveFile(path, dir string) (int64, error) {
+func writeArchiveFile(path, dir string, repos []string) (int64, error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*") // mode 0600
 	if err != nil {
 		return 0, err
 	}
 	defer os.Remove(tmp.Name())
-	if err = wikiarchive.Write(tmp, dir); err == nil {
+	if err = wikiarchive.Write(tmp, dir, repos); err == nil {
 		err = tmp.Sync()
 	}
 	st, serr := tmp.Stat()
@@ -666,7 +700,8 @@ func historyError(res store.GitResult) error {
 }
 
 // unpack: the archive unpacked, and the branch its repository had checked
-// out.
+// out. Of an archive's repositories it takes one, at the top: with it the
+// users' files are those at wiki/.zone/ (readUserFiles).
 func (r *importRun) unpack(in io.Reader) error {
 	found, err := wikiarchive.Read(in, r.unpacked, r.max)
 	if errors.Is(err, wikiarchive.ErrTooBig) && r.max > 0 {
@@ -675,6 +710,18 @@ func (r *importRun) unpack(in io.Reader) error {
 		return err
 	}
 	r.found = found
+	if !slices.Equal(found.Repos, []string{""}) {
+		var shown []string
+		for _, folder := range found.Repos {
+			shown = append(shown, cmp.Or(folder, "its top"))
+		}
+		// A wiki kept in more repositories than the one at its top (one a
+		// space) is one this Zonewiki can't serve: taking its top alone
+		// would lose the rest.
+		return fmt.Errorf("the wiki in the archive is kept in %s (%s), and this Zonewiki (%s) keeps a wiki in one at its top: "+
+			"import it with the newer Zonewiki that exported it.", history.Counted(len(found.Repos), "git repository", "git repositories"),
+			shownNames(shown), store.Version)
+	}
 	r.src = filepath.Join(r.unpacked, wikiarchive.Top)
 	r.branch, err = archiveBranch(filepath.Join(r.src, ".git", "HEAD"))
 	return err

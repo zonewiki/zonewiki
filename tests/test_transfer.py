@@ -124,10 +124,10 @@ class TestExport:
         for name in ("wiki/.git/HEAD", "wiki/index.md", "wiki/garden/roses.md", "wiki/spaces/~/alice/secret.md",
                      "wiki/_assets/pic.bin", "wiki/.zone-format", "wiki/.zone/config"):
             assert name in held, name
-        # Of .zone/, the settings file and who is in each space (the main
-        # space's file): no session key, no index.
+        # Of .zone/, the list of repositories, the settings file and who is
+        # in each space (the main space's file): no session key, no index.
         assert sorted(n for n in held if n.startswith("wiki/.zone/")) == [
-            "wiki/.zone/config", "wiki/.zone/spaces", "wiki/.zone/spaces/main"]
+            "wiki/.zone/archive.json", "wiki/.zone/config", "wiki/.zone/spaces", "wiki/.zone/spaces/main"]
         assert all(n == "wiki" or n.startswith("wiki/") for n in held)
         # Nothing of the export is left beside it, or in the wiki.
         assert [p.name for p in out.iterdir()] == ["wiki.tar.gz"]
@@ -136,6 +136,8 @@ class TestExport:
             config = t.extractfile("wiki/.zone/config").read().decode()
             assert stat.S_IMODE(t.getmember("wiki/.zone/config").mode) == 0o600
             assert "origin" not in t.extractfile("wiki/.git/config").read().decode()
+            # Format 2: one repository, the wiki's, at the top.
+            assert json.loads(t.extractfile("wiki/.zone/archive.json").read()) == {"format": 2, "repos": [{"folder": ""}]}
         assert "[user alice]" in config and "hosts = wiki.example" in config
 
     def test_a_file_that_is_there_is_not_written_over(self, source, out):
@@ -284,6 +286,34 @@ class TestImport:
         dest = out / "wiki"
         r = zonewiki("import", export(source, out), data=dest)
         assert r.returncode == 1 and "format 99" in r.stderr and "newer Zonewiki" in r.stderr
+        assert list(dest.iterdir()) == []
+
+    def test_an_archive_of_two_repositories_is_refused(self, source, out):
+        """Format 2 holds a list of repositories; a wiki kept in more than
+        the one at its top is one this Zonewiki can't serve, and taking the
+        top alone would lose the rest: nothing is written."""
+        def second(wiki):
+            subprocess.run(["git", "clone", "--quiet", str(source), str(wiki / "spaces" / "dev")], check=True,
+                           env=settings.GIT_ENV)
+            (wiki / ".zone" / "archive.json").write_text(
+                json.dumps({"format": 2, "repos": [{"folder": ""}, {"folder": "spaces/dev"}]}))
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(export(source, out), second), data=dest)
+        assert r.returncode == 1 and "kept in 2 git repositories (its top, spaces/dev)" in r.stderr, r.stderr
+        assert list(dest.iterdir()) == []
+
+    @pytest.mark.parametrize("text, said", [
+        ("format = 2\n", "can't be read"),
+        ('{"format": 2}', "names no repository"),
+        ('{"format": 3, "repos": [{"folder": ""}]}', "newer Zonewiki"),
+        ('{"format": 2, "repos": [{"folder": ""}, {"folder": "spaces/dev"}]}', "no git repository in it (wiki/spaces/dev/.git)"),
+    ])
+    def test_a_list_of_repositories_that_does_not_hold_is_refused(self, source, out, text, said):
+        def listed(wiki):
+            (wiki / ".zone" / "archive.json").write_text(text)
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(export(source, out), listed), data=dest)
+        assert r.returncode == 1 and "list of repositories" in r.stderr and said in r.stderr, r.stderr
         assert list(dest.iterdir()) == []
 
     def test_an_archive_from_before_the_format_file_starts_without_init(self, source, out, monkeypatch,

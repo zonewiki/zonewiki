@@ -1,16 +1,22 @@
 // Package wikiarchive writes and reads the file a whole wiki moves in
 // (Moving a wiki in docs/spec/deployment.md): a gzipped tar with one folder,
-// wiki/, that holds a clone of the wiki's git repository, in
-// .zone/config its settings file, in .zone/watch/ and .zone/seen/ a
-// file a user with what is theirs alone (UserFolders), and in
+// wiki/, that holds a clone of each of the wiki's git repositories at its
+// folder (the folder relative to ZONE_DATA, "" for wiki/ itself), in
+// .zone/archive.json the list of those repositories (ListName), in
+// .zone/config its settings file, in <repository's folder>/.zone/watch/ and
+// .zone/seen/ a file a user with what is theirs alone (UserFolders), and in
 // .zone/spaces/ a file a space with its member list, and a folder ~<user>
 // of each user's private spaces' files, with .zone/spaces.log
 // (SpacesFolder).
 //
+// Format 2 has the list; format 1, written before it, has none and one
+// repository at wiki/. Write writes format 2, Read reads both.
+//
 // Reading takes an archive for what anyone may have made: of all it holds,
-// only the repository's history (its objects and refs), the settings file,
-// the users' files and the spaces' files are written out, as plain files; the repository's config, its hooks
-// and its work tree stay in the archive.
+// only the repositories' history (their objects and refs), the list, the
+// settings file, the users' files and the spaces' files are written out, as
+// plain files; the repositories' config, their hooks and their work trees
+// stay in the archive.
 //
 // What makes reading safe isn't tar's, so it is in two parts (unpack.go,
 // source.go): a source of entries (Tar, or Zip) and one unpacking with
@@ -20,16 +26,21 @@ package wikiarchive
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Top: the one folder an archive holds.
@@ -38,6 +49,28 @@ const Top = "wiki"
 // ConfigMax: the biggest settings file an archive may hold. Zonewiki's own is a
 // few lines a user.
 const ConfigMax = 4 << 20
+
+// Format: the format Write writes. ListName: the file of wiki/.zone/ that
+// lists an archive's repositories (format 2; one of format 1 has none);
+// ListMax: the biggest it may be.
+const (
+	Format   = 2
+	ListName = "archive.json"
+	ListMax  = 64 << 10
+)
+
+// List: what ListName holds: the archive's format and its repositories,
+// each by its folder relative to ZONE_DATA ("": the top), whose clone,
+// with its git data in .git, is at wiki/<folder>.
+type List struct {
+	Format int    `json:"format"`
+	Repos  []Repo `json:"repos"`
+}
+
+// Repo: one repository of an archive's List.
+type Repo struct {
+	Folder string `json:"folder"`
+}
 
 // UserFolders: the folders of .zone/ that hold a file a user,
 // <user>.json, with what is that user's alone and not in the wiki's
@@ -108,12 +141,17 @@ func (e *TooManyError) Error() string {
 	return fmt.Sprintf("%s: it holds more than %d entries", e.Not, e.Max)
 }
 
-// Write writes dir, a clone of a wiki with its settings file, to w as an
-// archive. Only files and folders go in: anything else in dir (a link, a
-// device) is an error, since a reader refuses it.
-func Write(w io.Writer, dir string) error {
+// Write writes dir, the clones of a wiki's repositories at their folders
+// (repos, "" for dir itself) with its settings file, to w as an archive of
+// format 2, its List first. Only files and folders go in: anything else in
+// dir (a link, a device) is an error, since a reader refuses it, and so is
+// a list a reader would refuse (checkList).
+func Write(w io.Writer, dir string, repos []string) error {
 	zw := gzip.NewWriter(w)
 	tw := tar.NewWriter(zw)
+	if err := writeList(tw, repos); err != nil {
+		return err
+	}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -160,68 +198,230 @@ func Write(w io.Writer, dir string) error {
 	return err
 }
 
-// Found: what Read took from an archive.
-type Found struct {
-	Config bool  // the settings file, at wiki/.zone/config under the folder read into
-	Bytes  int64 // what was written
+// writeList writes the List of repos to tw, as wiki/.zone/ListName.
+func writeList(tw *tar.Writer, repos []string) error {
+	list := List{Format: Format}
+	for _, folder := range repos {
+		list.Repos = append(list.Repos, Repo{Folder: folder})
+	}
+	if err := checkList(list); err != nil {
+		return fmt.Errorf("the list of repositories %v", err)
+	}
+	text, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		return err
+	}
+	text = append(text, '\n')
+	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: Top + "/.zone/" + ListName, Mode: 0o600,
+		ModTime: time.Now(), Size: int64(len(text))}); err != nil {
+		return err
+	}
+	_, err = tw.Write(text)
+	return err
 }
 
-// Read unpacks the archive r into dir/wiki: the repository's history
-// (.git/HEAD, .git/packed-refs, .git/objects/, .git/refs/), the settings
-// file (.zone/config), the users' files (UserFolders: whose they are and
-// what they may hold is the caller's to check) and the spaces' files
-// (SpacesFolder, SpacesLog: the same), and nothing else of it. dir must be the caller's own
-// and empty. max is how many bytes may be written (0: any number); past it
-// Read stops with ErrTooBig. The settings file has a limit of its own
-// (ConfigMax), and so have a user's file (UserFileMax), a space's
-// (SpaceFileMax) and the spaces' log (SpacesLogMax).
+// Found: what Read took from an archive.
+type Found struct {
+	Config bool     // the settings file, at wiki/.zone/config under the folder read into
+	Bytes  int64    // what was written
+	Format int      // the archive's: 1 without a List, else the List's
+	Repos  []string // its repositories' folders, as its List has them; [""] for format 1
+}
+
+// Read unpacks the archive r into dir/wiki: each repository's history
+// (<folder>/.git/HEAD, .git/packed-refs, .git/objects/, .git/refs/), the
+// list of them (.zone/ListName), the settings file (.zone/config), the
+// users' files (<folder>/.zone/<UserFolders>: whose they are and what they
+// may hold is the caller's to check) and the spaces' files (SpacesFolder,
+// SpacesLog: the same), and nothing else of it. dir must be the caller's
+// own and empty. max is how many bytes may be written (0: any number); past
+// it Read stops with ErrTooBig. The settings file has a limit of its own
+// (ConfigMax), and so have the list (ListMax), a user's file (UserFileMax),
+// a space's (SpaceFileMax) and the spaces' log (SpacesLogMax).
 //
 // An archive that isn't one of a wiki is an error: something beside wiki/,
 // a name that leads out of it, a link or a device where the history or the
-// settings file should be, the same file twice, no repository.
+// settings file should be, the same file twice, a list that can't be read
+// or of a newer format, a repository it lists without its history in it, a
+// history or a user's file in a folder it doesn't list (format 1: anywhere
+// but at wiki/). What was written by then is left for the caller to remove
+// with dir.
 func Read(r io.Reader, dir string, max int64) (Found, error) {
-	var found Found
-	var head, objects bool
-	n, err := Unpack(Tar(r), dir, Rules{
-		Not:      "not a Zonewiki export",
-		MaxBytes: max,
-		Keep: func(name []string, kind Kind) (Take, error) {
-			if name[0] != Top {
-				return Take{}, fmt.Errorf("not a Zonewiki export: it holds %q beside %s/", name[0], Top)
-			}
-			rel := name[1:]
-			isConfig := slices.Equal(rel, []string{".zone", "config"})
-			switch {
-			case isConfig && kind == Folder:
-				return Take{}, fmt.Errorf("%s is a folder in the archive, not the settings file", strings.Join(name, "/"))
-			case isConfig:
-				found.Config = true // a link or a device is refused by Unpack
-				return Take{Keep: true, Max: ConfigMax, Private: true}, nil
-			case isUserFile(rel) && kind == File:
-				return Take{Keep: true, Max: UserFileMax, Private: true}, nil
-			case isSpacesFile(rel) && kind == File && len(rel) > 2:
-				return Take{Keep: true, Max: SpaceFileMax, Private: true}, nil
-			case isSpacesFile(rel) && kind == File:
-				return Take{Keep: true, Max: SpacesLogMax, Private: true}, nil
-			case !isHistory(rel):
-				return Take{}, nil // the work tree, the repository's config and hooks: not read
-			case kind == Folder:
-				objects = objects || slices.Equal(rel, []string{".git", "objects"})
-			case kind == File:
-				head = head || slices.Equal(rel, []string{".git", "HEAD"})
-				objects = objects || len(rel) > 2 && rel[1] == "objects"
-			}
-			return Take{Keep: true}, nil
-		},
-	})
-	found.Bytes = n
+	rd := reading{at: map[string]*held{}}
+	n, err := Unpack(Tar(r), dir, Rules{Not: "not a Zonewiki export", MaxBytes: max, Keep: rd.keep})
+	rd.found.Bytes = n
 	if err != nil {
-		return found, err
+		return rd.found, err
 	}
-	if !head || !objects {
-		return found, fmt.Errorf("not a Zonewiki export: no git repository in it (%s/.git)", Top)
+	return rd.found, rd.checkRepos(dir)
+}
+
+// reading: what Read has met in an archive so far.
+type reading struct {
+	found Found
+	list  string           // the List's name in the archive, as written under the folder read into; "": none
+	at    map[string]*held // by folder: what is kept of a repository there
+}
+
+// held: what an archive holds of a repository's history.
+type held struct{ head, objects bool }
+
+// keep: Rules.Keep of Read: the files of the archive's .zone/ (the list,
+// the settings file, the spaces' files), and each repository's
+// (keepRepo).
+func (rd *reading) keep(name []string, kind Kind) (Take, error) {
+	if name[0] != Top {
+		return Take{}, fmt.Errorf("not a Zonewiki export: it holds %q beside %s/", name[0], Top)
 	}
-	return found, nil
+	rel := name[1:]
+	isConfig := slices.Equal(rel, []string{".zone", "config"})
+	isList := slices.Equal(rel, []string{".zone", ListName})
+	switch {
+	case (isConfig || isList) && kind == Folder:
+		return Take{}, fmt.Errorf("%s is a folder in the archive, not a file", strings.Join(name, "/"))
+	case isConfig:
+		rd.found.Config = true // a link or a device is refused by Unpack
+		return Take{Keep: true, Max: ConfigMax, Private: true}, nil
+	case isList:
+		rd.list = strings.Join(name, "/")
+		return Take{Keep: true, Max: ListMax, Private: true}, nil
+	case isSpacesFile(rel) && kind == File && len(rel) > 2:
+		return Take{Keep: true, Max: SpaceFileMax, Private: true}, nil
+	case isSpacesFile(rel) && kind == File:
+		return Take{Keep: true, Max: SpacesLogMax, Private: true}, nil
+	}
+	return rd.keepRepo(rel, kind), nil
+}
+
+// keepRepo: of what rel (under wiki/) names, a repository's history and
+// its users' files are kept, wherever the repository is: checkRepos checks
+// that the list names it. The work trees, the repositories' config and
+// hooks are not read.
+func (rd *reading) keepRepo(rel []string, kind Kind) Take {
+	folder, rest, ok := repoPart(rel)
+	if !ok || isUserFile(rest) && kind != File {
+		return Take{}
+	}
+	h := rd.at[folder]
+	if h == nil {
+		h = &held{}
+		rd.at[folder] = h
+	}
+	if isUserFile(rest) {
+		return Take{Keep: true, Max: UserFileMax, Private: true}
+	}
+	isObjects := len(rest) > 1 && rest[1] == "objects"
+	h.objects = h.objects || isObjects && (kind == Folder && len(rest) == 2 || kind == File && len(rest) > 2)
+	h.head = h.head || kind == File && len(rest) == 2 && rest[1] == "HEAD"
+	return Take{Keep: true}
+}
+
+// checkRepos: the archive's list read (readList), and what Read kept of
+// repositories that list's: each it names with its history, none else.
+func (rd *reading) checkRepos(dir string) error {
+	list, err := readList(dir, rd.list)
+	if err != nil {
+		return fmt.Errorf("not a Zonewiki export: its list of repositories (%s/.zone/%s) %v", Top, ListName, err)
+	}
+	rd.found.Format = list.Format
+	for _, repo := range list.Repos {
+		rd.found.Repos = append(rd.found.Repos, repo.Folder)
+	}
+	for _, folder := range slices.Sorted(maps.Keys(rd.at)) {
+		if !slices.Contains(rd.found.Repos, folder) {
+			return fmt.Errorf("not a Zonewiki export: it holds a repository or a user's file in %s/%s, a folder its list of repositories doesn't name", Top, folder)
+		}
+	}
+	listed := ""
+	if rd.list != "" {
+		listed = ", which its list of repositories names"
+	}
+	for _, folder := range rd.found.Repos {
+		if h := rd.at[folder]; h == nil || !h.head || !h.objects {
+			return fmt.Errorf("not a Zonewiki export: no git repository in it (%s/.git)%s", path.Join(Top, folder), listed)
+		}
+	}
+	return nil
+}
+
+// readList: the List an archive was unpacked with into dir, by its name
+// there, checked (checkList); for no name, one of format 1, with the one
+// repository at the top. The error says what is wrong with it.
+func readList(dir, name string) (List, error) {
+	if name == "" {
+		return List{Format: 1, Repos: []Repo{{Folder: ""}}}, nil
+	}
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	if err != nil {
+		return List{}, fmt.Errorf("can't be read: %v", err)
+	}
+	var list List
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&list); err != nil || d.More() {
+		return List{}, fmt.Errorf("can't be read (%v)", err)
+	}
+	return list, checkList(list)
+}
+
+// checkList: list is one of Format: at least one repository, each in a
+// folder a repository may have (repoFolderOK), none twice.
+func checkList(list List) error {
+	switch {
+	case list.Format > Format:
+		return fmt.Errorf("is of format %d, which a newer Zonewiki wrote: import it with that", list.Format)
+	case list.Format != Format:
+		return fmt.Errorf("is of no format (%d)", list.Format)
+	case len(list.Repos) == 0:
+		return errors.New("names no repository")
+	}
+	seen := map[string]bool{}
+	for _, repo := range list.Repos {
+		if !repoFolderOK(repo.Folder) {
+			return fmt.Errorf("names the folder %q, which no repository may have", repo.Folder)
+		}
+		if seen[repo.Folder] {
+			return fmt.Errorf("names the folder %q twice", repo.Folder)
+		}
+		seen[repo.Folder] = true
+	}
+	return nil
+}
+
+// repoFolderOK: folder could hold a repository of a wiki: "" (the top), or
+// a path of folders, none of them hidden (.git, .zone) or empty, without
+// "..", a backslash or a control character.
+func repoFolderOK(folder string) bool {
+	if folder == "" {
+		return true
+	}
+	if len(folder) > 500 {
+		return false
+	}
+	for _, part := range strings.Split(folder, "/") {
+		if part == "" || strings.HasPrefix(part, ".") ||
+			strings.ContainsFunc(part, func(r rune) bool { return r < ' ' || r == 0x7f || r == '\\' }) {
+			return false
+		}
+	}
+	return true
+}
+
+// repoPart: rel (under wiki/) as the folder of a repository and what of it
+// rel is, its history (isHistory) or a user's file (isUserFile); ok false
+// for anything else (a work tree's file, a repository's config).
+func repoPart(rel []string) (folder string, rest []string, ok bool) {
+	for i, part := range rel {
+		if !strings.HasPrefix(part, ".") {
+			continue
+		}
+		ok = isHistory(rel[i:]) || isUserFile(rel[i:])
+		if !ok || !repoFolderOK(strings.Join(rel[:i], "/")) {
+			return "", nil, false
+		}
+		return strings.Join(rel[:i], "/"), rel[i:], true
+	}
+	return "", nil, false
 }
 
 // isHistory: rel (under wiki/) is of the repository's history: what names

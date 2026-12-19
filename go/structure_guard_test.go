@@ -594,7 +594,6 @@ var complexFuncs = map[string]int{
 	"internal/news/tell.go TellPage":                        16,
 	"internal/shared/watchfile.go ChangeWatches":            17,
 	"internal/wikiarchive/unpack.go Unpack":                 19,
-	"internal/wikiarchive/wikiarchive.go Read":              22,
 	"transferstate.go importedWatch":                        26,
 }
 

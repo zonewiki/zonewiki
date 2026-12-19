@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -104,7 +105,7 @@ func TestWriteThenRead(t *testing.T) {
 		}
 	}
 	var buf bytes.Buffer
-	if err := Write(&buf, src); err != nil {
+	if err := Write(&buf, src, []string{""}); err != nil {
 		t.Fatal(err)
 	}
 	dest := t.TempDir()
@@ -121,6 +122,7 @@ func TestWriteThenRead(t *testing.T) {
 		"wiki/.git/refs/heads/main": "abcdef\n",
 		"wiki/.git/refs/tags/v1":    "abcdef\n",
 		"wiki/.zone/config":         "locale = de-AT\n",
+		"wiki/.zone/archive.json":   "{\n  \"format\": 2,\n  \"repos\": [\n    {\n      \"folder\": \"\"\n    }\n  ]\n}\n",
 	}
 	got := files(t, dest)
 	if len(got) != len(want) {
@@ -131,7 +133,7 @@ func TestWriteThenRead(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got[name], body)
 		}
 	}
-	if !found.Config || found.Bytes == 0 {
+	if !found.Config || found.Bytes == 0 || found.Format != 2 || !slices.Equal(found.Repos, []string{""}) {
 		t.Errorf("found = %+v", found)
 	}
 	if st, err := os.Stat(filepath.Join(dest, "wiki", ".zone", "config")); err != nil || st.Mode().Perm()&0o077 != 0 {
@@ -144,7 +146,10 @@ func TestWriteRefusesWhatAReaderWould(t *testing.T) {
 	if err := os.Symlink("/etc/passwd", filepath.Join(src, "link.md")); err != nil {
 		t.Skip(err)
 	}
-	if err := Write(&bytes.Buffer{}, src); err == nil || !strings.Contains(err.Error(), "neither a file nor a folder") {
+	if err := os.Mkdir(filepath.Join(src, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(&bytes.Buffer{}, src, []string{""}); err == nil || !strings.Contains(err.Error(), "neither a file nor a folder") {
 		t.Errorf("a link was written: %v", err)
 	}
 }

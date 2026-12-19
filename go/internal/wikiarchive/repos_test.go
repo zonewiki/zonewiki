@@ -1,0 +1,134 @@
+package wikiarchive
+
+import (
+	"archive/tar"
+	"bytes"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// reposTree: a folder with the given files, for Write.
+func reposTree(t *testing.T, names map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range names {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// reposList: an archive's list file, as an entry.
+func reposList(body string) entry { return entry{name: "wiki/.zone/archive.json", body: body} }
+
+// An archive of two repositories, the top's and one in spaces/dev, reads
+// back with both histories and the users' files of each, and its list in
+// order: the format holds N repositories, though an import takes one today.
+func TestReposTwoReadBack(t *testing.T) {
+	src := reposTree(t, map[string]string{
+		".git/HEAD":                        "ref: refs/heads/main\n",
+		".git/objects/ab/cdef":             "top",
+		".zone/watch/alice.json":           `{"watch":{"a":1}}`,
+		"index.md":                         "# Home\n",
+		"spaces/dev/.git/HEAD":             "ref: refs/heads/main\n",
+		"spaces/dev/.git/objects/12/3456":  "dev",
+		"spaces/dev/.git/config":           "[core]\n",
+		"spaces/dev/.zone/seen/alice.json": `{}`,
+		"spaces/dev/.zone/secret_key":      "never read",
+		"spaces/dev/idea.md":               "# Idea\n",
+	})
+	var buf bytes.Buffer
+	if err := Write(&buf, src, []string{"", "spaces/dev"}); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	found, err := Read(bytes.NewReader(buf.Bytes()), dest, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.Format != 2 || !slices.Equal(found.Repos, []string{"", "spaces/dev"}) {
+		t.Errorf("found = %+v", found)
+	}
+	got := files(t, dest)
+	for _, name := range []string{"wiki/.git/HEAD", "wiki/.git/objects/ab/cdef", "wiki/.zone/watch/alice.json",
+		"wiki/spaces/dev/.git/HEAD", "wiki/spaces/dev/.git/objects/12/3456", "wiki/spaces/dev/.zone/seen/alice.json", "wiki/.zone/archive.json"} {
+		if _, ok := got[name]; !ok {
+			t.Errorf("%s not read", name)
+		}
+	}
+	if len(got) != 7 {
+		t.Errorf("read %v", got)
+	}
+}
+
+// An archive of format 1 (no list: one repository at wiki/) reads as
+// before, with the users' files beside it.
+func TestReposFormat1Reads(t *testing.T) {
+	entries := append(repo(), entry{name: "wiki/.zone/watch/alice.json", body: "{}"}, entry{name: "wiki/spaces/dev/idea.md", body: "# Idea\n"})
+	dest := t.TempDir()
+	found, err := Read(bytes.NewReader(archive(t, entries...)), dest, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.Format != 1 || !slices.Equal(found.Repos, []string{""}) {
+		t.Errorf("found = %+v", found)
+	}
+	if got := files(t, dest); len(got) != 4 || got["wiki/.zone/watch/alice.json"] != "{}" {
+		t.Errorf("read %v", got)
+	}
+}
+
+// A list that can't be read, names no repository or one that isn't in the
+// archive, or leaves out one that is, refuses the archive.
+func TestReposBadListRefused(t *testing.T) {
+	dev := []entry{{name: "wiki/spaces/dev/.git/HEAD", body: "ref: refs/heads/main\n"}, {name: "wiki/spaces/dev/.git/objects/12/34", body: "x"}}
+	with := func(more ...entry) []entry { return append(repo(), more...) }
+	for name, c := range map[string]struct {
+		entries []entry
+		want    string
+	}{
+		"not JSON":                 {with(reposList("format = 2\n")), "can't be read"},
+		"no list in it":            {with(reposList(`{"format":2}`)), "names no repository"},
+		"an empty list":            {with(reposList(`{"format":2,"repos":[]}`)), "names no repository"},
+		"a newer format":           {with(reposList(`{"format":3,"repos":[{"folder":""}]}`)), "newer Zonewiki"},
+		"no format":                {with(reposList(`{"repos":[{"folder":""}]}`)), "no format"},
+		"a field it doesn't know":  {with(reposList(`{"format":2,"repos":[{"folder":"","url":"x"}]}`)), "can't be read"},
+		"two lists in one":         {with(reposList(`{"format":2,"repos":[{"folder":""}]}{}`)), "can't be read"},
+		"a folder leading out":     {with(reposList(`{"format":2,"repos":[{"folder":"../x"}]}`)), "no repository may have"},
+		"a hidden folder":          {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":".zone"}]}`)), "no repository may have"},
+		"a folder twice":           {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":""}]}`)), "twice"},
+		"a listed one not in it":   {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":"spaces/dev"}]}`)), "no git repository in it (wiki/spaces/dev/.git)"},
+		"one in it not listed":     {with(append(dev, reposList(`{"format":2,"repos":[{"folder":""}]}`))...), "doesn't name"},
+		"format 1 with a second":   {with(dev...), "doesn't name"},
+		"a user's file not listed": {with(reposList(`{"format":2,"repos":[{"folder":""}]}`), entry{name: "wiki/x/.zone/watch/a.json", body: "{}"}), "doesn't name"},
+		"the top not in it":        {append(dev, reposList(`{"format":2,"repos":[{"folder":"spaces/dev"}]}`), entry{name: "wiki/.git/HEAD", body: "x"}), "doesn't name"},
+		"the list as a folder":     {with(entry{name: "wiki/.zone/archive.json/", kind: tar.TypeDir}), "is a folder"},
+		"the list as a link":       {with(entry{name: "wiki/.zone/archive.json", kind: tar.TypeSymlink, link: "/etc/passwd"}), "a link or a device"},
+		"the list past its size":   {with(reposList(strings.Repeat(" ", ListMax+1))), ErrTooBig.Error()},
+	} {
+		dir := t.TempDir()
+		_, err := Read(bytes.NewReader(archive(t, c.entries...)), dir, 0)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want one with %q", name, err, c.want)
+		}
+	}
+}
+
+// Write refuses a list a reader would: none, a folder twice, a folder no
+// repository may have.
+func TestReposWriteRefusesABadList(t *testing.T) {
+	src := reposTree(t, map[string]string{".git/HEAD": "x"})
+	for _, repos := range [][]string{nil, {"", ""}, {"../x"}, {"", ".git"}} {
+		if err := Write(&bytes.Buffer{}, src, repos); err == nil {
+			t.Errorf("%q written", repos)
+		}
+	}
+}
