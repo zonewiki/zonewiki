@@ -537,7 +537,6 @@ var complexFuncs = map[string]int{
 	"internal/web/importsweb.go Server.readImportForm":      16,
 	"internal/web/linksweb.go Server.welcomeRoute":          19,
 	"internal/web/mcpweb.go Server.mcpEndpoint":             19,
-	"internal/web/oauth.go Server.grantTokensFor":           16,
 	"internal/web/oauth.go Server.oauthAuthorize":           16,
 	"internal/web/render.go Server.taskRefHTML":             17,
 	"internal/web/retrievalweb.go Server.doSearch":          27,

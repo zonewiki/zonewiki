@@ -1,6 +1,8 @@
 package spaces
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -189,5 +191,26 @@ func TestAResetWhoseLinkIsGoneIsRefused(t *testing.T) {
 	}
 	if err := wk.resetEnds("bob"); err == nil {
 		t.Error("ended without its link")
+	}
+}
+
+// A reset refused after its link was used up says the password wasn't set
+// only where the change was taken back: where the reload refused it and
+// the take-back failed too, it may be in the file.
+func TestAResetRefusedAfterUseSaysWhetherThePasswordMayBeSet(t *testing.T) {
+	for name, c := range map[string]struct {
+		err  error
+		says string
+	}{
+		"taken back":          {&SettingsRefused{errors.New("naming")}, "wasn't set"},
+		"take-back failed":    {fmt.Errorf("refused (naming), %w", takeBackFailed{errors.New("changed since")}), "may have been set"},
+		"settings moved":      {fmt.Errorf("not changed: %w. Try again.", errSettingsMoved), "wasn't set"},
+		"its edit refused it": {errors.New("there is no user bob any more."), "wasn't set"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := resetRefusedAfterUse("bob", c.err); !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), "new link") {
+				t.Errorf("says %q", err)
+			}
+		})
 	}
 }

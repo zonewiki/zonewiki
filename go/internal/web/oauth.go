@@ -664,36 +664,7 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (access.Gran
 	}
 	switch r.PostFormValue("grant_type") {
 	case "authorization_code":
-		code := r.PostFormValue("code")
-		c, found, copied := sv.takeCode(code)
-		switch {
-		case copied != "":
-			sv.endCopied(copied)
-			fallthrough
-		case !found:
-			return none, &tokenRefusal{"invalid_grant", "The code is wrong, used or older than a minute."}
-		case !access.SameHash(c.ClientHash, people.HashToken(clientID)) || c.RedirectURI != r.PostFormValue("redirect_uri"):
-			return none, &tokenRefusal{"invalid_grant", "The code was given to another client or redirect URI."}
-		case !pkceMatches(r.PostFormValue("code_verifier"), c.Challenge):
-			return none, &tokenRefusal{"invalid_grant", "The code_verifier doesn't match the code's challenge."}
-		case !validGrantUser(s, c.User):
-			return none, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
-		}
-		// And the password it was allowed with is still theirs in the newest
-		// set, asked as the connection is written: one allowed before a
-		// reset (by whoever may have taken the account) makes none after it.
-		mayStill := func(user string) bool {
-			return may(user) && access.SameHash(c.Stamp, sv.passwordStamp(sv.wk.Store.LatestSettings(), user))
-		}
-		tokens, id, err := sv.wk.Access.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less, mayStill)
-		if errors.Is(err, access.ErrNoGrant) {
-			return none, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
-		}
-		if err == nil && !sv.spendCode(code, id) {
-			sv.endCopied(id)
-			return none, &tokenRefusal{"invalid_grant", "The code is wrong, used or older than a minute."}
-		}
-		return tokens, err
+		return sv.tokensForCode(s, r, clientID, may)
 	case "refresh_token":
 		tokens, _, err := sv.wk.Access.RefreshGrant(r.PostFormValue("refresh_token"), people.HashToken(clientID), may)
 		if errors.Is(err, access.ErrNoGrant) {
@@ -702,6 +673,43 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (access.Gran
 		return tokens, err
 	}
 	return none, &tokenRefusal{"unsupported_grant_type", "Use authorization_code or refresh_token."}
+}
+
+// tokensForCode: grantTokensFor's authorization_code exchange, the code
+// in r's form taken (once) and checked against the client (clientID), its
+// redirect URI and verifier, and the user who allowed it; may: whether
+// the user may still sign in, asked as the connection is written.
+func (sv *Server) tokensForCode(s *wiki.Settings, r *http.Request, clientID string, may func(user string) bool) (access.GrantTokens, error) {
+	code := r.PostFormValue("code")
+	c, found, copied := sv.takeCode(code)
+	switch {
+	case copied != "":
+		sv.endCopied(copied)
+		fallthrough
+	case !found:
+		return access.GrantTokens{}, &tokenRefusal{"invalid_grant", "The code is wrong, used or older than a minute."}
+	case !access.SameHash(c.ClientHash, people.HashToken(clientID)) || c.RedirectURI != r.PostFormValue("redirect_uri"):
+		return access.GrantTokens{}, &tokenRefusal{"invalid_grant", "The code was given to another client or redirect URI."}
+	case !pkceMatches(r.PostFormValue("code_verifier"), c.Challenge):
+		return access.GrantTokens{}, &tokenRefusal{"invalid_grant", "The code_verifier doesn't match the code's challenge."}
+	case !validGrantUser(s, c.User):
+		return access.GrantTokens{}, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
+	}
+	// And the password it was allowed with is still theirs in the newest
+	// set, asked as the connection is written: one allowed before a
+	// reset (by whoever may have taken the account) makes none after it.
+	mayStill := func(user string) bool {
+		return may(user) && access.SameHash(c.Stamp, sv.passwordStamp(sv.wk.Store.LatestSettings(), user))
+	}
+	tokens, id, err := sv.wk.Access.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less, mayStill)
+	if errors.Is(err, access.ErrNoGrant) {
+		return access.GrantTokens{}, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
+	}
+	if err == nil && !sv.spendCode(code, id) {
+		sv.endCopied(id)
+		return access.GrantTokens{}, &tokenRefusal{"invalid_grant", "The code is wrong, used or older than a minute."}
+	}
+	return tokens, err
 }
 
 // oauthRevoke: POST /oauth/revoke (RFC 7009): a client's disconnect. The

@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
+	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
@@ -54,5 +57,44 @@ func TestACodeOfAnOldPasswordMakesNoConnection(t *testing.T) {
 	stamp = web(wk).passwordStamp(wk.Store.LatestSettings(), "alice")
 	if tok := resetGrantsExchange(t, wk, access.AuthCode{Stamp: stamp}, func() {}); tok == "" {
 		t.Error("a code of the password in effect made no connection")
+	}
+}
+
+// The stamp is asked under the connections' lock: a new password set
+// while the connection is written (here from the first clock call under
+// ChangeGrants, once the newest set holds it) makes none, where a check
+// before the lock had seen the old one and let it through.
+func TestACodeWhosePasswordChangesUnderTheLockMakesNoConnection(t *testing.T) {
+	wk := raceWiki(t)
+	// A connection in the file, so ReadGrants asks the clock under the lock.
+	if _, _, err := wk.Access.NewGrant("bob", "B", people.HashToken("b"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	stamp := web(wk).passwordStamp(wk.Store.Settings(), "alice")
+	newPassword := change(t, wk, func(f *settingsfile.File) { f.Set("alice", "password", people.HashPassword("new-pw")) })
+	changed := make(chan struct{})
+	var fired atomic.Bool
+	wk.Store.Clock = func() time.Time {
+		if strings.Contains(string(debug.Stack()), ").ChangeGrants(") && fired.CompareAndSwap(false, true) {
+			go func() { defer close(changed); newPassword() }()
+			// The reload ends gone users' connections under this lock after
+			// it published the set: wait for the set, not for the reload.
+			for deadline := time.Now().Add(10 * time.Second); web(wk).passwordStamp(wk.Store.LatestSettings(), "alice") == stamp; {
+				if time.Now().After(deadline) {
+					t.Error("the new password never came")
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}
+		return time.Now()
+	}
+	tok := resetGrantsExchange(t, wk, access.AuthCode{Stamp: stamp}, func() {})
+	if !fired.Load() {
+		t.Fatal("the lock's window was never reached")
+	}
+	<-changed
+	if tok != "" {
+		t.Error("a code of a password changed under the lock made a connection")
 	}
 }

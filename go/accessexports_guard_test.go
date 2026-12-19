@@ -145,8 +145,8 @@ var accessForDoors = []string{
 	// The fields of the types wiki forwards: data the doors are handed and
 	// fill (a grant's, a code's, a mark's), Grant's own and its Less's.
 	"AuthCode.Again", "AuthCode.Challenge", "AuthCode.Client", "AuthCode.ClientHash", "AuthCode.Expires", "AuthCode.Grant",
-	"AuthCode.Less", "AuthCode.RedirectHost", "AuthCode.RedirectURI", "AuthCode.Taken", "AuthCode.User", "Choice.Label",
-	"Choice.Value", "Crumb.Folder", "Crumb.Href", "Crumb.Label", "FolderTarget.Folder", "FolderTarget.Title", "Grant.Access",
+	"AuthCode.Less", "AuthCode.RedirectHost", "AuthCode.RedirectURI", "AuthCode.Stamp", "AuthCode.Taken", "AuthCode.User",
+	"Choice.Label", "Choice.Value", "Crumb.Folder", "Crumb.Href", "Crumb.Label", "FolderTarget.Folder", "FolderTarget.Title", "Grant.Access",
 	"Grant.AccessExpires", "Grant.Client", "Grant.ClientHash", "Grant.ID", "Grant.Less", "Grant.Made", "Grant.NoPrivate",
 	"Grant.PrevRefresh", "Grant.ReadOnly", "Grant.Redirect", "Grant.Refresh", "Grant.RefreshExpires", "Grant.Spaces",
 	"Grant.Used", "Grant.User", "GrantTokens.Access", "GrantTokens.Refresh", "Less.NoPrivate", "Less.ReadOnly", "Less.Spaces",

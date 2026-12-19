@@ -292,7 +292,7 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 		// Refused (the first users, where the naming can't be done): the
 		// change is taken back, and its form says why.
 		if back := sps.settingsChangeTakenBack(f, existed); back != nil {
-			return fmt.Errorf("refused (%v), %w", err, back) // not SettingsRefused: the form isn't to say "not changed"
+			return fmt.Errorf("refused (%v), %w", err, takeBackFailed{back}) // not SettingsRefused: the form isn't to say "not changed"
 		}
 		return &SettingsRefused{err}
 	}
@@ -373,6 +373,16 @@ func (sps *Spaces) reloadSettings() error {
 	sps.BetweenRequests(s)
 	return nil
 }
+
+// takeBackFailed: why a change the reload refused couldn't be taken back
+// (settingsChangeTakenBack's error), so it may be in the file.
+type takeBackFailed struct{ err error }
+
+// Error: the take-back's own error, as before it was marked.
+func (e takeBackFailed) Error() string { return e.err.Error() }
+
+// Unwrap: the take-back's error, for errors.Is and errors.As.
+func (e takeBackFailed) Unwrap() error { return e.err }
 
 // SettingsRefused: a change of the settings file that was written and
 // then not taken (reloadSettings refused it), so it was taken back; a

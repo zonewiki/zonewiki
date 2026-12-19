@@ -275,7 +275,8 @@ func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.S
 // password while the new one is written is ended after the write; a
 // failure of that is logged, and the reset stands. A refusal after the
 // link is used up (the settings changed meanwhile) leaves the old password
-// and no connections, and says to ask for a new link.
+// in effect, with the connections allowed under it since resetEnds (as one
+// made after the refusal would be), and says to ask for a new link.
 func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 	hash := people.HashPassword(password)
 	used := false
@@ -283,14 +284,8 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		if _, err := sps.linkOpens(f, link); err != nil {
 			return err
 		}
-		exists := f.User(link.User) != nil
-		switch {
-		case link.Kind == "invite" && exists:
-			return errors.New("there is a user " + link.User + " already. Ask whoever sent the link.")
-		case link.Kind == "reset" && !exists:
-			return errors.New("there is no user " + link.User + " any more. Ask whoever sent the link.")
-		case len(f.Users) == 0:
-			return errors.New("this wiki has no users any more. Ask whoever sent the link.")
+		if err := linkFits(f, link); err != nil {
+			return err
 		}
 		if link.Kind == "reset" {
 			if err := sps.resetEnds(link.User); err != nil {
@@ -305,8 +300,7 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		return nil
 	})
 	if err != nil && used {
-		oplog.Logf("%s's reset, refused after its link was used up: %v", link.User, err)
-		return "", errors.New("the password wasn't set, and this link is used up: ask for a new link.")
+		return "", resetRefusedAfterUse(link.User, err)
 	}
 	if err != nil {
 		return "", err
@@ -321,6 +315,34 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		oplog.Logf("removing %s's link: %v", link.User, err)
 	}
 	return hash, nil
+}
+
+// linkFits: an error where the link's change no longer fits the settings
+// file f: an invite's user is there already, a reset's is gone, or the
+// wiki has no users any more.
+func linkFits(f *settingsfile.File, link *WelcomeLink) error {
+	exists := f.User(link.User) != nil
+	switch {
+	case link.Kind == "invite" && exists:
+		return errors.New("there is a user " + link.User + " already. Ask whoever sent the link.")
+	case link.Kind == "reset" && !exists:
+		return errors.New("there is no user " + link.User + " any more. Ask whoever sent the link.")
+	case len(f.Users) == 0:
+		return errors.New("this wiki has no users any more. Ask whoever sent the link.")
+	}
+	return nil
+}
+
+// resetRefusedAfterUse: what user's reset says when its change was refused
+// (err) after resetEnds used its link up, logged too. Where the reload
+// refused it and taking it back failed too (takeBackFailed), the new
+// password may be in the file, so it doesn't say it wasn't set.
+func resetRefusedAfterUse(user string, err error) error {
+	oplog.Logf("%s's reset, refused after its link was used up: %v", user, err)
+	if errors.As(err, new(takeBackFailed)) {
+		return errors.New("the password may have been set, and this link is used up: ask for a new link.")
+	}
+	return errors.New("the password wasn't set, and this link is used up: ask for a new link.")
 }
 
 // resetEnds: what a reset of user's ends before its password is written,
