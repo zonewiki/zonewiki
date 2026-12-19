@@ -54,8 +54,8 @@ Only in a checkout:
   test                     gofmt, go vet, go test -race, the unit/API tests
   api                      the unit/API tests alone, for narrowed runs
                            (-k, a file); a change lands after test
-  quick [go/PKG…] [tests/FILE…] [-run RE] [-k EXPR]
-                           while building: gofmt, go vet, go test (no -race)
+  quick [go/PKG…] [tests/FILE…] [-run RE] [-k EXPR] [-shuffle on|off|N]
+        [-count N]         while building: gofmt, go vet, go test (no -race)
                            of the packages, pytest of the files; without
                            any, what differs from main; not queued
   e2e                      the browser and tasks-core tests
@@ -559,22 +559,29 @@ case "${1:-up}" in
     # gofmt, go vet and go test (without -race) of the Go packages named or
     # changed, and pytest of the test files named or changed. A change lands
     # only after ./run.sh test. ./run.sh quick [go/PKG…] [tests/FILE…]
-    # [-run RE] [-k EXPR]: without packages or files, what differs from
-    # main (committed or not) picks them, and the root package, where the
-    # guards live, comes with any change to go/, docs/ or public/. No test
-    # lock: it is small, and waiting minutes behind a full run is what it is
-    # for avoiding. Go's build and test cache is the zt-gocache volume (ask's),
+    # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (the last two
+    # go test's, for a flaky or order-bound test): without packages or
+    # files, what differs from main (committed or not) picks them, and the
+    # root package, where the guards live, comes with any change to go/,
+    # docs/ or public/. No test lock: it is small, and waiting minutes
+    # behind a full run is what it is for avoiding. Go's build and test cache is the zt-gocache volume (ask's),
     # so an unchanged package isn't tested again.
-    pkgs=() pyargs=() kargs=() gorun= named=
+    pkgs=() pyargs=() kargs=() gorun= goshuffle= gocount= named=
     shift
     while [[ $# -gt 0 ]]; do
       case "$1" in
         -run) gorun=${2:?./run.sh quick: -run needs a pattern}; shift 2 ;;
         -k) kargs=(-k "${2:?./run.sh quick: -k needs an expression}"); shift 2 ;;
+        -shuffle)
+          [[ ${2:-} =~ ^(on|off|[0-9]+)$ ]] || { echo "./run.sh quick: -shuffle takes on, off or a seed." >&2; exit 1; }
+          goshuffle=$2; shift 2 ;;
+        -count)
+          [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "./run.sh quick: -count takes a number above 0." >&2; exit 1; }
+          gocount=$2; shift 2 ;;
         go|go/) pkgs+=(.) named=1; shift ;;
         go/*) p=${1#go/}; pkgs+=("./${p%/}") named=1; shift ;;
         tests/*) pyargs+=("$1") named=1; shift ;;
-        *) echo "./run.sh quick: '$1' is neither go/PKG, tests/FILE, -run RE nor -k EXPR." >&2; exit 1 ;;
+        *) echo "./run.sh quick: '$1' is neither go/PKG, tests/FILE, -run RE, -k EXPR, -shuffle nor -count." >&2; exit 1 ;;
       esac
     done
     if [[ -z $named ]]; then
@@ -621,13 +628,14 @@ case "${1:-up}" in
     # simulation's (tests/test_editsim.py), where set.
     fuzz=()
     for v in FUZZ_SEEDS FUZZ_STEPS FUZZ_REPLAY FUZZ_SHRINK SIM_ORDERS SIM_SEED SIM_ORDER SIM_PROFILE SIM_STEPS; do [[ -z ${!v} ]] || fuzz+=(-e "$v=${!v}"); done
-    in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_RUN=$gorun" "${fuzz[@]}" \
+    in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_RUN=$gorun" \
+      -e "QUICK_SHUFFLE=$goshuffle" -e "QUICK_COUNT=$gocount" "${fuzz[@]}" \
       -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh -c \
       'if [ -n "$QUICK_PKGS" ]; then
          echo "==> gofmt, go vet, go test $QUICK_PKGS (without -race)" >&2
          (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
            go vet $QUICK_PKGS &&
-           setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} $QUICK_PKGS) || exit 1
+           setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_PKGS) || exit 1
        fi
        [ -z "$QUICK_PYTEST" ] || {
          '"$API_TESTS"'
