@@ -85,7 +85,12 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		}
 	}
 	if store.OpenerInUse() == nil {
-		f, err := cn.HistoryStore().OpenAt(context.Background(), storage.Version(storeHead(t, cn)), layouttest.Uploads(layouttest.Main, "pic.png"))
+		pic := layouttest.Uploads(layouttest.Main, "pic.png")
+		_, h, err := cn.HistoryOfRel(pic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := h.OpenAt(context.Background(), storage.Version(storeHead(t, cn)), pic)
 		if err != nil {
 			t.Fatal(err)
 		}

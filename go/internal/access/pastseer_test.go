@@ -37,7 +37,11 @@ func movedGitAccess(t *testing.T) *Access {
 func movedHeadSHA(t *testing.T, ac *Access) string {
 	t.Helper()
 	if store.OpenerInUse() != nil {
-		v, err := ac.HistoryStore().Head(context.Background())
+		h, err := ac.HistoryIn("")
+		if err != nil {
+			t.Fatal("no history of the wiki's store:", err)
+		}
+		v, err := h.Head(context.Background())
 		if err != nil || v == "" {
 			t.Fatal("no head in the wiki's store:", err)
 		}
