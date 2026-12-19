@@ -101,7 +101,7 @@ func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) strin
 			name += " through " + m.Via()
 		}
 	}
-	if name = history.WrittenBy(name, with); name == "" {
+	if name = history.WrittenBy(name, c.Author, with); name == "" {
 		return ""
 	}
 	return "by " + name

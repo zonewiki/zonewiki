@@ -112,15 +112,16 @@ func TestWhoChangedAPage(t *testing.T) {
 	x3ByHand(t, cn, "notes/h.md", "carol")
 	commitPage(t, cn, "v.md", store.Visitor, "Update v")
 	commitPage(t, cn, "c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
+	commitPage(t, cn, "d.md", "bob", "Update d (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("carol"))
 	x3Draft(t, cn, "new.md", "# New\n")
-	slugs := []string{"p", "q", "r", "s (MCP)", "z", "y", "notes/h", "v", "c", "new"}
+	slugs := []string{"p", "q", "r", "s (MCP)", "z", "y", "notes/h", "v", "c", "d", "new"}
 	toAlice := map[string]string{
 		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "", "y": "by an assistant through Claude",
-		"notes/h": "by carol", "v": "by anonymous", "c": "by bob through Claude and carol", "new": "",
+		"notes/h": "by carol", "v": "by anonymous", "c": "by bob through Claude and carol", "d": "by bob through Claude and carol", "new": "",
 	}
 	toVisitor := map[string]string{
 		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "", "y": "by an assistant through Claude",
-		"notes/h": "", "v": "by anonymous", "c": "by an assistant through Claude", "new": "",
+		"notes/h": "", "v": "by anonymous", "c": "by an assistant through Claude", "d": "by an assistant through Claude", "new": "",
 	}
 	// A file changed on disk since its commit (by its mtime) is git's
 	// alone: whose that change is isn't known.

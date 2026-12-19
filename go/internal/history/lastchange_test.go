@@ -47,24 +47,36 @@ func TestLastCommitOfReadsTheCoWriters(t *testing.T) {
 	}
 }
 
-// WrittenBy names the author and the co-writers in a row, the author
-// once, Zonewiki's own ("") left out.
+// WrittenBy names the author (with their assistant) and then the
+// co-writers, the author once also where With names them, Zonewiki's own
+// ("") left out; CoWriters is what follows the author.
 func TestWrittenByNamesTheCoWriters(t *testing.T) {
 	for _, c := range []struct {
-		author string
-		with   []string
-		want   string
+		by, author string
+		with       []string
+		want       string
 	}{
-		{"alice", nil, "alice"},
-		{"alice", []string{"bob"}, "alice and bob"},
-		{"alice", []string{"bob", "carol"}, "alice, bob and carol"},
-		{"alice", []string{"alice", "bob"}, "alice and bob"},
-		{"", []string{"bob"}, "bob"},
-		{"", nil, ""},
+		{"alice", "alice", nil, "alice"},
+		{"alice", "alice", []string{"bob"}, "alice and bob"},
+		{"alice", "alice", []string{"bob", "carol"}, "alice, bob and carol"},
+		{"alice", "alice", []string{"alice", "bob"}, "alice and bob"},
+		{"alice through Claude", "alice", []string{"bob"}, "alice through Claude and bob"},
+		{"alice through Claude", "alice", []string{"alice", "bob", "carol"}, "alice through Claude, bob and carol"},
+		{"alice's assistant", "alice", []string{"alice"}, "alice's assistant"},
+		{"", "", []string{"bob"}, "bob"},
+		{"", "", []string{"bob", "carol"}, "bob and carol"},
+		{"", "", nil, ""},
 	} {
-		if got := WrittenBy(c.author, c.with); got != c.want {
-			t.Errorf("WrittenBy(%q, %q) = %q, want %q", c.author, c.with, got, c.want)
+		if got := WrittenBy(c.by, c.author, c.with); got != c.want {
+			t.Errorf("WrittenBy(%q, %q, %q) = %q, want %q", c.by, c.author, c.with, got, c.want)
 		}
+		if got := c.by + CoWriters(c.by, c.author, c.with); got != c.want {
+			t.Errorf("CoWriters(%q, %q, %q) after by = %q, want %q", c.by, c.author, c.with, got, c.want)
+		}
+	}
+	e := GitEntry{Author: "alice", CommitMark: CommitMark{Assistant: TokenVia, With: []string{"bob"}}}
+	if got := e.Writers(); got != "alice through an assistant and bob" {
+		t.Errorf("Writers = %q", got)
 	}
 	if !(CommitMark{With: []string{"bob"}}).OthersWith("alice") || (CommitMark{With: []string{"alice"}}).OthersWith("alice") || (CommitMark{}).OthersWith("alice") {
 		t.Error("OthersWith: only a co-writer other than the name counts")

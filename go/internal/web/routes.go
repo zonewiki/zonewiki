@@ -448,12 +448,12 @@ func draftBy(reader string, writers []string, editing func(name string) bool) *d
 			}
 		}
 	}
-	d := &draftView{Own: own, Words: history.WrittenBy("", whose) + " edits, not saved yet"}
+	d := &draftView{Own: own, Words: history.WrittenBy("", "", whose) + " edits, not saved yet"}
 	switch {
 	case len(busy) == 1:
 		d.Now = busy[0] + " is editing now"
 	case len(busy) > 1:
-		d.Now = history.WrittenBy("", busy) + " are editing now"
+		d.Now = history.WrittenBy("", "", busy) + " are editing now"
 	}
 	if !own && len(busy) == len(writers) {
 		d.Words, d.Now = d.Now, ""

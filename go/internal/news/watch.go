@@ -71,7 +71,7 @@ func (nw *News) commitChangedBy(c history.LastCommit, name string) string {
 			others = append(others, w)
 		}
 	}
-	return history.WrittenBy(by, others)
+	return history.WrittenBy(by, c.Author, others)
 }
 
 // ShownWatched: a watched page with news, as Updates shows it: the page

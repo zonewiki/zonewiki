@@ -1024,7 +1024,7 @@ class TestDrafts:
         client.post("/edit/plans", data={"content": alices, "file_hash": content_hash(self.BOBS)}, headers=HOST)
         assert authors(bobs_draft)[0] == ("alice", "Update plans") and co_writers(bobs_draft) == ["bob"]
         assert "<span class=\"hist-by\"> · alice and bob</span>" in self.view_of(client, "/history/plans")
-        assert "<span class=\"hist-by\">alice and bob</span>" in self.view_of(client, "/changes")
+        assert "<span class=\"hist-by\">alice</span><span class=\"hist-by\"> and bob</span>" in self.view_of(client, "/changes")
         text = mcp(client, "alice-token", "history", slug="plans").get_json()["result"]["content"][0]["text"]
         assert "Update plans (by alice and bob)" in text, text
         client.post("/logout", headers=HOST)

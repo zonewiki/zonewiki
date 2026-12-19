@@ -168,33 +168,49 @@ func coWritersOf(with string) []string {
 // ByAssistant: an assistant wrote the commit.
 func (m CommitMark) ByAssistant() bool { return m.Assistant != "" }
 
-// WrittenBy: who wrote a version, as its readers are told: its author
-// (as CommitAuthor gives it: "" for Zonewiki's own) and its co-writers
-// (CommitMark.With), "alice", "alice and bob", "alice, bob and carol";
-// a co-writer who is the author is named once; "" for no one. A version
-// is one commit, so every row of it names every co-writer of it, also
-// one who wrote only another of its files (a landing of drafts of
-// several sets of writers: shared.KeepPendingPages makes one version
-// per set).
-func WrittenBy(author string, with []string) string {
+// WrittenBy: who wrote a version, as its readers are told, in one
+// wording on every door: by, its author as the door words them with
+// their assistant ("alice", "alice through Claude"; "" for Zonewiki's
+// own), then its co-writers (CommitMark.With): "alice through Claude and
+// bob", "alice, bob and carol"; author (the name as git has it) is left
+// out of with, and a name named twice is named once; "" for no one. A
+// version is one commit, so every row of it names every co-writer of it,
+// also one who wrote only another of its files (a landing of drafts of
+// several sets of writers: shared.KeepPendingPages makes one version per
+// set).
+func WrittenBy(by, author string, with []string) string {
+	return by + CoWriters(by, author, with)
+}
+
+// CoWriters: what WrittenBy says after by: " and bob", ", bob and carol"
+// ("bob and carol" where by is ""); for a door that shows by apart
+// (Changes, whose assistant is a chip).
+func CoWriters(by, author string, with []string) string {
 	var names []string
-	for _, n := range append([]string{author}, with...) {
-		if n != "" && !slices.Contains(names, n) {
+	for _, n := range with {
+		if n != "" && n != author && n != by && !slices.Contains(names, n) {
 			names = append(names, n)
 		}
 	}
-	switch len(names) {
-	case 0:
+	if len(names) == 0 {
 		return ""
-	case 1:
-		return names[0]
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	last := names[len(names)-1]
+	if by != "" {
+		names = append([]string{by}, names...)
+	}
+	if len(names) == 1 {
+		return last
+	}
+	all := strings.Join(names[:len(names)-1], ", ") + " and " + last
+	return strings.TrimPrefix(all, by)
 }
 
-// Writers: WrittenBy of e (its author and co-writers), for its row in a
-// page's history.
-func (e GitEntry) Writers() string { return WrittenBy(e.Author, e.With) }
+// Writers: who wrote e, as its row in a page's history says it: its
+// author through their assistant, then its co-writers (WrittenBy).
+func (e GitEntry) Writers() string {
+	return WrittenBy(strings.TrimSpace(e.Author+e.Through()), e.Author, e.With)
+}
 
 // OthersWith: whether the version m marks has a co-writer other than
 // name: no one's own alone, so not one's own doing (shared.OwnChange)

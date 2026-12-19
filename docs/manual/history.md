@@ -31,7 +31,7 @@ It lists every saved version of the page, newest first, one row each:
 - the date and time;
 - what the save did, such as Created, Edited, Renamed from "…", Restored the version of …, Undid the change of … or Deleted
   (**Link updated** means a rename elsewhere changed a link on this page);
-- who made it, and for an AI assistant's change which assistant, as in "Anna through Claude"; everyone who wrote a version together is named, as in "Anna and Ben";
+- who made it, and for an AI assistant's change which assistant, as in "Anna through Claude"; everyone who wrote a version together is named, as in "Anna and Ben" or "Anna through Claude and Ben";
 - how many lines were added and removed.
 
 The page as it is now is marked **Current**.

@@ -447,7 +447,7 @@ func byAuthor(author string, m wiki.CommitMark) string {
 		by = author + m.Through()
 	}
 	who := ""
-	if by = history.WrittenBy(by, m.With); by != "" {
+	if by = history.WrittenBy(by, author, m.With); by != "" {
 		who = "by " + by
 	}
 	if author == "" {

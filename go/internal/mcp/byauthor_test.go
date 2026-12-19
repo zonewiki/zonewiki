@@ -19,6 +19,7 @@ func TestByAuthorNamesTheCoWriters(t *testing.T) {
 		{"alice", wiki.CommitMark{With: []string{"bob"}}, " (by alice and bob)"},
 		{"alice", wiki.CommitMark{With: []string{"bob", "carol"}}, " (by alice, bob and carol)"},
 		{"alice", wiki.CommitMark{Assistant: "Claude", With: []string{"bob"}}, " (by alice through Claude and bob)"},
+		{"alice", wiki.CommitMark{Assistant: "Claude", With: []string{"alice", "bob"}}, " (by alice through Claude and bob)"},
 		{"", wiki.CommitMark{With: []string{"bob"}}, " (by bob)"},
 		{"", wiki.CommitMark{}, ""},
 		{"", wiki.CommitMark{Assistant: "Claude"}, " (through Claude)"},
