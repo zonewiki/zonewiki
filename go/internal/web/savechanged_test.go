@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -54,7 +55,8 @@ func saveChangedPost(wk *wiki.Wiki, user, target string, form url.Values, h func
 // the editor loaded it: Done goes to the conflict, an auto-save and Keep
 // mine answer 409 file_changed (before B6.1b1 each wrote over the hand
 // edit). A tick joins the draft (Pages.TickRead), so nothing is committed
-// between its read and its write; its write rests on the same stamp.
+// between its read and its write; its write rests on the same stamp
+// (TestATickOverAHandEditMadeMeanwhileIsPageChanged).
 func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 	t.Parallel()
 	hand := "# P\n\n- [ ] one\n\nbob's line\n\nby hand\n"
@@ -88,4 +90,47 @@ func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A tick whose page is edited by hand between its read and its write
+// (here: when the tick asks the time for the box's date, after the read)
+// writes nothing and answers 409 page_changed (tickFailed), as for a page
+// changed since the view: its write rests on the read's stamp.
+func TestATickOverAHandEditMadeMeanwhileIsPageChanged(t *testing.T) {
+	t.Parallel()
+	wk, path := saveChangedTickWiki(t)
+	hand := "# P\n\n- [ ] one\n\nby hand\n"
+	edited := false
+	wk.Store.Clock = func() time.Time {
+		if !edited {
+			edited = true
+			suiteByHand(t, wk, path, hand)
+		}
+		return time.Now()
+	}
+	sv := web(wk)
+	w := saveChangedPost(wk, "alice", "/api/toggle-checkbox/p", url.Values{"idx": {"0"}}, underPagesLock(sv, sv.apiToggleCheckbox))
+	var answer map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &answer)
+	if !edited || w.Code != 409 || answer["error"] != "page_changed" {
+		t.Errorf("answered %d %s (hand edit made: %v), want 409 page_changed", w.Code, w.Body, edited)
+	}
+	if b := suiteStoreText(t, wk, path); b != hand {
+		t.Errorf("p holds %q; want the hand edit", b)
+	}
+}
+
+// saveChangedTickWiki: a wiki with git, user alice, the page p committed
+// with a checkbox.
+func saveChangedTickWiki(t *testing.T) (*wiki.Wiki, string) {
+	t.Helper()
+	wk := wikitest.New(t, nil)
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithUsers(t, wk, "alice")
+	p := "# P\n\n- [ ] one\n"
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p})
+	return wk, filepath.Join(wk.Store.Cfg.Data, "p.md")
 }
