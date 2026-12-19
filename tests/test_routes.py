@@ -519,6 +519,18 @@ class TestViewPage:
         write_page(wiki_dir, "paths", "# Paths\n\n[A page](garden), [gone](/_assets/gone.pdf).\n")
         assert "page-files" not in client.get("/page/paths", headers=HOST).get_data(as_text=True)
 
+    def test_files_lists_an_upload_linked_under_the_uploads_prefix(self, client, wiki_dir):
+        # /uploads/main/<file> names the same file as /_assets/<file>: listed
+        # once, by the address the text has first; one of a space that
+        # isn't there is not listed.
+        (wiki_dir / layout.uploads(layout.MAIN, "notes.txt")).write_bytes(b"hi")
+        write_page(wiki_dir, "garden", "# Garden\n\n[Notes](/uploads/main/notes.txt), [again](/_assets/notes.txt), "
+                                       "[none](/uploads/nospace/notes.txt).\n")
+        body = client.get("/page/garden", headers=HOST).get_data(as_text=True)
+        foot = body.split('<div class="page-foot">', 1)[1].split("</div>", 1)[0]
+        assert re.findall(r'<li><a href="([^"]+)">', foot) == ["/uploads/main/notes.txt"]
+        assert client.get("/uploads/main/notes.txt", headers=HOST).data == b"hi"
+
     def test_side_column_without_toc_is_empty(self, client, wiki_dir):
         # Under three headings: no left column content (a [[toc]] line no
         # longer asks for one); the column stays, so the page keeps its place.

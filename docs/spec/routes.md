@@ -129,6 +129,9 @@ Version history is in `docs/spec/rendering.md`.
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
 | POST   | `/api/upload`         | Upload a file (multipart, `file`); returns `{ url }` for insertion into markdown (the file's name percent-encoded); its fields below |
+| GET    | `/uploads/main/<file>` | An upload of the main space, the same file as `/_assets/<file>`, for who is in the main space (a public wiki's visitor too: the one `/uploads/` route in `visitorRoutes`) |
+| GET    | `/uploads/<space>/<file>` | An upload of a space, `<space>` as an address names it (`AddressedFolder`, exactly as spelled): `~<user>` a personal space's (the `~` as written or `%7E`), `~<user>/<name>` a private space's, a made space's name; the same file as the older address below, for who sees the space only |
+| GET    | `/uploads/_tasks/<id>/<file>` | A task's file, the same as `/_tasks/files/<id>/_assets/<file>`, for who sees the task only |
 | GET    | `/_assets/<file>`     | A shared upload |
 | GET    | `/spaces/<space>/_assets/<file>` | An upload kept in a user's folder, `spaces/~/<user>/_assets/` (`<space>` is the personal space's name, `~<user>`, the `~` as written or `%7E`: `AddressedFolder`), for that user only, or in a group's (`<space>` is the group's name), for its members only (404 for anyone else, and for a folder that is no one's; Group pages in `docs/spec/users.md`) |
 | GET    | `/spaces/<space>/<name>/_assets/<file>` | An upload kept in a private space's folder, `spaces/~/<user>/<name>/_assets/` (`<space>` is `~<user>`), for that user only: 404 for anyone else and for a `<name>` that is no private space of the user's, as for a file that isn't there |
@@ -140,7 +143,9 @@ Version history is in `docs/spec/rendering.md`.
 - `unique=1`: a random name (a pasted screenshot);
 - `filename`: the name to keep it under; a name already taken answers 409 `{ conflict: true, filename }` unless `overwrite=1` (an MCP token's upload gets a free name instead), and so does one put there or changed between the request's own look and its write (the request rests on the file it saw; a request with `overwrite=1` looks again, so a file uploaded while the user answered the question is written over); a name starting with `.` or holding a control character or a backslash is refused (400); a name the server can't look at (its folder unreadable, a link there) is refused as "can't be written now" (400), nothing written.
 
-`POST /api/upload` and the four file routes also take an MCP token as a bearer token in place of a session, and `POST /api/upload` an upload ticket from `upload_file`, which says the file's name and place itself (Files in `docs/spec/mcp.md`).
+Every address of an upload, the `/uploads/` ones and the older ones, is read by one parser (`place.ParseUploadPath`), and its place is named by `Access.UploadAt`: the routes, the bearer match below, `read_file` and a page's Files ask it alike. `main` is no space's name (`SpaceName`), so `/uploads/main/` is the main space's alone, and `_tasks` none either. An address of any other shape (a made space's subfolder, more than a file after `main/`, an empty, `.` or `..` segment, a backslash) or of a space that is no place's (no such user, a private space the user doesn't have, a name only folded to a space's, `Main`) answers 404 as a file that isn't there does, never the main space's file of that name; so does a space or task the asker doesn't see. A visitor of a public wiki asking any other `/uploads/` address is sent to sign in.
+
+`POST /api/upload` and the file routes also take an MCP token as a bearer token in place of a session, and `POST /api/upload` an upload ticket from `upload_file`, which says the file's name and place itself (Files in `docs/spec/mcp.md`).
 
 ### Importing pages
 

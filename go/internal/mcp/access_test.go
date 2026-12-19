@@ -77,8 +77,8 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	}
 }
 
-// An assistant reads an upload by the link a page has to it (UploadFile):
-// one in a user's folder by its "~", as written or percent-encoded, with
+// An assistant reads an upload by the link a page has to it (UploadFile),
+// in any form (/uploads/<space>/<file> too): one in a user's folder by its "~", as written or percent-encoded, with
 // or without the wiki's address, only for that user; one in a group's
 // folder for its members; what lies in private/ or groups/ for no one.
 func TestAnUploadIsReadByItsLinkInItsPlace(t *testing.T) {
@@ -101,6 +101,21 @@ func TestAnUploadIsReadByItsLinkInItsPlace(t *testing.T) {
 		{"bob", "/" + layouttest.Uploads(layouttest.Space("dev"), "d.png"), false},
 		{"alice", "/private/alice/_assets/a.png", false},
 		{"alice", "/groups/dev/_assets/d.png", false},
+		// The same under /uploads/ (6a2), and what no form names.
+		{"alice", "/uploads/~alice/a.png", true},
+		{"alice", "/uploads/%7Ealice/a.png", true},
+		{"alice", "https://wiki.example.org/uploads/~alice/a.png?x=1#y", true},
+		{"bob", "/uploads/~alice/a.png", false},
+		{"alice", "/uploads/~Alice/a.png", false},
+		{"alice", "/uploads/alice/a.png", false},
+		{"alice", "/uploads/dev/d.png", true},
+		{"bob", "/uploads/dev/d.png", false},
+		{"alice", "/uploads/main/d.png", true}, // a name of the main space's, there or not: StatUpload says
+		{"alice", "/uploads/main/../dev/d.png", false},
+		{"alice", "/uploads/dev/x/d.png", false},
+		{"alice", "/uploads/~bob%2F..%2F~alice/a.png", false},
+		{"alice", "/uploads/~alice/.git", false},
+		{"alice", "/uploads/main/", false},
 	} {
 		if _, _, ok := toolsFor(wk).UploadFile(c.link, access.AsUser(c.user)); ok != c.ok {
 			t.Errorf("%s reads %s: %v", c.user, c.link, ok)

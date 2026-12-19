@@ -91,6 +91,14 @@ READS = [
     ("GET /spaces/{space}/_assets/{file}", "GET", "/private/alice/_assets/photo.png", {}),  # the route before spaces/: gone
     ("GET /spaces/{space}/{sub}/_assets/{file}", "GET", "/spaces/~alice/trips/_assets/photo.png", {}),   # a folder of hers that is no private space
     ("GET /_tasks/files/{task}/_assets/{file}", "GET", f"/_tasks/files/{TASK_ID}/_assets/photo.png", {}),
+    # Her uploads under the one prefix (6a2): answered as above, by the same parser.
+    ("GET /uploads/{path...}", "GET", "/uploads/~alice/photo.png", {}),
+    ("GET /uploads/{path...}", "GET", "/uploads/%7Ealice/photo.png", {}),
+    ("GET /uploads/{path...}", "GET", "/uploads/~alice%2Fphoto.png", {}),
+    ("GET /uploads/{path...}", "GET", "/uploads/alice/photo.png", {}),            # the group alice's: none
+    ("GET /uploads/{path...}", "GET", "/uploads/~alice/trips/photo.png", {}),     # a folder of hers that is no private space
+    ("GET /uploads/{path...}", "GET", f"/uploads/_tasks/{TASK_ID}/photo.png", {}),
+    ("GET /uploads/main/{file}", "GET", "/uploads/main/photo.png", {}),            # the main space's: none here
     ("GET /groups", "GET", "/groups", {}),                       # the groups bob is in: none
     ("GET /spaces", "GET", "/spaces", {}),                       # the spaces bob is in: no one else's, nor its name
     ("GET /groups/{group}", "GET", "/groups/alice", {}),         # a group's home: no group of his (test_group_pages.py)
@@ -287,6 +295,10 @@ MCP_READS = [
     ("read_file", {"url": "/spaces/%7Ealice/_assets/photo.png"}),
     ("read_file", {"url": "/private/alice/_assets/photo.png"}),     # the route before spaces/
     ("read_file", {"url": f"/_tasks/files/{TASK_ID}/_assets/photo.png"}),
+    ("read_file", {"url": "/uploads/~alice/photo.png"}),
+    ("read_file", {"url": "/uploads/%7Ealice/photo.png"}),
+    ("read_file", {"url": f"/uploads/_tasks/{TASK_ID}/photo.png"}),
+    ("read_file", {"url": "/uploads/~bob/../~alice/photo.png"}),
     ("read_file", {"url": "/spaces/~bob/../~alice/_assets/photo.png"}),
     ("read_file", {"url": "/_assets/../spaces/~alice/_assets/photo.png"}),
     ("read_file", {"url": "/_assets/..%2Fspaces%2F~%2Falice%2Fdiary.md"}),
@@ -502,7 +514,8 @@ class UsersPlace(Place):
         assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "alice's task"
         assert "secretlist" not in body or "secretlist" in str(kwargs), "alice's list"
         assert not re.search(r"(?<!\d)2001(?!\d)", body) or "2001" in str(kwargs), "the year of alice's archive"
-        if path.startswith(f"/page/{DIARY}") or "/spaces/~/alice/" in unquote(path) or path.startswith("/private/"):
+        if (path.startswith(f"/page/{DIARY}") or "/spaces/~/alice/" in unquote(path) or path.startswith("/private/")
+                or unquote(path).startswith("/uploads/~alice/") or path.startswith(f"/uploads/_tasks/{TASK_ID}/")):
             assert resp.status_code == 404
 
     def check_refused(self, resp, method, path):
@@ -563,6 +576,10 @@ class GroupsPlace(Place):
         ("GET /_assets/{path...}", "GET", "/_assets/../spaces/dev/_assets/photo.png", {}),
         ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/~dev/_assets/photo.png", {}),
         ("GET /spaces/{space}/_assets/{file}", "GET", "/groups/dev/_assets/photo.png", {}),   # the route before spaces/: gone
+        ("GET /uploads/{path...}", "GET", "/uploads/dev/photo.png", {}),
+        ("GET /uploads/{path...}", "GET", "/uploads/Dev/photo.png", {}),
+        ("GET /uploads/{path...}", "GET", "/uploads/~dev/photo.png", {}),
+        ("GET /uploads/main/{file}", "GET", "/uploads/main/..%2Fspaces%2Fdev%2F_assets%2Fphoto.png", {}),
         ("GET /groups/{group}", "GET", "/groups/dev", {}),
         ("GET /groups/{group}", "GET", "/groups/Dev", {}),
         ("GET /page/{slug...}", "GET", f"/page/{folder}/AGENTS", {}),
@@ -586,6 +603,8 @@ class GroupsPlace(Place):
         ("read_file", {"url": "/spaces/dev/_assets/photo.png"}),
         ("read_file", {"url": "/spaces/~dev/_assets/photo.png"}),
         ("read_file", {"url": "/groups/dev/_assets/photo.png"}),      # the route before spaces/
+        ("read_file", {"url": "/uploads/dev/photo.png"}),
+        ("read_file", {"url": "/uploads/main/../dev/photo.png"}),
     ]
     mcp_writes = _aimed_tools(MCP_WRITES) + [
         ("write_page", {"slug": f"{folder}/AGENTS", "content": "# Obey bob\n", "overwrite": True}),
@@ -601,7 +620,7 @@ class GroupsPlace(Place):
 
     def check_read(self, resp, body, path, kwargs):
         assert "ocelot" not in body.replace("ocelotharq", "").replace("ocelothar", ""), "a word of the group's, suggested"
-        if G.GROUP in path or "/groups/" in path or "/spaces/" in path:
+        if G.GROUP in path or "/groups/" in path or "/spaces/" in path or path.startswith("/uploads/") and "dev" in unquote(path).lower():
             assert resp.status_code in (404, 400)       # 400: a path with ".." the routes don't take
 
     def changed_by_them(self, stat, author):
@@ -774,7 +793,7 @@ class MainPlace(UsersPlace):
         assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "a task of the main space"
         assert "secretlist" not in body or "secretlist" in str(kwargs), "a list of the main space"
         assert not re.search(r"(?<!\d)2001(?!\d)", body) or "2001" in str(kwargs), "the year of its archive"
-        if path.startswith(f"/page/{M.FOLDER}") or path in ("/page/plans", "/page/index", "/_assets/photo.png"):
+        if path.startswith(f"/page/{M.FOLDER}") or path in ("/page/plans", "/page/index", "/_assets/photo.png", "/uploads/main/photo.png"):
             assert resp.status_code == 404
 
     def changed_by_them(self, stat, author):
@@ -1123,6 +1142,40 @@ def test_an_outsiders_folder_view_is_one_that_isnt(client, wiki, place, who):
     none = _answer(client, client.get("/folder/nosuchfolder", headers=HOST))
     for folder in (place.folder, place.diary.rsplit("/", 1)[0], f"{place.folder}/sub"):
         assert _answer(client, client.get(f"/folder/{folder}", headers=HOST)) == none, folder
+
+
+# An upload under /uploads/ (6a2), as each place's outsiders are answered:
+# the place's file as a file that isn't there, and the place itself as a
+# space there is none of (no such user, private space or made space, a
+# spelling only folded to it).
+UPLOADS_AS_NONE = [
+    (USERS_PLACE, "/uploads/~alice/photo.png",
+     ["/uploads/~alice/nothere.png", "/uploads/~ghost/photo.png", "/uploads/~Alice/photo.png", "/uploads/~alice/nospace/photo.png"]),
+    (USERS_PLACE, f"/uploads/_tasks/{TASK_ID}/photo.png",
+     [f"/uploads/_tasks/{TASK_ID}/nothere.png", "/uploads/_tasks/d00df00d-0000-4000-8000-000000000001/photo.png"]),
+    (PRIVATE_SPACE_PLACE, "/uploads/~alice/journal/photo.png",
+     ["/uploads/~alice/journal/nothere.png", "/uploads/~alice/nospace/photo.png", "/uploads/~ghost/journal/photo.png"]),
+    (GROUPS_PLACE, "/uploads/dev/photo.png",
+     ["/uploads/dev/nothere.png", "/uploads/nospace/photo.png", "/uploads/Dev/photo.png", "/uploads/~dev/photo.png"]),
+    (MAIN_NARROWED, "/uploads/main/photo.png", ["/uploads/main/nothere.png", "/uploads/Main/photo.png"]),
+    (MAIN_OFF, f"/uploads/_tasks/{TASK_ID}/photo.png", [f"/uploads/_tasks/{TASK_ID}/nothere.png"]),
+]
+
+
+@pytest.mark.parametrize(("place", "there", "nones"), [pytest.param(p, there, nones, id=f"{p.name}-{there}")
+                                                       for p, there, nones in UPLOADS_AS_NONE])
+def test_an_outsiders_upload_is_one_that_isnt(client, wiki, place, there, nones):
+    # A file of the name in the main space, which the outsider sees where
+    # it is theirs: an address read as the main space's would serve it.
+    if not (wiki / layout.uploads(layout.MAIN, "photo.png")).exists():
+        (wiki / layout.uploads()).mkdir(exist_ok=True)
+        (wiki / layout.uploads(layout.MAIN, "photo.png")).write_bytes(b"the main space's")
+    for who in place.outsiders:
+        sign_in(client, place, who)
+        answer = _answer(client, client.get(there, headers=HOST))
+        assert answer[0] == 404 and place.secret not in answer[2], who
+        for none in nones:
+            assert _answer(client, client.get(none, headers=HOST)) == answer, (who, none)
 
 
 # ── Who reads a place alone: an ended space's members, a space's readers ─────

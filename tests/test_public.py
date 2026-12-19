@@ -37,7 +37,7 @@ VISITOR = {
     "GET /pages", "GET /api/pages-list", "GET /api/pages", "GET /folder/{path...}",
     "GET /search", "GET /api/search",
     "GET /history/{slug...}", "GET /revision/{rest...}", "GET /diff/{rest...}",
-    "GET /_assets/{path...}", "GET /api/version",
+    "GET /_assets/{path...}", "GET /uploads/main/{file}", "GET /api/version",
     "GET /help", "GET /help/{name...}",
 }
 # And besides, where visitors edit.
@@ -197,7 +197,8 @@ READS = [
     "/history/garden", "/history/spaces/~/alice/diary", "/revision/garden/{sha}", "/diff/garden/{sha}",
     "/revision/spaces/~/alice/diary/{sha}", "/diff/spaces/~/alice/diary/{sha}",
     "/revision/_tasks/tasks.json/{sha}", "/diff/_tasks/tasks/{sha}", "/history/_tasks/tasks",
-    "/_assets/plan.png", "/api/version", "/",
+    "/_assets/plan.png", "/uploads/main/plan.png", "/api/version", "/",
+    "/uploads/~alice/photo.png",
 ]
 
 
@@ -373,7 +374,7 @@ def test_a_guide_by_another_spelling_is_a_guide(client, wiki, edit):
 # ── Around it ────────────────────────────────────────────────────────────────
 
 def test_without_the_setting_everyone_signs_in(client, wiki):
-    for path in ("/page/garden", "/search?q=garden", "/api/pages", "/_assets/plan.png", "/"):
+    for path in ("/page/garden", "/search?q=garden", "/api/pages", "/_assets/plan.png", "/uploads/main/plan.png", "/"):
         assert to_login(client.get(path, headers=HOST)), path
 
 

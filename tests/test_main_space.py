@@ -116,6 +116,7 @@ def aimed(value):
     if isinstance(value, str):
         return (value.replace("spaces/~/bob/../alice", f"spaces/~/bob/../../../{FOLDER}")
                 .replace("/spaces/~alice/_assets/", "/_assets/").replace("/spaces/%7Ealice/_assets/", "/_assets/")
+                .replace("/uploads/~alice/", "/uploads/main/").replace("/uploads/%7Ealice/", "/uploads/main/")
                 .replace(layout.own("alice"), FOLDER).replace("spaces%2F~%2Falice", FOLDER)
                 .replace("in:private", "in:main"))
     if isinstance(value, dict):

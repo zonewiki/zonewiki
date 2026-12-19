@@ -732,7 +732,7 @@ Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are re
 
 #### `read_file`
 
-`url` is a link's target as a page or task has it (`/_assets/photo.png`, percent-encoded or not, with or without the wiki's address before it; `UploadFile`).
+`url` is a link's target as a page or task has it (`/_assets/photo.png` or `/uploads/<space>/photo.png`, any address of an upload the routes serve, percent-encoded or not, with or without the wiki's address before it; `UploadFile`, through `Access.UploadAt`: Uploads in `docs/spec/routes.md`).
 
 - A PNG, JPEG, GIF or WebP up to 4 MB comes as an image the model sees (a second content part, `{"type": "image", "data": <base64>, "mimeType": …}`, after a line naming the file, its type and size).
 - A text file (anything that is valid UTF-8 without NUL bytes: `.txt`, `.csv`, `.md`, `.json`, SVG …) comes as its text, cut off after 200 KB.

@@ -121,7 +121,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 }
 
 // The uploads kept in a user's or a group's folder are served by one route,
-// GET /spaces/{space}/_assets/{file}, to who sees the place and to no one
+// GET /spaces/{space}/_assets/{file} (and /uploads/{space}/{file}), to who sees the place and to no one
 // else (404, as for a file that isn't there): a user's folder by its "~",
 // as the link spells it or percent-encoded, a group's by its name. The
 // links Zonewiki writes (UploadURL) are what the route serves, and what
@@ -178,6 +178,21 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		{"alice", "/spaces/~dev/_assets/d.png", ""},
 		{"alice", "/private/alice/_assets/a%20b.png", ""},
 		{"alice", "/groups/dev/_assets/d.png", ""},
+		// The same places under /uploads/ (6a2): served alike, refused alike.
+		{"alice", "/uploads/~alice/a%20b.png", "hers"},
+		{"alice", "/uploads/%7Ealice/a%20b.png", "hers"},
+		{"bob", "/uploads/~alice/a%20b.png", ""},
+		{"bob", "/uploads/~bob/../~alice/a%20b.png", ""},
+		{"bob", "/uploads/~bob%2F..%2F~alice/a%20b.png", ""},
+		{"alice", "/uploads/~Alice/a%20b.png", ""},
+		{"alice", "/uploads/alice/g.png", ""},
+		{"alice", "/uploads/~ghost/x.png", ""},
+		{"alice", "/uploads/dev/d.png", "the group's"},
+		{"bob", "/uploads/dev/d.png", ""},
+		{"alice", "/uploads/Dev/d.png", ""},
+		{"alice", "/uploads/~dev/d.png", ""},
+		{"alice", "/uploads/main/d.png", ""},     // the main space's own, not dev's
+		{"alice", "/uploads/main/dev/d.png", ""}, // no space is under main
 	} {
 		code, body := get(c.user, c.path)
 		if c.want == "" && code == http.StatusOK || c.want != "" && (code != http.StatusOK || body != c.want) {
