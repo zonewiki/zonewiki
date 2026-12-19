@@ -46,6 +46,12 @@ type Options struct {
 	Sync bool
 	// Author: git's --author for a user ("": none, the committer's).
 	Author func(user string) string
+	// Aside: the folder a Landing's set-aside files go in (each Landing a
+	// folder of its own there); "": the store's own .zone/aside. The
+	// wiki's store hands every repository the wiki's .zone/aside, on the
+	// same file system as the files it sets aside, which the start's
+	// sweep clears.
+	Aside string
 	// NoRepository: whether the wiki's folder has no repository and none
 	// was set up there (internal/store's NoRepository): its history has
 	// no version, so Log answers none, no error; an error where it can't
@@ -283,7 +289,7 @@ type landPlan struct {
 // it: storage.LeadsThroughAWrite, and for a path named twice:
 // storage.NamedTwice), before anything is staged.
 func (s *Store) plan(l storage.Landing) (*landPlan, error) {
-	p := &landPlan{s: s, l: l, was: map[string]fs.FileInfo{}, aside: &asides{root: s.root, at: map[string]string{}},
+	p := &landPlan{s: s, l: l, was: map[string]fs.FileInfo{}, aside: &asides{root: s.root, top: s.opts.Aside, at: map[string]string{}},
 		failed: map[int]error{}, unmade: map[string]bool{}}
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return nil, err

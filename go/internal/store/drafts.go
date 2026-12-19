@@ -1,7 +1,8 @@
 // Who wrote a page's uncommitted text, and since when (docs/spec/
 // editor.md, Several editors), so its commit carries their name (Writer,
-// Writers, Drafts): on the git store its drafts (gitstore.DraftMap, by
-// rel), noted by its Land (a draft, a failed commit) and forgotten at a
+// Writers, Drafts): on the git store each repository's drafts
+// (gitstore.DraftMap, by the rel inside it; asked by wiki rel, answered
+// in wiki rels), noted by its Land (a draft, a failed commit) and forgotten at a
 // commit, in memory only; on the store openStore names its entries'
 // rows, which keep each draft's writer and write time until a version
 // takes it.
@@ -11,6 +12,7 @@ package store
 import (
 	"fmt"
 	"time"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/storage"
 )
 
@@ -21,13 +23,28 @@ func (st *Store) NoteDraft(path, user string) {
 	if !st.Cfg.Caps.History || openStore != nil {
 		return
 	}
-	if rel, ok := st.WikiRel(path); ok {
-		st.drafts.NoteDraft(st.Cfg.Data, rel, user, nil)
+	rel, ok := st.WikiRel(path)
+	if !ok {
+		return
+	}
+	if r, inner, ok := st.repoAt(rel); ok { // no one's: no repository commits it, nor asks
+		r.drafts.NoteDraft(r.dir(), inner, user, nil)
 	}
 }
 
-// ForgetDrafts: the files were committed (GitCommit; as git names them).
-func (st *Store) ForgetDrafts(rels ...string) { st.drafts.ForgetDrafts(rels...) }
+// ForgetDrafts: the files were committed (GitCommit; wiki rels), each
+// forgotten in its repository's drafts.
+func (st *Store) ForgetDrafts(rels ...string) {
+	by := map[*repo][]string{}
+	for _, rel := range rels {
+		if r, inner, ok := st.repoAt(rel); ok {
+			by[r] = append(by[r], inner)
+		}
+	}
+	for r, inners := range by {
+		r.drafts.ForgetDrafts(inners...)
+	}
+}
 
 // Writer: who wrote rel's text not yet in a version last ("": none
 // known: a hand edit, Zonewiki's own, or nothing pending), the name its
@@ -54,7 +71,7 @@ func (st *Store) Writer(rel string) (string, error) {
 // finds. It may be a draft typed back, as Drafts says. A caller deciding
 // a commit's author under the pages lock reads ForgettingDraft.
 func (st *Store) Draft(rel string) (storage.Unversioned, error) {
-	return st.draft(rel, st.drafts.DraftOf)
+	return st.draft(rel, (*gitstore.DraftMap).DraftOf)
 }
 
 // ForgettingDraft: Draft, where on git a note the file was read and no
@@ -63,13 +80,19 @@ func (st *Store) Draft(rel string) (storage.Unversioned, error) {
 // lock, where no Land runs: shared.Shared.DraftHeld alone, which takes
 // the lock's PagesHeld (the store can't name it).
 func (st *Store) ForgettingDraft(rel string) (storage.Unversioned, error) {
-	return st.draft(rel, st.drafts.DraftOfHeld)
+	return st.draft(rel, (*gitstore.DraftMap).DraftOfHeld)
 }
 
-// draft: Draft, reading a git note by of.
-func (st *Store) draft(rel string, of func(root, rel string) ([]string, time.Time, error)) (storage.Unversioned, error) {
+// draft: Draft, reading a git note of rel's repository by of; an error
+// for a rel no repository keeps (whose writer can't be told, never "no
+// writer").
+func (st *Store) draft(rel string, of func(d *gitstore.DraftMap, root, rel string) ([]string, time.Time, error)) (storage.Unversioned, error) {
 	if openStore == nil {
-		writers, since, err := of(st.Cfg.Data, rel)
+		r, inner, ok := st.repoAt(rel)
+		if !ok {
+			return storage.Unversioned{}, fmt.Errorf("who wrote %s can't be told: no repository of the wiki keeps it", rel)
+		}
+		writers, since, err := of(&r.drafts, r.dir(), inner)
 		if err != nil || len(writers) == 0 && since.IsZero() {
 			return storage.Unversioned{}, err
 		}
@@ -91,7 +114,14 @@ func (st *Store) draft(rel string, of func(root, rel string) ([]string, time.Tim
 // Unversioned of it first.
 func (st *Store) Drafts() (map[string]storage.Unversioned, error) {
 	if openStore == nil {
-		return st.drafts.All(st.Cfg.Data), nil
+		all := map[string]storage.Unversioned{}
+		for _, r := range st.allRepos() {
+			for inner, d := range r.drafts.All(r.dir()) {
+				d.Rel = r.wikiRel(inner)
+				all[d.Rel] = d
+			}
+		}
+		return all, nil
 	}
 	return st.storeDrafts(storage.UnversionedAsk{In: storage.Whole()})
 }

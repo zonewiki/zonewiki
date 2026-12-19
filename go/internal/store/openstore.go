@@ -103,7 +103,7 @@ func (d diskless) Land(ctx context.Context, l storage.Landing) (storage.Landed, 
 	}
 	landed, err := d.Store.Land(ctx, as)
 	if err == nil && landed.Version != "" {
-		d.st.landed(asStore(nil, l), landed)
+		d.st.landed(nil, asStore(nil, l), landed)
 	}
 	return landed, err
 }

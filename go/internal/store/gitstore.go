@@ -26,10 +26,13 @@ import (
 // GitResult: how a git call ended (gitrepo.Result; Code 124: timed out).
 type GitResult = gitrepo.Result
 
-// WikiRepo: the wiki as a git repository.
+// WikiRepo: the wiki as a git repository (the repository "").
+func (st *Store) WikiRepo() gitrepo.Repo { return st.repoOf("").gitRepo() }
+
+// gitRepo: the repository as git runs in it, at its folder.
 // It syncs what git writes where ZONE_SYNC is on (gitrepo.Repo.Sync).
-func (st *Store) WikiRepo() gitrepo.Repo {
-	return gitrepo.Repo{Dir: st.Cfg.Data, Env: st.ZoneEnv(), Sync: st.Cfg.Sync}
+func (r *repo) gitRepo() gitrepo.Repo {
+	return gitrepo.Repo{Dir: r.dir(), Env: r.st.ZoneEnv(), Sync: r.st.Cfg.Sync}
 }
 
 // ZoneEnv: with the wiki's timezone set, git writes a commit's time and
@@ -41,25 +44,54 @@ func (st *Store) ZoneEnv() []string {
 	return nil
 }
 
-// RunGit runs git in the wiki. A git that can't start or times out counts
-// as failed, like a git that exits non-zero.
-func (st *Store) RunGit(args ...string) GitResult { return st.RunGitFor(history.GitTimeout, args...) }
+// RunGit runs git in the wiki (the repository ""). A git that can't
+// start or times out counts as failed, like a git that exits non-zero.
+func (st *Store) RunGit(args ...string) GitResult { return st.repoOf("").RunGit(args...) }
 
 // RunGitFor: RunGit with its own time limit in place of GitTimeout.
 func (st *Store) RunGitFor(timeout time.Duration, args ...string) GitResult {
-	return st.RunGitIn(timeout, "", args...)
+	return st.repoOf("").RunGitFor(timeout, args...)
 }
 
 // RunGitIn: RunGitFor with input on git's standard input ("": none).
 func (st *Store) RunGitIn(timeout time.Duration, input string, args ...string) GitResult {
-	return st.RunGitEnv(timeout, input, nil, args...)
+	return st.repoOf("").RunGitIn(timeout, input, args...)
+}
+
+// RunGitEnv: RunGitIn with more of git's environment (GIT_INDEX_FILE=…).
+func (st *Store) RunGitEnv(timeout time.Duration, input string, env []string, args ...string) GitResult {
+	return st.repoOf("").RunGitEnv(timeout, input, env, args...)
+}
+
+// RunGitPaths: the repository ""'s (repo.RunGitPaths).
+func (st *Store) RunGitPaths(paths []string, args ...string) GitResult {
+	return st.repoOf("").RunGitPaths(paths, args...)
+}
+
+// RunGitShares: the repository ""'s (repo.RunGitShares).
+func (st *Store) RunGitShares(paths []string, args ...string) GitResult {
+	return st.repoOf("").RunGitShares(paths, args...)
+}
+
+// RunGit runs git in the repository. A git that can't start or times
+// out counts as failed, like a git that exits non-zero.
+func (r *repo) RunGit(args ...string) GitResult { return r.RunGitFor(history.GitTimeout, args...) }
+
+// RunGitFor: RunGit with its own time limit in place of GitTimeout.
+func (r *repo) RunGitFor(timeout time.Duration, args ...string) GitResult {
+	return r.RunGitIn(timeout, "", args...)
+}
+
+// RunGitIn: RunGitFor with input on git's standard input ("": none).
+func (r *repo) RunGitIn(timeout time.Duration, input string, args ...string) GitResult {
+	return r.RunGitEnv(timeout, input, nil, args...)
 }
 
 // RunGitEnv: RunGitIn with more of git's environment (GIT_INDEX_FILE=…).
 // Not under a request's context: a write goes through to its commit
 // whether or not the client waits for the answer.
-func (st *Store) RunGitEnv(timeout time.Duration, input string, env []string, args ...string) GitResult {
-	return st.WikiRepo().Run(context.Background(), gitrepo.Call{Timeout: timeout, Input: input, Env: env}, args...)
+func (r *repo) RunGitEnv(timeout time.Duration, input string, env []string, args ...string) GitResult {
+	return r.gitRepo().Run(context.Background(), gitrepo.Call{Timeout: timeout, Input: input, Env: env}, args...)
 }
 
 // A list of paths that grows with the wiki (a commit of an import or of
@@ -73,12 +105,12 @@ func (st *Store) RunGitEnv(timeout time.Duration, input string, env []string, ar
 // checkout, restore): a short list as arguments after "--", a long one
 // read from git's standard input (history.GitPathsCall). No paths: git isn't run,
 // for none would mean every file.
-func (st *Store) RunGitPaths(paths []string, args ...string) GitResult {
+func (r *repo) RunGitPaths(paths []string, args ...string) GitResult {
 	if len(paths) == 0 {
 		return GitResult{}
 	}
 	argv, input := history.GitPathsCall(paths, args...)
-	return st.RunGitIn(history.GitTimeout, input, argv...)
+	return r.RunGitIn(history.GitTimeout, input, argv...)
 }
 
 // RunGitShares: RunGit with args, "--" and the paths, as often as it
@@ -86,7 +118,7 @@ func (st *Store) RunGitPaths(paths []string, args ...string) GitResult {
 // else: status, diff, ls-files, ls-tree, log); the outputs one after the
 // other, and the first failure, which ends it. No paths: git is run with
 // none, as before.
-func (st *Store) RunGitShares(paths []string, args ...string) GitResult {
+func (r *repo) RunGitShares(paths []string, args ...string) GitResult {
 	args = append(args[:len(args):len(args)], "--")
 	var out GitResult
 	for {
@@ -94,9 +126,9 @@ func (st *Store) RunGitShares(paths []string, args ...string) GitResult {
 		for ; n < len(paths) && (n == 0 || size+len(paths[n]) <= history.PathShare); n++ {
 			size += len(paths[n]) + 9 // and its end and its pointer
 		}
-		r := st.RunGit(append(args, paths[:n]...)...)
-		out.Stdout, out.Stderr, out.Code = out.Stdout+r.Stdout, out.Stderr+r.Stderr, r.Code
-		if r.Code != 0 || n == len(paths) {
+		res := r.RunGit(append(args, paths[:n]...)...)
+		out.Stdout, out.Stderr, out.Code = out.Stdout+res.Stdout, out.Stderr+res.Stderr, res.Code
+		if res.Code != 0 || n == len(paths) {
 			return out
 		}
 		paths = paths[n:]
@@ -109,67 +141,83 @@ func (st *Store) WikiRel(path string) (string, bool) {
 	return filepath.ToSlash(rel), err == nil
 }
 
-// GitSetup makes the wiki a repository (its files as the first commit), or
-// gives an existing one a committer, and points origin at the git-remote setting.
-// It says in the log which it did: made the repository, found one, or
-// found no git to keep a history with. The error: the folder is inside
-// another repository that doesn't ignore it (outerRepo), or its .git is
-// there but can't be read (history.HasGitDir), so Zonewiki doesn't start.
+// GitSetup makes each of the wiki's repositories (allRepos; one, its
+// folder, for a wiki kept whole) a repository (its files as the first
+// commit), or gives an existing one a committer, then points origin at
+// the git-remote setting. It says in the log which it did: made the
+// repository, found one, or found no git to keep a history with. The
+// error, the first repository's: its folder is inside another repository
+// that doesn't ignore it (outerRepo), or its .git is there but can't be
+// read (history.HasGitDir), so Zonewiki doesn't start.
 func (st *Store) GitSetup() error {
 	if !st.Cfg.Caps.History {
 		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
 		return nil
 	}
-	there, err := history.HasGitDir(st.Cfg.Data)
-	if err != nil {
-		return err
-	}
-	if !there {
-		if err := st.WikiFolderError(); err != nil {
+	for _, r := range st.allRepos() {
+		if err := r.gitSetup(); err != nil {
 			return err
-		}
-		if r := st.RunGit("init"); r.Code != 0 {
-			oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(r.Stderr))
-			return nil
-		}
-		st.noteRepoSetUp()
-		st.SetCommitter()
-		// Before the first add: .zone/ holds the session key.
-		history.ExcludeState(st.Cfg.Data)
-		gitignore := filepath.Join(st.Cfg.Data, ".gitignore")
-		if _, err := os.Stat(gitignore); err != nil {
-			if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
-				oplog.Logf("could not create %s: %v", gitignore, err)
-			}
-		}
-		made := true
-		for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "-m", commitwords.InitialImport.Say()}} {
-			if r := st.RunGit(args...); r.Code != 0 {
-				oplog.Logf("git %s failed: %s", args[0], strings.TrimSpace(r.Stderr))
-				made = false
-			}
-		}
-		if made {
-			oplog.Logf("made %s a git repository: the wiki's history starts here, with its files as they are", st.Cfg.Data)
-		}
-	} else {
-		oplog.Logf("found a git repository in %s: the wiki's history goes on from it", st.Cfg.Data)
-		st.noteRepoSetUp()
-		st.removeStaleIndexLock()
-		if strings.TrimSpace(st.RunGit("config", "user.name").Stdout) == "" {
-			st.SetCommitter()
 		}
 	}
 	st.pointRemote()
 	return nil
 }
 
-// noteRepoSetUp: the wiki's folder has its repository now (GitSetup
-// found or made it), which NoRepository reads.
-func (st *Store) noteRepoSetUp() {
-	st.repoSetUp.Lock()
-	defer st.repoSetUp.Unlock()
-	st.repoSetUp.dir = st.Cfg.Data
+// gitSetup: GitSetup of the one repository: made at its folder (its
+// files as the first commit), or found there, its stale index lock
+// removed and a committer given where it has none.
+func (r *repo) gitSetup() error {
+	dir := r.dir()
+	there, err := history.HasGitDir(dir)
+	if err != nil {
+		return err
+	}
+	if there {
+		oplog.Logf("found a git repository in %s: the wiki's history goes on from it", dir)
+		r.noteSetUp()
+		r.removeStaleIndexLock()
+		if strings.TrimSpace(r.RunGit("config", "user.name").Stdout) == "" {
+			r.setCommitter()
+		}
+		return nil
+	}
+	if err := r.folderError(); err != nil {
+		return err
+	}
+	if res := r.RunGit("init"); res.Code != 0 {
+		oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(res.Stderr))
+		return nil
+	}
+	r.noteSetUp()
+	r.setCommitter()
+	if r.key == "" { // before the first add: .zone/ holds the session key
+		history.ExcludeState(dir)
+	}
+	gitignore := filepath.Join(dir, ".gitignore")
+	if _, err := os.Stat(gitignore); err != nil {
+		if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
+			oplog.Logf("could not create %s: %v", gitignore, err)
+		}
+	}
+	made := true
+	for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "-m", commitwords.InitialImport.Say()}} {
+		if res := r.RunGit(args...); res.Code != 0 {
+			oplog.Logf("git %s failed: %s", args[0], strings.TrimSpace(res.Stderr))
+			made = false
+		}
+	}
+	if made {
+		oplog.Logf("made %s a git repository: the wiki's history starts here, with its files as they are", dir)
+	}
+	return nil
+}
+
+// noteSetUp: the repository's folder has its repository now (GitSetup
+// found or made it), which noRepository reads.
+func (r *repo) noteSetUp() {
+	r.setUp.Lock()
+	defer r.setUp.Unlock()
+	r.setUp.dir = r.dir()
 }
 
 // NoRepository: the wiki's folder has no repository (.git), and GitSetup
@@ -177,17 +225,22 @@ func (st *Store) noteRepoSetUp() {
 // command), or one whose git init failed, has no history to read. A
 // repository gone from under the running server is no proof of none:
 // false, and its history's reads fail (H2). An error where .git can't be
-// looked at.
-func (st *Store) NoRepository() (bool, error) { return st.noRepositoryIn(st.Cfg.Data) }
+// looked at. The repository ""'s (repo.noRepositoryIn).
+func (st *Store) NoRepository() (bool, error) {
+	r := st.repoOf("")
+	return r.noRepositoryIn(r.dir())
+}
 
-// noRepositoryIn: NoRepository of the folder data, which a git store
-// opened there asks for its Log (gitstore.Options.NoRepository, bound to
-// it at open: Cfg.Data read then, not at each Log, which may run on
-// another goroutine while a test points the wiki elsewhere).
-func (st *Store) noRepositoryIn(data string) (bool, error) {
-	st.repoSetUp.Lock()
-	set := st.repoSetUp.dir != "" && st.repoSetUp.dir == data
-	st.repoSetUp.Unlock()
+// noRepositoryIn: NoRepository of the repository at the folder data,
+// which a git store opened there asks for its Log
+// (gitstore.Options.NoRepository, bound to it at open: the folder read
+// then, not at each Log, which may run on another goroutine while a test
+// points the wiki elsewhere). Set up is this repository's own: another's
+// GitSetup is no answer for it.
+func (r *repo) noRepositoryIn(data string) (bool, error) {
+	r.setUp.Lock()
+	set := r.setUp.dir != "" && r.setUp.dir == data
+	r.setUp.Unlock()
 	if set {
 		return false, nil
 	}
@@ -196,17 +249,17 @@ func (st *Store) noRepositoryIn(data string) (bool, error) {
 }
 
 // noRepositoryOf: noRepositoryIn bound to the folder data.
-func (st *Store) noRepositoryOf(data string) func() (bool, error) {
-	return func() (bool, error) { return st.noRepositoryIn(data) }
+func (r *repo) noRepositoryOf(data string) func() (bool, error) {
+	return func() (bool, error) { return r.noRepositoryIn(data) }
 }
 
 // removeStaleIndexLock removes the .git/index.lock a git stopped while it
 // wrote the index left (Zonewiki, its container or machine ended), which
 // fails every commit after it ("index.lock: File exists"), if it is older
 // than a minute; a younger one may be a person's git, and is left. GitSetup
-// asks it before the start's first git write.
-func (st *Store) removeStaleIndexLock() {
-	lock := filepath.Join(st.Cfg.Data, ".git", "index.lock")
+// asks it of each repository before the start's first git write there.
+func (r *repo) removeStaleIndexLock() {
+	lock := filepath.Join(r.dir(), ".git", "index.lock")
 	info, err := os.Stat(lock)
 	if err != nil {
 		return
@@ -222,27 +275,41 @@ func (st *Store) removeStaleIndexLock() {
 }
 
 // WikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo,
-// or a .git that is no repository), nil if it does. The start asks it
+// or a .git that is no repository), nil if it does: the first of its
+// repositories' folders (allRepos) it doesn't use. The start asks it
 // first, before anything is written there, so a folder refused is left as
-// it was; GitSetup asks it again before it makes the repository.
+// it was; GitSetup asks it again of a repository before it makes it.
 func (st *Store) WikiFolderError() error {
 	if !st.Cfg.Caps.History {
 		return nil
 	}
-	if err := st.OwnerError(); err != nil {
+	for _, r := range st.allRepos() {
+		if err := r.folderError(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// folderError: WikiFolderError of the repository's folder.
+func (r *repo) folderError() error {
+	if !r.st.Cfg.Caps.History {
+		return nil
+	}
+	if err := r.ownerError(); err != nil {
 		return err
 	}
-	if there, err := history.HasGitDir(st.Cfg.Data); err != nil {
+	if there, err := history.HasGitDir(r.dir()); err != nil {
 		return err // one git would pass over
 	} else if !there {
-		return st.outerRepo()
+		return r.outerRepo()
 	}
 	// The wiki's repository already, wherever it lies, if git takes it for
 	// one: an empty .git (an unmounted mount point) or a half-written one
 	// it doesn't, and GitSetup's git calls, which don't name the
 	// repository, would find one above the folder and write in it. Named
 	// (--git-dir), git reads it whoever owns it, as usersInHistory does.
-	data, err := filepath.Abs(st.Cfg.Data)
+	data, err := filepath.Abs(r.dir())
 	if err != nil {
 		return err
 	}
@@ -250,15 +317,15 @@ func (st *Store) WikiFolderError() error {
 	// Asked alone (Find: no GIT_WORK_TREE beside it, which would make any
 	// repository one with a working tree), as --git-dir names it: git looks
 	// for no other.
-	r := gitrepo.Repo{Dir: data, Find: true}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout},
+	res := gitrepo.Repo{Dir: data, Find: true}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout},
 		"-c", "safe.directory="+data, "--git-dir="+git, "rev-parse", "--git-dir", "--is-bare-repository")
-	if r.Code != 0 {
+	if res.Code != 0 {
 		return fmt.Errorf("the wiki's %s is there but git takes it for no repository (%s): restore the repository, "+
-			"or remove it to start a new history", git, strings.TrimSpace(r.Stderr))
+			"or remove it to start a new history", git, strings.TrimSpace(res.Stderr))
 	}
 	// A bare repository (git clone --mirror into .git) has no working tree
 	// for the wiki's files: every add and commit would fail.
-	if strings.HasSuffix(strings.TrimSpace(r.Stdout), "\ntrue") {
+	if strings.HasSuffix(strings.TrimSpace(res.Stdout), "\ntrue") {
 		return fmt.Errorf("the wiki's %s is a bare repository (core.bare is true), which has no working tree for the wiki's files: "+
 			"clone it without --mirror or --bare, then start Zonewiki again", git)
 	}
@@ -275,9 +342,13 @@ func (st *Store) WikiFolderError() error {
 // make it first, before any git runs. Under sudo Zonewiki runs as root,
 // and git's allowance for it (SUDO_UID) isn't made: files root wrote there
 // would lock the owner out. A file that can't be read is left to the
-// checks after it.
-func (st *Store) OwnerError() error {
-	data := st.Cfg.Data
+// checks after it. The repository ""'s folder; the start asks each
+// repository's (folderError).
+func (st *Store) OwnerError() error { return st.repoOf("").ownerError() }
+
+// ownerError: OwnerError of the repository's folder.
+func (r *repo) ownerError() error {
+	data := r.dir()
 	git := filepath.Join(data, ".git")
 	paths := []string{data, git}
 	if b, err := os.ReadFile(git); err == nil { // a .git file, not a folder
@@ -307,20 +378,22 @@ func (st *Store) OwnerError() error {
 // that names a folder of a checkout. Where the outer repository ignores
 // the folder (a home folder kept in git for its dotfiles, ignoring the
 // rest), the wiki's own repository is what was meant. A folder that is a
-// repository already is the wiki's, wherever it lies (GitSetup).
-func (st *Store) outerRepo() error {
+// repository already is the wiki's, wherever it lies (GitSetup). Asked
+// of each repository's folder before git init makes one there.
+func (r *repo) outerRepo() error {
+	data := r.dir()
 	// The two calls look for a repository (Find), the one around the folder:
 	// every other git of the store's names the wiki's own.
-	r := gitrepo.Repo{Dir: st.Cfg.Data, Find: true}.Run(context.Background(),
+	res := gitrepo.Repo{Dir: data, Find: true}.Run(context.Background(),
 		gitrepo.Call{Timeout: history.GitTimeout}, "rev-parse", "--show-toplevel")
-	top := strings.TrimSpace(r.Stdout)
-	if r.Code != 0 || top == "" {
+	top := strings.TrimSpace(res.Stdout)
+	if res.Code != 0 || top == "" {
 		return nil // in no repository, or in one git won't read (another owner's): as before
 	}
 	if real, err := filepath.EvalSymlinks(top); err == nil {
 		top = real
 	}
-	rel, err := filepath.Rel(top, st.Cfg.Data)
+	rel, err := filepath.Rel(top, data)
 	if err != nil || rel == "." {
 		return nil
 	}
@@ -335,7 +408,7 @@ func (st *Store) outerRepo() error {
 	return fmt.Errorf("%s is inside the git repository %s, which doesn't ignore it. "+
 		"Zonewiki keeps the wiki's history in a repository of its own, which would hide the wiki's files from that one. "+
 		"Use a folder outside it, or add the folder to that repository's .gitignore (%s/), then start Zonewiki again.",
-		st.Cfg.Data, top, filepath.ToSlash(rel))
+		data, top, filepath.ToSlash(rel))
 }
 
 // pointRemote points the history at git-remote (the settings file), with
@@ -366,8 +439,14 @@ func (st *Store) pointRemote() {
 type gitSide struct{ st *Store }
 
 // Point: storage.Remote's, the git side's: origin points at url (added,
-// or its url set); git's words where it couldn't.
+// or its url set); git's words where it couldn't. The repository ""'s
+// alone: a wiki kept in a repository per space points none, said in the
+// log.
 func (g gitSide) Point(_ context.Context, url string) error {
+	if rs := g.st.allRepos(); len(rs) != 1 || rs[0].key != "" {
+		oplog.Logf("this wiki keeps a repository per space: git-remote is ignored")
+		return nil
+	}
 	args := []string{"remote", "add", "origin", url}
 	if g.st.RunGit("remote", "get-url", "origin").Code == 0 {
 		args[1] = "set-url"
@@ -378,11 +457,19 @@ func (g gitSide) Point(_ context.Context, url string) error {
 	return nil
 }
 
-// SetCommitter: Zonewiki commits as "Zonewiki <zonewiki@localhost>".
+// SetCommitter: Zonewiki commits as "Zonewiki <zonewiki@localhost>", in
+// each of the wiki's repositories (allRepos).
 func (st *Store) SetCommitter() {
+	for _, r := range st.allRepos() {
+		r.setCommitter()
+	}
+}
+
+// setCommitter: SetCommitter of the one repository.
+func (r *repo) setCommitter() {
 	for _, kv := range [][2]string{{"user.email", "zonewiki@localhost"}, {"user.name", "Zonewiki"}} {
-		if r := st.RunGit("config", kv[0], kv[1]); r.Code != 0 {
-			oplog.Logf("git config %s failed: %s", kv[0], strings.TrimSpace(r.Stderr))
+		if res := r.RunGit("config", kv[0], kv[1]); res.Code != 0 {
+			oplog.Logf("git config %s failed: %s", kv[0], strings.TrimSpace(res.Stderr))
 		}
 	}
 }
@@ -415,106 +502,148 @@ type Commit struct {
 	Tells             bool
 }
 
-// packSoon counts a commit and starts a pack when it is time.
-func (st *Store) packSoon() {
-	st.Packing.Lock()
-	defer st.Packing.Unlock()
-	if st.Packing.Commits++; st.Packing.Commits < history.PackEvery || st.Packing.Running {
+// packSoon counts a commit in the repository and starts its pack when it
+// is time.
+func (r *repo) packSoon() {
+	r.packing.Lock()
+	defer r.packing.Unlock()
+	if r.packing.Commits++; r.packing.Commits < history.PackEvery || r.packing.Running {
 		return
 	}
-	st.Packing.Commits, st.Packing.Running = 0, true
-	go st.PackNow(0)
+	r.packing.Commits, r.packing.Running = 0, true
+	go r.packNow(0)
 }
 
-// PackAtStart packs what an earlier run left loose, in the background, when
-// it is much: a few loose objects are no reason to pack at every start.
+// claimPack: the repository's pack marked running, false where one
+// already runs (claimed by another).
+func (r *repo) claimPack() bool {
+	r.packing.Lock()
+	defer r.packing.Unlock()
+	if r.packing.Running {
+		return false
+	}
+	r.packing.Running = true
+	return true
+}
+
+// PackAtStart, in the background: first the start's prune of every
+// repository in one pass (pruneAtStart), then in each repository the
+// loose objects an earlier run left packed when they are many: a few
+// loose objects are no reason to pack at every start. A repository whose
+// pack already runs is left to it, and not pruned (no prune beside a
+// pack or a join): the pass is then not whole, and writes no mark.
 func (st *Store) PackAtStart() {
 	if !st.Cfg.Caps.History {
 		return
 	}
-	st.Packing.Lock()
-	defer st.Packing.Unlock()
-	if !st.Packing.Running {
-		st.Packing.Running = true
-		go st.PackNow(history.PackLoose)
+	var claimed []*repo
+	all := st.allRepos()
+	for _, r := range all {
+		if r.claimPack() {
+			claimed = append(claimed, r)
+		}
 	}
+	if len(claimed) == 0 {
+		return
+	}
+	go func() {
+		st.pruneAtStart(claimed, len(claimed) == len(all))
+		for _, r := range claimed {
+			r.packNow(history.PackLoose)
+		}
+	}()
 }
 
-// LooseObjects: how many loose objects the wiki's repository has (git
+// LooseObjects: how many loose objects the wiki's repository ("") has.
+func (st *Store) LooseObjects() int { return st.repoOf("").looseObjects() }
+
+// looseObjects: how many loose objects the repository has (git
 // count-objects: "12 objects, 48 kilobytes"); 0 when git doesn't say.
-func (st *Store) LooseObjects() int {
-	n, _ := strconv.Atoi(strings.Fields(st.RunGit("count-objects").Stdout + " 0")[0])
+func (r *repo) looseObjects() int {
+	n, _ := strconv.Atoi(strings.Fields(r.RunGit("count-objects").Stdout + " 0")[0])
 	return n
 }
 
-// PackingNow: a pack or a join runs.
+// PackingNow: a pack or a join runs in any of the wiki's repositories.
 func (st *Store) PackingNow() bool {
-	st.Packing.Lock()
-	defer st.Packing.Unlock()
-	return st.Packing.Running
+	for _, r := range st.allRepos() {
+		r.packing.Lock()
+		running := r.packing.Running
+		r.packing.Unlock()
+		if running {
+			return true
+		}
+	}
+	return false
 }
 
-// PackNow packs the wiki's repository (packSoon; PackAtStart: only with
-// atLeast loose objects, after the start's prune, pruneAtStart). The pack is made beside whatever commits; the
-// loose objects it made superfluous are removed while no commit runs
-// (CommitMu): removing them takes their folders along, and a git add that
-// is writing into one just then fails. When the packs have become many or
-// heavy (Repo.TimeToJoin) they are made one, JoinPacks.
-func (st *Store) PackNow(atLeast int) {
+// PackNow: packNow of the wiki's repository (""), whose pack the caller
+// marked running.
+func (st *Store) PackNow(atLeast int) { st.repoOf("").packNow(atLeast) }
+
+// packNow packs the repository (packSoon; PackAtStart: only with atLeast
+// loose objects, after the start's prune), and marks its pack done. The
+// pack is made beside whatever commits; the loose objects it made
+// superfluous are removed while no commit runs (CommitMu, the wiki's
+// one: a commit in any repository waits): removing them takes their
+// folders along, and a git add that is writing into one just then fails.
+// When the packs have become many or heavy (Repo.TimeToJoin) they are
+// made one, JoinPacks.
+func (r *repo) packNow(atLeast int) {
 	defer func() {
-		st.Packing.Lock()
-		st.Packing.Running = false
-		st.Packing.Unlock()
+		r.packing.Lock()
+		r.packing.Running = false
+		r.packing.Unlock()
 	}()
-	repo := st.WikiRepo()
-	if atLeast > 0 {
-		st.pruneAtStart(repo)
-	}
-	if atLeast > 0 && st.LooseObjects() < atLeast {
+	repo := r.gitRepo()
+	if atLeast > 0 && r.looseObjects() < atLeast {
 		if !repo.HasGraph() { // a wiki from before Zonewiki wrote it
 			history.WriteGraph(repo)
 		}
 		return
 	}
-	r := repo.Pack(context.Background(), history.PackTimeout)
-	if r.Code == 0 {
-		st.CommitMu.Lock()
-		r = repo.Prune(context.Background(), history.GitTimeout)
-		st.CommitMu.Unlock()
+	res := repo.Pack(context.Background(), history.PackTimeout)
+	if res.Code == 0 {
+		r.st.CommitMu.Lock()
+		res = repo.Prune(context.Background(), history.GitTimeout)
+		r.st.CommitMu.Unlock()
 	}
-	if r.Code == 0 && repo.TimeToJoin() {
-		r = st.JoinPacks(repo)
+	if res.Code == 0 && repo.TimeToJoin() {
+		res = r.st.JoinPacks(repo)
 	}
-	if r.Code != 0 {
-		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(r.Stderr+" "+r.Stdout))
+	if res.Code != 0 {
+		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(res.Stderr+" "+res.Stdout))
 	}
 	history.WriteGraph(repo)
 }
 
 // prunedFileName: the start's prune's mark in .zone (pruneAtStart): when
-// it last took away what nothing reaches, in unix seconds.
+// it last took away what nothing reaches, in unix seconds. One for the
+// wiki, whatever its repositories.
 const prunedFileName = "pruned"
 
-// pruneAtStart takes away the objects of the wiki's repository that
-// nothing has reached for gitrepo.PruneAfter (Repo.PruneUnreachable), at
-// most once in that time: when its mark (prunedFileName) is older, or
-// absent, unreadable or in the future. First in PackAtStart's PackNow, so
-// no Pack or Join runs beside it, and under CommitMu all of it: a save,
-// and the requests queued behind its page lock or TaskFiles, waits (seconds;
-// minutes in a repository of GBs of uploads; history.PruneTimeout at
-// most), reads go on. Only where this Zonewiki holds the wiki folder's
-// lock (TakeFolderLock): needed, though no proof that no other runs (a
-// network file system may lock only locally). A failed step, or a
-// commit-graph not written anew, leaves the mark as it was, and the next
-// start tries again; the repository stays
-// whole at every step (git writes a new pack whole before it removes an
-// old one).
-func (st *Store) pruneAtStart(repo gitrepo.Repo) {
+// pruneAtStart takes away the objects of each repository of repos that
+// nothing has reached for gitrepo.PruneAfter (Repo.PruneUnreachable), in
+// one pass at most once in that time: when its mark (prunedFileName) is
+// older, or absent, unreadable or in the future. First in PackAtStart's
+// background, so no Pack or Join runs beside it in a repository of repos
+// (their packs are claimed), and each repository under CommitMu, taken
+// and freed per repository: a save, and the requests queued behind its
+// page lock or TaskFiles, waits (seconds; minutes in a repository of GBs
+// of uploads; history.PruneTimeout at most), reads go on. Only where
+// this Zonewiki holds the wiki folder's lock (TakeFolderLock): needed,
+// though no proof that no other runs (a network file system may lock
+// only locally). The mark is written once, after the pass, and only
+// where whole says repos are all the wiki's and each was pruned: a
+// repository with no .git, or one that can't be looked at, a failed
+// step, or a commit-graph not written anew, ends the pass (the
+// repositories after it are pruned at the next start, with the rest
+// again: a prune is idempotent) and leaves the mark as it was; a stop
+// mid-pass leaves it so too. The repository stays whole at every step
+// (git writes a new pack whole before it removes an old one).
+func (st *Store) pruneAtStart(repos []*repo, whole bool) {
 	if st.folderLock == nil {
 		oplog.Logf("git: what no commit reaches isn't pruned: this Zonewiki doesn't hold the wiki folder's lock")
-		return
-	}
-	if has, err := history.HasGitDir(st.Cfg.Data); err != nil || !has {
 		return
 	}
 	mark := filepath.Join(st.Cfg.Data, people.StateDirName, prunedFileName)
@@ -522,23 +651,42 @@ func (st *Store) pruneAtStart(repo gitrepo.Repo) {
 	if !pruneDue(mark, now) {
 		return
 	}
-	st.CommitMu.Lock()
-	defer st.CommitMu.Unlock()
-	p, r := repo.PruneUnreachable(context.Background(), history.PruneTimeout, now)
-	if r.Code != 0 {
-		oplog.Logf("git: what no commit reaches isn't pruned (nothing was removed; the next start tries again): %s",
-			strings.TrimSpace(r.Stderr+" "+r.Stdout))
-		return
+	for _, r := range repos {
+		if !r.prune(now) {
+			return
+		}
 	}
-	oplog.Logf("git: pruned %d objects that nothing reached for two weeks; %d left", p.Objects-p.Left, p.Left)
-	if p.Graph.Code != 0 { // removed (Repo.PruneUnreachable): one left may name a pruned commit
-		oplog.Logf("git: rewriting the commit-graph after the prune failed (the next start prunes again, and a pack writes it): %s",
-			strings.TrimSpace(p.Graph.Stderr))
+	if !whole {
 		return
 	}
 	if err := atomicfile.Write(mark, strconv.FormatInt(now.Unix(), 10)+"\n"); err != nil {
 		oplog.Logf("git: the prune's mark can't be written (%v): the next start prunes again", err)
 	}
+}
+
+// prune: pruneAtStart's prune of the one repository, under CommitMu;
+// true where it was pruned and its commit-graph written anew, false
+// where it has no .git, or one that can't be looked at, or a step failed
+// (logged).
+func (r *repo) prune(now time.Time) bool {
+	if has, err := history.HasGitDir(r.dir()); err != nil || !has {
+		return false
+	}
+	r.st.CommitMu.Lock()
+	defer r.st.CommitMu.Unlock()
+	p, res := r.gitRepo().PruneUnreachable(context.Background(), history.PruneTimeout, now)
+	if res.Code != 0 {
+		oplog.Logf("git: what no commit reaches isn't pruned (nothing was removed; the next start tries again): %s",
+			strings.TrimSpace(res.Stderr+" "+res.Stdout))
+		return false
+	}
+	oplog.Logf("git: pruned %d objects that nothing reached for two weeks; %d left", p.Objects-p.Left, p.Left)
+	if p.Graph.Code != 0 { // removed (Repo.PruneUnreachable): one left may name a pruned commit
+		oplog.Logf("git: rewriting the commit-graph after the prune failed (the next start prunes again, and a pack writes it): %s",
+			strings.TrimSpace(p.Graph.Stderr))
+		return false
+	}
+	return true
 }
 
 // pruneDue: the start's prune is due by its mark at path (pruneAtStart):

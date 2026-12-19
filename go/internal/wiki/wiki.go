@@ -253,7 +253,7 @@ func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, err
 }
 
 // Settle: what the wiki still has running ended, so that its folder can
-// go: the idle saves' loop stopped (one saving finishes first), a pack a commit started (packSoon), waited for up to ten seconds, and
+// go: the idle saves' loop stopped (one saving finishes first), a pack a commit started in any repository (packSoon, PackingNow), waited for up to ten seconds, and
 // a settings change waiting for the requests running; the mark that
 // follows a commit of task files (NoteTaskCommit) is not written; and a
 // store that holds its database open (the SQLite store's) closed
@@ -261,10 +261,7 @@ func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, err
 func (wk *Wiki) Settle() {
 	wk.stopIdleSaves()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		wk.Store.Packing.Lock()
-		running := wk.Store.Packing.Running
-		wk.Store.Packing.Unlock()
-		if !running || time.Now().After(end) {
+		if !wk.Store.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}

@@ -270,7 +270,7 @@ func (st *Store) lander(l *Landing, also []string) (storage.Lander, error) {
 	case *gitstore.Store:
 		if open {
 			l.also = also
-			return s.With(st.gitOptions(l)), nil
+			return s.With(st.gitOptions(l, st.repoOf(""))), nil
 		}
 	case diskless:
 		if !open {
@@ -297,7 +297,7 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 	if err != nil {
 		return storage.Landed{}, err
 	}
-	o := st.gitOptions(&l)
+	o := st.gitOptions(&l, st.repoOf(""))
 	return gitstore.LandPaths(&o, st.Cfg.Data, l.storage(), rels)
 }
 
@@ -315,19 +315,22 @@ func (st *Store) pathRels(message string, paths []string) ([]string, error) {
 	return rels, nil
 }
 
-// gitOptions: what the git store lands with: the wiki's git (none where
-// it keeps no history), CommitMu, the drafts, the sync setting, the
-// commit's author, and the hooks: the steps (landStep) and what a version
-// does (landed), each told of l as Steps hears it (nil: the Landing the
-// store hands on).
-func (st *Store) gitOptions(l *Landing) gitstore.Options {
-	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &st.drafts, Sync: st.Cfg.Sync, Author: commitAuthor, NoRepository: st.noRepositoryOf(st.Cfg.Data),
+// gitOptions: what the git store of the repository r lands with: r's
+// git (none where the wiki keeps no history), the wiki's one CommitMu (a
+// landing in any repository waits for a commit or a pack's removal in
+// any other: repos.go), r's drafts and its answer to NoRepository, the
+// wiki's aside folder (asideDir), the sync setting, the commit's author,
+// and the hooks: the steps (landStep) and what a version does (landed),
+// each told of l as Steps hears it (nil: the Landing the store hands on).
+func (st *Store) gitOptions(l *Landing, r *repo) gitstore.Options {
+	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &r.drafts, Sync: st.Cfg.Sync, Author: commitAuthor,
+		NoRepository: r.noRepositoryOf(r.dir()), Aside: st.asideDir(),
 		Hooks: storage.Hooks{
-			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(asStore(l, sl), d) },
+			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(r, asStore(l, sl), d) },
 			Step:   func(step storage.Step, sl storage.Landing) error { return st.landStep(step, asStore(l, sl)) },
 		}}
 	if st.Cfg.Caps.History {
-		o.Git = st
+		o.Git = r
 	} else {
 		o.NoHistory = true
 	}
@@ -367,17 +370,18 @@ func versionAuthor(user string) (name, email string) {
 
 // landed: what a Land the store made does (the git store's under
 // CommitMu): counted (usageCommit); where it keeps a history, the git
-// store's pack started when it is time (packSoon) and, on any store, the
+// store's pack of r, the repository landed in, started when it is time
+// (packSoon; r nil: another store's landing) and, on any store, the
 // hook Committed told (telling, unless l is Quiet, with HEAD before
 // it as its parent) unless the step tell stops it (landStep: logged, the
 // commit stands).
-func (st *Store) landed(l Landing, d storage.Landed) {
+func (st *Store) landed(r *repo, l Landing, d storage.Landed) {
 	st.usageCommit(l.Message, d.Changed)
 	if !st.Cfg.Caps.History {
 		return
 	}
-	if openStore == nil {
-		st.packSoon() // the git store's own; another store keeps its file itself
+	if openStore == nil && r != nil {
+		r.packSoon() // the git store's own; another store keeps its file itself
 	}
 	if err := st.landStep(StepTell, l); err != nil {
 		oplog.Logf("commit %q: %s stopped before its hook: %v", l.Message, d.Version, err)

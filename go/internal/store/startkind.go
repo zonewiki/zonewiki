@@ -150,7 +150,7 @@ func (st *Store) lostUsers() error {
 			DBName, FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
 			people.StateDirName, FormatFileName, people.ConfigName())
 	}
-	if there, err := history.HasGitDir(st.Cfg.Data); err != nil || there || folder == "" {
+	if there, err := st.anyRepository(); err != nil || there || folder == "" {
 		return err
 	}
 	return fmt.Errorf("this wiki has no history (.git), no format file (%s), and its settings file %s names no user, "+
@@ -252,3 +252,15 @@ func heldFile(wiki fs.FS, dir string) (bool, error) {
 
 // hiddenName: a dot-named file or folder.
 func hiddenName(name string) bool { return strings.HasPrefix(name, ".") }
+
+// anyRepository: whether any of the wiki's repositories has its .git
+// (history.HasGitDir); an error where one can't be looked at, never read
+// as none there.
+func (st *Store) anyRepository() (bool, error) {
+	for _, r := range st.allRepos() {
+		if there, err := history.HasGitDir(r.dir()); err != nil || there {
+			return there, err
+		}
+	}
+	return false, nil
+}

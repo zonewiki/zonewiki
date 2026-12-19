@@ -117,7 +117,7 @@ var landOnlyToday = map[string]int{
 	"internal/gitstore/commit.go commitChanged":      2,
 	"internal/gitstore/commit.go commitRels":         1,
 	"internal/gitstore/historylog.go Store.resolve":  1, // "commit" is the object type cat-file answers for a version, not a subcommand: it commits nothing
-	"internal/store/gitstore.go Store.GitSetup":      1,
+	"internal/store/gitstore.go repo.gitSetup":       1,
 	"internal/store/gitstore.go Store.commitUntrack": 1,
 	"internal/store/wikiformat.go Store.NoteFormat":  1,
 }

@@ -1,7 +1,8 @@
 // The set-aside of a Land (steps 4, 5 and 8 of the B6.2 design; How a
 // page write is made in docs/spec/rendering.md): under the commit lock,
 // the old file of each rel a Landing overwrites is linked into the
-// landing's own folder .zone/aside/<n>/, and each rel it removes is moved
+// landing's own folder .zone/aside/<n>/ (Options.Aside/<n>/ where one is
+// handed in), and each rel it removes is moved
 // there, so a take-back renames it back: its bytes and its inode (not its
 // stamp), never read into memory. Where the file system takes no link or
 // rename there (another file system: EXDEV; a link refused: EPERM) the
@@ -28,6 +29,7 @@ import (
 // asides: a Landing's set-aside files.
 type asides struct {
 	root string            // the wiki's folder
+	top  string            // where the Landing's folders go (Options.Aside); "": root/.zone/aside
 	dir  string            // .zone/aside/<n>, "" until a file is set aside
 	made []string          // the folders made for dir above it (.zone, .zone/aside), the deepest first
 	at   map[string]string // each path set aside: its first aside (what it held before the Landing)
@@ -39,7 +41,10 @@ func (a *asides) folder() (string, error) {
 	if a.dir != "" {
 		return a.dir, nil
 	}
-	top := filepath.Join(a.root, ".zone", "aside")
+	top := a.top
+	if top == "" {
+		top = filepath.Join(a.root, ".zone", "aside")
+	}
 	made, err := makeFolders(top)
 	a.made = append(a.made, made...)
 	if err != nil {

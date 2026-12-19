@@ -56,7 +56,8 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	var pages Pages
 	var err error
 	if openStore == nil {
-		pages, err = gitstore.Open(st.Cfg.Data, rules, gitstore.Options{Drafts: &st.drafts, NoRepository: st.noRepositoryOf(st.Cfg.Data)})
+		r := st.repoOf("")
+		pages, err = gitstore.Open(st.Cfg.Data, rules, gitstore.Options{Drafts: &r.drafts, NoRepository: r.noRepositoryOf(st.Cfg.Data)})
 	} else {
 		pages, err = st.openPages(st.Cfg.Data, rules)
 	}

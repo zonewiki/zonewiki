@@ -34,14 +34,12 @@ func testStore(t testing.TB, pages map[string]string) *Store {
 }
 
 // settleStore: what the store still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds),
+// waits for it: a pack a commit started in any repository (waited for up
+// to ten seconds),
 // and a change of the settings waiting for the requests running.
 func settleStore(st *Store) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		st.Packing.Lock()
-		running := st.Packing.Running
-		st.Packing.Unlock()
-		if !running || time.Now().After(end) {
+		if !st.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}

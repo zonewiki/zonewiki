@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/gitstore"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 )
@@ -32,14 +32,24 @@ import (
 type Store struct {
 	// CommitMu: one commit at a time (GitCommit), and no commit while a
 	// pack removes the loose objects it made superfluous (PackNow,
-	// JoinPacks).
+	// JoinPacks): one for the whole wiki, every repository's (repos.go
+	// says the order of the locks).
 	CommitMu sync.Mutex
-	// Packing: the commits since the last pack, and whether a pack or a
-	// join runs now (Packing, gitstore.go); its own lock.
-	Packing struct {
+	// Packing: the repository ""'s pack counters (its repo's packing):
+	// the commits since its last pack, and whether a pack or a join runs
+	// now; its own lock. Read by tests waiting for a pack; whether any
+	// repository packs is PackingNow.
+	Packing packing
+
+	// repos: the wiki's git repositories (repos.go), each made the first
+	// time it is asked for (repoOf), and how the wiki is split among them:
+	// layout (place.StoreOf's), and keys, those a start sets up and packs
+	// (none: the one ""). Its own lock, held over the table alone.
+	repos struct {
 		sync.Mutex
-		Commits int
-		Running bool
+		layout place.StoreLayout
+		keys   []storage.StoreKey
+		by     map[storage.StoreKey]*repo
 	}
 
 	// folderLock: the wiki folder's lock (LockFolder), which the start
@@ -47,34 +57,9 @@ type Store struct {
 	// not held (not taken, or not to be had).
 	folderLock *os.File
 
-	// emptyTree: the empty tree's id in the repository at dir, as git
-	// said it ("": git couldn't; emptyTreeID, for ownDiff); its own lock,
-	// not held while git runs.
-	emptyTree struct {
-		sync.Mutex
-		dir, id string
-		failed  time.Time // when git last couldn't say
-	}
-
-	// repoSetUp: the wiki folder GitSetup found or made a repository in
-	// ("": none yet), for NoRepository: in memory, as nothing on disk
-	// tells a folder before its first start from one whose .git went
-	// away under the running server; its own lock.
-	repoSetUp struct {
-		sync.Mutex
-		dir string
-	}
-
 	// spoolMu: one mail is counted and written at a time, so the mail
 	// folder never holds more than SpoolMax.
 	spoolMu sync.Mutex
-	// drafts: a page's file, as git names it (WikiRel) → the user whose
-	// save last wrote it without a commit (the editor's auto-save, a ticked
-	// checkbox): the git store's (gitstore.DraftMap), noted by its Land.
-	// In memory, as Zonewiki is one process; after a restart an
-	// uncommitted file's author is unknown.
-	drafts gitstore.DraftMap
-
 	// used: what the wiki holds, in bytes, as storage-max counts it: every
 	// file in the data directory but .git/ and Zonewiki's own folder
 	// (.zone/: the settings, the session key, the search's cache), which

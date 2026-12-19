@@ -33,7 +33,7 @@ var historyNames = storage.NameRules{Page: func(string) bool { return false }}
 
 // storeHistory: the history of the wiki in the folder dir (the git
 // store's), its Unversioned naming each draft's writer from drafts (the
-// wiki's, Store.drafts); an error where the folder can't be opened, and
+// wiki's, the repository ""'s drafts); an error where the folder can't be opened, and
 // without drafts: a history read without them would name every draft's
 // writer nobody.
 func storeHistory(dir string, drafts *gitstore.DraftMap) (storage.History, error) {
@@ -60,7 +60,7 @@ func (st *Store) history() (h storage.History, ctx context.Context, cancel conte
 		}
 		return s, ctx, cancel, nil
 	}
-	if h, err = storeHistory(st.Cfg.Data, &st.drafts); err != nil {
+	if h, err = storeHistory(st.Cfg.Data, &st.repoOf("").drafts); err != nil {
 		cancel()
 	}
 	return h, ctx, cancel, err

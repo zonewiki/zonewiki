@@ -93,45 +93,46 @@ func (st *Store) parseFileLog(out, rel string) []GitEntry {
 // variable and reads the tree's, as before; so does a call where git
 // couldn't say what the empty tree is.
 func (st *Store) ownDiff(input string, args ...string) GitResult {
-	return st.RunGitEnv(history.GitTimeout, input, st.ownEnv(), args...)
+	r := st.repoOf("")
+	return r.RunGitEnv(history.GitTimeout, input, r.ownEnv(), args...)
 }
 
 // ownEnv: the environment of a git that reads the wiki's text as text
 // (ownDiff): the attributes of no tree (GIT_ATTR_SOURCE set to the empty
 // tree's id), none where git couldn't say what that is, nor where the
 // wiki has no .git, as git then refuses the variable. A .git that can't be read keeps it.
-func (st *Store) ownEnv() []string {
-	if there, err := history.HasGitDir(st.Cfg.Data); !there && err == nil {
+func (r *repo) ownEnv() []string {
+	if there, err := history.HasGitDir(r.dir()); !there && err == nil {
 		return nil
 	}
-	if id := st.emptyTreeID(); id != "" {
+	if id := r.emptyTreeID(); id != "" {
 		return []string{"GIT_ATTR_SOURCE=" + id}
 	}
 	return nil
 }
 
-// emptyTreeID: the empty tree's id in the wiki's repository, as git says
+// emptyTreeID: the empty tree's id in the repository, as git says
 // it (it depends on the repository's object format, SHA-1 or SHA-256),
 // asked once a repository; "" where git couldn't say, which is kept for a
 // minute (logged), so a git that keeps failing isn't asked again at every
 // diff, nor one that failed once left out until a restart (the diffs of
 // that minute go on as before: GIT_ATTR_SOURCE left out).
-func (st *Store) emptyTreeID() string {
-	data, now := st.Cfg.Data, st.Now()
-	st.emptyTree.Lock()
-	dir, id, failed := st.emptyTree.dir, st.emptyTree.id, st.emptyTree.failed
-	st.emptyTree.Unlock()
+func (r *repo) emptyTreeID() string {
+	data, now := r.dir(), r.st.Now()
+	r.emptyTree.Lock()
+	dir, id, failed := r.emptyTree.dir, r.emptyTree.id, r.emptyTree.failed
+	r.emptyTree.Unlock()
 	if dir == data && (id != "" || now.Sub(failed) < time.Minute) {
 		return id
 	}
-	r := st.RunGit("hash-object", "-t", "tree", "--stdin")
-	id = strings.TrimSpace(r.Stdout)
-	if r.Code != 0 || (len(id) != 40 && len(id) != 64) || strings.Trim(id, "0123456789abcdef") != "" {
-		oplog.Logf("git couldn't say what the empty tree is (%d: %s): a page's diffs follow a committed .gitattributes for a minute", r.Code, oplog.Printable(strings.TrimSpace(r.Stderr)))
+	res := r.RunGit("hash-object", "-t", "tree", "--stdin")
+	id = strings.TrimSpace(res.Stdout)
+	if res.Code != 0 || (len(id) != 40 && len(id) != 64) || strings.Trim(id, "0123456789abcdef") != "" {
+		oplog.Logf("git couldn't say what the empty tree is (%d: %s): a page's diffs follow a committed .gitattributes for a minute", res.Code, oplog.Printable(strings.TrimSpace(res.Stderr)))
 		id = ""
 	}
-	st.emptyTree.Lock()
-	st.emptyTree.dir, st.emptyTree.id, st.emptyTree.failed = data, id, now
-	st.emptyTree.Unlock()
+	r.emptyTree.Lock()
+	r.emptyTree.dir, r.emptyTree.id, r.emptyTree.failed = data, id, now
+	r.emptyTree.Unlock()
 	return id
 }

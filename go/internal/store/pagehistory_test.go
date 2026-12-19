@@ -236,16 +236,16 @@ func TestEmptyTreeIDAskedOnceWhereGitCant(t *testing.T) {
 	st.Clock = func() time.Time { return now }
 	path := os.Getenv("PATH")
 	deletedHistoryFailingGit(t, "hash-object")
-	if id := st.emptyTreeID(); id != "" {
+	if id := st.repoOf("").emptyTreeID(); id != "" {
 		t.Fatalf("a failing git gave %q", id)
 	}
 	t.Setenv("PATH", path)
 	now = now.Add(30 * time.Second)
-	if id := st.emptyTreeID(); id != "" {
+	if id := st.repoOf("").emptyTreeID(); id != "" {
 		t.Errorf("asked git again %q within the minute: every diff would ask again", id)
 	}
 	now = now.Add(31 * time.Second)
-	if id := st.emptyTreeID(); id == "" {
+	if id := st.repoOf("").emptyTreeID(); id == "" {
 		t.Errorf("not asked again after a minute: the attributes rule stays off until a restart")
 	}
 }

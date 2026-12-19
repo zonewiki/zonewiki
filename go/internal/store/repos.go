@@ -1,0 +1,140 @@
+// The wiki's git repositories, one per store (place.StoreOf): what is
+// one repository's (repo: its drafts, its pack counters, its empty tree,
+// whether it was set up) and the table of them (repoAt, repoOf). A
+// wiki kept whole has the one repository "" at its folder; what the
+// store says of "the wiki's repository" (WikiRepo, RunGit, NoRepository,
+// LooseObjects, PackNow) is that one's, and what it does at a start
+// (GitSetup, SetCommitter, the Upkeep of gitSide) it does in each.
+//
+// Lock order (2.4 of the storage router's design): CommitMu first, then
+// a repository's packing, then OpenPages' table (pageStore; the router's
+// later), then the repositories' table (repos), a leaf. A table's lock
+// guards the table alone: no git runs, no store is opened or asked and
+// no hook is called while it is held. A pack, a prune, a join or an
+// untrack takes the one CommitMu, freed after each repository, never
+// held across a loop over them: a landing in one repository waits for
+// another's prune, as it waits for a commit.
+
+package store
+
+import (
+	"path/filepath"
+	"sync"
+	"time"
+	"zonewiki/internal/gitstore"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+)
+
+// packing: a repository's commits since its last pack, and whether a
+// pack or a join runs in it now (packSoon, PackAtStart); its own lock.
+type packing struct {
+	sync.Mutex
+	Commits int
+	Running bool
+}
+
+// repo: one git repository of the wiki, the store key's (its folder:
+// dir), and what the process keeps of it. Made by repoOf, kept as long
+// as the store, never copied.
+type repo struct {
+	st  *Store
+	key storage.StoreKey
+	// packing: its pack counters; the repository "" has the Store's own
+	// (Store.Packing), which tests above wait on.
+	packing *packing
+	// drafts: a file's rel inside the repository → the user whose save
+	// last wrote it without a commit (the git store's gitstore.DraftMap,
+	// noted by its Land): one per repository, as the map is keyed by the
+	// rel inside it. In memory, as Zonewiki is one process; after a
+	// restart an uncommitted file's author is unknown.
+	drafts gitstore.DraftMap
+	// emptyTree: the empty tree's id in the repository at dir, as git
+	// said it ("": git couldn't; emptyTreeID, for ownDiff); its own lock,
+	// not held while git runs.
+	emptyTree struct {
+		sync.Mutex
+		dir, id string
+		failed  time.Time // when git last couldn't say
+	}
+	// setUp: the folder GitSetup found or made the repository in ("":
+	// none yet), for noRepository: in memory, as nothing on disk tells a
+	// folder before its first start from one whose .git went away under
+	// the running server; its own lock.
+	setUp struct {
+		sync.Mutex
+		dir string
+	}
+}
+
+// dir: the repository's folder, the wiki's folder (Cfg.Data, as it is
+// now) for the key "", else the key's folder in it (place.StoreFolder).
+func (r *repo) dir() string {
+	if r.key == "" {
+		return r.st.Cfg.Data
+	}
+	return filepath.Join(r.st.Cfg.Data, filepath.FromSlash(place.StoreFolder(string(r.key))))
+}
+
+// wikiRel: the wiki rel of inner, a rel inside the repository.
+func (r *repo) wikiRel(inner string) string {
+	if r.key == "" {
+		return inner
+	}
+	return place.StoreFolder(string(r.key)) + "/" + inner
+}
+
+// repoOf: the repository of the store key, made the first time it is
+// asked for (no git runs: what is kept of it starts empty).
+func (st *Store) repoOf(key storage.StoreKey) *repo {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	if r := st.repos.by[key]; r != nil {
+		return r
+	}
+	r := &repo{st: st, key: key, packing: &packing{}}
+	if key == "" {
+		r.packing = &st.Packing
+	}
+	if st.repos.by == nil {
+		st.repos.by = map[storage.StoreKey]*repo{}
+	}
+	st.repos.by[key] = r
+	return r
+}
+
+// repoAt: the repository the wiki rel is kept in, under the wiki's
+// layout (place.StoreOf, the one mapping), and the rel inside it; false
+// where it is no one's.
+func (st *Store) repoAt(rel string) (*repo, string, bool) {
+	st.repos.Lock()
+	layout := st.repos.layout
+	st.repos.Unlock()
+	key, inner, ok := place.StoreOf(layout, rel)
+	if !ok {
+		return nil, "", false
+	}
+	return st.repoOf(storage.StoreKey(key)), inner, true
+}
+
+// allRepos: the wiki's repositories, in the order of their keys: the
+// one "" of a wiki kept whole, or those a test set (repos.keys).
+func (st *Store) allRepos() []*repo {
+	st.repos.Lock()
+	keys := st.repos.keys
+	st.repos.Unlock()
+	if len(keys) == 0 {
+		return []*repo{st.repoOf("")}
+	}
+	rs := make([]*repo, len(keys))
+	for i, k := range keys {
+		rs[i] = st.repoOf(k)
+	}
+	return rs
+}
+
+// asideDir: where a Landing of any of the wiki's repositories sets its
+// old files aside (gitstore.Options.Aside): the wiki's own .zone/aside,
+// which the start's sweep clears.
+func (st *Store) asideDir() string { return filepath.Join(st.Cfg.Data, people.StateDirName, "aside") }

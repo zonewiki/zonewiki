@@ -200,7 +200,7 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 		t.Errorf(".git gone after GitSetup: %v %v", none, err)
 	}
 	data := st.Cfg.Data
-	bound := st.noRepositoryOf(data)
+	bound := st.repoOf("").noRepositoryOf(data)
 	st.Cfg.Data = t.TempDir()
 	if none, err := st.NoRepository(); !none || err != nil {
 		t.Errorf("another folder, none set up there: %v %v", none, err)
