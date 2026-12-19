@@ -72,16 +72,24 @@ function upload(form) {
     cancel.hidden = true;
   });
   xhr.addEventListener('load', () => {
-    const json = (xhr.getResponseHeader('Content-Type') || '').startsWith('application/json');
-    const answer = json ? JSON.parse(xhr.responseText) : {};
+    let answer = {};
+    if ((xhr.getResponseHeader('Content-Type') || '').startsWith('application/json')) {
+      try {
+        answer = JSON.parse(xhr.responseText);
+      } catch {
+        // a broken answer: said below as what it is, not a stuck bar
+      }
+    }
     if (answer.report) {
       // Its report; one a newer upload in another tab dropped meanwhile
       // says so there (404).
       location.assign(answer.report);
     } else if (answer.error) {
       done(answer.error);
-    } else if (xhr.status < 400) {
+    } else if (xhr.status < 400 && new URL(xhr.responseURL).pathname !== new URL(form.action).pathname) {
       location.assign(xhr.responseURL); // not the route's answer: a sign-in page it was sent to
+    } else if (xhr.status < 400) {
+      done('The wiki gave no answer the upload can follow. Reload the page to see whether it was taken in, then try again.');
     } else {
       done(refusalOf(xhr));
     }
