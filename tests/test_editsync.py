@@ -29,6 +29,11 @@ SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8").replace("'./linediff.js'", 
                     encoding="utf-8")
 (SYNC_MJS.parent / "linediff.mjs").write_text((SYNC.parent / "linediff.js").read_text(encoding="utf-8"),
                                               encoding="utf-8")
+# The copies of unsaved text (editcopy.js, import-free), and the fake
+# storage they are kept in here (tests/sim/fakes.mjs).
+COPY_MJS = SYNC_MJS.parent / "editcopy.mjs"
+COPY_MJS.write_text((SYNC.parent / "editcopy.js").read_text(encoding="utf-8"), encoding="utf-8")
+FAKES_MJS = Path(__file__).resolve().parent / "sim" / "fakes.mjs"
 
 # The fakes. editsyncEditor(opts) makes one editor: `s` the sync, `surf`
 # the surface (comp: a composition open; ro: read-only, setReadOnly's, and
@@ -59,7 +64,7 @@ function later() {
   return { promise, resolve };
 }
 function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, isNew = false,
-                         leftBase = null, linkFields = [], canSave = true, canPoll = true } = {}) {
+                         leftBase = null, linkFields = [], canSave = true, canPoll = true, copies = null } = {}) {
   const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false, hash,
                said: [], removed: 0, went: [], markdown: true, tries: 0, gone: 0 };
   const makeSurface = text => ({
@@ -111,7 +116,7 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
     post(text) { sent.push({ post: text }); return next(); },
   };
   const s = editSync({
-    surface: () => live, clock, transport,
+    surface: () => live, clock, transport, copies,
     ui: {
       dot: v => { ui.dot = v; },
       mergeNote: by => ui.notes.push(by),
@@ -142,6 +147,22 @@ const editsyncUnchanged = (content = '# A\n\nalice\n') => answer(200, { file_has
 // fetched there: its HTML).
 const editsyncConflictRedirect = () =>
   answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/edit/p?conflict=1' });
+// An editor whose unsaved text is kept (editcopy.js) in a fake storage
+// (throws: the calls that throw), as user, at the clock's ms (now): e.storage
+// the storage, e.store the store, e.copies() what is kept, each as
+// {text, base, fields} with the fields as an object.
+function copyEditor(opts = {}, { user = 'alice', throws = null, now = () => 1000 } = {}) {
+  const storage = fakeStorage({ throws });
+  const store = copyStore({ storage: () => storage, user, now });
+  const e = editsyncEditor({ ...opts, copies: store.editor('p') });
+  e.storage = storage;
+  e.store = store;
+  e.copies = () => [...storage.items.values()].map(v => {
+    const c = JSON.parse(v);
+    return { text: c.text, base: c.base ?? null, fields: Object.fromEntries(c.fields) };
+  });
+  return e;
+}
 async function editsyncHandMerge(e, text) {
   e.s.leftDraft({ left: { content: 'left', at: 'then' }, conflict: text });
   await e.s.mergeByHand();
@@ -155,6 +176,8 @@ def editsync_run(body: str, module: Path = SYNC_MJS) -> object:
     editsync.mjs beside SYNC_MJS to run it with."""
     script = (
         f"import {{ editSync, SAVE_AFTER, POLL_EVERY }} from {json.dumps(module.as_uri())};"
+        f"import {{ copyStore, COPY_CHARS, COPY_DAYS }} from {json.dumps(COPY_MJS.as_uri())};"
+        f"import {{ fakeStorage }} from {json.dumps(FAKES_MJS.as_uri())};"
         + EDITSYNC_FAKES
         + "const out = await (async () => {" + body + "})();"
         "process.stdout.write(JSON.stringify(out === undefined ? null : out));"
@@ -2041,3 +2064,236 @@ def test_a_section_editors_places_are_lines_of_its_section():
       return { q, shown: shown(e) };
     """)
     assert got == {"q": {"hash": "h1", "h": "## S", "at": 2}, "shown": [{"name": "bob", "line": 2}]}
+
+
+def test_a_copy_is_kept_at_a_failed_save_and_before_leaving():
+    """A copy kept in the browser: written at every failed save with a
+    text and before the save on leaving goes out, with the fields that
+    save would post: keep_left under the banner; a failed save that may
+    have been written, leaving=1 without merge; else leaving=1 and merge.
+    The base only for a whole page's editor. Nothing to save on leaving,
+    nothing kept."""
+    got = editsync_run("""
+      const out = {};
+      const a = copyEditor();
+      a.surf.type('# A\\n\\nalice\\nbob\\n');
+      a.s.cancelTimer();
+      a.answers.push('throw');
+      await a.s.autoSave();
+      out.lost = a.copies();
+      const r = copyEditor();
+      r.surf.type('x\\n');
+      r.s.cancelTimer();
+      r.answers.push(answer(403, 'no', 'text/plain'));
+      await r.s.autoSave();
+      out.refused = r.copies();
+      const l = copyEditor({ section: { start: '0', end: '9', idx: '3', heading: '## S' } });
+      l.surf.type('## S\\nx\\n');
+      l.s.leave();
+      const raw = JSON.parse([...l.storage.items.values()][0]).fields;
+      out.leaving = { copies: l.copies(), sent: l.sent.length,
+                      asPosted: JSON.stringify(raw) === JSON.stringify(l.sent[0].save.slice(1)) };
+      const c = copyEditor();
+      c.s.leftDraft({ left: { content: 'x', at: 'then' } });
+      c.s.leave();
+      out.conflict = c.copies();
+      const n = copyEditor();
+      n.s.leave();
+      out.nothing = n.copies();
+      return out;
+    """)
+    base = "# A\n\nalice\n"
+    assert got["lost"] == [{"text": "# A\n\nalice\nbob\n", "base": base,
+                            "fields": {"file_hash": "h1", "leaving": "1"}}]
+    assert got["refused"] == [{"text": "x\n", "base": base,
+                               "fields": {"file_hash": "h1", "merge": "1", "leaving": "1"}}]
+    assert got["leaving"] == {"copies": [{"text": "## S\nx\n", "base": None, "fields": {
+        "file_hash": "h1", "start_char": "0", "end_char": "9", "merge": "1", "leaving": "1",
+        "section_idx": "3", "section_heading": "## S"}}], "sent": 1, "asPosted": True}
+    assert got["conflict"] == [{"text": base, "base": base,
+                                "fields": {"file_hash": "h1", "merge": "1", "leaving": "1", "keep_left": "1"}}]
+    assert got["nothing"] == []
+
+
+def test_a_copy_goes_only_once_the_page_has_its_text():
+    """The copy is removed by a save confirmed that was taken at or after
+    it (an auto-save, the unchanged text, Keep mine, Done, Reload theirs'
+    setting aside) or the editor taking the page's text as its own; not by
+    an earlier save's answer, nor a poll that takes nothing."""
+    got = editsync_run("""
+      const out = {};
+      const e = copyEditor();
+      e.surf.type('one\\n');
+      e.s.cancelTimer();
+      const first = later();
+      e.answers.push(first.promise);
+      const saving = e.s.autoSave();
+      await settle();
+      e.surf.type('two\\n');
+      e.s.leave();
+      first.resolve(answer(200, { file_hash: 'h2' }));
+      await saving; await settle();
+      out.earlierAnswer = e.copies().map(c => c.text);
+      // A copy from a failed auto-save, then what follows.
+      const failedOnce = async () => {
+        const f = copyEditor();
+        f.surf.type('# A\\n\\nalice\\nbob\\n');
+        f.s.cancelTimer();
+        f.answers.push('throw');
+        await f.s.autoSave();
+        f.s.cancelTimer();
+        return f;
+      };
+      const run = async (name, then) => {
+        const f = await failedOnce();
+        const before = f.copies().length;
+        await then(f);
+        await settle(); await settle();
+        out[name] = [before, f.copies().length];
+      };
+      await run('saved', async f => {
+        f.answers.push(editsyncUnchanged(), answer(200, { file_hash: 'h2' }));
+        await f.s.autoSave();
+      });
+      await run('unchanged', async f => {
+        f.surf.type('# A\\n\\nalice\\n');
+        f.s.cancelTimer();
+        f.answers.push(editsyncUnchanged());
+        await f.s.autoSave();
+      });
+      const clashed = async f => {
+        f.answers.push(editsyncUnchanged(), answer(409, {}));
+        await f.s.autoSave();
+      };
+      await run('keepMine', async f => {
+        await clashed(f);
+        f.answers.push(answer(200, { file_hash: 'h3' }));
+        await f.s.keepMine();
+      });
+      await run('reloadTheirs', async f => {
+        await clashed(f);
+        f.answers.push(answer(200, { set_aside: true }));
+        await f.s.reloadTheirs();
+      });
+      await run('done', async f => {
+        f.answers.push(editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
+        await f.s.done();
+      });
+      await run('pollTakes', async f => {
+        f.answers.push(answer(200, { file_hash: 'h2', content: '# B\\n\\nalice\\n', by: 'bob' }));
+        await f.s.poll();
+        out.taken = f.surf.text;
+      });
+      await run('pollTakesNothing', async f => {
+        f.answers.push(answer(200, { file_hash: 'h1', content: '# A\\n\\nalice\\n', by: '' }));
+        await f.s.poll();
+      });
+      return out;
+    """)
+    assert got.pop("earlierAnswer") == ["two\n"]
+    assert got.pop("taken") == "# B\n\nalice\nbob\n"
+    assert got == {"saved": [1, 0], "unchanged": [1, 0], "keepMine": [1, 0], "reloadTheirs": [1, 0],
+                   "done": [1, 0], "pollTakes": [1, 0], "pollTakesNothing": [1, 1]}
+
+
+@pytest.mark.parametrize("throws", ["all", "set", "get", "key", "length", "remove"])
+def test_storage_that_throws_breaks_no_save(throws):
+    """Every storage call caught: a storage turned off or full changes no
+    request, answer or retry of the saves."""
+    script = """
+      const e = THROWS === null ? editsyncEditor() : copyEditor({}, { throws: THROWS });
+      e.surf.type('# A\\n\\nalice\\nbob\\n');
+      e.s.cancelTimer();
+      e.answers.push('throw', editsyncUnchanged(), answer(200, { file_hash: 'h2' }));
+      await e.s.autoSave();
+      const timers = e.clock.pending();
+      e.s.cancelTimer();
+      await e.s.autoSave();
+      e.surf.type('# A\\n\\nalice\\nbob\\ncarol\\n');
+      e.answers.push(answer(200, { file_hash: 'h3' }));
+      e.s.leave();
+      await settle(); await settle();
+      return { timers, sent: e.sent.map(x => Object.keys(x)[0]), hash: e.ui.hash, failed: e.ui.failed };
+    """
+    want = editsync_run(script.replace("THROWS", "null"))
+    assert want["hash"] == "h3"
+    assert editsync_run(script.replace("THROWS", json.dumps(throws))) == want
+
+
+def test_copies_are_bounded_by_size_and_age():
+    """All copies together at most COPY_CHARS: over that, or the browser
+    refusing, written without the base, else not at all, and the earlier
+    copy stays (nobody's evicted). A copy older than COPY_DAYS, or one
+    that can't be read, goes when an editor opens, whoever's it is."""
+    got = editsync_run("""
+      const out = {};
+      const texts = st => [...st.items.values()].map(v => { const c = JSON.parse(v); return [c.text.length, (c.base || '').length]; });
+      const st = fakeStorage();
+      const store = copyStore({ storage: () => st, user: 'alice', now: () => 1 });
+      copyStore({ storage: () => st, user: 'bob', now: () => 1 }).editor('p').keep({ text: 'b'.repeat(1000), fields: [] });
+      const ed = store.editor('p');
+      ed.keep({ text: 'a', base: 'b', fields: [] });
+      out.both = texts(st);
+      ed.keep({ text: 'aa', base: 'x'.repeat(COPY_CHARS - 1000), fields: [] });
+      out.noBase = texts(st);
+      ed.keep({ text: 'x'.repeat(COPY_CHARS - 1000), fields: [] });
+      out.tooLong = texts(st);
+      const q = fakeStorage();
+      const set = q.setItem;
+      q.setItem = (k, v) => { if (v.length > 300) throw new Error('quota'); set(k, v); };
+      const qe = copyStore({ storage: () => q, user: 'alice', now: () => 1 }).editor('p');
+      qe.keep({ text: 'a', base: 'y'.repeat(400), fields: [] });
+      out.refusedBase = texts(q);
+      const day = 24 * 3600 * 1000;
+      const old = fakeStorage();
+      let t = 0;
+      for (const [user, at] of [['bob', 0], ['alice', 0], ['alice', 10]]) {
+        t = at;
+        copyStore({ storage: () => old, user, now: () => t }).editor('p').keep({ text: user + at, fields: [] });
+      }
+      old.items.set('zone-copy|alice|p|junk', '{not json');
+      old.items.set('other', 'kept');
+      t = COPY_DAYS * day + 5;
+      copyStore({ storage: () => old, user: 'carol', now: () => t }).editor('q');
+      out.aged = [...old.items.values()].map(v => v.startsWith('{') ? JSON.parse(v).text : v);
+      return out;
+    """)
+    assert got == {"both": [[1000, 0], [1, 1]], "noBase": [[1000, 0], [2, 0]], "tooLong": [[1000, 0], [2, 0]],
+                   "refusedBase": [[1, 0]], "aged": ["alice10", "kept"]}
+
+
+def test_another_users_copies_go_and_a_visitor_keeps_none():
+    """Whose a copy is, is the user in its key: a page with another
+    signed in removes them; the list is this user's copies of the slug,
+    oldest first, and remove takes one. A visitor, or no one signed in,
+    has no store: the storage isn't even opened."""
+    got = editsync_run("""
+      const out = {};
+      const st = fakeStorage();
+      let t = 0;
+      const as = user => copyStore({ storage: () => st, user, now: () => t });
+      const keep = (store, slug, text, at) => { t = at; store.editor(slug).keep({ text, fields: [['new', '1']] }); };
+      const alice = as('alice'), bob = as('bob');
+      keep(alice, 'p', 'second', 3);
+      keep(bob, 'p', 'bobs', 1);
+      keep(alice, 'p', 'first', 2);
+      keep(alice, 'q', 'other page', 1);
+      keep(as('alice|p'), 'p', 'not alice', 1);
+      const listed = alice.list('p');
+      out.listed = listed.map(c => [c.text, c.at, c.fields]);
+      alice.remove(listed[0].key);
+      out.afterRemove = alice.list('p').map(c => c.text);
+      alice.purgeOthers();
+      out.left = [...st.items.values()].map(v => JSON.parse(v).text).sort();
+      let opened = 0;
+      const open = () => { opened++; return st; };
+      out.visitor = copyStore({ storage: open, user: 'alice', visitor: true, now: () => 0 });
+      out.noOne = copyStore({ storage: open, user: '', now: () => 0 });
+      out.opened = opened;
+      alice.removeAll();
+      out.signedOut = st.items.size;
+      return out;
+    """)
+    assert got == {"listed": [["first", 2, [["new", "1"]]], ["second", 3, [["new", "1"]]]],
+                   "afterRemove": ["second"], "left": ["other page", "second"],
+                   "visitor": None, "noOne": None, "opened": 0, "signedOut": 0}

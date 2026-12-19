@@ -876,6 +876,7 @@ They share code by `import`, not through `window`:
 | `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |
 | `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields) |
 | `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, side columns, the Tasks links' counts (`refreshDueBadge`), the menu at the top right (the user menu) |
+| `js/editcopy.js` | The copy of an editor's unsaved text kept in the browser (`copyStore`, A copy kept in the browser in `editor.md`): another user's removed at every page, all at Sign out |
 | `js/git.js` | Uncommitted badge, Commit buttons, forms that confirm first (`data-confirm`) |
 | `js/search.js` | Search modal and its preview, Notes filter, highlights on a page opened from search |
 | `js/actions.js` | New note / page / task (`openDefaultTask`, loading a hidden tasks when the page has none; `openNewTask` and `openTaskHere`, a task's dialog on a page), action bar, sharing mode |

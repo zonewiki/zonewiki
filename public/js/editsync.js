@@ -96,7 +96,7 @@ function theirsOnMine(base, theirs, mine) {
   return out.concat(b.slice(at)).join('\n');
 }
 
-export function editSync({ surface, clock, transport, ui, page }) {
+export function editSync({ surface, clock, transport, ui, page, copies = null }) {
   const fields = {
     hash: page.hash || '',
     leftBase: page.leftBase || null,
@@ -110,7 +110,10 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // What was saved last: its text, and the surface and revision it was
   // taken at (mark), so that whether the editor still holds it is a
   // comparison of two numbers (holds), not a serialisation of the page.
-  const mark = content => ({ content, rev: surface().revision(), surface: surface() });
+  // seq: the marks' order, so an answer to a save taken before the copy
+  // kept in the browser leaves that copy (settle).
+  let marks = 0;
+  const mark = content => ({ content, rev: surface().revision(), surface: surface(), seq: ++marks });
   let lastSaved = mark(surface().getText());
   // Whether the editor holds what `sent` is: the same revision of the
   // surface it was taken from; after a swap, the same text.
@@ -277,8 +280,9 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // have. Done's post (or a link's) that failed too: the editor stays.
   function failed(sent, res, unreachable = !res) {
     if (told !== toldOf(res, unreachable)) tell(res, unreachable);
-    if (res && refusedForGood(res.status)) return;
     noteLost(sent, res);
+    keep(sent);
+    if (res && refusedForGood(res.status)) return;
     clock.clearTimeout(timer);
     timer = clock.setTimeout(autoSave, retryDelay(failures++));
   }
@@ -288,6 +292,33 @@ export function editSync({ surface, clock, transport, ui, page }) {
   function noteLost(sent, res) {
     if (!sent || signedOut(res) || (res && refusedForGood(res.status))) return;
     lost = [...lost.filter(l => l.content !== sent.content), sent].slice(-10);
+  }
+
+  // The copy kept in the browser (js/editcopy.js; none for a visitor):
+  // sent's text, with the fields the save on leaving would post now
+  // (leave's, in the copy's mode: keep_left under the banner or with
+  // markers left; after a failed save that may have been written,
+  // leaving=1 without merge, so nothing is merged from the old hash;
+  // else leaving=1 and merge), and for a whole page's editor the text its
+  // hash is of (base). Written at a failed save and before the save on
+  // leaving; copySeq: the mark it was written from.
+  let copySeq = 0;
+  function keep(sent) {
+    if (!copies || !sent) return;
+    let out = [...saveFields(), ...leavingFields()];
+    if (sectionConflict || unresolved()) out.push(['keep_left', '1']);
+    else if (lost.length) out = out.filter(([name]) => name !== 'merge');
+    const copy = { text: sent.content, fields: out };
+    if (!fields.section && fields.hash && frameHash === fields.hash) copy.base = lastSaved.content;
+    copies.keep(copy);
+    copySeq = sent.seq;
+  }
+  // The page has the copy's text: a save confirmed that was taken at or
+  // after it (sent; none: the editor took the page's text as its own).
+  // An earlier save's answer leaves it.
+  function settle(sent) {
+    if (!copies || (sent && !(sent.seq >= copySeq))) return;
+    copies.clear();
   }
 
   // The field's text as a save sends it: marked, with the text it is sent
@@ -330,6 +361,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     if (holds(into)) {
       if (!ui.applyMerged(json.content, { marked: true })) return false;
       lastSaved = mark(json.content);
+      settle();
       setHash(json.file_hash, json.start_char, json.end_char);
       ui.dot(false);
     } else if (!takeWhileTyping(into.content, json)) return false;
@@ -431,6 +463,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // holds by now).
   function saved(json, sent) {
     confirmed();
+    settle(sent);
     fields.leftBase = null;
     ui.fields({ leftBase: null });
     if (json.merged) return takeMerged(json, sent);
@@ -455,6 +488,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     if (holds(sent) && !surface().composing() && ui.applyMerged(json.content, { marked: true })) {
       if (surface() === sent.surface) surface().markSaved?.(sent.rev);
       lastSaved = mark(json.content);
+      settle();
       setHash(json.file_hash, json.start_char, json.end_char);
       ui.dot(false);
     } else if (holds(sent) || !takeWhileTyping(sent.content, json)) {
@@ -496,6 +530,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     }
     if (!put) { liveRefused = json.file_hash; return false; }
     lastSaved = { content: json.content, rev: null, surface: surface() };
+    settle();
     setHash(json.file_hash, json.start_char, json.end_char);
     return true;
   }
@@ -518,6 +553,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
       if (sent === null) return;
       if (sent.content === lastSaved.content) {
         lastSaved = sent;
+        settle(sent);
         ui.dot(false);
         confirmed();
         return;
@@ -611,6 +647,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
       if (surface().composing()) return;
       if (!ui.applyMerged(json.content, { marked: true })) { liveRefused = json.file_hash; return; }
       ui.mergeNote(json.by);
+      settle();
     }
     lastSaved = mark(json.content);
     setHash(json.file_hash, json.start_char, json.end_char);
@@ -726,6 +763,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     const sent = sending();
     if (sent === null || (!inConflict && sent.content === lastSaved.content)) { left(); return; }
     clock.clearTimeout(timer);
+    keep(sent);
     const data = [['content', sent.content], ...saveFields(), ...leavingFields()];
     if (inConflict) {
       data.push(['keep_left', '1']);
@@ -767,6 +805,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
       return;
     }
     formSubmitting = true;   // nothing more to save on the way out
+    settle();
     ui.reload();
   }
 
@@ -870,7 +909,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     formSubmitting = true;
     if (!(page.hasHashField && fields.hash)) return null;
     return postForm().then(({ res, got, sent, unreachable }) => {
-      if (got === 'saved') { ui.go(res.url); return; }
+      if (got === 'saved') { settle(sent); ui.go(res.url); return; }
       formSubmitting = false;
       if (got === 'conflict') {
         conflictInfo().then(info => {
@@ -923,7 +962,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     formSubmitting = true;
     clock.clearTimeout(timer);
     const { res, got, sent, unreachable } = await postForm();
-    if (got === 'saved') { ui.go(href); return; }
+    if (got === 'saved') { settle(sent); ui.go(href); return; }
     formSubmitting = false;
     if (got === 'conflict') conflictInfo().then(info => { if (info) conflict(true, info); else if (info === null) ui.go(href); });
     else failed(sent, res, unreachable);

@@ -9,6 +9,7 @@ import { elementBlock, goToPlace, keepPlace, markdownPrint, takePlace } from './
 import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { editSync, POLL_EVERY } from './editsync.js';
+import { pageCopies } from './editcopy.js';
 import { html, putHtml, trusted } from './html.js';
 import { scrollHint } from './scrollhint.js';
 
@@ -225,8 +226,12 @@ if (editorTextarea && previewPane) {
     if ('leftBase' in changed) document.getElementById('left-draft-base')?.remove();
   }
   // The saves, the live changes and the merges: their state and decisions
-  // in js/editsync.js, the page's elements and requests here.
+  // in js/editsync.js, the page's elements and requests here; the copy of
+  // a text not yet saved kept in this browser under the page's name
+  // (js/editcopy.js: none for a visitor, or without a save URL).
+  const copies = autoSaveUrl ? pageCopies()?.editor(new URL(autoSaveUrl).pathname.replace(/^\/api\/save\//, '')) : null;
   const sync = editSync({
+    copies,
     surface: () => surface,
     clock: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) },
     transport: {

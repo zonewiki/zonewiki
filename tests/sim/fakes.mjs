@@ -345,3 +345,25 @@ export function editPage(html) {
     },
   };
 }
+
+// localStorage as the copies of unsaved text use it (public/js/editcopy.js,
+// tests/test_editsync.py): getItem, setItem, removeItem, key and length
+// over a Map (items). throws: the calls that throw, as a browser's storage
+// turned off ('all') or full ('set'); every call's name in `calls`.
+export function fakeStorage({ throws = null } = {}) {
+  const items = new Map();
+  const calls = [];
+  const call = name => {
+    calls.push(name);
+    if (throws === 'all' || throws === name) throw new Error('storage: ' + name);
+  };
+  return {
+    items,
+    calls,
+    get length() { call('length'); return items.size; },
+    key(i) { call('key'); return [...items.keys()][i] ?? null; },
+    getItem(k) { call('get'); return items.has(k) ? items.get(k) : null; },
+    setItem(k, v) { call('set'); items.set(k, String(v)); },
+    removeItem(k) { call('remove'); items.delete(k); },
+  };
+}

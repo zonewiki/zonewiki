@@ -210,6 +210,18 @@ How it works:
 The user's other sessions, on other devices, go on; a new password ends them all.
 Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test_users.py`.
 
+#### What the browser keeps of a user's text
+
+The editor keeps a copy of its text whose save isn't confirmed yet in the browser's `localStorage` (A copy kept in the browser in `docs/spec/editor.md`), so it outlives the tab: under `zone-copy|<user>|<slug>|<id>`, the user the page's `data-user`.
+Anyone with the browser profile can read it, as they can the browser's cache; whose it is to the wiki is the user in its key, and only that user's copies are read.
+
+- A visitor's page keeps none: it doesn't even open the storage (a visitor shares the name with everyone).
+- Any page loaded with someone signed in removes every copy of another user's (`purgeOthers` in `js/editcopy.js`): a session that ended, then someone else signed in in the same browser, or a stale tab that wrote after its user signed out. The login page runs no script, so a session that merely ended keeps its user's copies for when they sign in again.
+- Sign out removes every copy in the browser before its post (`signOut` in `js/editcopy.js`), whoever's: the next one to sign in finds none. A form in a page's own HTML posting to `/logout` is cancelled before (`js/forms.js`) and removes nothing.
+- A copy goes after 30 days, at any editor's opening.
+
+Tests: `test_another_users_copies_go_and_a_visitor_keeps_none` in `tests/test_editsync.py`, `test_signing_out_removes_the_copies` in `tests/e2e/test_merge.py`.
+
 #### A new password
 
 A new password is set on the host (`zonewiki user passwd`), by a reset link, or in the browser on Change password (`/password`, `go/internal/web/password.go`).

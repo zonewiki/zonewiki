@@ -1123,3 +1123,30 @@ def test_their_rewrite_of_the_top_line_doesnt_scroll_the_window(editor_surface, 
     long_plans_take(alice, bob, LONG.replace("- Item 20\n", "- Rewritten by bob " + "other words " * 80 + "\n"))
     assert abs(editor.text_top("Rewritten by bob") - first) <= 2, "the window doesn't move by what came in"
 
+
+
+def copy_keys(pg):
+    """The keys of the copies of unsaved text kept in pg's browser (js/editcopy.js)."""
+    return pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('zone-copy|')).sort()")
+
+
+def test_signing_out_removes_the_copies(editors):
+    """alice's saves fail and she leaves: a copy of her text stays in the
+    browser. A copy of bob's there (a stale tab of his) goes at her next
+    page; Sign out removes hers, so the next one to sign in here finds
+    none."""
+    alice, _ = editors
+    alice.route("**/api/save/**", lambda route: route.abort())
+    type_after(alice, " By Alice.", "First.")
+    wait_until(alice, lambda: copy_keys(alice), settled=False)
+    alice.goto("/page/index")
+    keys = copy_keys(alice)
+    assert len(keys) == 1 and keys[0].startswith("zone-copy|alice|plans|")
+    alice.evaluate("localStorage.setItem('zone-copy|bob|plans|x', JSON.stringify("
+                   "{v: 1, at: Date.now(), text: 'his', fields: []}))")
+    alice.reload()
+    assert copy_keys(alice) == keys
+    alice.locator(".top-user").click()
+    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.wait_for_url(re.compile(r"/login"))
+    assert copy_keys(alice) == []
