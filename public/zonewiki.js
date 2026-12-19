@@ -24,6 +24,7 @@ import './js/rolepick.js';    // a space's member list: each entry with its role
 import './js/copyline.js';    // lines to copy: their Copy buttons
 import './js/notifications.js'; // Notifications: saving the boxes or the address drops nothing entered in the other
 import './js/assistant.js';   // Connect an assistant: a connection's Change… in a dialog, the password only to give more
+import './js/importform.js';  // Import pages: a zip over upload-max refused before it is sent
 import './tasks.js';           // tasks apps on the page
 
 // Every module above has wired up what it found on the page: from here on

@@ -602,6 +602,9 @@ The limits are measured (`tests/bench_import.py`, The bench in `docs/spec/testin
 Fewer entries would split a big vault, and an import keeps the links of its own notes only: a slow import is the lesser cost.
 A zip of pictures unpacks to some 1.2 times its size, a vault of text alone to 3 or 4: four times upload-max holds that, and stops a zip bomb.
 
+Every refusal answers with the form again, its reason above it; the zip too large too, whether its length says so before it is read or it is found so as it is read.
+A zip over upload-max is refused in the browser already, as it is chosen (`js/importform.js`): under the field, "“dump.zip” is 230 MB." and the refusal, and Upload sends nothing until a smaller one is chosen, so no one waits for an upload only to be refused.
+
 ### The waiting import
 
 Between Upload and Import the upload waits in `.zone/imports/<id>/` (a random id): what was unpacked (`notes/`) and `import.json` (the uploader's name, the folder, the name, whether it was a vault, when).

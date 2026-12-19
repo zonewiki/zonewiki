@@ -721,23 +721,26 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 			return
 		}
 		limit := int64(bodyMax)
+		importPost := r.URL.Path == "/import" && r.Method == "POST"
 		switch {
 		case r.URL.Path == "/api/upload":
 			limit = sv.wk.Store.Settings().UploadLimit()
-		case r.URL.Path == "/import" && r.Method == "POST":
+		case importPost:
 			// A zip of notes, and the form's few fields (imports.go).
 			limit = sv.wk.Store.Settings().UploadLimit() + wiki.ImportFormMax
 		}
-		if r.ContentLength > limit {
-			if r.URL.Path == "/import" {
-				http.Error(w, "The zip is too large: an upload may be at most "+store.FormatSize(sv.wk.Store.Settings().UploadLimit())+
-					" (upload-max in the wiki's settings).", http.StatusRequestEntityTooLarge)
-				return
-			}
+		switch {
+		case r.ContentLength > limit && importPost:
+			// The form again with why (importUpload), once the user is
+			// known; the body is never read.
+			r = r.WithContext(context.WithValue(r.Context(), importTooBigKey{}, true))
+			r.Body = http.NoBody
+		case r.ContentLength > limit:
 			tooLargeError(w, limit)
 			return
+		default:
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		if s := sv.wk.Store.Settings(); needsSetup(s) && !setupExempt(r, s) {
 			// No users yet: nothing is shown or changed, and no token
 			// works, before the first is set (setup.go). Before

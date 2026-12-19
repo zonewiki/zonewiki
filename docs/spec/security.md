@@ -1160,6 +1160,8 @@ Request bodies are capped (`checks`), so one request can't fill the server's mem
 - a zip of notes to import (`POST /import`) `upload-max` and 64 KB for the form's other fields (`ImportFormMax`), its zip itself `upload-max` (An uploaded zip of notes, above).
 
 A body over it is refused with 413 (`Too large: at most 16 MB`, the size as `FormatSize` writes it) on its `Content-Length`, before it is read.
+A zip to import over it is let through unread instead (its body empty, the request marked `importTooBigKey`), past the setup gate and sign-in as any request, for `importUpload` to answer with the form and why (413): what was chosen in the form is lost with the body.
+Go answers it without reading the rest, and closes the connection, so a browser still sending may show a reset instead; the form checks the zip's size as it is chosen (`js/importform.js`), so a browser sends one that big only without JavaScript.
 One sent without a length (chunked) is cut at the limit (`http.MaxBytesReader`, `tooLarge`), and the routes that read whole bodies (the page writes, `/mcp`, the preview, the tasks API) answer that with 413 too.
 What the whole wiki may hold is `storage-max` (Storage limit in `docs/spec/users.md`).
 

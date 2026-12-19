@@ -6,6 +6,7 @@ the screen."""
 
 from playwright.sync_api import expect
 
+from tests import settings
 from tests.conftest import notes_zip
 from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, settle
 
@@ -60,6 +61,28 @@ def test_a_new_spaces_home_leads_to_the_form_with_it_chosen(page, wiki, new_page
     phone.goto("/import")
     settle(phone)
     assert phone.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
+
+
+def test_a_zip_over_upload_max_is_refused_before_it_is_sent(page, wiki, monkeypatch):
+    """Chosen over upload-max: said under the field at once, and Upload sends
+    nothing; a smaller zip chosen then clears it and goes."""
+    monkeypatch.setattr(settings, "CONFIG_FILE", "upload-max = 2KB\n")
+    page.goto("/import")
+    field = page.get_by_label("Zip file")
+    field.set_input_files({"name": "Big.zip", "mimeType": "application/zip", "buffer": b"x" * 3000})
+    said = page.locator("#import-file-error")
+    expect(said).to_have_text("“Big.zip” is 2.9 KB. The zip is too large: an upload may be at most 2 KB"
+                              " (upload-max in the wiki's settings).")
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if r.method == "POST" else None)
+    page.get_by_role("button", name="Upload").click()
+    expect(field).to_be_focused()   # the submit handler ran, and stopped it
+    assert sent == [] and page.url.endswith("/import")
+    page.screenshot(path=str(SCREENSHOT_DIR / "import-too-big.png"))
+    field.set_input_files({"name": "My Vault.zip", "mimeType": "application/zip", "buffer": notes_zip(NOTES)})
+    expect(said).to_be_hidden()
+    page.get_by_role("button", name="Upload").click()
+    expect(page.get_by_role("heading", name="Import “My Vault”")).to_be_visible()
 
 
 NOTES = {"My Vault/Garden.md": "# Garden\n\nSee [[Roses]], [[Nowhere]] and ![](pic.png).\n",

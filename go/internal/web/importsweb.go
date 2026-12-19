@@ -45,6 +45,8 @@ type importView struct {
 	Folder         string         // the folder typed
 	Error          string
 	MaxUpload      string // upload-max, for the form's hint
+	MaxUploadBytes int64  // upload-max, for the check in the browser (js/importform.js)
+	TooLarge       string // what that check says
 	Report         *importReport
 	BreadcrumbHTML template.HTML
 }
@@ -70,7 +72,9 @@ func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, 
 		v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.User)
 		v.PrivateSpaces = sv.wk.Access.PrivateSpaces(rq.User)
 	}
-	v.MaxUpload = store.FormatSize(sv.wk.Store.Settings().UploadLimit())
+	max := sv.wk.Store.Settings().UploadLimit()
+	v.MaxUpload, v.MaxUploadBytes = store.FormatSize(max), max
+	v.TooLarge = zipTooLarge(max).Error()
 	v.BreadcrumbHTML = sv.breadcrumb(rq, []access.Crumb{{Label: "Import pages", Href: ""}}, "/import", false, "Import pages", "")
 	sv.page(w, rq, status, "import.html", "Import pages", shell{}, v)
 }
@@ -113,6 +117,11 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := &importView{}
+	if big, _ := r.Context().Value(importTooBigKey{}).(bool); big {
+		// Its length said so before it was read (the server's handler).
+		sv.importFailed(w, r, v, zipTooLarge(sv.wk.Store.Settings().UploadLimit()))
+		return
+	}
 	mr, err := r.MultipartReader()
 	if err != nil {
 		badRequestPage(w)
@@ -138,7 +147,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	zipName, size, fields, err := sv.readImportForm(mr, zip)
 	if err != nil {
 		if errors.Is(err, errImportTooBig) {
-			sv.importFailed(w, r, v, refusal.RefuseAs(refusal.RefusedTooLarge, wiki.MsgImportZipTooLarge, store.FormatSize(sv.wk.Store.Settings().UploadLimit())))
+			sv.importFailed(w, r, v, zipTooLarge(sv.wk.Store.Settings().UploadLimit()))
 			return
 		}
 		badRequestPage(w)
@@ -185,6 +194,16 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 
 // errImportTooBig: the zip is over upload-max.
 var errImportTooBig = errors.New("the zip is too big")
+
+// importTooBigKey marks a POST /import whose Content-Length is over its cap:
+// the server's handler lets it through unread, for importUpload to answer
+// with the form and why, as it does a zip found too big as it is read.
+type importTooBigKey struct{}
+
+// zipTooLarge: the refusal of a zip over max (upload-max).
+func zipTooLarge(max int64) error {
+	return refusal.RefuseAs(refusal.RefusedTooLarge, wiki.MsgImportZipTooLarge, store.FormatSize(max))
+}
 
 // importChosen: the upload's Space and folder into v, and its refusal: a
 // Space the user can't choose (ImportSpace), or no zip.

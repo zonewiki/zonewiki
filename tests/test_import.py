@@ -210,6 +210,20 @@ def test_too_big_a_zip_is_refused_and_says_so(client, wiki, monkeypatch):
     assert waiting(wiki) == {}
 
 
+def test_a_zip_too_big_by_its_length_gets_the_form_and_why(client, wiki, monkeypatch):
+    """Refused on its Content-Length before it is read: the form again, with
+    why, as a zip found too big as it is read gets, not a page of plain text."""
+    monkeypatch.setattr(settings, "CONFIG_FILE", "upload-max = 2KB\n")
+    sign_in(client, "alice")
+    resp = upload(client, notes_zip({"a.md": os.urandom(100_000)}), folder="kept")   # over 2 KB and the form's 64 KB
+    body = resp.get_data(as_text=True)
+    assert resp.status_code == 413 and resp.content_type.startswith("text/html"), body[:500]
+    assert '<h1>Import pages</h1>' in body and 'role="alert"' in body
+    assert "The zip is too large: an upload may be at most 2 KB" in body
+    assert 'data-max-bytes="2048"' in body
+    assert waiting(wiki) == {}
+
+
 def test_too_many_files_are_refused_and_it_says_what_to_do(client, wiki):
     """More entries than one import takes (importMaxEntries, 20,000): the
     refusal says how to import it anyway, and what that costs."""
