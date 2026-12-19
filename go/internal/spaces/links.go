@@ -270,11 +270,15 @@ func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.S
 // A reset ends the user's connections and removes its link before the
 // password is written, and a failure of either refuses it with the
 // password unchanged: whoever needed a reset may have lost the account to
-// someone, so a new password with their connections alive, or with a link
-// that opens again, is never left. A stop after them leaves the old
-// password and no connections (the link gone too: they ask for another).
+// someone, so the connections from before it don't outlive the new
+// password, and its link doesn't open again. One allowed with the old
+// password while the new one is written is ended after the write; a
+// failure of that is logged, and the reset stands. A refusal after the
+// link is used up (the settings changed meanwhile) leaves the old password
+// and no connections, and says to ask for a new link.
 func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 	hash := people.HashPassword(password)
+	used := false
 	err := sps.ChangeSettings(link.User, func(f *settingsfile.File) error {
 		if _, err := sps.linkOpens(f, link); err != nil {
 			return err
@@ -292,6 +296,7 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 			if err := sps.resetEnds(link.User); err != nil {
 				return err
 			}
+			used = true
 		}
 		f.Set(link.User, "password", hash)
 		if link.Kind == "invite" && link.Role != "" && link.Role != people.RoleEditor {
@@ -299,6 +304,10 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		}
 		return nil
 	})
+	if err != nil && used {
+		oplog.Logf("%s's reset, refused after its link was used up: %v", link.User, err)
+		return "", errors.New("the password wasn't set, and this link is used up: ask for a new link.")
+	}
 	if err != nil {
 		return "", err
 	}
@@ -315,13 +324,18 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 }
 
 // resetEnds: what a reset of user's ends before its password is written,
-// their connections and their link; an error if either couldn't be.
+// their connections and their link; an error if either couldn't be, or
+// the link was gone already.
 func (sps *Spaces) resetEnds(user string) error {
 	if _, err := sps.RevokeGrantsOf(user); err != nil {
 		return fmt.Errorf("not changed: the assistants' connections couldn't be ended (%w). Try again.", err)
 	}
-	if _, err := sps.RevokeLink(user); err != nil {
+	found, err := sps.RevokeLink(user)
+	if err != nil {
 		return fmt.Errorf("not changed: the link couldn't be used up (%w). Try again.", err)
+	}
+	if !found { // used at the same time, by another request
+		return errors.New("this link doesn't work any more. Ask whoever sent it.")
 	}
 	return nil
 }

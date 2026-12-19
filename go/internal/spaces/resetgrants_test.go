@@ -2,7 +2,9 @@ package spaces
 
 import (
 	"os"
+	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 )
@@ -88,4 +90,104 @@ func TestAResetThatCantRemoveItsLinkChangesNoPassword(t *testing.T) {
 		t.Error("the reset went through")
 	}
 	resetGrantsKept(t, wk, link)
+}
+
+// resetGrantsInWindow: do runs once, as soon as a reset has ended bob's
+// connections and before its password is written (asked through the
+// clock, which the link's removal reads in between).
+func resetGrantsInWindow(t *testing.T, wk *spacesTestWiki, do func()) {
+	t.Helper()
+	// The file itself, not ReadGrants: that asks the clock, under the
+	// connections' lock too.
+	done := false
+	wk.Clock = func() time.Time {
+		if b, err := os.ReadFile(wk.GrantsPath()); !done && err == nil && !strings.Contains(string(b), `"bob"`) {
+			done = true
+			do()
+		}
+		return time.Now()
+	}
+	t.Cleanup(func() {
+		if !done {
+			t.Error("the window was never reached")
+		}
+	})
+}
+
+// A connection allowed while the reset's password was written (with the
+// old one, still in effect) is ended after the write.
+func TestAConnectionAllowedDuringAResetEndsWithIt(t *testing.T) {
+	wk, link := resetGrantsWiki(t)
+	resetGrantsInWindow(t, wk, func() {
+		if _, _, err := wk.NewGrant("bob", "W", people.HashToken("w"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := wk.UseLink(link, "new-password"); err != nil {
+		t.Fatal(err)
+	}
+	if grants, err := wk.ReadGrants(); err != nil || len(grants) != 0 {
+		t.Errorf("connections left: %+v, %v", grants, err)
+	}
+}
+
+// One whose ending after the write fails is logged; the reset stands (its
+// password is written, the connections from before it ended).
+func TestAFailedEndingAfterAResetIsLogged(t *testing.T) {
+	wk, link := resetGrantsWiki(t)
+	path := wk.GrantsPath()
+	resetGrantsInWindow(t, wk, func() {
+		if err := os.Remove(path); err != nil {
+			t.Error(err)
+		}
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	var err error
+	got := spacesStderrOf(t, func() { _, err = wk.UseLink(link, "new-password") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "ending bob's connections") {
+		t.Errorf("log: %q", got)
+	}
+	if !people.CheckPassword("new-password", wk.Settings().Users["bob"].PasswordHash) {
+		t.Error("the password didn't change")
+	}
+}
+
+// A reset refused after its link was used up (the settings changed
+// meanwhile) says to ask for a new link: trying again can't work.
+func TestAResetRefusedAfterItsLinkWentSaysToAskForANewOne(t *testing.T) {
+	wk, link := resetGrantsWiki(t)
+	resetGrantsInWindow(t, wk, func() {
+		f, err := os.OpenFile(wk.Store.ConfigPath(), os.O_APPEND|os.O_WRONLY, 0)
+		if err == nil {
+			_, err = f.WriteString("# changed meanwhile\n")
+			f.Close()
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	_, err := wk.UseLink(link, "new-password")
+	if err == nil || !strings.Contains(err.Error(), "new link") || strings.Contains(err.Error(), "Try again") {
+		t.Errorf("err: %v", err)
+	}
+	if !people.CheckPassword("bob-pw", wk.Settings().Users["bob"].PasswordHash) {
+		t.Error("the password changed")
+	}
+}
+
+// A reset whose link is gone by the time it would use it up (a second use
+// of the same link at once) is refused.
+func TestAResetWhoseLinkIsGoneIsRefused(t *testing.T) {
+	wk, _ := resetGrantsWiki(t)
+	if _, err := wk.RevokeLink("bob"); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.resetEnds("bob"); err == nil {
+		t.Error("ended without its link")
+	}
 }
