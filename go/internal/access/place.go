@@ -412,6 +412,32 @@ func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
 	return place.Place{}, false
 }
 
+// UploadAt: the place and file an address of an upload names, in any form
+// it is served under (place.ParseUploadPath of a decoded URL path): the
+// main space's ("/uploads/main/x", "/_assets/x"), a task's, or a user's,
+// a private space's or a made space's by PlaceAt of its addressed folder,
+// exactly as spelled. ok false for any other path, and for a space that is
+// no place's ("~Alice", a private space she doesn't have, "_x"): the
+// place then no one's, never the main space's. Who may read it is the
+// caller's question (Sees, Theirs); whether the file's name is one an
+// upload can have, UploadPath's.
+func (ac *Access) UploadAt(urlPath string) (p place.Place, file string, ok bool) {
+	at, ok := place.ParseUploadPath(urlPath)
+	switch {
+	case !ok:
+		return place.Place{}, "", false
+	case at.Main:
+		return place.Everyone(), at.File, true
+	case at.Task != "":
+		return place.PlaceOfTask(at.Task), at.File, true
+	}
+	p, ok = ac.PlaceAt(place.AddressedFolder(at.Space))
+	if !ok || p.Kind != place.OfUser && p.Kind != place.OfSpace {
+		return place.Place{}, "", false
+	}
+	return p, at.File, true
+}
+
 // GroupPlace: the place of the group named group, as a route, a form or a
 // tool names it: its folder's (PlaceAt of SpaceFolder), when that is a
 // group's place. ok false for any other name, and the place no one's: a

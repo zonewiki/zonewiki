@@ -18,7 +18,6 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
 
 	"zonewiki/internal/asker"
@@ -171,42 +170,32 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 	return t.ID, true, nil
 }
 
-// The targets of links to uploads: a shared one, a task's (and one in a
-// user's or a group's folder, PrivateUploadRE).
-var (
-	SharedUploadRE = regexp.MustCompile(`^/_assets/([^/\\]+)$`)
-	TaskUploadRE   = regexp.MustCompile(`^/` + place.TaskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
-)
-
 // UploadFile: the file a link's target names (as a page has it:
-// "/_assets/My%20Deck.pdf", with or without the wiki's address before it),
-// for user: an upload of the main space while they are in it, one of their
-// own private ones, or one of a made space they are in, as its place and
-// name, which OpenUpload and StatUpload read it by (it reads no disk). ok
-// false: a name no file of theirs can have, as for one that isn't theirs.
+// "/_assets/My%20Deck.pdf", "/uploads/main/My%20Deck.pdf", with or without
+// the wiki's address before it; any form Access.UploadAt reads), for
+// user: an upload of the main space while they are in it, one of their
+// own private ones, one of a made space they are in, or a task's they
+// see, as its place and name, which OpenUpload and StatUpload read it by
+// (it reads no disk). ok false: a name no file of theirs can have, as for
+// one that isn't theirs, and an address that is no place's.
 func (tl *Tools) UploadFile(target string, user asker.Asker) (owner wiki.Place, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
-	// owner: no one's, until the target says whose
-	if m := SharedUploadRE.FindStringSubmatch(target); m != nil {
-		if p := place.Everyone(); tl.wk.Access.Sees(p, user) {
-			owner, name = p, m[1]
-		}
-	} else if m := place.PrivateUploadRE.FindStringSubmatch(target); m != nil {
-		// Its place as its address names it (the name as written: "~Alice" is no one's folder here).
-		if p, ok := tl.wk.Access.PlaceAt(place.AddressedFolder(m[2])); ok && tl.wk.Access.Theirs(p, user) {
-			owner, name = p, m[3]
-		}
-	} else if m := TaskUploadRE.FindStringSubmatch(target); m != nil {
-		if p := place.PlaceOfTask(m[1]); tl.wk.Access.Sees(p, user) {
-			owner, name = p, m[2]
-		}
-	}
-	if _, ok = tl.wk.Shared.UploadPath(owner, name); !ok {
+	p, file, ok := tl.wk.Access.UploadAt(target)
+	if !ok {
 		return wiki.Place{}, "", false
 	}
-	return owner, name, true
+	// Sees, the member's question, which the connection's limit narrows:
+	// for a user's or a made space's place, the only kinds UploadAt gives
+	// beside the main space's and a task's, what Theirs asks too.
+	if !tl.wk.Access.Sees(p, user) {
+		return wiki.Place{}, "", false
+	}
+	if _, ok = tl.wk.Shared.UploadPath(p, file); !ok {
+		return wiki.Place{}, "", false
+	}
+	return p, file, true
 }
 
 // toolImages: the image types a model is shown (SVG is text).

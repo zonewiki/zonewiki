@@ -1075,7 +1075,7 @@ func (sv *Server) pageFiles(rq *shared.Req, targets []string) []shownFile {
 	var files []shownFile
 	seen := map[string]bool{}
 	for _, target := range targets {
-		if !strings.Contains(target, "_assets/") {
+		if !strings.Contains(target, "_assets/") && !strings.Contains(target, place.UploadsPrefix) {
 			continue
 		}
 		u, err := url.Parse(strings.TrimSpace(target))

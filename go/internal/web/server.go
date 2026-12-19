@@ -494,9 +494,13 @@ func (sv *Server) NewHandler() http.Handler {
 	mux.HandleFunc("POST /api/upload", sv.apiUpload)
 	mux.HandleFunc("GET /public/{path...}", servePublic)
 	mux.HandleFunc("GET /_assets/{path...}", sv.serveUpload)
-	mux.HandleFunc("GET /spaces/{space}/_assets/{file}", sv.serveSpaceUpload)
-	mux.HandleFunc("GET /spaces/{space}/{sub}/_assets/{file}", sv.serveSpaceUpload)
-	mux.HandleFunc("GET /_tasks/files/{task}/_assets/{file}", sv.serveTaskUpload)
+	mux.HandleFunc("GET /spaces/{space}/_assets/{file}", sv.serveUpload)
+	mux.HandleFunc("GET /spaces/{space}/{sub}/_assets/{file}", sv.serveUpload)
+	mux.HandleFunc("GET /_tasks/files/{task}/_assets/{file}", sv.serveUpload)
+	// The main space's on a route of its own, which visitorRoutes lets
+	// a visitor reach; every other space's under the rest.
+	mux.HandleFunc("GET /uploads/main/{file}", sv.serveUpload)
+	mux.HandleFunc("GET /uploads/{path...}", sv.serveUpload)
 	mux.HandleFunc("/mcp", sv.mcpEndpoint)
 	sv.pageRoutes(mux)
 	sv.helpRoutes(mux)
@@ -557,7 +561,9 @@ func (sv *Server) emailGate(mux *http.ServeMux, next http.Handler) http.Handler 
 }
 
 // visitorRoutes: what a visitor of a public wiki (ZONE_PUBLIC; access.go)
-// reaches, by route: the shared pages, their history, search and uploads.
+// reaches, by route: the shared pages, their history, search and uploads
+// (the main space's alone: /_assets/… and /uploads/main/…, never the rest
+// of /uploads/).
 // Everything else answers a visitor as it answers anyone not signed in
 // where the wiki isn't public: with the way to sign in. So a new route is
 // closed to visitors until it is listed here (tests/test_public.py probes
@@ -569,7 +575,7 @@ var visitorRoutes = map[string]bool{
 	"GET /pages": true, "GET /api/pages-list": true, "GET /api/pages": true, "GET /folder/{path...}": true,
 	"GET /search": true, "GET /api/search": true,
 	"GET /history/{slug...}": true, "GET /revision/{rest...}": true, "GET /diff/{rest...}": true,
-	"GET /_assets/{path...}": true, "GET /api/version": true,
+	"GET /_assets/{path...}": true, "GET /uploads/main/{file}": true, "GET /api/version": true,
 	"GET /help": true, "GET /help/{name...}": true,
 }
 

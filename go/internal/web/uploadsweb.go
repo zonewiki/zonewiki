@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -31,47 +30,21 @@ import (
 // when the file is opened directly.
 const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
-// serveUpload: an upload of the main space, a file straight in _assets/,
-// to who is in the main space: 404 for anyone else, as for a file that
-// isn't there.
+// serveUpload: the upload a route of uploads names (Access.UploadAt, in
+// any form: /uploads/<space>/<file> and the older /_assets/…,
+// /spaces/<space>/_assets/…, /_tasks/files/<id>/_assets/…), to who sees
+// its place: the main space's to who is in it, a user's (a private
+// space's too) to that user, a made space's to its members, a task's to
+// who sees the task. 404 for anyone else, as for a file that isn't there,
+// and for an address that is no place's (of no user, no space's name, a
+// private space its user doesn't have, a made space's subfolder).
 func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
-	p := place.Everyone()
-	if !sv.wk.Access.Sees(p, userOf(r)) {
-		http.NotFound(w, r)
-		return
-	}
-	sv.serveUploadFile(w, r, p, r.PathValue("path"))
-}
-
-// serveSpaceUpload: an upload kept in a user's folder (spaces/~/<user>/,
-// addressed by the personal space's name, /spaces/~<user>/_assets/…, and
-// a private space's in it by its name too, /spaces/~<user>/<name>/_assets/…),
-// to that user only, or in a group's (spaces/<group>/), to its members
-// only: 404 for anyone else, as for a file that isn't there, and for a
-// folder that is no one's (of no user, of no group's name) or no space's
-// (a private space its user doesn't have, a made space's subfolder).
-func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
-	space := r.PathValue("space")
-	if sub := r.PathValue("sub"); sub != "" {
-		space += "/" + sub
-	}
-	p, ok := sv.wk.Access.PlaceAt(place.AddressedFolder(space))
+	p, file, ok := sv.wk.Access.UploadAt(r.URL.Path)
 	if !ok || !sv.wk.Access.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
-	sv.serveUploadFile(w, r, p, r.PathValue("file"))
-}
-
-// serveTaskUpload: a task's file, to who sees the task (404 for anyone
-// else, as for a file that isn't there).
-func (sv *Server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
-	p := place.PlaceOfTask(r.PathValue("task"))
-	if !sv.wk.Access.Sees(p, userOf(r)) {
-		http.NotFound(w, r)
-		return
-	}
-	sv.serveUploadFile(w, r, p, r.PathValue("file"))
+	sv.serveUploadFile(w, r, p, file)
 }
 
 // inlineTypes: the media types an upload is shown inline as, what a page's

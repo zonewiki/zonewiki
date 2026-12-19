@@ -21,7 +21,6 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 		re   *regexp.Regexp
 		want string
 	}{
-		{"PrivateUploadRE", place.PrivateUploadRE, `^/(spaces)/(~[^/\\]+/[^/\\]+|[^/\\]+)/_assets/([^/\\]+)$`},
 		{"OwnUploadRE", place.OwnUploadRE, `(?:https?://[^\s()<>"'/]+)?/(?:(spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+))/)?_assets/([^\s()"'<>/]+)`},
 		{"SpacedUploadRE", place.SpacedUploadRE, `(\]\()(/(?:spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
 		{"QuicknoteRE", place.QuicknoteRE, `^(?:spaces/~/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},

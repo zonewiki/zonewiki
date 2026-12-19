@@ -1,5 +1,5 @@
 // The upload door of the assistants: the file routes (POST /api/upload,
-// GET /_assets/…) with the MCP token in place of a session, as /mcp takes
+// GET of an upload in any form, /uploads/… and /_assets/…) with the MCP token in place of a session, as /mcp takes
 // it (mcpweb.go), or with an upload ticket from upload_file
 // (uploadtickets.go), spent here (takeUploadTicket).
 
@@ -11,7 +11,6 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
-	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -88,8 +87,9 @@ func ticketOf(r *http.Request) (shared.UploadTicket, bool) {
 	return t, ok
 }
 
-// tokenForFiles: the request is an upload or the download of one, and
-// brings a bearer token: an assistant's, not a browser's.
+// tokenForFiles: the request is an upload or the download of one (a path
+// place.ParseUploadPath reads, the routes' own parser), and brings a
+// bearer token: an assistant's, not a browser's.
 func tokenForFiles(r *http.Request) bool {
 	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 		return false
@@ -99,7 +99,8 @@ func tokenForFiles(r *http.Request) bool {
 	case http.MethodPost:
 		return p == "/api/upload"
 	case http.MethodGet, http.MethodHead:
-		return mcp.SharedUploadRE.MatchString(p) || place.PrivateUploadRE.MatchString(p) || mcp.TaskUploadRE.MatchString(p)
+		_, ok := place.ParseUploadPath(p)
+		return ok
 	}
 	return false
 }

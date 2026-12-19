@@ -163,6 +163,10 @@ var accessForDoors = []string{
 	// The space whose home a page is, in the words the import form takes:
 	// a new space's home offers an import into it (wiki.SpaceImport).
 	"Access.HomeFor",
+	// The place and file an address of an upload names, in any of its
+	// forms (6a2): the routes of uploads, and read_file's and a page's
+	// Files' UploadFile, ask it before Sees.
+	"Access.UploadAt",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki

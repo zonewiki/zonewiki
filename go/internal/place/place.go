@@ -555,13 +555,6 @@ const spaceAddress = SpacesDir + `/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)`
 // The other ways a user's or a group's folder is spelled in a text, as
 // patterns, each beside what reads it.
 var (
-	// PrivateUploadRE: a link's target that is an upload kept in a user's or
-	// a group's folder (UploadFile), as the routes GET
-	// /spaces/{space}/_assets/{file} and, for a private space's,
-	// /spaces/{space}/{sub}/_assets/{file} serve it: the folder of folders
-	// (spaces), the folder's name in it ("~alice", "~alice/journal", "dev"),
-	// the file.
-	PrivateUploadRE = regexp.MustCompile(`^/(` + SpacesDir + `)/(~[^/\\]+/[^/\\]+|[^/\\]+)/_assets/([^/\\]+)$`)
 	// OwnUploadRE: an address of an upload kept in a space (UploadURL), in
 	// a page's text, with a site's address before it or not: group 1 the
 	// space's folder as an address names it ("spaces/~alice", kept in
