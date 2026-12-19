@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -360,7 +361,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 	st := testStore(t, nil)
 	st.Cfg.Caps.History = true
 	st.GitSetup()
-	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "spaces/~/alice/how to quit.md"}
+	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", layouttest.Own("alice", "how to quit.md")}
 	var files []string
 	for _, name := range all {
 		writePage(t, st, name)
@@ -415,7 +416,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	commit("The file", "solo", "other.md", "spaces/~/alice/a, b.md", "spaces/dev/c to d.md")
+	commit("The file", "solo", "other.md", layouttest.Own("alice", "a, b.md"), layouttest.Space("dev", "c to d.md"))
 	if err := os.Remove(filepath.Join(st.Cfg.Data, "solo")); err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +447,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			}
 		}
 	}
-	if e := must(st.GitLogAll("", []string{"other.md"}, 1, nil, nil)); len(e) != 1 || !slices.Equal(e[0].Outside, []FileChange{{Path: "solo", Kind: 'A'}, {Path: "spaces/dev/c to d.md", Kind: 'A'}, {Path: "spaces/~/alice/a, b.md", Kind: 'A'}}) {
+	if e := must(st.GitLogAll("", []string{"other.md"}, 1, nil, nil)); len(e) != 1 || !slices.Equal(e[0].Outside, []FileChange{{Path: "solo", Kind: 'A'}, {Path: layouttest.Space("dev", "c to d.md"), Kind: 'A'}, {Path: layouttest.Own("alice", "a, b.md"), Kind: 'A'}}) {
 		t.Errorf("the files outside other.md: %+v", e)
 	}
 }
@@ -1174,7 +1175,7 @@ func TestNoDeltaForUploads(t *testing.T) {
 	if want := "*.psd binary\n_assets/** -delta\nspaces/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\nspaces/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/_assets/** -delta\nspaces/~/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/*/_assets/** -delta\nspaces/~/*/*/_tasks/files/*/_assets/** -delta\n"; string(b) != want {
 		t.Errorf("attributes: %q, want %q", b, want)
 	}
-	if out := st.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
+	if out := st.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, layouttest.Uploads(layouttest.Main, "photo.png: delta: unset")) ||
 		!strings.Contains(out, "spaces/~/anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
 		t.Errorf("git reads them as: %s", out)
 	}

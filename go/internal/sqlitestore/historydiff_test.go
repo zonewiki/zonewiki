@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -82,18 +83,18 @@ func TestSqlitestoreHistoryDiffFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
 	v1 := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
-		{Rel: "a.md", Text: storagetest.Text("# A\nold\n")}, {Rel: "b.md", Text: storagetest.Text("# B\n")}, {Rel: "_assets/p.png", Text: storagetest.Text("\x00one")}}})
+		{Rel: "a.md", Text: storagetest.Text("# A\nold\n")}, {Rel: "b.md", Text: storagetest.Text("# B\n")}, {Rel: layouttest.Uploads(layouttest.Main, "p.png"), Text: storagetest.Text("\x00one")}}})
 	v2 := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
-		{Rel: "a.md", Text: storagetest.Text("# A\nnew\n")}, {Rel: "_assets/p.png", Text: storagetest.Text("\x00two")}}})
-	if d, err := s.Diff(ctx, storage.DiffAsk{To: v2, FromRel: "_assets/p.png"}); err != nil || !strings.Contains(d, "Binary files a/_assets/p.png and b/_assets/p.png differ") {
+		{Rel: "a.md", Text: storagetest.Text("# A\nnew\n")}, {Rel: layouttest.Uploads(layouttest.Main, "p.png"), Text: storagetest.Text("\x00two")}}})
+	if d, err := s.Diff(ctx, storage.DiffAsk{To: v2, FromRel: layouttest.Uploads(layouttest.Main, "p.png")}); err != nil || !strings.Contains(d, "Binary files a/_assets/p.png and b/_assets/p.png differ") {
 		t.Errorf("a binary file's diff: %q %v", d, err)
 	}
 	var lines []storage.FileChange
-	if err := s.Log(ctx, storage.LogAsk{Rel: "_assets/p.png", Lines: true}, func(c storage.Change) bool { lines = append(lines, c.Files...); return true }); err != nil || len(lines) != 5 {
+	if err := s.Log(ctx, storage.LogAsk{Rel: layouttest.Uploads(layouttest.Main, "p.png"), Lines: true}, func(c storage.Change) bool { lines = append(lines, c.Files...); return true }); err != nil || len(lines) != 5 {
 		t.Errorf("a binary file's log: %+v %v, want its two versions' five files", lines, err)
 	}
 	for _, f := range lines {
-		if f.Rel == "_assets/p.png" && (f.Added != -1 || f.Deleted != -1) {
+		if f.Rel == layouttest.Uploads(layouttest.Main, "p.png") && (f.Added != -1 || f.Deleted != -1) {
 			t.Errorf("a binary file's lines: %+v, want -1 -1", f)
 		}
 	}

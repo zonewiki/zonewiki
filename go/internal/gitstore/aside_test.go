@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -65,9 +66,9 @@ func gitAsideLeft(t *testing.T, st *Store) []string {
 // landing's aside folder is gone after.
 func TestGitstoreLandTakeBackKeepsTheOldInode(t *testing.T) {
 	t.Parallel()
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n", "_assets/x.png": "png", "b.md": "# B\n"})
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n", layouttest.Uploads(layouttest.Main, "x.png"): "png", "b.md": "# B\n"})
 	var was []fs.FileInfo
-	for _, rel := range []string{"a.md", "_assets/x.png"} {
+	for _, rel := range []string{"a.md", layouttest.Uploads(layouttest.Main, "x.png")} {
 		info, err := os.Lstat(filepath.Join(st.root, filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)
@@ -77,14 +78,14 @@ func TestGitstoreLandTakeBackKeepsTheOldInode(t *testing.T) {
 	gitAsideFailing(st, "b.md")
 	body := func(w io.Writer) error { _, err := io.WriteString(w, "new"); return err }
 	if _, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "a.md", Text: storagetest.Text("A2")}, {Rel: "_assets/x.png", Body: body, Size: 3}, {Rel: "b.md", Text: storagetest.Text("B2")},
+		{Rel: "a.md", Text: storagetest.Text("A2")}, {Rel: layouttest.Uploads(layouttest.Main, "x.png"), Body: body, Size: 3}, {Rel: "b.md", Text: storagetest.Text("B2")},
 	}}); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Fatalf("%v: want the write's error", err)
 	}
-	for i, rel := range []string{"a.md", "_assets/x.png"} {
+	for i, rel := range []string{"a.md", layouttest.Uploads(layouttest.Main, "x.png")} {
 		p := filepath.Join(st.root, filepath.FromSlash(rel))
 		info, err := os.Lstat(p)
-		if b, _ := os.ReadFile(p); err != nil || !os.SameFile(info, was[i]) || string(b) != map[string]string{"a.md": "# A\n", "_assets/x.png": "png"}[rel] {
+		if b, _ := os.ReadFile(p); err != nil || !os.SameFile(info, was[i]) || string(b) != map[string]string{"a.md": "# A\n", layouttest.Uploads(layouttest.Main, "x.png"): "png"}[rel] {
 			t.Errorf("%s: %q, %v, same inode %v", rel, b, err, err == nil && os.SameFile(info, was[i]))
 		}
 	}
@@ -97,17 +98,17 @@ func TestGitstoreLandTakeBackKeepsTheOldInode(t *testing.T) {
 // landing is taken back, the link is made again, as the link it was.
 func TestGitstoreLandRemovesALinkNotItsTarget(t *testing.T) {
 	t.Parallel()
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "_assets/x.png": "png"})
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", layouttest.Uploads(layouttest.Main, "x.png"): "png"})
 	out := filepath.Join(t.TempDir(), "target.png")
 	if err := os.WriteFile(out, []byte("theirs"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(st.root, "_assets", "l.png")
+	link := filepath.Join(st.root, layouttest.Uploads(layouttest.Main), "l.png")
 	if err := os.Symlink(out, link); err != nil {
 		t.Fatal(err)
 	}
 	gitAsideFailing(st, "fails.md")
-	ws := []storage.Write{{Rel: "_assets/l.png"}, {Rel: "fails.md", Text: storagetest.Text("F")}}
+	ws := []storage.Write{{Rel: layouttest.Uploads(layouttest.Main, "l.png")}, {Rel: "fails.md", Text: storagetest.Text("F")}}
 	if _, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: ws}); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Fatalf("%v: want the write's error", err)
 	}
@@ -115,7 +116,7 @@ func TestGitstoreLandRemovesALinkNotItsTarget(t *testing.T) {
 		t.Errorf("after the take-back the link points to %q, %v", to, err)
 	}
 	st.failAt = nil
-	if d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: ws[:1]}); err != nil || !slices.Equal(d.Written, []string{"_assets/l.png"}) {
+	if d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: ws[:1]}); err != nil || !slices.Equal(d.Written, []string{layouttest.Uploads(layouttest.Main, "l.png")}) {
 		t.Fatalf("%+v, %v; want the link removed", d, err)
 	}
 	if _, err := os.Lstat(link); !errors.Is(err, fs.ErrNotExist) {
@@ -168,7 +169,7 @@ func TestGitstoreLandRemovesARelTheRulesRefuse(t *testing.T) {
 func TestGitstoreLandRemovesAnUntrackedFile(t *testing.T) {
 	t.Parallel()
 	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
-	for _, rel := range []string{"notes/x.pdf", "_assets/y.png"} {
+	for _, rel := range []string{"notes/x.pdf", layouttest.Uploads(layouttest.Main, "y.png")} {
 		p := filepath.Join(st.root, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -191,7 +192,7 @@ func TestGitstoreLandRemovesAnUntrackedFile(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(st.root, "notes", "x.pdf")); err != nil {
 		t.Errorf("removed though refused: %v", err)
 	}
-	l.Writes = append(l.Writes, storage.Write{Rel: "_assets/y.png"})
+	l.Writes = append(l.Writes, storage.Write{Rel: layouttest.Uploads(layouttest.Main, "y.png")})
 	if d, err := st.Land(context.Background(), l); err != nil || d.Version == "" || !slices.Equal(d.Changed, []string{"index.md"}) {
 		t.Errorf("%+v, %v; want landed, index.md alone in the version", d, err)
 	}
@@ -388,12 +389,12 @@ func TestGitstoreLandOverwritesABigFileInLittleMemory(t *testing.T) {
 		runtime.ReadMemStats(&m1)
 		return m1.TotalAlloc - m0.TotalAlloc
 	}
-	fresh := alloc("_assets/big.bin")
-	over := alloc("_assets/big.bin")
+	fresh := alloc(layouttest.Uploads(layouttest.Main, "big.bin"))
+	over := alloc(layouttest.Uploads(layouttest.Main, "big.bin"))
 	if over > fresh+1<<20 {
 		t.Errorf("the overwrite allocated %d bytes, a new file %d: the take-back costs %d", over, fresh, over-fresh)
 	}
-	if info, err := os.Stat(filepath.Join(st.root, "_assets", "big.bin")); err != nil || info.Size() != size {
+	if info, err := os.Stat(filepath.Join(st.root, layouttest.Uploads(layouttest.Main), "big.bin")); err != nil || info.Size() != size {
 		t.Errorf("big.bin: %v", err)
 	}
 	if left := gitAsideLeft(t, st); len(left) != 0 {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -19,19 +20,19 @@ import (
 func TestGitstoreFoldersLookIntoUnderscoreFolders(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"spaces/up/_assets/sub/a.png": "png", "spaces/~/carol/_assets/scan.png": "png"})
-	for _, dir := range []string{"spaces/empty/_assets/sub", "spaces/~/dave/_assets"} {
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{layouttest.Uploads(layouttest.Space("up"), "sub/a.png"): "png", layouttest.Uploads(layouttest.Own("carol"), "scan.png"): "png"})
+	for _, dir := range []string{layouttest.Uploads(layouttest.Space("empty"), "sub"), layouttest.Uploads(layouttest.Own("dave"))} {
 		if err := os.MkdirAll(filepath.Join(st.root, filepath.FromSlash(dir)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, err := st.Folders(ctx, "spaces"); err != nil || !slices.Equal(got, []string{"spaces/up", "spaces/~"}) {
+	if got, err := st.Folders(ctx, "spaces"); err != nil || !slices.Equal(got, []string{layouttest.Space("up"), "spaces/~"}) {
 		t.Errorf("Folders(spaces): %q, %v", got, err)
 	}
-	if got, err := st.Folders(ctx, "spaces/~"); err != nil || !slices.Equal(got, []string{"spaces/~/carol"}) {
+	if got, err := st.Folders(ctx, "spaces/~"); err != nil || !slices.Equal(got, []string{layouttest.Own("carol")}) {
 		t.Errorf("Folders(spaces/~): %q, %v", got, err)
 	}
-	gitstoreLocked(t, st, "spaces/empty/_assets/sub")
+	gitstoreLocked(t, st, layouttest.Uploads(layouttest.Space("empty"), "sub"))
 	if got, err := st.Folders(ctx, "spaces"); err == nil {
 		t.Errorf("Folders(spaces) over an _assets it can't list: %q", got)
 	}
@@ -48,7 +49,7 @@ func TestGitstoreEntriesRefuseALinkOnTheWay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, in := range []storage.Scope{storage.Under("spaces/x"), storage.Under("notes/here"), storage.In("spaces/x")} {
+	for _, in := range []storage.Scope{storage.Under(layouttest.Space("x")), storage.Under("notes/here"), storage.In(layouttest.Space("x"))} {
 		n := 0
 		err := st.Files().Entries(context.Background(), in, func(storage.Entry) bool { n++; return true })
 		if err == nil || n != 0 {

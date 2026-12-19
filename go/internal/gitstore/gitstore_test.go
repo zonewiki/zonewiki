@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -198,9 +199,9 @@ func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 		}
 	}
 	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n", "notes/deep/b.md": "# B\n",
-		"spaces/ops/plans/p.md": "# P\n"})
+		layouttest.Space("ops", "plans/p.md"): "# P\n"})
 	links := map[string]string{"linked": outside, "notes/l.md": filepath.Join(outside, "x.md"), "notes/broken.md": filepath.Join(outside, "none.md"),
-		"spaces/dev": filepath.Join(st.root, "notes"), "notes/inner": outside, "spaces/other": filepath.Join(st.root, "spaces", "ops")}
+		layouttest.Space("dev"): filepath.Join(st.root, "notes"), "notes/inner": outside, layouttest.Space("other"): filepath.Join(st.root, "spaces", "ops")}
 	for at, to := range links {
 		p := filepath.Join(st.root, filepath.FromSlash(at))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -211,7 +212,7 @@ func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	for _, slug := range []string{"linked/x", "linked/sub/y", "notes/l", "notes/broken", "notes/inner/sub/y", "spaces/dev/a", "spaces/dev/deep/b", "spaces/other/plans/p"} {
+	for _, slug := range []string{"linked/x", "linked/sub/y", "notes/l", "notes/broken", "notes/inner/sub/y", layouttest.Space("dev", "a"), layouttest.Space("dev", "deep/b"), layouttest.Space("other", "plans/p")} {
 		if _, _, err := st.Read(ctx, slug); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Read(%q): %v", slug, err)
 		}
@@ -224,11 +225,11 @@ func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(got)
-	if want := []string{"index", "notes/a", "notes/deep/b", "spaces/ops/plans/p"}; !slices.Equal(got, want) {
+	if want := []string{"index", "notes/a", "notes/deep/b", layouttest.Space("ops", "plans/p")}; !slices.Equal(got, want) {
 		t.Errorf("Names: %q, want %q", got, want)
 	}
-	for under, want := range map[string][]string{"": {"notes", "spaces"}, "notes": {"notes/deep"}, "spaces": {"spaces/ops"},
-		"linked": nil, "linked/sub": nil, "notes/inner": nil, "notes/inner/sub": nil, "spaces/dev": nil, "spaces/other": nil} {
+	for under, want := range map[string][]string{"": {"notes", "spaces"}, "notes": {"notes/deep"}, "spaces": {layouttest.Space("ops")},
+		"linked": nil, "linked/sub": nil, "notes/inner": nil, "notes/inner/sub": nil, layouttest.Space("dev"): nil, layouttest.Space("other"): nil} {
 		if got, err := st.Folders(ctx, under); err != nil || !slices.Equal(got, want) {
 			t.Errorf("Folders(%q): %q, %v; want %q", under, got, err, want)
 		}
@@ -391,13 +392,13 @@ func TestGitstoreListingsSkipWhatTheyCantRead(t *testing.T) {
 // as taken).
 func TestGitstoreTakenFailsWhereAFolderCantBeListed(t *testing.T) {
 	t.Parallel()
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"spaces/~/Alice/p.md": "# P\n"})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{layouttest.Own("Alice", "p.md"): "# P\n"})
 	ctx := context.Background()
-	if taken, err := st.Taken(ctx, "spaces/~/alice"); err != nil || !taken {
+	if taken, err := st.Taken(ctx, layouttest.Own("alice")); err != nil || !taken {
 		t.Fatalf("Alice in another case: %v, %v", taken, err)
 	}
-	gitstoreUnlistable(t, st, "spaces/~/bob")
-	deep := "spaces/~/bob" + strings.Repeat("/"+strings.Repeat("d", 250), 20) + "/x"
+	gitstoreUnlistable(t, st, layouttest.Own("bob"))
+	deep := layouttest.Own("bob") + strings.Repeat("/"+strings.Repeat("d", 250), 20) + "/x"
 	if taken, err := st.Taken(ctx, deep); err == nil {
 		t.Errorf("past a folder it can't list: %v and no error", taken)
 	}

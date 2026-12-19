@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -28,13 +29,13 @@ func TestSqlitestoreFilesRefuseLostChunks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
-			if _, err := s.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "_assets/big.bin", Text: storagetest.Text(text)}}}); err != nil {
+			if _, err := s.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: layouttest.Uploads(layouttest.Main, "big.bin"), Text: storagetest.Text(text)}}}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := s.write.Exec(broken); err != nil {
 				t.Fatal(err)
 			}
-			if f, err := s.Files().Open(ctx, "_assets/big.bin"); err == nil || errors.Is(err, storage.ErrNotExist) {
+			if f, err := s.Files().Open(ctx, layouttest.Uploads(layouttest.Main, "big.bin")); err == nil || errors.Is(err, storage.ErrNotExist) {
 				t.Errorf("Open: %v; want an error that isn't ErrNotExist", err)
 				if f != nil {
 					f.Close()
@@ -56,10 +57,10 @@ func sqliteFilesBrokenAfterOpen(t *testing.T, text, broken string) {
 	t.Parallel()
 	ctx := context.Background()
 	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
-	if _, err := s.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "_assets/big.bin", Text: storagetest.Text(text)}}}); err != nil {
+	if _, err := s.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: layouttest.Uploads(layouttest.Main, "big.bin"), Text: storagetest.Text(text)}}}); err != nil {
 		t.Fatal(err)
 	}
-	f, err := s.Files().Open(ctx, "_assets/big.bin")
+	f, err := s.Files().Open(ctx, layouttest.Uploads(layouttest.Main, "big.bin"))
 	if err != nil {
 		t.Fatal(err)
 	}

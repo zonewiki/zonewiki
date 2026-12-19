@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 )
 
@@ -61,7 +62,7 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	ctx := context.Background()
 	st.Cfg.Data = filepath.Join(t.TempDir(), "nowhere")
 	p := st.OpenPages(pagestoreRules)
-	if taken, err := p.Taken(ctx, "spaces/dev"); err == nil && !taken {
+	if taken, err := p.Taken(ctx, layouttest.Space("dev")); err == nil && !taken {
 		t.Error("Taken: free")
 	}
 	if path, err := p.PagePath(ctx, "a"); err == nil || path != "" {
@@ -93,13 +94,13 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 		t.Error("VersionForm: a version handed to a store that couldn't be opened")
 	}
 	files := p.Files()
-	if f, err := files.Open(ctx, "_assets/a.png"); err == nil || f != nil || errors.Is(err, storage.ErrNotExist) {
+	if f, err := files.Open(ctx, layouttest.Uploads(layouttest.Main, "a.png")); err == nil || f != nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("Files.Open: %v", err)
 	}
-	if _, err := files.Stat(ctx, "_assets/a.png"); err == nil || errors.Is(err, storage.ErrNotExist) {
+	if _, err := files.Stat(ctx, layouttest.Uploads(layouttest.Main, "a.png")); err == nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("Files.Stat: %v", err)
 	}
-	if infos, err := files.List(ctx, "_assets"); err == nil || infos != nil {
+	if infos, err := files.List(ctx, layouttest.Uploads(layouttest.Main)); err == nil || infos != nil {
 		t.Errorf("Files.List: %v, %v", infos, err)
 	}
 	if err := files.Entries(ctx, storage.Whole(), func(storage.Entry) bool { return true }); err == nil {

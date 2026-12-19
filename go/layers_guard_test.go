@@ -285,6 +285,7 @@ var importFoldersNot = map[string]string{
 	"internal/jsonobj":           "a leaf: JSON's values as text; imports nothing of Zonewiki",
 	"internal/mdimport":          "a leaf: a folder of markdown notes planned for an import; imports mdtext alone",
 	"internal/mdtext":            "a leaf: markdown source text; imports nothing of Zonewiki",
+	"internal/layouttest":        "a test's helper: the layout's paths from place and taskfiles; imported by tests alone (TestTestOnlyLeavesAreForTestsAlone)",
 	"internal/modetest":          "a test's helper, which testOnlyLeaves names and TestTestOnlyLeavesAreForTestsAlone holds",
 	"internal/oplog":             "a leaf: Zonewiki's log; imports nothing of Zonewiki",
 	"internal/said":              "a leaf: the types of the catalog's texts; imports nothing of Zonewiki",
@@ -662,9 +663,13 @@ var storageLayerImports = map[string]map[string]string{
 // storageLayerTestImports: what the tests of storageLayerImports' folders
 // may import besides, each with why.
 var storageLayerTestImports = map[string]map[string]string{
-	"internal/gitstore": {"zonewiki/internal/storage/storagetest": "the contract every store's tests run"},
+	"internal/gitstore": {
+		"zonewiki/internal/storage/storagetest": "the contract every store's tests run",
+		"zonewiki/internal/layouttest":          "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	},
 	"internal/sqlitestore": {
 		"zonewiki/internal/storage/storagetest": "the contract every store's tests run",
+		"zonewiki/internal/layouttest":          "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 		"zonewiki/internal/gitstore":            "a tree loaded into the store read back as the git store reads it, and the two measured on one tree (BenchmarkStores)",
 		"zonewiki/internal/modetest":            "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 	},
@@ -753,7 +758,8 @@ func TestOptionalStorePiecesAreAskedInStorage(t *testing.T) {
 // below the wiki (ones the wiki imports itself), never the wiki or a layer
 // above it.
 var storeTestImports = map[string]string{
-	"zonewiki/internal/modetest": "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/layouttest": "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	"zonewiki/internal/modetest":   "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // testOnlyLeaves: the packages made for tests alone that the tests of a
@@ -768,6 +774,23 @@ var testOnlyLeaves = map[string]string{
 // import though the wiki doesn't, each with why.
 var testOnlyHelpers = map[string]string{
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
+	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest); imports of Zonewiki only place and taskfiles",
+}
+
+// testOnlyHelperImports: what of Zonewiki each of testOnlyHelpers may
+// import in its own files, each with why not shared: a helper not named
+// here imports shared alone.
+var testOnlyHelperImports = map[string][]string{
+	"zonewiki/internal/layouttest": {"zonewiki/internal/place", "zonewiki/internal/taskfiles"},
+}
+
+// helperMayImport: whether the test-only helper self may import path in
+// its own files (testOnlyHelperImports, else shared alone).
+func helperMayImport(self, path string) bool {
+	if allowed, ok := testOnlyHelperImports[self]; ok {
+		return slices.Contains(allowed, path)
+	}
+	return path == "zonewiki/internal/shared"
 }
 
 // belowTheWikiForTests: whether path is below the wiki for a layer's
@@ -810,9 +833,9 @@ func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
 			if testOnlyHelpers[path] != "" && !strings.HasSuffix(p, "_test.go") && path != self {
 				t.Errorf("%s imports %s, which testOnlyHelpers names (layers_guard_test.go): only a test's file may", p, path)
 			}
-			if testOnlyHelpers[self] != "" && !strings.HasSuffix(p, "_test.go") && path != self && path != "zonewiki/internal/shared" &&
+			if testOnlyHelpers[self] != "" && !strings.HasSuffix(p, "_test.go") && path != self && !helperMayImport(self, path) &&
 				(path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) {
-				t.Errorf("%s imports %s: a package testOnlyHelpers names (layers_guard_test.go) imports of Zonewiki only shared", p, path)
+				t.Errorf("%s imports %s: a package testOnlyHelpers names (layers_guard_test.go) imports of Zonewiki only what testOnlyHelperImports allows it (shared, else its list)", p, path)
 			}
 			if testOnlyLeaves[self] != "" && !strings.HasSuffix(p, "_test.go") && path != self &&
 				(path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) {

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/gitstore"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -132,29 +133,29 @@ func sqliteLoadOpen(t testing.TB, dir string) *Store {
 // (kind other: in a folder with pages, and alone in one), names the rules
 // refuse, and the top's .git, .zone and lost+found, which are no content.
 var sqliteLoadWiki = map[string]string{
-	"index.md":                  "# Home\r\nline\r\n",
-	"empty.md":                  "",
-	"notes/a.md":                "# A\n[[b]]\n",
-	"notes/deep/b.md":           "# B\n",
-	"notes-x/c.md":              "# C\n",
-	"spaces/dev/d.md":           "# D\n",
-	"spaces/~/alice/e.md":       "# E\n",
-	"_assets/logo.png":          "png",
-	"notes/_assets/big.bin":     strings.Repeat("0123456789abcdef", 1<<17), // 2 MiB: in chunks
-	"_tasks/tasks.json":         "[]",
-	"spaces/dev/_tasks/x.json":  "{}",
-	"notes/report.pdf":          "a file put there by hand",
-	"scan.pdf":                  "a file put there by hand at the top",
-	".obsidian/x.json":          "a dot folder at the top that is no store's own",
-	"handput/scan.jpeg":         "alone in its folder",
-	"notes/a.txt":               "no page",
-	"_x/page.md":                "a folder the rules refuse",
-	"notes/~x/f.md":             "a ~ out of place",
-	".git/HEAD":                 "ref: refs/heads/main\n",
-	".git/objects/ab/cdef":      "history",
-	".zone/config":              "secret",
-	"lost+found/lost.md":        "the file system's own",
-	"spaces/dev/.git/config.md": "a repository below the top: kept, never read",
+	"index.md":                      "# Home\r\nline\r\n",
+	"empty.md":                      "",
+	"notes/a.md":                    "# A\n[[b]]\n",
+	"notes/deep/b.md":               "# B\n",
+	"notes-x/c.md":                  "# C\n",
+	layouttest.Space("dev", "d.md"): "# D\n",
+	layouttest.Own("alice", "e.md"): "# E\n",
+	layouttest.Uploads(layouttest.Main, "logo.png"):     "png",
+	"notes/_assets/big.bin":                             strings.Repeat("0123456789abcdef", 1<<17), // 2 MiB: in chunks
+	layouttest.TasksFile(layouttest.Main):               "[]",
+	layouttest.Tasks(layouttest.Space("dev"), "x.json"): "{}",
+	"notes/report.pdf":                                  "a file put there by hand",
+	"scan.pdf":                                          "a file put there by hand at the top",
+	".obsidian/x.json":                                  "a dot folder at the top that is no store's own",
+	"handput/scan.jpeg":                                 "alone in its folder",
+	"notes/a.txt":                                       "no page",
+	"_x/page.md":                                        "a folder the rules refuse",
+	"notes/~x/f.md":                                     "a ~ out of place",
+	".git/HEAD":                                         "ref: refs/heads/main\n",
+	".git/objects/ab/cdef":                              "history",
+	".zone/config":                                      "secret",
+	"lost+found/lost.md":                                "the file system's own",
+	layouttest.Space("dev", ".git/config.md"):           "a repository below the top: kept, never read",
 }
 
 // sqliteLoadSize: the bytes of the files of the tree at dir that are
@@ -297,7 +298,7 @@ func TestSqlitestoreLoadsEveryFileWithItsKind(t *testing.T) {
 		t.Errorf("rows %v, want %v", got, want)
 	}
 	for rel, kind := range map[string]int{"notes/report.pdf": kindOther, "handput/scan.jpeg": kindOther, "notes/a.md": kindPage,
-		"notes/_assets/big.bin": kindUpload, "_tasks/tasks.json": kindTask, "_x/page.md": kindOther} {
+		"notes/_assets/big.bin": kindUpload, layouttest.TasksFile(layouttest.Main): kindTask, "_x/page.md": kindOther} {
 		if got[rel] != kind {
 			t.Errorf("%s: kind %d, want %d", rel, got[rel], kind)
 		}

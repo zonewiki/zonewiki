@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -233,7 +234,7 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	st := testStore(t, nil)
 	startKindSettings(t, st, "")
-	writePage(t, st, "spaces/team/plan.md")
+	writePage(t, st, layouttest.Space("team", "plan.md"))
 	kind, err := st.StartKind()
 	if err == nil || !strings.Contains(err.Error(), "spaces/team holds a folder") {
 		t.Errorf("no .git, a made space's folder: %v %v", kind, err)
@@ -247,7 +248,7 @@ func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "spaces", "team")); err != nil {
 		t.Fatal(err)
 	}
-	writePage(t, st, "spaces/~/alice/diary.md")
+	writePage(t, st, layouttest.Own("alice", "diary.md"))
 	if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "spaces/~") {
 		t.Errorf("no .git, a user's folder: %v %v", kind, err)
 	}

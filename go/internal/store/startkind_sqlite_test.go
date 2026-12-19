@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/sqlitestore"
 	"zonewiki/internal/storage"
 )
@@ -42,8 +43,8 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 	for _, c := range []struct{ user, rel, says string }{
 		{"alice", "ideas.md", "alice made changes"},
 		{Visitor, "visit.md", "anonymous made changes"},
-		{"", "spaces/~/bob/plan.md", "spaces/~ holds a page"},
-		{"", "spaces/garden/plan.md", "spaces/garden holds a page"},
+		{"", layouttest.Own("bob", "plan.md"), "spaces/~ holds a page"},
+		{"", layouttest.Space("garden", "plan.md"), "spaces/garden holds a page"},
 		{"", "private/carol/plan.md", "private/carol holds"},
 		{"", "groups/team/plan.md", "groups/team holds"},
 	} {

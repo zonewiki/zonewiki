@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -47,7 +48,7 @@ func gitFilesExchange(t *testing.T) func(a, b string) error {
 // the other didn't see is a change, not a path through a file.
 func TestGitstoreFilesLinkSwappedOnWayIsNoNotThere(t *testing.T) {
 	exchange := gitFilesExchange(t)
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"spaces/dev/_assets/b.png": "mine"})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{layouttest.Uploads(layouttest.Space("dev"), "b.png"): "mine"})
 	outside := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(outside, []byte("outside"), 0o666); err != nil {
 		t.Fatal(err)
@@ -71,7 +72,7 @@ func TestGitstoreFilesLinkSwappedOnWayIsNoNotThere(t *testing.T) {
 		}
 	}()
 	defer func() { stop.Store(true); <-done }()
-	ctx, rel := context.Background(), "spaces/dev/_assets/b.png"
+	ctx, rel := context.Background(), layouttest.Uploads(layouttest.Space("dev"), "b.png")
 	for end := time.Now().Add(time.Second); time.Now().Before(end); {
 		if _, err := st.Files().Stat(ctx, rel); errors.Is(err, storage.ErrNotExist) {
 			t.Fatalf("Stat: %v; want the file or an error that isn't ErrNotExist", err)
@@ -83,7 +84,7 @@ func TestGitstoreFilesLinkSwappedOnWayIsNoNotThere(t *testing.T) {
 		if errors.Is(err, storage.ErrNotExist) {
 			t.Fatalf("Open: %v; want the file or an error that isn't ErrNotExist", err)
 		}
-		if infos, err := st.Files().List(ctx, "spaces/dev/_assets"); err == nil && len(infos) != 1 {
+		if infos, err := st.Files().List(ctx, layouttest.Uploads(layouttest.Space("dev"))); err == nil && len(infos) != 1 {
 			t.Fatalf("List: %v; want b.png or an error", infos)
 		}
 	}

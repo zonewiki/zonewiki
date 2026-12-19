@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -67,24 +68,24 @@ func TestSqlitestoreHistoryReadsAFileInChunks(t *testing.T) {
 	rules.File = func(string) bool { return true }
 	s := sqliteWith(t, rules, storage.Hooks{}, nil)
 	big := strings.Repeat("0123456789abcdef", chunkSize/16*2+100)
-	d, err := s.Land(ctx, storage.Landing{User: "alice", Message: "big", Writes: []storage.Write{{Rel: "_assets/big.bin", Text: &big}}})
+	d, err := s.Land(ctx, storage.Landing{User: "alice", Message: "big", Writes: []storage.Write{{Rel: layouttest.Uploads(layouttest.Main, "big.bin"), Text: &big}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var b bytes.Buffer
-	if err := s.CopyAt(ctx, d.Version, "_assets/big.bin", &b); err != nil || b.String() != big {
+	if err := s.CopyAt(ctx, d.Version, layouttest.Uploads(layouttest.Main, "big.bin"), &b); err != nil || b.String() != big {
 		t.Fatalf("CopyAt of a file in chunks: %d bytes, %v; want %d", b.Len(), err, len(big))
 	}
-	if n, err := s.SizeAt(ctx, d.Version, "_assets/big.bin"); err != nil || n != int64(len(big)) {
+	if n, err := s.SizeAt(ctx, d.Version, layouttest.Uploads(layouttest.Main, "big.bin")); err != nil || n != int64(len(big)) {
 		t.Errorf("SizeAt: %d %v", n, err)
 	}
-	if same, err := s.SameAt(ctx, d.Version, "_assets/big.bin"); err != nil || !same {
+	if same, err := s.SameAt(ctx, d.Version, layouttest.Uploads(layouttest.Main, "big.bin")); err != nil || !same {
 		t.Errorf("SameAt of the file as landed: %v %v", same, err)
 	}
 	if _, err := s.write.Exec("DELETE FROM chunks WHERE n = 1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.TextAt(ctx, d.Version, "_assets/big.bin"); err == nil || errors.Is(err, storage.ErrNotExist) {
+	if _, err := s.TextAt(ctx, d.Version, layouttest.Uploads(layouttest.Main, "big.bin")); err == nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("TextAt with a chunk lost: %v, want a failure", err)
 	}
 }
