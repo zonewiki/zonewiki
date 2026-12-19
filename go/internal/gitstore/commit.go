@@ -45,38 +45,38 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 		return storage.Landed{}, err
 	}
 	l.Also = rels // all on disk already, as a Land's Also: a failed commit keeps their drafts' times
-	d, err := synced(o, root, l, rels)
+	d, err := synced(o, root, l, rels, nil)
 	if err != nil || o.Git == nil {
 		return d, err
 	}
 	if err := o.step(storage.StepCommit, l); err != nil {
-		o.keepDrafts(root, l, rels)
+		o.keepDrafts(root, l, rels, nil)
 		return storage.Landed{}, err
 	}
 	lock := o.lock()
 	lock.Lock()
 	defer lock.Unlock()
-	return commitRels(o, root, l, rels)
+	return commitRels(o, root, l, rels, nil)
 }
 
 // landPlaced: Land's steps once its writes are placed, under the commit
 // lock: synced (synced), its step commit, committed (commitRels).
-func landPlaced(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
-	d, err := synced(o, root, l, rels)
+func landPlaced(o *Options, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
+	d, err := synced(o, root, l, rels, before)
 	if err != nil || o.Git == nil {
 		return d, err
 	}
 	if err := o.step(storage.StepCommit, l); err != nil {
-		o.keepDrafts(root, l, rels)
+		o.keepDrafts(root, l, rels, before)
 		return storage.Landed{}, err
 	}
-	return commitRels(o, root, l, rels)
+	return commitRels(o, root, l, rels, before)
 }
 
 // synced: the hook's step sync, then rels' folders synced (where o.Sync);
 // without git the hook told of the Land (Version "", rels as changed). An
 // error leaves rels l.User's drafts.
-func synced(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
+func synced(o *Options, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
 	err := o.step(storage.StepSync, l)
 	if err == nil && o.Sync {
 		paths := make([]string, len(rels))
@@ -88,7 +88,7 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (storage.
 		}
 	}
 	if err != nil {
-		o.keepDrafts(root, l, rels)
+		o.keepDrafts(root, l, rels, before)
 		return storage.Landed{}, err
 	}
 	d := storage.Landed{Tells: !l.Quiet}
@@ -107,7 +107,7 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (storage.
 // for a commit git didn't name: Version ""); nothing to commit is no
 // error, no version and no hook. An error (git's) leaves rels
 // l.User's drafts.
-func commitRels(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
+func commitRels(o *Options, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
 	d := storage.Landed{}
 	candidates, err := commitCandidates(o.Git, root, l.Message, rels)
 	var changed []string
@@ -118,7 +118,7 @@ func commitRels(o *Options, root string, l storage.Landing, rels []string) (stor
 		d, err = commitChanged(o, l, changed)
 	}
 	if err != nil {
-		o.keepDrafts(root, l, rels)
+		o.keepDrafts(root, l, rels, before)
 		return storage.Landed{}, err
 	}
 	if o.Drafts != nil {

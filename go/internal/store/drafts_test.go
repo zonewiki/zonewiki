@@ -56,7 +56,7 @@ func TestAGitDraftIsItsNoteWhileTheFileBearsItOut(t *testing.T) {
 }
 
 // A Land's write (bob's) after alice's draft, then its failed commit
-// (KeepDraft): Draft and Writer, as a reader without the pages lock reads
+// (keepDrafts, noting the writers read before the write): Draft and Writer, as a reader without the pages lock reads
 // them (the page view, the editor's poll) between the two, forget no
 // note, so KeepDraft keeps alice's set, bob joined last; without that
 // read too.
@@ -71,6 +71,7 @@ func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
 			t.Fatal(err)
 		}
 		st.NoteDraft(path, "alice")
+		before, borne := st.drafts.WritersBefore(st.Cfg.Data, "p.md") // as bob's Land reads it, before it writes
 		if err := os.WriteFile(path, []byte("# P\n\nalice typed\n\nbob's line\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +83,10 @@ func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
 				t.Fatalf("draft mid-Land: %+v, %v; want none told", d, err)
 			}
 		}
-		st.drafts.KeepDraft(st.Cfg.Data, "p.md", "bob", true)
+		if !borne {
+			t.Fatal("alice's note, before bob's write: not borne out")
+		}
+		st.drafts.NoteDraft(st.Cfg.Data, "p.md", "bob", before) // his failed commit's keepDrafts
 		if d, err := st.Draft("p.md"); err != nil || !slices.Equal(d.Writers, []string{"alice", "bob"}) {
 			t.Errorf("read mid-Land %v: writers after bob's failed Land: %q, %v; want alice, then bob", read, d.Writers, err)
 		}

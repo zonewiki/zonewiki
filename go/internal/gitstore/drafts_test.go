@@ -279,7 +279,7 @@ func TestGitstoreFailedCommitKeepsTheWriters(t *testing.T) {
 }
 
 // A set handed out (DraftOf, All) is not changed by a later write that
-// joins the draft.
+// joins the draft, and is a copy: a caller changing it changes no note.
 func TestGitstoreDraftWritersHandedOutStay(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -289,12 +289,19 @@ func TestGitstoreDraftWritersHandedOutStay(t *testing.T) {
 	of, _ := d.DraftOf(root, "a.md")
 	all := d.All(root)["a.md"].Writers
 	d.NoteDraft(root, "a.md", "alice", of)
-	d.KeepDraft(root, "a.md", "carol", true)
+	now, _ := d.DraftOf(root, "a.md")
+	d.NoteDraft(root, "a.md", "carol", now)
 	if !slices.Equal(of, []string{"alice", "bob"}) || !slices.Equal(all, []string{"alice", "bob"}) {
 		t.Errorf("handed out: %q and %q, changed by later writes; want alice,bob", of, all)
 	}
 	if got := gitstoreDraftWriter(&d, root, "a.md"); got != "bob,alice,carol" {
 		t.Errorf("the set now: %q, want bob,alice,carol", got)
+	}
+	mine, _ := d.DraftOf(root, "a.md")
+	mine[0] = "mallory"
+	d.All(root)["a.md"].Writers[1] = "mallory"
+	if got := gitstoreDraftWriter(&d, root, "a.md"); got != "bob,alice,carol" {
+		t.Errorf("after a caller changed the sets handed out: %q, want bob,alice,carol (each a copy)", got)
 	}
 }
 
@@ -310,7 +317,7 @@ func TestGitstoreWritersBeforeFailsClosed(t *testing.T) {
 	}
 	var d DraftMap
 	d.NoteDraft(root, "a.md", "alice", nil)
-	if got := d.WritersBefore(root, "a.md"); !slices.Equal(got, []string{"alice"}) {
+	if got, borne := d.WritersBefore(root, "a.md"); !borne || !slices.Equal(got, []string{"alice"}) {
 		t.Errorf("borne out: %q, want alice", got)
 	}
 	if err := os.Remove(path); err != nil {
@@ -319,7 +326,7 @@ func TestGitstoreWritersBeforeFailsClosed(t *testing.T) {
 	if err := os.Mkdir(path, 0o755); err != nil { // a read that fails, as EIO would
 		t.Fatal(err)
 	}
-	if got := d.WritersBefore(root, "a.md"); !slices.Equal(got, []string{"alice"}) {
+	if got, borne := d.WritersBefore(root, "a.md"); !borne || !slices.Equal(got, []string{"alice"}) {
 		t.Errorf("unreadable: %q, want alice still", got)
 	}
 	if err := os.Remove(path); err != nil {
@@ -328,10 +335,35 @@ func TestGitstoreWritersBeforeFailsClosed(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# by hand\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.WritersBefore(root, "a.md"); got != nil {
+	if got, borne := d.WritersBefore(root, "a.md"); borne || got != nil {
 		t.Errorf("after a hand edit: %q, want none", got)
 	}
-	if got := d.WritersBefore(root, "b.md"); got != nil {
+	if got, borne := d.WritersBefore(root, "b.md"); borne || got != nil {
 		t.Errorf("nothing noted: %q, want none", got)
+	}
+}
+
+// A Land that fails at its commit after writing a rel whose note a hand
+// edit made stale leaves the rel its writer's alone: the stale note's
+// writer wrote nothing of what is there.
+func TestGitstoreFailedCommitOverAStaleNoteIsTheWritersAlone(t *testing.T) {
+	t.Parallel()
+	hooks := storage.Hooks{Step: func(step storage.Step, l storage.Landing) error {
+		if step == storage.StepCommit && !l.Draft {
+			return errors.New("stopped at commit")
+		}
+		return nil
+	}}
+	st, drafts := gitLandStore(t, storagetest.Rules(), hooks, map[string]string{"a.md": "# A\n"})
+	ctx := context.Background()
+	if _, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("# bob\n")}}}); err != nil {
+		t.Fatal(err)
+	}
+	historyGitWrite(t, st.root, "a.md", "# by hand\n")
+	if _, err := st.Land(ctx, storage.Landing{User: "alice", Message: "m", Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("# alice\n")}}}); !errors.Is(err, storage.ErrNotCommitted) {
+		t.Fatalf("alice's Land: %v, want not committed", err)
+	}
+	if got := gitstoreDraftWriter(drafts, st.root, "a.md"); got != "alice" {
+		t.Errorf("after the failed commit over a stale note: %q, want alice alone", got)
 	}
 }

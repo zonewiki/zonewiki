@@ -78,8 +78,11 @@ func RunHistoryWriters(t *testing.T, store string, make StoreMaker, edit HandEdi
 // historyWritersJoin: in st, drafts by two users in turn name both, the
 // last last, one writing again moves to the end; Zonewiki's own draft
 // ("") joins no set (and alone names none); a hand edit between leaves
-// the next draft its writer's alone; a Land that fails keeps the set; a
-// version taking the draft forgets all its writers.
+// the next draft its writer's alone; a Land refused before it writes
+// anything keeps the set (a commit that fails after the write is the
+// stores' own tests': SQLite has no step to stop it at, and git's is
+// TestGitstoreFailedCommitKeepsTheWriters); a version taking the draft
+// forgets all its writers.
 func historyWritersJoin(t *testing.T, st storage.Store, edit HandEdit) {
 	t.Helper()
 	ctx := context.Background()

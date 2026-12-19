@@ -126,8 +126,8 @@ type Unversioned struct {
 	How How // Changed, Added (not yet in a version), Untracked (never versioned), Removed
 	// Writers: who wrote the text not in a version yet, each once, the
 	// last writer last; none: not known (a hand edit, Zonewiki's own).
-	// Never "" among them. A store hands out a slice of its own that no
-	// later write changes.
+	// Never "" among them. A store hands out a copy, which the caller may
+	// keep and change.
 	Writers []string
 	// Since: the wall time of the last write that left the text
 	// unversioned; zero: not known (a hand edit on disk, or the git

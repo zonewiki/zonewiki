@@ -56,9 +56,9 @@ type Options struct {
 // Drafts: who wrote a rel's uncommitted text (internal/store's drafts,
 // by rel).
 type Drafts interface {
-	DraftOf(root, rel string) ([]string, time.Time) // writers and since, where the file still bears the note out
-	WritersBefore(root, rel string) []string        // the writers a write onto rel joins: see DraftMap's
-	KeepDraft(root, rel, user string, wrote bool)   // a failed Land's: see DraftMap's
+	DraftOf(root, rel string) ([]string, time.Time)  // writers and since, where the file still bears the note out
+	WritersBefore(root, rel string) ([]string, bool) // the writers a write onto rel joins, and whether a note is borne out: see DraftMap's
+	KeepDraft(root, rel, user string)                // a failed Land's, of a rel it didn't write: see DraftMap's
 	NoteDraft(root, rel, user string, before []string)
 	ForgetDrafts(rels ...string)
 }
@@ -88,34 +88,58 @@ func (o *Options) landable(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// keepDrafts: a Land l failed with rels on disk: the ones with no
-// writer noted yet are l.User's drafts, so a later commit names l.User;
-// Zonewiki's own ("") are noted too, still of no known writer to
-// DraftOf, so the exit's CommitDrafts commits them as Zonewiki's
-// rather than leaving them to whoever commits next. A rel noted before
-// keeps its writers, l.User joining them where l wrote it (Zonewiki's
-// own draft stays its own), and keeps its time where l only meant to
-// commit it (one of l.Also): DraftMap.KeepDraft.
-func (o *Options) keepDrafts(root string, l storage.Landing, rels []string) {
+// keepDrafts: a Land l failed with rels on disk. A rel l wrote is noted
+// as a draft's write is (NoteDraft): l.User joins the writers before[rel]
+// names, read before l placed it (draftsBefore), so a note a hand edit
+// had made stale is replaced; Zonewiki's own draft (borne out, no names)
+// stays its own, so the exit's CommitDrafts doesn't commit Zonewiki's
+// change under the user's name. A rel l only meant to commit (one of
+// l.Also), or one before doesn't name, keeps its note and time, l.User
+// noted where nobody is (DraftMap.KeepDraft); Zonewiki's own ("") are
+// noted too, of no known writer to DraftOf, so the exit's CommitDrafts
+// commits them as Zonewiki's rather than leaving them to whoever
+// commits next.
+func (o *Options) keepDrafts(root string, l storage.Landing, rels []string, before map[string]draftBefore) {
 	if o.Drafts == nil {
 		return
 	}
 	for _, rel := range rels {
-		o.Drafts.KeepDraft(root, rel, l.User, !slices.Contains(l.Also, rel))
+		b, read := before[rel]
+		switch {
+		case !read || slices.Contains(l.Also, rel):
+			o.Drafts.KeepDraft(root, rel, l.User)
+		case b.borne && len(b.writers) == 0:
+			o.Drafts.NoteDraft(root, rel, "", nil)
+		default:
+			o.Drafts.NoteDraft(root, rel, l.User, b.writers)
+		}
 	}
 }
 
-// draftsBefore: the writers each of draft l's writes joins (rel -> the
-// set, Drafts.WritersBefore), read under the commit lock before any is
-// placed: once placed, the file no longer bears the note out. Nil
-// without drafts or git (nothing is noted then).
-func (o *Options) draftsBefore(root string, l storage.Landing) map[string][]string {
-	if o.Drafts == nil || o.Git == nil || !l.Draft {
+// draftBefore: a rel's note as a write about to be placed finds it
+// (Drafts.WritersBefore): its writers, and whether the file bore it out
+// (or couldn't be read).
+type draftBefore struct {
+	writers []string
+	borne   bool
+}
+
+// draftsBefore: the note each of l's writes finds (rel -> draftBefore,
+// its From's too), read under the commit lock before any is placed:
+// once placed, the file no longer bears the note out. Nil without
+// drafts or git (nothing is noted then).
+func (o *Options) draftsBefore(root string, l storage.Landing) map[string]draftBefore {
+	if o.Drafts == nil || o.Git == nil {
 		return nil
 	}
-	before := make(map[string][]string, len(l.Writes))
+	before := make(map[string]draftBefore, len(l.Writes))
 	for _, w := range l.Writes {
-		before[w.Rel] = o.Drafts.WritersBefore(root, w.Rel)
+		for _, rel := range []string{w.Rel, w.From} {
+			if rel != "" {
+				writers, borne := o.Drafts.WritersBefore(root, rel)
+				before[rel] = draftBefore{writers, borne}
+			}
+		}
 	}
 	return before
 }
@@ -125,7 +149,7 @@ func (o *Options) draftsBefore(root string, l storage.Landing) map[string][]stri
 // draft since now, l.User joining the writers before[rel] names (with
 // git; draftsBefore). A sync that fails is ErrNotCommitted: the text is
 // in place all the same, the writers'.
-func (o *Options) draftPlaced(root string, l storage.Landing, rels []string, before map[string][]string) error {
+func (o *Options) draftPlaced(root string, l storage.Landing, rels []string, before map[string]draftBefore) error {
 	err := o.step(storage.StepSync, l)
 	if err == nil && o.Sync {
 		paths := make([]string, len(rels))
@@ -136,7 +160,7 @@ func (o *Options) draftPlaced(root string, l storage.Landing, rels []string, bef
 	}
 	if o.Drafts != nil && o.Git != nil {
 		for _, rel := range rels {
-			o.Drafts.NoteDraft(root, rel, l.User, before[rel])
+			o.Drafts.NoteDraft(root, rel, l.User, before[rel].writers)
 		}
 	}
 	return notCommitted(err)
@@ -197,9 +221,9 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	placed()
 	if err != nil {
 		if errors.Is(err, storage.ErrNotCommitted) { // the take-back left some: Also's stand with them
-			s.opts.keepDrafts(s.root, l, l.Also)
+			s.opts.keepDrafts(s.root, l, l.Also, before)
 		}
-		s.opts.keepDrafts(s.root, l, d.Written)
+		s.opts.keepDrafts(s.root, l, d.Written, before)
 		return d, err
 	}
 	p.kept = true
@@ -207,7 +231,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	if l.Draft {
 		return d, s.opts.draftPlaced(s.root, l, d.Written, before)
 	}
-	c, err := landPlaced(&s.opts, s.root, l, append(p.touched(), l.Also...))
+	c, err := landPlaced(&s.opts, s.root, l, append(p.touched(), l.Also...), before)
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
 	return d, notCommitted(err)
 }

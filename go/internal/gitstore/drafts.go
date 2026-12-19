@@ -19,6 +19,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 	"zonewiki/internal/storage"
@@ -81,7 +82,7 @@ func (d *DraftMap) DraftOf(root, rel string) ([]string, time.Time) {
 	n := d.by[rel]
 	d.mu.Unlock()
 	if n.bears(root, rel) {
-		return n.writers, n.since
+		return slices.Clone(n.writers), n.since
 	}
 	return nil, time.Time{}
 }
@@ -104,7 +105,7 @@ func (d *DraftMap) DraftOfHeld(root, rel string) ([]string, time.Time) {
 		return nil, time.Time{}
 	}
 	if hash == n.hash {
-		return n.writers, n.since
+		return slices.Clone(n.writers), n.since
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -115,22 +116,23 @@ func (d *DraftMap) DraftOfHeld(root, rel string) ([]string, time.Time) {
 }
 
 // WritersBefore: the writers a write onto rel under root, about to be
-// placed, joins (Land reads it under the commit lock before placing):
-// the note's where the file still bears it out, and also where the file
-// can't be read (fail closed: an unread file never drops a writer from
-// the set); none where nothing is noted or the file holds others (a
-// hand edit since: the write's writer is alone, as before the join).
-func (d *DraftMap) WritersBefore(root, rel string) []string {
+// placed, joins (Land reads it under the commit lock before placing),
+// and whether a note holds there: the note's where the file still bears
+// it out, and also where the file can't be read (fail closed: an unread
+// file never drops a writer from the set); none and false where nothing
+// is noted or the file holds others (a hand edit since: the write's
+// writer is alone, as before the join).
+func (d *DraftMap) WritersBefore(root, rel string) ([]string, bool) {
 	d.mu.Lock()
 	n, noted := d.by[rel]
 	d.mu.Unlock()
 	if !noted {
-		return nil
+		return nil, false
 	}
 	if hash, ok := draftHash(root, rel); ok && hash != n.hash {
-		return nil
+		return nil, false
 	}
-	return n.writers
+	return slices.Clone(n.writers), true
 }
 
 // NoteDraft: user wrote rel under root without committing it, now (the
@@ -147,31 +149,21 @@ func (d *DraftMap) NoteDraft(root, rel, user string, before []string) {
 	d.by[rel] = draftNote{writers: storage.JoinWriters(before, user), since: time.Now(), hash: hash}
 }
 
-// KeepDraft: a Land by user that failed left rel under root uncommitted.
-// Where nobody is noted, user is. Where the Land wrote rel, user joins
-// the writers noted (storage.JoinWriters), but for Zonewiki's own draft
-// (none named), which stays its own, so the exit's CommitDrafts doesn't
-// commit Zonewiki's change under the user's name; the time and the
-// file's hash move to now's. Where it only meant to commit rel, the note
-// stays as it was (a failed commit is no typing). All under the map's
-// lock.
-func (d *DraftMap) KeepDraft(root, rel, user string, wrote bool) {
+// KeepDraft: a Land by user that failed left rel under root uncommitted
+// without writing it (it only meant to commit it, or what it wrote
+// there is not known): a note there stays as it was, time and all (a
+// failed commit is no typing); where nobody is noted, user is, since
+// now. A rel the Land wrote is noted by NoteDraft (Options.keepDrafts).
+// Under the map's lock.
+func (d *DraftMap) KeepDraft(root, rel, user string) {
 	hash, _ := draftHash(root, rel)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.by == nil {
 		d.by = map[string]draftNote{}
 	}
-	n, noted := d.by[rel]
-	switch {
-	case !noted:
+	if _, noted := d.by[rel]; !noted {
 		d.by[rel] = draftNote{writers: storage.JoinWriters(nil, user), since: time.Now(), hash: hash}
-	case wrote:
-		if len(n.writers) > 0 {
-			n.writers = storage.JoinWriters(n.writers, user)
-		}
-		n.since, n.hash = time.Now(), hash
-		d.by[rel] = n
 	}
 }
 
@@ -196,7 +188,7 @@ func (d *DraftMap) All(root string) map[string]storage.Unversioned {
 	all := make(map[string]storage.Unversioned, len(notes))
 	for rel, n := range notes {
 		if n.bears(root, rel) {
-			all[rel] = storage.Unversioned{Rel: rel, Writers: n.writers, Since: n.since}
+			all[rel] = storage.Unversioned{Rel: rel, Writers: slices.Clone(n.writers), Since: n.since}
 		}
 	}
 	return all
