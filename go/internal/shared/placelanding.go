@@ -387,10 +387,10 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 }
 
 // KeepPendingPages: keepPending for a write to many pages: those with
-// uncommitted changes are committed first, one commit per writer set (the
-// draft's whole Writers: its last the author, the rest the co-writers
-// store.Store.LandWrites names, so no version names one who wrote none of
-// its pages), as "Save <what>". Returns how many were; a commit that
+// uncommitted changes are committed first, one commit per author and
+// co-writers (the draft's Writers: its last the author, the rest, in any
+// order, the co-writers store.Store.LandWrites names, so no version names
+// one who wrote none of its pages), as "Save <what>". Returns how many were; a commit that
 // fails stops the write, and so does a git that can't say which are
 // pending or who wrote them: the write's own commit would take their text
 // as its author's.
@@ -406,9 +406,10 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 	for _, f := range files {
 		pending[filepath.Join(sh.Cfg.Data, f.Rel)] = true
 	}
-	// One commit per writer set, in the order they first come.
-	var sets [][]string
-	bySet := map[string][]string{}
+	// One commit per author and co-writers (the same writers in another
+	// order, the same last, make one), in the order they first come.
+	var keys, authors []string
+	byKey := map[string][]string{}
 	n := 0
 	for _, p := range paths {
 		if pending[p] {
@@ -418,17 +419,18 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 					return 0, PendingUnknown(err)
 				}
 			}
-			key := strings.Join(d.Writers, "\n") // a name holds no line break (place.UserNameRE)
-			if bySet[key] == nil {
-				sets = append(sets, d.Writers)
+			author := d.Writer()
+			others := slices.Sorted(slices.Values(d.Writers[:max(len(d.Writers)-1, 0)]))
+			key := strings.Join(append([]string{author}, others...), "\n") // a name holds no line break (place.UserNameRE)
+			if byKey[key] == nil {
+				keys, authors = append(keys, key), append(authors, author)
 			}
-			bySet[key] = append(bySet[key], p)
+			byKey[key] = append(byKey[key], p)
 			n++
 		}
 	}
-	for _, set := range sets {
-		author := storage.Unversioned{Writers: set}.Writer()
-		if err := sh.CommitThere(ph, author, commitwords.PageSaved.Say(what), bySet[strings.Join(set, "\n")]...); err != nil {
+	for i, key := range keys {
+		if err := sh.CommitThere(ph, authors[i], commitwords.PageSaved.Say(what), byKey[key]...); err != nil {
 			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
 		}
 	}

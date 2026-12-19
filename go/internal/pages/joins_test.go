@@ -358,6 +358,37 @@ func TestJoinsOwnNewPageIsTheLastWriters(t *testing.T) {
 	})
 }
 
+// Drafts with the same last writer and the same others, in another
+// order, make one version: it names the same author and co-writers.
+func TestJoinsKeepPendingPagesGroupsTheSameWritersInAnyOrder(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		pastContentCommitPage(t, cn, "q.md", "# Q\n", "Create q")
+		for slug, order := range map[string][]string{"p": {"carol", "alice", "bob"}, "q": {"alice", "carol", "bob"}} {
+			for _, user := range order {
+				joinsSave(t, cn, ph, user, slug, storePage(cn, slug+".md")+"\n"+user+"'s\n", false)
+			}
+		}
+		at := func(rel string) string { return filepath.Join(cn.Cfg.Data, rel) }
+		if n, err := cn.KeepPendingPages(ph, []string{at("p.md"), at("q.md")}, "two"); err != nil || n != 2 {
+			t.Fatalf("kept %d, %v", n, err)
+		}
+		var shas []string
+		for _, rel := range []string{"p.md", "q.md"} {
+			log, err := cn.GitLog(at(rel), 1)
+			if err != nil || len(log) == 0 {
+				t.Fatalf("%s's log: %v", rel, err)
+			}
+			if log[0].Author != "bob" || !strings.HasPrefix(log[0].Msg, "Save two") {
+				t.Errorf("%s's last version: %s: %s, want bob's Save two", rel, log[0].Author, log[0].Msg)
+			}
+			shas = append(shas, log[0].Sha)
+		}
+		if shas[0] != shas[1] {
+			t.Errorf("the same writers in another order made two versions: %q", shas)
+		}
+	})
+}
+
 // A write to many pages commits their drafts first one version per
 // writer set, so none names a co-writer of a page it doesn't hold.
 func TestJoinsKeepPendingPagesGroupsByWriterSet(t *testing.T) {
