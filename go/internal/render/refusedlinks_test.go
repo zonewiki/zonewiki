@@ -100,3 +100,30 @@ func TestRefusedLinksRawHTMLXlinkAndNoscript(t *testing.T) {
 		expectIn(t, html, kept)
 	}
 }
+
+// Raw HTML split over chunks is read as one, as the browser reads it on:
+// a <noscript>, <title> or <xmp> opened in one inline part or block
+// and closed inside a comment in the next makes that comment's link
+// live, so it is dropped; so is a link in a tag a block leaves open,
+// which the markup after it closes, and its last attribute where it is
+// unfinished (it may become an href). A link the browser reads as text
+// stays, and a closed chunk's state is not carried on.
+func TestRefusedLinksRawHTMLSplitOverParts(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
+	src := "a <noscript> b <!-- </noscript><a href=\"../../main/a\">a</a> --> c\n\n" +
+		"d <title> e <!-- </title><a href=\"../../main/b\">b</a> -->\n\n" +
+		"<xmp>\n\nf <!-- </xmp><a href=\"../../main/c\">c</a> -->\n\n" +
+		"<div>\n<a href=\"../../main/d\"\n\ng\n\n" +
+		"<div>\n<a title=t href=\"../../main/g\n\n<div>\n<a id=k href\n\n" +
+		"<b>h</b> <!-- <a href=\"../../main/e\"> --> <a href=\"../x\">i</a>\n"
+	html := render(t, src, Env{Refuses: refuses})
+	for _, gone := range []string{"main/a", "main/b", "main/c", "main/d", "main/g", "k href"} {
+		if strings.Contains(html, gone) {
+			t.Errorf("a refused link rendered (%s):\n%s", gone, html)
+		}
+	}
+	for _, kept := range []string{`<!-- <a href="../../main/e"> -->`, `<a href="../x">i</a>`, `<a title=t `} {
+		expectIn(t, html, kept)
+	}
+}
