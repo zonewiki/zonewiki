@@ -22,6 +22,7 @@ place's own user through a connection that wasn't given it."""
 import difflib
 import json
 import re
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote
@@ -945,8 +946,8 @@ def no_ones_files(wiki, folder, word, id, guide=True):
     """A folder's pages as a person's are: a diary with word that the
     shared page plans doesn't link to, an old page (deleted by the next
     commit), a folder guide (where guide), an upload, a subfolder trips/,
-    a task of id in no list, as her private task with word; and a draft,
-    written after both commits."""
+    a task of id in no list, as her private task with word, and a closed
+    one (id ending in 2); and a draft, written after both commits."""
     (wiki / folder / "_assets").mkdir(parents=True)
     (wiki / folder / "trips").mkdir()
     (wiki / folder / "diary.md").write_text(f"---\ntags: [{QUERY}-{word}]\n---\n# Diary {word}\n\n{QUERY} {word} with [[plans]].\n\n- [ ] Call\n")
@@ -956,8 +957,10 @@ def no_ones_files(wiki, folder, word, id, guide=True):
     (wiki / folder / "_assets/photo.png").write_bytes(word.encode())
     (wiki / folder / "trips/rome.md").write_text(f"# Rome {word}\n")
     (wiki / layout.tasks(folder)).mkdir(parents=True)
-    task = {k: v for k, v in P.private_task(id, f"Task {word}").items() if k != "list"}
-    (wiki / layout.tasks_file(folder)).write_text(json.dumps([task], indent=2).replace(SECRET, word).replace("secretlist", word) + "\n")
+    month = date.today().strftime("%Y-%m")      # closed this year: counted by closed-count
+    for path, i, closed in ((layout.tasks_file(folder), id, None), (layout.closed_file(folder, month), id[:-1] + "2", f"{month}-01T10:00:00")):
+        task = {k: v for k, v in P.private_task(i, f"Task {word}", closed).items() if k != "list"}
+        (wiki / path).write_text(json.dumps([task], indent=2).replace(SECRET, word).replace("secretlist", word) + "\n")
 
 
 class NoOnesPlace(Place):
@@ -1404,6 +1407,37 @@ def test_no_ones_folder_refuses_a_write_as_its_twin(client, wiki, place, who, me
     # A file the twin's write put elsewhere is there when this one's lands: its name made anew (photo-2.png).
     mine = tuple(re.sub(r"(\w)-2(\.\w+)", r"\1\2", part) if isinstance(part, str) else part for part in mine)
     assert mine == twin, "\n".join(difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
+
+
+# The wiki's task views and counts that name no folder nor task (/tasks,
+# due-count, closed-count, ...). The twins' tasks are as unseen to bob and
+# dana, so the twin of such an answer is the same one without no one's
+# tasks: asked again once their files are gone.
+NO_ONES_TASK_VIEWS = [pytest.param(place, who, method, path, kwargs, id=f"{place.name}-{who}-{method} {path} {i}")
+                      for place in NO_ONES_PLACES for i, (route, method, path, kwargs) in enumerate(place.reads)
+                      if "/tasks" in path and not place.aimed_here((route, method, path, kwargs)) for who in place.alike]
+
+
+@pytest.mark.parametrize(("place", "who", "method", "path", "kwargs"), NO_ONES_TASK_VIEWS)
+def test_no_ones_tasks_are_in_no_view_nor_count(client, wiki, place, who, method, path, kwargs):
+    """Each answers as it does once no one's task files are gone: nothing of
+    them listed or counted, and no place of the list switcher's named
+    after the folder (due-count?places=1)."""
+    def answer():
+        sign_in(client, place, who)
+        resp = client.open(path, method=method, headers=HOST, **kwargs)
+        assert resp.status_code < 500, resp.status_code
+        # The tasks' word (TasksWord) is made anew at each start.
+        return resp, tuple(re.sub(r'"word":"[^"]*"', '"word":…', part) if isinstance(part, str) else part
+                           for part in _answer(client, resp))
+    resp, mine = answer()
+    places = (resp.get_json(silent=True) or {}).get("places", {}) if resp.is_json else {}
+    assert not [key for key in places if place.address.lstrip("~") in key], places
+    for gone in (wiki / layout.tasks(place.folder)).glob("*.json"):
+        gone.unlink()
+    client.live.stop()      # its counts, kept until its users' task files change (KeptCountsFor), forgotten
+    without = answer()[1]
+    assert mine == without, "\n".join(difflib.unified_diff(str(without).split("\\n"), str(mine).split("\\n"), "without", "mine", n=1, lineterm=""))
 
 
 @as_twins("mcp_reads", "tool", "args")
