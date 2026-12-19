@@ -61,6 +61,10 @@ type Env struct {
 	// autolinks it parses, in the page's order, for the page's Files
 	// (pageFiles); nil: nowhere.
 	Links *[]string
+	// Uploads: the URL of an upload a relative link in the text names,
+	// resolved from the page whose text it is; ok false: not an upload
+	// link, left as written. nil: no page, every link left as written.
+	Uploads func(href string) (url string, ok bool)
 	// Mention: whether @name is shown as a chip: the name of a user who is
 	// told by it (MentionChips in go/internal/news/mentions.go), and whether that is the
 	// reader themselves; nil: a name stays text.
@@ -819,7 +823,8 @@ func defuseHTML(raw []byte) []byte {
 	return defusedTagRE.ReplaceAll(raw, []byte("&lt;$1"))
 }
 
-// rawHTML: inline raw HTML, as goldmark's unsafe renderer writes it, defused.
+// rawHTML: inline raw HTML, as goldmark's unsafe renderer writes it,
+// defused, its relative upload links resolved (uploadAttrs).
 func (r *zoneRenderer) rawHTML(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if entering {
 		segs := node.(*ast.RawHTML).Segments
@@ -828,13 +833,14 @@ func (r *zoneRenderer) rawHTML(w util.BufWriter, source []byte, node ast.Node, e
 			seg := segs.At(i)
 			raw = append(raw, seg.Value(source)...)
 		}
-		_, _ = w.Write(r.defuse(raw))
+		_, _ = w.Write(r.uploadAttrs(r.defuse(raw)))
 	}
 	return ast.WalkSkipChildren, nil
 }
 
 // htmlBlock: an HTML block, as goldmark's unsafe renderer writes it, defused
-// as a whole (a tag may span its lines).
+// as a whole (a tag may span its lines), its relative upload links resolved
+// (uploadAttrs).
 func (r *zoneRenderer) htmlBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkContinue, nil
@@ -848,7 +854,7 @@ func (r *zoneRenderer) htmlBlock(w util.BufWriter, source []byte, node ast.Node,
 	if n.HasClosure() {
 		raw = append(raw, n.ClosureLine.Value(source)...)
 	}
-	_, _ = w.Write(r.wikilinksInHTML(r.defuse(raw)))
+	_, _ = w.Write(r.wikilinksInHTML(r.uploadAttrs(r.defuse(raw))))
 	return ast.WalkContinue, nil
 }
 
