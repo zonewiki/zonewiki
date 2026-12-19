@@ -151,8 +151,9 @@ const TaskFilesDir = taskfiles.DirName + "/files"
 
 // TaskFilesFolder: the folder the files of the task id of owner are kept
 // in, relative to the wiki: _tasks/files/<id> in owner's folder
-// (OwnerFolder: the main space's at the wiki's top).
-func TaskFilesFolder(owner taskmodel.Owner, id string) string {
+// (OwnerFolder: the main space's at the wiki's top); ok false for an id
+// that is no folder's name (StoreLayout.TaskFilesFolder).
+func TaskFilesFolder(owner taskmodel.Owner, id string) (string, bool) {
 	return OneStore.TaskFilesFolder(owner, id)
 }
 

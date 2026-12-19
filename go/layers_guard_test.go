@@ -792,14 +792,14 @@ var testOnlyLeaves = map[string]string{
 // each with why.
 var testOnlyHelpers = map[string]string{
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
-	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest); imports of Zonewiki only place and taskfiles",
+	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest); imports of Zonewiki only place, taskfiles and taskmodel (an owner's folder: OwnerTaskFiles)",
 }
 
 // testOnlyHelperImports: what of Zonewiki each of testOnlyHelpers may
 // import in its own files, each with why not shared: a helper not named
 // here imports shared alone.
 var testOnlyHelperImports = map[string][]string{
-	"zonewiki/internal/layouttest": {"zonewiki/internal/place", "zonewiki/internal/taskfiles"},
+	"zonewiki/internal/layouttest": {"zonewiki/internal/place", "zonewiki/internal/taskfiles", "zonewiki/internal/taskmodel"},
 }
 
 // helperMayImport: whether the test-only helper self may import path in

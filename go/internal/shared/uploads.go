@@ -93,7 +93,9 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, 
 // stays untouched, the carried one where it was, said in the log, and
 // MendTaskFiles takes it at the next start. A folder whose files can't
 // all be listed refuses the write (never "no files"); what the store
-// names no upload (a link, a file beside _assets) stays, logged.
+// names no upload (a link, a file beside _assets) stays, logged. A task
+// whose id is no folder's name (TaskFilesFolder) keeps no files: none go
+// with it, logged.
 func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, error) {
 	var writes []storage.Write
 	files := sh.FileStore()
@@ -104,7 +106,14 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, erro
 		} else if m.New {
 			continue
 		}
-		src, dest := place.TaskFilesFolder(from, m.ID), place.TaskFilesFolder(m.To, m.ID)
+		src, named := place.TaskFilesFolder(from, m.ID)
+		dest, _ := place.TaskFilesFolder(m.To, m.ID)
+		if !named {
+			// An id no folder is named (one stored by hand): no files are
+			// kept for it (KeptFolder), and "../../x" names none of a task's.
+			oplog.Logf("the task %q has an id no folder is named: no files go with it", m.ID)
+			continue
+		}
 		if src == dest {
 			continue
 		}

@@ -137,7 +137,8 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 			return "", false
 		}
 		owner, ok := ac.taskFilesOwner(p.Name)
-		return place.TaskFilesFolder(owner, p.Name) + "/_assets", ok
+		folder, named := place.TaskFilesFolder(owner, p.Name)
+		return folder + "/_assets", ok && named
 	}
 	return p.Uploads()
 }

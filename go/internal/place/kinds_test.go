@@ -84,8 +84,13 @@ func TestPlaceOfTask(t *testing.T) {
 	}
 	for owner, want := range map[string]string{"": "_tasks/files/t1", "alice": "spaces/~/alice/_tasks/files/t1",
 		"@dev": "spaces/dev/_tasks/files/t1", "alice/journal": "spaces/~/alice/journal/_tasks/files/t1"} {
-		if got := place.TaskFilesFolder(taskmodel.ParseOwner(owner), "t1"); got != want {
+		if got, ok := place.TaskFilesFolder(taskmodel.ParseOwner(owner), "t1"); got != want || !ok {
 			t.Errorf("TaskFilesFolder(%q): %q, want %q", owner, got, want)
+		}
+	}
+	for _, id := range []string{"../../x", "a/b", "", ".", ".."} {
+		if got, ok := place.TaskFilesFolder(taskmodel.SharedOwner(), id); ok || got != "" {
+			t.Errorf("TaskFilesFolder(%q): %q, %v, want refused", id, got, ok)
 		}
 	}
 }

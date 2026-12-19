@@ -53,7 +53,7 @@ func partContent(t *testing.T) (*Tasks, map[string]string) {
 	all := cn.TaskFiles.EveryLocked()
 	cn.TaskFiles.Unlock()
 	for _, x := range all {
-		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(place.TaskFilesFolder(x.Owner, x.ID))))
+		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.OwnerTaskFiles(x.Owner, x.ID))))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}

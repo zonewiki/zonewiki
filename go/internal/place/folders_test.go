@@ -108,7 +108,8 @@ func foldersAnswer(t *testing.T, l place.StoreLayout, row foldersRow) (json.RawM
 	case "OwnerFolder":
 		out = []any{l.OwnerFolder(taskmodel.ParseOwner(in(0)))}
 	case "TaskFilesFolder":
-		out = []any{l.TaskFilesFolder(taskmodel.ParseOwner(in(0)), in(1))}
+		f, ok := l.TaskFilesFolder(taskmodel.ParseOwner(in(0)), in(1))
+		out = []any{f, ok}
 	case "FolderOwner":
 		o, ok := l.FolderOwner(in(0))
 		out = []any{o.String(), ok}

@@ -33,10 +33,15 @@ import (
 // an empty folder at a file's place as the store's Taken finds it: files
 // it can't list all of, there or here, refuse it too, never "none". Asked
 // before a write moves the task, so that a refusal leaves it all as it
-// was.
+// was. A task whose id is no folder's name (TaskFilesFolder: one stored by
+// hand) keeps no files: nothing is looked at, and it may go (logged).
 func (tk *Tasks) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
-	from := place.TaskFilesFolder(t.Owner, t.ID)
-	dest := place.TaskFilesFolder(to, t.ID)
+	from, named := place.TaskFilesFolder(t.Owner, t.ID)
+	dest, _ := place.TaskFilesFolder(to, t.ID)
+	if !named {
+		oplog.Logf("the task %q has an id no folder is named: it keeps no files to go with it", t.ID)
+		return nil // nothing is looked at or moved: carryTaskFiles skips it too
+	}
 	if from == dest {
 		return nil
 	}
@@ -197,10 +202,11 @@ func (tk *Tasks) taskFilesHomes(found []*taskFilesAt) []*taskFilesAt {
 // an uploader's record gone): it stays.
 func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
 	if t != nil && t.ID == id {
-		return place.TaskFilesFolder(t.Owner, id), true
+		return place.TaskFilesFolder(t.Owner, id)
 	}
-	if by := tk.UnsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner(), id) {
-		return place.TaskFilesFolder(taskmodel.UserOwner(by), id), true
+	shared, named := place.TaskFilesFolder(taskmodel.SharedOwner(), id)
+	if by := tk.UnsavedBy(id); by != "" && named && here == shared {
+		return place.TaskFilesFolder(taskmodel.UserOwner(by), id)
 	}
 	return "", false
 }
@@ -274,9 +280,13 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 // dialog's not saved, which a task restored or imported under that id into
 // owner's space must not take up (it is skipped, as a task whose id is
 // there). Owner's own folder never does; anything the store lists in it
-// does, and so does a folder it can't list all of.
+// does, and so does a folder it can't list all of, and an id that is no
+// folder's name (TaskFilesFolder).
 func (tk *Tasks) TaskFolderElsewhere(id string, owner access.Owner) bool {
-	mine := place.TaskFilesFolder(owner, id)
+	mine, named := place.TaskFilesFolder(owner, id)
+	if !named {
+		return true // no folder is its: it takes none up, nor is let near one
+	}
 	folders, err := tk.TaskFilesFolders()
 	if err != nil {
 		return true // which folders hold it can't be told

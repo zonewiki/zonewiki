@@ -204,9 +204,15 @@ func (l StoreLayout) Lists(p, q Place) bool {
 }
 
 // TaskFilesFolder: the folder the files of the task id of owner are kept
-// in under l: _tasks/files/<id> in owner's folder (OwnerFolder).
-func (l StoreLayout) TaskFilesFolder(owner taskmodel.Owner, id string) string {
-	return path.Join(l.OwnerFolder(owner), TaskFilesDir, id)
+// in under l: _tasks/files/<id> in owner's folder (OwnerFolder). ok false
+// for an id that is no folder's name (TaskFolderRE): a task file's id is
+// read as it is stored, and "../../x" would name a folder outside
+// _tasks/files; its caller keeps no files for that task, never others.
+func (l StoreLayout) TaskFilesFolder(owner taskmodel.Owner, id string) (string, bool) {
+	if !TaskFolderRE.MatchString(id) {
+		return "", false
+	}
+	return path.Join(l.OwnerFolder(owner), TaskFilesDir, id), true
 }
 
 // OwnerFolder: the folder the task store keeps owner's files in under l
