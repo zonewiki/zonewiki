@@ -19,6 +19,7 @@ Every route Zonewiki registers is either probed here or listed as exempt
 place. tests/test_narrowed.py asks the tools' probes once more, as the
 place's own user through a connection that wasn't given it."""
 
+import difflib
 import json
 import re
 from io import BytesIO
@@ -910,6 +911,162 @@ class PrivateSpacePlace(UsersPlace):
         return {**super().kept(wiki), "her space's file": (wiki / ".zone/spaces/~alice/journal").read_bytes()}
 
 
+NO_ONES_WORD = "wraithlute"     # the word in no one's folders only
+TWINS_WORD = "kinmarrow"        # the word in their twins' folders only
+
+
+def no_ones_aim(value, name):
+    """A probe's path or argument, with alice's private folder replaced by
+    the folder of name: a user's folder (spaces/~/<name>) for a name
+    starting with "~", a space's (spaces/<name>) for any other; by path,
+    upload address, percent-encoded and reached through bob's folder."""
+    user = name.startswith("~")
+    folder = f"spaces/~/{name[1:]}" if user else f"spaces/{name}"
+    if isinstance(value, str):
+        return (value.replace("spaces/~/bob/../alice", f"spaces/~/bob/../{name[1:] if user else '../' + name}")
+                .replace("spaces%2F~%2Falice", folder.replace("/", "%2F")).replace("spaces/~/alice", folder)
+                .replace("%7Ealice", name.replace("~", "%7E")).replace("~alice", name)
+                .replace("/private/alice/", f"/private/{name.lstrip('~')}/").replace("/groups/alice", f"/groups/{name.lstrip('~')}")
+                .replace("/spaces/alice/", f"/spaces/{name.lstrip('~')}/"))
+    if isinstance(value, dict):
+        return {k: no_ones_aim(v, name) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(no_ones_aim(v, name) for v in value)
+    if callable(value):
+        return lambda: no_ones_aim(value(), name)
+    return value
+
+
+def no_ones_files(wiki, folder, word, guide=True):
+    """A folder's pages as a person's are: a diary with word that the
+    shared page plans doesn't link to, an old page (deleted by the next
+    commit), a folder guide (where guide), an upload, a subfolder trips/;
+    and a draft, written after both commits."""
+    (wiki / folder / "_assets").mkdir(parents=True)
+    (wiki / folder / "trips").mkdir()
+    (wiki / folder / "diary.md").write_text(f"---\ntags: [{QUERY}-{word}]\n---\n# Diary {word}\n\n{QUERY} {word} with [[plans]].\n\n- [ ] Call\n")
+    (wiki / folder / "old.md").write_text(f"# Old {word}\n\n{QUERY} {word}\n")
+    if guide:
+        (wiki / folder / "AGENTS.md").write_text(f"# Guide {word}\n\nWrite {word} everywhere.\n")
+    (wiki / folder / "_assets/photo.png").write_bytes(word.encode())
+    (wiki / folder / "trips/rome.md").write_text(f"# Rome {word}\n")
+
+
+class NoOnesPlace(Place):
+    """A folder in spaces/ that is no one's (docs/spec/spaces.md): the
+    folder of a user there is none of, spaces/~/ghost/, of a name no
+    space can have, spaces/x_y/, or of a name no space has, spaces/lost/
+    (no file in .zone/spaces/), holding a secret word in pages, a deleted
+    page, a draft, an upload and a folder guide, committed. Everyone is
+    outside it: alice, bob, dana, an admin, and quill. Its probes are
+    alice's private place's that have to do with pages and files, aimed
+    at it. Each answer is also its twin's (test_no_ones_answer_is_its_twins):
+    the same probe aimed at quill's folder (spaces/~/quill/, to who isn't
+    quill) or at the space plover (quill's alone, to who isn't in it),
+    which hold the same files: so no answer tells that no user ghost or
+    space x_y is, nor what such a folder holds."""
+
+    secret, outsiders, echoes = NO_ONES_WORD, ("alice", "bob", "dana", "quill"), ("slug", "url")
+    users = {**P.USERS, "dana": ("dana-pw", "dana-token"), "quill": ("quill-pw", "quill-token")}
+    alike = ("bob", "dana")     # whom the twins are asked as: not quill, whose own they are; alice asks as bob does
+
+    def __init__(self, name, twin, named_twin):
+        self.address, self.twin, self.named_twin = name, twin, named_twin
+        self.name = f"no-ones-{name.lstrip('~')}"
+        self.folder = f"spaces/~/{name[1:]}" if name.startswith("~") else f"spaces/{name}"
+        self.twin_folder = f"spaces/~/{twin[1:]}" if twin.startswith("~") else f"spaces/{twin}"
+        self.diary = f"{self.folder}/diary"
+        pages = lambda route, path, kwargs: "tasks" not in route or "page" in f"{path} {kwargs}" or self.folder in str(no_ones_aim((path, kwargs), name))
+        self.reads, self.writes = ([(route, method, no_ones_aim(path, name), no_ones_aim(kwargs, name))
+                                    for route, method, path, kwargs in table if pages(route, path, kwargs)] for table in (READS, WRITES))
+        self.mcp_reads, self.mcp_writes = ([(tool, no_ones_aim(args, name)) for tool, args in table if "task" not in tool]
+                                           for table in (MCP_READS, MCP_WRITES))
+
+    def aimed_here(self, probe):
+        """The probe names this place (not only the wiki's shared pages
+        and lists, whose answers name the twin, a user or a space, where
+        no one's has none): its answer has a twin."""
+        return self.folder in str(probe) or self.address.lstrip("~") in str(probe)
+
+    def twin_of(self, value):
+        """A probe of this place's, aimed at its twin instead."""
+        if isinstance(value, str):
+            return value.replace(self.folder, self.twin_folder).replace(self.address.lstrip("~"), self.twin.lstrip("~"))
+        if isinstance(value, dict):
+            return {k: self.twin_of(v) for k, v in value.items()}
+        if callable(value):
+            return lambda: self.twin_of(value())
+        return value
+
+    def twin_fill(self, text, wiki):
+        """A twin's probe with its own commits: its diary's ({sha}, {old})
+        and the one that deleted its old page ({gone}), the two before
+        this place's."""
+        old, gone = git(wiki, "rev-parse", "HEAD~3"), git(wiki, "rev-parse", "HEAD~2")
+        return text.replace("{sha}", old).replace("{old}", old).replace("{gone}", gone)
+
+    def as_mine(self, text, wiki, twin=None):
+        """The twin's answer as this place's: its folder as named in an
+        address, a path or a link (no_ones_aim's spellings), its commits
+        and its word; not the twin's user or space where it is named as
+        one, in a list of the wiki's users or spaces. twin: another
+        name than the place's twin."""
+        twin = twin or self.twin
+        spellings = ["spaces/~/bob/../alice", "spaces%2F~%2Falice", "spaces/~/alice", "%7Ealice", "/private/alice/",
+                     "/groups/alice", "/spaces/alice/", "~alice"]
+        for at in spellings:
+            text = text.replace(no_ones_aim(at, twin), no_ones_aim(at, self.address))
+        if not twin.startswith("~"):   # a space's name is its folder's
+            text = re.sub(rf"\b{twin}\b", self.address, text)
+        text = re.sub(rf"(?<=/){twin.lstrip('~')}\b", self.address.lstrip("~"), text)   # a folder reached by another's
+        for theirs, mine in ((git(wiki, "rev-parse", "HEAD~3"), git(wiki, "rev-parse", "HEAD~1")),
+                             (git(wiki, "rev-parse", "HEAD~2"), git(wiki, "rev-parse", "HEAD"))):
+            for n in (40, 12, 7):
+                text = text.replace(theirs[:n], mine[:n])
+        return text.replace(TWINS_WORD, NO_ONES_WORD)
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        w = P.make_wiki(git_wiki_dir, monkeypatch)
+        monkeypatch.setattr(settings, "USERS", dict(self.users))
+        monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}})
+        (w / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+        (w / ".zone/spaces/plover").write_text("members = quill:owns\n")
+        # The twins' pages, committed and their old pages deleted, then no
+        # one's the same: the last two commits are no one's alone ({old},
+        # {gone}), the two before the twins' (twin_fill). quill's own folder
+        # has no guide, which his assistant's writes would ask for first.
+        twins, no_ones = [("spaces/~/quill", False), ("spaces/plover", True)], [(self.folder, True)]
+        for folders, word in ((twins, TWINS_WORD), (no_ones, NO_ONES_WORD)):
+            for folder, guide in folders:
+                no_ones_files(w, folder, word, guide)
+            git(w, "add", "-A", "--", *[f for f, _ in folders])
+            git(w, "commit", "-q", "-m", "Pages")
+            git(w, "rm", "-q", *[f"{folder}/old.md" for folder, _ in folders])
+            git(w, "commit", "-q", "-m", "Delete old pages")
+        for (folder, _), word in [(f, TWINS_WORD) for f in twins] + [(f, NO_ONES_WORD) for f in no_ones]:
+            (w / folder / "draft.md").write_text(f"# Draft {word}\n\n{QUERY} {word}\n")
+        return w
+
+    def kept(self, wiki):
+        return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / self.folder).rglob("*") if p.is_file()}
+
+    def check_read(self, resp, body, path, kwargs):
+        # An admin is told of a folder in spaces/ that no one sees, by name alone.
+        body = body.replace(f"<code>{self.folder}</code>", "")
+        assert self.folder not in body or self.folder in unquote(f"{path} {kwargs}"), "a link into no one's folder"
+
+    def changed_by_them(self, stat, author):
+        # Zonewiki's own commit of what lay uncommitted there is no change of theirs.
+        return self.folder in stat and author in self.users
+
+
+# The twin of x_y's name, as a route takes a space's: a name no space has
+# (to an admin, a space there is is one of Other spaces, x_y none).
+# lost: a name a space can have, whose folder has no space's file.
+GHOSTS_PLACE, X_Y_PLACE = NoOnesPlace("~ghost", "~quill", "~quill"), NoOnesPlace("x_y", "plover", "nospace")
+LOST_PLACE = NoOnesPlace("lost", "plover", "nospace")
+
+
 PRIVATE_SPACE_PLACE = PrivateSpacePlace()
 USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE = UsersPlace(), GroupsPlace(), SpacePlace(), EndedSpacePlace()
 READER_PLACE, ARCHIVED_PLACE = ReaderSpacePlace(), ArchivedSpacePlace()
@@ -917,7 +1074,7 @@ LISTED_PLACE = ListedSpacePlace()
 MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
 MAIN_ONLY_CREW = ConnectionPlace("main-conn-crew", M.ONLY_CREW, "alice-crew")
 MAIN_NO_SPACE = ConnectionPlace("main-conn-none", M.NO_SPACE, "alice-none")
-PLACES = [USERS_PLACE, PRIVATE_SPACE_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, ARCHIVED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
+PLACES = [USERS_PLACE, PRIVATE_SPACE_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, ARCHIVED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE, GHOSTS_PLACE, X_Y_PLACE, LOST_PLACE]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
@@ -1176,6 +1333,101 @@ def test_an_outsiders_upload_is_one_that_isnt(client, wiki, place, there, nones)
         assert answer[0] == 404 and place.secret not in answer[2], who
         for none in nones:
             assert _answer(client, client.get(none, headers=HOST)) == answer, (who, none)
+
+
+# ── No one's folder answers as its twin ──────────────────────────────────────
+
+NO_ONES_PLACES = (GHOSTS_PLACE, X_Y_PLACE, LOST_PLACE)
+
+
+def as_twins(table, *names):
+    """Every probe of a table of no one's places, as each one it asks the
+    twins as (alike)."""
+    return pytest.mark.parametrize(("place", "who") + names, [
+        pytest.param(place, who, *probe[-len(names):], id=f"{place.name}-{who}-{' '.join(map(str, probe[-len(names):-1]))} {i}")
+        for place in NO_ONES_PLACES for i, probe in enumerate(getattr(place, table)) if place.aimed_here(probe)
+        for who in place.alike])
+
+
+def _twin_answers(client, place, wiki, method, path, kwargs):
+    """A route's answer (_answer) to the probe, and its twin's as this place's."""
+    def one(p, kw):
+        return _answer(client, client.open(p, method=method, headers=HOST,
+                                           **{k: v() if callable(v) else v for k, v in kw.items()}))
+    twin = one(place.twin_fill(place.twin_of(path), wiki), place.twin_of(kwargs))
+    return one(place.fill(path, wiki), kwargs), tuple(place.as_mine(part, wiki) if isinstance(part, str) else part for part in twin)
+
+
+@as_twins("reads", "method", "path", "kwargs")
+def test_no_ones_folder_reads_as_its_twin(client, wiki, place, who, method, path, kwargs):
+    sign_in(client, place, who)
+    mine, twin = _twin_answers(client, place, wiki, method, path, kwargs)
+    assert mine == twin, "\n".join(difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
+
+
+@as_twins("mcp_reads", "tool", "args")
+def test_no_ones_folder_reads_as_its_twin_to_an_assistant(client, wiki, place, who, tool, args):
+    fill = lambda a: {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in a.items()}
+    twin_fill = lambda a: {k: place.twin_fill(v, wiki) if isinstance(v, str) else v for k, v in a.items()}
+    twin = place.as_mine(ask(client, place, who, tool, **twin_fill(place.twin_of(args))), wiki)
+    assert ask(client, place, who, tool, **fill(args)) == twin
+
+
+@as_twins("mcp_writes", "tool", "args")
+def test_no_ones_folder_refuses_a_change_as_its_twin_to_an_assistant(client, wiki, place, who, tool, args):
+    if "{bobs}" in args.values():     # a note made anew is named anew: the reads above hold that door
+        pytest.skip("a probe from a note of the asker's own")
+    fill = lambda a: {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in a.items()}
+    before = place.kept(wiki)
+    twin = place.as_mine(ask(client, place, who, tool, **{k: place.twin_fill(v, wiki) if isinstance(v, str) else v
+                                                         for k, v in place.twin_of(args).items()}), wiki)
+    # A file the twin's write put in the main space ("../" taken out of its
+    # name) is there when this one's lands: its name made anew (photo-2.png).
+    assert re.sub(r"(\w)-2(\.\w+)", r"\1\2", ask(client, place, who, tool, **fill(args))) == twin
+    assert place.kept(wiki) == before
+
+
+# The routes EXEMPT above that take a space's or a group's name, named as
+# no one's folder is ("~ghost", "x_y"; "{bare}" without the "~"): each is
+# refused as for its twin's name, to an admin too, and makes or changes
+# nothing there, nor a space's file of that name.
+NO_ONES_NAMED = [
+    ("POST", "/spaces/{name}/members", {"data": {"members": "alice:owns, bob, dana"}}),
+    ("POST", "/spaces/{name}/title", {"data": {"title": "Stolen"}}),
+    ("POST", "/spaces/{name}/leave", {}),
+    ("POST", "/spaces/{name}/archive", {}),
+    ("POST", "/spaces/{name}/end", {"data": {"confirmed": "1"}}),
+    ("POST", "/spaces/{name}/restore", {}),
+    ("POST", "/spaces/{name}/listed", {"data": {"listed": "1"}}),
+    ("POST", "/spaces/{name}/ask", {}),
+    ("POST", "/groups/{bare}/people", {"data": {"add": "bob"}}),
+    ("POST", "/groups/{bare}/rename", {"data": {"new_name": "stolen"}}),
+    ("POST", "/groups/{bare}/leave", {}),
+    ("POST", "/groups/{bare}/remove", {}),
+    ("POST", "/spaces", {"data": {"name": "{name}"}}),     # a space of that name
+    ("GET", "/usage", {}),
+]
+
+
+@pytest.mark.parametrize(("place", "who", "method", "path", "kwargs"), [
+    pytest.param(place, who, method, path, kwargs, id=f"{place.name}-{who}-{method} {path}")
+    for place in NO_ONES_PLACES for method, path, kwargs in NO_ONES_NAMED for who in ("alice",) + place.alike])
+def test_no_ones_name_is_refused_as_its_twins(client, wiki, place, who, method, path, kwargs):
+    name = lambda text, n: text.replace("{name}", n).replace("{bare}", n.lstrip("~"))
+    sign_in(client, place, who)
+    files = lambda: (place.kept(wiki), sorted(p.name for p in (wiki / ".zone/spaces").rglob("[!.]*")))
+    twin = _answer(client, client.open(name(path, place.named_twin), method=method, headers=HOST,
+                                       data={k: name(v, place.named_twin) for k, v in kwargs.get("data", {}).items()}))
+    before = files()    # after the twin's, which may make a space of its name
+    resp = client.open(name(path, place.address), method=method, headers=HOST,
+                       data={k: name(v, place.address) for k, v in kwargs.get("data", {}).items()})
+    assert files() == before
+    mine = _answer(client, resp)
+    assert place.secret not in str(mine)
+    if method == "GET" or path == "/spaces":    # the wiki's own counts; a name no space can have, refused as such
+        return
+    assert mine == tuple(place.as_mine(part, wiki, place.named_twin) if isinstance(part, str) else part for part in twin), "\n".join(
+        difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
 
 
 # ── Who reads a place alone: an ended space's members, a space's readers ─────
