@@ -749,9 +749,10 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 }
 
 // noteTasks: the task of each of n texts that ids names (a JSON list of
-// n task ids, or null or nothing: none), looked up among the tasks the user sees
-// (ResolveTaskRefs); nil for "" and an id of no such task. False where
-// ids is not such a list.
+// n task ids, or null or nothing: none), the one with exactly that id
+// among the tasks the user sees (TasksByID: no prefix match, no
+// recurring task's successor); nil for "" and an id of no such task.
+// False where ids is not such a list.
 func (sv *Server) noteTasks(rq *shared.Req, n int, ids json.RawMessage) ([]*access.Task, bool) {
 	out := make([]*access.Task, n)
 	if jsonobj.IsNull(ids) {
@@ -761,20 +762,9 @@ func (sv *Server) noteTasks(rq *shared.Req, n int, ids json.RawMessage) ([]*acce
 	if !ok || len(refs) != n {
 		return nil, false
 	}
-	var want []string
+	tasks := sv.wk.Tasks.TasksByID(rq.Who(), refs)
 	for i, id := range refs {
-		if refs[i] = strings.ToLower(id); id != "" {
-			want = append(want, refs[i])
-		}
-	}
-	if len(want) == 0 {
-		return out, true
-	}
-	tasks := sv.wk.Tasks.ResolveTaskRefs(rq.Who(), want)
-	for i, id := range refs {
-		if id != "" {
-			out[i] = tasks[id]
-		}
+		out[i] = tasks[strings.ToLower(id)]
 	}
 	return out, true
 }

@@ -222,7 +222,9 @@ func (tk *Tasks) TasksWord(user access.Asker, scopes ...string) string {
 // placeSnapshot: where a task from a snapshot (an undo's, an export's)
 // goes for user: the list its address names ("list", ListRef; a plain name
 // with "space" is that space's, as a snapshot from before addresses wrote
-// it, and with "private" the user's own), when user sees that list and it
+// it; not where "space" is "main" or a user's own, "~/u/home", which a
+// snapshot under SpaceStores carries (APITask): the main space's and a
+// private task's, as before; and with "private" the user's own), when user sees that list and it
 // is as private as the snapshot says it was. A private task whose list is
 // gone (or that was in none) goes to user's Inbox. A shared one whose list
 // is gone goes to the list "general" of its place, or to its
@@ -245,7 +247,7 @@ func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.O
 	switch {
 	case private:
 		home = own
-	case space != "" && space != place.MainSpaceFile:
+	case space != "" && space != place.MainSpaceFile && !strings.HasPrefix(space, "~/"):
 		home = taskmodel.SpaceOwner(space)
 	}
 	owner, name, named := tasksyntax.AddressedList(ref, home, own)
@@ -635,6 +637,25 @@ func (tk *Tasks) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*T
 // (taskRecords): what a chip, a link or a line of facts shows, to read only.
 func (tk *Tasks) ResolveTaskRefs(user access.Asker, refs []string) map[string]*access.Task {
 	return tk.resolveTaskRefsWhere(func(t *access.Task) bool { return tk.CanSeeTask(user, t) }, refs)
+}
+
+// TasksByID: the task of each of ids (lowercased) that has exactly that
+// id, among those user sees, by id; none where no such task. Unlike
+// ResolveTaskRefs no id's start names a task, and a closed recurring task
+// is itself, not its series' current occurrence. Records, to read only.
+func (tk *Tasks) TasksByID(user access.Asker, ids []string) map[string]*access.Task {
+	out := map[string]*access.Task{}
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[strings.ToLower(id)] = true
+	}
+	open, done := tk.taskRecords(user)
+	for _, d := range slices.Concat(open, done) {
+		if id := strings.ToLower(d.Task.ID); want[id] && out[id] == nil {
+			out[id] = d.Task
+		}
+	}
+	return out
 }
 
 // PageTaskRefs: the ids of the tasks a page refers to with [[task:…]],

@@ -89,8 +89,8 @@ func TestNotes6b2cFromTheirTask(t *testing.T) {
 	}
 }
 
-// The API's ids name the tasks the user sees, never another's private
-// one, an id of none or ""; a list of ids not one per text is refused.
+// The API's ids name the tasks the user sees by their whole id, never
+// another's private one, an id of none, an id's start or ""; a list of ids not one per text is refused.
 func TestNotes6b2cNoteTasks(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
@@ -101,9 +101,9 @@ func TestNotes6b2cNoteTasks(t *testing.T) {
 	})
 	sv := web(wk)
 	bob := &shared.Req{User: asker.User("bob")}
-	ids := []string{shared1.ID, "", "ffffffff", strings.ToUpper(shared1.ID), private.ID}
+	ids := []string{shared1.ID, "", "ffffffff", strings.ToUpper(shared1.ID), private.ID, shared1.ID[:4]}
 	got, ok := sv.noteTasks(bob, len(ids), rawJSON6b2c(t, ids))
-	if !ok || len(got) != 5 || got[0] == nil || got[0].ID != shared1.ID || got[3] == nil || got[3].ID != shared1.ID || got[1] != nil || got[2] != nil || got[4] != nil {
+	if !ok || len(got) != 6 || got[0] == nil || got[0].ID != shared1.ID || got[0].Owner != shared1.Owner || got[3] == nil || got[3].ID != shared1.ID || got[1] != nil || got[2] != nil || got[4] != nil || got[5] != nil {
 		t.Errorf("noteTasks: %v, %v", got, ok)
 	}
 	if got, ok := sv.noteTasks(bob, 2, nil); !ok || !slices.Equal(got, []*access.Task{nil, nil}) {

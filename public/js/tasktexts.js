@@ -35,17 +35,21 @@ export function highlightIn(root) {
     highlighted.set(key, { html: el.innerHTML, cls: el.className });
   });
 }
-// A text's key in renderedHtml: its task's id and the text, as the
-// server renders a text from its task's space (note_tasks, comment_tasks
-// of POST /api/render-notes), so the same words in two tasks are two.
-export const textKey = (id, text) => `${id || ''}\n${text}`;
-// The notes and comments of `taskList`, each with its task's id, for
-// renderTexts.
+// A text's key in renderedHtml: of a text ({ id, space, text }), its
+// task's id and space and the text, as the server renders a text from its
+// task's space (note_tasks, comment_tasks of POST /api/render-notes), so
+// the same words in two tasks are two, and a task moved to another space
+// renders anew.
+export const textKey = e => `${e.id || ''}\n${e.space || ''}\n${e.text}`;
+// A text of `task` ({ id, space, text }), for textKey and renderTexts.
+export const textOf = (task, text) => ({ id: task.id, space: task.space, text });
+// The notes and comments of `taskList`, each with its task's id and
+// space, for renderTexts.
 export function textsOf(taskList) {
   const tasks = taskList.filter(Boolean);
   return {
-    notes: tasks.filter(t => t.description).map(t => ({ id: t.id, text: t.description })),
-    comments: tasks.flatMap(t => (t.comments || []).map(c => ({ id: t.id, text: c.text }))),
+    notes: tasks.filter(t => t.description).map(t => textOf(t, t.description)),
+    comments: tasks.flatMap(t => (t.comments || []).map(c => textOf(t, c.text))),
   };
 }
 // HTML the page brought along for `texts` (initialTasks in taskdata.js), in
@@ -55,12 +59,12 @@ export function keepRendered(texts, html) {
     const list = texts[kind] || [], out = html[kind];
     if (!Array.isArray(out) || out.length !== list.length) continue;
     list.forEach((e, i) => {
-      const key = textKey(e.id, e.text);
+      const key = textKey(e);
       if (!renderedHtml[kind].has(key)) renderedHtml[kind].set(key, String(out[i]));
     });
   }
 }
-// Fetch the HTML of the texts ({ id, text }) not rendered yet; true when
+// Fetch the HTML of the texts ({ id, space, text }) not rendered yet; true when
 // there is new. Texts another task list app is fetching already are
 // waited for, not asked again. A failed request caches nothing: the next
 // render asks again.
@@ -70,7 +74,7 @@ export async function renderTexts({ notes = [], comments = [] }) {
   for (const [kind, texts] of Object.entries({ notes, comments })) {
     want[kind] = new Map();
     for (const e of texts) {
-      const key = textKey(e.id, e.text);
+      const key = textKey(e);
       if (!e.text || renderedHtml[kind].has(key) || want[kind].has(key)) continue;
       const pending = renderInFlight[kind].get(key);
       if (pending) waits.push(pending);

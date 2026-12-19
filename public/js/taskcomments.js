@@ -104,7 +104,7 @@ function renderComments(task) {
   putHtml(commentList, html`${comments.slice().reverse().map(c => {
     // The server's rendered comment (renderMd, then defuseHTML), or its
     // text escaped (plainHtml) while that is fetched.
-    const body = trusted(app.htmlOf('comments', task.id, c.text));
+    const body = trusted(app.htmlOf('comments', task, c.text));
     return html`<li data-comment="${c.id}"><span class="task-history-at">${commentStamp(c)}</span><div class="task-comment-text task-comment-body page-content" data-rendered>${body}</div>${own(c) ? editBtn : ''}${own(c) || app.ownsSpaceOf(task) ? deleteBtn : ''}</li>`;
   })}`);
   // What the comments hold (links, checkboxes) is no stop for Tab either.
