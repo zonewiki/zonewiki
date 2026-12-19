@@ -21,12 +21,6 @@ import (
 // text) and its day (YYYY-MM-DD, in the wiki's timezone).
 type Removal struct{ Sha, Parent, Date, Path, To string }
 
-// removalOf: the history's removal rm as a Removal, its day in zone.
-func (st *Store) removalOf(rm storage.Removal) Removal {
-	return Removal{Sha: string(rm.Version), Parent: string(rm.Parent), Date: rm.At.In(st.Zone()).Format("2006-01-02"),
-		Path: rm.Rel, To: rm.To}
-}
-
 // RemovedTexts: each removal's file (Path) as its Parent has it ("" where
 // that has none, and for a name with a line break), all read in one go:
 // the removals of the folders they lie directly in, with their texts

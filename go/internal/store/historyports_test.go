@@ -82,6 +82,13 @@ func portBlob(st *Store, v, rel string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
+// portRemoval: the history's removal rm as a Removal, its day in the
+// wiki's zone.
+func portRemoval(st *Store, rm storage.Removal) Removal {
+	return Removal{Sha: string(rm.Version), Parent: string(rm.Parent), Date: rm.At.In(st.Zone()).Format("2006-01-02"),
+		Path: rm.Rel, To: rm.To}
+}
+
 // portRemovals: History's Deleted of the whole wiki after the version
 // after ("": from the start), as Removals, newest first.
 func portRemovals(st *Store, after string) (rs []Removal, err error) {
@@ -91,7 +98,7 @@ func portRemovals(st *Store, after string) (rs []Removal, err error) {
 	}
 	defer cancel()
 	err = h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: storage.Version(after)}, func(rm storage.Removal) bool {
-		rs = append(rs, st.removalOf(rm))
+		rs = append(rs, portRemoval(st, rm))
 		return true
 	})
 	return rs, err
@@ -106,7 +113,7 @@ func portRemovalsOf(st *Store, rel string) (rs []Removal, err error) {
 	}
 	defer cancel()
 	err = h.Deleted(ctx, storage.DeletedAsk{Rel: rel}, func(rm storage.Removal) bool {
-		rs = append(rs, st.removalOf(rm))
+		rs = append(rs, portRemoval(st, rm))
 		return true
 	})
 	return rs, err

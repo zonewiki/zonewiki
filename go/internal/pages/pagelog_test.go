@@ -1,12 +1,12 @@
 package pages
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +14,6 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
 )
 
 // pageLogWiki: a wiki whose pages' histories have what a page's log must
@@ -123,34 +122,61 @@ func pageLogWiki(t *testing.T) *Pages {
 }
 
 // pageLogFileLog: the commits of the file rel, newest first, from HEAD
-// (before "") or before a commit, at most n (0: all), with what each did
-// to it, as the history's Log of one file gives them (no move followed):
-// what store.FileLog gave, field for field.
+// (before "") or from the first parent of the commit before, at most n
+// (0: all), with what each did to it: what store.FileLog gave, field for
+// field, read from git's own log of the file (git log -z --raw --numstat,
+// no move followed), so that the marks of git's trailers, the line counts,
+// Created and the merges' picking are checked against git.
 func pageLogFileLog(t *testing.T, cn *Pages, before, rel string, n int) []history.GitEntry {
 	t.Helper()
-	var out []history.GitEntry
-	now := time.Now()
-	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{Rel: rel, Before: storage.Version(before), Max: n, Files: true, Lines: true}, func(c storage.Change) bool {
-		e := history.GitEntry{Sha: string(c.ID), Date: c.AuthorAt.Format("2006-01-02"), Rel: history.RelativeAge(c.AuthorAt, now),
-			Time: c.AuthorAt.In(cn.Zone()).Format("2006-01-02 15:04"), Msg: history.Subject(c.Message), Author: cn.CommitAuthor(c.Author),
-			Email: c.Email, CommitMark: history.CommitMarkOfMessage(c.Message), Path: rel}
-		for _, f := range c.Files {
-			if f.Rel == rel && len(c.Parents) < 2 { // a merge made nothing and counted nothing
-				e.Created = f.How == storage.Added
-				e.Added, e.Deleted = max(f.Added, 0), max(f.Deleted, 0)
+	from := "HEAD"
+	if before != "" {
+		from = before + "^"
+	}
+	args := []string{"log", "--no-textconv", "--no-ext-diff"}
+	if n > 0 {
+		args = append(args, "-n", strconv.Itoa(n))
+	}
+	args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
+		"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f%ae\x1f"+history.MarkFormat+"\x1f%s", from, "--", rel)
+	r := cn.RunGit(args...)
+	if r.Code != 0 {
+		t.Fatalf("git log of %s: %s", rel, r.Stderr)
+	}
+	var entries []history.GitEntry
+	for _, record := range history.LogRecords(r.Stdout) {
+		parts := strings.SplitN(record.Head, "\x1f", 10)
+		if len(parts) != 10 {
+			continue
+		}
+		e := history.GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5],
+			Msg: parts[9], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8]), Path: rel}
+		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
+		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
+		for i := 0; i < len(record.Fields); i++ {
+			field := record.Fields[i]
+			if strings.HasPrefix(field, ":") {
+				f := strings.Fields(field)
+				e.Created = e.Created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
+				i++ // its name
+				continue
+			}
+			if cols := strings.SplitN(field, "\t", 3); len(cols) == 3 {
+				if n, err := strconv.Atoi(cols[0]); err == nil {
+					e.Added += n
+				}
+				if n, err := strconv.Atoi(cols[1]); err == nil {
+					e.Deleted += n
+				}
 			}
 		}
-		out = append(out, e)
-		return true
-	})
-	if err != nil {
-		t.Fatal(err)
+		entries = append(entries, e)
 	}
-	return out
+	return entries
 }
 
-// pageLogOld: a page's log as GitLog read it from FileLog (the history's
-// Log of one file, pageLogFileLog) and store.RenamedTo before it read the
+// pageLogOld: a page's log as GitLog read it from FileLog (git's log of one
+// file, pageLogFileLog) and store.RenamedTo before it read the
 // history's Log by moves, its loop and renameCut as they were: the oracle
 // the new log is held to.
 func pageLogOld(t *testing.T, cn *Pages, rel string, max int) []history.GitEntry {
@@ -213,7 +239,7 @@ func pageLogUnclocked(entries []history.GitEntry) {
 // merge, a binary file, whole and a few at a time; and each version's
 // files and moves are those CommitsChanges and CommitsRenames gave.
 func TestPageLogListsWhatFileLogListed(t *testing.T) {
-	storeOnDiskOnly(t, "the page log against git's own log of the file, merges among it")
+	storeOnDiskOnly(t, "the page log against git's own log of the file (git log, RunGit), merges among it")
 	cn := pageLogWiki(t)
 	if cn.OnePast(layouttest.Own("alice", "s.md"), "c2.md") {
 		t.Fatal("the move in is no move between spaces: the test proves nothing of it")
@@ -267,7 +293,7 @@ func pageLogRows(entries []history.GitEntry) string {
 // left it out (its history simplification): the history's Log chooses its
 // versions as git's log does and reads a merge's files apart.
 func TestPageLogLeavesOutAMergeGitsLogLeftOut(t *testing.T) {
-	storeOnDiskOnly(t, "the page log against git's own log of the file, merges among it")
+	storeOnDiskOnly(t, "the page log against git's own log of the file (git log, RunGit), merges among it")
 	cn := pageLogWiki(t)
 	path := filepath.Join(cn.Cfg.Data, "x", "side.md")
 	want := pageLogOld(t, cn, "x/side.md", 0)

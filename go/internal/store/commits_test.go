@@ -183,3 +183,28 @@ func TestCommittedSince(t *testing.T) {
 		t.Errorf("a commit git hasn't: %v", err)
 	}
 }
+
+// A merge-base that fails with exit 1 and says why (as git's "no" never
+// does, and as gitrepo answers a git that couldn't start) isn't "not in
+// that line": the Log from a commit says it couldn't, never ErrNoVersion,
+// so no caller takes it as sure.
+func TestLogAfterWithAMergeBaseFailingWithOneIsNoAnswer(t *testing.T) {
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	first := commitsHead(t, st)
+	g.write(st, "a.md", "# A\ntwo\n")
+	head := commitsHead(t, st)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in merge-base) echo 'fatal: failing on purpose' >&2; exit 1;; esac; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if cs, err := portChanges(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(first), Upto: storage.Version(head), Max: 1}); err == nil || errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("a failing merge-base (exit 1, an error said) answered %v, %v as sure", cs, err)
+	}
+}

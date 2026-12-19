@@ -389,13 +389,17 @@ func TestLogOfFoldersKnowsTheOtherFiles(t *testing.T) {
 			}
 			continue
 		}
+		if len(log) != 1 {
+			t.Errorf("%q: %+v, want one commit", folders, log)
+			continue
+		}
 		var got []string
 		for _, f := range log[0].Files {
 			got = append(got, f.Rel)
 		}
-		slices.Sort(got)
-		if len(log) != 1 || len(got) != len(all) {
-			t.Errorf("%q: %+v, want one commit of %d files", folders, log, len(all))
+		wantAll := slices.Sorted(slices.Values(all))
+		if slices.Sort(got); !slices.Equal(got, wantAll) {
+			t.Errorf("%q: the files %q, want all of them %q", folders, got, wantAll)
 		}
 	}
 }

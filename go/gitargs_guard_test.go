@@ -14,7 +14,7 @@ import (
 // written in the store (go/internal/store), the git store
 // (go/internal/gitstore, which takes the store's git over: storage plan
 // B6) or in gitrepo, which runs git (go/internal/gitrepo), and above them a layer asks an operation that says
-// what it reads (FileLog, the git store's History). So the
+// what it reads (the git store's History). So the
 // rules a git call keeps (a pathspec after "--", a commit's id checked, the
 // repository's own diff settings left out) are kept in one place, and a new
 // call above the store is a new operation of the store, not one more list.
@@ -55,7 +55,7 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, len(found[where])) }))
 	}
 	holdTo(t, []string{"internal/store", "internal/gitstore", "internal/gitrepo"}, found, gitArgsToday, "git called with an argument list (or a program started)",
-		"Ask the store's operation for it (internal/store/pagehistory.go), or add one there that says what it reads.")
+		"Ask the store's operation for it (the git store's History, internal/gitstore), or add one there that says what it reads.")
 }
 
 // gitArgsCallers: what runs git with an argument list: the store's and

@@ -29,10 +29,10 @@ func TestLogSinceIsEachFilesCommitsFromTheOldest(t *testing.T) {
 	if !slices.Equal(h["a.md"], []string{a3, a2}) || !slices.Equal(h["b.md"], []string{b1}) || len(h) != 2 {
 		t.Errorf("since b's commit: %v", h)
 	}
-	if got, want := h["a.md"][:1], st.HistoryOf(nil, "a.md", 1); !slices.Equal(got, want) || !slices.Equal(got, []string{a3}) {
+	if got, want := h["a.md"][:1], st.HistoryOf("a.md", 1); !slices.Equal(got, want) || !slices.Equal(got, []string{a3}) {
 		t.Errorf("the newest of a: %v from the log, %v from lastCommitsOf", got, want)
 	}
-	if got := st.HistoryOf(nil, "a.md", 5); len(got) != 3 || got[0] != a3 {
+	if got := st.HistoryOf("a.md", 5); len(got) != 3 || got[0] != a3 {
 		t.Errorf("the whole log of a: %v", got)
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
 
@@ -176,13 +175,9 @@ func (st *Store) lastCommitsOf(rel string, n int) []string {
 }
 
 // HistoryOf: the last n commits that changed rel, as lastCommitsOf gives
-// them, from h; a nil history asks the history.
+// them.
 // Tests' alone: no code of Zonewiki calls it, and it takes git's ids
 // (history.ShaRE), no other store's.
-func (st *Store) HistoryOf(h history.FileHistory, rel string, n int) []string {
-	if h == nil {
-		return st.lastCommitsOf(rel, n)
-	}
-	last := h[rel]
-	return last[:min(n, len(last))]
+func (st *Store) HistoryOf(rel string, n int) []string {
+	return st.lastCommitsOf(rel, n)
 }

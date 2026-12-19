@@ -45,7 +45,7 @@ func versionReadsNone(st *Store, wrote, changed, moved string) []string {
 	say("CommitsRenames", len(st.CommitsRenames([]string{moved})) != 0)
 	_, _, _, err = st.RenamedTo(moved, "b.md")
 	say("RenamedTo", err == nil)
-	say("HistoryOf", st.HistoryOf(nil, "b.md", 2) != nil)
+	say("HistoryOf", st.HistoryOf("b.md", 2) != nil)
 	_, err = portChanges(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(wrote), Files: true})
 	say("Log after a version", err == nil)
 	_, err = portChanges(st, storage.LogAsk{In: storage.Whole(), Files: true})
@@ -108,7 +108,7 @@ func TestVersionReadsAnswer(t *testing.T) {
 	if got, err := portIDs(st, storage.LogAsk{In: storage.Whole(), Max: 3}); err != nil || len(got) != 3 || got[0] != moved || got[1] != changed || slices.Contains(got, wrote) {
 		t.Errorf("the latest three, newest first: %v %v", got, err)
 	}
-	if st.HistoryOf(nil, "b.md", 0) != nil {
+	if st.HistoryOf("b.md", 0) != nil {
 		t.Error("none asked: some")
 	}
 }
@@ -156,7 +156,7 @@ func TestVersionReadsRefuseWhereOnePartFails(t *testing.T) {
 	} else {
 		cancel()
 	}
-	if got := st.HistoryOf(nil, "b.md", 3); !slices.Equal(got, []string{moved}) {
+	if got := st.HistoryOf("b.md", 3); !slices.Equal(got, []string{moved}) {
 		t.Errorf("HistoryOf b, its log readable: %v", got)
 	}
 
