@@ -2134,19 +2134,21 @@ func (s x4Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, e
 	return s.Store.Land(ctx, l)
 }
 
-// x4WrapStores: store.OpenerInUse() (the SQLite store's opener, set under the
-// tag sqlitestore) wrapped for the rest of the test, each store it opens
-// handed out as wrap makes it (a test's double around it), closed when
-// the test ends; skipped with skip where store.OpenerInUse() is nil (git's store).
-// Not parallel: store.OpenerInUse() is the process's. The one swap of the store's opener
-// for a double in content's tests (x4OnSQLite, writersOnSQLiteAs). inner:
-// the store under the double opened last and still open.
+// x4WrapStores: the SQLite store's opener (writersSQLiteOpen, set under
+// the tag sqlitestore) in store.OpenerInUse() for the rest of the test,
+// each store it opens handed out as wrap makes it (a test's double around
+// it), closed when the test ends; skipped with skip where
+// writersSQLiteOpen is nil (a build without the tag). Not parallel:
+// store.OpenerInUse() is the process's, put back after. The one swap of
+// the store's opener for a double in tasks's tests (x4OnSQLite,
+// writersOnSQLiteAs). inner: the store under the double opened last and
+// still open.
 func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.Store) (inner func() storage.Store) {
 	t.Helper()
-	before := store.OpenerInUse()
-	if before == nil {
+	if writersSQLiteOpen == nil {
 		t.Skip(skip)
 	}
+	before, sqliteOpen := store.OpenerInUse(), writersSQLiteOpen(t)
 	var mu sync.Mutex
 	var open []storage.Store
 	closed := func(s storage.Store) {
@@ -2154,9 +2156,9 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 		defer mu.Unlock()
 		open = slices.DeleteFunc(open, func(o storage.Store) bool { return o == s })
 	}
-	o := *before
+	o := store.Opener{Caps: storage.Caps{History: true}}
 	o.Open = func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
-		s, err := before.Open(db, rules, sync)
+		s, err := sqliteOpen(db, rules, sync)
 		if err != nil {
 			return nil, err
 		}
