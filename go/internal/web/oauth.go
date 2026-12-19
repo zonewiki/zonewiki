@@ -482,7 +482,7 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := sv.newCode(access.AuthCode{User: user.Name, Client: q.client.Name, ClientHash: people.HashToken(q.ClientID),
-		RedirectURI: q.RedirectURI, RedirectHost: to.Host, Challenge: q.Challenge, Less: given})
+		RedirectURI: q.RedirectURI, RedirectHost: to.Host, Challenge: q.Challenge, Less: given, Stamp: sv.passwordStamp(s, user.Name)})
 	// Not a redirect: the page policy lets a form lead only to Zonewiki itself
 	// (form-action 'self', which browsers hold a form's redirects to), so
 	// the answer is a page that sends the browser on, and shows the way as
@@ -679,7 +679,13 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (access.Gran
 		case !validGrantUser(s, c.User):
 			return none, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
 		}
-		tokens, id, err := sv.wk.Access.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less, may)
+		// And the password it was allowed with is still theirs in the newest
+		// set, asked as the connection is written: one allowed before a
+		// reset (by whoever may have taken the account) makes none after it.
+		mayStill := func(user string) bool {
+			return may(user) && access.SameHash(c.Stamp, sv.passwordStamp(sv.wk.Store.LatestSettings(), user))
+		}
+		tokens, id, err := sv.wk.Access.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less, mayStill)
 		if errors.Is(err, access.ErrNoGrant) {
 			return none, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
 		}

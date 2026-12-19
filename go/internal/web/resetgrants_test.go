@@ -1,0 +1,58 @@
+package web
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
+)
+
+// resetGrantsExchange: the access token the token route gives for a code
+// of alice's, made with c's stamp, "" if none.
+func resetGrantsExchange(t *testing.T, wk *wiki.Wiki, c access.AuthCode, after func()) string {
+	t.Helper()
+	sv := web(wk)
+	cb := "https://client.example/cb"
+	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
+	verifier := strings.Repeat("a", 43)
+	sum := sha256.Sum256([]byte(verifier))
+	c.User, c.Client, c.ClientHash, c.RedirectURI, c.RedirectHost = "alice", "C", people.HashToken(clientID), cb, "client.example"
+	c.Challenge = base64.RawURLEncoding.EncodeToString(sum[:])
+	code := sv.newCode(c)
+	after()
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
+		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()
+	req := httptest.NewRequest("POST", "/oauth/token", strings.NewReader(form))
+	req.Host = "localhost:5000"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	sv.NewHandler().ServeHTTP(w, req)
+	var tokens struct {
+		Access string `json:"access_token"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &tokens)
+	return tokens.Access
+}
+
+// A code allowed under the old password makes no connection once a new
+// one is set (a reset link: whoever allowed it may have taken the account,
+// and the reset's ending of the connections ran before the exchange).
+func TestACodeOfAnOldPasswordMakesNoConnection(t *testing.T) {
+	wk := raceWiki(t)
+	newPassword := change(t, wk, func(f *settingsfile.File) { f.Set("alice", "password", people.HashPassword("new-pw")) })
+	stamp := web(wk).passwordStamp(wk.Store.Settings(), "alice")
+	if tok := resetGrantsExchange(t, wk, access.AuthCode{Stamp: stamp}, newPassword); tok != "" {
+		t.Error("a code of the old password made a connection")
+	}
+	stamp = web(wk).passwordStamp(wk.Store.LatestSettings(), "alice")
+	if tok := resetGrantsExchange(t, wk, access.AuthCode{Stamp: stamp}, func() {}); tok == "" {
+		t.Error("a code of the password in effect made no connection")
+	}
+}

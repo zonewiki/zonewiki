@@ -71,6 +71,7 @@ type AuthCode struct {
 	Taken                                                          bool   // used once: no code any more
 	Grant                                                          string // the connection made with it ("" while it is made, or none was)
 	Again                                                          bool   // used again while its connection was made
+	Stamp                                                          string // the user's password stamp it was allowed with: a new password since makes no connection of it
 }
 
 // Asker: user through a connection that was given l less: who asks with
