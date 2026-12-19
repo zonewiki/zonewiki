@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
 )
 
 // pinnedFindGit runs git in dir as git runs by default, looking for the
@@ -73,7 +74,7 @@ func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
 	if r := st.RunGit("show", "HEAD:secret.md"); r.Code == 0 || strings.Contains(r.Stdout, "outer secret") {
 		t.Errorf("the outer repository's file was read: %+v", r)
 	}
-	if log, err := st.FileLog("", "a.md", 0); err == nil {
+	if log, err := portChanges(st, storage.LogAsk{Rel: "a.md"}); err == nil {
 		t.Errorf("a page's log answered: %+v", log)
 	}
 	b := filepath.Join(outer, "wiki", "b.md")

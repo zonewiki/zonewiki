@@ -317,9 +317,9 @@ func TestHungGitCountsAsFailed(t *testing.T) {
 	}
 }
 
-// GitLogAll fills its limit with the commits see takes, however far back
-// they are: here across several of its (growing) batches.
-func TestGitLogAllFillsTheLimit(t *testing.T) {
+// History's Log in a folder fills its Max with the commits that touched
+// it, however far back they are among the commits of other folders.
+func TestLogInAFolderFillsTheLimit(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -331,29 +331,32 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 	for i := range 160 {
 		name := fmt.Sprintf("hidden/p%d.md", i)
 		if i%40 == 0 {
-			name = fmt.Sprintf("p%d.md", i)
+			name = fmt.Sprintf("shown/p%d.md", i)
 			want = append([]string{name}, want...)
 		}
 		writePage(t, st, name)
 		st.GitCommit("", "Add "+name, filepath.Join(st.Cfg.Data, name))
 	}
-	see := func(_, path string) bool { return !strings.HasPrefix(path, "hidden/") }
-	var got []string
-	for _, e := range must(st.GitLogAll("", nil, 3, see, nil)) {
-		got = append(got, e.Files...)
+	files := func(max int) (got []string) {
+		for _, c := range must(portChanges(st, storage.LogAsk{In: storage.Under("shown"), Max: max, Files: true})) {
+			for _, f := range c.Files {
+				got = append(got, f.Rel)
+			}
+		}
+		return got
 	}
-	if !reflect.DeepEqual(got, want[:3]) {
+	if got := files(3); !reflect.DeepEqual(got, want[:3]) {
 		t.Errorf("%v, want %v", got, want[:3])
 	}
-	if n := len(must(st.GitLogAll("", nil, 10, see, nil))); n != 5 { // and the initial import (index.md)
-		t.Errorf("all of them: %d", n)
+	if got := files(10); !reflect.DeepEqual(got, want) {
+		t.Errorf("all of them: %v", got)
 	}
 }
 
-// A log of some paths lists of each commit the files git lists for those
-// paths, and keeps the commit's other files as outside (for HideNames:
-// what a message hides doesn't depend on the paths).
-func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
+// A log of some folders lists the commits git lists for those folders,
+// each with all its files: what a message hides doesn't depend on the
+// folders.
+func TestLogOfFoldersKnowsTheOtherFiles(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -368,36 +371,40 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 		files = append(files, filepath.Join(st.Cfg.Data, name))
 	}
 	st.GitCommit("", "Add them", files...)
-	for _, paths := range [][]string{{"notes/"}, {"notes.md"}, {"notes/sub/", "notesx/c.md"}, {"notes//"}, {"notesx/../notes/"}, {"nowhere/"}} {
+	for _, folders := range [][]string{{"notes"}, {"notes/sub"}, {"notes/sub", "notesx"}, {"nowhere"}} {
+		var paths []string
+		for _, f := range folders {
+			paths = append(paths, f+"/")
+		}
 		var want []string // as git lists them for the paths alone
 		for _, name := range strings.Split(st.RunGit(append([]string{"log", "-z", "-n", "1", "--name-only", "--format=", "--"}, paths...)...).Stdout, "\x00") {
 			if name = strings.TrimSpace(name); name != "" {
 				want = append(want, name)
 			}
 		}
-		entries := must(st.GitLogAll("", paths, 10, nil, nil))
+		log := must(portChanges(st, storage.LogAsk{In: storage.Under(folders...), Files: true}))
 		if len(want) == 0 {
-			if len(entries) != 0 {
-				t.Errorf("%q: %+v", paths, entries)
+			if len(log) != 0 {
+				t.Errorf("%q: %+v", folders, log)
 			}
 			continue
 		}
-		if len(entries) != 1 || !slices.Equal(entries[0].Files, want) || entries[0].Hidden != 0 ||
-			len(entries[0].Files)+len(entries[0].Outside) != len(all) || slices.ContainsFunc(entries[0].Outside, func(c FileChange) bool { return slices.Contains(want, c.Path) }) {
-			t.Errorf("%q: %+v, want the files %q", paths, entries, want)
+		var got []string
+		for _, f := range log[0].Files {
+			got = append(got, f.Rel)
 		}
-	}
-	if e := must(st.GitLogAll("", nil, 1, nil, nil))[0]; len(e.Files) != len(all) || e.Outside != nil {
-		t.Errorf("no paths: %+v", e)
+		slices.Sort(got)
+		if len(log) != 1 || len(got) != len(all) {
+			t.Errorf("%q: %+v, want one commit of %d files", folders, log, len(all))
+		}
 	}
 }
 
-// A path with a "/" after it is a folder only, as git reads it: the log of
-// solo/ lists no file named solo, in a commit that put the folder where the
-// file was neither; and a commit with files of several folders outside the
-// paths keeps them all. Each commit's files are held against git's own
-// listing for the paths.
-func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
+// A folder is a folder only: the log of solo lists no commit for a file
+// named solo, only the one that put the folder where the file was; and a
+// commit with files of several folders is found by each folder. Each
+// folder's commits are held against git's own listing for it.
+func TestLogInAFolderTakesAFolderOnly(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -427,28 +434,16 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 	if r := st.RunGit("log", "-1", "--name-status", "--no-renames", "--format="); !strings.Contains(r.Stdout, "D\tsolo\n") || !strings.Contains(r.Stdout, "A\tsolo/a.md") {
 		t.Fatalf("the commit doesn't put the folder where the file was: %q", r.Stdout)
 	}
-	for _, paths := range [][]string{{"solo/"}, {"solo"}, {"solo", "solo/"}, {"solo/", "solo"}, {"solo/", "other.md"}, {"solo/sub/"}, {"solo/sub"}, {"other.md/"}} {
-		entries := must(st.GitLogAll("", paths, 10, nil, nil))
+	for _, folders := range [][]string{{"solo"}, {"solo/sub"}, {"solo", "solo/sub"}, {"solo", "dev"}} {
+		var paths []string
+		for _, f := range folders {
+			paths = append(paths, f+"/")
+		}
+		got := must(portIDs(st, storage.LogAsk{In: storage.Under(folders...)}))
 		commits := strings.Fields(st.RunGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
-		if len(entries) != len(commits) {
-			t.Errorf("%q: %d commits, git lists %d", paths, len(entries), len(commits))
-			continue
+		if !slices.Equal(got, commits) {
+			t.Errorf("%q: %v, git lists %v", folders, got, commits)
 		}
-		for i, e := range entries {
-			var want []string // as git lists the commit's files for the paths alone
-			for _, name := range strings.Split(st.RunGit(append([]string{"diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", e.Sha, "--"}, paths...)...).Stdout, "\x00") {
-				if name != "" {
-					want = append(want, name)
-				}
-			}
-			all := strings.Count(st.RunGit("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", e.Sha).Stdout, "\x00")
-			if e.Sha != commits[i] || !slices.Equal(e.Files, want) || len(e.Files)+len(e.Outside) != all {
-				t.Errorf("%q, %q: the files %q and outside %q, git lists %q of %d", paths, e.Msg, e.Files, e.Outside, want, all)
-			}
-		}
-	}
-	if e := must(st.GitLogAll("", []string{"other.md"}, 1, nil, nil)); len(e) != 1 || !slices.Equal(e[0].Outside, []FileChange{{Path: "solo", Kind: 'A'}, {Path: layouttest.Space("dev", "c to d.md"), Kind: 'A'}, {Path: layouttest.Own("alice", "a, b.md"), Kind: 'A'}}) {
-		t.Errorf("the files outside other.md: %+v", e)
 	}
 }
 

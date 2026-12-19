@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
 )
 
 // sha256Repo: a wiki with git whose repository names its objects by
@@ -40,11 +41,11 @@ func TestSHA256CommitIDsAreCommits(t *testing.T) {
 	if len(head) != 64 {
 		t.Fatalf("head %q: not SHA-256", head)
 	}
-	if _, rs, ok := st.RemovalsSince("", head); !ok || len(rs) == 0 || rs[0].Path != "a.md" {
-		t.Errorf("RemovalsSince: %+v %v", rs, ok)
+	if rs, err := portRemovals(st, ""); err != nil || len(rs) == 0 || rs[0].Path != "a.md" {
+		t.Errorf("Deleted: %+v %v", rs, err)
 	}
-	if log, err := st.FileLog(head, "a.md", 0); err != nil || len(log) != 2 {
-		t.Errorf("FileLog before the deletion: %+v %v", log, err)
+	if log, err := portChanges(st, storage.LogAsk{Rel: "a.md", Before: storage.Version(head)}); err != nil || len(log) != 2 {
+		t.Errorf("Log of a.md before the deletion: %+v %v", log, err)
 	}
 	for _, s := range []string{head, head[:7], strings.Repeat("0", 40)} {
 		if !history.ShaRE.MatchString(s) {

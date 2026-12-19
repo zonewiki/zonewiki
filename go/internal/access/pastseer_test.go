@@ -5,6 +5,7 @@ package access
 // had (tests moved from the wiki's changes_test.go).
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,11 +37,11 @@ func movedGitAccess(t *testing.T) *Access {
 func movedHeadSHA(t *testing.T, ac *Access) string {
 	t.Helper()
 	if store.OpenerInUse() != nil {
-		sha, ok := ac.Head()
-		if !ok {
-			t.Fatal("no head in the wiki's store")
+		v, err := ac.HistoryStore().Head(context.Background())
+		if err != nil || v == "" {
+			t.Fatal("no head in the wiki's store:", err)
 		}
-		return sha
+		return string(v)
 	}
 	return strings.TrimSpace(ac.RunGit("rev-parse", "HEAD").Stdout)
 }

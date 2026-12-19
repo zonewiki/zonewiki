@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/storage"
 )
 
 // historyDelegatesRepo: a wiki with a page written, changed, then
@@ -23,25 +24,25 @@ func historyDelegatesRepo(t *testing.T) (st *Store, wrote, changed, removed stri
 // Each of the history's reads that the store hands on (its delegates
 // over the git store's History) answers "couldn't say" where the git it
 // runs fails (here each of git's reads), never "none", "no" or "no
-// history": Head, CommittedSince, RemovalsSince,
-// RemovedTexts and LastRemoval.
+// history": Head, Log after a version, Deleted, and the store's
+// RemovedTexts.
 func TestHistoryDelegatesRefuseWhereGitFails(t *testing.T) {
 	st, wrote, changed, removed := historyDelegatesRepo(t)
 	deletedHistoryFailingGit(t, "rev-parse", "log", "cat-file", "ls-tree", "diff-tree", "merge-base", "symbolic-ref", "for-each-ref")
-	if sha, ok := st.Head(); ok {
+	if sha, err := portHeadErr(st); err == nil {
 		t.Errorf("Head: %q", sha)
 	}
-	if committed, ok := st.CommittedSince(wrote); ok {
-		t.Errorf("CommittedSince: %v", committed)
+	if cs, err := portSince(st, wrote); err == nil {
+		t.Errorf("Log after: %v", cs)
 	}
-	if all, rs, ok := st.RemovalsSince(changed, removed); ok {
-		t.Errorf("RemovalsSince: %v %+v", all, rs)
+	if rs, err := portRemovals(st, changed); err == nil {
+		t.Errorf("Deleted: %+v (removed %s)", rs, removed)
 	}
 	if texts, ok := st.RemovedTexts([]Removal{{Parent: changed, Path: "a.md"}}); ok {
 		t.Errorf("RemovedTexts: %q", texts)
 	}
-	if rm, ok := st.LastRemoval("a.md", func(Removal) bool { return true }); ok {
-		t.Errorf("LastRemoval: %+v", rm)
+	if rs, err := portRemovalsOf(st, "a.md"); err == nil {
+		t.Errorf("Deleted of a.md: %+v", rs)
 	}
 }
 
@@ -54,20 +55,20 @@ func TestHistoryDelegatesRefuseWithoutTheRepository(t *testing.T) {
 	if err := os.Rename(filepath.Join(st.Cfg.Data, ".git"), filepath.Join(st.Cfg.Data, ".git-away")); err != nil {
 		t.Fatal(err)
 	}
-	if sha, ok := st.Head(); ok {
+	if sha, err := portHeadErr(st); err == nil {
 		t.Errorf("Head: %q", sha)
 	}
-	if committed, ok := st.CommittedSince(wrote); ok {
-		t.Errorf("CommittedSince: %v", committed)
+	if cs, err := portSince(st, wrote); err == nil {
+		t.Errorf("Log after: %v", cs)
 	}
-	if all, rs, ok := st.RemovalsSince("", removed); ok {
-		t.Errorf("RemovalsSince: %v %+v", all, rs)
+	if rs, err := portRemovals(st, ""); err == nil {
+		t.Errorf("Deleted: %+v", rs)
 	}
 	if texts, ok := st.RemovedTexts([]Removal{{Parent: changed, Path: "a.md"}}); ok {
 		t.Errorf("RemovedTexts: %q", texts)
 	}
-	if is, ok := st.IsAncestor(wrote, changed); ok {
-		t.Errorf("IsAncestor: %v", is)
+	if cs, err := portChanges(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(wrote), Upto: storage.Version(changed), Max: 1}); err == nil {
+		t.Errorf("Log from wrote to changed: %v", cs)
 	}
 	if to, v, ok := st.Removed(removed, "a.md"); ok {
 		t.Errorf("Removed: %q %q", to, v)
@@ -75,45 +76,45 @@ func TestHistoryDelegatesRefuseWithoutTheRepository(t *testing.T) {
 }
 
 // The delegates answer what the history says of a short one: Removed's
-// last version, CommittedSince after the newest and before it, and a
-// removal's day in the wiki's timezone.
+// last version, the log after the newest and before it, and a removal's
+// day in the wiki's timezone.
 func TestHistoryDelegatesAnswer(t *testing.T) {
 	t.Parallel()
 	st, wrote, changed, removed := historyDelegatesRepo(t)
 	if to, v, ok := st.Removed(removed, "a.md"); !ok || to != "" || v != changed {
 		t.Errorf("Removed: %q %q %v, want the version %s", to, v, ok, changed)
 	}
-	if committed, ok := st.CommittedSince(wrote); !ok || !committed {
-		t.Errorf("CommittedSince the first: %v %v", committed, ok)
+	if cs, err := portSince(st, wrote); err != nil || len(cs) != 1 {
+		t.Errorf("Log after the first: %v %v", cs, err)
 	}
-	if committed, ok := st.CommittedSince(removed); !ok || committed {
-		t.Errorf("CommittedSince the newest: %v %v", committed, ok)
+	if cs, err := portSince(st, removed); err != nil || len(cs) != 0 {
+		t.Errorf("Log after the newest: %v %v", cs, err)
 	}
-	if committed, ok := st.CommittedSince(wrote, "elsewhere"); !ok || committed {
-		t.Errorf("CommittedSince in a folder nothing touched: %v %v", committed, ok)
+	if cs, err := portSince(st, wrote, "elsewhere"); err != nil || len(cs) != 0 {
+		t.Errorf("Log after the first in a folder nothing touched: %v %v", cs, err)
 	}
-	_, rs, ok := st.RemovalsSince("", removed)
-	if day := st.Now().Format("2006-01-02"); !ok || len(rs) != 1 || rs[0].Date != day {
-		t.Errorf("RemovalsSince: %+v %v, want one of %s", rs, ok, day)
+	rs, err := portRemovals(st, "")
+	if day := st.Now().Format("2006-01-02"); err != nil || len(rs) != 1 || rs[0].Date != day {
+		t.Errorf("Deleted: %+v %v, want one of %s", rs, err, day)
 	}
 }
 
 // Where the log of what was taken away fails while HEAD is read (a git
-// timed out on a long history, say), RemovalsSince and LastRemoval say
-// they couldn't, never "nothing was removed".
+// timed out on a long history, say), Deleted says it couldn't, never
+// "nothing was removed".
 func TestHistoryDelegatesRefuseWhereTheRemovalsCantBeRead(t *testing.T) {
 	st, _, changed, removed := historyDelegatesRepo(t)
 	deletedHistoryFailingGit(t, "--diff-filter=DR")
-	if sha, ok := st.Head(); !ok || sha != removed {
-		t.Fatalf("Head: %q %v", sha, ok)
+	if sha, err := portHeadErr(st); err != nil || string(sha) != removed {
+		t.Fatalf("Head: %q %v", sha, err)
 	}
 	for _, known := range []string{"", changed} {
-		if all, rs, ok := st.RemovalsSince(known, removed); ok {
-			t.Errorf("RemovalsSince(%q): %v %+v", known, all, rs)
+		if rs, err := portRemovals(st, known); err == nil {
+			t.Errorf("Deleted after %q: %+v", known, rs)
 		}
 	}
-	if rm, ok := st.LastRemoval("a.md", func(Removal) bool { return true }); ok {
-		t.Errorf("LastRemoval: %+v", rm)
+	if rs, err := portRemovalsOf(st, "a.md"); err == nil {
+		t.Errorf("Deleted of a.md: %+v", rs)
 	}
 }
 
@@ -123,50 +124,52 @@ func TestHistoryDelegatesRefuseWithoutTheFolder(t *testing.T) {
 	t.Parallel()
 	st, wrote, changed, removed := historyDelegatesRepo(t)
 	st.Cfg.Data = filepath.Join(t.TempDir(), "gone")
-	if sha, ok := st.Head(); ok {
+	if sha, err := portHeadErr(st); err == nil {
 		t.Errorf("Head: %q", sha)
 	}
-	if is, ok := st.IsAncestor(wrote, changed); ok {
-		t.Errorf("IsAncestor: %v", is)
+	if cs, err := portChanges(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(wrote), Upto: storage.Version(changed), Max: 1}); err == nil {
+		t.Errorf("Log from wrote to changed: %v", cs)
 	}
-	if committed, ok := st.CommittedSince(wrote); ok {
-		t.Errorf("CommittedSince: %v", committed)
+	if cs, err := portSince(st, wrote); err == nil {
+		t.Errorf("Log after: %v", cs)
 	}
-	if all, rs, ok := st.RemovalsSince("", removed); ok {
-		t.Errorf("RemovalsSince: %v %+v", all, rs)
+	if rs, err := portRemovals(st, ""); err == nil {
+		t.Errorf("Deleted: %+v", rs)
 	}
 	if texts, ok := st.RemovedTexts([]Removal{{Parent: changed, Path: "a.md"}}); ok {
 		t.Errorf("RemovedTexts: %q", texts)
 	}
-	if rm, ok := st.LastRemoval("a.md", func(Removal) bool { return true }); ok {
-		t.Errorf("LastRemoval: %+v", rm)
+	if rs, err := portRemovalsOf(st, "a.md"); err == nil {
+		t.Errorf("Deleted of a.md: %+v", rs)
 	}
 	if to, v, ok := st.Removed(removed, "a.md"); ok {
 		t.Errorf("Removed: %q %q", to, v)
 	}
 }
 
-// HEAD and an id followed by "^" name the commits they name; the first
-// commit's "^" and an id git hasn't name none: ok false.
-func TestHistoryDelegatesTakeHEADAndAParent(t *testing.T) {
+// A commit's first parent is in the Change the history gives (the root's
+// has none), its file read at it, and an id git hasn't names no version.
+func TestHistoryDelegatesTakeAParent(t *testing.T) {
 	t.Parallel()
 	st, wrote, _, removed := historyDelegatesRepo(t)
-	if is, ok := st.IsAncestor(removed+"^", "HEAD"); !ok || !is {
-		t.Errorf("IsAncestor(removed^, HEAD): %v %v", is, ok)
+	c := versionReadsChange(t, st, removed)
+	if len(c.Parents) != 1 {
+		t.Fatalf("the removal's parents: %v", c.Parents)
 	}
-	if text, ok := st.GitShow(removed+"^", filepath.Join(st.Cfg.Data, "a.md")); !ok || text == "" {
-		t.Errorf("GitShow at removed^: %q %v", text, ok)
+	if is, err := portChanges(st, storage.LogAsk{In: storage.Whole(), After: c.Parents[0], Upto: storage.Version(removed), Max: 1}); err != nil || len(is) != 1 {
+		t.Errorf("the parent in removed's history: %v %v", is, err)
+	}
+	if text, err := portText(st, string(c.Parents[0]), "a.md"); err != nil || text == "" {
+		t.Errorf("a.md at removed's parent: %q %v", text, err)
 	}
 	first := strings.TrimSpace(st.RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
-	for _, rev := range []string{first + "^", strings.Repeat("0", 40) + "^"} {
-		if text, ok := st.GitShow(rev, filepath.Join(st.Cfg.Data, "a.md")); ok {
-			t.Errorf("GitShow at %s: %q", rev, text)
-		}
+	if c := versionReadsChange(t, st, first); len(c.Parents) != 0 {
+		t.Errorf("the first commit's parents: %v", c.Parents)
 	}
-	if is, ok := st.IsAncestor(wrote, strings.Repeat("0", 40)); ok {
-		t.Errorf("IsAncestor of no commit: %v", is)
+	if text, err := portText(st, strings.Repeat("0", 40), "a.md"); err == nil {
+		t.Errorf("a.md at no commit: %q", text)
 	}
-	if committed, ok := st.CommittedSince(strings.Repeat("0", 40) + "^"); ok {
-		t.Errorf("CommittedSince no commit's parent: %v", committed)
+	if cs, err := portChanges(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(wrote), Upto: storage.Version(strings.Repeat("0", 40)), Max: 1}); err == nil {
+		t.Errorf("Log up to no commit: %v", cs)
 	}
 }

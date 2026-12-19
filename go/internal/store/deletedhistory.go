@@ -27,45 +27,6 @@ func (st *Store) removalOf(rm storage.Removal) Removal {
 		Path: rm.Rel, To: rm.To}
 }
 
-// RemovalsSince: the files the commits up to head (Head's answer) took
-// away, newest first, renames as git finds them against each commit's
-// first parent (a root commit's none): only those since known where head's
-// history has known, all of them otherwise (all true: known was "", or
-// the history was rewritten). ok false where the history couldn't give
-// them, for a known or head that isn't a commit id, and for a head that
-// is no longer HEAD (a commit landed since: the caller looks again).
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
-func (st *Store) RemovalsSince(known, head string) (all bool, rs []Removal, ok bool) {
-	if !history.ShaRE.MatchString(head) || known != "" && !history.ShaRE.MatchString(known) {
-		return false, nil, false
-	}
-	h, ctx, cancel, err := st.history()
-	if err != nil {
-		return false, nil, false
-	}
-	defer cancel()
-	if now, err := h.Head(ctx); err != nil || string(now) != head {
-		return false, nil, false
-	}
-	walk := func(after string) error {
-		rs = nil
-		return h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: storage.Version(after)}, func(rm storage.Removal) bool {
-			rs = append(rs, st.removalOf(rm))
-			return true
-		})
-	}
-	err = walk(known)
-	if all = known == ""; errors.Is(err, storage.ErrNoVersion) && !all {
-		// known is no longer in head's line: the whole again.
-		all, err = true, walk("")
-	}
-	if err != nil {
-		return false, nil, false
-	}
-	return all, rs, true
-}
-
 // RemovedTexts: each removal's file (Path) as its Parent has it ("" where
 // that has none, and for a name with a line break), all read in one go:
 // the removals of the folders they lie directly in, with their texts
@@ -106,32 +67,6 @@ func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 		return true
 	})
 	return texts, ok && err == nil && len(found) == len(asked)
-}
-
-// LastRemoval: the newest commit that took the file rel away and that
-// took accepts (asked newest first, each with its To: a log of the one
-// file sees a rename away as a deletion); ok false for none, and where the
-// history couldn't say, also where to one of them went: then no older one
-// answers in its place.
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
-func (st *Store) LastRemoval(rel string, took func(Removal) bool) (Removal, bool) {
-	h, ctx, cancel, err := st.history()
-	if err != nil {
-		return Removal{}, false
-	}
-	defer cancel()
-	var found Removal
-	var ok bool
-	err = h.Deleted(ctx, storage.DeletedAsk{Rel: rel}, func(rm storage.Removal) bool {
-		found = st.removalOf(rm)
-		ok = took(found)
-		return !ok
-	})
-	if err != nil || !ok {
-		return Removal{}, false
-	}
-	return found, true
 }
 
 // Removed: whether the commit sha took the file rel away (its first parent

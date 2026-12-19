@@ -21,7 +21,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
-	"time"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -51,14 +50,6 @@ type repo struct {
 	// rel inside it. In memory, as Zonewiki is one process; after a
 	// restart an uncommitted file's author is unknown.
 	drafts gitstore.DraftMap
-	// emptyTree: the empty tree's id in the repository at dir, as git
-	// said it ("": git couldn't; emptyTreeID, for ownDiff); its own lock,
-	// not held while git runs.
-	emptyTree struct {
-		sync.Mutex
-		dir, id string
-		failed  time.Time // when git last couldn't say
-	}
 	// setUp: the folder GitSetup found or made the repository in ("":
 	// none yet), for noRepository: in memory, as nothing on disk tells a
 	// folder before its first start from one whose .git went away under

@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // pageLogWiki: a wiki whose pages' histories have what a page's log must
@@ -120,9 +122,37 @@ func pageLogWiki(t *testing.T) *Pages {
 	return cn
 }
 
-// pageLogOld: a page's log as GitLog read it from store.FileLog and
-// store.RenamedTo before it read the history's Log, its loop and
-// renameCut as they were: the oracle the new log is held to.
+// pageLogFileLog: the commits of the file rel, newest first, from HEAD
+// (before "") or before a commit, at most n (0: all), with what each did
+// to it, as the history's Log of one file gives them (no move followed):
+// what store.FileLog gave, field for field.
+func pageLogFileLog(t *testing.T, cn *Pages, before, rel string, n int) []history.GitEntry {
+	t.Helper()
+	var out []history.GitEntry
+	now := time.Now()
+	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{Rel: rel, Before: storage.Version(before), Max: n, Files: true, Lines: true}, func(c storage.Change) bool {
+		e := history.GitEntry{Sha: string(c.ID), Date: c.AuthorAt.Format("2006-01-02"), Rel: history.RelativeAge(c.AuthorAt, now),
+			Time: c.AuthorAt.In(cn.Zone()).Format("2006-01-02 15:04"), Msg: history.Subject(c.Message), Author: cn.CommitAuthor(c.Author),
+			Email: c.Email, CommitMark: history.CommitMarkOfMessage(c.Message), Path: rel}
+		for _, f := range c.Files {
+			if f.Rel == rel && len(c.Parents) < 2 { // a merge made nothing and counted nothing
+				e.Created = f.How == storage.Added
+				e.Added, e.Deleted = max(f.Added, 0), max(f.Deleted, 0)
+			}
+		}
+		out = append(out, e)
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// pageLogOld: a page's log as GitLog read it from FileLog (the history's
+// Log of one file, pageLogFileLog) and store.RenamedTo before it read the
+// history's Log by moves, its loop and renameCut as they were: the oracle
+// the new log is held to.
 func pageLogOld(t *testing.T, cn *Pages, rel string, max int) []history.GitEntry {
 	t.Helper()
 	var entries []history.GitEntry
@@ -132,7 +162,7 @@ func pageLogOld(t *testing.T, cn *Pages, rel string, max int) []history.GitEntry
 		if max > 0 {
 			n = max - len(entries)
 		}
-		got := must(cn.FileLog(before, name, n))
+		got := pageLogFileLog(t, cn, before, name, n)
 		cut, old := -1, ""
 		for i := range got {
 			if !got[i].Created {

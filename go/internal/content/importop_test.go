@@ -1,6 +1,8 @@
 package content
 
 import (
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -82,8 +85,14 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		}
 	}
 	if store.OpenerInUse() == nil {
-		if b, ok := cn.GitBlob("HEAD", layouttest.Uploads(layouttest.Main, "pic.png")); !ok || string(b) != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
-			t.Errorf("the picture in git: %q", b)
+		f, err := cn.HistoryStore().OpenAt(context.Background(), storage.Version(storeHead(t, cn)), layouttest.Uploads(layouttest.Main, "pic.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(f)
+		f.Close()
+		if err != nil || string(b) != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
+			t.Errorf("the picture in git: %q %v", b, err)
 		}
 	}
 	var size int64

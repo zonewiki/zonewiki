@@ -41,7 +41,7 @@ func TestNoLayerShadowsWhatItEmbeds(t *testing.T) {
 		{s.content, "Content", s.pages, "Pages", 35, "CanSee"},
 		{s.content, "Content", s.tasks, "Tasks", 35, "CanSee"},
 		{s.shared, "Shared", s.access, "Access", 80, "CanSee"},
-		{s.access, "Access", s.store, "Store", 270, "Head"},
+		{s.access, "Access", s.store, "Store", 270, "RunGit"},
 	} {
 		layer, _ := row.pkg.Scope().Lookup(row.name).(*types.TypeName)
 		embedded, _ := row.below.Scope().Lookup(row.belowName).(*types.TypeName)

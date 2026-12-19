@@ -43,7 +43,14 @@ func TestOnSQLiteAVersionsMovesAreReadByItsOwnID(t *testing.T) {
 	if _, _, old, err := st.RenamedTo("../"+moved, "b.md"); err == nil || old != "" {
 		t.Errorf("RenamedTo of no version: %q %v, want refused", old, err)
 	}
-	if got := st.OldestCommit([]string{moved, wrote, "../" + wrote}); got != wrote {
-		t.Errorf("OldestCommit: %q, want %s", got, wrote)
+	after := func(v string) int {
+		ids, err := portIDs(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(v)})
+		if err != nil {
+			return -1
+		}
+		return len(ids)
+	}
+	if far, near, none := after(wrote), after(moved), after("../"+wrote); far <= near || none != -1 {
+		t.Errorf("versions after the first: %d, after the move: %d, after a version not its own: %d", far, near, none)
 	}
 }

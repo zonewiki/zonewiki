@@ -1,12 +1,14 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/storage"
 )
 
 // deletedHistoryRepo: a store with git on and a repository of its own, no
@@ -23,7 +25,7 @@ func deletedHistoryRepo(t *testing.T) (*Store, storeGitWrites) {
 }
 
 // Head: the commit HEAD is at; on a branch with none while another branch
-// has commits, git couldn't say (ok false).
+// has commits, git couldn't say (an error).
 func TestHeadOfARepository(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
@@ -35,14 +37,14 @@ func TestHeadOfARepository(t *testing.T) {
 	if r := st.RunGit("symbolic-ref", "HEAD", "refs/heads/unborn"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if h, ok := st.Head(); h != "" || ok {
-		t.Errorf("on a branch with no commit beside one with commits: %q %v", h, ok)
+	if h, err := portHeadErr(st); h != "" || err == nil {
+		t.Errorf("on a branch with no commit beside one with commits: %q %v", h, err)
 	}
 }
 
-// RemovalsSince reads every deletion and rename away, newest first, the
-// whole history the first time and what is new after; a known commit the
-// history no longer has reads the whole again.
+// Deleted reads every deletion and rename away, newest first, the whole
+// history from the start and what is new after a version; a version the
+// history no longer has is ErrNoVersion.
 func TestRemovalsSinceWholeThenNew(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
@@ -53,21 +55,21 @@ func TestRemovalsSinceWholeThenNew(t *testing.T) {
 	deleted := commitsHead(t, st)
 	g.move(st, "b.md", "c.md")
 	renamed := commitsHead(t, st)
-	all, rs, ok := st.RemovalsSince("", renamed)
+	rs, err := portRemovals(st, "")
 	want := []Removal{{Sha: renamed, Parent: deleted, Path: "b.md", To: "c.md"}, {Sha: deleted, Parent: wrote, Path: "a.md"}}
-	if !ok || !all || len(rs) != 2 || !sameRemovals(rs, want) {
-		t.Fatalf("whole: %v %+v %v", all, rs, ok)
+	if err != nil || len(rs) != 2 || !sameRemovals(rs, want) {
+		t.Fatalf("whole: %+v %v", rs, err)
 	}
 	g.remove(st, "c.md")
 	last := commitsHead(t, st)
-	all, rs, ok = st.RemovalsSince(renamed, last)
-	if !ok || all || !sameRemovals(rs, []Removal{{Sha: last, Parent: renamed, Path: "c.md"}}) {
-		t.Errorf("since: %v %+v %v", all, rs, ok)
+	rs, err = portRemovals(st, renamed)
+	if err != nil || !sameRemovals(rs, []Removal{{Sha: last, Parent: renamed, Path: "c.md"}}) {
+		t.Errorf("since: %+v %v", rs, err)
 	}
-	// A commit off the history (as after a rewrite): the whole again.
-	off := strings.TrimSpace(st.RunGitIn(0, "off\n", "commit-tree", wrote+"^{tree}").Stdout)
-	if all, rs, ok = st.RemovalsSince(off, last); !ok || !all || len(rs) != 3 {
-		t.Errorf("after a rewrite (%s): %v %+v %v", off, all, rs, ok)
+	// A commit off the history (as after a rewrite): no version in it.
+	off := strings.TrimSpace(st.RunGitEnv(time.Minute, "off\n", nil, "-c", "user.name=x", "-c", "user.email=x@zone", "commit-tree", wrote+"^{tree}").Stdout)
+	if rs, err = portRemovals(st, off); !errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("after a rewrite (%s): %+v %v", off, rs, err)
 	}
 }
 
@@ -87,20 +89,6 @@ func sameRemovals(got, want []Removal) bool {
 	return true
 }
 
-// RemovalsSince runs no git for what isn't a commit id, and says it
-// couldn't for a commit git hasn't.
-func TestRemovalsSinceRefusesWhatIsNoCommit(t *testing.T) {
-	t.Parallel()
-	st, g := deletedHistoryRepo(t)
-	g.write(st, "a.md", "# A\n")
-	head := commitsHead(t, st)
-	for _, c := range [][2]string{{"", "--all"}, {"", "HEAD"}, {"-q", head}, {"HEAD~1", head}, {"", strings.Repeat("0", 40)}} {
-		if all, rs, ok := st.RemovalsSince(c[0], c[1]); ok || all || rs != nil {
-			t.Errorf("%q, %q: %v %+v %v", c[0], c[1], all, rs, ok)
-		}
-	}
-}
-
 // RemovedTexts gives each removal's text at its parent, "" for a name
 // that can't go on a line; a file at a parent that isn't one of HEAD's
 // removals is no answer (ok false), never "".
@@ -111,9 +99,9 @@ func TestRemovedTextsOfTheirParents(t *testing.T) {
 	g.remove(st, "d/a.md")
 	g.write(st, "d/a.md", "# A, later\n")
 	g.remove(st, "d/a.md")
-	_, rs, ok := st.RemovalsSince("", commitsHead(t, st))
-	if !ok || len(rs) != 2 {
-		t.Fatalf("removals: %+v %v", rs, ok)
+	rs, err := portRemovals(st, "")
+	if err != nil || len(rs) != 2 {
+		t.Fatalf("removals: %+v %v", rs, err)
 	}
 	texts, ok := st.RemovedTexts([]Removal{rs[0], rs[1], {Parent: rs[0].Parent, Path: "d/a\n.md"}, rs[0]})
 	if want := []string{"# A, later\n", "# A\n", "", "# A, later\n"}; !ok || strings.Join(texts, "|") != strings.Join(want, "|") {
@@ -136,9 +124,9 @@ func TestRemovedTextsInOneBatch(t *testing.T) {
 		g.write(st, rel, "# "+rel+"\n")
 		g.remove(st, rel)
 	}
-	_, rs, ok := st.RemovalsSince("", commitsHead(t, st))
-	if !ok || len(rs) != 3 {
-		t.Fatalf("removals: %+v %v", rs, ok)
+	rs, err := portRemovals(st, "")
+	if err != nil || len(rs) != 3 {
+		t.Fatalf("removals: %+v %v", rs, err)
 	}
 	real, err := exec.LookPath("git")
 	if err != nil {
@@ -167,9 +155,9 @@ func TestRemovedTextsInOneBatch(t *testing.T) {
 	}
 }
 
-// LastRemoval asks took of each commit that took the file away, newest
-// first, a rename with where it went, and answers the first it takes.
-func TestLastRemovalAsksNewestFirst(t *testing.T) {
+// Deleted of one file lists each commit that took it away, newest first,
+// a rename with where it went; a file never there has none.
+func TestRemovalsOfAFileAreNewestFirst(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "p.md", "# P\nsome text that stays the same\n")
@@ -180,17 +168,12 @@ func TestLastRemovalAsksNewestFirst(t *testing.T) {
 	again := commitsHead(t, st)
 	g.move(st, "p.md", "q.md")
 	renamed := commitsHead(t, st)
-	var asked []Removal
-	rm, ok := st.LastRemoval("p.md", func(rm Removal) bool { asked = append(asked, rm); return rm.To == "" })
-	if !ok || !sameRemovals([]Removal{rm}, []Removal{{Sha: deleted, Parent: wrote, Path: "p.md"}}) ||
-		!sameRemovals(asked, []Removal{{Sha: renamed, Parent: again, Path: "p.md", To: "q.md"}, {Sha: deleted, Parent: wrote, Path: "p.md"}}) {
-		t.Errorf("%+v %v, asked %+v", rm, ok, asked)
+	rs, err := portRemovalsOf(st, "p.md")
+	if err != nil || !sameRemovals(rs, []Removal{{Sha: renamed, Parent: again, Path: "p.md", To: "q.md"}, {Sha: deleted, Parent: wrote, Path: "p.md"}}) {
+		t.Errorf("%+v %v", rs, err)
 	}
-	if rm, ok := st.LastRemoval("p.md", func(Removal) bool { return false }); ok {
-		t.Errorf("none taken: %+v", rm)
-	}
-	if rm, ok := st.LastRemoval("never.md", func(Removal) bool { return true }); ok {
-		t.Errorf("never there: %+v", rm)
+	if rs, err := portRemovalsOf(st, "never.md"); err != nil || len(rs) != 0 {
+		t.Errorf("never there: %+v %v", rs, err)
 	}
 }
 
@@ -274,8 +257,8 @@ func deletedHistoryFailingGit(t *testing.T, fail ...string) {
 }
 
 // Where git can't say where a commit took the file (here its diff can't
-// read a folder's tree the commit changed too), LastRemoval and Removed
-// refuse rather than read the rename as a deletion; LastRemoval doesn't
+// read a folder's tree the commit changed too), Deleted and Removed
+// refuse rather than read the rename as a deletion; Deleted doesn't
 // answer with an older deletion instead either.
 func TestRemovalsRefuseWhereTheRenameCantBeRead(t *testing.T) {
 	t.Parallel()
@@ -296,7 +279,7 @@ func TestRemovalsRefuseWhereTheRenameCantBeRead(t *testing.T) {
 	if to, version, ok := st.Removed(renamed, "p.md"); ok {
 		t.Errorf("Removed: %q %q", to, version)
 	}
-	if rm, ok := st.LastRemoval("p.md", func(rm Removal) bool { return rm.To == "" }); ok {
-		t.Errorf("LastRemoval: %+v", rm)
+	if rs, err := portRemovalsOf(st, "p.md"); err == nil {
+		t.Errorf("Deleted of p.md: %+v", rs)
 	}
 }

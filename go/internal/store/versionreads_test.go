@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,23 +37,23 @@ func versionReadsNone(st *Store, wrote, changed, moved string) []string {
 			wrong = append(wrong, what)
 		}
 	}
-	a := filepath.Join(st.Cfg.Data, "a.md")
-	_, ok := st.GitShow(changed, a)
-	say("GitShow", ok)
-	_, ok = st.GitBlob(changed, "u.bin")
-	say("GitBlob", ok)
+	_, err := portText(st, changed, "a.md")
+	say("TextAt", err == nil)
+	_, err = portBlob(st, changed, "u.bin")
+	say("OpenAt", err == nil)
 	say("CommitsChanges", len(st.CommitsChanges([]string{moved})) != 0)
 	say("CommitsRenames", len(st.CommitsRenames([]string{moved})) != 0)
-	_, _, _, err := st.RenamedTo(moved, "b.md")
+	_, _, _, err = st.RenamedTo(moved, "b.md")
 	say("RenamedTo", err == nil)
 	say("HistoryOf", st.HistoryOf(nil, "b.md", 2) != nil)
-	_, ok = st.HistorySince(wrote)
-	say("HistorySince", ok)
-	_, ok = st.HistorySince("")
-	say("HistorySince from the first", ok)
-	say("OldestCommit", st.OldestCommit([]string{changed, wrote}) != "")
-	say("LatestShas", len(st.LatestShas(3)) != 0)
-	say("NewestFirst", len(st.NewestFirst(3)) != 0)
+	_, err = portChanges(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(wrote), Files: true})
+	say("Log after a version", err == nil)
+	_, err = portChanges(st, storage.LogAsk{In: storage.Whole(), Files: true})
+	say("Log from the first", err == nil)
+	_, err = portChanges(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(changed)})
+	say("Log after the older of two", err == nil)
+	_, err = portChanges(st, storage.LogAsk{In: storage.Whole(), Max: 3})
+	say("Log of the latest", err == nil)
 	return wrong
 }
 
@@ -75,24 +74,21 @@ func versionReadsChange(t *testing.T, st *Store, sha string) storage.Change {
 }
 
 // The reads answer what the history says: a file at a version and its
-// parent ("^"), byte for byte for an upload; a move as a removal and an
+// parent, byte for byte for an upload; a move as a removal and an
 // addition in the order of their names, and as a rename with its lines;
 // the latest versions; a version's diff and a range's across the move.
 func TestVersionReadsAnswer(t *testing.T) {
 	t.Parallel()
 	st, wrote, changed, moved := versionReadsRepo(t)
-	a := filepath.Join(st.Cfg.Data, "a.md")
-	if text, ok := st.GitShow(moved+"^", a); !ok || !strings.HasSuffix(text, "two\n") {
-		t.Errorf("GitShow of a at moved^: %q %v", text, ok)
+	parent := string(versionReadsChange(t, st, moved).Parents[0])
+	if text, err := portText(st, parent, "a.md"); err != nil || !strings.HasSuffix(text, "two\n") {
+		t.Errorf("TextAt of a at moved's parent: %q %v", text, err)
 	}
-	if text, ok := st.GitShow("HEAD", a); ok {
-		t.Errorf("GitShow of a at HEAD, after its move: %q", text)
+	if text, err := portText(st, moved, "a.md"); err == nil {
+		t.Errorf("TextAt of a at the move itself: %q", text)
 	}
-	if text, ok := st.GitShow("HEAD~1", a); ok {
-		t.Errorf("GitShow of a revision no commitRev: %q", text)
-	}
-	if blob, ok := st.GitBlob(changed, "u.bin"); !ok || string(blob) != "one\r\ntwo\r\n" {
-		t.Errorf("GitBlob: %q %v", blob, ok)
+	if blob, err := portBlob(st, changed, "u.bin"); err != nil || string(blob) != "one\r\ntwo\r\n" {
+		t.Errorf("OpenAt: %q %v", blob, err)
 	}
 	if got := FilesOf(versionReadsChange(t, st, moved)); len(got) != 2 || got[0].Path != "a.md" || got[0].Kind != 'D' || got[1].Path != "b.md" || got[1].Kind != 'A' {
 		t.Errorf("FilesOf the move: %+v", got)
@@ -106,13 +102,13 @@ func TestVersionReadsAnswer(t *testing.T) {
 	if _, _, old, err := st.RenamedTo(changed, "b.md"); old != "" || err != nil {
 		t.Errorf("RenamedTo of a commit that didn't touch b.md: %q %v", old, err)
 	}
-	if got := st.LatestShas(2); len(got) != 2 || !got[moved] || !got[changed] {
-		t.Errorf("LatestShas: %v", got)
+	if got, err := portIDs(st, storage.LogAsk{In: storage.Whole(), Max: 2}); err != nil || !slices.Equal(got, []string{moved, changed}) {
+		t.Errorf("the latest two: %v %v", got, err)
 	}
-	if got := st.NewestFirst(3); len(got) != 3 || got[moved] != 0 || got[changed] != 1 || slices.Contains(slices.Collect(maps.Keys(got)), wrote) {
-		t.Errorf("NewestFirst: %v", got)
+	if got, err := portIDs(st, storage.LogAsk{In: storage.Whole(), Max: 3}); err != nil || len(got) != 3 || got[0] != moved || got[1] != changed || slices.Contains(got, wrote) {
+		t.Errorf("the latest three, newest first: %v %v", got, err)
 	}
-	if len(st.LatestShas(0)) != 0 || len(st.NewestFirst(0)) != 0 || st.HistoryOf(nil, "b.md", 0) != nil {
+	if st.HistoryOf(nil, "b.md", 0) != nil {
 		t.Error("none asked: some")
 	}
 }
@@ -146,15 +142,19 @@ func TestVersionReadsRefuseWhereTheHistoryCant(t *testing.T) {
 	})
 }
 
-// Where the history can't give oldest's own commit (its log fails), but
-// would give the versions after it, HistorySince says it couldn't, never
-// the whole log as for a commit with no parent; where the count of a
-// move's lines fails, RenamedTo is an error, never "no rename".
+// Where the history can't give a version's own commit (its log fails),
+// Change says it couldn't, never a commit with no parent; where the count
+// of a move's lines fails, RenamedTo is an error, never "no rename".
 func TestVersionReadsRefuseWhereOnePartFails(t *testing.T) {
 	st, _, changed, moved := versionReadsRepo(t)
 	deletedHistoryFailingGit(t, "--no-walk")
-	if h, ok := st.HistorySince(changed); ok {
-		t.Errorf("HistorySince: %v", h)
+	if h, ctx, cancel, err := st.history(); err != nil {
+		t.Fatal(err)
+	} else if c, err := h.Change(ctx, storage.Version(changed)); err == nil {
+		t.Errorf("Change: %+v", c)
+		cancel()
+	} else {
+		cancel()
 	}
 	if got := st.HistoryOf(nil, "b.md", 3); !slices.Equal(got, []string{moved}) {
 		t.Errorf("HistoryOf b, its log readable: %v", got)
@@ -275,25 +275,24 @@ func TestCommitsChangesFailingPartWayHaveNone(t *testing.T) {
 	}
 }
 
-// GitShow, which seven callers above the store read a file's past text
-// by: its line ends "\n" (an upload's "\r\n" too, where GitBlob keeps the
-// bytes), and none for a file outside the wiki, a sha no version is, or a
-// file the version doesn't have (owed 6 of B6.4b1a's review).
-func TestVersionReadsGitShowReadsTextWithItsLineEnds(t *testing.T) {
+// History's TextAt, which seven callers above the store read a file's past
+// text by: its line ends "\n" (an upload's "\r\n" too, where OpenAt keeps
+// the bytes), and none for a sha no version is, or a file the version
+// doesn't have (owed 6 of B6.4b1a's review).
+func TestVersionReadsTextAtReadsTextWithItsLineEnds(t *testing.T) {
 	t.Parallel()
 	st, wrote, changed, _ := versionReadsRepo(t)
-	if text, ok := st.GitShow(changed, filepath.Join(st.Cfg.Data, "u.bin")); !ok || text != "one\ntwo\n" {
-		t.Errorf("GitShow of u.bin: %q %v", text, ok)
+	if text, err := portText(st, changed, "u.bin"); err != nil || text != "one\ntwo\n" {
+		t.Errorf("TextAt of u.bin: %q %v", text, err)
 	}
-	if text, ok := st.GitShow(wrote, filepath.Join(st.Cfg.Data, "a.md")); !ok || strings.HasSuffix(text, "two\n") {
-		t.Errorf("GitShow of a as first written: %q %v", text, ok)
+	if text, err := portText(st, wrote, "a.md"); err != nil || strings.HasSuffix(text, "two\n") {
+		t.Errorf("TextAt of a as first written: %q %v", text, err)
 	}
 	for what, ask := range map[string][2]string{
-		"outside the wiki":   {changed, filepath.Join(filepath.Dir(st.Cfg.Data), "a.md")},
-		"no such version":    {"0000000", filepath.Join(st.Cfg.Data, "a.md")},
-		"not in the version": {wrote, filepath.Join(st.Cfg.Data, "u.bin")},
+		"no such version":    {"0000000", "a.md"},
+		"not in the version": {wrote, "u.bin"},
 	} {
-		if text, ok := st.GitShow(ask[0], ask[1]); ok {
+		if text, err := portText(st, ask[0], ask[1]); err == nil {
 			t.Errorf("%s: %q", what, text)
 		}
 	}

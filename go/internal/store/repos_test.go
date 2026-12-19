@@ -192,38 +192,6 @@ func TestPerRepoPackCountersAndBusy(t *testing.T) {
 	dev.packing.Unlock()
 }
 
-// The empty tree's id is each repository's, and so is a failure to say
-// it: kept for a minute in dev, no answer for main.
-func TestPerRepoEmptyTreeID(t *testing.T) {
-	st, main, dev := perRepoStore(t, true)
-	gitDir := filepath.Join(dev.dir(), ".git")
-	if err := os.Rename(gitDir, gitDir+"-away"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(gitDir, []byte("gitdir: "+filepath.Join(st.Cfg.Data, "nowhere")+"\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if id := dev.emptyTreeID(); id != "" {
-		t.Errorf("dev with a .git git can't read: %q", id)
-	}
-	if err := os.Remove(gitDir); err != nil {
-		t.Fatal(err)
-	}
-	if id := main.emptyTreeID(); id == "" || main.emptyTree.dir != main.dir() {
-		t.Errorf("main beside dev's failure: %q (kept for %s)", id, main.emptyTree.dir)
-	}
-	if err := os.Rename(gitDir+"-away", gitDir); err != nil {
-		t.Fatal(err)
-	}
-	if id := dev.emptyTreeID(); id != "" {
-		t.Errorf("dev within the minute: %q, want its failure kept", id)
-	}
-	clock(t, st, time.Now().Add(2*time.Minute))
-	if id := dev.emptyTreeID(); id != main.emptyTreeID() || dev.emptyTree.dir != dev.dir() {
-		t.Errorf("dev after the minute: %q, main %q", id, main.emptyTreeID())
-	}
-}
-
 // Drafts are each repository's: index.md drafted in both, by its wiki
 // rel, is two notes; one forgotten leaves the other.
 func TestPerRepoDrafts(t *testing.T) {

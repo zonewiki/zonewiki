@@ -6,10 +6,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
-	"time"
+	"zonewiki/internal/storage"
 )
 
 // pageHistoryRepo: a store with git on, its wiki a repository with its
@@ -72,52 +73,53 @@ func pageHistoryRename(t *testing.T, st *Store, from, to string) string {
 	return pageHistoryHead(t, st)
 }
 
-// A file's log: newest first, what each commit did to it, at most max,
-// from before a commit on; no rename followed.
+// A file's log (History's Log of a Rel): newest first, what each commit
+// did to it, at most Max, from before a commit on; no rename followed.
 func TestFileLogReadsOneFilesCommits(t *testing.T) {
 	t.Parallel()
 	st := pageHistoryRepo(t)
 	first := pageHistoryWrite(t, st, "a.md", "# A\none\n", "Create a")
 	second := pageHistoryWrite(t, st, "a.md", "# A\ntwo\nthree\n", "Update a")
 	pageHistoryWrite(t, st, "b.md", "# B\n", "Create b")
-	log, err := st.FileLog("", "a.md", 0)
+	ask := func(rel string) storage.LogAsk { return storage.LogAsk{Rel: rel, Files: true, Lines: true} }
+	log, err := portChanges(st, ask("a.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(log) != 2 || log[0].Sha != second || log[1].Sha != first {
+	if len(log) != 2 || string(log[0].ID) != second || string(log[1].ID) != first {
 		t.Fatalf("%+v", log)
 	}
-	if e := log[0]; e.Created || e.Added != 2 || e.Deleted != 1 || e.Msg != "Update a" || e.Path != "a.md" {
+	if e := log[0]; len(e.Files) != 1 || e.Files[0].How == storage.Added || e.Files[0].Added != 2 || e.Files[0].Deleted != 1 || strings.TrimSpace(e.Message) != "Update a" || e.Files[0].Rel != "a.md" {
 		t.Errorf("the update: %+v", e)
 	}
-	if e := log[1]; !e.Created || e.Added != 2 || e.Deleted != 0 {
+	if e := log[1]; len(e.Files) != 1 || e.Files[0].How != storage.Added || e.Files[0].Added != 2 || e.Files[0].Deleted != 0 {
 		t.Errorf("the creation: %+v", e)
 	}
-	if log, err := st.FileLog("", "a.md", 1); err != nil || len(log) != 1 || log[0].Sha != second {
+	atMost := ask("a.md")
+	atMost.Max = 1
+	if log, err := portChanges(st, atMost); err != nil || len(log) != 1 || string(log[0].ID) != second {
 		t.Errorf("at most one: %+v %v", log, err)
 	}
-	if log, err := st.FileLog(second, "a.md", 0); err != nil || len(log) != 1 || log[0].Sha != first {
+	before := ask("a.md")
+	before.Before = storage.Version(second)
+	if log, err := portChanges(st, before); err != nil || len(log) != 1 || string(log[0].ID) != first {
 		t.Errorf("before the update: %+v %v", log, err)
 	}
 	moved := pageHistoryRename(t, st, "a.md", "c.md")
-	if log, err := st.FileLog("", "c.md", 0); err != nil || len(log) != 1 || log[0].Sha != moved || !log[0].Created {
+	if log, err := portChanges(st, ask("c.md")); err != nil || len(log) != 1 || string(log[0].ID) != moved || !slices.ContainsFunc(log[0].Files, func(f storage.FileChange) bool { return f.Rel == "c.md" && f.How == storage.Added }) {
 		t.Errorf("no rename followed: %+v %v", log, err)
 	}
 }
 
-// A log git couldn't give is an error, not a file without commits; and a
-// before that isn't a commit's id is refused before git is asked.
+// A log git couldn't give is an error, not a file without commits.
 func TestFileLogSaysWhenGitCant(t *testing.T) {
 	t.Parallel()
 	st := pageHistoryRepo(t)
 	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
-	if _, err := st.FileLog("--all", "a.md", 0); err == nil || !strings.Contains(err.Error(), "not a commit") {
-		t.Errorf("an option as the commit: %v", err)
-	}
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, ".git", "HEAD"), []byte("garbage\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if log, err := st.FileLog("", "a.md", 0); err == nil {
+	if log, err := portChanges(st, storage.LogAsk{Rel: "a.md"}); err == nil {
 		t.Errorf("a broken repository: %+v", log)
 	}
 }
@@ -159,11 +161,11 @@ func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 	}
 	renamed := pageHistoryHead(t, st)
 	got := map[string]string{}
-	log, err := st.FileLog("", "a.md", 0)
-	if err != nil || len(log) != 3 {
+	log, err := portChanges(st, storage.LogAsk{Rel: "a.md", Files: true, Lines: true})
+	if err != nil || len(log) != 3 || len(log[1].Files) != 1 {
 		t.Fatalf("a's log: %+v %v", log, err)
 	}
-	got["FileLog"] = fmt.Sprintf("+%d -%d", log[1].Added, log[1].Deleted)
+	got["Log"] = fmt.Sprintf("+%d -%d", log[1].Files[0].Added, log[1].Files[0].Deleted)
 	added, deleted, old, err := st.RenamedTo(renamed, "b.md")
 	got["RenamedTo"] = fmt.Sprintf("%s +%d -%d %v", old, added, deleted, err)
 	got["CommitsRenames"] = fmt.Sprint(st.CommitsRenames([]string{renamed}))
@@ -175,7 +177,7 @@ func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 func pageHistoryDiffsRaw(t *testing.T, got map[string]string) {
 	t.Helper()
 	want := map[string]string{
-		"FileLog":        "+1 -1",
+		"Log":            "+1 -1",
 		"RenamedTo":      "a.md +1 -0 <nil>",
 		"CommitsRenames": "a.md:b.md",
 	}
@@ -224,50 +226,4 @@ func TestPageDiffsIgnoreTheRepositorysDiffPrograms(t *testing.T) {
 		t.Fatal(err)
 	}
 	pageHistoryDiffsRaw(t, pageHistoryDiffs(t, st))
-}
-
-// Where git can't say what the empty tree is, a diff goes on without it
-// (as before), and the wiki's diffs of the next minute don't ask again,
-// each one git more; after it, git is asked again, so that one git that
-// timed out doesn't leave the attributes rule off until a restart.
-func TestEmptyTreeIDAskedOnceWhereGitCant(t *testing.T) {
-	st := pageHistoryRepo(t)
-	now := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
-	st.Clock = func() time.Time { return now }
-	path := os.Getenv("PATH")
-	deletedHistoryFailingGit(t, "hash-object")
-	if id := st.repoOf("").emptyTreeID(); id != "" {
-		t.Fatalf("a failing git gave %q", id)
-	}
-	t.Setenv("PATH", path)
-	now = now.Add(30 * time.Second)
-	if id := st.repoOf("").emptyTreeID(); id != "" {
-		t.Errorf("asked git again %q within the minute: every diff would ask again", id)
-	}
-	now = now.Add(31 * time.Second)
-	if id := st.repoOf("").emptyTreeID(); id == "" {
-		t.Errorf("not asked again after a minute: the attributes rule stays off until a restart")
-	}
-}
-
-// A page's diff in a wiki with git but no .git gives git no attribute
-// source (ownEnv), which git refuses without a repository.
-func TestOwnDiffWithoutARepositorySetsNoAttrSource(t *testing.T) {
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	st := testStore(t, nil)
-	st.Cfg.Caps.History = true
-	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "env")
-	script := "#!/bin/sh\necho \"${GIT_ATTR_SOURCE-none}\" >> '" + log + "'\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	st.ownDiff("", "diff", "--no-index", "--no-textconv", "--no-ext-diff", "--", "/dev/null", "/dev/null")
-	data, _ := os.ReadFile(log)
-	if lines := strings.Fields(string(data)); len(lines) == 0 || lines[len(lines)-1] != "none" {
-		t.Errorf("git's attribute sources: %q", lines)
-	}
 }

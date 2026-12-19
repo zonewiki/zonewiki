@@ -557,7 +557,6 @@ var complexFuncs = map[string]int{
 	"internal/people/configfile.go userChanges":             23,
 	"internal/news/digest.go digest.mail":                   26,
 	"internal/news/digest.go digestFor":                     17,
-	"internal/store/gitstore.go Store.GitLogAll":            23,
 	"internal/access/grants.go ReachSaid":                   16,
 	"internal/tasks/listfollow.go FollowListOp":             17,
 	"internal/store/mail.go LoadMail":                       24,

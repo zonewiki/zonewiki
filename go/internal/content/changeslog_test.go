@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -128,7 +129,7 @@ func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
 		{"none", "", nil, 0, hide, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			want, err := cn.GitLogAll(c.since, c.paths, c.limit, c.see, c.keep)
+			want, err := changesLogOracle(cn, c.since, c.paths, c.limit, c.see, c.keep)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -149,6 +150,65 @@ func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// changesLogOracle: the wiki's log as git's own log of everything gave it
+// (store.GitLogAll's loop, git asked for more until limit are found, twice
+// as many each time): what changesLog, which reads the history's Log, is
+// held to. A history Log built to the same ask would only restate
+// changesLog, so this oracle reads git, as it did.
+func changesLogOracle(cn *Content, since string, paths []string, limit int, see func(sha, path string) bool, keep func(history.LogEntry) bool) ([]history.LogEntry, error) {
+	if !cn.Cfg.Caps.History {
+		return nil, nil
+	}
+	batch := limit
+	if see != nil || keep != nil {
+		batch = max(2*limit, 50)
+	}
+	asked := history.PathsOf(paths)
+	var entries []history.LogEntry
+	for skip := 0; len(entries) < limit; skip, batch = skip+batch, 2*batch {
+		r := cn.RunGit(history.LogAllArgs(since, paths, batch, skip)...)
+		if r.Code != 0 {
+			if any := cn.RunGit("rev-list", "-n1", "--all"); any.Code == 0 && strings.TrimSpace(any.Stdout) == "" {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("git couldn't give the wiki's log (exit %d): %s", r.Code, strings.TrimSpace(r.Stderr))
+		}
+		records := history.LogRecords(r.Stdout)
+		for _, record := range records {
+			parts := strings.SplitN(record.Head, "\x1f", 12)
+			if len(parts) != 12 {
+				continue
+			}
+			e := history.LogEntry{Sha: parts[0], Time: parts[1], Rel: parts[2], Author: cn.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[11],
+				CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8]), TaskMark: history.TaskMarkOf(parts[9], parts[10])}
+			e.At, _ = strconv.ParseInt(parts[5], 10, 64)
+			for i := 0; i+1 < len(record.Fields); i += 2 {
+				kind, n := record.Fields[i], record.Fields[i+1]
+				switch {
+				case n == "" || kind == "":
+				case !asked.Takes(n):
+					e.Outside = append(e.Outside, history.FileChange{Path: n, Kind: kind[0]})
+				case see == nil || see(e.Sha, n):
+					e.Files = append(e.Files, n)
+					e.Kinds += kind[:1]
+				default:
+					e.AddHidden(history.FileChange{Path: n, Kind: kind[0]})
+				}
+			}
+			if see != nil && history.OwnStateCommit(e) {
+				e.Author, e.CommitMark = "", history.CommitMark{} // Zonewiki's, in its words alone
+			}
+			if (see == nil || len(e.Files) > 0 || history.OwnStateCommit(e)) && (keep == nil || keep(e)) {
+				entries = append(entries, e)
+			}
+		}
+		if len(records) < batch {
+			break
+		}
+	}
+	return entries[:min(limit, len(entries))], nil
 }
 
 // changesLogRows: entries one a line, every field, for a failure's message.

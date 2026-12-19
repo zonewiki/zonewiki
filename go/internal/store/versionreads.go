@@ -1,81 +1,21 @@
 // What a version holds and did, read for the layers above from the git
 // store's History (storage.History), as the store's own git read it
-// before (B6.4a2b): a file as a version has it (GitShow, GitBlob), the
-// files versions changed or moved (FilesOf one's, CommitsChanges and
-// CommitsRenames many at once, RenamedTo), the latest versions (LatestShas,
-// NewestFirst), a file's latest versions (HistoryOf, HistorySince,
-// OldestCommit); a version's diff is content's (content/versions.go). Each asks
-// within GitTimeout (history) and answers ok false (or an error, or none
-// where its callers took none for "couldn't say" before) where the
-// history couldn't say.
+// before (B6.4a2b): the files versions changed or moved (FilesOf one's,
+// CommitsChanges and CommitsRenames many at once, RenamedTo), a file's
+// latest versions (HistoryOf); a version's diff is content's
+// (content/versions.go). Each asks within GitTimeout (history) and
+// answers ok false (or an error, or none where its callers took none for
+// "couldn't say" before) where the history couldn't say.
 
 package store
 
 import (
-	"context"
 	"errors"
-	"io"
 	"slices"
 	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
-
-// historyAt: the wiki's history (history), and the version rev
-// (commitRev's) names in it (versionOf); ok false where rev names none
-// or the history couldn't say. cancel ends ctx; nil where ok is false.
-func (st *Store) historyAt(rev string) (h storage.History, ctx context.Context, v storage.Version, cancel context.CancelFunc, ok bool) {
-	if !commitRev(rev) {
-		return nil, nil, "", nil, false
-	}
-	h, ctx, cancel, err := st.history()
-	if err != nil {
-		return nil, nil, "", nil, false
-	}
-	if v, ok = versionOf(ctx, h, rev); !ok {
-		cancel()
-		return nil, nil, "", nil, false
-	}
-	return h, ctx, v, cancel, true
-}
-
-// GitShow: a file (its path) as the commit sha (commitRev's) has it, its
-// line ends "\n"; ok false where it hasn't, or the history couldn't say.
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
-func (st *Store) GitShow(sha, path string) (string, bool) {
-	rel, ok := st.WikiRel(path)
-	if !ok {
-		return "", false
-	}
-	h, ctx, v, cancel, ok := st.historyAt(sha)
-	if !ok {
-		return "", false
-	}
-	defer cancel()
-	text, err := h.TextAt(ctx, v, rel)
-	return text, err == nil
-}
-
-// GitBlob: the file rel (relative to the wiki) as a commit has it, byte
-// for byte (ok false when it hasn't, or the history couldn't say): an
-// upload put back as it was. Not GitShow, which makes line ends "\n".
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
-func (st *Store) GitBlob(sha, rel string) ([]byte, bool) {
-	h, ctx, v, cancel, ok := st.historyAt(sha)
-	if !ok {
-		return nil, false
-	}
-	defer cancel()
-	f, err := h.OpenAt(ctx, v, rel)
-	if err != nil {
-		return nil, false
-	}
-	defer f.Close()
-	b, err := io.ReadAll(f)
-	return b, err == nil
-}
 
 // FilesOf: c's files as the undo (content's undoFilesOf) and the store's
 // callers take them, as git lists them without finding renames: a move a
@@ -235,47 +175,6 @@ func (st *Store) lastCommitsOf(rel string, n int) []string {
 	return ids
 }
 
-// HistorySince: for every file, the commits from oldest (it included; ""
-// or one with no parent: from the first) to HEAD that changed it, newest
-// first. A file's lastCommitsOf(rel, n) is its first n here as long as
-// every commit asked about is in the range; ok false when the range holds
-// a merge, which a log limited to a path simplifies and a plain one
-// doesn't (then ask file by file: HistoryOf), when oldest isn't in HEAD's
-// line, or the history couldn't say.
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
-func (st *Store) HistorySince(oldest string) (history.FileHistory, bool) {
-	h, ctx, cancel, err := st.history()
-	if err != nil {
-		return nil, false
-	}
-	defer cancel()
-	ask := storage.LogAsk{In: storage.Whole(), Files: true}
-	if oldest != "" {
-		c, err := h.Change(ctx, storage.Version(oldest))
-		switch {
-		case err == nil && len(c.Parents) > 0:
-			ask.After = c.Parents[0]
-		case err != nil && !errors.Is(err, storage.ErrNoVersion):
-			return nil, false
-		}
-	}
-	fh, merge := history.FileHistory{}, false
-	err = h.Log(ctx, ask, func(c storage.Change) bool {
-		if merge = len(c.Parents) > 1; merge {
-			return false
-		}
-		for _, f := range c.Files {
-			fh[f.Rel] = append(fh[f.Rel], string(c.ID))
-		}
-		return true
-	})
-	if err != nil || merge {
-		return nil, false
-	}
-	return fh, true
-}
-
 // HistoryOf: the last n commits that changed rel, as lastCommitsOf gives
 // them, from h; a nil history asks the history.
 // Tests' alone: no code of Zonewiki calls it, and it takes git's ids
@@ -286,60 +185,4 @@ func (st *Store) HistoryOf(h history.FileHistory, rel string, n int) []string {
 	}
 	last := h[rel]
 	return last[:min(n, len(last))]
-}
-
-// OldestCommit: of commits on HEAD's line, the one furthest from HEAD
-// (the most versions after it); one the history doesn't know there, or
-// couldn't say of, is passed over.
-// Tests' alone: no code of Zonewiki calls it. Its versions are in the
-// history's own form (storage.VersionForm); others are not asked.
-func (st *Store) OldestCommit(shas []string) string {
-	h, _, cancel, err := st.history()
-	if err != nil {
-		return ""
-	}
-	cancel()
-	oldest, far := "", -1
-	for _, sha := range shas {
-		if !storage.VersionForm(h, sha) {
-			continue
-		}
-		if ids, err := st.versionsOf(storage.LogAsk{In: storage.Whole(), After: storage.Version(sha)}); err == nil && len(ids) > far {
-			oldest, far = sha, len(ids)
-		}
-	}
-	return oldest
-}
-
-// LatestShas: the wiki's n latest commits, by sha; none where the history
-// couldn't say (no undo offered).
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
-func (st *Store) LatestShas(n int) map[string]bool {
-	out := map[string]bool{}
-	if n < 1 {
-		return out
-	}
-	ids, _ := st.versionsOf(storage.LogAsk{In: storage.Whole(), Max: n})
-	for _, id := range ids {
-		out[id] = true
-	}
-	return out
-}
-
-// NewestFirst: where each of the wiki's n latest commits stands among
-// them, newest first, children before their parents (the history's
-// order); none where the history couldn't say.
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
-func (st *Store) NewestFirst(n int) map[string]int {
-	at := map[string]int{}
-	if n < 1 {
-		return at
-	}
-	ids, _ := st.versionsOf(storage.LogAsk{In: storage.Whole(), Max: n})
-	for i, id := range ids {
-		at[id] = i
-	}
-	return at
 }
