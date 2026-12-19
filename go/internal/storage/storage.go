@@ -152,13 +152,29 @@ func OnlySkipped(err error) bool {
 }
 
 // SkippedOf: err's Skipped where err is one, wrapped or not (the
-// router names its store before each error); false for any other
-// error and for a join, even of skips alone: its first Skipped isn't
-// all it skipped.
+// router names its store before each error); a join of skips alone
+// (the router's fan-out joins each store's), however nested, as one
+// Skipped of all their lists, in order; false for any other error and
+// for a join that holds one, or holds nothing: what was handed out with
+// a failure isn't all else.
 func SkippedOf(err error) (*Skipped, bool) {
 	switch e := err.(type) {
 	case *Skipped:
 		return e, true
+	case interface{ Unwrap() []error }:
+		errs := e.Unwrap()
+		all := &Skipped{}
+		for _, one := range errs {
+			sk, ok := SkippedOf(one)
+			if !ok {
+				return nil, false
+			}
+			all.Entries = append(all.Entries, sk.Entries...)
+			all.Folders = append(all.Folders, sk.Folders...)
+			all.Pages = append(all.Pages, sk.Pages...)
+			all.Files = append(all.Files, sk.Files...)
+		}
+		return all, len(errs) > 0
 	case interface{ Unwrap() error }:
 		return SkippedOf(e.Unwrap())
 	}

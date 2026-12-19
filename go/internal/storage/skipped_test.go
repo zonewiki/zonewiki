@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -31,8 +32,9 @@ func TestOnlySkippedTellsASkipFromAFailure(t *testing.T) {
 }
 
 // SkippedOf finds a Skipped through any wrapping (the router names its
-// store before each error), and only where it is the error's one skip: a
-// join, of skips or with a failure, isn't read as the first one alone.
+// store before each error), and merges a join of skips alone (the
+// router's fan-out joins each store's) into one, every list summed: a
+// join with any failure, or of nothing, is no skip.
 func TestSkippedOfFindsAWrappedSkipAlone(t *testing.T) {
 	t.Parallel()
 	sk := &Skipped{Entries: []string{"a: why"}, Pages: []string{"a"}}
@@ -42,9 +44,19 @@ func TestSkippedOfFindsAWrappedSkipAlone(t *testing.T) {
 		}
 	}
 	fire := errors.New("disk on fire")
-	for _, err := range []error{nil, fire, errors.Join(sk, sk), errors.Join(sk, fire), fmt.Errorf("dev: %w", errors.Join(sk, sk))} {
+	for _, err := range []error{nil, fire, errors.Join(), errors.Join(sk, fire), fmt.Errorf("dev: %w", errors.Join(sk, fire)),
+		errors.Join(fmt.Errorf("dev: %w", sk), errors.Join(sk, fire)), fmt.Errorf("%w; %w", sk, ErrNotExist)} {
 		if got, ok := SkippedOf(err); ok {
 			t.Errorf("SkippedOf(%v): %v; want none", err, got)
+		}
+	}
+	other := &Skipped{Entries: []string{"b/c: why", "d: why"}, Folders: []string{"d"}, Pages: []string{"b/c"}, Files: []string{"e"}}
+	want := &Skipped{Entries: []string{"a: why", "b/c: why", "d: why", "a: why"}, Folders: []string{"d"}, Pages: []string{"a", "b/c", "a"}, Files: []string{"e"}}
+	for _, err := range []error{errors.Join(sk, other, sk), fmt.Errorf("w: %w", errors.Join(fmt.Errorf("main: %w", sk), errors.Join(other, sk))),
+		fmt.Errorf("%w; %w", sk, errors.Join(other, fmt.Errorf("dev: %w", sk)))} {
+		got, ok := SkippedOf(err)
+		if !ok || !reflect.DeepEqual(got, want) {
+			t.Errorf("SkippedOf(%v): %+v, %v; want %+v", err, got, ok, want)
 		}
 	}
 }
