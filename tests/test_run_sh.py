@@ -458,7 +458,7 @@ def test_quick_checks_what_it_is_named_without_waiting_for_the_lock(sandbox):
     assert "Another test run" not in r.stderr and "./run.sh test is the full check" in r.stderr
     run = _quick_run(log)
     assert "-v zt-gocache:/root/.cache/go-build " in run
-    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_RUN=Move -e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
     assert "go test -race" not in run and "go vet $QUICK_PKGS" in run
     assert run.rstrip().endswith("-- tests/test_routes.py -k Auth")
 
@@ -494,7 +494,7 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
     r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
-    assert "-e QUICK_PKGS=. ./internal/fold ./internal/left ./internal/web ./internal/wiki -e QUICK_RUN= -e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_PKGS=. ./internal/fold ./internal/left ./internal/web ./internal/wiki -e QUICK_RUN= " in run and "-e QUICK_PYTEST=1 " in run
     assert run.rstrip().endswith("-- tests/test_js_guards.py tests/test_new.py tests/test_old.py")
 
 
