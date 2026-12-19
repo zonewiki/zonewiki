@@ -4,6 +4,14 @@
 // folder (Through: under(prefix, st) seen with above's names), in each
 // store's own tests, with that store's own ways of making and breaking
 // one.
+//
+// What such a run catches: a name Below's own functions (Names' Inner,
+// Folder, Rel) lose or don't take back, which above.Rel's panic names. It
+// doesn't catch a field missed in renamed.go's shared plumbing (landed,
+// change, rels, entries): both directions run that same code, so a field
+// it leaves untranslated going out to the wiki is left so coming back,
+// and the round trip still matches. Only router's field table guards those
+// (TestUnderTranslatesEachRelField, TestUnderListsEveryRelField).
 package routertest
 
 import (
