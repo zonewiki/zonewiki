@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasksyntax"
@@ -186,7 +187,7 @@ func TestRemoveRefusesWhereItsListsCantBeRead(t *testing.T) {
 				err = wk.RemovePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "")
 			})
 			var ask *shared.AskError
-			if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "spaces/~/alice/journal/_tasks") {
+			if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), layouttest.Own("alice", "journal/_tasks")) {
 				t.Errorf("Remove: %v", err)
 			}
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -372,7 +373,7 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	if text, _ := spacesReadFile(t, wk, broken); string(text) != `[{"id":"j2","title":"[[notes]]"` {
 		t.Errorf("the file that can't be read was written:\n%s", text)
 	}
-	if mine := spacesGitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, "_tasks") {
+	if mine := spacesGitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
 		t.Errorf("the renamer's commit holds the removed space's task file:\n%s", mine)
 	}
 	if st := spacesGitOut(wk, "status", "--porcelain"); strings.Contains(st, "journal/_tasks/tasks.json") {

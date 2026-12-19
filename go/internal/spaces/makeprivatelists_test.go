@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 
@@ -28,7 +29,7 @@ var shedOwner, shedPrivate = taskmodel.SpaceOwner("shed"), taskmodel.PrivateSpac
 func shedWithLists(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := makePrivateWiki(t)
-	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "spaces/shed/plan.md"), "# Plan\n\n[[tasks: list=todo]]\n", 0o666)
+	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed", "plan.md")), "# Plan\n\n[[tasks: list=todo]]\n", 0o666)
 	alice := access.AsUser("alice")
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		spacesMustList(ph, t, wk, "alice", "todo", true)
@@ -104,7 +105,7 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.TaskFiles.Dir(shedPrivate); got != filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/_tasks") {
+	if got := wk.TaskFiles.Dir(shedPrivate); got != filepath.Join(wk.Cfg.Data, layouttest.Own("alice", "shed/_tasks")) {
 		t.Fatalf("the private space's task folder: %s", got)
 	}
 	tasks := shedTasks(t, wk, shedPrivate)
@@ -146,7 +147,7 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 			t.Errorf("bob has the list %s", ref)
 		}
 	}
-	plan := "spaces/~/alice/shed/plan"
+	plan := layouttest.Own("alice", "shed/plan")
 	if l, ok := wk.ListOnPage("todo", plan, lists); !ok || l.Owner != shedPrivate {
 		t.Errorf("the plan's todo shows %+v %v", l, ok)
 	}
@@ -245,7 +246,7 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 			if strings.Contains(name, "unreadable") && !strings.Contains(err.Error(), "/_tasks") {
 				t.Errorf("the refusal names no file: %v", err)
 			}
-			if sp, _ := wk.Space("shed"); sp.Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/shed/plan.md")) || wk.ownPrivateSpace(alice, "shed") {
+			if sp, _ := wk.Space("shed"); sp.Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed", "plan.md"))) || wk.ownPrivateSpace(alice, "shed") {
 				t.Error("something moved, ended or was made")
 			}
 		})

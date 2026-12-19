@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -88,18 +89,18 @@ func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		spacesPutFile(t, wk, "spaces/~/alice/journal/day.md", []byte("# Day\n"))
-		skip(t, wk, "spaces/~/alice/journal/deep/odd.md")
+		spacesPutFile(t, wk, layouttest.Own("alice", "journal/day.md"), []byte("# Day\n"))
+		skip(t, wk, layouttest.Own("alice", "journal/deep/odd.md"))
 		var err error
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			_, err = wk.SharePrivateOp(ph, alice, "journal", "journal", "", nil, "")
 		})
 		spacesS3Refused(t, "Share…", err)
-		want := pages.MsgFolderMoveUnread.With("spaces/~/alice/journal").String()
+		want := pages.MsgFolderMoveUnread.With(layouttest.Own("alice", "journal")).String()
 		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != want {
 			t.Errorf("Share…: told %v, not the refusal %q", err, want)
 		}
-		spacesS3Still(t, wk, "spaces/~/alice/journal/day.md")
+		spacesS3Still(t, wk, layouttest.Own("alice", "journal/day.md"))
 	})
 }
 
@@ -109,7 +110,7 @@ func TestMakePrivateStopsWhereAPageCantBeListed(t *testing.T) {
 	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := makePrivateWiki(t)
-		skip(t, wk, "spaces/shed/deep/odd.md")
+		skip(t, wk, layouttest.Space("shed", "deep/odd.md"))
 		alice := access.AsUser("alice")
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			spacesS3Refused(t, "Make private", wk.MakePrivateOp(ph, alice, "shed", ""))
@@ -117,7 +118,7 @@ func TestMakePrivateStopsWhereAPageCantBeListed(t *testing.T) {
 		if wk.MakePrivateYes(alice, "shed") != "" {
 			t.Error("Make private has a yes")
 		}
-		spacesS3Still(t, wk, "spaces/shed/beds.md")
+		spacesS3Still(t, wk, layouttest.Space("shed", "beds.md"))
 	})
 }
 
@@ -128,8 +129,8 @@ func TestMakePrivateAgainStopsWhereThePagesLeftCantBeListed(t *testing.T) {
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesSpacesWiki(t)
 		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-		skip(t, wk, "spaces/shed/deep/odd.md")
-		spacesPutFile(t, wk, "spaces/~/alice/shed/beds.md", []byte("# Beds\n"))
+		skip(t, wk, layouttest.Space("shed", "deep/odd.md"))
+		spacesPutFile(t, wk, layouttest.Own("alice", "shed/beds.md"), []byte("# Beds\n"))
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			spacesS3Refused(t, "Make private again", wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""))
 		})
@@ -143,11 +144,11 @@ func TestMakePrivateFindsAFolderInTheWayWhereItCantBeListed(t *testing.T) {
 	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := makePrivateWiki(t)
-		skip(t, wk, "spaces/~/alice/shed/deep/odd.md")
+		skip(t, wk, layouttest.Own("alice", "shed/deep/odd.md"))
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			spacesS3Refused(t, "Make private", wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""))
 		})
-		spacesS3Still(t, wk, "spaces/shed/beds.md")
+		spacesS3Still(t, wk, layouttest.Space("shed", "beds.md"))
 	})
 }
 
@@ -166,7 +167,7 @@ func TestAnEndStopsWhereAPageCantBeListed(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			skip(t, wk, "spaces/garden/deep/odd.md")
+			skip(t, wk, layouttest.Space("garden", "deep/odd.md"))
 			_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds")
 			spacesS3Refused(t, "End", err)
 			if sp, _ := wk.Space("garden"); sp.Ended {
@@ -186,18 +187,18 @@ func TestAnEndDoesntMoveIntoAFolderItCantLookAt(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
 	}
-	for locked, folder := range map[string]string{"spaces/shed": "beds", "spaces/shed/deep": "deep/beds"} {
+	for locked, folder := range map[string]string{layouttest.Space("shed"): "beds", layouttest.Space("shed", "deep"): "deep/beds"} {
 		wk := spacesOpsWiki(t)
 		spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-		spacesPutFile(t, wk, "spaces/shed/tools.md", []byte("# Tools\n"))
-		spacesPutFile(t, wk, "spaces/shed/deep/x.md", []byte("# X\n"))
+		spacesPutFile(t, wk, layouttest.Space("shed", "tools.md"), []byte("# Tools\n"))
+		spacesPutFile(t, wk, layouttest.Space("shed", "deep/x.md"), []byte("# X\n"))
 		spacesS3Lock(t, wk, locked)
 		_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, "shed", folder)
 		spacesS3Refused(t, "End", err)
 		if err != nil && strings.Contains(err.Error(), wk.Cfg.Data) {
 			t.Errorf("%s: the answer names the wiki's folder: %v", folder, err)
 		}
-		spacesS3Still(t, wk, "spaces/garden/beds.md")
+		spacesS3Still(t, wk, layouttest.Space("garden", "beds.md"))
 		if sp, _ := wk.Space("garden"); sp.Ended {
 			t.Errorf("%s: the garden ended", folder)
 		}

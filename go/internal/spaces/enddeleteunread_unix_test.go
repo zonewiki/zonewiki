@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -28,10 +29,10 @@ func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
 	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesOpsWiki(t)
 		edited := []byte("# Beds\n\nedited, not committed\n")
-		spacesPutFile(t, wk, "spaces/garden/beds.md", edited)
-		skip(t, wk, "spaces/garden/deep/odd.md")
+		spacesPutFile(t, wk, layouttest.Space("garden", "beds.md"), edited)
+		skip(t, wk, layouttest.Space("garden", "deep/odd.md"))
 		alice := access.AsUser("alice")
-		want := pages.MsgFolderDeleteUnread.With("spaces/garden").String()
+		want := pages.MsgFolderDeleteUnread.With(layouttest.Space("garden")).String()
 		var asked error
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			_, asked = wk.EndSpaceOp(ph, alice, "garden", SpacePagesDelete, "", "", "", false)
@@ -84,7 +85,7 @@ func TestAnEndThatDeletesStopsWhereItWouldLoseWhatIsNoPage(t *testing.T) {
 			_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", "")
 			_, kept := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "garden", filepath.FromSlash(rel)))
 			sp, _ := wk.Space("garden")
-			want := msgSpaceEndUnkept.With("spaces/garden").String()
+			want := msgSpaceEndUnkept.With(layouttest.Space("garden")).String()
 			switch {
 			case committed && (err != nil || !sp.Ended):
 				t.Errorf("%s committed: %v, ended %v", rel, err, sp.Ended)
@@ -104,13 +105,13 @@ func TestAnEndThatDeletesStopsAtAFolderOfNoPagesItCantLookInto(t *testing.T) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	wk := spacesOpsWiki(t)
-	spacesPutFile(t, wk, "spaces/garden/_notes/x.md", []byte("# X\n"))
-	spacesS3Lock(t, wk, "spaces/garden/_notes")
+	spacesPutFile(t, wk, layouttest.Space("garden", "_notes/x.md"), []byte("# X\n"))
+	spacesS3Lock(t, wk, layouttest.Space("garden", "_notes"))
 	_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", "")
-	if want := msgSpaceEndUnkept.With("spaces/garden").String(); err == nil || err.Error() != want {
+	if want := msgSpaceEndUnkept.With(layouttest.Space("garden")).String(); err == nil || err.Error() != want {
 		t.Errorf("End: %v, not %q", err, want)
 	}
-	spacesS3Still(t, wk, "spaces/garden/beds.md")
+	spacesS3Still(t, wk, layouttest.Space("garden", "beds.md"))
 	if sp, _ := wk.Space("garden"); sp.Ended {
 		t.Error("the garden ended")
 	}

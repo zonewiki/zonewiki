@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -26,7 +27,7 @@ func privateHeldGit(t *testing.T, wk *spacesTestWiki) *spacesTestWiki {
 func TestMakePrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	wk, other := privateHeldGit(t, spacesSpacesWiki(t)), spacesSpacesWiki(t)
-	spacesWritePages(t, wk, "spaces/~/alice/shed/index", "spaces/~/alice/shed/beds")
+	spacesWritePages(t, wk, layouttest.Own("alice", "shed/index"), layouttest.Own("alice", "shed/beds"))
 	alice := access.AsUser("alice")
 	head := spacesHeadOf(t, wk)
 	_, err := wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, other), alice, "shed", "The shed")
@@ -47,7 +48,7 @@ func TestMakePrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 // line in .zone/spaces.log, the private space as it was, no commit.
 func TestSharePrivateRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
-	for name, pages := range map[string][]string{"no pages": nil, "pages": {"spaces/~/alice/shed/index", "spaces/~/alice/shed/beds"}} {
+	for name, pages := range map[string][]string{"no pages": nil, "pages": {layouttest.Own("alice", "shed/index"), layouttest.Own("alice", "shed/beds")}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			wk, other := privateHeldGit(t, spacesSpacesWiki(t)), spacesSpacesWiki(t)

@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -32,7 +33,7 @@ func spacesOpsWiki(t *testing.T) *spacesTestWiki {
 	wk := spacesMembersWiki(t)
 	wk.Settings().Users["frank"] = &people.User{Name: "frank"}
 	spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
-	spacesWriteTestPage(t, wk, "spaces/garden/beds.md")
+	spacesWriteTestPage(t, wk, layouttest.Space("garden", "beds.md"))
 	return wk
 }
 
@@ -68,7 +69,7 @@ func TestWhoeverMayWriteMakesASpaceAndOwnsIt(t *testing.T) {
 	if !wk.OwnedBy(access.SpacePlace("kitchen"), access.AsUser("bob")) || !wk.Sees(access.SpacePlace("kitchen"), access.AsUser("frank")) {
 		t.Error("its maker owns it, and who it names is in it")
 	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/kitchen")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, layouttest.Space("kitchen"))); err == nil {
 		t.Error("the file is all: the folder comes with the home, at a later visit")
 	}
 	for who, user := range map[string]access.Asker{"viewer": access.AsUser("vera"), "visitor": access.AsUser(store.Visitor), "read-only connection": spacesReadOnly("bob"),
@@ -117,11 +118,11 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 		},
 		"a folder in spaces/, in another case": func(t *testing.T, wk *spacesTestWiki) {
 			spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
-			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Spaces", "Garden2", "_assets"), 0o777)
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Spaces", "Garden2", layouttest.Uploads(layouttest.Main)), 0o777)
 		},
 		"the history under spaces/, in another case": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "SPACES/Garden2/old.md") },
 		"the history under spaces/, where git can't read it": func(t *testing.T, wk *spacesTestWiki) {
-			committedAndGone(t, wk, "spaces/garden2/old.md")
+			committedAndGone(t, wk, layouttest.Space("garden2", "old.md"))
 			corruptHead(t, wk)
 		},
 		"a connection's limit": func(t *testing.T, wk *spacesTestWiki) {
@@ -174,7 +175,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 	// it takes no space's name.
 	free := map[string]func(t *testing.T, wk *spacesTestWiki){
 		"a folder in groups/": func(t *testing.T, wk *spacesTestWiki) {
-			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "garden2", "_tasks"), 0o777)
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "garden2", layouttest.Tasks(layouttest.Main)), 0o777)
 		},
 		"the history under groups/": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "groups/garden2/old.md") },
 	}
@@ -560,7 +561,7 @@ func TestASpaceEndedIsClosedAndKeepsItsName(t *testing.T) {
 	// Kept, closed: its members read it (its history, its Deleted Pages),
 	// and nobody changes anything there, its owner neither.
 	p := access.SpacePlace("garden")
-	if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) || !wk.Sees(p, access.AsUser("alice")) {
+	if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))) || !wk.Sees(p, access.AsUser("alice")) {
 		t.Error("its pages are there, or its owner doesn't read it")
 	}
 	if wk.Writes(p, access.AsUser("alice")) || wk.OwnedBy(p, access.AsUser("alice")) || !wk.RestoredBy(p, access.AsUser("alice")) || wk.RestoredBy(p, access.AsUser("bob")) {
@@ -660,7 +661,7 @@ func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 	if err != nil || folder != "old-garden" {
 		t.Fatalf("%q: %v", folder, err)
 	}
-	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "old-garden/beds.md")) || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden")) {
+	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "old-garden/beds.md")) || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden"))) {
 		out, _ := exec.Command("find", wk.Cfg.Data, "-not", "-path", "*/.git*").Output()
 		t.Errorf("the page didn't move:\n%s", out)
 	}
@@ -684,7 +685,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		task = spacesNewTestTask(ph, t, wk, "bob", "Rake the zebrawombat leaves", false, "list", "garden/chores")
 	})
-	file := "spaces/garden/_tasks/lists/chores/tasks.json"
+	file := layouttest.TasksFile(layouttest.Space("garden"), "chores")
 	before, _ := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, file))
 	if !wk.CanSeeInHistoryAt(alice, file, "") || !wk.CanSeeTask(alice, task) {
 		t.Fatal("alice doesn't see the open space's list")
@@ -706,7 +707,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, err := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, file))
-	if err != nil || string(after) != string(before) || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
+	if err != nil || string(after) != string(before) || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))) {
 		t.Errorf("the end changed the task folder or kept the page: %v", err)
 	}
 	for _, who := range []string{"alice", "bob", "dana"} {
@@ -819,7 +820,7 @@ func spacesGitOpsWiki(t *testing.T) *spacesTestWiki {
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if err := spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); err != nil {
+	if err := spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -835,7 +836,7 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 	spacesWriteSpace(t, wk, "cellar", "members = bob:owns\n")
 	const text = "# Notes\n\nSee [[spaces/garden/beds]] and [beds](/page/spaces/garden/beds).\n"
-	notes, tools := filepath.Join(wk.Cfg.Data, "spaces/cellar/notes.md"), filepath.Join(wk.Cfg.Data, "spaces/shed/tools.md")
+	notes, tools := filepath.Join(wk.Cfg.Data, layouttest.Space("cellar", "notes.md")), filepath.Join(wk.Cfg.Data, layouttest.Space("shed", "tools.md"))
 	for _, f := range []string{notes, tools} {
 		_ = os.MkdirAll(filepath.Dir(f), 0o777)
 		spacesPathByHand(t, wk, f, text, 0o666)
@@ -852,7 +853,7 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 	if got, _ := spacesReadFile(t, wk, notes); string(got) != text {
 		t.Errorf("a page of cellar, which alice isn't in, was rewritten:\n%s", got)
 	}
-	if out, _ := exec.Command("git", "-C", wk.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); store.OpenerInUse() == nil && strings.TrimSpace(string(out)) != "bob" { // git's author: only git has it
+	if out, _ := exec.Command("git", "-C", wk.Cfg.Data, "log", "-1", "--format=%an", "--", layouttest.Space("cellar", "notes.md")).Output(); store.OpenerInUse() == nil && strings.TrimSpace(string(out)) != "bob" { // git's author: only git has it
 		t.Errorf("committed into cellar by %s", out)
 	}
 	if got, _ := spacesReadFile(t, wk, tools); !strings.Contains(string(got), "[[spaces/shed/old-garden/beds]]") || !strings.Contains(string(got), "/page/spaces/shed/old-garden/beds") {
@@ -905,7 +906,7 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "spaces/~/bob/mine.md"} {
+	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", layouttest.Own("bob", "mine.md")} {
 		spacesWriteTestPage(t, wk, rel)
 	}
 	var ask *shared.AskError
@@ -973,8 +974,8 @@ func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
 func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
-	spacesWriteTestPage(t, wk, "spaces/stray/page.md")
-	if noSpace, err := wk.FoldersNoSpace(); err != nil || !slices.Contains(noSpace, "spaces/stray") {
+	spacesWriteTestPage(t, wk, layouttest.Space("stray", "page.md"))
+	if noSpace, err := wk.FoldersNoSpace(); err != nil || !slices.Contains(noSpace, layouttest.Space("stray")) {
 		t.Fatalf("not listed as no space: %v %v", noSpace, err)
 	}
 	if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
@@ -986,7 +987,7 @@ func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 	if _, err := wk.MakeSpaceOnHost("garden", entries(t, wk, "frank:owns"), true); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a space's folder taken: %v", err)
 	}
-	spacesWriteTestPage(t, wk, "spaces/old2/page.md")
+	spacesWriteTestPage(t, wk, layouttest.Space("old2", "page.md"))
 	spacesWriteTestPage(t, wk, "groups/old2/page.md")
 	if name, err := wk.MakeSpaceOnHost("old2", entries(t, wk, "alice:owns"), true); err != nil || name != "old2" {
 		t.Errorf("a name with a folder in groups/ not taken: %q %v", name, err)
@@ -994,7 +995,7 @@ func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 	if name, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), true); err != nil || name != "stray" {
 		t.Fatalf("%q: %v", name, err)
 	}
-	if noSpace, _ := wk.FoldersNoSpace(); slices.Contains(noSpace, "spaces/stray") || !wk.Sees(access.SpacePlace("stray"), access.AsUser("alice")) || wk.Sees(access.SpacePlace("stray"), access.AsUser("bob")) {
+	if noSpace, _ := wk.FoldersNoSpace(); slices.Contains(noSpace, layouttest.Space("stray")) || !wk.Sees(access.SpacePlace("stray"), access.AsUser("alice")) || wk.Sees(access.SpacePlace("stray"), access.AsUser("bob")) {
 		t.Errorf("the folder isn't alice's space: %v", noSpace)
 	}
 }
@@ -1121,11 +1122,11 @@ func TestAnArchivedSpaceIsReadAloneAndManagedByItsOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, u := range []access.Asker{alice, bob} {
-		if !wk.Sees(p, u) || wk.Writes(p, u) || wk.CanWrite(u, "spaces/garden/beds") || wk.CanWrite(u, "spaces/garden/AGENTS") ||
+		if !wk.Sees(p, u) || wk.Writes(p, u) || wk.CanWrite(u, layouttest.Space("garden", "beds")) || wk.CanWrite(u, layouttest.Space("garden", "AGENTS")) ||
 			wk.MayWriteTasksAt(u, p) == nil || wk.OwnsTasksAt(u, p) {
 			t.Errorf("%s: sees %v, writes %v", u.Name, wk.Sees(p, u), wk.Writes(p, u))
 		}
-		if why := wk.ReadOnlyWhy(u, "spaces/garden/beds").String(); !strings.Contains(why, "The garden is archived") {
+		if why := wk.ReadOnlyWhy(u, layouttest.Space("garden", "beds")).String(); !strings.Contains(why, "The garden is archived") {
 			t.Errorf("%s is told %q", u.Name, why)
 		}
 	}
@@ -1203,7 +1204,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	if text, _ := spacesReadFile(t, wk, file); !strings.Contains(string(text), "[[notes2]]") {
 		t.Errorf("the closed task's link isn't re-pointed:\n%s", text)
 	}
-	if mine := spacesGitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, "_tasks") {
+	if mine := spacesGitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
 		t.Errorf("the renamer's commit holds the closed task file:\n%s", mine)
 	}
 	if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {

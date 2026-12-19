@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -21,12 +22,12 @@ func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-	spacesByHand(t, wk, "spaces/garden/beds.md", "# P\n") // spacesOpsWiki's, in the store that keeps the wiki
-	spacesByHand(t, wk, "spaces/shed/raw", "raw")
+	spacesByHand(t, wk, layouttest.Space("garden", "beds.md"), "# P\n") // spacesOpsWiki's, in the store that keeps the wiki
+	spacesByHand(t, wk, layouttest.Space("shed", "raw"), "raw")
 	_, err := spacesEndIt(t, wk, alice, "garden", SpacePagesMove, "shed", "raw/beds")
 	var direct error
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, direct = wk.moveFolderInto(ph, alice, "spaces/garden", "spaces/shed/raw/beds", nil, "moved", "left", "ending")
+		_, direct = wk.moveFolderInto(ph, alice, layouttest.Space("garden"), layouttest.Space("shed", "raw/beds"), nil, "moved", "left", "ending")
 	})
 	if err == nil {
 		t.Error("the end went ahead")
@@ -34,10 +35,10 @@ func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
 	if got := fmt.Sprint(direct); !strings.Contains(got, "a file is where a folder on its way would be") {
 		t.Errorf("its move: %s", got)
 	}
-	if !spacesThere(t, wk, "spaces/garden/beds.md") {
+	if !spacesThere(t, wk, layouttest.Space("garden", "beds.md")) {
 		t.Error("the garden's page isn't there")
 	}
-	if b := spacesTextOf(t, wk, "spaces/shed/raw"); b != "raw" {
+	if b := spacesTextOf(t, wk, layouttest.Space("shed", "raw")); b != "raw" {
 		t.Errorf("the file in the way: %q", b)
 	}
 	if sp, _ := wk.Space("garden"); sp.Ended {
@@ -55,14 +56,14 @@ func TestAnEndsMoveSaysTheRestIsLeftWhereItCantGoWhole(t *testing.T) {
 	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-	spacesPutFile(t, wk, "spaces/garden/inner/.git/HEAD", []byte("ref"))
-	spacesPutFile(t, wk, "spaces/garden/notes.txt", []byte("notes"))
-	paths, _, _ := wk.FolderHolds("spaces/garden")
-	uncommitted, err := wk.moveFolderInto(ph, alice, "spaces/garden", "spaces/shed/beds", paths, "moved", "left", "ending")
+	spacesPutFile(t, wk, layouttest.Space("garden", "inner/.git/HEAD"), []byte("ref"))
+	spacesPutFile(t, wk, layouttest.Space("garden", "notes.txt"), []byte("notes"))
+	paths, _, _ := wk.FolderHolds(layouttest.Space("garden"))
+	uncommitted, err := wk.moveFolderInto(ph, alice, layouttest.Space("garden"), layouttest.Space("shed", "beds"), paths, "moved", "left", "ending")
 	if err != nil || !strings.HasPrefix(fmt.Sprint(uncommitted), "The pages moved, but nothing else of spaces/garden was deleted") {
 		t.Errorf("the move: %v, %v", uncommitted, err)
 	}
-	for rel, want := range map[string]bool{"spaces/shed/beds/beds.md": true, "spaces/garden/beds.md": false, "spaces/garden/notes.txt": true} {
+	for rel, want := range map[string]bool{layouttest.Space("shed", "beds/beds.md"): true, layouttest.Space("garden", "beds.md"): false, layouttest.Space("garden", "notes.txt"): true} {
 		if _, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); (err == nil) != want {
 			t.Errorf("%s there: %v", rel, err == nil)
 		}

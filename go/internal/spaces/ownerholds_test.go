@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/access"
@@ -43,11 +44,11 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 		name, want string
 		files      map[string]string
 	}{
-		{"unreadable registry", "spaces/garden/_tasks/lists.json", map[string]string{
-			"spaces/garden/_tasks/lists.json":         "{not json",
-			"spaces/garden/_tasks/lists/x/tasks.json": oneTaskJSON,
+		{"unreadable registry", layouttest.ListsFile(layouttest.Space("garden")), map[string]string{
+			layouttest.ListsFile(layouttest.Space("garden")):      "{not json",
+			layouttest.TasksFile(layouttest.Space("garden"), "x"): oneTaskJSON,
 		}},
-		{"unreadable tasks in no list", "spaces/garden/_tasks/ can't be read", map[string]string{"spaces/garden/_tasks/tasks.json": "{not json"}},
+		{"unreadable tasks in no list", "spaces/garden/_tasks/ can't be read", map[string]string{layouttest.TasksFile(layouttest.Space("garden")): "{not json"}},
 	} {
 		wk := spacesOpsWiki(t)
 		for rel, text := range c.files {
@@ -61,7 +62,7 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 				t.Errorf("%s: %s removed", c.name, rel)
 			}
 		}
-		if sp, _ := wk.Space("garden"); sp.Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
+		if sp, _ := wk.Space("garden"); sp.Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))) {
 			t.Errorf("%s: ended, or its page gone", c.name)
 		}
 	}
@@ -105,15 +106,15 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 	for _, c := range []struct {
 		name, link, want string
 	}{
-		{"linked space folder", "spaces/garden", "spaces/garden/ can't be read"},
-		{"linked task folder", "spaces/garden/_tasks", "spaces/garden/_tasks/ can't be read"},
-		{"linked folder among its pages", "spaces/garden/sub", ""},
+		{"linked space folder", layouttest.Space("garden"), "spaces/garden/ can't be read"},
+		{"linked task folder", layouttest.Tasks(layouttest.Space("garden")), "spaces/garden/_tasks/ can't be read"},
+		{"linked folder among its pages", layouttest.Space("garden", "sub"), ""},
 	} {
 		wk := spacesOpsWiki(t)
 		outside := t.TempDir()
 		mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
 		at := filepath.Join(wk.Cfg.Data, c.link)
-		if c.link == "spaces/garden" {
+		if c.link == layouttest.Space("garden") {
 			mustDo(t, os.Rename(filepath.Join(at, "beds.md"), filepath.Join(outside, "beds.md")))
 			mustDo(t, os.Remove(at))
 		}
@@ -163,7 +164,7 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 					spacesNewTestTask(ph, t, wk, "alice", "Rake", false, "list", "garden/chores")
 				})
 			}
-			spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", c.tasks)
+			spacesPutTestFile(t, wk, layouttest.TasksFile(layouttest.Space("garden")), c.tasks)
 			if spacesOpenByID(wk, "alice")["t1"] == nil {
 				t.Fatal("alice doesn't see the open space's task")
 			}
@@ -179,7 +180,7 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 			if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
 				t.Fatal(err)
 			}
-			if got, _ := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")); string(got) != c.tasks {
+			if got, _ := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, layouttest.TasksFile(layouttest.Space("garden")))); string(got) != c.tasks {
 				t.Errorf("the end changed the tasks in no list: %s", got)
 			}
 			if spacesOpenByID(wk, "alice")["t1"] != nil {
@@ -205,11 +206,11 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
-	spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
+	spacesPutTestFile(t, wk, layouttest.TasksFile(layouttest.Space("garden")), oneTaskJSON)
 	if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", "{not json")
+	spacesPutTestFile(t, wk, layouttest.TasksFile(layouttest.Space("garden")), "{not json")
 	if yes := spacesRestoreSpaceYes(wk, alice, "garden"); yes != "" {
 		t.Errorf("a yes to restore: %q", yes)
 	}
@@ -228,12 +229,12 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
-	spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
+	spacesPutTestFile(t, wk, layouttest.TasksFile(layouttest.Space("garden")), oneTaskJSON)
 	path, unlock, err := wk.LockSpaceFile("garden")
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk := makePrivate{space: mustSpace(t, wk, "garden"), from: "spaces/garden", to: "Garden"}
+	mk := makePrivate{space: mustSpace(t, wk, "garden"), from: layouttest.Space("garden"), to: "Garden"}
 	var left error
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		left, err = wk.endEmptyMadePrivate(ph, access.AsUser("alice"), mk, path, nil)
@@ -242,7 +243,7 @@ func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 	if left == nil || err != nil || !strings.Contains(left.Error(), "still holds 1 task") {
 		t.Errorf("left %v, err %v", left, err)
 	}
-	if mustSpace(t, wk, "garden").Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")) {
+	if mustSpace(t, wk, "garden").Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.TasksFile(layouttest.Space("garden")))) {
 		t.Error("ended, or its task gone")
 	}
 }

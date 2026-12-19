@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -33,12 +34,12 @@ func saveSettings(t *testing.T, wk *spacesTestWiki, edit func(f *settingsfile.Fi
 func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("maker", ""))
-	spacesWritePages(t, wk, "spaces/board/minutes")
+	spacesWritePages(t, wk, layouttest.Space("board", "minutes"))
 	spacesWriteSpace(t, wk, "board", "members = owner:owns, @ops:owns, nobody:reads\n")
 	spacesWriteSpace(t, wk, "other", "members = @Ops : reads, owner:owns\n")
 	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns, @ops:owns\n")
 	maker := access.AsUser("maker")
-	if wk.CanSee(maker, "spaces/board/minutes") {
+	if wk.CanSee(maker, layouttest.Space("board", "minutes")) {
 		t.Fatal("maker in board at first")
 	}
 	if _, err := wk.MakeGroupOp(maker, "ops", ""); err != nil {
@@ -48,7 +49,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 	if !wk.Settings().MemberOf("maker", "ops") {
 		t.Fatal("maker isn't in the group he made")
 	}
-	if wk.CanSee(maker, "spaces/board/minutes") {
+	if wk.CanSee(maker, layouttest.Space("board", "minutes")) {
 		t.Errorf("maker made the group ops and is in board: %v", wk.SpacesFor(maker))
 	}
 	for name, want := range map[string]string{"board": "owner:owns, nobody:reads", "other": "owner:owns", place.MainSpaceFile: "everyone:writes, admins:owns"} {
@@ -78,7 +79,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "groups = old\n")+spacesEntriesUser("member", "groups = old\n")+spacesEntriesUser("other", "")+
 		"[group old]\nowners = owner\n")
-	spacesWritePages(t, wk, "spaces/team/x", "spaces/lead/y", "spaces/stale/z")
+	spacesWritePages(t, wk, layouttest.Space("team", "x"), layouttest.Space("lead", "y"), layouttest.Space("stale", "z"))
 	spacesWriteSpace(t, wk, "team", "members = @old:writes, other:owns\n")
 	spacesWriteSpace(t, wk, "lead", "members = @old:owns\n")
 	spacesWriteSpace(t, wk, "stale", "members = @new:writes, other:owns\n")
@@ -92,10 +93,10 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 		}
 	}
 	member := access.AsUser("member")
-	if !wk.CanSee(member, "spaces/team/x") || !wk.CanSee(member, "spaces/lead/y") || wk.CanSee(member, "spaces/stale/z") {
+	if !wk.CanSee(member, layouttest.Space("team", "x")) || !wk.CanSee(member, layouttest.Space("lead", "y")) || wk.CanSee(member, layouttest.Space("stale", "z")) {
 		t.Errorf("member after the rename: %v", wk.SpacesFor(member))
 	}
-	if !wk.Member(wk.PlaceOf("spaces/lead/y"), member).Owns() {
+	if !wk.Member(wk.PlaceOf(layouttest.Space("lead", "y")), member).Owns() {
 		t.Error("the carried entry lost its role")
 	}
 	log, _ := spacesReadFile(t, wk, wk.StatePath(people.SpacesLogName))
@@ -107,7 +108,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if wk.CanSee(access.AsUser("other"), "spaces/lead/y") {
+	if wk.CanSee(access.AsUser("other"), layouttest.Space("lead", "y")) {
 		t.Error("other's new group old reaches what was the renamed group's")
 	}
 }
@@ -118,7 +119,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 func TestAGroupsEndTakesOutItsEntries(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "groups = ops\n")+spacesEntriesUser("member", "")+"[group ops]\nowners = owner\n")
-	spacesWritePages(t, wk, "spaces/run/x")
+	spacesWritePages(t, wk, layouttest.Space("run", "x"))
 	spacesWriteSpace(t, wk, "run", "members = @ops:owns, member:writes\n")
 	if err := wk.RemoveGroupOp(access.AsUser("owner"), "ops"); err != nil {
 		t.Fatal(err)
@@ -127,7 +128,7 @@ func TestAGroupsEndTakesOutItsEntries(t *testing.T) {
 	if got := spacesMembersOf(t, wk, "run"); got != "member:writes" {
 		t.Errorf("run: %q", got)
 	}
-	if !wk.CanSee(access.AsUser("member"), "spaces/run/x") || wk.CanSee(access.AsUser("owner"), "spaces/run/x") {
+	if !wk.CanSee(access.AsUser("member"), layouttest.Space("run", "x")) || wk.CanSee(access.AsUser("owner"), layouttest.Space("run", "x")) {
 		t.Error("the space's other member lost it, or the group's kept it")
 	}
 }
@@ -141,7 +142,7 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("member", "")+spacesEntriesUser("admins", "")+
 		spacesEntriesUser("waiting", "disabled = yes\npending = yes\n"))
-	spacesWritePages(t, wk, "spaces/s/x")
+	spacesWritePages(t, wk, layouttest.Space("s", "x"))
 	spacesWriteSpace(t, wk, "s", "members = owner:owns, member:writes, newcomer:writes, admins:writes, waiting:writes\n")
 	if err := wk.ChangeSettings("owner", func(f *settingsfile.File) error { DropOwner(f, "member"); f.RemoveUser("member"); return nil }); err != nil {
 		t.Fatal(err)
@@ -155,7 +156,7 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, admins:writes, waiting:writes" {
 		t.Errorf("after newcomer was added: %q", got)
 	}
-	if wk.CanSee(access.AsUser("newcomer"), "spaces/s/x") {
+	if wk.CanSee(access.AsUser("newcomer"), layouttest.Space("s", "x")) {
 		t.Error("newcomer, new, is in s by the entry left of a name")
 	}
 	if err := saveSettings(t, wk, func(f *settingsfile.File) { SetUserDisabled(f, "waiting", false) }); err != nil {
@@ -210,7 +211,7 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("maker", ""))
-	spacesWritePages(t, wk, "spaces/board/minutes")
+	spacesWritePages(t, wk, layouttest.Space("board", "minutes"))
 	broken := map[string]string{
 		"board":   "members = @ops:owns, owner:owns\narchived = maybe\n",
 		"unknown": "# kept\r\nmembers = owner:owns , @OPS:writes,,x : y\r\nwhat = @ops\r\n",
@@ -238,7 +239,7 @@ func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 	}
 	// The host mends the one bad line, leaving members as they were.
 	spacesWriteSpace(t, wk, "board", "members = owner:owns\n")
-	if wk.CanSee(maker, "spaces/board/minutes") {
+	if wk.CanSee(maker, layouttest.Space("board", "minutes")) {
 		t.Errorf("maker, who made the new group ops, is in board by an entry left from before: %v", wk.SpacesFor(maker))
 	}
 }
@@ -285,7 +286,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	if err := wk.changeLinks(func(l []WelcomeLink) ([]WelcomeLink, error) { return append(l, link), nil }); err != nil {
 		t.Fatal(err)
 	}
-	spacesWritePages(t, wk, "spaces/s/x")
+	spacesWritePages(t, wk, layouttest.Space("s", "x"))
 	const stuck = "members = owner:owns, member:writes, @ops:owns\nmember writes here\n"
 	spacesWriteSpace(t, wk, "s", stuck)
 	var err error
@@ -333,7 +334,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, @ops:owns" {
 		t.Errorf("s after member signed up: %q", got)
 	}
-	if wk.CanSee(access.AsUser("member"), "spaces/s/x") {
+	if wk.CanSee(access.AsUser("member"), layouttest.Space("s", "x")) {
 		t.Error("member, signed up again, is in s by the entry left of the name")
 	}
 }
@@ -347,7 +348,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "groups = old\n")+spacesEntriesUser("member", "groups = old\n")+spacesEntriesUser("other", "")+
 		"[group old]\nowners = owner\n")
-	spacesWritePages(t, wk, "spaces/s/x")
+	spacesWritePages(t, wk, layouttest.Space("s", "x"))
 	spacesWriteSpace(t, wk, "s", "members = @old : owns, other:owns ,@ OLD:writes, @old:boss, @OLD:owns, other : reads,@old:reads\n")
 	member := access.AsUser("member")
 	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "new"); err != nil {
@@ -357,19 +358,19 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	if got := spacesMembersOf(t, wk, "s"); got != "other:owns , @new:owns, other : reads,@new:reads" {
 		t.Errorf("s after the rename: %q", got)
 	}
-	if !wk.CanSee(member, "spaces/s/x") || !wk.Member(wk.PlaceOf("spaces/s/x"), member).Owns() {
+	if !wk.CanSee(member, layouttest.Space("s", "x")) || !wk.Member(wk.PlaceOf(layouttest.Space("s", "x")), member).Owns() {
 		t.Errorf("member lost what @OLD:owns gave: %v", wk.SpacesFor(member))
 	}
 	// Taken out only, the same: s had member in by @OLD:owns alone.
 	spacesWriteSpace(t, wk, "s", "members = @new : owns, other:owns\n")
-	if wk.CanSee(member, "spaces/s/x") {
+	if wk.CanSee(member, layouttest.Space("s", "x")) {
 		t.Fatal("member in s by an entry that can't be read")
 	}
 	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "new", "newer"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if wk.CanSee(member, "spaces/s/x") {
+	if wk.CanSee(member, layouttest.Space("s", "x")) {
 		t.Errorf("after the rename member is in s: %q", spacesMembersOf(t, wk, "s"))
 	}
 }
@@ -383,7 +384,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	t.Parallel()
 	wk, path := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("bob", "groups = dev\n"))
-	spacesWritePages(t, wk, "spaces/s/x")
+	spacesWritePages(t, wk, layouttest.Space("s", "x"))
 	spacesWriteSpace(t, wk, "s", "members = owner:owns, bob:writes, @dev:writes, carol:writes\n")
 	breakIt := func() {
 		b, _ := spacesReadFile(t, wk, path)

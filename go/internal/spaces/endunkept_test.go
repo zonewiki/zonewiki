@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -23,7 +24,7 @@ func endUnkeptWiki(t *testing.T, git, kept bool, rel string) *spacesTestWiki {
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "solo", "title = Solo\nmembers = alice:owns\n")
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-	spacesWriteTestPage(t, wk, "spaces/solo/a.md")
+	spacesWriteTestPage(t, wk, layouttest.Space("solo", "a.md"))
 	if kept {
 		spacesPutFile(t, wk, "spaces/solo/"+rel, []byte("kept\n"))
 	}
@@ -46,10 +47,10 @@ var endUnkeptOps = []struct {
 	name, to string
 	do       func(t *testing.T, wk *spacesTestWiki) error
 }{
-	{"make private", "spaces/~/alice/solo", func(t *testing.T, wk *spacesTestWiki) error {
+	{"make private", layouttest.Own("alice", "solo"), func(t *testing.T, wk *spacesTestWiki) error {
 		return makePrivateNow(t, wk, access.AsUser("alice"), "solo")
 	}},
-	{"end by move", "spaces/shed/old", func(t *testing.T, wk *spacesTestWiki) error {
+	{"end by move", layouttest.Space("shed", "old"), func(t *testing.T, wk *spacesTestWiki) error {
 		_, err := spacesEndIt(t, wk, access.AsUser("alice"), "solo", SpacePagesMove, "shed", "old")
 		return err
 	}},
@@ -68,9 +69,9 @@ func TestAnEndThatMovesRefusesUpFrontWhatItWouldLose(t *testing.T) {
 		t.Skip("no git")
 	}
 	for _, admin := range []bool{false, true} {
-		want := msgSpaceEndUnkept.With("spaces/solo").String()
+		want := msgSpaceEndUnkept.With(layouttest.Space("solo")).String()
 		if admin {
-			want = msgSpaceEndUnkeptAdmin.With("spaces/solo").String()
+			want = msgSpaceEndUnkeptAdmin.With(layouttest.Space("solo")).String()
 		}
 		endUnkeptUpFront(t, admin, want)
 	}
@@ -120,10 +121,10 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	want := msgSpaceEndUnkept.With("spaces/solo").String()
-	upload := filepath.Join("spaces", "solo", "_assets", "a.png")
+	want := msgSpaceEndUnkept.With(layouttest.Space("solo")).String()
+	upload := filepath.Join("spaces", "solo", layouttest.Uploads(layouttest.Main), "a.png")
 	for _, c := range []struct{ git, kept bool }{{true, false}, {false, false}, {true, true}} {
-		wk := endUnkeptWiki(t, c.git, c.kept, "_assets/a.png")
+		wk := endUnkeptWiki(t, c.git, c.kept, layouttest.Uploads(layouttest.Main, "a.png"))
 		err := makePrivateNow(t, wk, access.AsUser("alice"), "solo")
 		wk.TakeSpacesNow()
 		sp, _ := wk.Space("solo")
@@ -144,7 +145,7 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 		}
 	}
 	for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
-		wk := endUnkeptWiki(t, true, false, "_assets/a.png")
+		wk := endUnkeptWiki(t, true, false, layouttest.Uploads(layouttest.Main, "a.png"))
 		if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "solo", pages, "shed", "old"); err != nil {
 			t.Errorf("end by %s: %v", pages, err)
 		}
@@ -167,12 +168,12 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 		t.Skip("no git")
 	}
 	for _, admin := range []bool{false, true} {
-		wk := endUnkeptWiki(t, true, true, "_assets/a.png")
+		wk := endUnkeptWiki(t, true, true, layouttest.Uploads(layouttest.Main, "a.png"))
 		alice := access.AsUser("alice")
-		want := msgMakePrivateUnkept.With("spaces/~/alice/solo", "spaces/solo").String()
+		want := msgMakePrivateUnkept.With(layouttest.Own("alice", "solo"), layouttest.Space("solo")).String()
 		if admin {
 			wk.Settings().Users["alice"].Role = people.RoleAdmin
-			want = msgMakePrivateUnkeptAdmin.With("spaces/~/alice/solo", "spaces/solo").String()
+			want = msgMakePrivateUnkeptAdmin.With(layouttest.Own("alice", "solo"), layouttest.Space("solo")).String()
 		}
 		var mk makePrivate
 		var err error
@@ -181,7 +182,7 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			spacesPutFile(t, wk, "spaces/solo/_assets/b.png", []byte("not in git\n"))
+			spacesPutFile(t, wk, layouttest.Uploads(layouttest.Space("solo"), "b.png"), []byte("not in git\n"))
 			err = wk.moveIntoPrivate(ph, alice, mk)
 		})
 		wk.TakeSpacesNow()
@@ -193,7 +194,7 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 			t.Errorf("admin %v: told %q, not %q", admin, re.Text(), want)
 		}
 		sp, _ := wk.Space("solo")
-		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "solo", "_assets", "b.png"))
+		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "solo", layouttest.Uploads(layouttest.Main), "b.png"))
 		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "solo", "a.md"))
 		if file != nil || moved != nil || sp.Ended {
 			t.Errorf("admin %v: upload %v, moved %v, ended %v", admin, file, moved, sp.Ended)
@@ -235,7 +236,7 @@ func TestEndOffersNoMakePrivateWhereAnUploadIsntKept(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
+	spacesPutTestFile(t, wk, layouttest.Uploads(layouttest.Space("shed"), "a.pdf"), "pdf")
 	want := msgSpaceEndAloneFiles.With(msgSpaceEndFilesAsk.With("The shed")).String()
 	if got := endFilesWordsAsked(t, wk, "", false); got != want {
 		t.Errorf("asked\n%q\nwant\n%q", got, want)
@@ -251,13 +252,13 @@ func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := endUnkeptWiki(t, false, false, "_assets/a.png")
+	wk := endUnkeptWiki(t, false, false, layouttest.Uploads(layouttest.Main, "a.png"))
 	var err error
 	if log := spacesStderrOf(t, func() { wk.MakePrivateYes(access.AsUser("alice"), "solo") }); strings.Contains(log, "a.png") {
 		t.Errorf("the offer logged %q", log)
 	}
 	log := spacesStderrOf(t, func() { err = makePrivateNow(t, wk, access.AsUser("alice"), "solo") })
-	if strings.Count(log, "spaces/solo/_assets/a.png") != 1 || err == nil {
+	if strings.Count(log, layouttest.Uploads(layouttest.Space("solo"), "a.png")) != 1 || err == nil {
 		t.Errorf("refused %v, logged %q", err, log)
 	}
 
@@ -266,7 +267,7 @@ func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	log = spacesStderrOf(t, func() { err = makePrivateNow(t, wk, access.AsUser("alice"), "solo") })
-	if err == nil || err.Error() != msgSpaceEndUnkept.With("spaces/solo").String() || strings.Contains(err.Error(), wk.Cfg.Data) {
+	if err == nil || err.Error() != msgSpaceEndUnkept.With(layouttest.Space("solo")).String() || strings.Contains(err.Error(), wk.Cfg.Data) {
 		t.Errorf("told %v", err)
 	}
 	if !strings.Contains(log, "the history can't say which files of spaces/solo/ it keeps: ") {
@@ -295,7 +296,7 @@ func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			spacesPutFile(t, wk, "spaces/solo/b.txt", []byte("not in git\n"))
+			spacesPutFile(t, wk, layouttest.Space("solo", "b.txt"), []byte("not in git\n"))
 			path, unlock, err = wk.LockSpaceFile("solo")
 			if err != nil {
 				t.Fatal(err)

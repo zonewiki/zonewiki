@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 )
 
@@ -101,7 +102,7 @@ func newsAskWiki(t *testing.T) (*newsWiki, *time.Time) {
 	wk.Settings().Users["carol"].Disabled = true
 	wk.Settings().Users["frank"] = &people.User{Name: "frank"}
 	newsWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
-	newsWriteTestPage(t, wk, "spaces/garden/beds.md")
+	newsWriteTestPage(t, wk, layouttest.Space("garden", "beds.md"))
 	newsWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nlisted = yes\n")
 	wk.Settings().ListedSpaces = true
 	clock := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)

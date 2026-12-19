@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/search"
 )
 
@@ -40,7 +41,7 @@ func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.LogQuery("golf", "", nil)
-	archive := filepath.Join(wk.Cfg.Data, "spaces/~/alice/_tasks/closed-2001-01.json")
+	archive := filepath.Join(wk.Cfg.Data, layouttest.ClosedFile(layouttest.Own("alice"), "2001-01"))
 	wk.SaveArchiveDocs(archive, "stamp", nil)
 	seen := wk.SeenPath("alice")
 	if err := os.MkdirAll(filepath.Dir(seen), 0o777); err != nil {

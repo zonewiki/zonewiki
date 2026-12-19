@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 )
 
 // A page of a private space is marked 🔒 and its space's title, from its
@@ -17,31 +18,31 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	spacesWriteSpace(t, wk, "~alice/journal", "title = My <b>journal</b>\n")
 	spacesWriteSpace(t, wk, "~alice/papers", "members = bob\n")
 	alice := access.AsUser("alice")
-	journal, _ := wk.Access.PlaceAt("spaces/~/alice/journal")
+	journal, _ := wk.Access.PlaceAt(layouttest.Own("alice", "journal"))
 	want := access.Mark{Label: "My <b>journal</b>", Href: "/page/spaces/~/alice/journal/index", Title: "My <b>journal</b>: only you see this page"}
-	if got := wk.Access.PageMark("spaces/~/alice/journal/x", alice); got != want {
+	if got := wk.Access.PageMark(layouttest.Own("alice", "journal/x"), alice); got != want {
 		t.Errorf("the mark: %+v, want %+v", got, want)
 	}
-	if got := wk.Access.PageMark("spaces/~/alice/papers/x", alice).Label; got != "papers" {
+	if got := wk.Access.PageMark(layouttest.Own("alice", "papers/x"), alice).Label; got != "papers" {
 		t.Errorf("a space without a title: %q", got)
 	}
-	if got := wk.Access.PageMark("spaces/~/alice/x", alice); got != (access.Mark{}) {
+	if got := wk.Access.PageMark(layouttest.Own("alice", "x"), alice); got != (access.Mark{}) {
 		t.Errorf("the personal space: %+v", got)
 	}
-	for _, c := range []struct{ slug, want string }{{"spaces/~/alice/journal/x", "🔒 My <b>journal</b>"}, {"spaces/~/alice/x", "🔒 Private"}} {
+	for _, c := range []struct{ slug, want string }{{layouttest.Own("alice", "journal/x"), "🔒 My <b>journal</b>"}, {layouttest.Own("alice", "x"), "🔒 Private"}} {
 		if got, _ := wk.Access.PlaceCrumb(wk.Access.PlaceOf(c.slug), alice); got.Label != c.want {
 			t.Errorf("the crumb of %s: %q, want %q", c.slug, got.Label, c.want)
 		}
 	}
-	if got := wk.Access.FolderLabel(journal, "spaces/~/alice/journal/notes"); got != "🔒 My <b>journal</b>/notes" {
+	if got := wk.Access.FolderLabel(journal, layouttest.Own("alice", "journal/notes")); got != "🔒 My <b>journal</b>/notes" {
 		t.Errorf("its folder's label: %q", got)
 	}
-	if !slices.Contains(wk.Access.FolderTargets(alice), access.FolderTarget{Folder: "spaces/~/alice/journal", Title: "🔒 My <b>journal</b>"}) {
+	if !slices.Contains(wk.Access.FolderTargets(alice), access.FolderTarget{Folder: layouttest.Own("alice", "journal"), Title: "🔒 My <b>journal</b>"}) {
 		t.Errorf("Move folder… offers %+v", wk.Access.FolderTargets(alice))
 	}
-	spacesWritePages(t, wk, "spaces/~/alice/plan")
+	spacesWritePages(t, wk, layouttest.Own("alice", "plan"))
 	var titles []string
-	for _, tg := range wk.Spaces.ShareTargets(alice, "spaces/~/alice/plan") {
+	for _, tg := range wk.Spaces.ShareTargets(alice, layouttest.Own("alice", "plan")) {
 		titles = append(titles, tg.Title)
 	}
 	if !slices.Contains(titles, "🔒 My <b>journal</b>") || !slices.Contains(titles, "🔒 papers") {

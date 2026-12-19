@@ -2,6 +2,7 @@ package shared
 
 import (
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 )
 
@@ -13,18 +14,18 @@ import (
 func TestNoUploadReadReachesATaskFile(t *testing.T) {
 	cn := moveWiki(t)
 	for rel, text := range map[string]string{
-		"_tasks/tasks.json": `[{"id":"m1","title":"main"}]`, "_tasks/lists.json": `{"lists":[]}`,
-		"spaces/~/alice/_tasks/tasks.json": `[{"id":"a1","title":"alice"}]`,
-		"_tasks/lists/_assets/tasks.json":  `[{"id":"l1","title":"list named _assets"}]`,
-		"spaces/dev/_tasks/closed.json":    `[]`,
+		layouttest.TasksFile(layouttest.Main): `[{"id":"m1","title":"main"}]`, layouttest.ListsFile(layouttest.Main): `{"lists":[]}`,
+		layouttest.TasksFile(layouttest.Own("alice")):      `[{"id":"a1","title":"alice"}]`,
+		layouttest.TasksFile(layouttest.Main, "_assets"):   `[{"id":"l1","title":"list named _assets"}]`,
+		layouttest.ClosedFile(layouttest.Space("dev"), ""): `[]`,
 	} {
 		putFile(t, cn, rel, []byte(text))
 	}
 	odd := []place.Place{place.PlaceOfTask(".."), place.PlaceOfTask("../lists"), place.PlaceOfTask("x/../../lists")}
-	places := append([]place.Place{cn.PlaceOf("index"), cn.PlaceOf("_tasks/x"), cn.PlaceOf("spaces/~/alice/_tasks/x"),
-		cn.PlaceOf("spaces/dev/_tasks/x"), cn.PlaceOf("_tasks/lists/x"), place.PlaceOfTask("m1")}, odd...)
+	places := append([]place.Place{cn.PlaceOf("index"), cn.PlaceOf(layouttest.Tasks(layouttest.Main, "x")), cn.PlaceOf(layouttest.Tasks(layouttest.Own("alice"), "x")),
+		cn.PlaceOf(layouttest.Tasks(layouttest.Space("dev"), "x")), cn.PlaceOf(layouttest.ListDir(layouttest.Main, "x")), place.PlaceOfTask("m1")}, odd...)
 	for _, p := range places {
-		for _, name := range []string{"tasks.json", "lists.json", "closed.json", "../tasks.json", "_tasks/tasks.json"} {
+		for _, name := range []string{"tasks.json", "lists.json", "closed.json", "../tasks.json", layouttest.TasksFile(layouttest.Main)} {
 			if f, err := cn.OpenUpload(p, name); err == nil {
 				f.Close()
 				t.Errorf("OpenUpload(%+v, %q) opened a file", p, name)

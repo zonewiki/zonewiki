@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -142,20 +143,20 @@ func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 	t.Parallel()
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")
-	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
-	wk.SetWatch(alice, "spaces/dev/p", true)
+	seen := newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\none\n", "Create spaces/dev/p")
+	wk.SetWatch(alice, layouttest.Space("dev", "p"), true)
 	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
 		if w.Seen == nil {
 			w.Seen = map[string]shared.SeenAt{}
 		}
-		w.Seen["spaces/dev/p"] = shared.SeenAt{At: 1, Sha: seen}
+		w.Seen[layouttest.Space("dev", "p")] = shared.SeenAt{At: 1, Sha: seen}
 		return true
 	})
-	newsCommitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
-	newsCommitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p")
-	newsMovePageTo(t, wk, alice, "spaces/dev/p", "spaces/ops/p")
-	newsCommitText(t, wk, "bob", "spaces/ops/p.md", "# P\n\nfour\n", "Update spaces/ops/p")
-	n, by, base := changesSince(wk.WatchesOf("alice"), wk.News, alice, "spaces/ops/p")
+	newsCommitText(t, wk, "carol", layouttest.Space("dev", "p.md"), "# P\n\ntwo\n", "Update spaces/dev/p")
+	newsCommitText(t, wk, "carol", layouttest.Space("dev", "p.md"), "# P\n\nthree\n", "Update spaces/dev/p")
+	newsMovePageTo(t, wk, alice, layouttest.Space("dev", "p"), layouttest.Space("ops", "p"))
+	newsCommitText(t, wk, "bob", layouttest.Space("ops", "p.md"), "# P\n\nfour\n", "Update spaces/ops/p")
+	n, by, base := changesSince(wk.WatchesOf("alice"), wk.News, alice, layouttest.Space("ops", "p"))
 	if n != 1 || by != "bob" || base != "" {
 		t.Errorf("news of the moved page: %d by %q since %q", n, by, base)
 	}

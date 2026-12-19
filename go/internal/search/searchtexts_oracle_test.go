@@ -11,6 +11,7 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -61,7 +62,7 @@ func TestSearchTextsAreAsTheOracleSays(t *testing.T) {
 	bobs := searchNewTask(t, wk, "bob", "Bob's own", true)
 	inbox := searchNewTask(t, wk, "bob", "Bob in no list", false, "list", "")
 	ids := []string{own.ID, team.ID, bobs.ID, inbox.ID}
-	slugs := []string{"notes/x", "index", "wiki-guide", "spaces/~/alice/x", "spaces/~/bob/x", "spaces/dev/x", "secret/x"}
+	slugs := []string{"notes/x", "index", "wiki-guide", layouttest.Own("alice", "x"), layouttest.Own("bob", "x"), layouttest.Space("dev", "x"), "secret/x"}
 	frags := []string{"# Title\n\n", "---\ntldr: The gist\ntags: [a, b]\n---\n", "---\ntags: [c]\n---\n# H\n",
 		"text ", "\n\n", "`", "```\n", "\n```\n", "    indented\n", "[[tasks: list=team view=open]]", "[[Tasks:list=x]]",
 		"[[tasks:]]", "[[tasks: list=mine]]\n", "[[task:ffff0000]]", "[[task:abc]]", "[[task:", "]]", "[[tasks:", "[link](/page/z)",

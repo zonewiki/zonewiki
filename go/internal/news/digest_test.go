@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
@@ -173,8 +174,8 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	newsMailOn(t, wk, "bob", "digest")
 	// alice's private page, which bob watches by its folder, and her
 	// private task: nothing of either is bob's news.
-	wk.SetWatch(access.AsUser("bob"), shared.FolderKey("spaces/~/alice"), true)
-	newsCommitPage(t, wk, "spaces/~/alice/diary.md", "alice", "Update spaces/~/alice/diary")
+	wk.SetWatch(access.AsUser("bob"), shared.FolderKey(layouttest.Own("alice")), true)
+	newsCommitPage(t, wk, layouttest.Own("alice", "diary.md"), "alice", "Update spaces/~/alice/diary")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Her private errand", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
 	n, mail := smtp.mailsSent()

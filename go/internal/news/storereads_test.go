@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 )
 
@@ -31,7 +32,7 @@ func TestNewsReadsNoPageThroughALink(t *testing.T) {
 	if title, _ := wk.shownTitle("a"); title != "Alpha" {
 		t.Errorf("a: %q", title)
 	}
-	if _, ok := wk.pageTextNow("_tasks/x.json"); ok {
+	if _, ok := wk.pageTextNow(layouttest.Tasks(layouttest.Main, "x.json")); ok {
 		t.Error("a file that is no page was read")
 	}
 }

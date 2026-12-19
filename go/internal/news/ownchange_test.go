@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -38,24 +39,24 @@ func TestAChangeIsOnlyOwnAsZonewikiWroteIt(t *testing.T) {
 			if w.Seen == nil {
 				w.Seen = map[string]shared.SeenAt{}
 			}
-			w.Seen["spaces/dev/p"] = shared.SeenAt{At: 1, Sha: sha}
+			w.Seen[layouttest.Space("dev", "p")] = shared.SeenAt{At: 1, Sha: sha}
 			return true
 		})
 	}
-	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
-	wk.SetWatch(alice, "spaces/dev/p", true)
+	seen := newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\none\n", "Create spaces/dev/p")
+	wk.SetWatch(alice, layouttest.Space("dev", "p"), true)
 	saw(seen)
-	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
+	newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\ntwo\n", "Update spaces/dev/p")
 	if news := wk.WatchNewsFor(alice, nil); len(news) != 0 {
 		t.Fatalf("alice's own change through Zonewiki is news to her: %v", news)
 	}
 	for _, email := range []string{"other@x", "alice@leaf", ""} {
 		saw(newsHeadOf(t, wk))
-		newsChangeByHand(t, wk, "spaces/dev/p.md", "# P\n\n"+email+"\n", "alice", email)
+		newsChangeByHand(t, wk, layouttest.Space("dev", "p.md"), "# P\n\n"+email+"\n", "alice", email)
 		if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
 			t.Errorf("a commit by alice <%s> is no news to alice: %v", email, news)
 		}
-		if n, by, _ := changesSince(wk.WatchesOf("alice"), wk.News, alice, "spaces/dev/p"); n != 1 || by != "alice" {
+		if n, by, _ := changesSince(wk.WatchesOf("alice"), wk.News, alice, layouttest.Space("dev", "p")); n != 1 || by != "alice" {
 			t.Errorf("alice <%s>'s change: %d by %q", email, n, by)
 		}
 	}
@@ -85,17 +86,17 @@ func TestNewsOwnChangeIsNoNewsOnEveryStore(t *testing.T) {
 	t.Parallel()
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")
-	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
-	wk.SetWatch(alice, "spaces/dev/p", true)
+	seen := newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\none\n", "Create spaces/dev/p")
+	wk.SetWatch(alice, layouttest.Space("dev", "p"), true)
 	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
-		w.Seen = map[string]shared.SeenAt{"spaces/dev/p": {At: 1, Sha: seen}}
+		w.Seen = map[string]shared.SeenAt{layouttest.Space("dev", "p"): {At: 1, Sha: seen}}
 		return true
 	})
-	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
+	newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\ntwo\n", "Update spaces/dev/p")
 	if news := wk.WatchNewsFor(alice, nil); len(news) != 0 {
 		t.Errorf("alice's own change is news to her: %v", news)
 	}
-	newsCommitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p")
+	newsCommitText(t, wk, "carol", layouttest.Space("dev", "p.md"), "# P\n\nthree\n", "Update spaces/dev/p")
 	if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
 		t.Errorf("carol's change is no news to alice: %v", news)
 	}
@@ -108,21 +109,21 @@ func TestNewsACoWrittenChangeIsNews(t *testing.T) {
 	t.Parallel()
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")
-	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
-	wk.SetWatch(alice, "spaces/dev/p", true)
+	seen := newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\none\n", "Create spaces/dev/p")
+	wk.SetWatch(alice, layouttest.Space("dev", "p"), true)
 	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
-		w.Seen = map[string]shared.SeenAt{"spaces/dev/p": {At: 1, Sha: seen}}
+		w.Seen = map[string]shared.SeenAt{layouttest.Space("dev", "p"): {At: 1, Sha: seen}}
 		return true
 	})
-	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p\n\n"+storage.CoWriterTrailer("alice"))
+	newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\ntwo\n", "Update spaces/dev/p\n\n"+storage.CoWriterTrailer("alice"))
 	if news := wk.WatchNewsFor(alice, nil); len(news) != 0 {
 		t.Errorf("alice's own change naming herself is news to her: %v", news)
 	}
-	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p\n\n"+storage.CoWriterTrailer("bob"))
+	newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\nthree\n", "Update spaces/dev/p\n\n"+storage.CoWriterTrailer("bob"))
 	if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
 		t.Errorf("alice's change bob co-wrote is no news to alice: %v", news)
 	}
-	if n, by, _ := changesSince(wk.WatchesOf("alice"), wk.News, alice, "spaces/dev/p"); n != 1 || by != "bob" {
+	if n, by, _ := changesSince(wk.WatchesOf("alice"), wk.News, alice, layouttest.Space("dev", "p")); n != 1 || by != "bob" {
 		t.Errorf("alice's change bob co-wrote, to alice: %d by %q", n, by)
 	}
 	for _, c := range []struct {

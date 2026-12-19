@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 )
@@ -12,7 +13,7 @@ import (
 // space keeps.
 func spacesEndedUploadsPut(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
-	spacesPutTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
+	spacesPutTestFile(t, wk, layouttest.Uploads(layouttest.Space("garden"), "a.png"), "png")
 }
 
 // An ended space's uploads are served to no one: its owner and its member
@@ -27,15 +28,15 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if _, ok := wk.UploadPath(garden, "a.png"); !ok {
 		t.Fatal("a live space's upload is refused")
 	}
-	spacesPutTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
-	moved := map[string]string{"spaces/garden/x": "spaces/~/alice/x"}
+	spacesPutTestFile(t, wk, layouttest.Space("garden", "x.md"), "![a](/spaces/garden/_assets/a.png)\n")
+	moved := map[string]string{layouttest.Space("garden", "x"): layouttest.Own("alice", "x")}
 	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 1 {
 		t.Fatalf("a page moving with a live space's file: %q %v", spacesCopiesSaid(plan), err)
 	}
 	if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	spacesPutTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
+	spacesPutTestFile(t, wk, layouttest.Space("garden", "x.md"), "![a](/spaces/garden/_assets/a.png)\n")
 	for _, u := range []string{"alice", "bob"} {
 		if !wk.Sees(garden, access.AsUser(u)) {
 			t.Errorf("%s, in the ended space, doesn't read it", u)

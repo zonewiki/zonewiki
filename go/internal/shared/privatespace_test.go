@@ -2,6 +2,7 @@ package shared
 
 import (
 	"testing"
+	"zonewiki/internal/layouttest"
 )
 
 // A page moved between a user's personal space and a private space of
@@ -12,12 +13,12 @@ func TestAMoveBetweenOnesPrivateSpacesAsksNothing(t *testing.T) {
 	cn := spacesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	writeSpace(t, cn, "~alice/papers", "title = Papers\n")
-	for from, to := range map[string]string{"spaces/~/alice/x": "spaces/~/alice/journal/x", "spaces/~/alice/journal/x": "spaces/~/alice/papers/x"} {
+	for from, to := range map[string]string{layouttest.Own("alice", "x"): layouttest.Own("alice", "journal/x"), layouttest.Own("alice", "journal/x"): layouttest.Own("alice", "papers/x")} {
 		if ask := cn.MoveQuestion(map[string]string{from: to}); ask != nil {
 			t.Errorf("%s → %s asks %q", from, to, ask.Said)
 		}
 	}
-	if cn.MoveQuestion(map[string]string{"spaces/~/alice/journal/x": "spaces/~/bob/x"}) == nil {
+	if cn.MoveQuestion(map[string]string{layouttest.Own("alice", "journal/x"): layouttest.Own("bob", "x")}) == nil {
 		t.Error("into bob's folder asks nothing")
 	}
 }

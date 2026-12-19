@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -46,7 +47,7 @@ func TestAFolderTheStoreCantSeeIntoIsInTheWay(t *testing.T) {
 	if _, _, _, err := wk.makePrivateAgain(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a link on the way: %v, want refused", err)
 	}
-	if _, err := wk.moveFolderInto(ph, alice, "spaces/bare", "spaces/~/alice/bare", nil, "Move", "Left", "moving"); err == nil {
+	if _, err := wk.moveFolderInto(ph, alice, layouttest.Space("bare"), layouttest.Own("alice", "bare"), nil, "Move", "Left", "moving"); err == nil {
 		t.Error("a move through a link on the way went ahead")
 	}
 }

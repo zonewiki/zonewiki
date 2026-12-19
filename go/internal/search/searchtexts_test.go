@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -44,9 +45,9 @@ func TestSearchTextsSayATitleOnlyWhereEveryReaderSeesIt(t *testing.T) {
 	}
 	says("notes/x", false, true)
 	says("wiki-guide", false, true)
-	says("spaces/~/alice/x", true, false)
-	says("spaces/~/bob/x", false, false)
-	says("spaces/dev/x", false, false)
+	says(layouttest.Own("alice", "x"), true, false)
+	says(layouttest.Own("bob", "x"), false, false)
+	says(layouttest.Space("dev", "x"), false, false)
 
 	files, err := wk.TaskFiles.Files(wk.TaskFiles.EveryOwner())
 	if err != nil {

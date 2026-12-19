@@ -3,6 +3,7 @@ package search_test
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/store"
 )
 
@@ -12,9 +13,9 @@ import (
 func TestTheGrepReadsTheStoreForWhoSeesIt(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, map[string]string{
-		"garden":               "# Garden\n\nquillfeather beds\n",
-		"spaces/~/bob/diary":   "# Diary\n\nquillfeather secret\n",
-		"spaces/~/alice/plans": "# Plans\n\nno match here\n",
+		"garden":                         "# Garden\n\nquillfeather beds\n",
+		layouttest.Own("bob", "diary"):   "# Diary\n\nquillfeather secret\n",
+		layouttest.Own("alice", "plans"): "# Plans\n\nno match here\n",
 	})
 	searchWithUsers(t, wk, "alice", "bob")
 	hits, err := wk.GrepPages(access.AsUser("alice"), "quillfeather", false)

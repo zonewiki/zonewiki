@@ -6,6 +6,7 @@ package shared
 import (
 	"os"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -14,7 +15,7 @@ import (
 // space keeps.
 func endedUploadsPut(t *testing.T, cn *Shared) {
 	t.Helper()
-	putFile(t, cn, "spaces/garden/_assets/a.png", []byte("png"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Space("garden"), "a.png"), []byte("png"))
 }
 
 // A space whose file can't be read may be ended: its uploads are served

@@ -230,8 +230,8 @@ func layerImportRules() []layerImportRule {
 			hint:      "What content needs from above comes in through its hooks (tasks.Hooks) or the store's."},
 		{dir: "internal/search", zonefilesOK: true, allowed: searchImports, testAllowed: searchTestImports, lists: "searchImports, searchTestImports",
 			sqliteTests: true, testsBelow: true,
-			listCheck: func(_ *testing.T, path string, _ bool) string {
-				if wikiImports[path] == "" {
+			listCheck: func(_ *testing.T, path string, test bool) string {
+				if wikiImports[path] == "" && !(test && path == "zonewiki/internal/layouttest") {
 					return "which the wiki doesn't import itself: search and its tests import only what is below the wiki"
 				}
 				return ""
@@ -239,8 +239,8 @@ func layerImportRules() []layerImportRule {
 			hint: "What search needs of a wiki it reads through the Content it embeds."},
 		{dir: "internal/news", zonefilesOK: true, allowed: newsImports, testAllowed: newsTestImports, lists: "newsImports, newsTestImports",
 			sqliteTests: true, testsBelow: true,
-			listCheck: func(_ *testing.T, path string, _ bool) string {
-				if wikiImports[path] == "" || path == "zonewiki/internal/search" {
+			listCheck: func(_ *testing.T, path string, test bool) string {
+				if wikiImports[path] == "" && !(test && path == "zonewiki/internal/layouttest") || path == "zonewiki/internal/search" {
 					return "which the wiki doesn't import itself, or search: news and its tests import only what is below the wiki, beside search"
 				}
 				return ""
@@ -967,6 +967,7 @@ var sharedImports = map[string]string{
 // besides sharedImports, each with why: only packages below the wiki that
 // don't import shared.
 var sharedTestImports = map[string]string{
+	"zonewiki/internal/layouttest":   "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
 }
 
@@ -1125,6 +1126,7 @@ var searchImports = map[string]string{
 // may import besides searchImports, each with why: only packages below the
 // wiki that don't import search.
 var searchTestImports = map[string]string{
+	"zonewiki/internal/layouttest":  "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/commitwords": "the words of a task's commit, as a test makes its tasks (searchNewTask)",
 	"zonewiki/internal/people":      "a test's settings with users (searchindex_test.go, testSearch)",
 }
@@ -1157,6 +1159,7 @@ var newsImports = map[string]string{
 // import besides newsImports, each with why: only packages below the wiki
 // that don't import news.
 var newsTestImports = map[string]string{
+	"zonewiki/internal/layouttest":   "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/jsonobj":      "a task request's fields, as a test gives a task (digest_test.go)",
 	"zonewiki/internal/settingsfile": "a test's settings file written (newshelpers_test.go)",
 	"zonewiki/internal/storage":      "a page's text landed through the store, whichever keeps the wiki (newsCommitText)",
@@ -1200,6 +1203,7 @@ var spacesImports = map[string]string{
 // the wiki that don't import spaces. Not search: spaces' tests call none
 // of its methods.
 var spacesTestImports = map[string]string{
+	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/jsonobj":           "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",
 	"zonewiki/internal/modetest":          "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
@@ -30,7 +31,7 @@ func (r shareHomeEditAfterRead) Read(ctx context.Context, slug string) (string, 
 func TestShareHomeLeavesAHomeChangedAfterItsRead(t *testing.T) {
 	wk := sharedJournal(t)
 	ph := sharedtest.HoldPages(t, wk)
-	alice, slug := access.AsUser("alice"), "spaces/~/alice/journal/index"
+	alice, slug := access.AsUser("alice"), layouttest.Own("alice", "journal/index")
 	file := filepath.Join(wk.Cfg.Data, slug+".md")
 	was := spacesFileText(t, wk, file)
 	const hand = "# Journal\n\nTyped by hand meanwhile.\n"
@@ -58,7 +59,7 @@ func (shareHomeReadFails) Read(context.Context, string) (string, storage.Stamp, 
 func TestShareHomeSaysAReadThatFails(t *testing.T) {
 	wk := sharedJournal(t)
 	ph := sharedtest.HoldPages(t, wk)
-	slug := "spaces/~/alice/journal/index"
+	slug := layouttest.Own("alice", "journal/index")
 	was := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, slug+".md"))
 	log := spacesStderrOf(t, func() {
 		wk.shareHome(ph, access.AsUser("alice"), shareHomeReadFails{wk.PageStore()}, slug, was, "Journal")
