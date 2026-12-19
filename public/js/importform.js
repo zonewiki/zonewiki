@@ -41,7 +41,7 @@ if (field) {
 function upload(form) {
   const box = document.getElementById('import-progress');
   const bar = document.getElementById('import-progress-bar');
-  const text = document.getElementById('import-progress-text');
+  const [phase, amount] = document.getElementById('import-progress-text').children;
   const failed = document.getElementById('import-error');
   const submit = form.querySelector('button[type=submit]');
   const cancel = document.getElementById('import-upload-cancel');
@@ -56,19 +56,28 @@ function upload(form) {
   const progress = (sent, whole) => {
     const pct = Math.floor(sent / whole * 100);
     bar.value = pct;
-    text.textContent = `Uploading: ${pct}% (${formatSize(sent)} of ${formatSize(whole)})`;
+    // Only the phase is live; the amount changes on every event (the bar's
+    // value carries it to a screen reader).
+    phase.textContent = 'Uploading:';
+    amount.textContent = `${pct}% (${formatSize(sent)} of ${formatSize(whole)})`;
   };
   xhr.upload.addEventListener('progress', e => {
     if (e.lengthComputable) progress(e.loaded, e.total);
   });
   xhr.upload.addEventListener('load', () => {
     bar.removeAttribute('value'); // indeterminate: the server's work
-    text.textContent = 'Unpacking and checking …';
+    phase.textContent = 'Unpacking and checking …';
+    amount.textContent = '';
     cancel.hidden = true;
   });
   xhr.addEventListener('load', () => {
     if (xhr.status < 400) {
       location.assign(xhr.responseURL || '/import');
+      return;
+    }
+    if (xhr.status === 404 && xhr.responseURL.includes('/import?id=')) {
+      // Taken in, then dropped by a newer upload of the same user (another tab).
+      done('This upload was replaced by a newer one, from another tab or window. Reload this page to see the newer one.');
       return;
     }
     done(refusalOf(xhr));
