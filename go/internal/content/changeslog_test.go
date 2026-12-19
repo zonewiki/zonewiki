@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -438,4 +439,31 @@ func x3ChangesLogWiki(t *testing.T) *Content {
 	storeLand(t, cn, "alice", "Update b", map[string]string{"x/b.md": "more\n"})
 	storeLand(t, cn, "alice", "Main edit", map[string]string{"top.md": "more\nmore\n"})
 	return cn
+}
+
+// A commit's co-writers are told with the rest of its words (CommitSaid):
+// to who sees all its files, and in sharing mode as out of it; to one
+// who doesn't see one of them none, as its assistant and source aren't.
+func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
+	storeOnDiskOnly(t, "a commit by hand of two files")
+	t.Parallel()
+	cn := importOpContent(t)
+	pastContentWriteRel(t, cn, "pub.md", "# Pub\n")
+	pastContentWriteRel(t, cn, "spaces/~/bob/mine.md", "# Mine\n")
+	changesLogGit(t, cn, "add", "pub.md", "spaces/~/bob/mine.md")
+	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and mine\n\n"+storage.CoWriterTrailer("carol"))
+	sha := headSHA(t, cn)
+	for _, c := range []struct {
+		user string
+		of   history.ChangesOf
+		want []string
+	}{
+		{"bob", history.ChangesOf{}, []string{"carol"}},
+		{"bob", history.ChangesOf{Sharing: true}, []string{"carol"}},
+		{"alice", history.ChangesOf{}, nil},
+	} {
+		if e, ok := changesLogEntry(t, cn, c.user, c.of, sha); !ok || !reflect.DeepEqual(e.With, c.want) {
+			t.Errorf("to %s (%+v): listed %v with %q, want %q", c.user, c.of, ok, e.With, c.want)
+		}
+	}
 }

@@ -1,23 +1,30 @@
 package pages
 
 import (
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
-// draftWriterTold: cn's drafts, each asked of DraftWriter by who reads:
-// bob's on a, a visitor's on v, Zonewiki's own (no writer) on h, and
-// alice's on her private page; a told a's writer by each asker in turn.
+// draftWriterTold: cn's drafts, each asked of DraftWriters by who reads:
+// bob's on a, a visitor's on v, Zonewiki's own (no writer) on h, alice's
+// and then bob's on s, a visitor's and then bob's on w, and alice's on
+// her private page; their writers told by each asker in turn, joined by
+// commas.
 func draftWriterTold(t *testing.T, cn *Pages) {
 	t.Helper()
-	for _, rel := range []string{"a.md", "v.md", "h.md", "spaces/~/alice/mine.md"} {
+	for _, rel := range []string{"a.md", "v.md", "h.md", "s.md", "w.md", "spaces/~/alice/mine.md"} {
 		versionsTestWrite(t, cn, rel, "# Page\n", "Create "+rel)
 	}
 	x1LandDraft(t, cn, "a.md", "bob", "# Page\n\nbob typed\n")
 	x1LandDraft(t, cn, "v.md", store.Visitor, "# Page\n\na visitor typed\n")
 	x1LandDraft(t, cn, "h.md", "", "# Page\n\nnamed by no one\n")
+	x1LandDraft(t, cn, "s.md", "alice", "# Page\n\nalice typed\n")
+	x1LandDraft(t, cn, "s.md", "bob", "# Page\n\nalice typed\n\nbob typed\n")
+	x1LandDraft(t, cn, "w.md", store.Visitor, "# Page\n\na visitor typed\n")
+	x1LandDraft(t, cn, "w.md", "bob", "# Page\n\na visitor typed\n\nbob typed\n")
 	x1LandDraft(t, cn, "spaces/~/alice/mine.md", "alice", "# Page\n\nalice typed\n")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	for _, c := range []struct {
@@ -30,6 +37,11 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 		{"one's own", &shared.Req{User: bob}, "a", "bob"},
 		{"a visitor's", &shared.Req{User: alice}, "v", store.Visitor},
 		{"no writer noted", &shared.Req{User: alice}, "h", ""},
+		{"two writers, to one of them", &shared.Req{User: alice}, "s", "alice,bob"},
+		{"two writers, to another", &shared.Req{User: access.AsUser("carol")}, "s", "alice,bob"},
+		{"a visitor and a user", &shared.Req{User: alice}, "w", store.Visitor + ",bob"},
+		{"a visitor reading a visitor's and a user's", &shared.Req{User: access.AsUser(store.Visitor)}, "w", ""},
+		{"sharing mode, two writers", &shared.Req{User: alice, Sharing: true}, "s", ""},
 		{"a visitor reading", &shared.Req{User: access.AsUser(store.Visitor)}, "a", ""},
 		{"sharing mode", &shared.Req{User: alice, Sharing: true}, "a", ""},
 		{"no user", &shared.Req{}, "a", ""},
@@ -37,7 +49,7 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 		{"a page the reader doesn't see", &shared.Req{User: bob}, "spaces/~/alice/mine", ""},
 		{"one's private page", &shared.Req{User: alice}, "spaces/~/alice/mine", "alice"},
 	} {
-		if got := cn.DraftWriter(c.rq, c.slug); got != c.want {
+		if got := strings.Join(cn.DraftWriters(c.rq, c.slug), ","); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}

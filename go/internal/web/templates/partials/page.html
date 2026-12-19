@@ -257,16 +257,16 @@
 {{- end}}
 
 {{- /* In the file row, in place of "— uncommitted", whose edits the page's
-    text not yet in a version is (draftView): the reader's own, with
-    Continue editing and Save as a version (the Commit form), or
-    another's, named as the history names them (a visitor's unnamed),
-    with their changes a link away; "bob is editing now" while that other
-    has the page's editor open (Now). */}}
+    text not yet in a version is (draftView's Words): the reader's own
+    among them, with Continue editing and Save as a version (the Commit
+    form), or others', named as the history names them (a visitor's
+    unnamed), with their changes a link away; "bob is editing now" while
+    another writer has the page's editor open (Now). */}}
 {{define "draft_note" -}}
-{{with .draft}}<span class="page-draft">— {{if .Own}}Your edits, not saved yet
-{{- if .Edit}} · <a href="{{url "edit" .Slug}}">Continue editing</a>{{end}}
+{{with .draft}}<span class="page-draft">— {{.Words}}{{with .Now}} · {{.}}{{end}}
+{{- if .Own}}{{if .Edit}} · <a href="{{url "edit" .Slug}}">Continue editing</a>{{end}}
 {{- with $.commit}} · {{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true "version" true)}}{{end}}
-{{- else}}{{if .Now}}{{.By}} is editing now{{else}}{{if .By}}{{.By}}'s{{else}}A visitor's{{end}} edits, not saved yet{{end}} · <a href="{{url "diff-uncommitted" .Slug}}">see changes</a>{{end}}</span>{{end}}
+{{- else}} · <a href="{{url "diff-uncommitted" .Slug}}">see changes</a>{{end}}</span>{{end}}
 {{- end}}
 
 {{- /* Below the title, what the page's author wrote of it: its tags and

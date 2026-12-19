@@ -168,6 +168,41 @@ func coWritersOf(with string) []string {
 // ByAssistant: an assistant wrote the commit.
 func (m CommitMark) ByAssistant() bool { return m.Assistant != "" }
 
+// WrittenBy: who wrote a version, as its readers are told: its author
+// (as CommitAuthor gives it: "" for Zonewiki's own) and its co-writers
+// (CommitMark.With), "alice", "alice and bob", "alice, bob and carol";
+// a co-writer who is the author is named once; "" for no one. A version
+// is one commit, so every row of it names every co-writer of it, also
+// one who wrote only another of its files (a landing of drafts of
+// several sets of writers: shared.KeepPendingPages makes one version
+// per set).
+func WrittenBy(author string, with []string) string {
+	var names []string
+	for _, n := range append([]string{author}, with...) {
+		if n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// Writers: WrittenBy of e (its author and co-writers), for its row in a
+// page's history.
+func (e GitEntry) Writers() string { return WrittenBy(e.Author, e.With) }
+
+// OthersWith: whether the version m marks has a co-writer other than
+// name: no one's own alone, so not one's own doing (shared.OwnChange)
+// nor one's own to undo at once.
+func (m CommitMark) OthersWith(name string) bool {
+	return slices.ContainsFunc(m.With, func(w string) bool { return w != name })
+}
+
 // Via: which assistant the commit names as its writer: its connection's
 // name; "" for none (no assistant's, an MCP token's, a client that gave no
 // name).

@@ -77,22 +77,22 @@ func TestDraftNoteSaysWhoIsEditingNow(t *testing.T) {
 	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
 	draftNoteAutoSave(t, sv, "bob", "p", "# P\n\nbob typed\n")
 	alice, bob := &shared.Req{User: asker.User("alice")}, &shared.Req{User: asker.User("bob")}
-	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Now {
+	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Now != "" {
 		t.Fatalf("before bob's poll: %+v", d)
 	}
 	pageHashAsk(t, wk, "bob", "p", nil)
-	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || !d.Now || d.By != "bob" {
+	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Words != "bob is editing now" || d.Now != "" {
 		t.Errorf("while bob edits: %+v", d)
 	}
 	row := string(macro("file_row", draftNoteRow(sv, alice, "p", true)))
 	if !strings.Contains(row, "bob is editing now · <a") || strings.Contains(row, "not saved yet") {
 		t.Errorf("the row while bob edits: %s", row)
 	}
-	if d := draftNoteRow(sv, bob, "p", true).Draft; d == nil || d.Now || !d.Own {
+	if d := draftNoteRow(sv, bob, "p", true).Draft; d == nil || d.Now != "" || !d.Own {
 		t.Errorf("to bob himself: %+v", d)
 	}
 	*at = at.Add(31 * time.Second)
-	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Now {
+	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Now != "" || d.Words != "bob's edits, not saved yet" {
 		t.Errorf("31 s on: %+v", d)
 	}
 }

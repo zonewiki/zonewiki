@@ -63,15 +63,17 @@ func (pg *Pages) WhoChanged(rq *shared.Req) func(slug string, mtime time.Time) s
 	return func(slug string, mtime time.Time) string { return pg.changedBy(who, slug, mtime) }
 }
 
-// changedBy: "by anna", "by anna through Claude" (an assistant whose
+// changedBy: "by anna", "by anna and bob" (its co-writers after
+// the author and their assistant, history.WrittenBy), "by anna through Claude" (an assistant whose
 // connection gave its name, worded as on Changes: CommitMark.Via), "by
 // anna's assistant" (a token's, or one that gave none), "by an assistant":
 // who made the last commit of the page, as who may be told; "" when that
 // isn't known, when the file changed after it (text not committed, a
 // checkout: whose isn't known), or when there is nobody to name and no
 // assistant (Zonewiki's own commit: CommitAuthor). A
-// public wiki's visitor learns no user's name, as in a page's history
-// (PageLog), but whether an assistant made it, and which.
+// public wiki's visitor learns no user's name, the author's nor a
+// co-writer's (visitorsWith), as in a page's history (PageLog), but
+// whether an assistant made it, and which.
 func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) string {
 	pg.LastCommits.RLock()
 	c, ok := pg.LastCommits.Pages[slug+".md"]
@@ -81,9 +83,12 @@ func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) strin
 	if !ok || mtime.Unix() > c.At {
 		return ""
 	}
-	name := pg.CommitAuthor(c.Author)
-	if who.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, c.Author, c.Email) {
-		name = ""
+	name, with := pg.CommitAuthor(c.Author), c.With
+	if who.Name == store.Visitor {
+		if !history.WrittenFor(people.VisitorAuthor, c.Author, c.Email) {
+			name = ""
+		}
+		with = visitorsWith(with)
 	}
 	if m := (history.CommitMark{Assistant: c.Assistant}); m.ByAssistant() {
 		switch {
@@ -96,7 +101,7 @@ func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) strin
 			name += " through " + m.Via()
 		}
 	}
-	if name == "" {
+	if name = history.WrittenBy(name, with); name == "" {
 		return ""
 	}
 	return "by " + name

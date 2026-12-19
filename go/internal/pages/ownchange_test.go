@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -52,17 +54,36 @@ func TestAVisitorIsToldOnlyTheVisitorsAuthor(t *testing.T) {
 	})
 }
 
-// A public wiki's visitor learns no co-writer's name in a page's history
-// either; a user sees them.
+// A public wiki's visitor learns no co-writer's name, in a page's
+// history nor as who changed it last, whoever its author is: of a
+// version a visitor wrote last with bob, "anonymous" alone; a visitor
+// who co-wrote is named "anonymous" to them too. A user sees them all.
 func TestAVisitorIsToldNoCoWriter(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "w.md", "alice", "Update w\n\nCo-authored-by: bob <bob@zone>")
-	at := filepath.Join(cn.Cfg.Data, "w.md")
-	for who, want := range map[string][]string{store.Visitor: nil, "alice": {"bob"}} {
-		log, err := cn.PageLog(access.AsUser(who), at)
-		if err != nil || len(log) != 1 || !slices.Equal(log[0].With, want) {
-			t.Errorf("w's history, to %q: %+v %v, want the co-writers %q", who, log, err, want)
+	commitPage(t, cn, "w.md", "alice", "Update w\n\n"+storage.CoWriterTrailer("bob"))
+	commitPage(t, cn, "v.md", store.Visitor, "Update v\n\n"+storage.CoWriterTrailer("bob"))
+	commitPage(t, cn, "a.md", "alice", "Update a\n\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer(people.VisitorAuthor))
+	for _, c := range []struct {
+		who, rel, author string
+		with             []string
+	}{
+		{store.Visitor, "w.md", "", nil},
+		{store.Visitor, "v.md", "anonymous", nil},
+		{store.Visitor, "a.md", "", []string{"anonymous"}},
+		{"alice", "w.md", "alice", []string{"bob"}},
+		{"alice", "v.md", "anonymous", []string{"bob"}},
+		{"alice", "a.md", "alice", []string{"bob", "anonymous"}},
+	} {
+		log, err := cn.PageLog(access.AsUser(c.who), filepath.Join(cn.Cfg.Data, c.rel))
+		if err != nil || len(log) != 1 || log[0].Author != c.author || !slices.Equal(log[0].With, c.with) {
+			t.Errorf("%s's history, to %q: %+v %v, want %q with %q", c.rel, c.who, log, err, c.author, c.with)
 		}
 	}
+	wantWho(t, "a visitor", whoFor(t, cn, access.AsUser(store.Visitor), "w", "v", "a"), map[string]string{
+		"w": "", "v": "by anonymous", "a": "by anonymous",
+	})
+	wantWho(t, "alice", whoFor(t, cn, access.AsUser("alice"), "w", "v", "a"), map[string]string{
+		"w": "by alice and bob", "v": "by anonymous and bob", "a": "by alice, bob and anonymous",
+	})
 }

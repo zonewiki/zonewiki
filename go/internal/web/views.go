@@ -1385,17 +1385,20 @@ type commitView struct {
 }
 
 // draftView: whose edits a page's text not yet in a version is, said in
-// its file row in place of "uncommitted" (draftOf): the reader's own
-// (Continue editing where Edit may, Save as a version where Commit
-// shows), or another's (By, as the history names them; "" a public
-// wiki's visitor), with the changes a link away; Now where that other
-// has the page's editor open now (Pages.IsEditingNow).
+// its file row in place of "uncommitted" (draftOf): Words, the reader's
+// own among them ("Your and bob's edits, not saved yet": Own, with
+// Continue editing where Edit may, Save as a version where Commit
+// shows), or others' ("alice's and bob's edits, not saved yet", as the
+// history names them; a public wiki's visitor unnamed), with the
+// changes a link away; Now, after Words, which other writers have the
+// page's editor open now (Pages.IsEditingNow), or Words itself where
+// that is every writer ("bob is editing now").
 type draftView struct {
-	Own  bool
-	By   string
-	Slug string
-	Edit bool
-	Now  bool
+	Own   bool
+	Words string
+	Now   string
+	Slug  string
+	Edit  bool
 }
 
 // lastChanged: when a page last changed, and its Commit button while it has

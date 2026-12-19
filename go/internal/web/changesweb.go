@@ -145,10 +145,11 @@ func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry
 
 // undoneOnTop: the commit sha names is top, the newest change Changes
 // shows, and it was made by the reader (Zonewiki wrote it in their name,
-// history.WrittenFor: by them, or by an assistant of theirs).
+// history.WrittenFor: by them, or by an assistant of theirs) alone: not
+// a version another co-wrote (CommitMark.OthersWith).
 func (sv *Server) undoneOnTop(rq *shared.Req, top wiki.LogEntry, sha string) bool {
 	full, _, ok := sv.wk.Shared.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
-	return ok && full == top.Sha && history.WrittenFor(rq.User.Name, top.Author, top.Email)
+	return ok && full == top.Sha && history.WrittenFor(rq.User.Name, top.Author, top.Email) && !top.OthersWith(rq.User.Name)
 }
 
 // changesVias: the connections Changes offers to filter by, A–Z: user's
@@ -311,7 +312,7 @@ func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[
 			}
 			days, last = append(days, changeDay{Label: label}), day
 		}
-		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
+		row := changeRow{Time: clock, Rel: e.Rel, Author: history.WrittenBy(e.Author, e.With), Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
 			UndoOffer: offers[e.Sha], What: history.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.Content.ChangeItems(e, ct),
 			New: fresh != nil && fresh(e)}
 		days[len(days)-1].Rows = append(days[len(days)-1].Rows, row)

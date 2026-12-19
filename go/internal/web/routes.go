@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -400,31 +401,64 @@ func watchMarkOf(f pageFrame) *watchMark {
 }
 
 // draftOf: whose edits slug's text not yet in a version is, as rq's user
-// is told it (Pages.DraftWriter: who sees the page, not a visitor, not
-// in sharing mode), and whether another writer of it has its editor open
-// now (Pages.IsEditingNow, told under the same rule). Nil, and the row
-// says "uncommitted" as it did, where nothing is told.
+// is told it (Pages.DraftWriters: who sees the page, not a visitor, not
+// in sharing mode), and which other writers of it have its editor open
+// now (Pages.IsEditingNow, told under the same rule, asked per writer).
+// Nil, and the row says "uncommitted" as it did, where nothing is told.
 func (sv *Server) draftOf(rq *shared.Req, slug string) *draftView {
-	d := draftBy(rq.Who().Name, sv.wk.Pages.DraftWriter(rq, slug))
+	now := sv.wk.Store.Now()
+	d := draftBy(rq.Who().Name, sv.wk.Pages.DraftWriters(rq, slug), func(name string) bool {
+		return sv.wk.Pages.IsEditingNow(rq, slug, name, now)
+	})
 	if d != nil {
 		d.Slug, d.Edit = slug, d.Own && sv.wk.Access.CanWrite(rq.User, slug)
-		d.Now = d.By != "" && sv.wk.Pages.IsEditingNow(rq, slug, d.By, sv.wk.Store.Now())
 	}
 	return d
 }
 
-// draftBy: draftOf's words for writer's draft read by reader: nil for
-// none told.
-func draftBy(reader, writer string) *draftView {
-	switch {
-	case writer == "":
+// draftBy: draftOf's words for a draft of writers (the last writer last)
+// read by reader: nil for none told. Own where the reader is among them:
+// "Your edits", "Your and bob's edits"; else "bob's edits", "alice's and
+// bob's edits", "alice's, bob's and carol's edits", a public wiki's
+// visitor "a visitor" (no name). Now names the other writers editing
+// (who editing says has the page's editor open; never a visitor): "bob
+// is editing now", in place of the edits' words where it names every
+// writer and the reader isn't one (as the row said for one writer), else
+// after them.
+func draftBy(reader string, writers []string, editing func(name string) bool) *draftView {
+	if len(writers) == 0 {
 		return nil
-	case writer == reader:
-		return &draftView{Own: true}
-	case writer == store.Visitor:
-		return &draftView{} // a public wiki's visitor: no name
 	}
-	return &draftView{By: writer}
+	own := slices.Contains(writers, reader)
+	var whose, busy []string
+	if own {
+		whose = append(whose, "Your")
+	}
+	for _, w := range writers {
+		switch {
+		case w == reader:
+		case w == store.Visitor && len(whose) == 0:
+			whose = append(whose, "A visitor's")
+		case w == store.Visitor:
+			whose = append(whose, "a visitor's")
+		default:
+			whose = append(whose, w+"'s")
+			if editing(w) {
+				busy = append(busy, w)
+			}
+		}
+	}
+	d := &draftView{Own: own, Words: history.WrittenBy("", whose) + " edits, not saved yet"}
+	switch {
+	case len(busy) == 1:
+		d.Now = busy[0] + " is editing now"
+	case len(busy) > 1:
+		d.Now = history.WrittenBy("", busy) + " are editing now"
+	}
+	if !own && len(busy) == len(writers) {
+		d.Words, d.Now = d.Now, ""
+	}
+	return d
 }
 
 // seenRow: the file row with who sees the page alone, where the rest of

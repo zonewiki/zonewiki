@@ -230,28 +230,29 @@ func (pg *Pages) mayCommit(user access.Asker, rel string) bool {
 	return pg.Writes(pg.PlaceOf(rel), user)
 }
 
-// DraftWriter: who wrote slug's text not yet in a version, as rq's user
-// is told it (the page view's "bob's edits, not saved yet"): their name
-// (store.Visitor for a public wiki's visitor). "" where nothing is told:
+// DraftWriters: who wrote slug's text not yet in a version, as rq's user
+// is told it (the page view's "alice's and bob's edits, not saved yet"):
+// the draft's writers, the last writer last (storage.Unversioned.Writers;
+// store.Visitor for a public wiki's visitor). None where nothing is told:
 // to who doesn't see the page, no one signed in (no request or no
 // user), a visitor or in sharing mode (no names),
 // where no writer is noted (a hand edit; on git a draft from before a
 // restart) and where the store can't say (no name rather than a guess).
 // Whether the draft is ticks alone is the caller's (DraftOnlyTicks, kept
 // by its change).
-func (pg *Pages) DraftWriter(rq *shared.Req, slug string) string {
+func (pg *Pages) DraftWriters(rq *shared.Req, slug string) []string {
 	if rq == nil {
-		return ""
+		return nil
 	}
 	user := rq.Who()
 	if rq.Sharing || user.Name == "" || user.Name == store.Visitor || !pg.CanSee(user, slug) {
-		return ""
+		return nil
 	}
-	writer, err := pg.Writer(slug + ".md")
+	d, err := pg.Draft(slug + ".md")
 	if err != nil {
-		return ""
+		return nil
 	}
-	return writer
+	return d.Writers
 }
 
 // DraftOnlyTicks: the page at rel differs from its newest version by

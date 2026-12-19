@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -110,15 +111,16 @@ func TestWhoChangedAPage(t *testing.T) {
 	commitPage(t, cn, "y.md", "", "Update y (MCP)"+history.CommitTrailers("Claude", "")) // from before users
 	x3ByHand(t, cn, "notes/h.md", "carol")
 	commitPage(t, cn, "v.md", store.Visitor, "Update v")
+	commitPage(t, cn, "c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
 	x3Draft(t, cn, "new.md", "# New\n")
-	slugs := []string{"p", "q", "r", "s (MCP)", "z", "y", "notes/h", "v", "new"}
+	slugs := []string{"p", "q", "r", "s (MCP)", "z", "y", "notes/h", "v", "c", "new"}
 	toAlice := map[string]string{
 		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "", "y": "by an assistant through Claude",
-		"notes/h": "by carol", "v": "by anonymous", "new": "",
+		"notes/h": "by carol", "v": "by anonymous", "c": "by bob through Claude and carol", "new": "",
 	}
 	toVisitor := map[string]string{
 		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "", "y": "by an assistant through Claude",
-		"notes/h": "", "v": "by anonymous", "new": "",
+		"notes/h": "", "v": "by anonymous", "c": "by an assistant through Claude", "new": "",
 	}
 	// A file changed on disk since its commit (by its mtime) is git's
 	// alone: whose that change is isn't known.

@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 )
 
 // newsChangeByHand writes text to the page rel and commits it as a terminal
@@ -97,5 +98,44 @@ func TestNewsOwnChangeIsNoNewsOnEveryStore(t *testing.T) {
 	newsCommitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p")
 	if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
 		t.Errorf("carol's change is no news to alice: %v", news)
+	}
+}
+
+// A version another co-wrote is no watcher's own: alice's Done of a
+// draft bob wrote into is news to her, told as bob's; who made a change
+// names its co-writers but the reader.
+func TestNewsACoWrittenChangeIsNews(t *testing.T) {
+	t.Parallel()
+	wk := newsHistory(t)
+	alice := access.AsUser("alice")
+	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
+	wk.SetWatch(alice, "spaces/dev/p", true)
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Seen = map[string]shared.SeenAt{"spaces/dev/p": {At: 1, Sha: seen}}
+		return true
+	})
+	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p\n\n"+storage.CoWriterTrailer("alice"))
+	if news := wk.WatchNewsFor(alice, nil); len(news) != 0 {
+		t.Errorf("alice's own change naming herself is news to her: %v", news)
+	}
+	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p\n\n"+storage.CoWriterTrailer("bob"))
+	if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
+		t.Errorf("alice's change bob co-wrote is no news to alice: %v", news)
+	}
+	if n, by, _ := changesSince(wk.WatchesOf("alice"), wk.News, alice, "spaces/dev/p"); n != 1 || by != "bob" {
+		t.Errorf("alice's change bob co-wrote, to alice: %d by %q", n, by)
+	}
+	for _, c := range []struct {
+		c    history.LastCommit
+		want string
+	}{
+		{history.LastCommit{Author: "bob", Email: "bob@zone", With: []string{"alice", "carol"}}, "bob and carol"},
+		{history.LastCommit{Author: "alice", Email: "alice@zone", With: []string{"bob"}}, "bob"},
+		{history.LastCommit{Author: "alice", Email: "alice@zone", Assistant: "Claude", With: []string{"bob"}}, "your assistant (Claude) and bob"},
+		{history.LastCommit{Author: "", With: []string{"bob"}}, "bob"},
+	} {
+		if got := wk.commitChangedBy(c.c, "alice"); got != c.want {
+			t.Errorf("%+v, to alice: %q, want %q", c.c, got, c.want)
+		}
 	}
 }

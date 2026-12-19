@@ -1,11 +1,13 @@
 package web
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
@@ -73,7 +75,7 @@ func draftNoteRow(sv *Server, rq *shared.Req, slug string, commits bool) fileRow
 // version, another's by name with the changes a link away. Nothing to a
 // visitor reading, in sharing mode or in the editor, and nothing where
 // the draft is ticks alone or no writer is noted (a hand edit): there the
-// row says "uncommitted" as before. Who is told is Pages.DraftWriter's
+// row says "uncommitted" as before. Who is told is Pages.DraftWriters'
 // (TestDraftWriterIsToldWhoSeesThePage, on both stores).
 func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 	wk, sv := draftNoteWiki(t, map[string]string{"p": "# P\n", "t": "# T\n\n- [ ] one\n", "h": "# H\n"})
@@ -88,8 +90,8 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 		commits bool
 		want    *draftView
 	}{
-		{"own", bob, "p", true, &draftView{Own: true, Slug: "p", Edit: true}},
-		{"another's", alice, "p", true, &draftView{By: "bob", Slug: "p"}},
+		{"own", bob, "p", true, &draftView{Own: true, Words: "Your edits, not saved yet", Slug: "p", Edit: true}},
+		{"another's", alice, "p", true, &draftView{Words: "bob's edits, not saved yet", Slug: "p"}},
 		{"a visitor reading", &shared.Req{User: asker.User(store.Visitor)}, "p", true, nil},
 		{"sharing mode", &shared.Req{User: asker.User("alice"), Sharing: true}, "p", true, nil},
 		{"in the editor", alice, "p", false, nil},
@@ -104,7 +106,7 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 			t.Errorf("%s: no Commit for a page not committed", c.name)
 		}
 	}
-	other := string(macro("file_row", draftNoteRow(sv, alice, "p", true)))
+	other := html.UnescapeString(string(macro("file_row", draftNoteRow(sv, alice, "p", true))))
 	if !strings.Contains(other, "bob's edits, not saved yet") || !strings.Contains(other, `href="/diff-uncommitted/p"`) || strings.Contains(other, "uncommitted</") {
 		t.Errorf("another's draft's row: %s", other)
 	}
@@ -118,17 +120,84 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 	}
 }
 
+// A draft of several writers names them all, the last writer last: to
+// one of them as "Your and bob's edits" with Continue editing and Save as
+// a version, to anyone else as "alice's and bob's edits"; a public
+// wiki's visitor among them as "a visitor", no name; who of the others
+// has the editor open after the words, in their place where that is
+// every writer; none told is no note.
+func TestDraftNoteNamesEveryWriter(t *testing.T) {
+	t.Parallel()
+	none := func(string) bool { return false }
+	only := func(names ...string) func(string) bool {
+		return func(n string) bool { return slices.Contains(names, n) }
+	}
+	for _, c := range []struct {
+		name    string
+		reader  string
+		writers []string
+		editing func(string) bool
+		want    *draftView
+	}{
+		{"none told", "alice", nil, none, nil},
+		{"one's own alone", "alice", []string{"alice"}, none, &draftView{Own: true, Words: "Your edits, not saved yet"}},
+		{"one's own and another's", "alice", []string{"alice", "bob"}, none, &draftView{Own: true, Words: "Your and bob's edits, not saved yet"}},
+		{"another's and one's own", "alice", []string{"bob", "alice"}, none, &draftView{Own: true, Words: "Your and bob's edits, not saved yet"}},
+		{"two others'", "carol", []string{"alice", "bob"}, none, &draftView{Words: "alice's and bob's edits, not saved yet"}},
+		{"three others'", "dan", []string{"alice", "bob", "carol"}, none, &draftView{Words: "alice's, bob's and carol's edits, not saved yet"}},
+		{"a visitor's", "alice", []string{store.Visitor}, none, &draftView{Words: "A visitor's edits, not saved yet"}},
+		{"a visitor's and another's", "alice", []string{store.Visitor, "bob"}, none, &draftView{Words: "A visitor's and bob's edits, not saved yet"}},
+		{"another's and a visitor's", "alice", []string{"bob", store.Visitor}, none, &draftView{Words: "bob's and a visitor's edits, not saved yet"}},
+		{"a visitor's and one's own", "alice", []string{store.Visitor, "alice"}, none, &draftView{Own: true, Words: "Your and a visitor's edits, not saved yet"}},
+		{"one other editing", "carol", []string{"alice", "bob"}, only("bob"), &draftView{Words: "alice's and bob's edits, not saved yet", Now: "bob is editing now"}},
+		{"every other editing", "carol", []string{"alice", "bob"}, only("alice", "bob"), &draftView{Words: "alice and bob are editing now"}},
+		{"the other editing, to a writer", "alice", []string{"alice", "bob"}, only("alice", "bob"), &draftView{Own: true, Words: "Your and bob's edits, not saved yet", Now: "bob is editing now"}},
+		{"a visitor's is never editing", "carol", []string{store.Visitor, "bob"}, only(store.Visitor, "bob"), &draftView{Words: "A visitor's and bob's edits, not saved yet", Now: "bob is editing now"}},
+	} {
+		d := draftBy(c.reader, c.writers, c.editing)
+		if (d == nil) != (c.want == nil) || d != nil && *d != *c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, d, c.want)
+		}
+	}
+	row := html.UnescapeString(string(macro("file_row", fileRowView{Changed: &changedView{Rel: "just now"}, Draft: &draftView{Words: "alice's and bob's edits, not saved yet", Now: "bob is editing now", Slug: "v"}})))
+	if !strings.Contains(row, "— alice's and bob's edits, not saved yet · bob is editing now · <a href=\"/diff-uncommitted/v\">see changes</a>") {
+		t.Errorf("others' draft's row: %s", row)
+	}
+}
+
+// Two users' auto-saves in turn on a page are one draft whose row names
+// both, to each of them as their own and to a third as others'.
+func TestDraftNoteOfTwoWritersSavingInTurn(t *testing.T) {
+	wk, sv := draftNoteWiki(t, map[string]string{"p": "# P\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
+	draftNoteAutoSave(t, sv, "alice", "p", "# P\n\nalice typed\n")
+	draftNoteAutoSave(t, sv, "bob", "p", "# P\n\nalice typed\n\nbob typed\n")
+	for user, want := range map[string]*draftView{
+		"alice": {Own: true, Words: "Your and bob's edits, not saved yet", Slug: "p", Edit: true},
+		"bob":   {Own: true, Words: "Your and alice's edits, not saved yet", Slug: "p", Edit: true},
+		"carol": {Words: "alice's and bob's edits, not saved yet", Slug: "p"},
+	} {
+		if d := draftNoteRow(sv, &shared.Req{User: asker.User(user)}, "p", true).Draft; d == nil || *d != *want {
+			t.Errorf("to %s: %+v, want %+v", user, d, want)
+		}
+	}
+	for _, rq := range []*shared.Req{{User: asker.User(store.Visitor)}, {User: asker.User("carol"), Sharing: true}} {
+		if d := draftNoteRow(sv, rq, "p", true).Draft; d != nil {
+			t.Errorf("to %+v: %+v", rq, d)
+		}
+	}
+}
+
 // A public wiki's visitor's draft is "A visitor's edits", unnamed, with
 // the changes a link away; none told is no note.
 func TestDraftNoteNamesNoVisitor(t *testing.T) {
 	t.Parallel()
-	if d := draftBy("alice", store.Visitor); d == nil || d.Own || d.By != "" {
+	d := draftBy("alice", []string{store.Visitor}, func(string) bool { return true })
+	if d == nil || d.Own || d.Words != "A visitor's edits, not saved yet" || d.Now != "" {
 		t.Errorf("a visitor's draft: %+v", d)
 	}
-	if d := draftBy("alice", ""); d != nil {
-		t.Errorf("no writer told: %+v", d)
-	}
-	row := string(macro("file_row", fileRowView{Changed: &changedView{Rel: "just now"}, Draft: &draftView{Slug: "v"}}))
+	d.Slug = "v"
+	row := html.UnescapeString(string(macro("file_row", fileRowView{Changed: &changedView{Rel: "just now"}, Draft: d})))
 	if !strings.Contains(row, "A visitor's edits, not saved yet") || !strings.Contains(row, `href="/diff-uncommitted/v"`) {
 		t.Errorf("a visitor's draft's row: %s", row)
 	}

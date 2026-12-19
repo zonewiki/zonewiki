@@ -15,8 +15,11 @@ type LastCommit struct {
 	Author    string // the commit's author as git has it (CommitAuthor says whether it is shown)
 	Email     string `json:"-"` // the author's address, for WrittenFor alone
 	Assistant string // the connection an assistant made it through (CommitMark.Assistant), "" for none
-	At        int64  // when it was committed (the committer's time, unix seconds)
-	Sha       string // the commit (a diff of it is a look at the page as it is: LookedAt)
+	// With: its co-writers (CommitMark.With); nil for none. Never encoded
+	// as JSON: a reader may not be told them (a public wiki's visitor).
+	With []string `json:"-"`
+	At   int64    // when it was committed (the committer's time, unix seconds)
+	Sha  string   // the commit (a diff of it is a look at the page as it is: LookedAt)
 }
 
 // LastCommitWait: how long after the scan of the history started
@@ -52,7 +55,7 @@ func WaitUntil(done chan struct{}, deadline time.Time) bool {
 }
 
 // LastCommitOf: the version c as a page's last commit (its trailers read
-// for the assistant: CommitMarkOfMessage). names keeps one copy of each
+// for the assistant and the co-writers: CommitMarkOfMessage). names keeps one copy of each
 // author's and assistant's name for all of a scan's pages.
 func LastCommitOf(c storage.Change, names map[string]string) LastCommit {
 	one := func(s string) string {
@@ -63,7 +66,12 @@ func LastCommitOf(c storage.Change, names map[string]string) LastCommit {
 		names[s] = s
 		return s
 	}
-	return LastCommit{Author: one(c.Author), Email: one(c.Email), Assistant: one(CommitMarkOfMessage(c.Message).Assistant),
+	m := CommitMarkOfMessage(c.Message)
+	var with []string
+	for _, w := range m.With {
+		with = append(with, one(w))
+	}
+	return LastCommit{Author: one(c.Author), Email: one(c.Email), Assistant: one(m.Assistant), With: with,
 		At: c.At.Unix(), Sha: strings.Clone(string(c.ID))}
 }
 

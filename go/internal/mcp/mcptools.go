@@ -434,15 +434,24 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		"what it changed:\n" + strings.Join(rows, "\n"), nil
 }
 
-// byAuthor: " (by alice)" after a commit's message, " (by alice through
-// Claude)" for what an assistant wrote through a connection (" (by alice
-// through an assistant)" for one that names none, CommitMark.Through),
+// byAuthor: " (by alice)" after a commit's message, " (by alice and bob)"
+// for a version bob co-wrote (CommitMark.With, history.WrittenBy), " (by
+// alice through Claude)" for what an assistant wrote through a connection
+// (" (by alice through an assistant)" for one that names none,
+// CommitMark.Through),
 // "; from https://…" added where the write said where its text is from;
 // nothing for Zonewiki's own.
 func byAuthor(author string, m wiki.CommitMark) string {
-	who := strings.TrimSpace(m.Through())
+	by := ""
 	if author != "" {
-		who = "by " + author + m.Through()
+		by = author + m.Through()
+	}
+	who := ""
+	if by = history.WrittenBy(by, m.With); by != "" {
+		who = "by " + by
+	}
+	if author == "" {
+		who = strings.TrimSpace(strings.TrimSpace(m.Through()) + " " + who)
 	}
 	if who += history.FromWhere(m.Source); who == "" {
 		return ""

@@ -990,6 +990,47 @@ class TestDrafts:
         with_line = [author for author, diff in self.commits(bobs_draft) if "+Bob's line." in diff]
         assert with_line == ["bob"]
 
+    def view_of(self, client, path="/page/plans"):
+        return html.unescape(client.get(path, headers=HOST).get_data(as_text=True))
+
+    @pytest.fixture()
+    def public_with_carol(self, users, monkeypatch):
+        """A public wiki visitors edit, with carol too; set before the
+        draft: a change of settings starts the server again, and git
+        keeps a draft's writers in memory alone."""
+        monkeypatch.setattr(settings, "USERS", {**USERS, "carol": ("carol-pw", "")})
+        monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
+
+    def test_the_marker_names_every_writer_to_each_reader(self, client, public_with_carol, bobs_draft):
+        alices = self.BOBS + "\nAlice's line.\n"
+        assert client.post("/api/save/plans", data={"content": alices, "file_hash": content_hash(self.BOBS)},
+                           headers=HOST).status_code == 200
+        assert "Your and bob's edits, not saved yet" in self.view_of(client)
+        self.as_user(client, "bob")
+        assert "Your and alice's edits, not saved yet" in self.view_of(client)
+        self.as_user(client, "carol")
+        assert "bob's and alice's edits, not saved yet" in self.view_of(client)
+        client.set_cookie("zone-sharing", "1")
+        shared = self.view_of(client)
+        assert "not saved yet" not in shared and "bob's" not in shared
+        client.delete_cookie("zone-sharing")
+        client.post("/logout", headers=HOST)
+        visitor = self.view_of(client)
+        assert "The start." in visitor and "not saved yet" not in visitor
+        assert "bob's" not in visitor and "alice's" not in visitor
+
+    def test_history_and_mcp_name_the_co_writers_a_visitor_none(self, client, public_with_carol, bobs_draft):
+        alices = self.BOBS + "\nAlice's line.\n"
+        client.post("/edit/plans", data={"content": alices, "file_hash": content_hash(self.BOBS)}, headers=HOST)
+        assert authors(bobs_draft)[0] == ("alice", "Update plans") and co_writers(bobs_draft) == ["bob"]
+        assert "<span class=\"hist-by\"> · alice and bob</span>" in self.view_of(client, "/history/plans")
+        assert "<span class=\"hist-by\">alice and bob</span>" in self.view_of(client, "/changes")
+        text = mcp(client, "alice-token", "history", slug="plans").get_json()["result"]["content"][0]["text"]
+        assert "Update plans (by alice and bob)" in text, text
+        client.post("/logout", headers=HOST)
+        visitor = self.view_of(client, "/history/plans")
+        assert "Edited" in visitor and "bob" not in visitor and "hist-by" not in visitor
+
     def test_a_merge_names_whose_change_it_met(self, client, git_wiki_dir, users):
         """alice's save from the page as it was meets bob's draft: merged,
         named, and joined (the merge rests on the text): no version yet."""

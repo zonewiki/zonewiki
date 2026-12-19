@@ -411,21 +411,24 @@ func (sh *Shared) EditorOf(user access.Asker, s *people.Settings) string {
 }
 
 // OwnChange: a commit by this author (name and email as git has them),
-// through this assistant ("" for none), is user's own doing: Zonewiki
-// wrote it for them (history.WrittenFor), not an assistant, which is no news to them. What their
-// assistant wrote is news: they see what it did (First-class for people
-// and for their assistants in AGENTS.md).
-func OwnChange(user access.Asker, author, email, assistant string) bool {
-	return assistant == "" && history.WrittenFor(user.Name, author, email)
+// marked m (its assistant, "" for none, and its co-writers), is user's
+// own doing: Zonewiki wrote it for them (history.WrittenFor), not an
+// assistant, which is no news to them, and no one else co-wrote it. What
+// their assistant wrote is news: they see what it did (First-class for
+// people and for their assistants in AGENTS.md); so is what another
+// wrote into it (CommitMark.OthersWith).
+func OwnChange(user access.Asker, author, email string, m history.CommitMark) bool {
+	return !m.ByAssistant() && !m.OthersWith(user.Name) && history.WrittenFor(user.Name, author, email)
 }
 
-// Newer: the commit sha, made at that time by author and email (through assistant)
-// on the page slug, is one user hasn't seen: not their own, made since the
-// watch began (in its second counts: a change is rather told twice than
-// not) and after the commit they last saw.
-func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, email, assistant string) bool {
+// Newer: the commit sha, made at that time by author and email (marked
+// m: through an assistant, with co-writers) on the page slug, is one
+// user hasn't seen: not their own, made since the watch began (in its
+// second counts: a change is rather told twice than not) and after the
+// commit they last saw.
+func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, email string, m history.CommitMark) bool {
 	since, ok := w.Covers(slug)
-	return ok && at >= since && w.Seen[slug].after(at, sha) && !OwnChange(user, author, email, assistant)
+	return ok && at >= since && w.Seen[slug].after(at, sha) && !OwnChange(user, author, email, m)
 }
 
 // WatchesMoved: pages moved by mover (slug → new slug), and with folder

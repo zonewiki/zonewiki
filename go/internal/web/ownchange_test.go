@@ -6,13 +6,14 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // Changes says an undo was done only when the newest change is the
 // reader's as Zonewiki wrote it, alice <alice@zone>: not a commit made by
-// hand as "alice <other@x>".
+// hand as "alice <other@x>", nor a version another co-wrote.
 func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -40,6 +41,11 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 	ownChangeByHand(t, wk, "p.md", "# P\n\nby hand\n")
 	if e, sha := top(); sv.undoneOnTop(rq, e, sha) {
 		t.Errorf("a commit by hand as alice <other@x> is alice's own: %+v", e)
+	}
+	q := "# P\n\nwith bob\n"
+	wikitest.LandTexts(t, wk, "alice", "Update p\n\n"+storage.CoWriterTrailer("bob"), map[string]*string{"p.md": &q})
+	if e, sha := top(); sv.undoneOnTop(rq, e, sha) {
+		t.Errorf("a version bob co-wrote is alice's own: %+v", e)
 	}
 }
 

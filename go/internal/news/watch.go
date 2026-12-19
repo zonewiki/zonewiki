@@ -41,12 +41,14 @@ func keep(w *shared.Watched, nw *News) *shared.MarkReadUndo {
 // watch it, see it, and someone else changed it since the watch began and
 // since they last looked.
 func hasNews(w shared.Watched, nw *News, user access.Asker, slug string, c history.LastCommit) bool {
-	return w.Newer(user, slug, c.At, c.Sha, nw.CommitAuthor(c.Author), c.Email, c.Assistant) && nw.CanSee(user, slug)
+	return w.Newer(user, slug, c.At, c.Sha, nw.CommitAuthor(c.Author), c.Email, history.CommitMark{Assistant: c.Assistant, With: c.With}) && nw.CanSee(user, slug)
 }
 
 // commitChangedBy: who made the commit c, as its reader name is told: the author,
 // "your assistant" or "bob's assistant" for what an assistant wrote, with
-// the connection it came through; "" where Zonewiki names no author.
+// the connection it came through, and its co-writers ("bob and carol",
+// history.WrittenBy), all but the reader themselves; "" where Zonewiki
+// names no one else.
 func (nw *News) commitChangedBy(c history.LastCommit, name string) string {
 	by := nw.CommitAuthor(c.Author)
 	if m := (history.CommitMark{Assistant: c.Assistant}); m.ByAssistant() {
@@ -60,8 +62,16 @@ func (nw *News) commitChangedBy(c history.LastCommit, name string) string {
 		if m.Via() != "" {
 			by += " (" + m.Via() + ")"
 		}
+	} else if history.WrittenFor(name, by, c.Email) {
+		by = "" // the reader's own part is no news to them
 	}
-	return by
+	var others []string
+	for _, w := range c.With {
+		if w != name {
+			others = append(others, w)
+		}
+	}
+	return history.WrittenBy(by, others)
 }
 
 // ShownWatched: a watched page with news, as Updates shows it: the page
@@ -163,11 +173,11 @@ func changesSince(w shared.Watched, nw *News, user access.Asker, slug string) (n
 			base = e.Sha
 			break
 		}
-		if shared.OwnChange(user, e.Author, e.Email, e.Assistant) {
+		if shared.OwnChange(user, e.Author, e.Email, e.CommitMark) {
 			continue
 		}
 		n++
-		if name := nw.commitChangedBy(history.LastCommit{Author: e.Author, Email: e.Email, Assistant: e.Assistant}, user.Name); name != "" && !slices.Contains(names, name) {
+		if name := nw.commitChangedBy(history.LastCommit{Author: e.Author, Email: e.Email, Assistant: e.Assistant, With: e.With}, user.Name); name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
@@ -224,7 +234,7 @@ func (nw *News) FreshFor(user access.Asker, news map[string]history.LastCommit) 
 	return func(e history.LogEntry) bool {
 		for _, f := range e.Files {
 			slug, isPage := strings.CutSuffix(f, ".md")
-			if _, has := news[slug]; isPage && has && w.Newer(user, slug, e.At, e.Sha, e.Author, e.Email, e.Assistant) {
+			if _, has := news[slug]; isPage && has && w.Newer(user, slug, e.At, e.Sha, e.Author, e.Email, e.CommitMark) {
 				return true
 			}
 		}

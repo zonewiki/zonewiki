@@ -275,7 +275,7 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
 		if user.Name == store.Visitor {
-			e.With = nil // nor a co-writer's
+			e.With = visitorsWith(e.With) // nor a co-writer's
 		}
 		out[i] = *e
 	}
@@ -366,4 +366,15 @@ func (pg *Pages) renameCut(ctx context.Context, h storage.History, got []pageVer
 		}
 	}
 	return -1, nil
+}
+
+// visitorsWith: of a version's co-writers (CommitMark.With), those a
+// public wiki's visitor is told: a visitor's (people.VisitorAuthor)
+// alone, whoever its author is, as no user's name is shown to them
+// (PageLog, changedBy).
+func visitorsWith(with []string) []string {
+	if !slices.Contains(with, people.VisitorAuthor) {
+		return nil
+	}
+	return []string{people.VisitorAuthor}
 }
