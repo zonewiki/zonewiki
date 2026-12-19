@@ -99,9 +99,9 @@ EDITSIM_PLANTS = {
     "old-hash": ([("    sent.surface.markSaved?.(sent.rev);\n    setHash(json.file_hash, json.start_char, json.end_char);\n",
                    "    sent.surface.markSaved?.(sent.rev);\n")], "5"),
     # A merged answer taken without its hash.
-    "merged-old-hash": ([("markSaved?.(sent.rev);\n      lastSaved = mark(json.content);\n"
+    "merged-old-hash": ([("markSaved?.(sent.rev);\n      lastSaved = mark(json.content);\n      settle();\n"
                           "      setHash(json.file_hash, json.start_char, json.end_char);\n",
-                          "markSaved?.(sent.rev);\n      lastSaved = mark(json.content);\n")], "5"),
+                          "markSaved?.(sent.rev);\n      lastSaved = mark(json.content);\n      settle();\n")], "5"),
     # A save answered with the login page counts as saved: the dot goes
     # off over a text the page never got.
     "login-page-saved": ([("      if (res.redirected || !isAnswer(body)) throw Object.assign(new Error('not the save API\\'s answer'), { res });\n",
@@ -113,8 +113,8 @@ EDITSIM_PLANTS = {
                                 ("if (sectionConflict || handMerge ||", "if (handMerge ||")], "take",
                                "nothing-is-taken-under-a-left-drafts-banner"),
     # Merge by hand's markers saved: the auto-save doesn't wait for them.
-    "mergehand-saves-markers": ([("if (!page.canSave || sectionConflict || formSubmitting || unresolved()) return;",
-                                  "if (!page.canSave || sectionConflict || formSubmitting) return;")], "markers"),
+    "mergehand-saves-markers": ([("if (sectionConflict || formSubmitting || unresolved()) return;",
+                                  "if (sectionConflict || formSubmitting) return;")], "markers"),
     # Keep mine's answer taken without its hash: the next save is refused
     # against Keep mine's own overwrite.
     "keepmine-old-hash": ([("        conflictGone();\n        saved(got.body, sent);\n",

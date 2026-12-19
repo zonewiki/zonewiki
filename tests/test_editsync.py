@@ -151,8 +151,12 @@ const editsyncConflictRedirect = () =>
 // (throws: the calls that throw), as user, at the clock's ms (now): e.storage
 // the storage, e.store the store, e.copies() what is kept, each as
 // {text, base, fields} with the fields as an object.
-function copyEditor(opts = {}, { user = 'alice', throws = null, now = () => 1000 } = {}) {
+// left: copies kept by editors before this one ({id, at, text, base?,
+// fields as pairs}, at 900 by default), put in before it opens; e.left()
+// the ids of those still kept.
+function copyEditor(opts = {}, { user = 'alice', throws = null, now = () => 1000, left = [] } = {}) {
   const storage = fakeStorage({ throws });
+  for (const c of left) storage.items.set(`zone-copy|${user}|p|${c.id}`, JSON.stringify({ v: 1, at: 900, ...c }));
   const store = copyStore({ storage: () => storage, user, now });
   const e = editsyncEditor({ ...opts, copies: store.editor('p') });
   e.storage = storage;
@@ -161,6 +165,7 @@ function copyEditor(opts = {}, { user = 'alice', throws = null, now = () => 1000
     const c = JSON.parse(v);
     return { text: c.text, base: c.base ?? null, fields: Object.fromEntries(c.fields) };
   });
+  e.left = () => [...storage.items.keys()].map(k => k.split('|')[3]).filter(id => left.some(c => c.id === id));
   return e;
 }
 async function editsyncHandMerge(e, text) {
@@ -2531,7 +2536,9 @@ def test_a_page_signed_out_from_whose_mark_failed_keeps_copies_again_once_restor
       globalThis.document = { body: { dataset: { user: 'alice' } }, addEventListener: on };
       const mod = await import(COPY_URI + '?wired');
       const ed = mod.pageCopies().editor('p');
-      const logout = { defaultPrevented: false, target: { getAttribute: () => '/logout' } };
+      globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+      globalThis.HTMLFormElement = { prototype: { submit() {} } };
+      const logout = { defaultPrevented: false, target: { getAttribute: () => '/logout' }, preventDefault() {} };
       const out = {};
       h.submit(logout);
       out.refusedMark = ed.keep({ text: 'a', fields: [] });
@@ -2541,9 +2548,224 @@ def test_a_page_signed_out_from_whose_mark_failed_keeps_copies_again_once_restor
       out.restored = ed.keep({ text: 'a', fields: [] });
       refuse = false;
       h.submit(logout);
+      await settle();
       out.marked = ed.keep({ text: 'b', fields: [] });
       mod.pageCopies().signedIn();
       out.signedIn = ed.keep({ text: 'b', fields: [] });
       return out;
     """)
     assert got == {"refusedMark": False, "notRestored": False, "restored": True, "marked": False, "signedIn": True}
+
+
+# A copy left by an editor closed before its save was confirmed: a whole
+# page's, with its base, as a save on leaving that merges.
+REPLAY_COPY = """{ id: 'old', text: '# A\\n\\nalice\\nmine\\n', base: '# A\\n\\nalice\\n',
+  fields: [['file_hash', 'h0'], ['merge', '1'], ['leaving', '1']] }"""
+
+
+def test_a_copy_left_is_posted_again_before_the_first_auto_save():
+    """An editor opening with copies of its page left (this user's, oldest
+    first) posts each first in the save queue, as its save on leaving with
+    its base and replay=1, not keepalive; another user's and another
+    page's stay unsent; the editor's own save waits for the answers."""
+    got = editsync_run(f"""
+      const first = later();
+      const e = copyEditor({{}}, {{ left: [
+        {{ ...{REPLAY_COPY}, id: 'newer', at: 950, text: 'newer\\n' }},
+        {REPLAY_COPY},
+      ] }});
+      e.storage.items.set('zone-copy|bob|p|x', JSON.stringify({{ v: 1, at: 1, text: 'bob', fields: [] }}));
+      e.storage.items.set('zone-copy|alice|q|x', JSON.stringify({{ v: 1, at: 1, text: 'q', fields: [] }}));
+      e.answers.push(first.promise, answer(200, {{ file_hash: 'h3' }}), answer(200, {{ file_hash: 'h4' }}));
+      e.surf.type('# A\\n\\nalice\\ntyped\\n');
+      e.s.cancelTimer();
+      const saving = e.s.autoSave();
+      await settle();
+      const before = e.sent.length;
+      first.resolve(answer(200, {{ file_hash: 'h2' }}));
+      await saving; await settle();
+      return {{ before, sent: e.sent.map(r => ({{ text: r.save[0][1], keepalive: r.keepalive,
+                                               fields: Object.fromEntries(r.save.slice(1)) }})),
+               left: e.left(), others: [...e.storage.items.keys()].filter(k => k.endsWith('|x')).sort() }};
+    """)
+    assert got["before"] == 1
+    assert got["sent"] == [
+        {"text": "# A\n\nalice\nmine\n", "keepalive": False, "fields": {
+            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1"}},
+        {"text": "newer\n", "keepalive": False, "fields": {
+            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1"}},
+        {"text": "# A\n\nalice\ntyped\n", "keepalive": False, "fields": {"file_hash": "h1", "merge": "1"}},
+    ]
+    assert got["left"] == []
+    assert got["others"] == ["zone-copy|alice|q|x", "zone-copy|bob|p|x"]
+
+
+@pytest.mark.parametrize("reply, keep_left, kept, again, told", [
+    ("answer(200, { file_hash: 'h2' })", False, False, False, False),
+    ("answer(200, { taken: true, file_hash: 'h1' })", False, False, False, False),
+    ("answer(200, { taken: true })", False, False, False, False),
+    ("answer(204, null, '')", True, False, False, False),
+    ("answer(409, { error: 'file_changed', left: true })", False, False, False, False),
+    ("answer(204, null, '')", False, True, True, True),
+    ("answer(200, { ok: true })", False, True, True, True),
+    ("answer(409, { error: 'file_changed', file_hash: 'h2' })", False, True, True, True),
+    ("answer(500, 'boom', 'text/plain')", False, True, True, True),
+    ("answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/login' })", False, True, True, True),
+    ("'throw'", False, True, True, True),
+    ("answer(400, 'bad', 'text/plain')", False, True, False, False),
+    ("answer(403, 'no', 'text/plain')", False, True, False, False),
+    ("answer(404, 'gone', 'text/plain')", False, True, False, False),
+    ("answer(413, 'big', 'text/plain')", False, True, False, False),
+])
+def test_a_copy_posted_again_goes_only_on_an_answer_that_says_the_server_has_it(reply, keep_left, kept, again, told):
+    """Replay 4: the copy goes on 200 with the save API's JSON (taken
+    too), 204 to its keep_left, 409 whose draft was kept (left: true).
+    Any other answer, or none, leaves it: told as a failed save and posted
+    again by the backoff's auto-save; 400/403/404/413 leave it unseen and
+    unsent again by this editor."""
+    got = editsync_run(f"""
+      const c = {REPLAY_COPY};
+      if ({json.dumps(keep_left)}) c.fields = [...c.fields, ['keep_left', '1']];
+      const e = copyEditor({{}}, {{ left: [c] }});
+      e.answers.push({reply});
+      await settle(); await settle();
+      const out = {{ kept: e.left().length > 0, told: e.ui.failed.length > 0 }};
+      e.answers.push(answer(200, {{ file_hash: 'h9' }}));
+      e.clock.fire();
+      await settle(); await settle();
+      out.again = e.sent.length > 1;
+      return out;
+    """)
+    assert got == {"kept": kept, "again": again, "told": told}
+
+
+def test_a_copy_of_the_text_loaded_goes_unsent_and_a_new_page_takes_only_new_pages_copies():
+    """Replay 1-2: a copy of the editor's kind (whole page, or the same
+    section heading) holding the text loaded goes with no request; one of
+    another kind is posted. A new page's editor posts only copies with
+    new and leaves the others."""
+    got = editsync_run("""
+      const out = {};
+      const loaded = '# A\\n\\nalice\\n';
+      const w = copyEditor({}, { left: [
+        { id: 'same', text: loaded, fields: [['file_hash', 'h0'], ['leaving', '1']] },
+        { id: 'sect', text: loaded, fields: [['file_hash', 'h0'], ['leaving', '1'], ['section_heading', '# A']] },
+      ] });
+      w.answers.push(answer(200, { file_hash: 'h2' }));
+      await settle(); await settle();
+      out.whole = { sent: w.sent.map(r => Object.fromEntries(r.save).section_heading ?? null), left: w.left() };
+      const s = copyEditor({ text: '## S\\nx\\n', section: { start: '0', end: '7', idx: '1', heading: '## S' } }, { left: [
+        { id: 'mine', text: '## S\\nx\\n', fields: [['leaving', '1'], ['section_heading', '## S']] },
+        { id: 'other', text: '## S\\nx\\n', fields: [['leaving', '1'], ['section_heading', '## T']] },
+      ] });
+      s.answers.push(answer(200, { file_hash: 'h2' }));
+      await settle(); await settle();
+      out.section = { sent: s.sent.length, left: s.left() };
+      const n = copyEditor({ text: '', hash: '', isNew: true }, { left: [
+        { id: 'old', text: 'old\\n', fields: [['file_hash', 'h0'], ['leaving', '1']] },
+        { id: 'new', text: 'new\\n', fields: [['new', '1'], ['leaving', '1']] },
+      ] });
+      n.answers.push(answer(200, { file_hash: 'h2' }));
+      await settle(); await settle();
+      out.isNew = { sent: n.sent.map(r => r.save[0][1]), left: n.left() };
+      return out;
+    """)
+    assert got == {"whole": {"sent": ["# A"], "left": []},
+                   "section": {"sent": 1, "left": []},
+                   "isNew": {"sent": ["new\n"], "left": ["old"]}}
+
+
+@pytest.mark.parametrize("reply, typed, reload", [
+    ("answer(200, { taken: true, file_hash: 'h1' })", False, False),
+    ("answer(200, { file_hash: 'h2' })", False, True),
+    ("answer(200, { taken: true, file_hash: 'h2' })", False, True),
+    ("answer(409, { error: 'file_changed', left: true })", False, True),
+    ("answer(409, { error: 'file_changed', left: true })", True, False),
+    ("answer(500, 'boom', 'text/plain')", False, False),
+])
+def test_a_copy_taken_in_reloads_the_editor_unless_typed_meanwhile(reply, typed, reload):
+    """Replay 5: after the last answer, a copy gone on anything but 200
+    with the hash the editor loaded reloads it (the page with the text,
+    or the left draft's banner, now), while it still holds what it loaded;
+    typed meanwhile, nothing is reloaded."""
+    got = editsync_run(f"""
+      const e = copyEditor({{}}, {{ left: [{REPLAY_COPY}] }});
+      const res = later();
+      e.answers.push(res.promise);
+      await settle();
+      if ({json.dumps(typed)}) {{ e.surf.type('# A\\n\\nalice\\ntyped\\n'); e.s.cancelTimer(); }}
+      res.resolve({reply});
+      await settle(); await settle(); await settle();
+      return e.ui.went;
+    """)
+    assert got == (["reload"] if reload else [])
+
+
+def test_signing_out_posts_the_copies_first_then_removes_them_all():
+    """Sign out with copies of this user's waiting: the form held, each
+    posted again oldest first to its page's save door (the slug as the key
+    has it, encoded), one at a time, each with 30 s to answer; those
+    answered as Replay 4 says go, then every copy and the form submitted.
+    No answer, or none in time, still signs out. Nothing waiting: the form
+    goes at once."""
+    got = editsync_run("""
+      const h = {};
+      const st = fakeStorage();
+      const on = (t, f) => { h[t] = f; };
+      const timers = [];
+      globalThis.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+      globalThis.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].fn = null; };
+      const posts = [];
+      const replies = [];
+      globalThis.fetch = (url, { body, signal }) => {
+        posts.push({ url, data: [...body.entries()] });
+        const r = replies.shift();
+        if (r === 'hang') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+        return r === 'throw' ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(r);
+      };
+      const submitted = [];
+      globalThis.HTMLFormElement = { prototype: { submit() { submitted.push([...st.items.keys()].sort()); } } };
+      globalThis.window = { localStorage: st, addEventListener: on };
+      globalThis.document = { body: { dataset: { user: 'alice' } }, addEventListener: on };
+      const mod = await import(COPY_URI + '?signout');
+      const put = (slug, id, at, text) => st.items.set(`zone-copy|alice|${encodeURIComponent(slug)}|${id}`,
+        JSON.stringify({ v: 1, at, text, fields: [['leaving', '1']] }));
+      const logout = () => { const ev = { defaultPrevented: false, target: { getAttribute: () => '/logout' },
+                                          preventDefault() { this.defaultPrevented = true; } }; h.submit(ev); return ev.defaultPrevented; };
+      const out = {};
+      put('caf%C3%A9', 'b', 20, 'second');
+      put('p', 'a', 10, 'first');
+      put('q', 'c', 30, 'third');
+      replies.push(answer(200, { file_hash: 'h2' }), answer(500, 'boom', 'text/plain'), 'hang');
+      out.held = logout();
+      out.again = logout();
+      await settle(); await settle();
+      out.beforeLimit = submitted.length;
+      out.limit = timers.filter(t => t.fn).map(t => t.ms);
+      timers.filter(t => t.fn).forEach(t => t.fn());
+      await settle(); await settle();
+      out.posts = posts.map(p => [p.url, p.data.find(([n]) => n === 'content')[1], p.data.some(([n, v]) => n === 'replay' && v === '1')]);
+      out.submitted = submitted.slice();
+      h.pageshow({ persisted: true });
+      submitted.length = 0;
+      out.empty = logout();
+      out.emptySubmitted = submitted.length;
+      return out;
+    """)
+    assert got["held"] is True and got["again"] is True
+    assert got["beforeLimit"] == 0 and got["limit"] == [30000]
+    assert got["posts"] == [["/api/save/p", "first", True], ["/api/save/caf%C3%A9", "second", True],
+                            ["/api/save/q", "third", True]]
+    assert got["submitted"] == [["zone-copy-signedout|alice"]]
+    assert got["empty"] is False and got["emptySubmitted"] == 0
+
+
+def test_a_visitors_page_sends_nothing_at_sign_out_and_touches_no_storage():
+    """A visitor's page: no store, so nothing is listed, posted or removed."""
+    got = editsync_run("""
+      const st = fakeStorage();
+      st.items.set('zone-copy|alice|p|a', JSON.stringify({ v: 1, at: 1, text: 'a', fields: [] }));
+      const store = copyStore({ storage: () => st, user: 'alice', visitor: true, now: () => 1 });
+      return { store, calls: st.calls.length };
+    """)
+    assert got == {"store": None, "calls": 0}

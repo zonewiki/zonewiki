@@ -326,6 +326,64 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     copies.clear();
   }
 
+  // Copies of this page's text kept in this browser by editors of the
+  // user's closed before their save was confirmed (js/editcopy.js; none
+  // for a visitor): each posted again as the save on leaving it was, with
+  // replay=1, first in the save queue, oldest first, before any save of
+  // this editor's (Replay in docs/spec/editor.md). The server decides as
+  // for any save on leaving; its answer alone brings the text into the
+  // editor: a reload. A new page's editor takes only a new page's copies.
+  // toReplay: those listed at opening not answered yet; loaded, the text
+  // the editor opened with; reloadDue, a copy gone on an answer that
+  // changed the page or kept a draft.
+  const loaded = lastSaved;
+  const loadedHeading = page.section ? page.section.heading : null;
+  const fieldOf = (copy, name) => copy.fields.find(([n]) => n === name)?.[1];
+  let toReplay = copies?.waiting && page.canSave
+    ? copies.waiting().filter(c => !page.isNew || fieldOf(c, 'new') === '1')
+    : [];
+  let reloadDue = false;
+  // True: no copy left to post again, this editor's own save may go;
+  // false: one failed (told, and posted again by the backoff's auto-save),
+  // or the editor is reloading.
+  async function replay() {
+    while (toReplay.length && !formSubmitting) {
+      const copy = toReplay[0];
+      // Of the editor's kind with the text loaded: the save it was kept
+      // for had arrived. No request.
+      if ((fieldOf(copy, 'section_heading') ?? null) === loadedHeading && copy.text === loaded.content) {
+        copies.drop(copy.key);
+        toReplay.shift();
+        continue;
+      }
+      let got;
+      try {
+        got = await timed(SAVE_LIMIT, async signal => {
+          const res = await transport.save(copies.data(copy), { keepalive: false, signal });
+          const read = res.ok || res.redirected ? res : await readRefusal(res);
+          return { res: read, ...(await copies.answer(copy, read)) };
+        });
+      } catch {
+        got = { res: null, verdict: 'again' };
+      }
+      if (got.verdict === 'again') { failed(null, got.res); return false; }
+      toReplay.shift();
+      if (got.verdict !== 'gone') continue;
+      copies.drop(copy.key);
+      if (got.hash !== (page.hash || '')) reloadDue = true;
+    }
+    if (formSubmitting) return false;
+    // Typed meanwhile: no reload; merge on save and Live changes bring the
+    // text, a left draft is offered at the next opening.
+    if (reloadDue && holds(loaded)) {
+      formSubmitting = true;
+      ui.reload();
+      return false;
+    }
+    reloadDue = false;
+    return true;
+  }
+
   // The field's text as a save sends it: marked, with the text it is sent
   // from (base: the one the hash is of; mergedInto reads it if the save's
   // answer is lost). Null: the field can't give its text (fail-closed:
@@ -545,8 +603,9 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   function autoSave() {
     return queueSave(async () => {
       // Done (or a link) under way: its post carries the text, a retry set
-      // meanwhile sends nothing.
-      if (!page.canSave || sectionConflict || formSubmitting || unresolved()) return;
+      // meanwhile sends nothing. Copies left by earlier editors first.
+      if (!page.canSave || formSubmitting || !(await replay())) return;
+      if (sectionConflict || formSubmitting || unresolved()) return;
       handMerge = false;
       if (holds(lastSaved)) return;
       // A failed save that may have been written: the page asked first
@@ -976,6 +1035,8 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     if (got === 'conflict') conflictInfo().then(info => { if (info) conflict(true, info); else if (info === null) ui.go(href); });
     else failed(sent, res, unreachable);
   }
+
+  if (toReplay.length) queueSave(replay);
 
   return {
     mark,

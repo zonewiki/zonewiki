@@ -33,6 +33,7 @@ You don't need to save by hand.
 - If an auto-save fails, because the network is gone or Zonewiki doesn't answer, the dot stays and a banner says **Not saved** and why.
   Zonewiki tries again every few seconds until it can, and the banner goes once your text is saved.
   If you were signed out meanwhile, the banner says so: log in again in another tab, and your text here is saved.
+- If you close the tab before your text could be saved, your browser keeps a copy of it, and the next time you open that page's editor in the same browser it is saved then (or, where someone changed the same lines meanwhile, offered with the banner below). **Sign out** saves such copies first, then removes them from the browser.
 
 Auto-save keeps your text safe; **Done** makes a version in the page's history.
 An edit left open is saved as a version in your name after 10 minutes without typing (2 minutes when you only ticked checkboxes); you can go on typing, and a **Done** later makes another version.

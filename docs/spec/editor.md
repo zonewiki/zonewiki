@@ -126,7 +126,7 @@ On the `pagehide` event, if the textarea content differs from the last auto-save
 This silently preserves edits when the user follows a link or presses the back button (no git commit).
 Not `sendBeacon`: a page restored from the back/forward cache still gets the answer and its new file hash.
 While Done's post (or a link's) is out, not answered yet, leaving still sends it when the text isn't confirmed saved; once Done is answered, nothing more is sent.
-A save on leaving that fails is tried again as any failed save (When a save fails), which a page back from the back/forward cache does, its timers running on (rarely: the editor's pages are served `no-store`, which most browsers keep out of that cache); from a closed tab nothing can try again, and a text the server never got is lost (a copy kept in the browser would be the only cure, not built).
+A save on leaving that fails is tried again as any failed save (When a save fails), which a page back from the back/forward cache does, its timers running on (rarely: the editor's pages are served `no-store`, which most browsers keep out of that cache); from a closed tab nothing can try again, but the text the server never got is kept in the browser and posted again by the next editor of the page (A copy kept in the browser).
 
 ### When a save fails
 
@@ -136,6 +136,7 @@ An ended session is tried again too, so the save goes through once the user has 
 Done's post (or a link's) that fails the same way keeps the user in the editor with the same banner, and its text goes out by the same tries.
 While that post is out, the text is read-only, on either surface (the surface's `setReadOnly`, as under the conflict banner), so nothing is typed that the post doesn't carry; it takes keys again when the post fails or meets a conflict, the visual editor with the focus and selection it had (`test_a_refused_done_leaves_the_caret_where_it_was`), and stays read-only as a saved Done leaves for the page.
 A refusal no try can change (400, 403, 404, 413) is told the same way and not tried again; the next key tries.
+Every failed save with a text also writes the copy kept in the browser (A copy kept in the browser), so a tab closed while saves fail loses nothing.
 The next save that succeeds, from any path (an auto-save, Keep mine, the question below), takes the banner away, whichever path showed it.
 
 Every request has a time limit, set through the editor's timers: a save, Done's post and a link's 30 seconds, Live changes' question 10 seconds; past it the request is aborted and failed, and an answer that comes later is dropped; the limit covers reading the answer's body too (a 409's clash, a refusal's words), so a body that never comes is a failed save, told and tried again.
@@ -162,7 +163,20 @@ It goes once the page has its text: a save confirmed that was sent at or after t
 - **Never in the way of a save:** every storage call is caught; a storage turned off or full changes no request, answer or retry.
 - **Whose it is:** the user in its key; a visitor's page keeps none and reads none, another user's copies go at any page someone is signed in on, and Sign out removes them all (What the browser keeps of a user's text in `docs/spec/security.md`).
 
-Nothing comes back from it yet: the text never goes from the storage into the editor, and no copy is sent again.
+- **Within the origin's quota:** the 2,000,000 characters sit inside the browser's storage quota for the wiki's origin (about 5 MB, counted in UTF-16 by Chrome), shared with the trail (`js/chrome.js`) and the rest; copies at the cap can make those writes fail, which each catches (the trail then just isn't recorded), never a save's.
+
+The text never goes from the storage into a field or the page: it comes back only through the server's answer.
+An editor opening posts this user's copies of its page left by editors before it, oldest first, first in the save queue, before any save of its own (`replay` in `js/editsync.js`; the page's name as the copy's key has it, the one the editor wrote it under):
+
+1. A new page's editor takes only copies of a new page (`new`); the others stay.
+2. A copy of the editor's kind (a whole page, or a section of the same heading) whose text is the text the editor opened with goes, with no request: its save on leaving had arrived (the common case, no flicker).
+3. Each other is posted as its save on leaving: its text, `base`, its fields and `replay=1`, not `keepalive`, under the save's 30 seconds.
+4. It goes only on 200 with the save API's JSON (written, merged, or `taken`: The note of a save on leaving taken), on 204 to its `keep_left`, or on 409 with `"left": true` (kept as the left draft). A 409 without it (a conflict found at the write, which kept nothing), a 5xx, the login page, no answer: it stays, told as a failed save, and is posted again by the backoff's auto-save, which posts the copies first while any waits; this editor's own save goes after. 400, 403, 404, 413: it stays, unseen, not posted again by this editor, and goes by age.
+5. After the last answer: if a copy went on anything but 200 naming the hash the editor opened with, and the editor still holds the text it opened with, it reloads (`/edit` shows the page with the text, or the left draft's banner; a section's editor is sent to the whole page there). Typed meanwhile, nothing reloads: the next save merges, Live changes bring the page, and a left draft is offered at the next opening.
+
+A stop between an answer and the removal posts the copy once more: taken by the note, or a second `keep_left` of the same text, which makes no second draft.
+At Sign out, this user's copies waiting are posted first in the same way (Sign out in What the browser keeps of a user's text in `docs/spec/security.md`).
+Tests: `test_a_copy_left_is_posted_again_before_the_first_auto_save`, `test_a_copy_posted_again_goes_only_on_an_answer_that_says_the_server_has_it`, `test_a_copy_of_the_text_loaded_goes_unsent_and_a_new_page_takes_only_new_pages_copies`, `test_a_copy_taken_in_reloads_the_editor_unless_typed_meanwhile` in `tests/test_editsync.py`; `test_a_text_whose_save_failed_on_leaving_comes_back`, `test_a_copy_of_a_page_changed_since_is_offered_with_the_banner`, `test_a_copy_of_a_page_changed_since_in_other_lines_is_merged`, `test_a_sections_copy_goes_into_its_section` and `test_leaving_and_coming_back_reloads_nothing` in `tests/e2e/test_merge.py`.
 
 ### Saved after 10 minutes
 
@@ -1085,7 +1099,7 @@ A note that can't be written is logged and changes nothing: the save's own outco
 
 #### Limits of a copy kept in the browser
 
-- A page renamed or deleted meanwhile: the copy waits under the old name, as a left draft does (drafts don't follow a page rename), and goes after 30 days.
+- A page renamed meanwhile: the copy waits under the old name, as a left draft does (drafts don't follow a page rename), and goes after 30 days (a new page's editor under that name takes only a new page's copies). A page deleted meanwhile is made again by the replay, with the copy's text, as its save on leaving would have made it (but where it was taken already: below).
 - A base the server forgot (restart): `base` restores it for a whole page (The texts merged from); a section's copy is spliced into the page as it is (`keepLeftDraft`) and offered with no Merge by hand.
 - A tab killed without `pagehide` (mobile) keeps only what a failed save wrote.
 - A page changed or deleted since its save was taken, and not back at the text the save was sent from, still answers `taken` (without `file_hash` where no page is), and the copy goes without a word: the text did arrive, and what was done to the page after is in its history (Version history in `docs/spec/rendering.md`), from where it is brought back as any change undone; saving the copy again would undo that later change unseen.
@@ -1167,7 +1181,7 @@ file paste/drop/attach,
 and URL paste.
 It answers, among its helpers, `uploadsDone()`: a promise that settles once no file uploads into the field (the task dialog's Save waits for it).
 Its `opening` option (the task dialog's) names the dialog's opening: an upload's link goes only into the opening it began in; the page editor gives none.
-`js/editor.js` adds what only a page has: auto-save (its decisions in `js/editsync.js`, Saves run one at a time), the preview pane, Enter following a wikilink, Make task.
+`js/editor.js` adds what only a page has: auto-save (its decisions in `js/editsync.js`, Saves run one at a time), the copy kept in the browser and its replay (`js/editcopy.js`; the task dialog's description keeps none), the preview pane, Enter following a wikilink, Make task.
 
 ### The editor surface
 

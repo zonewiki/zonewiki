@@ -21,6 +21,10 @@
 // never an exception out of here (every storage call caught, as
 // js/chrome.js's trail): a save goes on whatever the storage does.
 //
+// Posted again (replay=1) by the next editor of the page (editsync.js's
+// replay) and at Sign out (sendCopies), removed only on an answer that
+// says the server has the text (copyAnswer); never put into a field.
+//
 // The core (copyStore) has the storage, the user and the clock handed in,
 // no DOM; the wiring at the end runs on every page (zonewiki.js).
 
@@ -123,6 +127,13 @@ export function copyStore({ storage, user, visitor, now }) {
       return true;
     }, false);
     return {
+      // This user's copies of the page left by editors before this one,
+      // oldest first, to post again (editsync.js's replay); data and
+      // answer as copyData's and copyAnswer's; drop removes one.
+      waiting: () => list(slug).filter(c => c.key !== key),
+      data: copyData,
+      answer: copyAnswer,
+      drop: remove,
       // copy: {text, base?, fields}, fields as [name, value] pairs. True:
       // written (false: refused, or signed out; the earlier copy stays).
       keep({ text, base, fields }) {
@@ -134,14 +145,18 @@ export function copyStore({ storage, user, visitor, now }) {
     };
   }
 
+  // This user's copies, oldest first: {key, slug, at, text, base?, fields}.
+  const mine = () => keys()
+    .map(k => { const p = partsOf(k); const v = p && p.user === user && read(k); return v && { ...v, key: k, slug: p.slug }; })
+    .filter(Boolean)
+    .sort((a, b) => a.at - b.at);
+  // This user's copies of slug, oldest first.
+  const list = slug => mine().filter(c => c.slug === slug);
+
   return {
     editor,
-    // This user's copies of slug, oldest first: {key, at, text, base?, fields}.
-    list: slug => keys()
-      .filter(k => { const p = partsOf(k); return p && p.user === user && p.slug === slug; })
-      .map(k => { const v = read(k); return v && { ...v, key: k }; })
-      .filter(Boolean)
-      .sort((a, b) => a.at - b.at),
+    mine,
+    list,
     remove,
     // Every copy of someone else's: their session ended and another user
     // signed in in this browser, or a stale tab wrote after a sign-out.
@@ -151,6 +166,58 @@ export function copyStore({ storage, user, visitor, now }) {
     // This user signed in (a page of theirs): their editors keep copies again.
     signedIn: () => remove(outMark),
   };
+}
+
+// A copy posted again (replay=1: its text taken already is no second
+// save, the server's replayTaken), as [name, value] pairs: its text, the
+// base it carries, and the fields its save on leaving would have posted.
+export const copyData = copy => [
+  ['content', copy.text],
+  ...(typeof copy.base === 'string' ? [['base', copy.base]] : []),
+  ...copy.fields,
+  ['replay', '1'],
+];
+
+// What the server answered copy posted again (res: its answer, none
+// without one), the only answers on which it goes (Replay in
+// docs/spec/editor.md): 'gone', the server has its text: 200 with the
+// save API's JSON (written, merged, or taken already: hash, the page's
+// hash it names), 204 to its keep_left, 409 whose draft was kept (left:
+// true). 'never', refused (400, 403, 404, 413): it stays, not posted
+// again by this page, and goes by age. 'again', anything else (a 409
+// that kept nothing, a 5xx, the login page or another page sent on to,
+// no answer): it stays and is posted again.
+export async function copyAnswer(copy, res) {
+  if (!res || res.redirected) return { verdict: 'again' };
+  const keepLeft = copy.fields.some(([name, value]) => name === 'keep_left' && value === '1');
+  if (res.status === 204) return { verdict: keepLeft ? 'gone' : 'again' };
+  const json = res.headers?.get('content-type')?.includes('json');
+  const body = json ? await res.json().catch(() => null) : null;
+  if (res.status === 200 && (typeof body?.file_hash === 'string' || body?.taken === true)) {
+    return { verdict: 'gone', hash: typeof body.file_hash === 'string' ? body.file_hash : null };
+  }
+  if (res.status === 409 && body?.left === true) return { verdict: 'gone' };
+  return { verdict: [400, 403, 404, 413].includes(res.status) ? 'never' : 'again' };
+}
+
+// At Sign out: every copy of store's user posted again, oldest first, one
+// at a time, each given SEND_LIMIT ms (clock's timers) to answer, by
+// post(slug, pairs, signal) (a promise of the answer); each goes on
+// copyAnswer's 'gone' alone. signOut removes the rest after.
+export const SEND_LIMIT = 30000;
+export async function sendCopies(store, post, clock = globalThis) {
+  for (const copy of store.mine()) {
+    const ctl = new AbortController();
+    let limit;
+    const late = new Promise((_, reject) => {
+      limit = clock.setTimeout(() => { ctl.abort(); reject(new Error('no answer in time')); }, SEND_LIMIT);
+    });
+    const got = await Promise.race([
+      Promise.resolve().then(() => post(copy.slug, copyData(copy), ctl.signal)).then(res => copyAnswer(copy, res)),
+      late,
+    ]).catch(() => ({ verdict: 'again' })).finally(() => clock.clearTimeout(limit));
+    if (got.verdict === 'gone') store.remove(copy.key);
+  }
 }
 
 // The page's store: its user and whether it is a visitor's from the body.
@@ -178,13 +245,31 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   const store = pageCopies();
   store?.purgeOthers();
   store?.signedIn();
-  window.addEventListener('pageshow', e => { if (e.persisted) signedOutHere = false; });
+  let signingOut = false;
+  window.addEventListener('pageshow', e => { if (e.persisted) signedOutHere = signingOut = false; });
   // Bubbling, after forms.js: a form it cancelled (one in a page's own
   // HTML) signs no one out and removes nothing. Also without a user (the
-  // setup page's Sign out of a password-only session).
+  // setup page's Sign out of a password-only session). The user's copies
+  // waiting are posted first (sendCopies), the form held meanwhile and
+  // submitted after, whatever they were answered; a second press waits
+  // for the same.
+  const post = (slug, pairs, signal) => {
+    const body = new FormData();
+    for (const [name, value] of pairs) body.append(name, value);
+    return fetch(`/api/save/${slug}`, { method: 'POST', body, signal });
+  };
   document.addEventListener('submit', e => {
-    if (!e.defaultPrevented && e.target.getAttribute?.('action') === '/logout') {
-      signOut(() => window.localStorage, document.body.dataset.user);
-    }
+    const form = e.target;
+    if (e.defaultPrevented || form.getAttribute?.('action') !== '/logout') return;
+    if (signingOut) { e.preventDefault(); return; }
+    const signOff = () => signOut(() => window.localStorage, document.body.dataset.user);
+    const waiting = pageCopies();
+    if (!waiting?.mine().length) { signOff(); return; }
+    e.preventDefault();
+    signingOut = true;
+    sendCopies(waiting, post).finally(() => {
+      signOff();
+      HTMLFormElement.prototype.submit.call(form);
+    });
   });
 }

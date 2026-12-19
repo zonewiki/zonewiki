@@ -8,7 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, wait_until
+from conftest import box_of, settle, wait_until
 from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere, switch_editor
 from tests import settings
 
@@ -1181,3 +1181,183 @@ def test_signing_in_again_keeps_copies_again(editors):
     type_after(alice, " By Alice.", "First.")
     wait_until(alice, lambda: copy_keys(alice), settled=False)
     assert copy_keys(alice)[0].startswith("zone-copy|alice|plans|")
+
+
+def copy_left(pg, text, anchor, url=None):
+    """pg, in the editor (or opening url's), types text after anchor and
+    leaves at once (before any auto-save) with no session cookie: the save
+    on leaving is refused, its copy stays in the browser. The cookie comes
+    back after. (Not a route, nor offline: the request a page sends as it
+    goes, keepalive, passes both.)"""
+    if url:
+        pg.goto(url)
+    type_after(pg, text, anchor)
+    cookies = pg.context.cookies()
+    pg.context.clear_cookies()
+    try:
+        pg.goto("/login")
+    finally:
+        pg.context.add_cookies(cookies)
+    pg.goto("/page/index")
+    assert copy_keys(pg), "the save on leaving kept a copy"
+
+
+def copy_saves(pg):
+    """The saves pg's page posts from now on, each as its form fields' text."""
+    out = []
+    pg.on("request", lambda r: out.append(r.post_data or "")
+          if r.method == "POST" and "/api/save/" in r.url else None)
+    return out
+
+
+@pytest.mark.both_surfaces
+def test_a_text_whose_save_failed_on_leaving_comes_back(editors, wiki, editor_surface):
+    """alice's save on leaving fails; at her next opening of the editor
+    her copy is posted again: the page holds her text, and so does her
+    editor (reloaded with it); the copy is gone."""
+    alice, _ = editors
+    copy_left(alice, " By Alice.", "First.")
+    alice.goto("/edit/plans")
+    want = PAGE.replace("First.", "First. By Alice.")
+    wait_until(alice, lambda: wiki.read("plans") == want)
+    page_editor(alice).expect_text(want)
+    expect(alice.locator(".conflict-banner")).to_have_count(0)
+    assert copy_keys(alice) == []
+
+
+def test_a_copy_of_a_page_changed_since_is_offered_with_the_banner(editors, wiki):
+    """bob changes the same line after alice's save on leaving failed: her
+    copy, posted again, is kept as her left draft, and her editor shows it
+    with the banner at once; the page keeps bob's line."""
+    alice, bob = editors
+    copy_left(alice, " By Alice.", "First.")
+    type_after(bob, " By Bob.", "First.")
+    saved(bob)
+    alice.goto("/edit/plans")
+    expect(alice.locator(".conflict-banner")).to_be_visible(timeout=8000)
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.")
+    assert copy_keys(alice) == []
+
+
+def test_a_copy_of_a_page_changed_since_in_other_lines_is_merged(editors, wiki):
+    alice, bob = editors
+    copy_left(alice, " By Alice.", "First.")
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    alice.goto("/edit/plans")
+    want = PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob.")
+    wait_until(alice, lambda: wiki.read("plans") == want)
+    page_editor(alice).expect_text(want)
+    expect(alice.locator(".conflict-banner")).to_have_count(0)
+    assert copy_keys(alice) == []
+
+
+def test_a_sections_copy_goes_into_its_section(editors, wiki):
+    alice, _ = editors
+    copy_left(alice, " By Alice.", "Second.", url="/edit/plans?section=2")
+    alice.goto("/edit/plans?section=2")
+    wait_until(alice, lambda: wiki.read("plans") == PAGE.replace("Second.", "Second. By Alice."))
+    page_editor(alice).expect_text("## Two\n\nSecond. By Alice.")
+    assert copy_keys(alice) == []
+
+
+def test_leaving_and_coming_back_reloads_nothing(editors, wiki):
+    """alice leaves at once and her save on leaving arrives (its copy
+    stays: the page gone never saw the answer). At her next opening the
+    copy holds the text loaded: it goes unsent, nothing reloads, no
+    banner."""
+    alice, _ = editors
+    type_after(alice, " By Alice.", "First.")
+    alice.goto("/page/index")
+    want = PAGE.replace("First.", "First. By Alice.")
+    wait_until(alice, lambda: wiki.read("plans") == want)
+    assert copy_keys(alice), "the save on leaving kept a copy"
+    saves = copy_saves(alice)
+    loads = []
+    alice.on("framenavigated", lambda f: loads.append(f.url) if f == alice.main_frame else None)
+    alice.goto("/edit/plans")
+    page_editor(alice).expect_text(want)
+    wait_until(alice, lambda: copy_keys(alice) == [])
+    assert saves == [] and len(loads) == 1
+    expect(alice.locator(".conflict-banner")).to_have_count(0)
+
+
+def test_signing_out_posts_the_copies_first(editors, wiki):
+    """alice's save on leaving failed; at Sign out her copy is posted
+    first: the page holds her text, then the copies go and she is signed
+    out."""
+    alice, _ = editors
+    copy_left(alice, " By Alice.", "First.")
+    alice.locator(".top-user").click()
+    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.wait_for_url(re.compile(r"/login"))
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice.")
+    assert copy_keys(alice) == []
+
+
+def copy_bob_signs_in_here(alice, wiki):
+    """bob signs in in alice's browser and opens plans: his editor and the
+    page hold none of her text, and nothing he sends carries it."""
+    saves = copy_saves(alice)
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    alice.goto("/edit/plans")
+    page_editor(alice).expect_text(PAGE)
+    settle(alice)
+    assert copy_keys(alice) == []
+    assert not any("By+Alice" in s or "By Alice" in s for s in saves)
+    assert "By Alice" not in wiki.read("plans")
+
+
+def test_another_user_after_sign_out_finds_no_copy(editors, wiki):
+    alice, _ = editors
+    copy_left(alice, " By Alice.", "First.")
+    alice.context.route("**/api/save/**", lambda route: route.abort())   # her copy unsent at Sign out
+    alice.locator(".top-user").click()
+    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.wait_for_url(re.compile(r"/login"))
+    alice.context.unroute("**/api/save/**")
+    copy_bob_signs_in_here(alice, wiki)
+
+
+def test_another_user_after_an_ended_session_finds_no_copy(editors, wiki):
+    """alice's session ends (no Sign out) with her copy waiting; bob signs
+    in in the same browser: his first page removes her copy."""
+    alice, _ = editors
+    copy_left(alice, " By Alice.", "First.")
+    alice.context.clear_cookies()
+    copy_bob_signs_in_here(alice, wiki)
+
+
+def test_a_user_without_access_any_more_is_shown_nothing(editors, wiki):
+    """A copy of alice's of a page she may no longer edit (bob's private
+    one): her editor never opens there, so nothing is sent or shown."""
+    alice, _ = editors
+    wiki.write("spaces/~/bob/notes", "# Notes\n\nHis.\n")
+    alice.evaluate("""localStorage.setItem('zone-copy|alice|' + encodeURIComponent('spaces/~/bob/notes') + '|x',
+                      JSON.stringify({v: 1, at: Date.now(), text: '# Notes\\n\\nHers.\\n', fields: [['leaving', '1']]}))""")
+    saves = copy_saves(alice)
+    alice.goto("/edit/spaces/~/bob/notes")
+    settle(alice)
+    expect(alice.locator("body")).not_to_contain_text("Hers.")
+    assert saves == []
+    assert wiki.read("spaces/~/bob/notes") == "# Notes\n\nHis.\n"
+
+
+def test_a_visitor_keeps_no_copy(page, wiki, monkeypatch):
+    """A visitor's editor keeps no copy of its text on leaving, and reads,
+    sends or removes none at the next opening (alice's left in this
+    browser stays, unsent)."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
+    wiki.write("plans", PAGE)
+    page.goto("/edit/plans")
+    page.evaluate("localStorage.setItem('zone-copy|alice|plans|x', JSON.stringify("
+                  "{v: 1, at: Date.now(), text: 'hers', fields: []}))")
+    type_after(page, " By Visitor.", "First.")
+    page.goto("/page/index")
+    assert copy_keys(page) == ["zone-copy|alice|plans|x"]
+    saves = copy_saves(page)
+    page.goto("/edit/plans")
+    settle(page)
+    page_editor(page).expect_text(wiki.read("plans"))
+    assert saves == [] and copy_keys(page) == ["zone-copy|alice|plans|x"]
