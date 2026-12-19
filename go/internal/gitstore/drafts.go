@@ -1,7 +1,8 @@
 // Who wrote a rel's uncommitted text (docs/spec/editor.md, Several
 // editors): noted by a draft's Land and by a Land that failed with its
 // writes in place, forgotten by the commit that takes the rel, so a later
-// commit names its author, and since when (the last write that left the
+// commit names its author (the last writer of the set a shared draft
+// names: a write onto a note the file bears out joins it), and since when (the last write that left the
 // text unversioned). In memory only, per rel (never per page name: a
 // page's file and an upload beside it are two writers' apart). A note
 // holds the hash of the bytes Zonewiki left in the file: where the file
@@ -23,7 +24,7 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// DraftMap: the drafts a wiki's git store knows, rel -> its writer and
+// DraftMap: the drafts a wiki's git store knows, rel -> its writers and
 // since when, under its own lock (a reader holds no commit lock); the
 // zero DraftMap is empty.
 type DraftMap struct {
@@ -31,12 +32,15 @@ type DraftMap struct {
 	by map[string]draftNote
 }
 
-// draftNote: a draft's writer, the wall time of its last write, and the
-// hash of the file as that write left it (draftHash).
+// draftNote: a draft's writers (storage.Unversioned's Writers: the last
+// last, none for Zonewiki's own), the wall time of its last write, and
+// the hash of the file as that write left it (draftHash). Its writers
+// are never changed in place: a change notes a new slice, so a set
+// handed out (All, DraftOf) stays as it was.
 type draftNote struct {
-	writer string
-	since  time.Time
-	hash   string
+	writers []string
+	since   time.Time
+	hash    string
 }
 
 // draftUnread: the hash a note keeps where the file couldn't be read
@@ -67,18 +71,19 @@ func (n draftNote) bears(root, rel string) bool {
 }
 
 // DraftOf: who wrote rel's uncommitted text under root and since when
-// ("" and the zero time: none noted), where the file still holds what
-// that write left (draftHash); a note the file no longer bears out is
+// (none and the zero time: none noted; none and a time: Zonewiki's
+// own), where the file still holds what that write left (draftHash),
+// the set as noted (never changed later: draftNote); a note the file no longer bears out is
 // left out, not forgotten: a reader without the pages lock must not
 // forget a note a failed Land is about to keep (KeepDraft).
-func (d *DraftMap) DraftOf(root, rel string) (string, time.Time) {
+func (d *DraftMap) DraftOf(root, rel string) ([]string, time.Time) {
 	d.mu.Lock()
 	n := d.by[rel]
 	d.mu.Unlock()
 	if n.bears(root, rel) {
-		return n.writer, n.since
+		return n.writers, n.since
 	}
-	return "", time.Time{}
+	return nil, time.Time{}
 }
 
 // DraftOfHeld: DraftOf, for a caller under the pages lock, where no
@@ -87,46 +92,69 @@ func (d *DraftMap) DraftOf(root, rel string) (string, time.Time) {
 // longer bears out is forgotten too, unless a write noted rel again
 // meanwhile. A file that can't be read tells no writer and forgets
 // nothing: a read error is no hand edit.
-func (d *DraftMap) DraftOfHeld(root, rel string) (string, time.Time) {
+func (d *DraftMap) DraftOfHeld(root, rel string) ([]string, time.Time) {
 	d.mu.Lock()
 	n, noted := d.by[rel]
 	d.mu.Unlock()
 	if !noted {
-		return "", time.Time{}
+		return nil, time.Time{}
 	}
 	hash, ok := draftHash(root, rel)
 	if !ok {
-		return "", time.Time{}
+		return nil, time.Time{}
 	}
 	if hash == n.hash {
-		return n.writer, n.since
+		return n.writers, n.since
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.by[rel] == n {
+	if now := d.by[rel]; now.hash == n.hash && now.since.Equal(n.since) {
 		delete(d.by, rel)
 	}
-	return "", time.Time{}
+	return nil, time.Time{}
+}
+
+// WritersBefore: the writers a write onto rel under root, about to be
+// placed, joins (Land reads it under the commit lock before placing):
+// the note's where the file still bears it out, and also where the file
+// can't be read (fail closed: an unread file never drops a writer from
+// the set); none where nothing is noted or the file holds others (a
+// hand edit since: the write's writer is alone, as before the join).
+func (d *DraftMap) WritersBefore(root, rel string) []string {
+	d.mu.Lock()
+	n, noted := d.by[rel]
+	d.mu.Unlock()
+	if !noted {
+		return nil
+	}
+	if hash, ok := draftHash(root, rel); ok && hash != n.hash {
+		return nil
+	}
+	return n.writers
 }
 
 // NoteDraft: user wrote rel under root without committing it, now (the
 // machine's wall time, as a version's time is), the note holding the
-// file as the write left it.
-func (d *DraftMap) NoteDraft(root, rel, user string) {
+// file as the write left it and the writers before (WritersBefore) with
+// user joined (storage.JoinWriters: Zonewiki's "" joins none).
+func (d *DraftMap) NoteDraft(root, rel, user string, before []string) {
 	hash, _ := draftHash(root, rel)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.by == nil {
 		d.by = map[string]draftNote{}
 	}
-	d.by[rel] = draftNote{writer: user, since: time.Now(), hash: hash}
+	d.by[rel] = draftNote{writers: storage.JoinWriters(before, user), since: time.Now(), hash: hash}
 }
 
-// KeepDraft: a Land by user that failed left rel under root uncommitted:
-// a writer noted stays (Zonewiki's "" too), else user is noted; the time
-// and the file's hash move to now's where the Land wrote rel, and stay
-// where it only meant to commit it (a failed commit is no typing), all
-// under the map's lock.
+// KeepDraft: a Land by user that failed left rel under root uncommitted.
+// Where nobody is noted, user is. Where the Land wrote rel, user joins
+// the writers noted (storage.JoinWriters), but for Zonewiki's own draft
+// (none named), which stays its own, so the exit's CommitDrafts doesn't
+// commit Zonewiki's change under the user's name; the time and the
+// file's hash move to now's. Where it only meant to commit rel, the note
+// stays as it was (a failed commit is no typing). All under the map's
+// lock.
 func (d *DraftMap) KeepDraft(root, rel, user string, wrote bool) {
 	hash, _ := draftHash(root, rel)
 	d.mu.Lock()
@@ -137,8 +165,11 @@ func (d *DraftMap) KeepDraft(root, rel, user string, wrote bool) {
 	n, noted := d.by[rel]
 	switch {
 	case !noted:
-		d.by[rel] = draftNote{writer: user, since: time.Now(), hash: hash}
+		d.by[rel] = draftNote{writers: storage.JoinWriters(nil, user), since: time.Now(), hash: hash}
 	case wrote:
+		if len(n.writers) > 0 {
+			n.writers = storage.JoinWriters(n.writers, user)
+		}
 		n.since, n.hash = time.Now(), hash
 		d.by[rel] = n
 	}
@@ -153,7 +184,7 @@ func (d *DraftMap) ForgetDrafts(rels ...string) {
 	}
 }
 
-// All: the drafts under root (rel -> its Rel, Writer and Since; How is
+// All: the drafts under root (rel -> its Rel, Writers and Since; How is
 // not known here), each where the file still bears its note out (as
 // DraftOf reads it), for a reader that walks them without the map's
 // lock or the pages lock: a stale note is left out, not forgotten (only
@@ -165,7 +196,7 @@ func (d *DraftMap) All(root string) map[string]storage.Unversioned {
 	all := make(map[string]storage.Unversioned, len(notes))
 	for rel, n := range notes {
 		if n.bears(root, rel) {
-			all[rel] = storage.Unversioned{Rel: rel, Writer: n.writer, Since: n.since}
+			all[rel] = storage.Unversioned{Rel: rel, Writers: n.writers, Since: n.since}
 		}
 	}
 	return all

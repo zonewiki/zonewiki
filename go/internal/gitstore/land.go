@@ -56,9 +56,10 @@ type Options struct {
 // Drafts: who wrote a rel's uncommitted text (internal/store's drafts,
 // by rel).
 type Drafts interface {
-	DraftOf(root, rel string) (string, time.Time) // writer and since, where the file still bears the note out
-	KeepDraft(root, rel, user string, wrote bool) // a failed Land's: see DraftMap's
-	NoteDraft(root, rel, user string)
+	DraftOf(root, rel string) ([]string, time.Time) // writers and since, where the file still bears the note out
+	WritersBefore(root, rel string) []string        // the writers a write onto rel joins: see DraftMap's
+	KeepDraft(root, rel, user string, wrote bool)   // a failed Land's: see DraftMap's
+	NoteDraft(root, rel, user string, before []string)
 	ForgetDrafts(rels ...string)
 }
 
@@ -92,8 +93,9 @@ func (o *Options) landable(ctx context.Context) error {
 // Zonewiki's own ("") are noted too, still of no known writer to
 // DraftOf, so the exit's CommitDrafts commits them as Zonewiki's
 // rather than leaving them to whoever commits next. A rel noted before
-// stays its first writer's, Zonewiki's too, and keeps its time where l
-// only meant to commit it (one of l.Also): DraftMap.KeepDraft.
+// keeps its writers, l.User joining them where l wrote it (Zonewiki's
+// own draft stays its own), and keeps its time where l only meant to
+// commit it (one of l.Also): DraftMap.KeepDraft.
 func (o *Options) keepDrafts(root string, l storage.Landing, rels []string) {
 	if o.Drafts == nil {
 		return
@@ -103,13 +105,27 @@ func (o *Options) keepDrafts(root string, l storage.Landing, rels []string) {
 	}
 }
 
+// draftsBefore: the writers each of draft l's writes joins (rel -> the
+// set, Drafts.WritersBefore), read under the commit lock before any is
+// placed: once placed, the file no longer bears the note out. Nil
+// without drafts or git (nothing is noted then).
+func (o *Options) draftsBefore(root string, l storage.Landing) map[string][]string {
+	if o.Drafts == nil || o.Git == nil || !l.Draft {
+		return nil
+	}
+	before := make(map[string][]string, len(l.Writes))
+	for _, w := range l.Writes {
+		before[w.Rel] = o.Drafts.WritersBefore(root, w.Rel)
+	}
+	return before
+}
+
 // draftPlaced: a draft's writes, rels, in place: the hook's step sync and
 // their folders synced (as a version's are), then each rel l.User's
-// draft since now (with git; a draft's writer wins over one noted
-// before). A sync
-// that fails is ErrNotCommitted: the text is in place all the same, the
-// writer's.
-func (o *Options) draftPlaced(root string, l storage.Landing, rels []string) error {
+// draft since now, l.User joining the writers before[rel] names (with
+// git; draftsBefore). A sync that fails is ErrNotCommitted: the text is
+// in place all the same, the writers'.
+func (o *Options) draftPlaced(root string, l storage.Landing, rels []string, before map[string][]string) error {
 	err := o.step(storage.StepSync, l)
 	if err == nil && o.Sync {
 		paths := make([]string, len(rels))
@@ -120,7 +136,7 @@ func (o *Options) draftPlaced(root string, l storage.Landing, rels []string) err
 	}
 	if o.Drafts != nil && o.Git != nil {
 		for _, rel := range rels {
-			o.Drafts.NoteDraft(root, rel, l.User)
+			o.Drafts.NoteDraft(root, rel, l.User, before[rel])
 		}
 	}
 	return notCommitted(err)
@@ -174,6 +190,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	if err != nil {
 		return storage.Landed{}, err
 	}
+	before := s.opts.draftsBefore(s.root, l)
 	placed := placing(l)
 	defer placed() // once, also where placing panics
 	d, err := p.place()
@@ -188,7 +205,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	p.kept = true
 	p.dropEmptied()
 	if l.Draft {
-		return d, s.opts.draftPlaced(s.root, l, d.Written)
+		return d, s.opts.draftPlaced(s.root, l, d.Written, before)
 	}
 	c, err := landPlaced(&s.opts, s.root, l, append(p.touched(), l.Also...))
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells

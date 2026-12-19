@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
@@ -153,4 +154,46 @@ func TestSqlitestoreHoldsTheHistoryWritersContract(t *testing.T) {
 	storagetest.RunHistoryWriters(t, "sqlite", func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {
 		return sqliteWith(t, rules, hooks, files)
 	}, func(t *testing.T, st storage.Pages, rel, text string) { sqliteHandEdit(t, st.(*Store), rel, text) })
+}
+
+// The writer column holds a draft's writers newline-joined, the last
+// last: a single name, as the store wrote before, reads as a set of one
+// and is joined as one; a Land that fails after writing the rel rolls
+// back and leaves the set.
+func TestSqlitestoreWriterColumnHoldsTheWriters(t *testing.T) {
+	t.Parallel()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n"})
+	ctx := context.Background()
+	draft := func(user, text string) {
+		t.Helper()
+		if _, err := s.Land(ctx, storage.Landing{User: user, Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text(text)}}}); err != nil {
+			t.Fatalf("%s's draft: %v", user, err)
+		}
+	}
+	writers := func() string {
+		t.Helper()
+		us, err := s.Unversioned(ctx, storage.UnversionedAsk{Rel: "a.md"})
+		if err != nil || len(us) != 1 {
+			t.Fatalf("Unversioned of a.md: %+v, %v", us, err)
+		}
+		return strings.Join(us[0].Writers, ",")
+	}
+	draft("bob", "# A\nbob's\n")
+	if _, err := s.write.Exec("UPDATE entries SET writer = 'alice' WHERE rel = 'a.md'"); err != nil {
+		t.Fatal(err)
+	}
+	if got := writers(); got != "alice" {
+		t.Errorf("an old single name: %q, want alice", got)
+	}
+	draft("bob", "# A\nbob's again\n")
+	var column string
+	if err := s.write.QueryRow("SELECT writer FROM entries WHERE rel = 'a.md'").Scan(&column); err != nil || column != "alice\nbob" {
+		t.Errorf("the column after bob joined: %q, %v; want alice and bob, a line each", column, err)
+	}
+	if _, err := s.Land(ctx, storage.Landing{User: "carol", Message: "fails", Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("# A\ncarol's\n")}, {Rel: "gone.md"}}}); err == nil {
+		t.Fatal("a Land removing what isn't there: no error")
+	}
+	if got := writers(); got != "alice,bob" {
+		t.Errorf("after a Land that failed: %q, want alice,bob", got)
+	}
 }

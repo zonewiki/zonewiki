@@ -43,7 +43,7 @@ func (cn *Content) IdleDrafts(now time.Time) ([]storage.Unversioned, error) {
 // draft without a writer (a hand edit, Zonewiki's own) or a time (a
 // writer known, since when not), which no idle save takes.
 func idleFor(d storage.Unversioned, now time.Time) time.Duration {
-	if d.Writer == "" || d.Since.IsZero() {
+	if d.Writer() == "" || d.Since.IsZero() {
 		return 0
 	}
 	return now.Sub(d.Since)
@@ -83,5 +83,5 @@ func (cn *Content) commitIfIdle(ph shared.PagesHeld, d storage.Unversioned, now 
 			return err
 		}
 	}
-	return cn.commitDraft(ph, d.Writer, d.Rel)
+	return cn.commitDraft(ph, d.Writer(), d.Rel)
 }

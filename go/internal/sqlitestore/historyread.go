@@ -268,8 +268,9 @@ func blobBytes(ctx context.Context, q querier, id int64, rel string) (string, er
 
 // Unversioned: storage.History's Unversioned: the entries whose blob is
 // not the one their newest version landed (entries_unversioned), each
-// Untracked where none landed, else Changed, with the draft's writer
-// (none: a hand edit) and its write's time (Since: the entry's modified).
+// Untracked where none landed, else Changed, with the draft's writers
+// (writersOf; none: a hand edit, Zonewiki's own) and its write's time
+// (Since: the entry's modified).
 // A removal or a move is never left unversioned
 // here (a draft only puts texts), so none is Removed or Added.
 func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
@@ -301,7 +302,7 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 		if err := rows.Scan(&u.Rel, &never, &writer, &modified); err != nil {
 			return nil, err
 		}
-		u.How, u.Writer, u.Since = storage.Changed, writer.String, time.Unix(0, modified)
+		u.How, u.Writers, u.Since = storage.Changed, writersOf(writer), time.Unix(0, modified)
 		if never {
 			u.How = storage.Untracked
 		}

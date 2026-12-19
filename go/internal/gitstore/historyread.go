@@ -395,7 +395,7 @@ func (s *Store) removedTexts(ctx context.Context, rs []storage.Removal) error {
 }
 
 // Unversioned: storage.History's Unversioned, as git status says it,
-// each file's Writer from the drafts (Options.Drafts).
+// each file's Writers from the drafts (Options.Drafts).
 func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if ask.Rel == "" && ask.In.Empty() {
 		return nil, ctx.Err()
@@ -418,7 +418,7 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 	out := []storage.Unversioned{}
 	for _, entry := range strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00") {
 		if u, ok := statusEntry(entry); ok && (ask.Rel == u.Rel || ask.Rel == "" && ask.In.Covers(u.Rel)) {
-			u.Writer, u.Since = s.writerOf(u.Rel)
+			u.Writers, u.Since = s.writerOf(u.Rel)
 			out = append(out, u)
 		}
 	}
@@ -426,11 +426,11 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 }
 
 // writerOf: whose draft rel's unversioned text is, and since when, as
-// the drafts the store was opened with say ("" and the zero time: nobody
-// noted, or no drafts kept).
-func (s *Store) writerOf(rel string) (string, time.Time) {
+// the drafts the store was opened with say (none and the zero time:
+// nobody noted, or no drafts kept).
+func (s *Store) writerOf(rel string) ([]string, time.Time) {
 	if s.opts.Drafts == nil {
-		return "", time.Time{}
+		return nil, time.Time{}
 	}
 	return s.opts.Drafts.DraftOf(s.root, rel)
 }

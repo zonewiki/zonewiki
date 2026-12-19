@@ -122,13 +122,46 @@ type UnversionedAsk struct {
 
 // Unversioned: a file not as its newest version has it.
 type Unversioned struct {
-	Rel    string
-	How    How    // Changed, Added (not yet in a version), Untracked (never versioned), Removed
-	Writer string // "" not known (a hand edit)
+	Rel string
+	How How // Changed, Added (not yet in a version), Untracked (never versioned), Removed
+	// Writers: who wrote the text not in a version yet, each once, the
+	// last writer last; none: not known (a hand edit, Zonewiki's own).
+	// Never "" among them. A store hands out a slice of its own that no
+	// later write changes.
+	Writers []string
 	// Since: the wall time of the last write that left the text
 	// unversioned; zero: not known (a hand edit on disk, or the git
 	// store's drafts lost by a restart).
 	Since time.Time
+}
+
+// Writer: the last of u's Writers, the name a commit of the text
+// carries; "" for none.
+func (u Unversioned) Writer() string {
+	if len(u.Writers) == 0 {
+		return ""
+	}
+	return u.Writers[len(u.Writers)-1]
+}
+
+// JoinWriters: the Writers of a draft that had before, once user wrote
+// it: user moved to the end ("" joins none: Zonewiki's own write leaves
+// the set as it was), a new slice, no longer than it needs (before is
+// never changed, nor appended to by a caller of the one handed out).
+func JoinWriters(before []string, user string) []string {
+	joined := make([]string, 0, len(before)+1)
+	for _, w := range before {
+		if w != user && w != "" {
+			joined = append(joined, w)
+		}
+	}
+	if user != "" {
+		joined = append(joined, user)
+	}
+	if len(joined) == 0 {
+		return nil
+	}
+	return slices.Clip(joined)
 }
 
 // History: what a store says of the versions it keeps. Each method takes

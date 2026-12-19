@@ -125,7 +125,7 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 	}
 	st.NoteDraft(filepath.Join(st.Cfg.Data, "b.md"), "bob")
 	ds, err := st.Drafts()
-	if a, b := ds["a.md"], ds["b.md"]; err != nil || len(ds) != 2 || a.Writer != "alice" || b.Writer != "bob" ||
+	if a, b := ds["a.md"], ds["b.md"]; err != nil || len(ds) != 2 || a.Writer() != "alice" || b.Writer() != "bob" ||
 		a.Since.Before(before) || b.Since.Before(a.Since) || b.Since.After(time.Now()) {
 		t.Errorf("Drafts: %v, %v; want a.md alice's, then b.md bob's, since they were written", ds, err)
 	}
@@ -143,7 +143,7 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 		us, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
 		got := map[string]string{}
 		for _, u := range us {
-			got[u.Rel] = u.Writer
+			got[u.Rel] = u.Writer()
 		}
 		if err != nil || !maps.Equal(got, want) {
 			t.Errorf("%s: Unversioned's writers: %v %v, want %v", name, got, err, want)
@@ -173,7 +173,7 @@ func TestPagestoreDraftsMayListATextTypedBackToItsVersion(t *testing.T) {
 	defer cancel()
 	us, err := own.Unversioned(ctx, storage.UnversionedAsk{Rel: "a.md"})
 	ds, derr := st.Drafts()
-	if err != nil || derr != nil || len(us) != 0 || ds["a.md"].Writer != "alice" {
+	if err != nil || derr != nil || len(us) != 0 || ds["a.md"].Writer() != "alice" {
 		t.Errorf("Unversioned %v (%v), Drafts %v (%v): want none unversioned, a.md still alice's draft", us, err, ds, derr)
 	}
 }

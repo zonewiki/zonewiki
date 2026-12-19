@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/pagefiles"
@@ -16,7 +18,7 @@ import (
 // refused (an Expect that moved) or taken back notes nothing; one whose
 // folders' sync stops after placing is in place, uncommitted, and the
 // writer's (the sync step reached as a version's is); a draft that lands
-// takes the rel from the writer noted before.
+// joins the writer noted before, the last last.
 func TestGitstoreDraftNotesOnlyWhatItPlaced(t *testing.T) {
 	t.Parallel()
 	stop := false
@@ -50,8 +52,8 @@ func TestGitstoreDraftNotesOnlyWhatItPlaced(t *testing.T) {
 	}
 	stop = false
 	_, at, _ = st.Read(ctx, "a")
-	if err := draft("carol", "# C\n", at); err != nil || gitstoreDraftWriter(drafts, st.root, "a.md") != "carol" {
-		t.Errorf("a draft over bob's: %v, drafts %v; want carol's", err, drafts.All(st.root))
+	if err := draft("carol", "# C\n", at); err != nil || gitstoreDraftWriter(drafts, st.root, "a.md") != "bob,carol" {
+		t.Errorf("a draft over bob's: %v, drafts %v; want bob's and carol's", err, drafts.All(st.root))
 	}
 }
 
@@ -117,8 +119,8 @@ func TestGitstoreAFailedWriteLeavesZonewikisDraftItsOwn(t *testing.T) {
 		}
 		since = append(since, drafts.All(st.root)["a.md"].Since)
 	}
-	if by, ok := drafts.All(st.root)["a.md"]; !ok || by.Writer != "" || !since[1].After(since[0]) {
-		t.Errorf("a.md noted %q (%v) since %v, want Zonewiki's, since alice's write", by.Writer, ok, since)
+	if by, ok := drafts.All(st.root)["a.md"]; !ok || by.Writer() != "" || !since[1].After(since[0]) {
+		t.Errorf("a.md noted %q (%v) since %v, want Zonewiki's, since alice's write", by.Writer(), ok, since)
 	}
 }
 
@@ -129,10 +131,10 @@ func TestGitstoreDraftMapFromZero(t *testing.T) {
 	var d DraftMap
 	root := t.TempDir()
 	before := time.Now()
-	d.NoteDraft(root, "a.md", "alice") // no file: a removal's note, borne out while none is there
+	d.NoteDraft(root, "a.md", "alice", nil) // no file: a removal's note, borne out while none is there
 	all := d.All(root)
-	all["b.md"] = storage.Unversioned{Rel: "b.md", Writer: "bob"}
-	if a := all["a.md"]; gitstoreDraftWriter(&d, root, "a.md") != "alice" || gitstoreDraftWriter(&d, root, "b.md") != "" || a.Rel != "a.md" || a.Writer != "alice" ||
+	all["b.md"] = storage.Unversioned{Rel: "b.md", Writers: []string{"bob"}}
+	if a := all["a.md"]; gitstoreDraftWriter(&d, root, "a.md") != "alice" || gitstoreDraftWriter(&d, root, "b.md") != "" || a.Rel != "a.md" || a.Writer() != "alice" ||
 		a.Since.Before(before) || a.Since.After(time.Now()) {
 		t.Errorf("drafts %v: want a.md alice's alone, since it was noted, All a copy", d.All(root))
 	}
@@ -156,18 +158,18 @@ func TestGitstoreRemovalNoteHoldsOnlyWhileNoFile(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	var d DraftMap
-	d.NoteDraft(root, "a.md", "alice")
+	d.NoteDraft(root, "a.md", "alice", nil)
 	if err := os.Mkdir(filepath.Join(root, "a.md"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if w, _ := d.DraftOf(root, "a.md"); w != "" {
+	if w, _ := d.DraftOf(root, "a.md"); len(w) != 0 {
 		t.Errorf("a folder put at a.md by hand: still %q's draft", w)
 	}
-	d.NoteDraft(root, "b.md", "alice")
+	d.NoteDraft(root, "b.md", "alice", nil)
 	if err := os.WriteFile(filepath.Join(root, "b.md"), []byte("hand"), 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if w, _ := d.DraftOf(root, "b.md"); w != "" {
+	if w, _ := d.DraftOf(root, "b.md"); len(w) != 0 {
 		t.Errorf("an unreadable file made by hand at b.md: still %q's draft", w)
 	}
 }
@@ -187,32 +189,33 @@ func TestGitstoreDraftNoteHoldsWhileTheFileBearsItOut(t *testing.T) {
 	}
 	var d DraftMap
 	write("# alice's\n")
-	d.NoteDraft(root, "a.md", "alice")
-	if w, since := d.DraftOfHeld(root, "a.md"); w != "alice" || since.IsZero() || d.All(root)["a.md"].Writer != "alice" {
+	d.NoteDraft(root, "a.md", "alice", nil)
+	if w, since := d.DraftOfHeld(root, "a.md"); !slices.Equal(w, []string{"alice"}) || since.IsZero() || d.All(root)["a.md"].Writer() != "alice" {
 		t.Fatalf("as noted: %q since %v, all %v; want alice's", w, since, d.All(root))
 	}
 	write("# by hand\n")
-	if w, since := d.DraftOf(root, "a.md"); w != "" || !since.IsZero() || len(d.All(root)) != 0 {
+	if w, since := d.DraftOf(root, "a.md"); len(w) != 0 || !since.IsZero() || len(d.All(root)) != 0 {
 		t.Errorf("after a hand edit: %q since %v, all %v; want none", w, since, d.All(root))
 	}
 	write("# alice's\n")
-	if gitstoreDraftWriter(&d, root, "a.md") != "alice" || d.All(root)["a.md"].Writer != "alice" {
+	if gitstoreDraftWriter(&d, root, "a.md") != "alice" || d.All(root)["a.md"].Writer() != "alice" {
 		t.Errorf("her text put back after readers looked: all %v; want alice's still", d.All(root))
 	}
 	write("# by hand\n")
-	if w, _ := d.DraftOfHeld(root, "a.md"); w != "" {
+	if w, _ := d.DraftOfHeld(root, "a.md"); len(w) != 0 {
 		t.Errorf("held, after a hand edit: %q; want none", w)
 	}
 	write("# alice's\n")
-	if w, _ := d.DraftOfHeld(root, "a.md"); w != "" || len(d.All(root)) != 0 {
+	if w, _ := d.DraftOfHeld(root, "a.md"); len(w) != 0 || len(d.All(root)) != 0 {
 		t.Errorf("her text put back after a held look: %q, all %v; want the note forgotten", w, d.All(root))
 	}
 }
 
-// gitstoreDraftWriter: the writer DraftOf reads for rel under root.
+// gitstoreDraftWriter: the writers DraftOf reads for rel under root,
+// joined by "," (the last last).
 func gitstoreDraftWriter(d *DraftMap, root, rel string) string {
 	w, _ := d.DraftOf(root, rel)
-	return w
+	return strings.Join(w, ",")
 }
 
 // A read of the file that fails (here a folder in its place, as EIO or
@@ -226,14 +229,14 @@ func TestGitstoreDraftOfHeldKeepsTheNoteOnAReadError(t *testing.T) {
 		t.Fatal(err)
 	}
 	var d DraftMap
-	d.NoteDraft(root, "a.md", "alice")
+	d.NoteDraft(root, "a.md", "alice", nil)
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(path, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if w, since := d.DraftOfHeld(root, "a.md"); w != "" || !since.IsZero() {
+	if w, since := d.DraftOfHeld(root, "a.md"); len(w) != 0 || !since.IsZero() {
 		t.Errorf("held, the file unreadable: %q since %v; want none told", w, since)
 	}
 	if err := os.Remove(path); err != nil {
@@ -242,7 +245,93 @@ func TestGitstoreDraftOfHeldKeepsTheNoteOnAReadError(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# alice's\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if w, _ := d.DraftOfHeld(root, "a.md"); w != "alice" {
+	if w, _ := d.DraftOfHeld(root, "a.md"); !slices.Equal(w, []string{"alice"}) {
 		t.Errorf("held, the file read again: %q; want alice's (a read error is no hand edit)", w)
+	}
+}
+
+// A Land that fails at its commit after writing a rel of a shared draft
+// keeps the set, its user joined at the end; one that only meant to
+// commit the rel (Also) leaves the set as it was.
+func TestGitstoreFailedCommitKeepsTheWriters(t *testing.T) {
+	t.Parallel()
+	hooks := storage.Hooks{Step: func(step storage.Step, l storage.Landing) error {
+		if step == storage.StepCommit && !l.Draft {
+			return errors.New("stopped at commit")
+		}
+		return nil
+	}}
+	st, drafts := gitLandStore(t, storagetest.Rules(), hooks, map[string]string{"a.md": "# A\n", "b.md": "# B\n"})
+	ctx := context.Background()
+	for _, user := range []string{"alice", "bob"} {
+		for _, rel := range []string{"a.md", "b.md"} {
+			if _, err := st.Land(ctx, storage.Landing{User: user, Draft: true, Writes: []storage.Write{{Rel: rel, Text: storagetest.Text("# " + user + "\n")}}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := st.Land(ctx, storage.Landing{User: "carol", Message: "m", Also: []string{"b.md"}, Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("# carol\n")}}}); !errors.Is(err, storage.ErrNotCommitted) {
+		t.Fatalf("carol's Land: %v, want not committed", err)
+	}
+	if a, b := gitstoreDraftWriter(drafts, st.root, "a.md"), gitstoreDraftWriter(drafts, st.root, "b.md"); a != "alice,bob,carol" || b != "alice,bob" {
+		t.Errorf("after the failed commit: a.md %q, b.md %q; want alice,bob,carol and alice,bob", a, b)
+	}
+}
+
+// A set handed out (DraftOf, All) is not changed by a later write that
+// joins the draft.
+func TestGitstoreDraftWritersHandedOutStay(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	var d DraftMap
+	d.NoteDraft(root, "a.md", "alice", nil)
+	d.NoteDraft(root, "a.md", "bob", []string{"alice"})
+	of, _ := d.DraftOf(root, "a.md")
+	all := d.All(root)["a.md"].Writers
+	d.NoteDraft(root, "a.md", "alice", of)
+	d.KeepDraft(root, "a.md", "carol", true)
+	if !slices.Equal(of, []string{"alice", "bob"}) || !slices.Equal(all, []string{"alice", "bob"}) {
+		t.Errorf("handed out: %q and %q, changed by later writes; want alice,bob", of, all)
+	}
+	if got := gitstoreDraftWriter(&d, root, "a.md"); got != "bob,alice,carol" {
+		t.Errorf("the set now: %q, want bob,alice,carol", got)
+	}
+}
+
+// The writers a write joins: the note's where the file bears it out or
+// can't be read (fail closed, a writer never dropped for a read error),
+// none where a hand edit changed the file or nothing is noted.
+func TestGitstoreWritersBeforeFailsClosed(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "a.md")
+	if err := os.WriteFile(path, []byte("# alice's\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var d DraftMap
+	d.NoteDraft(root, "a.md", "alice", nil)
+	if got := d.WritersBefore(root, "a.md"); !slices.Equal(got, []string{"alice"}) {
+		t.Errorf("borne out: %q, want alice", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil { // a read that fails, as EIO would
+		t.Fatal(err)
+	}
+	if got := d.WritersBefore(root, "a.md"); !slices.Equal(got, []string{"alice"}) {
+		t.Errorf("unreadable: %q, want alice still", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("# by hand\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.WritersBefore(root, "a.md"); got != nil {
+		t.Errorf("after a hand edit: %q, want none", got)
+	}
+	if got := d.WritersBefore(root, "b.md"); got != nil {
+		t.Errorf("nothing noted: %q, want none", got)
 	}
 }

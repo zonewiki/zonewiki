@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -352,9 +353,9 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 // opened, is an error, never "no writer".
 func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	st, fake := openStoreFaked(t)
-	st.drafts.NoteDraft(st.Cfg.Data, "p.md", "mallory")
+	st.drafts.NoteDraft(st.Cfg.Data, "p.md", "mallory", nil)
 	since := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	fake.unversioned = []storage.Unversioned{{Rel: "p.md", How: storage.Changed, Writer: "alice", Since: since}, {Rel: "h.md", How: storage.Changed}}
+	fake.unversioned = []storage.Unversioned{{Rel: "p.md", How: storage.Changed, Writers: []string{"alice"}, Since: since}, {Rel: "h.md", How: storage.Changed}}
 	if w, err := st.Writer("p.md"); w != "alice" || err != nil {
 		t.Errorf("p's writer: %q, %v", w, err)
 	}
@@ -364,7 +365,7 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	if ws, err := st.Writers(); err != nil || !maps.Equal(ws, map[string]string{"p.md": "alice"}) {
 		t.Errorf("writers: %v, %v", ws, err)
 	}
-	if ds, err := st.Drafts(); err != nil || !maps.Equal(ds, map[string]storage.Unversioned{"p.md": {Rel: "p.md", Writer: "alice", Since: since}}) {
+	if ds, err := st.Drafts(); err != nil || !maps.EqualFunc(ds, map[string]storage.Unversioned{"p.md": {Rel: "p.md", Writers: []string{"alice"}, Since: since}}, func(a, b storage.Unversioned) bool { return reflect.DeepEqual(a, b) }) {
 		t.Errorf("drafts: %v, %v", ds, err)
 	}
 	fake.unErr = errors.New("the history failed")
@@ -383,7 +384,7 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 		t.Error("the writers of a store not opened read as none")
 	}
 	st.NoteDraft(filepath.Join(st.Cfg.Data, "q.md"), "bob")
-	if w, _ := st.drafts.DraftOf(st.Cfg.Data, "q.md"); w != "" {
+	if w, _ := st.drafts.DraftOf(st.Cfg.Data, "q.md"); len(w) != 0 {
 		t.Errorf("NoteDraft noted %q in git's drafts on another store", w)
 	}
 }

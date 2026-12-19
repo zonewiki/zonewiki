@@ -486,7 +486,7 @@ func (sh *Shared) WriterHeld(ph PagesHeld, rel string) (string, error) {
 		return "", err
 	}
 	d, err := sh.DraftHeld(ph, rel)
-	return d.Writer, err
+	return d.Writer(), err
 }
 
 // DraftHeld: rel's draft for a caller under the pages lock deciding a

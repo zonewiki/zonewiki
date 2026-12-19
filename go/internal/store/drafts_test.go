@@ -3,6 +3,8 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -18,10 +20,10 @@ func TestAGitDraftIsItsNoteWhileTheFileBearsItOut(t *testing.T) {
 	st.Cfg.Caps.History = true
 	path := filepath.Join(st.Cfg.Data, "p.md")
 	st.NoteDraft(path, "alice")
-	if d, err := st.Draft("p.md"); err != nil || d.Rel != "p.md" || d.Writer != "alice" || d.Since.IsZero() {
+	if d, err := st.Draft("p.md"); err != nil || d.Rel != "p.md" || d.Writer() != "alice" || d.Since.IsZero() {
 		t.Errorf("p's draft: %+v, %v; want alice's, with its time", d, err)
 	}
-	if d, err := st.Draft("q.md"); err != nil || d != (storage.Unversioned{}) {
+	if d, err := st.Draft("q.md"); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
 		t.Errorf("a draft none noted: %+v, %v; want the zero one", d, err)
 	}
 	if err := os.WriteFile(path, []byte("# P\n\nby hand\n"), 0o644); err != nil {
@@ -44,7 +46,7 @@ func TestAGitDraftIsItsNoteWhileTheFileBearsItOut(t *testing.T) {
 		t.Errorf("p's writer, its text put back after a Writer: %q, %v; want alice, the note left out, not forgotten", w, err)
 	}
 	put("# P\n\nby hand\n")
-	if d, err := st.ForgettingDraft("p.md"); d != (storage.Unversioned{}) || err != nil {
+	if d, err := st.ForgettingDraft("p.md"); !reflect.DeepEqual(d, storage.Unversioned{}) || err != nil {
 		t.Errorf("p's forgetting draft after a hand edit: %+v, %v; want none", d, err)
 	}
 	put("# P\n")
@@ -56,7 +58,8 @@ func TestAGitDraftIsItsNoteWhileTheFileBearsItOut(t *testing.T) {
 // A Land's write (bob's) after alice's draft, then its failed commit
 // (KeepDraft): Draft and Writer, as a reader without the pages lock reads
 // them (the page view, the editor's poll) between the two, forget no
-// note, so alice stays the writer KeepDraft keeps; without that read too.
+// note, so KeepDraft keeps alice's set, bob joined last; without that
+// read too.
 // Not parallel: it sets the opener to git's.
 func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
 	set(t, &openStore, nil)
@@ -75,13 +78,13 @@ func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
 			if w, err := st.Writer("p.md"); w != "" || err != nil {
 				t.Fatalf("writer mid-Land: %q, %v; want none told", w, err)
 			}
-			if d, err := st.Draft("p.md"); d != (storage.Unversioned{}) || err != nil {
+			if d, err := st.Draft("p.md"); !reflect.DeepEqual(d, storage.Unversioned{}) || err != nil {
 				t.Fatalf("draft mid-Land: %+v, %v; want none told", d, err)
 			}
 		}
 		st.drafts.KeepDraft(st.Cfg.Data, "p.md", "bob", true)
-		if w, err := st.Writer("p.md"); err != nil || w != "alice" {
-			t.Errorf("read mid-Land %v: writer after bob's failed Land: %q, %v; want alice", read, w, err)
+		if d, err := st.Draft("p.md"); err != nil || !slices.Equal(d.Writers, []string{"alice", "bob"}) {
+			t.Errorf("read mid-Land %v: writers after bob's failed Land: %q, %v; want alice, then bob", read, d.Writers, err)
 		}
 	}
 }

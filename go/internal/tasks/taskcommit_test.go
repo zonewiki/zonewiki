@@ -95,7 +95,8 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 
 // With git refusing every commit the catch-up fails too, and the write
 // answers as it would without one: written, not committed; the leftover's
-// draft still its first writer's.
+// draft keeps its first writer, bob joined last (the store's KeepDraft),
+// so its last writer is bob.
 func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -110,7 +111,7 @@ func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	if err == nil || !pagefiles.WrittenAnyway(err) || third == nil || openByID(cn, "bob")[third.ID] == nil {
 		t.Fatalf("the write: %v", err)
 	}
-	if headSHA(t, cn) != head || draftWriterOf(cn, file) != "alice" {
+	if headSHA(t, cn) != head || draftWriterOf(cn, file) != "bob" {
 		t.Errorf("committed, or the draft is %q's", draftWriterOf(cn, file))
 	}
 }

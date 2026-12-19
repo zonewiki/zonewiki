@@ -158,3 +158,37 @@ func TestUnkeptAndUntrackedAskTheNewestVersion(t *testing.T) {
 		}
 	}
 }
+
+// A writer joins a draft's set at its end, moved there where it was in it
+// already; Zonewiki's own write ("") joins none; the set handed in is
+// never changed, and one handed out has no room to append into another's.
+func TestJoinWritersPutsTheLastWriterLast(t *testing.T) {
+	t.Parallel()
+	before := []string{"alice", "bob", "carol"}
+	for _, c := range []struct {
+		before []string
+		user   string
+		want   []string
+	}{
+		{nil, "alice", []string{"alice"}},
+		{nil, "", nil},
+		{before, "dave", []string{"alice", "bob", "carol", "dave"}},
+		{before, "alice", []string{"bob", "carol", "alice"}},
+		{before, "carol", []string{"alice", "bob", "carol"}},
+		{before, "", []string{"alice", "bob", "carol"}},
+	} {
+		got := JoinWriters(c.before, c.user)
+		if !slices.Equal(got, c.want) || len(got) != cap(got) {
+			t.Errorf("JoinWriters(%q, %q): %q (cap %d), want %q", c.before, c.user, got, cap(got), c.want)
+		}
+	}
+	if !slices.Equal(before, []string{"alice", "bob", "carol"}) {
+		t.Errorf("the set handed in changed: %q", before)
+	}
+	if got := JoinWriters(before, ""); len(got) > 0 && &got[0] == &before[0] {
+		t.Error("Zonewiki's write handed out the set it was given, not a copy")
+	}
+	if (Unversioned{}).Writer() != "" || (Unversioned{Writers: before}).Writer() != "carol" {
+		t.Error("Writer: not the last of the writers")
+	}
+}

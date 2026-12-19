@@ -565,7 +565,7 @@ func TestGitstoreLandNamesWhatIsLeftAfterAMoveTakenBack(t *testing.T) {
 	if _, moved := files["b.md"]; !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"d.md"}) || moved || files["a.md"] != "# A\n" {
 		t.Errorf("%+v, %v; files %q: want d.md alone left", d, err, files)
 	}
-	if all := drafts.All(st.root); len(all) != 1 || all["d.md"].Writer != "alice" {
+	if all := drafts.All(st.root); len(all) != 1 || all["d.md"].Writer() != "alice" {
 		t.Errorf("drafts %v: want d.md alice's alone", all)
 	}
 }
@@ -774,7 +774,7 @@ func TestGitstoreLandCommitsNothingAtAFailedMayFailWrite(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(st.root, filepath.FromSlash(rel)), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		drafts.NoteDraft(st.root, rel, "bob")
+		drafts.NoteDraft(st.root, rel, "bob", nil)
 	}
 	st.failAt = func(what, path string) error {
 		if what == "write" && filepath.Base(path) == "b.md" {

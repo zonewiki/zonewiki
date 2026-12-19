@@ -49,7 +49,7 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	}
 	// Its Land refuses (no git handed in): a write lands through the
 	// store's Land, which hands it the options of now (lander). The
-	// drafts are handed in for its history's Unversioned, whose Writer
+	// drafts are handed in for its history's Unversioned, whose Writers
 	// they name.
 	// A store openStore names: its pages have no files, and its landings
 	// do what the git store's hooks do (diskless).

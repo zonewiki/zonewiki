@@ -22,26 +22,26 @@ func (st *Store) NoteDraft(path, user string) {
 		return
 	}
 	if rel, ok := st.WikiRel(path); ok {
-		st.drafts.NoteDraft(st.Cfg.Data, rel, user)
+		st.drafts.NoteDraft(st.Cfg.Data, rel, user, nil)
 	}
 }
 
 // ForgetDrafts: the files were committed (GitCommit; as git names them).
 func (st *Store) ForgetDrafts(rels ...string) { st.drafts.ForgetDrafts(rels...) }
 
-// Writer: who wrote rel's text not yet in a version ("": none known: a
-// hand edit, Zonewiki's own, or nothing pending), the name its commit
-// carries: the git store's drafts (no git status: the file read, as
+// Writer: who wrote rel's text not yet in a version last ("": none
+// known: a hand edit, Zonewiki's own, or nothing pending), the name its
+// commit carries (the draft's last writer, storage.Unversioned.Writer): the git store's drafts (no git status: the file read, as
 // Draft says), or the entry
 // of the store openStore names (its Unversioned of rel). An error where
 // the store can't say, never "no writer": the caller would commit the
 // text in another's name. It forgets nothing, as Draft.
 func (st *Store) Writer(rel string) (string, error) {
 	d, err := st.Draft(rel)
-	return d.Writer, err
+	return d.Writer(), err
 }
 
-// Draft: rel's draft as Drafts says it (its Writer and Since; the zero
+// Draft: rel's draft as Drafts says it (its Writers and Since; the zero
 // Unversioned where none is noted), read alone: the git store's drafts,
 // or the entry of the store openStore names. An error where the store
 // can't say, never "no draft". On git a note counts only where the file
@@ -66,20 +66,20 @@ func (st *Store) ForgettingDraft(rel string) (storage.Unversioned, error) {
 }
 
 // draft: Draft, reading a git note by of.
-func (st *Store) draft(rel string, of func(root, rel string) (string, time.Time)) (storage.Unversioned, error) {
+func (st *Store) draft(rel string, of func(root, rel string) ([]string, time.Time)) (storage.Unversioned, error) {
 	if openStore == nil {
-		writer, since := of(st.Cfg.Data, rel)
-		if writer == "" && since.IsZero() {
+		writers, since := of(st.Cfg.Data, rel)
+		if len(writers) == 0 && since.IsZero() {
 			return storage.Unversioned{}, nil
 		}
-		return storage.Unversioned{Rel: rel, Writer: writer, Since: since}, nil
+		return storage.Unversioned{Rel: rel, Writers: writers, Since: since}, nil
 	}
 	ds, err := st.storeDrafts(storage.UnversionedAsk{Rel: rel})
 	return ds[rel], err
 }
 
 // Drafts: every rel whose text not yet in a version has a writer noted
-// (rel -> its Rel, Writer and Since; How is not said), a copy the caller
+// (rel -> its Rel, Writers and Since; How is not said), a copy the caller
 // may keep: the git store's drafts (no git status; each note borne
 // out by its file, as Draft reads it), or the
 // entries of the store openStore names that carry a writer. An error
@@ -104,7 +104,7 @@ func (st *Store) Writers() (map[string]string, error) {
 	}
 	ws := make(map[string]string, len(ds))
 	for rel, d := range ds {
-		ws[rel] = d.Writer
+		ws[rel] = d.Writer()
 	}
 	return ws, nil
 }
@@ -125,8 +125,8 @@ func (st *Store) storeDrafts(ask storage.UnversionedAsk) (map[string]storage.Unv
 	}
 	ds := map[string]storage.Unversioned{}
 	for _, u := range us {
-		if u.Writer != "" {
-			ds[u.Rel] = storage.Unversioned{Rel: u.Rel, Writer: u.Writer, Since: u.Since}
+		if len(u.Writers) > 0 {
+			ds[u.Rel] = storage.Unversioned{Rel: u.Rel, Writers: u.Writers, Since: u.Since}
 		}
 	}
 	return ds, nil

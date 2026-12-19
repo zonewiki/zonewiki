@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -237,10 +238,10 @@ func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 	if w, err := st.Writer("p.md"); w != "alice" || err != nil {
 		t.Errorf("p's writer: %q, %v", w, err)
 	}
-	if d, err := st.Draft("p.md"); err != nil || d.Rel != "p.md" || d.Writer != "alice" || d.Since.IsZero() {
+	if d, err := st.Draft("p.md"); err != nil || d.Rel != "p.md" || d.Writer() != "alice" || d.Since.IsZero() {
 		t.Errorf("p's draft: %+v, %v; want alice's, with its time", d, err)
 	}
-	if d, err := st.Draft("x.md"); err != nil || d != (storage.Unversioned{}) {
+	if d, err := st.Draft("x.md"); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
 		t.Errorf("a draft not there: %+v, %v; want the zero one", d, err)
 	}
 	if ws, err := st.Writers(); err != nil || len(ws) != 2 || ws["q.md"] != "bob" {

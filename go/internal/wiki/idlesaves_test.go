@@ -112,7 +112,7 @@ func TestAFailingIdleSaveBacksOff(t *testing.T) {
 func TestAnIdleSaveBackoffStartsAnewAndStopsAtAnHour(t *testing.T) {
 	wk := &Wiki{}
 	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
-	d := storage.Unversioned{Rel: "p.md", Writer: "alice", Since: at.Add(-time.Hour)}
+	d := storage.Unversioned{Rel: "p.md", Writers: []string{"alice"}, Since: at.Add(-time.Hour)}
 	failed := errors.New("the commit refused")
 	if said := stderrOf(t, func() { wk.idleSaveTried(d, at, failed) }); !strings.Contains(said, "couldn't be saved") {
 		t.Errorf("the first failure said %q", said)

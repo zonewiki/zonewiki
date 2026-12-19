@@ -348,13 +348,38 @@ func (s *Store) place(ctx context.Context, ld *landing, w storage.Write) (storag
 	}
 	var writer any
 	if ld.l.Draft {
-		writer = ld.l.User
+		if writer, err = draftWriters(ctx, ld.tx, w.Rel, ld.l.User); err != nil {
+			return storage.Stamp{}, err
+		}
 	}
 	ld.next++
 	_, err = ld.tx.ExecContext(ctx, `INSERT INTO entries (rel, fold, kind, blob, stamp, modified, created, size, writer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (rel) DO UPDATE SET kind = excluded.kind, blob = excluded.blob, stamp = excluded.stamp, modified = excluded.modified, size = excluded.size, writer = excluded.writer`,
 		w.Rel, fold(w.Rel), s.kindOf(w.Rel), blob, ld.next, ld.now, ld.now, size, writer)
 	return s.stampOf(ld.next), err
+}
+
+// draftWriters: the writer column of rel once user's draft is placed
+// there in tx: the row's writers joined by user (storage.JoinWriters),
+// newline-joined, the last last; "" where none (Zonewiki's own draft
+// onto none). A name never holds a newline (place.UserNameRE), so a
+// stored single name, as the store wrote before, reads as a set of one.
+func draftWriters(ctx context.Context, tx *sql.Tx, rel, user string) (string, error) {
+	var column sql.NullString
+	err := tx.QueryRowContext(ctx, "SELECT writer FROM entries WHERE rel = ?", rel).Scan(&column)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	return strings.Join(storage.JoinWriters(writersOf(column), user), "\n"), nil
+}
+
+// writersOf: the writers a writer column holds (draftWriters); none for
+// NULL or "".
+func writersOf(column sql.NullString) []string {
+	if column.String == "" {
+		return nil
+	}
+	return strings.Split(column.String, "\n")
 }
 
 // move: w.From's entry to w.Rel, with w.Text where given; an error where
