@@ -32,11 +32,11 @@ func (ac *Access) HistoryOfVersion(ctx context.Context, v storage.Version) (stor
 	return ac.wikiPages().HistoryWith(ctx, v)
 }
 
-// HistoriesIn: ask of the history of each store in reaches, each to
-// answer its part of in; the first error ends it, naming no store but
-// the one of a wiki kept whole.
-func (ac *Access) HistoriesIn(in storage.Scope, ask func(h storage.History) error) error {
-	return ac.wikiPages().EachHistory(in, func(_ storage.StoreKey, h storage.History) error { return ask(h) })
+// HistoriesIn: ask of the history of each store in reaches, in any case
+// where folded (a LogAsk's Fold), each to answer its part of in; the
+// first error ends it, naming no store but the one of a wiki kept whole.
+func (ac *Access) HistoriesIn(in storage.Scope, folded bool, ask func(h storage.History) error) error {
+	return ac.wikiPages().EachHistory(in, folded, func(_ storage.StoreKey, h storage.History) error { return ask(h) })
 }
 
 // HistoryRels: rels (the wiki's) by the store each is kept in, each

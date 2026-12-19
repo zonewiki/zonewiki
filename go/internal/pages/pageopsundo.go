@@ -547,9 +547,10 @@ const UndoBatch = 20
 // once for more than UndoBatch files, else file by file (nil history,
 // nil set). Where the history can't say what changed since or what isn't
 // committed, an error: the undo is refused, nothing written (it would
-// write over that text).
+// write over that text). No shas: file by file too, as no store's
+// history is named (an undo always has some).
 func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, Uncommitted, error) {
-	if files <= UndoBatch {
+	if files <= UndoBatch || len(shas) == 0 {
 		return nil, nil, nil
 	}
 	ctx := context.Background()

@@ -1,0 +1,67 @@
+package access
+
+import (
+	"context"
+	"os/exec"
+	"strings"
+	"testing"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// historyByRelAccess: an Access whose wiki is on two roots, the stores
+// main and dev (Data/main, Data/dev under place.SpaceStores, each its own
+// repository holding its first commit), with a page in each; then b's
+// second version landed in dev, whose version it answers. Users alice
+// and bob. Skipped without git, or where the wiki is kept in another
+// store (one store whole).
+func historyByRelAccess(t *testing.T) (ac *Access, devHead string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+		t.Skip("no git, or the wiki kept in another store")
+	}
+	ac = testAccess(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
+	withUsers(t, ac, "alice", "bob")
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	ac.Cfg.Caps.History = true
+	mustDo(t, ac.GitSetup())
+	ac.HistoryKeys() // the pages opened: a landing asks them
+	text := "# B\nmore\n"
+	landed, err := ac.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit b",
+		Writes: []storage.Write{{Rel: "dev/b.md", Text: &text}}})
+	mustDo(t, err)
+	return ac, string(landed.Version)
+}
+
+// On two roots the past of a file or a folder is asked of its store, a
+// folder in any case where asked so (FolderHasHistory's "Dev" finds
+// dev's past); a file in no store has none.
+func TestHistoryByRelHistoryHasAsksTheStore(t *testing.T) {
+	ac, _ := historyByRelAccess(t)
+	for _, ask := range []storage.LogAsk{{Rel: "dev/b.md"}, {In: storage.Under("dev")}, {In: storage.Under("Dev"), Fold: true}} {
+		if !ac.HistoryHas(ask) {
+			t.Errorf("HistoryHas(%+v): no past", ask)
+		}
+	}
+	if ac.HistoryHas(storage.LogAsk{Rel: "top.md"}) || ac.HistoryHas(storage.LogAsk{In: storage.Under("ops")}) {
+		t.Error("HistoryHas: a file or folder in no store has a past")
+	}
+}
+
+// On two roots a commit's message naming a list is told by the store
+// that has the commit: dev's version is read there (no list named in its
+// registries: shown), never refused as a version no history could read.
+func TestHistoryByRelListChangeHiddenReadsTheVersionsStore(t *testing.T) {
+	ac, devHead := historyByRelAccess(t)
+	bob, hidden := AsUser("bob"), []string{"spaces/~/alice/x.md"}
+	if len(ac.unseenTaskOwners(bob, hidden)) == 0 {
+		t.Fatal("alice's private place: its tasks seen by bob, the history never asked")
+	}
+	if ac.listChangeHidden(bob, devHead, "Edit #hiring", hidden) {
+		t.Errorf("listChangeHidden of dev's version: hidden; want its store's registries read")
+	}
+	if !ac.listChangeHidden(bob, strings.Repeat("0", 40), "Edit #hiring", hidden) {
+		t.Error("listChangeHidden of no store's version: shown")
+	}
+}

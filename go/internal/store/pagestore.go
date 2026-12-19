@@ -37,7 +37,7 @@ type Pages interface {
 	HistoryOf(key router.Key) (storage.History, error)
 	HistoryAt(rel string) (router.Key, storage.History, error)
 	HistoryWith(ctx context.Context, v storage.Version) (router.Key, storage.History, error)
-	EachHistory(in storage.Scope, ask func(key router.Key, h storage.History) error) error
+	EachHistory(in storage.Scope, folded bool, ask func(key router.Key, h storage.History) error) error
 }
 
 // OpenPages: the wiki's pages (Pages) in its folder cfg.Data, in the git
@@ -161,6 +161,10 @@ type grepPagesOf struct {
 	storage.Grepper
 }
 
+// errSeveralStores: the history of the whole wiki asked where it is kept
+// in several stores (WholeHistory, history): each store has its own.
+var errSeveralStores = errors.New("the wiki is kept in several stores: a history is a store's")
+
 // WholeHistory: the history of the wiki kept whole, its one store ""'s
 // (p.HistoryOf("")), for the callers that read the whole wiki's history
 // until it is asked per store and merged (the router design's R5); where
@@ -169,7 +173,7 @@ type grepPagesOf struct {
 // store's answer for the wiki's.
 func WholeHistory(p Pages) storage.History {
 	if keys := p.Keys(); len(keys) != 1 || keys[0] != "" {
-		return unopenedHistory{errors.New("the wiki is kept in several stores: a history is a store's")}
+		return unopenedHistory{errSeveralStores}
 	}
 	h, err := p.HistoryOf("")
 	if err != nil {
@@ -260,7 +264,7 @@ func (u unopened) HistoryWith(context.Context, storage.Version) (router.Key, sto
 }
 
 // EachHistory: the store's error, nothing asked.
-func (u unopened) EachHistory(storage.Scope, func(router.Key, storage.History) error) error {
+func (u unopened) EachHistory(storage.Scope, bool, func(router.Key, storage.History) error) error {
 	return u.err
 }
 

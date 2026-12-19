@@ -204,10 +204,15 @@ func (r *Router) storeOf(rel string) (storage.Store, bool, error) {
 }
 
 // HistoryOf: the history of the store key, its rels the wiki's; an
-// error naming key where it can't be opened or is none of the wiki's.
+// error naming key where it is none of the wiki's, and where it can't
+// be opened one naming no store (failed: the cause logged, as it can
+// hold the store's path), but the one of a wiki kept whole.
 func (r *Router) HistoryOf(key Key) (storage.History, error) {
 	e, err := r.Store(key)
-	if err != nil {
+	switch {
+	case err != nil && slices.Contains(r.keys(), key):
+		return nil, r.failed(key, err)
+	case err != nil:
 		return nil, err
 	}
 	return e.Store, nil
@@ -225,12 +230,13 @@ func (r *Router) HistoryAt(rel string) (Key, storage.History, error) {
 }
 
 // EachHistory: ask of the history of each store in reaches (in keys'
-// order, its rels the wiki's), each to answer its part of in; the first
+// order, its rels the wiki's), in any case where folded (as a store's
+// Log reads a LogAsk's Fold), each to answer its part of in; the first
 // error ends it, the whole call's (failed: naming no store but "").
-func (r *Router) EachHistory(in storage.Scope, ask func(key Key, h storage.History) error) error {
+func (r *Router) EachHistory(in storage.Scope, folded bool, ask func(key Key, h storage.History) error) error {
 	for _, key := range r.keys() {
 		if key != "" {
-			if _, reached := Below(folderOf(key)).Scope(in, false); !reached {
+			if _, reached := Below(folderOf(key)).Scope(in, folded); !reached {
 				continue
 			}
 		}

@@ -57,8 +57,9 @@ func historyByRelHead(t *testing.T, pg *Pages, key storage.StoreKey) string {
 
 // On two roots each reader by a rel or a version asks the store that
 // holds it: a page's log, a version's text and diff, the text before,
-// an undo's files, lookups and last versions, a commit's subject, a
-// draft that only ticks, a page's change and its diff since its commit.
+// an undo's files, lookups, parents and last versions, whether a page
+// is as its newest version, which files no store took in, a draft that
+// only ticks.
 func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	pg, mainHead, devHead := historyByRelPages(t)
 	ctx := context.Background()
@@ -91,10 +92,26 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if last, err := pg.undoLastOf(nil, "dev/b.md", 5); err != nil || !slices.Equal(last, []string{log[0].Sha, log[1].Sha}) {
 		t.Errorf("undoLastOf: %v, %v", last, err)
 	}
-	for _, v := range []string{devHead, mainHead} {
-		if sha, _, ok := pg.CommitOf(v); !ok || sha != v {
-			t.Errorf("CommitOf(%s): %s, %v", v, sha, ok)
+	if _, _, err := pg.UndoLookups(nil, UndoBatch+1); err != nil {
+		t.Errorf("UndoLookups of no change: %v; want file by file, no error", err)
+	}
+	plan := &UndoPlan{}
+	if h, parent, err := plan.parentIn(pg, devHead); err != nil || parent != storage.Version(log[1].Sha) {
+		t.Errorf("parentIn(dev's head): %q, %v; want %s", parent, err, log[1].Sha)
+	} else if text, err := h.TextAt(ctx, parent, "dev/b.md"); text != "- [ ] b\n" || err != nil {
+		t.Errorf("dev/b.md before dev's head: %q, %v", text, err)
+	}
+	if !pg.IsCurrent(ctx, "dev/b", log) {
+		t.Error("IsCurrent of dev/b at its newest version: false")
+	}
+	for rel, text := range map[string]string{"dev/new.tmp": "x", "main/new.tmp": "y"} {
+		if err := os.WriteFile(filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)), []byte(text), 0o666); err != nil {
+			t.Fatal(err)
 		}
+	}
+	if got, err := pg.untrackedOf([]string{"dev/b.md", "dev/new.tmp", "main/a.md", "main/new.tmp", "top.md"}); err != nil ||
+		!slices.Equal(got, []string{"dev/new.tmp", "main/new.tmp", "top.md"}) {
+		t.Errorf("untrackedOf: %q, %v; want each store's new file, and the one in no store", got, err)
 	}
 	if err := os.WriteFile(b, []byte("- [x] b <!--d:2026-12-17T09:00:00-->\nmore\n"), 0o666); err != nil {
 		t.Fatal(err)
@@ -102,20 +119,14 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if ticks, err := pg.DraftOnlyTicks("dev/b.md"); !ticks || err != nil {
 		t.Errorf("DraftOnlyTicks: %v, %v; want a tick", ticks, err)
 	}
-	if dirty, _, ok := pg.PageChange("dev/b.md", b); !dirty || !ok {
-		t.Errorf("PageChange: dirty %v, ok %v", dirty, ok)
-	}
-	if d, err := pg.UncommittedDiff(ctx, b); err != nil || !strings.Contains(d, "+- [x] b") {
-		t.Errorf("UncommittedDiff: %q, %v", d, err)
-	}
-	if !pg.HistoryHas(storage.LogAsk{Rel: "dev/b.md"}) || !pg.HistoryHas(storage.LogAsk{In: storage.Under("dev")}) {
-		t.Error("HistoryHas: dev's file and folder have no past")
+	if pg.IsCurrent(ctx, "dev/b", log) {
+		t.Error("IsCurrent of dev/b edited on disk: true")
 	}
 }
 
 // A file in no store (at the top, under SpaceStores) answers as a page
-// that isn't there: no log, no tick, no text before, never committed,
-// no past; never an error as of a history that couldn't say.
+// that isn't there: no log, no tick, no text before; never an error as
+// of a history that couldn't say.
 func TestHistoryByRelAnswersNoOnesRelAsNoPage(t *testing.T) {
 	pg, _, devHead := historyByRelPages(t)
 	top := filepath.Join(pg.Cfg.Data, "top.md")
@@ -130,14 +141,5 @@ func TestHistoryByRelAnswersNoOnesRelAsNoPage(t *testing.T) {
 	}
 	if last, err := pg.undoLastOf(nil, "top.md", 3); last != nil || err != nil {
 		t.Errorf("undoLastOf: %v, %v", last, err)
-	}
-	if dirty, at, ok := pg.PageChange("top.md", top); dirty || !at.IsZero() || !ok {
-		t.Errorf("PageChange: %v %v %v; want never committed", dirty, at, ok)
-	}
-	if _, err := pg.UncommittedDiff(context.Background(), top); !errors.Is(err, storage.ErrNotExist) {
-		t.Errorf("UncommittedDiff: %v; want ErrNotExist", err)
-	}
-	if pg.HistoryHas(storage.LogAsk{Rel: "top.md"}) {
-		t.Error("HistoryHas: a file in no store has a past")
 	}
 }

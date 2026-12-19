@@ -267,6 +267,8 @@ func TestRouterFailsOnlyTheUnopenedStore(t *testing.T) {
 		"Folders ~":   func() error { _, err := r.Folders(ctx, "~/alice"); return err },
 		"Size":        func() error { _, err := r.Size(ctx); return err },
 		"Taken":       func() error { _, err := r.Taken(ctx, "~/Alice/Journal/x.md"); return err },
+		"HistoryOf":   func() error { _, err := r.HistoryOf("~/alice/journal"); return err },
+		"HistoryAt":   func() error { _, _, err := r.HistoryAt("~/alice/journal/x.md"); return err },
 	}
 	for name, call := range fails {
 		err := call()
@@ -283,9 +285,6 @@ func TestRouterFailsOnlyTheUnopenedStore(t *testing.T) {
 	}
 	if got, err := r.Taken(ctx, "dev/idea.md"); err != nil || !got {
 		t.Errorf("Taken in another store: %v, %v", got, err)
-	}
-	if _, err := r.HistoryOf("~/alice/journal"); err == nil {
-		t.Error("HistoryOf the unopened store: no error")
 	}
 	delete(broken, "~/alice/journal")
 	if got, err := routerNames(r, storage.Whole()); err != nil || !slices.Contains(got, "~/alice/journal/x") {

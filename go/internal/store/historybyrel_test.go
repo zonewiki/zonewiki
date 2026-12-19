@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -42,5 +43,9 @@ func TestWholeHistoryFailsOnSeveralStores(t *testing.T) {
 	}
 	if _, ok := st.keptHistory(); ok {
 		t.Error("keptHistory: the history of one store kept for a wiki in two")
+	}
+	if h, _, cancel, err := st.history(); !errors.Is(err, errSeveralStores) {
+		cancel()
+		t.Errorf("history of a wiki in two stores: %v, %v; want refused, not the folder above them", h, err)
 	}
 }

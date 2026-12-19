@@ -10,14 +10,14 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// historyByAsked: the keys EachHistory of r asks over in, in order, each
-// history's log of in read (its files the wiki's rels, appended to
-// files), and its error.
-func historyByAsked(r *Router, in storage.Scope, files *[]string) ([]Key, error) {
+// historyByAsked: the keys EachHistory of r asks over in (in any case
+// where folded), in order, each history's log of in read (its files the
+// wiki's rels, appended to files), and its error.
+func historyByAsked(r *Router, in storage.Scope, folded bool, files *[]string) ([]Key, error) {
 	var asked []Key
-	err := r.EachHistory(in, func(key Key, h storage.History) error {
+	err := r.EachHistory(in, folded, func(key Key, h storage.History) error {
 		asked = append(asked, key)
-		return h.Log(context.Background(), storage.LogAsk{In: in, Files: true}, func(c storage.Change) bool {
+		return h.Log(context.Background(), storage.LogAsk{In: in, Fold: folded, Files: true}, func(c storage.Change) bool {
 			for _, f := range c.Files {
 				*files = append(*files, f.Rel)
 			}
@@ -36,21 +36,28 @@ func TestRouterEachHistoryAsksTheStoresAScopeReaches(t *testing.T) {
 	broken := map[Key]error{"~/alice/journal": cause}
 	r, _ := routerRoots(t, broken)
 	var files []string
-	if asked, err := historyByAsked(r, storage.Under("dev"), &files); err != nil || !slices.Equal(asked, []Key{"dev"}) {
+	if asked, err := historyByAsked(r, storage.Under("dev"), false, &files); err != nil || !slices.Equal(asked, []Key{"dev"}) {
 		t.Errorf("EachHistory of dev: %q, %v; want dev alone", asked, err)
 	}
 	slices.Sort(files)
 	if !slices.Equal(files, []string{"dev/idea.md", "dev/notes/a.md"}) {
 		t.Errorf("dev's log: %q; want its files by the wiki's rels", files)
 	}
-	_, err := historyByAsked(r, storage.Whole(), &files)
+	files = nil
+	if asked, err := historyByAsked(r, storage.Under("Dev"), true, &files); err != nil || !slices.Equal(asked, []Key{"dev"}) || len(files) != 2 {
+		t.Errorf("EachHistory of Dev in any case: %q, %q, %v; want dev and its files", asked, files, err)
+	}
+	if asked, err := historyByAsked(r, storage.Under("Dev"), false, &files); err != nil || len(asked) != 0 {
+		t.Errorf("EachHistory of Dev, the case kept: %q, %v; want none asked", asked, err)
+	}
+	_, err := historyByAsked(r, storage.Whole(), false, &files)
 	if !errors.Is(err, ErrStore) || !errors.Is(err, cause) {
 		t.Errorf("EachHistory of the whole wiki, a store unopened: %v; want ErrStore wrapping why", err)
 	} else if leak := routerLeaks(err, "disk"); leak != "" {
 		t.Errorf("EachHistory's error %q names %q", err, leak)
 	}
 	delete(broken, "~/alice/journal")
-	if asked, err := historyByAsked(r, storage.Whole(), &files); err != nil || !slices.Equal(asked, routerKeys) {
+	if asked, err := historyByAsked(r, storage.Whole(), false, &files); err != nil || !slices.Equal(asked, routerKeys) {
 		t.Errorf("EachHistory of the whole wiki: %q, %v; want every store", asked, err)
 	}
 }
