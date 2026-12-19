@@ -12,21 +12,30 @@ import (
 // caller that drops the ok (f, _ := p.Folder()) reads no one's as the main
 // space again. No file but a test drops it: a caller that means "a user's
 // or a space's folder" asks LinkedFolder, one that may meet the main space
-// keeps the ok and refuses on false.
+// keeps the ok and refuses on false. Either is called where it is named:
+// a method value (fn := p.Folder) is refused, as the guard couldn't follow
+// it to the call that drops the ok. Not seen: a function of its own that
+// returns a place's folder and its ok, whose callers drop that ok; such a
+// wrapper is for review to catch.
 func TestTheFoldersOkIsNeverDropped(t *testing.T) {
 	s := readTypedSource(t)
 	methods := []types.Object{s.member("Place", "Folder"), s.member("Place", "AddressFolder")}
 	if slices.Contains(methods, nil) {
 		t.Fatal("Place.Folder or Place.AddressFolder wasn't found: the guard would pass whatever the source says")
 	}
+	folderSel := func(e ast.Expr) (*ast.SelectorExpr, bool) {
+		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
+		return sel, ok && slices.Contains(methods, s.info.Uses[sel.Sel])
+	}
 	folderCall := func(e ast.Expr) bool {
 		call, ok := ast.Unparen(e).(*ast.CallExpr)
 		if !ok {
 			return false
 		}
-		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-		return ok && slices.Contains(methods, s.info.Uses[sel.Sel])
+		_, ok = folderSel(call.Fun)
+		return ok
 	}
+	called := map[*ast.SelectorExpr]bool{}
 	blank := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "_" }
 	calls := 0
 	for _, f := range s.files {
@@ -35,8 +44,14 @@ func TestTheFoldersOkIsNeverDropped(t *testing.T) {
 			var rhs []ast.Expr
 			switch x := n.(type) {
 			case *ast.CallExpr:
-				if folderCall(x) {
+				if sel, ok := folderSel(x.Fun); ok {
+					called[sel] = true
 					calls++
+				}
+				return true
+			case *ast.SelectorExpr:
+				if _, ok := folderSel(x); ok && !called[x] {
+					t.Errorf("%s names a place's Folder or AddressFolder without calling it: call it where it is named, and keep its ok", s.fset.Position(x.Pos()))
 				}
 				return true
 			case *ast.AssignStmt:
