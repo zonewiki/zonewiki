@@ -2989,3 +2989,64 @@ def test_a_new_pages_done_without_a_hash_saves_first_and_a_refusal_keeps_the_cop
                               "copies": ["# New\n\nmine\n"], "timers": []}
     assert got["saved"] == {"kinds": ["save", "post"], "went": ["http://wiki/page/p"]}
     assert got["unchanged"] == {"sent": 0, "went": ["submitChecked"]}
+
+
+def test_close_warn_asks_while_the_text_isnt_confirmed_saved():
+    """unconfirmed (the beforeunload prompt): nothing typed, quiet; typed,
+    asks until the save is answered; a clash, Merge by hand, and a poll
+    taking theirs over typing ask; while Done's or a link's post is out it
+    asks, once it saved quiet; Reload theirs and a page with no saving are
+    quiet."""
+    got = editsync_run("""
+      const out = {};
+      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const a = editsyncEditor();
+      out.opened = a.s.unconfirmed();
+      a.surf.type('alice\\n');
+      out.typed = a.s.unconfirmed();
+      a.answers.push(answer(200, { file_hash: 'h2' }));
+      await a.s.autoSave();
+      out.saved = a.s.unconfirmed();
+      const c = editsyncEditor();
+      c.surf.type('alice\\n');
+      c.answers.push(answer(409, { error: 'file_changed', file_hash: 'h2', conflict: 'x' }));
+      await c.s.autoSave();
+      out.clash = c.s.unconfirmed();
+      const m = editsyncEditor();
+      out.leftDraft = (m.s.leftDraft({ left: { content: 'left', at: 'then' } }), m.s.unconfirmed());
+      const hm = editsyncEditor();
+      await editsyncHandMerge(hm, 'top\\n<<<<<<< mine\\na\\n=======\\nb\\n>>>>>>> theirs\\n');
+      out.handMerge = hm.s.unconfirmed();
+      const p = editsyncEditor({ text: 'a\\nb\\nc\\nd\\n' });
+      p.surf.type('new\\na\\nb\\nc\\nd\\n');
+      p.answers.push(answer(200, { file_hash: 'h2', content: 'a\\nb\\nc\\nd!\\n', by: 'bob' }));
+      await p.s.poll();
+      out.pollOverTyping = p.s.unconfirmed();
+      for (const how of ['done', 'follow']) {
+        const d = editsyncEditor();
+        d.surf.type('alice\\n');
+        const answered = later();
+        d.answers.push(answered.promise);
+        const going = how === 'done' ? d.s.done() : d.s.follow('/page/q');
+        await settle();
+        const whileOut = d.s.unconfirmed();
+        answered.resolve(toPage());
+        await going;
+        out[how] = { whileOut, after: d.s.unconfirmed(), went: d.ui.went.length };
+      }
+      const r = editsyncEditor();
+      r.s.leftDraft({});
+      r.surf.type('alice\\n');
+      r.answers.push(answer(200, { set_aside: true }));
+      await r.s.reloadTheirs();
+      out.reloadTheirs = r.s.unconfirmed();
+      const ro = editsyncEditor({ canSave: false });
+      ro.surf.type('alice\\n');
+      out.cantSave = ro.s.unconfirmed();
+      return out;
+    """)
+    assert got == {"opened": False, "typed": True, "saved": False, "clash": True, "leftDraft": False,
+                   "handMerge": True, "pollOverTyping": True,
+                   "done": {"whileOut": True, "after": False, "went": 1},
+                   "follow": {"whileOut": True, "after": False, "went": 1},
+                   "reloadTheirs": False, "cantSave": False}

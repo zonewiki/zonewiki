@@ -443,9 +443,8 @@ if (editorTextarea && previewPane) {
   window.addEventListener('pagehide', () => sync.leave());
   // Closing the tab (or leaving) with text not confirmed saved: the
   // browser's own "Leave site?" first, since a save that fails as the tab
-  // closes can't be tried again from it. It comes before any copy kept in
-  // the browser: it prevents most losses, the copy covers a tab closed
-  // anyway.
+  // closes can't be tried again from it. It prevents most losses; it is
+  // not a cure (phones mostly don't show it, the user can leave anyway).
   window.addEventListener('beforeunload', e => {
     if (!sync.unconfirmed()) return;
     e.preventDefault();

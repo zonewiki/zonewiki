@@ -129,7 +129,7 @@ While Done's post (or a link's) is out, not answered yet, leaving still sends it
 A save on leaving that fails is tried again as any failed save (When a save fails), which a page back from the back/forward cache does, its timers running on (rarely: the editor's pages are served `no-store`, which most browsers keep out of that cache); from a closed tab nothing can try again, but the text the server never got is kept in the browser and posted again by the next editor of the page (A copy kept in the browser).
 So while the text isn't confirmed saved (typed since the last save that succeeded: a save waiting for its 2 seconds, in flight or failed, a clash's or Merge by hand's text), closing the tab or leaving the page asks the browser's own "Leave site?" first (`beforeunload`, `unconfirmed` in `js/editsync.js`); if the user leaves anyway, the save on leaving still goes out.
 Once the text is confirmed saved, or Done (a followed wikilink, a page dialog, Reload theirs) has settled it and leaves, nothing asks; while Done's post is out, not answered, it does. Merely opening the editor asks nothing, nor does a left draft offered on opening with nothing typed (the server holds it).
-The warning adds to the copy kept in the browser: it prevents most losses (phones mostly don't show it), and the copy covers a tab closed anyway.
+The warning adds to the copy kept in the browser: it prevents most losses, though phones mostly don't show it and a user can leave anyway; the copy covers a tab closed anyway.
 
 ### When a save fails
 
