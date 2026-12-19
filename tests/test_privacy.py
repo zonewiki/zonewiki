@@ -592,10 +592,12 @@ def upload(client, page="", name="pic.png", **extra):
 
 def test_an_upload_for_a_private_page_is_private(alice, wiki):
     resp = upload(alice, DIARY)
-    assert resp.get_json()["url"] == "/spaces/~alice/_assets/pic.png"
+    assert resp.get_json()["url"] == "_assets/pic.png"   # relative from her page (design 6a)
     assert (wiki / layout.uploads(layout.own("alice"), "pic.png")).read_bytes() == b"\x89PNG"
     assert upload(alice, DIARY).status_code == 409                      # the same name there again
-    assert upload(alice, "plans").get_json()["url"] == "/_assets/pic.png"   # a shared page's: shared
+    assert upload(alice, "plans").get_json()["url"] == "_assets/pic.png"   # a shared page's: shared
+    assert upload(alice, "notes/plan", "deep.png").get_json()["url"] == "../_assets/deep.png"   # one folder down
+    assert upload(alice, layout.own("alice", "notes/plan"), "deep.png").get_json()["url"] == "../_assets/deep.png"
     assert alice.get("/spaces/~alice/_assets/pic.png", headers=HOST).status_code == 200
     assert "Upload spaces/~/alice/_assets/pic.png" in git(wiki, "log", "--format=%s")
     sign_in(alice, "bob")
@@ -978,14 +980,14 @@ def test_her_private_upload_is_hers_over_mcp_and_with_her_token(client, wiki):
     assert client.get(url, headers={**HOST, "Authorization": "Bearer bob-token"}).status_code == 404
     # A file for her private page goes to her folder; bob's for the same page doesn't.
     text = mcp(client, "upload_file", token="alice-token", filename="plan.txt", text="hers", page=DIARY)
-    assert "[plan.txt](/spaces/~alice/_assets/plan.txt)" in text and say.who_opens_own("alice") in text
+    assert "[plan.txt](_assets/plan.txt)" in text and say.who_opens_own("alice") in text
     assert (wiki / layout.uploads(layout.own("alice"), "plan.txt")).read_text() == "hers"
     refused = rpc(client, "tools/call", {"name": "upload_file", "arguments": {"filename": "bobs.txt", "text": "his", "page": DIARY}})
     assert refused["isError"] and "Nothing uploaded" in refused["content"][0]["text"]
     assert not (wiki / layout.uploads(layout.MAIN, "bobs.txt")).exists()
     sent = client.post("/api/upload", data={"file": (BytesIO(b"hers too"), "plan.txt"), "page": DIARY},
                        content_type="multipart/form-data", headers={**HOST, "Authorization": "Bearer alice-token"})
-    assert sent.get_json() == {"url": "/spaces/~alice/_assets/plan-2.txt"}
+    assert sent.get_json() == {"url": "_assets/plan-2.txt"}
 
 
 def test_alices_assistant_sees_her_own(client, wiki):

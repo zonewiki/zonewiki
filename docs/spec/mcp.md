@@ -733,6 +733,7 @@ Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are re
 #### `read_file`
 
 `url` is a link's target as a page or task has it (`/_assets/photo.png` or `/uploads/<space>/photo.png`, any address of an upload the routes serve, percent-encoded or not, with or without the wiki's address before it; `UploadFile`, through `Access.UploadAt`: Uploads in `docs/spec/routes.md`).
+A link relative to its page (`_assets/photo.png`, `../_assets/photo.png`) comes with that page as `page` (`pageUploadFile`): it is resolved from the page's file as the render resolves it (`ResolveUpload`), so it names only a file of the page's own place's uploads, and that file is then asked as an address is (the user's sight of the place, narrowed by the connection), never by whether they see the page; one that resolves to nothing is tried as an address, and the error names both forms.
 
 - A PNG, JPEG, GIF or WebP up to 4 MB comes as an image the model sees (a second content part, `{"type": "image", "data": <base64>, "mimeType": …}`, after a line naming the file, its type and size).
 - A text file (anything that is valid UTF-8 without NUL bytes: `.txt`, `.csv`, `.md`, `.json`, SVG …) comes as its text, cut off after 200 KB.
@@ -758,7 +759,7 @@ Where it goes, by `page`:
 The task's id may be the 8-character short id the tools show (or more of it), a `[[task:…]]` reference or a `/tasks?task=…` link, when no page goes by that name (`uploadTaskRef`): it is found among the tasks the user sees, and an id that names none, or several, is refused rather than taken for a page's name, which would leave the task's file with everyone's.
 A page of that name that can't be looked at (a folder in its place, an unreadable folder) refuses the upload too: the file never goes with a task whose readers may not be the page's.
 
-The answer is the markdown that links it (`![name](url)` for an image, `[name](url)` otherwise, the URL percent-encoded), since an upload shows nowhere until a page or task links it.
+The answer is the markdown that links it (`![name](url)` for an image, `[name](url)` otherwise, the URL percent-encoded), since an upload shows nowhere until a page or task links it: for a page's file, relative from that page's file (`_assets/name` at its space's top, `../_assets/name` one folder down: `UploadMarkdown`, Relative links to uploads in `docs/spec/rendering.md`), which is right only on that page; a task's file by its address.
 It is saved as the browser's upload is (`StoreUpload`: `storage-max`, a commit "Upload <name> (MCP)" by the user, with the trailer every assistant's write carries: Which assistant), and a viewer doesn't have the tool.
 
 #### Upload tickets

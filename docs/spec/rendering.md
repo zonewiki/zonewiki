@@ -176,6 +176,9 @@ Tests: `test_a_name_that_tells_is_a_chip` in `tests/test_page_mentions.py`.
   Text that is no page's resolves nothing: a task's description and comments (they go with the task onto every page that shows its list) and the import report.
 - **A link that doesn't resolve stays as written**, and the browser reads it against the page's own address (`/page/<slug>`), which may land on an older address of an upload, another space's too: "names no other space" holds only for resolved links. Nothing is shown by it that an absolute link couldn't show, as every address of an upload is judged per reader by the routes (Uploads in `docs/spec/routes.md`).
 - **Copied into another space's page, the same relative link names that space's file of the same name**, if there is one; the file isn't copied with the text.
+- **Who writes them**: an upload for a page is answered with the link relative from the page's file where the file is kept with the page (`pagefiles.PageUploadURL`, from `UploadHref`): `POST /api/upload`'s `url`, which the editors insert as it is, and `upload_file`'s markdown (Files in `docs/spec/mcp.md`). A page not yet made is one too: the editor of a missing page has its name fixed by its address. A task's file, and one for no page, get the address; a page whose place keeps the file elsewhere (a name `UploadHref` can't write a link from) too.
+  A relative link written with spaces in the file's name (`[deck](../_assets/My Deck.pdf)`) is made a link as an address written so is (`EncodeUploadLinks`, `SpacedUploadRE`), and a move writes it whole.
+  Links already written as addresses stay as written and keep working.
 
 ### Task descriptions and comments
 

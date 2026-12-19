@@ -490,12 +490,14 @@ var (
 	// site (uploadRefs, which finds the other forms too).
 	OwnUploadRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/(?:(` + spaceAddress + `)/)?_assets/([^\s()"'<>/]+)`)
 	// SpacedUploadRE: a link to an upload written with the file's name as it
-	// is, spaces and all: `[Deck](/_assets/My Deck.pdf)`, which markdown
-	// reads as text, not a link (EncodeUploadLinks). The editor wrote such
-	// links for every attached file with a space in its name, until
-	// uploadURL encoded them. Group 2 is the target, up to the file's
-	// extension before the closing bracket.
-	SpacedUploadRE = regexp.MustCompile(`(\]\()(/(?:` + spaceAddress + `/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`)
+	// is, spaces and all: `[Deck](/_assets/My Deck.pdf)`, or relative to the
+	// page (`[Deck](../_assets/My Deck.pdf)`, which a hand may write), that
+	// markdown reads as text, not a link (EncodeUploadLinks). The editor
+	// wrote such links for every attached file with a space in its name,
+	// until uploadURL encoded them. Group 2 is the target, up to the file's
+	// extension before the closing bracket; a relative one starts with
+	// "_assets/", "./" or "../", never "/".
+	SpacedUploadRE = regexp.MustCompile(`(\]\()((?:/(?:` + spaceAddress + `/)?|(?:\.{1,2}/)*)_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`)
 	// QuicknoteRE: a note's slug's shape, at the top of a user's private
 	// folder (IsQuicknote checks that), or at the top level as notes were
 	// before users (now pages); the first group is its timestamp.

@@ -1167,7 +1167,7 @@ class TestUndoAnUploadWithUsers:
     @pytest.mark.parametrize("door", DOORS)
     def test_hers_is_no_change_to_bob(self, client, wiki, door):
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        assert upload(client, "secret.png", PICTURE, page=layout.own("alice", "diary")) == "/spaces/~alice/_assets/secret.png"
+        assert upload(client, "secret.png", PICTURE, page=layout.own("alice", "diary")) == "_assets/secret.png"  # relative from her page
         hers = head(wiki)
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
         nothing = undo(client, door, "abcdef1", token="bob-token")

@@ -322,13 +322,17 @@
  {
   "name": "read_file",
   "title": "Read an uploaded file",
-  "description": "Read a file a page or task links to (an upload, '/_assets/…'): an image comes as an image, a text file as its text. For another kind (a PDF) or a big file, the answer says how to fetch it.",
+  "description": "Read a file a page or task links to (an upload): an image comes as an image, a text file as its text. For another kind (a PDF) or a big file, the answer says how to fetch it.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "url": {
      "type": "string",
-     "description": "The link's target as written, e.g. '/_assets/photo.png'."
+     "description": "The link's target as written: '/_assets/a.png', or relative to page."
+    },
+    "page": {
+     "type": "string",
+     "description": "The page a relative url is on."
     }
    },
    "required": [

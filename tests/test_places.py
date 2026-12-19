@@ -2277,7 +2277,7 @@ def test_a_private_spaces_upload_is_its_users_alone(client, git_wiki_dir, monkey
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     resp = client.post("/api/upload", data={"file": (BytesIO(b"\x89PNG"), "pic.png"), "page": f"{JOURNAL}/diary"},
                        content_type="multipart/form-data", headers=HOST)
-    assert resp.get_json()["url"] == "/spaces/~alice/journal/_assets/pic.png"
+    assert resp.get_json()["url"] == "_assets/pic.png"   # relative from the page, at the space's top
     assert (wiki / JOURNAL / "_assets/pic.png").read_bytes() == b"\x89PNG"
     for url in ("/spaces/~alice/journal/_assets/photo.png", "/spaces/%7Ealice/journal/_assets/photo.png"):
         assert client.get(url, headers=HOST).data == SECRET.encode(), url
@@ -2372,7 +2372,7 @@ def test_what_dev_sees_of_a_page_she_moved_out_of_her_private_space(client, git_
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     resp = client.post("/api/upload", data={"file": (BytesIO(b"newer"), "map.png"), "page": f"{JOURNAL}/trip", "overwrite": "1"},
                        content_type="multipart/form-data", headers=HOST)
-    assert resp.get_json()["url"] == "/spaces/~alice/journal/_assets/map.png"
+    assert resp.get_json()["url"] == "_assets/map.png"
     new = "spaces/dev/trip"
     resp = client.post(f"/rename/{JOURNAL}/trip", data={"new_name": new, "confirmed": move_yes(client, f"{JOURNAL}/trip", new)}, headers=HOST)
     assert resp.headers["Location"] == f"/page/{new}"

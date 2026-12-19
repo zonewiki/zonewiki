@@ -35,14 +35,25 @@ type relUploadRef struct {
 // reference definition's (mdDestination: from every "](" and "]:", which
 // finds more than goldmark takes for a link, never less) and each one in
 // raw HTML (render.AttrLinks). What is found besides links is text that
-// is re-pointed only where it resolves as an upload all the same.
+// is re-pointed only where it resolves as an upload all the same. A
+// relative link written with spaces in the file's name (SpacedUploadRE,
+// which the render encodes: EncodeUploadLinks) is its whole target, not
+// the destination up to its first space.
 func relativeUploadRefs(masked string) []relUploadRef {
 	var refs []relUploadRef
+	spaced := map[int][2]int{} // a "](" at the key: the spaced target's span
+	for _, m := range place.SpacedUploadRE.FindAllStringSubmatchIndex(masked, -1) {
+		if t := masked[m[4]:m[5]]; !strings.HasPrefix(t, "/") && strings.Contains(t, " ") {
+			spaced[m[2]] = [2]int{m[4], m[5]}
+		}
+	}
 	for i := 0; i+1 < len(masked); i++ {
 		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
 			continue
 		}
-		if start, end, ok := mdDestination(masked, i+2); ok {
+		if t, ok := spaced[i]; ok {
+			refs = append(refs, relUploadRef{start: t[0], end: t[1], link: masked[t[0]:t[1]]})
+		} else if start, end, ok := mdDestination(masked, i+2); ok {
 			refs = append(refs, relUploadRef{start: start, end: end, link: masked[start:end]})
 		}
 	}

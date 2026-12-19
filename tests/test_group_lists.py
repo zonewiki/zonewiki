@@ -1080,7 +1080,7 @@ def test_an_assistants_file_for_a_task_by_its_short_id_is_the_tasks(client, wiki
     assert not (wiki / layout.uploads()).exists() or not any((wiki / layout.uploads()).iterdir())
     # A page that goes by such a name is still the page.
     (wiki / "deadbeef.md").write_text("# Deadbeef\n")
-    assert "[d.txt](/_assets/d.txt)" in mcp(client, "alice", "upload_file", filename="d.txt", text="d", page="deadbeef")
+    assert "[d.txt](_assets/d.txt)" in mcp(client, "alice", "upload_file", filename="d.txt", text="d", page="deadbeef")
 
 
 PNG2 = b"\x89PNG\r\n\x1a\n" + b"1" * 16

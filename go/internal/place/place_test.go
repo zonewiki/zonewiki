@@ -22,7 +22,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 		want string
 	}{
 		{"OwnUploadRE", place.OwnUploadRE, `(?:https?://[^\s()<>"'/]+)?/(?:(spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+))/)?_assets/([^\s()"'<>/]+)`},
-		{"SpacedUploadRE", place.SpacedUploadRE, `(\]\()(/(?:spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
+		{"SpacedUploadRE", place.SpacedUploadRE, `(\]\()((?:/(?:spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/)?|(?:\.{1,2}/)*)_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
 		{"QuicknoteRE", place.QuicknoteRE, `^(?:spaces/~/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
 	} {
 		if got := c.re.String(); got != c.want {

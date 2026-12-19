@@ -179,7 +179,7 @@ def test_a_viewer_in_the_group_reads_and_changes_nothing(client, wiki):
 def test_an_upload_for_a_groups_page_is_the_groups(client, wiki):
     sign_in(client, "alice")
     resp = client.post("/api/upload", data={"file": (BytesIO(b"plan"), "plan.png"), "page": DIARY}, headers=HOST)
-    assert resp.get_json() == {"url": layout.upload_url("dev", "plan.png")}
+    assert resp.get_json() == {"url": "_assets/plan.png"}  # relative from the page, which keeps its file
     assert (wiki / layout.uploads(GROUP, "plan.png")).read_bytes() == b"plan" and not (wiki / layout.uploads(layout.MAIN, "plan.png")).exists()
     assert git(wiki, "log", "-n1", "--format=%an|%s") == "alice|Upload spaces/dev/_assets/plan.png"
     assert client.get(layout.upload_url("dev", "plan.png"), headers=HOST).data == b"plan"

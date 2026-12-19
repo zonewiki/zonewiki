@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
 
 	"zonewiki/internal/asker"
@@ -125,13 +126,16 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	}
 	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner) + "). " +
-		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, name), nil
+		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name), nil
 }
 
 // UploadMarkdown: the markdown that links the upload name of owner: an
-// image shown, any other file linked.
-func UploadMarkdown(owner wiki.Place, name string) string {
-	link := "[" + name + "](" + pagefiles.UploadURL(owner, name) + ")"
+// image shown, any other file linked; written for page's text, where the
+// link is relative from page's file when owner keeps page's uploads
+// (PageUploadURL), else the file's address (a task's file: page is its
+// id, which no page's link is written for; no page).
+func UploadMarkdown(owner wiki.Place, page, name string) string {
+	link := "[" + name + "](" + pagefiles.PageUploadURL(owner, page, name) + ")"
 	if strings.HasPrefix(pagefiles.MediaType(name), "image/") {
 		link = "!" + link
 	}
@@ -198,6 +202,36 @@ func (tl *Tools) UploadFile(target string, user asker.Asker) (owner wiki.Place, 
 	return p, file, true
 }
 
+// pageUploadFile: the file target, a link relative to the page (as page's
+// text has it: "_assets/a.png", "../_assets/My%20Deck.pdf"), names, for
+// user: ResolveUpload from the page's rel and its place, so only a file of
+// that page's own place's uploads, then asked as UploadFile asks (Sees,
+// narrowed by the connection, and UploadPath) of that place. Whether the
+// page is there isn't asked: the place is all the answer rests on.
+func (tl *Tools) pageUploadFile(page, target string, user asker.Asker) (owner wiki.Place, name string, ok bool) {
+	rel := strings.Trim(strings.TrimSpace(page), "/")
+	if rel == "" {
+		return wiki.Place{}, "", false
+	}
+	if !strings.HasSuffix(rel, ".md") {
+		rel += ".md" // its file, as the render resolves the page's links from
+	}
+	p := tl.wk.Access.PlaceOf(rel)
+	if name, ok = pagefiles.ResolveUpload(p, rel, strings.TrimSpace(target)); !ok {
+		return wiki.Place{}, "", false
+	}
+	if p.WikiGuide() {
+		p = place.Everyone() // the guide's uploads are the main space's (UploadPlace)
+	}
+	if !tl.wk.Access.Sees(p, user) {
+		return wiki.Place{}, "", false
+	}
+	if _, ok = tl.wk.Shared.UploadPath(p, name); !ok {
+		return wiki.Place{}, "", false
+	}
+	return p, name, true
+}
+
 // toolImages: the image types a model is shown (SVG is text).
 var toolImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
@@ -209,14 +243,22 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 	if err != nil {
 		return nil, err
 	}
-	owner, name, ok := tl.UploadFile(target, user)
+	page, err := strArg(args, "page", false)
+	if err != nil {
+		return nil, err
+	}
+	owner, name, ok := tl.pageUploadFile(page, target, user)
+	if !ok {
+		owner, name, ok = tl.UploadFile(target, user)
+	}
 	var f fs.File
 	if ok {
 		f, err = tl.wk.Shared.OpenUpload(owner, name)
 	}
 	if !ok || errors.Is(err, fs.ErrNotExist) {
 		// Not naming it: one that isn't the user's is no file, like one that isn't there.
-		return nil, ToolErr("No such file: give a link's target as the page or task has it, e.g. '/_assets/photo.png'")
+		return nil, ToolErr("No such file: give a link's target as the page or task has it, e.g. '/_assets/photo.png', " +
+			"or a link relative to the page ('_assets/photo.png', '../_assets/photo.png') with that page as page")
 	} else if err != nil {
 		// Theirs, but the store can't open it (an unreadable folder, a link
 		// on the way): said as that, never as a file that isn't there.

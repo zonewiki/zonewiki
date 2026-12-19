@@ -274,7 +274,8 @@ def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki
                            headers={**HOST, "Authorization": f"Bearer {ticket}"})
 
     first, second, third = ticket(), ticket(), ticket()
-    assert send(first).get_json()["url"] == layout.upload_url("~alice", "plan.txt")
+    # The link relative from her page, which keeps its file (design 6a).
+    assert send(first).get_json()["url"] == "_assets/plan.txt"
     write(config, user("alice", "alice-pw", "alice-token") + "role = viewer\n" + user("bob", "bob-pw") + "role = admin\n")
     assert until(lambda: mcp(client, "alice-token").status_code == 200)
     assert send(second).status_code == 403

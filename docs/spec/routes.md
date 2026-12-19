@@ -128,7 +128,7 @@ Version history is in `docs/spec/rendering.md`.
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| POST   | `/api/upload`         | Upload a file (multipart, `file`); returns `{ url }` for insertion into markdown (the file's name percent-encoded); its fields below |
+| POST   | `/api/upload`         | Upload a file (multipart, `file`); returns `{ url }` for insertion into markdown (the file's name percent-encoded): relative from the page's file for a file kept with its `page` (`_assets/a.png`, `../_assets/a.png`; Relative links to uploads in `docs/spec/rendering.md`), the address for a task's file or none; its fields below |
 | GET    | `/uploads/main/<file>` | An upload of the main space, the same file as `/_assets/<file>`, for who is in the main space (a public wiki's visitor too: the one `/uploads/` route in `visitorRoutes`) |
 | GET    | `/uploads/<space>/<file>` | An upload of a space, `<space>` as an address names it (`AddressedFolder`, exactly as spelled): `~<user>` a personal space's (the `~` as written or `%7E`), `~<user>/<name>` a private space's, a made space's name; the same file as the older address below, for who sees the space only |
 | GET    | `/uploads/_tasks/<id>/<file>` | A task's file, the same as `/_tasks/files/<id>/_assets/<file>`, for who sees the task only |

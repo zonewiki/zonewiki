@@ -54,6 +54,20 @@ func UploadURL(p place.Place, file string) string {
 	return mdtext.PathURL(parts...)
 }
 
+// PageUploadURL: the link the text of page (a page's slug or rel, as
+// UploadHref takes it) is given to file in p's uploads, p being where
+// UploadPlace keeps page's uploads: relative from the page's file
+// (UploadHref) where page is one of p's, so the space's folder read as
+// files shows it too; else UploadURL's address (no page, a task's file, a
+// page UploadHref can't write a link from). Built from p and the name
+// alone, so it names no other place's file.
+func PageUploadURL(p place.Place, page, file string) string {
+	if href, ok := UploadHref(p, strings.Trim(page, "/"), file); ok {
+		return href
+	}
+	return UploadURL(p, file)
+}
+
 // UploadAddressURL: the address file in a place's uploads is served under
 // (place.UploadsPrefix), built from the place alone: /uploads/main/<file>
 // for the main space and the wiki's guide (whose uploads are the main
@@ -72,8 +86,9 @@ func UploadAddressURL(p place.Place, file string) string {
 }
 
 // EncodeUploadLinks: text with the links to uploads that are written with
-// the file's name as it is, spaces and all (SpacedUploadRE), percent-encoded,
-// so they are links (code aside). The text on disk stays as written.
+// the file's name as it is, spaces and all (SpacedUploadRE: an address or
+// a link relative to the page), percent-encoded, so they are links (code
+// aside). The text on disk stays as written.
 func EncodeUploadLinks(text string) string {
 	if !strings.Contains(text, "_assets/") {
 		return text
