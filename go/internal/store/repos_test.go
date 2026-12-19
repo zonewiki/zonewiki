@@ -82,7 +82,7 @@ func TestPerRepoAtMapsThroughStoreOf(t *testing.T) {
 // is no answer for the other, and the wiki's folder gets none.
 func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
 	st, main, dev := perRepoStore(t, false)
-	if err := dev.gitSetup(); err != nil {
+	if _, err := dev.gitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	if none, err := dev.noRepositoryIn(dev.dir()); none || err != nil {
@@ -116,7 +116,7 @@ func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
 // there"; the other repository's answer stays its own.
 func TestPerRepoUnreadableGitIsNoNone(t *testing.T) {
 	st, main, dev := perRepoStore(t, false)
-	if err := dev.gitSetup(); err != nil {
+	if _, err := dev.gitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(st.Cfg.Data, "nowhere"), filepath.Join(main.dir(), ".git")); err != nil {
@@ -318,9 +318,10 @@ func perRepoOldBlob(t *testing.T, st *Store, r *repo) string {
 func perRepoHas(r *repo, id string) bool { return r.RunGit("cat-file", "-e", id).Code == 0 }
 
 // One prune pass prunes every repository and writes the one mark after;
-// a pass cut after the first (the second's .git gone, or can't be looked
-// at, or a pass not over all of them) writes none, so the next start
-// prunes all again.
+// a repository with no .git has nothing to prune and cuts nothing; a
+// pass cut after the first (the second's .git can't be looked at, or a
+// pass not over all of them) writes none, so the next start prunes all
+// again.
 func TestPerRepoPrunePassOneMark(t *testing.T) {
 	for _, cut := range []string{"", "gone", "unreadable", "not whole"} {
 		t.Run(cut, func(t *testing.T) {
@@ -354,8 +355,8 @@ func TestPerRepoPrunePassOneMark(t *testing.T) {
 					t.Error("dev's old blob not pruned")
 				}
 			}
-			if (markErr == nil) != (cut == "") {
-				t.Errorf("mark written %v, want %v", markErr == nil, cut == "")
+			if want := cut == "" || cut == "gone"; (markErr == nil) != want {
+				t.Errorf("mark written %v, want %v", markErr == nil, want)
 			}
 		})
 	}
@@ -393,5 +394,81 @@ func TestPerRepoLandingWaitsForTheOthersPack(t *testing.T) {
 	}
 	if st.PackingNow() {
 		t.Error("a pack still running after dev's ended")
+	}
+}
+
+// PackAtStart leaves a repository whose pack already runs to it: main is
+// pruned, dev not, and the pass, not whole, writes no mark.
+func TestPerRepoPackAtStartLeavesAPackRunning(t *testing.T) {
+	st, main, dev := perRepoStore(t, true)
+	if err := st.TakeFolderLock(); err != nil {
+		t.Skip("no folder lock here:", err)
+	}
+	t.Cleanup(func() { st.folderLock.Close() })
+	oldMain, oldDev := perRepoOldBlob(t, st, main), perRepoOldBlob(t, st, dev)
+	if !dev.claimPack() {
+		t.Fatal("dev's pack not to be had")
+	}
+	st.PackAtStart()
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
+		main.packing.Lock()
+		running := main.packing.Running
+		main.packing.Unlock()
+		if !running {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("main's start pack still running after a minute")
+		}
+	}
+	if perRepoHas(main, oldMain) {
+		t.Error("main's old blob not pruned")
+	}
+	if !perRepoHas(dev, oldDev) {
+		t.Error("dev's old blob pruned beside its running pack")
+	}
+	if _, err := os.Stat(filepath.Join(st.Cfg.Data, people.StateDirName, prunedFileName)); err == nil {
+		t.Error("the mark written by a pass that left dev out")
+	}
+}
+
+// A failed git init leaves no history: GitSetup points no remote at it
+// (git's calls, by a git that fails each, without a "remote").
+func TestPerRepoFailedInitPointsNoRemote(t *testing.T) {
+	st, _, _ := perRepoStore(t, false)
+	st.repos.keys = nil // one repository, at Data: Point acts there
+	st.repos.layout = place.OneStore
+	s := *st.Current.Load()
+	s.GitRemote = "https://example.org/wiki.git"
+	st.Current.Store(&s)
+	st.Cfg.Caps = gitCaps(true)
+	bin, calls := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho \"$*\" >> "+calls+"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(calls)
+	if !strings.Contains(string(b), "init") || strings.Contains(string(b), "remote") {
+		t.Errorf("git's calls:\n%s\nwant an init and no remote", b)
+	}
+}
+
+// repoAt makes no repository outside the wiki's: a rel whose store isn't
+// one of them is no one's, and who wrote it can't be told.
+func TestPerRepoAtRefusesAStoreNotTheWikis(t *testing.T) {
+	st, _, _ := perRepoStore(t, false)
+	if r, _, ok := st.repoAt("other/index.md"); ok || r != nil {
+		t.Errorf("repoAt of a store not the wiki's: %v %v", r, ok)
+	}
+	if _, err := st.draft("other/index.md", (*gitstore.DraftMap).DraftOf); err == nil {
+		t.Error("who wrote a rel of a store not the wiki's: told")
+	}
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	if _, made := st.repos.by["other"]; made {
+		t.Error("a repository made for a store not the wiki's")
 	}
 }

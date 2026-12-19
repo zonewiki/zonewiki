@@ -106,7 +106,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   mail), naming.go; texts: messages_spaces.go.
 - **internal/storage**, **gitstore**, **router**: the storage interface,
   the git store (pages, Land, grep), the prefix adapter (routertest).
-- **internal/store**: land.go, openstore.go, gitstore.go, pagehistory.go,
+- **internal/store**: land.go, openstore.go, gitstore.go, repos.go,
+  pagehistory.go,
   deletedhistory.go, commits.go,
   configfile.go, config.go, mail.go, spool.go,
   usage.go, storage.go, throttle.go, secret.go, wikiformat.go.

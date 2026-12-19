@@ -154,23 +154,29 @@ func (st *Store) GitSetup() error {
 		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
 		return nil
 	}
+	kept := true
 	for _, r := range st.allRepos() {
-		if err := r.gitSetup(); err != nil {
+		ok, err := r.gitSetup()
+		if err != nil {
 			return err
 		}
+		kept = kept && ok
 	}
-	st.pointRemote()
+	if kept { // a failed git init: no repository to point
+		st.pointRemote()
+	}
 	return nil
 }
 
 // gitSetup: GitSetup of the one repository: made at its folder (its
 // files as the first commit), or found there, its stale index lock
-// removed and a committer given where it has none.
-func (r *repo) gitSetup() error {
+// removed and a committer given where it has none; false where its git
+// init failed (logged), so it keeps no history.
+func (r *repo) gitSetup() (bool, error) {
 	dir := r.dir()
 	there, err := history.HasGitDir(dir)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if there {
 		oplog.Logf("found a git repository in %s: the wiki's history goes on from it", dir)
@@ -179,14 +185,14 @@ func (r *repo) gitSetup() error {
 		if strings.TrimSpace(r.RunGit("config", "user.name").Stdout) == "" {
 			r.setCommitter()
 		}
-		return nil
+		return true, nil
 	}
 	if err := r.folderError(); err != nil {
-		return err
+		return false, err
 	}
 	if res := r.RunGit("init"); res.Code != 0 {
 		oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(res.Stderr))
-		return nil
+		return false, nil
 	}
 	r.noteSetUp()
 	r.setCommitter()
@@ -209,7 +215,7 @@ func (r *repo) gitSetup() error {
 	if made {
 		oplog.Logf("made %s a git repository: the wiki's history starts here, with its files as they are", dir)
 	}
-	return nil
+	return true, nil
 }
 
 // noteSetUp: the repository's folder has its repository now (GitSetup
@@ -665,12 +671,12 @@ func (st *Store) pruneAtStart(repos []*repo, whole bool) {
 }
 
 // prune: pruneAtStart's prune of the one repository, under CommitMu;
-// true where it was pruned and its commit-graph written anew, false
-// where it has no .git, or one that can't be looked at, or a step failed
-// (logged).
+// true where it was pruned and its commit-graph written anew, or has no
+// .git (nothing to prune: its git init failed); false where its .git
+// can't be looked at, or a step failed (logged).
 func (r *repo) prune(now time.Time) bool {
 	if has, err := history.HasGitDir(r.dir()); err != nil || !has {
-		return false
+		return err == nil
 	}
 	r.st.CommitMu.Lock()
 	defer r.st.CommitMu.Unlock()

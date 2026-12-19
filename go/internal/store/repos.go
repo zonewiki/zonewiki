@@ -19,6 +19,7 @@ package store
 
 import (
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 	"zonewiki/internal/gitstore"
@@ -106,13 +107,14 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 
 // repoAt: the repository the wiki rel is kept in, under the wiki's
 // layout (place.StoreOf, the one mapping), and the rel inside it; false
-// where it is no one's.
+// where it is no one's: in no store, or in one not among the wiki's
+// (allRepos), for which no repository is made.
 func (st *Store) repoAt(rel string) (*repo, string, bool) {
 	st.repos.Lock()
-	layout := st.repos.layout
+	layout, keys := st.repos.layout, st.repos.keys
 	st.repos.Unlock()
 	key, inner, ok := place.StoreOf(layout, rel)
-	if !ok {
+	if !ok || !slices.Contains(keys, storage.StoreKey(key)) && (len(keys) > 0 || key != "") {
 		return nil, "", false
 	}
 	return st.repoOf(storage.StoreKey(key)), inner, true

@@ -473,3 +473,38 @@ func TestGitstoreAsideCopiesAndCompares(t *testing.T) {
 		t.Error("nothing copied back without an error")
 	}
 }
+
+// Options.Aside elsewhere than the store's own .zone/aside (a wiki's
+// store below its top): the landing's folder is made there, the take-back
+// puts the old file back from there, and the folder is gone after; the
+// store's own folder gets no .zone.
+func TestGitstoreLandSetsAsideWhereOptionsSay(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n", "b.md": "# B\n"})
+	st.opts.Aside = filepath.Join(t.TempDir(), ".zone", "aside")
+	var during []os.DirEntry
+	st.failAt = func(what, path string) error {
+		if what == "write" && filepath.Base(path) == "b.md" {
+			during, _ = os.ReadDir(st.opts.Aside)
+			return errors.New("the disk refused")
+		}
+		return nil
+	}
+	if _, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "a.md", Text: storagetest.Text("A2")}, {Rel: "b.md", Text: storagetest.Text("B2")},
+	}}); err == nil || pagefiles.WrittenAnyway(err) {
+		t.Fatalf("%v: want the write's error", err)
+	}
+	if len(during) != 1 {
+		t.Errorf("Options.Aside held %v while the landing ran, want its one folder", during)
+	}
+	if b, _ := os.ReadFile(filepath.Join(st.root, "a.md")); string(b) != "# A\n" {
+		t.Errorf("a.md after the take-back: %q", b)
+	}
+	if left, err := os.ReadDir(st.opts.Aside); len(left) != 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Options.Aside after the take-back: %v, %v", left, err)
+	}
+	if _, err := os.Lstat(filepath.Join(st.root, ".zone")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the store's own .zone: %v, want none", err)
+	}
+}
