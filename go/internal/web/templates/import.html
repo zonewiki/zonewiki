@@ -64,17 +64,17 @@
     <option value="">{{.Shell.MainLabel}}: its members see the pages</option>
     {{- end}}
     {{- range .Groups}}
-    <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see the pages (spaces/{{.}}/)</option>
+    <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see the pages ({{spaceFolder .}}/)</option>
     {{- end}}
-    <option value="private"{{if eq .For "private"}} selected{{end}}>Only you: your private pages (spaces/~/{{.Shell.User}}/)</option>
+    <option value="private"{{if eq .For "private"}} selected{{end}}>Only you: your private pages ({{userFolder .Shell.User}}/)</option>
     {{- range .PrivateSpaces}}
-    <option value="private:{{.Name}}"{{if eq $.For (print "private:" .Name)}} selected{{end}}>🔒 {{.Title}}: only you (spaces/~/{{$.Shell.User}}/{{.Name}}/)</option>
+    <option value="private:{{.Name}}"{{if eq $.For (print "private:" .Name)}} selected{{end}}>🔒 {{.Title}}: only you ({{privateSpaceFolder $.Shell.User .Name}}/)</option>
     {{- end}}
   </select>
   <p class="import-hint">Where the pages go, and so who sees them.</p>
   {{- else}}
   {{- with .Shell.User}}
-  <label class="promote-check"><input type="checkbox" name="private" value="1"{{if eq $.For "private"}} checked{{end}}> Private: only you see them (in spaces/~/{{.}}/)</label>
+  <label class="promote-check"><input type="checkbox" name="private" value="1"{{if eq $.For "private"}} checked{{end}}> Private: only you see them (in {{userFolder .}}/)</label>
   {{- end}}
   {{- end}}
   <label for="import-folder">Folder</label>

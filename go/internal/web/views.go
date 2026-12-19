@@ -49,6 +49,11 @@ type M = map[string]any
 
 var funcs = template.FuncMap{
 	"url": mdtext.PathURL,
+	// spaceFolder, userFolder, privateSpaceFolder: the wiki folders
+	// the pages name to the reader, as place spells them.
+	"spaceFolder":        place.SpaceFolder,
+	"userFolder":         place.UserFolder,
+	"privateSpaceFolder": place.PrivateSpaceFolder,
 	// public: the URL of a file of public/, under its stamp (publicURL).
 	"public": publicURL,
 	"dict": func(kv ...any) M {
