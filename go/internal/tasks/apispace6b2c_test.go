@@ -83,3 +83,14 @@ func TestASnapshotsLinksSpaceIsNoGroup6b2c(t *testing.T) {
 		}
 	}
 }
+
+// TasksByID names no task by "" (a text with no task), not even a task
+// of a hand-edited file that has no id.
+func TestTasksByIDNotEmpty6b2c(t *testing.T) {
+	t.Parallel()
+	cn := testTasks(t, nil)
+	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), &access.Task{Title: "No id"})
+	if got := cn.TasksByID(access.Asker{}, []string{""}); len(got) != 0 {
+		t.Errorf("TasksByID(\"\") = %v", got)
+	}
+}

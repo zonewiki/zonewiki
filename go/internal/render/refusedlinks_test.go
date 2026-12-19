@@ -130,8 +130,7 @@ func TestRefusedLinksRawHTMLSplitOverParts(t *testing.T) {
 
 // A refused href inside a tag defuse makes text (<textarea>, <script>,
 // and with NoStyle <style>) is dropped: the browser reads what the tag
-// held as markup, so the link would be live. Without NoStyle a <style>'s
-// text holds no tags, and its bytes stay.
+// held as markup, so the link would be live.
 func TestRefusedLinksInsideDefusedTags(t *testing.T) {
 	t.Parallel()
 	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
@@ -148,7 +147,11 @@ func TestRefusedLinksInsideDefusedTags(t *testing.T) {
 		expectNot(t, html, "main/t1")
 		expectIn(t, html, ">z")
 	}
-	expectIn(t, render(t, "<style><a href=\"../../main/t1\">z</a></style>\n", Env{Refuses: refuses}), `<style><a href="../../main/t1">`)
+	// Without NoStyle the <style> stays; the href in its text goes all the
+	// same (inside <svg> its text would be markup: the reader fails closed).
+	html := render(t, "<style><a href=\"../../main/t1\">z</a></style>\n", Env{Refuses: refuses})
+	expectIn(t, html, "<style><a")
+	expectNot(t, html, "main/t1")
 }
 
 // What a block leaves open over many chunks after it (an element's text,
@@ -198,7 +201,7 @@ func TestRefusedLinksCarryOnStandIn(t *testing.T) {
 		`href=../../x>`, `<!-- x --> <a href=../../x>`, `</title> <a href=../../x>`,
 		`/xmp><a href=../../x>`, `</noscript><a href=../../x>`, `<b title="x">`,
 	}
-	for _, rd := range []htmlReading{{scripting: true, defused: true}, {defused: true}} {
+	for _, rd := range []htmlReading{{scripting: true, defused: true}, {defused: true}, {defused: true, markup: true}} {
 		for _, o := range opens {
 			carry := carryOn([]byte(o), rd)
 			if len(carry) > carryShort && carry[1] != 'a' { // a name going on stays
@@ -210,6 +213,31 @@ func TestRefusedLinksCarryOnStandIn(t *testing.T) {
 				if whole != short || (carryOn([]byte(o+n), rd) == nil) != (carryOn([]byte(string(carry)+n), rd) == nil) {
 					t.Errorf("%v: %q then %q: whole %q, stand-in %q gives %q", rd, o, n, whole, carry, short)
 				}
+			}
+		}
+	}
+}
+
+// Inside <svg> or <math> the elements whose text holds no tags in HTML
+// (xmp, iframe, noembed, noframes, plaintext, style) are foreign: their
+// text is markup, "<xmp/>" closes at once, and a <p> leaves the svg. A
+// refused href there is dropped, on a page and in a note (NoStyle): the
+// reader takes no element's text as raw in one reading.
+func TestRefusedLinksInsideForeignContent(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../") }
+	var srcs []string
+	for _, el := range []string{"xmp", "iframe", "noembed", "noframes", "plaintext", "style", "title", "noscript"} {
+		srcs = append(srcs,
+			"<div>\n<svg><"+el+"><p><a href=\"../main/x\">z</a>\n</div>",
+			"<div>\n<svg><"+el+"/></svg><a href=\"../main/x\">z</a>\n</div>",
+			"<div>\n<math><"+el+"><p><a href=\"../main/x\">z</a>\n</div>")
+	}
+	srcs = append(srcs, "<div>\n<svg>\n<style>\n<p><a href=\"../main/x\">z</a>\n</div>")
+	for _, src := range srcs {
+		for _, noStyle := range []bool{false, true} {
+			if html := render(t, src+"\n", Env{Refuses: refuses, NoStyle: noStyle}); strings.Contains(html, "main/x") {
+				t.Errorf("NoStyle %v: %q rendered a refused href:\n%s", noStyle, src, html)
 			}
 		}
 	}

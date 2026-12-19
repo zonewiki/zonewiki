@@ -640,14 +640,17 @@ func (tk *Tasks) ResolveTaskRefs(user access.Asker, refs []string) map[string]*a
 }
 
 // TasksByID: the task of each of ids (lowercased) that has exactly that
-// id, among those user sees, by id; none where no such task. Unlike
+// id, among those user sees, by id; none where no such task, nor for
+// "" (a malformed task file's task without an id is no one's). Unlike
 // ResolveTaskRefs no id's start names a task, and a closed recurring task
 // is itself, not its series' current occurrence. Records, to read only.
 func (tk *Tasks) TasksByID(user access.Asker, ids []string) map[string]*access.Task {
 	out := map[string]*access.Task{}
 	want := map[string]bool{}
 	for _, id := range ids {
-		want[strings.ToLower(id)] = true
+		if id != "" {
+			want[strings.ToLower(id)] = true
+		}
 	}
 	open, done := tk.taskRecords(user)
 	for _, d := range slices.Concat(open, done) {

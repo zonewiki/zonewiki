@@ -56,14 +56,16 @@ func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
 // closed in the next one's comment makes the link after it live. Alone is
 // how the browser reads raw where the markup between closes what was left
 // open (a tag, a bogus comment), on from them where nothing between does
-// (a comment, an element's text). Read as a browser with scripting on
-// and as one with it off (a <noscript>'s links live), each with its own
-// carry, as defuse leaves the bytes (htmlReading.defused), until no
+// (a comment, an element's text). Read as a browser with scripting on,
+// as one with it off (a <noscript>'s links live), and as one in foreign
+// content (htmlReading.markup: inside <svg> or <math> an <xmp>'s or a
+// <style>'s text is markup, which the reader doesn't model), each with
+// its own carry, as defuse leaves the bytes (htmlReading.defused), until no
 // reading finds more: dropping one may change what another reads. What a
 // chunk left open is carried on, as carryOn's short stand-in, until a
 // chunk closes it.
 func (r *zoneRenderer) dropRefused(raw []byte) []byte {
-	reads := [2]htmlReading{{scripting: true, defused: true}, {defused: true}}
+	reads := [3]htmlReading{{scripting: true, defused: true}, {defused: true}, {defused: true, markup: true}}
 	for k := range reads {
 		reads[k].noStyle = r.env.NoStyle
 	}
@@ -384,9 +386,11 @@ func uploadAttrSpans(raw []byte, rd htmlReading) []attrSpan {
 // htmlReading: how readRawHTML reads raw HTML. scripting: as a browser
 // with scripting on (a <noscript>'s text holds no tags) or off; defused:
 // as defuse leaves it, the tags it escapes (defusedTagRE's, and a <style>
-// where noStyle) text, so what they hold is markup; else as written.
+// where noStyle) text, so what they hold is markup; else as written;
+// markup: no element's text is raw (rawTextElems, <plaintext>), as in
+// foreign content, so whatever a browser may read as a tag is one.
 type htmlReading struct {
-	scripting, defused, noStyle bool
+	scripting, defused, noStyle, markup bool
 }
 
 // textAt: whether rd reads the tag whose "<" is at i as text: defuse
@@ -447,7 +451,7 @@ func markupAt(raw []byte, i int, rd htmlReading) (next int, spans []attrSpan, in
 	case len(rest) > 0 && rest[0] == '/':
 		return closeAfter(raw, i+2), nil, false
 	case len(rest) > 0 && asciiLetter(rest[0]):
-		return startTag(raw, i, rd.scripting)
+		return startTag(raw, i, rd)
 	}
 	return i + 1, nil, false
 }
@@ -455,18 +459,19 @@ func markupAt(raw []byte, i int, rd htmlReading) (next int, spans []attrSpan, in
 // startTag: where the start tag at i ends, past the text of an element
 // that holds no tags, and its upload attributes' values; -1: it runs to
 // raw's end (its spans as tagAttrs gives them); inside: raw ends in that
-// text. With scripting off a <noscript>'s text is markup.
-func startTag(raw []byte, i int, scripting bool) (int, []attrSpan, bool) {
+// text, read as rd says: with scripting off a <noscript>'s text is markup,
+// and every element's where rd.markup.
+func startTag(raw []byte, i int, rd htmlReading) (int, []attrSpan, bool) {
 	nameEnd := tagNameEnd(raw, i+1)
 	end, spans := tagAttrs(raw, nameEnd)
-	if end < 0 {
-		return -1, spans, false
+	if end < 0 || rd.markup {
+		return end, spans, false
 	}
 	name := asciiLower(raw[i+1 : nameEnd])
 	if name == "plaintext" {
 		return len(raw), spans, true
 	}
-	if rawTextElems[name] && (scripting || name != "noscript") {
+	if rawTextElems[name] && (rd.scripting || name != "noscript") {
 		e := rawTextEnd(raw, end, name)
 		return e, spans, e == len(raw)
 	}
