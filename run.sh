@@ -419,11 +419,14 @@ wait_up() {
 
 # The unit/API tests in the tools image (test, api), one worker per CPU (-n 0:
 # one process). Extra args go to pytest; without a tests/… path the whole
-# suite runs but the browser and tasks-core tests (e2e).
+# suite runs but the browser and tasks-core tests (e2e). A passed test's
+# tmp_path is deleted when it ends (retention "failed"): kept to the end of
+# the session, the suite's ~16000 small wikis filled the 8 GB /tmp it shares
+# with go test -race (2026-12-19).
 API_TESTS='for a in "$@"; do case "$a" in tests*) paths=1;; esac; done
        [ -n "$paths" ] || set -- tests --ignore=tests/e2e --ignore=tests/test_tasks_core.py "$@"
        echo "==> pytest $*" >&2
-       python3 -m pytest -q -p no:cacheprovider -n auto "$@"'
+       python3 -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto "$@"'
 
 case "${1:-up}" in
   build)
