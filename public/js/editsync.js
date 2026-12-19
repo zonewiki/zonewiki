@@ -348,7 +348,11 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // or the editor is reloading.
   async function replay() {
     while (toReplay.length && !formSubmitting) {
-      const copy = toReplay[0];
+      // As storage has it now: removed since (Sign out, another tab's
+      // replay) or its user signed out from here, it isn't posted, so no
+      // text of theirs goes out under whoever is signed in by then.
+      const copy = copies.current(toReplay[0].key);
+      if (!copy) { toReplay.shift(); continue; }
       // Of the editor's kind with the text loaded: the save it was kept
       // for had arrived. No request.
       if ((fieldOf(copy, 'section_heading') ?? null) === loadedHeading && copy.text === loaded.content) {
@@ -370,13 +374,17 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
       toReplay.shift();
       if (got.verdict !== 'gone') continue;
       copies.drop(copy.key);
-      if (got.hash !== (page.hash || '')) reloadDue = true;
+      // Not removed (the storage refusing): no reload, which would post
+      // it again and reload again.
+      if (got.hash !== (page.hash || '') && !copies.current(copy.key)) reloadDue = true;
     }
     if (formSubmitting) return false;
     // Typed meanwhile: no reload; merge on save and Live changes bring the
-    // text, a left draft is offered at the next opening.
+    // text, a left draft is offered at the next opening. The save on
+    // leaving stays on through the reload, so a key typed before the page
+    // goes is saved.
     if (reloadDue && holds(loaded)) {
-      formSubmitting = true;
+      reloadDue = false;
       ui.reload();
       return false;
     }

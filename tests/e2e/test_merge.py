@@ -1183,7 +1183,7 @@ def test_signing_in_again_keeps_copies_again(editors):
     assert copy_keys(alice)[0].startswith("zone-copy|alice|plans|")
 
 
-def copy_left(pg, text, anchor, url=None):
+def copy_left(pg, wiki, text, anchor, url=None):
     """pg, in the editor (or opening url's), types text after anchor and
     leaves at once (before any auto-save) with no session cookie: the save
     on leaving is refused, its copy stays in the browser. The cookie comes
@@ -1192,6 +1192,7 @@ def copy_left(pg, text, anchor, url=None):
     if url:
         pg.goto(url)
     type_after(pg, text, anchor)
+    before = wiki.read("plans")
     cookies = pg.context.cookies()
     pg.context.clear_cookies()
     try:
@@ -1200,6 +1201,7 @@ def copy_left(pg, text, anchor, url=None):
         pg.context.add_cookies(cookies)
     pg.goto("/page/index")
     assert copy_keys(pg), "the save on leaving kept a copy"
+    assert wiki.read("plans") == before, "the save on leaving failed"
 
 
 def copy_saves(pg):
@@ -1216,7 +1218,7 @@ def test_a_text_whose_save_failed_on_leaving_comes_back(editors, wiki, editor_su
     her copy is posted again: the page holds her text, and so does her
     editor (reloaded with it); the copy is gone."""
     alice, _ = editors
-    copy_left(alice, " By Alice.", "First.")
+    copy_left(alice, wiki, " By Alice.", "First.")
     alice.goto("/edit/plans")
     want = PAGE.replace("First.", "First. By Alice.")
     wait_until(alice, lambda: wiki.read("plans") == want)
@@ -1230,7 +1232,7 @@ def test_a_copy_of_a_page_changed_since_is_offered_with_the_banner(editors, wiki
     copy, posted again, is kept as her left draft, and her editor shows it
     with the banner at once; the page keeps bob's line."""
     alice, bob = editors
-    copy_left(alice, " By Alice.", "First.")
+    copy_left(alice, wiki, " By Alice.", "First.")
     type_after(bob, " By Bob.", "First.")
     saved(bob)
     alice.goto("/edit/plans")
@@ -1241,7 +1243,7 @@ def test_a_copy_of_a_page_changed_since_is_offered_with_the_banner(editors, wiki
 
 def test_a_copy_of_a_page_changed_since_in_other_lines_is_merged(editors, wiki):
     alice, bob = editors
-    copy_left(alice, " By Alice.", "First.")
+    copy_left(alice, wiki, " By Alice.", "First.")
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
     alice.goto("/edit/plans")
@@ -1254,7 +1256,7 @@ def test_a_copy_of_a_page_changed_since_in_other_lines_is_merged(editors, wiki):
 
 def test_a_sections_copy_goes_into_its_section(editors, wiki):
     alice, _ = editors
-    copy_left(alice, " By Alice.", "Second.", url="/edit/plans?section=2")
+    copy_left(alice, wiki, " By Alice.", "Second.", url="/edit/plans?section=2")
     alice.goto("/edit/plans?section=2")
     wait_until(alice, lambda: wiki.read("plans") == PAGE.replace("Second.", "Second. By Alice."))
     page_editor(alice).expect_text("## Two\n\nSecond. By Alice.")
@@ -1287,7 +1289,7 @@ def test_signing_out_posts_the_copies_first(editors, wiki):
     first: the page holds her text, then the copies go and she is signed
     out."""
     alice, _ = editors
-    copy_left(alice, " By Alice.", "First.")
+    copy_left(alice, wiki, " By Alice.", "First.")
     alice.locator(".top-user").click()
     alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url(re.compile(r"/login"))
@@ -1297,7 +1299,10 @@ def test_signing_out_posts_the_copies_first(editors, wiki):
 
 def copy_bob_signs_in_here(alice, wiki):
     """bob signs in in alice's browser and opens plans: his editor and the
-    page hold none of her text, and nothing he sends carries it."""
+    page hold none of her text, and nothing he sends carries it. (These
+    tests check the defences together: Sign out's removal, the removal of
+    another user's copies at bob's first page, the user in the key; each
+    alone is pinned by tests/test_editsync.py.)"""
     saves = copy_saves(alice)
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
     alice.goto("/edit/plans")
@@ -1310,7 +1315,7 @@ def copy_bob_signs_in_here(alice, wiki):
 
 def test_another_user_after_sign_out_finds_no_copy(editors, wiki):
     alice, _ = editors
-    copy_left(alice, " By Alice.", "First.")
+    copy_left(alice, wiki, " By Alice.", "First.")
     alice.context.route("**/api/save/**", lambda route: route.abort())   # her copy unsent at Sign out
     alice.locator(".top-user").click()
     alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
@@ -1323,7 +1328,7 @@ def test_another_user_after_an_ended_session_finds_no_copy(editors, wiki):
     """alice's session ends (no Sign out) with her copy waiting; bob signs
     in in the same browser: his first page removes her copy."""
     alice, _ = editors
-    copy_left(alice, " By Alice.", "First.")
+    copy_left(alice, wiki, " By Alice.", "First.")
     alice.context.clear_cookies()
     copy_bob_signs_in_here(alice, wiki)
 

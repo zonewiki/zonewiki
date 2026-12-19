@@ -95,7 +95,9 @@ export function copyStore({ storage, user, visitor, now }) {
   const parse = key => {
     let v;
     try { v = JSON.parse(raw(key)); } catch { return undefined; }
-    return v && v.v === 1 && typeof v.at === 'number' && typeof v.text === 'string' && Array.isArray(v.fields) ? v : null;
+    const pair = f => Array.isArray(f) && f.length === 2 && typeof f[0] === 'string' && typeof f[1] === 'string';
+    return v && v.v === 1 && typeof v.at === 'number' && typeof v.text === 'string' &&
+      Array.isArray(v.fields) && v.fields.every(pair) && (v.base === undefined || typeof v.base === 'string') ? v : null;
   };
   const read = key => parse(key) || null;
   const remove = key => quietly(() => store.removeItem(key));
@@ -131,6 +133,9 @@ export function copyStore({ storage, user, visitor, now }) {
       // oldest first, to post again (editsync.js's replay); data and
       // answer as copyData's and copyAnswer's; drop removes one.
       waiting: () => list(slug).filter(c => c.key !== key),
+      // One of those as storage has it now: null once removed (Sign out,
+      // another tab's replay) or with its user signed out from here.
+      current: k => (isSignedOut() ? null : (v => v && { ...v, key: k })(read(k))),
       data: copyData,
       answer: copyAnswer,
       drop: remove,
@@ -200,24 +205,25 @@ export async function copyAnswer(copy, res) {
   return { verdict: [400, 403, 404, 413].includes(res.status) ? 'never' : 'again' };
 }
 
-// At Sign out: every copy of store's user posted again, oldest first, one
-// at a time, each given SEND_LIMIT ms (clock's timers) to answer, by
-// post(slug, pairs, signal) (a promise of the answer); each goes on
-// copyAnswer's 'gone' alone. signOut removes the rest after.
-export const SEND_LIMIT = 30000;
+// At Sign out: every copy of store's user posted again at once, by
+// post(slug, pairs, signal) (a promise of the answer), all within
+// SEND_LIMIT ms in all (clock's timers; then every post still out is
+// aborted), so Sign out never waits long whatever the number of copies;
+// each goes on copyAnswer's 'gone' alone. signOut removes the rest after.
+export const SEND_LIMIT = 5000;
 export async function sendCopies(store, post, clock = globalThis) {
-  for (const copy of store.mine()) {
-    const ctl = new AbortController();
-    let limit;
-    const late = new Promise((_, reject) => {
-      limit = clock.setTimeout(() => { ctl.abort(); reject(new Error('no answer in time')); }, SEND_LIMIT);
-    });
-    const got = await Promise.race([
-      Promise.resolve().then(() => post(copy.slug, copyData(copy), ctl.signal)).then(res => copyAnswer(copy, res)),
-      late,
-    ]).catch(() => ({ verdict: 'again' })).finally(() => clock.clearTimeout(limit));
-    if (got.verdict === 'gone') store.remove(copy.key);
-  }
+  const ctl = new AbortController();
+  let limit;
+  const late = new Promise(resolve => {
+    limit = clock.setTimeout(() => { ctl.abort(); resolve(); }, SEND_LIMIT);
+  });
+  const each = store.mine().map(copy => Promise.resolve()
+    .then(() => post(copy.slug, copyData(copy), ctl.signal))
+    .then(res => copyAnswer(copy, res))
+    .then(got => { if (got.verdict === 'gone' && !ctl.signal.aborted) store.remove(copy.key); })
+    .catch(() => {}));
+  await Promise.race([Promise.all(each), late]);
+  clock.clearTimeout(limit);
 }
 
 // The page's store: its user and whether it is a visitor's from the body.
@@ -251,8 +257,8 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   // HTML) signs no one out and removes nothing. Also without a user (the
   // setup page's Sign out of a password-only session). The user's copies
   // waiting are posted first (sendCopies), the form held meanwhile and
-  // submitted after, whatever they were answered; a second press waits
-  // for the same.
+  // submitted after, whatever they were answered (5 s at most), the
+  // button saying so; a second press signs out at once.
   const post = (slug, pairs, signal) => {
     const body = new FormData();
     for (const [name, value] of pairs) body.append(name, value);
@@ -261,15 +267,22 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   document.addEventListener('submit', e => {
     const form = e.target;
     if (e.defaultPrevented || form.getAttribute?.('action') !== '/logout') return;
-    if (signingOut) { e.preventDefault(); return; }
     const signOff = () => signOut(() => window.localStorage, document.body.dataset.user);
+    // Signed out once, whichever comes first: the copies' answers (or
+    // their limit), or a second press, which doesn't wait for them.
+    const finish = () => {
+      if (signingOut === 'done') return;
+      signingOut = 'done';
+      signOff();
+      HTMLFormElement.prototype.submit.call(form);
+    };
+    if (signingOut) { e.preventDefault(); finish(); return; }
     const waiting = pageCopies();
     if (!waiting?.mine().length) { signOff(); return; }
     e.preventDefault();
     signingOut = true;
-    sendCopies(waiting, post).finally(() => {
-      signOff();
-      HTMLFormElement.prototype.submit.call(form);
-    });
+    const button = form.querySelector?.('button');
+    if (button) { button.textContent = 'Signing out…'; button.setAttribute('aria-busy', 'true'); }
+    sendCopies(waiting, post).finally(finish);
   });
 }

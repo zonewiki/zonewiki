@@ -2703,11 +2703,11 @@ def test_a_copy_taken_in_reloads_the_editor_unless_typed_meanwhile(reply, typed,
 
 def test_signing_out_posts_the_copies_first_then_removes_them_all():
     """Sign out with copies of this user's waiting: the form held, each
-    posted again oldest first to its page's save door (the slug as the key
-    has it, encoded), one at a time, each with 30 s to answer; those
-    answered as Replay 4 says go, then every copy and the form submitted.
-    No answer, or none in time, still signs out. Nothing waiting: the form
-    goes at once."""
+    posted again to its page's save door (the slug as the key has it,
+    encoded), all at once, with 5 s in all to answer, the button busy;
+    those answered as Replay 4 says go, then every copy and the form
+    submitted. No answer, or none in time, still signs out; a second press
+    signs out at once. Nothing waiting: the form goes at once."""
     got = editsync_run("""
       const h = {};
       const st = fakeStorage();
@@ -2730,7 +2730,9 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       const mod = await import(COPY_URI + '?signout');
       const put = (slug, id, at, text) => st.items.set(`zone-copy|alice|${encodeURIComponent(slug)}|${id}`,
         JSON.stringify({ v: 1, at, text, fields: [['leaving', '1']] }));
-      const logout = () => { const ev = { defaultPrevented: false, target: { getAttribute: () => '/logout' },
+      const button = { textContent: 'Sign out', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+      const form = { getAttribute: () => '/logout', querySelector: () => button };
+      const logout = () => { const ev = { defaultPrevented: false, target: form,
                                           preventDefault() { this.defaultPrevented = true; } }; h.submit(ev); return ev.defaultPrevented; };
       const out = {};
       put('caf%C3%A9', 'b', 20, 'second');
@@ -2738,9 +2740,10 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       put('q', 'c', 30, 'third');
       replies.push(answer(200, { file_hash: 'h2' }), answer(500, 'boom', 'text/plain'), 'hang');
       out.held = logout();
-      out.again = logout();
       await settle(); await settle();
       out.beforeLimit = submitted.length;
+      out.busy = [button.textContent, button.attrs['aria-busy']];
+      out.postedAtOnce = posts.length;
       out.limit = timers.filter(t => t.fn).map(t => t.ms);
       timers.filter(t => t.fn).forEach(t => t.fn());
       await settle(); await settle();
@@ -2750,10 +2753,21 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       submitted.length = 0;
       out.empty = logout();
       out.emptySubmitted = submitted.length;
+      // A second press while the copies are out signs out at once, once.
+      submitted.length = 0;
+      h.pageshow({ persisted: true });
+      put('p', 'd', 40, 'fourth');
+      replies.push('hang');
+      out.second = [logout(), logout(), submitted.slice()];
+      timers.filter(t => t.fn).forEach(t => t.fn());
+      await settle(); await settle();
+      out.secondAfter = submitted.length;
       return out;
     """)
-    assert got["held"] is True and got["again"] is True
-    assert got["beforeLimit"] == 0 and got["limit"] == [30000]
+    assert got["held"] is True
+    assert got["beforeLimit"] == 0 and got["limit"] == [5000] and got["postedAtOnce"] == 3
+    assert got["busy"] == ["Signing out…", "true"]
+    assert got["second"] == [True, True, [["zone-copy-signedout|alice"]]] and got["secondAfter"] == 1
     assert got["posts"] == [["/api/save/p", "first", True], ["/api/save/caf%C3%A9", "second", True],
                             ["/api/save/q", "third", True]]
     assert got["submitted"] == [["zone-copy-signedout|alice"]]
@@ -2769,3 +2783,59 @@ def test_a_visitors_page_sends_nothing_at_sign_out_and_touches_no_storage():
       return { store, calls: st.calls.length };
     """)
     assert got == {"store": None, "calls": 0}
+
+
+def test_a_copy_gone_from_storage_or_signed_out_from_is_not_posted_again():
+    """A copy whose first post failed is read again from storage before
+    each try: removed since (Sign out, another tab), or its user signed
+    out from this browser, it is not posted (no text of theirs under the
+    next user's session)."""
+    got = editsync_run(f"""
+      const out = {{}};
+      for (const how of ['signOut', 'removed']) {{
+        const e = copyEditor({{}}, {{ left: [{REPLAY_COPY}] }});
+        e.answers.push(answer(500, 'boom', 'text/plain'), answer(200, {{ file_hash: 'h2' }}));
+        await settle(); await settle();
+        if (how === 'signOut') signOut(() => e.storage, 'alice');
+        else e.storage.items.delete('zone-copy|alice|p|old');
+        e.clock.fire();
+        await settle(); await settle();
+        out[how] = e.sent.length;
+      }}
+      return out;
+    """)
+    assert got == {"signOut": 1, "removed": 1}
+
+
+def test_typing_while_the_replay_reloads_is_saved_on_leaving_and_a_copy_not_removed_reloads_nothing():
+    """The reload after a replay leaves the save on leaving on, so text
+    typed before the page goes is saved. A copy whose removal didn't take
+    (storage refusing removeItem) reloads nothing, so no reload loop."""
+    got = editsync_run(f"""
+      const e = copyEditor({{}}, {{ left: [{REPLAY_COPY}] }});
+      e.answers.push(answer(409, {{ error: 'file_changed', left: true }}), answer(200, {{ file_hash: 'h2' }}));
+      await settle(); await settle();
+      const went = e.ui.went.slice();
+      e.surf.type('# A\\n\\nalice\\nlate\\n');
+      e.s.leave();
+      await settle();
+      const r = copyEditor({{}}, {{ left: [{REPLAY_COPY}], throws: 'remove' }});
+      r.answers.push(answer(409, {{ error: 'file_changed', left: true }}));
+      await settle(); await settle();
+      return {{ went, leftSave: e.sent.slice(1).map(x => x.save && x.save[0][1]), stuck: r.ui.went }};
+    """)
+    assert got == {"went": ["reload"], "leftSave": ["# A\n\nalice\nlate\n"], "stuck": []}
+
+
+def test_a_copy_with_fields_this_code_cant_read_stops_no_auto_save():
+    """A copy whose fields aren't pairs of strings is no copy this code
+    reads: not posted, and the editor's own save goes."""
+    got = editsync_run("""
+      const e = copyEditor({}, { left: [{ id: 'bad', text: 'x', fields: [null, ['leaving', '1']] }] });
+      e.answers.push(answer(200, { file_hash: 'h2' }));
+      e.surf.type('# A\\n\\nalice\\nmine\\n');
+      e.s.cancelTimer();
+      await e.s.autoSave();
+      return e.sent.map(x => x.save[0][1]);
+    """)
+    assert got == ["# A\n\nalice\nmine\n"]
