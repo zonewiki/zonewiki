@@ -912,6 +912,9 @@ class PrivateSpacePlace(UsersPlace):
 
 
 NO_ONES_WORD = "wraithlute"     # the word in no one's folders only
+NO_ONES_TASK = "90057000-0000-4000-8000-000000000001"   # a task in no one's folder, aimed at as her TASK_ID is
+TWINS_TASK = "71770000-0000-4000-8000-000000000001"     # its twin's, in its twin's folder
+FREE_TASK = "f4ee0000-0000-4000-8000-000000000001"      # an id no task has
 TWINS_WORD = "kinmarrow"        # the word in their twins' folders only
 
 
@@ -927,7 +930,8 @@ def no_ones_aim(value, name):
                 .replace("spaces%2F~%2Falice", folder.replace("/", "%2F")).replace("spaces/~/alice", folder)
                 .replace("%7Ealice", name.replace("~", "%7E")).replace("~alice", name)
                 .replace("/private/alice/", f"/private/{name.lstrip('~')}/").replace("/groups/alice", f"/groups/{name.lstrip('~')}")
-                .replace("/spaces/alice/", f"/spaces/{name.lstrip('~')}/"))
+                .replace("/spaces/alice/", f"/spaces/{name.lstrip('~')}/")
+                .replace(TASK_ID, NO_ONES_TASK).replace(TASK_ID[:8], NO_ONES_TASK[:8]))
     if isinstance(value, dict):
         return {k: no_ones_aim(v, name) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -937,11 +941,12 @@ def no_ones_aim(value, name):
     return value
 
 
-def no_ones_files(wiki, folder, word, guide=True):
+def no_ones_files(wiki, folder, word, id, guide=True):
     """A folder's pages as a person's are: a diary with word that the
     shared page plans doesn't link to, an old page (deleted by the next
-    commit), a folder guide (where guide), an upload, a subfolder trips/;
-    and a draft, written after both commits."""
+    commit), a folder guide (where guide), an upload, a subfolder trips/,
+    a task of id in no list, as her private task with word; and a draft,
+    written after both commits."""
     (wiki / folder / "_assets").mkdir(parents=True)
     (wiki / folder / "trips").mkdir()
     (wiki / folder / "diary.md").write_text(f"---\ntags: [{QUERY}-{word}]\n---\n# Diary {word}\n\n{QUERY} {word} with [[plans]].\n\n- [ ] Call\n")
@@ -950,6 +955,9 @@ def no_ones_files(wiki, folder, word, guide=True):
         (wiki / folder / "AGENTS.md").write_text(f"# Guide {word}\n\nWrite {word} everywhere.\n")
     (wiki / folder / "_assets/photo.png").write_bytes(word.encode())
     (wiki / folder / "trips/rome.md").write_text(f"# Rome {word}\n")
+    (wiki / layout.tasks(folder)).mkdir(parents=True)
+    task = {k: v for k, v in P.private_task(id, f"Task {word}").items() if k != "list"}
+    (wiki / layout.tasks_file(folder)).write_text(json.dumps([task], indent=2).replace(SECRET, word).replace("secretlist", word) + "\n")
 
 
 class NoOnesPlace(Place):
@@ -957,7 +965,7 @@ class NoOnesPlace(Place):
     folder of a user there is none of, spaces/~/ghost/, of a name no
     space can have, spaces/x_y/, or of a name no space has, spaces/lost/
     (no file in .zone/spaces/), holding a secret word in pages, a deleted
-    page, a draft, an upload and a folder guide, committed. Everyone is
+    page, a draft, an upload, a folder guide and a task, committed. Everyone is
     outside it: alice, bob, dana, an admin, and quill. Its probes are
     alice's private place's that have to do with pages and files, aimed
     at it. Each answer is also its twin's (test_no_ones_answer_is_its_twins):
@@ -976,22 +984,22 @@ class NoOnesPlace(Place):
         self.folder = f"spaces/~/{name[1:]}" if name.startswith("~") else f"spaces/{name}"
         self.twin_folder = f"spaces/~/{twin[1:]}" if twin.startswith("~") else f"spaces/{twin}"
         self.diary = f"{self.folder}/diary"
-        pages = lambda route, path, kwargs: "tasks" not in route or "page" in f"{path} {kwargs}" or self.folder in str(no_ones_aim((path, kwargs), name))
         self.reads, self.writes = ([(route, method, no_ones_aim(path, name), no_ones_aim(kwargs, name))
-                                    for route, method, path, kwargs in table if pages(route, path, kwargs)] for table in (READS, WRITES))
-        self.mcp_reads, self.mcp_writes = ([(tool, no_ones_aim(args, name)) for tool, args in table if "task" not in tool]
+                                    for route, method, path, kwargs in table] for table in (READS, WRITES))
+        self.mcp_reads, self.mcp_writes = ([(tool, no_ones_aim(args, name)) for tool, args in table]
                                            for table in (MCP_READS, MCP_WRITES))
 
     def aimed_here(self, probe):
         """The probe names this place (not only the wiki's shared pages
         and lists, whose answers name the twin, a user or a space, where
         no one's has none): its answer has a twin."""
-        return self.folder in str(probe) or self.address.lstrip("~") in str(probe)
+        return any(here in str(probe) for here in (self.folder, self.address.lstrip("~"), NO_ONES_TASK[:8]))
 
     def twin_of(self, value):
         """A probe of this place's, aimed at its twin instead."""
         if isinstance(value, str):
-            return value.replace(self.folder, self.twin_folder).replace(self.address.lstrip("~"), self.twin.lstrip("~"))
+            return (value.replace(self.folder, self.twin_folder).replace(self.address.lstrip("~"), self.twin.lstrip("~"))
+                    .replace(NO_ONES_TASK[:8], TWINS_TASK[:8]))
         if isinstance(value, dict):
             return {k: self.twin_of(v) for k, v in value.items()}
         if callable(value):
@@ -1023,7 +1031,7 @@ class NoOnesPlace(Place):
                              (git(wiki, "rev-parse", "HEAD~2"), git(wiki, "rev-parse", "HEAD"))):
             for n in (40, 12, 7):
                 text = text.replace(theirs[:n], mine[:n])
-        return text.replace(TWINS_WORD, NO_ONES_WORD)
+        return text.replace(TWINS_WORD, NO_ONES_WORD).replace(TWINS_TASK[:8], NO_ONES_TASK[:8])
 
     def wiki(self, git_wiki_dir, monkeypatch):
         w = P.make_wiki(git_wiki_dir, monkeypatch)
@@ -1038,7 +1046,7 @@ class NoOnesPlace(Place):
         twins, no_ones = [("spaces/~/quill", False), ("spaces/plover", True)], [(self.folder, True)]
         for folders, word in ((twins, TWINS_WORD), (no_ones, NO_ONES_WORD)):
             for folder, guide in folders:
-                no_ones_files(w, folder, word, guide)
+                no_ones_files(w, folder, word, NO_ONES_TASK if word == NO_ONES_WORD else TWINS_TASK, guide)
             git(w, "add", "-A", "--", *[f for f, _ in folders])
             git(w, "commit", "-q", "-m", "Pages")
             git(w, "rm", "-q", *[f"{folder}/old.md" for folder, _ in folders])
@@ -1054,6 +1062,15 @@ class NoOnesPlace(Place):
         # An admin is told of a folder in spaces/ that no one sees, by name alone.
         body = body.replace(f"<code>{self.folder}</code>", "")
         assert self.folder not in body or self.folder in unquote(f"{path} {kwargs}"), "a link into no one's folder"
+
+    def check_refused(self, resp, method, path):
+        # How it is refused is its twin's (test_no_ones_folder_refuses_a_write_as_its_twin).
+        assert resp.status_code < 500, resp.status_code
+        # Sent nowhere into it (what was asked may come back in the query).
+        assert self.folder not in unquote(resp.headers.get("Location", "").split("?")[0]) or self.folder in unquote(path), "sent into it"
+
+    def check_answer(self, text):
+        assert NO_ONES_TASK[:8] not in text.replace(f"[[task:{NO_ONES_TASK[:8]}]]", ""), "its task"
 
     def changed_by_them(self, stat, author):
         # Zonewiki's own commit of what lay uncommitted there is no change of theirs.
@@ -1365,6 +1382,30 @@ def test_no_ones_folder_reads_as_its_twin(client, wiki, place, who, method, path
     assert mine == twin, "\n".join(difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
 
 
+@as_twins("writes", "method", "path", "kwargs")
+def test_no_ones_folder_refuses_a_write_as_its_twin(client, wiki, place, who, method, path, kwargs):
+    if "{bobs}" in path:     # a note made anew is named anew: the reads above hold that door
+        pytest.skip("a probe from a note of the asker's own")
+    sign_in(client, place, who)
+    before = place.kept(wiki)
+    if path in ("/api/tasks/restore", "/api/tasks/import"):
+        # Its task's id, put back or brought in, as one no task has: no one's
+        # folder holds no owner's tasks, whose ids alone are taken (as the
+        # twin's is, which a write is told by design: ids are the wiki's).
+        made = lambda part: re.sub(r'"created_at":"[^"]*"', '"created_at":…', part)     # the second it is made in
+        mine = tuple(made(part) if isinstance(part, str) else part
+                     for part in _answer(client, client.open(path, method=method, headers=HOST, **kwargs)))
+        free = json.loads(json.dumps(kwargs).replace(NO_ONES_TASK[:8], FREE_TASK[:8]))
+        twin = tuple(made(part).replace(FREE_TASK[:8], NO_ONES_TASK[:8]) if isinstance(part, str) else part
+                     for part in _answer(client, client.open(path, method=method, headers=HOST, **free)))
+    else:
+        mine, twin = _twin_answers(client, place, wiki, method, path, kwargs)
+    assert place.kept(wiki) == before
+    # A file the twin's write put elsewhere is there when this one's lands: its name made anew (photo-2.png).
+    mine = tuple(re.sub(r"(\w)-2(\.\w+)", r"\1\2", part) if isinstance(part, str) else part for part in mine)
+    assert mine == twin, "\n".join(difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
+
+
 @as_twins("mcp_reads", "tool", "args")
 def test_no_ones_folder_reads_as_its_twin_to_an_assistant(client, wiki, place, who, tool, args):
     fill = lambda a: {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in a.items()}
@@ -1551,13 +1592,23 @@ def _answer(client, resp):
     refusal is said now, again from the names the address carries, or an
     upload's report: so taken before the next request), with the id each
     answer makes anew (an import's, a form's), in its text and where it
-    sends, and the second an export is made in left out."""
+    sends, and the second an export is made in left out; then the headers
+    that can name what is there or tell that it is (ANSWER_HEADERS)."""
     text = lambda r: re.sub(r'("exported_at":\s*")[^"]*"', r'\1…"',
                             re.sub(r"\b[0-9a-f]{32}\b", "…", r.data.decode(errors="replace")))
     location, then = resp.headers.get("Location", ""), ""
     if 300 <= resp.status_code < 400 and location.startswith("/"):
         then = text(client.get(location, headers=HOST))
-    return resp.status_code, re.sub(r"\b[0-9a-f]{32}\b", "…", location), text(resp), then
+    return (resp.status_code, re.sub(r"\b[0-9a-f]{32}\b", "…", location), text(resp), then,
+            *(resp.headers.get(h, "") for h in ANSWER_HEADERS))
+
+
+# The headers an answer is set beside another's by: its kind, a file's
+# name, a version's tag and date, how long it may be kept; each differs
+# where a file is there. Not Date (the second it is sent), Content-Length
+# (its text's, compared itself), Set-Cookie (a session's own, made anew)
+# nor Vary (the same for every answer of a route).
+ANSWER_HEADERS = ("Content-Type", "Content-Disposition", "ETag", "Last-Modified", "Cache-Control")
 
 
 @twins("writes", "method", "path", "kwargs")
@@ -1569,13 +1620,13 @@ def test_an_outsiders_write_says_nothing_of_what_is_there(client, wiki, place, w
     other = client.open(absent(place.fill(path, wiki), sha), method=method, headers=HOST,
                         **{k: absent(v() if callable(v) else v, sha) for k, v in kwargs.items()})
     # Followed now: an upload's report goes with the user's next upload.
-    status, location, body, then = _answer(client, other)
+    status, location, body, then, *headers = _answer(client, other)
     resp = client.open(place.fill(path, wiki), method=method, headers=HOST,
                        **{k: v() if callable(v) else v for k, v in kwargs.items()})
     assert place.kept(wiki) == before
     answer = _answer(client, resp)
     assert place.kept(wiki) == before
-    assert answer == (status, present(location, sha), present(body, sha), present(then, sha))
+    assert answer == (status, present(location, sha), present(body, sha), present(then, sha), *(present(h, sha) for h in headers))
 
 
 @twins("mcp_writes", "tool", "args")
