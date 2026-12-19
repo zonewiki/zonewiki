@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -106,4 +107,46 @@ func TestLandNamesTheDraftsCoWriters(t *testing.T) {
 		st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 		return st
 	}, coWritersCases("also", "writes", "paths"))
+}
+
+// coWritersVersions: how many versions st's history holds.
+func coWritersVersions(t *testing.T, st *Store) int {
+	t.Helper()
+	n := 0
+	if err := storage.History(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})).Log(context.Background(),
+		storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true }); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// On git a noted draft whose file can't be read refuses the landing
+// that writes over it: who wrote it can't be told, so no version is
+// made (never one without its co-writers).
+func TestLandRefusesWhereADraftCantBeRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file of mode 0")
+	}
+	ctx := context.Background()
+	st := gitStoreRepo(t)
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	text := "# Draft\n"
+	for _, user := range []string{"bob", "alice"} {
+		if _, err := st.LandWrites(ctx, Landing{User: user, Message: "Edit", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(st.Cfg.Data, "a.md")
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	before := coWritersVersions(t, st)
+	saved := "# Saved\n"
+	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "a.md", Text: &saved}}}); err == nil {
+		t.Error("landed over a draft that can't be read; want refused")
+	}
+	if after := coWritersVersions(t, st); after != before {
+		t.Errorf("versions: %d after, %d before; want none made", after, before)
+	}
 }

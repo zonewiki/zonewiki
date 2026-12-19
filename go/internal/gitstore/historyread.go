@@ -418,7 +418,10 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 	out := []storage.Unversioned{}
 	for _, entry := range strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00") {
 		if u, ok := statusEntry(entry); ok && (ask.Rel == u.Rel || ask.Rel == "" && ask.In.Covers(u.Rel)) {
-			u.Writers, u.Since = s.writerOf(u.Rel)
+			var err error
+			if u.Writers, u.Since, err = s.writerOf(u.Rel); err != nil {
+				return nil, err
+			}
 			out = append(out, u)
 		}
 	}
@@ -427,10 +430,11 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 
 // writerOf: whose draft rel's unversioned text is, and since when, as
 // the drafts the store was opened with say (none and the zero time:
-// nobody noted, or no drafts kept).
-func (s *Store) writerOf(rel string) ([]string, time.Time) {
+// nobody noted, or no drafts kept); an error where a noted file can't
+// be read (DraftMap.DraftOf).
+func (s *Store) writerOf(rel string) ([]string, time.Time, error) {
 	if s.opts.Drafts == nil {
-		return nil, time.Time{}
+		return nil, time.Time{}, nil
 	}
 	return s.opts.Drafts.DraftOf(s.root, rel)
 }

@@ -56,9 +56,9 @@ type Options struct {
 // Drafts: who wrote a rel's uncommitted text (internal/store's drafts,
 // by rel).
 type Drafts interface {
-	DraftOf(root, rel string) ([]string, time.Time)  // writers and since, where the file still bears the note out
-	WritersBefore(root, rel string) ([]string, bool) // the writers a write onto rel joins, and whether a note is borne out: see DraftMap's
-	KeepDraft(root, rel, user string)                // a failed Land's, of a rel it didn't write: see DraftMap's
+	DraftOf(root, rel string) ([]string, time.Time, error) // writers and since, where the file still bears the note out; an error where a noted file can't be read
+	WritersBefore(root, rel string) ([]string, bool)       // the writers a write onto rel joins, and whether a note is borne out: see DraftMap's
+	KeepDraft(root, rel, user string)                      // a failed Land's, of a rel it didn't write: see DraftMap's
 	NoteDraft(root, rel, user string, before []string)
 	ForgetDrafts(rels ...string)
 }

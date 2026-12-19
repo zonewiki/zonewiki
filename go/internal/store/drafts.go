@@ -46,8 +46,9 @@ func (st *Store) Writer(rel string) (string, error) {
 // or the entry of the store openStore names. An error where the store
 // can't say, never "no draft". On git a note counts only where the file
 // still holds what the noted write left (gitstore.DraftMap.DraftOf): a
-// hand edit after it, the file removed or unreadable, is no one's draft,
-// and the note is left out, not forgotten, so any reader may ask, one
+// hand edit after it, the file removed, is no one's draft, and the note
+// is left out, not forgotten (a noted file that can't be read is an
+// error: who wrote it can't be told), so any reader may ask, one
 // without the pages lock too (the page view, the editor's poll): a Land
 // between its write and a failed commit's KeepDraft keeps the note it
 // finds. It may be a draft typed back, as Drafts says. A caller deciding
@@ -66,11 +67,11 @@ func (st *Store) ForgettingDraft(rel string) (storage.Unversioned, error) {
 }
 
 // draft: Draft, reading a git note by of.
-func (st *Store) draft(rel string, of func(root, rel string) ([]string, time.Time)) (storage.Unversioned, error) {
+func (st *Store) draft(rel string, of func(root, rel string) ([]string, time.Time, error)) (storage.Unversioned, error) {
 	if openStore == nil {
-		writers, since := of(st.Cfg.Data, rel)
-		if len(writers) == 0 && since.IsZero() {
-			return storage.Unversioned{}, nil
+		writers, since, err := of(st.Cfg.Data, rel)
+		if err != nil || len(writers) == 0 && since.IsZero() {
+			return storage.Unversioned{}, err
 		}
 		return storage.Unversioned{Rel: rel, Writers: writers, Since: since}, nil
 	}

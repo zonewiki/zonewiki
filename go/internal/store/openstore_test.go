@@ -384,7 +384,7 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 		t.Error("the writers of a store not opened read as none")
 	}
 	st.NoteDraft(filepath.Join(st.Cfg.Data, "q.md"), "bob")
-	if w, _ := st.drafts.DraftOf(st.Cfg.Data, "q.md"); len(w) != 0 {
+	if w, _, _ := st.drafts.DraftOf(st.Cfg.Data, "q.md"); len(w) != 0 {
 		t.Errorf("NoteDraft noted %q in git's drafts on another store", w)
 	}
 }

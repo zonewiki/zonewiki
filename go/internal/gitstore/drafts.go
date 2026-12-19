@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -50,71 +51,81 @@ const draftUnread = "unread"
 
 // draftHash: the hash of the file rel under root as it is now, "" where
 // none is there (a draft's removal is noted so, and holds while no file
-// is there); ok false where it can't be read (a folder, no permission):
-// never "the file noted", so a note fails closed.
-func draftHash(root, rel string) (hash string, ok bool) {
+// is there); draftUnread and the error where it can't be read (a folder,
+// no permission): never "the file noted", so a note fails closed.
+func draftHash(root, rel string) (string, error) {
 	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "", true
+		return "", nil
 	case err != nil:
-		return draftUnread, false
+		return draftUnread, err
 	}
 	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:]), true
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // bears: whether the file rel under root still holds what n's write
 // left.
 func (n draftNote) bears(root, rel string) bool {
-	hash, ok := draftHash(root, rel)
-	return ok && hash == n.hash
+	hash, err := draftHash(root, rel)
+	return err == nil && hash == n.hash
 }
 
 // DraftOf: who wrote rel's uncommitted text under root and since when
 // (none and the zero time: none noted; none and a time: Zonewiki's
 // own), where the file still holds what that write left (draftHash),
-// the set as noted (never changed later: draftNote); a note the file no longer bears out is
-// left out, not forgotten: a reader without the pages lock must not
-// forget a note a failed Land is about to keep (KeepDraft). A rel with
-// no note isn't read (store's LandWrites asks of every file it lands,
-// an upload's too).
-func (d *DraftMap) DraftOf(root, rel string) ([]string, time.Time) {
+// the set as noted (never changed later: draftNote); a note the file no
+// longer bears out is left out, not forgotten: a reader without the
+// pages lock must not forget a note a failed Land is about to keep
+// (KeepDraft). An error where rel is noted and its file can't be read:
+// who wrote it can't be told, and a commit taking it would drop its
+// writers (store's withCoWriters refuses on it). A rel with no note
+// isn't read (store's LandWrites asks of every file it lands, an
+// upload's too).
+func (d *DraftMap) DraftOf(root, rel string) ([]string, time.Time, error) {
 	d.mu.Lock()
 	n, noted := d.by[rel]
 	d.mu.Unlock()
-	if noted && n.bears(root, rel) {
-		return slices.Clone(n.writers), n.since
+	if !noted {
+		return nil, time.Time{}, nil
 	}
-	return nil, time.Time{}
+	hash, err := draftHash(root, rel)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("who wrote %s's draft can't be told: %w", rel, err)
+	}
+	if hash == n.hash {
+		return slices.Clone(n.writers), n.since, nil
+	}
+	return nil, time.Time{}, nil
 }
 
 // DraftOfHeld: DraftOf, for a caller under the pages lock, where no
 // Land runs (store.Store.ForgettingDraft, for shared.Shared.DraftHeld,
 // which takes the lock's PagesHeld): a note the file was read and no
 // longer bears out is forgotten too, unless a write noted rel again
-// meanwhile. A file that can't be read tells no writer and forgets
+// meanwhile. A file that can't be read is DraftOf's error and forgets
 // nothing: a read error is no hand edit.
-func (d *DraftMap) DraftOfHeld(root, rel string) ([]string, time.Time) {
+func (d *DraftMap) DraftOfHeld(root, rel string) ([]string, time.Time, error) {
 	d.mu.Lock()
 	n, noted := d.by[rel]
 	d.mu.Unlock()
 	if !noted {
-		return nil, time.Time{}
+		return nil, time.Time{}, nil
 	}
-	hash, ok := draftHash(root, rel)
-	if !ok {
-		return nil, time.Time{}
+	hash, err := draftHash(root, rel)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("who wrote %s's draft can't be told: %w", rel, err)
 	}
 	if hash == n.hash {
-		return slices.Clone(n.writers), n.since
+		return slices.Clone(n.writers), n.since, nil
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if now := d.by[rel]; now.hash == n.hash && now.since.Equal(n.since) {
 		delete(d.by, rel)
 	}
-	return nil, time.Time{}
+	return nil, time.Time{}, nil
 }
 
 // WritersBefore: the writers a write onto rel under root, about to be
@@ -131,7 +142,7 @@ func (d *DraftMap) WritersBefore(root, rel string) ([]string, bool) {
 	if !noted {
 		return nil, false
 	}
-	if hash, ok := draftHash(root, rel); ok && hash != n.hash {
+	if hash, err := draftHash(root, rel); err == nil && hash != n.hash {
 		return nil, false
 	}
 	return slices.Clone(n.writers), true
