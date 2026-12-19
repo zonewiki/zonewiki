@@ -579,8 +579,8 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
    A Space the uploader can't choose (a private space removed in another tab since the form, a group left, another's) is refused, 400 "choose another Space": never read as the main space (`importUpload`; `ImportFolder` too gives such a private space no folder).
    A folder that is there already, or not one you may write into, is refused before the zip is unpacked, so nothing clashes; a folder holding only empty folders (what an undone import leaves) counts as not there.
 3. The answer is a 303 to the report, `/import?id=<id>`, with **Import** and **Cancel**: nothing is in the wiki yet.
-   Reloading it sends no zip again and converts nothing again: what the report shows is what the upload's conversion found, kept in the waiting import's `import.json` (`keepReport`); only its uploader sees it, anyone else, or an id gone, gets 404.
-   The script goes to that address, where the request led (`responseURL`).
+   Reloading it sends no zip again and converts nothing again: what the report shows is what the upload's conversion found, kept in the waiting import's `import.json` (`keepReport`); only its uploader sees it, anyone else, or an id gone (imported, cancelled, past its hour, or dropped by a newer upload in another tab), gets 404 with "This import isn't waiting any more: …", the same words for all.
+   The script asks for JSON instead (`Accept: application/json`, `uploadAsks`): `{"report": "/import?id=<id>"}`, the address it then goes to, or a refusal's `{"error": "…"}` with the refusal's status; a check's refusal before the route (a viewer's 403, a body too big to read) stays plain text.
    It says how many pages and files will go into which folder, whether it is an Obsidian vault or a DokuWiki (`Report.Source`), and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.
 4. **Import** writes the pages, in one commit (`ImportOp`: "Import 214 pages and 87 files from My Vault"), and opens the folder's index page; the home page of the place gets a line linking it.
    **Undo** on Changes takes the whole import back.
@@ -612,7 +612,7 @@ Fewer entries would split a big vault, and an import keeps the links of its own 
 A zip of pictures unpacks to some 1.2 times its size, a vault of text alone to 3 or 4: four times upload-max holds that, and stops a zip bomb.
 
 Every refusal answers with the form again, its reason above it; the zip too large too, whether its length says so before it is read or it is found so as it is read.
-Sent by the script, a refusal stays on the page: the answer's reason (its `[role=alert]` line, else its text or status) goes in the form's error line above it, the Space and folder chosen kept, and a lost connection is said there too ("The upload failed: the connection to the wiki was lost. Try again.").
+Sent by the script, a refusal stays on the page: the answer's reason (its `error`, else a plain text answer's text, else its status) goes in the form's error line above it, the Space and folder chosen kept, and a lost connection is said there too ("The upload failed: the connection to the wiki was lost. Try again.").
 A zip over upload-max is refused in the browser already, as it is chosen (`js/importform.js`): under the field, "“dump.zip” is 230 MB." and the refusal, and Upload sends nothing until a smaller one is chosen, so no one waits for an upload only to be refused.
 
 ### The waiting import

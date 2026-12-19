@@ -9,9 +9,10 @@
 //
 // Upload sends the form with XMLHttpRequest (fetch has no upload progress):
 // a bar with what was sent, then "Unpacking and checking …" until the
-// server answers. Its answer leads to the report (a 303 to /import?id=,
-// which the request followed); a refusal is shown in the form's error line,
-// the Space and folder chosen kept. Without JavaScript the form posts as is.
+// server answers, in JSON (Accept): the report's address to go to
+// (/import?id=), or a refusal, shown in the form's error line, the Space
+// and folder chosen kept. Without JavaScript the form posts as it is, and
+// is answered with a 303 to the report or the form again.
 
 const field = document.querySelector('#import-file[data-max-bytes]');
 if (field) {
@@ -45,7 +46,7 @@ function upload(form) {
   const failed = document.getElementById('import-error');
   const submit = form.querySelector('button[type=submit]');
   const cancel = document.getElementById('import-upload-cancel');
-  const xhr = new XMLHttpRequest();
+  const xhr = new window.XMLHttpRequest();
   const done = msg => {
     box.hidden = cancel.hidden = true;
     submit.disabled = false;
@@ -71,20 +72,24 @@ function upload(form) {
     cancel.hidden = true;
   });
   xhr.addEventListener('load', () => {
-    if (xhr.status < 400) {
-      location.assign(xhr.responseURL || '/import');
-      return;
+    const json = (xhr.getResponseHeader('Content-Type') || '').startsWith('application/json');
+    const answer = json ? JSON.parse(xhr.responseText) : {};
+    if (answer.report) {
+      // Its report; one a newer upload in another tab dropped meanwhile
+      // says so there (404).
+      location.assign(answer.report);
+    } else if (answer.error) {
+      done(answer.error);
+    } else if (xhr.status < 400) {
+      location.assign(xhr.responseURL); // not the route's answer: a sign-in page it was sent to
+    } else {
+      done(refusalOf(xhr));
     }
-    if (xhr.status === 404 && xhr.responseURL.includes('/import?id=')) {
-      // Taken in, then dropped by a newer upload of the same user (another tab).
-      done('This upload was replaced by a newer one, from another tab or window. Reload this page to see the newer one.');
-      return;
-    }
-    done(refusalOf(xhr));
   });
   xhr.addEventListener('error', () => done('The upload failed: the connection to the wiki was lost. Try again.'));
   xhr.addEventListener('abort', () => done(''));
   xhr.open('POST', form.action);
+  xhr.setRequestHeader('Accept', 'application/json'); // the answer as JSON (importsweb.go: uploadAsks)
   failed.hidden = true;
   submit.disabled = true;
   box.hidden = cancel.hidden = false; // shown first, so the phase is read out
@@ -94,19 +99,11 @@ function upload(form) {
   xhr.send(new FormData(form));
 }
 
-// refusalOf: what a refused upload's answer says: the form's error line
-// (role=alert) where it is the form again, else its status.
+// refusalOf: what a refusal that isn't the route's JSON says: a check's
+// plain text (http.Error: a viewer's 403, a bad request), else its status.
 function refusalOf(xhr) {
-  if ((xhr.getResponseHeader('Content-Type') || '').startsWith('text/html')) {
-    const doc = new DOMParser().parseFromString(xhr.responseText, 'text/html');
-    for (const el of doc.querySelectorAll('[role=alert]')) {
-      const t = el.textContent.trim();
-      if (t) return t;
-    }
-  }
-  const t = xhr.responseText.trim();
-  if (t && t.length < 300 && !t.startsWith('<')) return t; // http.Error's plain text
-  return `The upload was refused: ${xhr.status} ${xhr.statusText}`.trim();
+  const t = (xhr.getResponseHeader('Content-Type') || '').startsWith('text/plain') ? xhr.responseText.trim() : '';
+  return t && t.length < 300 ? t : `The upload was refused: ${xhr.status} ${xhr.statusText}`.trim();
 }
 
 // Import and Cancel on the report: busy while their post runs, the
@@ -119,7 +116,7 @@ for (const btn of document.querySelectorAll('.import-actions button[data-busy]')
   });
 }
 // Back to a page the browser kept: its buttons as they were.
-addEventListener('pageshow', e => {
+window.addEventListener('pageshow', e => {
   if (!e.persisted) return;
   for (const b of document.querySelectorAll('.import-actions button[data-busy]')) {
     b.disabled = false;

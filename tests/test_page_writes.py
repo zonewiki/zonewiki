@@ -317,7 +317,7 @@ def test_an_import_keeps_the_homes_text_not_yet_in_git(client, wiki):
     commit of its own, and the import's adds only its line."""
     commit(wiki, "index", "# Home\n\nCommitted.\n")
     write_page(wiki, "index", "# Home\n\nCommitted.\n\nOnly on disk.\n")
-    resp = client.post("/import", data={"file": (BytesIO(notes_zip()), "My Vault.zip")}, headers=HOST)
+    resp = client.post("/import", data={"file": (BytesIO(notes_zip()), "My Vault.zip")}, headers=HOST, follow_redirects=True)
     id = re.search(r'name="id" value="([0-9a-f]{32})"', resp.get_data(as_text=True))[1]
     assert client.post("/import/apply", data={"id": id}, headers=HOST).status_code == 303
     assert subjects(wiki)[:2] == ["Import 2 pages and 1 file from My Vault", "Save index"]

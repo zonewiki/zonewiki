@@ -80,11 +80,15 @@ func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, 
 }
 
 // importFailed: the form again, with what refused the upload or the
-// import.
+// import; to the form's script (uploadAsks), {"error": why}.
 func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *importView, err error) {
 	pe, ok := refusal.RefusalOf(err)
 	if !ok {
 		serverError(w, r, err)
+		return
+	}
+	if uploadAsks(r) {
+		writeJSON(w, refusalStatus(pe.Kind), map[string]string{"error": pe.Text()})
 		return
 	}
 	v.Error = pe.Text()
@@ -105,7 +109,8 @@ func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 	if q.Has("id") {
 		wi, ok := sv.wk.UserImport(user, q.Get("id"))
 		if !ok {
-			http.NotFound(w, r)
+			// Another's says the same: nothing of it.
+			http.Error(w, wiki.MsgImportGone.With().String(), http.StatusNotFound)
 			return
 		}
 		sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{Report: sv.reportOf(sv.newReq(r), wi)})
@@ -117,7 +122,8 @@ func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 // importUpload: POST /import, the zip and where its pages go: unpacked
 // into a waiting folder of its own, converted, and answered with a 303
 // to its report (GET /import?id=), which import.json keeps, so a reload
-// sends nothing again and converts nothing again. Whatever refuses it (a folder that is
+// sends nothing again and converts nothing again; to the form's script
+// (uploadAsks), {"report": that address}. Whatever refuses it (a folder that is
 // there or not the user's, a zip too big or not a zip of notes, a wiki
 // without room) answers the form again with why, its folder removed
 // first; the zip is deleted as soon as it is unpacked, before the report.
@@ -202,7 +208,24 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	kept = true
 	sv.wk.DropImportsOf(user, id) // one uploaded meanwhile
-	http.Redirect(w, r, "/import?id="+id, http.StatusSeeOther)
+	uploadTaken(w, r, "/import?id="+id)
+}
+
+// uploadTaken answers an upload taken in with its report's address: a
+// 303 to it, or {"report": it} to the form's script (uploadAsks).
+func uploadTaken(w http.ResponseWriter, r *http.Request, report string) {
+	if uploadAsks(r) {
+		writeJSON(w, http.StatusOK, map[string]string{"report": report})
+		return
+	}
+	http.Redirect(w, r, report, http.StatusSeeOther)
+}
+
+// uploadAsks: POST /import sent by the form's script (js/importform.js,
+// Accept: application/json), which shows the answer itself: the report's
+// address to go to, or the refusal in the form, the Space and folder kept.
+func uploadAsks(r *http.Request) bool {
+	return r.Method == http.MethodPost && r.URL.Path == "/import" && r.Header.Get("Accept") == "application/json"
 }
 
 // errImportTooBig: the zip is over upload-max.

@@ -506,7 +506,8 @@ def note(client):
 
 
 def imported(client):
-    resp = client.post("/import", data={"file": (BytesIO(notes_zip()), "v.zip"), "folder": layout.space("garden", "vault")}, headers=HOST)
+    resp = client.post("/import", data={"file": (BytesIO(notes_zip()), "v.zip"), "folder": layout.space("garden", "vault")}, headers=HOST,
+                       follow_redirects=True)   # to its report, or the form refused
     ids = set(re.findall(r'name="id" value="([0-9a-f]{32})"', resp.get_data(as_text=True)))
     return client.post("/import/apply", data={"id": ids.pop()}, headers=HOST) if len(ids) == 1 else resp
 

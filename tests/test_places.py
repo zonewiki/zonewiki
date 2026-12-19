@@ -1243,15 +1243,16 @@ def twins(table, *names):
 def _answer(client, resp):
     """A route's answer to set beside another's: its status, where it
     sends, its text, and the text of the page it sends to (where a
-    refusal is said now, again from the names the address carries), with
-    the id each answer makes anew (an import's, a form's) and the second
-    an export is made in left out."""
+    refusal is said now, again from the names the address carries, or an
+    upload's report: so taken before the next request), with the id each
+    answer makes anew (an import's, a form's), in its text and where it
+    sends, and the second an export is made in left out."""
     text = lambda r: re.sub(r'("exported_at":\s*")[^"]*"', r'\1…"',
                             re.sub(r"\b[0-9a-f]{32}\b", "…", r.data.decode(errors="replace")))
     location, then = resp.headers.get("Location", ""), ""
     if 300 <= resp.status_code < 400 and location.startswith("/"):
         then = text(client.get(location, headers=HOST))
-    return resp.status_code, location, text(resp), then
+    return resp.status_code, re.sub(r"\b[0-9a-f]{32}\b", "…", location), text(resp), then
 
 
 @twins("writes", "method", "path", "kwargs")
@@ -1262,10 +1263,11 @@ def test_an_outsiders_write_says_nothing_of_what_is_there(client, wiki, place, w
     before, sha = place.kept(wiki), place.sha(wiki)
     other = client.open(absent(place.fill(path, wiki), sha), method=method, headers=HOST,
                         **{k: absent(v() if callable(v) else v, sha) for k, v in kwargs.items()})
+    # Followed now: an upload's report goes with the user's next upload.
+    status, location, body, then = _answer(client, other)
     resp = client.open(place.fill(path, wiki), method=method, headers=HOST,
                        **{k: v() if callable(v) else v for k, v in kwargs.items()})
     assert place.kept(wiki) == before
-    status, location, body, then = _answer(client, other)
     answer = _answer(client, resp)
     assert place.kept(wiki) == before
     assert answer == (status, present(location, sha), present(body, sha), present(then, sha))

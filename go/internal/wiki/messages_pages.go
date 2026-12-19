@@ -8,6 +8,7 @@ const (
 	MsgImportZipTooLarge message = "The zip is too large: an upload may be at most %s (upload-max in the wiki's settings)."
 	MsgImportChooseZip   message = "Choose the zip file to import."
 	msgImportSpaceGone   message = "You can't import into that space (any more): choose another Space."
+	MsgImportGone        message = "This import isn't waiting any more: it was imported or cancelled, replaced by a newer upload, or past its hour. Upload the zip again from Import pages."
 )
 
 // Unpacking the zip (UnpackImport).

@@ -109,6 +109,23 @@ def test_the_upload_leads_to_its_report_which_only_its_uploader_sees(client, wik
     assert client.get(f"/import?id={id}", headers=HOST).status_code == 404   # gone
 
 
+def test_the_forms_script_is_answered_in_json(client, wiki):
+    """Sent by js/importform.js (Accept: application/json): the report's
+    address, or the refusal with its status, as JSON, not a 303 or the form."""
+    sign_in(client, "alice")
+    ask = {"Accept": "application/json", **HOST}
+    data = lambda: {"file": (BytesIO(notes_zip()), "My Vault.zip")}
+    resp = client.post("/import", data=data(), headers=ask)
+    [id] = waiting(wiki)
+    assert resp.status_code == 200 and resp.get_json() == {"report": f"/import?id={id}"}
+    assert client.get(f"/import?id={id}", headers=HOST).status_code == 200
+    client.post("/import/apply", data={"id": id}, headers=HOST)
+    resp = client.post("/import", data=data(), headers=ask)   # my-vault is there now
+    assert resp.status_code in (400, 409) and "is there already" in resp.get_json()["error"]
+    resp = client.get(f"/import?id={id}", headers=HOST)   # imported: gone
+    assert resp.status_code == 404 and "isn't waiting any more" in resp.get_data(as_text=True)
+
+
 def test_the_report_is_the_uploads_not_converted_again(client, wiki):
     """GET /import?id= shows what the upload's conversion found (import.json),
     not a second conversion: notes changed in the waiting folder meanwhile
