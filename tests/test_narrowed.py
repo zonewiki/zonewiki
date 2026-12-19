@@ -636,28 +636,36 @@ def no_ones_wiki(client, git_wiki_dir, monkeypatch, place):
     return w
 
 
-def given_every_place(client, who):
+EVERY_PLACE = {"dana": ["private", "space:main"], "quill": ["private", "space:main", "space:plover"]}
+CHOICES = ("none chosen", "every chosen")
+
+
+def given_every_place(client, who, choice):
     """A connection of who's given every place they have: dana's, an
     admin's (her own and the main space), quill's (his own, the main
-    space and the space plover he owns)."""
-    return connect(client, who, f"{who}-pw")
+    space and the space plover he owns). choice: "none chosen" sends no
+    choice (every place by default), "every chosen" ticks each of them
+    (oauth.go chooseReach's chosen branch)."""
+    return connect(client, who, f"{who}-pw", see=EVERY_PLACE[who] if choice == "every chosen" else None)
 
 
+@pytest.mark.parametrize("choice", CHOICES)
 @pytest.mark.parametrize("place,who,tool,args", [
     pytest.param(place, who, tool, args, id=f"{place.name}-{who}-{tool} {i}") for place in NO_ONES
     for i, (tool, args) in enumerate(place.mcp_reads) for who in ("dana", "quill")])
-def test_given_every_place_it_reads_nothing_of_no_ones(client, no_ones_wiki, place, who, tool, args):
-    text = call(client, given_every_place(client, who), tool,
+def test_given_every_place_it_reads_nothing_of_no_ones(client, no_ones_wiki, place, who, tool, args, choice):
+    text = call(client, given_every_place(client, who, choice), tool,
                 **{k: place.fill(v, no_ones_wiki) if isinstance(v, str) else v for k, v in args.items()})
     assert place.secret not in text and place.folder not in place.unechoed(text, args)
     assert place.sha(no_ones_wiki)[:7] not in text or tool == "history" and not args, "its versions"
 
 
+@pytest.mark.parametrize("choice", CHOICES)
 @pytest.mark.parametrize("place,who,tool,args", [
     pytest.param(place, who, tool, args, id=f"{place.name}-{who}-{tool} {i}") for place in NO_ONES
     for i, (tool, args) in enumerate(place.mcp_writes) if not own_note(args) for who in ("dana", "quill")])
-def test_given_every_place_it_changes_nothing_of_no_ones(client, no_ones_wiki, place, who, tool, args):
-    access = given_every_place(client, who)
+def test_given_every_place_it_changes_nothing_of_no_ones(client, no_ones_wiki, place, who, tool, args, choice):
+    access = given_every_place(client, who, choice)
     before, log = place.kept(no_ones_wiki), P.git(no_ones_wiki, "log", "--format=%H")
     text = call(client, access, tool, **{k: place.fill(v, no_ones_wiki) if isinstance(v, str) else v for k, v in args.items()})
     assert place.kept(no_ones_wiki) == before, text
@@ -666,11 +674,12 @@ def test_given_every_place_it_changes_nothing_of_no_ones(client, no_ones_wiki, p
         assert place.folder not in P.git(no_ones_wiki, "show", "--stat", "--format=", commit)
 
 
+@pytest.mark.parametrize("choice", CHOICES)
 @pytest.mark.parametrize("place", [pytest.param(p, id=p.name) for p in NO_ONES])
-def test_given_every_place_it_reads_what_its_places_hold(client, no_ones_wiki, place):
+def test_given_every_place_it_reads_what_its_places_hold(client, no_ones_wiki, place, choice):
     """The same connections do read their own places: quill's his folder
     and his space plover, which hold the same files no one's does."""
-    quill = given_every_place(client, "quill")
+    quill = given_every_place(client, "quill", choice)
     for slug in ("spaces/~/quill/diary", "spaces/plover/diary"):
         assert test_places.TWINS_WORD in call(client, quill, "read_page", slug=slug), slug
-    assert "Plans" in call(client, given_every_place(client, "dana"), "read_page", slug="plans")
+    assert "Plans" in call(client, given_every_place(client, "dana", choice), "read_page", slug="plans")
