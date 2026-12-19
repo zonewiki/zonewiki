@@ -108,7 +108,7 @@ func TestJoinsSavesInTurnsMakeOneVersionNamingBoth(t *testing.T) {
 // who wrote none of it.
 func TestJoinsDoneThatChangesNothingNamesADraftsWriter(t *testing.T) {
 	for _, c := range []struct{ presser, want string }{
-		{"carol", "bob: Update p with alice"},
+		{"carol", "bob: Save p with alice"},
 		{"alice", "alice: Update p with bob"},
 	} {
 		t.Run(c.presser, func(t *testing.T) {

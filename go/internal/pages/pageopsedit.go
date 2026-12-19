@@ -733,7 +733,7 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	}
 	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit}
 	if current != nil && *current == text {
-		return pg.sameTextDraft(ph, path, l, others)
+		return pg.sameTextDraft(ph, slug, path, l, others)
 	}
 	written, _, err := pg.LandFiles(ph, user, []shared.FileLand{{Path: path, Text: &text, At: s.at}}, shared.FileWrites{First: others}, l)
 	if current == nil && (err == nil || pagefiles.WrittenAnyway(err)) {
@@ -777,8 +777,9 @@ func (pg *Pages) keepUnlessJoined(ph shared.PagesHeld, user access.Asker, s *Edi
 
 // sameTextDraft: writeDraft l of the text path holds, nothing written:
 // others first; a draft notes its writer where nobody is noted (forgotten
-// by a crash; never another's taken over), Done commits the draft (doneAuthor).
-func (pg *Pages) sameTextDraft(ph shared.PagesHeld, path string, l store.Landing, others func() error) error {
+// by a crash; never another's taken over), Done commits the draft (doneAuthor):
+// as Save slug where its author isn't user, who then changed nothing of it.
+func (pg *Pages) sameTextDraft(ph shared.PagesHeld, slug, path string, l store.Landing, others func() error) error {
 	if err := others(); err != nil {
 		return err
 	}
@@ -796,7 +797,11 @@ func (pg *Pages) sameTextDraft(ph shared.PagesHeld, path string, l store.Landing
 	if err != nil {
 		return err
 	}
-	return pagefiles.NotCommitted(pg.CommitThere(ph, author, l.Message, path))
+	msg := l.Message
+	if author != l.User {
+		msg = commitwords.PageSaved.Say(slug)
+	}
+	return pagefiles.NotCommitted(pg.CommitThere(ph, author, msg, path))
 }
 
 // doneAuthor: whom Done by user that changed nothing names as the
