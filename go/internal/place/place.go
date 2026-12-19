@@ -7,6 +7,7 @@ package place
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -509,6 +510,70 @@ var (
 	QuicknoteRE = regexp.MustCompile(`^(?:` + UsersDir + `/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_` +
 		`\d{2}-\d{2}-\d{2})_(.+)$`)
 )
+
+// SpacedLink: a link to an upload written with spaces in the file's name:
+// its "](" at Open, its target masked[Start:End].
+type SpacedLink struct{ Open, Start, End int }
+
+// spacedUploadOpenRE: a "](" and what begins an upload's target after it,
+// as SpacedUploadRE has it.
+var spacedUploadOpenRE = regexp.MustCompile(`\]\((?:/(?:` + spaceAddress + `/)?|(?:\.{1,2}/)*)_assets/`)
+
+// uploadExtRE: a file's extension at the end of a target.
+var uploadExtRE = regexp.MustCompile(`\.[A-Za-z0-9]{1,8}$`)
+
+// SpacedUploadLinks: the links to uploads in masked (a page's text, code
+// masked) written with spaces in the file's name, in order:
+// SpacedUploadRE's, each in its own link; and, at a "](" where it finds
+// none, the shortest target up to an extension before a ")" or a space,
+// on the line and before the next "](", that holds a space and names a
+// file there is (exists, given the target as written): a name with a
+// "]" or a parenthesis that doesn't close in it ("Scan [2] copy.pdf",
+// "smile :) b.png"), or one a title follows ("x y.pdf (v1)"). A name no
+// file has is no such link (the text is read as other links). exists
+// nil: SpacedUploadRE's alone.
+func SpacedUploadLinks(masked string, exists func(target string) bool) []SpacedLink {
+	var links []SpacedLink
+	for _, m := range SpacedUploadRE.FindAllStringSubmatchIndex(masked, -1) {
+		links = append(links, SpacedLink{m[2], m[4], m[5]})
+	}
+	if exists == nil {
+		return links
+	}
+	narrow := len(links)
+	for _, m := range spacedUploadOpenRE.FindAllStringIndex(masked, -1) {
+		if slices.ContainsFunc(links[:narrow], func(l SpacedLink) bool { return l.Open == m[0] }) {
+			continue
+		}
+		if end, ok := existingSpacedTarget(masked, m[0]+2, m[1], exists); ok {
+			links = append(links, SpacedLink{m[0], m[0] + 2, end})
+		}
+	}
+	slices.SortFunc(links, func(a, b SpacedLink) int { return a.Open - b.Open })
+	return links
+}
+
+// existingSpacedTarget: the end of the shortest target from start that
+// SpacedUploadLinks takes past what SpacedUploadRE does (its upload's
+// folder ends at from); ok false: none.
+func existingSpacedTarget(s string, start, from int, exists func(string) bool) (int, bool) {
+	stop := len(s)
+	if i := strings.IndexAny(s[from:], "\n<>\""); i >= 0 {
+		stop = from + i
+	}
+	if i := strings.Index(s[from:stop], "]("); i >= 0 {
+		stop = from + i
+	}
+	for e := from; e < stop; e++ {
+		if s[e] != ')' && s[e] != ' ' {
+			continue
+		}
+		if t := s[start:e]; strings.Contains(t, " ") && uploadExtRE.MatchString(t) && exists(t) {
+			return e, true
+		}
+	}
+	return 0, false
+}
 
 // uploadPathRE: the start of an upload's path in a space, from the wiki's
 // top: group 1 the space's folder, "" for the main space's (UploadPath).

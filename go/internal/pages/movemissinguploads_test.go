@@ -77,10 +77,51 @@ func TestAMovedPagesUploadLinksBesideASpacedOneMoveEachAlone(t *testing.T) {
 		}
 	}
 	var files []string
-	for _, r := range UploadRefs("[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)", "") {
+	for _, r := range UploadRefs("[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)", "", nil) {
 		files = append(files, r.Folder+"|"+r.File)
 	}
 	if !slices.Equal(files, []string{"|c d.pdf"}) {
 		t.Errorf("the scanner's refs: %q", files)
+	}
+}
+
+// A page moved to another space with links whose names have a "]", a
+// parenthesis that doesn't close or a title after them, their files in
+// dev: each file is taken along and its link written whole for the copy
+// from the page's new folder;
+// the scanner reads such a name whole where its file is there (review 6a4
+// round 2, findings 1 and 3).
+func TestAMovedPagesLinksToNamesWithBracketsTakeTheirFiles(t *testing.T) {
+	t.Parallel()
+	exists := func(t string) bool { return t == "/_assets/Scan [2] copy.pdf" }
+	var files []string
+	for _, r := range UploadRefs("[a](/_assets/Scan [2] copy.pdf)", "", exists) {
+		files = append(files, r.Folder+"|"+r.File)
+	}
+	if !slices.Equal(files, []string{"|Scan [2] copy.pdf"}) {
+		t.Errorf("the scanner's refs: %q", files)
+	}
+	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	names := []string{"Scan [2] copy.pdf", "smile :) b.png", "p q.pdf", "a (1 b.pdf", "r ].pdf", "x y.pdf"}
+	for _, n := range names {
+		movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), n), []byte(n))
+	}
+	from, to := layouttest.Space("dev", "y"), layouttest.Space("ops", "sub/x2")
+	movesPutFile(t, cn, from+".md", []byte("[a](/spaces/dev/_assets/Scan [2] copy.pdf) [e](/spaces/dev/_assets/smile :) b.png)\n"+
+		"[t](/spaces/dev/_assets/p q.pdf (v1)) [b](_assets/a (1 b.pdf) [r](_assets/r ].pdf) [c](_assets/x y.pdf (title))\n"))
+	alice := access.AsUser("alice")
+	if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", yesTo(cn, alice, from, to)); err != nil {
+		t.Fatal(err)
+	}
+	want := "[a](/spaces/ops/_assets/Scan%20%5B2%5D%20copy.pdf) [e](/spaces/ops/_assets/smile%20%3A%29%20b.png)\n" +
+		"[t](/spaces/ops/_assets/p%20q.pdf (v1)) [b](../_assets/a%20%281%20b.pdf) [r](../_assets/r%20%5D.pdf) [c](../_assets/x%20y.pdf (title))\n"
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
+		t.Errorf("moved: %q, want %q", got, want)
+	}
+	for _, n := range names {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), n))); got != n {
+			t.Errorf("the copy of %q holds %q", n, got)
+		}
 	}
 }

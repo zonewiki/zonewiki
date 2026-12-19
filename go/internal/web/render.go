@@ -121,16 +121,53 @@ func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, f place.Fro
 }
 
 // markdown renders src with render.Markdown, for this wiki: a link to an
-// upload written with spaces in it encoded first (EncodeUploadLinks), an
+// upload written with spaces in it encoded first (EncodeUploadLinks; a
+// name it can't tell from the text around it where spacedUploadThere, for
+// rq's reader; none for no request), an
 // image on another site loaded as the external-content setting says at
 // that moment (render.Env.LoadsFrom), a problem told in the log
 // (render.Env.Logf). env is the caller's, which keeps its own; inline as
 // render.Markdown's.
-func (sv *Server) markdown(src string, env *render.Env, inline bool) string {
+func (sv *Server) markdown(rq *shared.Req, src string, env *render.Env, inline bool) string {
 	e := *env
 	e.LoadsFrom = func(host string) bool { return sv.wk.Store.Settings().LoadsFrom(host) }
 	e.Logf = oplog.Logf
-	return render.Markdown(pagefiles.EncodeUploadLinks(src), &e, inline)
+	var there func(string) bool
+	if rq != nil {
+		there = sv.spacedUploadThere(rq.Who(), env)
+	}
+	return render.Markdown(pagefiles.EncodeUploadLinks(src, there), &e, inline)
+}
+
+// spacedUploadThere: EncodeUploadLinks's exists for user's render with
+// env: whether target, an upload's address or a link relative to the page
+// (env.Uploads), names a file that is there, of a place user sees, so
+// what a view makes a link says nothing of a file the reader can't open.
+func (sv *Server) spacedUploadThere(user access.Asker, env *render.Env) func(target string) bool {
+	return func(target string) bool {
+		addr := target
+		if !strings.HasPrefix(target, "/") {
+			u, ok := "", env.Uploads != nil
+			if ok {
+				u, ok = env.Uploads(target)
+			}
+			if !ok {
+				return false
+			}
+			addr = u
+		}
+		addr, _, _ = strings.Cut(addr, "?")
+		addr, _, _ = strings.Cut(addr, "#")
+		if plain, err := url.PathUnescape(addr); err == nil {
+			addr = plain
+		}
+		p, file, ok := sv.wk.Access.UploadAt(addr)
+		if !ok || !sv.wk.Access.Sees(p, user) {
+			return false
+		}
+		_, err := sv.wk.Shared.StatUpload(p, file)
+		return err == nil
+	}
 }
 
 // RenderOpts: what a page view adds to a render. EditSlug gives each ## and
@@ -182,7 +219,7 @@ func (sv *Server) renderMdFrom(rq *shared.Req, text string, o RenderOpts, from p
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
-	result := sv.injectEmbeds(rq, sv.markdown(text, env, false), views, o.TOC)
+	result := sv.injectEmbeds(rq, sv.markdown(rq, text, env, false), views, o.TOC)
 	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env, from)
 }
 
@@ -285,7 +322,7 @@ func (sv *Server) renderNotes(rq *shared.Req, texts []string, lineBreaks bool) [
 		text, stash := mdtext.MaskCode(text)
 		text, views := sv.maskEmbeds(rq, text, viewSite{}, true)
 		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-		result := sv.markdown(text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true, Reader: readerOf(rq)}, false)
+		result := sv.markdown(rq, text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true, Reader: readerOf(rq)}, false)
 		out[i] = sv.injectEmbeds(rq, result, views, nil)
 	}
 	return out
@@ -543,7 +580,7 @@ func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article st
 	env := &render.Env{Host: requestHost(rq), Wikilink: sv.wikilinker(rq, nil, f, ""), Reader: readerOf(rq), Uploads: of.Uploads, Refuses: of.Refuses}
 	var items strings.Builder
 	for _, s := range sources {
-		items.WriteString("<li>" + sv.markdown(s, env, true) + "</li>")
+		items.WriteString("<li>" + sv.markdown(rq, s, env, true) + "</li>")
 	}
 	h2 := "<h2>"
 	if attr != "" {

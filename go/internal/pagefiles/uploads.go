@@ -86,29 +86,35 @@ func UploadAddressURL(p place.Place, file string) string {
 }
 
 // EncodeUploadLinks: text with the links to uploads that are written with
-// the file's name as it is, spaces and all (SpacedUploadRE: an address or
-// a link relative to the page), percent-encoded, so they are links (code
-// aside). The text on disk stays as written.
-func EncodeUploadLinks(text string) string {
+// the file's name as it is, spaces and all (place.SpacedUploadLinks: an
+// address or a link relative to the page; a name it can't tell from the
+// text around it where exists says its file is there), percent-encoded,
+// so they are links (code aside). The text on disk stays as written.
+func EncodeUploadLinks(text string, exists func(target string) bool) string {
 	if !strings.Contains(text, "_assets/") {
 		return text
 	}
 	masked, stash := mdtext.MaskCode(text)
-	fixed := place.SpacedUploadRE.ReplaceAllStringFunc(masked, func(m string) string {
-		g := place.SpacedUploadRE.FindStringSubmatch(m)
-		if !strings.Contains(g[2], " ") {
-			return m
+	var b strings.Builder
+	at := 0
+	for _, l := range place.SpacedUploadLinks(masked, exists) {
+		t := masked[l.Start:l.End]
+		if !strings.Contains(t, " ") {
+			continue
 		}
-		target, err := url.PathUnescape(g[2]) // what is encoded already stays so
+		target, err := url.PathUnescape(t) // what is encoded already stays so
 		if err != nil {
-			target = g[2]
+			target = t
 		}
-		return g[1] + mdtext.PathURL(target)[1:] + g[3]
-	})
-	if fixed == masked {
+		b.WriteString(masked[at:l.Start])
+		b.WriteString(mdtext.PathURL(target)[1:])
+		at = l.End
+	}
+	if at == 0 {
 		return text
 	}
-	return mdtext.UnmaskCode(fixed, stash)
+	b.WriteString(masked[at:])
+	return mdtext.UnmaskCode(b.String(), stash)
 }
 
 // MediaType is a file name's media type without parameters

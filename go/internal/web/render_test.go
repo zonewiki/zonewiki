@@ -27,7 +27,7 @@ func expectNot(t *testing.T, html string, unwanted ...string) {
 // it, unless the external-content setting names its host.
 func TestExternalImages(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "external-content = img.example.org, *.wikimedia.org\n")
-	html := web(wk).markdown("![cat|100](https://elsewhere.example/cat.png) ![](HTTP://user@Elsewhere.example:8080/x.png)\n\n"+
+	html := web(wk).markdown(nil, "![cat|100](https://elsewhere.example/cat.png) ![](HTTP://user@Elsewhere.example:8080/x.png)\n\n"+
 		"![ok](https://img.example.org/a.png) ![ok](//upload.wikimedia.org/b.png) ![own](https://wiki.test/c.png) ![rel](d.png)\n",
 		&render.Env{Host: "wiki.test"}, false)
 	wikitest.ExpectIn(t, html, `<a href="https://elsewhere.example/cat.png" title="An image on another site: not loaded (the external-content setting)" class="external-image" target="_blank" rel="noopener noreferrer">cat</a>`,
@@ -53,10 +53,10 @@ func TestExternalImages(t *testing.T) {
 func TestExternalImagesFollowAReload(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "external-content = img.example.org\n")
 	src := "![a](https://img.example.org/a.png) ![b](https://other.example/b.png)\n"
-	wikitest.ExpectIn(t, web(wk).markdown(src, &render.Env{}, false), `<img src="https://img.example.org/a.png"`, `<a href="https://other.example/b.png" title=`)
+	wikitest.ExpectIn(t, web(wk).markdown(nil, src, &render.Env{}, false), `<img src="https://img.example.org/a.png"`, `<a href="https://other.example/b.png" title=`)
 	wikitest.Rewrite(t, path, "external-content = other.example\n")
 	wk.Spaces.ReloadSettings()
-	wikitest.ExpectIn(t, web(wk).markdown(src, &render.Env{}, false), `<img src="https://other.example/b.png"`, `<a href="https://img.example.org/a.png" title=`)
+	wikitest.ExpectIn(t, web(wk).markdown(nil, src, &render.Env{}, false), `<img src="https://other.example/b.png"`, `<a href="https://img.example.org/a.png" title=`)
 }
 
 // The boxes the server ticks are the boxes the page shows: the Nth tick

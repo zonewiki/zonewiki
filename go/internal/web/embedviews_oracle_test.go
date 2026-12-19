@@ -59,7 +59,7 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 	if o.Page != "" {
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
-	result := sv.markdown(text, env, false)
+	result := sv.markdown(nil, text, env, false)
 	result = sv.injectTaskRefs(rq, result, refs)
 	if o.TOC != nil {
 		sv.tocTaskRefs(rq, *o.TOC, refs)
@@ -77,7 +77,7 @@ func (sv *Server) oracleRenderNotes(rq *shared.Req, texts []string, lineBreaks b
 		text, stash := mdtext.MaskCode(text)
 		text, refs := oracleMaskTaskRefs(text)
 		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-		result := sv.markdown(text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
+		result := sv.markdown(nil, text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
 		out[i] = sv.injectTaskRefs(rq, result, refs)
 	}
 	return out

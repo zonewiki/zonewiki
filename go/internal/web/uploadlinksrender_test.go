@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -208,4 +210,37 @@ func TestUploadLinksRenderADeletedPagesRevision(t *testing.T) {
 		t.Fatalf("revision %s: %d", deleted, w.Code)
 	}
 	uploadLinksRenderOnly(t, "deleted page's revision", w.Body.String(), "/uploads/dev/a.png")
+}
+
+// A link whose file's name has a "]", a parenthesis that doesn't close or
+// a title after it renders as a link where the file is there in a place
+// the reader sees, as an address or relative; for a reader dev doesn't
+// cover, or a name no file has, it stays text (review 6a4 round 2).
+func TestUploadLinksRenderANameWithBracketsWhereItsFileIs(t *testing.T) {
+	t.Parallel()
+	wk := uploadLinksRenderWiki(t)
+	for _, n := range []string{"Scan [2] copy.pdf", "x y.pdf"} {
+		f := filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), n))
+		if err := os.MkdirAll(filepath.Dir(f), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte(n), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := "[a](/spaces/dev/_assets/Scan [2] copy.pdf) [c](_assets/x y.pdf (title)) [g](/spaces/dev/_assets/Gone [1].pdf)\n"
+	for who, want := range map[string][]string{
+		"alice": {`href="/spaces/dev/_assets/Scan%20%5B2%5D%20copy.pdf"`, `href="/uploads/dev/x%20y.pdf"`},
+		"bob":   nil,
+	} {
+		html := web(wk).renderMd(&shared.Req{User: access.AsUser(who)}, text, RenderOpts{Rel: "spaces/dev/x.md"})
+		for _, w := range want {
+			if !strings.Contains(html, w) {
+				t.Errorf("%s: no %s:\n%s", who, w, html)
+			}
+		}
+		if n := strings.Count(html, "<a "); n != len(want) {
+			t.Errorf("%s: %d links, want %d:\n%s", who, n, len(want), html)
+		}
+	}
 }

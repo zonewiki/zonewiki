@@ -134,7 +134,7 @@ func docLinks(html, folder string, to func(target, fragment string) string) stri
 // renderHelp: a document's HTML, its links pointed by to (docLinks), its
 // ## and ### headings in toc (nil: not wanted).
 func (sv *Server) renderHelp(d shared.HelpDoc, text, host string, to func(target, fragment string) string, toc *[]render.TOCEntry) string {
-	html := sv.markdown(text, &render.Env{Host: host, HeadingIDs: render.HeadingAsID, TOC: toc}, false)
+	html := sv.markdown(nil, text, &render.Env{Host: host, HeadingIDs: render.HeadingAsID, TOC: toc}, false)
 	return docLinks(html, helpFolder(d), to)
 }
 

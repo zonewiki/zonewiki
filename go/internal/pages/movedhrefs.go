@@ -38,13 +38,14 @@ type relUploadRef struct {
 // is re-pointed only where it resolves as an upload all the same. A
 // relative link written with spaces in the file's name (SpacedUploadRE,
 // which the render encodes: EncodeUploadLinks) is its whole target, not
-// the destination up to its first space.
-func relativeUploadRefs(masked string) []relUploadRef {
+// the destination up to its first space (place.SpacedUploadLinks: one
+// the text around it can't tell where exists says its file is there).
+func relativeUploadRefs(masked string, exists func(target string) bool) []relUploadRef {
 	var refs []relUploadRef
 	spaced := map[int][2]int{} // a "](" at the key: the spaced target's span
-	for _, m := range place.SpacedUploadRE.FindAllStringSubmatchIndex(masked, -1) {
-		if t := masked[m[4]:m[5]]; !strings.HasPrefix(t, "/") && strings.Contains(t, " ") {
-			spaced[m[2]] = [2]int{m[4], m[5]}
+	for _, l := range place.SpacedUploadLinks(masked, exists) {
+		if t := masked[l.Start:l.End]; !strings.HasPrefix(t, "/") && strings.Contains(t, " ") {
+			spaced[l.Open] = [2]int{l.Start, l.End}
 		}
 	}
 	for i := 0; i+1 < len(masked); i++ {

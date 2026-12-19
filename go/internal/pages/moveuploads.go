@@ -192,18 +192,46 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) [
 			files = append(files, u)
 		}
 	}
-	for _, r := range UploadRefs(masked, host) {
+	there := pg.spacedUploadThere(slug, from, host)
+	for _, r := range UploadRefs(masked, host, there) {
 		if p, _ := pg.AddressedPlace(r.Folder); p.SamePeople(from) {
 			add(shownUpload{r.Folder, p, r.File})
 		}
 	}
-	for _, r := range relativeUploadRefs(masked) {
+	for _, r := range relativeUploadRefs(masked, there) {
 		name, ok := pagefiles.ResolveUpload(from, slug, r.link)
 		if folder, addressed := uploadsPlace(from).AddressFolder(); ok && addressed {
 			add(shownUpload{folder, uploadsPlace(from), name})
 		}
 	}
 	return files
+}
+
+// spacedUploadThere: SpacedUploadLinks's exists for the text of the page
+// slug in the place from (host: the wiki's own): whether target, an
+// upload's address or a link relative to the page (ResolveUpload), names
+// a file that is there; a file the store couldn't look at counts as
+// there, so the move asks for it and refuses (uploadSource) rather than
+// read its link short.
+func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) func(target string) bool {
+	return func(target string) bool {
+		var p place.Place
+		var name string
+		if r, ok := parseUploadRef(target, host); ok {
+			p, _ = pg.AddressedPlace(r.Folder)
+			name = r.File
+		} else if name, ok = pagefiles.ResolveUpload(from, slug, target); ok {
+			p = uploadsPlace(from)
+		} else {
+			return false
+		}
+		rel, ok := pg.UploadPath(p, name)
+		if !ok {
+			return false
+		}
+		_, err := pg.FileStore().Stat(context.Background(), rel)
+		return !errors.Is(err, storage.ErrNotExist)
+	}
 }
 
 // uploadRef: a link to an upload in a page's text (uploadRefs): where its
@@ -243,8 +271,10 @@ var (
 // title, a ?query or a #fragment after it; a reference's definition; an
 // HTML attribute's value, quoted or not, each address of a srcset; an
 // autolink and an address written out. Another site's address is none,
-// nor a path that only ends in one ("?to=/_assets/a.png").
-func UploadRefs(masked, host string) []uploadRef {
+// nor a path that only ends in one ("?to=/_assets/a.png"). A name with
+// spaces the text around it can't tell is taken whole where exists says
+// its file is there (place.SpacedUploadLinks).
+func UploadRefs(masked, host string, exists func(target string) bool) []uploadRef {
 	var refs []uploadRef
 	taken := func(start, end int) bool {
 		return slices.ContainsFunc(refs, func(r uploadRef) bool { return start < r.end && r.start < end })
@@ -258,9 +288,9 @@ func UploadRefs(masked, host string) []uploadRef {
 	for _, m := range angleUploadRE.FindAllStringSubmatchIndex(masked, -1) {
 		add(m[2], m[3], masked[m[2]:m[3]])
 	}
-	for _, m := range place.SpacedUploadRE.FindAllStringSubmatchIndex(masked, -1) {
-		if t := masked[m[4]:m[5]]; strings.Contains(t, " ") {
-			add(m[4], m[5], t)
+	for _, l := range place.SpacedUploadLinks(masked, exists) {
+		if t := masked[l.Start:l.End]; strings.Contains(t, " ") {
+			add(l.Start, l.End, t)
 		}
 	}
 	for _, m := range srcsetRE.FindAllStringSubmatchIndex(masked, -1) {
@@ -460,7 +490,8 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 		with       string
 	}
 	var edits []edit
-	for _, r := range UploadRefs(masked, plan.host) {
+	there := plan.takes(oldSlug, from)
+	for _, r := range UploadRefs(masked, plan.host, there) {
 		if name, ok := plan.names[oldSlug][r.Folder+"/"+r.File]; ok {
 			u := pagefiles.UploadURL(to, name)
 			if r.addr {
@@ -469,7 +500,7 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 			edits = append(edits, edit{r.start, r.end, r.site + u + r.keep})
 		}
 	}
-	for _, r := range relativeUploadRefs(masked) {
+	for _, r := range relativeUploadRefs(masked, there) {
 		name, ok := pagefiles.ResolveUpload(from, oldSlug, r.link)
 		if !ok {
 			continue
@@ -499,6 +530,24 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 	}
 	b.WriteString(masked[at:])
 	return mdtext.UnmaskCode(b.String(), stash), nil
+}
+
+// takes: SpacedUploadLinks's exists for TakenText of the page oldSlug in
+// the place from: whether target, an upload's address or a link relative
+// to the page, names a file the plan takes along for it, so a spaced name
+// the text around it can't tell is read whole where uploadLinks read it so.
+func (plan UploadPlan) takes(oldSlug string, from place.Place) func(target string) bool {
+	taken := plan.names[oldSlug]
+	return func(target string) bool {
+		if r, ok := parseUploadRef(target, plan.host); ok {
+			_, ok = taken[r.Folder+"/"+r.File]
+			return ok
+		}
+		name, ok := pagefiles.ResolveUpload(from, oldSlug, target)
+		key, keyed := uploadKey(from, name)
+		_, in := taken[key]
+		return ok && keyed && in
+	}
 }
 
 // stagingPrefix: what begins the name of a copy a move has written and not

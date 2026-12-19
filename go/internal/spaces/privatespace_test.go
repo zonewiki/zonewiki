@@ -51,7 +51,7 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	if url != "/spaces/~alice/journal/_assets/a%20b.png" {
 		t.Fatalf("UploadURL %q", url)
 	}
-	refs := pages.UploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/spaces/dev/x/_assets/c.png)", "")
+	refs := pages.UploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/spaces/dev/x/_assets/c.png)", "", nil)
 	if len(refs) != 2 || refs[0].Folder != "spaces/~alice/journal" || refs[0].File != "a b.png" || refs[1].Folder != "spaces/~alice" {
 		t.Errorf("uploadRefs %+v", refs)
 	}
@@ -65,7 +65,7 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 			t.Errorf("%s: a made space's subfolder is no upload's address", addr)
 		}
 	}
-	if got := pagefiles.EncodeUploadLinks("![a](/spaces/~alice/journal/_assets/a b.png)"); got != "![a](/spaces/~alice/journal/_assets/a%20b.png)" {
+	if got := pagefiles.EncodeUploadLinks("![a](/spaces/~alice/journal/_assets/a b.png)", nil); got != "![a](/spaces/~alice/journal/_assets/a%20b.png)" {
 		t.Errorf("EncodeUploadLinks %q", got)
 	}
 }

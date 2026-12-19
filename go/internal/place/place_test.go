@@ -224,3 +224,50 @@ func TestSpacedUploadMatchesStayInTheirLink(t *testing.T) {
 		}
 	}
 }
+
+// SpacedUploadLinks takes past SpacedUploadRE a target whose name has a
+// "]", a parenthesis that doesn't close or a title after it, where a file
+// of that name is there, never across the next "](" (review 6a4 round 2,
+// finding 1); a name no file has is none.
+func TestSpacedUploadLinksTakeANameOnlyWhereItsFileIs(t *testing.T) {
+	t.Parallel()
+	there := map[string]bool{"/spaces/dev/_assets/Scan [2] copy.pdf": true, "/spaces/dev/_assets/smile :) b.png": true,
+		"/spaces/dev/_assets/p q.pdf": true, "_assets/a (1 b.pdf": true, "_assets/r ].pdf": true, "_assets/x y.pdf": true}
+	exists := func(t string) bool { return there[t] }
+	targets := func(in string, exists func(string) bool) []string {
+		var got []string
+		for _, l := range place.SpacedUploadLinks(in, exists) {
+			if in[l.Open:l.Start] != "](" {
+				t.Errorf("%q: a link opened at %d by %q", in, l.Open, in[l.Open:l.Start])
+			}
+			got = append(got, in[l.Start:l.End])
+		}
+		return got
+	}
+	for in, want := range map[string][]string{
+		"[a](/spaces/dev/_assets/Scan [2] copy.pdf) [z](/_assets/z z.pdf)": {"/spaces/dev/_assets/Scan [2] copy.pdf", "/_assets/z z.pdf"},
+		"[e](/spaces/dev/_assets/smile :) b.png)":                          {"/spaces/dev/_assets/smile :) b.png"},
+		"[t](/spaces/dev/_assets/p q.pdf (v1))":                            {"/spaces/dev/_assets/p q.pdf"},
+		"[b](_assets/a (1 b.pdf) [r](_assets/r ].pdf)":                     {"_assets/a (1 b.pdf", "_assets/r ].pdf"},
+		"[c](_assets/x y.pdf (title))":                                     {"_assets/x y.pdf"},
+		"[a](/spaces/dev/_assets/Scan [3] copy.pdf)":                       nil,
+	} {
+		if got := targets(in, exists); !slices.Equal(got, want) {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+		if got := targets(in, nil); slices.Contains(got, "/spaces/dev/_assets/Scan [2] copy.pdf") {
+			t.Errorf("%q without exists: %q", in, got)
+		}
+	}
+	// Every file there: still each link alone (round 1's lines).
+	all := func(string) bool { return true }
+	for in, want := range map[string][]string{
+		"[p](_assets/a.pdf?v=1) [b](_assets/c.pdf) [d](_assets/e f.pdf)": {"_assets/c.pdf", "_assets/e f.pdf"},
+		"[a](_assets/notes) and [b](_assets/y z.pdf)":                    {"_assets/y z.pdf"},
+		"[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)":                   {"/_assets/c d.pdf"},
+	} {
+		if got := targets(in, all); !slices.Equal(got, want) {
+			t.Errorf("%q, every file there: %q, want %q", in, got, want)
+		}
+	}
+}

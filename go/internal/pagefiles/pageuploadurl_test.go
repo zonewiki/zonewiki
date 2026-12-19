@@ -63,7 +63,27 @@ func TestEncodeUploadLinksTakesRelativeSpacedLinks(t *testing.T) {
 		"[p](_assets/a.pdf#page=3) and [b](_assets/c d.pdf)": "[p](_assets/a.pdf#page=3) and [b](_assets/c%20d.pdf)",
 		"[x](_assets/a.png (v1.2))":                          "[x](_assets/a.png (v1.2))",
 	} {
-		if got := EncodeUploadLinks(in); got != want {
+		if got := EncodeUploadLinks(in, nil); got != want {
+			t.Errorf("EncodeUploadLinks(%q) = %q; want %q", in, got, want)
+		}
+	}
+}
+
+// A link whose name has a "]", a parenthesis that doesn't close or a title
+// after it is made a link where its file is there (exists), and only then
+// (review 6a4 round 2, finding 2).
+func TestEncodeUploadLinksTakesANameWhoseFileIsThere(t *testing.T) {
+	t.Parallel()
+	exists := func(t string) bool {
+		return t == "/spaces/dev/_assets/Scan [2] copy.pdf" || t == "/spaces/dev/_assets/smile :) b.png" || t == "_assets/x y.pdf"
+	}
+	for in, want := range map[string]string{
+		"[a](/spaces/dev/_assets/Scan [2] copy.pdf) x":      "[a](/spaces/dev/_assets/Scan%20%5B2%5D%20copy.pdf) x",
+		"[e](/spaces/dev/_assets/smile :) b.png)":           "[e](/spaces/dev/_assets/smile%20%3A%29%20b.png)",
+		"[c](_assets/x y.pdf (title)) [d](_assets/a b.pdf)": "[c](_assets/x%20y.pdf (title)) [d](_assets/a%20b.pdf)",
+		"[a](/spaces/dev/_assets/Scan [3] copy.pdf)":        "[a](/spaces/dev/_assets/Scan [3] copy.pdf)",
+	} {
+		if got := EncodeUploadLinks(in, exists); got != want {
 			t.Errorf("EncodeUploadLinks(%q) = %q; want %q", in, got, want)
 		}
 	}

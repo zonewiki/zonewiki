@@ -67,7 +67,7 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 		{place.FromNowhere(place.OneStore), "[[???]]", `<a href="/page/" class="wikilink wikilink-missing">???</a>`},
 	}
 	for _, c := range cases {
-		got := sv.markdown(render.EscapeWikilinkPipes(c.in), &render.Env{Wikilink: sv.wikilinker(rq, slugs, c.f, "")}, true)
+		got := sv.markdown(nil, render.EscapeWikilinkPipes(c.in), &render.Env{Wikilink: sv.wikilinker(rq, slugs, c.f, "")}, true)
 		if got != c.want {
 			t.Errorf("%s from %+v:\n got %s\nwant %s", c.in, c.f, got, c.want)
 		}
@@ -81,7 +81,7 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 func TestRenderLinksMissingLinkOffersTheNameInsideItsSpace(t *testing.T) {
 	sv, rq := renderLinksWiki(t, nil)
 	mine := layouttest.Own("alice", "x")
-	got := sv.markdown("[[x]]", &render.Env{Wikilink: sv.wikilinker(rq, map[string]bool{mine: true}, renderLinksFrom(t, "main/p.md"), layouttest.Own("alice", "p"))}, true)
+	got := sv.markdown(nil, "[[x]]", &render.Env{Wikilink: sv.wikilinker(rq, map[string]bool{mine: true}, renderLinksFrom(t, "main/p.md"), layouttest.Own("alice", "p"))}, true)
 	if !strings.Contains(got, "wikilink-shared-new") || !strings.Contains(got, `href="/page/main/x?from=`) {
 		t.Errorf("a missing main/x beside her own x: %s", got)
 	}
