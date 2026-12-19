@@ -234,7 +234,9 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 // there and read (there: its lists, those moved already, are its own), or
 // a folder of its name holding pages and no file at all (the pages moved,
 // the file not yet written); refused where the store can't see all of
-// that folder (FolderUse). Nothing tells a stop from a private space of
+// that folder (FolderUse); for home (no new private space's name) the
+// folder only with the lists of one she removed (privateSpaceBack).
+// Nothing tells a stop from a private space of
 // hers of the name beside an empty made space: the question says the lists
 // go into the private space there (makePrivateAgainAsk). Never where that
 // folder is a link, a file or a folder that can't be looked at to the end,
@@ -267,7 +269,10 @@ func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.
 		return false, false, nil, err
 	}
 	fileThere, _ := sps.SpaceFileThere(privateSpaceFile(user.Name, sp.Name)) // one that can't be looked at is there
-	return len(inTo) > 0 && !fileThere, false, inFrom, nil
+	// home, no new private space's name, only where a space of hers was
+	// (privateSpaceBack): pages alone tell no stop from a folder of hers.
+	back := place.MakeablePrivateSpaceName(sp.Name) || sps.privateSpaceBack(user.Name, sp.Name)
+	return len(inTo) > 0 && !fileThere && back, false, inFrom, nil
 }
 
 // makePrivateResumeHers: the refusal of Make private again into user's

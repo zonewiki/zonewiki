@@ -56,16 +56,18 @@ func privateSpaceNameRefused(name string) error {
 
 // privateSpaceBack: Only me of name, no new private space's name (home,
 // MakeablePrivateSpaceName) but a private space's (PrivateSpaceName),
-// brings back one user had: their folder of Private of the name holds
-// something (FolderUse: its pages, the lists a Remove kept), as Remove's
-// question and a stopped Make private say. A folder that can't be looked
-// at to the end, or a file at its name, is none.
+// brings back one user had: its task folder holds the lists or tasks a
+// Remove kept (OwnerHolds), as Remove's question says. A folder of
+// Private of the name holding pages alone is no marker of one (any folder
+// of hers may be called so); a task folder that can't be read is none.
 func (sps *Spaces) privateSpaceBack(user, name string) bool {
 	if place.MakeablePrivateSpaceName(name) || !place.PrivateSpaceName(name) {
 		return false
 	}
-	held, notFolder, err := sps.FolderUse(place.PrivateSpaceFolder(user, name))
-	return err == nil && held && !notFolder
+	sps.TaskFiles.Lock()
+	defer sps.TaskFiles.Unlock()
+	held, err := sps.OwnerHolds(taskmodel.PrivateSpaceOwner(user, name))
+	return err == nil && held.Any()
 }
 
 // ownPrivateSpace: user has the private space name, its file read, and
