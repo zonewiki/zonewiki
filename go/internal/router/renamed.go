@@ -6,8 +6,11 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
+	"strconv"
+	"strings"
 	"zonewiki/internal/storage"
 )
 
@@ -37,10 +40,14 @@ type Names struct {
 
 // Renamed: st seen with n's names. It is a storage.Store and a
 // storage.Grepper (st's grep, or storage.GrepTexts where st has none);
-// what st holds beside them (Upkeep, Remote) it doesn't hand on. The
-// texts it leaves as they are: Diff's (its headers name st's rels),
-// Skipped.Entries' (each a path and why, as the store wrote it), and
-// the words of st's errors.
+// what st holds beside them (Upkeep, Remote) it doesn't hand on, nor
+// a store's test hooks (storagetest's PlacingFailer, TaskLandingNoter):
+// they name st's own rels, and passing them on would mean translating
+// the rels in their arguments for tests alone. The texts it leaves as
+// they are: Diff's (its headers name st's rels), a Skipped entry's but
+// for a quoted rel it starts with (as gitstore's Files().Entries
+// writes them; the others are free words), and the words of st's
+// errors.
 func Renamed(st storage.Store, n Names) storage.Store { return &renamed{st: st, n: n} }
 
 // renamed: Renamed's store.
@@ -87,22 +94,58 @@ func (e *prefixed) Error() string { return e.prefix + ": " + e.err.Error() }
 // Unwrap: the store's own error, so errors.Is and errors.As still find it.
 func (e *prefixed) Unwrap() error { return e.err }
 
-// skipped: err with each Skipped in it, alone, joined or prefixed, seen
-// with n's names; its Entries as they are.
+// skipped: err with each Skipped in it, alone, joined, prefixed or
+// wrapped once, seen with n's names.
 func (n Names) skipped(err error) error {
 	switch e := err.(type) {
 	case *prefixed:
 		return &prefixed{e.prefix, n.skipped(e.err)}
 	case *storage.Skipped:
-		return &storage.Skipped{Entries: e.Entries, Folders: n.rels(e.Folders), Pages: n.rels(e.Pages), Files: n.rels(e.Files)}
+		return &storage.Skipped{Entries: n.entries(e.Entries), Folders: n.rels(e.Folders), Pages: n.rels(e.Pages), Files: n.rels(e.Files)}
 	case interface{ Unwrap() []error }:
 		var errs []error
 		for _, one := range e.Unwrap() {
 			errs = append(errs, n.skipped(one))
 		}
 		return errors.Join(errs...)
+	case interface{ Unwrap() error }:
+		return n.rewrapped(err, e.Unwrap())
 	}
 	return err
+}
+
+// rewrapped: err, a wrapper of inner, around inner seen with n's names,
+// its words kept where they name inner's; err itself where inner holds
+// no Skipped.
+func (n Names) rewrapped(err, inner error) error {
+	var s *storage.Skipped
+	if !errors.As(inner, &s) {
+		return err
+	}
+	out := n.skipped(inner)
+	before, after, ok := strings.Cut(err.Error(), inner.Error())
+	if !ok {
+		return fmt.Errorf("%s: %w", err.Error(), out)
+	}
+	return fmt.Errorf("%s%w%s", before, out, after)
+}
+
+// entries: a Skipped's entries, the quoted rel one starts with seen with
+// n's names; an entry without one as it is.
+func (n Names) entries(inner []string) []string {
+	if inner == nil {
+		return nil
+	}
+	out := make([]string, len(inner))
+	for i, entry := range inner {
+		out[i] = entry
+		if q, err := strconv.QuotedPrefix(entry); err == nil {
+			if rel, err := strconv.Unquote(q); err == nil {
+				out[i] = strconv.Quote(n.Rel(rel)) + entry[len(q):]
+			}
+		}
+	}
+	return out
 }
 
 // rels: the store's rels seen with n's names; nil stays nil.

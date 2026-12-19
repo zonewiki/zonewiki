@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"slices"
@@ -27,7 +28,7 @@ type underFake struct {
 
 // underSkipped: the fake's listing's error, a Skipped of its own names.
 func underSkipped() error {
-	return &storage.Skipped{Entries: []string{`"x": why`}, Folders: []string{"x"}, Pages: []string{"x/p"}, Files: []string{"x/f"}}
+	return &storage.Skipped{Entries: []string{`"x": why`, "x: a store's own words"}, Folders: []string{"x"}, Pages: []string{"x/p"}, Files: []string{"x/f"}}
 }
 
 // underChange: the fake's version, a move of a.md to b.md.
@@ -167,29 +168,30 @@ func (f underFakeFile) Info() storage.FileInfo { return storage.FileInfo{Rel: f.
 // this list to the fields of the storage interface.
 var underFields = map[string]func(t *testing.T, st storage.Store, f *underFake){
 	"PageInfo.Slug": func(t *testing.T, st storage.Store, f *underFake) {
-		p, err := st.Stat(ctx, "dev/notes/a")
-		want(t, "Stat", f.rel, "notes/a", p.Slug, "dev/notes/a", err)
+		p, err := st.Stat(underCtx, "dev/notes/a")
+		underWant(t, "Stat", f.rel, "notes/a", p.Slug, "dev/notes/a", err)
 		var got []string
-		err = st.List(ctx, storage.Whole(), func(p storage.PageInfo) bool { got = append(got, p.Slug); return true })
-		want(t, "List", "", "", got, []string{"dev/a"}, err)
+		err = st.List(underCtx, storage.Whole(), func(p storage.PageInfo) bool { got = append(got, p.Slug); return true })
+		underWant(t, "List", "", "", got, []string{"dev/a"}, err)
 		got = nil
-		err = st.Texts(ctx, storage.Whole(), func(p storage.PageInfo, _ string) bool { got = append(got, p.Slug); return true })
-		want(t, "Texts", "", "", got, []string{"dev/a"}, err)
+		err = st.Texts(underCtx, storage.Whole(), func(p storage.PageInfo, _ string) bool { got = append(got, p.Slug); return true })
+		underWant(t, "Texts", "", "", got, []string{"dev/a"}, err)
 		var names []string
-		_ = st.Names(ctx, storage.Whole(), func(s string) bool { names = append(names, s); return true })
-		want(t, "Names", "", "", names, []string{"dev/a"}, nil)
-		_, _, err = st.Read(ctx, "dev/b")
-		want(t, "Read", f.rel, "b", "", "", err)
-		folders, err := st.Folders(ctx, "dev/notes")
-		want(t, "Folders", f.rel, "notes", folders, []string{"dev/notes/x"}, err)
-		folders, err = st.Folders(ctx, "dev")
-		want(t, "Folders of the store's own folder", f.rel, "", folders, []string{"dev/x"}, err)
-		taken, err := st.Taken(ctx, "dev/Notes")
-		want(t, "Taken", f.rel, "Notes", taken, true, err)
+		_ = st.Names(underCtx, storage.Whole(), func(s string) bool { names = append(names, s); return true })
+		underWant(t, "Names", "", "", names, []string{"dev/a"}, nil)
+		_, _, err = st.Read(underCtx, "dev/b")
+		underWant(t, "Read", f.rel, "b", "", "", err)
+		folders, err := st.Folders(underCtx, "dev/notes")
+		underWant(t, "Folders", f.rel, "notes", folders, []string{"dev/notes/x"}, err)
+		folders, err = st.Folders(underCtx, "dev")
+		underWant(t, "Folders of the store's own folder", f.rel, "", folders, []string{"dev/x"}, err)
+		taken, err := st.Taken(underCtx, "dev/Notes")
+		underWant(t, "Taken", f.rel, "Notes", taken, true, err)
 	},
 	"Skipped.Folders": underSkippedCheck,
 	"Skipped.Pages":   underSkippedCheck,
 	"Skipped.Files":   underSkippedCheck,
+	"Skipped.Entries": underSkippedCheck,
 	"Write.Rel":       underLandCheck,
 	"Write.From":      underLandCheck,
 	"Expect.Rel":      underLandCheck,
@@ -201,14 +203,14 @@ var underFields = map[string]func(t *testing.T, st storage.Store, f *underFake){
 	"FileChange.Rel":  underChangeCheck,
 	"FileChange.From": underChangeCheck,
 	"LogAsk.Rel": func(t *testing.T, st storage.Store, f *underFake) {
-		err := st.Log(ctx, storage.LogAsk{Rel: "dev/a.md"}, func(storage.Change) bool { return true })
-		want(t, "Log", f.log.Rel, "a.md", f.log.In, storage.Scope{}, err)
+		err := st.Log(underCtx, storage.LogAsk{Rel: "dev/a.md"}, func(storage.Change) bool { return true })
+		underWant(t, "Log", f.log.Rel, "a.md", f.log.In, storage.Scope{}, err)
 	},
 	"LogAsk.In": func(t *testing.T, st storage.Store, f *underFake) {
-		err := st.Log(ctx, storage.LogAsk{In: storage.Under("dev/notes", "main")}, func(storage.Change) bool { return true })
-		want(t, "Log", f.log.Rel, "", f.log.In, storage.Under("notes"), err)
-		err = st.Log(ctx, storage.LogAsk{In: storage.Under("Dev/Notes"), Fold: true}, func(storage.Change) bool { return true })
-		want(t, "Log folded", f.log.Rel, "", f.log.In, storage.Under("notes"), err)
+		err := st.Log(underCtx, storage.LogAsk{In: storage.Under("dev/notes", "main")}, func(storage.Change) bool { return true })
+		underWant(t, "Log", f.log.Rel, "", f.log.In, storage.Under("notes"), err)
+		err = st.Log(underCtx, storage.LogAsk{In: storage.Under("Dev/Notes"), Fold: true}, func(storage.Change) bool { return true })
+		underWant(t, "Log folded", f.log.Rel, "", f.log.In, storage.Under("notes"), err)
 	},
 	"DiffAsk.FromRel": underDiffCheck,
 	"DiffAsk.ToRel":   underDiffCheck,
@@ -216,42 +218,42 @@ var underFields = map[string]func(t *testing.T, st storage.Store, f *underFake){
 	"Removal.To":      underDeletedCheck,
 	"DeletedAsk.Rel":  underDeletedCheck,
 	"DeletedAsk.In": func(t *testing.T, st storage.Store, f *underFake) {
-		err := st.Deleted(ctx, storage.DeletedAsk{In: storage.Under("dev/notes")}, func(storage.Removal) bool { return true })
-		want(t, "Deleted", f.deleted.Rel, "", f.deleted.In, storage.Under("notes"), err)
+		err := st.Deleted(underCtx, storage.DeletedAsk{In: storage.Under("dev/notes")}, func(storage.Removal) bool { return true })
+		underWant(t, "Deleted", f.deleted.Rel, "", f.deleted.In, storage.Under("notes"), err)
 	},
 	"UnversionedAsk.Rel": underUnversionedCheck,
 	"UnversionedAsk.In": func(t *testing.T, st storage.Store, f *underFake) {
-		_, err := st.Unversioned(ctx, storage.UnversionedAsk{In: storage.In("dev")})
-		want(t, "Unversioned", f.unver.Rel, "", f.unver.In, storage.In(""), err)
+		_, err := st.Unversioned(underCtx, storage.UnversionedAsk{In: storage.In("dev")})
+		underWant(t, "Unversioned", f.unver.Rel, "", f.unver.In, storage.In(""), err)
 	},
 	"Unversioned.Rel": underUnversionedCheck,
 	"FileInfo.Rel": func(t *testing.T, st storage.Store, f *underFake) {
-		fi, err := st.Files().Stat(ctx, "dev/_assets/f.png")
-		want(t, "Files().Stat", f.rel, "_assets/f.png", fi.Rel, "dev/_assets/f.png", err)
-		file, err := st.Files().Open(ctx, "dev/_assets/g.png")
+		fi, err := st.Files().Stat(underCtx, "dev/_assets/f.png")
+		underWant(t, "Files().Stat", f.rel, "_assets/f.png", fi.Rel, "dev/_assets/f.png", err)
+		file, err := st.Files().Open(underCtx, "dev/_assets/g.png")
 		if err != nil {
 			t.Fatal(err)
 		}
-		want(t, "Files().Open", f.rel, "_assets/g.png", file.Info().Rel, "dev/_assets/g.png", file.Close())
-		list, err := st.Files().List(ctx, "dev/_assets")
-		want(t, "Files().List", f.rel, "_assets", list, []storage.FileInfo{{Rel: "dev/_assets/f.png"}}, err)
+		underWant(t, "Files().Open", f.rel, "_assets/g.png", file.Info().Rel, "dev/_assets/g.png", file.Close())
+		list, err := st.Files().List(underCtx, "dev/_assets")
+		underWant(t, "Files().List", f.rel, "_assets", list, []storage.FileInfo{{Rel: "dev/_assets/f.png"}}, err)
 	},
 	"Entry.Rel": func(t *testing.T, st storage.Store, f *underFake) {
 		var got []string
-		err := st.Files().Entries(ctx, storage.Under("dev/_assets"), func(e storage.Entry) bool { got = append(got, e.Rel); return true })
-		want(t, "Files().Entries", "", "", got, []string{"dev/_assets/f.png"}, err)
-		want(t, "Files().Entries' scope", "", "", f.scope, storage.Under("_assets"), nil)
+		err := st.Files().Entries(underCtx, storage.Under("dev/_assets"), func(e storage.Entry) bool { got = append(got, e.Rel); return true })
+		underWant(t, "Files().Entries", "", "", got, []string{"dev/_assets/f.png"}, err)
+		underWant(t, "Files().Entries' scope", "", "", f.scope, storage.Under("_assets"), nil)
 	},
 	"GrepAsk.In":   underGrepCheck,
 	"GrepHit.Slug": underGrepCheck,
 }
 
-// ctx: the tests' context.
-var ctx = context.Background()
+// underCtx: the tests' context.
+var underCtx = context.Background()
 
-// want: what the store was asked (asked, wanted inner) and what came out
+// underWant: what the store was asked (asked, wanted inner) and what came out
 // (got, wanted out), with no error.
-func want[A, B any](t *testing.T, what string, asked, inner A, got, out B, err error) {
+func underWant[A, B any](t *testing.T, what string, asked, inner A, got, out B, err error) {
 	t.Helper()
 	if !reflect.DeepEqual(asked, inner) || !reflect.DeepEqual(got, out) || err != nil {
 		t.Errorf("%s: asked %+v, handed out %+v, %v; want asked %+v, handed out %+v", what, asked, got, err, inner, out)
@@ -259,13 +261,30 @@ func want[A, B any](t *testing.T, what string, asked, inner A, got, out B, err e
 }
 
 func underSkippedCheck(t *testing.T, st storage.Store, f *underFake) {
-	err := st.Names(ctx, storage.Under("dev/x"), func(string) bool { return true })
+	err := st.Names(underCtx, storage.Under("dev/x"), func(string) bool { return true })
 	var s *storage.Skipped
 	if !errors.As(err, &s) || !storage.OnlySkipped(err) || !strings.HasPrefix(err.Error(), "dev: ") {
 		t.Fatalf("Names: %v; want a Skipped, the store's folder named", err)
 	}
-	want(t, "Names' Skipped", f.scope, storage.Under("x"), *s, storage.Skipped{Entries: []string{`"x": why`},
+	underWant(t, "Names' Skipped", f.scope, storage.Under("x"), *s, storage.Skipped{Entries: []string{`"dev/x": why`, "x: a store's own words"},
 		Folders: []string{"dev/x"}, Pages: []string{"dev/x/p"}, Files: []string{"dev/x/f"}}, nil)
+}
+
+// TestUnderTranslatesASkippedWrapped: a Skipped wrapped with one %w is
+// seen with the wiki's names, the wrapper's words kept around it.
+func TestUnderTranslatesASkippedWrapped(t *testing.T) {
+	t.Parallel()
+	err := Below("dev").err(fmt.Errorf("listing: %w (late)", underSkipped()))
+	var s *storage.Skipped
+	if !errors.As(err, &s) || !storage.OnlySkipped(err) {
+		t.Fatalf("err: %v; want a Skipped", err)
+	}
+	out := storage.Skipped{Entries: []string{`"dev/x": why`, "x: a store's own words"},
+		Folders: []string{"dev/x"}, Pages: []string{"dev/x/p"}, Files: []string{"dev/x/f"}}
+	underWant(t, "the wrapped Skipped", "", "", *s, out, nil)
+	if text := "dev: listing: " + out.Error() + " (late)"; err.Error() != text {
+		t.Errorf("err: %q; want %q", err.Error(), text)
+	}
 }
 
 func underLandCheck(t *testing.T, st storage.Store, f *underFake) {
@@ -277,15 +296,15 @@ func underLandCheck(t *testing.T, st storage.Store, f *underFake) {
 	l := storage.Landing{User: "alice", Message: "dev/a.md moved", Also: []string{"dev/c.md"},
 		Writes: []storage.Write{{Rel: "dev/b.md", From: "dev/a.md"}, {Rel: "dev/x.md"}},
 		Expect: []storage.Expect{{Rel: "dev/a.md"}}}
-	d, err := st.Land(ctx, l)
+	d, err := st.Land(underCtx, l)
 	inner := storage.Landing{User: "alice", Message: "dev/a.md moved", Also: []string{"c.md"},
 		Writes: []storage.Write{{Rel: "b.md", From: "a.md"}, {Rel: "x.md"}},
 		Expect: []storage.Expect{{Rel: "a.md"}}}
 	out := storage.Landed{Changed: []string{"dev/a.md"}, At: map[string]storage.Stamp{"dev/a.md": {}}, Written: []string{"dev/a.md"},
 		Failed: []storage.WriteErr{{Rel: "dev/b.md", Err: errors.New("no")}}}
-	want(t, "Land", f.landing, inner, d, out, err)
-	want(t, "the Step and Landed hooks", "", "", hooked, []any{storage.StepCommit, l, l, out}, nil)
-	_, err = st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "dev/a.md", From: "main/a.md"}}})
+	underWant(t, "Land", f.landing, inner, d, out, err)
+	underWant(t, "the Step and Landed hooks", "", "", hooked, []any{storage.StepCommit, l, l, out}, nil)
+	_, err = st.Land(underCtx, storage.Landing{Writes: []storage.Write{{Rel: "dev/a.md", From: "main/a.md"}}})
 	if !errors.Is(err, storage.ErrBadName) {
 		t.Errorf("a move from another store's rel: %v; want ErrBadName", err)
 	}
@@ -293,36 +312,36 @@ func underLandCheck(t *testing.T, st storage.Store, f *underFake) {
 
 func underChangeCheck(t *testing.T, st storage.Store, f *underFake) {
 	out := []storage.FileChange{{Rel: "dev/b.md", How: storage.Moved, From: "dev/a.md"}}
-	c, err := st.Change(ctx, "v1")
-	want(t, "Change", "", "", c.Files, out, err)
+	c, err := st.Change(underCtx, "v1")
+	underWant(t, "Change", "", "", c.Files, out, err)
 	var got []storage.FileChange
-	err = st.Log(ctx, storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool { got = append(got, c.Files...); return true })
-	want(t, "Log", "", "", got, out, err)
+	err = st.Log(underCtx, storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool { got = append(got, c.Files...); return true })
+	underWant(t, "Log", "", "", got, out, err)
 	got = nil
-	err = st.Changes(ctx, []storage.Version{"v1"}, storage.ChangesAsk{}, func(c storage.Change) bool { got = append(got, c.Files...); return true })
-	want(t, "Changes", "", "", got, out, err)
+	err = st.Changes(underCtx, []storage.Version{"v1"}, storage.ChangesAsk{}, func(c storage.Change) bool { got = append(got, c.Files...); return true })
+	underWant(t, "Changes", "", "", got, out, err)
 	if underChange.Files[0].Rel != "b.md" {
 		t.Error("the store's own Change was changed")
 	}
 }
 
 func underDiffCheck(t *testing.T, st storage.Store, f *underFake) {
-	d, err := st.Diff(ctx, storage.DiffAsk{From: "v1", FromRel: "dev/a.md", ToRel: "dev/b.md"})
-	want(t, "Diff", f.diff, storage.DiffAsk{From: "v1", FromRel: "a.md", ToRel: "b.md"}, d, "--- a/a.md\n", err)
-	_, err = st.Diff(ctx, storage.DiffAsk{FromRel: "dev/a.md"})
-	want(t, "Diff to now", f.diff, storage.DiffAsk{FromRel: "a.md"}, "", "", err)
+	d, err := st.Diff(underCtx, storage.DiffAsk{From: "v1", FromRel: "dev/a.md", ToRel: "dev/b.md"})
+	underWant(t, "Diff", f.diff, storage.DiffAsk{From: "v1", FromRel: "a.md", ToRel: "b.md"}, d, "--- a/a.md\n", err)
+	_, err = st.Diff(underCtx, storage.DiffAsk{FromRel: "dev/a.md"})
+	underWant(t, "Diff to now", f.diff, storage.DiffAsk{FromRel: "a.md"}, "", "", err)
 }
 
 func underDeletedCheck(t *testing.T, st storage.Store, f *underFake) {
 	var got []storage.Removal
-	err := st.Deleted(ctx, storage.DeletedAsk{Rel: "dev/a.md"}, func(m storage.Removal) bool { got = append(got, m); return true })
-	want(t, "Deleted", f.deleted.Rel, "a.md", got, []storage.Removal{{Version: "v1", Rel: "dev/a.md", To: "dev/b.md"},
+	err := st.Deleted(underCtx, storage.DeletedAsk{Rel: "dev/a.md"}, func(m storage.Removal) bool { got = append(got, m); return true })
+	underWant(t, "Deleted", f.deleted.Rel, "a.md", got, []storage.Removal{{Version: "v1", Rel: "dev/a.md", To: "dev/b.md"},
 		{Version: "v1", Rel: "dev/c.md"}}, err)
 }
 
 func underUnversionedCheck(t *testing.T, st storage.Store, f *underFake) {
-	un, err := st.Unversioned(ctx, storage.UnversionedAsk{Rel: "dev/u.md"})
-	want(t, "Unversioned", f.unver.Rel, "u.md", un, []storage.Unversioned{{Rel: "dev/u.md", How: storage.Changed}}, err)
+	un, err := st.Unversioned(underCtx, storage.UnversionedAsk{Rel: "dev/u.md"})
+	underWant(t, "Unversioned", f.unver.Rel, "u.md", un, []storage.Unversioned{{Rel: "dev/u.md", How: storage.Changed}}, err)
 }
 
 func underGrepCheck(t *testing.T, st storage.Store, f *underFake) {
@@ -330,8 +349,8 @@ func underGrepCheck(t *testing.T, st storage.Store, f *underFake) {
 	if !ok {
 		t.Fatal("no Grepper")
 	}
-	hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: "dev/", In: storage.Under("dev/a")})
-	want(t, "Grep", f.grep, storage.GrepAsk{Pattern: "dev/", In: storage.Under("a")}, hits,
+	hits, err := g.Grep(underCtx, storage.GrepAsk{Pattern: "dev/", In: storage.Under("dev/a")})
+	underWant(t, "Grep", f.grep, storage.GrepAsk{Pattern: "dev/", In: storage.Under("a")}, hits,
 		[]storage.GrepHit{{Slug: "dev/a", Number: 1, Line: "a/b"}}, err)
 }
 
@@ -362,19 +381,19 @@ func TestUnderKeepsOtherStoresRelsOut(t *testing.T) {
 	f := &underFake{}
 	st := under("dev", f)
 	for _, rel := range []string{"main/a.md", "devs/a.md", "de", "", "dev/"} {
-		if _, _, err := st.Read(ctx, rel); !errors.Is(err, storage.ErrNotExist) {
+		if _, _, err := st.Read(underCtx, rel); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Read(%q): %v; want ErrNotExist", rel, err)
 		}
-		if _, err := st.TextAt(ctx, "v1", rel); !errors.Is(err, storage.ErrNotExist) {
+		if _, err := st.TextAt(underCtx, "v1", rel); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("TextAt(%q): %v; want ErrNotExist", rel, err)
 		}
-		if _, err := st.Files().Open(ctx, rel); !errors.Is(err, storage.ErrNotExist) {
+		if _, err := st.Files().Open(underCtx, rel); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Files().Open(%q): %v; want ErrNotExist", rel, err)
 		}
-		if taken, err := st.Taken(ctx, rel); taken || !errors.Is(err, storage.ErrBadName) {
+		if taken, err := st.Taken(underCtx, rel); taken || !errors.Is(err, storage.ErrBadName) {
 			t.Errorf("Taken(%q): %v, %v; want ErrBadName", rel, taken, err)
 		}
-		if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: rel}}}); !errors.Is(err, storage.ErrBadName) {
+		if _, err := st.Land(underCtx, storage.Landing{Writes: []storage.Write{{Rel: rel}}}); !errors.Is(err, storage.ErrBadName) {
 			t.Errorf("Land of %q: %v; want ErrBadName", rel, err)
 		}
 		if f.rel != "" || f.landing.Writes != nil {
@@ -384,7 +403,7 @@ func TestUnderKeepsOtherStoresRelsOut(t *testing.T) {
 	called := false
 	see := func(string) bool { called = true; return true }
 	for _, in := range []storage.Scope{storage.Under("main"), storage.In(""), {}} {
-		if err := st.Names(ctx, in, see); err != nil || called {
+		if err := st.Names(underCtx, in, see); err != nil || called {
 			t.Errorf("Names(%+v): %v, called %v; want nothing", in, err, called)
 		}
 	}
@@ -405,31 +424,31 @@ func TestUnderAsksNothingOfItsFolderAsAFile(t *testing.T) {
 	f := &underFake{}
 	st := under("dev", f)
 	whole := storage.Whole()
-	if err := st.Log(ctx, storage.LogAsk{Rel: "dev", In: whole}, func(storage.Change) bool { return true }); err != nil || !reflect.DeepEqual(f.log, storage.LogAsk{}) {
+	if err := st.Log(underCtx, storage.LogAsk{Rel: "dev", In: whole}, func(storage.Change) bool { return true }); err != nil || !reflect.DeepEqual(f.log, storage.LogAsk{}) {
 		t.Errorf("Log of the file dev: %v, the store asked %+v; want nothing asked", err, f.log)
 	}
-	if err := st.Deleted(ctx, storage.DeletedAsk{Rel: "dev", In: whole}, func(storage.Removal) bool { return true }); err != nil || !reflect.DeepEqual(f.deleted, storage.DeletedAsk{}) {
+	if err := st.Deleted(underCtx, storage.DeletedAsk{Rel: "dev", In: whole}, func(storage.Removal) bool { return true }); err != nil || !reflect.DeepEqual(f.deleted, storage.DeletedAsk{}) {
 		t.Errorf("Deleted of the file dev: %v, the store asked %+v; want nothing asked", err, f.deleted)
 	}
-	if got, err := st.Unversioned(ctx, storage.UnversionedAsk{Rel: "dev", In: whole}); err != nil || got != nil || !reflect.DeepEqual(f.unver, storage.UnversionedAsk{}) {
+	if got, err := st.Unversioned(underCtx, storage.UnversionedAsk{Rel: "dev", In: whole}); err != nil || got != nil || !reflect.DeepEqual(f.unver, storage.UnversionedAsk{}) {
 		t.Errorf("Unversioned of the file dev: %v, %v, the store asked %+v; want nothing asked", got, err, f.unver)
 	}
-	if _, err := st.Diff(ctx, storage.DiffAsk{FromRel: "dev"}); !errors.Is(err, storage.ErrNotExist) || !reflect.DeepEqual(f.diff, storage.DiffAsk{}) {
+	if _, err := st.Diff(underCtx, storage.DiffAsk{FromRel: "dev"}); !errors.Is(err, storage.ErrNotExist) || !reflect.DeepEqual(f.diff, storage.DiffAsk{}) {
 		t.Errorf("Diff of the file dev: %v, the store asked %+v; want ErrNotExist", err, f.diff)
 	}
-	if _, _, err := st.Read(ctx, "dev"); !errors.Is(err, storage.ErrNotExist) {
+	if _, _, err := st.Read(underCtx, "dev"); !errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("Read of dev: %v; want ErrNotExist", err)
 	}
-	if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "dev"}}}); !errors.Is(err, storage.ErrBadName) {
+	if _, err := st.Land(underCtx, storage.Landing{Writes: []storage.Write{{Rel: "dev"}}}); !errors.Is(err, storage.ErrBadName) {
 		t.Errorf("Land of dev: %v; want ErrBadName", err)
 	}
-	if taken, err := st.Taken(ctx, "dev"); taken || !errors.Is(err, storage.ErrBadName) {
+	if taken, err := st.Taken(underCtx, "dev"); taken || !errors.Is(err, storage.ErrBadName) {
 		t.Errorf("Taken(dev): %v, %v; want ErrBadName", taken, err)
 	}
 	if f.rel != "" {
 		t.Errorf("the file dev reached the store as %q", f.rel)
 	}
-	if got, err := st.Folders(ctx, "dev"); err != nil || !reflect.DeepEqual(got, []string{"dev/x"}) {
+	if got, err := st.Folders(underCtx, "dev"); err != nil || !reflect.DeepEqual(got, []string{"dev/x"}) {
 		t.Errorf("Folders(dev): %q, %v; want the store's top, [dev/x]", got, err)
 	}
 }
@@ -461,7 +480,6 @@ var underUntouched = map[string]string{
 	"GrepHit.Line":        "a page's line",
 	"GrepError.Pattern":   "the dialect's words",
 	"GrepError.Detail":    "the grep's words",
-	"Skipped.Entries":     "each a path and why, as the store wrote it (design-router 1.2: a store's words)",
 }
 
 // Every field of the storage interface's asks and answers that holds a
@@ -503,7 +521,7 @@ func TestUnderListsEveryRelField(t *testing.T) {
 				if !fl.IsExported() || fl.Anonymous {
 					continue
 				}
-				if stringy(fl.Type) {
+				if underStringy(fl.Type) {
 					fields = append(fields, ty.Name()+"."+fl.Name)
 				}
 				walk(fl.Type)
@@ -533,16 +551,16 @@ func TestUnderListsEveryRelField(t *testing.T) {
 	}
 }
 
-// stringy: ty holds a string a rel could be: a string, a pointer, slice
+// underStringy: ty holds a string a rel could be: a string, a pointer, slice
 // or map of strings (or keyed by them), or a Scope.
-func stringy(ty reflect.Type) bool {
+func underStringy(ty reflect.Type) bool {
 	switch ty.Kind() {
 	case reflect.String:
 		return true
 	case reflect.Pointer, reflect.Slice:
-		return stringy(ty.Elem())
+		return underStringy(ty.Elem())
 	case reflect.Map:
-		return stringy(ty.Key()) || stringy(ty.Elem())
+		return underStringy(ty.Key()) || underStringy(ty.Elem())
 	}
 	return ty == reflect.TypeFor[storage.Scope]()
 }
