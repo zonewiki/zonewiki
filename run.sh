@@ -54,7 +54,8 @@ Only in a checkout:
   test                     gofmt, go vet, go test -race, the unit/API tests
   api                      the unit/API tests alone, for narrowed runs
                            (-k, a file); a change lands after test
-  quick [go/PKG…|go/FILE.go…] [tests/FILE…] [-run RE] [-k EXPR] [-shuffle on|off|N]
+  quick [go/PKG…|go/FILE.go…] [tests/FILE…] [-run RE] [-k EXPR]
+        [-shuffle on|off|N]
         [-count N]         while building: gofmt, go vet, go test (no -race)
                            of the packages and the root's guards, pytest
                            of the files; without any, what differs from
@@ -620,12 +621,19 @@ case "${1:-up}" in
       [[ -z $root ]] || pkgs+=(.)
     fi
     # Each package and test file once, in a stable order (no mapfile: bash 3.2).
-    list=$(printf '%s\n' "${pkgs[@]}" | sort -u) pkgs=()
-    while IFS= read -r a; do [[ -z $a ]] || pkgs+=("$a"); done <<<"$list"
+    # The SQLite store builds only with its tag: checked apart, with it.
+    list=$(printf '%s\n' "${pkgs[@]}" | sort -u) pkgs=() tagged=
+    while IFS= read -r a; do
+      case "$a" in
+        '') ;;
+        ./internal/sqlitestore|./internal/sqlitestore/) tagged=./internal/sqlitestore ;;
+        *) pkgs+=("$a") ;;
+      esac
+    done <<<"$list"
     list=$(printf '%s\n' "${pyargs[@]}" | sort -u) pyargs=()
     while IFS= read -r a; do [[ -z $a ]] || pyargs+=("$a"); done <<<"$list"
     [[ ${#kargs[@]} -eq 0 ]] || pyargs+=("${kargs[@]}")
-    if [[ ${#pkgs[@]} -eq 0 && ${#pyargs[@]} -eq 0 ]]; then
+    if [[ ${#pkgs[@]} -eq 0 && -z $tagged && ${#pyargs[@]} -eq 0 ]]; then
       say "Nothing to check: no Go package or test file named, and none changed against main."
       exit 0
     fi
@@ -634,12 +642,13 @@ case "${1:-up}" in
     guards=
     if [[ ${#pkgs[@]} -gt 0 ]] && { [[ -n $gorun ]] || ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; }; then guards=1; fi
     image=$(build_image zonewiki-tools -f Containerfile.tools)
-    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${guards:+, the guards}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
+    if [[ -n $tagged && -z $guards ]] && ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; then guards=1; fi
+    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${tagged:+ $tagged (-tags sqlitestore)}${guards:+, the guards}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
     # The fuzz's knobs (tests/e2e/test_together_fuzz.py) and the editors'
     # simulation's (tests/test_editsim.py), where set.
     fuzz=()
     for v in FUZZ_SEEDS FUZZ_STEPS FUZZ_REPLAY FUZZ_SHRINK SIM_ORDERS SIM_SEED SIM_ORDER SIM_PROFILE SIM_STEPS; do [[ -z ${!v} ]] || fuzz+=(-e "$v=${!v}"); done
-    in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_RUN=$gorun" \
+    in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_TAGGED=$tagged" -e "QUICK_RUN=$gorun" \
       -e "QUICK_SHUFFLE=$goshuffle" -e "QUICK_COUNT=$gocount" "${fuzz[@]}" \
       -e "QUICK_GUARDS=$guards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh -c \
       'if [ -n "$QUICK_PKGS" ]; then
@@ -647,6 +656,12 @@ case "${1:-up}" in
          (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
            go vet $QUICK_PKGS &&
            setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_PKGS) || exit 1
+       fi
+       if [ -n "$QUICK_TAGGED" ]; then
+         echo "==> gofmt, go vet, go test -tags sqlitestore $QUICK_TAGGED (without -race)" >&2
+         (cd go && f=$(gofmt -l .) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
+           go vet -tags sqlitestore $QUICK_TAGGED &&
+           setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGGED) || exit 1
        fi
        if [ -n "$QUICK_GUARDS" ]; then
          echo "==> go test . (the guards, whole)" >&2

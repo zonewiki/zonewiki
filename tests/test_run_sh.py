@@ -411,13 +411,13 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
     assert "gofmt -l ." in run and "go vet ./..." in run and "go test -race -cover -coverprofile=\"$prof\" -timeout 20m ./..." in run and "--ignore=tests/e2e" in run
     # Each package's own coverage, from the race run (scripts/owncoverage.sh).
     assert '-timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&' in run
-    # Every Go test run (race, no-simd, faultpoints, sqlitestore's two) without
+    # Every Go test run (race, no-simd, faultpoints, sqlitestore's three) without
     # root's DAC capabilities, so the unreadable-file tests run rather than
     # skip; pytest keeps them.
     assert 'nodac="setpriv --bounding-set=-dac_override,-dac_read_search"' in run
     assert run.count("setpriv") == 1
     runs = re.findall(r"(\S+) go test [-.]", run)  # the word before each run (or a heading's "==>")
-    assert runs.count("$nodac") == 6 and set(runs) == {"$nodac", "\"==>"}, runs
+    assert runs.count("$nodac") == 7 and set(runs) == {"$nodac", "\"==>"}, runs
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
 
 
@@ -458,7 +458,7 @@ def test_quick_checks_what_it_is_named_without_waiting_for_the_lock(sandbox):
     assert "Another test run" not in r.stderr and "./run.sh test is the full check" in r.stderr
     run = _quick_run(log)
     assert "-v zt-gocache:/root/.cache/go-build " in run
-    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_TAGGED= -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
     assert "go test -race" not in run and "go vet $QUICK_PKGS" in run
     assert run.rstrip().endswith("-- tests/test_routes.py -k Auth")
 
@@ -494,8 +494,19 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
     r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
-    assert "-e QUICK_PKGS=. ./internal/fold ./internal/left ./internal/web ./internal/wiki -e QUICK_RUN= " in run and "-e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_PKGS=. ./internal/fold ./internal/left ./internal/web ./internal/wiki -e QUICK_TAGGED= -e QUICK_RUN= " in run and "-e QUICK_PYTEST=1 " in run
     assert run.rstrip().endswith("-- tests/test_js_guards.py tests/test_new.py tests/test_old.py")
+
+
+def test_quick_checks_the_sqlite_store_apart_with_its_tag(sandbox):
+    # Its files all carry the tag: a plain go test of it fails to build.
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", "go/internal/sqlitestore", "go/internal/wiki"], cwd=repo, env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    run = _quick_run(log)
+    assert "-e QUICK_PKGS=./internal/wiki -e QUICK_TAGGED=./internal/sqlitestore " in run and "-e QUICK_GUARDS=1 " in run
+    assert "go test -tags sqlitestore" in run and "go vet -tags sqlitestore $QUICK_TAGGED" in run
 
 
 def test_quick_with_nothing_changed_runs_nothing(sandbox):
