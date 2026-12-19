@@ -256,6 +256,11 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 				if !isKey(f) {
 					t.Errorf("%+v: folder %q is no store's key", p, f)
 				}
+				// A user's or a made space's folder is never main's key:
+				// that would read their pages as everyone's.
+				if (p.Kind == place.OfSpace || p.Kind == place.OfUser) && f == l.MainFolder() {
+					t.Errorf("%+v: folder %q, the main space's", p, f)
+				}
 			}
 		case "AddressedFolder", "PrivateSpaceFolder":
 			var f string

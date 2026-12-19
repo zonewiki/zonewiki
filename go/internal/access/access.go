@@ -629,7 +629,7 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 	switch top := strings.ToLower(path.Clean(folder)); {
 	case ac.CanSee(user, folder+"/page"):
 		return true
-	case HoldsFolders(top):
+	case ac.HoldsFolders(top):
 		return ac.HasPrivate(user) || len(ac.SpacePlaces(user)) > 0
 	}
 	return false
@@ -727,7 +727,7 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, a
 	// A task's files: on disk who sees the task, in the space they are kept
 	// in (seesTaskFilesAt); in the history who is in the space of the
 	// folder by its path (seesTaskFilesPast).
-	if id, ok := taskFileAt(rel); ok && past {
+	if id, ok := ac.taskFileIn(rel); ok && past {
 		return ac.seesTaskFilesPast(user, rel, id, p, at)
 	} else if ok {
 		return ac.seesTaskFilesAt(user, id, p)
@@ -736,9 +736,9 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, a
 	// wiki's guide who is in the main space as well: Finds); and a visitor
 	// sees no task, so no task file's history either.
 	if finds == nil {
-		return ac.Finds(p, user) && (user.Name != store.Visitor || !inTasksDir(rel))
+		return ac.Finds(p, user) && (user.Name != store.Visitor || !ac.inTasksFolder(rel))
 	}
-	return finds(p) && (user.Name != store.Visitor || !inTasksDir(rel))
+	return finds(p) && (user.Name != store.Visitor || !ac.inTasksFolder(rel))
 }
 
 // inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its
@@ -767,7 +767,7 @@ func (ac *Access) seesTaskFilesAt(user Asker, id string, p place.Place) bool {
 // commit changed task files too, and user sees the task. An undo takes such
 // a file along with the task, whose files go where it goes back to.
 func (ac *Access) CarriedWith(user Asker, rel string, changes []history.FileChange) bool {
-	id, ok := taskFileAt(rel)
+	id, ok := ac.taskFileIn(rel)
 	return ok && ac.SeesTaskFiles(user, id) && slices.ContainsFunc(changes, func(c history.FileChange) bool {
 		_, isTasks := ac.TaskFiles.FileOwner(c.Path)
 		return isTasks
@@ -1067,7 +1067,7 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 	}
 	for _, folder := range inside {
 		switch {
-		case HoldsFolders(folder):
+		case ac.HoldsFolders(folder):
 			in, err := ac.seenPlacesIn(user, folder)
 			if err != nil {
 				return nil, err
@@ -1178,7 +1178,7 @@ func (ac *Access) HideCommitNames(user Asker, sha, msg string, hidden []string) 
 	}
 	main := place.Everyone()
 	inMain := ac.Sees(main, user)
-	if !place.NamesKeptDir(msg) && inMain {
+	if !ac.Layout().NamesKeptDir(msg) && inMain {
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
@@ -1209,7 +1209,7 @@ func (ac *Access) NamesListUnseen(user Asker, msg string) bool {
 func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[string]string {
 	names := map[string]string{} // a name to hide, and what stands for it
 	for _, f := range hidden {
-		if p := ac.HistoryPlaceOf(f); p.Shared() && !taskFile(f) {
+		if p := ac.HistoryPlaceOf(f); p.Shared() && !ac.isTaskFile(f) {
 			if inMain {
 				continue
 			}
@@ -1228,7 +1228,7 @@ func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[stri
 		// user doesn't see that place (hidden may hold more than that: what
 		// a list of the watched pages doesn't list, and a file no one is
 		// shown, a dot file, in a place of the reader's own).
-		if !mainTaskFile(f) && !ac.Sees(ac.HistoryPlaceOf(f), user) {
+		if !ac.isMainTaskFile(f) && !ac.Sees(ac.HistoryPlaceOf(f), user) {
 			for _, folder := range FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
 				// as someone's own commit may ("moved spaces/~/alice/a b
@@ -1353,7 +1353,7 @@ func ReplaceName(msg, name, as string) string {
 // to anyone else that is a folder of a user's, not there for them, so what
 // they are answered is a missing folder's, as for any other of it.
 func (ac *Access) SpaceTop(user Asker, folder string) bool {
-	return SpaceTopByName(folder) || ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
+	return ac.SpaceTopByName(folder) || ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
 }
 
 // IsQuicknote: slug is a note (QuicknoteRE) at the top of a user's

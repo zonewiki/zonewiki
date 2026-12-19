@@ -222,7 +222,7 @@ func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, ma
 func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
 	ac.walkStore(mainPagesScope(), func(p pagefiles.PageFile) bool {
 		top, _, _ := strings.Cut(p.Slug, "/")
-		return strings.Contains(p.Slug, "/") && HoldsFolders(top) || page(p)
+		return strings.Contains(p.Slug, "/") && ac.HoldsFolders(top) || page(p)
 	})
 }
 

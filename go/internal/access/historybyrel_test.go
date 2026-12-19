@@ -54,7 +54,7 @@ func TestHistoryByRelHistoryHasAsksTheStore(t *testing.T) {
 // registries: shown), never refused as a version no history could read.
 func TestHistoryByRelListChangeHiddenReadsTheVersionsStore(t *testing.T) {
 	ac, devHead := historyByRelAccess(t)
-	bob, hidden := AsUser("bob"), []string{"spaces/~/alice/x.md"}
+	bob, hidden := AsUser("bob"), []string{"~/alice/home/x.md"}
 	if len(ac.unseenTaskOwners(bob, hidden)) == 0 {
 		t.Fatal("alice's private place: its tasks seen by bob, the history never asked")
 	}

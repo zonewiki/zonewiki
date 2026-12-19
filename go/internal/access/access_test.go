@@ -1056,7 +1056,7 @@ func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
 		}
 	}
 	for folder, want := range map[string]bool{place.MainFolder(): true, "docs": false, "spaces": true, "spaces/dev": true, "spaces/~/alice": true, "spaces/dev/x": false} {
-		if got := SpaceTopByName(folder); got != want {
+		if got := ac.SpaceTopByName(folder); got != want {
 			t.Errorf("SpaceTopByName(%q) = %v, want %v", folder, got, want)
 		}
 	}

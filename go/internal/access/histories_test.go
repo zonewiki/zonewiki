@@ -91,10 +91,11 @@ func TestHistoriesHasAPastWhereAStoreCantSayOrTheFirstHasIt(t *testing.T) {
 }
 
 // A list change named by no version, with a file bob doesn't see among
-// those it touched, is hidden: no history to read it in.
+// those it touched (alice's, ~/alice/home on two roots), is hidden: no
+// history to read it in.
 func TestHistoriesListChangeOfNoVersionHidden(t *testing.T) {
 	ac, _ := historyByRelAccess(t)
-	if !ac.listChangeHidden(AsUser("bob"), "", "Edit #hiring", []string{"spaces/~/alice/x.md"}) {
+	if !ac.listChangeHidden(AsUser("bob"), "", "Edit #hiring", []string{"~/alice/home/x.md"}) {
 		t.Error("listChangeHidden of no version: shown")
 	}
 }

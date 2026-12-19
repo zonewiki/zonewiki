@@ -62,15 +62,15 @@ var accessExports = []string{
 	// content, the wiki and their tests ask them (HideNames and PlaceWho
 	// only tests).
 	"Access.CanSeeInHistory", "Access.CanSeeInHistoryAt", "Access.ClaimUnsaved", "Access.EndedPlaces",
-	"Access.HistoryPlaceOf", "Access.MainSpace", "Access.HideNames", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
+	"Access.HistoryPlaceOf", "Access.HoldsFolders", "Access.SpaceTopByName", "Access.MainSpace", "Access.HideNames", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
 	"Access.ChangeGrants", "Access.Closed", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
 	"Access.GuidePulls", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
 	"Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuidePulls", "Access.SpaceLists", "Access.UnsavedFiles",
 	"Access.WriteUnsaved", "PastSeer.Ac", "PastSeer.At", "PastSeer.Seer",
-	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "GroupSpaceEntries", "HoldsFolders", "HomeText",
+	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "GroupSpaceEntries", "HomeText",
 	"ListWords", "MemberChoicesOf", "MemberWords", "SafeSlug", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
 	"PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
-	"SpaceTopByName", "UnreadableTasks", "UploadedBy", "UsersNamed",
+	"UnreadableTasks", "UploadedBy", "UsersNamed",
 	// The rest that no door uses (4.4): the type and its embedded store,
 	// Place's former methods the doors didn't call (Finds, Own,
 	// RestoredBy), the wiki's helpers and the messages of its refusals, which
