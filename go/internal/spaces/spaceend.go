@@ -278,12 +278,31 @@ func (sps *Spaces) unkeptFiles(folder string, others []string) []string {
 	if !sps.Cfg.Caps.History {
 		return others
 	}
-	files, err := storage.Unkept(context.Background(), sps.HistoryStore(), storage.Under(folder), others)
+	files, err := sps.unkeptIn(folder, others)
 	if err != nil {
 		oplog.Logf("ending: the history can't say which files of %s/ it keeps: %v", folder, err)
 		return others
 	}
 	return files
+}
+
+// unkeptIn: unkeptFiles' question, asked of the store of each of others
+// (storage.Unkept, its own files of the folder): one whose file is in no
+// store doesn't keep it.
+func (sps *Spaces) unkeptIn(folder string, others []string) ([]string, error) {
+	groups, nowhere, err := sps.HistoryRels(others)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, g := range groups {
+		unkept, err := storage.Unkept(context.Background(), g.History, storage.Under(folder), g.Rels)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, unkept...)
+	}
+	return append(files, nowhere...), nil
 }
 
 // spaceTasks: what the task folder of the space sp holds (OwnerHolds),

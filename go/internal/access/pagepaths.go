@@ -151,10 +151,15 @@ func (ac *Access) PageStore() storage.Pages { return ac.wikiPages() }
 // upload by, judged there (no link on the way or at its place).
 func (ac *Access) FileStore() storage.Files { return ac.wikiPages().Files() }
 
-// HistoryStore: the wiki's history as its store keeps it (storage.History:
-// every store keeps one); who sees which version and file of it is
-// judged above it (PastSeer, HistoryHas), as for the pages.
-func (ac *Access) HistoryStore() storage.History { return ac.wikiPages() }
+// HistoryStore: the history of the wiki kept whole, its one store's
+// (store.WholeHistory), for the callers that read the whole wiki's
+// history until it is asked per store and merged (the router design's
+// R5); with several stores every read fails. Its callers only get fewer
+// (TestHistoryStoreCallersOnlyGetFewer); a question by a rel, a version
+// or a scope asks the store's own (HistoryOfRel, HistoryOfVersion, HistoriesIn).
+// Who sees which version and file of it is judged above it (PastSeer,
+// HistoryHas), as for the pages.
+func (ac *Access) HistoryStore() storage.History { return store.WholeHistory(ac.wikiPages()) }
 
 // wikiPages: PageStore with what access asks of the store beside the
 // pages: Taken (FolderLies) and PagePath (SafePath).

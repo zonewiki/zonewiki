@@ -30,8 +30,13 @@ func (pg *Pages) VersionText(ctx context.Context, path string, entries []history
 	if i < 0 {
 		return "", false, false, nil
 	}
-	h := pg.HistoryStore()
 	v, rel := storage.Version(entries[i].Sha), entries[i].Path
+	_, h, err := pg.HistoryOfRel(rel)
+	if errors.Is(err, storage.ErrNotExist) {
+		return "", false, false, nil // a file in no store: no version has it
+	} else if err != nil {
+		return "", false, false, err
+	}
 	text, err = h.TextAt(ctx, v, rel)
 	if err == nil {
 		return text, false, true, nil
@@ -72,7 +77,10 @@ func (pg *Pages) IsCurrent(ctx context.Context, slug string, entries []history.G
 	if len(entries) == 0 {
 		return false
 	}
-	h := pg.HistoryStore()
+	_, h, err := pg.HistoryOfRel(entries[0].Path)
+	if err != nil {
+		return false
+	}
 	text, err := pg.ReadPage(ctx, slug)
 	if err != nil {
 		return false
@@ -117,7 +125,11 @@ func (pg *Pages) diffOf(ctx context.Context, ask storage.DiffAsk, fromPath, toPa
 	if !ok || !ok2 {
 		return "", false
 	}
-	d, err := pg.HistoryStore().Diff(ctx, ask)
+	_, h, err := pg.HistoryOfRel(ask.ToRel) // FromRel's too: a move never leaves its store
+	var d string
+	if err == nil {
+		d, err = h.Diff(ctx, ask)
+	}
 	if err == nil {
 		return strings.TrimSpace(d), true
 	}
@@ -130,8 +142,11 @@ func (pg *Pages) diffOf(ctx context.Context, ask storage.DiffAsk, fromPath, toPa
 // where the history couldn't read it (a damaged object, git failing),
 // never "" in its place.
 func (pg *Pages) TextBefore(v, rel string) (string, error) {
-	h := pg.HistoryStore()
-	text, err := h.TextAt(context.Background(), storage.Version(v), rel)
+	_, h, err := pg.HistoryOfRel(rel)
+	var text string
+	if err == nil {
+		text, err = h.TextAt(context.Background(), storage.Version(v), rel)
+	}
 	if errors.Is(err, storage.ErrNotExist) {
 		return "", nil
 	}

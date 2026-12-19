@@ -58,12 +58,18 @@ func (sh *Shared) RecentCommits() history.RecentCommits {
 }
 
 // VersionForm: version, handed in by a request or a tool, is written as
-// the wiki's store names its versions (storage.VersionForm: git's sha or
-// its start of 7 digits, the SQLite store's decimal id): the gate before
-// any such version reaches the history. Whether the store has it, its
-// answer says (ErrNoVersion: none).
+// one of the wiki's stores names its versions (storage.VersionForm: git's
+// sha or its start of 7 digits, the SQLite store's decimal id): the gate
+// before any such version reaches a history. Whether a store has it, its
+// answer says (ErrNoVersion: none). A store that can't be opened takes
+// none.
 func (sh *Shared) VersionForm(version string) bool {
-	return storage.VersionForm(sh.HistoryStore(), version)
+	for _, key := range sh.HistoryKeys() {
+		if h, err := sh.HistoryIn(key); err == nil && storage.VersionForm(h, version) {
+			return true
+		}
+	}
+	return false
 }
 
 // CommitOf: the commit a version names (in the store's form,
@@ -71,11 +77,15 @@ func (sh *Shared) VersionForm(version string) bool {
 // subject, an assistant's without its mark); false for none, and where
 // the history couldn't say.
 func (sh *Shared) CommitOf(version string) (sha, what string, ok bool) {
-	h := sh.HistoryStore()
-	if !storage.VersionForm(h, version) {
+	if !sh.VersionForm(version) {
 		return "", "", false
 	}
-	c, err := h.Change(context.Background(), storage.Version(version))
+	ctx := context.Background()
+	_, h, err := sh.HistoryOfVersion(ctx, storage.Version(version))
+	if err != nil {
+		return "", "", false
+	}
+	c, err := h.Change(ctx, storage.Version(version))
 	if err != nil {
 		return "", "", false
 	}

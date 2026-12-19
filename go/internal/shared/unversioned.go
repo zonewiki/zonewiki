@@ -28,8 +28,7 @@ func (sh *Shared) UnversionedFiles(ctx context.Context, ask storage.UnversionedA
 	if !sh.Cfg.Caps.History {
 		return nil, nil
 	}
-	h := sh.HistoryStore()
-	us, err := h.Unversioned(ctx, ask)
+	us, err := sh.unversionedIn(ctx, ask)
 	if err != nil {
 		return nil, err
 	}
@@ -40,6 +39,28 @@ func (sh *Shared) UnversionedFiles(ctx context.Context, ask storage.UnversionedA
 		}
 	}
 	return out, nil
+}
+
+// unversionedIn: the files ask picks that aren't as committed, asked of
+// the store its Rel is kept in (none for a rel in no store), or of each
+// store its In reaches, in the stores' order.
+func (sh *Shared) unversionedIn(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
+	if ask.Rel != "" {
+		_, h, err := sh.HistoryOfRel(ask.Rel)
+		if errors.Is(err, storage.ErrNotExist) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		return h.Unversioned(ctx, ask)
+	}
+	var all []storage.Unversioned
+	err := sh.HistoriesIn(ask.In, func(h storage.History) error {
+		us, err := h.Unversioned(ctx, ask)
+		all = append(all, us...)
+		return err
+	})
+	return all, err
 }
 
 // IsUncommitted: the file at path (in the wiki's folder) isn't as
@@ -83,7 +104,10 @@ func (sh *Shared) UncommittedDiff(ctx context.Context, path string) (string, err
 	if !ok {
 		return "", fmt.Errorf("not a file of the wiki: %s", path)
 	}
-	h := sh.HistoryStore()
+	_, h, err := sh.HistoryOfRel(rel)
+	if err != nil {
+		return "", err // storage.ErrNotExist for a file in no store
+	}
 	return h.Diff(ctx, storage.DiffAsk{FromRel: rel})
 }
 
@@ -93,14 +117,19 @@ func (sh *Shared) UncommittedDiff(ctx context.Context, path string) (string, err
 // under this name (zero where it never was); ok false where the history
 // couldn't say (what it gave then is no answer to keep).
 func (sh *Shared) PageChange(rel, path string) (dirty bool, at time.Time, ok bool) {
-	h := sh.HistoryStore()
 	ctx := context.Background()
-	us, err := h.Unversioned(ctx, storage.UnversionedAsk{Rel: rel})
+	us, err := sh.unversionedIn(ctx, storage.UnversionedAsk{Rel: rel})
 	if err == nil && len(us) > 0 {
 		return true, time.Time{}, true
 	}
 	ok = err == nil
 	if name, in := sh.WikiRel(path); in {
+		_, h, err := sh.HistoryOfRel(name)
+		if errors.Is(err, storage.ErrNotExist) {
+			return false, time.Time{}, ok // a file in no store: never committed
+		} else if err != nil {
+			return false, time.Time{}, false
+		}
 		// The history's Log of one name, not followed through moves, which
 		// would walk the whole history (0.1 s at 200,000 commits, where the
 		// commit-graph's filters answer in 5 ms).

@@ -108,7 +108,12 @@ func (tk *Tasks) LandTaskDrafts(byAuthor map[string][]string) error {
 // where that has none (new since); ok false where the history couldn't
 // say, or has no version yet (as git could show no HEAD).
 func (tk *Tasks) taskFileAtHead(rel string) (text string, ok bool) {
-	h := tk.HistoryStore()
+	_, h, err := tk.HistoryOfRel(rel) // its store's: a file in no store is new since
+	if errors.Is(err, storage.ErrNotExist) {
+		return "", true
+	} else if err != nil {
+		return "", false
+	}
 	ctx := context.Background()
 	head, err := h.Head(ctx)
 	if err != nil || head == "" {

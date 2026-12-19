@@ -268,7 +268,12 @@ func (pg *Pages) DraftOnlyTicks(rel string) (bool, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
 	defer cancel()
-	h := pg.HistoryStore()
+	_, h, err := pg.HistoryOfRel(rel) // its store's: a page in no store is none
+	if errors.Is(err, storage.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
 	head, err := h.Head(ctx)
 	if err != nil || head == "" {
 		return false, err

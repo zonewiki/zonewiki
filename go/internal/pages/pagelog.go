@@ -11,6 +11,7 @@ package pages
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -316,7 +317,12 @@ func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
 	if !ok {
 		return nil, nil
 	}
-	h := pg.HistoryStore()
+	_, h, err := pg.HistoryOfRel(rel) // its store's: a move never leaves it
+	if errors.Is(err, storage.ErrNotExist) {
+		return nil, nil // a file in no store: no version has it
+	} else if err != nil {
+		return nil, err
+	}
 	ctx := context.Background()
 	var log []pageVersion
 	before, name := "", rel

@@ -155,7 +155,7 @@ func TestASQLiteLandingIsMadeAsGitsIs(t *testing.T) {
 		t.Fatalf("landed %v, %d told", err, told)
 	}
 	var authors []string // the visitor's: "anonymous", people.VisitorAuthor, which this file may not import
-	err := st.OpenPages(storage.NameRules{}).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+	err := WholeHistory(st.OpenPages(storage.NameRules{})).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
 		authors = append(authors, c.Author)
 		return true
 	})
@@ -277,7 +277,7 @@ func TestASQLiteVersionCarriesItsAuthorsEmail(t *testing.T) {
 		}
 	}
 	var got []string
-	err := st.OpenPages(storage.NameRules{}).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+	err := WholeHistory(st.OpenPages(storage.NameRules{})).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
 		got = append(got, c.Author+" <"+c.Email+">")
 		return true
 	})

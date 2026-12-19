@@ -24,20 +24,26 @@ import (
 // names for the writes that go by paths until Land takes them (PagePath:
 // the git store's, until the storage design's B6.1), and its files
 // (storage.Store's Files: the uploads and the task files read through it),
-// and its history (storage.Store's History).
+// and the history of each of its stores (Keys, HistoryOf, HistoryAt,
+// HistoryWith, EachHistory:
+// never one of the whole wiki, which is kept in several stores; the
+// router's): no history of its own.
 type Pages interface {
 	storage.Pages
-	storage.History
 	Taken(ctx context.Context, rel string) (bool, error)
 	PagePath(ctx context.Context, slug string) (string, error)
 	Files() storage.Files
+	Keys() []router.Key
+	HistoryOf(key router.Key) (storage.History, error)
+	HistoryAt(rel string) (router.Key, storage.History, error)
+	HistoryWith(ctx context.Context, v storage.Version) (router.Key, storage.History, error)
+	EachHistory(in storage.Scope, ask func(key router.Key, h storage.History) error) error
 }
 
 // OpenPages: the wiki's pages (Pages) in its folder cfg.Data, in the git
 // store or the one openStore names, through the router of the wiki's
 // stores (newRouter: one, "", but where a test splits the wiki among
-// several), the store ""'s history beside it (routedPages),
-// holding to rules on every method: the access layer's, which its one
+// several; routedPages), holding to rules on every method: the access layer's, which its one
 // caller (access's wikiPages, behind Access.PageStore) hands on every call, the same each time (its
 // package's pageRules): the store keeps those it was first opened on (a
 // caller with other rules would be held to those: functions can't be
@@ -106,39 +112,70 @@ func (st *Store) openBare(key router.Key, _ string, rules storage.NameRules) (st
 	return st.openPages(st.Cfg.Data, rules)
 }
 
-// routedPages: the router r as Pages, the store ""'s history beside it
-// (pagesOf), opened now: its error where it can't be. A wiki split among
-// stores without "" (a test's) has no history of the whole: every
-// history read fails, saying so (R3b asks a history by rel). Where the
-// store "" is the only one, its grep is handed on (grepPagesOf): the
-// git store's git grep, as before the router.
+// routedPages: the router r as Pages, its store "" opened now where it
+// is one (its error where it can't be: the wiki's folder as before the
+// router). Where the store "" is the only one, its grep is handed on
+// (grepPagesOf): the git store's git grep, as before the router.
 func routedPages(r *router.Router) (Pages, error) {
 	keys := r.Keys()
 	if !slices.Contains(keys, "") {
-		return pagesOf{r, unopened{errors.New("the wiki is kept in several stores: a history is a store's")}}, nil
+		return r, nil
 	}
 	e, err := r.Store("")
 	if err != nil {
 		return nil, err
 	}
-	p := pagesOf{r, e.Store}
 	if g, ok := storage.GrepperOf(e.Raw); ok && len(keys) == 1 {
-		return grepPagesOf{p, g}, nil
+		return grepPagesOf{r, g}, nil
 	}
-	return p, nil
+	return r, nil
 }
 
-// pagesOf: the router as Pages, with the history of one store beside it
-// (routedPages).
-type pagesOf struct {
-	*router.Router
-	storage.History
+// keptHistory: the history of the store "" of the router OpenPages
+// opened for the folder now, the git store as opened (its rels the
+// wiki's); false where none is, the wiki isn't kept whole in it
+// (WholeHistory), or it is the store openStore names (pagesOpened).
+func (st *Store) keptHistory() (storage.History, bool) {
+	if openStore != nil {
+		return nil, false
+	}
+	st.pageStore.Lock()
+	r, open := st.pageStore.router, st.pageStore.data == st.Cfg.Data
+	st.pageStore.Unlock()
+	if r == nil || !open {
+		return nil, false
+	}
+	if keys := r.Keys(); len(keys) != 1 || keys[0] != "" {
+		return nil, false
+	}
+	e, err := r.Store("") // opened by OpenPages already
+	if err != nil {
+		return nil, false
+	}
+	return e.Raw, true
 }
 
-// grepPagesOf: pagesOf with its one store's grep (storage.Grepper).
+// grepPagesOf: the router with its one store's grep (storage.Grepper).
 type grepPagesOf struct {
-	pagesOf
+	*router.Router
 	storage.Grepper
+}
+
+// WholeHistory: the history of the wiki kept whole, its one store ""'s
+// (p.HistoryOf("")), for the callers that read the whole wiki's history
+// until it is asked per store and merged (the router design's R5); where
+// the wiki is kept in several stores, or its store can't be opened, a
+// history whose every read fails saying so (unopenedHistory): never one
+// store's answer for the wiki's.
+func WholeHistory(p Pages) storage.History {
+	if keys := p.Keys(); len(keys) != 1 || keys[0] != "" {
+		return unopenedHistory{errors.New("the wiki is kept in several stores: a history is a store's")}
+	}
+	h, err := p.HistoryOf("")
+	if err != nil {
+		return unopenedHistory{err}
+	}
+	return h
 }
 
 // closeRouter: r's stores closed (router.Close), its error only logged,
@@ -208,64 +245,89 @@ func (u unopenedFiles) Entries(context.Context, storage.Scope, func(storage.Entr
 	return u.err
 }
 
-// unopened's history: every read fails with why the store couldn't be
-// opened, rather than the store reading as one that keeps no history.
+// Keys: the one store "" of the folder whose store couldn't be opened.
+func (unopened) Keys() []router.Key { return []router.Key{""} }
+
+// HistoryOf: the store's error, no history.
+func (u unopened) HistoryOf(router.Key) (storage.History, error) { return nil, u.err }
+
+// HistoryAt: the store's error, no history.
+func (u unopened) HistoryAt(string) (router.Key, storage.History, error) { return "", nil, u.err }
+
+// HistoryWith: the store's error, no history.
+func (u unopened) HistoryWith(context.Context, storage.Version) (router.Key, storage.History, error) {
+	return "", nil, u.err
+}
+
+// EachHistory: the store's error, nothing asked.
+func (u unopened) EachHistory(storage.Scope, func(router.Key, storage.History) error) error {
+	return u.err
+}
+
+// unopenedHistory: the history of a store that couldn't be opened, or
+// of a wiki not kept whole (WholeHistory): every read fails with why,
+// rather than the store reading as one that keeps no history.
+type unopenedHistory struct{ err error }
 
 // Head: the store's error, no version.
-func (u unopened) Head(context.Context) (storage.Version, error) { return "", u.err }
+func (u unopenedHistory) Head(context.Context) (storage.Version, error) { return "", u.err }
 
 // Stamp: the store's error, no stamp.
-func (u unopened) Stamp(context.Context) (storage.Stamp, error) { return storage.Stamp{}, u.err }
+func (u unopenedHistory) Stamp(context.Context) (storage.Stamp, error) { return storage.Stamp{}, u.err }
 
 // Log: the store's error, no version handed out.
-func (u unopened) Log(context.Context, storage.LogAsk, func(storage.Change) bool) error {
+func (u unopenedHistory) Log(context.Context, storage.LogAsk, func(storage.Change) bool) error {
 	return u.err
 }
 
 // Change: the store's error, no version.
-func (u unopened) Change(context.Context, storage.Version) (storage.Change, error) {
+func (u unopenedHistory) Change(context.Context, storage.Version) (storage.Change, error) {
 	return storage.Change{}, u.err
 }
 
 // Changes: the store's error, no version handed out.
-func (u unopened) Changes(context.Context, []storage.Version, storage.ChangesAsk, func(storage.Change) bool) error {
+func (u unopenedHistory) Changes(context.Context, []storage.Version, storage.ChangesAsk, func(storage.Change) bool) error {
 	return u.err
 }
 
 // TextAt: the store's error, no text.
-func (u unopened) TextAt(context.Context, storage.Version, string) (string, error) {
+func (u unopenedHistory) TextAt(context.Context, storage.Version, string) (string, error) {
 	return "", u.err
 }
 
 // OpenAt: the store's error, no file.
-func (u unopened) OpenAt(context.Context, storage.Version, string) (io.ReadCloser, error) {
+func (u unopenedHistory) OpenAt(context.Context, storage.Version, string) (io.ReadCloser, error) {
 	return nil, u.err
 }
 
 // CopyAt: the store's error, nothing written.
-func (u unopened) CopyAt(context.Context, storage.Version, string, io.Writer) error { return u.err }
+func (u unopenedHistory) CopyAt(context.Context, storage.Version, string, io.Writer) error {
+	return u.err
+}
 
 // SizeAt: the store's error, no size.
-func (u unopened) SizeAt(context.Context, storage.Version, string) (int64, error) { return 0, u.err }
+func (u unopenedHistory) SizeAt(context.Context, storage.Version, string) (int64, error) {
+	return 0, u.err
+}
 
 // SameAt: the store's error, neither "the same" nor "not".
-func (u unopened) SameAt(context.Context, storage.Version, string) (bool, error) {
+func (u unopenedHistory) SameAt(context.Context, storage.Version, string) (bool, error) {
 	return false, u.err
 }
 
 // Diff: the store's error, no diff.
-func (u unopened) Diff(context.Context, storage.DiffAsk) (string, error) { return "", u.err }
+func (u unopenedHistory) Diff(context.Context, storage.DiffAsk) (string, error) { return "", u.err }
 
 // Deleted: the store's error, no removal handed out.
-func (u unopened) Deleted(context.Context, storage.DeletedAsk, func(storage.Removal) bool) error {
+func (u unopenedHistory) Deleted(context.Context, storage.DeletedAsk, func(storage.Removal) bool) error {
 	return u.err
 }
 
 // Unversioned: the store's error, never "none".
-func (u unopened) Unversioned(context.Context, storage.UnversionedAsk) ([]storage.Unversioned, error) {
+func (u unopenedHistory) Unversioned(context.Context, storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	return nil, u.err
 }
 
 // VersionForm: none: a store that couldn't be opened names no version,
 // so no version handed in reaches it.
-func (unopened) VersionForm(string) bool { return false }
+func (unopenedHistory) VersionForm(string) bool { return false }

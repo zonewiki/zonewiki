@@ -33,7 +33,8 @@ func TestPlaceUnseenNamesEveryJoinedSkip(t *testing.T) {
 // It lands nothing and holds no bytes: the test reads alone.
 type joinedSkipsStore struct {
 	store.Pages
-	skipped *storage.Skipped
+	storage.History // st's history, the wiki's kept whole
+	skipped         *storage.Skipped
 }
 
 func (joinedSkipsStore) Land(context.Context, storage.Landing) (storage.Landed, error) {
@@ -64,7 +65,7 @@ func joinedSkipsOn(t *testing.T, ac *Access, skipped *storage.Skipped) {
 	held := own.OpenPages(pageRules)
 	before := store.OpenerInUse()
 	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
-		return joinedSkipsStore{held, skipped}, nil
+		return joinedSkipsStore{held, store.WholeHistory(held), skipped}, nil
 	}})
 	t.Cleanup(func() { store.UseStore(before) })
 	ac.Cfg.Data += string(filepath.Separator) + "."

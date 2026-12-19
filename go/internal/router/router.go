@@ -224,6 +224,66 @@ func (r *Router) HistoryAt(rel string) (Key, storage.History, error) {
 	return key, h, err
 }
 
+// EachHistory: ask of the history of each store in reaches (in keys'
+// order, its rels the wiki's), each to answer its part of in; the first
+// error ends it, the whole call's (failed: naming no store but "").
+func (r *Router) EachHistory(in storage.Scope, ask func(key Key, h storage.History) error) error {
+	for _, key := range r.keys() {
+		if key != "" {
+			if _, reached := Below(folderOf(key)).Scope(in, false); !reached {
+				continue
+			}
+		}
+		e, err := r.Store(key)
+		if err == nil {
+			err = ask(key, e.Store)
+		}
+		if err != nil {
+			return r.failed(key, err)
+		}
+	}
+	return nil
+}
+
+// HistoryWith: the store whose history has the version v, and that
+// history, while a version doesn't name its store (until the router
+// design's R4a): the one store's as it is where there is one; else each
+// store asked (its VersionForm, its Change). storage.ErrNoVersion where
+// none has it, or more than one does (a start of a hash two stores'
+// versions share: neither is guessed); a store that couldn't say fails
+// the call (failed), never "none".
+func (r *Router) HistoryWith(ctx context.Context, v storage.Version) (Key, storage.History, error) {
+	keys := r.keys()
+	if len(keys) == 1 {
+		h, err := r.HistoryOf(keys[0])
+		return keys[0], h, err
+	}
+	var found Key
+	var with storage.History
+	for _, key := range keys {
+		e, err := r.Store(key)
+		if err == nil && !e.Store.VersionForm(string(v)) {
+			continue
+		}
+		if err == nil {
+			_, err = e.Store.Change(ctx, v)
+		}
+		switch {
+		case errors.Is(err, storage.ErrNoVersion):
+			continue
+		case err != nil:
+			return "", nil, r.failed(key, err)
+		case with != nil:
+			return "", nil, fmt.Errorf("the version %q is in more than one store: %w", v, storage.ErrNoVersion)
+		}
+		found, with = key, e.Store
+	}
+	if with == nil {
+		return "", nil, fmt.Errorf("the version %q: %w", v, storage.ErrNoVersion)
+	}
+	return found, with, nil
+}
+
 // For: the one store every rel of l lies in (its Writes' Rel and From,
 // its Expects', its Also); storage.ErrAcrossStores where they lie in two,
 // naming both and a rel of each; storage.ErrBadName for a rel in no

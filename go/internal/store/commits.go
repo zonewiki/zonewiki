@@ -47,11 +47,15 @@ func storeHistory(dir string, drafts *gitstore.DraftMap) (storage.History, error
 	return gs, nil
 }
 
-// history: the wiki's history as its folder is now (storeHistory; the
-// store openStore names: the one OpenPages opened, an error before), and
-// a context within GitTimeout to ask it in; cancel ends it.
+// history: the wiki's history as its folder is now: its store ""'s,
+// the one OpenPages opened (keptHistory), or before it is, the git
+// store's opened for it (storeHistory; the store openStore names: an
+// error), and a context within GitTimeout to ask it in; cancel ends it.
 func (st *Store) history() (h storage.History, ctx context.Context, cancel context.CancelFunc, err error) {
 	ctx, cancel = context.WithTimeout(context.Background(), history.GitTimeout)
+	if h, ok := st.keptHistory(); ok {
+		return h, ctx, cancel, nil
+	}
 	if openStore != nil {
 		s, ok := st.pagesOpened()
 		if !ok {

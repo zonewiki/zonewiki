@@ -940,7 +940,11 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 // only went into another file unchanged (its month's archive) is none of
 // them. Refused where a text can't be read, never read as no tasks.
 func (tk *Tasks) TasksOfCommit(sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
-	r := &taskUndoTexts{cn: tk, h: tk.HistoryStore(), sha: storage.Version(sha)}
+	_, h, err := tk.HistoryOfVersion(context.Background(), storage.Version(sha))
+	if err != nil && len(files) > 0 {
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
+	}
+	r := &taskUndoTexts{cn: tk, h: h, sha: storage.Version(sha)}
 	before, after := map[string]*access.Task{}, map[string]*access.Task{}
 	for _, f := range files {
 		if f.Kind != 'A' && !r.read(true, f.Path, before) || f.Kind != 'D' && !r.read(false, f.Path, after) {

@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"slices"
@@ -112,8 +113,12 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v string, recent history.Re
 // refused as a page moved); none for a merge, and where the history
 // couldn't say: the undo of it is refused as of a change that isn't there.
 func (pg *Pages) undoFilesOf(sha string) []history.FileChange {
-	h := pg.HistoryStore()
-	c, err := h.Change(context.Background(), storage.Version(sha))
+	ctx := context.Background()
+	_, h, err := pg.HistoryOfVersion(ctx, storage.Version(sha))
+	if err != nil {
+		return nil
+	}
+	c, err := h.Change(ctx, storage.Version(sha))
 	if err != nil || len(c.Parents) > 1 {
 		return nil
 	}
@@ -299,8 +304,12 @@ func (p *UndoPlan) before(pg *Pages, sha, rel string) (string, error) {
 
 // parentIn: the history, and what was before the change sha in it.
 func (p *UndoPlan) parentIn(pg *Pages, sha string) (storage.History, storage.Version, error) {
-	h := pg.HistoryStore()
-	parent, err := p.parentOf(context.Background(), h, sha)
+	ctx := context.Background()
+	_, h, err := pg.HistoryOfVersion(ctx, storage.Version(sha))
+	if err != nil {
+		return nil, "", err
+	}
+	parent, err := p.parentOf(ctx, h, sha)
 	return h, parent, err
 }
 
@@ -543,8 +552,11 @@ func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, Unc
 	if files <= UndoBatch {
 		return nil, nil, nil
 	}
-	h := pg.HistoryStore()
 	ctx := context.Background()
+	h, err := pg.undoHistory(ctx, shas)
+	if err != nil {
+		return nil, nil, err
+	}
 	since, err := undoFilesSince(ctx, h, shas)
 	if err != nil {
 		return nil, nil, err
@@ -558,6 +570,29 @@ func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, Unc
 		set[u.Rel] = true
 	}
 	return since, set, nil
+}
+
+// undoHistory: the history of the one store the changes shas were made
+// in (HistoryOfVersion of each); an error where one isn't found, or they are
+// in two stores: an undo never spans stores, and a walk of one store's
+// history would miss what changed the other's files since.
+func (pg *Pages) undoHistory(ctx context.Context, shas []string) (storage.History, error) {
+	var h storage.History
+	var key storage.StoreKey
+	for i, sha := range shas {
+		k, hk, err := pg.HistoryOfVersion(ctx, storage.Version(sha))
+		switch {
+		case err != nil:
+			return nil, err
+		case i > 0 && k != key:
+			return nil, fmt.Errorf("the changes %s and %s: %w", shas[0], sha, storage.ErrAcrossStores)
+		}
+		h, key = hk, k
+	}
+	if h == nil {
+		return nil, fmt.Errorf("no change to undo: %w", storage.ErrNoVersion)
+	}
+	return h, nil
 }
 
 // undoFilesSince: for every file, the versions that changed it from the
@@ -596,9 +631,14 @@ func (pg *Pages) undoLastOf(since history.FileHistory, rel string, n int) ([]str
 		last := since[rel]
 		return last[:min(n, len(last))], nil
 	}
-	h := pg.HistoryStore()
+	_, h, err := pg.HistoryOfRel(rel)
+	if errors.Is(err, storage.ErrNotExist) {
+		return nil, nil // a file in no store: no version changed it
+	} else if err != nil {
+		return nil, err
+	}
 	var last []string
-	err := h.Log(context.Background(), storage.LogAsk{Rel: rel, Max: n}, func(c storage.Change) bool {
+	err = h.Log(context.Background(), storage.LogAsk{Rel: rel, Max: n}, func(c storage.Change) bool {
 		last = append(last, string(c.ID))
 		return true
 	})

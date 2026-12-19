@@ -66,7 +66,7 @@ func TestASQLiteLandRefusesWhereTheDraftCantBeRead(t *testing.T) {
 		}
 	}
 	n := 0
-	if err := storage.History(pages).Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true }); err != nil || n != 0 {
+	if err := WholeHistory(pages).Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true }); err != nil || n != 0 {
 		t.Errorf("%d versions, %v; want none written", n, err)
 	}
 	if got, _, err := pages.Read(ctx, "a"); err != nil || got != text {

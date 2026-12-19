@@ -50,12 +50,26 @@ func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
 	if ask.Rel == "" && ask.In.Empty() {
 		return true
 	}
-	h := ac.HistoryStore()
 	ask.Max = 1
 	found := false
-	err := h.Log(context.Background(), ask, func(storage.Change) bool {
+	seen := func(storage.Change) bool {
 		found = true
 		return false
+	}
+	if ask.Rel != "" {
+		_, h, err := ac.HistoryOfRel(ask.Rel)
+		if errors.Is(err, storage.ErrNotExist) {
+			return false // a file in no store: no version has it
+		} else if err != nil {
+			return true
+		}
+		return h.Log(context.Background(), ask, seen) != nil || found
+	}
+	err := ac.HistoriesIn(ask.In, func(h storage.History) error {
+		if found {
+			return nil
+		}
+		return h.Log(context.Background(), ask, seen)
 	})
 	return found || err != nil
 }

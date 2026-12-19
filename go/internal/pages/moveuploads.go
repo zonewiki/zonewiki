@@ -476,7 +476,7 @@ func (pg *Pages) untracked(paths []string) []string {
 	}
 	var untracked []string
 	if err == nil {
-		untracked, err = storage.UntrackedOf(context.Background(), pg.HistoryStore(), rels)
+		untracked, err = pg.untrackedOf(rels)
 	}
 	if err != nil {
 		oplog.Logf("the store can't say whether it keeps %d temp-like files (%v): all are left", len(paths), err)
@@ -487,4 +487,22 @@ func (pg *Pages) untracked(paths []string) []string {
 		left = append(left, of[rel])
 	}
 	return left
+}
+
+// untrackedOf: those of rels the history of the store each is kept in
+// never took in (storage.UntrackedOf); one in no store none took in.
+func (pg *Pages) untrackedOf(rels []string) ([]string, error) {
+	groups, nowhere, err := pg.HistoryRels(rels)
+	if err != nil {
+		return nil, err
+	}
+	var untracked []string
+	for _, g := range groups {
+		of, err := storage.UntrackedOf(context.Background(), g.History, g.Rels)
+		if err != nil {
+			return nil, err
+		}
+		untracked = append(untracked, of...)
+	}
+	return append(untracked, nowhere...), nil
 }

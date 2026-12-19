@@ -845,9 +845,12 @@ func (ac *Access) listChangeHidden(user Asker, sha, msg string, hidden []string)
 	if sha == "" {
 		return true
 	}
-	h := ac.HistoryStore()
 	ctx := context.Background()
-	c, err := h.Change(ctx, storage.Version(sha))
+	_, h, err := ac.HistoryOfVersion(ctx, storage.Version(sha))
+	var c storage.Change
+	if err == nil {
+		c, err = h.Change(ctx, storage.Version(sha))
+	}
 	if err != nil {
 		return true // the history couldn't say which: hidden, as without a commit
 	}
