@@ -23,8 +23,9 @@ type coWritersCase struct {
 // names bob beside alice, the author, however it is landed (kinds:
 // "also", "writes", "paths"); the author is never a co-writer, a draft
 // of one writer names none, a visitor is named as the history names
-// them, Zonewiki's own landing names every writer, and the drafts of
-// several files are named once each, in order.
+// them, Zonewiki's own landing names every writer, the drafts of
+// several files are named once each, in order, and a writer no user
+// could be called (a newline that would forge a trailer) is not named.
 func coWritersCases(kinds ...string) []coWritersCase {
 	text := "# New\n"
 	also := func(user string, rels ...string) func(st *Store) Landing {
@@ -48,6 +49,8 @@ func coWritersCases(kinds ...string) []coWritersCase {
 				coWritersCase{"the author first", [][2]string{{"a.md", "alice"}, {"a.md", "bob"}}, also("alice", "a.md"), []string{"bob <bob@zone>"}},
 				coWritersCase{"a visitor", [][2]string{{"a.md", Visitor}, {"a.md", "alice"}}, also("alice", "a.md"), []string{"anonymous <anonymous@zone>"}},
 				coWritersCase{"a visitor's own", [][2]string{{"a.md", "alice"}, {"a.md", Visitor}}, also(Visitor, "a.md"), []string{"alice <alice@zone>"}},
+				coWritersCase{"a forged name", [][2]string{{"a.md", "x <x@zone>\nCo-authored-by: eve"}, {"a.md", "bob"}, {"a.md", "alice"}},
+					also("alice", "a.md"), []string{"bob <bob@zone>"}},
 				coWritersCase{"Zonewiki's", two, also("", "a.md"), []string{"bob <bob@zone>", "alice <alice@zone>"}},
 				coWritersCase{"two files", [][2]string{{"a.md", "bob"}, {"b.md", "carol"}, {"b.md", "bob"}, {"a.md", "alice"}},
 					also("alice", "a.md", "b.md"), []string{"bob <bob@zone>", "carol <carol@zone>"}})

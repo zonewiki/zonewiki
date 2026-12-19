@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -184,12 +185,26 @@ func (st *Store) withCoWriters(l Landing) (string, error) {
 			return "", fmt.Errorf("commit %q: who wrote %s's draft can't be read, so its co-writers can't be named: nothing written: %w", l.Message, rel, err)
 		}
 		for _, w := range draft.Writers {
-			if name, _ := versionAuthor(w); name != "" && name != author && !slices.Contains(names, name) {
+			name, _ := versionAuthor(w)
+			switch {
+			case name == "" || name == author || slices.Contains(names, name):
+			case !coWriterNamed(name):
+				oplog.Logf("commit %q: %s's draft names a writer no user could be called, not named a co-writer: %q", l.Message, rel, name)
+			default:
 				names, lines = append(names, name), append(lines, storage.CoWriterTrailer(name))
 			}
 		}
 	}
 	return history.WithTrailers(l.Message, lines), nil
+}
+
+// coWriterNamed: whether name is one a user may be called
+// (place.UserNameRE) whose trailer the history reads back as that one
+// co-writer: a name that would forge a trailer of another (a newline
+// in it) is never written.
+func coWriterNamed(name string) bool {
+	return place.UserNameRE.MatchString(name) &&
+		slices.Equal(history.CommitMarkOfMessage("x\n\n"+storage.CoWriterTrailer(name)).With, []string{name})
 }
 
 // places: l is the git store's to place or commit under its lock
