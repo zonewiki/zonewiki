@@ -105,7 +105,7 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 		uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Own("alice")), 0o555)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err == nil {
 		t.Fatal("undone")
 	}
 	if got := uploadLandingFile(t, cn, layouttest.Own("alice", "Notes.md")); got != "# Notes\n\ntwo\n" {
@@ -136,7 +136,7 @@ func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
 		t.Fatal(err)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err == nil {
 		t.Error("undone through a link")
 	}
 	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Own("bob"), "x.bin")); got != "two" {
@@ -156,7 +156,7 @@ func TestUndoLandingHoldsNoCopy(t *testing.T) {
 		runtime.GC()
 		runtime.ReadMemStats(&before)
 		ph := sharedtest.HoldPages(t, cn)
-		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err != nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err != nil {
 			t.Fatal(err)
 		}
 		runtime.ReadMemStats(&after)
@@ -182,7 +182,7 @@ func TestUndoLandingWithATaskWritesTheUploadBack(t *testing.T) {
 	changed := undoHistoryCommit(t, cn, "Upload again", map[string]string{upload: "two"})
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "a task", false)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn), changed}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn), changed), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := uploadLandingFile(t, cn, upload); got != "one" {
@@ -201,7 +201,7 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
 	sha := uploadLandingUndoable(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin"), []byte("uno"), []byte("dos"))
-	plan, err := cn.undoPlanOf(alice, []string{sha})
+	plan, err := cn.undoPlanOf(alice, undoVersionsAt(t, sha))
 	if err != nil {
 		t.Fatal(err)
 	}

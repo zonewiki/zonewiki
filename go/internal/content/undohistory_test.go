@@ -40,7 +40,7 @@ func undoHistoryRefused(t *testing.T, ph shared.PagesHeld, cn *Content, kind ref
 	for _, rel := range rels {
 		held[rel], _ = storeRead(cn, rel)
 	}
-	_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), shas, "", nil)
+	_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, shas...), "", nil)
 	if err == nil {
 		t.Errorf("undo of %v done", shas)
 	} else if r, _ := refusal.RefusalOf(err); kind != 0 && r.Kind != kind {
@@ -65,7 +65,7 @@ func TestUndoHistoryPutsBackTheTextBeforeEachChange(t *testing.T) {
 	undoHistoryCommit(t, cn, "Save q", map[string]string{"q.md": "# Q\n\ntwo\n"})
 	c4 := undoHistoryCommit(t, cn, "Save q", map[string]string{"q.md": "# Q\n\nthree\n"})
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{c2, c4}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, c2, c4), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	undoLandHolds(t, cn, "# P\n\none\n", "p.md")
@@ -125,7 +125,7 @@ func TestUndoHistoryOfManyPagesAsksTheHistoryOnce(t *testing.T) {
 		t.Parallel()
 		cn, sha, rels := undoHistoryMany(t)
 		ph := sharedtest.HoldPages(t, cn)
-		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err != nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err != nil {
 			t.Fatal(err)
 		}
 		undoLandHolds(t, cn, "# N\n", rels...)
@@ -170,7 +170,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 	t.Run("batch log", func(t *testing.T) {
 		cn, sha, _ := undoHistoryMany(t)
 		failingGit(t, "--date-order")
-		if since, set, err := cn.UndoLookups([]string{sha}, pages.UndoBatch+1); err == nil {
+		if since, set, err := cn.UndoLookups("", []string{sha}, pages.UndoBatch+1); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
 	})
@@ -247,7 +247,7 @@ func TestUndoHistoryPutsBackAnUploadByteForByte(t *testing.T) {
 	undoHistoryCommit(t, cn, "Upload", map[string]string{rel: "one\r\n"})
 	sha := undoHistoryCommit(t, cn, "Upload again", map[string]string{rel: "two\r\n"})
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	undoLandHolds(t, cn, "one\r\n", rel)

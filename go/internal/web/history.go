@@ -228,10 +228,12 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *shared.
 	case !sv.wk.Store.Cfg.Caps.History:
 		http.NotFound(w, r)
 	default:
-		if path = sv.wk.Access.PagePathKey(slug); !sv.wk.Shared.VersionForm(sha) || path == "" {
+		id, isVersion := sv.wk.Shared.PageVersion(slug, sha)
+		if path = sv.wk.Access.PagePathKey(slug); !isVersion || path == "" {
 			badRequestPage(w)
 			return "", "", "", nil, false
 		}
+		sha = string(id) // as the page's store names it, which its log is asked by
 		entries, err := sv.wk.Pages.PageLog(rq.User, path)
 		if err == nil {
 			return slug, sha, path, entries, true
@@ -318,7 +320,8 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	// (Updates: what changed on a watched page since the user looked). A
 	// version that is none of the page's before this one: the one save.
 	saves, since := 0, ""
-	if base := r.URL.Query().Get("since"); base != "" && sv.wk.Shared.VersionForm(base) && i >= 0 {
+	if id, ok := sv.wk.Shared.PageVersion(slug, r.URL.Query().Get("since")); ok && i >= 0 {
+		base := string(id)
 		if j := history.VersionIndex(entries, base); j > i+1 {
 			if d, ok := sv.wk.Pages.DiffRange(r.Context(), entries[j].Sha, entries[i].Sha, sv.wk.Pages.VersionPath(path, entries, base), sv.wk.Pages.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
@@ -380,11 +383,12 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	if !sv.wk.Shared.VersionForm(sha) || !sv.wk.Access.PageNamed(slug) {
+	id, isVersion := sv.wk.Shared.PageVersion(slug, sha)
+	if !isVersion || !sv.wk.Access.PageNamed(slug) {
 		badRequestPage(w)
 		return "", "", false
 	}
-	return slug, sha, true
+	return slug, string(id), true
 }
 
 // restoreTo restores the page slug to the version sha and shows it.

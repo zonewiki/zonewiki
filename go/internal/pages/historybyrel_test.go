@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -80,22 +81,26 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if text, err := pg.TextBefore(log[1].Sha, "dev/b.md"); text != "- [ ] b\n" || err != nil {
 		t.Errorf("TextBefore: %q, %v", text, err)
 	}
-	if files := pg.undoFilesOf(devHead); len(files) != 1 || files[0].Path != "dev/b.md" {
+	if files := pg.undoFilesOf("dev", devHead); len(files) != 1 || files[0].Path != "dev/b.md" {
 		t.Errorf("undoFilesOf(dev's head): %+v; want dev/b.md", files)
 	}
-	if since, _, err := pg.UndoLookups([]string{devHead}, UndoBatch+1); err != nil || !slices.Contains(since["dev/b.md"], devHead) {
+	if since, _, err := pg.UndoLookups("dev", []string{devHead}, UndoBatch+1); err != nil || !slices.Contains(since["dev/b.md"], devHead) {
 		t.Errorf("UndoLookups of dev's head: %v, %v", since, err)
 	}
-	if _, _, err := pg.UndoLookups([]string{devHead, mainHead}, UndoBatch+1); !errors.Is(err, storage.ErrAcrossStores) {
-		t.Errorf("UndoLookups of a version in each store: %v; want ErrAcrossStores", err)
+	across := []storage.VersionAt{{Store: "dev", ID: storage.Version(devHead)}, {Store: "main", ID: storage.Version(mainHead)}}
+	if _, err := pg.UndoAsked(access.AsUser("alice"), across); !errors.Is(err, storage.ErrAcrossStores) {
+		t.Errorf("UndoAsked of a version in each store: %v; want ErrAcrossStores", err)
+	}
+	if _, _, err := pg.UndoLookups("ops", []string{devHead}, UndoBatch+1); err == nil {
+		t.Error("UndoLookups in a store none of the wiki's: no error")
 	}
 	if last, err := pg.undoLastOf(nil, "dev/b.md", 5); err != nil || !slices.Equal(last, []string{log[0].Sha, log[1].Sha}) {
 		t.Errorf("undoLastOf: %v, %v", last, err)
 	}
-	if _, _, err := pg.UndoLookups(nil, UndoBatch+1); err != nil {
+	if _, _, err := pg.UndoLookups("", nil, UndoBatch+1); err != nil {
 		t.Errorf("UndoLookups of no change: %v; want file by file, no error", err)
 	}
-	plan := &UndoPlan{}
+	plan := &UndoPlan{Store: "dev"}
 	if h, parent, err := plan.parentIn(pg, devHead); err != nil || parent != storage.Version(log[1].Sha) {
 		t.Errorf("parentIn(dev's head): %q, %v; want %s", parent, err, log[1].Sha)
 	} else if text, err := h.TextAt(ctx, parent, "dev/b.md"); text != "- [ ] b\n" || err != nil {

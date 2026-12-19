@@ -29,7 +29,7 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 	pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nfirst\n", "Create spaces/~/alice/diary")
 	edit := pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nsecond\n", "Save spaces/~/alice/diary")
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, alice, []string{edit}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, edit), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	undo := storeHead(t, cn)

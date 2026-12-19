@@ -79,10 +79,10 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	if len(versions) != 2 || !versions[1].ByAssistant() || history.VersionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
-	if _, what, ok := cn.CommitOf(entries[2].Sha); !ok || what != "Update p" {
+	if _, what, ok := cn.CommitOf(storage.VersionAt{ID: storage.Version(entries[2].Sha)}); !ok || what != "Update p" {
 		t.Errorf("CommitOf: %q %v", what, ok)
 	}
-	if _, what, ok := cn.CommitOf(entries[3].Sha); !ok || what != "Update notes (MCP)" {
+	if _, what, ok := cn.CommitOf(storage.VersionAt{ID: storage.Version(entries[3].Sha)}); !ok || what != "Update notes (MCP)" {
 		t.Errorf("CommitOf a person's: %q %v", what, ok)
 	}
 }
@@ -274,7 +274,7 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 			t.Errorf("the pin's commit:\n%s", r)
 		}
 		for _, back := range []int{1, 0} {
-			if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{x5Back(t, cn, back)}, "", nil); err == nil || !strings.Contains(err.Error(), "a list or a task's files") {
+			if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, x5Back(t, cn, back)), "", nil); err == nil || !strings.Contains(err.Error(), "a list or a task's files") {
 				t.Errorf("the undo of %s's version %d back: %v, want refused as a registry's", op, back, err)
 			}
 		}

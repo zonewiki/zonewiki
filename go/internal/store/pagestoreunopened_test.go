@@ -36,8 +36,7 @@ func TestPagestoreUnopenedEveryCallAnswersItsError(t *testing.T) {
 		"PagePath":      two(p.PagePath(ctx, "a")),
 		"HistoryOf":     two(p.HistoryOf("")),
 		"HistoryAt":     three(p.HistoryAt("a.md")),
-		"HistoryWith":   three(p.HistoryWith(ctx, "abcdef0")),
-		"EachHistory":   {p.EachHistory(storage.Whole(), false, func(router.Key, storage.History) error { see(); return nil })},
+		"EachHistory":   {p.EachHistory(storage.LogAsk{In: storage.Whole()}, func(router.Key, storage.History) error { see(); return nil })},
 		"Files.Open":    two(files.Open(ctx, "a.png")),
 		"Files.Stat":    two(files.Stat(ctx, "a.png")),
 		"Files.List":    two(files.List(ctx, "")),
@@ -65,6 +64,9 @@ func TestPagestoreUnopenedEveryCallAnswersItsError(t *testing.T) {
 				t.Errorf("%s: answer %d is %#v besides the error", name, i, v)
 			}
 		}
+	}
+	if v, h, ok := p.Version("abcdef0"); ok || h != nil || !v.IsZero() {
+		t.Errorf("Version: %+v, %v, %v; want none", v, h, ok)
 	}
 	if handed {
 		t.Error("something handed out by a store that couldn't be opened")

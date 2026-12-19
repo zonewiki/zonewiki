@@ -59,16 +59,37 @@ func historyByRelShared(t *testing.T) (sh *Shared, mainHead, devHead string) {
 func TestHistoryByRelSharedAsksTheRelsStore(t *testing.T) {
 	sh, mainHead, devHead := historyByRelShared(t)
 	ctx := context.Background()
-	for _, v := range []string{devHead, mainHead} {
-		if !sh.VersionForm(v[:7]) {
-			t.Errorf("VersionForm(%s): not taken", v[:7])
+	for key, v := range map[storage.StoreKey]string{"dev": devHead, "main": mainHead} {
+		at, ok := sh.Version(v[:7] + "@" + string(key))
+		if !ok || at != (storage.VersionAt{Store: key, ID: storage.Version(v[:7])}) {
+			t.Errorf("Version(%s@%s): %+v, %v", v[:7], key, at, ok)
 		}
-		if sha, what, ok := sh.CommitOf(v); !ok || sha != v || what == "" {
-			t.Errorf("CommitOf(%s): %s, %q, %v", v, sha, what, ok)
+		if sha, what, ok := sh.CommitOf(at); !ok || sha != v || what == "" {
+			t.Errorf("CommitOf(%+v): %s, %q, %v", at, sha, what, ok)
+		}
+		if _, ok := sh.Version(v); ok {
+			t.Errorf("Version(%s), bare on two stores: taken", v)
 		}
 	}
-	if sh.VersionForm("not-a-version") {
-		t.Error("VersionForm of no store's form: taken")
+	for _, text := range []string{"not-a-version", devHead + "@ops", devHead + "@dev@main"} {
+		if _, ok := sh.Version(text); ok {
+			t.Errorf("Version(%s): taken", text)
+		}
+	}
+	// A page door: a bare id or a token of the page's store is the page's
+	// store's id; a token of the other store is no version of it.
+	for _, text := range []string{devHead, devHead[:7] + "@dev"} {
+		if id, ok := sh.PageVersion("dev/b", text); !ok || !strings.HasPrefix(devHead, string(id)) || strings.Contains(string(id), "@") {
+			t.Errorf("PageVersion(dev/b, %s): %q, %v", text, id, ok)
+		}
+	}
+	for _, text := range []string{devHead + "@main", devHead + "@ops", mainHead[:7] + "@main"} {
+		if id, ok := sh.PageVersion("dev/b", text); ok {
+			t.Errorf("PageVersion(dev/b, %s): %q; want none", text, id)
+		}
+	}
+	if _, ok := sh.PageVersion("top", devHead); ok {
+		t.Error("PageVersion of a page in no store: taken")
 	}
 	b := filepath.Join(sh.Cfg.Data, "dev", "b.md")
 	if err := os.WriteFile(b, []byte("- [x] b\nmore\n"), 0o666); err != nil {

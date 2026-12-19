@@ -110,7 +110,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 
 	// Undo: pages and files gone, the home as before the import.
-	u, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil)
+	u, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)), "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 
 	// And the undo undone: all back.
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
@@ -163,7 +163,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)), "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
 	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText {

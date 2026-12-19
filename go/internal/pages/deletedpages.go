@@ -306,11 +306,15 @@ func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date
 func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
 	h, has := pg.deletedHistory()
-	if !has || !storage.VersionForm(h, sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !pg.CanSeeInHistory(user, rel) {
+	if strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) {
+		return "", "", false
+	}
+	id, isVersion := pg.PageVersion(slug, sha) // a version of the store slug is kept in
+	if !has || !isVersion || !pg.CanSeeInHistory(user, rel) {
 		return "", "", false
 	}
 	ctx := context.Background()
-	to, version, ok := removedBy(ctx, h, storage.Version(sha), rel)
+	to, version, ok := removedBy(ctx, h, id, rel)
 	if !ok || !pg.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) || !pg.CanSeeInHistoryAt(user, rel, version) {
 		return "", "", false
 	}

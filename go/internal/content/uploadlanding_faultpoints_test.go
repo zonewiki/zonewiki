@@ -36,7 +36,7 @@ var uploadLandingFaultCases = map[string]struct {
 	}},
 	"an undo of a page and an upload": {"write:2:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
 		sha := uploadLandingUndoable(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin"), []byte("one"), []byte("two"))
-		_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil)
+		_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil)
 		return err, map[string]string{layouttest.Own("alice", "Notes.md"): "# Notes\n\ntwo\n", layouttest.Uploads(layouttest.Own("alice"), "x.bin"): "two"}
 	}},
 }

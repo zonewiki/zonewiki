@@ -61,7 +61,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 				t.Fatal(err)
 			}
 			sha := storeHead(t, cn)
-			if _, err := cn.UndoChangesOp(ph, access.AsUser("bob"), []string{sha}, "", nil); err != nil {
+			if _, err := cn.UndoChangesOp(ph, access.AsUser("bob"), undoVersionsAt(t, sha), "", nil); err != nil {
 				t.Errorf("bob can't undo his tag's rename: %v", err)
 			}
 			return sha

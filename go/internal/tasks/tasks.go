@@ -938,10 +938,15 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 // it left it, read from the history (TextAt of the commit and of its
 // first parent): only at undo time, never to list Changes. A task that
 // only went into another file unchanged (its month's archive) is none of
-// them. Refused where a text can't be read, never read as no tasks.
+// them. Read in the store of those files (a commit is one store's).
+// Refused where a text can't be read, never read as no tasks.
 func (tk *Tasks) TasksOfCommit(sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
-	_, h, err := tk.HistoryOfVersion(context.Background(), storage.Version(sha))
-	if err != nil && len(files) > 0 {
+	var h storage.History
+	var err error
+	if len(files) > 0 {
+		_, h, err = tk.HistoryOfRel(files[0].Path)
+	}
+	if err != nil {
 		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 	}
 	r := &taskUndoTexts{cn: tk, h: h, sha: storage.Version(sha)}

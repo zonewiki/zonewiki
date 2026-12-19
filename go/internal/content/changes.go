@@ -395,17 +395,27 @@ func (cn *Content) wholeEntry(e history.LogEntry, user access.Asker) history.Log
 	return e
 }
 
+// commitNamed: the commit sha names, handed in as a list door takes a
+// version (Shared.Version, its spaces and case taken off), its id whole,
+// and what it says it did (CommitOf); false for none.
+func (cn *Content) commitNamed(sha string) (storage.VersionAt, string, bool) {
+	v, ok := cn.Version(strings.ToLower(strings.TrimSpace(sha)))
+	full, what, found := cn.CommitOf(v)
+	return storage.VersionAt{Store: v.Store, ID: storage.Version(full)}, what, ok && found
+}
+
 // UndoneSaid: what Changes says of the undo the commit sha made (UndoneSays
 // of what it put back and took away), read again from the commit, which
 // user sees all of and may undo in turn (undoAsked); "" for a commit that
 // is no undo, or that isn't so. An undo goes back to Changes with its sha
 // alone, so no words of a link are said there.
 func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
-	full, what, ok := cn.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
+	v, what, ok := cn.commitNamed(sha)
 	if !ok || !commitwords.ChangeUndone.StartsLike(what) {
 		return ""
 	}
-	a, err := cn.UndoAsked(user, []string{full})
+	full := string(v.ID)
+	a, err := cn.UndoAsked(user, []storage.VersionAt{v})
 	if err != nil {
 		return ""
 	}

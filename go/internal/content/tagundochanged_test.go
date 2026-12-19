@@ -159,7 +159,7 @@ func TestAnUndoOverAChangedTaskFileIsAConflict(t *testing.T) {
 					}
 					return nil
 				}
-				if _, err := twin.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err != nil || at == 0 {
+				if _, err := twin.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err != nil || at == 0 {
 					t.Fatalf("the twin's undo: %v, %d opens", err, at)
 				}
 			}
@@ -167,7 +167,7 @@ func TestAnUndoOverAChangedTaskFileIsAConflict(t *testing.T) {
 			ph := sharedtest.HoldPages(t, cn)
 			sha := tagUndoRenamed(t, ph, cn)
 			tagUndoChangeTaskFiles(t, cn, false, at, tagUndoTaskRel)
-			_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil)
+			_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil)
 			tagUndoRefused(t, err)
 			if !x1NothingAfter(t, cn, sha) || !strings.Contains(storeFile(t, cn, a), "tag=new") {
 				t.Error("undone, the undo refused")

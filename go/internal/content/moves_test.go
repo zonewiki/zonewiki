@@ -219,7 +219,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	undo := func(sha string) string {
 		short := sha[:min(7, len(sha))]
-		_, err := cn.UndoChangesOp(ph, bob, []string{short}, "", nil)
+		_, err := cn.UndoChangesOp(ph, bob, undoVersionsAt(t, short), "", nil)
 		if err == nil {
 			t.Fatalf("the undo of %s went through", sha)
 		}
@@ -336,7 +336,7 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 		if !slices.Equal(got, []string{s + ".md", s + "2.md"}) {
 			t.Errorf("alice's rename of %s holds %q", s, got)
 		}
-		said = append(said, strings.ReplaceAll(cn.CheckUndo(carol, []string{sha[:min(7, len(sha))]}).Error(), sha[:min(7, len(sha))], "SHA"))
+		said = append(said, strings.ReplaceAll(cn.CheckUndo(carol, undoVersionsAt(t, sha[:min(7, len(sha))])).Error(), sha[:min(7, len(sha))], "SHA"))
 	}
 	if said[0] != said[1] {
 		t.Errorf("carol's undo of alice's rename says %q (dev's link) and %q (ops's too)", said[0], said[1])

@@ -5,7 +5,6 @@
 package access
 
 import (
-	"context"
 	"errors"
 	"zonewiki/internal/storage"
 )
@@ -25,18 +24,22 @@ func (ac *Access) HistoryOfRel(rel string) (storage.StoreKey, storage.History, e
 	return ac.wikiPages().HistoryAt(rel)
 }
 
-// HistoryOfVersion: the history that has the version v (the router's
-// HistoryWith: the one store's; with several, the one store that has
-// it), and its store; storage.ErrNoVersion where none does.
-func (ac *Access) HistoryOfVersion(ctx context.Context, v storage.Version) (storage.StoreKey, storage.History, error) {
-	return ac.wikiPages().HistoryWith(ctx, v)
+// HistoryOfVersion: the version text names (the router's Version: a
+// token of version form D, its store one of the wiki's, its id in that
+// store's form) and that store's history; false for anything else, a
+// store unopened too, alike: an unknown version. Of the form alone, and
+// nothing judged of who sees it: whether the store has it, its
+// ErrNoVersion says; the version's files are judged where it is read.
+func (ac *Access) HistoryOfVersion(text string) (storage.VersionAt, storage.History, bool) {
+	return ac.wikiPages().Version(text)
 }
 
-// HistoriesIn: ask of the history of each store in reaches, in any case
-// where folded (a LogAsk's Fold), each to answer its part of in; the
-// first error ends it, naming no store but the one of a wiki kept whole.
-func (ac *Access) HistoriesIn(in storage.Scope, folded bool, ask func(h storage.History) error) error {
-	return ac.wikiPages().EachHistory(in, folded, func(_ storage.StoreKey, h storage.History) error { return ask(h) })
+// HistoriesIn: ask of the history of each store ask.In reaches (its
+// folders in any case where ask.Fold, as a store's Log reads them), each
+// to answer its part of ask; the first error ends it, naming no store
+// but the one of a wiki kept whole.
+func (ac *Access) HistoriesIn(ask storage.LogAsk, each func(h storage.History) error) error {
+	return ac.wikiPages().EachHistory(ask, func(_ storage.StoreKey, h storage.History) error { return each(h) })
 }
 
 // HistoryRels: rels (the wiki's) by the store each is kept in, each

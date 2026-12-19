@@ -65,7 +65,7 @@ func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
 		}
 		return h.Log(context.Background(), ask, seen) != nil || found
 	}
-	err := ac.HistoriesIn(ask.In, ask.Fold, func(h storage.History) error {
+	err := ac.HistoriesIn(ask, func(h storage.History) error {
 		if found {
 			return nil
 		}

@@ -41,6 +41,7 @@ type undoCommit struct{ Sha, subject string }
 // undo; whether it can be undone without losing anything is the plan's to
 // say (planUndo).
 type UndoAsk struct {
+	Store   storage.StoreKey // the one store the changes were made in: an undo never spans stores
 	Commits []undoCommit
 	Files   []string                        // the pages and uploads the changes changed, as first found
 	How     map[string]map[string]byte      // file → commit → A, M or D
@@ -57,11 +58,41 @@ func (a *UndoAsk) Shas() []string {
 	return shas
 }
 
+// UndoVersions: the versions texts name, as an undo's door hands them in
+// (the Undo on Changes, undo_changes), each read as a version of the
+// wiki's stores (Shared.Version, after its spaces and case are taken
+// off); refused as no change where one isn't (alike for a store that
+// isn't the wiki's or can't be opened), and as an undo can't be asked
+// (no history, none or too many) before any is read.
+func (pg *Pages) UndoVersions(texts []string) ([]storage.VersionAt, error) {
+	if !pg.Cfg.Caps.History {
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, MsgPageNoHistory)
+	}
+	if len(texts) == 0 || len(texts) > UndoMost {
+		return nil, refusal.Refuse(MsgUndoHowMany, UndoMost)
+	}
+	versions := make([]storage.VersionAt, len(texts))
+	for i, text := range texts {
+		v, ok := pg.Version(strings.ToLower(strings.TrimSpace(text)))
+		if !ok {
+			return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, text)
+		}
+		versions[i] = v
+	}
+	return versions, nil
+}
+
 // undoAsked: the changes versions name, as what user asks to undo: each a
-// change there is that user may undo (UndoRefusal). A change named twice
-// counts once.
-func (pg *Pages) UndoAsked(user access.Asker, versions []string) (*UndoAsk, error) {
+// change there is that user may undo (UndoRefusal), all in one store
+// (else refused as reaching two spaces, pagefiles.AcrossStores). A
+// change named twice counts once.
+func (pg *Pages) UndoAsked(user access.Asker, versions []storage.VersionAt) (*UndoAsk, error) {
 	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[string][]history.FileChange{}}
+	for _, v := range versions {
+		if a.Store = versions[0].Store; v.Store != a.Store {
+			return nil, pagefiles.AcrossStores(fmt.Errorf("the changes %s and %s: %w", versions[0], v, storage.ErrAcrossStores))
+		}
+	}
 	recent := pg.RecentCommits()
 	for _, v := range versions {
 		if err := a.take(pg, user, v, recent); err != nil {
@@ -75,16 +106,16 @@ func (pg *Pages) UndoAsked(user access.Asker, versions []string) (*UndoAsk, erro
 // user can't undo it (UndoRefusal; recent: the wiki's latest history.UndoWindow
 // commits, RecentCommits: none where the history couldn't say, then
 // every change is refused as too old).
-func (a *UndoAsk) take(pg *Pages, user access.Asker, v string, recent history.RecentCommits) error {
-	sha, subject, ok := pg.CommitOf(strings.ToLower(strings.TrimSpace(v)))
+func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent history.RecentCommits) error {
+	sha, subject, ok := pg.CommitOf(v)
 	if !ok {
-		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
+		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v.String())
 	}
 	if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { return c.Sha == sha }) {
 		return nil
 	}
-	changes := pg.undoFilesOf(sha)
-	if err := pg.UndoRefusal(user, v, sha, subject, changes, recent.Has(sha)); err != nil {
+	changes := pg.undoFilesOf(v.Store, sha)
+	if err := pg.UndoRefusal(user, v.String(), sha, subject, changes, recent.Has(sha)); err != nil {
 		return err
 	}
 	for _, c := range changes {
@@ -108,13 +139,14 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v string, recent history.Re
 	return nil
 }
 
-// undoFilesOf: every file the commit sha changed, with how, as an undo
-// takes them (store.FilesOf: a move a removal and an addition, so it is
-// refused as a page moved); none for a merge, and where the history
-// couldn't say: the undo of it is refused as of a change that isn't there.
-func (pg *Pages) undoFilesOf(sha string) []history.FileChange {
+// undoFilesOf: every file the commit sha of the store key changed, with
+// how, as an undo takes them (store.FilesOf: a move a removal and an
+// addition, so it is refused as a page moved); none for a merge, and
+// where the history couldn't say: the undo of it is refused as of a
+// change that isn't there.
+func (pg *Pages) undoFilesOf(key storage.StoreKey, sha string) []history.FileChange {
 	ctx := context.Background()
-	_, h, err := pg.HistoryOfVersion(ctx, storage.Version(sha))
+	h, err := pg.HistoryIn(key)
 	if err != nil {
 		return nil
 	}
@@ -261,6 +293,7 @@ type undoStep struct {
 // and what the undo will say it did. Making it writes nothing, so it can
 // be looked at; applyUndo does it.
 type UndoPlan struct {
+	Store   storage.StoreKey // the store the changes were made in (UndoAsk's)
 	Commits []undoCommit
 	Steps   []undoStep
 	Grows   int64
@@ -302,10 +335,11 @@ func (p *UndoPlan) before(pg *Pages, sha, rel string) (string, error) {
 	return h.TextAt(context.Background(), parent, rel)
 }
 
-// parentIn: the history, and what was before the change sha in it.
+// parentIn: the history of the plan's store, and what was before the
+// change sha in it.
 func (p *UndoPlan) parentIn(pg *Pages, sha string) (storage.History, storage.Version, error) {
 	ctx := context.Background()
-	_, h, err := pg.HistoryOfVersion(ctx, storage.Version(sha))
+	h, err := pg.HistoryIn(p.Store)
 	if err != nil {
 		return nil, "", err
 	}
@@ -513,7 +547,7 @@ func (pg *Pages) UndoStampNow(s undoStep) (storage.Stamp, error) {
 // plan is still as these changes left it (refused where one changed
 // since, or holds what isn't committed, or git can't say).
 func (pg *Pages) UploadsAsLeft(plan *UndoPlan, uploads int) error {
-	history, dirty, err := pg.UndoLookups(plan.shas(), uploads)
+	history, dirty, err := pg.UndoLookups(plan.Store, plan.shas(), uploads)
 	if err != nil {
 		return err
 	}
@@ -542,19 +576,20 @@ func (pg *Pages) UploadsAsLeft(plan *UndoPlan, uploads int) error {
 // a few files would have its log read from it to HEAD for nothing.
 const UndoBatch = 20
 
-// UndoLookups: how UndoChangesOp asks, for files of the changes shas,
+// UndoLookups: how UndoChangesOp asks, for files of the changes shas
+// (the store key's, as an undo's all are),
 // what changed each since and whether it holds what isn't committed: at
 // once for more than UndoBatch files, else file by file (nil history,
 // nil set). Where the history can't say what changed since or what isn't
 // committed, an error: the undo is refused, nothing written (it would
 // write over that text). No shas: file by file too, as no store's
 // history is named (an undo always has some).
-func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, Uncommitted, error) {
+func (pg *Pages) UndoLookups(key storage.StoreKey, shas []string, files int) (history.FileHistory, Uncommitted, error) {
 	if files <= UndoBatch || len(shas) == 0 {
 		return nil, nil, nil
 	}
 	ctx := context.Background()
-	h, err := pg.undoHistory(ctx, shas)
+	h, err := pg.HistoryIn(key)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -571,29 +606,6 @@ func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, Unc
 		set[u.Rel] = true
 	}
 	return since, set, nil
-}
-
-// undoHistory: the history of the one store the changes shas were made
-// in (HistoryOfVersion of each); an error where one isn't found, or they are
-// in two stores: an undo never spans stores, and a walk of one store's
-// history would miss what changed the other's files since.
-func (pg *Pages) undoHistory(ctx context.Context, shas []string) (storage.History, error) {
-	var h storage.History
-	var key storage.StoreKey
-	for i, sha := range shas {
-		k, hk, err := pg.HistoryOfVersion(ctx, storage.Version(sha))
-		switch {
-		case err != nil:
-			return nil, err
-		case i > 0 && k != key:
-			return nil, fmt.Errorf("the changes %s and %s: %w", shas[0], sha, storage.ErrAcrossStores)
-		}
-		h, key = hk, k
-	}
-	if h == nil {
-		return nil, fmt.Errorf("no change to undo: %w", storage.ErrNoVersion)
-	}
-	return h, nil
 }
 
 // undoFilesSince: for every file, the versions that changed it from the

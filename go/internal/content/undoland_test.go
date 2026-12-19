@@ -50,7 +50,7 @@ func TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 		t.Skip("the folder's mode keeps nobody out here (root?)")
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the write's error, nothing written", err)
 	}
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "a/one.md", "b/two.md", "c/three.md")
@@ -66,7 +66,7 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 	t.Parallel()
 	cn, sha := undoLandPages(t)
 	alice := access.AsUser("alice")
-	ask, err := cn.UndoAsked(alice, []string{sha})
+	ask, err := cn.UndoAsked(alice, undoVersionsAt(t, sha))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)), "", nil); err != nil {
 		t.Errorf("the undo in a full wiki: %v", err)
 	}
 	undoLandHolds(t, cn, "# Gone\n\nA page that was deleted.\n", "gone.md")

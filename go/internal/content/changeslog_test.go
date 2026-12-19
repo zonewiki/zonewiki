@@ -334,7 +334,7 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 		t.Fatalf("no undo offered of %s: %+v", edit, listed)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, alice, []string{edit}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, edit), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	undo := headSHA(t, cn)
@@ -388,7 +388,7 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 		t.Errorf("the latest: %+v", latest)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, alice, []string{empty}, "", nil); err == nil {
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, empty), "", nil); err == nil {
 		t.Error("the commit of no file undone")
 	}
 }

@@ -55,7 +55,7 @@ func (sh *Shared) unversionedIn(ctx context.Context, ask storage.UnversionedAsk)
 		return h.Unversioned(ctx, ask)
 	}
 	var all []storage.Unversioned
-	err := sh.HistoriesIn(ask.In, false, func(h storage.History) error {
+	err := sh.HistoriesIn(storage.LogAsk{In: ask.In}, func(h storage.History) error {
 		us, err := h.Unversioned(ctx, ask)
 		all = append(all, us...)
 		return err

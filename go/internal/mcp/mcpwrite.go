@@ -710,7 +710,7 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 	if err != nil {
 		return "", historyErr(err)
 	}
-	i := tl.versionOf(entries, version)
+	i := tl.versionOf(slug, entries, version)
 	if i < 0 {
 		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history(slug) lists them.")
 	}
@@ -760,7 +760,11 @@ func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base str
 	if err != nil {
 		return "", err
 	}
-	done, err := tl.wk.Content.UndoChangesOp(ph, user, versions, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
+	asked, err := tl.wk.Pages.UndoVersions(versions)
+	if err != nil {
+		return "", err
+	}
+	done, err := tl.wk.Content.UndoChangesOp(ph, user, asked, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
 	if err != nil {
 		return "", err
 	}

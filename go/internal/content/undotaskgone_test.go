@@ -20,7 +20,7 @@ func TestUndoOfAGoneTasksFilesSaysTheTaskIsGone(t *testing.T) {
 	if cn.CanSeePath(alice, rel) || !cn.CanSeeInHistoryAt(alice, rel, sha) {
 		t.Fatalf("alice should read %s in its past alone", rel)
 	}
-	err := cn.CheckUndo(alice, []string{sha})
+	err := cn.CheckUndo(alice, undoVersionsAt(t, sha))
 	if err == nil || strings.Contains(err.Error(), "upgrade") || !strings.Contains(err.Error(), "task") {
 		t.Errorf("the undo of a gone task's files: %v", err)
 	}

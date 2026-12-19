@@ -137,7 +137,11 @@ func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry
 		v.Undone = sv.wk.Content.UndoneSaid(rq.User, sha)
 	}
 	if shas := q["undo_refused"]; len(shas) > 0 {
-		if rf, refused := refusal.RefusalOf(sv.wk.Content.CheckUndo(rq.User, shas)); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
+		versions, err := sv.wk.Pages.UndoVersions(shas)
+		if err == nil {
+			err = sv.wk.Content.CheckUndo(rq.User, versions)
+		}
+		if rf, refused := refusal.RefusalOf(err); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
 			v.UndoError = rf.Text()
 		}
 	}
@@ -148,8 +152,9 @@ func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry
 // history.WrittenFor: by them, or by an assistant of theirs) alone: not
 // a version another co-wrote (CommitMark.OthersWith).
 func (sv *Server) undoneOnTop(rq *shared.Req, top wiki.LogEntry, sha string) bool {
-	full, _, ok := sv.wk.Shared.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
-	return ok && full == top.Sha && history.WrittenFor(rq.User.Name, top.Author, top.Email) && !top.OthersWith(rq.User.Name)
+	v, ok := sv.wk.Shared.Version(strings.ToLower(strings.TrimSpace(sha)))
+	full, _, found := sv.wk.Shared.CommitOf(v)
+	return ok && found && full == top.Sha && history.WrittenFor(rq.User.Name, top.Author, top.Email) && !top.OthersWith(rq.User.Name)
 }
 
 // changesVias: the connections Changes offers to filter by, A–Z: user's
@@ -260,7 +265,11 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 		return
 	}
 	back := changesBack(r)
-	done, err := sv.wk.Content.UndoChangesOp(ph, userOf(r), r.Form["sha"], "", nil)
+	versions, err := sv.wk.Pages.UndoVersions(r.Form["sha"])
+	var done *history.Undone
+	if err == nil {
+		done, err = sv.wk.Content.UndoChangesOp(ph, userOf(r), versions, "", nil)
+	}
 	if rf, refused := refusal.RefusalOf(err); refused {
 		if rf.Kind == refusal.RefusedNotFound || rf.Kind == refusal.RefusedReadOnly {
 			pageFailed(w, r, err)

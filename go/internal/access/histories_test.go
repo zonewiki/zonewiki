@@ -99,3 +99,22 @@ func TestHistoriesListChangeOfNoVersionHidden(t *testing.T) {
 		t.Error("listChangeHidden of no version: shown")
 	}
 }
+
+// A token naming dev answers dev's history and the version as dev names
+// it; a bare id with two stores, a store none of the wiki's and one
+// not in the form are alike no version.
+func TestHistoryOfVersionAsksTheTokensStore(t *testing.T) {
+	ac, devHead := historyByRelAccess(t)
+	v, h, ok := ac.HistoryOfVersion(devHead[:7] + "@dev")
+	if !ok || v != (storage.VersionAt{Store: "dev", ID: storage.Version(devHead[:7])}) {
+		t.Fatalf("HistoryOfVersion of dev's head: %+v, %v", v, ok)
+	}
+	if got := historiesHead(t, h); string(got) != devHead {
+		t.Errorf("HistoryOfVersion(@dev): head %s, want dev's %s", got, devHead)
+	}
+	for _, text := range []string{devHead, devHead + "@ops", devHead + "@Dev", "@dev"} {
+		if v, h, ok := ac.HistoryOfVersion(text); ok || h != nil || !v.IsZero() {
+			t.Errorf("HistoryOfVersion(%q): %+v, %v; want none", text, v, ok)
+		}
+	}
+}

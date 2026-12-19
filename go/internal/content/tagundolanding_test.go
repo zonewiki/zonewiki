@@ -97,7 +97,7 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hand = "# B by hand\n\n[[tasks: tag=new]]\n"
-	_, err = cn.UndoChangesOp(ph, alice, []string{sha}, "", func([]string) error {
+	_, err = cn.UndoChangesOp(ph, alice, undoVersionsAt(t, sha), "", func([]string) error {
 		storeByHand(t, cn, "b.md", storeText(hand))
 		return nil
 	})

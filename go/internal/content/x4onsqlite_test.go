@@ -31,7 +31,7 @@ func TestOnSQLiteAnUndoOfPagesLeavesNoneWhereItsLandingFails(t *testing.T) {
 	cn, sha := undoLandPages(t)
 	*fault = x4Failing("Land")
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the landing's error, nothing written", err)
 	}
 	*fault = nil
@@ -63,7 +63,7 @@ func TestOnSQLiteATaskWriteWhoseLandingFailsLosesNoTask(t *testing.T) {
 	if task != nil && openByID(cn, "alice")[task.ID] != nil {
 		t.Error("the task is there")
 	}
-	if _, err := cn.UndoChangesOp(ph, alice, []string{head}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, head), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("the undo: %v; want its landing's error, not written", err)
 	}
 	*fault = nil
@@ -168,7 +168,7 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		*fault = nil
 		cn, sha, _ := undoHistoryMany(t)
 		*fault = x4Failing("Log", "Changes")
-		if since, set, err := cn.UndoLookups([]string{sha}, pages.UndoBatch+1); err == nil {
+		if since, set, err := cn.UndoLookups("", []string{sha}, pages.UndoBatch+1); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
 	})

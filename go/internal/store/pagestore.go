@@ -25,7 +25,7 @@ import (
 // the git store's, until the storage design's B6.1), and its files
 // (storage.Store's Files: the uploads and the task files read through it),
 // and the history of each of its stores (Keys, HistoryOf, HistoryAt,
-// HistoryWith, EachHistory:
+// Version, EachHistory:
 // never one of the whole wiki, which is kept in several stores; the
 // router's): no history of its own.
 type Pages interface {
@@ -36,8 +36,8 @@ type Pages interface {
 	Keys() []router.Key
 	HistoryOf(key router.Key) (storage.History, error)
 	HistoryAt(rel string) (router.Key, storage.History, error)
-	HistoryWith(ctx context.Context, v storage.Version) (router.Key, storage.History, error)
-	EachHistory(in storage.Scope, folded bool, ask func(key router.Key, h storage.History) error) error
+	Version(text string) (storage.VersionAt, storage.History, bool)
+	EachHistory(ask storage.LogAsk, each func(key router.Key, h storage.History) error) error
 }
 
 // OpenPages: the wiki's pages (Pages) in its folder cfg.Data, in the git
@@ -258,13 +258,13 @@ func (u unopened) HistoryOf(router.Key) (storage.History, error) { return nil, u
 // HistoryAt: the store's error, no history.
 func (u unopened) HistoryAt(string) (router.Key, storage.History, error) { return "", nil, u.err }
 
-// HistoryWith: the store's error, no history.
-func (u unopened) HistoryWith(context.Context, storage.Version) (router.Key, storage.History, error) {
-	return "", nil, u.err
+// Version: none, as of a store that can't be opened.
+func (unopened) Version(string) (storage.VersionAt, storage.History, bool) {
+	return storage.VersionAt{}, nil, false
 }
 
 // EachHistory: the store's error, nothing asked.
-func (u unopened) EachHistory(storage.Scope, bool, func(router.Key, storage.History) error) error {
+func (u unopened) EachHistory(storage.LogAsk, func(router.Key, storage.History) error) error {
 	return u.err
 }
 

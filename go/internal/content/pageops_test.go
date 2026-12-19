@@ -108,7 +108,11 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	storeLand(t, cn, "alice", "Change the home, make a page", map[string]string{storeRel(cn, home): "# Home\n\nChanged.\n", storeRel(cn, made): "# Made\n"})
 	sha := storeHead(t, cn)
 
-	asked, err := cn.UndoAsked(alice, []string{sha, " " + strings.ToUpper(sha[:min(12, len(sha))])})
+	versions, err := cn.UndoVersions([]string{sha, " " + strings.ToUpper(sha[:min(12, len(sha))])}) // the door takes spaces and case off
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, err := cn.UndoAsked(alice, versions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +169,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	}
 	// Asked again, the change is still the user's to undo, and has no plan:
 	// its pages were changed since.
-	asked, err = cn.UndoAsked(alice, []string{sha})
+	asked, err = cn.UndoAsked(alice, undoVersionsAt(t, sha))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +177,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		t.Errorf("a plan for what was changed again: %v", err)
 	}
 	// What isn't the user's to undo is refused when asked, before any plan.
-	if _, err := cn.UndoAsked(access.AsUser("vera"), []string{sha}); !moveRefusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := cn.UndoAsked(access.AsUser("vera"), undoVersionsAt(t, sha)); !moveRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer asked: %v", err)
 	}
 }
@@ -198,7 +202,7 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 		if err := cn.GitCommit("alice", "Make pages", paths...); err != nil {
 			t.Fatal(err)
 		}
-		asked, err := cn.UndoAsked(access.AsUser("alice"), []string{storeHead(t, cn)})
+		asked, err := cn.UndoAsked(access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +238,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	alice := access.AsUser("alice")
-	asked, err := cn.UndoAsked(alice, []string{storeHead(t, cn)})
+	asked, err := cn.UndoAsked(alice, undoVersionsAt(t, storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}

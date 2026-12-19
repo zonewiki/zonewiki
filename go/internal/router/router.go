@@ -229,20 +229,21 @@ func (r *Router) HistoryAt(rel string) (Key, storage.History, error) {
 	return key, h, err
 }
 
-// EachHistory: ask of the history of each store in reaches (in keys'
-// order, its rels the wiki's), in any case where folded (as a store's
-// Log reads a LogAsk's Fold), each to answer its part of in; the first
-// error ends it, the whole call's (failed: naming no store but "").
-func (r *Router) EachHistory(in storage.Scope, folded bool, ask func(key Key, h storage.History) error) error {
+// EachHistory: ask of the history of each store ask.In reaches (in
+// keys' order, its rels the wiki's), its folders compared in any case
+// where ask.Fold (as a store's Log reads them), each to answer its part
+// of ask; the first error ends it, the whole call's (failed: naming no
+// store but "").
+func (r *Router) EachHistory(ask storage.LogAsk, each func(key Key, h storage.History) error) error {
 	for _, key := range r.keys() {
 		if key != "" {
-			if _, reached := Below(folderOf(key)).Scope(in, folded); !reached {
+			if _, reached := Below(folderOf(key)).Scope(ask.In, ask.Fold); !reached {
 				continue
 			}
 		}
 		e, err := r.Store(key)
 		if err == nil {
-			err = ask(key, e.Store)
+			err = each(key, e.Store)
 		}
 		if err != nil {
 			return r.failed(key, err)
@@ -251,43 +252,23 @@ func (r *Router) EachHistory(in storage.Scope, folded bool, ask func(key Key, h 
 	return nil
 }
 
-// HistoryWith: the store whose history has the version v, and that
-// history, while a version doesn't name its store (until the router
-// design's R4a): the one store's as it is where there is one; else each
-// store asked (its VersionForm, its Change). storage.ErrNoVersion where
-// none has it, or more than one does (a start of a hash two stores'
-// versions share: neither is guessed); a store that couldn't say fails
-// the call (failed), never "none".
-func (r *Router) HistoryWith(ctx context.Context, v storage.Version) (Key, storage.History, error) {
-	keys := r.keys()
-	if len(keys) == 1 {
-		h, err := r.HistoryOf(keys[0])
-		return keys[0], h, err
+// Version: the version text names (storage.ParseVersionAt) and its
+// store's history, where its store is one of the wiki's (a bare id: the
+// store "" of a wiki kept whole, none where there are several) and the
+// id is written as that store names its versions (storage.VersionForm).
+// Of the form alone: whether the store has it, its ErrNoVersion says.
+// False for anything else, a store that can't be opened too, alike, so
+// an unknown store reads as an unknown version; no other store is asked.
+func (r *Router) Version(text string) (storage.VersionAt, storage.History, bool) {
+	v, ok := storage.ParseVersionAt(text)
+	if !ok || !slices.Contains(r.keys(), v.Store) {
+		return storage.VersionAt{}, nil, false
 	}
-	var found Key
-	var with storage.History
-	for _, key := range keys {
-		e, err := r.Store(key)
-		if err == nil && !e.Store.VersionForm(string(v)) {
-			continue
-		}
-		if err == nil {
-			_, err = e.Store.Change(ctx, v)
-		}
-		switch {
-		case errors.Is(err, storage.ErrNoVersion):
-			continue
-		case err != nil:
-			return "", nil, r.failed(key, err)
-		case with != nil:
-			return "", nil, fmt.Errorf("the version %q is in more than one store: %w", v, storage.ErrNoVersion)
-		}
-		found, with = key, e.Store
+	h, err := r.HistoryOf(v.Store)
+	if err != nil || !storage.VersionForm(h, string(v.ID)) {
+		return storage.VersionAt{}, nil, false
 	}
-	if with == nil {
-		return "", nil, fmt.Errorf("the version %q: %w", v, storage.ErrNoVersion)
-	}
-	return found, with, nil
+	return v, h, true
 }
 
 // For: the one store every rel of l lies in (its Writes' Rel and From,

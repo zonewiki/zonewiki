@@ -831,7 +831,8 @@ func cleanPath(rel string) bool {
 // list moved or made shared into a place user sees, whose registry the
 // commit wrote with it (SaysListCameTo): a list moved out of a space into
 // the main space is theirs to read about. Without a commit ("") any such
-// file hides it. A message about a list names it with "#"; one that names
+// file hides it. The commit is read in the store of the files it wrote
+// (one store's, as every landing is). A message about a list names it with "#"; one that names
 // a space without (a group renamed) has the space's paths taken out
 // instead (HideNames).
 func (ac *Access) listChangeHidden(user Asker, sha, msg string, hidden []string) bool {
@@ -846,7 +847,7 @@ func (ac *Access) listChangeHidden(user Asker, sha, msg string, hidden []string)
 		return true
 	}
 	ctx := context.Background()
-	_, h, err := ac.HistoryOfVersion(ctx, storage.Version(sha))
+	_, h, err := ac.HistoryOfRel(hidden[0]) // the store of the files it wrote: a commit is one store's
 	var c storage.Change
 	if err == nil {
 		c, err = h.Change(ctx, storage.Version(sha))

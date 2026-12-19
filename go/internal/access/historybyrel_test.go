@@ -50,11 +50,14 @@ func TestHistoryByRelHistoryHasAsksTheStore(t *testing.T) {
 }
 
 // On two roots a commit's message naming a list is told by the store
-// that has the commit: dev's version is read there (no list named in its
-// registries: shown), never refused as a version no history could read.
+// that has the commit, the store of the files it wrote (dev's b, written
+// with a file of alice's that bob doesn't see): dev's version is read
+// there (no list named in its registries: shown), never refused as a
+// version no history could read; a version that store hasn't, or files
+// of no store, hide it.
 func TestHistoryByRelListChangeHiddenReadsTheVersionsStore(t *testing.T) {
 	ac, devHead := historyByRelAccess(t)
-	bob, hidden := AsUser("bob"), []string{"~/alice/home/x.md"}
+	bob, hidden := AsUser("bob"), []string{"dev/b.md", "~/alice/home/x.md"}
 	if len(ac.unseenTaskOwners(bob, hidden)) == 0 {
 		t.Fatal("alice's private place: its tasks seen by bob, the history never asked")
 	}
@@ -63,5 +66,8 @@ func TestHistoryByRelListChangeHiddenReadsTheVersionsStore(t *testing.T) {
 	}
 	if !ac.listChangeHidden(bob, strings.Repeat("0", 40), "Edit #hiring", hidden) {
 		t.Error("listChangeHidden of no store's version: shown")
+	}
+	if !ac.listChangeHidden(bob, devHead, "Edit #hiring", hidden[1:]) {
+		t.Error("listChangeHidden of files in no store: shown")
 	}
 }

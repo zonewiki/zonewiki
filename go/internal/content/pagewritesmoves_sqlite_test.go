@@ -27,7 +27,7 @@ func TestOnSQLiteAPagesChangeIsUndone(t *testing.T) {
 	if err != nil || len(log) != 1 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	if _, err := cn.UndoChangesOp(ph, alice, []string{log[0].Sha}, "", nil); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, log[0].Sha), "", nil); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Errorf("undo: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
 }
@@ -74,7 +74,7 @@ func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
 	}
 	ph := sharedtest.HoldPages(t, cn)
 	for _, who := range []string{"vera", "bob"} {
-		if _, err := cn.UndoChangesOp(ph, access.AsUser(who), []string{log[0].Sha}, "", nil); err == nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser(who), undoVersionsAt(t, log[0].Sha), "", nil); err == nil {
 			t.Errorf("%s's undo: not refused", who)
 		}
 	}

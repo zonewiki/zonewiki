@@ -254,6 +254,12 @@ const versionFormMax = 64
 // whatever a store's form says. Asked before v reaches h; whether h has
 // such a version, its ErrNoVersion says.
 func VersionForm(h History, v string) bool {
+	return versionText(v) && h.VersionForm(v)
+}
+
+// versionText: v is short and made of ASCII letters and digits only
+// (VersionForm, before any store is asked).
+func versionText(v string) bool {
 	if v == "" || len(v) > versionFormMax {
 		return false
 	}
@@ -262,7 +268,7 @@ func VersionForm(h History, v string) bool {
 			return false
 		}
 	}
-	return h.VersionForm(v)
+	return true
 }
 
 // Unkept: those of rels (files on hand in the scope in) that the newest

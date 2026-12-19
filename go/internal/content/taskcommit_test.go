@@ -36,7 +36,7 @@ func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
 	task := newTestTask(t, ph, cn, "alice", "first", false)
 	head := headSHA(t, cn)
 	refuseCommits(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{head}, "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, head), "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the undo: %v", err)
 	}
 	if openByID(cn, "alice")[task.ID] != nil || headSHA(t, cn) != head {
@@ -109,7 +109,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 			t.Errorf("%s: the catch-up %q, want %q", kind, got, want)
 		}
 		sha := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD~1").Stdout)
-		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err != nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err != nil {
 			t.Fatalf("%s: undo: %v", kind, err)
 		}
 		if open := openByID(cn, "alice"); open[second.ID] == nil || open[first.ID] != nil {
@@ -129,7 +129,7 @@ func TestUndoOfACatchUpOrTheNextWriteTakesOutItsOwnTask(t *testing.T) {
 		second, _ := catchUpLeftover(t, ph, cn)
 		third := newTestTask(t, ph, cn, "bob", "third", false)
 		sha := strings.TrimSpace(cn.RunGit("rev-parse", rev).Stdout)
-		if _, err := cn.UndoChangesOp(ph, access.AsUser(user), []string{sha}, "", nil); err != nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser(user), undoVersionsAt(t, sha), "", nil); err != nil {
 			t.Fatalf("undo of %s: %v", rev, err)
 		}
 		open := openByID(cn, "alice")

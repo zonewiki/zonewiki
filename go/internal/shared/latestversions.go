@@ -57,35 +57,49 @@ func (sh *Shared) RecentCommits() history.RecentCommits {
 	return out
 }
 
-// VersionForm: version, handed in by a request or a tool, is written as
-// one of the wiki's stores names its versions (storage.VersionForm: git's
-// sha or its start of 7 digits, the SQLite store's decimal id): the gate
-// before any such version reaches a history. Whether a store has it, its
-// answer says (ErrNoVersion: none). A store that can't be opened takes
-// none.
-func (sh *Shared) VersionForm(version string) bool {
-	for _, key := range sh.HistoryKeys() {
-		if h, err := sh.HistoryIn(key); err == nil && storage.VersionForm(h, version) {
-			return true
-		}
-	}
-	return false
+// Version: the version text names, handed in by a request or a tool at
+// a door that names no page (the Undo on Changes, undo_changes): a
+// token of version form D (storage.ParseVersionAt), its store one of the
+// wiki's (a bare id only where it is kept whole) and its id written as
+// that store names its versions (git's sha or its start of 7 digits, the
+// SQLite store's decimal id): the gate before any such version reaches a
+// history (Access.HistoryOfVersion). Whether the store has it, its
+// answer says (ErrNoVersion: none). A store that can't be opened, or the
+// asker can't see, takes none, alike.
+func (sh *Shared) Version(text string) (storage.VersionAt, bool) {
+	v, _, ok := sh.HistoryOfVersion(text)
+	return v, ok
 }
 
-// CommitOf: the commit a version names (in the store's form,
-// VersionForm), whole, and what it says it did (history.CommitWhat: its
+// PageVersion: the version text names at a door that names the page
+// slug (/revision/, /diff/, /restore/, restore-deleted, MCP history and
+// restore_page): a token of version form D whose store, where it names
+// one, is the store slug's file is kept in (a bare id is that store's),
+// its id written as that store names its versions; that id, as the store
+// names it, which is all a page's log is asked by. False for anything
+// else, a token of another store too, alike: an unknown version.
+func (sh *Shared) PageVersion(slug, text string) (storage.Version, bool) {
+	v, ok := storage.ParseVersionAt(text)
+	if !ok {
+		return "", false
+	}
+	key, h, err := sh.HistoryOfRel(slug + ".md")
+	if err != nil || v.Store != "" && v.Store != key || !storage.VersionForm(h, string(v.ID)) {
+		return "", false
+	}
+	return v.ID, true
+}
+
+// CommitOf: the commit the version v names in its store (as Version
+// gives it), whole, and what it says it did (history.CommitWhat: its
 // subject, an assistant's without its mark); false for none, and where
 // the history couldn't say.
-func (sh *Shared) CommitOf(version string) (sha, what string, ok bool) {
-	if !sh.VersionForm(version) {
+func (sh *Shared) CommitOf(v storage.VersionAt) (sha, what string, ok bool) {
+	h, err := sh.HistoryIn(v.Store)
+	if err != nil || !storage.VersionForm(h, string(v.ID)) {
 		return "", "", false
 	}
-	ctx := context.Background()
-	_, h, err := sh.HistoryOfVersion(ctx, storage.Version(version))
-	if err != nil {
-		return "", "", false
-	}
-	c, err := h.Change(ctx, storage.Version(version))
+	c, err := h.Change(context.Background(), v.ID)
 	if err != nil {
 		return "", "", false
 	}

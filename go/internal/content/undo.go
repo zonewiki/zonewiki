@@ -49,7 +49,7 @@ import (
 //
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
-func (cn *Content) UndoChangesOp(ph shared.PagesHeld, user access.Asker, versions []string, suffix string, check func(slugs []string) error) (*history.Undone, error) {
+func (cn *Content) UndoChangesOp(ph shared.PagesHeld, user access.Asker, versions []storage.VersionAt, suffix string, check func(slugs []string) error) (*history.Undone, error) {
 	if err := cn.CheckHeld(ph, "UndoChangesOp"); err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (cn *Content) UndoChangesOp(ph shared.PagesHeld, user access.Asker, version
 
 // undoPlanOf: what undoing the changes versions name takes, as user asks
 // it (undoAsked, planUndo), or why it can't be done.
-func (cn *Content) undoPlanOf(user access.Asker, versions []string) (*pages.UndoPlan, error) {
+func (cn *Content) undoPlanOf(user access.Asker, versions []storage.VersionAt) (*pages.UndoPlan, error) {
 	if !cn.Cfg.Caps.History {
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, pages.MsgPageNoHistory)
 	}
@@ -87,7 +87,7 @@ func (cn *Content) undoPlanOf(user access.Asker, versions []string) (*pages.Undo
 // CheckUndo: why UndoChangesOp of the same changes would be refused now,
 // nil when it would go on; nothing is written. Changes says an undo's
 // refusal again from it, of the changes' versions alone.
-func (cn *Content) CheckUndo(user access.Asker, versions []string) error {
+func (cn *Content) CheckUndo(user access.Asker, versions []storage.VersionAt) error {
 	plan, err := cn.undoPlanOf(user, versions)
 	if err != nil {
 		return err
@@ -116,8 +116,8 @@ func (cn *Content) CheckUndo(user access.Asker, versions []string) error {
 // (TaskUndoPlan). Refused where there is nothing left to put back. Nothing
 // is written.
 func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
-	plan := &pages.UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
-	history, dirty, err := cn.UndoLookups(a.Shas(), len(a.Files))
+	plan := &pages.UndoPlan{Store: a.Store, Commits: a.Commits, Done: &history.Undone{}}
+	history, dirty, err := cn.UndoLookups(a.Store, a.Shas(), len(a.Files))
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +184,7 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 	// HEAD by now may be another's commit, made right after.
 	sha, err := cn.landUndo(ph, user, plan, tw, message+suffix)
 	if err == nil && sha != "" {
-		done.Sha, _, _ = cn.CommitOf(sha)
+		done.Sha, _, _ = cn.CommitOf(storage.VersionAt{Store: plan.Store, ID: storage.Version(sha)})
 	}
 	return done, err
 }
