@@ -44,11 +44,18 @@ func TestAPagesPolicyNamesTheExternalHosts(t *testing.T) {
 	s := wk.Store.Settings()
 	s.External = []string{"https://img.example.org", "https://video.example.org"}
 	csp := pageCSP(s)
+	seen := map[string]bool{}
 	for _, directive := range strings.Split(csp, "; ") {
 		name, _, _ := strings.Cut(directive, " ")
 		named := strings.Contains(directive, " https://img.example.org https://video.example.org")
 		if want := name == "img-src" || name == "media-src" || name == "frame-src"; named != want {
 			t.Errorf("%s names the external hosts: %v", name, named)
+		}
+		seen[name] = named
+	}
+	for _, name := range []string{"img-src", "media-src", "frame-src"} {
+		if !seen[name] {
+			t.Errorf("%s missing or without the external hosts: %q", name, csp)
 		}
 	}
 }

@@ -12,13 +12,13 @@ import (
 )
 
 // passwordRouteWiki: a wiki of alice (password alice-pw-1) and desk, an
-// account several people share, and its handler.
-func passwordRouteWiki(t *testing.T) (*wiki.Wiki, http.Handler) {
+// account several people share, its handler and its config file's path.
+func passwordRouteWiki(t *testing.T) (*wiki.Wiki, http.Handler, string) {
 	t.Helper()
 	hash := people.HashPassword("alice-pw-1")
-	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+hash+"\n\n[user desk]\npassword = "+hash+"\nshared = yes\n")
+	wk, path := wikitest.ConfigWiki(t, "[user alice]\npassword = "+hash+"\n\n[user desk]\npassword = "+hash+"\nshared = yes\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	return wk, web(wk).NewHandler()
+	return wk, web(wk).NewHandler(), path
 }
 
 // passwordRoutePost posts the password form with cookie, from one client.
@@ -34,10 +34,10 @@ func passwordRoutePost(t *testing.T, h http.Handler, cookie *http.Cookie, curren
 	return w
 }
 
-// passwordRouteKept: alice's password in the file is still alice-pw-1.
-func passwordRouteKept(t *testing.T, wk *wiki.Wiki) bool {
+// passwordRouteKept: alice's password in the file at path is still alice-pw-1.
+func passwordRouteKept(t *testing.T, path string) bool {
 	t.Helper()
-	f, err := people.ReadConfigFile(wk.Store.ConfigPath())
+	f, err := people.ReadConfigFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func passwordRouteKept(t *testing.T, wk *wiki.Wiki) bool {
 // account's before its password is looked at, a wrong current password,
 // a new one too short, two that differ.
 func TestPasswordRouteRefusals(t *testing.T) {
-	wk, h := passwordRouteWiki(t)
+	wk, h, path := passwordRouteWiki(t)
 	if w := passwordRoutePost(t, h, gateSession(t, wk, "desk"), "alice-pw-1", "new-pw-123", "new-pw-123"); w.Code != http.StatusForbidden ||
 		!strings.Contains(w.Body.String(), "desk is an account several people sign in to") {
 		t.Errorf("a shared account: %d", w.Code)
@@ -64,7 +64,7 @@ func TestPasswordRouteRefusals(t *testing.T) {
 			t.Errorf("%v: %d", c, w.Code)
 		}
 	}
-	if !passwordRouteKept(t, wk) {
+	if !passwordRouteKept(t, path) {
 		t.Error("a refused form changed the password")
 	}
 }
@@ -72,13 +72,13 @@ func TestPasswordRouteRefusals(t *testing.T) {
 // A wrong current password counts like a wrong login: past five, even
 // the right one waits (429) and nothing changes.
 func TestPasswordRouteWrongCurrentIsThrottled(t *testing.T) {
-	wk, h := passwordRouteWiki(t)
+	wk, h, path := passwordRouteWiki(t)
 	alice := gateSession(t, wk, "alice")
 	for range 5 {
 		passwordRoutePost(t, h, alice, "wrong-pw-1", "new-pw-123", "new-pw-123")
 	}
 	w := passwordRoutePost(t, h, alice, "alice-pw-1", "new-pw-123", "new-pw-123")
-	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "Try again in") || !passwordRouteKept(t, wk) {
+	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "Try again in") || !passwordRouteKept(t, path) {
 		t.Errorf("the right password after five wrong: %d", w.Code)
 	}
 }
@@ -87,7 +87,7 @@ func TestPasswordRouteWrongCurrentIsThrottled(t *testing.T) {
 // the request was checked against: a user gone from the file, or made
 // shared there meanwhile, gets no password (409).
 func TestPasswordRouteWriteChecksTheFile(t *testing.T) {
-	wk, h := passwordRouteWiki(t)
+	wk, h, path := passwordRouteWiki(t)
 	hash := people.HashPassword("ghost-pw-1")
 	wk.Store.Settings().Users["ghost"] = &wiki.User{Name: "ghost", PasswordHash: hash}
 	w := passwordRoutePost(t, h, gateSession(t, wk, "ghost"), "ghost-pw-1", "new-pw-123", "new-pw-123")
@@ -99,7 +99,7 @@ func TestPasswordRouteWriteChecksTheFile(t *testing.T) {
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "desk is an account several people sign in to") {
 		t.Errorf("made shared meanwhile: %d", w.Code)
 	}
-	f, err := people.ReadConfigFile(wk.Store.ConfigPath())
+	f, err := people.ReadConfigFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestPasswordRouteWriteChecksTheFile(t *testing.T) {
 // goes on, as the same one, with the new password's stamp, and every other
 // session of the old password is signed out.
 func TestPasswordRouteChangeRestampsTheSession(t *testing.T) {
-	wk, h := passwordRouteWiki(t)
+	wk, h, _ := passwordRouteWiki(t)
 	sv := web(wk)
 	alice, other := gateSession(t, wk, "alice"), gateSession(t, wk, "alice")
 	w := passwordRoutePost(t, h, alice, "alice-pw-1", "new-pw-123", "new-pw-123")
