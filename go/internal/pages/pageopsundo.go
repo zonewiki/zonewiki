@@ -125,12 +125,15 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v.String())
 	}
-	if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { return c.Sha == sha }) {
-		return nil
-	}
 	changes := pg.undoFilesOf(v.Store, sha)
 	if err := pg.UndoRefusal(user, v.String(), sha, subject, changes, recent.Has(sha)); err != nil {
 		return err
+	}
+	// Taken once, but only after it is judged: a hash two stores share
+	// must not skip the judging of the second (it would answer for a
+	// store the reader can't see).
+	if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { return c.Sha == sha }) {
+		return nil
 	}
 	for _, c := range changes {
 		if _, isTasks := pg.TaskFiles.FileOwner(c.Path); isTasks {
