@@ -441,6 +441,16 @@ if (editorTextarea && previewPane) {
 
   // Save file on navigation away if content has changed (no git commit)
   window.addEventListener('pagehide', () => sync.leave());
+  // Closing the tab (or leaving) with text not confirmed saved: the
+  // browser's own "Leave site?" first, since a save that fails as the tab
+  // closes can't be tried again from it. It comes before any copy kept in
+  // the browser: it prevents most losses, the copy covers a tab closed
+  // anyway.
+  window.addEventListener('beforeunload', e => {
+    if (!sync.unconfirmed()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   // Rename… and Delete… of the ⋯ menu (the page's dialogs) leave the
   // editor: the text is saved first, the uploads waited for, so a rename

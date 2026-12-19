@@ -868,6 +868,18 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
       .catch(e => failed(sent, e.res));
   }
 
+  // Whether leaving now leaves text not confirmed saved, so the browser
+  // asks first (beforeunload; docs/spec/editor.md, Auto-save on navigate
+  // away): anything typed since the last save that succeeded, a save
+  // pending, in flight or failed, and a clash's or Merge by hand's text
+  // (the left draft offered on opening, nothing typed, is the server's
+  // already). Not once Done (a link, a dialog, Reload theirs) has settled
+  // it and goes, but while its post is out, not answered.
+  function unconfirmed() {
+    if ((formSubmitting && !posting) || !page.canSave) return false;
+    return !holds(lastSaved);
+  }
+
   // The banner's three choices. Reload theirs: yours first into the
   // page's history (set_aside), then the page as it is now. A refusal
   // keeps the banner, with the refusal's words.
@@ -1075,6 +1087,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     holds,
     // Whether the editor holds what was saved last.
     saved: () => holds(lastSaved),
+    unconfirmed,
     unresolved,
     // A key typed (any change of the text): the dot on, the save
     // SAVE_AFTER after the last change.

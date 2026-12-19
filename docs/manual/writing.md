@@ -30,6 +30,7 @@ You don't need to save by hand.
 - **Done** (or `Ctrl+S`) saves, records the page as a new version in its history and takes you back to the page.
   If it can't, a banner says **Not saved** and why; your text stays in the editor, and **Done** tries again.
 - Leaving the editor any other way, by a link or the browser's Back button, saves what you typed too.
+  If what you typed isn't saved yet, closing the tab or leaving asks first whether you want to leave.
 - If an auto-save fails, because the network is gone or Zonewiki doesn't answer, the dot stays and a banner says **Not saved** and why.
   Zonewiki tries again every few seconds until it can, and the banner goes once your text is saved.
   If you were signed out meanwhile, the banner says so: log in again in another tab, and your text here is saved.
