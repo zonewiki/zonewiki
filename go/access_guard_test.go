@@ -2496,7 +2496,7 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.GitSetup":                true,
 	"internal/web Store.InFlight":                true,
 	"internal/web Store.LatestSettings":          true,
-	"internal/web Store.Layout":                  true, // the layout a link is written under (pasteLink, design-6b): no access given
+	"internal/web Store.Layout":                  true, // the wiki's layout of stores, by which a render resolves links and a link is written (design-6b, Settled: Layout): no access given
 	"internal/web Store.LoadUsage":               true,
 	"internal/web Store.LoadWiki":                true,
 	"internal/web Store.NeedsEmail":              true,

@@ -661,6 +661,10 @@ type pageShell struct {
 	// SpaceOrder: the names of Groups in the order a view of tasks over
 	// several spaces shows them (wiki.SpaceOrder), a space between two.
 	SpaceOrder string
+	// SpaceStores: the wiki keeps a store per space (Store.Layout, read
+	// for this view): body data-layout="spaces", by which the client
+	// resolves links as the server does (place/links.go's twin).
+	SpaceStores bool
 }
 
 // view: what every view's data embeds, its fields the template's; page
@@ -705,7 +709,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
 		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
-		Viewer: sv.wk.Access.IsViewer(s, rq.User.Name), Notice: s.Notice,
+		Viewer: sv.wk.Access.IsViewer(s, rq.User.Name), Notice: s.Notice, SpaceStores: sv.wk.Store.Layout() == place.SpaceStores,
 	}
 	if !o.editing && !rq.SignedIn() {
 		sh.Imprint, sh.Privacy = s.Imprint, s.Privacy

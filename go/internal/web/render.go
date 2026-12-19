@@ -7,6 +7,7 @@
 package web
 
 import (
+	"cmp"
 	"fmt"
 	"html"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
@@ -28,8 +30,12 @@ import (
 // wikilinker: render.Env.Wikilink for a render, [[Page]], [[Page|Label]],
 // [[Page#Section]], [[#Section]] as links; to a missing page with class
 // wikilink-missing, to a page hidden in sharing mode as its label only.
-// slugs: the wiki's pages (nil: listed now). from: the page the text is on
-// ("" for none, a task's notes): a link to a missing page carries it as
+// slugs: the wiki's pages (nil: listed now). f: where the text's links
+// resolve from (place.ResolveLink: the written name where it is a page,
+// else its slug); a link it names no page by (under SpaceStores a space
+// no one's, a bare link from no space; the zero From) is its label alone.
+// markFrom: the page the text is on, for what is marked ("" for none, a
+// task's notes, a page's sources): a link to a missing page carries it as
 // ?on=, for the editor's Did you mean (RelinkOp); on one of the user's own private pages, or
 // a page of a group, a link to a missing page that would be shared is marked
 // (wikilink-shared-new) and carries ?from=private or ?from=group:<name>, so
@@ -41,10 +47,11 @@ import (
 // target, wikilink-group with 👥 for a group's), since the others see it as
 // plain text. A section's
 // anchor is made from its code as written ([[Page#Run `make` now]]).
-func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, from string) func(inner string) (open, label, close string) {
+func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From, markFrom string) func(inner string) (open, label, close string) {
 	if slugs == nil {
 		slugs = rq.SlugSet(sv.wk.Shared)
 	}
+	isPage := func(rel string) bool { return slugs[rel] }
 	return func(inner string) (string, string, string) {
 		page, section, label := mdtext.SplitWikilink(inner)
 		anchor := ""
@@ -57,16 +64,21 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, from string)
 			}
 			return `<a href="` + anchor + `" class="wikilink">`, label, `</a>`
 		}
-		slug := mdtext.LinkSlug(page, func(name string) bool { return slugs[name] })
+		slug, ok := place.ResolveLink(f, page, isPage)
+		// Not ok under OneStore is a link of no slug alone ([[???]]), whose
+		// missing link to /page/ stays as it was.
+		if !ok && (f.Layout() == place.SpaceStores || place.LinkCandidates(f, page) == nil) {
+			return `<span class="wikilink-refused">`, label, `</span>`
+		}
 		if sv.wk.Pages.HiddenPage(rq, slug) {
 			// Sharing mode: the words stay (they are this page's), the link goes.
 			return `<span class="wikilink-hidden">`, label, `</span>`
 		}
 		css, query, title := "wikilink", "", ""
-		target, source := sv.wk.Access.PlaceOf(slug), sv.wk.Access.PlaceOf(from)
+		target, source := sv.wk.Access.PlaceOf(slug), sv.wk.Access.PlaceOf(markFrom)
 		if !slugs[slug] {
-			css, query, title = sv.missingLink(rq, slugs, page, slug, from)
-		} else if from != "" && !sv.wk.Access.Within(source, target) {
+			css, query, title = sv.missingLink(rq, slugs, f, page, slug, markFrom)
+		} else if markFrom != "" && !sv.wk.Access.Within(source, target) {
 			// Not every reader of this page sees the target: marked for who does.
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
 			css, title = access.LinkMark(target)
@@ -75,13 +87,16 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, from string)
 	}
 }
 
-// missingLink: the class, query and title of a link (page as written) on
-// the page from ("" none) to slug, a page that isn't there (wikilinker).
+// missingLink: the class, query and title of a link (page as written,
+// resolved from f) on the page from ("" none) to slug, a page that isn't
+// there (wikilinker).
 // on: the page the link is on, so the new page's editor can offer pages of
 // its name elsewhere (RelinkOp), or to make it in the page's own folder
 // (LinkNewOp), and point this link there; a link from the top ([[/idea]])
-// carries none, the shared page on purpose (mdtext.TopLink).
-func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, page, slug, from string) (css, query, title string) {
+// carries none, the shared page on purpose (mdtext.TopLink). The page
+// offered in the page's own folder is slug's name inside its space
+// (place.StoreOf), so "/main/x" from dev offers x there, not main/x.
+func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, f place.From, page, slug, from string) (css, query, title string) {
 	css, on := "wikilink wikilink-missing", ""
 	if from != "" && !mdtext.TopLink(page) {
 		on = "on=" + url.QueryEscape(from)
@@ -97,7 +112,8 @@ func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, page, slug,
 	}
 	// Made in the page's own space where the reader makes pages there
 	// (pageNotThere); else it would be shared: marked.
-	if there := source.LinkedFolder() + "/" + slug; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.Access.CanWrite(rq.User, there) {
+	_, inner, _ := place.StoreOf(f.Layout(), slug)
+	if there := source.LinkedFolder() + "/" + inner; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.Access.CanWrite(rq.User, there) {
 		css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
 	}
 	return css, query, title
@@ -146,13 +162,67 @@ func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
 	text, stash := mdtext.MaskCode(text)
 	text, views := sv.maskEmbeds(rq, text, viewSite{Page: o.Page, Settings: o.EditSlug != "" && o.EditSlug == o.Page}, false)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
+	l := sv.wk.Store.Layout()
+	from := renderFrom(l, cmp.Or(o.Rel, o.Page))
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
-		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links, Reader: readerOf(rq), Uploads: sv.uploadLinks(o.Rel)}
+		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, from, o.Page), TOC: o.TOC, Links: o.Links, Reader: readerOf(rq), Uploads: sv.uploadLinks(o.Rel),
+		Refuses: hrefRefuser(l, from)}
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
 	result := sv.injectEmbeds(rq, sv.markdown(text, env, false), views, o.TOC)
-	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env)
+	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env, from)
+}
+
+// renderFrom: where the links of the text kept at rel resolve from (its
+// page's file, "dev/x.md", or the page's name) under the layout l, read of
+// the store by the caller for this render; FromNowhere for no page's text
+// (rel ""), the zero From for a rel no one's, which resolves nothing.
+func renderFrom(l place.StoreLayout, rel string) place.From {
+	if rel == "" {
+		return place.FromNowhere(l)
+	}
+	f, _ := place.FromPage(l, rel)
+	return f
+}
+
+// urlSchemeRE: an href that starts with a scheme, as a browser reads one.
+var urlSchemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+
+// hrefRefuser: render.Env.Refuses for a text whose links resolve from f
+// under l (both read for one render). Under SpaceStores an href the
+// browser reads as a page's, relative to the page's address or "/page/…",
+// that place.ResolveHref refuses from f: ".." above the space's top, a
+// name a browser may read as a climb, "/page/" naming no space, any
+// relative one from no space or from the zero From ("..%2f" is one name
+// here; the server refuses the ".." it decodes, dotSegments). Its query and fragment are not asked. nil under
+// OneStore: every href stays as written, as before (ResolveHref clamps).
+func hrefRefuser(l place.StoreLayout, f place.From) func(href string) bool {
+	if l != place.SpaceStores {
+		return nil
+	}
+	return func(href string) bool {
+		if i := strings.IndexAny(href, "?#"); i >= 0 {
+			href = href[:i]
+		}
+		// As a browser reads it: tabs and line breaks dropped, the ends
+		// trimmed, a backslash a slash.
+		seen := strings.Map(func(r rune) rune {
+			if r == '\t' || r == '\n' || r == '\r' {
+				return -1
+			}
+			return r
+		}, href)
+		seen = strings.ReplaceAll(strings.TrimFunc(seen, func(r rune) bool { return r <= ' ' }), `\`, "/")
+		switch {
+		case seen == "" || urlSchemeRE.MatchString(seen):
+			return false
+		case strings.HasPrefix(seen, "/") && !strings.HasPrefix(seen, "/page/"):
+			return false
+		}
+		_, _, ok := place.ResolveHref(f, href)
+		return !ok
+	}
 }
 
 // uploadLinks: render.Env.Uploads for the text of the page kept at rel:
@@ -230,7 +300,8 @@ func requestHost(rq *shared.Req) string {
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
 func (sv *Server) renderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
-	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.News.MentionChips(rq, "")
+	// From no page's space: each owner's comes with 6b2c (design-6b, Notes).
+	links, chips := sv.wikilinker(rq, nil, place.FromNowhere(sv.wk.Store.Layout()), ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)
@@ -477,8 +548,11 @@ func renderFrontmatterHTML(meta mdtext.Frontmatter, showTags, showTldr bool) str
 // each inline markdown, under a ## heading with id "sources" (unless the
 // article has one of that id), carried as ids says (data-pid in a preview),
 // and in toc after the article's headings: ids, toc and the page's
-// relative upload links (Uploads) as the article's env has them.
-func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article string, of *render.Env) string {
+// relative upload links (Uploads) and refused hrefs (Refuses) as the
+// article's env has them. Their links resolve from the page's own f, and
+// nothing in them is marked by where the page is (wikilinker's markFrom
+// "", as before).
+func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article string, of *render.Env, f place.From) string {
 	if len(sources) == 0 {
 		return ""
 	}
@@ -488,7 +562,7 @@ func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article st
 	for n := 1; attr != "" && strings.Contains(article, attr+`="`+hid+`"`); n++ {
 		hid = "sources-" + strconv.Itoa(n)
 	}
-	env := &render.Env{Host: requestHost(rq), Wikilink: sv.wikilinker(rq, nil, ""), Reader: readerOf(rq), Uploads: of.Uploads}
+	env := &render.Env{Host: requestHost(rq), Wikilink: sv.wikilinker(rq, nil, f, ""), Reader: readerOf(rq), Uploads: of.Uploads, Refuses: of.Refuses}
 	var items strings.Builder
 	for _, s := range sources {
 		items.WriteString("<li>" + sv.markdown(s, env, true) + "</li>")

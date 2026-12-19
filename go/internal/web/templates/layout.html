@@ -36,6 +36,8 @@
   {{- with .Shell.SpaceOrder}} data-space-order="{{.}}"{{end}}
   {{- /* An admin may delete anyone's task comment (js/taskcomments.js). */}}
   {{- if .Shell.Admin}} data-admin="1"{{end}}
+  {{- /* A store per space: links resolve in their space (js/mdtext.js). */}}
+  {{- if .Shell.SpaceStores}} data-layout="spaces"{{end}}
   {{- /* A viewer makes nothing: no New note or New task (style.css, js/shortcuts.js). */}}
   {{- if .Shell.Viewer}} data-viewer="1"{{end}}
   {{- /* Not signed in, in a public wiki: the pages alone (style.css, the client code). */}}

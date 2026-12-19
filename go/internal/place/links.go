@@ -72,6 +72,11 @@ func FromNowhere(l StoreLayout) From {
 	return From{}
 }
 
+// Layout: the layout f resolves under (OneStore for the zero From, which
+// resolves nothing in either): a caller of f asks it here, so it never
+// pairs f with a layout read elsewhere.
+func (f From) Layout() StoreLayout { return f.layout }
+
 // OwnerSpace: the space an owner's tasks are kept in under SpaceStores,
 // the From of their texts: the shared owner's main, a user's their
 // personal space (~/<user>/home), a private space's its own, a group's

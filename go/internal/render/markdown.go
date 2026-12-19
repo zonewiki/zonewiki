@@ -65,6 +65,11 @@ type Env struct {
 	// resolved from the page whose text it is; ok false: not an upload
 	// link, left as written. nil: no page, every link left as written.
 	Uploads func(href string) (url string, ok bool)
+	// Refuses: whether a link's href, one Uploads left as written, is one
+	// the browser reads as a page's that the text may not name (a
+	// relative one climbing out of its space): the link is its text
+	// alone, as an unsafe link's, and not in Links. nil: none refused.
+	Refuses func(href string) bool
 	// Mention: whether @name is shown as a chip: the name of a user who is
 	// told by it (MentionChips in go/internal/news/mentions.go), and whether that is the
 	// reader themselves; nil: a name stays text.
@@ -345,8 +350,9 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			}
 			imageWidth(n, src)
 		case *ast.Link:
-			n.Destination = t.uploadLink(n.Destination)
-			if unsafeLink(n.Destination) {
+			written := n.Destination
+			n.Destination = t.uploadLink(written)
+			if unsafeLink(n.Destination) || t.refused(written, n.Destination) {
 				unsafe = append(unsafe, n)
 			} else if t.env.Links != nil {
 				*t.env.Links = append(*t.env.Links, string(n.Destination))
@@ -391,6 +397,12 @@ func (t *zoneTransformer) uploadLink(dest []byte) []byte {
 		return []byte(url)
 	}
 	return dest
+}
+
+// refused: a link's target as written, which Uploads left as it was
+// (dest the same), is one Env.Refuses refuses.
+func (t *zoneTransformer) refused(written, dest []byte) bool {
+	return t.env.Refuses != nil && bytes.Equal(written, dest) && t.env.Refuses(string(dest))
 }
 
 // unsafeLink: a URL Zonewiki refuses to link (javascript:, vbscript:,

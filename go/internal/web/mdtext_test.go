@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -47,7 +48,7 @@ func TestWikilinks(t *testing.T) {
 		"[[a\nb]]": "[[a\nb]]",
 	}
 	for in, want := range cases {
-		got := web(wk).markdown(render.EscapeWikilinkPipes(in), &render.Env{Wikilink: web(wk).wikilinker(sharing, slugs, "")}, true)
+		got := web(wk).markdown(render.EscapeWikilinkPipes(in), &render.Env{Wikilink: web(wk).wikilinker(sharing, slugs, place.FromNowhere(place.OneStore), "")}, true)
 		if got != want {
 			t.Errorf("%s:\n got %s\nwant %s", in, got, want)
 		}
@@ -62,7 +63,7 @@ func TestWikilinks(t *testing.T) {
 func TestWikilinkInTable(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	src := "| a | b |\n|---|---|\n| [[index|Home]] | [[x#S|y]] `p\\|q` |\n"
-	got := web(wk).markdown(render.EscapeWikilinkPipes(src), &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"index": true}, "")}, false)
+	got := web(wk).markdown(render.EscapeWikilinkPipes(src), &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"index": true}, place.FromNowhere(place.OneStore), "")}, false)
 	for _, want := range []string{
 		`<td><a href="/page/index" class="wikilink">Home</a></td>`,
 		`<td><a href="/page/x#s" class="wikilink wikilink-missing">y</a> <code>p|q</code></td>`,
@@ -80,7 +81,7 @@ func TestWikilinkInTable(t *testing.T) {
 // block, code, across a line break.
 func TestWikilinkPipesOnlyInTables(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	env := &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"page": true}, "")}
+	env := &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"page": true}, place.FromNowhere(place.OneStore), "")}
 	for src, want := range map[string]string{
 		"<span title=\"[[a|b]]\">t</span>\n": `<span title="[[a|b]]">t</span>`,
 		// An HTML block's text: links, as before; its attributes: as written.
@@ -98,7 +99,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 // A heading's id has a wikilink's label, as [[Page#Section]] makes it.
 func TestWikilinkInHeading(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	got := web(wk).markdown("## See [[index|the **home**]]\n", &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"index": true}, "")}, false)
+	got := web(wk).markdown("## See [[index|the **home**]]\n", &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"index": true}, place.FromNowhere(place.OneStore), "")}, false)
 	if want := mdtext.SectionAnchor("See [[index|the **home**]]"); !strings.Contains(got, `id="`+want+`"`) || want != "see-the-home" {
 		t.Errorf("%s (want id %s)", got, want)
 	}

@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -54,7 +55,7 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 	text, refs := oracleMaskTaskRefs(text)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
-		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links, Uploads: sv.uploadLinks(o.Rel)}
+		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, place.FromNowhere(place.OneStore), o.Page), TOC: o.TOC, Links: o.Links, Uploads: sv.uploadLinks(o.Rel)}
 	if o.Page != "" {
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
@@ -66,11 +67,11 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 	if len(embeds) > 0 {
 		result = injectTasksEmbeds(result, embeds)
 	}
-	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env)
+	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env, place.FromNowhere(place.OneStore))
 }
 
 func (sv *Server) oracleRenderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
-	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.News.MentionChips(rq, "")
+	links, chips := sv.wikilinker(rq, nil, place.FromNowhere(place.OneStore), ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)

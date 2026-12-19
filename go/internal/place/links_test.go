@@ -407,3 +407,15 @@ func TestOneStoreWikilinksAnswerAsLinkSlug(t *testing.T) {
 		}
 	}
 }
+
+// A From says the layout it resolves under, so its callers ask no other.
+func TestFromSaysItsLayout(t *testing.T) {
+	t.Parallel()
+	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
+	for f, want := range map[place.From]place.StoreLayout{dev: place.SpaceStores, place.FromNowhere(place.SpaceStores): place.SpaceStores,
+		place.FromSpace(place.OneStore, ""): place.OneStore, place.FromNowhere(place.OneStore): place.OneStore} {
+		if f.Layout() != want {
+			t.Errorf("%+v: %v, want %v", f, f.Layout(), want)
+		}
+	}
+}
