@@ -55,7 +55,7 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// SpacesFolderKey: the watch key is spaces/ itself or spaces/~/ (HoldsFolders):
+// SpacesFolderKey: the watch key is spaces/ itself or spaces/~/ (holdsFolders):
 // no one's place, whose watch lists only what its user sees below it.
 // The watch keys are today's layout's (6e moves them), so it asks today's
 // reading (holdsFoldersOneStore), not the wiki's layout.
@@ -66,10 +66,10 @@ func SpacesFolderKey(key string) bool {
 
 // mainPagesScope: the store's scope of the main space's pages
 // (WalkMainPages): the whole wiki but spaces/, which it doesn't go into
-// (one spelled in another case is left out by its pages, HoldsFolders).
+// (one spelled in another case is left out by its pages, holdsFolders).
 func mainPagesScope() storage.Scope { return storage.Whole().But(place.SpacesDir) }
 
-// HoldsFolders: rel (slash-separated, cleaned) is a folder that holds
+// holdsFolders: rel (slash-separated, cleaned) is a folder that holds
 // places' folders and is no place itself, where what is put straight in it
 // is no one's, so no folder a page may be put in, but walked, watched and
 // listed for the places below it: under OneStore spaces/ itself or the
@@ -77,7 +77,7 @@ func mainPagesScope() storage.Scope { return storage.Whole().But(place.SpacesDir
 // (holdsFoldersOneStore); under SpaceStores, as spelled, the wiki's top
 // (""), ~ and ~/<user>, a name a user may have (spacedHoldsFolders). A
 // layout that is neither holds none.
-func (ac *Access) HoldsFolders(rel string) bool {
+func (ac *Access) holdsFolders(rel string) bool {
 	switch ac.Layout() {
 	case place.OneStore:
 		return holdsFoldersOneStore(rel)
@@ -87,7 +87,7 @@ func (ac *Access) HoldsFolders(rel string) bool {
 	return false
 }
 
-// spacedHoldsFolders: HoldsFolders under SpaceStores: "", "~" and
+// spacedHoldsFolders: holdsFolders under SpaceStores: "", "~" and
 // "~/<user>" as spelled, with a name UserNameRE takes ("~/Alice" holds no
 // store StoreOf reads, so it is no such folder).
 func spacedHoldsFolders(rel string) bool {
@@ -95,7 +95,7 @@ func spacedHoldsFolders(rel string) bool {
 	return rel == "" || rel == place.UserMark || mine && place.UserNameRE.MatchString(user)
 }
 
-// holdsFoldersOneStore: HoldsFolders under OneStore, its body before the
+// holdsFoldersOneStore: holdsFolders under OneStore, its body before the
 // layouts.
 func holdsFoldersOneStore(rel string) bool {
 	dir, rest, found := strings.Cut(rel, "/")
@@ -106,7 +106,7 @@ func holdsFoldersOneStore(rel string) bool {
 // names alone: under OneStore the wiki's top, spaces, spaces/<name>,
 // spaces/~ and spaces/~/<name>, spelt as PlaceOf reads them (the top
 // folder as EqualFold folds it: spaceſ too); under SpaceStores, as
-// spelled, a folder that holds stores (HoldsFolders: "", ~, ~/<user>) or
+// spelled, a folder that holds stores (holdsFolders: "", ~, ~/<user>) or
 // a store's own folder (main, dev, ~/alice/home, ~/alice/journal: a key
 // place.StoreOf reads back). Not by PlaceOf, which takes a folder of no
 // user for no one's: so what a door answers of it (Move folder…'s

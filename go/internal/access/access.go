@@ -620,7 +620,7 @@ func (ac *Access) InQuicknote(user Asker, slug string) bool {
 
 // SeesIn: user sees pages that can be in the folder or below it: the
 // folder is in a place they see, or it is spaces/ itself or spaces/~
-// (HoldsFolders), which are no one's place but hold theirs (their private
+// (holdsFolders), which are no one's place but hold theirs (their private
 // place where it is there for them, a group's they are in). The folder as it was
 // typed: cleaned and without regard to case here, as PlaceOf takes a page.
 // For a folder's watch, which covers every page below it: whether it is
@@ -629,7 +629,7 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 	switch top := strings.ToLower(path.Clean(folder)); {
 	case ac.CanSee(user, folder+"/page"):
 		return true
-	case ac.HoldsFolders(top):
+	case ac.holdsFolders(top):
 		return ac.HasPrivate(user) || len(ac.SpacePlaces(user)) > 0
 	}
 	return false
@@ -1057,7 +1057,7 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 
 // seenPlacesIn: the folders in dir (spaces/ as on disk) whose place user
 // sees, and those in the users' folder there
-// (HoldsFolders), relative to the wiki (SeenFolders); the error of one
+// (holdsFolders), relative to the wiki (SeenFolders); the error of one
 // that couldn't be listed.
 func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 	var out []string
@@ -1067,7 +1067,7 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 	}
 	for _, folder := range inside {
 		switch {
-		case ac.HoldsFolders(folder):
+		case ac.holdsFolders(folder):
 			in, err := ac.seenPlacesIn(user, folder)
 			if err != nil {
 				return nil, err

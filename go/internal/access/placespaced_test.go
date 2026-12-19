@@ -197,7 +197,7 @@ func TestPlaceSpacedHistoryAndOnePast(t *testing.T) {
 // nothing is kept at, under SpaceStores, by the names as spelled.
 func TestPlaceSpacedFoldersByName(t *testing.T) {
 	ac := placeSpacedAccess(t)
-	for folder, want := range map[string][3]bool{ // HoldsFolders, SpaceTopByName, privateTop
+	for folder, want := range map[string][3]bool{ // holdsFolders, SpaceTopByName, privateTop
 		"": {true, true, false}, "~": {true, true, false}, "~/alice": {true, true, false}, "~/ghost": {true, true, false},
 		"~/Alice": {false, false, false}, "~/_x": {false, false, false},
 		"main": {false, true, false}, "dev": {false, true, false}, "ops": {false, true, false},
@@ -205,9 +205,9 @@ func TestPlaceSpacedFoldersByName(t *testing.T) {
 		"~/Alice/journal": {false, false, false}, "Dev": {false, false, false}, "main/x": {false, false, false},
 		"spaces": {false, false, false}, "spaces/~": {false, false, false}, "~/alice/journal/x": {false, false, false},
 	} {
-		got := [3]bool{ac.HoldsFolders(folder), ac.SpaceTopByName(folder), ac.privateTop(folder)}
+		got := [3]bool{ac.holdsFolders(folder), ac.SpaceTopByName(folder), ac.privateTop(folder)}
 		if got != want {
-			t.Errorf("%q: HoldsFolders, SpaceTopByName, privateTop = %v, want %v", folder, got, want)
+			t.Errorf("%q: holdsFolders, SpaceTopByName, privateTop = %v, want %v", folder, got, want)
 		}
 	}
 	for rel, want := range map[string]bool{
@@ -346,7 +346,7 @@ func TestPlaceSpacedUnknownLayoutIsNoOnes(t *testing.T) {
 			t.Errorf("%q: kept somewhere, a task's file, or a visitor's", rel)
 		}
 	}
-	if ac.HoldsFolders("spaces") || ac.SpaceTopByName("") || ac.privateTop("spaces/~/alice/journal") {
+	if ac.holdsFolders("spaces") || ac.SpaceTopByName("") || ac.privateTop("spaces/~/alice/journal") {
 		t.Error("a folder that holds places, or a space's top")
 	}
 	if p := ac.OwnerPlace(taskmodel.UserOwner("alice")); p != (place.Place{}) {
@@ -354,5 +354,54 @@ func TestPlaceSpacedUnknownLayoutIsNoOnes(t *testing.T) {
 	}
 	if _, ok := ac.AddressedPlace("spaces/dev"); ok {
 		t.Error("AddressedPlace: a place")
+	}
+}
+
+// The layout is read on every call, never kept: one Access put back on
+// OneStore after SpaceStores answers today's places again.
+func TestPlaceSpacedFlippedBackAnswersOneStore(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
+	if ac.PlaceOf("main/x") != place.Everyone() || ac.PlaceOf("dev/x").Kind != place.OfSpace || !ac.holdsFolders("~") ||
+		ac.ListsOwnerAt("x") != (Owner{}) {
+		t.Fatal("SpaceStores' answers not given before the flip")
+	}
+	ac.SplitStores(place.OneStore, nil)
+	for rel, want := range map[string]place.Place{
+		"main/x": place.Everyone(), "dev/x": place.Everyone(), "x": place.Everyone(),
+		"spaces/dev/x": {Kind: place.OfSpace, Name: "dev"}, "spaces/~/alice/journal/x": journal,
+		"~/alice/home/x": place.Everyone(), "Spaces/~/Alice/x": {Kind: place.OfUser, Name: "alice"},
+	} {
+		if got := ac.PlaceOf(rel); got != want {
+			t.Errorf("after the flip PlaceOf(%q) = %+v, want %+v", rel, got, want)
+		}
+	}
+	for folder, want := range map[string]bool{"spaces": true, "spaces/~": true, "Spaces": true, "~": false, "": false, "~/alice": false} {
+		if got := ac.holdsFolders(folder); got != want {
+			t.Errorf("after the flip holdsFolders(%q) = %v, want %v", folder, got, want)
+		}
+	}
+	for rel, want := range map[string]Owner{
+		"x": taskmodel.SharedOwner(), "main//x": taskmodel.SharedOwner(), "spaces/dev/x": taskmodel.SpaceOwner("dev"),
+		"spaces/~/alice/journal/x": taskmodel.PrivateSpaceOwner("alice", "journal"), "spaces/~/alice/x": taskmodel.UserOwner("alice"),
+	} {
+		if got := ac.ListsOwnerAt(rel); got != want {
+			t.Errorf("after the flip ListsOwnerAt(%q) = %q, want %q", rel, got, want)
+		}
+	}
+}
+
+// A private space whose file can't be parsed names no one's lists under
+// SpaceStores (the zero Owner), never its user's nor the shared ones.
+func TestPlaceSpacedBrokenPrivateSpaceListsNoOnes(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	if got := ac.ListsOwnerAt("~/alice/journal/x"); got != taskmodel.PrivateSpaceOwner("alice", "journal") {
+		t.Fatalf("with its file: %q", got)
+	}
+	writeSpace(t, ac, "~alice/journal", "title = \"broken\n[\n")
+	for _, rel := range []string{"~/alice/journal/x", "~/alice/journal/a/b.md"} {
+		if got := ac.ListsOwnerAt(rel); got != (Owner{}) {
+			t.Errorf("ListsOwnerAt(%q) with a broken file = %q, want no one's", rel, got)
+		}
 	}
 }
