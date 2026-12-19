@@ -32,7 +32,7 @@ def make_garden(page):
     page.get_by_label("Its title").fill("The garden")
     page.get_by_label("Who else is in it").fill("alice")
     page.get_by_role("button", name="Make the space").click()
-    page.wait_for_url("**/page/spaces/garden/index")
+    page.wait_for_url(f"**/page/{layout.space("garden", "index")}")
 
 
 def test_make_a_space_from_settings(bob, wiki):
@@ -259,7 +259,7 @@ def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeyp
     expect(r.locator(".group-who")).to_contain_text("bob:owns")
     expect(r.locator(".space-manage summary")).to_be_visible()
     expect(r.locator("a")).to_have_count(0)
-    assert page.request.get("/page/spaces/garden/index").status == 404
+    assert page.request.get(f"/page/{layout.space("garden", "index")}").status == 404
 
 
 def test_a_spaces_lists_show_by_their_addresses(bob, wiki):
@@ -389,7 +389,7 @@ def test_make_a_space_completes_names_and_groups(bob_in_family, wiki):
     new.get_by_label("Take out ghost").click()
     expect(new.locator('input[name="members"]')).to_have_value("alice:writes, @family:writes")
     page.get_by_role("button", name="Make the space").click()
-    page.wait_for_url("**/page/spaces/garden/index")
+    page.wait_for_url(f"**/page/{layout.space("garden", "index")}")
     text = (wiki.root / layout.member_list("garden")).read_text()
     assert "alice:writes" in text and "@family:writes" in text
 
@@ -437,7 +437,7 @@ def test_a_member_typing_a_viewer_sees_no_mark(page, wiki, monkeypatch):
     expect(new.get_by_label("The role of vera")).to_be_visible()
     expect(new.locator(".roles-wrong")).to_have_count(0)
     page.get_by_role("button", name="Make the space").click()
-    page.wait_for_url("**/page/spaces/garden/index")
+    page.wait_for_url(f"**/page/{layout.space("garden", "index")}")
     assert "vera:writes" in (wiki.root / layout.member_list("garden")).read_text()
 
 
@@ -475,9 +475,9 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     bob.get_by_label("The space's name").fill("journal")
     bob.get_by_label("Its title").fill("Journal")
     bob.get_by_role("button", name="Make the space").click()
-    bob.wait_for_url("**/page/spaces/~/bob/journal/index")
+    bob.wait_for_url(f"**/page/{layout.own("bob", "journal/index")}")
     expect(bob.locator("h1").first).to_contain_text("Journal")
-    wiki.write("spaces/~/bob/journal/day", "# Day\n")
+    wiki.write(layout.own("bob", "journal/day"), "# Day\n")
     bob.goto("/spaces")
     mine = bob.locator('.spaces-private li[data-private-space="journal"]')
     expect(mine.locator(".group-name")).to_have_text("🔒 Journal (journal)")
@@ -487,7 +487,7 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     bob.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_contain_text("Removed the private space")
     expect(bob.locator(".spaces-private")).to_have_count(0)
-    assert (wiki.root / "spaces/~/bob/journal/day.md").exists()
+    assert (wiki.root / layout.own("bob", "journal/day.md")).exists()
 
 
 def test_make_private_moves_a_space_of_one_into_private(bob, wiki):
@@ -499,7 +499,7 @@ def test_make_private_moves_a_space_of_one_into_private(bob, wiki):
     bob.get_by_label("The space's name").fill("shed")
     bob.get_by_label("Its title").fill("The shed")
     bob.get_by_role("button", name="Make the space").click()
-    bob.wait_for_url("**/page/spaces/shed/index")
+    bob.wait_for_url(f"**/page/{layout.space("shed", "index")}")
     wiki.write(layout.space("shed", "beds"), "# Beds\n")
     bob.goto("/spaces")
     r = row(bob, "shed")
@@ -514,7 +514,7 @@ def test_make_private_moves_a_space_of_one_into_private(bob, wiki):
     expect(bob.locator(".users-done")).to_have_text("Made the private space The shed.")
     expect(bob.locator('.spaces-private li[data-private-space="shed"] .group-name')).to_have_text("🔒 The shed (shed)")
     expect(bob.locator('.spaces-ended li[data-space="shed"]')).to_have_count(1)
-    assert (wiki.root / "spaces/~/bob/shed/beds.md").exists() and not (wiki.root / layout.space("shed")).exists()
+    assert (wiki.root / layout.own("bob", "shed/beds.md")).exists() and not (wiki.root / layout.space("shed")).exists()
 
 
 def test_make_private_with_another_in_the_space_says_what_is_in_the_way(bob, wiki):
@@ -529,7 +529,7 @@ def test_make_private_with_another_in_the_space_says_what_is_in_the_way(bob, wik
     expect(bob.locator('p.users-error[role="alert"]')).to_have_text(say.make_private_not_alone("The garden", "bob"))
     expect(bob.locator(".space-ask")).to_have_count(0)
     assert (wiki.root / layout.space("garden")).is_dir()
-    assert not (wiki.root / "spaces/~/bob/garden").exists()
+    assert not (wiki.root / layout.own("bob", "garden")).exists()
 
 
 def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):
@@ -545,8 +545,8 @@ def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypa
     expect(page.locator('.spaces-new input[name="members"]')).to_be_hidden()
     page.get_by_label("The space's name").fill("papers")
     page.get_by_role("button", name="Make the space").click()
-    page.wait_for_url("**/page/spaces/~/bob/papers/index", ready=False)
-    assert (wiki.root / ".zone/spaces/~bob/papers").read_text() == "title = papers\n"
+    page.wait_for_url(f"**/page/{layout.own("bob", "papers/index")}", ready=False)
+    assert (wiki.root / layout.member_list("~bob/papers")).read_text() == "title = papers\n"
 
 
 def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
@@ -555,7 +555,7 @@ def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
     completing names as on Make a space; then says who will see the pages,
     and Yes moves them into the made space."""
     bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
-    wiki.write("spaces/~/bob/journal/day", "# Day\n")
+    wiki.write(layout.own("bob", "journal/day"), "# Day\n")
     bob.goto("/spaces")
     mine = bob.locator('.spaces-private li[data-private-space="journal"]')
     mine.get_by_text("Manage…").click()
@@ -570,7 +570,7 @@ def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
     expect(form.get_by_label("The role of alice")).to_have_value("writes")
     form.get_by_role("button", name="Share…").click()
     expect(bob.locator(".space-ask")).to_contain_text("will be seen by alice and bob (Journal)")
-    assert not (wiki.root / "spaces/journal").exists()
+    assert not (wiki.root / layout.space("journal")).exists()
     bob.get_by_role("button", name="Yes, do it").click()
     bob.wait_for_url("**/page/spaces/journal/**")
-    assert (wiki.root / "spaces/journal/day.md").exists() and not (wiki.root / "spaces/~/bob/journal/day.md").exists()
+    assert (wiki.root / layout.space("journal", "day.md")).exists() and not (wiki.root / layout.own("bob", "journal/day.md")).exists()

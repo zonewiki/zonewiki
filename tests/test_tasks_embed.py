@@ -791,8 +791,8 @@ class TestInitialTasks:
         assert titles("/tasks") == ["Later", "Loose", "Milk", "Report"]
         assert titles("/tasks?tag=x") == ["Later", "Loose", "Milk", "Report"]      # a tag's view is every task, filtered
         # A page: what any of its lists shows; a list that isn't there adds nothing.
-        write_page(wiki_dir, f"spaces/~/{settings.TEST_USER}/two", "[[tasks: list=private/shop]]\n\n[[tasks: list=private/work]]\n\n[[tasks: list=nope]]\n")
-        assert titles(f"/page/spaces/~/{settings.TEST_USER}/two") == ["Milk", "Report"]
+        write_page(wiki_dir, layout.own(settings.TEST_USER, "two"), "[[tasks: list=private/shop]]\n\n[[tasks: list=private/work]]\n\n[[tasks: list=nope]]\n")
+        assert titles(f"/page/{layout.own(settings.TEST_USER, "two")}") == ["Milk", "Report"]
         write_page(wiki_dir, "mixed", "[[tasks: list=shop]]\n\n[[tasks: tag=x]]\n")
         assert titles("/page/mixed") == ["Later", "Loose", "Milk", "Report"]
         # lists= is no embed's (until 2026-11 the Pinned view's params said it):

@@ -293,7 +293,7 @@ class TestAnotherUsersPrivatePage:
     def test_answers_dont_tell_it_exists(self, client, wiki, door, bobs):
         """The same answer as for a page that isn't there."""
         if door == "browser":
-            for url in ("/delete/spaces/~/bob/diary", "/rename/spaces/~/bob/diary", f"/restore/spaces/~/bob/diary/{bobs}"):
+            for url in (f"/delete/{layout.own("bob", "diary")}", f"/rename/{layout.own("bob", "diary")}", f"/restore/spaces/~/bob/diary/{bobs}"):
                 assert client.post(url, data={"new_name": "x"}, headers=HOST).status_code == 404, url
         else:
             text, _ = mcp(client, "delete_page", "alice-token", slug=layout.own("bob", "diary"))
@@ -415,7 +415,7 @@ class TestWikiFull:
         """A delete through Zonewiki counts at once (one on disk within seconds)."""
         commit(full, "big", "# Big\n\n" + "x" * 20_000)
         assert not create(client, door, "new-page")
-        (full / "_assets" / "big.bin").unlink()
+        (full / layout.uploads(name="big.bin")).unlink()
         assert delete(client, door, "big")
         assert create(client, door, "new-page")
 
@@ -583,7 +583,7 @@ def test_rename_tag_changes_it_everywhere_in_one_commit(client, shop, door):
     assert "(/tasks?tag=food), [the list](/tasks?list=shop&view=open), #shop" in text
     assert "`[[tasks: list=shop tag=shop]]`" in text   # prose and code stay
     assert len(git(shop, "log", "--format=%H", f"{before}..HEAD").split()) == 1
-    assert git(shop, "status", "--porcelain", "--", "lists.md", "_tasks").strip() == ""
+    assert git(shop, "status", "--porcelain", "--", "lists.md", layout.tasks()).strip() == ""
     page = client.get("/tasks?tag=food", headers=HOST).get_data(as_text=True)
     assert 'id="tag-rename-dialog"' in page and "Rename tag #food" in page
     assert 'data-place="list:shop"' in page
@@ -621,13 +621,13 @@ def test_rename_tag_keeps_text_not_yet_in_git(client, shop, door):
 
 @pytest.mark.parametrize("door", DOORS)
 def test_a_corrupt_tasks_file_stops_a_tag_rename_with_nothing_written(client, shop, door):
-    (shop / "_tasks/closed.json").write_text("{not json")
-    before = (shop / "lists.md").read_text(), (shop / "_tasks/tasks.json").read_text()
+    (shop / layout.closed_file()).write_text("{not json")
+    before = (shop / "lists.md").read_text(), (shop / layout.tasks_file()).read_text()
     if door == "browser":
         assert client.post("/tasks/rename", data={"tag": "shop", "new_name": "food"}, headers=HOST).status_code == 500
     else:
         assert rename_tag(client, door, "shop", "food") is False
-    assert ((shop / "lists.md").read_text(), (shop / "_tasks/tasks.json").read_text()) == before
+    assert ((shop / "lists.md").read_text(), (shop / layout.tasks_file()).read_text()) == before
 
 
 def test_rename_tag_changing_only_the_case_is_no_merge(client, shop):
@@ -702,7 +702,7 @@ def test_new_list_makes_a_list_and_no_page(client, wiki):
     own = json.loads(own_tasks_file(wiki, "lists.json").read_text())
     assert own["lists"] == [] and own["pinned"] == ["shop-runs"]
     assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Pin a new list", "Create list #shop-runs"]
-    assert git(wiki, "show", "--name-only", "--format=", "HEAD~1").split() == ["_tasks/lists.json"]
+    assert git(wiki, "show", "--name-only", "--format=", "HEAD~1").split() == [layout.lists_file()]
     assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == [layout.lists_file(layout.own(settings.TEST_USER))]
     page = client.get("/tasks?list=shop-runs", headers=HOST).get_data(as_text=True)
     assert 'data-place="list:shop-runs"' in page                     # an entry in the list switcher
@@ -757,7 +757,7 @@ def test_a_list_made_where_the_page_stays_answers_its_ref(client, wiki):
     assert [l["name"] for l in json.loads(registry.read_text())["lists"]] == ["shop-runs"]
     assert json.loads(own_tasks_file(wiki, "lists.json").read_text())["pinned"] == ["shop-runs"]   # the pin is its maker's
     assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Pin a new list", "Create list #shop-runs"]
-    assert git(wiki, "show", "--name-only", "--format=", "HEAD~1").split() == ["_tasks/lists.json"]
+    assert git(wiki, "show", "--name-only", "--format=", "HEAD~1").split() == [layout.lists_file()]
     resp = client.post("/api/tasks/lists", json={"name": "work"}, headers=HOST)
     assert resp.status_code == 201 and resp.get_json() == {"ref": "work", "name": "work", "private": False, "space": "main",
                                                            "space_title": "Wiki", "owns": True, "pinned": True}
@@ -830,13 +830,13 @@ def test_rename_list_changes_it_everywhere_in_one_commit(client, shop):
     assert "[[tasks: list=food view=open]]" in text and "[[tasks: tag=shop,-x new=shop]]" in text
     assert "(/tasks?tag=shop), [the list](/tasks?list=food&view=open), #shop" in text
     assert "`[[tasks: list=shop tag=shop]]`" in text   # code stays
-    registry, pins = (shop / "_tasks/lists.json").read_text(), own_tasks_file(shop, "lists.json").read_text()
+    registry, pins = (shop / layout.lists_file()).read_text(), own_tasks_file(shop, "lists.json").read_text()
     assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"], "tabs": [' in registry and '"pinned": ["food"]' in pins
     assert "shop" not in registry and "shop" not in pins
     # The user's pin, in their own space's registry, is re-pointed in Zonewiki's commit right after.
     assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Re-point links and pins to a renamed list",
                                                                               "Rename list #shop to #food"]
-    assert git(shop, "status", "--porcelain", "--", "lists.md", "_tasks").strip() == ""
+    assert git(shop, "status", "--porcelain", "--", "lists.md", layout.tasks()).strip() == ""
     page = client.get("/tasks?list=food", headers=HOST).get_data(as_text=True)
     assert "List: food" in page and 'data-place="list:shop"' not in page and 'data-place="list:food"' in page
     assert "There is no list" in client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)
@@ -877,7 +877,7 @@ def test_an_assistant_renames_a_list_as_the_dialog_does(client, shop):
     assert text.startswith("Renamed the list shop to food, in one commit: 2 tasks, 1 page (lists).") and "/tasks?list=food" in text
     assert tasks_file(shop, list="food")[-1]["list"] == "food" and tasks_file(shop, "closed-2001-01.json", list="food")[0]["list"] == "food"
     assert "[[tasks: list=food view=open]]" in (shop / "lists.md").read_text()
-    assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"], "tabs": [' in (shop / "_tasks/lists.json").read_text()
+    assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"], "tabs": [' in (shop / layout.lists_file()).read_text()
     subjects = git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines()
     assert subjects == ["Rename list #shop to #food: it is food (MCP)"]
     # Refusals are tool errors, and nothing is written.
@@ -894,7 +894,7 @@ def test_an_assistant_renames_a_list_as_the_dialog_does(client, shop):
 def test_rename_list_under_a_guide_needs_its_id(client, shop):
     commit(shop, "wiki-guide", "# Guide\n\nWrite well.\n")
     text, err = mcp(client, "rename_task_list", list="shop", new_name="food")
-    assert err and text.startswith("Nothing was written") and f'{{"name": "shop", "owners": ["{settings.TEST_USER}"], "tabs": [' in (shop / "_tasks/lists.json").read_text()
+    assert err and text.startswith("Nothing was written") and f'{{"name": "shop", "owners": ["{settings.TEST_USER}"], "tabs": [' in (shop / layout.lists_file()).read_text()
     assert "list=shop view=open" in (shop / "lists.md").read_text()
     ids = json.loads(text.split("guides set to ", 1)[1].split("]", 1)[0] + "]")
     text, err = mcp(client, "rename_task_list", list="shop", new_name="food", guides=ids)
@@ -913,10 +913,10 @@ def test_rename_list_keeps_text_not_yet_in_git(client, shop):
 
 
 def test_a_corrupt_tasks_file_stops_a_list_rename_with_nothing_written(client, shop):
-    (shop / "_tasks/closed.json").write_text("{not json")
-    before = (shop / "lists.md").read_text(), (shop / "_tasks/lists.json").read_text()
+    (shop / layout.closed_file()).write_text("{not json")
+    before = (shop / "lists.md").read_text(), (shop / layout.lists_file()).read_text()
     assert client.post("/tasks/rename-list", data={"list": "shop", "new_name": "food"}, headers=HOST).status_code == 500
-    assert ((shop / "lists.md").read_text(), (shop / "_tasks/lists.json").read_text()) == before
+    assert ((shop / "lists.md").read_text(), (shop / layout.lists_file()).read_text()) == before
 
 
 def test_delete_list_moves_its_tasks_and_keeps_the_pages(client, shop):
@@ -927,7 +927,7 @@ def test_delete_list_moves_its_tasks_and_keeps_the_pages(client, shop):
     assert list_op(client, "delete", list="shop", to="shop") == "/tasks?list=shop&delete_to=shop"
     assert list_op(client, "delete", list="shop", to="market") == "/tasks?list=market"
     assert tasks_file(shop, list="market")[-1]["list"] == "market" and tasks_file(shop, "closed-2001-01.json", list="market")[0]["list"] == "market"
-    registry, pins = (shop / "_tasks/lists.json").read_text(), own_tasks_file(shop, "lists.json").read_text()
+    registry, pins = (shop / layout.lists_file()).read_text(), own_tasks_file(shop, "lists.json").read_text()
     assert '{"name": "shop"' not in registry and '"pinned": []' in pins and "default" not in registry + pins
     assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Unpin a deleted list", "Delete list #shop"]
     assert "[[tasks: list=shop view=open]]" in (shop / "lists.md").read_text()   # the page keeps its embed,
@@ -1307,9 +1307,9 @@ class TestUndoTasks:
         t = new_task(client, title="Milk", list="shop")
         before = all_tasks(wiki)[t["id"]]
         put_task(client, t["id"], list="home")
-        assert all_tasks(wiki)[t["id"]]["file"] == "_tasks/lists/home/tasks.json"
+        assert all_tasks(wiki)[t["id"]]["file"] == layout.tasks_file(list="home")
         assert undo(client, door, head(wiki)) is True
-        assert all_tasks(wiki)[t["id"]] == before and before["file"] == "_tasks/lists/shop/tasks.json"
+        assert all_tasks(wiki)[t["id"]] == before and before["file"] == layout.tasks_file(list="shop")
         # The list it goes back to has to be there.
         put_task(client, t["id"], list="home")
         moved = head(wiki)
@@ -1430,6 +1430,6 @@ class TestUndoAnothersTasks:
         assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
         t = new_task(client, title="Mine first")
         assert put_yes(client, t["id"], {"list": "team"}).status_code == 200
-        assert all_tasks(wiki)[t["id"]]["file"] == "_tasks/lists/team/tasks.json"
+        assert all_tasks(wiki)[t["id"]]["file"] == layout.tasks_file(list="team")
         assert "Undo doesn't make it private again" in undo(client, "browser", head(wiki))
-        assert all_tasks(wiki)[t["id"]]["file"] == "_tasks/lists/team/tasks.json"
+        assert all_tasks(wiki)[t["id"]]["file"] == layout.tasks_file(list="team")

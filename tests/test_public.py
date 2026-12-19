@@ -84,15 +84,15 @@ def wiki(git_wiki_dir, monkeypatch):
         "[[spaces/~/alice/diary]].\n\n## Later\n\nMore.\n")
     (w / "2026-01-01_10-00-00_old-note.md").write_text("# Old note\n\nFrom before users.\n")
     (w / "wiki-guide.md").write_text("# Guide\n\nHow this wiki is kept.\n")
-    (w / "_assets").mkdir(exist_ok=True)
-    (w / "_assets/plan.png").write_bytes(b"png")
+    (w / layout.uploads()).mkdir(exist_ok=True)
+    (w / layout.uploads(name="plan.png")).write_bytes(b"png")
     (w / layout.own("alice")).mkdir(parents=True)
     (w / layout.own("alice", "diary.md")).write_text(f"# Diary {SECRET}\n\n{SECRET} about the [[garden]].\n")
     (w / layout.tasks(layout.own("alice"))).mkdir()
     (w / layout.tasks_file(layout.own("alice"))).write_text(json.dumps([task(MINE_ID, f"Mine {SECRET}", ["shop"])]) + "\n")
-    (w / "_tasks/lists.json").write_text('{"lists": [{"name": "shop"}], "pinned": ["shop"]}\n')
+    (w / layout.lists_file()).write_text('{"lists": [{"name": "shop"}], "pinned": ["shop"]}\n')
     (w / "_tasks/lists/shop").mkdir(parents=True)
-    (w / "_tasks/lists/shop/tasks.json").write_text(
+    (w / layout.tasks_file(list="shop")).write_text(
         json.dumps([{**task(TASK_ID, f"Buy {TASKWORD}", [TASKWORD]), "list": "shop"}]) + "\n")
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "A wiki")
@@ -212,7 +212,7 @@ def test_a_visitor_reads_no_task_and_no_private_page(client, wiki, mode, path):
         if echoed:
             assert "Buy " + TASKWORD not in body and "Diary" not in body and "Mine" not in body
     assert TASK_ID not in body and MINE_ID not in body and "Buy" not in body
-    if layout.own("alice") in path or "_tasks" in path or path == "/folder/spaces":
+    if layout.own("alice") in path or layout.tasks() in path or path == "/folder/spaces":
         assert resp.status_code in (400, 404), path
 
 
@@ -281,10 +281,10 @@ def test_a_visitor_edits_and_makes_pages_as_anonymous(client, wiki, edit):
 def test_what_a_visitor_never_writes(client, wiki, edit):
     client.get("/page/index", headers=HOST)   # Zonewiki has started: its own commits are made
     # A private page: not there for them, to read or to write.
-    assert client.get("/edit/spaces/~/alice/diary", headers=HOST).status_code == 404
-    assert client.post("/api/save/spaces/~/alice/diary", data={"content": "# Mine\n"}, headers=HOST).status_code == 404
-    assert client.post("/api/page-hash/spaces/~/alice/diary", headers=HOST).status_code == 404
-    assert client.post("/api/save/spaces/~/_visitor/x", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
+    assert client.get(f"/edit/{layout.own("alice", "diary")}", headers=HOST).status_code == 404
+    assert client.post(f"/api/save/{layout.own("alice", "diary")}", data={"content": "# Mine\n"}, headers=HOST).status_code == 404
+    assert client.post(f"/api/page-hash/{layout.own("alice", "diary")}", headers=HOST).status_code == 404
+    assert client.post(f"/api/save/{layout.own("_visitor", "x")}", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
     # A new page asked for as private is a shared one: a visitor has no private folder.
     assert client.post("/new", data={"slug": "x", "private": "1"}, headers=HOST).headers["Location"] == "/edit/x"
     assert (wiki / "x.md").exists() and not (wiki / layout.own("_visitor")).exists()
@@ -395,7 +395,7 @@ def test_signed_in_nothing_changes(client, wiki, mode):
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     page = text(client.get("/page/garden", headers=HOST))
     assert "tasks-app" in page and 'data-visitor' not in page and 'data-module="tasks"' in page and "top-signin" not in page
-    assert SECRET in text(client.get("/page/spaces/~/alice/diary", headers=HOST))
+    assert SECRET in text(client.get(f"/page/{layout.own("alice", "diary")}", headers=HOST))
     tasks = client.get("/api/tasks", headers=HOST).get_json()
     assert {t["id"] for t in tasks} == {TASK_ID, MINE_ID}
     assert client.post("/rename/garden", data={"new_name": "yard"}, headers=HOST).status_code == 302

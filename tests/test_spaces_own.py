@@ -124,7 +124,7 @@ def test_whoever_may_write_makes_a_space_and_owns_it(client, wiki):
     assert space_file(wiki, "garden") == "members = bob:writes, alice:owns\ntitle = The garden\n"
     assert git(wiki, "rev-parse", "HEAD") == head and not (wiki / layout.space("garden")).exists()
     resp = client.get("/groups/garden", headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/garden/index"
+    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.space("garden", "index")}"
     assert (wiki / layout.space("garden", "index.md")).read_text().startswith("# The garden\n\n_What is this space for?")
     assert git(wiki, "log", "-1", "--format=%an") == "alice"
     row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
@@ -220,7 +220,7 @@ def test_owners_and_an_admin_outside_manage_a_space(client, wiki):
     assert 'href="/groups/garden"' not in text and 'href="/page/spaces/garden' not in text
     resp = client.post("/spaces/garden/title", data={"title": "Beds"}, headers=HOST)
     assert resp.status_code == 303 and "title = Beds" in space_file(wiki, "garden")
-    assert client.get("/page/spaces/garden/index", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space("garden", "index")}", headers=HOST).status_code == 404
     sign_in(client, "alice")
     assert client.post("/spaces/garden/title", data={"title": "The beds"}, headers=HOST).status_code == 303
     assert until(lambda: "The beds" in page(client))
@@ -248,7 +248,7 @@ def test_taking_someone_out_is_asked_first(client, wiki):
         resp = client.post("/spaces/garden/members", data={"members": members, "confirmed": members}, headers=HOST)
         assert resp.status_code == 400 and said in body(resp), members
     sign_in(client, "bob")
-    assert client.get("/page/spaces/garden/index", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space("garden", "index")}", headers=HOST).status_code == 404
 
 
 def test_a_yes_to_a_member_change_is_to_its_own_space(client, wiki):
@@ -294,11 +294,11 @@ def test_an_owner_makes_a_member_one_who_reads_and_they_may_leave(client, wiki):
     assert set_members(client, "garden", "alice:owns, bob:reads").status_code == 303
     assert "bob:reads" in space_file(wiki, "garden")
     sign_in(client, "bob")
-    assert until(lambda: client.get("/page/spaces/garden/index", headers=HOST).status_code == 200)
+    assert until(lambda: client.get(f"/page/{layout.space("garden", "index")}", headers=HOST).status_code == 200)
     shown = page(client)
     assert "alice:owns, bob:reads" in re.sub(r"<[^>]+>", "", shown) and "you read in it" in shown
     before = (wiki / layout.space("garden", "index.md")).read_text()
-    assert client.post("/api/save/spaces/garden/index", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
+    assert client.post(f"/api/save/{layout.space("garden", "index")}", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
     assert (wiki / layout.space("garden", "index.md")).read_text() == before
     resp = client.post("/spaces/garden/leave", headers=HOST)
     assert resp.status_code == 303 and "bob" not in space_file(wiki, "garden")
@@ -425,11 +425,11 @@ def test_its_pages_name_it_by_its_title(client, wiki):
     """The row under a page's title, the first crumb and the page list's
     tooltip name the space by its title, its address by its name."""
     garden(client, wiki)
-    text = page(client, "/page/spaces/garden/index")
+    text = page(client, f"/page/{layout.space("garden", "index")}")
     assert '<a class="page-seen" href="/groups/garden">👥 The garden: alice and bob see this page.</a>' in text
     assert '<a href="/folder/spaces/garden">👥 The garden</a>' in text   # the first crumb, to the space's folder view
     listed = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
-    assert (listed["spaces/garden/index"]["group"], listed["spaces/garden/index"]["space"]) == ("garden", "The garden")
+    assert (listed[layout.space("garden", "index")]["group"], listed[layout.space("garden", "index")]["space"]) == ("garden", "The garden")
 
 
 def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
@@ -445,7 +445,7 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     assert until(lambda: "(garden-x)" in page(client))
     (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
     (wiki / layout.own("alice", "mine.md")).write_text("# Mine\n")
-    text = page(client, "/page/spaces/~/alice/mine")
+    text = page(client, f"/page/{layout.own("alice", "mine")}")
     for name in ("garden", "garden-x"):
         assert f'<a href="/groups/{name}" role="menuitem">👥 The garden ({name})</a>' in text, name   # the switcher
         assert f'<option value="{name}">👥 The garden ({name})</option>' in text, name                # search's Where

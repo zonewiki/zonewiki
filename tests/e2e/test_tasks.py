@@ -742,7 +742,7 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     dialog.locator("[name=view]").select_option("Food_stuff")
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '"view": "Food_stuff"' in (wiki.root / "_tasks/lists.json").read_text()
+    assert '"view": "Food_stuff"' in (wiki.root / layout.lists_file()).read_text()
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Food stuff"])
     expect(card(page, "Milk")).to_be_visible()
     expect(card(page, "Nails")).to_have_count(0)
@@ -3628,7 +3628,7 @@ def test_focus_limit_is_off_unless_set(page, wiki):
     # tabs); the count includes Unsorted.
     page.goto("/tasks?view=today&limit=2")
     expect(page.locator(".today-over-limit")).to_have_count(0)
-    registry = wiki.root / "_tasks/lists.json"
+    registry = wiki.root / layout.lists_file()
     old = json.loads(registry.read_text())
     registry.write_text(json.dumps({**old, "all": {**old.get("all", {}), "limit": "2"}}))
     page.goto("/tasks?view=today")
@@ -4306,7 +4306,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
     list_page(page, wiki, layout.own("alice", "todo"), "# Todo\n\n[[tasks: list=errands view=open group=none]]\n")
-    page.goto("/page/spaces/~/alice/todo")
+    page.goto(f"/page/{layout.own("alice", "todo")}")
     page.locator("#task-add-btn").click()
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
     expect(lists).to_have_value("private/errands")
@@ -4338,7 +4338,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     page.goto("/tasks?view=open&group=none")
     expect(card(page, "Gift for Bob")).to_be_visible()
     expect(card(page, "Gift for Bob").locator(".task-private")).to_have_count(0)
-    assert "Gift for Bob" in (wiki.root / "_tasks/lists/team/tasks.json").read_text()
+    assert "Gift for Bob" in (wiki.root / layout.tasks_file(list="team")).read_text()
     # No undo of a share: the toast that says where it went has none to take it back.
     assert not (wiki.root / layout.tasks_file(layout.own("alice"), "errands")).exists()
     # A shared task doesn't go back: neither her list nor her Inbox is offered.
@@ -4369,7 +4369,7 @@ def test_a_tag_named_as_a_private_list_keeps_a_task_shared(page, wiki, monkeypat
     # Nor does the title's #gifts, on a page of her own space: a #word in
     # a title is a tag, and the new task goes into her Inbox with it.
     wiki.write(layout.own("alice", "wishes"), "# Wishes\n\n[[tasks: tag=wish view=open group=none]]\n")
-    page.goto("/page/spaces/~/alice/wishes")
+    page.goto(f"/page/{layout.own("alice", "wishes")}")
     page.locator("#task-add-btn").click()
     page.locator("#task-edit-title").fill("Ring #gifts")
     expect(page.locator(".task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU))
@@ -4408,7 +4408,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     made = task_by_title(page, "Call the bank")
     assert "list" not in made and "assignee" not in made
     assert "Call the bank" in (wiki.root / layout.tasks_file(layout.own("alice"))).read_text()
-    assert not (wiki.root / "_tasks/tasks.json").exists()   # the main space's file: not hers to make
+    assert not (wiki.root / layout.tasks_file()).exists()   # the main space's file: not hers to make
     # The Tasks link counts it; My tasks and her Inbox show it, with a lock.
     link = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(link.locator(".module-focus")).to_have_text("1")
@@ -5233,7 +5233,7 @@ def test_history_in_edit_modal_and_undo_leaves_no_trace(page, wiki):
 def test_history_of_a_task_from_before_the_log(page, wiki):
     # No history field yet: the modal still shows when it was created.
     import json
-    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+    (wiki.root / layout.tasks() / "tasks.json").write_text(json.dumps([{
         "id": "old-1", "title": "Ancient", "created_at": "2025-03-04T09:15:00"}]))
     page.goto("/tasks?view=open&group=none")
     card(page, "Ancient").click()
@@ -5401,7 +5401,7 @@ def test_completed_shows_earlier_years(page, wiki):
     """Earlier years' closed tasks (the months' archives) are one click
     away in Closed, and a search link to one opens its year."""
     year = date.today().year
-    (wiki.root / "_tasks" / f"closed-{year-1}-05.json").write_text(
+    (wiki.root / layout.tasks() / f"closed-{year-1}-05.json").write_text(
         '[{"id": "old", "title": "Old done", "closed_at": "%d-05-01T10:00:00"}]' % (year - 1),
         encoding="utf-8")
     tid = page.request.post("/api/tasks", data={"title": "New done"}).json()["id"]
@@ -7210,7 +7210,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=shop")
     page.goto("/tasks?list=shop&view=open&group=none")
     expect(page.locator(".task-item")).to_have_count(0)                # a tag of that name is a tag: the list starts empty
-    assert '{"name": "shop", "owners": ["tester"], "tabs": [' in (wiki.root / "_tasks/lists.json").read_text()   # its set, Open alone
+    assert '{"name": "shop", "owners": ["tester"], "tabs": [' in (wiki.root / layout.lists_file()).read_text()   # its set, Open alone
     assert not (wiki.root / "lists").exists()                          # a list is no page
     # On a list the menu has its actions too; the same name again is refused in the dialog.
     page.locator(".page-header .page-menu-btn").click()
@@ -7443,7 +7443,7 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
     was = list_tabs_e_shared(page)
     tabs = [{"name": "To buy", "open": "1"}, {"name": "Cart", "filter": "#cart"}]
     assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
-    registry = wiki.root / "_tasks/lists.json"
+    registry = wiki.root / layout.lists_file()
     page.goto("/page/shopping")
     # A list with no Opens on opens on its leftmost tab.
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["To buy"])
@@ -7553,7 +7553,7 @@ def test_plan_default_and_all_tasks_settings(page, wiki):
     dialog.locator("[name=group]").select_option("none")
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '"all": {"group": "none"}' in (wiki.root / "_tasks" / "lists.json").read_text()
+    assert '"all": {"group": "none"}' in (wiki.root / layout.tasks() / "lists.json").read_text()
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
     expect(plan).to_have_attribute("aria-pressed", "false")
 
@@ -7575,7 +7575,7 @@ def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     dialog.locator("[name=new]").fill("food")
     with phone.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '{"name": "shop", "new": "food", "owners": ["tester"], "tabs": [' in (wiki.root / "_tasks/lists.json").read_text()
+    assert '{"name": "shop", "new": "food", "owners": ["tester"], "tabs": [' in (wiki.root / layout.lists_file()).read_text()
     assert "[[tasks: list=shop]]" in wiki.read("shopping")
 
 
@@ -7664,8 +7664,8 @@ def _many_tasks(wiki, n):
     tasks = [{"id": str(uuid.UUID(int=i + 1, version=4)), "title": f"Task {i:03d}",
               "description": "Some **bold** words" if i in (0, 220) else "",
               "created_at": f"2026-01-01T{i // 3600:02d}:{i // 60 % 60:02d}:{i % 60:02d}"} for i in range(n)]
-    (wiki.root / "_tasks").mkdir(exist_ok=True)
-    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps(tasks), encoding="utf-8")
+    (wiki.root / layout.tasks()).mkdir(exist_ok=True)
+    (wiki.root / layout.tasks() / "tasks.json").write_text(json.dumps(tasks), encoding="utf-8")
     return tasks
 
 

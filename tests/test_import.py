@@ -79,12 +79,12 @@ def test_a_private_import_shows_its_report_and_imports_on_import(client, wiki):
                                   "notes/My Vault/pic.png"]}
     assert json.loads((wiki / ".zone/imports" / id / "import.json").read_text())["user"] == "alice"
     resp = client.post("/import/apply", data={"id": id}, headers=HOST)
-    assert resp.status_code == 303 and resp.headers["Location"] == "/page/spaces/~/alice/my-vault/index"
+    assert resp.status_code == 303 and resp.headers["Location"] == f"/page/{layout.own("alice", "my-vault/index")}"
     assert "[[spaces/~/alice/my-vault/roses|Roses]]" in (wiki / layout.own("alice", "my-vault/garden.md")).read_text()
     assert (wiki / layout.uploads(layout.own("alice"), "pic.png")).read_bytes() == b"\x89PNG\r\n\x1a\n"
     assert git(wiki, "log", "-1", "--format=%s %an") == "Import 2 pages and 1 file from My Vault alice\n"
     assert waiting(wiki) == {}
-    assert client.get("/page/spaces/~/alice/my-vault/index", headers=HOST).status_code == 200
+    assert client.get(f"/page/{layout.own("alice", "my-vault/index")}", headers=HOST).status_code == 200
 
 
 def test_the_upload_leads_to_its_report_which_only_its_uploader_sees(client, wiki):
@@ -146,7 +146,7 @@ def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):
     resp = upload(client, **{"for": "group:dev"})
     assert "<code>spaces/dev/my-vault/</code>" in resp.get_data(as_text=True)
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).headers["Location"] == \
-        "/page/spaces/dev/my-vault/index"
+        f"/page/{layout.space("dev", "my-vault/index")}"
     assert (wiki / layout.space("dev", "my-vault/roses.md")).exists() and (wiki / layout.uploads(layout.space("dev"), "pic.png")).exists()
     # A group he isn't in is no choice, and refused: never read as the shared wiki.
     sign_in(client, "bob")

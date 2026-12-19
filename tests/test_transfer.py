@@ -221,7 +221,7 @@ class TestImport:
         assert "Everyone signs in again" in said
 
         assert (dest / "garden" / "roses.md").read_text() == "# Roses\n\nPrune in March.\n"
-        assert (dest / "_assets" / "pic.bin").read_bytes() == bytes(range(256)) * 4
+        assert (dest / layout.uploads(name="pic.bin")).read_bytes() == bytes(range(256)) * 4
         assert (dest / ".zone-format").read_text() == (source / ".zone-format").read_text()
         assert not (dest / ".zone-import").exists()
         assert git(dest, "rev-parse", "HEAD") == git(source, "rev-parse", "HEAD")
@@ -244,7 +244,7 @@ class TestImport:
             assert c.get("/page/garden/roses", headers=HOST).status_code == 302   # nobody is signed in
             assert login(c, "alice").status_code == 302
             assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
-            assert b"Only Alice" in c.get("/page/spaces/~/alice/secret", headers=HOST).data
+            assert b"Only Alice" in c.get(f"/page/{layout.own("alice", "secret")}", headers=HOST).data
             assert b"Water the roses" in c.get("/api/tasks", headers=HOST).data
             assert c.get("/history/garden/roses", headers=HOST).status_code == 200
             mcp = c.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
@@ -253,7 +253,7 @@ class TestImport:
             assert mcp.status_code == 200 and b"Prune in March" in mcp.data
             assert login(c, "bob").status_code == 302
             assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
-            private = c.get("/page/spaces/~/alice/secret", headers=HOST)
+            private = c.get(f"/page/{layout.own("alice", "secret")}", headers=HOST)
             assert private.status_code in (403, 404) and b"Only Alice" not in private.data
 
     def test_from_stdin(self, source, out):
@@ -380,7 +380,7 @@ class TestImport:
         assert r.returncode == 0, r.stderr
 
     def test_max_size_counts_the_files_a_small_history_unpacks_to(self, source, out):
-        (source / "_assets" / "zeros.bin").write_bytes(bytes(8 << 20))
+        (source / layout.uploads(name="zeros.bin")).write_bytes(bytes(8 << 20))
         commit(source, "A file that compresses to nothing")
         archive = export(source, out)
         assert archive.stat().st_size < 1 << 20
@@ -734,10 +734,10 @@ class TestSpacesMove:
             assert stat.S_IMODE((dest / ".zone" / name).stat().st_mode) == 0o600, name
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert login(c, "alice").status_code == 302
-            assert b"The dev plan" in c.get("/page/spaces/dev/plan", headers=HOST).data
+            assert b"The dev plan" in c.get(f"/page/{layout.space("dev", "plan")}", headers=HOST).data
             assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
             assert login(c, "bob").status_code == 302
-            assert c.get("/page/spaces/dev/plan", headers=HOST).status_code == 404
+            assert c.get(f"/page/{layout.space("dev", "plan")}", headers=HOST).status_code == 404
             assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
 
     def test_an_imported_list_is_never_wider_than_its_file(self, spaced, out, monkeypatch, tmp_path_factory):
@@ -765,8 +765,8 @@ class TestSpacesMove:
         assert not (dest / ".zone" / "spaces.log").exists()
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert login(c, "bob").status_code == 302      # who reads it, as the file says, and no more
-            assert b"The dev plan" in c.get("/page/spaces/dev/plan", headers=HOST).data
-            assert c.post("/api/save/spaces/dev/plan", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
+            assert b"The dev plan" in c.get(f"/page/{layout.space("dev", "plan")}", headers=HOST).data
+            assert c.post(f"/api/save/{layout.space("dev", "plan")}", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
 
     def test_without_the_files_the_spaces_are_no_ones(self, spaced, out, monkeypatch, tmp_path_factory):
         archive = rebuilt(export(spaced, out), lambda wiki: shutil.rmtree(wiki / ".zone" / "spaces"))
@@ -878,8 +878,8 @@ class TestPrivateSpacesMove:
             "old/_tasks/lists/todo/tasks.json": [task(ids["removed"], "Removed one")],
         }
         for space in ("journal", "old"):
-            (journals / layout.own("alice", space, "_tasks/lists/todo")).mkdir(parents=True)
-            (journals / layout.own("alice", space, "_tasks/lists.json")).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
+            (journals / layout.list_dir(layout.own("alice", space), "todo")).mkdir(parents=True)
+            (journals / layout.lists_file(layout.own("alice", space))).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
         for path, tasks in files.items():
             (journals / layout.own("alice", path)).write_text(json.dumps(tasks, indent=2) + "\n")
         commit(journals, "Her journal's and her old space's lists")

@@ -144,7 +144,7 @@ def test_the_file_row_is_in_the_sheets_top_corners_above_the_title(new_page, wik
     on a wide screen out in the sheet's top corners, on a phone the page's
     first lines, "Changed …" below at the end where both don't fit. Tags
     and tldr stay under the title."""
-    slug = f"spaces/~/{settings.TEST_USER}/stress"
+    slug = layout.own(settings.TEST_USER, "stress")
     wiki.write(slug, STRESS)   # not committed: the row's longest form
     parts = lambda pg: [box_of(pg.locator(s)) for s in (
         ".page-col", ".page-file-row > .page-seen", ".page-file-row > .page-changed", ".page-header", ".page-meta-wrapper")]
@@ -204,11 +204,11 @@ def test_a_large_spaces_mark_is_one_line_on_a_phone(new_page, wiki, monkeypatch)
     (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
     (wiki.root / layout.member_list("garden")).write_text(
         "title = The garden\nmembers = " + ", ".join(n + ":writes" for n in names) + "\n")
-    wiki.write("spaces/garden/shed", STRESS)
+    wiki.write(layout.space("garden", "shed"), STRESS)
     monkeypatch.setattr(settings, "USERS", {n: ("pw", f"t{i}") for i, n in enumerate(names)})   # the server starts again, with them
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/login", form={"username": "mary", "password": "pw"})
-    phone.goto("/page/spaces/garden/shed")
+    phone.goto(f"/page/{layout.space("garden", "shed")}")
     seen = phone.locator(".page-file-row > a.page-seen")
     expect(seen).to_have_text("👥 The garden: 8 people see this page.")
     expect(seen).to_have_attribute("title", ", ".join(names[:-1]) + " and mary")
@@ -557,10 +557,10 @@ def test_files_in_the_side_column_and_at_the_pages_end(new_page, wiki):
     # wrapping inside it, each name after its kind's icon on its first
     # line; at the page's end below 1320px.
     long_name = "Quarterly-report-for-the-garden-committee-2026-final-version.pdf"
-    (wiki.root / "_assets" / long_name).write_bytes(b"%PDF" + b"x" * 5000)
+    (wiki.root / layout.uploads() / long_name).write_bytes(b"%PDF" + b"x" * 5000)
     others = ("beds.png", "budget.xlsx", "walk.mp4", "photos.zip", "seeds.bin")
     for name in others:
-        (wiki.root / "_assets" / name).write_bytes(b"\x89PNG")
+        (wiki.root / layout.uploads() / name).write_bytes(b"\x89PNG")
     wiki.write("plans", f"# Plans\n\nThe [report](/_assets/{long_name}) and ![Beds](/_assets/beds.png), "
                + ", ".join(f"[{n}](/_assets/{n})" for n in others[1:]) + ".\n\nSee [[Release]].\n")
     wiki.write("release", "# Release\n")
@@ -814,7 +814,7 @@ def test_section_jump_keys(page, wiki):
 
 
 def test_wide_images_use_the_middle_column(new_page, wiki):
-    assets = wiki.root / "_assets"
+    assets = wiki.root / layout.uploads()
     assets.mkdir(exist_ok=True)
     for name, w in (("wide.svg", 1400), ("small.svg", 200)):
         (assets / name).write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="80">'
@@ -1074,15 +1074,15 @@ def test_rename_into_private_asks_first(page, wiki, monkeypatch):
     page.locator(".page-header-actions").get_by_role("button", name="More actions").click()
     page.get_by_role("menuitem", name="Rename…").click()
     dialog = page.locator("#page-rename-dialog")
-    dialog.locator("#page-rename-input").fill("spaces/~/alice/ideas")
+    dialog.locator("#page-rename-input").fill(layout.own("alice", "ideas"))
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-ask")).to_contain_text(say.same(space=say.personal("alice")))
-    expect(dialog.locator("#page-rename-input")).to_have_value("spaces/~/alice/ideas")
+    expect(dialog.locator("#page-rename-input")).to_have_value(layout.own("alice", "ideas"))
     expect(page).not_to_have_url(re.compile("rename_"))
     assert (wiki.root / "ideas.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
-    page.wait_for_url("**/page/spaces/~/alice/ideas")
+    page.wait_for_url(f"**/page/{layout.own("alice", "ideas")}")
 
 
 def test_the_remote_badge_leaves_a_page_before_the_login_in_place(no_users, new_page, wiki, monkeypatch):

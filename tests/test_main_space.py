@@ -391,7 +391,7 @@ def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):
     assert until(lambda: client.get("/page/style", headers=HOST).status_code == 200)
     text = mcp(client, "bob", "read_guides")
     assert "Oxford commas" in text and SECRET not in text and "@spaces/team/rules.md" in text
-    assert client.get("/page/spaces/team/rules", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space("team", "rules")}", headers=HOST).status_code == 404
     assert client.get("/page/plans", headers=HOST).status_code == 404
     sign_in(client, "carol")
     text = mcp(client, "carol", "read_guides")
@@ -425,8 +425,8 @@ def test_an_admin_outside_it_pulls_none_of_its_pages_into_the_guide(client, wiki
         elif door == "mcp":
             answer = mcp(client, "dana", "append_to_page", slug="wiki-guide", content=line, guides=guide_ids(client, "dana"))
         elif door == "rename":
-            assert client.post("/api/save/spaces/~/dana/mine", data={"content": GUIDE + line}, headers=HOST).status_code == 200
-            resp = client.post("/rename/spaces/~/dana/mine", data={"new_name": "claude", "confirmed": "claude"}, headers=HOST)
+            assert client.post(f"/api/save/{layout.own("dana", "mine")}", data={"content": GUIDE + line}, headers=HOST).status_code == 200
+            resp = client.post(f"/rename/{layout.own("dana", "mine")}", data={"new_name": "claude", "confirmed": "claude"}, headers=HOST)
             answer = (resp.status_code, resp.headers.get("Location"), resp.data.decode())
         else:
             # A version of the guide with the line, made by hand on disk: restoring it adds the line.
@@ -441,10 +441,10 @@ def test_an_admin_outside_it_pulls_none_of_its_pages_into_the_guide(client, wiki
         answers.append(str(answer).replace(slug, "SLUG"))
     assert answers[0] == answers[1]
     if door == "rename":   # without the line the rename is hers to make
-        assert client.post("/api/save/spaces/~/dana/mine", data={"content": GUIDE}, headers=HOST).status_code == 200
+        assert client.post(f"/api/save/{layout.own("dana", "mine")}", data={"content": GUIDE}, headers=HOST).status_code == 200
         yes = move_yes(client, layout.own("dana", "mine"), "claude")
         assert yes.startswith("claude#")
-        client.post("/rename/spaces/~/dana/mine", data={"new_name": "claude", "confirmed": yes}, headers=HOST)
+        client.post(f"/rename/{layout.own("dana", "mine")}", data={"new_name": "claude", "confirmed": yes}, headers=HOST)
         assert (wiki / "claude.md").read_text() == GUIDE
     for who in ("dana", "bob"):
         sign_in(client, who)
@@ -515,7 +515,7 @@ def test_all_tasks_settings_are_its_peoples(client, wiki):
     (wiki / layout.own("bob")).mkdir(parents=True, exist_ok=True)
     (wiki / layout.own("bob", "board.md")).write_text("# Board\n\n[[tasks: view=list]]\n")
     sign_in(client, "bob")
-    for path in ("/tasks", "/page/spaces/~/bob/board", "/tasks?list=inbox"):
+    for path in ("/tasks", f"/page/{layout.own("bob", "board")}", "/tasks?list=inbox"):
         resp = client.get(path, headers=HOST)
         assert resp.status_code == 200 and f"{SECRET}tag" not in resp.data.decode(), path
     before = main_files(wiki)

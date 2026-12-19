@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 
 from conftest import box_of, settle, wait_until
 from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere, switch_editor
-from tests import settings
+from tests import layout, settings
 
 PAGE = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
 
@@ -1379,15 +1379,15 @@ def test_a_user_without_access_any_more_is_shown_nothing(editors, wiki):
     """A copy of alice's of a page she may no longer edit (bob's private
     one): her editor never opens there, so nothing is sent or shown."""
     alice, _ = editors
-    wiki.write("spaces/~/bob/notes", "# Notes\n\nHis.\n")
+    wiki.write(layout.own("bob", "notes"), "# Notes\n\nHis.\n")
     alice.evaluate("""localStorage.setItem('zone-copy|alice|' + encodeURIComponent('spaces/~/bob/notes') + '|x',
                       JSON.stringify({v: 1, at: Date.now(), text: '# Notes\\n\\nHers.\\n', fields: [['leaving', '1']]}))""")
     saves = copy_saves(alice)
-    alice.goto("/edit/spaces/~/bob/notes")
+    alice.goto(f"/edit/{layout.own("bob", "notes")}")
     settle(alice)
     expect(alice.locator("body")).not_to_contain_text("Hers.")
     assert saves == []
-    assert wiki.read("spaces/~/bob/notes") == "# Notes\n\nHis.\n"
+    assert wiki.read(layout.own("bob", "notes")) == "# Notes\n\nHis.\n"
 
 
 def test_a_visitor_keeps_no_copy(page, wiki, monkeypatch):

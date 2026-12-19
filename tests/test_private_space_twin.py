@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from tests import layout
 from tests.conftest import HOST
 from tests.test_places import (MCP_READS, JOURNAL, MCP_WRITES, PRIVATE_SPACE_PLACE as PLACE, READS, WRITES,
                                _answer, _in_journal_routes, _in_journal_tools, ask, sign_in)
@@ -29,7 +30,7 @@ def _same(asked, wiki):
     first, there = (re.sub(r"\b[0-9a-f]{7,40}\b", "…", str(asked())) for _ in range(2))
     if first != there:
         pytest.skip("bob's own write: its answer changes when asked again")
-    (wiki / ".zone/spaces/~alice/journal").unlink()
+    (wiki / layout.member_list("~alice/journal")).unlink()
     time.sleep(1.1)  # Zonewiki looks at the spaces' files once a second (ReloadEvery): nothing bob asks can tell when
     gone = re.sub(r"\b[0-9a-f]{7,40}\b", "…", str(asked()))
     return there, gone
@@ -56,7 +57,7 @@ def test_another_users_private_space_answers_an_assistant_as_a_folder_without_it
 # What lists alice's pages: each of her journal's pages (diary, the deleted
 # old, the draft) is in it as often with the file as without.
 HER_LISTS = [("/api/search", {"q": "zebracorn"}), ("/api/search", {"q": "in:private zebracorn"}), ("/api/pages", {}),
-             ("/api/pages-list", {}), ("/page/_deleted", {}), ("/changes", {}), ("/changes", {"under": "spaces/~/alice"}),
+             ("/api/pages-list", {}), ("/page/_deleted", {}), ("/changes", {}), ("/changes", {"under": layout.own("alice")}),
              ("/changes", {"under": JOURNAL}), (f"/history/{JOURNAL}/diary", {}), (f"/folder/{JOURNAL}", {})]
 
 
@@ -70,6 +71,6 @@ def test_her_pages_are_listed_as_before_the_file(client, git_wiki_dir, monkeypat
         return resp.status_code, len(re.findall(rf"{JOURNAL}/(?:diary|old|draft)\b", resp.data.decode(errors="replace")))
 
     there = found()
-    (wiki / ".zone/spaces/~alice/journal").unlink()
+    (wiki / layout.member_list("~alice/journal")).unlink()
     time.sleep(1.1)
     assert there == found() and there[0] == 200 and there[1] > 0

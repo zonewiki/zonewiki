@@ -13,6 +13,7 @@ admin, vera a viewer."""
 
 import re
 
+from tests import layout
 from tests.conftest import HOST
 from tests.test_spaces_own import body, sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
 from tests.test_spaces_own import git
@@ -25,15 +26,15 @@ def shed(wiki, members="alice:owns", lists=False):
     """The made space shed, its file listing members, with the pages beds
     and plan (which links to beds), and alice's notes linking to beds."""
     (wiki / ".zone/spaces").mkdir(parents=True, exist_ok=True)
-    (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = {members}\n")
-    (wiki / "spaces/shed").mkdir(parents=True)
-    (wiki / "spaces/shed/beds.md").write_text("# Beds\n\nRaised.\n")
-    (wiki / "spaces/shed/plan.md").write_text("# Plan\n\n[[spaces/shed/beds]]\n")
-    (wiki / "spaces/~/alice").mkdir(parents=True, exist_ok=True)
-    (wiki / "spaces/~/alice/notes.md").write_text("# Notes\n\n[[spaces/shed/beds]]\n")
+    (wiki / layout.member_list("shed")).write_text(f"title = {TITLE}\nmembers = {members}\n")
+    (wiki / layout.space("shed")).mkdir(parents=True)
+    (wiki / layout.space("shed", "beds.md")).write_text("# Beds\n\nRaised.\n")
+    (wiki / layout.space("shed", "plan.md")).write_text("# Plan\n\n[[spaces/shed/beds]]\n")
+    (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
+    (wiki / layout.own("alice", "notes.md")).write_text("# Notes\n\n[[spaces/shed/beds]]\n")
     if lists:
-        (wiki / "spaces/shed/_tasks").mkdir()
-        (wiki / "spaces/shed/_tasks/lists.json").write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
+        (wiki / layout.tasks(layout.space("shed"))).mkdir()
+        (wiki / layout.lists_file(layout.space("shed"))).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "The shed")
 
@@ -48,31 +49,31 @@ def test_make_private_moves_the_pages_into_private_with_links_working(client, wi
     assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
     asked = make_private(client)
     text = body(asked)
-    assert asked.status_code == 200 and f"Make {TITLE} private?" in text and "spaces/~/alice/shed" in text
+    assert asked.status_code == 200 and f"Make {TITLE} private?" in text and layout.own("alice", "shed") in text
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
-    assert (wiki / "spaces/shed/beds.md").exists(), "moved before the yes"
+    assert (wiki / layout.space("shed", "beds.md")).exists(), "moved before the yes"
     done = make_private(client, confirmed=yes)
     assert done.status_code == 303 and done.headers["Location"] == "/spaces?done=private-made&private=shed"
     assert until(lambda: f"Made the private space {TITLE}." in body(client.get(done.headers["Location"], headers=HOST)))
-    assert (wiki / ".zone/spaces/~alice/shed").read_text() == f"title = {TITLE}\n"
-    assert "ended = private" in (wiki / ".zone/spaces/shed").read_text()
-    page = body(client.get("/page/spaces/~/alice/shed/plan", headers=HOST))
+    assert (wiki / layout.member_list("~alice/shed")).read_text() == f"title = {TITLE}\n"
+    assert "ended = private" in (wiki / layout.member_list("shed")).read_text()
+    page = body(client.get(f"/page/{layout.own("alice", "shed/plan")}", headers=HOST))
     assert 'href="/page/spaces/~/alice/shed/beds"' in page and "wikilink-missing" not in page
-    notes = body(client.get("/page/spaces/~/alice/notes", headers=HOST))
+    notes = body(client.get(f"/page/{layout.own("alice", "notes")}", headers=HOST))
     assert 'href="/page/spaces/~/alice/shed/beds"' in notes
-    assert "Raised." in body(client.get("/page/spaces/~/alice/shed/beds", headers=HOST))
+    assert "Raised." in body(client.get(f"/page/{layout.own("alice", "shed/beds")}", headers=HOST))
     assert TITLE in body(client.get("/private/shed", headers=HOST)) or client.get("/private/shed", headers=HOST).status_code == 302
     # Its name stays taken: a made space of it is refused.
     again = client.post("/spaces", data={"for": "others", "name": "shed", "members": ""}, headers=HOST)
     assert again.status_code == 409 and "taken" in body(again)
     sign_in(client, "bob")
-    assert client.get("/page/spaces/~/alice/shed/beds", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.own("alice", "shed/beds")}", headers=HOST).status_code == 404
     assert TITLE not in body(client.get("/spaces", headers=HOST))
 
 
 def test_make_private_asks_naming_the_lists_and_carries_them(client, wiki):
     shed(wiki, lists=True)
-    (wiki / "spaces/shed/_tasks/tasks.json").write_text(
+    (wiki / layout.tasks_file(layout.space("shed"))).write_text(
         '[{"id": "s1", "title": "Dig the bed", "list": "todo", "assignee": "bob", "followers": ["bob", "carol"]}]')
     sign_in(client, "alice")
     text = body(make_private(client))
@@ -80,9 +81,9 @@ def test_make_private_asks_naming_the_lists_and_carries_them(client, wiki):
     assert "No one is assigned to them or follows them there." in text
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
     assert make_private(client, confirmed=yes).status_code == 303
-    moved = "".join(f.read_text() for f in (wiki / "spaces/~/alice/shed/_tasks").rglob("*.json"))
+    moved = "".join(f.read_text() for f in (wiki / layout.tasks(layout.own("alice", "shed"))).rglob("*.json"))
     assert "Dig the bed" in moved and "bob" not in moved and "carol" not in moved
-    assert "ended = private" in (wiki / ".zone/spaces/shed").read_text()
+    assert "ended = private" in (wiki / layout.member_list("shed")).read_text()
     assert until(lambda: "Dig the bed" in body(client.get("/api/tasks", headers=HOST)))
     sign_in(client, "bob")
     assert "Dig the bed" not in body(client.get("/api/tasks", headers=HOST))
@@ -93,12 +94,12 @@ def test_make_private_again_finishes_one_that_stopped(client, wiki):
     the pages and the file in alice's Private, the list still the made
     space's), Make private again asks anew, saying so, and finishes it."""
     shed(wiki, lists=True)
-    (wiki / "spaces/shed/_tasks/tasks.json").write_text('[{"id": "s1", "title": "Dig the bed", "list": "todo"}]')
-    (wiki / "spaces/~/alice/shed").mkdir(parents=True)
+    (wiki / layout.tasks_file(layout.space("shed"))).write_text('[{"id": "s1", "title": "Dig the bed", "list": "todo"}]')
+    (wiki / layout.own("alice", "shed")).mkdir(parents=True)
     for page in ("beds.md", "plan.md"):
-        (wiki / "spaces/shed" / page).rename(wiki / "spaces/~/alice/shed" / page)
-    (wiki / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
-    (wiki / ".zone/spaces/~alice/shed").write_text(f"title = {TITLE}\n")
+        (wiki / layout.space("shed") / page).rename(wiki / layout.own("alice", "shed") / page)
+    (wiki / layout.member_list("~alice")).mkdir(parents=True, exist_ok=True)
+    (wiki / layout.member_list("~alice/shed")).write_text(f"title = {TITLE}\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "Stopped")
     sign_in(client, "alice")
@@ -107,9 +108,9 @@ def test_make_private_again_finishes_one_that_stopped(client, wiki):
     assert "Its task lists #todo go into it: 1 task" in text
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
     assert make_private(client, confirmed=yes).status_code == 303
-    assert "Dig the bed" in "".join(f.read_text() for f in (wiki / "spaces/~/alice/shed/_tasks").rglob("*.json"))
-    assert "ended = private" in (wiki / ".zone/spaces/shed").read_text()
-    assert (wiki / "spaces/~/alice/shed/beds.md").read_text() == "# Beds\n\nRaised.\n"
+    assert "Dig the bed" in "".join(f.read_text() for f in (wiki / layout.tasks(layout.own("alice", "shed"))).rglob("*.json"))
+    assert "ended = private" in (wiki / layout.member_list("shed")).read_text()
+    assert (wiki / layout.own("alice", "shed/beds.md")).read_text() == "# Beds\n\nRaised.\n"
 
 
 def test_anyone_else_finds_no_such_space(client, wiki):
@@ -119,7 +120,7 @@ def test_anyone_else_finds_no_such_space(client, wiki):
         assert 'make-private' not in body(client.get("/spaces", headers=HOST)), who
         theirs, none = make_private(client), make_private(client, "nospace")
         assert (theirs.status_code, body(theirs).replace("shed", "nospace")) == (none.status_code, body(none)) and none.status_code == 404, who
-    assert (wiki / "spaces/shed/beds.md").exists() and "ended" not in (wiki / ".zone/spaces/shed").read_text()
+    assert (wiki / layout.space("shed", "beds.md")).exists() and "ended" not in (wiki / layout.member_list("shed")).read_text()
 
 
 def test_a_second_entry_or_tasks_in_no_list_are_offered_and_refused_and_sharing_mode_offers_none(client, wiki):
@@ -134,34 +135,34 @@ def test_a_second_entry_or_tasks_in_no_list_are_offered_and_refused_and_sharing_
     sign_in(client, "bob")
     assert 'make-private' not in body(client.get("/spaces", headers=HOST))
     sign_in(client, "alice")
-    (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = alice:owns\n")
-    (wiki / ".zone/spaces/~alice").mkdir(parents=True)
-    (wiki / ".zone/spaces/~alice/shed").write_text("title = Mine\n")
+    (wiki / layout.member_list("shed")).write_text(f"title = {TITLE}\nmembers = alice:owns\n")
+    (wiki / layout.member_list("~alice")).mkdir(parents=True)
+    (wiki / layout.member_list("~alice/shed")).write_text("title = Mine\n")
     assert until(lambda: say.make_private_space_there("shed", TITLE) in body(make_private(client)))
     assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
-    (wiki / ".zone/spaces/~alice/shed").unlink()
-    (wiki / "spaces/shed/_tasks").mkdir()
-    (wiki / "spaces/shed/_tasks/tasks.json").write_text('[{"id": "s9", "title": "lost"}]')
+    (wiki / layout.member_list("~alice/shed")).unlink()
+    (wiki / layout.tasks(layout.space("shed"))).mkdir()
+    (wiki / layout.tasks_file(layout.space("shed"))).write_text('[{"id": "s9", "title": "lost"}]')
     assert until(lambda: "1 task in no list" in body(make_private(client)))
     assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
     client.set_cookie("zone-sharing", "1")
-    (wiki / "spaces/shed/_tasks/tasks.json").unlink()
-    (wiki / "spaces/shed/_tasks").rmdir()
+    (wiki / layout.tasks_file(layout.space("shed"))).unlink()
+    (wiki / layout.tasks(layout.space("shed"))).rmdir()
     assert 'make-private' not in body(client.get("/spaces", headers=HOST))
     assert make_private(client).status_code == 404
-    assert (wiki / "spaces/shed/beds.md").exists() and not (wiki / "spaces/~/alice/shed").exists()
+    assert (wiki / layout.space("shed", "beds.md")).exists() and not (wiki / layout.own("alice", "shed")).exists()
 
 
 def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
-    (wiki / "spaces/~/alice/journal").mkdir(parents=True)
-    (wiki / "spaces/~/alice/journal/day.md").write_text("# Day\n\n[[garden]]\n")
+    (wiki / layout.own("alice", "journal")).mkdir(parents=True)
+    (wiki / layout.own("alice", "journal/day.md")).write_text("# Day\n\n[[garden]]\n")
     sign_in(client, "alice")
     client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
-    assert until(lambda: "from=private:journal" in body(client.get("/page/spaces/~/alice/journal/day", headers=HOST)))
+    assert until(lambda: "from=private:journal" in body(client.get(f"/page/{layout.own("alice", "journal/day")}", headers=HOST)))
     edit = body(client.get("/edit/garden?from=private:journal&on=spaces/~/alice/journal/day", headers=HOST))
     assert 'action="/link-new"' in edit and "Make it private" in edit
-    done = client.post("/link-new", data={"slug": "garden", "on": "spaces/~/alice/journal/day"}, headers=HOST)
-    assert done.status_code == 303 and done.headers["Location"] == "/edit/spaces/~/alice/journal/garden"
+    done = client.post("/link-new", data={"slug": "garden", "on": layout.own("alice", "journal/day")}, headers=HOST)
+    assert done.status_code == 303 and done.headers["Location"] == f"/edit/{layout.own("alice", "journal/garden")}"
 
 
 def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, wiki):
@@ -174,32 +175,32 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
     undo_changes and history."""
     from tests.test_spaces_ended import ask, ended_row
     shed(wiki)
-    (wiki / "spaces/shed/_assets").mkdir()
-    (wiki / "spaces/shed/_assets/seedling.png").write_bytes(b"\x89PNG\r\n\x1a\nseedling")
+    (wiki / layout.uploads(layout.space("shed"))).mkdir()
+    (wiki / layout.uploads(layout.space("shed"), "seedling.png")).write_bytes(b"\x89PNG\r\n\x1a\nseedling")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "A seedling")
     sign_in(client, "alice")
-    resp = client.post("/edit/spaces/shed/beds", data={"content": "# Beds\n\nRaised, cedar-lined.\n\n![](_assets/seedling.png)\n"}, headers=HOST)
+    resp = client.post(f"/edit/{layout.space("shed", "beds")}", data={"content": "# Beds\n\nRaised, cedar-lined.\n\n![](_assets/seedling.png)\n"}, headers=HOST)
     assert resp.status_code in (302, 303), body(resp)[:300]
     edit = git(wiki, "log", "-1", "--format=%H")
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(make_private(client)))[1]
     assert make_private(client, confirmed=yes).status_code == 303
-    assert until(lambda: "ended = private" in (wiki / ".zone/spaces/shed").read_text())
-    before = (wiki / ".zone/spaces/shed").read_text()
+    assert until(lambda: "ended = private" in (wiki / layout.member_list("shed")).read_text())
+    before = (wiki / layout.member_list("shed")).read_text()
 
     def bob_finds_nothing():
         sign_in(client, "bob")
         texts = [body(client.get(path, headers=HOST)) for path in (
-            "/page/_deleted", "/changes?under=spaces/shed", "/changes", "/history/spaces/shed/beds",
+            "/page/_deleted", "/changes?under=spaces/shed", "/changes", f"/history/{layout.space("shed", "beds")}",
             f"/revision/spaces/shed/beds/{edit}", "/search?q=Raised", "/spaces")]
         texts += [ask(client, "bob", "history"),
                   ask(client, "bob", "undo_changes", versions=edit), ask(client, "bob", "search_wiki", query="Raised")]
         for i, text in enumerate(texts):
-            assert "cedar" not in text and "spaces/shed/beds" not in text and "seedling" not in text and TITLE not in text, i
+            assert "cedar" not in text and layout.space("shed", "beds") not in text and "seedling" not in text and TITLE not in text, i
         for tool, args in (("restore_page", {"version": edit[:7]}), ("history", {})):
             mine, none = (ask(client, "bob", tool, slug=f"spaces/{n}/beds", **args) for n in ("shed", "nothere"))
             assert mine.replace("shed", "nothere") == none, tool
-        assert (wiki / ".zone/spaces/shed").read_text() == before
+        assert (wiki / layout.member_list("shed")).read_text() == before
 
     bob_finds_nothing()
     for who in ("dana", "alice"):
@@ -227,8 +228,8 @@ def test_a_write_to_a_space_made_private_offers_no_restore(client, wiki):
     sign_in(client, "alice")
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(make_private(client)))[1]
     assert make_private(client, confirmed=yes).status_code == 303
-    assert until(lambda: "ended = private" in (wiki / ".zone/spaces/shed").read_text())
-    resp = client.post("/edit/spaces/shed/beds", data={"content": "# Beds\n\nAgain.\n"}, headers=HOST)
+    assert until(lambda: "ended = private" in (wiki / layout.member_list("shed")).read_text())
+    resp = client.post(f"/edit/{layout.space("shed", "beds")}", data={"content": "# Beds\n\nAgain.\n"}, headers=HOST)
     text = body(resp)
     assert resp.status_code == 403 and say.space_made_private(TITLE) in text, text[:300]
     assert "Restore the space first" not in text
@@ -247,7 +248,7 @@ def test_remove_asked_by_one_alone_says_a_restore_shows_the_past(client, wiki):
     text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))
     assert say.END_ALONE in text and "Make private" not in text, text[:600]
     client.delete_cookie("zone-sharing")
-    (wiki / ".zone/spaces/shed").write_text(f"title = {TITLE}\nmembers = alice:owns, bob:writes\n")
+    (wiki / layout.member_list("shed")).write_text(f"title = {TITLE}\nmembers = alice:owns, bob:writes\n")
 
     def asked_without():
         text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))

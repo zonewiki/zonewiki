@@ -93,8 +93,8 @@ def make_wiki(git_wiki_dir, monkeypatch):
     (tasks / "lists.json").write_text(
         '{\n  "lists": [\n    {"name": "secretlist"}\n  ],\n'
         '  "pinned": ["private/secretlist"]\n}\n')
-    (w / "_tasks").mkdir(exist_ok=True)
-    (w / "_tasks/lists.json").write_text('{\n  "lists": [\n    {"name": "team"}\n  ]\n}\n')
+    (w / layout.tasks()).mkdir(exist_ok=True)
+    (w / layout.lists_file()).write_text('{\n  "lists": [\n    {"name": "team"}\n  ]\n}\n')
     # Her closed tasks as Zonewiki files them: this month's, and an earlier month's.
     this_month = datetime.date.today().strftime("%Y-%m")
     inbox = {k: v for k, v in private_task(INBOX_ID, "Inbox").items() if k != "list"}
@@ -204,7 +204,7 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     write = lambda rel, tasks: (wiki / rel).write_text(json.dumps(tasks, indent=2) + "\n")  # noqa: E731
     hers = "a11ce000-0000-4000-8000-000000001999"
     write(layout.closed_file(layout.own("alice"), "1999-03"), [private_task(hers, "Long ago", "1999-03-05T10:00:00")])
-    write("_tasks/closed-1998-07.json", [{"id": "5ba4ed00-0000-4000-8000-000000001998", "title": "Shared long ago", "list": "team",
+    write(layout.closed_file(month="1998-07"), [{"id": "5ba4ed00-0000-4000-8000-000000001998", "title": "Shared long ago", "list": "team",
                                        "closed_at": "1998-07-05T10:00:00"}])
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "Archives outside their lists' folders")
@@ -216,7 +216,7 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     assert hers not in "".join(p.read_text() for p in (wiki / layout.tasks()).rglob("*.json")), "her task in the shared files"
     assert git(wiki, "log", "-n1", "--format=%s") == "Archive closed tasks"   # into her list's archive
     files = git(wiki, "show", "--no-renames", "--name-only", "--format=", "HEAD").split()
-    assert sorted(files) == ["_tasks/closed-1998-07.json", "_tasks/lists/team/closed-1998-07.json",          # one commit has both
+    assert sorted(files) == [layout.closed_file(month="1998-07"), layout.closed_file(month="1998-07", list="team"),          # one commit has both
                              layout.closed_file(layout.own("alice"), "1999-03"), layout.closed_file(layout.own("alice"), "1999-03", "secretlist")]
     sign_in(client, "bob")
     assert client.get("/api/tasks/closed-years", headers=HOST).get_json()["years"][1:] == ["1998"]
@@ -349,7 +349,7 @@ def test_a_private_page_of_no_one_is_seen_by_no_one(client, wiki):
     (wiki / "spaces" / "~" / "carol").mkdir()
     (wiki / layout.own("carol", "x.md")).write_text(f"# X {SECRET}\n")
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-    assert client.get("/page/spaces/~/carol/x", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.own("carol", "x")}", headers=HOST).status_code == 404
     assert SECRET not in client.get("/api/search", query_string={"q": "X"}, headers=HOST).data.decode()
 
 
@@ -508,13 +508,13 @@ def test_a_group_named_as_a_user_has_its_own_folder(client, wiki, monkeypatch):
     (wiki / layout.space("alice")).mkdir()
     (wiki / layout.space("alice", "plan.md")).write_text("# Plan wombatique\n")
     sign_in(client, "bob")
-    assert client.get("/page/spaces/alice/plan", headers=HOST).status_code == 200
+    assert client.get(f"/page/{layout.space("alice", "plan")}", headers=HOST).status_code == 200
     resp = client.get(f"/page/{DIARY}", headers=HOST)
     assert resp.status_code == 404 and SECRET not in resp.get_data(as_text=True)
     assert SECRET not in mcp(client, "read_page", slug=DIARY) and "wombatique" in mcp(client, "read_page", slug=layout.space("alice", "plan"))
     sign_in(client, "alice")
     assert client.get(f"/page/{DIARY}", headers=HOST).status_code == 200
-    resp = client.get("/page/spaces/alice/plan", headers=HOST)
+    resp = client.get(f"/page/{layout.space("alice", "plan")}", headers=HOST)
     assert resp.status_code == 404 and "wombatique" not in resp.get_data(as_text=True)
     assert "wombatique" not in mcp(client, "read_page", token="alice-token", slug=layout.space("alice", "plan"))
 
@@ -689,7 +689,7 @@ def test_files_name_only_the_uploads_the_reader_may_open(alice, wiki):
 def test_new_private_page(alice, wiki):
     assert 'name="private"' in alice.get("/new", headers=HOST).data.decode()
     resp = alice.post("/new", data={"slug": "Gift ideas", "private": "1"}, headers=HOST)
-    assert resp.headers["Location"] == "/edit/spaces/~/alice/gift-ideas"
+    assert resp.headers["Location"] == f"/edit/{layout.own("alice", "gift-ideas")}"
     assert (wiki / layout.own("alice", "gift-ideas.md")).exists()
     alice.post("/new", data={"slug": layout.own("alice", "two"), "private": "1"}, headers=HOST)
     assert (wiki / layout.own("alice", "two.md")).exists()
@@ -779,7 +779,7 @@ def test_a_new_task_goes_to_her_inbox(alice, wiki):
     private, whatever she pinned; the List field names her lists, hers
     marked. Bob has no such list."""
     html = __import__("html")
-    assert 'data-init-list="private/secretlist"' in alice.get("/page/spaces/~/alice/deck", headers=HOST).data.decode()
+    assert 'data-init-list="private/secretlist"' in alice.get(f"/page/{layout.own("alice", "deck")}", headers=HOST).data.decode()
     index = alice.get("/page/index", headers=HOST).data.decode()
     assert "data-tasks-list" not in index           # nothing on the page says where a new task goes
     tasks = html.unescape(alice.get("/tasks", headers=HOST).data.decode())

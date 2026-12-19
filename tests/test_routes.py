@@ -485,7 +485,7 @@ class TestViewPage:
         # order, each once, with their sizes; in the column and at the page's
         # end. Not a file that isn't there, one on another site, one in
         # code, one in a folder under _assets/, nor a link to a page.
-        (wiki_dir / "_assets/My Deck (v2).pdf").write_bytes(b"%PDF" + b"x" * 2044)
+        (wiki_dir / layout.uploads(name="My Deck (v2).pdf")).write_bytes(b"%PDF" + b"x" * 2044)
         (wiki_dir / layout.uploads(layout.MAIN, "photo.png")).write_bytes(b"\x89PNG")
         (wiki_dir / layout.uploads(layout.MAIN, "notes.txt")).write_bytes(b"hi")
         (wiki_dir / layout.uploads(layout.MAIN, "sub")).mkdir()
@@ -2223,18 +2223,18 @@ class TestStorageMax:
         resp = self.upload(client, b"x" * 2000, "photo.png")
         assert resp.status_code == 507
         assert "The wiki is full:" in resp.get_data(as_text=True)
-        assert not (full / "_assets" / "photo.png").exists()
+        assert not (full / layout.uploads(name="photo.png")).exists()
         assert self.upload(client, b"x" * 500, "small.png").status_code == 200
         # Replacing a file adds only what it grows by.
-        grown = (full / "_assets" / "big.bin").stat().st_size + 100
+        grown = (full / layout.uploads(name="big.bin")).stat().st_size + 100
         assert self.upload(client, b"y" * grown, "big.bin", overwrite="1").status_code == 200
-        assert (full / "_assets" / "big.bin").read_bytes() == b"y" * grown
+        assert (full / layout.uploads(name="big.bin")).read_bytes() == b"y" * grown
 
     def test_a_smaller_file_replaces_one_in_a_full_wiki(self, client, full):
-        (full / "_assets" / "more.bin").write_bytes(b"x" * 1000)
+        (full / layout.uploads(name="more.bin")).write_bytes(b"x" * 1000)
         assert self.upload(client, b"x" * 10, "photo.png").status_code == 507
         assert self.upload(client, b"y" * 100, "more.bin", overwrite="1").status_code == 200
-        assert (full / "_assets" / "more.bin").read_bytes() == b"y" * 100
+        assert (full / layout.uploads(name="more.bin")).read_bytes() == b"y" * 100
 
     def test_uploads_in_a_row_count(self, client, full):
         """Each counts at once, not at the next walk."""
@@ -2243,13 +2243,13 @@ class TestStorageMax:
         assert self.upload(client, b"x" * 300, "c.png").status_code == 507
 
     def test_no_editor_for_a_new_page(self, client, full):
-        (full / "_assets" / "more.bin").write_bytes(b"x" * 1000)
+        (full / layout.uploads(name="more.bin")).write_bytes(b"x" * 1000)
         resp = client.get("/edit/new-page", headers=HOST)
         assert resp.status_code == 507 and "The wiki is full:" in resp.get_data(as_text=True)
         assert client.get("/edit/p", headers=HOST).status_code == 200
 
     def test_no_auto_save_makes_a_page(self, client, full):
-        (full / "_assets" / "more.bin").write_bytes(b"x" * 1000)
+        (full / layout.uploads(name="more.bin")).write_bytes(b"x" * 1000)
         assert client.post("/api/save/new-page", data={"content": "# New\n"}, headers=HOST).status_code == 507
         assert not (full / "new-page.md").exists()
         resp = client.post("/api/save/p", data={"content": "# P\n\n" + "word " * 1000}, headers=HOST)
@@ -2901,7 +2901,7 @@ class TestVersion:
         made = home / "zonewiki"
         assert f"ZONE_DATA isn't set: made a new wiki at {made}" in r.stderr
         assert f"made {made} a git repository" in r.stderr and "found a git repository" not in r.stderr
-        assert (made / "index.md").exists() and (made / "_assets").is_dir()
+        assert (made / "index.md").exists() and (made / layout.uploads()).is_dir()
         assert re.search(rf"^Open http://localhost:\d+ in a browser\. The wiki is {re.escape(str(made))}$", r.stdout, re.M)
         (made / "notes.md").write_text("# Notes\n", encoding="utf-8")
         r = self._start(wiki, home)     # the next start: the same wiki, as it is
@@ -3065,14 +3065,14 @@ class TestVersion:
         # the folder holds no files of its own yet.
         (tmp_path / ".zone").mkdir()
         (tmp_path / ".zone" / "config").write_text("", encoding="utf-8")
-        (tmp_path / "_assets").mkdir()
+        (tmp_path / layout.uploads()).mkdir()
         r = self._start(tmp_path, home=tmp_path)
         assert r.returncode == 0, r.stderr
 
     def test_starts_with_an_empty_wiki_folder(self, tmp_path):
         r = self._start(tmp_path)
         assert r.returncode == 0, r.stderr
-        assert (tmp_path / "index.md").exists() and (tmp_path / "_assets").is_dir()
+        assert (tmp_path / "index.md").exists() and (tmp_path / layout.uploads()).is_dir()
 
 
 class TestUsage:

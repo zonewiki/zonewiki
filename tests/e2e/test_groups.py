@@ -27,7 +27,7 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     wiki.write("plans", "# Plans\n\nSee [[spaces/~/alice/ideas]].\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    alice.goto("/page/spaces/~/alice/ideas")
+    alice.goto(f"/page/{layout.own("alice", "ideas")}")
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Make shared…")).to_have_count(0)
     alice.get_by_role("menuitem", name="Move to space…").click()
@@ -43,7 +43,7 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Move to space…").click()
     dialog.get_by_role("button", name="Move").click()
-    alice.wait_for_url("**/page/spaces/dev/ideas")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "ideas")}")
     # plans is everyone's, the page now @dev's: not every reader of plans
     # sees dev, so its link keeps the old name and says nothing of where
     # the page went.
@@ -68,13 +68,13 @@ def test_rename_to_another_space_asks_first(alice, wiki):
     wiki.write(layout.space("dev", "roadmap"), "# Roadmap\n\nNext.\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    alice.goto("/page/spaces/dev/roadmap")
+    alice.goto(f"/page/{layout.space("dev", "roadmap")}")
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Rename…").click()
     dialog = alice.locator("#page-rename-dialog")
     dialog.locator("#page-rename-input").fill("roadmap")
     dialog.get_by_role("button", name="Rename").click()
-    alice.wait_for_url("**/page/spaces/dev/roadmap?**")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "roadmap")}?**")
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-ask")).to_contain_text(say.gains(None, "everyone and admins", say.MAIN))
     expect(dialog.locator(".rename-ask")).to_contain_text(say.now_sees(say.sees("@dev"), "bob"))
@@ -90,7 +90,7 @@ def test_rename_to_another_space_asks_first(alice, wiki):
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-ask")).to_contain_text(say.loses("bob", say.quoted("roadmap"), say.MAIN, space="dev", seen=say.sees("@dev")))
     dialog.get_by_role("button", name="Yes, move it").click()
-    alice.wait_for_url("**/page/spaces/dev/roadmap")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "roadmap")}")
 
 
 def test_move_folder_asks_first_into_another_space(alice, wiki):
@@ -114,7 +114,7 @@ def test_move_folder_asks_first_into_another_space(alice, wiki):
     expect(dialog.locator("#folder-move-path")).to_have_value("cooking")
     assert (wiki.root / "recipes/bread.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
-    alice.wait_for_url("**/folder/spaces/dev/cooking")
+    alice.wait_for_url(f"**/folder/{layout.space("dev", "cooking")}")
     expect(alice.locator(".folder-pages li a")).to_have_text(["Bread", "Soup"])
     assert "[[spaces/dev/cooking/bread]]" in (wiki.root / layout.space("dev", "cooking/soup.md")).read_text()
 
@@ -132,13 +132,13 @@ def test_move_to_wiki_asks_first_out_of_her_space(alice, wiki):
     dialog = alice.locator("#page-promote-dialog")
     alice.locator("#promote-folder").fill(layout.space("dev"))
     dialog.get_by_role("button", name="Move").click()
-    alice.wait_for_url("**/page/spaces/~/alice/2026-10-08_14-03-11_standup?**")
+    alice.wait_for_url(f"**/page/{layout.own("alice", "2026-10-08_14-03-11_standup")}?**")
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-ask")).to_contain_text(say.gains(None, "@dev", "dev", say.sees("alice"), "carol"))
     expect(alice.locator("#promote-slug")).to_have_text(layout.space("dev", "standup"))
     assert (wiki.root / f"{note}.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
-    alice.wait_for_url("**/page/spaces/dev/standup")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "standup")}")
     assert (wiki.root / layout.space("dev", "standup.md")).exists()
 
 
@@ -154,7 +154,7 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     wiki.write(layout.own("alice", "secretdiary"), "# Diary\n\n")
     wiki.write("notes", "# Notes\n\n")
     items = alice.locator(".wikilink-ac-item")
-    alice.goto("/edit/spaces/dev/standup")
+    alice.goto(f"/edit/{layout.space("dev", "standup")}")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
     # The group's pages before the shared ones; a new shared page after the group's offer.
@@ -166,7 +166,7 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
     expect(items).to_have_text(["secretplans"])
-    alice.goto("/edit/spaces/~/alice/secretdiary")       # hers alone: all she sees
+    alice.goto(f"/edit/{layout.own("alice", "secretdiary")}")       # hers alone: all she sees
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secretr")
     expect(items).to_have_text([re.compile("^New private page: secretr"), re.compile("^New shared page: secretr"),
@@ -178,14 +178,14 @@ def test_completion_offers_a_new_shared_page_from_the_wikis_top(alice, wiki):
     [[/idea|idea]]: the preview links it to the shared page, and the link,
     once saved, opens that page's editor, not the group's, and stays."""
     wiki.write(layout.space("dev", "standup"), "# Standup\n\n")
-    alice.goto("/edit/spaces/dev/standup")
+    alice.goto(f"/edit/{layout.space("dev", "standup")}")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[idea")
     alice.locator(".wikilink-ac-item", has_text="New shared page: idea").click()
     page_editor(alice).expect_text(re.compile(r"\[\[/idea\|idea\]\]"))
     expect(alice.locator('#editor-preview a.wikilink-missing[href^="/page/idea?"]')).to_have_count(1)
     alice.get_by_role("button", name="Done").click()
-    alice.wait_for_url("**/page/spaces/dev/standup")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "standup")}")
     alice.locator("a.wikilink-missing", has_text="idea").click()
     alice.wait_for_url("**/edit/idea?from=group:dev")
     expect(alice.locator("#shared-new-banner")).to_contain_text("This new page is shared")
@@ -202,22 +202,22 @@ def test_a_new_page_from_a_groups_page_is_made_there(alice, wiki):
     and points the link there. Make it shared instead: the shared page's
     editor, as before."""
     wiki.write(layout.space("dev", "standup"), "# Standup\n\nSee [[Garden]] and [[Orchard]].\n")
-    alice.goto("/page/spaces/dev/standup")
+    alice.goto(f"/page/{layout.space("dev", "standup")}")
     expect(alice.locator("a.wikilink-shared-new")).to_have_count(0)
     alice.locator("a.wikilink-missing", has_text="Garden").click()
-    alice.wait_for_url("**/edit/spaces/dev/garden?on=spaces%2Fdev%2Fstandup&link=garden")
+    alice.wait_for_url(f"**/edit/{layout.space("dev", "garden")}?on=spaces%2Fdev%2Fstandup&link=garden")
     banner = alice.locator("#space-new-banner")
     expect(banner).to_contain_text("This new page will be a page of @dev")
-    assert "spaces/dev/garden" not in wiki.read(layout.space("dev", "standup"))      # nothing written yet
+    assert layout.space("dev", "garden") not in wiki.read(layout.space("dev", "standup"))      # nothing written yet
     alice.keyboard.press("Control+End")
     alice.keyboard.type("Beds.")
     alice.get_by_role("button", name="Done").click()
-    alice.wait_for_url("**/page/spaces/dev/garden")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "garden")}")
     assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[spaces/dev/garden|Garden]] and [[Orchard]].\n"
     # Make it shared instead: the shared page's editor, with its note.
-    alice.goto("/page/spaces/dev/standup")
+    alice.goto(f"/page/{layout.space("dev", "standup")}")
     alice.locator("a.wikilink-missing", has_text="Orchard").click()
-    alice.wait_for_url("**/edit/spaces/dev/orchard?**")
+    alice.wait_for_url(f"**/edit/{layout.space("dev", "orchard")}?**")
     alice.locator("#space-new-banner").get_by_role("link", name="Make it shared instead").click()
     alice.wait_for_url("**/edit/orchard?from=group:dev&on=spaces%2Fdev%2Fstandup")
     banner = alice.locator("#shared-new-banner")
@@ -237,19 +237,19 @@ def test_one_space_in_the_switcher_leads_to_its_home(alice, wiki):
     expect(switch).to_have_text(["Wiki", "dev", "Private", "Tasks", "Notes"])
     expect(alice.locator(".spaces-menu")).to_have_count(0)
     switch.nth(1).click()
-    alice.wait_for_url("**/page/spaces/dev/index")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "index")}")
     expect(alice.locator("h1")).to_contain_text("dev")
     expect(alice.locator('.module-switch .module-link[data-module="spaces"]')).to_have_attribute("aria-current", "page")
     expect(alice.locator('.module-switch .module-link[data-module="wiki"]')).not_to_have_attribute("aria-current", "page")
     wiki.write(layout.space("dev", "roadmap"), "# Roadmap\n\nQ1.\n")
-    alice.goto("/page/spaces/dev/roadmap")
+    alice.goto(f"/page/{layout.space("dev", "roadmap")}")
     mark = alice.locator(".page-file-row a.page-seen")
     expect(mark).to_have_text("👥 " + say.page_mark("dev", "alice", "carol") + ".")
     mark.click()
-    alice.wait_for_url("**/page/spaces/dev/index")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "index")}")
     alice.goto("/page/index")
     alice.keyboard.press("g"); alice.keyboard.press("g")
-    alice.wait_for_url("**/page/spaces/dev/index")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "index")}")
 
 
 def test_no_spaces_pill_for_who_is_in_none(page, wiki, monkeypatch):
@@ -289,7 +289,7 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     assert page.url.endswith("/page/index")
     pill.click()
     menu.get_by_role("menuitem", name="👥 ops").click()
-    page.wait_for_url("**/page/spaces/ops/index")
+    page.wait_for_url(f"**/page/{layout.space("ops", "index")}")
     expect(page.locator(".module-switch .module-link[data-module='spaces']")).to_have_attribute("aria-current", "page")
     # The list of them is the menu's last entry (and where g g, a phone's tab and a browser without JavaScript go).
     page.locator('.module-switch .module-link[data-module="spaces"]').click()
@@ -298,7 +298,7 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     expect(page.locator(".spaces-list .group-name")).to_have_text(["👥 Wiki (main)", "👥 dev", "👥 ops", "👥 product"])
     expect(page.locator(".spaces-list li").last).to_contain_text("@product:writes")   # its member list as written
     page.locator(".spaces-list li").last.locator("a").first.click()
-    page.wait_for_url("**/page/spaces/product/index")
+    page.wait_for_url(f"**/page/{layout.space("product", "index")}")
     expect(page.locator("a.page-seen")).to_contain_text("👥 product:")
     # The spaces opened last come first, the latest at the top.
     page.goto("/page/index")
@@ -349,7 +349,7 @@ def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):
     expect(menu.get_by_role("menuitem")).to_have_count(12)
     find.fill("garden")
     page.keyboard.press("Enter")
-    page.wait_for_url("**/page/spaces/s04/index")
+    page.wait_for_url(f"**/page/{layout.space("s04", "index")}")
 
 
 def test_the_phones_bar_has_spaces(alice, wiki):
@@ -362,7 +362,7 @@ def test_the_phones_bar_has_spaces(alice, wiki):
     last = box_of(alice.locator(".action-buttons .action-search"))
     assert last["x"] + last["width"] <= box["x"] + box["width"] + 1 and box["width"] <= 391     # nothing pushed off the screen
     alice.locator('.action-buttons .action-module[data-module="spaces"]').click()
-    alice.wait_for_url("**/page/spaces/dev/index")
+    alice.wait_for_url(f"**/page/{layout.space("dev", "index")}")
 
 
 # ── A group of your own ──────────────────────────────────────────────────────

@@ -167,20 +167,20 @@ def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
     its place; the main space's top leaves spaces/ out. A viewer is offered
     no New page here."""
     wiki = G.make_wiki(git_wiki_dir, monkeypatch)
-    (wiki / "spaces/~/alice/notes").mkdir(parents=True)
-    (wiki / "spaces/~/alice/notes/own.md").write_text("# Own\n")
+    (wiki / layout.own("alice", "notes")).mkdir(parents=True)
+    (wiki / layout.own("alice", "notes/own.md")).write_text("# Own\n")
     G.sign_in(client, "alice")
-    dev = client.get("/folder/spaces/dev", headers=HOST).get_data(as_text=True)
+    dev = client.get(f"/folder/{layout.space("dev")}", headers=HOST).get_data(as_text=True)
     assert "<h1>👥 dev</h1>" in dev and f"Diary {G.SECRET}" in dev and 'href="/new?in=spaces/dev"' in dev
-    own = client.get("/folder/spaces/~/alice", headers=HOST).get_data(as_text=True)
+    own = client.get(f"/folder/{layout.own("alice")}", headers=HOST).get_data(as_text=True)
     assert "<h1>🔒 Private</h1>" in own and rows(own, "folders") == ["📁 notes 1 page"]
-    notes = client.get("/page/spaces/~/alice/notes/own", headers=HOST).get_data(as_text=True)
+    notes = client.get(f"/page/{layout.own("alice", "notes/own")}", headers=HOST).get_data(as_text=True)
     assert '<a href="/folder/spaces/~/alice">🔒 Private</a>' in notes and '<a href="/folder/spaces/~/alice/notes" class="crumb-folder">Notes</a>' in notes
     top = client.get("/folder/", headers=HOST).get_data(as_text=True)
     assert "spaces" not in "".join(rows(top, "folders")) and "Plans" in "".join(rows(top, "pages"))
     assert client.get("/folder/spaces", headers=HOST).status_code == 404
     G.sign_in(client, "vera")
-    viewer = client.get("/folder/spaces/dev", headers=HOST).get_data(as_text=True)
+    viewer = client.get(f"/folder/{layout.space("dev")}", headers=HOST).get_data(as_text=True)
     assert f"Diary {G.SECRET}" in viewer and "New page here" not in viewer
 
 

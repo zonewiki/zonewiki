@@ -307,7 +307,7 @@ def test_equal_title_scores_prefer_the_main_page(page, wiki):
     # the top level (a note from before users) is an ordinary page.
     wiki.write("conversations/situations/alex-1on1/prep", "# Alex 1:1 Kickoff\n\nx\n")
     wiki.write("conversations/people/alex", "# Alex — People Profile\n\nx\n")
-    wiki.write("spaces/~/tester/2026-07-09_06-12-09_alex_prep", "notes\n")
+    wiki.write(layout.own("tester", "2026-07-09_06-12-09_alex_prep"), "notes\n")
     wiki.write("2026-07-01_08-00-00_alex_old", "# Alex Morgan's old notes\n\nx\n")
     wiki.write("alex-morgan", "# Alex Morgan\n\nx\n")
     page.goto("/page/index")
@@ -317,7 +317,7 @@ def test_equal_title_scores_prefer_the_main_page(page, wiki):
     expect(slugs).to_have_count(5)
     assert slugs.evaluate_all("els => els.map(e => e.dataset.slug)") == [
         "alex-morgan", "2026-07-01_08-00-00_alex_old", "conversations/people/alex",
-        "conversations/situations/alex-1on1/prep", "spaces/~/tester/2026-07-09_06-12-09_alex_prep"]
+        "conversations/situations/alex-1on1/prep", layout.own("tester", "2026-07-09_06-12-09_alex_prep")]
 
 
 def test_file_name_counts_like_the_title(page, wiki):
@@ -572,7 +572,7 @@ def test_chips_write_the_kind_into_the_query(page, wiki):
     # it; typing is:… presses its chip. The title list and content matches
     # follow the query.
     wiki.write("heron", "# Heron\n\nThe heron waits.\n")
-    wiki.write("spaces/~/tester/2026-10-27_09-00-00_heron-sighting", "# Heron sighting\n\nA heron again.\n")
+    wiki.write(layout.own("tester", "2026-10-27_09-00-00_heron-sighting"), "# Heron sighting\n\nA heron again.\n")
     page.request.post("/api/tasks", data={"title": "Photograph the heron"})
     page.goto("/page/index")
     page.keyboard.press("Control+p")
@@ -591,7 +591,7 @@ def test_chips_write_the_kind_into_the_query(page, wiki):
     expect(chip("note")).to_have_attribute("aria-pressed", "true")
     expect(chip("")).to_have_attribute("aria-pressed", "false")
     expect(titles).to_have_count(1)
-    expect(titles.first).to_have_attribute("data-slug", "spaces/~/tester/2026-10-27_09-00-00_heron-sighting")
+    expect(titles.first).to_have_attribute("data-slug", layout.own("tester", "2026-10-27_09-00-00_heron-sighting"))
     expect(cards).to_have_count(1)
 
     chip("task").click()
@@ -620,8 +620,8 @@ def test_chips_write_the_kind_into_the_query(page, wiki):
 
 
 def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
-    (wiki.root / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
-    (wiki.root / ".zone/spaces/~alice/journal").write_text("title = Journal\n")     # her private space, before the start
+    (wiki.root / layout.member_list("~alice")).mkdir(parents=True, exist_ok=True)
+    (wiki.root / layout.member_list("~alice/journal")).write_text("title = Journal\n")     # her private space, before the start
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})

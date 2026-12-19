@@ -6,13 +6,14 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import LONG_PRESS_MS, PHONE, TOUCH_PHONE, box_of, quick_touch, still, wait_until
+from tests import layout
 
 DIAGRAM = "```mermaid\nflowchart LR\n" + "\n".join(
     f"  A{i}[Step number {i}] --> A{i + 1}[Step number {i + 1}]" for i in range(12)) + "\n```\n"
 
 
 def _svg_file(wiki, name, w, h):
-    assets = wiki.root / "_assets"
+    assets = wiki.root / layout.uploads()
     assets.mkdir(exist_ok=True)
     (assets / name).write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}">'
                                f'<rect width="{w}" height="{h}" fill="#48a"/></svg>')

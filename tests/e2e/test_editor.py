@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 
 from conftest import _new_page, box_of, wait_until
 from editor_driver import END, VisualField, markdown_field, page_editor, task_notes
-from tests import settings
+from tests import layout, settings
 
 
 def typed_end(typed, surface):
@@ -383,7 +383,7 @@ def test_a_file_dropped_on_the_editor_is_uploaded_and_linked(page, wiki):
     }""")
     editor.locator.dispatch_event("drop", {"dataTransfer": files})
     editor.expect_text(re.compile(r"\[notes\.txt\]\(/_assets/notes\.txt\)"))
-    assert (wiki.root / "_assets" / "notes.txt").read_text() == "hello"
+    assert (wiki.root / layout.uploads(name="notes.txt")).read_text() == "hello"
 
 
 @pytest.mark.both_surfaces

@@ -48,8 +48,8 @@ def fresh_wiki(monkeypatch, path: Path, pages: dict[str, str] | None = None) -> 
     path.mkdir(parents=True, exist_ok=True)
     (path / ".zone").mkdir()
     (path / ".zone/pruned").write_text(f"{int(time.time())}\n")
-    (path / "_assets").mkdir()
-    (path / "_tasks").mkdir()   # tests write tasks files directly
+    (path / layout.uploads()).mkdir()
+    (path / layout.tasks()).mkdir()   # tests write tasks files directly
     (path / "index.md").write_text("# Home\n\nWelcome.\n", encoding="utf-8")
     for slug, text in (pages or {}).items():
         write_page(path, slug, text)

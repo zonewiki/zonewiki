@@ -17,7 +17,7 @@ from tests.test_group_pages import git, group_files, make_wiki, sign_in
 
 STANDUP = layout.space("dev", "standup")
 LINKED = "/page/brand-new?from=group:dev&on=spaces%2Fdev%2Fstandup"
-SPACE_EDITOR = "/edit/spaces/dev/brand-new?on=spaces%2Fdev%2Fstandup&link=brand-new"
+SPACE_EDITOR = f"/edit/{layout.space("dev", "brand-new")}?on=spaces%2Fdev%2Fstandup&link=brand-new"
 
 
 @pytest.fixture()
@@ -59,14 +59,14 @@ def test_space_links_create_a_missing_link_opens_the_spaces_editor_and_writes_no
 def test_space_links_create_the_first_save_makes_it_there_and_points_the_link(client, wiki):
     sign_in(client, "alice")
     link = {"link_on": STANDUP, "link_slug": "brand-new"}
-    resp = client.post("/api/save/spaces/dev/brand-new", data={"content": "# Brand New\n\nDraft.\n", **link}, headers=HOST)
+    resp = client.post(f"/api/save/{layout.space("dev", "brand-new")}", data={"content": "# Brand New\n\nDraft.\n", **link}, headers=HOST)
     assert resp.status_code == 200
     assert (wiki / layout.space("dev", "brand-new.md")).exists()
     assert "[[spaces/dev/brand-new|Brand New]]" in standup(wiki)
     # A second save as "first" (two auto-saves racing): the link is pointed once, the save goes through.
-    resp = client.post("/edit/spaces/dev/brand-new", data={"content": "# Brand New\n\nDone.\n", **link}, headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/dev/brand-new"
-    assert standup(wiki).count("spaces/dev/brand-new") == 1
+    resp = client.post(f"/edit/{layout.space("dev", "brand-new")}", data={"content": "# Brand New\n\nDone.\n", **link}, headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.space("dev", "brand-new")}"
+    assert standup(wiki).count(layout.space("dev", "brand-new")) == 1
     assert git(wiki, "log", "--format=%s").count("Link to spaces/dev/brand-new") == 1
 
 
@@ -75,8 +75,8 @@ def test_space_links_create_a_save_elsewhere_points_no_link(client, wiki):
     from a page not in the space, leaves the link as it is."""
     sign_in(client, "alice")
     before = standup(wiki)
-    client.post("/api/save/spaces/dev/other", data={"content": "# Other\n", "link_on": STANDUP, "link_slug": "brand-new"}, headers=HOST)
-    client.post("/api/save/spaces/dev/brand-new", data={"content": "# B\n", "link_on": "notes", "link_slug": "brand-new"}, headers=HOST)
+    client.post(f"/api/save/{layout.space("dev", "other")}", data={"content": "# Other\n", "link_on": STANDUP, "link_slug": "brand-new"}, headers=HOST)
+    client.post(f"/api/save/{layout.space("dev", "brand-new")}", data={"content": "# B\n", "link_on": "notes", "link_slug": "brand-new"}, headers=HOST)
     assert standup(wiki) == before and (wiki / "notes.md").read_text() == "# Notes\n\nSee [[Brand New]].\n"
 
 
@@ -111,7 +111,7 @@ def test_space_links_create_from_a_private_page(client, wiki):
     (wiki / layout.own("alice", "diary.md")).write_text("# Diary\n\n[[Garden]]\n")
     sign_in(client, "alice")
     resp = client.get("/page/garden?from=private&on=spaces%2F~%2Falice%2Fdiary", headers=HOST)
-    editor = "/edit/spaces/~/alice/garden?on=spaces%2F~%2Falice%2Fdiary&link=garden"
+    editor = f"/edit/{layout.own("alice", "garden")}?on=spaces%2F~%2Falice%2Fdiary&link=garden"
     assert resp.headers["Location"] == editor
     body = client.get(editor, headers=HOST).get_data(as_text=True)
     assert "This new page will be in your private space" in body
@@ -150,7 +150,7 @@ def test_space_links_create_a_link_to_the_top_stays_shared(client, wiki):
     # An editor of spaces/dev/idea opened before (a crafted first save): the link stays.
     link = {"link_on": STANDUP, "link_slug": "idea"}
     (wiki / "idea.md").unlink()
-    resp = client.post("/api/save/spaces/dev/idea", data={"content": "# Idea\n", **link}, headers=HOST)
+    resp = client.post(f"/api/save/{layout.space("dev", "idea")}", data={"content": "# Idea\n", **link}, headers=HOST)
     assert resp.status_code == 200
     assert standup(wiki) == "# Standup\n\nSee [[/idea|idea]].\n"
 
@@ -166,11 +166,11 @@ def test_space_links_create_and_the_save_rule_dont_fight(client, wiki):
     page = client.get(f"/page/{notes}", headers=HOST).get_data(as_text=True)
     href = html.unescape(re.search(r'<a href="([^"]*)"[^>]*>idea</a>', page).group(1))
     editor = client.get(href, headers=HOST).headers["Location"]
-    assert editor == "/edit/spaces/dev/idea?on=spaces%2Fdev%2Fnotes&link=idea"
+    assert editor == f"/edit/{layout.space("dev", "idea")}?on=spaces%2Fdev%2Fnotes&link=idea"
     body = client.get(editor, headers=HOST).get_data(as_text=True)
     assert 'id="space-new-banner"' in body
     link = {"link_on": notes, "link_slug": "idea"}
-    resp = client.post("/edit/spaces/dev/idea", data={"content": "# Idea\n\nSee [[plan]].\n", **link}, headers=HOST)
+    resp = client.post(f"/edit/{layout.space("dev", "idea")}", data={"content": "# Idea\n\nSee [[plan]].\n", **link}, headers=HOST)
     assert resp.status_code == 302
     assert (wiki / f"{notes}.md").read_text() == "# Notes\n\nSee [[spaces/dev/idea|idea]], [[/shared]] and [[later]].\n"
     assert (wiki / layout.space("dev", "idea.md")).read_text() == "# Idea\n\nSee [[spaces/dev/plan|plan]].\n"
