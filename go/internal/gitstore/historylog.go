@@ -406,7 +406,7 @@ func logKeeper(ask storage.LogAsk, in storage.Scope, lines map[string]map[string
 }
 
 // askOK: nil where a history question about the file rel, or with rel ""
-// the scope in, may be read: rel clean (storage.CleanRel), in valid for
+// the scope in, may be read: rel clean (the store's rules' CleanRel), in valid for
 // any stored file; else an error that is storage.ErrBadScope.
 func (s *Store) askOK(rel string, in storage.Scope) error {
 	if rel != "" && !s.rules.CleanRel(rel) {
