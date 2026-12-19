@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
@@ -174,5 +175,58 @@ func TestLandRefusesAnEmptyMessage(t *testing.T) {
 	}
 	if after := coWritersVersions(t, st); after != before {
 		t.Errorf("versions: %d after, %d before; want none made", after, before)
+	}
+}
+
+// A folder in the place of a noted draft's file (unreadable to root
+// too): who wrote it can't be told, so Draft and ForgettingDraft say an
+// error and a landing that commits it is refused, no version made; the
+// listing of the uncommitted files still lists it, with no writer,
+// beside the others.
+func TestLandRefusesWhereADraftIsAFolder(t *testing.T) {
+	ctx := context.Background()
+	st := gitStoreRepo(t)
+	h := storage.History(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }}))
+	text, draft := "# A\n", "# Draft\n"
+	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Add", Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.LandWrites(ctx, Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &draft}}}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(st.Cfg.Data, "a.md")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "b.md"), []byte("# B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.Draft("a.md"); err == nil {
+		t.Errorf("Draft of a folder: %+v; want an error", d)
+	}
+	if d, err := st.ForgettingDraft("a.md"); err == nil {
+		t.Errorf("ForgettingDraft of a folder: %+v; want an error", d)
+	}
+	before := coWritersVersions(t, st)
+	_, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Save", Also: []string{path}})
+	if err == nil || !strings.Contains(err.Error(), "co-writers can't be named") {
+		t.Errorf("landed over a folder at a noted draft: %v; want refused as its writers can't be read", err)
+	}
+	if after := coWritersVersions(t, st); after != before {
+		t.Errorf("versions: %d after, %d before; want none made", after, before)
+	}
+	got, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
+	var rels []string
+	for _, u := range got {
+		if len(u.Writers) > 0 {
+			t.Errorf("%s listed with writers %q; want none told", u.Rel, u.Writers)
+		}
+		rels = append(rels, u.Rel)
+	}
+	if err != nil || !slices.Contains(rels, "a.md") || !slices.Contains(rels, "b.md") {
+		t.Errorf("Unversioned: %q, %v; want a.md and b.md listed", rels, err)
 	}
 }

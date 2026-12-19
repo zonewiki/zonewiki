@@ -158,8 +158,9 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 // l's message alone for a draft (no version) or where no other wrote. The
 // one place a co-writer is written. An error where a draft can't be read,
 // a path is outside the wiki, or the message is empty (git would take
-// the first trailer for its subject): the landing is refused, nothing
-// written, never a version without its co-writers.
+// the first trailer for its subject; refused without a history too):
+// the landing is refused, nothing written, never a version without its
+// co-writers.
 //
 // Read before the store's commit lock, as the store's join of a draft's
 // writers is decided under it: sound because every page write holds the
