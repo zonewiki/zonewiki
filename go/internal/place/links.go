@@ -388,10 +388,15 @@ func cleanRel(rel string) bool {
 
 // climbsInBrowser: a name of an href a browser may read as more names or
 // as a dot segment, though it isn't "." or "..": one holding a backslash
-// (a separator in an http URL) or a percent-encoded dot (%2e, in any
-// case). Refused under SpaceStores, where a climb may leave the space.
+// (a separator in an http URL), a percent-encoded dot (%2e, in any case),
+// a tab or line break (dropped from a URL anywhere) or a space or control
+// character at either end (trimmed from a URL's ends). Refused under
+// SpaceStores, where a climb may leave the space.
 func climbsInBrowser(name string) bool {
-	return strings.Contains(name, `\`) || strings.Contains(strings.ToLower(name), "%2e")
+	if name != "" && (name[0] <= ' ' || name[len(name)-1] <= ' ') {
+		return true
+	}
+	return strings.ContainsAny(name, "\\\t\n\r") || strings.Contains(strings.ToLower(name), "%2e")
 }
 
 func hasAnyPrefix(s string, prefixes ...string) bool {

@@ -63,6 +63,9 @@
     {"from": {}, "href": "/page/dev/a", "one": {}, "spaces": {}},
     {"from": {"page": "dev/notes/p"}, "href": "%2e%2e/%2e%2e/main/x", "one": {"rel": "dev/notes/%2e%2e/%2e%2e/main/x", "form": "bare", "ok": true}, "spaces": {}},
     {"from": {"page": "dev/notes/p"}, "href": "%2E%2e/x.md", "one": {"rel": "dev/notes/%2E%2e/x", "form": "md", "ok": true}, "spaces": {}},
+    {"from": {"page": "dev/notes/p"}, "href": ".%2e/.%2e/main/x", "one": {"rel": "dev/notes/.%2e/.%2e/main/x", "form": "bare", "ok": true}, "spaces": {}},
+    {"from": {"page": "dev/notes/p"}, "href": ".\t./.\t./main/x", "one": {"rel": "dev/notes/.\t./.\t./main/x", "form": "bare", "ok": true}, "spaces": {}},
+    {"from": {"page": "dev/notes/p"}, "href": " ../../main/x", "one": {"rel": "dev/notes/main/x", "form": "bare", "ok": true}, "spaces": {}},
     {"from": {"page": "dev/notes/p"}, "href": "..\\..\\main\\x", "one": {"rel": "dev/notes/..\\..\\main\\x", "form": "bare", "ok": true}, "spaces": {}},
     {"from": {"page": "dev/notes/p"}, "href": "/page/dev/%2e%2e/main/x", "one": {"rel": "dev/%2e%2e/main/x", "form": "abs", "ok": true}, "spaces": {}},
     {"from": {"page": "dev/notes/p"}, "href": "/page/dev/..\\main\\x", "one": {"rel": "dev/..\\main\\x", "form": "abs", "ok": true}, "spaces": {}}
@@ -101,6 +104,8 @@
     {"from": {"page": "dev/p"}, "form": "bare", "spaces": {"rel": "dev/../main/x"}},
     {"from": {"page": "dev/p"}, "form": "md", "spaces": {"rel": "dev/%2E%2E/main/x"}},
     {"from": {"page": "dev/p"}, "form": "bare", "spaces": {"rel": "dev/..\\main\\x"}},
+    {"from": {"page": "dev/p"}, "form": "bare", "spaces": {"rel": "dev/.%2e/main/x"}},
+    {"from": {"page": "dev/p"}, "form": "bare", "spaces": {"rel": "dev/a\tb/x"}},
     {"from": {"page": "main/p"}, "form": "abs", "spaces": {"rel": "dev/../main/x"}}
   ]
 }
