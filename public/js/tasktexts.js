@@ -35,11 +35,17 @@ export function highlightIn(root) {
     highlighted.set(key, { html: el.innerHTML, cls: el.className });
   });
 }
-// The notes and comments of `taskList`, for renderTexts.
+// A text's key in renderedHtml: its task's id and the text, as the
+// server renders a text from its task's space (note_tasks, comment_tasks
+// of POST /api/render-notes), so the same words in two tasks are two.
+export const textKey = (id, text) => `${id || ''}\n${text}`;
+// The notes and comments of `taskList`, each with its task's id, for
+// renderTexts.
 export function textsOf(taskList) {
+  const tasks = taskList.filter(Boolean);
   return {
-    notes: taskList.map(t => t?.description).filter(Boolean),
-    comments: taskList.flatMap(t => (t?.comments || []).map(c => c.text)),
+    notes: tasks.filter(t => t.description).map(t => ({ id: t.id, text: t.description })),
+    comments: tasks.flatMap(t => (t.comments || []).map(c => ({ id: t.id, text: c.text }))),
   };
 }
 // HTML the page brought along for `texts` (initialTasks in taskdata.js), in
@@ -48,42 +54,52 @@ export function keepRendered(texts, html) {
   for (const kind in renderedHtml) {
     const list = texts[kind] || [], out = html[kind];
     if (!Array.isArray(out) || out.length !== list.length) continue;
-    list.forEach((t, i) => { if (!renderedHtml[kind].has(t)) renderedHtml[kind].set(t, String(out[i])); });
+    list.forEach((e, i) => {
+      const key = textKey(e.id, e.text);
+      if (!renderedHtml[kind].has(key)) renderedHtml[kind].set(key, String(out[i]));
+    });
   }
 }
-// Fetch the HTML of the texts not rendered yet; true when there is new.
-// Texts another task list app is fetching already are waited for, not asked
-// again. A failed request caches nothing: the next render asks again.
+// Fetch the HTML of the texts ({ id, text }) not rendered yet; true when
+// there is new. Texts another task list app is fetching already are
+// waited for, not asked again. A failed request caches nothing: the next
+// render asks again.
 const renderInFlight = { notes: new Map(), comments: new Map() };
 export async function renderTexts({ notes = [], comments = [] }) {
   const want = {}, waits = [];
   for (const [kind, texts] of Object.entries({ notes, comments })) {
-    want[kind] = [];
-    for (const t of new Set(texts)) {
-      if (!t || renderedHtml[kind].has(t)) continue;
-      const pending = renderInFlight[kind].get(t);
+    want[kind] = new Map();
+    for (const e of texts) {
+      const key = textKey(e.id, e.text);
+      if (!e.text || renderedHtml[kind].has(key) || want[kind].has(key)) continue;
+      const pending = renderInFlight[kind].get(key);
       if (pending) waits.push(pending);
-      else want[kind].push(t);
+      else want[kind].set(key, e);
     }
   }
   let fresh = false;
-  if (want.notes.length || want.comments.length) {
+  if (want.notes.size || want.comments.size) {
+    const list = kind => [...want[kind].values()];
+    const body = {
+      notes: list('notes').map(e => e.text), note_tasks: list('notes').map(e => e.id || ''),
+      comments: list('comments').map(e => e.text), comment_tasks: list('comments').map(e => e.id || ''),
+    };
     const req = (async () => {
       try {
         const res = await fetch('/api/render-notes', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(want),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         });
         if (!res.ok) return false;
         const out = await res.json();
-        for (const kind in want) want[kind].forEach((t, i) => renderedHtml[kind].set(t, String(out[kind][i])));
+        for (const kind in want) [...want[kind].keys()].forEach((key, i) => renderedHtml[kind].set(key, String(out[kind][i])));
         return true;
       } catch (_) {
         return false;
       }
     })();
-    for (const kind in want) want[kind].forEach(t => renderInFlight[kind].set(t, req));
+    for (const kind in want) want[kind].forEach((_, key) => renderInFlight[kind].set(key, req));
     try { fresh = await req; } finally {
-      for (const kind in want) want[kind].forEach(t => renderInFlight[kind].delete(t));
+      for (const kind in want) want[kind].forEach((_, key) => renderInFlight[kind].delete(key));
     }
   }
   if (waits.length) fresh = (await Promise.all(waits)).some(Boolean) || fresh;

@@ -25,7 +25,9 @@ async function fetchNotesPreview() {
   if (!text) { putHtml(notesPreview, html`<p class="task-notes-empty">Nothing to preview</p>`); return; }
   try {
     const res = await fetch('/api/render-notes', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: [text] }),
+      // From the edited task's space (its id; a new task's: none yet).
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notes: [text], note_tasks: [document.getElementById('task-edit-id' + app.sfx).value || ''] }),
     });
     if (res.ok && notesSurface.getText().trim() === text) {
       const got = await res.json();

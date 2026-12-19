@@ -7720,7 +7720,7 @@ def test_a_long_list_renders_a_description_when_it_is_opened(page, wiki):
     row.locator(".task-has-notes").click()
     expect(row.locator(".task-desc strong")).to_have_text("bold")
     expect(row.locator(".task-desc")).to_be_visible()
-    assert asked == [{"notes": ["Some **bold** words"], "comments": []}]
+    assert [(a["notes"], len(a["note_tasks"]), a["comments"]) for a in asked] == [(["Some **bold** words"], 1, [])]
     expect(page.get_by_text("**bold**")).to_have_count(0)
     # Closed and opened again: nothing asked twice.
     row.locator(".task-has-notes").click()

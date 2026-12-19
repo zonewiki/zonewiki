@@ -8,19 +8,20 @@ import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml, trusted } from './html.js';
 import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
-import { highlightIn, plainHtml, renderedHtml, renderTexts } from './tasktexts.js';
+import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey } from './tasktexts.js';
 
 const { SORTS } = TasksCore;
 
 export function initTaskRender(app) {
 const { st } = app;
 
-// The HTML of a note or comment (renderedHtml). One not rendered yet (a
+// The HTML of a note or comment of the task id (renderedHtml, by
+// textKey: a text renders from its task's space). One not rendered yet (a
 // task another task list app or the MCP just changed) shows as plain text, is
 // fetched, and the list and the modal's comments redrawn when it is here.
 let missingTexts = null;
-function htmlOf(kind, text) {
-  const html = renderedHtml[kind].get(text);
+function htmlOf(kind, id, text) {
+  const html = renderedHtml[kind].get(textKey(id, text));
   if (html !== undefined) return html;
   if (!missingTexts) {
     missingTexts = { notes: [], comments: [] };
@@ -32,7 +33,7 @@ function htmlOf(kind, text) {
       if (app.modal.open && st.commentsTaskId) app.renderComments(st.tasks.find(t => t.id === st.commentsTaskId));
     });
   }
-  missingTexts[kind].push(text);
+  missingTexts[kind].push({ id, text });
   return plainHtml(text);
 }
 
@@ -215,20 +216,20 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // the list again (taskview.js setExpanded), so no card shows plain text.
   const detailsShown = task.id === st.expandedId && st.detailsOpen;
   const latest = comments.slice(-3).reverse();
-  const have = (kind, text) => renderedHtml[kind].has(text);
+  const have = (kind, text) => renderedHtml[kind].has(textKey(task.id, text));
   const descReady = !task.description || have('notes', task.description);
   const commentsReady = latest.every(c => have('comments', c.text));
   const lazy = ready => attrs({ 'data-lazy': !ready });
   // trusted(): the server's renderMd, then defuseHTML (POST /api/render-notes),
   // or plainHtml's escaped text while that is fetched (htmlOf).
   const descHtml = task.description
-    ? html`<div class="task-desc page-content" data-rendered${lazy(descReady)}>${descReady || detailsShown ? trusted(htmlOf('notes', task.description)) : ''}</div>` : '';
+    ? html`<div class="task-desc page-content" data-rendered${lazy(descReady)}>${descReady || detailsShown ? trusted(htmlOf('notes', task.id, task.description)) : ''}</div>` : '';
   // The latest comments, newest first: shown only while the task's details
   // are open (the line has the 💬 count; the modal has them all).
   const earlier = comments.length - 3;
   const commentsHtml = comments.length
     ? html`<div class="task-card-comments"${lazy(commentsReady)}><div class="task-card-comments-label">Comments</div>${
-        commentsReady || detailsShown ? latest.map(c => commentCardHtml(commentStamp(c), htmlOf('comments', c.text))) : ''}${
+        commentsReady || detailsShown ? latest.map(c => commentCardHtml(commentStamp(c), htmlOf('comments', task.id, c.text))) : ''}${
         earlier > 0 ? html`<button type="button" class="task-comments-more" data-id="${task.id}">${earlier} earlier…</button>` : ''}</div>`
     : '';
   // Lines with details get the expand button.
