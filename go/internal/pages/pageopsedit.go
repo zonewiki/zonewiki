@@ -751,8 +751,9 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 // keepUnlessJoined: before the save s writes, what its page holds not in
 // a version is committed first (keepPending), unless the save joins the
 // draft there: it rests on the text read (EditorSave.rests: the editor's
-// hash was the page's, merged onto it, a tick, the user's own new page),
-// there is no page yet, or the draft is user's alone. So a save whose
+// hash was the page's, merged onto it, a tick, the user's own new page
+// holding its text), there is no page yet, or the draft is user's alone.
+// So a save whose
 // text may not come from the page (a script's, Done without a hash)
 // never takes text of another writer, or of none known (a restart, a
 // hand edit), into its own draft or version. Writers that can't be read

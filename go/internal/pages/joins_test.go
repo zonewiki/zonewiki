@@ -233,15 +233,28 @@ func TestJoinsOtherAuthorIsTheLastOtherWriter(t *testing.T) {
 }
 
 // A new page's stale save finds the page's text its user's own only where
-// they wrote last: bob's lines after alice's are a conflict for her.
+// they wrote last: bob's lines after alice's are a conflict for her. Bob's
+// stale save doesn't rest on the text (alice's lines were never in a
+// version): the shared draft is committed first, as bob's with alice.
 func TestJoinsOwnNewPageIsTheLastWriters(t *testing.T) {
 	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		before := joinsLog(t, cn, "p.md")
 		joinsSave(t, cn, ph, "alice", "p", "# P\n\nalice's\n", false)
 		joinsSave(t, cn, ph, "bob", "p", "# P\n\nalice's\n\nbob's\n", false)
 		s := draftSaveRead(cn, "p")
-		s.Text = "# P\n\nalice's, stale\n"
+		s.Text = "# P\n\nbob's, stale\n"
 		if cn.OwnNewPage(s, "alice") || !cn.OwnNewPage(s, "bob") {
-			t.Errorf("own new page: alice %v, bob %v; want false, true", cn.OwnNewPage(s, "alice"), cn.OwnNewPage(s, "bob"))
+			t.Fatalf("own new page: alice %v, bob %v; want false, true", cn.OwnNewPage(s, "alice"), cn.OwnNewPage(s, "bob"))
+		}
+		if err := cn.WriteDraft(ph, access.AsUser("bob"), s, s.Text, false); err != nil {
+			t.Fatal(err)
+		}
+		got := joinsLog(t, cn, "p.md")
+		if want := []string{"bob: Save p with alice"}; !slices.Equal(got[:len(got)-len(before)], want) {
+			t.Errorf("the versions: %q, want %q", got[:len(got)-len(before)], want)
+		}
+		if got := joinsWriters(cn, "p.md"); !slices.Equal(got, []string{"bob"}) {
+			t.Errorf("the draft's writers: %q, want bob alone", got)
 		}
 	})
 }

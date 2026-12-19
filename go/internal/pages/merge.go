@@ -380,7 +380,8 @@ type EditorSave struct {
 	at                   storage.Stamp // the read Current came from
 	// rests: the text sent is known to come from Current, so its write
 	// joins the draft there (writeDraft); set only by pages' own checks
-	// (ChangedSince, SpliceSent, MergeSave, OwnNewPage, TickRead), never
+	// (ChangedSince, SpliceSent, MergeSave, OwnNewPage where the page
+	// holds the save's text, TickRead), never
 	// read from FileHash alone.
 	rests bool
 }
@@ -437,9 +438,10 @@ func (pg *Pages) OwnNewPage(s *EditorSave, user string) bool {
 	if user == "" || user == store.Visitor {
 		return false
 	}
+	// Not resting on the text: the draft user wrote last in may hold
+	// another's lines (keepUnlessJoined commits a shared one first).
 	writer, err := pg.PathWriter(s.Path)
-	s.rests = err == nil && writer == user
-	return s.rests
+	return err == nil && writer == user
 }
 
 // ChangedMeanwhile: err says a save's page changed after the read it
