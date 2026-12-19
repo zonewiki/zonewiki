@@ -47,15 +47,31 @@ func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
 	return resolveUploadAttrs(raw, r.env.Uploads, r.env.Links)
 }
 
-// dropRefusedHrefs: raw without each href attribute (its name, "=" and
-// value) whose link, decoded as a browser reads it, refuses refuses and
-// uploads (nil: none) doesn't resolve: such a link has no target, as a
-// refused markdown link has none. Every other byte as it was; what is
-// left of the tag is defused after, as the author's own would be.
+// dropRefusedHrefs: raw without each href or xlink:href attribute (its
+// name, "=" and value) whose link, decoded as a browser reads it,
+// refuses refuses and uploads (nil: none) doesn't resolve in an href:
+// such a link has no target, as a refused markdown link has none. Read
+// as a browser with scripting on reads raw and as one with it off (a
+// <noscript>'s links live), until neither finds more: dropping one may
+// change what the other reads. Every other byte as it was; what is left
+// of the tag is defused after, as the author's own would be.
 func dropRefusedHrefs(raw []byte, uploads func(string) (string, bool), refuses func(string) bool) []byte {
+	for {
+		out := dropRefusedHrefsAs(raw, uploads, refuses, true)
+		out = dropRefusedHrefsAs(out, uploads, refuses, false)
+		if len(out) == len(raw) { // only drops: the same length, the same bytes
+			return out
+		}
+		raw = out
+	}
+}
+
+// dropRefusedHrefsAs: dropRefusedHrefs's one pass, raw read as a browser
+// with scripting on or off reads it (uploadAttrSpans).
+func dropRefusedHrefsAs(raw []byte, uploads func(string) (string, bool), refuses func(string) bool, scripting bool) []byte {
 	var out []byte
 	last := 0
-	for _, v := range uploadAttrSpans(raw) {
+	for _, v := range uploadAttrSpans(raw, scripting) {
 		if !v.href {
 			continue
 		}
@@ -64,7 +80,7 @@ func dropRefusedHrefs(raw []byte, uploads func(string) (string, bool), refuses f
 		if u := attrURLs(dec, false); len(u) == 1 {
 			link = dec[u[0][0]:u[0][1]]
 		}
-		if uploads != nil {
+		if uploads != nil && v.upload {
 			if _, ok := uploads(link); ok {
 				continue
 			}
@@ -87,7 +103,10 @@ func dropRefusedHrefs(raw []byte, uploads func(string) (string, bool), refuses f
 func resolveUploadAttrs(raw []byte, uploads func(href string) (string, bool), links *[]string) []byte {
 	var out []byte
 	last := 0
-	for _, v := range uploadAttrSpans(raw) {
+	for _, v := range uploadAttrSpans(raw, true) {
+		if !v.upload {
+			continue
+		}
 		val := raw[v.start:v.end]
 		dec, at := decodeAttr(val)
 		for _, u := range attrURLs(dec, v.srcset) {
@@ -165,29 +184,31 @@ func safeUploadURL(url string, srcset bool) (string, bool) {
 	return esc, true
 }
 
-// attrSpan: where an attribute value that may hold upload links is in the
-// raw HTML; srcset: a srcset's list of URLs, else one URL. attrStart and
-// attrEnd: where the whole attribute is, its name to past its value; href:
-// it is an href (dropRefusedHrefs).
+// attrSpan: where an attribute value that may hold links is in the raw
+// HTML; srcset: a srcset's list of URLs, else one URL. attrStart and
+// attrEnd: where the whole attribute is, its name to past its value;
+// upload: its links may be uploads' (src, href, poster, srcset); href: it
+// is an href or an xlink:href (dropRefusedHrefs).
 type attrSpan struct {
 	start, end         int
 	srcset             bool
 	attrStart, attrEnd int
-	href               bool
+	upload, href       bool
 }
 
-// uploadAttrSpans: the values of src, href, poster and srcset in raw's
-// start tags that end in raw, in order; not in a comment, an end tag or
-// the text of an element that holds no tags (rawTextElems), as a browser
-// reads them. Where markup runs to raw's end, nothing more.
-func uploadAttrSpans(raw []byte) []attrSpan {
+// uploadAttrSpans: the values of src, href, poster, srcset and
+// xlink:href in raw's start tags that end in raw, in order; not in a
+// comment, an end tag or the text of an element that holds no tags
+// (rawTextElems), as a browser with scripting on or off reads them.
+// Where markup runs to raw's end, nothing more.
+func uploadAttrSpans(raw []byte, scripting bool) []attrSpan {
 	var spans []attrSpan
 	for i := 0; i < len(raw); {
 		j := bytes.IndexByte(raw[i:], '<')
 		if j < 0 {
 			break
 		}
-		next, tag := markupAt(raw, i+j)
+		next, tag := markupAt(raw, i+j, scripting)
 		if next < 0 {
 			break
 		}
@@ -198,8 +219,9 @@ func uploadAttrSpans(raw []byte) []attrSpan {
 }
 
 // markupAt: where what starts with the "<" at i ends, and its upload
-// attributes' values if it is a start tag; -1: it runs to raw's end.
-func markupAt(raw []byte, i int) (int, []attrSpan) {
+// attributes' values if it is a start tag, read with scripting on or
+// off; -1: it runs to raw's end.
+func markupAt(raw []byte, i int, scripting bool) (int, []attrSpan) {
 	rest := raw[i+1:]
 	switch {
 	case bytes.HasPrefix(rest, []byte("!--")):
@@ -212,15 +234,15 @@ func markupAt(raw []byte, i int) (int, []attrSpan) {
 	case len(rest) > 0 && rest[0] == '/':
 		return closeAfter(raw, i+2), nil
 	case len(rest) > 0 && asciiLetter(rest[0]):
-		return startTag(raw, i)
+		return startTag(raw, i, scripting)
 	}
 	return i + 1, nil
 }
 
 // startTag: where the start tag at i ends, past the text of an element
 // that holds no tags, and its upload attributes' values; -1: it runs to
-// raw's end.
-func startTag(raw []byte, i int) (int, []attrSpan) {
+// raw's end. With scripting off a <noscript>'s text is markup.
+func startTag(raw []byte, i int, scripting bool) (int, []attrSpan) {
 	nameEnd := tagNameEnd(raw, i+1)
 	end, spans := tagAttrs(raw, nameEnd)
 	if end < 0 {
@@ -230,14 +252,14 @@ func startTag(raw []byte, i int) (int, []attrSpan) {
 	if name == "plaintext" {
 		return len(raw), spans
 	}
-	if rawTextElems[name] {
+	if rawTextElems[name] && (scripting || name != "noscript") {
 		return rawTextEnd(raw, end, name), spans
 	}
 	return end, spans
 }
 
 // rawTextElems: the elements whose text a browser reads as no tags up to
-// their end tag (with scripting on, so noscript too).
+// their end tag (noscript only with scripting on).
 var rawTextElems = map[string]bool{
 	"script": true, "style": true, "xmp": true, "iframe": true, "noembed": true,
 	"noframes": true, "noscript": true, "textarea": true, "title": true,
@@ -298,6 +320,13 @@ func tagNameEnd(raw []byte, p int) int {
 	return p
 }
 
+// linkAttrs: the attributes whose values may hold links (attrSpan), by
+// name, each with what kind of value it is.
+var linkAttrs = map[string]attrSpan{
+	"src": {upload: true}, "href": {upload: true, href: true}, "poster": {upload: true},
+	"srcset": {upload: true, srcset: true}, "xlink:href": {href: true},
+}
+
 // tagAttrs: where the tag whose attributes start at p ends (past its ">")
 // and the values of its upload attributes; -1: it runs to raw's end.
 func tagAttrs(raw []byte, p int) (int, []attrSpan) {
@@ -323,8 +352,9 @@ func tagAttrs(raw []byte, p int) (int, []attrSpan) {
 		if next < 0 {
 			return -1, nil
 		}
-		if (name == "src" || name == "href" || name == "poster" || name == "srcset") && ve > vs {
-			spans = append(spans, attrSpan{start: vs, end: ve, srcset: name == "srcset", attrStart: nameStart, attrEnd: next, href: name == "href"})
+		if span, ok := linkAttrs[name]; ok && ve > vs {
+			span.start, span.end, span.attrStart, span.attrEnd = vs, ve, nameStart, next
+			spans = append(spans, span)
 		}
 		p = next
 	}

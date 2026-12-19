@@ -701,12 +701,6 @@ func (sv *Server) shellSpaces(rq *shared.Req, sh *pageShell, spaces []string) {
 // search or write). wide: a page view with side columns on big screens;
 // editing: the editor, in its page's frame (no imprint).
 func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, title string, o shell, data viewData) {
-	sv.pageIn(w, rq, status, name, title, o, data, sv.wk.Store.Layout())
-}
-
-// pageIn: page, its frame telling the client code the layout l (read of
-// the store once for the view).
-func (sv *Server) pageIn(w http.ResponseWriter, rq *shared.Req, status int, name, title string, o shell, data viewData, l place.StoreLayout) {
 	s := sv.wk.Store.Settings()
 	sh := &pageShell{
 		Title: title, Editing: o.editing, Wide: o.wide, ShowActions: !o.noActions,
@@ -715,7 +709,7 @@ func (sv *Server) pageIn(w http.ResponseWriter, rq *shared.Req, status int, name
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
 		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
-		Viewer: sv.wk.Access.IsViewer(s, rq.User.Name), Notice: s.Notice, SpaceStores: l == place.SpaceStores,
+		Viewer: sv.wk.Access.IsViewer(s, rq.User.Name), Notice: s.Notice, SpaceStores: sv.wk.Store.Layout() == place.SpaceStores,
 	}
 	if !o.editing && !rq.SignedIn() {
 		sh.Imprint, sh.Privacy = s.Imprint, s.Privacy

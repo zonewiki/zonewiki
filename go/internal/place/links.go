@@ -331,8 +331,10 @@ var urlSchemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 // climbs above f's
 // space's top (walkPath), or f knows no space. A relative href to the
 // space's top or a folder ("../" from dev/notes/p) is not refused, nor
-// a name with an encoded slash ("..%2f..", one name to the browser; the
-// server refuses its path, dotSegments). The
+// is the absolute one ending in "/" ("/page/dev/", ownFolder; another
+// space's folder, or one without the "/", is), nor a name with an
+// encoded slash ("..%2f..", one name to the browser; the server refuses
+// its path, dotSegments). The
 // zero From refuses every page's href (testdata/links.json, "refuses").
 func RefusesHref(f From, href string) bool {
 	if f.set && f.layout == OneStore {
@@ -359,11 +361,26 @@ func RefusesHref(f From, href string) bool {
 		if clean := path.Clean(decoded); clean != "/page" && !strings.HasPrefix(clean, "/page/") {
 			return false
 		}
+		if ownFolder(f, seen) {
+			return false
+		}
 		_, _, ok := ResolveHref(f, seen)
 		return !ok
 	}
 	_, refused := walkPath(f, href)
 	return refused
+}
+
+// ownFolder: href, as RefusesHref reads it, is "/page/" and a folder of
+// f's own space ending in "/" (its top "/page/dev/", or "/page/dev/a/"),
+// spelled by clean names: a folder a relative href from f may name too.
+func ownFolder(f From, href string) bool {
+	folder, ok := strings.CutSuffix(strings.TrimPrefix(href, "/page/"), "/")
+	if !ok || !strings.HasPrefix(href, "/page/") || !f.set || f.layout != SpaceStores || !f.spaced {
+		return false
+	}
+	inner, in := strings.CutPrefix(folder, f.key+"/")
+	return folder == f.key || in && cleanRel(inner)
 }
 
 // LinkFor: the page part of a wikilink to rel written in f's text, where

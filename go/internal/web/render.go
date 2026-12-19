@@ -161,23 +161,24 @@ type RenderOpts struct {
 
 // renderMd renders a page's markdown: each kind's embeds masked by its view
 // before markdown and injected after it (maskEmbeds, injectEmbeds); its
-// links under the wiki's layout as it is now (renderMdIn).
+// links resolved from where o says under the wiki's layout as it is now
+// (renderFrom).
 func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
-	return sv.renderMdIn(rq, text, o, sv.wk.Store.Layout())
+	return sv.renderMdFrom(rq, text, o, renderFrom(sv.wk.Store.Layout(), o))
 }
 
-// renderMdIn: renderMd with the text's links resolved under l, read of the
-// store once for the render (renderFrom, hrefRefuser).
-func (sv *Server) renderMdIn(rq *shared.Req, text string, o RenderOpts, l place.StoreLayout) string {
+// renderMdFrom: renderMd with the text's links resolved from from: its
+// wikilinks (wikilinker) and the hrefs refused (place.RefusesHref, which
+// refuses none under OneStore).
+func (sv *Server) renderMdFrom(rq *shared.Req, text string, o RenderOpts, from place.From) string {
 	meta, text := mdtext.ParseFrontmatter(text)
 	fmHTML := renderFrontmatterHTML(meta, !o.HideTags, !o.HideTldr)
 	text, stash := mdtext.MaskCode(text)
 	text, views := sv.maskEmbeds(rq, text, viewSite{Page: o.Page, Settings: o.EditSlug != "" && o.EditSlug == o.Page}, false)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-	from := renderFrom(l, o)
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, from, o.Page), TOC: o.TOC, Links: o.Links, Reader: readerOf(rq), Uploads: sv.uploadLinks(o.Rel),
-		Refuses: hrefRefuser(l, from)}
+		Refuses: func(href string) bool { return place.RefusesHref(from, href) }}
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
@@ -200,16 +201,6 @@ func renderFrom(l place.StoreLayout, o RenderOpts) place.From {
 		return place.FromSpace(l, key)
 	}
 	return place.FromNowhere(l)
-}
-
-// hrefRefuser: render.Env.Refuses for a text whose links resolve from f
-// under l (both read for one render): place.RefusesHref's answer; nil
-// under OneStore, where it refuses none.
-func hrefRefuser(l place.StoreLayout, f place.From) func(href string) bool {
-	if l == place.OneStore {
-		return nil
-	}
-	return func(href string) bool { return place.RefusesHref(f, href) }
 }
 
 // uploadLinks: render.Env.Uploads for the text of the page kept at rel:
@@ -287,13 +278,8 @@ func requestHost(rq *shared.Req) string {
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
 func (sv *Server) renderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
-	return sv.renderNotesIn(rq, texts, lineBreaks, sv.wk.Store.Layout())
-}
-
-// renderNotesIn: renderNotes with the notes' links resolved under l, from
-// no page's space (each owner's comes with 6b2c, design-6b Notes).
-func (sv *Server) renderNotesIn(rq *shared.Req, texts []string, lineBreaks bool, l place.StoreLayout) []string {
-	links, chips := sv.wikilinker(rq, nil, place.FromNowhere(l), ""), sv.wk.News.MentionChips(rq, "")
+	// From no page's space: each owner's comes with 6b2c (design-6b Notes).
+	links, chips := sv.wikilinker(rq, nil, place.FromNowhere(sv.wk.Store.Layout()), ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)

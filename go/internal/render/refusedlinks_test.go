@@ -76,3 +76,27 @@ func TestRefusedLinksRawHTMLHrefDropped(t *testing.T) {
 	}
 	expectIn(t, render(t, src, Env{}), `HREF="../../y"`)
 }
+
+// A climbing xlink:href (an SVG <a>'s link where it has no href) is
+// dropped as an href is, but no upload is resolved in it (as before); in
+// an HTML block, a link inside <noscript>, live for a reader with
+// scripting off, is dropped too (no upload resolved there, as before),
+// and so is one a reader with scripting on sees after a </noscript> that
+// a reader without it reads inside an attribute.
+func TestRefusedLinksRawHTMLXlinkAndNoscript(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
+	uploads := func(href string) (string, bool) { return "/uploads/dev/a.png", href == "../a.png" }
+	src := "<svg><a xlink:href=\"../../main/x\"><text>x</text></a><a xlink:href=\"../a.png\">in</a></svg>\n\n" +
+		"<noscript>\n<a href=\"../../main/y\">y</a> <img src=\"../a.png\">\n</noscript>\n\n" +
+		"<noscript>\n<a title=\"</noscript><a href=../../main/z>\">z</a>\n</noscript>\n"
+	html := render(t, src, Env{Refuses: refuses, Uploads: uploads})
+	for _, gone := range []string{"main/x", "main/y", "main/z"} {
+		if strings.Contains(html, gone) {
+			t.Errorf("a refused link rendered (%s):\n%s", gone, html)
+		}
+	}
+	for _, kept := range []string{`xlink:href="../a.png"`, `<text>x</text>`, `>y</a>`, `src="../a.png"`} {
+		expectIn(t, html, kept)
+	}
+}

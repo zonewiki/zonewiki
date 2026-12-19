@@ -923,7 +923,7 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/web/routes.go Server.pageRoutes":            1, // New page's form: the spaces it offers, those written in
 		"internal/web/taskspageweb.go Server.tasksPageViewOf": 1, // a list's Who sees it… and Make shared…: the spaces written in
 		"internal/news/tell.go Tellables":                     1, // Tell…'s menu names the groups
-		"internal/web/views.go Server.pageIn":                 1, // every page's layout: search's Where menu
+		"internal/web/views.go Server.page":                   1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
 	found := s.outside(membershipFile, func(n ast.Node) bool {

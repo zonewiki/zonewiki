@@ -7,6 +7,7 @@ package web
 // layout is asked here (6b5).
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -92,7 +93,7 @@ func TestRenderLinksMissingLinkOffersTheNameInsideItsSpace(t *testing.T) {
 func TestRenderLinksSourcesResolveFromTheirPage(t *testing.T) {
 	sv, rq := renderLinksWiki(t, map[string]string{"x": "# X\n"})
 	f := renderLinksFrom(t, "dev/notes/p.md")
-	env := &render.Env{Refuses: hrefRefuser(place.SpaceStores, f)}
+	env := &render.Env{Refuses: func(h string) bool { return place.RefusesHref(f, h) }}
 	got := sv.renderSourcesHTML(rq, []string{"[[x]]", "[out](../../main/x.md)", "[in](../y.md)"}, "", env, f)
 	for _, want := range []string{`<a href="/page/dev/x" class="wikilink wikilink-missing">x</a>`, `<li>out</li>`, `<a href="../y.md">in</a>`} {
 		if !strings.Contains(got, want) {
@@ -101,27 +102,41 @@ func TestRenderLinksSourcesResolveFromTheirPage(t *testing.T) {
 	}
 }
 
-// hrefRefuser is place.RefusesHref's answer from the From handed in (its
-// cases: testdata/links.json, "refuses"); nil under OneStore.
-func TestRenderLinksHrefRefuser(t *testing.T) {
-	dev := hrefRefuser(place.SpaceStores, renderLinksFrom(t, "dev/notes/p.md"))
-	if !dev("../../main/x.md") || dev("../x.md") || dev("../") {
-		t.Errorf("from dev/notes/p: ../../main/x.md %v, ../x.md %v, ../ %v", dev("../../main/x.md"), dev("../x.md"), dev("../"))
+// renderFrom: the From of o's page's file (Rel) over its name (Page),
+// else of Folder's space at its top, else FromNowhere; the zero From for
+// a page or a folder no one's under SpaceStores.
+func TestRenderLinksRenderFrom(t *testing.T) {
+	t.Parallel()
+	ss := place.SpaceStores
+	cases := []struct {
+		o    RenderOpts
+		want place.From
+	}{
+		{RenderOpts{Rel: "dev/notes/p.md", Page: "main/q"}, renderLinksFrom(t, "dev/notes/p.md")},
+		{RenderOpts{Page: "main/q"}, renderLinksFrom(t, "main/q")},
+		{RenderOpts{Folder: "dev/imp"}, place.FromSpace(ss, "dev")},
+		{RenderOpts{}, place.FromNowhere(ss)},
+		{RenderOpts{Rel: "spaces/x.md"}, place.From{}},
+		{RenderOpts{Folder: "spaces"}, place.From{}},
 	}
-	if hrefRefuser(place.OneStore, place.FromNowhere(place.OneStore)) != nil {
-		t.Errorf("OneStore: a refuser")
+	for _, c := range cases {
+		if got := renderFrom(ss, c.o); got != c.want {
+			t.Errorf("renderFrom(SpaceStores, %+v) = %+v; want %+v", c.o, got, c.want)
+		}
+	}
+	if got, want := renderFrom(place.OneStore, RenderOpts{Folder: "dev/imp"}), place.FromNowhere(place.OneStore); got != want {
+		t.Errorf("renderFrom(OneStore, Folder) = %+v; want %+v", got, want)
 	}
 }
 
-// renderMd under SpaceStores (its seam renderMdIn): the text's links
-// resolve from its file (Rel) over its page's name, refused hrefs (a
-// markdown link's, a raw HTML one's) have no target; an import's report
-// (no page, Folder) resolves in the space it imports into; notes from no
-// space; and the frame says the layout to the client code.
+// renderMd from a From handed in (renderMdFrom), under SpaceStores: the
+// text's wikilinks resolve from it and refused hrefs (a markdown link's,
+// a raw HTML one's) have no target; from a page no one's (the zero From)
+// every page's href is refused, though the From says OneStore.
 func TestRenderLinksUnderSpaceStores(t *testing.T) {
 	sv, rq := renderLinksWiki(t, nil)
 	text := "[[x]] [out](../../main/x.md) <a href=\"../../main/y\">raw</a> [in](../z.md)\n"
-	got := sv.renderMdIn(rq, text, RenderOpts{Rel: "dev/notes/p.md", Page: "main/q"}, place.SpaceStores)
+	got := sv.renderMdFrom(rq, text, RenderOpts{Page: "main/q"}, renderLinksFrom(t, "dev/notes/p.md"))
 	for _, want := range []string{`href="/page/dev/x?on=main%2Fq"`, `out`, `>raw</a>`, `href="../z.md"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("from dev/notes/p: no %s in\n%s", want, got)
@@ -130,21 +145,21 @@ func TestRenderLinksUnderSpaceStores(t *testing.T) {
 	if strings.Contains(got, "main/x") || strings.Contains(got, "main/y") {
 		t.Errorf("from dev/notes/p: a refused href rendered:\n%s", got)
 	}
-	if got := sv.renderMdIn(rq, "[[x]]\n", RenderOpts{Folder: "dev/imp"}, place.SpaceStores); !strings.Contains(got, `href="/page/dev/x"`) {
-		t.Errorf("import report into dev/imp: %s", got)
+	nobody := renderFrom(place.SpaceStores, RenderOpts{Rel: "spaces/x.md"})
+	if got := sv.renderMdFrom(rq, "[[x]] [in](z.md)\n", RenderOpts{}, nobody); !strings.Contains(got, "wikilink-refused") || strings.Contains(got, "z.md") {
+		t.Errorf("a page no one's: %s", got)
 	}
-	if got := sv.renderMdIn(rq, "[[x]]\n", RenderOpts{}, place.SpaceStores); !strings.Contains(got, "wikilink-refused") {
-		t.Errorf("no page's text: %s", got)
-	}
-	if got := sv.renderNotesIn(rq, []string{"[[x]] [[/dev/x]]"}, false, place.SpaceStores); len(got) != 1 || !strings.Contains(got[0], "wikilink-refused") || !strings.Contains(got[0], `href="/page/dev/x"`) {
-		t.Errorf("notes: %q", got)
-	}
-	for l, want := range map[place.StoreLayout]bool{place.SpaceStores: true, place.OneStore: false} {
-		w := httptest.NewRecorder()
-		sv.pageIn(w, rq, http.StatusOK, "hidden.html", "t", shell{}, &hiddenView{}, l)
-		if got := strings.Contains(w.Body.String(), ` data-layout="spaces"`); got != want {
-			t.Errorf("layout %v: data-layout %v", l, got)
-		}
+}
+
+// The page's frame says the layout to the client code only where it is
+// SpaceStores: data-layout="spaces" on the body (nothing under OneStore:
+// TestRenderLinksDecodedClimbIsRefusedAtTheDoors' page).
+func TestRenderLinksLayoutInTheFrame(t *testing.T) {
+	var b bytes.Buffer
+	v := &hiddenView{}
+	v.setShell(&pageShell{SpaceStores: true})
+	if err := views["hidden.html"].ExecuteTemplate(&b, "layout", v); err != nil || !strings.Contains(b.String(), ` data-layout="spaces"`) {
+		t.Errorf("SpaceStores: %v, data-layout %v", err, strings.Contains(b.String(), `data-layout="spaces"`))
 	}
 }
 
