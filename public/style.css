@@ -2438,6 +2438,16 @@ body.has-notice { padding-top: var(--notice-h); }
     height: 3px; background: var(--accent); pointer-events: none;
   }
 }
+/* Room under the page while editing, about the window's height (a few
+   lines of the text stay in sight at the window's top when scrolled to its
+   end), as a code editor scrolls past the end: the window can always
+   scroll, so where another's change lands above the line being read, the
+   editor holds that line by scrolling by what came in, on a page shorter
+   than the window too (editor.md, What holds when a change lands, rule 3).
+   Under the grid, not in the card: the card ends with its text, a click
+   in the room reaches no editor, and a preview stacked under the card
+   stays right under it. */
+.page-grid.editing { padding-bottom: calc(100vh - 22rem); padding-bottom: calc(100dvh - 22rem); }
 .page-grid.editing > .rail-context { opacity: .7; transition: opacity .15s; }
 .page-grid.editing > .rail-context:is(:hover, :focus-within) { opacity: 1; }
 .page-header-actions [hidden] { display: none; }

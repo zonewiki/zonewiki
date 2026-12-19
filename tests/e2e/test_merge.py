@@ -1047,6 +1047,27 @@ def test_their_item_above_leaves_the_read_line_where_it_was(editor_surface, long
     expect(editor.locator).to_be_focused()
 
 
+SHORT = "# Plans\n\nIntro.\n\n" + "".join(f"- Item {i:02d}\n" for i in range(6))
+
+
+@pytest.mark.both_surfaces
+def test_their_item_above_leaves_the_read_line_where_it_was_on_a_short_page(editor_surface, long_plans):
+    """The page fits the window with room to spare, the window at its top,
+    alice's caret on its last item, and bob adds an item above: the line
+    she reads stays where it was on screen (within 2 px). The editor
+    leaves room under the text, about the window's height, so the window
+    can scroll by what came in."""
+    alice, bob = long_plans(SHORT)
+    editor = page_editor(alice)
+    editor.caret_after("Item 05")
+    top = editor.text_top("Item 05")
+    assert alice.evaluate("scrollY") == 0
+    assert 0 < top < alice.viewport_size["height"] * 3 / 4, "the text fits the window"
+    long_plans_take(alice, bob, SHORT.replace("- Item 01\n", "- By bob\n- Item 01\n"))
+    assert abs(editor.text_top("Item 05") - top) <= 2, "the line she reads stays where it was"
+    expect(editor.locator).to_be_focused()
+
+
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
 @pytest.mark.parametrize("change, held", [("put_before", "Item 20"), ("rewritten", "Rewritten by bob")])
 def test_their_change_at_the_top_line_leaves_the_window_where_it_was(editor_surface, long_plans, change, held):
