@@ -8,7 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import wait_until
+from conftest import box_of, wait_until
 from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere, switch_editor
 from tests import settings
 
@@ -1077,7 +1077,7 @@ def test_the_preview_beside_the_text_stays_in_the_window_scrolled_into_the_room(
     pane = alice.locator(".preview-pane.visible")
     expect(pane).to_contain_text("Item 39")
     alice.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-    box = pane.bounding_box()
+    box = box_of(pane)
     assert box["y"] > 0, "its top in the window"
     assert abs(box["y"] + box["height"] - alice.viewport_size["height"]) <= 2, "its foot at the window's foot"
 
