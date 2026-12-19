@@ -57,8 +57,8 @@ var heldFoldersNot = map[string]string{
 	"internal/storage":             "the storage interface's types, scopes and errors, and the stamp of a file's facts it is handed: a leaf that knows no reader and names no place",
 	"internal/storage/storagetest": "the stores' contract tests and their name rules, not the server's code",
 	"internal/gitstore":            "the git store: what is on disk under the name rules the wiki hands it; who sees what is asked above it, and nothing above the store imports it",
-	// The storage router's (design-router 1.2).
-	"internal/router":            "the stores a wiki is kept in, so far the prefix adapter alone: names translated between a store and the wiki, knowing no reader and naming no place; nothing imports it yet",
+	// The storage router's (design-router 1.1, 1.2).
+	"internal/router":            "the stores a wiki is kept in, one per space's folder, seen as one (Router: a rel routed to its store, a listing asked of each) through the prefix adapter (names translated between a store and the wiki), knowing no reader and naming no place; nothing imports it yet",
 	"internal/router/routertest": "the prefix adapter's reverse, for the stores' contract tests, not the server's code",
 }
 

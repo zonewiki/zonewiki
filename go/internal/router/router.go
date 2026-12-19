@@ -1,0 +1,522 @@
+// The router: a wiki kept in several stores, one per space's folder,
+// seen as one (design-router 1.1). A rel or slug names its store; a
+// listing asks each store its scope reaches; a landing is one store's.
+
+package router
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"sync"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
+)
+
+// Key: one of the stores a wiki is kept in, its folder in the wiki ("" the
+// one store of a wiki kept whole): the prefix of every rel it holds.
+type Key = storage.StoreKey
+
+// Layout: the store a wiki rel is kept in, and the rel inside it; false
+// where it is no one's. A pure function: the wiki hands in place's
+// (place.StoreOf under its layout).
+type Layout func(rel string) (key Key, inner string, ok bool)
+
+// Opener: the store of key opened, holding the wiki's folder prefix, on
+// rules (the wiki's, Below the prefix) and on Below(prefix)'s Hooks of
+// the wiki's.
+type Opener func(key Key, prefix string, rules storage.NameRules) (storage.Store, error)
+
+// ErrStore: a listing, a size or a folder's question over several stores
+// that one of them couldn't answer. Its text names no store and none of
+// its cause's words (a caller may show it to someone who can't see that
+// store); the cause is wrapped for errors.Is and errors.As, and logged
+// with the store's key.
+var ErrStore = errors.New("a part of the wiki can't be read now")
+
+// Router: the wiki's stores, by key (keys, a test's fixed list or the
+// wiki's), each opened by open on its first call and kept; one that
+// couldn't be opened fails its own key's calls with why and every
+// listing that reaches it (never a part of the list), tried again on the
+// next call; the other keys answer. A rel in no store (layout's false, or
+// a key not among keys) is not there to a read, a bad name to a write,
+// and nothing to a listing. It is storage.Pages, Taken, PagePath, Files
+// and Size; never a storage.History: a history is one store's
+// (HistoryOf, HistoryAt).
+type Router struct {
+	layout Layout
+	keys   func() []Key
+	open   Opener
+	rules  storage.NameRules
+
+	mu     sync.Mutex
+	opened map[Key]Entry
+}
+
+// Entry: an opened store of the router.
+type Entry struct {
+	Key    Key
+	Prefix string        // "" or the space's folder
+	Raw    storage.Store // as opened: the names below Prefix
+	// Store: Raw with the wiki's names (under); Raw itself for Prefix "".
+	Store storage.Store
+}
+
+// New: the router over the stores keys names, a rel's store told by
+// layout, each opened by open on rules.Below of its folder.
+func New(layout Layout, keys func() []Key, open Opener, rules storage.NameRules) *Router {
+	return &Router{layout: layout, keys: keys, open: open, rules: rules, opened: map[Key]Entry{}}
+}
+
+// Keys: the stores the wiki is kept in, as keys names them now.
+func (r *Router) Keys() []Key { return r.keys() }
+
+// Store: the store of key, opened now if it wasn't; an error naming key
+// where it can't be, or isn't one of the wiki's.
+func (r *Router) Store(key Key) (Entry, error) {
+	if !slices.Contains(r.keys(), key) {
+		return Entry{}, fmt.Errorf("%q is none of the wiki's stores: %w", key, storage.ErrNotExist)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e, ok := r.opened[key]; ok {
+		return e, nil
+	}
+	prefix := string(key)
+	raw, err := r.open(key, prefix, r.rules.Below(prefix))
+	// Not wrapped: a folder not there would read as "no page" (ErrNotExist).
+	switch {
+	case err != nil && key == "":
+		return Entry{}, fmt.Errorf("the pages' store couldn't be opened: %v", err) // as before the router
+	case err != nil:
+		return Entry{}, fmt.Errorf("the store of %q couldn't be opened: %v", key, err)
+	}
+	e := Entry{Key: key, Prefix: prefix, Raw: raw, Store: under(prefix, raw)}
+	r.opened[key] = e
+	return e, nil
+}
+
+// Close: every store opened closed where it holds something open
+// (io.Closer), and forgotten; the first error.
+func (r *Router) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var first error
+	for key, e := range r.opened {
+		if c, ok := e.Raw.(io.Closer); ok {
+			if err := c.Close(); err != nil && first == nil {
+				first = fmt.Errorf("the store of %q couldn't be closed: %w", key, err)
+			}
+		}
+		delete(r.opened, key)
+	}
+	return first
+}
+
+// keyOf: the store rel is kept in; false where it is no one's.
+func (r *Router) keyOf(rel string) (Key, bool) {
+	key, _, ok := r.layout(rel)
+	return key, ok && slices.Contains(r.keys(), key)
+}
+
+// storeOf: the store rel is kept in, with the wiki's names; false where
+// rel is no one's; an error where its store can't be opened.
+func (r *Router) storeOf(rel string) (storage.Store, bool, error) {
+	key, ok := r.keyOf(rel)
+	if !ok {
+		return nil, false, nil
+	}
+	e, err := r.Store(key)
+	return e.Store, true, err
+}
+
+// HistoryOf: the history of the store key, its rels the wiki's; an
+// error naming key where it can't be opened or is none of the wiki's.
+func (r *Router) HistoryOf(key Key) (storage.History, error) {
+	e, err := r.Store(key)
+	if err != nil {
+		return nil, err
+	}
+	return e.Store, nil
+}
+
+// HistoryAt: the store rel is kept in and its history; storage.ErrNotExist
+// where rel is no one's.
+func (r *Router) HistoryAt(rel string) (Key, storage.History, error) {
+	key, ok := r.keyOf(rel)
+	if !ok {
+		return "", nil, storage.ErrNotExist
+	}
+	h, err := r.HistoryOf(key)
+	return key, h, err
+}
+
+// For: the one store every rel of l lies in (its Writes' Rel and From,
+// its Expects', its Also); storage.ErrAcrossStores where they lie in two,
+// naming both and a rel of each; storage.ErrBadName for a rel in no
+// store, or a landing that names none. It writes nothing.
+func (r *Router) For(l storage.Landing) (Key, error) {
+	var rels []string
+	for _, w := range l.Writes {
+		rels = append(rels, w.Rel)
+		if w.From != "" {
+			rels = append(rels, w.From)
+		}
+	}
+	for _, e := range l.Expect {
+		rels = append(rels, e.Rel)
+	}
+	rels = append(rels, l.Also...)
+	if len(rels) == 0 {
+		return "", fmt.Errorf("a change that names no file: %w", storage.ErrBadName)
+	}
+	var key Key
+	var keyRel string
+	for _, rel := range rels {
+		k, ok := r.keyOf(rel)
+		switch {
+		case !ok:
+			return "", fmt.Errorf("%q is in none of the wiki's stores: %w", rel, storage.ErrBadName)
+		case keyRel == "":
+			key, keyRel = k, rel
+		case k != key:
+			return "", fmt.Errorf("%q is in the store %q, %q in %q: %w", keyRel, key, rel, k, storage.ErrAcrossStores)
+		}
+	}
+	return key, nil
+}
+
+// Read: the page slug from its store; storage.ErrNotExist where it is no one's.
+func (r *Router) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
+	st, ok, err := r.storeOf(slug)
+	switch {
+	case err != nil:
+		return "", storage.Stamp{}, err
+	case !ok:
+		return "", storage.Stamp{}, storage.ErrNotExist
+	}
+	return st.Read(ctx, slug)
+}
+
+// Stat: the page slug from its store; storage.ErrNotExist where it is no one's.
+func (r *Router) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
+	st, ok, err := r.storeOf(slug)
+	switch {
+	case err != nil:
+		return storage.PageInfo{}, err
+	case !ok:
+		return storage.PageInfo{}, storage.ErrNotExist
+	}
+	return st.Stat(ctx, slug)
+}
+
+// PagePath: the file of the page slug in its store (the store's own
+// PagePath, of slug's name there); storage.ErrNotExist where slug is no
+// one's, storage.ErrNoFile where its store keeps no page as a file.
+func (r *Router) PagePath(ctx context.Context, slug string) (string, error) {
+	key, ok := r.keyOf(slug)
+	if !ok {
+		return "", storage.ErrNotExist
+	}
+	e, err := r.Store(key)
+	if err != nil {
+		return "", err
+	}
+	p, ok := e.Raw.(interface {
+		PagePath(ctx context.Context, slug string) (string, error)
+	})
+	if !ok {
+		return "", storage.ErrNoFile
+	}
+	inner := slug
+	if e.Prefix != "" {
+		inner = strings.TrimPrefix(slug, e.Prefix+"/")
+	}
+	return p.PagePath(ctx, inner)
+}
+
+// Names: the page names within in of every store it reaches.
+func (r *Router) Names(ctx context.Context, in storage.Scope, see func(string) bool) error {
+	return r.fanOut(in, func(st storage.Store, more *bool) error {
+		return st.Names(ctx, in, func(slug string) bool { *more = see(slug); return *more })
+	})
+}
+
+// List: the pages within in of every store it reaches.
+func (r *Router) List(ctx context.Context, in storage.Scope, see func(storage.PageInfo) bool) error {
+	return r.fanOut(in, func(st storage.Store, more *bool) error {
+		return st.List(ctx, in, func(p storage.PageInfo) bool { *more = see(p); return *more })
+	})
+}
+
+// Texts: the pages and their texts within in of every store it reaches.
+func (r *Router) Texts(ctx context.Context, in storage.Scope, see func(storage.PageInfo, string) bool) error {
+	return r.fanOut(in, func(st storage.Store, more *bool) error {
+		return st.Texts(ctx, in, func(p storage.PageInfo, text string) bool { *more = see(p, text); return *more })
+	})
+}
+
+// fanOut: ask of each store in reaches, in keys' order, until one's
+// see answered false (more): their skips joined (storage.Skipped, each
+// without the store's name, its entries the wiki's rels; the store ""'s
+// error as it is); any other error, or a store that can't be opened, the
+// whole call's (failed).
+func (r *Router) fanOut(in storage.Scope, ask func(st storage.Store, more *bool) error) error {
+	more := true
+	var skips []error
+	for _, key := range r.keys() {
+		if !more {
+			break
+		}
+		if key != "" {
+			if _, reached := Below(string(key)).Scope(in, false); !reached {
+				continue
+			}
+		}
+		e, err := r.Store(key)
+		if err == nil {
+			err = ask(e.Store, &more)
+		}
+		if err == nil {
+			continue
+		}
+		sk, ok := storage.SkippedOf(err)
+		switch {
+		case !ok:
+			return r.failed(key, err)
+		case key == "":
+			skips = append(skips, err)
+		default:
+			skips = append(skips, sk)
+		}
+	}
+	if len(skips) == 1 {
+		return skips[0]
+	}
+	return errors.Join(skips...)
+}
+
+// failed: err, the store key's in a question over several stores,
+// logged with key and handed back as ErrStore (storeError); the store
+// ""'s as it is: the one store of a wiki kept whole names no space, and
+// its errors stay what they were before the router.
+func (r *Router) failed(key Key, err error) error {
+	if key == "" {
+		return err
+	}
+	oplog.Logf("the store of %q couldn't answer: %v", key, err)
+	return &storeError{err}
+}
+
+// storeError: a store's error in a question over several: ErrStore's
+// words alone, the cause wrapped.
+type storeError struct{ cause error }
+
+// Error: ErrStore's text, naming no store and no word of the cause.
+func (e *storeError) Error() string { return ErrStore.Error() }
+
+// Unwrap: ErrStore and the cause, for errors.Is and errors.As.
+func (e *storeError) Unwrap() []error { return []error{ErrStore, e.cause} }
+
+// Folders: the folders directly in under holding something: its store's
+// where under is a store's folder or below one; else from the keys, the
+// next folder toward each store's, where that store holds something
+// ("" → "main", "dev", "~"; "~" → each user's; "~/alice" → her
+// spaces'). A store that can't say fails the whole (failed).
+func (r *Router) Folders(ctx context.Context, under string) ([]string, error) {
+	if key, ok := r.folderKey(under); ok {
+		e, err := r.Store(key)
+		if err != nil {
+			return nil, err
+		}
+		return e.Store.Folders(ctx, under)
+	}
+	var out []string
+	for _, key := range r.keys() {
+		next, ok := nextToward(under, string(key))
+		if !ok || slices.Contains(out, next) {
+			continue
+		}
+		holds, err := r.holds(ctx, key)
+		if err != nil {
+			return nil, r.failed(key, err)
+		}
+		if holds {
+			out = append(out, next)
+		}
+	}
+	return out, nil
+}
+
+// folderKey: the store whose folder is folder or holds it; false where
+// folder lies above every store's, or beside them.
+func (r *Router) folderKey(folder string) (Key, bool) {
+	for _, key := range r.keys() {
+		k := string(key)
+		if k == "" || folder == k || strings.HasPrefix(folder, k+"/") {
+			return key, true
+		}
+	}
+	return "", false
+}
+
+// nextToward: the folder directly in under on the way to the folder
+// key, a store's ("" none, the top), where key lies below under.
+func nextToward(under, key string) (string, bool) {
+	if key == "" {
+		return "", false
+	}
+	rest := key
+	if under != "" {
+		var ok bool
+		if rest, ok = strings.CutPrefix(key, under+"/"); !ok {
+			return "", false
+		}
+	}
+	first, _, _ := strings.Cut(rest, "/")
+	if under == "" {
+		return first, true
+	}
+	return under + "/" + first, true
+}
+
+// holds: the store key holds a page or a file somewhere (a folder below
+// its top that holds one, or a file at its top); an error where it can't
+// say, never false then.
+func (r *Router) holds(ctx context.Context, key Key) (bool, error) {
+	e, err := r.Store(key)
+	if err != nil {
+		return false, err
+	}
+	folders, err := e.Raw.Folders(ctx, "")
+	if err != nil || len(folders) > 0 {
+		return err == nil, err
+	}
+	files, err := e.Raw.Files().List(ctx, "")
+	return len(files) > 0 && err == nil, err
+}
+
+// Taken: something lies at rel or below it under a name equal to rel's
+// in any case (storage.Store's Taken): where rel is a store's folder or
+// above one (each part compared with strings.EqualFold), that store's
+// folder; below one, that store's answer. Any store's error is the
+// error (failed), never false; a rel no store's folder is like, nothing.
+// The store "" holds every rel: its answer as it is.
+func (r *Router) Taken(ctx context.Context, rel string) (bool, error) {
+	if slices.Contains(r.keys(), "") {
+		e, err := r.Store("")
+		if err != nil {
+			return false, err
+		}
+		return e.Raw.Taken(ctx, rel)
+	}
+	if !storage.CleanRel(rel) {
+		return false, fmt.Errorf("%q: %w", rel, storage.ErrBadName)
+	}
+	parts := strings.Split(rel, "/")
+	var first error
+	for _, key := range r.keys() {
+		kp := strings.Split(string(key), "/")
+		switch {
+		case len(parts) <= len(kp) && foldedLead(parts, kp):
+			return true, nil // the store's folder lies at rel or below it
+		case len(parts) <= len(kp) || !foldedLead(kp, parts):
+			continue
+		}
+		e, err := r.Store(key)
+		taken := false
+		if err == nil {
+			inner := strings.Join(parts[len(kp):], "/")
+			taken, err = e.Raw.Taken(ctx, inner)
+		}
+		switch {
+		case err != nil && first == nil:
+			first = r.failed(key, err)
+		case taken:
+			return true, nil
+		}
+	}
+	return false, first
+}
+
+// foldedLead: lead's parts lead all's, compared in any case.
+func foldedLead(lead, all []string) bool {
+	for i, p := range lead {
+		if !strings.EqualFold(p, all[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// Size: the bytes every store's content holds now, summed; any store's
+// error is the error (failed), never a smaller figure.
+func (r *Router) Size(ctx context.Context) (int64, error) {
+	var sum int64
+	for _, key := range r.keys() {
+		e, err := r.Store(key)
+		var n int64
+		if err == nil {
+			n, err = e.Store.Size(ctx)
+		}
+		if err != nil {
+			return 0, r.failed(key, err)
+		}
+		sum += n
+	}
+	return sum, nil
+}
+
+// Files: the stores' files, by the wiki's rels.
+func (r *Router) Files() storage.Files { return routerFiles{r} }
+
+// routerFiles: the router's Files.
+type routerFiles struct{ r *Router }
+
+// Open: the file rel in its store; storage.ErrNotExist where rel is no one's.
+func (f routerFiles) Open(ctx context.Context, rel string) (storage.File, error) {
+	st, ok, err := f.r.storeOf(rel)
+	switch {
+	case err != nil:
+		return nil, err
+	case !ok:
+		return nil, storage.ErrNotExist
+	}
+	return st.Files().Open(ctx, rel)
+}
+
+// Stat: the file rel in its store; storage.ErrNotExist where rel is no one's.
+func (f routerFiles) Stat(ctx context.Context, rel string) (storage.FileInfo, error) {
+	st, ok, err := f.r.storeOf(rel)
+	switch {
+	case err != nil:
+		return storage.FileInfo{}, err
+	case !ok:
+		return storage.FileInfo{}, storage.ErrNotExist
+	}
+	return st.Files().Stat(ctx, rel)
+}
+
+// List: the files directly in folder, its store's; none where folder lies
+// above every store's folder, or beside them (no one's file lies there).
+func (f routerFiles) List(ctx context.Context, folder string) ([]storage.FileInfo, error) {
+	key, ok := f.r.folderKey(folder)
+	if !ok {
+		return nil, nil
+	}
+	e, err := f.r.Store(key)
+	if err != nil {
+		return nil, err
+	}
+	return e.Store.Files().List(ctx, folder)
+}
+
+// Entries: the entries within in of every store it reaches.
+func (f routerFiles) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
+	return f.r.fanOut(in, func(st storage.Store, more *bool) error {
+		return st.Files().Entries(ctx, in, func(e storage.Entry) bool { *more = see(e); return *more })
+	})
+}

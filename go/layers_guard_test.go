@@ -655,6 +655,7 @@ var storageLayerImports = map[string]map[string]string{
 	},
 	"internal/router": {
 		"zonewiki/internal/storage": "the interface its stores hold and it holds itself, a space's folder each (the prefix adapter: under)",
+		"zonewiki/internal/oplog":   "a leaf: a store's failure in a listing over several logged with its key, which the error handed back doesn't name (ErrStore)",
 	},
 	"internal/router/routertest": {
 		"zonewiki/internal/storage": "the interface the adapter's reverse holds",
@@ -670,6 +671,11 @@ var storageLayerImports = map[string]map[string]string{
 // storageLayerTestImports: what the tests of storageLayerImports' folders
 // may import besides, each with why.
 var storageLayerTestImports = map[string]map[string]string{
+	"internal/router": {
+		"zonewiki/internal/gitstore": "the stores of the router's tests on two roots, real repositories",
+		"zonewiki/internal/gitrepo":  "git run in those repositories, which the git store lands through",
+		"zonewiki/internal/place":    "the wiki's layout of stores the router is handed (place.StoreOf under SpaceStores)",
+	},
 	"internal/gitstore": {
 		"zonewiki/internal/storage/storagetest": "the contract every store's tests run",
 		"zonewiki/internal/layouttest":          "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
