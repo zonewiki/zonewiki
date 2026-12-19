@@ -854,12 +854,12 @@ func (st *Store) GitLogAll(since string, paths []string, limit int, see func(sha
 		}
 		records := history.LogRecords(r.Stdout)
 		for _, record := range records {
-			parts := strings.SplitN(record.Head, "\x1f", 11)
-			if len(parts) != 11 {
+			parts := strings.SplitN(record.Head, "\x1f", 12)
+			if len(parts) != 12 {
 				continue
 			}
-			e := LogEntry{Sha: parts[0], Time: parts[1], Rel: parts[2], Author: st.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[10],
-				CommitMark: history.CommitMarkOf(parts[6], parts[7]), TaskMark: history.TaskMarkOf(parts[8], parts[9])}
+			e := LogEntry{Sha: parts[0], Time: parts[1], Rel: parts[2], Author: st.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[11],
+				CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8]), TaskMark: history.TaskMarkOf(parts[9], parts[10])}
 			e.At, _ = strconv.ParseInt(parts[5], 10, 64)
 			for i := 0; i+1 < len(record.Fields); i += 2 {
 				kind, n := record.Fields[i], record.Fields[i+1]

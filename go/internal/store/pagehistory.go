@@ -52,12 +52,12 @@ func (st *Store) FileLog(before, rel string, max int) ([]GitEntry, error) {
 func (st *Store) parseFileLog(out, rel string) []GitEntry {
 	var entries []GitEntry
 	for _, record := range history.LogRecords(out) {
-		parts := strings.SplitN(record.Head, "\x1f", 9)
-		if len(parts) != 9 {
+		parts := strings.SplitN(record.Head, "\x1f", 10)
+		if len(parts) != 10 {
 			continue
 		}
 		e := GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: st.CommitAuthor(parts[4]), Email: parts[5],
-			Msg: parts[8], CommitMark: history.CommitMarkOf(parts[6], parts[7]), Path: rel}
+			Msg: parts[9], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8]), Path: rel}
 		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
 		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
 		// A log of one path: no rename in it.

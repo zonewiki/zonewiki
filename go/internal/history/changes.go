@@ -93,11 +93,24 @@ func OnOneLine(s string, max int) string {
 	return tasksyntax.CutRunes(s, max, "")
 }
 
-// MarkFormat: a commit's Assistant and Source trailers in a git log format,
-// for CommitMarkOf: each value alone, on one line (the first, should a
-// commit have several), with a \x1f between them.
+// MarkFormat: a commit's Assistant, Source and Co-authored-by trailers in
+// a git log format, for CommitMarkOf: the Assistant's and the Source's
+// values each alone, on one line (the first, should a commit have
+// several), the co-writers' values with a \x1d between them
+// (coWriterSeparator), a \x1f between the three.
 const MarkFormat = "%(trailers:key=" + ViaTrailerKey + ",valueonly,separator=%x20)\x1f" +
-	"%(trailers:key=" + sourceTrailerKey + ",valueonly,separator=%x20)"
+	"%(trailers:key=" + sourceTrailerKey + ",valueonly,separator=%x20)\x1f" +
+	"%(trailers:key=" + CoWriterTrailerKey + ",valueonly,separator=%x1d)"
+
+// CoWriterTrailerKey: the trailer naming a version's co-writer, one per
+// writer of its draft other than its author, as "name <address>" (the
+// address AuthorEmail's): git's own key, which git shortlog
+// --group=trailer:co-authored-by and the forges read.
+const CoWriterTrailerKey = "Co-authored-by"
+
+// coWriterSeparator: what stands between the values of a commit's
+// Co-authored-by trailers in MarkFormat (and CommitMarkOfMessage).
+const coWriterSeparator = "\x1d"
 
 // CommitMark: what a commit says of an assistant's part in it, from its
 // trailers alone (CommitMarkOf).
@@ -109,21 +122,46 @@ type CommitMark struct {
 	// Source: where its text is from, when the assistant said; "" for a
 	// commit no assistant wrote.
 	Source string
+	// With: its co-writers, in the order its trailers name them, each
+	// once (coWritersOf); nil for none.
+	With []string
 }
 
-// CommitMarkOf: the mark of a commit whose Assistant and Source trailers
-// have these values (as MarkFormat gives them). The one place that decides
+// CommitMarkOf: the mark of a commit whose Assistant, Source and
+// Co-authored-by trailers have these values (as MarkFormat gives them).
+// The one place that decides who co-wrote a commit (coWritersOf), and
 // whether an assistant wrote a commit: by the trailer that each of its
 // writes carries (CommitTrailers), never by its message, which a page's
 // name can make read like one ("Update notes (MCP)"). A commit from before
 // 2026-11-20 has no such trailer when written with an MCP token, and is no
 // assistant's; one made by hand says what its author wrote, as its author
 // does.
-func CommitMarkOf(assistant, source string) CommitMark {
-	if assistant = OnOneLine(assistant, ClientNameMost); assistant == "" {
-		return CommitMark{}
+func CommitMarkOf(assistant, source, with string) CommitMark {
+	m := CommitMark{With: coWritersOf(with)}
+	if assistant = OnOneLine(assistant, ClientNameMost); assistant != "" {
+		m.Assistant, m.Source = assistant, OnOneLine(source, sourceMax)
 	}
-	return CommitMark{Assistant: assistant, Source: OnOneLine(source, sourceMax)}
+	return m
+}
+
+// coWritersOf: the co-writers the values of a commit's Co-authored-by
+// trailers name (with, each value ended by coWriterSeparator but the
+// last): of each value "name <address>" whose address is the one
+// Zonewiki writes for the name (AuthorEmail) and whose name is a line of
+// its own, the name, each once; nil for none. Another address (a forge's
+// user, one typed by hand) names no co-writer of the wiki's.
+func coWritersOf(with string) []string {
+	var names []string
+	for _, value := range strings.Split(with, coWriterSeparator) {
+		before, ok := strings.CutSuffix(value, ">")
+		name, address, found := strings.Cut(before, " <")
+		switch {
+		case !ok || !found || name == "" || OnOneLine(name, len(name)) != name || address != AuthorEmail(name):
+		case !slices.Contains(names, name):
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // ByAssistant: an assistant wrote the commit.

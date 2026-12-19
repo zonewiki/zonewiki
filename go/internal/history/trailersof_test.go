@@ -48,6 +48,9 @@ func trailersOfCases() []string {
 		"Update notes\n\nTask: a\n# a comment\nTask: b\n# another\n",
 		"Update notes\n\nTask: a\n# ------------------------ >8 ------------------------\nTask: b",
 		"Update notes\n\nTask: a\n---\nTask: b",
+		"Update notes\n\nCo-authored-by: bob <bob@zone>\nco-authored-by: carol <carol@zone>\nCo-authored-by: dave <dave@leaf>",
+		"Update notes\n\nAssistant: Claude\nCo-authored-by: bob <bob@zone>\nCo-authored-by: bob <bob@zone>\nCo-authored-by: eve\n <eve@zone>",
+		"Update notes\n\nCo-authored-by: bob <bob@zone>\nfree text",
 		"Update notes\n\nTask: a\n\nConflicts:\n\tnotes.md\n",
 		"Update notes\n\nassistant: claude\nTASK: x\nmore-tasks: 2",
 		"Update notes\n\nKey  : v\nOther key: v\n-dash: v\n: no key\nTask:a",
@@ -161,7 +164,7 @@ func trailersOfCommitRaw(git func(input string, args ...string) string, msg stri
 // log's formats give for its commit (records: %B or "", a \x00, then
 // MarkFormat and TasksFormat; a message of msgs where %B is ""); the
 // number of commits marked as an assistant's, and of tasks read.
-func trailersOfMarksRead(t *testing.T, out string, msgs []string) (assistants, tasks int) {
+func trailersOfMarksRead(t *testing.T, out string, msgs []string) (assistants, tasks, coWriters int) {
 	t.Helper()
 	records := strings.Split(out, "\x1e")[1:]
 	if len(records) != len(msgs) {
@@ -173,20 +176,21 @@ func trailersOfMarksRead(t *testing.T, out string, msgs []string) (assistants, t
 			message = msgs[i]
 		}
 		f := strings.Split(strings.TrimSuffix(formats, "\n"), "\x1f")
-		if len(f) != 4 {
+		if len(f) != 5 {
 			t.Fatalf("record %q", record)
 		}
-		if got, want := CommitMarkOfMessage(message), CommitMarkOf(f[0], f[1]); got != want {
+		if got, want := CommitMarkOfMessage(message), CommitMarkOf(f[0], f[1], f[2]); !reflect.DeepEqual(got, want) {
 			t.Errorf("CommitMarkOfMessage(%q) = %+v, git's %+v", message, got, want)
 		}
-		got, want := TaskMarkOfMessage(message), TaskMarkOf(f[2], f[3])
+		got, want := TaskMarkOfMessage(message), TaskMarkOf(f[3], f[4])
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("TaskMarkOfMessage(%q) = %+v, git's %+v", message, got, want)
 		}
 		assistants += min(len(CommitMarkOfMessage(message).Assistant), 1)
+		coWriters += len(CommitMarkOfMessage(message).With)
 		tasks += len(got.Tasks)
 	}
-	return assistants, tasks
+	return assistants, tasks, coWriters
 }
 
 // The marks read from a commit's message are those git log's formats give
@@ -201,15 +205,47 @@ func TestMarksOfAMessageAreGitFormats(t *testing.T) {
 		git("", "-c", "user.name=t", "-c", "user.email=t@zone", "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", msg)
 	}
 	formats := MarkFormat + "\x1f" + TasksFormat
-	assistants, tasks := trailersOfMarksRead(t, git("", "log", "--reverse", "--format=%x1e%B%x00"+formats), msgs)
+	assistants, tasks, coWriters := trailersOfMarksRead(t, git("", "log", "--reverse", "--format=%x1e%B%x00"+formats), msgs)
 	if assistants < 3*len(oldSubjectLabels) || tasks < len(oldSubjectLabels)*(2+TaskTrailersMost) {
 		t.Errorf("only %d assistants' commits and %d tasks read: the kinds weren't written", assistants, tasks)
+	}
+	if coWriters < 3 {
+		t.Errorf("only %d co-writers read: the cases weren't written", coWriters)
 	}
 	var ids strings.Builder
 	for _, msg := range trailersOfCases() {
 		ids.WriteString(trailersOfCommitRaw(git, msg))
 	}
 	trailersOfMarksRead(t, git(ids.String(), "log", "--no-walk=unsorted", "--stdin", "--format=%x1e%x00"+formats), trailersOfCases())
+}
+
+// A version's co-writers are the names of its Co-authored-by trailers
+// (the key in any case, as git matches it) whose address is the one
+// Zonewiki writes for the name, each once, in order; another address, a
+// name without one, or a line outside the trailer block names none.
+func TestCoWritersOfAMessage(t *testing.T) {
+	t.Parallel()
+	for msg, want := range map[string][]string{
+		"Update a\n\nCo-authored-by: bob <bob@zone>\nCo-authored-by: carol <carol@zone>": {"bob", "carol"},
+		"Update a\n\nCO-AUTHORED-BY: bob <bob@zone>\nCo-authored-by: bob <bob@zone>":     {"bob"},
+		"Update a\n\nAssistant: Claude\nCo-authored-by: bob <bob@zone>":                  {"bob"},
+		"Update a\n\nCo-authored-by: bob <bob@leaf>":                                     nil,
+		"Update a\n\nCo-authored-by: bob <carol@zone>":                                   nil,
+		"Update a\n\nCo-authored-by: bob":                                                nil,
+		"Update a\n\nCo-authored-by: <@zone>":                                            nil,
+		"Update a\n\nCo-authored-by: bob<bob@zone>":                                      nil,
+		"Update a\n\nCo-authored-by: bob\n <bob\n @zone>":                                nil,
+		"Update a\n\nCo-authored-by: bob <bob@zone>\nfree text":                          nil,
+		"Co-authored-by: bob <bob@zone>":                                                 nil,
+		"Update a":                                                                       nil,
+	} {
+		if got := CommitMarkOfMessage(msg).With; !slices.Equal(got, want) {
+			t.Errorf("With of %q: %q, want %q", msg, got, want)
+		}
+	}
+	if m := CommitMarkOfMessage("Update a\n\nAssistant: Claude\nCo-authored-by: bob <bob@zone>"); m.Assistant != "Claude" {
+		t.Errorf("a co-written assistant's commit: %+v, want Claude's", m)
+	}
 }
 
 // TrailersOf reads a trailer's continuation lines in time linear in the

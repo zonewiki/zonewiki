@@ -42,7 +42,7 @@ func TestATokensMarkIsNeverAClientsName(t *testing.T) {
 	}
 	for _, name := range []string{TokenVia, "mcp token", " MCP\tToken ", "MCP\ntoken"} {
 		trailers := CommitTrailers(name, "")
-		mark := CommitMarkOf(strings.TrimPrefix(trailers, "\n\nAssistant: "), "")
+		mark := CommitMarkOf(strings.TrimPrefix(trailers, "\n\nAssistant: "), "", "")
 		for _, out := range []string{ClientName(name), trailers, mark.Via(), mark.Through()} {
 			if strings.Contains(strings.ToLower(out), strings.ToLower(TokenVia)) {
 				t.Errorf("client %q shown as the token: %q", name, out)
@@ -52,11 +52,11 @@ func TestATokensMarkIsNeverAClientsName(t *testing.T) {
 			t.Errorf("client %q: not an assistant's", name)
 		}
 	}
-	tok := CommitMarkOf(TokenVia, "")
+	tok := CommitMarkOf(TokenVia, "", "")
 	if tok.Via() != "" || strings.Contains(tok.Through(), TokenVia) || tok.Through() == "" {
 		t.Errorf("a token's commit: via %q, through %q", tok.Via(), tok.Through())
 	}
-	if m := CommitMarkOf("Claude", ""); m.Via() != "Claude" {
+	if m := CommitMarkOf("Claude", "", ""); m.Via() != "Claude" {
 		t.Errorf("a client's commit: via %q", m.Via())
 	}
 }
