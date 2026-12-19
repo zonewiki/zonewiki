@@ -150,6 +150,7 @@ const (
 // A change to undo (UndoRefusal).
 const (
 	msgUndoNoChange      message = "No change %q; history lists them."
+	msgUndoAddSpace      message = "Change %q names no space: add the space, as history lists it."
 	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
 	msgUndoWhatFiles     message = "files"
 	msgUndoWhatTaskFiles message = "a list or a task's files"

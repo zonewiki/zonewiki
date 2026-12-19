@@ -96,10 +96,11 @@ func (sh *Shared) PageVersion(slug, text string) (string, bool) {
 	return string(v.ID), true
 }
 
-// CommitOf: the commit the version v names in its store (as Version
-// gives it), whole, and what it says it did (history.CommitWhat: its
-// subject, an assistant's without its mark); false for none, and where
-// the history couldn't say.
+// CommitOf: the commit the version v names in its store, whole, and what
+// it says it did (history.CommitWhat: its subject, an assistant's without
+// its mark); false for none: a store that isn't the wiki's or can't be
+// opened, an id not of its store's form, and where the history couldn't
+// say.
 func (sh *Shared) CommitOf(v storage.VersionAt) (sha, what string, ok bool) {
 	h, err := sh.HistoryIn(v.Store)
 	if err != nil || !storage.VersionForm(h, string(v.ID)) {

@@ -50,24 +50,26 @@ func TestHistoryByRelHistoryHasAsksTheStore(t *testing.T) {
 }
 
 // On two roots a commit's message naming a list is told by the store
-// that has the commit, the store of the files it wrote (dev's b, written
-// with a file of alice's that bob doesn't see): dev's version is read
-// there (no list named in its registries: shown), never refused as a
-// version no history could read; a version that store hasn't, or files
-// of no store, hide it.
+// the caller names with the commit (dev's b, written with a file of
+// alice's that bob doesn't see): dev's version is read there (no list
+// named in its registries: shown), never refused as a version no history
+// could read; a version that store hasn't, the version asked in another
+// store, or in a store that isn't the wiki's, hide it.
 func TestHistoryByRelListChangeHiddenReadsTheVersionsStore(t *testing.T) {
 	ac, devHead := historyByRelAccess(t)
 	bob, hidden := AsUser("bob"), []string{"dev/b.md", "~/alice/home/x.md"}
 	if len(ac.unseenTaskOwners(bob, hidden)) == 0 {
 		t.Fatal("alice's private place: its tasks seen by bob, the history never asked")
 	}
-	if ac.listChangeHidden(bob, devHead, "Edit #hiring", hidden) {
+	at := func(key storage.StoreKey, sha string) storage.VersionAt {
+		return storage.VersionAt{Store: key, ID: storage.Version(sha)}
+	}
+	if ac.listChangeHidden(bob, at("dev", devHead), "Edit #hiring", hidden) {
 		t.Errorf("listChangeHidden of dev's version: hidden; want its store's registries read")
 	}
-	if !ac.listChangeHidden(bob, strings.Repeat("0", 40), "Edit #hiring", hidden) {
-		t.Error("listChangeHidden of no store's version: shown")
-	}
-	if !ac.listChangeHidden(bob, devHead, "Edit #hiring", hidden[1:]) {
-		t.Error("listChangeHidden of files in no store: shown")
+	for _, v := range []storage.VersionAt{at("dev", strings.Repeat("0", 40)), at("main", devHead), at("ops", devHead), at("", devHead)} {
+		if !ac.listChangeHidden(bob, v, "Edit #hiring", hidden) {
+			t.Errorf("listChangeHidden of %s: shown; want hidden, as no version the store has", v)
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -81,7 +82,7 @@ func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 	msg := "Change list #secretboard"
 	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr("not json")})
 	sha := movedHeadSHA(t, ac)
-	if got, hidden := ac.HideCommitNames(AsUser("bob"), sha, msg, []string{rel}), MsgListChangedHidden.With().String(); got != hidden {
+	if got, hidden := ac.HideCommitNames(AsUser("bob"), storage.VersionAt{ID: storage.Version(sha)}, msg, []string{rel}), MsgListChangedHidden.With().String(); got != hidden {
 		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
 	}
 	// In a wiki of its own (a registry before that didn't parse hides too),
@@ -89,7 +90,7 @@ func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 	// so the one above was hidden for the registry, not for the version.
 	ac = movedGitAccess(t)
 	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr(`{"lists":[{"name":"board"}]}`)})
-	if got := ac.HideCommitNames(AsUser("bob"), movedHeadSHA(t, ac), msg, []string{rel}); got != msg {
+	if got := ac.HideCommitNames(AsUser("bob"), storage.VersionAt{ID: storage.Version(movedHeadSHA(t, ac))}, msg, []string{rel}); got != msg {
 		t.Errorf("bob, a registry without the name: %q, want %q", got, msg)
 	}
 }
@@ -127,7 +128,7 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 			if user == "alice" {
 				want = c.msg
 			}
-			if got := ac.HideCommitNames(AsUser(user), sha, c.msg, []string{rel}); got != want {
+			if got := ac.HideCommitNames(AsUser(user), storage.VersionAt{ID: storage.Version(sha)}, c.msg, []string{rel}); got != want {
 				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
 			}
 		}
@@ -153,7 +154,7 @@ func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
 			if user == "alice" {
 				want = c.msg
 			}
-			if got := ac.HideCommitNames(AsUser(user), sha, c.msg, []string{rel}); got != want {
+			if got := ac.HideCommitNames(AsUser(user), storage.VersionAt{ID: storage.Version(sha)}, c.msg, []string{rel}); got != want {
 				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
 			}
 		}

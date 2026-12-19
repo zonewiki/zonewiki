@@ -95,7 +95,7 @@ func TestHistoriesHasAPastWhereAStoreCantSayOrTheFirstHasIt(t *testing.T) {
 // history to read it in.
 func TestHistoriesListChangeOfNoVersionHidden(t *testing.T) {
 	ac, _ := historyByRelAccess(t)
-	if !ac.listChangeHidden(AsUser("bob"), "", "Edit #hiring", []string{"~/alice/home/x.md"}) {
+	if !ac.listChangeHidden(AsUser("bob"), storage.VersionAt{}, "Edit #hiring", []string{"~/alice/home/x.md"}) {
 		t.Error("listChangeHidden of no version: shown")
 	}
 }

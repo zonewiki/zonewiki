@@ -831,11 +831,11 @@ func cleanPath(rel string) bool {
 // list moved or made shared into a place user sees, whose registry the
 // commit wrote with it (SaysListCameTo): a list moved out of a space into
 // the main space is theirs to read about. Without a commit ("") any such
-// file hides it. The commit is read in the store of the files it wrote
-// (one store's, as every landing is). A message about a list names it with "#"; one that names
+// file hides it. The commit v is read in its store, as the caller has it,
+// never guessed from its files; a store that can't say hides it. A message about a list names it with "#"; one that names
 // a space without (a group renamed) has the space's paths taken out
 // instead (HideNames).
-func (ac *Access) listChangeHidden(user Asker, sha, msg string, hidden []string) bool {
+func (ac *Access) listChangeHidden(user Asker, v storage.VersionAt, msg string, hidden []string) bool {
 	if !strings.Contains(msg, "#") {
 		return false
 	}
@@ -843,14 +843,14 @@ func (ac *Access) listChangeHidden(user Asker, sha, msg string, hidden []string)
 	if len(unseen) == 0 {
 		return false
 	}
-	if sha == "" {
+	if v.ID == "" {
 		return true
 	}
 	ctx := context.Background()
-	_, h, err := ac.HistoryOfRel(hidden[0]) // the store of the files it wrote: a commit is one store's
+	h, err := ac.HistoryIn(v.Store)
 	var c storage.Change
 	if err == nil {
-		c, err = h.Change(ctx, storage.Version(sha))
+		c, err = h.Change(ctx, v.ID)
 	}
 	if err != nil {
 		return true // the history couldn't say which: hidden, as without a commit
@@ -1165,13 +1165,14 @@ func pathRune(r rune) bool {
 // groups are called, a space with no file no one's), for a message read
 // without the commit's files.
 func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
-	return ac.HideCommitNames(user, "", msg, hidden)
+	return ac.HideCommitNames(user, storage.VersionAt{}, msg, hidden)
 }
 
-// HideCommitNames: HideNames of the commit sha's message, whose registries
-// as they were then tell which list it named (listChangeHidden).
-func (ac *Access) HideCommitNames(user Asker, sha, msg string, hidden []string) string {
-	if ac.listChangeHidden(user, sha, msg, hidden) {
+// HideCommitNames: HideNames of the message of the commit v (its store's,
+// as the caller has it), whose registries as they were then tell which
+// list it named (listChangeHidden).
+func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, hidden []string) string {
+	if ac.listChangeHidden(user, v, msg, hidden) {
 		return MsgListChangedHidden.With().String()
 	}
 	if strings.Contains(msg, "#") && ac.NamesListUnseen(user, msg) {
@@ -1183,7 +1184,7 @@ func (ac *Access) HideCommitNames(user Asker, sha, msg string, hidden []string) 
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
-	return ac.hidePrivateNames(user, sha, msg)
+	return ac.hidePrivateNames(user, string(v.ID), msg)
 }
 
 // NamesListUnseen: msg names a list of a space user sees none of, or

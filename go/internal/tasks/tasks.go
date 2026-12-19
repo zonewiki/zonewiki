@@ -938,14 +938,11 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 // it left it, read from the history (TextAt of the commit and of its
 // first parent): only at undo time, never to list Changes. A task that
 // only went into another file unchanged (its month's archive) is none of
-// them. Read in the store of those files (a commit is one store's).
-// Refused where a text can't be read, never read as no tasks.
-func (tk *Tasks) TasksOfCommit(sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
-	var h storage.History
-	var err error
-	if len(files) > 0 {
-		_, h, err = tk.HistoryOfRel(files[0].Path)
-	}
+// them. Read in the store key, the commit's as the caller has it.
+// Refused where a text can't be read, or the store can't be opened, never
+// read as no tasks.
+func (tk *Tasks) TasksOfCommit(key storage.StoreKey, sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
+	h, err := tk.HistoryIn(key)
 	if err != nil {
 		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 	}
@@ -1016,13 +1013,13 @@ func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Ta
 	return true
 }
 
-// TaskUndoPlan: what undoing the commits shas (files: each one's task
-// files) does to tasks: each task they changed as it was before the first
+// TaskUndoPlan: what undoing the commits shas of the store key (files:
+// each one's task files) does to tasks: each task they changed as it was before the first
 // of them that changed it, and as the last of them left it. Refused where
 // a commit that isn't among them changed one of the tasks in between:
 // what a later one found isn't what an earlier one left, and the undo
 // would take that along.
-func (tk *Tasks) TaskUndoPlan(shas []string, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
+func (tk *Tasks) TaskUndoPlan(key storage.StoreKey, shas []string, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
 	type step struct {
 		sha string
 		u   *tasklogic.TaskUndo
@@ -1030,7 +1027,7 @@ func (tk *Tasks) TaskUndoPlan(shas []string, files map[string][]history.FileChan
 	byTask := map[string][]step{}
 	var ids []string
 	for _, sha := range shas {
-		changed, err := tk.TasksOfCommit(sha, files[sha])
+		changed, err := tk.TasksOfCommit(key, sha, files[sha])
 		if err != nil {
 			return nil, err
 		}

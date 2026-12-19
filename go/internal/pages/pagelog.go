@@ -34,6 +34,7 @@ type pageVersion struct {
 	renames map[string]string
 	from    string
 	away    bool
+	store   storage.StoreKey // the store whose log has it, the page's
 }
 
 // pageVersions: the versions of the file rel, newest first (a version
@@ -137,7 +138,7 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 	return added, deleted, err
 }
 
-// CommitSaid: what the commit sha, its files split by what user sees of
+// CommitSaid: what the commit v (of its store), its files split by what user sees of
 // them (split), and whose message is msg, says to user (What a commit
 // says to whom in docs/spec/rendering.md). Who sees every file of it
 // reads it as written, the names in it they may not see taken out all
@@ -150,12 +151,12 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // commit's shape or on what it holds where they don't see, tasks' files
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
-func (pg *Pages) CommitSaid(user access.Asker, sha, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
+func (pg *Pages) CommitSaid(user access.Asker, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
 	if !split.Told() {
-		return pg.HideCommitNames(user, sha, msg, unlisted)
+		return pg.HideCommitNames(user, v, msg, unlisted)
 	}
 	*m = history.CommitMark{}
-	return pg.partSaid(sha, split.Seen, rn)
+	return pg.partSaid(string(v.ID), split.Seen, rn)
 }
 
 // SplitSeen: the commit sha's files (changes) as its reader sees them in the
@@ -271,7 +272,7 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 	out := make([]history.GitEntry, len(seen))
 	for i := range seen {
 		e := &seen[i].GitEntry
-		e.Msg = pg.CommitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
+		e.Msg = pg.CommitSaid(user, storage.VersionAt{Store: seen[i].store, ID: storage.Version(e.Sha)}, e.Msg, &e.CommitMark, splits[i], nil, rn)
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
@@ -317,7 +318,7 @@ func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
 	if !ok {
 		return nil, nil
 	}
-	_, h, err := pg.HistoryOfRel(rel) // its store's: a move never leaves it
+	key, h, err := pg.HistoryOfRel(rel) // its store's: a move never leaves it
 	if errors.Is(err, storage.ErrNotExist) {
 		return nil, nil // a file in no store: no version has it
 	} else if err != nil {
@@ -334,6 +335,9 @@ func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
 		got, err := pageVersions(ctx, h, before, name, n, pg.Zone(), pg.CommitAuthor)
 		if err != nil {
 			return nil, err
+		}
+		for i := range got {
+			got[i].store = key
 		}
 		cut, err := pg.renameCut(ctx, h, got, name)
 		if err != nil {

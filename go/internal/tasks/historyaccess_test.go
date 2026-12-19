@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -24,7 +25,7 @@ func historyAccessSays(t *testing.T, cn *Tasks, sha, msg string, want map[string
 	t.Helper()
 	dev, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
 	for user, w := range want {
-		if got := cn.HideCommitNames(access.AsUser(user), sha, msg, []string{dev}); got != w {
+		if got := cn.HideCommitNames(access.AsUser(user), storage.VersionAt{ID: storage.Version(sha)}, msg, []string{dev}); got != w {
 			t.Errorf("%q (commit %.8s) to %s: %q, want %q", msg, sha, user, got, w)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -87,8 +88,14 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if since, _, err := pg.UndoLookups("dev", []string{devHead}, UndoBatch+1); err != nil || !slices.Contains(since["dev/b.md"], devHead) {
 		t.Errorf("UndoLookups of dev's head: %v, %v", since, err)
 	}
-	across := []storage.VersionAt{{Store: "dev", ID: storage.Version(devHead)}, {Store: "main", ID: storage.Version(mainHead)}}
-	if _, err := pg.UndoAsked(access.AsUser("alice"), across); !errors.Is(err, storage.ErrAcrossStores) {
+	aText := "# A\nmore\n"
+	if _, err := pg.LandWrites(ctx, store.Landing{User: "alice", Message: "Edit a", Writes: []storage.Write{{Rel: "main/a.md", Text: &aText}}}); err != nil {
+		t.Fatal(err)
+	}
+	mainEdit := historyByRelHead(t, pg, "main")
+	across := []storage.VersionAt{{Store: "dev", ID: storage.Version(devHead)}, {Store: "main", ID: storage.Version(mainEdit)}}
+	recent := history.RecentCommits{Tasks: map[string]history.TaskMark{devHead: {}, mainEdit: {}}} // on two roots no list has them yet (R5)
+	if _, err := pg.undoAskedOf(access.AsUser("alice"), across, recent); !errors.Is(err, storage.ErrAcrossStores) {
 		t.Errorf("UndoAsked of a version in each store: %v; want ErrAcrossStores", err)
 	}
 	if _, _, err := pg.UndoLookups("ops", []string{devHead}, UndoBatch+1); err == nil {

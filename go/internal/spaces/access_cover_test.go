@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -42,7 +43,7 @@ func accessCoverRegistry(t *testing.T, wk *spacesTestWiki, owner access.Owner) s
 func accessCoverSays(t *testing.T, wk *spacesTestWiki, sha, msg string, hidden []string, want map[string]string) {
 	t.Helper()
 	for user, w := range want {
-		if got := wk.HideCommitNames(access.AsUser(user), sha, msg, hidden); got != w {
+		if got := wk.HideCommitNames(access.AsUser(user), storage.VersionAt{ID: storage.Version(sha)}, msg, hidden); got != w {
 			t.Errorf("%q (commit %.8s) to %s: %q, want %q", msg, sha, user, got, w)
 		}
 	}

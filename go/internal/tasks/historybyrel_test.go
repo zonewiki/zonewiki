@@ -43,7 +43,13 @@ func TestHistoryByRelReadsATaskFileAtItsStoresHead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tk.TasksOfCommit(string(landed.Version), []history.FileChange{{Kind: 'A', Path: "dev/u.md"}}); err != nil {
+	u := []history.FileChange{{Kind: 'A', Path: "dev/u.md"}}
+	if _, err := tk.TasksOfCommit("dev", string(landed.Version), u); err != nil {
 		t.Errorf("TasksOfCommit of dev's version: %v; want its texts read from dev", err)
+	}
+	for _, key := range []storage.StoreKey{"main", "ops", ""} { // another store, one not the wiki's, the whole wiki's
+		if _, err := tk.TasksOfCommit(key, string(landed.Version), u); err == nil {
+			t.Errorf("TasksOfCommit of dev's version in %q: no refusal; want it refused, never read as no tasks", key)
+		}
 	}
 }

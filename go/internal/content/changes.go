@@ -73,7 +73,8 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 		e := &entries[i]
 		hidden := changeHiddenPaths(past, e)
 		if !history.OwnStateCommit(*e) {
-			e.Msg = cn.CommitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
+			v := storage.VersionAt{ID: storage.Version(e.Sha)} // of the whole history (R5: the row's store)
+			e.Msg = cn.CommitSaid(user, v, e.Msg, &e.CommitMark, splits[i], hidden, rn)
 		}
 	}
 	return entries, nil
@@ -302,7 +303,7 @@ func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct h
 	if len(places) < 2 {
 		return true
 	}
-	plan, err := cn.TaskUndoPlan(shas, files)
+	plan, err := cn.TaskUndoPlan("", shas, files) // the list's store: the whole history (R5: the rows')
 	if err != nil {
 		return false
 	}
@@ -433,7 +434,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 		}
 	}
 	if files := a.Tasks[full]; files != nil {
-		changed, err := cn.TasksOfCommit(full, files)
+		changed, err := cn.TasksOfCommit(a.Store, full, files)
 		if err != nil {
 			return ""
 		}

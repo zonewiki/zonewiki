@@ -134,7 +134,7 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 			}
 		}
 		var err error
-		if plan.Tasks, err = cn.TaskUndoPlan(shas, a.Tasks); err != nil {
+		if plan.Tasks, err = cn.TaskUndoPlan(a.Store, shas, a.Tasks); err != nil {
 			return nil, err
 		}
 	}

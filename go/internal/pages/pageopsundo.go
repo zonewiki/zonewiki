@@ -59,11 +59,15 @@ func (a *UndoAsk) Shas() []string {
 }
 
 // UndoVersions: the versions texts name, as an undo's door hands them in
-// (the Undo on Changes, undo_changes), each read as a version of the
-// wiki's stores (Shared.Version, after its spaces and case are taken
-// off); refused as no change where one isn't (alike for a store that
-// isn't the wiki's or can't be opened), and as an undo can't be asked
-// (no history, none or too many) before any is read.
+// (the Undo on Changes, undo_changes), each a token of version form D
+// (storage.ParseVersionAt, after its spaces and case are taken off), of
+// the form alone: refused as no change where it isn't one, as asked to
+// add the space where it names none on a wiki of several stores, and as
+// an undo can't be asked (no history, none or too many) before any is
+// read. Whether its store is the wiki's, can be opened, and has it is
+// each change's to answer in its turn (UndoAsk.take: CommitOf), so that
+// a store that isn't the wiki's answers exactly as one that hasn't the
+// change, or that the reader can't see.
 func (pg *Pages) UndoVersions(texts []string) ([]storage.VersionAt, error) {
 	if !pg.Cfg.Caps.History {
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, MsgPageNoHistory)
@@ -73,9 +77,12 @@ func (pg *Pages) UndoVersions(texts []string) ([]storage.VersionAt, error) {
 	}
 	versions := make([]storage.VersionAt, len(texts))
 	for i, text := range texts {
-		v, ok := pg.Version(strings.ToLower(strings.TrimSpace(text)))
+		v, ok := storage.ParseVersionAt(strings.ToLower(strings.TrimSpace(text)))
 		if !ok {
 			return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, text)
+		}
+		if v.Store == "" && !slices.Contains(pg.HistoryKeys(), "") {
+			return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgUndoAddSpace, text)
 		}
 		versions[i] = v
 	}
@@ -84,19 +91,26 @@ func (pg *Pages) UndoVersions(texts []string) ([]storage.VersionAt, error) {
 
 // undoAsked: the changes versions name, as what user asks to undo: each a
 // change there is that user may undo (UndoRefusal), all in one store
-// (else refused as reaching two spaces, pagefiles.AcrossStores). A
-// change named twice counts once.
+// (else refused as reaching two spaces, pagefiles.AcrossStores). Every
+// change is judged before the stores are compared, so a store user can't
+// see, or that has no such change, answers exactly as a store that isn't
+// the wiki's: as no change, never as a second space. A change named
+// twice counts once.
 func (pg *Pages) UndoAsked(user access.Asker, versions []storage.VersionAt) (*UndoAsk, error) {
+	return pg.undoAskedOf(user, versions, pg.RecentCommits())
+}
+
+// undoAskedOf: UndoAsked, recent the wiki's latest commits (RecentCommits).
+func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, recent history.RecentCommits) (*UndoAsk, error) {
 	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[string][]history.FileChange{}}
-	for _, v := range versions {
-		if a.Store = versions[0].Store; v.Store != a.Store {
-			return nil, pagefiles.AcrossStores(fmt.Errorf("the changes %s and %s: %w", versions[0], v, storage.ErrAcrossStores))
-		}
-	}
-	recent := pg.RecentCommits()
 	for _, v := range versions {
 		if err := a.take(pg, user, v, recent); err != nil {
 			return nil, err
+		}
+	}
+	for _, v := range versions {
+		if a.Store = versions[0].Store; v.Store != a.Store {
+			return nil, pagefiles.AcrossStores(fmt.Errorf("the changes %s and %s: %w", versions[0], v, storage.ErrAcrossStores))
 		}
 	}
 	return a, nil
