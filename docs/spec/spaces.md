@@ -455,6 +455,19 @@ A folder's move moves its pages alone: the uploads they show are copied so, and 
 Your private spaces count as one for it: a page moved between two of them copies nothing, as nobody else sees the files either way, and its links show what they showed; a page that leaves them takes along the uploads it shows of any of them, so a page of an adopted folder showing a file of the personal space takes it into the made space it moves to (`takesUploads`, `uploadLinks` in `go/internal/pages/moveuploads.go`).
 A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
 
+**A moved page's relative links to uploads name the same file after the move** (`_assets/a.png` at a space's top, `../_assets/a.png` one folder down; Relative links to uploads in `docs/spec/rendering.md`).
+Each is read with the page's old path and written for its new one, in every form the page view resolves: a link, an image, a reference's definition, and raw HTML's `src`, `href`, `poster` and `srcset` (`TakenText`, `movedUploadHref` in `go/internal/pages/movedhrefs.go`).
+
+| The move | A relative link to a file of the space it leaves becomes |
+|----------|--------------------------------------------------------|
+| within the space | the link from the new folder (`../../_assets/a.png`); at the same depth it stays as written |
+| to a space of other people | the link to the copy from the new folder (`_assets/a-2.png` where a different `a.png` is there) |
+| between your private spaces, into no one's, or to a file that isn't there | the file's address where it stays (`/uploads/~alice/a.png`), never a file of the same name in the new space |
+
+A link that resolves to no upload of the page's space stays as written: one that climbs above the space, one into another folder's `_assets/`, one written with a backslash escape or a character reference (the page view doesn't resolve those either).
+A page's rewritten text lands in the same landing as its rename, a folder's pages each with its own, so a move stopped part way leaves no page with links written for where it isn't.
+A move's re-pointing of links to pages (`RebaseLinks`) leaves links into an `_assets/` folder as they are.
+
 ### Move to space… between spaces
 
 **Move to space…** on a page offers the spaces you write in, your private spaces among them, each with who sees the page then; it is the same move.

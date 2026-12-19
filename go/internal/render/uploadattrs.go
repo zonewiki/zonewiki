@@ -26,6 +26,7 @@ package render
 import (
 	"bytes"
 	gohtml "html"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -132,22 +133,8 @@ func resolveUploadAttrs(raw []byte, uploads func(href string) (string, bool), li
 // val, whose bytes start at at[i] in val) is written as, and escaped; ok
 // false: it stays as written (no upload's, or not to be written safely).
 func resolvedAttrURL(val []byte, dec string, at []int, u [2]int, uploads func(string) (string, bool), srcset bool) (url, esc string, ok bool) {
-	rs, re := at[u[0]], at[u[1]]
-	for _, b := range val[rs:re] {
-		if attrSyntaxByte(b) {
-			return "", "", false
-		}
-	}
-	// A character reference written without its ";" just before the link
-	// (srcset's "&#44") would read the URL's first characters as its own.
-	if u[0] > 0 && val[at[u[0]-1]] == '&' && val[rs-1] != ';' {
-		return "", "", false
-	}
-	// A tab or line break decoded from a character reference (&#9;) is
-	// dropped from the URL by the browser, so the link names another file
-	// than the one resolved here: left as written.
-	link := dec[u[0]:u[1]]
-	if strings.ContainsAny(link, "\t\n\r") {
+	link, ok := attrLink(val, dec, at, u)
+	if !ok {
 		return "", "", false
 	}
 	if url, ok = uploads(link); !ok {
@@ -156,6 +143,78 @@ func resolvedAttrURL(val []byte, dec string, at []int, u [2]int, uploads func(st
 	esc, ok = safeUploadURL(url, srcset)
 	return url, esc, ok
 }
+
+// attrLink: the link at u (as resolvedAttrURL has it), decoded; ok false
+// where it stays as written whatever it names.
+func attrLink(val []byte, dec string, at []int, u [2]int) (string, bool) {
+	rs, re := at[u[0]], at[u[1]]
+	for _, b := range val[rs:re] {
+		if attrSyntaxByte(b) {
+			return "", false
+		}
+	}
+	// A character reference written without its ";" just before the link
+	// (srcset's "&#44") would read the URL's first characters as its own.
+	if u[0] > 0 && val[at[u[0]-1]] == '&' && val[rs-1] != ';' {
+		return "", false
+	}
+	// A tab or line break decoded from a character reference (&#9;) is
+	// dropped from the URL by the browser, so the link names another file
+	// than the one resolved here: left as written.
+	link := dec[u[0]:u[1]]
+	if strings.ContainsAny(link, "\t\n\r") {
+		return "", false
+	}
+	return link, true
+}
+
+// AttrLink: a link in a raw-HTML tag's src, href, poster or srcset value
+// (AttrLinks): the bytes it is written in (Start, End) and the link those
+// bytes decode to, in a srcset or not.
+type AttrLink struct {
+	Start, End int
+	Link       string
+	Srcset     bool
+}
+
+// AttrLinks: the links in text (a page's, code masked) that the render
+// may resolve as uploads (Env.Uploads) in raw HTML, each once, in order:
+// every start tag read alone from its own "<", so that each tag the
+// render reads in any chunk of raw HTML (an inline tag, an HTML block,
+// read on from the chunk's start) is read here the same, up to its ">";
+// more is found (a tag inside a comment or another tag's value), never
+// less. Links the render leaves as written whatever they name are left
+// out (attrLink). A move re-points them (pages' moved upload links).
+func AttrLinks(text []byte) []AttrLink {
+	var out []AttrLink
+	seen := map[int]bool{}
+	for i := 0; i < len(text); i++ {
+		if text[i] != '<' || i+1 >= len(text) || !asciiLetter(text[i+1]) {
+			continue
+		}
+		_, spans := tagAttrs(text, tagNameEnd(text, i+1))
+		for _, v := range spans {
+			if seen[v.start] {
+				continue
+			}
+			seen[v.start] = true
+			val := text[v.start:v.end]
+			dec, at := decodeAttr(val)
+			for _, u := range attrURLs(dec, v.srcset) {
+				if link, ok := attrLink(val, dec, at, u); ok {
+					out = append(out, AttrLink{v.start + at[u[0]], v.start + at[u[1]], link, v.srcset})
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b AttrLink) int { return a.Start - b.Start })
+	return out
+}
+
+// AttrURL: url, a link a move writes into an HTML attribute's value,
+// escaped as the render escapes the URLs it writes there (safeUploadURL);
+// ok false where it can't be written so.
+func AttrURL(url string, srcset bool) (string, bool) { return safeUploadURL(url, srcset) }
 
 // attrSyntaxByte: whether b ends or opens something in a tag (a value, an
 // attribute, the tag), or is a space or control character.

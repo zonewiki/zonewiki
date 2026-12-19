@@ -90,7 +90,7 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	}
 	want := "![a](/spaces/dev/_assets/a.png) ![again](/spaces/dev/_assets/a.png) ![b](/spaces/dev/_assets/b-2.png) " +
 		"![b2](/spaces/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
-	if out := TakenText(plan, "x", cn.PlaceOf(layouttest.Space("dev", "x")), text); out != want {
+	if out := takenTextOf(t, cn, plan, "x", layouttest.Space("dev", "x"), text); out != want {
 		t.Errorf("the text: %q, want %q", out, want)
 	}
 	if got, w := copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "a.png") + ":true", layouttest.Uploads(layouttest.Space("dev"), "b-2.png") + ":false",
@@ -116,7 +116,7 @@ func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 	} {
 		movesPutFile(t, cn, "x.md", []byte(text))
 		plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
-		if out := TakenText(plan, "x", cn.PlaceOf(layouttest.Space("dev", "x")), text); err != nil || out != text || len(plan.Copies) != 0 {
+		if out := takenTextOf(t, cn, plan, "x", layouttest.Space("dev", "x"), text); err != nil || out != text || len(plan.Copies) != 0 {
 			t.Errorf("%q became %q, copies %q (%v)", text, out, copiesSaid(plan), err)
 		}
 	}
@@ -210,7 +210,7 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 	} {
 		movesPutFile(t, cn, "x.md", []byte(text))
 		plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
-		if out := TakenText(plan, "x", cn.PlaceOf(layouttest.Space("dev", "x")), text); err != nil || out != want {
+		if out := takenTextOf(t, cn, plan, "x", layouttest.Space("dev", "x"), text); err != nil || out != want {
 			t.Errorf("%q became %q, want %q (copies %q, %v)", text, out, want, copiesSaid(plan), err)
 		}
 	}
@@ -272,4 +272,15 @@ func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
 	if moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"))) != "raw" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Error("something moved")
 	}
+}
+
+// takenTextOf: TakenText of the page oldSlug moving to newSlug, its
+// places cn's; a failure fails t.
+func takenTextOf(t *testing.T, cn *Pages, plan UploadPlan, oldSlug, newSlug, text string) string {
+	t.Helper()
+	out, err := TakenText(plan, oldSlug, newSlug, cn.PlaceOf(oldSlug), cn.PlaceOf(newSlug), text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

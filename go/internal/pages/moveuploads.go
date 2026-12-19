@@ -11,6 +11,7 @@ package pages
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/url"
@@ -119,7 +120,7 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 		} else if err != nil {
 			return UploadPlan{}, err // its links unknown: copies it may need not made
 		}
-		for _, u := range pg.uploadLinks(text, from, plan.host) {
+		for _, u := range pg.uploadLinks(text, slug, from, plan.host) {
 			src, err := pg.uploadSource(slug, u)
 			if err != nil {
 				return UploadPlan{}, err
@@ -176,19 +177,30 @@ type shownUpload struct {
 	file   string
 }
 
-// uploadLinks: the files that text links to (uploadRefs; host: the wiki's
-// own), outside code, each once, in the order they come, of the uploads of
-// the place from or of a place with the same people (Place.SamePeople: a
-// private space's page shows its user's personal uploads, as an adopted
-// folder's pages do, and those of their other private spaces).
-func (pg *Pages) uploadLinks(text string, from place.Place, host string) []shownUpload {
+// uploadLinks: the files that text, the page slug's in the place from,
+// links to (uploadRefs; host: the wiki's own), outside code, each once,
+// in the order they come, of the uploads of the place from or of a place
+// with the same people (Place.SamePeople: a private space's page shows
+// its user's personal uploads, as an adopted folder's pages do, and those
+// of their other private spaces); and those of from's own its relative
+// links reach (relativeUploadRefs, resolved with slug: ResolveUpload).
+func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) []shownUpload {
 	masked, _ := mdtext.MaskCode(text)
 	var files []shownUpload
-	for _, r := range UploadRefs(masked, host) {
-		p, _ := pg.AddressedPlace(r.Folder)
-		u := shownUpload{r.Folder, p, r.File}
-		if p.SamePeople(from) && !slices.Contains(files, u) {
+	add := func(u shownUpload) {
+		if !slices.Contains(files, u) {
 			files = append(files, u)
+		}
+	}
+	for _, r := range UploadRefs(masked, host) {
+		if p, _ := pg.AddressedPlace(r.Folder); p.SamePeople(from) {
+			add(shownUpload{r.Folder, p, r.File})
+		}
+	}
+	for _, r := range relativeUploadRefs(masked) {
+		name, ok := pagefiles.ResolveUpload(from, slug, r.link)
+		if folder, addressed := uploadsPlace(from).AddressFolder(); ok && addressed {
+			add(shownUpload{folder, uploadsPlace(from), name})
 		}
 	}
 	return files
@@ -203,6 +215,7 @@ type uploadRef struct {
 	start, end         int
 	site, Folder, File string
 	keep               string
+	addr               bool // in the /uploads/… form (UploadsPrefix)
 }
 
 // The forms of a link to an upload, beside OwnUploadRE and UploadPath
@@ -213,6 +226,10 @@ var (
 	angleUploadRE = regexp.MustCompile(`<((?:https?://[^\s<>/]+)?/[^<>\n]*_assets/[^<>\n]*)>`)
 	srcsetRE      = regexp.MustCompile(`(?i)\ssrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))`)
 	linkAttrRE    = regexp.MustCompile(`(?i)\s(?:src|href|poster)=$`)
+	// uploadsAddrRE: an upload's address under UploadsPrefix (a space's:
+	// "main", "dev", "~alice", "~alice/journal"; never a task's), what a
+	// move writes for a file a page leaves behind (movedUploadHref).
+	uploadsAddrRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/uploads/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/[^\s()"'<>/]+`)
 )
 
 // uploadRefs: the links to uploads in masked (a page's text, code masked),
@@ -250,9 +267,11 @@ func UploadRefs(masked, host string) []uploadRef {
 			}
 		}
 	}
-	for _, m := range place.OwnUploadRE.FindAllStringIndex(masked, -1) {
-		if opensLink(masked, m[0]) && (m[1] == len(masked) || masked[m[1]] != '/') {
-			add(m[0], m[1], masked[m[0]:m[1]])
+	for _, re := range []*regexp.Regexp{place.OwnUploadRE, uploadsAddrRE} {
+		for _, m := range re.FindAllStringIndex(masked, -1) {
+			if opensLink(masked, m[0]) && (m[1] == len(masked) || masked[m[1]] != '/') {
+				add(m[0], m[1], masked[m[0]:m[1]])
+			}
 		}
 	}
 	slices.SortFunc(refs, func(a, b uploadRef) int { return a.start - b.start })
@@ -310,6 +329,10 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 	}
 	folder, name, ok := place.UploadPath(target)
 	if !ok {
+		folder, name, ok = uploadsAddress(target)
+		r.addr = true
+	}
+	if !ok {
 		return uploadRef{}, false
 	}
 	r.Folder = folder
@@ -324,6 +347,23 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 	}
 	r.File = name
 	return r, name != ""
+}
+
+// uploadsAddress: target, a path from the wiki's top, as an upload's
+// address under UploadsPrefix (place.ParseUploadPath): the space's folder
+// as an address names it ("" for the main space's, as UploadPath has it)
+// and what follows the space in it; ok false for a task's or any other.
+func uploadsAddress(target string) (folder, rest string, ok bool) {
+	p, _, _ := strings.Cut(target, "?")
+	p, _, _ = strings.Cut(p, "#")
+	at, ok := place.ParseUploadPath(p)
+	if !ok || !strings.HasPrefix(p, place.UploadsPrefix) || at.Task != "" {
+		return "", "", false
+	}
+	if !at.Main {
+		folder = place.SpaceFolder(at.Space)
+	}
+	return folder, target[strings.LastIndex(p, "/")+1:], true
 }
 
 // uploadCopyOf: where the copy of file (src, as the store has it) of the
@@ -401,29 +441,60 @@ func (c uploadCopy) body(files storage.Files) func(w io.Writer) error {
 	}
 }
 
-// takenText: text, the page oldSlug's as it moves into the place
-// to, with its links to the files it takes along (plan) pointing at their
+// TakenText: text, the page oldSlug's in the place from as it moves to
+// newSlug in the place to, with what it shows of the uploads re-pointed in
+// one pass: its absolute links to the files it takes along (plan) at their
 // copies, the wiki's address before one and what follows its name kept;
-// the rest as it was, code too.
-func TakenText(plan UploadPlan, oldSlug string, to place.Place, text string) string {
-	names := plan.names[oldSlug]
-	if len(names) == 0 {
-		return text
-	}
+// its relative links (relativeUploadRefs), each resolved with oldSlug, as
+// movedUploadHref writes them for newSlug; links that resolve to no upload
+// as written, as is the rest, code too. err: a link it can't write (no
+// text it would write names another file).
+func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, text string) (string, error) {
 	masked, stash := mdtext.MaskCode(text)
-	var b strings.Builder
-	at := 0
+	type edit struct {
+		start, end int
+		with       string
+	}
+	var edits []edit
 	for _, r := range UploadRefs(masked, plan.host) {
-		name, ok := names[r.Folder+"/"+r.File]
+		if name, ok := plan.names[oldSlug][r.Folder+"/"+r.File]; ok {
+			u := pagefiles.UploadURL(to, name)
+			if r.addr {
+				u = pagefiles.UploadAddressURL(to, name)
+			}
+			edits = append(edits, edit{r.start, r.end, r.site + u + r.keep})
+		}
+	}
+	for _, r := range relativeUploadRefs(masked) {
+		name, ok := pagefiles.ResolveUpload(from, oldSlug, r.link)
 		if !ok {
 			continue
 		}
-		b.WriteString(masked[at:r.start])
-		b.WriteString(r.site + pagefiles.UploadURL(to, name) + r.keep)
-		at = r.end
+		href, ok := movedUploadHref(plan, oldSlug, newSlug, from, to, name, r.link)
+		if ok && href == r.link {
+			continue
+		}
+		if ok && r.html {
+			href, ok = attrHref(href, r.srcset)
+		}
+		if !ok {
+			return "", fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.link, oldSlug, newSlug)
+		}
+		edits = append(edits, edit{r.start, r.end, href})
+	}
+	slices.SortStableFunc(edits, func(a, b edit) int { return a.start - b.start })
+	var b strings.Builder
+	at := 0
+	for _, e := range edits {
+		if e.start < at {
+			return "", fmt.Errorf("two links to uploads overlap on %s", oldSlug)
+		}
+		b.WriteString(masked[at:e.start])
+		b.WriteString(e.with)
+		at = e.end
 	}
 	b.WriteString(masked[at:])
-	return mdtext.UnmaskCode(b.String(), stash)
+	return mdtext.UnmaskCode(b.String(), stash), nil
 }
 
 // stagingPrefix: what begins the name of a copy a move has written and not

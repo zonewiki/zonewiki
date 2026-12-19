@@ -1,0 +1,173 @@
+package pages
+
+// A moved page's relative links to uploads (design 6a, Moves): each
+// resolved with the page's old path and written for its new one, in
+// every form the render resolves (markdown links, images, references,
+// raw HTML's src, href, poster and srcset), so that each names the same
+// file, or its copy, and never a file of the same name where the page is
+// now; within a space, between spaces with a copy, between spaces of the
+// same people; a folder's pages each from their own path.
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared/sharedtest"
+)
+
+// movedHrefsText: TakenText with no copies, of a page of cn moving from
+// oldSlug to newSlug.
+func movedHrefsText(t *testing.T, cn *Pages, oldSlug, newSlug, text string) string {
+	t.Helper()
+	return takenTextOf(t, cn, UploadPlan{}, oldSlug, newSlug, text)
+}
+
+// Within a space, every form of relative link to an upload is written
+// from the page's new folder: the same file; one that climbs above the
+// space, or that the render doesn't resolve (an escape, a character
+// reference: finding 12), stays as written, as does code.
+func TestAMovedPagesUploadLinksNameTheSameFileFromItsNewFolder(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	text := "[d](_assets/d.pdf) ![i](./_assets/i.png \"t\") [q](_assets/q.png?v=1#f)\n" +
+		"[s](<_assets/My Deck.pdf>) [w](\n  _assets/w.png)\n\n[r]: _assets/r.png\n\n" +
+		"<img src=\"_assets/h.png\" srcset=\"_assets/s1.png 1x, _assets/s2.png 2x\"> <video poster=_assets/p.png></video> <a href='_assets/&#97;.png'>a</a>\n" +
+		"[e](\\_assets/e.png) [n](&#95;assets/n.png) [up](../_assets/u.png) [far](sub/_assets/f.png) `_assets/c.png`\n"
+	want := "[d](../../_assets/d.pdf) ![i](../../_assets/i.png \"t\") [q](../../_assets/q.png?v=1#f)\n" +
+		"[s](<../../_assets/My%20Deck.pdf>) [w](\n  ../../_assets/w.png)\n\n[r]: ../../_assets/r.png\n\n" +
+		"<img src=\"../../_assets/h.png\" srcset=\"../../_assets/s1.png 1x, ../../_assets/s2.png 2x\"> <video poster=../../_assets/p.png></video> <a href='../../_assets/a.png'>a</a>\n" +
+		"[e](\\_assets/e.png) [n](&#95;assets/n.png) [up](../_assets/u.png) [far](sub/_assets/f.png) `_assets/c.png`\n"
+	if got := movedHrefsText(t, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "deep/er/x"), text); got != want {
+		t.Errorf("moved down:\n%s\nwant\n%s", got, want)
+	}
+	// Back up again: the same links as at first, but those it reads
+	// written its own way (./, a reference, a space encoded).
+	if got := movedHrefsText(t, cn, layouttest.Space("dev", "deep/er/x"), layouttest.Space("dev", "x"), want); !strings.HasPrefix(got, "[d](_assets/d.pdf) ![i](_assets/i.png \"t\")") {
+		t.Errorf("moved back up:\n%s", got)
+	}
+	// At the same depth, nothing changes, however it is written.
+	if got := movedHrefsText(t, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "y"), text); got != text {
+		t.Errorf("a rename beside it:\n%s", got)
+	}
+}
+
+// The render hands a markdown link's destination to its upload resolver
+// as written, escapes and character references and all, which
+// ResolveUpload refuses: such a link resolves before no move and after
+// none, so a move that leaves it as written names no other file (finding
+// 12, failing closed: the link is broken before as after).
+func TestAnEscapedUploadLinkResolvesNowhere(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	for _, href := range []string{`\_assets/e.png`, `&#95;assets/n.png`, `_assets\/e.png`} {
+		text := "![x](" + href + ")\n"
+		if got := movedHrefsText(t, cn, layouttest.Space("dev", "x"), layouttest.Space("ops", "x"), text); got != text {
+			t.Errorf("%q moved as %q", text, got)
+		}
+		for _, rel := range []string{layouttest.Space("dev", "x"), layouttest.Space("ops", "x"), "x"} {
+			if name, ok := pagefiles.ResolveUpload(cn.PlaceOf(rel), rel, href); ok {
+				t.Errorf("%s on %s resolves as %q", href, rel, name)
+			}
+		}
+	}
+}
+
+// An upload whose name ends as the render won't write in HTML (an end
+// "-", "id") is still written for the new folder, its last byte encoded;
+// a link to a page is left to rebaseLinks.
+func TestAMovedHTMLUploadLinkTheRenderWontWriteIsEncoded(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	text := `<img src="_assets/id"> <img src="_assets/a-"> <a href="other">p</a>` + "\n"
+	want := `<img src="../_assets/i%64"> <img src="../_assets/a%2D"> <a href="other">p</a>` + "\n"
+	if got := movedHrefsText(t, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "d/x"), text); got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+}
+
+// A move into another space resolves the relative links with the old
+// path: a file taken along is linked relatively for the new path (a
+// different file of the same name there gets the copy a number), one of a
+// name no file has keeps its old space's absolute address, a link to a
+// third space's file stays absolute.
+func TestAPageMovedToAnotherSpaceLinksItsCopiesRelatively(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("not a"))
+	movesPutFile(t, cn, "x.md", []byte("![a](_assets/a.png) <img src=\"_assets/b.png\"> [g](_assets/gone.png) [o](/spaces/ops/_assets/o.png)\n"))
+	alice := access.AsUser("alice")
+	to := layouttest.Space("dev", "sub/x")
+	if _, _, err := cn.RenamePageOp(ph, alice, "x", to, "", yesTo(cn, alice, "x", to)); err != nil {
+		t.Fatal(err)
+	}
+	want := "![a](../_assets/a-2.png) <img src=\"../_assets/b.png\"> [g](/uploads/main/gone.png) [o](/spaces/ops/_assets/o.png)\n"
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
+		t.Errorf("the moved page: %q, want %q", got, want)
+	}
+	for _, f := range []string{"a-2.png", "b.png"} {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), f))); got == "" {
+			t.Errorf("no copy %s", f)
+		}
+	}
+}
+
+// A move between spaces of the same people takes no copies (finding 3):
+// its relative links name the files where they stay, by their absolute
+// address, never the new space's of the same name; that address is one
+// a later move to another space's people reads and takes along.
+func TestAMoveBetweenSpacesOfTheSamePeopleLinksTheFilesWhereTheyStay(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "j.png"), []byte("j"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice", "journal"), "j.png"), []byte("another j"))
+	from, to := layouttest.Own("alice", "x"), layouttest.Own("alice", "journal/x")
+	text := "![j](_assets/j.png) <img srcset=\"_assets/j.png 2x\">\n"
+	plan, err := cn.PlanUploads(map[string]string{from: to})
+	if err != nil || len(plan.Copies) != 0 {
+		t.Fatalf("copies %q, %v", copiesSaid(plan), err)
+	}
+	want := "![j](/uploads/~alice/j.png) <img srcset=\"/uploads/~alice/j.png 2x\">\n"
+	if got := takenTextOf(t, cn, plan, from, to, text); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	movesPutFile(t, cn, to+".md", []byte(want))
+	plan, err = cn.PlanUploads(map[string]string{to: layouttest.Space("dev", "x")})
+	if err != nil || !slices.Equal(copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "j.png") + ":false"}) {
+		t.Errorf("on to dev: copies %q, %v", copiesSaid(plan), err)
+	}
+	if got := takenTextOf(t, cn, plan, to, layouttest.Space("dev", "x"), want); got != "![j](/uploads/dev/j.png) <img srcset=\"/uploads/dev/j.png 2x\">\n" {
+		t.Errorf("on to dev: %q", got)
+	}
+}
+
+// A folder's move writes each page's links from its own new folder, and
+// once: not rebased by rebaseLinks as well (finding 4); a link to a page
+// is still rebased.
+func TestAFolderMoveWritesEachPagesUploadLinksOnce(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	texts := map[string]string{"f/a.md": "![a](../_assets/a.png) [b](sub/b)\n", "f/sub/b.md": "![b](../../_assets/b.png)\n"}
+	for rel, s := range texts {
+		movesPutFile(t, cn, layouttest.Space("dev", rel), []byte(s))
+	}
+	alice := access.AsUser("alice")
+	from, to := layouttest.Space("dev", "f"), layouttest.Space("dev", "g/f")
+	if _, _, _, err := cn.MoveFolderOp(ph, alice, from, to, "", folderYes(cn, alice, from, to)); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"g/f/a.md": "![a](../../_assets/a.png) [b](sub/b)\n", "g/f/sub/b.md": "![b](../../../_assets/b.png)\n"}
+	for rel, w := range want {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", rel))); got != w {
+			t.Errorf("%s: %q, want %q", rel, got, w)
+		}
+	}
+}

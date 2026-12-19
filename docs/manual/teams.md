@@ -366,6 +366,7 @@ You can move a page if you write both where it is and where it goes.
 3. Click **Move**.
 
 The page moves with the files it shows.
+Its links to them, images too, keep showing the same files from its new place, also when you only move it to another folder.
 Links to it follow wherever all their readers see the new place: in the space it goes to, and on your and its members' private pages and tasks.
 Other links, also in the space it left, keep the old name and lead nowhere, so nobody there learns where it went.
 

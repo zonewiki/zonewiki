@@ -1,0 +1,207 @@
+// The relative links to uploads of a page that moves (design 6a, Moves):
+// found as the render reads them (relativeUploadRefs), each resolved
+// with the page's old path (ResolveUpload) and written for its new one,
+// in the one pass that re-points what a moved page shows of the uploads
+// (TakenText): a link names the same file after the move, or the copy
+// the move takes along, never a file of the same name where the page is
+// now. rebaseLinks leaves these links to it (uploadHrefLeft).
+
+package pages
+
+import (
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
+	"zonewiki/internal/render"
+)
+
+// relUploadRef: a link in a page's text that may be a relative one to an
+// upload: the bytes it is written in (start, end), the link they hold as
+// the render resolves it (a markdown destination as written, escapes and
+// all; an HTML attribute's value decoded), and whether it is in an HTML
+// attribute (a srcset's or not), where what replaces it is escaped.
+type relUploadRef struct {
+	start, end   int
+	link         string
+	html, srcset bool
+}
+
+// relativeUploadRefs: every link in masked (a page's text, code masked)
+// the render may resolve as a relative link to an upload (Env.Uploads),
+// in order: each markdown link's or image's destination and each
+// reference definition's (mdDestination: from every "](" and "]:", which
+// finds more than goldmark takes for a link, never less) and each one in
+// raw HTML (render.AttrLinks). What is found besides links is text that
+// is re-pointed only where it resolves as an upload all the same.
+func relativeUploadRefs(masked string) []relUploadRef {
+	var refs []relUploadRef
+	for i := 0; i+1 < len(masked); i++ {
+		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
+			continue
+		}
+		if start, end, ok := mdDestination(masked, i+2); ok {
+			refs = append(refs, relUploadRef{start: start, end: end, link: masked[start:end]})
+		}
+	}
+	for _, a := range render.AttrLinks([]byte(masked)) {
+		refs = append(refs, relUploadRef{a.Start, a.End, a.Link, true, a.Srcset})
+	}
+	slices.SortStableFunc(refs, func(a, b relUploadRef) int { return a.start - b.start })
+	return refs
+}
+
+// mdDestination: the destination that follows p (just past a "](" or a
+// "]:") as goldmark's parseLinkDestination reads it, escapes kept, as the
+// render resolves it: past spaces and line ends (and a quote's ">" on the
+// next line), the text in "<…>" on one line, else a run up to a space or
+// a ")" that closes none opened in it, a backslash before ASCII
+// punctuation taking that character along. ok false: none there.
+func mdDestination(s string, p int) (start, end int, ok bool) {
+	for p < len(s) && mdSpace(s[p]) {
+		p++
+		if s[p-1] == '\n' {
+			for p < len(s) && (s[p] == ' ' || s[p] == '\t' || s[p] == '>') {
+				p++
+			}
+		}
+	}
+	if p < len(s) && s[p] == '<' {
+		return angleDestination(s, p)
+	}
+	end = bareDestinationEnd(s, p)
+	return p, end, end > p
+}
+
+// angleDestination: the destination in "<…>" at p, on its line; ok
+// false where no ">" closes it there, or it is empty.
+func angleDestination(s string, p int) (start, end int, ok bool) {
+	for i := p + 1; i < len(s) && s[i] != '\n'; i++ {
+		switch {
+		case s[i] == '\\' && i+1 < len(s) && mdPunct(s[i+1]):
+			i++
+		case s[i] == '>':
+			return p + 1, i, i > p+1
+		}
+	}
+	return 0, 0, false
+}
+
+// bareDestinationEnd: where the destination without "<" from p ends.
+func bareDestinationEnd(s string, p int) int {
+	opened, i := 0, p
+loop:
+	for ; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\' && i+1 < len(s) && mdPunct(s[i+1]):
+			i++
+		case c == '(':
+			opened++
+		case c == ')':
+			if opened--; opened < 0 {
+				break loop
+			}
+		case mdSpace(c):
+			break loop
+		}
+	}
+	return min(i, len(s))
+}
+
+// mdSpace: what goldmark takes for a space (util.IsSpace).
+func mdSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+
+// mdPunct: ASCII punctuation, which a backslash escapes (util.IsPunct).
+func mdPunct(c byte) bool {
+	return c >= '!' && c <= '/' || c >= ':' && c <= '@' || c >= '[' && c <= '`' || c >= '{' && c <= '~'
+}
+
+// uploadsPlace: the place whose uploads p's pages link to: the main
+// space's for the wiki's guide (UploadPlace), p's own else.
+func uploadsPlace(p place.Place) place.Place {
+	if p.WikiGuide() {
+		return place.Everyone()
+	}
+	return p
+}
+
+// uploadKey: the key a file of p's uploads is known by in a plan's names
+// (UploadPlan.names): the place's folder as an address names it and the
+// file, as uploadLinks and UploadRefs spell it; ok false for a place no
+// address names (no one's), whose files no plan takes.
+func uploadKey(p place.Place, file string) (string, bool) {
+	folder, ok := uploadsPlace(p).AddressFolder()
+	return folder + "/" + file, ok
+}
+
+// movedUploadHref: the link that the relative link to name in from's
+// uploads, written as link on the page oldSlug, is written as once the
+// page is newSlug in to: to the copy the move takes along (plan) or, in
+// the same place, to the file itself, relative from the new path (link as
+// written where it reaches that file from there too); to a file the page
+// leaves behind (a move to a place of the same people, into no one's, or
+// of a name no file has), its absolute /uploads/… address, so the link
+// never names a file of the same name where the page is now. What follows
+// the file's name (a ?query, a #fragment) is kept. ok false: none can be
+// written.
+func movedUploadHref(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, name, link string) (string, bool) {
+	keep := ""
+	if i := strings.IndexAny(link, "?#"); i >= 0 {
+		keep = link[i:]
+	}
+	target, relative := name, uploadsPlace(from) == uploadsPlace(to)
+	if key, ok := uploadKey(from, name); ok {
+		if copied, ok := plan.names[oldSlug][key]; ok {
+			target, relative = copied, true
+		}
+	}
+	if relative {
+		if n, ok := pagefiles.ResolveUpload(to, newSlug, link); ok && n == target {
+			return link, true
+		}
+		if h, ok := pagefiles.UploadHref(to, newSlug, target); ok {
+			return h + keep, true
+		}
+		if target != name {
+			return "", false // a copy: its address alone names it, built from to
+		}
+	}
+	u := pagefiles.UploadAddressURL(from, name)
+	return u + keep, u != ""
+}
+
+// attrHref: href escaped for an HTML attribute's value as the render
+// escapes what it writes there (render.AttrURL); where that refuses it,
+// the same address with what follows its name dropped, then with its
+// last byte percent-encoded (an end "-", "/id", "ping" or "srcdoc" the
+// render won't write; ResolveUpload and the routes decode it). ok false:
+// none of them can be written.
+func attrHref(href string, srcset bool) (string, bool) {
+	if esc, ok := render.AttrURL(href, srcset); ok {
+		return esc, true
+	}
+	if i := strings.IndexAny(href, "?#"); i >= 0 {
+		href = href[:i]
+		if esc, ok := render.AttrURL(href, srcset); ok {
+			return esc, true
+		}
+	}
+	if href == "" || href[len(href)-1] == '/' {
+		return "", false
+	}
+	return render.AttrURL(href[:len(href)-1]+fmt.Sprintf("%%%02X", href[len(href)-1]), srcset)
+}
+
+// uploadHrefLeft: whether rebaseLinks leaves href, a markdown link's on
+// the page source to target (LinkTarget), as written: a relative link to
+// an upload of source's place (ResolveUpload), which TakenText re-points
+// in the move's same pass, or one into an uploads' folder that resolves
+// to none, which stays as written (never rebased through the clamp).
+func uploadHrefLeft(from place.Place, source, href, target string) bool {
+	if _, ok := pagefiles.ResolveUpload(from, source, href); ok {
+		return true
+	}
+	return target != "" && path.Base(path.Dir(target)) == "_assets"
+}

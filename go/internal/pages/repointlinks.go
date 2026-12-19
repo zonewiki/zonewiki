@@ -434,6 +434,8 @@ func Partly(err error) (note string, _ error) {
 // space's path names none), which keeps the words
 // it had and leads to no page there, so its text names no space its
 // readers may not see; wikilinks name pages, so only their targets change.
+// Relative links to uploads stay as written: a moved page's are re-pointed
+// by TakenText in the same pass (uploadHrefLeft).
 func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]string) string {
 	return pg.rebaseLinks(pg.Settings(), text, source, newSource, moves)
 }
@@ -464,8 +466,8 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 			return text[m.start:m.end]
 		}
 		target, isMd := pagefiles.LinkTarget(m.href, source)
-		if target == "" {
-			return text[m.start:m.end]
+		if target == "" || uploadHrefLeft(pg.PlaceOf(source), source, m.href, target) {
+			return text[m.start:m.end] // an upload's: TakenText's, in the move's same pass
 		}
 		newTarget := target
 		if n, ok := moves[target]; ok {

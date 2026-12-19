@@ -414,9 +414,10 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 // reader of where it is now sees where they went (into; a guide the
 // mover doesn't write keeps its own), and for a page that moves, its
 // embeds as the move leaves them (Kinds.Rewrite: the tasks' lists kept,
-// listsKept) and its links to the uploads it takes along pointing at
-// their copies (plan, takenText); a moved page is read always (its
-// stamp, which its move expects). ok false: it stays as it is.
+// listsKept) and its links to the uploads it shows re-pointed for where
+// it goes, at the copies it takes along (plan, TakenText); a moved page
+// is read always (its stamp, which its move expects). ok false: it stays
+// as it is.
 func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (pagefiles.FileWrite, storage.Stamp, bool, error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
@@ -436,7 +437,10 @@ func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths
 		text = pg.rebaseLinks(pg.SettingsUnder(user), content, p.Slug, newSlug, moves)
 	}
 	if moving {
-		text = TakenText(plan, p.Slug, pg.PlaceOf(newSlug), pg.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
+		text, err = TakenText(plan, p.Slug, newSlug, pg.PlaceOf(p.Slug), pg.PlaceOf(newSlug), pg.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
+		if err != nil {
+			return pagefiles.FileWrite{}, at, false, &pagefiles.FileErr{Path: p.Path, Err: err}
+		}
 	}
 	return pagefiles.FileWrite{Path: path, Text: &text, MayFail: !moving}, at, text != content, nil
 }
