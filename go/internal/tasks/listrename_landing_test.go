@@ -81,7 +81,7 @@ func listRenameLandingNothing(t *testing.T, cn *Tasks) {
 	if log := x1Subjects(t, cn); strings.Contains(log, "Re-point") || strings.Contains(log, "Rename list") {
 		t.Errorf("committed:\n%s", log)
 	}
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(b, "main/board") {
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(b, "main/board") {
 		t.Errorf("dev's page re-pointed: %q", b)
 	}
 }
@@ -205,7 +205,7 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 	if _, ok := cn.WatchesOf("bob").Lists[shared.ListFollowKey(taskmodel.SharedOwner(), "plank")]; !ok {
 		t.Errorf("bob follows %v, not the new name", cn.WatchesOf("bob").Lists)
 	}
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(b, "by hand") {
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(b, "by hand") {
 		t.Errorf("dev's hand edit overwritten: %q", b)
 	}
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Contains(pins, "plank") {

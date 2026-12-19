@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -52,7 +53,7 @@ func partContent(t *testing.T) (*Tasks, map[string]string) {
 	all := cn.TaskFiles.EveryLocked()
 	cn.TaskFiles.Unlock()
 	for _, x := range all {
-		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(x.Owner, x.ID)), "_assets")
+		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(place.TaskFilesFolder(x.Owner, x.ID))))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}

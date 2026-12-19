@@ -73,7 +73,7 @@ func listMoveLandingNothing(t *testing.T, cn *Tasks) {
 	if log := x1Subjects(t, cn); strings.Contains(log, "Re-point") || strings.Contains(log, "Move list") {
 		t.Errorf("committed:\n%s", log)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); got != "# P\n\n[go](/tasks?list=board)\n" {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))); got != "# P\n\n[go](/tasks?list=board)\n" {
 		t.Errorf("alice's page re-pointed: %q", got)
 	}
 }
@@ -92,7 +92,7 @@ func TestAMoveRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 		t.Errorf("told %v, not the lists' refusal", err)
 	}
 	listMoveLandingNothing(t, cn)
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(got, "by hand") {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(got, "by hand") {
 		t.Errorf("dev's hand edit overwritten: %q", got)
 	}
 }
@@ -116,7 +116,7 @@ func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
 	if _, ok := cn.WatchesOf("alice").Lists[shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "board")]; !ok {
 		t.Errorf("alice follows %v, not the list in dev", cn.WatchesOf("alice").Lists)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); !strings.Contains(got, "by hand") {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))); !strings.Contains(got, "by hand") {
 		t.Errorf("alice's hand edit overwritten: %q", got)
 	}
 }

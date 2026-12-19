@@ -241,7 +241,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	write("u", "# You\n\nalpha unresolved [[task:ffff0000]] gamma\n")
 	write(layouttest.Own("alice", "p"), "# Pee\n\nalpha "+ref(own)+" secret\n")
 	for i := range 12 {
-		write(fmt.Sprintf("spaces/dev/g%d", i), fmt.Sprintf("# Gee %d\n\ndevword alpha beta %d\n", i, i))
+		write(layouttest.Space("dev", fmt.Sprintf("g%d", i)), fmt.Sprintf("# Gee %d\n\ndevword alpha beta %d\n", i, i))
 	}
 	write(layouttest.Space("dev", "r"), "# Arr\n\ndevword "+ref(task)+" gamma\n")
 	if got := answers(guest); got != alone {

@@ -99,7 +99,7 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 		if _, err := wk.Spaces.MakeSpaceOnHost(name, e, false); err != nil {
 			t.Fatal(err)
 		}
-		wikitest.WritePage(t, wk, "spaces/"+name+"/notes.md")
+		wikitest.WritePage(t, wk, layouttest.Space(name, "notes.md"))
 	}
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
@@ -237,7 +237,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
 		t.Fatal(err)
 	}
-	wikitest.WritePage(t, wk, "spaces/garden/notes.md")
+	wikitest.WritePage(t, wk, layouttest.Space("garden", "notes.md"))
 	garden, ok := wk.Access.PlaceAt(place.SpaceFolder("garden"))
 	if !ok {
 		t.Fatal("no place of the space garden")

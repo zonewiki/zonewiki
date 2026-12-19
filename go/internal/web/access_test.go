@@ -131,7 +131,7 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	for rel, text := range map[string]string{
-		"spaces/~/alice/_assets/a b.png": "hers", layouttest.Uploads(layouttest.Space("dev"), "d.png"): "the group's",
+		layouttest.Uploads(layouttest.Own("alice"), "a b.png"): "hers", layouttest.Uploads(layouttest.Space("dev"), "d.png"): "the group's",
 		layouttest.Uploads(layouttest.Space("alice"), "g.png"): "the group alice's", layouttest.Uploads(layouttest.Own("ghost"), "x.png"): "no one's",
 		"private/alice/_assets/a b.png": "from before", "groups/dev/_assets/d.png": "from before",
 	} {
@@ -157,7 +157,7 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 	}
 	hers := pagefiles.UploadURL(wk.Access.PlaceOf(layouttest.Own("alice", "x")), "a b.png")
 	devs := pagefiles.UploadURL(wk.Access.PlaceOf(layouttest.Space("dev", "x")), "d.png")
-	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/"+layouttest.Uploads(layouttest.Space("dev"), "d.png") {
+	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/spaces/dev/_assets/d.png" {
 		t.Fatalf("the links: %s, %s", hers, devs)
 	}
 	for _, c := range []struct {
@@ -170,9 +170,9 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		{"bob", hers, ""},
 		{"bob", "/spaces/%7Ealice/_assets/a%20b.png", ""},
 		{"bob", "/spaces/~bob/../~alice/_assets/a%20b.png", ""},
-		{"alice", "/spaces/~Alice/_assets/a%20b.png", ""},                           // a folder only folded to hers: as a link spells it, or not at all
-		{"alice", "/" + layouttest.Uploads(layouttest.Space("alice"), "g.png"), ""}, // the group alice's, which she isn't in
-		{"alice", "/spaces/~ghost/_assets/x.png", ""},                               // of no user
+		{"alice", "/spaces/~Alice/_assets/a%20b.png", ""}, // a folder only folded to hers: as a link spells it, or not at all
+		{"alice", "/spaces/alice/_assets/g.png", ""},      // the group alice's, which she isn't in
+		{"alice", "/spaces/~ghost/_assets/x.png", ""},     // of no user
 		{"alice", devs, "the group's"},
 		{"bob", devs, ""},
 		{"alice", "/spaces/~dev/_assets/d.png", ""},

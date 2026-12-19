@@ -139,7 +139,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 // files), joined.
 func moveLandingDevList(t *testing.T, cn *Content) string {
 	t.Helper()
-	files := x2Glob(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
+	files := x2Glob(t, cn, filepath.Join(cn.Cfg.Data, layouttest.TasksFile(layouttest.Space("dev"), "*")))
 	var out string
 	for _, f := range files {
 		out += moveLandingFile(cn, strings.TrimPrefix(f, cn.Cfg.Data+"/"))
@@ -171,7 +171,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if moveLandingFile(cn, layouttest.TasksFile(layouttest.Main, "team")) != "{not json\n" {
 		t.Error("the bad file is changed")
 	}
-	devs := x2Glob(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
+	devs := x2Glob(t, cn, filepath.Join(cn.Cfg.Data, layouttest.TasksFile(layouttest.Space("dev"), "*")))
 	if len(devs) != 1 {
 		t.Fatalf("dev's files: %v", devs)
 	}

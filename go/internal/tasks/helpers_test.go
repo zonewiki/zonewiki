@@ -141,7 +141,7 @@ func carryTaskWiki(t *testing.T) (cn *Tasks, id string, folder func(owner taskmo
 	folder = func(owner taskmodel.Owner) string {
 		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(owner, id)))
 	}
-	put := filepath.Join(folder(taskmodel.SharedOwner()), "_assets", "scan.png")
+	put := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(place.TaskFilesFolder(taskmodel.SharedOwner(), id), "scan.png")))
 	storeByHandAt(t, cn, put, "scan")
 	return cn, id, folder
 }

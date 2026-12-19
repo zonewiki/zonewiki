@@ -461,8 +461,8 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 						_ = os.MkdirAll(locked, 0o777)
 						storeByHand(t, cn, storeRel(cn, filepath.Join(locked, "links.md")), storeText("See [[x]], [[f/p]] and [["+note+"]].\n"))
 					case "task":
-						_ = os.MkdirAll(filepath.Join(dir, "_tasks"), 0o777)
-						if err := os.WriteFile(filepath.Join(dir, "_tasks", "tasks.json"), []byte("{not json"), 0o666); err != nil {
+						_ = os.MkdirAll(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Tasks(place.AddressedFolder(where)))), 0o777)
+						if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TasksFile(place.AddressedFolder(where)))), []byte("{not json"), 0o666); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -479,7 +479,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				said[where] = fmt.Sprint(d.do(ph, cn, note))
 				old := map[string]string{"rename": "[[x]]", "folder move": "[[f/p]]", "append": "[[" + note + "]]"}[d.name]
 				var tasks string
-				_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, "spaces/~/bob/_tasks"), func(p string, e fs.DirEntry, err error) error {
+				_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Own("bob"))), func(p string, e fs.DirEntry, err error) error {
 					if err == nil && e.Name() == "tasks.json" {
 						tasks += storeFile(t, cn, p)
 					}

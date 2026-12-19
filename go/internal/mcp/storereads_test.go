@@ -74,7 +74,7 @@ func TestAPageNotSeenThatCantBeLookedAtIsNoPage(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{layouttest.Own("alice", "a"): "# A\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "spaces", "~", "bob", "x.md"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, layouttest.Own("bob", "x.md")), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	tl, alice := toolsFor(wk), access.AsUser("alice")

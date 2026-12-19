@@ -25,7 +25,7 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	old := cn.Store
 	cn.Store, cn.Access.Store = st, st
 	t.Cleanup(func() { cn.Store, cn.Access.Store = old, old })
-	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner(), "t1")), "_assets", "a.png")
+	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(layouttest.Uploads(place.TaskFilesFolder(taskmodel.SharedOwner(), "t1"), "a.png")))
 	storeByHandAt(t, cn, from, "a") // in the swapped store, cn's now
 	writes, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
 	to := place.TaskFilesFolder(taskmodel.SpaceOwner("dev"), "t1") + "/" + layouttest.Uploads(layouttest.Main, "a.png")

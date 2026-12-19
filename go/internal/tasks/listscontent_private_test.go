@@ -145,7 +145,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 		if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(listsContentJournalOwner), "stolen") || len(cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Lists) != len(before.Lists) {
 			t.Errorf("%s: written for %q", why, space)
 		}
-		for _, folder := range []string{"spaces/~/alice/" + space + "/_tasks", "spaces/~/" + who.Name + "/" + space + "/_tasks"} {
+		for _, folder := range []string{layouttest.Tasks(layouttest.Own("alice", space)), layouttest.Tasks(layouttest.Own(who.Name, space))} {
 			if x1FolderMade(cn, folder) && space != "journal" {
 				t.Errorf("%s: %s made", why, folder)
 			}

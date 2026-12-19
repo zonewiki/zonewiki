@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -27,7 +28,7 @@ func TestAMendThatCantReadTheTasksLeavesTheirFiles(t *testing.T) {
 	if err := taskfiles.Write(board, []*access.Task{{ID: id, Title: "Sow", List: "board", CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
-	scan := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner(), id)), "_assets", "scan.png")
+	scan := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(place.TaskFilesFolder(taskmodel.SharedOwner(), id), "scan.png")))
 	if err := os.MkdirAll(filepath.Dir(scan), 0o755); err != nil || os.WriteFile(scan, []byte("scan"), 0o644) != nil {
 		t.Fatal("can't write the task's file")
 	}

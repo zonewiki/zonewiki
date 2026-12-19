@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/store"
@@ -22,17 +23,17 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 		t.Skip("root reads a folder without read permission")
 	}
 	wk := importOpWiki(t)
-	putFile(t, wk, "_assets/.a.png.tmp-5", []byte("half"))
-	putFile(t, wk, "spaces/dev/_assets/.b.png.tmp-6", []byte("half"))
+	putFile(t, wk, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), []byte("half"))
+	putFile(t, wk, layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"), []byte("half"))
 	putFile(t, wk, "notes/.p.md.tmp-7", []byte("half"))
 	putFile(t, wk, "notes/.q.md.tmp-8", []byte("running"))
 	old := processStart.Add(-time.Hour)
-	for _, rel := range []string{"_assets/.a.png.tmp-5", "spaces/dev/_assets/.b.png.tmp-6", "notes/.p.md.tmp-7"} {
+	for _, rel := range []string{layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"), "notes/.p.md.tmp-7"} {
 		if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, rel), old, old); err != nil {
 			t.Fatal(err)
 		}
 	}
-	shut := filepath.Join(wk.Store.Cfg.Data, "_assets")
+	shut := filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main))
 	if err := os.Chmod(shut, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -42,14 +43,14 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.MakeReady(format, store.Named)
-	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "spaces/dev/_assets/.b.png.tmp-6")) {
+	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"))) {
 		t.Error("the readable uploads folder kept its temp file")
 	}
 	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "notes/.p.md.tmp-7")) || !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "notes/.q.md.tmp-8")) {
 		t.Error("a start left a page's cut-off temp file, or took away a running write's")
 	}
 	_ = os.Chmod(shut, 0o755)
-	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "_assets/.a.png.tmp-5")) {
+	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
 		t.Error("the unreadable folder's temp file is gone")
 	}
 }

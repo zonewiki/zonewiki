@@ -23,8 +23,9 @@ import (
 // _test.go file (a helper, a test's table) or in wikitest is followed into
 // its declaration, and what that reaches counts. The fixtures
 // (testHomeFixtures), which make the wiki, store, access, content, search,
-// tools or web under test, are neither counted nor followed: counted,
-// every wiki test would name the wiki. A test that reaches something of P
+// tools or web under test, and layouttest, which spells the test paths,
+// are neither counted nor followed: counted, every wiki test would name
+// the wiki. A test that reaches something of P
 // belongs; one that reaches nothing of P and only packages P imports
 // fails, naming the one of them that imports the others. One that reaches nothing of
 // Zonewiki's (the standard library only) isn't flagged, nor one that reaches
