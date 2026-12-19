@@ -124,6 +124,7 @@
     {"from": {"page": "dev/notes/p"}, "href": "/%70age/nospace", "one": {"refused": false}, "spaces": {"refused": true}},
     {"from": {"page": "dev/notes/p"}, "href": "/page//x", "one": {"refused": false}, "spaces": {"refused": true}},
     {"from": {"page": "dev/notes/p"}, "href": "/page/dev/%2e%2e/main/x", "one": {"refused": false}, "spaces": {"refused": true}},
+    {"from": {"page": "dev/notes/p"}, "href": "/page/%zz/..", "one": {"refused": false}, "spaces": {"refused": true}},
     {"from": {"page": "dev/notes/p"}, "href": "x/..%2f..%2f../y", "one": {"refused": false}, "spaces": {"refused": false}},
     {"from": {"page": "dev/notes/p"}, "href": "x.md", "one": {"refused": false}, "spaces": {"refused": false}},
     {"from": {"page": "dev/notes/p"}, "href": "../x.md", "one": {"refused": false}, "spaces": {"refused": false}},
