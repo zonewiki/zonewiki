@@ -1,8 +1,11 @@
 """Import pages in a browser: found in the search list, a vault's zip
-uploaded, its report read, Import, the folder's index opened, and the
-whole import undone from Changes. And a new space's home, whose Import
-pages opens the form with that space chosen; the form on a phone keeps to
-the screen."""
+uploaded with its progress shown, its report read, Import busy while it
+runs, the folder's index opened, and the whole import undone from
+Changes; a refused upload said in the form, what was typed kept. And a
+new space's home, whose Import pages opens the form with that space
+chosen; the form on a phone keeps to the screen."""
+
+import re
 
 from playwright.sync_api import expect
 
@@ -20,14 +23,32 @@ def test_upload_report_import_and_undo(page, wiki):
     expect(page.get_by_role("heading", name="Import pages")).to_be_visible()
     page.get_by_label("Zip file").set_input_files({"name": "My Vault.zip", "mimeType": "application/zip",
                                                     "buffer": notes_zip(NOTES)})
+    # The upload held at the server's door: the bar shows, Upload waits.
+    held = []
+    page.route("**/import", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
     page.get_by_role("button", name="Upload").click()
+    bar = page.get_by_role("progressbar")
+    expect(bar).to_be_visible()
+    expect(page.locator("#import-progress-text")).to_have_text(re.compile(r"Uploading: \d+% \(.+ of .+\)|Unpacking and checking …"))
+    expect(page.get_by_role("button", name="Upload")).to_be_disabled()
+    page.screenshot(path=str(SCREENSHOT_DIR / "import-progress.png"))
+    held[0].continue_()
+    page.wait_for_url(re.compile(r"/import\?id=[0-9a-f]{32}$"))
+    page.unroute("**/import")
     expect(page.get_by_role("heading", name="Import “My Vault”")).to_be_visible()
     expect(page.locator(".import-summary")).to_contain_text("2 pages and 1 file will go into the new folder my-vault/")
     expect(page.get_by_role("heading", name="Links to nothing")).to_be_visible()
     expect(page.locator(".import-lines")).to_contain_text("[[Nowhere]]")
     page.screenshot(path=str(SCREENSHOT_DIR / "import-report.png"))
     assert not (wiki.root / "my-vault").exists()
+    # Import busy while it runs, no second click: seen with its post kept
+    # back (a navigation under way holds every locator), then sent.
+    apply = page.locator('form[action="/import/apply"]')
+    apply.evaluate("f => f.addEventListener('submit', e => e.preventDefault())")
     page.get_by_role("button", name="Import", exact=True).click()
+    expect(page.get_by_role("button", name="Importing …")).to_be_disabled()
+    expect(page.get_by_role("button", name="Cancel")).to_be_disabled()
+    apply.evaluate("f => f.submit()")
     page.wait_for_url("**/page/my-vault/index")
     expect(page.locator("article h2", has_text="Links to nothing")).to_be_visible()
     page.locator("article a", has_text="Garden").first.click()
@@ -42,6 +63,22 @@ def test_upload_report_import_and_undo(page, wiki):
     assert not (wiki.root / "my-vault/garden.md").exists() and not (wiki.root / "_assets/pic.png").exists()
     assert "my-vault" not in wiki.read("index")
 
+
+
+def test_a_refused_upload_is_said_in_the_form_with_what_was_typed(page, wiki):
+    """Refused by the server (not a zip of notes): said in the form's error
+    line, on the same page, the folder typed still there."""
+    page.goto("/import")
+    page.get_by_label("Zip file").set_input_files({"name": "Notes.zip", "mimeType": "application/zip",
+                                                    "buffer": b"just some text, no zip"})
+    page.get_by_label("Folder").fill("from/home")
+    page.get_by_role("button", name="Upload").click()
+    expect(page.locator("#import-error")).to_contain_text("not a zip of notes")
+    expect(page.get_by_label("Folder")).to_have_value("from/home")
+    expect(page.locator("#import-progress")).to_be_hidden()
+    expect(page.get_by_role("button", name="Upload")).to_be_enabled()
+    assert page.url.endswith("/import")
+    page.screenshot(path=str(SCREENSHOT_DIR / "import-refused.png"))
 
 
 def test_a_new_spaces_home_leads_to_the_form_with_it_chosen(page, wiki, new_page):

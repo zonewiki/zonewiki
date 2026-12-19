@@ -147,7 +147,8 @@ Version history is in `docs/spec/rendering.md`.
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
 | GET    | `/import`             | The form: what to zip per source, the Space the pages go into, of the spaces you write in, as for `/new` (`for=private`, `for=group:<name>` or `private=1`: where Space starts, as for `/new`), the folder in it, and a zip |
-| POST   | `/import`             | The upload (multipart: `file`, `folder`, `for` or `private`): unpacked to wait, and answered with the report and Import and Cancel; a refusal answers the form again with why |
+| GET    | `/import?id=<id>`     | The report of the user's waiting import, with Import and Cancel, as its upload's conversion made it (no second one); another's, or one gone, 404 |
+| POST   | `/import`             | The upload (multipart: `file`, `folder`, `for` or `private`): unpacked to wait, and answered with a 303 to `/import?id=<id>`; a refusal answers the form again with why |
 | POST   | `/import/apply`       | Import (`id`): the waiting import written, in one commit; 303 to the folder's index page |
 | POST   | `/import/cancel`      | Cancel (`id`): the waiting import removed; 303 to `/import` |
 

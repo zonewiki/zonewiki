@@ -573,14 +573,19 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
    **2. Upload it**: the zip; the **Space** the pages go into (the main space, a group of yours, only you, each private space of yours: the spaces the user writes in; `for=` and `private=1` set where it starts, `for=private:<space>` a private space, as New list… names it); to a user in no group and with no private space who writes in the main space it is a **Private** box instead, and to one who writes in neither a select of only "Only you" and their private spaces; then the folder in it.
    It asks for no format: what the zip holds is seen from it (What an import converts, below): markdown notes, an Obsidian vault or a DokuWiki.
 2. **Upload** sends the zip.
+   The browser sends it with its progress (`js/importform.js`, by `XMLHttpRequest`: fetch has none): a bar (`<progress>`) under the form and "Uploading: 35% (230 MB of 640 MB)", Upload disabled and a **Cancel** beside it that stops the upload; once all is sent, "Unpacking and checking …", the bar without a value, until the server answers.
+   Without JavaScript the form posts as it is, and the browser shows what it shows.
    The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`spaces/~/<you>/my-vault`, `spaces/~/<you>/<space>/my-vault`, `spaces/<group>/my-vault`).
    A Space the uploader can't choose (a private space removed in another tab since the form, a group left, another's) is refused, 400 "choose another Space": never read as the main space (`importUpload`; `ImportFolder` too gives such a private space no folder).
    A folder that is there already, or not one you may write into, is refused before the zip is unpacked, so nothing clashes; a folder holding only empty folders (what an undone import leaves) counts as not there.
-3. The answer is the report, and **Import** and **Cancel**: nothing is in the wiki yet.
+3. The answer is a 303 to the report, `/import?id=<id>`, with **Import** and **Cancel**: nothing is in the wiki yet.
+   Reloading it sends no zip again and converts nothing again: what the report shows is what the upload's conversion found, kept in the waiting import's `import.json` (`keepReport`); only its uploader sees it, anyone else, or an id gone, gets 404.
+   The script goes to that address, where the request led (`responseURL`).
    It says how many pages and files will go into which folder, whether it is an Obsidian vault or a DokuWiki (`Report.Source`), and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.
 4. **Import** writes the pages, in one commit (`ImportOp`: "Import 214 pages and 87 files from My Vault"), and opens the folder's index page; the home page of the place gets a line linking it.
    **Undo** on Changes takes the whole import back.
    **Cancel** drops what was uploaded and goes back to the form.
+   While either runs, both buttons are disabled and the one clicked says "Importing …" or "Cancelling …": the server's work, with no percentage.
 
 Who may import: anyone who may write, into where they may write (the shared wiki, their private folder, a group's they are in); not a viewer, not a visitor of a public wiki.
 
@@ -607,11 +612,12 @@ Fewer entries would split a big vault, and an import keeps the links of its own 
 A zip of pictures unpacks to some 1.2 times its size, a vault of text alone to 3 or 4: four times upload-max holds that, and stops a zip bomb.
 
 Every refusal answers with the form again, its reason above it; the zip too large too, whether its length says so before it is read or it is found so as it is read.
+Sent by the script, a refusal stays on the page: the answer's reason (its `[role=alert]` line, else its text or status) goes in the form's error line above it, the Space and folder chosen kept, and a lost connection is said there too ("The upload failed: the connection to the wiki was lost. Try again.").
 A zip over upload-max is refused in the browser already, as it is chosen (`js/importform.js`): under the field, "“dump.zip” is 230 MB." and the refusal, and Upload sends nothing until a smaller one is chosen, so no one waits for an upload only to be refused.
 
 ### The waiting import
 
-Between Upload and Import the upload waits in `.zone/imports/<id>/` (a random id): what was unpacked (`notes/`) and `import.json` (the uploader's name, the folder, the name, whether it was a vault, when).
+Between Upload and Import the upload waits in `.zone/imports/<id>/` (a random id): what was unpacked (`notes/`) and `import.json` (the uploader's name, the folder, the name, whether it was a vault, when, and the report the upload's conversion made, for `/import?id=`).
 The zip itself is written there only because a zip is read by seeking in a file, and it is deleted as soon as it is unpacked, before the report is shown.
 Nothing of it is in git (`.zone/` is not), in an export (`zonewiki export` takes a clone and the settings file), or shown by any route; only its uploader sees the report, imports or cancels it.
 Import converts it again, so a file's name in the uploads is the one free then.

@@ -29,7 +29,7 @@ import (
 )
 
 func (sv *Server) importRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /import", sv.importForm)
+	mux.HandleFunc("GET /import", sv.importForm)    // and ?id=, an upload's report
 	mux.HandleFunc("POST /import", sv.importUpload) // writes no page: only into .zone/imports/
 	mux.HandleFunc("POST /import/apply", sv.writesPages(sv.importApply))
 	mux.HandleFunc("POST /import/cancel", sv.importCancel)
@@ -91,7 +91,9 @@ func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *import
 	sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 }
 
-// importForm: GET /import, the form (Import pages in the search list).
+// importForm: GET /import, the form (Import pages in the search list);
+// with id, the report of the user's waiting import, where the upload
+// leads (another's, or one gone, 404 as Import's).
 func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
 	user := userOf(r)
@@ -100,12 +102,22 @@ func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if q.Has("id") {
+		wi, ok := sv.wk.UserImport(user, q.Get("id"))
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{Report: sv.reportOf(sv.newReq(r), wi)})
+		return
+	}
 	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{For: sv.wk.ImportFor(user, q.Get("for"), q.Get("private"))})
 }
 
 // importUpload: POST /import, the zip and where its pages go: unpacked
-// into a waiting folder of its own, converted, and answered with the
-// report and Import and Cancel. Whatever refuses it (a folder that is
+// into a waiting folder of its own, converted, and answered with a 303
+// to its report (GET /import?id=), which import.json keeps, so a reload
+// sends nothing again and converts nothing again. Whatever refuses it (a folder that is
 // there or not the user's, a zip too big or not a zip of notes, a wiki
 // without room) answers the form again with why, its folder removed
 // first; the zip is deleted as soon as it is unpacked, before the report.
@@ -182,6 +194,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wi.At = sv.wk.Store.Now()
+	keepReport(&wi, plan)
 	b, _ := json.Marshal(wi)
 	if err := os.WriteFile(filepath.Join(wi.Dir(sv.wk), "import.json"), b, 0o600); err != nil {
 		serverError(w, r, err)
@@ -189,7 +202,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	kept = true
 	sv.wk.DropImportsOf(user, id) // one uploaded meanwhile
-	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{Report: sv.reportOf(sv.newReq(r), wi, plan)})
+	http.Redirect(w, r, "/import?id="+id, http.StatusSeeOther)
 }
 
 // errImportTooBig: the zip is over upload-max.
@@ -269,22 +282,27 @@ func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string,
 	}
 }
 
-// reportOf: the report of what wi's plan imports.
-func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport, plan *mdimport.Plan) *importReport {
-	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name,
-		Pages: len(plan.Pages), Files: len(plan.Files)}
-	if plan.Report.Source != mdimport.Markdown {
-		rep.Kind = plan.Report.Source.Phrase()
+// keepReport: what the report of wi shows, from its plan.
+func keepReport(wi *wiki.WaitingImport, plan *mdimport.Plan) {
+	wi.Pages, wi.Files, wi.Report = len(plan.Pages), len(plan.Files), plan.Report
+}
+
+// reportOf: the report of what wi imports, as its conversion kept it
+// (keepReport).
+func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport) *importReport {
+	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Pages: wi.Pages, Files: wi.Files}
+	if wi.Report.Source != mdimport.Markdown {
+		rep.Kind = wi.Report.Source.Phrase()
 	}
 	for _, sec := range []struct {
 		title string
 		lines []string
 	}{
-		{"Renamed", plan.Report.Renamed},
-		{"Links with several targets", plan.Report.Ambiguous},
-		{"Links to nothing", plan.Report.Missing},
-		{"Lost on the way", plan.Report.Lost},
-		{"Left out", plan.Report.LeftOut},
+		{"Renamed", wi.Report.Renamed},
+		{"Links with several targets", wi.Report.Ambiguous},
+		{"Links to nothing", wi.Report.Missing},
+		{"Lost on the way", wi.Report.Lost},
+		{"Left out", wi.Report.LeftOut},
 	} {
 		if len(sec.lines) == 0 {
 			continue
@@ -342,7 +360,8 @@ func (sv *Server) importApply(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	}
 	if _, err := sv.wk.Pages.ImportOp(ph, user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
-			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi, plan), pe.Text()
+			keepReport(&wi, plan)
+			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi), pe.Text()
 			sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 			return
 		}

@@ -70,6 +70,12 @@ type WaitingImport struct {
 	Obsidian bool      `json:"obsidian"` // .obsidian/ was there, and left out
 	At       time.Time `json:"at"`       // when it was uploaded
 	ID       string    `json:"-"`        // its folder's name, which import.json doesn't hold
+
+	// What the upload's conversion found, for its report (GET /import?id=)
+	// without converting again; Import converts again all the same.
+	Pages  int             `json:"pages"`
+	Files  int             `json:"files"`
+	Report mdimport.Report `json:"report"`
 }
 
 var waitingIDRE = regexp.MustCompile(`^[0-9a-f]{32}$`)

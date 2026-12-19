@@ -59,6 +59,9 @@ An app that exports notes as Markdown files (an "Export as Markdown" or similar)
    Without spaces, tick **Private** for pages only you see.
    **Folder** is the new folder in that space: leave it empty for one named after the zip (`My Vault.zip` becomes `my-vault`).
 3. Click **Upload**.
+   A bar shows how much of the zip is sent; **Cancel** beside it stops the upload.
+   Once it is all sent, Zonewiki unpacks and checks it ("Unpacking and checking …") and then shows the report.
+   If it is refused, the reason shows above the form, with what you chose still there.
 
 The folder must be a new one, so an import never clashes with pages you have.
 
@@ -72,7 +75,7 @@ A zip of the `data/` folder is named after the zip, not "data".
 The pages' history (`attic/`) isn't imported, nor DokuWiki's settings, users or plugins.
 
 The zip may be as large as an upload (100 MB unless whoever runs the wiki set another limit) and hold up to 20,000 files and folders.
-A vault of 5,000 notes takes seconds; a very big one can take a minute, so wait for the page to answer.
+A vault of 5,000 notes takes seconds; a very big one can take a minute after the upload, so wait for the report.
 A zip of a whole DokuWiki counts all its files toward these limits, its cache and `lib/` too: for a large wiki, zip only its `data/pages` and `data/media` folders.
 
 ## The report
@@ -88,7 +91,7 @@ It shows how many pages and files go into which folder, whether it is an Obsidia
 | **Lost on the way** | What has no equivalent in Zonewiki: block references, embedded notes, Dataview; from a DokuWiki a plugin's syntax, merged table cells, header cells below a table's first row, raw HTML |
 | **Left out** | Files no note links to, canvases, drawings; a DokuWiki's page history |
 
-Click **Import** to write the pages, or **Cancel** to drop the upload.
+Click **Import** to write the pages (it says **Importing …** until they are written), or **Cancel** to drop the upload.
 
 A note called `AGENTS.md` or `CLAUDE.md` would become a guide for AI assistants, which only an admin may write: it is imported as `agents-` or `claude-` instead, and the report says so.
 

@@ -1148,6 +1148,11 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 }
 .import-form input[type="file"]::file-selector-button:hover { border-color: var(--muted); }
 .import-hint { margin: .35rem 0 1.1rem; font-size: .85rem; color: var(--muted); }
+/* The upload's progress (js/importform.js): the browser's own bar, in the accent. */
+.import-progress progress { display: block; width: 100%; height: .6rem; accent-color: var(--accent); }
+.import-progress .import-hint { font-variant-numeric: tabular-nums; }
+.import-form .btn[hidden] { display: none; }
+.import-page .btn:disabled { opacity: .6; cursor: progress; }
 .import-summary { max-width: 40rem; }
 .import-page > h2 + .import-lines { margin-top: .25rem; }
 .import-lines li { overflow-wrap: anywhere; }

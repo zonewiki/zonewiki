@@ -30,7 +30,9 @@ editor-new editor-note editor-preview editor-textarea
 editor-switch-item editor-user editing-note
 fmt-attach-input folder-move-dialog folder-move-path
 folder-move-space folder-move-submit format-bar getting-started-title group-people hljs imermaid img-lightbox
-import-file import-file-error import-folder import-for katex left-draft
+import-error import-file import-file-error import-folder import-for
+import-progress import-progress-bar import-progress-text
+import-upload-cancel katex left-draft
 left-draft-base left-draft-conflict left-draft-content list-delete-btn
 list-delete-cancel list-delete-close list-delete-dialog
 list-delete-submit list-delete-to list-for-btn

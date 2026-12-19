@@ -156,7 +156,8 @@ def test_a_big_vault(wiki, client):
     before = repo_mb(wiki)
 
     start = stamp()
-    resp = client.post("/import", data={"file": (io.BytesIO(data), "Big Vault.zip")}, headers=HOST)
+    resp = client.post("/import", data={"file": (io.BytesIO(data), "Big Vault.zip")}, headers=HOST,
+                       follow_redirects=True)   # to its report
     got["the upload and its report (ms)"] = ms(start)
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200, body[:3000]

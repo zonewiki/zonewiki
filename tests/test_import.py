@@ -43,9 +43,10 @@ def git(wiki, *args):
                           env=settings.GIT_ENV).stdout
 
 
-def upload(client, zip_bytes=None, name="My Vault.zip", **fields):
+def upload(client, zip_bytes=None, name="My Vault.zip", follow=True, **fields):
+    """POST /import; followed (follow) to its report, where it leads."""
     data = {**fields, "file": (BytesIO(notes_zip() if zip_bytes is None else zip_bytes), name)}
-    return client.post("/import", data=data, headers=HOST)
+    return client.post("/import", data=data, headers=HOST, follow_redirects=follow)
 
 
 def waiting(wiki):
@@ -84,6 +85,43 @@ def test_a_private_import_shows_its_report_and_imports_on_import(client, wiki):
     assert git(wiki, "log", "-1", "--format=%s %an") == "Import 2 pages and 1 file from My Vault alice\n"
     assert waiting(wiki) == {}
     assert client.get("/page/spaces/~/alice/my-vault/index", headers=HOST).status_code == 200
+
+
+def test_the_upload_leads_to_its_report_which_only_its_uploader_sees(client, wiki):
+    """POST /import answers 303 to GET /import?id=, so a reload sends no zip
+    again; that report is its uploader's alone, 404 to anyone else."""
+    sign_in(client, "alice")
+    resp = upload(client, follow=False, **{"for": "private"})
+    assert resp.status_code == 303, resp.get_data(as_text=True)[:500]
+    [id] = waiting(wiki)
+    assert resp.headers["Location"] == f"/import?id={id}"
+    resp = client.get(resp.headers["Location"], headers=HOST)
+    body = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "Import “My Vault”" in body and import_id(resp) == id
+    assert "<strong>2 pages</strong>" in body and "It is an Obsidian vault" in body
+    assert client.get("/import?id=" + "0" * 32, headers=HOST).status_code == 404
+    assert client.get("/import?id=nonsense", headers=HOST).status_code == 404
+    for who in ("bob", "dana"):   # an admin neither
+        sign_in(client, who)
+        assert client.get(f"/import?id={id}", headers=HOST).status_code == 404
+    sign_in(client, "alice")
+    assert client.post("/import/cancel", data={"id": id}, headers=HOST).status_code == 303
+    assert client.get(f"/import?id={id}", headers=HOST).status_code == 404   # gone
+
+
+def test_the_report_is_the_uploads_not_converted_again(client, wiki):
+    """GET /import?id= shows what the upload's conversion found (import.json),
+    not a second conversion: notes changed in the waiting folder meanwhile
+    change the report only at Import, which converts again."""
+    sign_in(client, "alice")
+    id = import_id(upload(client, notes_zip({"My Vault/Garden.md": "See [[Nowhere]].\n", "My Vault/Roses.md": "Red.\n"})))
+    notes = wiki / ".zone/imports" / id / "notes/My Vault"
+    (notes / "Tulips.md").write_text("Yellow ones.\n")
+    (notes / "Garden.md").write_text("# Garden\n")
+    body = client.get(f"/import?id={id}", headers=HOST).get_data(as_text=True)
+    assert "<strong>2 pages</strong>" in body and "Links to nothing" in body and "Nowhere" in body
+    assert client.post("/import/apply", data={"id": id}, headers=HOST).status_code == 303
+    assert (wiki / "my-vault/tulips.md").exists()
 
 
 def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):
