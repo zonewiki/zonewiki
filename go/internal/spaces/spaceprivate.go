@@ -54,6 +54,20 @@ func privateSpaceNameRefused(name string) error {
 	return nil
 }
 
+// privateSpaceBack: Only me of name, no new private space's name (home,
+// MakeablePrivateSpaceName) but a private space's (PrivateSpaceName),
+// brings back one user had: their folder of Private of the name holds
+// something (FolderUse: its pages, the lists a Remove kept), as Remove's
+// question and a stopped Make private say. A folder that can't be looked
+// at to the end, or a file at its name, is none.
+func (sps *Spaces) privateSpaceBack(user, name string) bool {
+	if place.MakeablePrivateSpaceName(name) || !place.PrivateSpaceName(name) {
+		return false
+	}
+	held, notFolder, err := sps.FolderUse(place.PrivateSpaceFolder(user, name))
+	return err == nil && held && !notFolder
+}
+
 // ownPrivateSpace: user has the private space name, its file read, and
 // may make private spaces (MayMakePrivateSpace): what changing or removing
 // it asks. By the space book in effect, so another user's is none.
@@ -64,7 +78,8 @@ func (sps *Spaces) ownPrivateSpace(user access.Asker, name string) bool {
 // MakePrivateSpaceOp makes the private space nameText of user, for user
 // alone (MayMakePrivateSpace): its file, .zone/spaces/~<user>/<name>,
 // with the title (its name where empty). The name is a space's name, not
-// index (its home's), and checked against user's own private spaces
+// index (its home's), nor home unless it brings one back
+// (privateSpaceBack), and checked against user's own private spaces
 // alone, never a made space's or another user's, so nothing said tells
 // of another's. A folder of Private of the name becomes the space as it
 // is, nothing moved, and its home is made at the first visit
@@ -79,7 +94,7 @@ func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, na
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 	}
 	name, err := SpaceNameOf(nameText)
-	if err == nil {
+	if err == nil && !sps.privateSpaceBack(user.Name, name) {
 		err = privateSpaceNameRefused(name)
 	}
 	if err != nil {

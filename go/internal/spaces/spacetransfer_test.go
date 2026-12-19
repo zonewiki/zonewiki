@@ -85,7 +85,7 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 		{"~alice", "journal", "", "", "empty"},
 		{"~alice", "journal", "open = yes\n", "", "isn't a setting"},
 		{"~alice", "index", "title = Home\n", "", "no private space's name"},
-		{"~alice", "home", "title = Home\n", "", "home is the name of alice's personal space"},
+		{"~alice", "home", "title = Home\n", "title = Home\n", ""},
 		{"~alice", "Journal", "title = J\n", "", "no private space's name"},
 		{"~alice", "a/b", "title = J\n", "", "no private space's name"},
 		{"~carol", "journal", "title = J\n", "", "carol is no user here"},

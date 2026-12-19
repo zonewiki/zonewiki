@@ -1,11 +1,14 @@
 package spaces
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/taskmodel"
 )
 
 // privateNameHomeNone: nothing was written for alice's private space name:
@@ -63,5 +66,82 @@ func TestAMadeSpaceNamedHomeIsNeverMadePrivate(t *testing.T) {
 			t.Errorf("%s: something moved or ended", name)
 		}
 		privateNameHomeNone(t, wk, name)
+	}
+}
+
+// Only me brings back alice's private space home she removed, with its
+// list and task as they were, as Remove's question says it does; and
+// makes it of her folder home holding pages alone (a Make private that
+// stopped before its file, msgMakePrivateNoFile): neither is a new one.
+func TestOnlyMeBringsBackAPrivateSpaceHome(t *testing.T) {
+	alice := access.AsUser("alice")
+	homeOwner := taskmodel.PrivateSpaceOwner("alice", "home")
+	t.Run("removed, with its lists", func(t *testing.T) {
+		wk := spacesSpacesWiki(t)
+		ph := sharedtest.HoldPages(t, wk)
+		spacesWriteSpace(t, wk, "~alice/home", "title = Home\n")
+		if _, err := wk.CreateListOp(ph, alice, "errands", true, false, "home", ""); err != nil {
+			t.Fatal(err)
+		}
+		spacesWriteTasks(t, wk, homeOwner, &access.Task{ID: "h1", Title: "milk", List: "errands", Owner: homeOwner})
+		var ask *shared.AskError
+		if err := wk.RemovePrivateSpaceOp(ph, alice, "home", ""); !errors.As(err, &ask) || !strings.Contains(ask.Error(), "Make the space home again") {
+			t.Fatalf("the question: %v", err)
+		}
+		if err := wk.RemovePrivateSpaceOp(ph, alice, "home", ask.Digest()); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := wk.TaskLists(alice)["private/home/errands"]; ok {
+			t.Fatal("errands still seen after the Remove")
+		}
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, "home", ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := wk.TaskLists(alice)["private/home/errands"]; !ok || !wk.CanSeeTask(alice, &access.Task{Owner: homeOwner}) {
+			t.Error("errands isn't back")
+		}
+	})
+	t.Run("pages alone", func(t *testing.T) {
+		wk := spacesSpacesWiki(t)
+		spacesByHand(t, wk, layouttest.Own("alice", "home", "beds.md"), "# Beds\n")
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			if _, err := wk.MakePrivateSpaceOp(ph, alice, "home", ""); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if !wk.ownPrivateSpace(alice, "home") {
+			t.Error("no private space home")
+		}
+	})
+}
+
+// A Make private of alice's made space home that stopped (before this
+// name was refused) is offered and finished by Make private again: after
+// its pages moved (her folder home holds them, no file) and after its
+// file (her private space home beside the empty made space). The space
+// ends and her private space home is there.
+func TestMakePrivateAgainFinishesAMadeSpaceHome(t *testing.T) {
+	alice := access.AsUser("alice")
+	for name, stopped := range map[string]func(t *testing.T, wk *spacesTestWiki){
+		"after the pages": func(t *testing.T, wk *spacesTestWiki) {},
+		"after the file": func(t *testing.T, wk *spacesTestWiki) {
+			spacesWriteSpace(t, wk, "~alice/home", "title = Mine\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := spacesSpacesWiki(t)
+			spacesWriteSpace(t, wk, "home", "title = Mine\nmembers = alice:owns\n")
+			spacesByHand(t, wk, layouttest.Own("alice", "home", "beds.md"), "# P\n")
+			stopped(t, wk)
+			if !wk.OffersMakePrivate(alice, "home") {
+				t.Error("not offered")
+			}
+			if err := makePrivateNow(t, wk, alice, "home"); err != nil {
+				t.Fatal(err)
+			}
+			if sp, _ := wk.Space("home"); !sp.Ended || !wk.ownPrivateSpace(alice, "home") {
+				t.Errorf("not finished: ended %v", sp.Ended)
+			}
+		})
 	}
 }

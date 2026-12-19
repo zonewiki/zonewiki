@@ -162,11 +162,11 @@ func privateSpacesUser(folder string) (string, bool) {
 // file folder/name found in an archive (text), with the imported
 // settings s: its title alone, the name where it has none or one no space
 // may have, so the file never takes a key a made space's file has. A file
-// of a user s doesn't have, of a name no new private space may have
-// (MakeablePrivateSpaceName: not index, not home, which why names
-// apart), or that can't
+// of a user s doesn't have, of a name no private space has, or that can't
 // be read is written not at all (why says so): the user's folder, which
-// the history brings, stays a folder of Private.
+// the history brings, stays a folder of Private. home, no new private
+// space's name (MakeablePrivateSpaceName), comes as it was: a space that
+// is there already, whose task lists are seen only while its file is.
 func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) (out, why string) {
 	user, ok := privateSpacesUser(folder)
 	switch {
@@ -174,9 +174,6 @@ func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) (ou
 		return "", "no user's folder"
 	case !place.PrivateSpaceName(name):
 		return "", "no private space's name"
-	case !place.MakeablePrivateSpaceName(name):
-		return "", "home is the name of " + user + "'s personal space, so no private space is made of it: its pages come as a folder of " +
-			user + "'s Private"
 	case s.Users[user] == nil:
 		return "", user + " is no user here"
 	case strings.TrimSpace(text) == "":

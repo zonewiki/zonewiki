@@ -910,12 +910,19 @@ class TestPrivateSpacesMove:
         assert (spaces / "~alice" / "journal").read_text() == "title = Mine\n"
         assert (spaces / "~bob" / "journal").read_text() == "title = journal\n"
 
-    def test_a_private_space_home_made_before_is_exported_and_its_import_said(self, journals, out):
-        """home, now refused as a new private space's name, is exported as
-        it is: its file and its pages. The import makes no private space of
-        it and says so; its pages come as a folder of alice's Private."""
+    def test_a_private_space_home_made_before_moves_with_its_lists(self, journals, out, monkeypatch, tmp_path_factory):
+        """home, now refused as a new private space's name, is exported
+        and imported as it is: its file, its pages and its list, whose task
+        alice still sees after the import (a space's lists are seen only
+        while its file is there); bob doesn't."""
         write_page(journals, layout.own("alice", "home", "today"), "# Today\n\nAt home.\n")
         (journals / layout.private_space_file("alice", "home")).write_text("title = My home\n")
+        home = layout.own("alice", "home")
+        (journals / layout.list_dir(home, "todo")).mkdir(parents=True)
+        (journals / layout.lists_file(home)).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
+        task_id = "b1000000-0000-4000-8000-000000000001"
+        (journals / layout.own("alice", "home/_tasks/lists/todo/tasks.json")).write_text(json.dumps(
+            [{"id": task_id, "title": "At home", "list": "todo", "created_at": "2025-01-01T10:00:00", "closed_at": None}]) + "\n")
         commit(journals, "A private space home")
         archive = export(journals, out)
         held = names(archive)
@@ -924,9 +931,15 @@ class TestPrivateSpacesMove:
         dest = out / "wiki"
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 0, r.stderr
-        assert "Left out: the private space file ~alice/home (home is the name of alice's personal space" in r.stdout.decode()
-        assert not (dest / layout.private_space_file("alice", "home")).exists()
+        assert "~alice/home" not in r.stdout.decode()
+        assert (dest / layout.private_space_file("alice", "home")).read_text() == "title = My home\n"
         assert (dest / layout.own("alice", "home", "today.md")).exists()
+        with served(dest, monkeypatch, tmp_path_factory) as c:
+            assert login(c, "alice").status_code == 302
+            got = {t["id"]: t for t in c.get("/api/tasks/export", headers=HOST).get_json()["tasks"]}
+            assert got[task_id]["list"] == "private/home/todo", got
+            assert login(c, "bob").status_code == 302
+            assert task_id not in c.get("/api/tasks/export", headers=HOST).data.decode()
 
     def test_without_users_no_private_space_comes(self, journals, out):
         archive = export(journals, out)
