@@ -44,6 +44,7 @@ func TestReposTwoReadBack(t *testing.T) {
 		"spaces/dev/.zone/seen/alice.json": `{}`,
 		"spaces/dev/.zone/secret_key":      "never read",
 		"spaces/dev/idea.md":               "# Idea\n",
+		"docs/.zone/watch/a.json":          "{}",
 	})
 	var buf bytes.Buffer
 	if err := Write(&buf, src, []string{"", "spaces/dev"}); err != nil {
@@ -70,9 +71,12 @@ func TestReposTwoReadBack(t *testing.T) {
 }
 
 // An archive of format 1 (no list: one repository at wiki/) reads as
-// before, with the users' files beside it.
+// before, with the users' files beside it; a work tree's folder that holds
+// what looks like a user's file (docs/.zone/watch/) is no repository, and
+// is passed by.
 func TestReposFormat1Reads(t *testing.T) {
-	entries := append(repo(), entry{name: "wiki/.zone/watch/alice.json", body: "{}"}, entry{name: "wiki/spaces/dev/idea.md", body: "# Idea\n"})
+	entries := append(repo(), entry{name: "wiki/.zone/watch/alice.json", body: "{}"}, entry{name: "wiki/spaces/dev/idea.md", body: "# Idea\n"},
+		entry{name: "wiki/docs/.zone/watch/a.json", body: "{}"})
 	dest := t.TempDir()
 	found, err := Read(bytes.NewReader(archive(t, entries...)), dest, 0)
 	if err != nil {
@@ -95,24 +99,31 @@ func TestReposBadListRefused(t *testing.T) {
 		entries []entry
 		want    string
 	}{
-		"not JSON":                 {with(reposList("format = 2\n")), "can't be read"},
-		"no list in it":            {with(reposList(`{"format":2}`)), "names no repository"},
-		"an empty list":            {with(reposList(`{"format":2,"repos":[]}`)), "names no repository"},
-		"a newer format":           {with(reposList(`{"format":3,"repos":[{"folder":""}]}`)), "newer Zonewiki"},
-		"no format":                {with(reposList(`{"repos":[{"folder":""}]}`)), "no format"},
-		"a field it doesn't know":  {with(reposList(`{"format":2,"repos":[{"folder":"","url":"x"}]}`)), "can't be read"},
-		"two lists in one":         {with(reposList(`{"format":2,"repos":[{"folder":""}]}{}`)), "can't be read"},
-		"a folder leading out":     {with(reposList(`{"format":2,"repos":[{"folder":"../x"}]}`)), "no repository may have"},
-		"a hidden folder":          {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":".zone"}]}`)), "no repository may have"},
-		"a folder twice":           {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":""}]}`)), "twice"},
-		"a listed one not in it":   {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":"spaces/dev"}]}`)), "no git repository in it (wiki/spaces/dev/.git)"},
-		"one in it not listed":     {with(append(dev, reposList(`{"format":2,"repos":[{"folder":""}]}`))...), "doesn't name"},
-		"format 1 with a second":   {with(dev...), "doesn't name"},
-		"a user's file not listed": {with(reposList(`{"format":2,"repos":[{"folder":""}]}`), entry{name: "wiki/x/.zone/watch/a.json", body: "{}"}), "doesn't name"},
-		"the top not in it":        {append(dev, reposList(`{"format":2,"repos":[{"folder":"spaces/dev"}]}`), entry{name: "wiki/.git/HEAD", body: "x"}), "doesn't name"},
-		"the list as a folder":     {with(entry{name: "wiki/.zone/archive.json/", kind: tar.TypeDir}), "is a folder"},
-		"the list as a link":       {with(entry{name: "wiki/.zone/archive.json", kind: tar.TypeSymlink, link: "/etc/passwd"}), "a link or a device"},
-		"the list past its size":   {with(reposList(strings.Repeat(" ", ListMax+1))), ErrTooBig.Error()},
+		"not JSON":                          {with(reposList("format = 2\n")), "can't be read"},
+		"no list in it":                     {with(reposList(`{"format":2}`)), "names no repository"},
+		"an empty list":                     {with(reposList(`{"format":2,"repos":[]}`)), "names no repository"},
+		"a newer format":                    {with(reposList(`{"format":3,"repos":[{"folder":""}]}`)), "newer Zonewiki"},
+		"format 1, which has none":          {with(reposList(`{"format":1,"repos":[{"folder":""}]}`)), "format 1, which has no list"},
+		"a key in capitals":                 {with(reposList(`{"FORMAT":2,"repos":[{"folder":""}]}`)), `the key "FORMAT"`},
+		"a folder's key in capitals":        {with(reposList(`{"format":2,"repos":[{"Folder":""}]}`)), `the key "Folder"`},
+		"a key twice":                       {with(reposList(`{"format":2,"repos":[{"folder":""}],"repos":[]}`)), `the key "repos" twice`},
+		"no format":                         {with(reposList(`{"repos":[{"folder":""}]}`)), "unknown format (0)"},
+		"a field it doesn't know":           {with(reposList(`{"format":2,"repos":[{"folder":"","url":"x"}]}`)), "can't be read"},
+		"two lists in one":                  {with(reposList(`{"format":2,"repos":[{"folder":""}]}{}`)), "more than one JSON value"},
+		"a folder leading out":              {with(reposList(`{"format":2,"repos":[{"folder":"../x"}]}`)), "no repository may have"},
+		"a hidden folder":                   {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":".zone"}]}`)), "no repository may have"},
+		"a folder too long":                 {with(reposList(`{"format":2,"repos":[{"folder":"` + strings.Repeat("a", 501) + `"}]}`)), "no repository may have"},
+		"a control character in a folder":   {with(reposList(`{"format":2,"repos":[{"folder":"a\u0007b"}]}`)), "no repository may have"},
+		"a cut-off list":                    {with(reposList(`{"format":2,"repos":[{"folder":""}`)), "can't be read"},
+		"a folder twice":                    {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":""}]}`)), "twice"},
+		"a listed one not in it":            {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":"spaces/dev"}]}`)), "no git repository in it (wiki/spaces/dev/.git)"},
+		"one in it not listed":              {with(append(dev, reposList(`{"format":2,"repos":[{"folder":""}]}`))...), "doesn't name"},
+		"format 1 with a second":            {with(dev...), "doesn't name"},
+		"a user's file, no history, listed": {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":"x"}]}`), entry{name: "wiki/x/.zone/watch/a.json", body: "{}"}), "no git repository in it (wiki/x/.git)"},
+		"the top not in it":                 {append(dev, reposList(`{"format":2,"repos":[{"folder":"spaces/dev"}]}`), entry{name: "wiki/.git/HEAD", body: "x"}), "doesn't name"},
+		"the list as a folder":              {with(entry{name: "wiki/.zone/archive.json/", kind: tar.TypeDir}), "is a folder"},
+		"the list as a link":                {with(entry{name: "wiki/.zone/archive.json", kind: tar.TypeSymlink, link: "/etc/passwd"}), "a link or a device"},
+		"the list past its size":            {with(reposList(strings.Repeat(" ", ListMax+1))), ErrTooBig.Error()},
 	} {
 		dir := t.TempDir()
 		_, err := Read(bytes.NewReader(archive(t, c.entries...)), dir, 0)

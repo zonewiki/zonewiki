@@ -47,4 +47,4 @@ internal/tokenizer 110/147 74.8%
 internal/web 4143/7001 59.2%
 internal/wiki 280/398 70.4%
 internal/wiki/wikitest 30/340 8.8%
-internal/wikiarchive 184/194 94.8%
+internal/wikiarchive 291/306 95.1%

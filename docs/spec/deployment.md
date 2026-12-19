@@ -1173,7 +1173,8 @@ Unpacked, it is a wiki's folder: whoever leaves Zonewiki has the pages as files 
 
 That is format 2 of the archive (`wikiarchive.Format`). Format 1, which Zonewiki wrote before it and the hosted Zonewiki's old export script wrote, has no list and one repository at `wiki/`; it imports as before.
 An import takes an archive of one repository, at the top: one of more (a wiki kept in a repository a space, which a later Zonewiki writes) or of one elsewhere is refused, with how many it holds, and nothing is written; taking the top alone would lose the rest.
-A list that can't be read (not JSON, a key it doesn't know, no repository, a folder with `..`, a hidden part or twice), of a newer format, naming a folder without a repository in the archive, or leaving out one the archive holds a history or a user's file in, refuses the archive.
+A list that can't be read (not JSON, a key it doesn't know, no repository, a folder with `..`, a hidden part or twice), of a newer format, naming a folder without a repository in the archive, or leaving out one the archive holds a history in, refuses the archive; keys are taken as written, each once.
+A folder of the work tree with what looks like users' files (a page folder's `.zone/watch/` in the history) and no history is no repository: those files are passed by, as the work tree is.
 
 ### What each user keeps
 
@@ -1282,7 +1283,7 @@ So nothing of it is used as it is:
    only each repository's history (`<folder>/.git/HEAD`, `.git/packed-refs`, `.git/objects/`, `.git/refs/`), the list of them (`.zone/archive.json`), `.zone/config`, the users' files (`<folder>/.zone/watch/*.json`, `.zone/seen/*.json`: What each user keeps, above) and the spaces' files (`.zone/spaces/<name>`, a space's name or `main`, `.zone/spaces/~<user>/<name>`, a user's private space's, and `.zone/spaces.log`: Who is in each space, below) are written out, as plain files.
    The repository's `config`, its `hooks/`, its `info/`, `objects/info/alternates` and the whole work tree are passed by.
    An entry that isn't a file or a folder where one of those should be (a link, a device), a name with `..`, a leading `/`, a backslash or a control character, anything beside `wiki/`, a file twice, a name that is both a file and a folder: the archive is refused.
-   So is one whose list doesn't hold (What an export holds, above), and, of format 1, one with a history or a user's file anywhere but at the top; the list is checked once all is unpacked, since a tar made again by hand (`tar -czf`) may hold it after the histories.
+   So is one whose list doesn't hold (What an export holds, above), and, of format 1, one with a history anywhere but at the top; the list is checked once all is unpacked, since a tar made again by hand (`tar -czf`) may hold it after the histories.
    Of the repositories, the import takes one, at the top (What an export holds, above).
    These checks aren't tar's: the package reads entries from a source (a gzipped tar here, or a zip) and unpacks them in one place (`wikiarchive.Unpack`), which its caller tells what to keep, how many bytes it may write (counted as they are written, not as a header states) and how many entries the archive may hold, and in which words to refuse.
    A zip's source refuses a name that isn't UTF-8 and takes a link from its mode bits; it is for the markdown import to come, and `zonewiki import` reads tar alone.

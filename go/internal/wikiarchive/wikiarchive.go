@@ -145,7 +145,12 @@ func (e *TooManyError) Error() string {
 // (repos, "" for dir itself) with its settings file, to w as an archive of
 // format 2, its List first. Only files and folders go in: anything else in
 // dir (a link, a device) is an error, since a reader refuses it, and so is
-// a list a reader would refuse (checkList).
+// a list a reader would refuse (checkList). Whether each folder listed
+// holds a clone isn't checked here: the export clones each before it writes
+// (cloneWiki in go/transfer.go), and a mismatch is caught by Read, which
+// refuses a listed folder without a history, so an import of such an
+// archive writes nothing; tests/test_transfer.py's export-then-import
+// round trips catch it before a release.
 func Write(w io.Writer, dir string, repos []string) error {
 	zw := gzip.NewWriter(w)
 	tw := tar.NewWriter(zw)
@@ -263,8 +268,13 @@ type reading struct {
 	at    map[string]*held // by folder: what is kept of a repository there
 }
 
-// held: what an archive holds of a repository's history.
-type held struct{ head, objects bool }
+// held: what an archive holds in a folder of a repository's: its history,
+// and the users' files kept there (their names under wiki/). A folder
+// with users' files and no history is a work tree's (checkRepos).
+type held struct {
+	git, head, objects bool
+	users              []string
+}
 
 // keep: Rules.Keep of Read: the files of the archive's .zone/ (the list,
 // the settings file, the spaces' files), and each repository's
@@ -308,8 +318,10 @@ func (rd *reading) keepRepo(rel []string, kind Kind) Take {
 		rd.at[folder] = h
 	}
 	if isUserFile(rest) {
+		h.users = append(h.users, strings.Join(rel, "/"))
 		return Take{Keep: true, Max: UserFileMax, Private: true}
 	}
+	h.git = true
 	isObjects := len(rest) > 1 && rest[1] == "objects"
 	h.objects = h.objects || isObjects && (kind == Folder && len(rest) == 2 || kind == File && len(rest) > 2)
 	h.head = h.head || kind == File && len(rest) == 2 && rest[1] == "HEAD"
@@ -317,7 +329,11 @@ func (rd *reading) keepRepo(rel []string, kind Kind) Take {
 }
 
 // checkRepos: the archive's list read (readList), and what Read kept of
-// repositories that list's: each it names with its history, none else.
+// repositories that list's: each it names with its history, no other
+// history. A folder it doesn't name that holds what looks like users'
+// files and no history is of a work tree (a page folder's .zone/watch/ in
+// the history): those files are taken out again, as a work tree's are
+// never written.
 func (rd *reading) checkRepos(dir string) error {
 	list, err := readList(dir, rd.list)
 	if err != nil {
@@ -328,8 +344,17 @@ func (rd *reading) checkRepos(dir string) error {
 		rd.found.Repos = append(rd.found.Repos, repo.Folder)
 	}
 	for _, folder := range slices.Sorted(maps.Keys(rd.at)) {
-		if !slices.Contains(rd.found.Repos, folder) {
-			return fmt.Errorf("not a Zonewiki export: it holds a repository or a user's file in %s/%s, a folder its list of repositories doesn't name", Top, folder)
+		h := rd.at[folder]
+		switch {
+		case slices.Contains(rd.found.Repos, folder):
+		case h.git:
+			return fmt.Errorf("not a Zonewiki export: it holds a git repository in %s/%s, a folder its list of repositories doesn't name", Top, folder)
+		default:
+			for _, name := range h.users {
+				if err := os.Remove(filepath.Join(dir, Top, filepath.FromSlash(name))); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	listed := ""
@@ -355,13 +380,64 @@ func readList(dir, name string) (List, error) {
 	if err != nil {
 		return List{}, fmt.Errorf("can't be read: %v", err)
 	}
+	// encoding/json matches a key in any case and lets a repeated one win:
+	// the keys are checked first, so every reader reads the same list.
+	if err := listKeys(json.NewDecoder(bytes.NewReader(b))); err != nil {
+		return List{}, fmt.Errorf("can't be read (%v)", err)
+	}
 	var list List
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
-	if err := d.Decode(&list); err != nil || d.More() {
+	if err := d.Decode(&list); err != nil {
 		return List{}, fmt.Errorf("can't be read (%v)", err)
 	}
+	if d.More() {
+		return List{}, errors.New("can't be read (it holds more than one JSON value)")
+	}
 	return list, checkList(list)
+}
+
+// listKeyNames: the keys a List's JSON has, as written.
+var listKeyNames = map[string]bool{"format": true, "repos": true, "folder": true}
+
+// listKeys: the next JSON value of d holds, in each of its objects, only
+// keys of listKeyNames, spelt as there, and none twice.
+func listKeys(d *json.Decoder) error {
+	t, err := d.Token()
+	if err != nil {
+		return err
+	}
+	switch t {
+	case json.Delim('{'):
+		seen := map[string]bool{}
+		for d.More() {
+			k, err := d.Token()
+			if err != nil {
+				return err
+			}
+			key, _ := k.(string)
+			switch {
+			case !listKeyNames[key]:
+				return fmt.Errorf("the key %q, which a list doesn't have", key)
+			case seen[key]:
+				return fmt.Errorf("the key %q twice", key)
+			}
+			seen[key] = true
+			if err := listKeys(d); err != nil {
+				return err
+			}
+		}
+	case json.Delim('['):
+		for d.More() {
+			if err := listKeys(d); err != nil {
+				return err
+			}
+		}
+	default:
+		return nil
+	}
+	_, err = d.Token() // the object's or the array's end
+	return err
 }
 
 // checkList: list is one of Format: at least one repository, each in a
@@ -370,8 +446,10 @@ func checkList(list List) error {
 	switch {
 	case list.Format > Format:
 		return fmt.Errorf("is of format %d, which a newer Zonewiki wrote: import it with that", list.Format)
+	case list.Format == 1:
+		return errors.New("says format 1, which has no list")
 	case list.Format != Format:
-		return fmt.Errorf("is of no format (%d)", list.Format)
+		return fmt.Errorf("is of an unknown format (%d)", list.Format)
 	case len(list.Repos) == 0:
 		return errors.New("names no repository")
 	}

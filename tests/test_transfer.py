@@ -258,6 +258,41 @@ class TestImport:
             private = c.get(f"/page/{layout.own("alice", "secret")}", headers=HOST)
             assert private.status_code in (403, 404) and b"Only Alice" not in private.data
 
+    def test_an_archive_of_format_1_imports_as_before(self, source, out, monkeypatch, tmp_path_factory):
+        """Format 1, which Zonewiki wrote before the list of repositories: no
+        wiki/.zone/archive.json, one repository at wiki/. It imports with its
+        history, its users and what they keep."""
+        watch = source / ".zone" / "watch" / "alice.json"
+        watch.parent.mkdir(parents=True, exist_ok=True)
+        watch.write_text(json.dumps({"watch": {"garden/roses": 1700000000}}))
+        old = rebuilt(export(source, out), lambda wiki: (wiki / ".zone" / "archive.json").unlink())
+        assert "wiki/.zone/archive.json" not in names(old) and "wiki/.zone/watch/alice.json" in names(old)
+        dest = out / "wiki"
+        r = zonewiki("import", old, data=dest)
+        assert r.returncode == 0, r.stderr
+        assert "with 2 users (alice, bob)" in r.stdout.decode()
+        assert git(dest, "rev-parse", "HEAD") == git(source, "rev-parse", "HEAD")
+        assert git(dest, "log", "--format=%s") == git(source, "log", "--format=%s")
+        assert json.loads((dest / ".zone" / "watch" / "alice.json").read_text())["watch"] == {"garden/roses": 1700000000}
+        with served(dest, monkeypatch, tmp_path_factory) as c:
+            assert login(c, "alice").status_code == 302
+            assert b"Only Alice" in c.get("/page/spaces/~/alice/secret", headers=HOST).data
+            assert login(c, "bob").status_code == 302
+            private = c.get("/page/spaces/~/alice/secret", headers=HOST)
+            assert private.status_code in (403, 404) and b"Only Alice" not in private.data
+
+    def test_a_folder_of_the_history_named_like_users_files_is_no_repository(self, source, out):
+        """A page folder's .zone/watch/ in the history is work tree: the
+        archive imports, and only the top's users' files are read."""
+        (source / "docs" / ".zone" / "watch").mkdir(parents=True)
+        (source / "docs" / ".zone" / "watch" / "a.json").write_text("{}")
+        git(source, "add", "-f", "docs/.zone/watch/a.json")
+        commit(source, "A folder named like Zonewiki's")
+        dest = out / "wiki"
+        r = zonewiki("import", export(source, out), data=dest)
+        assert r.returncode == 0, r.stderr
+        assert (dest / "docs" / ".zone" / "watch" / "a.json").read_text() == "{}"
+
     def test_from_stdin(self, source, out):
         r = zonewiki("export", "--output", "-", data=source)
         dest = out / "wiki"
