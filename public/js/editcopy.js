@@ -175,12 +175,15 @@ export function copyStore({ storage, user, visitor, now }) {
 
 // A copy posted again (replay=1: its text taken already is no second
 // save, the server's replayTaken), as [name, value] pairs: its text, the
-// base it carries, and the fields its save on leaving would have posted.
+// base it carries, the fields its save on leaving would have posted, and
+// the user it is kept for (copy_user, from its key: the server refuses it
+// under another user's session, refuseOthersReplay).
 export const copyData = copy => [
   ['content', copy.text],
   ...(typeof copy.base === 'string' ? [['base', copy.base]] : []),
   ...copy.fields,
   ['replay', '1'],
+  ['copy_user', partsOf(copy.key)?.user ?? ''],
 ];
 
 // What the server answered copy posted again (res: its answer, none

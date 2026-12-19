@@ -28,9 +28,59 @@ func saveDoorAnswer(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 }
 
 // saveDoorPost: user's auto-save form to the page notes, answered by
-// apiSave under the page lock.
+// apiSave under the page lock; a replay without copy_user as user's own
+// copy posts it.
 func saveDoorPost(sv *Server, user string, form url.Values) *httptest.ResponseRecorder {
+	if form.Get("replay") == "1" && !form.Has("copy_user") {
+		own := url.Values{"copy_user": {user}}
+		for k, v := range form {
+			own[k] = v
+		}
+		form = own
+	}
 	return editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), user, "/api/save/notes", "notes", form)
+}
+
+// A replay of a copy that isn't the signed-in user's (alice's session
+// ended without Sign out, bob signed in in the same browser, her stale
+// editor posting her copy again), or that names no user, is refused
+// (403): nothing written, merged, kept as a draft or noted, its base not
+// kept. Her own replay is saved.
+func TestAReplayOfAnotherUsersCopyIsRefused(t *testing.T) {
+	text := "# Notes\n\nKept words.\n"
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	sv := web(wk)
+	mine := "# Notes\n\nAlice's words.\n"
+	h := mdtext.ContentHash(text)
+	copyOf := func(who string) url.Values {
+		return url.Values{"content": {mine}, "file_hash": {h}, "base": {text}, "leaving": {"1"}, "merge": {"1"}, "replay": {"1"}, "copy_user": {who}}
+	}
+	for what, form := range map[string]url.Values{"alice's": copyOf("alice"), "no one's": copyOf("")} {
+		w := saveDoorPost(sv, "bob", form)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("bob posting %s copy: %d %.300s", what, w.Code, w.Body.String())
+		}
+		if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != text {
+			t.Errorf("%s: notes %q, %v", what, got, err)
+		}
+		for _, u := range []string{"alice", "bob"} {
+			if _, ok := wk.Pages.DraftLeft(u, "notes"); ok {
+				t.Errorf("%s: a left draft of %s's", what, u)
+			}
+			if wk.Pages.Taken(u, saveDoorTaken(form)) {
+				t.Errorf("%s: noted taken for %s", what, u)
+			}
+		}
+		if _, ok := wk.Pages.BaseText(h); ok {
+			t.Errorf("%s: its base kept", what)
+		}
+	}
+	if w := saveDoorPost(sv, "alice", copyOf("alice")); w.Code != http.StatusOK {
+		t.Errorf("alice's own replay: %d %.300s", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
+		t.Errorf("notes after alice's replay: %q, %v", got, err)
+	}
 }
 
 // A refused save on leaving whose text was kept as the user's left draft

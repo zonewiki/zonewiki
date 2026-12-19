@@ -389,7 +389,8 @@ func postedContent(r *http.Request) (string, bool) {
 // empty the page.
 const saveNoContent = "No text came with this save, so nothing was saved: reload the editor and try again."
 
-// readEditorSave reads the editor's post, or answers it (bad slug, no
+// readEditorSave reads the editor's post, or answers it (bad slug, write
+// refused, a replay of another user's copy (refuseOthersReplay), no
 // content field, error).
 func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
 	slug := r.PathValue("slug")
@@ -397,7 +398,7 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages
 		badPageName(w, slug)
 		return nil, false
 	}
-	if sv.refuseWrite(w, r, slug) {
+	if sv.refuseWrite(w, r, slug) || refuseOthersReplay(w, r) {
 		return nil, false
 	}
 	text, ok := postedContent(r)
@@ -501,6 +502,19 @@ func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 	sv.wk.Pages.KeepBase(s.Written) // its links pointed into the space, as written
 	sv.wk.Pages.DropDraft(ph, userOf(r).Name, s.Slug, s.Written, s.LeftBase)
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
+}
+
+// refuseOthersReplay: a replay (replay=1) whose copy_user isn't the
+// signed-in user (a copy of another user's, or of no one named, posted
+// again from their stale editor under this session) is refused, 403
+// (true): theirs, never saved as this user's, it stays in the browser
+// for its own user.
+func refuseOthersReplay(w http.ResponseWriter, r *http.Request) bool {
+	if r.PostFormValue("replay") != "1" || r.PostFormValue("copy_user") == userOf(r).Name {
+		return false
+	}
+	http.Error(w, "This copy was kept for another user: nothing was saved.", http.StatusForbidden)
+	return true
 }
 
 // apiSave: the editor's auto-save (no commit): a whole page, a section

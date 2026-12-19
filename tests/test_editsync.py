@@ -2566,7 +2566,7 @@ REPLAY_COPY = """{ id: 'old', text: '# A\\n\\nalice\\nmine\\n', base: '# A\\n\\n
 def test_a_copy_left_is_posted_again_before_the_first_auto_save():
     """An editor opening with copies of its page left (this user's, oldest
     first) posts each first in the save queue, as its save on leaving with
-    its base and replay=1, not keepalive; another user's and another
+    its base, replay=1 and the copy's user, not keepalive; another user's and another
     page's stay unsent; the editor's own save waits for the answers."""
     got = editsync_run(f"""
       const first = later();
@@ -2591,9 +2591,11 @@ def test_a_copy_left_is_posted_again_before_the_first_auto_save():
     assert got["before"] == 1
     assert got["sent"] == [
         {"text": "# A\n\nalice\nmine\n", "keepalive": False, "fields": {
-            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1"}},
+            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1",
+            "copy_user": "alice"}},
         {"text": "newer\n", "keepalive": False, "fields": {
-            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1"}},
+            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1",
+            "copy_user": "alice"}},
         {"text": "# A\n\nalice\ntyped\n", "keepalive": False, "fields": {"file_hash": "h1", "merge": "1"}},
     ]
     assert got["left"] == []
@@ -2637,6 +2639,25 @@ def test_a_copy_posted_again_goes_only_on_an_answer_that_says_the_server_has_it(
       return out;
     """)
     assert got == {"kept": kept, "again": again, "told": told}
+
+
+def test_a_copy_refused_as_another_users_stays_for_its_own_user():
+    """alice's session ended without Sign out and bob signed in: her stale
+    editor's replay names her (copy_user), so the server refuses it under
+    bob's session (403). Replay 4: the copy stays, not posted again by
+    that editor, and alice's next editor of the page finds it."""
+    got = editsync_run(f"""
+      const e = copyEditor({{}}, {{ left: [{REPLAY_COPY}] }});
+      e.answers.push(answer(403, 'This copy was kept for another user: nothing was saved.', 'text/plain'));
+      await settle(); await settle();
+      e.answers.push(answer(200, {{ file_hash: 'h9' }}));
+      e.clock.fire();
+      await settle(); await settle();
+      const next = copyStore({{ storage: () => e.storage, user: 'alice', now: () => 1000 }}).editor('p');
+      return {{ named: Object.fromEntries(e.sent[0].save).copy_user, posts: e.sent.filter(r => r.save && Object.fromEntries(r.save).replay).length,
+               left: e.left(), next: next.waiting().map(c => c.key) }};
+    """)
+    assert got == {"named": "alice", "posts": 1, "left": ["old"], "next": ["zone-copy|alice|p|old"]}
 
 
 def test_a_copy_of_the_text_loaded_goes_unsent_and_a_new_page_takes_only_new_pages_copies():
