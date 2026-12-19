@@ -53,7 +53,9 @@ def tool(client, name, **args):
     assert resp.status_code == 200 and not resp.get_json()["result"]["isError"], resp.get_data(as_text=True)
 
 
-TODAY = date.today().isoformat()
+def today():
+    """The day as a test begins: the suite can run over midnight."""
+    return date.today().isoformat()
 
 
 class TestWhoSeesIt:
@@ -119,14 +121,14 @@ class TestWhatIsCounted:
         assert counts["Changes by assistants"] == [1, 1, 1] and counts["Changes to pages"] == [0, 0, 0]
         # bob never signed in: active through his assistant.
         assert counts["Sign-ins"] == [1, 1, 1] and counts["People active"] == [2, 2, 2]
-        assert last_active(text) == {"alice": TODAY, "bob": TODAY, "carol": ""}
+        assert last_active(text) == {"alice": today(), "bob": today(), "carol": ""}
 
     def test_the_days_table_has_today(self, client, users):
         login(client, "bob")
         client.get("/page/index", headers=HOST)
         text = page(login(client, "alice"))
         days = re.search(r'<table class="usage-table usage-days">(.*?)</table>', text, re.S).group(1)
-        row = re.search(rf'<tr><th scope="row"><time datetime="{TODAY}">{TODAY}</time></th>(.*?)</tr>', days).group(1)
+        row = re.search(rf'<tr><th scope="row"><time datetime="{today()}">{today()}</time></th>(.*?)</tr>', days).group(1)
         # people, sign-ins, pages shown, searches, page changes, task changes, by assistants, calls
         assert [int(n) for n in re.findall(r"<td>(\d+)</td>", row)] == [2, 2, 1, 0, 0, 0, 0, 0]
 
@@ -149,7 +151,7 @@ class TestTheFiles:
     def test_counts_hold_numbers_and_users_the_days(self, client, users, wiki_dir):
         login(client, "bob")                          # the first request: written at its end
         counts, _ = self.files(wiki_dir)
-        assert counts["days"] == {TODAY: {"logins": 1}} and counts["last_active"] == {}
+        assert counts["days"] == {today(): {"logins": 1}} and counts["last_active"] == {}
         assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", counts["written"])
 
     def test_they_are_read_at_the_next_start(self, client, users, wiki_dir, monkeypatch):
@@ -161,7 +163,7 @@ class TestTheFiles:
     def test_no_name_title_or_query_is_in_the_counts(self, client, users, wiki_dir):
         folder = wiki_dir / ".zone" / "usage"
         (folder).mkdir(parents=True)
-        (folder / "users.json").write_text(json.dumps({"bob": "2020-01-01", "gone": TODAY, "carol": TODAY}))
+        (folder / "users.json").write_text(json.dumps({"bob": "2020-01-01", "gone": today(), "carol": today()}))
         login(client, "bob")
         counts, seen = self.files(wiki_dir)
         text = json.dumps(counts)
@@ -169,15 +171,15 @@ class TestTheFiles:
         assert set(counts) == {"days", "last_active", "written"}
         # How many were last active on which day, without who; the day of a
         # user long ago, and of one who is no user, are dropped.
-        assert counts["last_active"] == {TODAY: 1} and seen == {"carol": TODAY}
+        assert counts["last_active"] == {today(): 1} and seen == {"carol": today()}
 
     def test_old_days_are_dropped(self, client, users, wiki_dir):
         folder = wiki_dir / ".zone" / "usage"
         folder.mkdir(parents=True)
-        (folder / "counts.json").write_text(json.dumps({"days": {"2020-01-01": {"page_views": 7}, TODAY: {"page_views": 2}}}))
+        (folder / "counts.json").write_text(json.dumps({"days": {"2020-01-01": {"page_views": 7}, today(): {"page_views": 2}}}))
         login(client, "bob")
         counts, _ = self.files(wiki_dir)
-        assert counts["days"] == {TODAY: {"page_views": 2, "logins": 1}}
+        assert counts["days"] == {today(): {"page_views": 2, "logins": 1}}
 
     def test_a_broken_file_counts_from_nothing(self, client, users, wiki_dir):
         folder = wiki_dir / ".zone" / "usage"
