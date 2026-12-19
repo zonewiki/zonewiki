@@ -56,8 +56,9 @@ Only in a checkout:
                            (-k, a file); a change lands after test
   quick [go/PKG…] [tests/FILE…] [-run RE] [-k EXPR] [-shuffle on|off|N]
         [-count N]         while building: gofmt, go vet, go test (no -race)
-                           of the packages, pytest of the files; without
-                           any, what differs from main; not queued
+                           of the packages and the root's guards, pytest
+                           of the files; without any, what differs from
+                           main; not queued
   e2e                      the browser and tasks-core tests
   flaky [N]                run chosen browser tests N times each (20) on a
                            busy machine, to find one that fails now and then
@@ -563,8 +564,11 @@ case "${1:-up}" in
     # go test's, for a flaky or order-bound test): without packages or
     # files, what differs from main (committed or not) picks them, and the
     # root package, where the guards live, comes with any change to go/,
-    # docs/ or public/. No test lock: it is small, and waiting minutes
-    # behind a full run is what it is for avoiding. Go's build and test cache is the zt-gocache volume (ask's),
+    # docs/ or public/. Whenever Go packages are tested, the root package's
+    # tests run too, whole (not narrowed by -run): a guard a change breaks
+    # shows while building, not first at the join. No test lock: it is
+    # small, and waiting minutes behind a full run is what it is for
+    # avoiding. Go's build and test cache is the zt-gocache volume (ask's),
     # so an unchanged package isn't tested again.
     pkgs=() pyargs=() kargs=() gorun= goshuffle= gocount= named=
     shift
@@ -622,20 +626,28 @@ case "${1:-up}" in
       say "Nothing to check: no Go package or test file named, and none changed against main."
       exit 0
     fi
+    # The guards: the root package whole, unless the run already has it so
+    # (., ./. or ./... without -run).
+    guards=
+    if [[ ${#pkgs[@]} -gt 0 ]] && { [[ -n $gorun ]] || ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; }; then guards=1; fi
     image=$(build_image zonewiki-tools -f Containerfile.tools)
-    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
+    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${guards:+, the guards}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
     # The fuzz's knobs (tests/e2e/test_together_fuzz.py) and the editors'
     # simulation's (tests/test_editsim.py), where set.
     fuzz=()
     for v in FUZZ_SEEDS FUZZ_STEPS FUZZ_REPLAY FUZZ_SHRINK SIM_ORDERS SIM_SEED SIM_ORDER SIM_PROFILE SIM_STEPS; do [[ -z ${!v} ]] || fuzz+=(-e "$v=${!v}"); done
     in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_RUN=$gorun" \
       -e "QUICK_SHUFFLE=$goshuffle" -e "QUICK_COUNT=$gocount" "${fuzz[@]}" \
-      -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh -c \
+      -e "QUICK_GUARDS=$guards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh -c \
       'if [ -n "$QUICK_PKGS" ]; then
          echo "==> gofmt, go vet, go test $QUICK_PKGS (without -race)" >&2
          (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
            go vet $QUICK_PKGS &&
            setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_PKGS) || exit 1
+       fi
+       if [ -n "$QUICK_GUARDS" ]; then
+         echo "==> go test . (the guards, whole)" >&2
+         (cd go && setpriv --bounding-set=-dac_override,-dac_read_search go test .) || exit 1
        fi
        [ -z "$QUICK_PYTEST" ] || {
          '"$API_TESTS"'
