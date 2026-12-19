@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -39,7 +40,7 @@ func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	t.Helper()
 	unlockConfig := setupLock(t, wk.Store.ConfigPath()+".lock")
-	spaces := filepath.Join(filepath.Dir(wk.Store.ConfigPath()), "spaces")
+	spaces := filepath.Join(filepath.Dir(wk.Store.ConfigPath()), people.SpaceFilesDir)
 	if err := os.MkdirAll(spaces, 0o700); err != nil {
 		t.Fatal(err)
 	}

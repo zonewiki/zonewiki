@@ -61,7 +61,7 @@ var filesWiki = map[string]string{
 const usersAssets = place.UsersDir + "/_assets"
 
 // place0: a space's folder whose name no page's folder may have.
-var place0 = place.SpaceFolder("a:b")
+const place0 = place.SpacesDir + "/a:b"
 
 // filesThere: the files of filesWiki the File rule takes.
 var filesThere = []string{"index.md", "notes/x.pdf", "_assets/logo.png", place.SpaceFolder("dev") + "/_assets/plan.pdf", alice + "/_assets/up.png",

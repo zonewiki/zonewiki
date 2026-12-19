@@ -549,7 +549,7 @@ func contractTaken(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 	t.Parallel()
 	ctx := context.Background()
 	st := make(t, Rules(), storage.Hooks{}, maps.Clone(takenWiki)).(taker)
-	for _, rel := range []string{place.SpaceFolder("dev"), "SPACES/DEV", place.SpaceFolder("dev") + "/P.md", strings.ToUpper(alice), alice + "/_assets", "notes.md", place.SpaceFolder("Kelvin"), place.SpacesDir} {
+	for _, rel := range []string{place.SpaceFolder("dev"), strings.ToUpper(place.SpaceFolder("dev")), place.SpaceFolder("dev") + "/P.md", strings.ToUpper(alice), alice + "/_assets", "notes.md", place.SpaceFolder("Kelvin"), place.SpacesDir} {
 		if taken, err := st.Taken(ctx, rel); err != nil || !taken {
 			t.Errorf("%q: %v, %v; want taken", rel, taken, err)
 		}
