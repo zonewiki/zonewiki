@@ -910,6 +910,24 @@ class TestPrivateSpacesMove:
         assert (spaces / "~alice" / "journal").read_text() == "title = Mine\n"
         assert (spaces / "~bob" / "journal").read_text() == "title = journal\n"
 
+    def test_a_private_space_home_made_before_is_exported_and_its_import_said(self, journals, out):
+        """home, now refused as a new private space's name, is exported as
+        it is: its file and its pages. The import makes no private space of
+        it and says so; its pages come as a folder of alice's Private."""
+        write_page(journals, layout.own("alice", "home", "today"), "# Today\n\nAt home.\n")
+        (journals / layout.private_space_file("alice", "home")).write_text("title = My home\n")
+        commit(journals, "A private space home")
+        archive = export(journals, out)
+        held = names(archive)
+        assert "wiki/.zone/spaces/~alice/home" in held
+        assert any("home/today.md" in n for n in held), held
+        dest = out / "wiki"
+        r = zonewiki("import", archive, data=dest)
+        assert r.returncode == 0, r.stderr
+        assert "Left out: the private space file ~alice/home (home is the name of alice's personal space" in r.stdout.decode()
+        assert not (dest / layout.private_space_file("alice", "home")).exists()
+        assert (dest / layout.own("alice", "home", "today.md")).exists()
+
     def test_without_users_no_private_space_comes(self, journals, out):
         archive = export(journals, out)
         dest = out / "wiki"

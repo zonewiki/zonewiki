@@ -85,7 +85,7 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 		{"~alice", "journal", "", "", "empty"},
 		{"~alice", "journal", "open = yes\n", "", "isn't a setting"},
 		{"~alice", "index", "title = Home\n", "", "no private space's name"},
-		{"~alice", "home", "title = Home\n", "", "no private space's name"},
+		{"~alice", "home", "title = Home\n", "", "home is the name of alice's personal space"},
 		{"~alice", "Journal", "title = J\n", "", "no private space's name"},
 		{"~alice", "a/b", "title = J\n", "", "no private space's name"},
 		{"~carol", "journal", "title = J\n", "", "carol is no user here"},
@@ -98,7 +98,7 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 			t.Errorf("%s/%s %q: %q, why %q", c.folder, c.name, c.in, out, why)
 		}
 	}
-	if !IsPrivateSpaceFile("~alice", "journal") || IsPrivateSpaceFile("~alice", "index") || IsPrivateSpaceFile("~alice", "home") || IsPrivateSpaceFile("alice", "journal") || IsPrivateSpaceFile("~al/ice", "j") {
+	if !IsPrivateSpaceFile("~alice", "journal") || !IsPrivateSpaceFile("~alice", "home") || IsPrivateSpaceFile("~alice", "index") || IsPrivateSpaceFile("alice", "journal") || IsPrivateSpaceFile("~al/ice", "j") {
 		t.Error("IsPrivateSpaceFile")
 	}
 }
