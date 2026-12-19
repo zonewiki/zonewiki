@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
@@ -85,6 +86,29 @@ func TestUploadsPrefixServesATokenAsItsUser(t *testing.T) {
 		w := uploadsPrefixGet(t, wk, h, "", path, token("bobs"))
 		if w.Code != http.StatusNotFound || w.Body.String() != none.Body.String() || w.Header().Get("Content-Type") != none.Header().Get("Content-Type") {
 			t.Errorf("bobs GET %s: %d %q, not as for no file", path, w.Code, w.Body.String())
+		}
+	}
+}
+
+// A connection given fewer places than its user is answered as her
+// narrowed self: alice's, given dev alone, reads dev's uploads, and the
+// main space's and her own as files that aren't there.
+func TestUploadsPrefixServesANarrowedConnectionItsPlacesAlone(t *testing.T) {
+	wk, h := uploadsPrefixWiki(t)
+	only := []string{"dev"}
+	tokens, _, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{NoPrivate: true, Spaces: &only}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	bearer := http.Header{"Authorization": {"Bearer " + tokens.Access}}
+	if w := uploadsPrefixGet(t, wk, h, "", "/uploads/dev/d.png", bearer); w.Code != http.StatusOK || w.Body.String() != "the group's" {
+		t.Errorf("its space: %d %q", w.Code, w.Body.String())
+	}
+	none := uploadsPrefixGet(t, wk, h, "", "/uploads/dev/nothere.png", bearer)
+	for _, path := range []string{"/uploads/main/m.png", "/uploads/~alice/a.png", "/_assets/m.png"} {
+		w := uploadsPrefixGet(t, wk, h, "", path, bearer)
+		if w.Code != http.StatusNotFound || w.Body.String() != none.Body.String() || w.Header().Get("Content-Type") != none.Header().Get("Content-Type") {
+			t.Errorf("GET %s: %d %q, not as for no file", path, w.Code, w.Body.String())
 		}
 	}
 }

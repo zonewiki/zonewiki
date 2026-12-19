@@ -366,7 +366,8 @@ def test_a_connection_without_the_main_space_reads_the_wikis_guide_alone(client,
         assert SECRET not in connection(client, token, "search_wiki", query=QUERY)
         assert TASK_ID[:8] not in connection(client, token, "search_tasks", status="all")
         assert SECRET not in connection(client, token, "read_file", url="/_assets/photo.png")
-        assert client.get("/_assets/photo.png", headers={**HOST, "Authorization": f"Bearer {token}"}).status_code != 200
+        for path in ("/_assets/photo.png", "/uploads/main/photo.png"):
+            assert client.get(path, headers={**HOST, "Authorization": f"Bearer {token}"}).status_code != 200, (token, path)
         assert GUIDE_WORD in connection(client, token, "read_page", slug="wiki-guide")
         assert GUIDE_WORD in connection(client, token, "read_guides")
         for tool, args in (("list_pages", {}), ("search_wiki", {"query": "sentences"}), ("history", {}),

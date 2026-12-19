@@ -431,8 +431,9 @@ func (ac *Access) UploadAt(urlPath string) (p place.Place, file string, ok bool)
 	case at.Task != "":
 		return place.PlaceOfTask(at.Task), at.File, true
 	}
-	p, ok = ac.PlaceAt(place.AddressedFolder(at.Space))
-	if !ok || p.Kind != place.OfUser && p.Kind != place.OfSpace {
+	// PlaceAt answers ok for a user's or a made space's place alone (the
+	// kinds with a LinkedFolder), else no one's.
+	if p, ok = ac.PlaceAt(place.AddressedFolder(at.Space)); !ok {
 		return place.Place{}, "", false
 	}
 	return p, at.File, true
