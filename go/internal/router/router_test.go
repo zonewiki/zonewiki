@@ -496,8 +496,8 @@ func TestRouterListingNeverReadsAsNotThere(t *testing.T) {
 	errs["dev"] = nil
 	err := r.Names(context.Background(), storage.Whole(), func(string) bool { keys = []Key{"main"}; return true })
 	keys = []Key{"main", "dev"}
-	if errors.Is(err, storage.ErrNotExist) {
-		t.Errorf("a store dropped mid-listing: %v reads as not there", err)
+	if !errors.Is(err, ErrStore) || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("a store dropped mid-listing: %v skipped or reads as not there", err)
 	}
 
 	r = New(routerSpaces, func() []Key { return keys }, open, routerRules)
@@ -512,6 +512,13 @@ func TestRouterListingNeverReadsAsNotThere(t *testing.T) {
 		if routerLeaks(err, "permission") != "" || strings.Contains(err.Error(), "dev") {
 			t.Errorf("the listing's error names the store or its cause: %q", err)
 		}
+	}
+
+	top := New(routerSpaces, func() []Key { return []Key{""} }, func(Key, string, storage.NameRules) (storage.Store, error) {
+		return nil, storage.ErrNotExist
+	}, routerRules)
+	if _, err := top.Store(""); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("the pages' store failing to open: %v reads as not there", err)
 	}
 }
 
