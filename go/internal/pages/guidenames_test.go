@@ -4,10 +4,12 @@ package pages
 // as on SQLite.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/storage"
 )
 
 // The guides of a folder are its AGENTS.md and CLAUDE.md in any case, at
@@ -59,5 +61,20 @@ func TestAGuidesPageIsReadAndAFolderInItsPlaceIsNone(t *testing.T) {
 		if _, there, err := cn.GuideText(slug); err != nil || there {
 			t.Errorf("%s: %v, %v, want no page", slug, there, err)
 		}
+	}
+}
+
+// A listing's Skipped naming only pages no guide can be counts as no
+// guide missed, wrapped too (the router names its store before it); a
+// skipped guide still counts.
+func TestGuidesSkippedReadsAWrappedSkip(t *testing.T) {
+	t.Parallel()
+	notes := &storage.Skipped{Entries: []string{"notes: why"}, Pages: []string{"notes"}}
+	guide := &storage.Skipped{Entries: []string{"AGENTS: why"}, Pages: []string{"AGENTS"}}
+	if guidesSkipped("", fmt.Errorf("dev: %w", notes)) {
+		t.Error("a wrapped skip of a page no guide can be: a guide missed")
+	}
+	if !guidesSkipped("", fmt.Errorf("dev: %w", guide)) {
+		t.Error("a wrapped skip of a guide: none missed")
 	}
 }

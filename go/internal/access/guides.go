@@ -272,7 +272,7 @@ func (r *guideReader) keep(err error, guide func(slug string) bool) {
 		return
 	}
 	oplog.Logf("the guides couldn't all be listed: %v", err)
-	sk, ok := err.(*storage.Skipped)
+	sk, ok := storage.SkippedOf(err)
 	if !ok || len(sk.Folders)+len(sk.Pages) != len(sk.Entries) {
 		r.unlisted = cmp.Or(r.unlisted, err)
 		return

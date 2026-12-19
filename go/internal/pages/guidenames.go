@@ -64,7 +64,7 @@ func guideKind(folder, slug string) int {
 // folder it couldn't go into, an entry it doesn't name, any other error
 // may hide one.
 func guidesSkipped(folder string, err error) bool {
-	sk, ok := err.(*storage.Skipped)
+	sk, ok := storage.SkippedOf(err)
 	if !ok || len(sk.Folders) > 0 || len(sk.Pages) != len(sk.Entries) {
 		return true
 	}

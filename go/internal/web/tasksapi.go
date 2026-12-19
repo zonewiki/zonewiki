@@ -109,7 +109,7 @@ func landingSaid(err error) (said string, ok bool) {
 		case isWrite && !pagefiles.WrittenAnyway(we):
 			notMade = true
 			return // nothing of it saved: what it wraps is its own (WriteError.Said)
-		case err == storage.ErrTakeBack:
+		case err == storage.ErrTakeBack: // ==, not errors.Is: walk unwraps, and stops at a change not made
 			inPart = true
 		case err == storage.ErrNotCommitted, isWrite:
 			notCommitted = true

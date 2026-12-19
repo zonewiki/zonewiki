@@ -151,6 +151,20 @@ func OnlySkipped(err error) bool {
 	return false
 }
 
+// SkippedOf: err's Skipped where err is one, wrapped or not (the
+// router names its store before each error); false for any other
+// error and for a join, even of skips alone: its first Skipped isn't
+// all it skipped.
+func SkippedOf(err error) (*Skipped, bool) {
+	switch e := err.(type) {
+	case *Skipped:
+		return e, true
+	case interface{ Unwrap() error }:
+		return SkippedOf(e.Unwrap())
+	}
+	return nil, false
+}
+
 // Pages: the page texts, by slug. A slug the store's NameRules refuse is
 // no page to any method. Every method takes a context and answers "not
 // there" by ErrNotExist alone; any other error means the store could not

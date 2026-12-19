@@ -29,3 +29,22 @@ func TestOnlySkippedTellsASkipFromAFailure(t *testing.T) {
 		}
 	}
 }
+
+// SkippedOf finds a Skipped through any wrapping (the router names its
+// store before each error), and only where it is the error's one skip: a
+// join, of skips or with a failure, isn't read as the first one alone.
+func TestSkippedOfFindsAWrappedSkipAlone(t *testing.T) {
+	t.Parallel()
+	sk := &Skipped{Entries: []string{"a: why"}, Pages: []string{"a"}}
+	for _, err := range []error{sk, fmt.Errorf("dev: %w", sk), fmt.Errorf("w: %w", fmt.Errorf("dev: %w", sk))} {
+		if got, ok := SkippedOf(err); !ok || got != sk {
+			t.Errorf("SkippedOf(%v): %v, %v; want the Skipped", err, got, ok)
+		}
+	}
+	fire := errors.New("disk on fire")
+	for _, err := range []error{nil, fire, errors.Join(sk, sk), errors.Join(sk, fire), fmt.Errorf("dev: %w", errors.Join(sk, sk))} {
+		if got, ok := SkippedOf(err); ok {
+			t.Errorf("SkippedOf(%v): %v; want none", err, got)
+		}
+	}
+}

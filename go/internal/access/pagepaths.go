@@ -236,7 +236,7 @@ func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
 		out = append(out, ac.pageFile(slug))
 		return true
 	})
-	if sk, ok := err.(*storage.Skipped); ok && len(sk.Folders) == 0 && len(sk.Pages) == len(sk.Entries) {
+	if sk, ok := storage.SkippedOf(err); ok && len(sk.Folders) == 0 && len(sk.Pages) == len(sk.Entries) {
 		oplog.Logf("the pages were listed without some: %v", err)
 		return out, nil
 	}
