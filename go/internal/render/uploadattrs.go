@@ -5,21 +5,28 @@
 // comments, the elements whose text holds no tags), their values decoded
 // as a browser decodes an attribute's character references.
 //
-// It runs after defuseHTML, on what the browser is handed, and changes a
-// link only by writing the resolved URL in its bytes' place, so it can
-// add no tag or attribute: the bytes it takes out hold no quote, "<", ">",
-// backtick, space or control character, and the URL it writes holds none
-// of them either (safeUploadURL), nor anything defuseHTML would change, nor
-// an end ("-", "!", "]") that a ">" after it could make a comment's or a
-// CDATA section's close. A link it can't write so stays as written, as
-// does every link where Env.Uploads is nil or says it is no upload's. What
-// it resolves is not added to Env.Links: raw HTML adds nothing there.
+// Each chunk of raw HTML (an inline tag, an HTML block) is read alone,
+// from the tokenizer's first state, while the browser goes on from the
+// chunk before: after a block left open in an attribute's value or a
+// comment, or inline <xmp> … </xmp>, a link the browser reads as text may
+// be resolved. That is safe because defuseHTML runs after the rewriter,
+// on the bytes it wrote, and is itself read per chunk: whatever the
+// browser makes of them, a srcdoc, ping, id or tag the rewriter spells is
+// defused as the author's own would be. The rewriter adds nothing of its
+// own besides: it swaps bytes that hold no quote, "<", ">", backtick,
+// space or control character for a URL that holds none of them either
+// (safeUploadURL), nor an end ("-", "!", "]") that a ">" after it could
+// make a comment's or a CDATA section's close; at worst a text shows
+// another URL. A link it can't write so stays as written, as does every
+// link where Env.Uploads is nil or says it is no upload's. What it
+// resolves goes into Env.Links, as a markdown link's target does.
 
 package render
 
 import (
 	"bytes"
 	gohtml "html"
+	"strconv"
 	"strings"
 )
 
@@ -29,25 +36,28 @@ func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
 	if r.env == nil || r.env.Uploads == nil {
 		return raw
 	}
-	return resolveUploadAttrs(raw, r.env.Uploads)
+	return resolveUploadAttrs(raw, r.env.Uploads, r.env.Links)
 }
 
 // resolveUploadAttrs: raw with each link uploads resolves in its src,
 // href, poster and srcset values as the URL it gives, escaped; every other
-// byte as it was.
-func resolveUploadAttrs(raw []byte, uploads func(href string) (string, bool)) []byte {
+// byte as it was. Each URL it writes goes into links (nil: nowhere).
+func resolveUploadAttrs(raw []byte, uploads func(href string) (string, bool), links *[]string) []byte {
 	var out []byte
 	last := 0
 	for _, v := range uploadAttrSpans(raw) {
 		val := raw[v.start:v.end]
 		dec, at := decodeAttr(val)
 		for _, u := range attrURLs(dec, v.srcset) {
-			url, ok := resolvedAttrURL(val, dec, at, u, uploads, v.srcset)
+			url, esc, ok := resolvedAttrURL(val, dec, at, u, uploads, v.srcset)
 			if !ok {
 				continue
 			}
+			if links != nil {
+				*links = append(*links, url)
+			}
 			out = append(out, raw[last:v.start+at[u[0]]]...)
-			out = append(out, url...)
+			out = append(out, esc...)
 			last = v.start + at[u[1]]
 		}
 	}
@@ -57,26 +67,26 @@ func resolveUploadAttrs(raw []byte, uploads func(href string) (string, bool)) []
 	return append(out, raw[last:]...)
 }
 
-// resolvedAttrURL: the URL, escaped, that the link at u (a span of dec,
-// the decoded val, whose bytes start at at[i] in val) is written as; ok
+// resolvedAttrURL: the URL that the link at u (a span of dec, the decoded
+// val, whose bytes start at at[i] in val) is written as, and escaped; ok
 // false: it stays as written (no upload's, or not to be written safely).
-func resolvedAttrURL(val []byte, dec string, at []int, u [2]int, uploads func(string) (string, bool), srcset bool) (string, bool) {
+func resolvedAttrURL(val []byte, dec string, at []int, u [2]int, uploads func(string) (string, bool), srcset bool) (url, esc string, ok bool) {
 	rs, re := at[u[0]], at[u[1]]
 	for _, b := range val[rs:re] {
 		if attrSyntaxByte(b) {
-			return "", false
+			return "", "", false
 		}
 	}
 	// A character reference written without its ";" just before the link
 	// (srcset's "&#44") would read the URL's first characters as its own.
 	if u[0] > 0 && val[at[u[0]-1]] == '&' && val[rs-1] != ';' {
-		return "", false
+		return "", "", false
 	}
-	url, ok := uploads(dec[u[0]:u[1]])
-	if !ok {
-		return "", false
+	if url, ok = uploads(dec[u[0]:u[1]]); !ok {
+		return "", "", false
 	}
-	return safeUploadURL(url, srcset)
+	esc, ok = safeUploadURL(url, srcset)
+	return url, esc, ok
 }
 
 // attrSyntaxByte: whether b ends or opens something in a tag (a value, an
@@ -87,7 +97,9 @@ func attrSyntaxByte(b byte) bool {
 
 // safeUploadURL: url escaped for an attribute's value; ok false where it
 // holds what attrSyntaxByte names, a "," in a srcset (where it would cut
-// the URL), ends in "-", "!" or "]", or is something defuseHTML changes.
+// the URL), ends in "-", "!" or "]", or is something defuseHTML changes
+// (a URL ending in srcdoc, ping or /id: defence in depth, as defuseHTML
+// runs on the rewritten bytes anyway).
 func safeUploadURL(url string, srcset bool) (string, bool) {
 	if url == "" || strings.ContainsAny(url[len(url)-1:], "-!]") || (srcset && strings.Contains(url, ",")) {
 		return "", false
@@ -364,15 +376,38 @@ func attrCharRef(val []byte, i int) (n int, text []byte) {
 
 // numericCharRef: "&#" digits, or "&#x" hex digits, and maybe ";".
 func numericCharRef(val []byte, i int) (int, []byte) {
-	j, digit := i+2, asciiDigit
+	j, digit, base := i+2, asciiDigit, 10
 	if j < len(val) && (val[j] == 'x' || val[j] == 'X') {
-		j, digit = j+1, hexDigit
+		j, digit, base = j+1, hexDigit, 16
 	}
+	start := j
 	j, ok := refEnd(val, j, digit)
 	if !ok {
 		return 0, nil
 	}
-	return j - i, []byte(gohtml.UnescapeString(string(val[i:j])))
+	// The number by hand, held at 0x110000 once past Unicode's last (the
+	// browser's U+FFFD; html.UnescapeString wraps, and leaves "&#9"
+	// without ";" as it is); UnescapeString then maps what HTML maps (0,
+	// surrogates and past Unicode to U+FFFD, 0x80-0x9F as Windows-1252).
+	n := 0
+	for _, c := range val[start:j] {
+		if c == ';' {
+			break
+		}
+		n = min(n*base+hexValue(c), 0x110000)
+	}
+	return j - i, []byte(gohtml.UnescapeString("&#" + strconv.Itoa(n) + ";"))
+}
+
+// hexValue: the value of the hex digit c.
+func hexValue(c byte) int {
+	switch {
+	case c >= 'a':
+		return int(c-'a') + 10
+	case c >= 'A':
+		return int(c-'A') + 10
+	}
+	return int(c - '0')
 }
 
 // namedCharRef: "&" a name and ";", a name HTML has; without ";" only
@@ -383,11 +418,15 @@ func namedCharRef(val []byte, i int) (int, []byte) {
 	if !ok {
 		return 0, nil
 	}
-	d := gohtml.UnescapeString(string(val[i:j]))
+	ref := string(val[i:j])
+	if ref == "&fjlig;" { // the one name that stands for ASCII letters
+		return j - i, []byte("fj")
+	}
+	d := gohtml.UnescapeString(ref)
 	semi := val[j-1] == ';'
 	// What isn't decoded whole leaves the name's end (an ASCII letter or
-	// digit) in the text, before the ";" if there is one; no reference
-	// stands for an ASCII letter or digit.
+	// digit) in the text, before the ";" if there is one; no other
+	// reference stands for an ASCII letter or digit.
 	tail := d
 	if semi {
 		tail = strings.TrimSuffix(d, ";")

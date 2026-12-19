@@ -1,6 +1,7 @@
 package render
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -60,8 +61,10 @@ func TestUploadAttrsResolveRawHTMLLinks(t *testing.T) {
 		{"<div>\na </img src=\"_assets/a.png\"> b", `a </img src="_assets/a.png"> b`},
 		{"<div>\n<style>\n<img src=\"_assets/a.png\">\n</style>\n<img src=\"_assets/b.png\">\n</div>\n",
 			"<div>\n<style>\n<img src=\"_assets/a.png\">\n</style>\n<img src=\"/uploads/dev/b.png\">\n</div>\n"},
-		{"<div>\n<textarea><img src=\"_assets/a.png\"></textarea>\n</div>\n", "&lt;textarea><img src=\"/uploads/dev/a.png\">&lt;/textarea>"},
-		{`<script src="_assets/a.js"></script>`, `&lt;script src="_assets/a.js">&lt;/script>`},
+		// Read before defusing: a <textarea>'s text holds no tags, and a
+		// <script>'s src is resolved, then the tag defused.
+		{"<div>\n<textarea><img src=\"_assets/a.png\"></textarea>\n</div>\n", "&lt;textarea><img src=\"_assets/a.png\">&lt;/textarea>"},
+		{`<script src="_assets/a.js"></script>`, `&lt;script src="/uploads/dev/a.js">&lt;/script>`},
 	}
 	for _, c := range cases {
 		got := render(t, c.src, Env{Uploads: uploadAttrsResolve})
@@ -74,11 +77,12 @@ func TestUploadAttrsResolveRawHTMLLinks(t *testing.T) {
 	}
 }
 
-// With NoStyle a <style> is text, so what it held is HTML the browser reads,
-// its links resolved; the <style> stays text.
+// With NoStyle a <style> is text, yet the rewriter reads the bytes before
+// defusing, so what the <style> held stays as written (a broken image at
+// worst), and the <style> stays text.
 func TestUploadAttrsKeepNoStyle(t *testing.T) {
 	got := render(t, "<div>\n<style>\n<img src=\"_assets/a.png\">\n</style>\n</div>\n", Env{Uploads: uploadAttrsResolve, NoStyle: true})
-	expectIn(t, got, "&lt;style>", "&lt;/style>", `<img src="/uploads/dev/a.png">`)
+	expectIn(t, got, "&lt;style>", "&lt;/style>", `<img src="_assets/a.png">`)
 	expectNot(t, got, "<style")
 }
 
@@ -95,6 +99,13 @@ func TestUploadAttrsWriteOnlySafeURLs(t *testing.T) {
 		{`/u/a>b.png`, `<img src=_assets/q.png>`, `<img src=_assets/q.png>`},
 		{`/u/a--`, `<img src=_assets/q.png>`, `<img src=_assets/q.png>`},
 		{`/u/a]`, `<img src=_assets/q.png>`, `<img src=_assets/q.png>`},
+		{`/u/a!`, `<img src=_assets/q.png>`, `<img src=_assets/q.png>`},
+		// Ending in an attribute's name defuseHTML renames, before " =".
+		{`/u/srcdoc`, `<img srcset="_assets/q.png =x">`, `<img srcset="_assets/q.png =x">`},
+		{`/u/ping`, `<img srcset="_assets/q.png =x">`, `<img srcset="_assets/q.png =x">`},
+		{`/u/id`, `<img srcset="_assets/q.png =x">`, `<img srcset="_assets/q.png =x">`},
+		{`/u/name`, `<img srcset="_assets/q.png =x">`, `<img srcset="_assets/q.png =x">`},
+		{`/u/for`, `<img srcset="_assets/q.png =x">`, `<img srcset="_assets/q.png =x">`},
 		{`/u/a,b.png`, `<img srcset="_assets/q.png 2x">`, `<img srcset="_assets/q.png 2x">`},
 		{`/u/a,b.png`, `<img src="_assets/q.png">`, `<img src="/u/a,b.png">`},
 		{`/u/x id=y`, `<img src="_assets/q.png">`, `<img src="_assets/q.png">`},
@@ -106,8 +117,26 @@ func TestUploadAttrsWriteOnlySafeURLs(t *testing.T) {
 		expectIn(t, render(t, c.src, Env{Uploads: to(c.url)}), c.want)
 	}
 	// A tag that runs to the raw HTML's end is the browser's to finish.
-	if got := string(resolveUploadAttrs([]byte(`<img src="_assets/a.png"`), uploadAttrsResolve)); got != `<img src="_assets/a.png"` {
+	if got := string(resolveUploadAttrs([]byte(`<img src="_assets/a.png"`), uploadAttrsResolve, nil)); got != `<img src="_assets/a.png"` {
 		t.Errorf("unclosed tag: %s", got)
+	}
+}
+
+// A chunk of raw HTML is read alone, while the browser goes on from the
+// chunk before: here still in an iframe's title, so the srcset's quote
+// ends it and the URL's words become the iframe's attributes. Defusing
+// runs on what the rewriter wrote, so a srcdoc, ping or id it spells
+// is renamed (or the link stays as written), never let through.
+func TestUploadAttrsAcrossChunksStayDefused(t *testing.T) {
+	unrenamed := regexp.MustCompile(`(?i)(^|[^-])(srcdoc|ping)[\t\n\f\r ]*=|(^|[\t\n\f\r /"'])id[\t\n\f\r ]*=[\t\n\f\r ]*[^u\t\n\f\r ]`)
+	for _, word := range []string{"&#115;rcdoc", "&#112;ing", "&#105;d"} {
+		src := "<iframe title=\"\n\n<img srcset=\"_assets/a.png?/" + word +
+			" =&lt;form method=post action=/delete/x&gt;&lt;button&gt;Go&lt;/button&gt;\">\n"
+		for _, uploads := range []func(string) (string, bool){uploadAttrsResolve, nil} {
+			if got := render(t, src, Env{Uploads: uploads}); unrenamed.MatchString(got) {
+				t.Errorf("%s: let through:\n%s", word, got)
+			}
+		}
 	}
 }
 
@@ -138,19 +167,20 @@ func TestUploadAttrsReadTagsAsTheBrowser(t *testing.T) {
 		{`<img src= > <img src="  "><img src=_assets/a.png>`, `<img src= > <img src="  "><img src=` + a + ">"},
 		{`<img src="_assets/a.png"<`, `<img src="_assets/a.png"<`},
 	} {
-		if got := string(resolveUploadAttrs([]byte(c.raw), uploadAttrsResolve)); got != c.want {
+		if got := string(resolveUploadAttrs([]byte(c.raw), uploadAttrsResolve, nil)); got != c.want {
 			t.Errorf("%q:\n got %q\nwant %q", c.raw, got, c.want)
 		}
 	}
 }
 
-// Raw HTML's resolved links don't go into Env.Links: raw HTML adds nothing
-// there, resolved or not.
-func TestUploadAttrsAddNoLinks(t *testing.T) {
+// Raw HTML's resolved links go into Env.Links as their URLs, so the
+// page's Files (pageFiles) see the upload; links left as written don't.
+func TestUploadAttrsAddTheirLinks(t *testing.T) {
 	var links []string
-	render(t, "![a](x.png) <img src=\"_assets/a.png\">\n", Env{Uploads: uploadAttrsResolve, Links: &links})
-	if !slices.Equal(links, []string{"x.png"}) {
-		t.Errorf("links: %q", links)
+	render(t, "![a](x.png) <img src=\"_assets/a.png\" srcset=\"_assets/b.png 2x, c.png 3x\"> <a href=\"y.pdf\">y</a>\n",
+		Env{Uploads: uploadAttrsResolve, Links: &links})
+	if want := []string{"x.png", "/uploads/dev/a.png", "/uploads/dev/b.png"}; !slices.Equal(links, want) {
+		t.Errorf("links: %q, want %q", links, want)
 	}
 }
 
@@ -163,6 +193,8 @@ func TestUploadAttrsDecodeAsTheBrowser(t *testing.T) {
 		{"&amp;", "&"}, {"&amp", "&"}, {"&amp=1", "&amp=1"}, {"&ampx", "&ampx"},
 		{"&copy;", "©"}, {"&copyx;", "&copyx;"}, {"&hellip;", "…"}, {"&hellip", "&hellip"},
 		{"&semi;", ";"}, {"&nope;", "&nope;"}, {"a&", "a&"}, {"&&lt;", "&<"},
+		{"&#9", "\t"}, {"&#4294967391;", "\uFFFD"}, {"&#x10FFFF;", "\U0010FFFF"}, {"&#x110000", "\uFFFD"},
+		{"&#xD800;", "\uFFFD"}, {"&#128;", "€"}, {"&#x0000000041;", "A"}, {"&fjlig;", "fj"}, {"&fjlig", "&fjlig"},
 	} {
 		got, at := decodeAttr([]byte(c.raw))
 		if got != c.want || len(at) != len(got)+1 || at[len(got)] != len(c.raw) {
@@ -187,35 +219,51 @@ func uploadAttrsSyntax(s string) string {
 }
 
 // FuzzUploadAttrs: resolving raw HTML's links adds no tag or attribute,
-// whatever the text: with every link resolved to one URL, the bytes that
-// make tags and attributes are those of the render without, in the same
-// order, and as many tags start; where nothing resolves the render is the
-// one without Uploads, byte for byte.
+// whatever the text and whatever URL the links resolve to (one URL, or
+// one made of the link itself): the bytes that make tags and attributes
+// are those of the render without, in the same order, as many tags start,
+// and no more comments or CDATA sections close. Where nothing resolves,
+// or only to URLs that can't be written (ending in "!"), the render is
+// the one without Uploads, byte for byte.
 func FuzzUploadAttrs(f *testing.F) {
 	for _, s := range []string{
 		`<img src="_assets/a.png">`, `<img srcset="a.png 1x, b.png 2x">`, `x <a href=a&#95;b>y</a>`,
 		`<img title='src="x"' src=y>`, `<!-- <img src=x> --><img src=y>`, "<style><img src=x></style>",
 		"<div\nsrc=x>\n\n<img src='a", `<video poster=x src=y>`, `<img srcset="a 1x&#44b">`,
+		"<iframe title=\"\n\n<img srcset=\"a?/&#115;rcdoc =&lt;form&gt;\">", "<div><!--\n\n<img src=x->",
 	} {
 		f.Add(s)
 	}
-	resolveAll := func(string) (string, bool) { return "/uploads/dev/a.png", true }
-	none := func(string) (string, bool) { return "", false }
+	resolving := []func(string) (string, bool){
+		func(string) (string, bool) { return "/uploads/dev/a.png", true },
+		func(href string) (string, bool) { return "/uploads/dev/" + href, true },
+		func(href string) (string, bool) { return "/uploads/dev/" + href + "/x", true },
+	}
+	unwritable := []func(string) (string, bool){
+		func(string) (string, bool) { return "", false },
+		func(href string) (string, bool) { return "/uploads/dev/" + href + "!", true },
+	}
 	f.Fuzz(func(t *testing.T, src string) {
 		for _, inline := range []bool{false, true} {
 			plain := Markdown(src, &Env{}, inline)
-			if got := Markdown(src, &Env{Uploads: none}, inline); got != plain {
-				t.Fatalf("nothing resolved, yet changed:\n%q\n%q", got, plain)
+			for _, uploads := range unwritable {
+				if got := Markdown(src, &Env{Uploads: uploads}, inline); got != plain {
+					t.Fatalf("nothing resolved, yet changed:\n%q\n%q", got, plain)
+				}
 			}
-			got := Markdown(src, &Env{Uploads: resolveAll}, inline)
-			uploadAttrsSame(t, got, plain)
+			for _, uploads := range resolving {
+				uploadAttrsSame(t, Markdown(src, &Env{Uploads: uploads}, inline), plain)
+			}
 		}
-		raw := string(defuseHTML([]byte(src)))
-		uploadAttrsSame(t, string(resolveUploadAttrs([]byte(raw), resolveAll)), raw)
+		plain := string(defuseHTML([]byte(src)))
+		for _, uploads := range resolving {
+			uploadAttrsSame(t, string(defuseHTML(resolveUploadAttrs([]byte(src), uploads, nil))), plain)
+		}
 	})
 }
 
-// uploadAttrsSame: got has the tags and attributes of plain, no more.
+// uploadAttrsSame: got has the tags and attributes of plain, no more, and
+// closes no more comments or CDATA sections.
 func uploadAttrsSame(t *testing.T, got, plain string) {
 	t.Helper()
 	if uploadAttrsSyntax(got) != uploadAttrsSyntax(plain) {
@@ -223,5 +271,10 @@ func uploadAttrsSame(t *testing.T, got, plain string) {
 	}
 	if g, p := len(htmlTagRE.FindAllString(got, -1)), len(htmlTagRE.FindAllString(plain, -1)); g != p {
 		t.Fatalf("%d tags, not %d:\n%q\n%q", g, p, got, plain)
+	}
+	for _, end := range []string{"-->", "--!>", "]]>"} {
+		if g, p := strings.Count(got, end), strings.Count(plain, end); g > p {
+			t.Fatalf("%d %s, not %d:\n%q\n%q", g, end, p, got, plain)
+		}
 	}
 }
