@@ -95,7 +95,7 @@ func (e *prefixed) Error() string { return e.prefix + ": " + e.err.Error() }
 func (e *prefixed) Unwrap() error { return e.err }
 
 // skipped: err with each Skipped in it, alone, joined, prefixed or
-// wrapped once, seen with n's names.
+// wrapped once, seen with n's names; err itself where it holds none.
 func (n Names) skipped(err error) error {
 	switch e := err.(type) {
 	case *prefixed:
@@ -103,6 +103,10 @@ func (n Names) skipped(err error) error {
 	case *storage.Skipped:
 		return &storage.Skipped{Entries: n.entries(e.Entries), Folders: n.rels(e.Folders), Pages: n.rels(e.Pages), Files: n.rels(e.Files)}
 	case interface{ Unwrap() []error }:
+		var s *storage.Skipped
+		if !errors.As(err, &s) {
+			return err // nothing to translate: its type and words kept
+		}
 		var errs []error
 		for _, one := range e.Unwrap() {
 			errs = append(errs, n.skipped(one))

@@ -287,6 +287,18 @@ func TestUnderTranslatesASkippedWrapped(t *testing.T) {
 	}
 }
 
+// TestUnderKeepsAJoinWithoutSkipped: an error wrapping several with no
+// Skipped among them is handed on as it is, its type and words kept, as
+// one wrapping one is (review 2, finding 5).
+func TestUnderKeepsAJoinWithoutSkipped(t *testing.T) {
+	t.Parallel()
+	inner := fmt.Errorf("%w and %w", io.EOF, io.ErrUnexpectedEOF)
+	err := Below("dev").err(inner)
+	if errors.Unwrap(err) != inner || err.Error() != "dev: "+inner.Error() {
+		t.Errorf("err: %q, under it %#v; want %#v as it is, the store's folder named", err, errors.Unwrap(err), inner)
+	}
+}
+
 func underLandCheck(t *testing.T, st storage.Store, f *underFake) {
 	var hooked []any
 	f.hooks = Below("dev").Hooks(storage.Hooks{
