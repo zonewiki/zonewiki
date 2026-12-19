@@ -100,6 +100,18 @@ func (pg *Pages) Taken(user string, s *EditorSave) bool {
 	return n.takenSave == takenSaveOf(s) && time.Since(n.At) <= leftDraftDays*24*time.Hour
 }
 
+// HoldsFrom: the page holds the text the save s was sent from (its
+// file_hash; no page at all for a new page's save, sent from none): a
+// replay of s that Taken knows may then be a new save of the same text
+// (the page reverted to it, or deleted and made again, since it was
+// taken), so it is no taken one (replayTaken in go/internal/web).
+func (s *EditorSave) HoldsFrom() bool {
+	if s.Current == nil {
+		return s.FileHash == ""
+	}
+	return s.FileHash != "" && mdtext.ContentHash(*s.Current) == s.FileHash
+}
+
 // takenSaveOf: the save s as its note knows it: its text's hash, the hash
 // it was sent from, a section's range.
 func takenSaveOf(s *EditorSave) takenSave {

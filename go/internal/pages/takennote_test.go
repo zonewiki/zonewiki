@@ -64,7 +64,8 @@ func takenNotePathOf(t *testing.T, pg *Pages) string {
 	return p
 }
 
-// A note older than a left draft is kept, one that doesn't parse and one
+// A note older than a left draft is kept, one that doesn't parse, an empty
+// one (null, {}) and one
 // that can't be read (a folder in its place) are no note: the copy is
 // then saved as any save on leaving.
 func TestAnOldOrBrokenNoteIsNoNote(t *testing.T) {
@@ -88,6 +89,14 @@ func TestAnOldOrBrokenNoteIsNoNote(t *testing.T) {
 	}
 	if pg.Taken("alice", x) {
 		t.Error("a note that doesn't parse is taken")
+	}
+	for _, empty := range []string{"null", "{}"} {
+		if err := os.WriteFile(p, []byte(empty), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if pg.Taken("alice", x) || pg.Taken("alice", takenNoteSave("", "")) {
+			t.Errorf("a note of %s is taken", empty)
+		}
 	}
 	if err := os.Remove(p); err != nil || os.Mkdir(p, 0o700) != nil {
 		t.Fatal(err)
@@ -126,5 +135,29 @@ func TestNoNoteForAVisitorOrWithoutTheLock(t *testing.T) {
 	}
 	if err := pg.NoteTaken(ph, "alice", x); err == nil {
 		t.Error("a note not written said written")
+	}
+}
+
+// A save holds its from-text where the page's hash is its file_hash, or,
+// for a new page's (none), where no page is; not where the page moved
+// off it or was deleted since.
+func TestASaveHoldsItsFromTextOnlyThere(t *testing.T) {
+	t.Parallel()
+	h0, h1 := "h0 text", "h1 text"
+	for what, c := range map[string]struct {
+		current *string
+		from    string
+		want    bool
+	}{
+		"the page at it":         {&h0, mdtext.ContentHash(h0), true},
+		"the page moved off":     {&h1, mdtext.ContentHash(h0), false},
+		"the page deleted":       {nil, mdtext.ContentHash(h0), false},
+		"a new page's, none yet": {nil, "", true},
+		"a new page's, one made": {&h0, "", false},
+	} {
+		s := &EditorSave{Slug: "p", Text: "x", FileHash: c.from, Current: c.current}
+		if s.HoldsFrom() != c.want {
+			t.Errorf("%s: HoldsFrom %v", what, !c.want)
+		}
 	}
 }

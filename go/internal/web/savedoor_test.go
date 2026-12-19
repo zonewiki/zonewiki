@@ -272,3 +272,95 @@ func TestABaseIsKeptOnlyForAWholePagesSaveOnLeaving(t *testing.T) {
 		}
 	}
 }
+
+// saveDoorReplay: form, a save on leaving, as its copy posts it again.
+func saveDoorReplay(form url.Values) url.Values {
+	replay := url.Values{"replay": {"1"}}
+	for k, v := range form {
+		replay[k] = v
+	}
+	return replay
+}
+
+// saveDoorKeptAgain: alice's replay of form, noted taken but sent from
+// the text notes holds again (text), is kept as her left draft and
+// answered so (409 left: true, the page's hash), never taken and never
+// written over the page.
+func saveDoorKeptAgain(t *testing.T, wk *wiki.Wiki, sv *Server, form url.Values, text string) {
+	t.Helper()
+	w := saveDoorPost(sv, "alice", saveDoorReplay(form))
+	if a := saveDoorAnswer(t, w); w.Code != http.StatusConflict || a["taken"] != nil || a["left"] != true || a["file_hash"] != mdtext.ContentHash(text) {
+		t.Errorf("the replay onto the text it was sent from: %d %.300s", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != text {
+		t.Errorf("notes after the replay: %q, %v", got, err)
+	}
+	if d, ok := wk.Pages.DraftLeft("alice", "notes"); !ok || d.Content != form.Get("content") || d.Base != text {
+		t.Errorf("alice's left draft: %v %+v", ok, d)
+	}
+}
+
+// Alice's save on leaving x, taken, then reverted by bob; she makes the
+// same edit again offline and closes the tab. Her copy (x from the
+// text's hash again) is the noted save, but the page holds the text it
+// was sent from: kept as her left draft for the banner, the revert left
+// as it is; never dropped as taken.
+func TestAReplayOfAnEditMadeAgainAfterARevertIsKeptAsADraft(t *testing.T) {
+	text := "# Notes\n\nKept words.\n"
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	sv := web(wk)
+	x := url.Values{"content": {"# Notes\n\nAlice's words.\n"}, "file_hash": {mdtext.ContentHash(text)}, "leaving": {"1"}, "merge": {"1"}}
+	if w := saveDoorPost(sv, "alice", x); w.Code != http.StatusOK {
+		t.Fatalf("alice's save on leaving: %d %.300s", w.Code, w.Body.String())
+	}
+	if w := saveDoorPost(sv, "bob", url.Values{"content": {text}, "file_hash": {mdtext.ContentHash(x.Get("content"))}}); w.Code != http.StatusOK {
+		t.Fatalf("bob's revert: %d %.300s", w.Code, w.Body.String())
+	}
+	saveDoorKeptAgain(t, wk, sv, x, text)
+}
+
+// A save kept by keep_left=1 leaves the page at the text it was sent
+// from: the draft discarded and the same text left again offline, its
+// copy is kept as the left draft again (409 left: true), never taken
+// with no draft.
+func TestAReplayOfAKeptLeftSaveIsKeptAgain(t *testing.T) {
+	text := "# Notes\n\nKept words.\n"
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	sv := web(wk)
+	kept := url.Values{"content": {"# Notes\n\nkept\n"}, "file_hash": {mdtext.ContentHash(text)}, "keep_left": {"1"}}
+	if w := saveDoorPost(sv, "alice", kept); w.Code != http.StatusNoContent {
+		t.Fatalf("alice's keep_left: %d %.300s", w.Code, w.Body.String())
+	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wk.Pages.DropDraft(ph, "alice", "notes", kept.Get("content"), "") // discarded
+	})
+	if _, ok := wk.Pages.DraftLeft("alice", "notes"); ok {
+		t.Fatal("the draft not discarded")
+	}
+	saveDoorKeptAgain(t, wk, sv, kept, text)
+}
+
+// A new page alice made on leaving (taken), deleted since, and made
+// again with the same text offline: her copy, sent from no page, finds
+// none, so no banner could offer it; it makes the page again, as any
+// save on leaving, never dropped as taken.
+func TestAReplayOfANewPageMadeAgainAfterItsDeleteMakesIt(t *testing.T) {
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"other": "# Other\n"})
+	sv := web(wk)
+	x := url.Values{"content": {"# Notes\n\nAlice's words.\n"}, "leaving": {"1"}}
+	if w := saveDoorPost(sv, "alice", x); w.Code != http.StatusOK {
+		t.Fatalf("alice's new page on leaving: %d %.300s", w.Code, w.Body.String())
+	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Pages.DeletePageOp(ph, asker.User("bob"), "notes", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	w := saveDoorPost(sv, "alice", saveDoorReplay(x))
+	if a := saveDoorAnswer(t, w); w.Code != http.StatusOK || a["taken"] != nil {
+		t.Errorf("the replay of the page made again: %d %.300s", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != x.Get("content") {
+		t.Errorf("notes after the replay: %q, %v", got, err)
+	}
+}

@@ -514,7 +514,7 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	if sv.replayTaken(w, r, s) {
+	if sv.replayTaken(ph, w, r, s) {
 		return
 	}
 	if r.PostFormValue("leaving") == "1" && r.PostFormValue("replay") != "1" {
@@ -572,11 +572,30 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 // the next editor of the page (replay=1), whose text is the user's last
 // save on leaving Zonewiki took (Pages.Taken): answered 200 {taken: true,
 // file_hash: the page's hash now (none where no page is)}, nothing
-// written, so the editor drops the copy (true). Any other is saved as
-// any save on leaving (false).
-func (sv *Server) replayTaken(w http.ResponseWriter, r *http.Request, s *pages.EditorSave) bool {
+// written, so the editor drops the copy (true). Where the page holds the
+// text the save was sent from again (HoldsFrom: reverted to it since, or
+// deleted and made again), the copy may be the same edit made again: it
+// is kept as the user's left draft, the page left as it is, and answered
+// as a refused save on leaving whose draft was kept (409 left: true), for
+// the banner to offer; written, it would undo the revert unseen. A new
+// page's copy where no page is now can't wait for a banner (none is
+// offered on a page not there): saved as any save on leaving (false), as
+// is any other replay.
+func (sv *Server) replayTaken(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request, s *pages.EditorSave) bool {
 	if r.PostFormValue("replay") != "1" || !sv.wk.Pages.Taken(userOf(r).Name, s) {
 		return false
+	}
+	if s.HoldsFrom() {
+		if s.Current == nil {
+			return false
+		}
+		hash := sv.wk.Pages.KeepGivenBase(*s.Current) // a section's draft is spliced into it (keepLeftDraft)
+		if err := sv.keepLeftDraft(ph, r, s); err != nil {
+			serverError(w, r, err) // not kept: the copy stays and is tried again
+			return true
+		}
+		writeJSON(w, http.StatusConflict, M{"error": "file_changed", "file_hash": hash, "left": true})
+		return true
 	}
 	answer := M{"taken": true}
 	if s.Current != nil {
