@@ -221,17 +221,15 @@ func (s *Settings) MembersIn(p place.Place) (list MemberList, ok bool) {
 
 // takesIn: the entry takes user in: everyone any asker (a visitor, and
 // Zonewiki itself, which has no name, too); a user the asker of that name;
-// a group who is in it (MemberOf: named on them or by way of a group theirs
-// is part of, and not disabled); every user a user of the wiki; the admins
-// whoever is an admin (and not disabled).
+// every user a user of the wiki; the admins whoever is an admin (and not
+// disabled). A group's entry is never asked: RoleIn looks its people up
+// (the list's groups), and no list holds one among its words.
 func (e MemberEntry) takesIn(s *Settings, name string) bool {
 	switch e.who {
 	case anyone:
 		return true
 	case aUser:
 		return e.name == name
-	case aGroup:
-		return s.MemberOf(name, e.name)
 	case everyUser:
 		return s.Users[name] != nil
 	case theAdmins:
