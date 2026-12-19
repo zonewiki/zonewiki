@@ -328,7 +328,7 @@ func (pg *Pages) taskRewrite(user access.Asker, moves map[string]string, into fu
 			return text
 		}
 		for _, o := range slices.Sorted(maps.Keys(moves)) {
-			text = pg.rewriteLinksSeenBy(pg.SettingsUnder(user), text, o, moves[o], "", "", readers)
+			text = pg.rewriteLinksSeenBy(pg.SettingsUnder(user), text, o, moves[o], pg.taskLinksFrom(owner), "", readers)
 		}
 		return text
 	}

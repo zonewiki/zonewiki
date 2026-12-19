@@ -141,35 +141,42 @@ func slashDir(p string) string {
 // section (a heading's text), links without an #anchor of their own point
 // at that heading of newSlug (a note appended to a page is that
 // section now). Wikilinks and markdown links (relative, .md, /page/) keep
-// their style, anchor and title; relative hrefs are recomputed from
-// source's folder. Code is left alone. A wikilink that names its page
-// keeps its words where not every reader of source sees newSlug
-// (keepWords).
+// their style, anchor and title; links resolve from source and are
+// written from it (LinksFrom: place.ResolveLink's candidates,
+// place.ResolveHref; place.LinkFor, place.HrefFor). Code is left alone.
+// A wikilink that names its page keeps its words where not every reader
+// of source sees newSlug (keepWords).
 func (pg *Pages) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
-	return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, source, section, pg.PlaceOf(source))
+	return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, pg.LinksFrom(source), section, pg.PlaceOf(source))
 }
 
-// rewriteLinksSeenBy: RewritePageLinks for a text that those who see
-// readers' place read, which needn't be source's: a task's (TaskReaders);
-// who sees which place asked under s (a move's: its mover's, SettingsUnder).
-func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, source, section string, readers place.Place) string {
+// rewriteLinksSeenBy: RewritePageLinks for a text whose links resolve
+// from f and that those who see readers' place read, which needn't be a
+// page's: a task's (TaskReaders, taskLinksFrom); who sees which place
+// asked under s (a move's: its mover's, SettingsUnder). A wikilink is
+// re-pointed where any rel it may name (place.LinkCandidates, no page
+// asked) is oldSlug; a link f can't write newSlug for stays as written,
+// and so does every link from the zero From.
+func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug string, f place.From, section string, readers place.Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
-		if page := strings.TrimSpace(l.Page); page == "" || page != oldSlug && mdtext.ToSlug(l.Page) != oldSlug {
+		page := strings.TrimSpace(l.Page)
+		if !slices.Contains(place.LinkCandidates(f, page), oldSlug) {
 			return m
 		}
-		top := mdtext.TopLink(l.Page)
+		link := place.LinkFor(f, page, newSlug) // "/"-led where page was (mdtext.TopLink)
+		if link == "" {
+			return m
+		}
 		l.Page = newSlug
 		if !l.HasSection && section != "" {
 			l.Section, l.HasSection = section, true
 		}
-		if l = pg.keepWords(s, l, m, readers); top {
-			l.Page = "/" + l.Page // still from the top (mdtext.TopLink)
-		}
+		l = pg.keepWords(s, l, m, readers) // judged by the rel, then written
+		l.Page = link
 		return l.String()
 	})
-	sourceDir := slashDir(source)
 	anchor := ""
 	if section != "" {
 		anchor = "#" + render.SectionAnchor(section)
@@ -179,19 +186,26 @@ func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, 
 		if !strings.HasPrefix(rest, "#") {
 			rest = anchor + rest
 		}
-		if strings.HasPrefix(m.href, "/page/") {
-			if m.href[len("/page/"):] == oldSlug {
-				return m.prefix + "/page/" + newSlug + rest
-			}
+		target, form, ok := place.ResolveHref(f, m.href)
+		if !ok || target != oldSlug {
 			return text[m.start:m.end]
 		}
-		target, isMd := pagefiles.LinkTarget(m.href, source)
-		if target != oldSlug || target == "" {
+		href := place.HrefFor(f, newSlug, form)
+		if href == "" {
 			return text[m.start:m.end]
 		}
-		return m.prefix + pagefiles.RelHref(newSlug, sourceDir, isMd) + rest
+		return m.prefix + href + rest
 	})
 	return mdtext.UnmaskCode(text, stash)
+}
+
+// taskLinksFrom: the From a task's text of owner's files resolves its
+// links from: its owner's space (place.OwnerSpace), under the wiki's
+// layout as it is now; under OneStore the wiki's top, as before. The
+// zero From, which re-points none, for an owner of no space.
+func (pg *Pages) taskLinksFrom(owner access.Owner) place.From {
+	key, _ := place.OwnerSpace(owner)
+	return place.FromSpace(pg.Store.Layout(), key)
 }
 
 // referenceWrites: what a note's append writes of the pages whose links to
@@ -262,7 +276,7 @@ func (pg *Pages) taskReferences(into func(place.Place) bool, oldSlug, newSlug, s
 		if !into(readers) {
 			return text
 		}
-		return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, "", section, readers)
+		return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, pg.taskLinksFrom(owner), section, readers)
 	}
 }
 
