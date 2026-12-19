@@ -437,7 +437,8 @@ func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths
 		text = pg.rebaseLinks(pg.SettingsUnder(user), content, p.Slug, newSlug, moves)
 	}
 	if moving {
-		text, err = TakenText(plan, p.Slug, newSlug, pg.PlaceOf(p.Slug), pg.PlaceOf(newSlug), pg.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
+		from, to := pg.PlaceOf(p.Slug), pg.PlaceOf(newSlug)
+		text, err = TakenText(plan, p.Slug, newSlug, from, to, pg.SettingsUnder(user).WithinIn(to, uploadsPlace(from)), pg.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
 		if err != nil {
 			return pagefiles.FileWrite{}, at, false, &pagefiles.FileErr{Path: p.Path, Err: err}
 		}

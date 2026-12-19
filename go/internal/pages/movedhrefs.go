@@ -136,24 +136,26 @@ func uploadKey(p place.Place, file string) (string, bool) {
 	return folder + "/" + file, ok
 }
 
-// movedUploadHref: the link that the relative link to name in from's
-// uploads, written as link on the page oldSlug, is written as once the
-// page is newSlug in to: to the copy the move takes along (plan) or, in
+// movedUploadHref: how a relative link to name, a file of from's uploads
+// written as link on a page moving to newSlug in to, is written there: to
+// the copy the move takes along (copies: the page's, by uploadKey) or, in
 // the same place, to the file itself, relative from the new path (link as
 // written where it reaches that file from there too); to a file the page
 // leaves behind (a move to a place of the same people, into no one's, or
-// of a name no file has), its absolute /uploads/… address, so the link
-// never names a file of the same name where the page is now. What follows
-// the file's name (a ?query, a #fragment) is kept. ok false: none can be
-// written.
-func movedUploadHref(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, name, link string) (string, bool) {
+// of a name no file has), its absolute /uploads/… address where every
+// reader of to sees from (seen), so the link never names a file of the
+// same name where the page is now, and otherwise link as written (leading
+// nowhere, or to a file of to its readers see), as the address would name
+// a space they may not. What follows the file's name (a ?query, a
+// #fragment) is kept. ok false: none can be written.
+func movedUploadHref(copies map[string]string, newSlug string, from, to place.Place, seen bool, name, link string) (string, bool) {
 	keep := ""
 	if i := strings.IndexAny(link, "?#"); i >= 0 {
 		keep = link[i:]
 	}
 	target, relative := name, uploadsPlace(from) == uploadsPlace(to)
 	if key, ok := uploadKey(from, name); ok {
-		if copied, ok := plan.names[oldSlug][key]; ok {
+		if copied, ok := copies[key]; ok {
 			target, relative = copied, true
 		}
 	}
@@ -168,30 +170,33 @@ func movedUploadHref(plan UploadPlan, oldSlug, newSlug string, from, to place.Pl
 			return "", false // a copy: its address alone names it, built from to
 		}
 	}
+	if !seen {
+		return link, true
+	}
 	u := pagefiles.UploadAddressURL(from, name)
 	return u + keep, u != ""
 }
 
 // attrHref: href escaped for an HTML attribute's value as the render
-// escapes what it writes there (render.AttrURL); where that refuses it,
+// escapes what it writes there (render.SafeUploadURL); where that refuses it,
 // the same address with what follows its name dropped, then with its
 // last byte percent-encoded (an end "-", "/id", "ping" or "srcdoc" the
 // render won't write; ResolveUpload and the routes decode it). ok false:
 // none of them can be written.
 func attrHref(href string, srcset bool) (string, bool) {
-	if esc, ok := render.AttrURL(href, srcset); ok {
+	if esc, ok := render.SafeUploadURL(href, srcset); ok {
 		return esc, true
 	}
 	if i := strings.IndexAny(href, "?#"); i >= 0 {
 		href = href[:i]
-		if esc, ok := render.AttrURL(href, srcset); ok {
+		if esc, ok := render.SafeUploadURL(href, srcset); ok {
 			return esc, true
 		}
 	}
 	if href == "" || href[len(href)-1] == '/' {
 		return "", false
 	}
-	return render.AttrURL(href[:len(href)-1]+fmt.Sprintf("%%%02X", href[len(href)-1]), srcset)
+	return render.SafeUploadURL(href[:len(href)-1]+fmt.Sprintf("%%%02X", href[len(href)-1]), srcset)
 }
 
 // uploadHrefLeft: whether rebaseLinks leaves href, a markdown link's on

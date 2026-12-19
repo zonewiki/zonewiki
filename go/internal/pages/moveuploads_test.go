@@ -180,7 +180,8 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 // links and images (with a title, in angle brackets, with spaces in the
 // name), a reference, HTML attributes quoted or not and each address of a
 // srcset, a ?query or a #fragment after the name, and the wiki's own
-// address before it (base-url); another site's stays as written.
+// address before it (base-url); its /uploads/ address too; another
+// site's stays as written, as does a link to another space's file.
 func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
@@ -207,6 +208,10 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 		"[r](https://example.com/go?to=/_assets/a.png)\n":        "[r](https://example.com/go?to=/_assets/a.png)\n",
 		"[o](https://example.com/_assets/a.png)\n":               "[o](https://example.com/_assets/a.png)\n",
 		"`/_assets/a.png`\n":                                     "`/_assets/a.png`\n",
+		"[u](/uploads/main/doc.pdf?v=2#page=3)\n":                "[u](/uploads/dev/doc.pdf?v=2#page=3)\n",
+		"[u](https://wiki.example.org/uploads/main/a.png)\n":     "[u](https://wiki.example.org/uploads/dev/a.png)\n",
+		"[u](https://example.com/uploads/main/a.png)\n":          "[u](https://example.com/uploads/main/a.png)\n",
+		"[u](/uploads/dev/a.png)\n":                              "[u](/uploads/dev/a.png)\n",
 	} {
 		movesPutFile(t, cn, "x.md", []byte(text))
 		plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
@@ -275,10 +280,11 @@ func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
 }
 
 // takenTextOf: TakenText of the page oldSlug moving to newSlug, its
-// places cn's; a failure fails t.
+// places and who sees them cn's; a failure fails t.
 func takenTextOf(t *testing.T, cn *Pages, plan UploadPlan, oldSlug, newSlug, text string) string {
 	t.Helper()
-	out, err := TakenText(plan, oldSlug, newSlug, cn.PlaceOf(oldSlug), cn.PlaceOf(newSlug), text)
+	from, to := cn.PlaceOf(oldSlug), cn.PlaceOf(newSlug)
+	out, err := TakenText(plan, oldSlug, newSlug, from, to, cn.Settings().WithinIn(to, uploadsPlace(from)), text)
 	if err != nil {
 		t.Fatal(err)
 	}

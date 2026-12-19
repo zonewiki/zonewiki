@@ -228,7 +228,10 @@ var (
 	linkAttrRE    = regexp.MustCompile(`(?i)\s(?:src|href|poster)=$`)
 	// uploadsAddrRE: an upload's address under UploadsPrefix (a space's:
 	// "main", "dev", "~alice", "~alice/journal"; never a task's), what a
-	// move writes for a file a page leaves behind (movedUploadHref).
+	// move writes for a file a page leaves behind (movedUploadHref). The
+	// names are those place.GroupNameRE and UserNameRE allow; a "~"
+	// written %7E is not read, so that file stays where it is and the
+	// link as written (fails closed, as an escaped link: finding 12).
 	uploadsAddrRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/uploads/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/[^\s()"'<>/]+`)
 )
 
@@ -446,10 +449,11 @@ func (c uploadCopy) body(files storage.Files) func(w io.Writer) error {
 // one pass: its absolute links to the files it takes along (plan) at their
 // copies, the wiki's address before one and what follows its name kept;
 // its relative links (relativeUploadRefs), each resolved with oldSlug, as
-// movedUploadHref writes them for newSlug; links that resolve to no upload
-// as written, as is the rest, code too. err: a link it can't write (no
-// text it would write names another file).
-func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, text string) (string, error) {
+// movedUploadHref writes them for newSlug (seen: whether every reader of
+// to sees from, so an address may name it); links that resolve to no
+// upload as written, as is the rest, code too. err: a link it can't write
+// (no text it would write names another file).
+func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, seen bool, text string) (string, error) {
 	masked, stash := mdtext.MaskCode(text)
 	type edit struct {
 		start, end int
@@ -470,7 +474,7 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, t
 		if !ok {
 			continue
 		}
-		href, ok := movedUploadHref(plan, oldSlug, newSlug, from, to, name, r.link)
+		href, ok := movedUploadHref(plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
 		if ok && href == r.link {
 			continue
 		}

@@ -15,7 +15,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -57,9 +56,9 @@ func TestAMovedPagesUploadLinksNameTheSameFileFromItsNewFolder(t *testing.T) {
 
 // The render hands a markdown link's destination to its upload resolver
 // as written, escapes and character references and all, which
-// ResolveUpload refuses: such a link resolves before no move and after
-// none, so a move that leaves it as written names no other file (finding
-// 12, failing closed: the link is broken before as after).
+// ResolveUpload refuses (TestResolveUploadRefuses): such a link resolves
+// before no move and after none, so a move leaves it as written and it
+// names no other file (finding 12, failing closed: broken before as after).
 func TestAnEscapedUploadLinkResolvesNowhere(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
@@ -67,11 +66,6 @@ func TestAnEscapedUploadLinkResolvesNowhere(t *testing.T) {
 		text := "![x](" + href + ")\n"
 		if got := movedHrefsText(t, cn, layouttest.Space("dev", "x"), layouttest.Space("ops", "x"), text); got != text {
 			t.Errorf("%q moved as %q", text, got)
-		}
-		for _, rel := range []string{layouttest.Space("dev", "x"), layouttest.Space("ops", "x"), "x"} {
-			if name, ok := pagefiles.ResolveUpload(cn.PlaceOf(rel), rel, href); ok {
-				t.Errorf("%s on %s resolves as %q", href, rel, name)
-			}
 		}
 	}
 }
@@ -169,5 +163,58 @@ func TestAFolderMoveWritesEachPagesUploadLinksOnce(t *testing.T) {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", rel))); got != w {
 			t.Errorf("%s: %q, want %q", rel, got, w)
 		}
+	}
+}
+
+// A private page moved to a group with a link to a file that isn't there
+// keeps that link as written (finding 1 of round 1): an address of the
+// file where it would have stayed would name alice's private space to
+// every reader of dev; the file it shows is taken along and linked.
+func TestAPrivatePagesLinkToNoFileNamesNoPrivateSpaceWhereItGoes(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice", "journal"), "kept.png"), []byte("k"))
+	from, to := layouttest.Own("alice", "journal/plan"), layouttest.Space("dev", "sub/plan")
+	movesPutFile(t, cn, from+".md", []byte("![p](_assets/plan.png) <img src=\"_assets/plan.png\"> ![k](_assets/kept.png)\n"))
+	alice := access.AsUser("alice")
+	if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", yesTo(cn, alice, from, to)); err != nil {
+		t.Fatal(err)
+	}
+	want := "![p](_assets/plan.png) <img src=\"_assets/plan.png\"> ![k](../_assets/kept.png)\n"
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
+		t.Errorf("the moved page: %q, want %q", got, want)
+	}
+}
+
+// Two links to uploads that overlap in the text (a markdown link inside
+// an attribute's query) refuse the move rather than write either half.
+func TestTwoOverlappingUploadLinksRefuseTheMove(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	from, to := layouttest.Space("dev", "x"), layouttest.Space("dev", "d/x")
+	_, err := TakenText(UploadPlan{}, from, to, cn.PlaceOf(from), cn.PlaceOf(to), true, "<a href=_assets/a.png?](_assets/b.png)>a</a>\n")
+	if err == nil || !strings.Contains(err.Error(), "overlap") {
+		t.Errorf("moved: %v", err)
+	}
+}
+
+// An HTML link whose query the render won't write (an end "-") is written
+// without it, naming the same file; a copy whose name no link can say
+// refuses the move, never falling back to the file where it stays.
+func TestAMovedUploadLinkThatCantBeWrittenAsItWasIsShortenedOrRefused(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	from, to := layouttest.Space("dev", "x"), layouttest.Space("dev", "d/x")
+	if got := movedHrefsText(t, cn, from, to, `<img src="_assets/a.png?v-">`+"\n"); got != `<img src="../_assets/a.png">`+"\n" {
+		t.Errorf("the query the render won't write: %q", got)
+	}
+	key, ok := uploadKey(cn.PlaceOf("x"), "a.png")
+	if !ok {
+		t.Fatal("no key")
+	}
+	if h, ok := movedUploadHref(map[string]string{key: ".hidden"}, to, cn.PlaceOf("x"), cn.PlaceOf(to), true, "a.png", "_assets/a.png"); ok {
+		t.Errorf("a copy no link names written as %q", h)
 	}
 }

@@ -15,7 +15,7 @@
 // defused as the author's own would be. The rewriter adds nothing of its
 // own besides: it swaps bytes that hold no quote, "<", ">", backtick,
 // space or control character for a URL that holds none of them either
-// (safeUploadURL), nor an end ("-", "!", "]") that a ">" after it could
+// (SafeUploadURL), nor an end ("-", "!", "]") that a ">" after it could
 // make a comment's or a CDATA section's close; at worst a text shows
 // another URL. A link it can't write so stays as written, as does every
 // link where Env.Uploads is nil or says it is no upload's. What it
@@ -140,7 +140,7 @@ func resolvedAttrURL(val []byte, dec string, at []int, u [2]int, uploads func(st
 	if url, ok = uploads(link); !ok {
 		return "", "", false
 	}
-	esc, ok = safeUploadURL(url, srcset)
+	esc, ok = SafeUploadURL(url, srcset)
 	return url, esc, ok
 }
 
@@ -211,23 +211,19 @@ func AttrLinks(text []byte) []AttrLink {
 	return out
 }
 
-// AttrURL: url, a link a move writes into an HTML attribute's value,
-// escaped as the render escapes the URLs it writes there (safeUploadURL);
-// ok false where it can't be written so.
-func AttrURL(url string, srcset bool) (string, bool) { return safeUploadURL(url, srcset) }
-
 // attrSyntaxByte: whether b ends or opens something in a tag (a value, an
 // attribute, the tag), or is a space or control character.
 func attrSyntaxByte(b byte) bool {
 	return b <= ' ' || b == 0x7f || strings.IndexByte("\"'<>`", b) >= 0
 }
 
-// safeUploadURL: url escaped for an attribute's value; ok false where it
+// SafeUploadURL: url escaped for an attribute's value, as the render
+// writes it there and a move does (pages.attrHref); ok false where it
 // holds what attrSyntaxByte names, a "," in a srcset (where it would cut
 // the URL), ends in "-", "!" or "]", or is something defuseHTML changes
 // (a URL ending in srcdoc, ping or /id: defence in depth, as defuseHTML
 // runs on the rewritten bytes anyway).
-func safeUploadURL(url string, srcset bool) (string, bool) {
+func SafeUploadURL(url string, srcset bool) (string, bool) {
 	if url == "" || strings.ContainsAny(url[len(url)-1:], "-!]") || (srcset && strings.Contains(url, ",")) {
 		return "", false
 	}

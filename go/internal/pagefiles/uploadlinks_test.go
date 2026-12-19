@@ -71,6 +71,11 @@ func TestResolveUploadRefuses(t *testing.T) {
 		{"encoded slash", uploadLinksDev, "spaces/dev/x.md", "_assets%2Fa.png"},
 		{"encoded slash in the name", uploadLinksDev, "spaces/dev/x.md", "_assets/b%2Fa.png"},
 		{"backslash", uploadLinksDev, "spaces/dev/a/x.md", `..\_assets/a.png`},
+		// The render asks with a markdown destination as written (finding 12).
+		{"a backslash escape", uploadLinksDev, "spaces/dev/x.md", `\_assets/e.png`},
+		{"an escaped slash", uploadLinksDev, "spaces/dev/x.md", `_assets\/e.png`},
+		{"a character reference", uploadLinksDev, "spaces/dev/x.md", "&#95;assets/n.png"},
+		{"a character reference, main", place.Everyone(), "x.md", "&#95;assets/n.png"},
 		{"encoded backslash", uploadLinksDev, "spaces/dev/a/x.md", "..%5C_assets/a.png"},
 		{"scheme", place.Everyone(), "x.md", "javascript:_assets/a.png"},
 		{"scheme http", place.Everyone(), "x.md", "http://example.com/_assets/a.png"},
