@@ -546,7 +546,7 @@ def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypa
     page.get_by_label("The space's name").fill("papers")
     page.get_by_role("button", name="Make the space").click()
     page.wait_for_url(f"**/page/{layout.own("bob", "papers/index")}", ready=False)
-    assert (wiki.root / layout.member_list("~bob/papers")).read_text() == "title = papers\n"
+    assert (wiki.root / layout.private_space_file("bob", "papers")).read_text() == "title = papers\n"
 
 
 def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
@@ -572,5 +572,5 @@ def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
     expect(bob.locator(".space-ask")).to_contain_text("will be seen by alice and bob (Journal)")
     assert not (wiki.root / layout.space("journal")).exists()
     bob.get_by_role("button", name="Yes, do it").click()
-    bob.wait_for_url("**/page/spaces/journal/**")
+    bob.wait_for_url(f"**/page/{layout.space("journal")}/**")
     assert (wiki.root / layout.space("journal", "day.md")).exists() and not (wiki.root / layout.own("bob", "journal/day.md")).exists()

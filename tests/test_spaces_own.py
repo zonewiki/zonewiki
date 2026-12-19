@@ -85,12 +85,12 @@ def set_members(client, space, members):
 
 
 def space_file(wiki, name):
-    path = wiki / ".zone/spaces" / name
+    path = wiki / layout.member_list(name)
     return path.read_text() if path.exists() else ""
 
 
 def write_space(wiki, name, text):
-    path = wiki / ".zone/spaces" / name
+    path = wiki / layout.member_list(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     path.chmod(0o600)

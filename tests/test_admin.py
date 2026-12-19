@@ -11,6 +11,7 @@ import time
 
 import pytest
 
+from tests import layout
 from tests import settings
 from tests.conftest import HOST
 
@@ -96,7 +97,7 @@ class TestChanges:
         # Who belongs together is said on the users: the Groups field sets a
         # user's groups (cleaned, A–Z), empty takes them out of every one. It
         # takes the groups there are: a new one is made on Groups.
-        (git_wiki_dir / "spaces" / "ghosts").mkdir(parents=True)       # a folder nobody sees: a space's, no group's to give
+        (git_wiki_dir / layout.space("ghosts")).mkdir(parents=True)       # a folder nobody sees: a space's, no group's to give
         resp = post(admin, "/admin/users/carol/groups", groups="Ghosts, @ghosts")
         assert resp.status_code in (400, 409) and "groups" not in section(git_wiki_dir, "carol")
         assert post(admin, "/groups", name="dev", people="").status_code == 303       # made on Groups, by alice
@@ -205,13 +206,13 @@ class TestChanges:
         assert "role = viewer" in section(git_wiki_dir, "bob")
 
     def test_remove_says_their_files_stay(self, admin, git_wiki_dir):
-        (git_wiki_dir / "spaces" / "~" / "carol").mkdir(parents=True, exist_ok=True)
-        (git_wiki_dir / "spaces" / "~" / "carol" / "x.md").write_text("# X\n")
+        (git_wiki_dir / layout.own("carol")).mkdir(parents=True, exist_ok=True)
+        (git_wiki_dir / layout.own("carol", "x.md")).write_text("# X\n")
         resp = post(admin, "/admin/users/carol/remove")
         assert resp.status_code == 303 and section(git_wiki_dir, "carol") is None
         body = admin.get(resp.headers["Location"], headers=HOST).data.decode()
         assert "Removed carol." in body and "spaces/~/carol/" in body
-        assert (git_wiki_dir / "spaces" / "~" / "carol" / "x.md").exists()
+        assert (git_wiki_dir / layout.own("carol", "x.md")).exists()
 
     def test_the_change_is_logged_with_the_admin_and_not_committed(self, admin, client, git_wiki_dir):
         post(admin, "/admin/users/bob/role", role="viewer")

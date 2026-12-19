@@ -5233,7 +5233,7 @@ def test_history_in_edit_modal_and_undo_leaves_no_trace(page, wiki):
 def test_history_of_a_task_from_before_the_log(page, wiki):
     # No history field yet: the modal still shows when it was created.
     import json
-    (wiki.root / layout.tasks() / "tasks.json").write_text(json.dumps([{
+    (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": "old-1", "title": "Ancient", "created_at": "2025-03-04T09:15:00"}]))
     page.goto("/tasks?view=open&group=none")
     card(page, "Ancient").click()
@@ -5401,7 +5401,7 @@ def test_completed_shows_earlier_years(page, wiki):
     """Earlier years' closed tasks (the months' archives) are one click
     away in Closed, and a search link to one opens its year."""
     year = date.today().year
-    (wiki.root / layout.tasks() / f"closed-{year-1}-05.json").write_text(
+    (wiki.root / layout.closed_file(month=f"{year-1}-05")).write_text(
         '[{"id": "old", "title": "Old done", "closed_at": "%d-05-01T10:00:00"}]' % (year - 1),
         encoding="utf-8")
     tid = page.request.post("/api/tasks", data={"title": "New done"}).json()["id"]
@@ -7553,7 +7553,7 @@ def test_plan_default_and_all_tasks_settings(page, wiki):
     dialog.locator("[name=group]").select_option("none")
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '"all": {"group": "none"}' in (wiki.root / layout.tasks() / "lists.json").read_text()
+    assert '"all": {"group": "none"}' in (wiki.root / layout.lists_file()).read_text()
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
     expect(plan).to_have_attribute("aria-pressed", "false")
 
@@ -7665,7 +7665,7 @@ def _many_tasks(wiki, n):
               "description": "Some **bold** words" if i in (0, 220) else "",
               "created_at": f"2026-01-01T{i // 3600:02d}:{i // 60 % 60:02d}:{i % 60:02d}"} for i in range(n)]
     (wiki.root / layout.tasks()).mkdir(exist_ok=True)
-    (wiki.root / layout.tasks() / "tasks.json").write_text(json.dumps(tasks), encoding="utf-8")
+    (wiki.root / layout.tasks_file()).write_text(json.dumps(tasks), encoding="utf-8")
     return tasks
 
 

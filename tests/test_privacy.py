@@ -69,7 +69,7 @@ def make_wiki(git_wiki_dir, monkeypatch):
     which links back."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     w = git_wiki_dir
-    (w / "spaces" / "~" / "alice").mkdir(parents=True)
+    (w / layout.own("alice")).mkdir(parents=True)
     (w / layout.uploads(layout.own("alice"))).mkdir(parents=True)
     (w / f"{DIARY}.md").write_text(
         f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[plans]].\n\n- [ ] Call\n")
@@ -90,7 +90,7 @@ def make_wiki(git_wiki_dir, monkeypatch):
         f"# My tasks {SECRET}\n\n[[tasks: list=secretlist]]\n\n[[tasks: tag=secretlist]]\n")
     tasks = w / layout.tasks(layout.own("alice"))
     tasks.mkdir(parents=True)
-    (tasks / "lists.json").write_text(
+    (w / layout.lists_file(layout.own("alice"))).write_text(
         '{\n  "lists": [\n    {"name": "secretlist"}\n  ],\n'
         '  "pinned": ["private/secretlist"]\n}\n')
     (w / layout.tasks()).mkdir(exist_ok=True)
@@ -99,9 +99,9 @@ def make_wiki(git_wiki_dir, monkeypatch):
     this_month = datetime.date.today().strftime("%Y-%m")
     inbox = {k: v for k, v in private_task(INBOX_ID, "Inbox").items() if k != "list"}
     # Each list's tasks in its folder, those in no list (her Inbox) beside the registry.
-    (tasks / "tasks.json").write_text(json.dumps([inbox], indent=2) + "\n")
-    (tasks / "closed.json").write_text("[]\n")
-    hers = tasks / "lists/secretlist"
+    (w / layout.tasks_file(layout.own("alice"))).write_text(json.dumps([inbox], indent=2) + "\n")
+    (w / layout.closed_file(layout.own("alice"))).write_text("[]\n")
+    hers = w / layout.list_dir(layout.own("alice"), "secretlist")
     hers.mkdir(parents=True)
     (hers / "tasks.json").write_text(json.dumps([private_task(TASK_ID, "Task")], indent=2) + "\n")
     (hers / "closed.json").write_text(
@@ -110,8 +110,8 @@ def make_wiki(git_wiki_dir, monkeypatch):
         json.dumps([private_task(OLD_ID, "Old", "2001-01-05T10:00:00")], indent=2) + "\n")
     # A file of one of her tasks: kept in the task's space, her own, seen by
     # who sees the task.
-    (tasks / f"files/{TASK_ID}/_assets").mkdir(parents=True)
-    (tasks / f"files/{TASK_ID}/_assets/photo.png").write_bytes(SECRET.encode())
+    (w / layout.task_upload(layout.own("alice"), TASK_ID)).mkdir(parents=True)
+    (w / layout.task_upload(layout.own("alice"), TASK_ID, "photo.png")).write_bytes(SECRET.encode())
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "Alice's pages")
     git(w, "rm", "-q", layout.own("alice", "old.md"), layout.own("alice", f"{SECRET}-geständnis.md"))
@@ -346,7 +346,7 @@ def test_bobs_inbox_is_his_own(bob, wiki):
 
 
 def test_a_private_page_of_no_one_is_seen_by_no_one(client, wiki):
-    (wiki / "spaces" / "~" / "carol").mkdir()
+    (wiki / layout.own("carol")).mkdir()
     (wiki / layout.own("carol", "x.md")).write_text(f"# X {SECRET}\n")
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     assert client.get(f"/page/{layout.own("carol", "x")}", headers=HOST).status_code == 404
@@ -354,7 +354,7 @@ def test_a_private_page_of_no_one_is_seen_by_no_one(client, wiki):
 
 
 def test_stray_private_content_is_logged(client, wiki):
-    (wiki / "spaces" / "~" / "carol").mkdir()
+    (wiki / layout.own("carol")).mkdir()
     client.live.stop()
     client.get("/page/index", headers=HOST)   # starts the server again
     assert "spaces/~/carol is in spaces/ but no user's folder there" in client.live.log.read_text()
@@ -363,8 +363,8 @@ def test_stray_private_content_is_logged(client, wiki):
 def test_stray_private_content_before_naming_is_logged(no_users, client, wiki_dir):
     """Before naming every folder in spaces/~/ is no one's: the start's log
     names it, and that it becomes the user's of that name once one is added."""
-    (wiki_dir / "spaces" / "~" / "carol").mkdir(parents=True)
-    (wiki_dir / "spaces" / "~" / "carol" / "x.md").write_text("# X\n")
+    (wiki_dir / layout.own("carol")).mkdir(parents=True)
+    (wiki_dir / layout.own("carol", "x.md")).write_text("# X\n")
     client.live.stop()
     client.get("/setup", headers=HOST)   # starts the server again
     log = client.live.log.read_text()

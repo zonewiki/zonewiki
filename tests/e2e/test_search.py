@@ -620,8 +620,8 @@ def test_chips_write_the_kind_into_the_query(page, wiki):
 
 
 def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
-    (wiki.root / layout.member_list("~alice")).mkdir(parents=True, exist_ok=True)
-    (wiki.root / layout.member_list("~alice/journal")).write_text("title = Journal\n")     # her private space, before the start
+    (wiki.root / layout.private_space_file("alice")).mkdir(parents=True, exist_ok=True)
+    (wiki.root / layout.private_space_file("alice", "journal")).write_text("title = Journal\n")     # her private space, before the start
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})

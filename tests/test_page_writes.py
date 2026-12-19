@@ -293,7 +293,7 @@ class TestAnotherUsersPrivatePage:
     def test_answers_dont_tell_it_exists(self, client, wiki, door, bobs):
         """The same answer as for a page that isn't there."""
         if door == "browser":
-            for url in (f"/delete/{layout.own("bob", "diary")}", f"/rename/{layout.own("bob", "diary")}", f"/restore/spaces/~/bob/diary/{bobs}"):
+            for url in (f"/delete/{layout.own("bob", "diary")}", f"/rename/{layout.own("bob", "diary")}", f"/restore/{layout.own("bob", "diary")}/{bobs}"):
                 assert client.post(url, data={"new_name": "x"}, headers=HOST).status_code == 404, url
         else:
             text, _ = mcp(client, "delete_page", "alice-token", slug=layout.own("bob", "diary"))
@@ -1245,7 +1245,7 @@ def head(wiki):
 def all_tasks(wiki):
     """Every task in the wiki's task files, by id, with where it is kept."""
     out = {}
-    for path in sorted(wiki.rglob("_tasks/**/*.json")):
+    for path in sorted(wiki.rglob(layout.tasks(layout.MAIN, "**", "*.json"))):
         if path.name == "lists.json":   # no task file
             continue
         for t in json.loads(path.read_text() or "[]"):

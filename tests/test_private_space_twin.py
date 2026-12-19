@@ -30,7 +30,7 @@ def _same(asked, wiki):
     first, there = (re.sub(r"\b[0-9a-f]{7,40}\b", "…", str(asked())) for _ in range(2))
     if first != there:
         pytest.skip("bob's own write: its answer changes when asked again")
-    (wiki / layout.member_list("~alice/journal")).unlink()
+    (wiki / layout.private_space_file("alice", "journal")).unlink()
     time.sleep(1.1)  # Zonewiki looks at the spaces' files once a second (ReloadEvery): nothing bob asks can tell when
     gone = re.sub(r"\b[0-9a-f]{7,40}\b", "…", str(asked()))
     return there, gone
@@ -71,6 +71,6 @@ def test_her_pages_are_listed_as_before_the_file(client, git_wiki_dir, monkeypat
         return resp.status_code, len(re.findall(rf"{JOURNAL}/(?:diary|old|draft)\b", resp.data.decode(errors="replace")))
 
     there = found()
-    (wiki / layout.member_list("~alice/journal")).unlink()
+    (wiki / layout.private_space_file("alice", "journal")).unlink()
     time.sleep(1.1)
     assert there == found() and there[0] == 200 and there[1] > 0

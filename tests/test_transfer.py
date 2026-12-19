@@ -727,8 +727,8 @@ class TestSpacesMove:
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 0, r.stderr
         assert "Who is in each space came along (2 spaces)." in r.stdout.decode()
-        assert (dest / ".zone" / "spaces" / "dev").read_text() == "title = Developers\nmembers = @dev:writes, alice:owns\n"
-        assert (dest / ".zone" / "spaces" / "main").read_text() == (spaced / ".zone" / "spaces" / "main").read_text()
+        assert (dest / layout.member_list("dev")).read_text() == "title = Developers\nmembers = @dev:writes, alice:owns\n"
+        assert (dest / layout.member_list("main")).read_text() == (spaced / layout.member_list("main")).read_text()
         assert '"space":"dev"' in (dest / ".zone" / "spaces.log").read_text()
         for name in ("spaces/dev", "spaces/main", "spaces.log"):
             assert stat.S_IMODE((dest / ".zone" / name).stat().st_mode) == 0o600, name
@@ -760,7 +760,7 @@ class TestSpacesMove:
         assert "Left out: the space broken's file, which can't be read" in said
         assert "Left out: 3 lines of spaces.log" in said
         assert "\x1b" not in said and "\x07" not in said and "\\x1b" in said, said  # a name from the archive can't drive the terminal
-        assert (dest / ".zone" / "spaces" / "dev").read_text() == "members = @dev:writes, bob:reads\n"
+        assert (dest / layout.member_list("dev")).read_text() == "members = @dev:writes, bob:reads\n"
         assert sorted(p.name for p in (dest / ".zone" / "spaces").iterdir()) == ["dev", "main"]
         assert not (dest / ".zone" / "spaces.log").exists()
         with served(dest, monkeypatch, tmp_path_factory) as c:
@@ -791,8 +791,8 @@ class TestPrivateSpacesMove:
         """alice and bob each with a private space journal, titled apart."""
         for user, title in (("alice", "Alice's journal"), ("bob", "Bob's diary")):
             write_page(source, layout.own(user, "journal", "today"), f"# Today\n\n{user} wrote.\n")
-            (source / ".zone" / "spaces" / f"~{user}").mkdir(exist_ok=True)
-            (source / ".zone" / "spaces" / f"~{user}" / "journal").write_text(f"title = {title}\n")
+            (source / layout.private_space_file(user)).mkdir(exist_ok=True)
+            (source / layout.private_space_file(user, "journal")).write_text(f"title = {title}\n")
         commit(source, "Journals")
         return source
 
@@ -805,7 +805,7 @@ class TestPrivateSpacesMove:
         assert r.returncode == 0, r.stderr
         assert "Private spaces came along (2 private spaces)." in r.stdout.decode()
         for user, title in (("alice", "Alice's journal"), ("bob", "Bob's diary")):
-            f = dest / ".zone" / "spaces" / f"~{user}" / "journal"
+            f = dest / layout.private_space_file(user, "journal")
             assert f.read_text() == f"title = {title}\n"
             assert stat.S_IMODE(f.stat().st_mode) == 0o600
             assert (dest / layout.own(user, "journal", "today.md")).exists()

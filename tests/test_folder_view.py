@@ -171,7 +171,7 @@ def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
     (wiki / layout.own("alice", "notes/own.md")).write_text("# Own\n")
     G.sign_in(client, "alice")
     dev = client.get(f"/folder/{layout.space("dev")}", headers=HOST).get_data(as_text=True)
-    assert "<h1>👥 dev</h1>" in dev and f"Diary {G.SECRET}" in dev and 'href="/new?in=spaces/dev"' in dev
+    assert "<h1>👥 dev</h1>" in dev and f"Diary {G.SECRET}" in dev and f'href="/new?in={layout.space("dev")}"' in dev
     own = client.get(f"/folder/{layout.own("alice")}", headers=HOST).get_data(as_text=True)
     assert "<h1>🔒 Private</h1>" in own and rows(own, "folders") == ["📁 notes 1 page"]
     notes = client.get(f"/page/{layout.own("alice", "notes/own")}", headers=HOST).get_data(as_text=True)

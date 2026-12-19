@@ -8,6 +8,7 @@ link on a shared page, get the shared page's editor as before."""
 
 import html
 import re
+from urllib.parse import quote
 
 import pytest
 
@@ -17,7 +18,7 @@ from tests.test_group_pages import git, group_files, make_wiki, sign_in
 
 STANDUP = layout.space("dev", "standup")
 LINKED = "/page/brand-new?from=group:dev&on=spaces%2Fdev%2Fstandup"
-SPACE_EDITOR = f"/edit/{layout.space("dev", "brand-new")}?on=spaces%2Fdev%2Fstandup&link=brand-new"
+SPACE_EDITOR = f"/edit/{layout.space("dev", "brand-new")}?on={quote(layout.space("dev", "standup"), safe="")}&link=brand-new"
 
 
 @pytest.fixture()
@@ -111,7 +112,7 @@ def test_space_links_create_from_a_private_page(client, wiki):
     (wiki / layout.own("alice", "diary.md")).write_text("# Diary\n\n[[Garden]]\n")
     sign_in(client, "alice")
     resp = client.get("/page/garden?from=private&on=spaces%2F~%2Falice%2Fdiary", headers=HOST)
-    editor = f"/edit/{layout.own("alice", "garden")}?on=spaces%2F~%2Falice%2Fdiary&link=garden"
+    editor = f"/edit/{layout.own("alice", "garden")}?on={quote(layout.own("alice", "diary"), safe="")}&link=garden"
     assert resp.headers["Location"] == editor
     body = client.get(editor, headers=HOST).get_data(as_text=True)
     assert "This new page will be in your private space" in body
@@ -166,7 +167,7 @@ def test_space_links_create_and_the_save_rule_dont_fight(client, wiki):
     page = client.get(f"/page/{notes}", headers=HOST).get_data(as_text=True)
     href = html.unescape(re.search(r'<a href="([^"]*)"[^>]*>idea</a>', page).group(1))
     editor = client.get(href, headers=HOST).headers["Location"]
-    assert editor == f"/edit/{layout.space("dev", "idea")}?on=spaces%2Fdev%2Fnotes&link=idea"
+    assert editor == f"/edit/{layout.space("dev", "idea")}?on={quote(layout.space("dev", "notes"), safe="")}&link=idea"
     body = client.get(editor, headers=HOST).get_data(as_text=True)
     assert 'id="space-new-banner"' in body
     link = {"link_on": notes, "link_slug": "idea"}

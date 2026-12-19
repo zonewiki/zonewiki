@@ -89,3 +89,8 @@ def upload_url(space, name):
 def task_upload_url(task_id, name):
     """The URL of one of a task's uploads."""
     return f"/_tasks/files/{task_id}/_assets/{name}"
+
+
+def private_space_file(user, name=None):
+    """A private space's file (its title), or the folder of a user's: kept beside the member lists."""
+    return _join(f".zone/spaces/~{user}", name or "")

@@ -55,7 +55,7 @@ def test_make_private_moves_the_pages_into_private_with_links_working(client, wi
     done = make_private(client, confirmed=yes)
     assert done.status_code == 303 and done.headers["Location"] == "/spaces?done=private-made&private=shed"
     assert until(lambda: f"Made the private space {TITLE}." in body(client.get(done.headers["Location"], headers=HOST)))
-    assert (wiki / layout.member_list("~alice/shed")).read_text() == f"title = {TITLE}\n"
+    assert (wiki / layout.private_space_file("alice", "shed")).read_text() == f"title = {TITLE}\n"
     assert "ended = private" in (wiki / layout.member_list("shed")).read_text()
     page = body(client.get(f"/page/{layout.own("alice", "shed/plan")}", headers=HOST))
     assert f'href="/page/{layout.own("alice", "shed/beds")}"' in page and "wikilink-missing" not in page
@@ -98,8 +98,8 @@ def test_make_private_again_finishes_one_that_stopped(client, wiki):
     (wiki / layout.own("alice", "shed")).mkdir(parents=True)
     for page in ("beds.md", "plan.md"):
         (wiki / layout.space("shed") / page).rename(wiki / layout.own("alice", "shed") / page)
-    (wiki / layout.member_list("~alice")).mkdir(parents=True, exist_ok=True)
-    (wiki / layout.member_list("~alice/shed")).write_text(f"title = {TITLE}\n")
+    (wiki / layout.private_space_file("alice")).mkdir(parents=True, exist_ok=True)
+    (wiki / layout.private_space_file("alice", "shed")).write_text(f"title = {TITLE}\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "Stopped")
     sign_in(client, "alice")
@@ -136,11 +136,11 @@ def test_a_second_entry_or_tasks_in_no_list_are_offered_and_refused_and_sharing_
     assert 'make-private' not in body(client.get("/spaces", headers=HOST))
     sign_in(client, "alice")
     (wiki / layout.member_list("shed")).write_text(f"title = {TITLE}\nmembers = alice:owns\n")
-    (wiki / layout.member_list("~alice")).mkdir(parents=True)
-    (wiki / layout.member_list("~alice/shed")).write_text("title = Mine\n")
+    (wiki / layout.private_space_file("alice")).mkdir(parents=True)
+    (wiki / layout.private_space_file("alice", "shed")).write_text("title = Mine\n")
     assert until(lambda: say.make_private_space_there("shed", TITLE) in body(make_private(client)))
     assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
-    (wiki / layout.member_list("~alice/shed")).unlink()
+    (wiki / layout.private_space_file("alice", "shed")).unlink()
     (wiki / layout.tasks(layout.space("shed"))).mkdir()
     (wiki / layout.tasks_file(layout.space("shed"))).write_text('[{"id": "s9", "title": "lost"}]')
     assert until(lambda: "1 task in no list" in body(make_private(client)))
@@ -191,7 +191,7 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
     def bob_finds_nothing():
         sign_in(client, "bob")
         texts = [body(client.get(path, headers=HOST)) for path in (
-            "/page/_deleted", "/changes?under=spaces/shed", "/changes", f"/history/{layout.space("shed", "beds")}",
+            "/page/_deleted", f"/changes?under={layout.space("shed")}", "/changes", f"/history/{layout.space("shed", "beds")}",
             f"/revision/{layout.space("shed", "beds")}/{edit}", "/search?q=Raised", "/spaces")]
         texts += [ask(client, "bob", "history"),
                   ask(client, "bob", "undo_changes", versions=edit), ask(client, "bob", "search_wiki", query="Raised")]

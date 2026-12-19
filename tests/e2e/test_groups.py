@@ -2,6 +2,7 @@
 in the page menu."""
 
 import re
+from urllib.parse import quote
 
 import pytest
 from playwright.sync_api import expect
@@ -205,7 +206,7 @@ def test_a_new_page_from_a_groups_page_is_made_there(alice, wiki):
     alice.goto(f"/page/{layout.space("dev", "standup")}")
     expect(alice.locator("a.wikilink-shared-new")).to_have_count(0)
     alice.locator("a.wikilink-missing", has_text="Garden").click()
-    alice.wait_for_url(f"**/edit/{layout.space("dev", "garden")}?on=spaces%2Fdev%2Fstandup&link=garden")
+    alice.wait_for_url(f"**/edit/{layout.space("dev", "garden")}?on={quote(layout.space("dev", "standup"), safe="")}&link=garden")
     banner = alice.locator("#space-new-banner")
     expect(banner).to_contain_text("This new page will be a page of @dev")
     assert layout.space("dev", "garden") not in wiki.read(layout.space("dev", "standup"))      # nothing written yet
