@@ -26,17 +26,23 @@ func TestAVersionHandedInIsAskedOfTheStoresForm(t *testing.T) {
 			t.Errorf("%q: form %+v %v, commit %q %v", text, v, ok, sha, found)
 		}
 		// Store "": the page doors read today's bare hash as it is.
-		if id, ok := cn.PageVersion("a", text); !ok || string(id) != text {
+		if id, ok := cn.PageVersion("a", text); !ok || id != text {
 			t.Errorf("PageVersion(a, %q): %q, %v; want the bare hash", text, id, ok)
 		}
 	}
-	for _, v := range []string{"1", "HEAD", head[:6], "-" + head[:7], "", head + "@main", head + "@"} {
+	for _, v := range []string{"1", "HEAD", head[:6], "-" + head[:7], "", head + "@"} {
 		if _, ok := cn.Version(v); ok {
 			t.Errorf("%q taken for a version", v)
 		}
 		if _, ok := cn.PageVersion("a", v); ok {
 			t.Errorf("%q taken for a version of a page", v)
 		}
+	}
+	if _, ok := cn.Version(head + "@main"); ok {
+		t.Error("a token of a store the wiki hasn't taken for a version")
+	}
+	if at, ok := cn.PageVersion("a", head+"@main"); !ok || at != head+"@main" {
+		t.Errorf("a token of a store the wiki hasn't, at a page: %q, %v; want the text, which no log has", at, ok)
 	}
 	if sha, _, ok := cn.CommitOf(storage.VersionAt{ID: "0000000"}); ok || sha != "" {
 		t.Errorf("an id the store doesn't have: %q %v", sha, ok)

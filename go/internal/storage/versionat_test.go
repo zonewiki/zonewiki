@@ -9,7 +9,7 @@ import (
 // was; Short cuts the hash alone.
 func TestVersionAtRoundTrip(t *testing.T) {
 	sha := "3f2a9c1d0e4b5a6978877665544332211aabbccd"
-	for _, key := range []StoreKey{"", "dev", "main", "~/alice/home", "~/alice/journal", "a-b_c.d", "x/y/z"} {
+	for _, key := range []StoreKey{"", "dev", "main", "~/alice/home", "~/alice/journal", "a-b_c.d", "x/y/z", "first-last", "~/first-last/q3"} {
 		for _, id := range []Version{Version(sha), "3f2a9c1", "412"} {
 			v := VersionAt{Store: key, ID: id}
 			got, ok := ParseVersionAt(v.String())

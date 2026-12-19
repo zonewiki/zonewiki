@@ -309,12 +309,13 @@ func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version, t
 	if strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) {
 		return "", "", false
 	}
-	id, isVersion := pg.PageVersion(slug, sha) // a version of the store slug is kept in
-	if !has || !isVersion || !pg.CanSeeInHistory(user, rel) {
+	at, isVersion := pg.PageVersion(slug, sha)
+	v, ours := storage.ParseVersionAt(at) // a bare id: one of the store slug is kept in
+	if !has || !isVersion || !ours || v.Store != "" || !pg.CanSeeInHistory(user, rel) {
 		return "", "", false
 	}
 	ctx := context.Background()
-	to, version, ok := removedBy(ctx, h, id, rel)
+	to, version, ok := removedBy(ctx, h, v.ID, rel)
 	if !ok || !pg.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) || !pg.CanSeeInHistoryAt(user, rel, version) {
 		return "", "", false
 	}

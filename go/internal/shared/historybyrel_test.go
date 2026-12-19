@@ -84,9 +84,12 @@ func TestHistoryByRelSharedAsksTheRelsStore(t *testing.T) {
 		}
 	}
 	for _, text := range []string{devHead + "@main", devHead + "@ops", mainHead[:7] + "@main"} {
-		if id, ok := sh.PageVersion("dev/b", text); ok {
-			t.Errorf("PageVersion(dev/b, %s): %q; want none", text, id)
+		if at, ok := sh.PageVersion("dev/b", text); !ok || at != text {
+			t.Errorf("PageVersion(dev/b, %s): %q, %v; want the text, which no log has", text, at, ok)
 		}
+	}
+	if _, ok := sh.PageVersion("dev/b", "zz"+devHead[2:]+"@main"); ok {
+		t.Error("PageVersion of a token not in the page's store's form: taken")
 	}
 	if _, ok := sh.PageVersion("top", devHead); ok {
 		t.Error("PageVersion of a page in no store: taken")

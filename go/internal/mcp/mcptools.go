@@ -484,7 +484,7 @@ func (tl *Tools) versionOf(slug string, entries []wiki.GitEntry, version string)
 	if !ok {
 		return -1
 	}
-	return history.VersionIndex(entries, string(id))
+	return history.VersionIndex(entries, id)
 }
 
 // pageChange: what one version changed on the page, as a diff.

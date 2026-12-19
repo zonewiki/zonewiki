@@ -20,7 +20,7 @@ var versionFormGitOnly = map[string]string{
 
 // A version a person or an assistant hands in (a URL's, a tool's
 // argument, a mark's) is asked of the wiki's store's form
-// (storage.VersionForm, Content.VersionForm) before it reaches the
+// (storage.VersionForm, Shared.Version, Shared.PageVersion) before it reaches the
 // history, never of git's alone (history.ShaRE): a store that names its
 // versions otherwise (the SQLite store's decimal ids) would have every
 // revision, diff and restore refused. Only the history package itself,
@@ -56,7 +56,7 @@ func TestVersionsHandedInAreAskedOfTheStore(t *testing.T) {
 		ast.Inspect(f, func(n ast.Node) bool {
 			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "ShaRE" {
 				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == name {
-					t.Errorf("%s: a version handed in is asked of the store's form (storage.VersionForm, Content.VersionForm), not of git's (history.ShaRE)", fset.Position(sel.Pos()))
+					t.Errorf("%s: a version handed in is asked of the store's form (storage.VersionForm, Shared.Version, Shared.PageVersion), not of git's (history.ShaRE)", fset.Position(sel.Pos()))
 				}
 			}
 			return true

@@ -233,7 +233,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *shared.
 			badRequestPage(w)
 			return "", "", "", nil, false
 		}
-		sha = string(id) // as the page's store names it, which its log is asked by
+		sha = id // as the page's log is looked in for it
 		entries, err := sv.wk.Pages.PageLog(rq.User, path)
 		if err == nil {
 			return slug, sha, path, entries, true
@@ -321,7 +321,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	// version that is none of the page's before this one: the one save.
 	saves, since := 0, ""
 	if id, ok := sv.wk.Shared.PageVersion(slug, r.URL.Query().Get("since")); ok && i >= 0 {
-		base := string(id)
+		base := id
 		if j := history.VersionIndex(entries, base); j > i+1 {
 			if d, ok := sv.wk.Pages.DiffRange(r.Context(), entries[j].Sha, entries[i].Sha, sv.wk.Pages.VersionPath(path, entries, base), sv.wk.Pages.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
@@ -388,7 +388,7 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 		badRequestPage(w)
 		return "", "", false
 	}
-	return slug, string(id), true
+	return slug, id, true
 }
 
 // restoreTo restores the page slug to the version sha and shows it.

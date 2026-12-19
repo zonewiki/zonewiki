@@ -73,21 +73,27 @@ func (sh *Shared) Version(text string) (storage.VersionAt, bool) {
 
 // PageVersion: the version text names at a door that names the page
 // slug (/revision/, /diff/, /restore/, restore-deleted, MCP history and
-// restore_page): a token of version form D whose store, where it names
-// one, is the store slug's file is kept in (a bare id is that store's),
-// its id written as that store names its versions; that id, as the store
-// names it, which is all a page's log is asked by. False for anything
-// else, a token of another store too, alike: an unknown version.
-func (sh *Shared) PageVersion(slug, text string) (storage.Version, bool) {
+// restore_page), as the page's log is looked in for it: a token of
+// version form D whose id is written as the store slug's file is kept in
+// names its versions; for a bare id or a token of that store the id, as
+// that store names it; for a token of another store (one that isn't the
+// wiki's, or can't be opened, alike) the text as it is, which no
+// version in the log is (no id holds "@"), so the door answers it
+// exactly as a version the page hasn't, and which is never handed to a
+// store. False for anything else, as a version no store's form takes.
+func (sh *Shared) PageVersion(slug, text string) (string, bool) {
 	v, ok := storage.ParseVersionAt(text)
 	if !ok {
 		return "", false
 	}
 	key, h, err := sh.HistoryOfRel(slug + ".md")
-	if err != nil || v.Store != "" && v.Store != key || !storage.VersionForm(h, string(v.ID)) {
+	if err != nil || !storage.VersionForm(h, string(v.ID)) {
 		return "", false
 	}
-	return v.ID, true
+	if v.Store != "" && v.Store != key {
+		return text, true
+	}
+	return string(v.ID), true
 }
 
 // CommitOf: the commit the version v names in its store (as Version
