@@ -58,7 +58,7 @@ function upload(form) {
     bar.value = pct;
     // Only the phase is live; the amount changes on every event (the bar's
     // value carries it to a screen reader).
-    phase.textContent = 'Uploading:';
+    if (phase.textContent !== 'Uploading:') phase.textContent = 'Uploading:'; // said once
     amount.textContent = `${pct}% (${formatSize(sent)} of ${formatSize(whole)})`;
   };
   xhr.upload.addEventListener('progress', e => {
@@ -87,8 +87,9 @@ function upload(form) {
   xhr.open('POST', form.action);
   failed.hidden = true;
   submit.disabled = true;
+  box.hidden = cancel.hidden = false; // shown first, so the phase is read out
+  phase.textContent = ''; // so a new upload says its phase again
   progress(0, field.files[0]?.size || 1);
-  box.hidden = cancel.hidden = false;
   cancel.onclick = () => xhr.abort();
   xhr.send(new FormData(form));
 }
