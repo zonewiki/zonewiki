@@ -777,7 +777,7 @@ func (pg *Pages) keepUnlessJoined(ph shared.PagesHeld, user access.Asker, s *Edi
 
 // sameTextDraft: writeDraft l of the text path holds, nothing written:
 // others first; a draft notes its writer where nobody is noted (forgotten
-// by a crash; never another's taken over), Done commits the writer's own.
+// by a crash; never another's taken over), Done commits the draft (doneAuthor).
 func (pg *Pages) sameTextDraft(ph shared.PagesHeld, path string, l store.Landing, others func() error) error {
 	if err := others(); err != nil {
 		return err
@@ -792,7 +792,31 @@ func (pg *Pages) sameTextDraft(ph shared.PagesHeld, path string, l store.Landing
 		}
 		return nil
 	}
-	return pagefiles.NotCommitted(pg.CommitThere(ph, l.User, l.Message, path)) // the writer's own draft
+	author, err := pg.doneAuthor(ph, path, l.User)
+	if err != nil {
+		return err
+	}
+	return pagefiles.NotCommitted(pg.CommitThere(ph, author, l.Message, path))
+}
+
+// doneAuthor: whom Done by user that changed nothing names as the
+// version's author: a version's author is always one of its draft's
+// writers, so user where they wrote in it, else its last writer (user
+// pressed Done on another's text: never named for it), user where none
+// is known (a hand edit). Writers that can't be read: PendingUnknown.
+func (pg *Pages) doneAuthor(ph shared.PagesHeld, path, user string) (string, error) {
+	rel, ok := pg.WikiRel(path)
+	if !ok {
+		return user, nil
+	}
+	d, err := pg.DraftHeld(ph, rel)
+	if err != nil {
+		return "", shared.PendingUnknown(err)
+	}
+	if len(d.Writers) == 0 || slices.Contains(d.Writers, user) {
+		return user, nil
+	}
+	return d.Writer(), nil
 }
 
 // ChangePageOp writes the page's text as change makes it from the text it

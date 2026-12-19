@@ -926,8 +926,9 @@ class TestDrafts:
         assert "+Alice's line." in diff and "+Bob's line." not in diff
 
     def test_done_by_another_user_names_the_drafts_writer(self, client, bobs_draft):
+        # Alice changed nothing and wrote none of it: the version is bob's alone.
         client.post("/edit/plans", data={"content": self.BOBS, "file_hash": content_hash(self.BOBS)}, headers=HOST)
-        assert authors(bobs_draft)[0] == ("alice", "Update plans") and co_writers(bobs_draft) == ["bob"]
+        assert authors(bobs_draft)[0] == ("bob", "Update plans") and co_writers(bobs_draft) == []
         assert git(bobs_draft, "status", "--porcelain") == ""
 
     def test_a_tick_joins_the_draft(self, client, bobs_draft):

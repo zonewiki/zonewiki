@@ -103,6 +103,29 @@ func TestJoinsSavesInTurnsMakeOneVersionNamingBoth(t *testing.T) {
 	})
 }
 
+// Done that changes nothing names one of the draft's writers as author:
+// the presser where they wrote in it, else its last writer, never one
+// who wrote none of it.
+func TestJoinsDoneThatChangesNothingNamesADraftsWriter(t *testing.T) {
+	for _, c := range []struct{ presser, want string }{
+		{"carol", "bob: Update p with alice"},
+		{"alice", "alice: Update p with bob"},
+	} {
+		t.Run(c.presser, func(t *testing.T) {
+			joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+				before := joinsLog(t, cn, "p.md")
+				joinsSave(t, cn, ph, "alice", "p", "# P\n\nalice's\n", false)
+				joinsSave(t, cn, ph, "bob", "p", "# P\n\nalice's\n\nbob's\n", false)
+				joinsSave(t, cn, ph, c.presser, "p", storePage(cn, "p.md"), true)
+				got := joinsLog(t, cn, "p.md")
+				if want := []string{c.want}; !slices.Equal(got[:len(got)-len(before)], want) {
+					t.Errorf("Done's versions: %q, want %q", got[:len(got)-len(before)], want)
+				}
+			})
+		})
+	}
+}
+
 // A tick onto bob's draft rests on the text read (TickRead): alice joins
 // the draft, no version made.
 func TestJoinsATickOntoAnothersDraftJoins(t *testing.T) {
