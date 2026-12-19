@@ -8,9 +8,9 @@ package web
 import (
 	"net/http"
 	"strings"
-	"zonewiki/internal/place"
 
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"

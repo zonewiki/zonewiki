@@ -21,16 +21,19 @@ var (
 	templateAction = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
 	templateRoute  = regexp.MustCompile(`(?:action|href)="/spaces/[^"]*"`)
 	templateSpaces = regexp.MustCompile(`[^\s<>"]*spaces/[^\s<>"]*`)
+	// templateQuoted: a string in an action, "…" or `…`, that holds spaces/.
+	templateQuoted = regexp.MustCompile("\"[^\"]*spaces/[^\"]*\"|`[^`]*spaces/[^`]*`")
 )
 
 // A wiki folder under spaces/ that a template shows to the reader is handed
 // in from Go (the template funcs spaceFolder, userFolder,
 // privateSpaceFolder, spelled by package place), never written in
 // the template's text, so that a change of the layout is made in place
-// alone. The test fails for a template text, outside the {{ }} actions
-// (comments too) and outside action="/spaces/…" and href="/spaces/…" (URL
-// routes), that holds spaces/, but for the texts templateLayoutExceptions
-// lists.
+// alone. The test fails for a template text outside action="/spaces/…"
+// and href="/spaces/…" (URL routes) that holds spaces/, but for the texts
+// templateLayoutExceptions lists: outside the {{ }} actions, any such run
+// of characters; inside one (comments too), a quoted string holding it
+// ({{print "spaces/" .}}).
 func TestNoTemplateTextSpellsAFolderUnderSpaces(t *testing.T) {
 	var found []string
 	seen := map[[2]string]bool{}
@@ -42,8 +45,12 @@ func TestNoTemplateTextSpellsAFolderUnderSpaces(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		var ms []string
+		for _, action := range templateAction.FindAllString(string(b), -1) {
+			ms = append(ms, templateQuoted.FindAllString(action, -1)...)
+		}
 		text := templateRoute.ReplaceAllString(templateAction.ReplaceAllString(string(b), ""), "")
-		for _, m := range templateSpaces.FindAllString(text, -1) {
+		for _, m := range append(ms, templateSpaces.FindAllString(text, -1)...) {
 			key := [2]string{filepath.Base(p), m}
 			if templateLayoutExceptions[key] != "" {
 				seen[key] = true
