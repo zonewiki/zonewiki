@@ -2475,3 +2475,75 @@ def test_expiry_leaves_copies_it_cant_read_of_others_and_ages_those_dated_ahead(
     assert got == {"left": ["zone-copy|alice|p|now", "zone-copy|alice|p|soon", "zone-copy|alice|p|v2",
                             "zone-copy|bob|p|junk", "zone-copy|bob|p|v2"],
                    "listed": ["zone-copy|alice|p|now", "zone-copy|alice|p|soon"]}
+
+
+def test_a_failed_save_keeps_no_older_text_over_a_later_copy():
+    """A save out, more typing, the save on leaving copies it (the page
+    then shown again from the back/forward cache); the earlier save then
+    fails: its text is older than the copy's, so the copy stays."""
+    got = editsync_run("""
+      const e = copyEditor();
+      e.surf.type('one\\n');
+      e.s.cancelTimer();
+      const first = later();
+      e.answers.push(first.promise, later().promise);
+      const saving = e.s.autoSave();
+      await settle();
+      e.surf.type('one\\ntwo\\n');
+      e.s.cancelTimer();
+      e.s.leave();
+      const kept = e.copies().map(c => c.text);
+      first.resolve(answer(403, 'no', 'text/plain'));
+      await saving; await settle();
+      return { kept, after: e.copies().map(c => c.text) };
+    """)
+    assert got == {"kept": ["one\ntwo\n"], "after": ["one\ntwo\n"]}
+
+
+def test_signing_out_sets_the_mark_before_it_removes_the_copies():
+    """Sign out writes the mark first, so a tab of the user's writing
+    between it and the removals finds the mark."""
+    got = editsync_run("""
+      const st = fakeStorage();
+      copyStore({ storage: () => st, user: 'alice', now: () => 1 }).editor('p').keep({ text: 'a', fields: [] });
+      const from = st.calls.length;
+      signOut(() => st, 'alice');
+      const calls = st.calls.slice(from).filter(c => c === 'set' || c === 'remove');
+      return { calls, left: [...st.items.keys()] };
+    """)
+    assert got == {"calls": ["set", "remove"], "left": ["zone-copy-signedout|alice"]}
+
+
+def test_a_page_signed_out_from_whose_mark_failed_keeps_copies_again_once_restored():
+    """The browser refusing the mark at Sign out: the page signed out from
+    writes no copy (its save on leaving); shown again from the back/forward
+    cache (the user may have signed in again meanwhile), it writes again.
+    With the mark written, the page holds no state of its own: the mark
+    decides, and goes at the next page with the user signed in."""
+    got = editsync_run("""
+      const h = {};
+      const st = fakeStorage();
+      const set = st.setItem.bind(st);
+      let refuse = true;
+      st.setItem = (k, v) => { if (refuse && k.startsWith('zone-copy-signedout|')) throw new Error('full'); set(k, v); };
+      const on = (t, f) => { h[t] = f; };
+      globalThis.window = { localStorage: st, addEventListener: on };
+      globalThis.document = { body: { dataset: { user: 'alice' } }, addEventListener: on };
+      const mod = await import(COPY_URI + '?wired');
+      const ed = mod.pageCopies().editor('p');
+      const logout = { defaultPrevented: false, target: { getAttribute: () => '/logout' } };
+      const out = {};
+      h.submit(logout);
+      out.refusedMark = ed.keep({ text: 'a', fields: [] });
+      h.pageshow({ persisted: false });
+      out.notRestored = ed.keep({ text: 'a', fields: [] });
+      h.pageshow({ persisted: true });
+      out.restored = ed.keep({ text: 'a', fields: [] });
+      refuse = false;
+      h.submit(logout);
+      out.marked = ed.keep({ text: 'b', fields: [] });
+      mod.pageCopies().signedIn();
+      out.signedIn = ed.keep({ text: 'b', fields: [] });
+      return out;
+    """)
+    assert got == {"refusedMark": False, "notRestored": False, "restored": True, "marked": False, "signedIn": True}

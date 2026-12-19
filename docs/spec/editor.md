@@ -151,7 +151,7 @@ No new request or stored state: the question's answer carries the page's text.
 ### A copy kept in the browser
 
 A text whose save isn't confirmed yet is kept in the browser too (`localStorage`, `js/editcopy.js`), with the fields its save on leaving would post, so a tab closed while saves fail, or before its save on leaving arrived, doesn't take the text with it.
-The editor writes it at every save that fails with a text (When a save fails) and on leaving the page, just before the save on leaving goes out (`keep` in `js/editsync.js`); each failed try writes it again, so it is at most one save behind the typing; offline, a retry whose question for a lost save gets no answer writes the field's text too.
+The editor writes it at every save that fails with a text (When a save fails) and on leaving the page, just before the save on leaving goes out (`keep` in `js/editsync.js`); each failed try writes it again, so it is at most one save behind the typing, but never a text older than the copy's (a save out at leaving that fails after the page is shown again from the back/forward cache); offline, a retry whose question for a lost save gets no answer writes the field's text too.
 It holds the text (`text`), when it was written (`at`), the save's fields (`fields`: the hash or `new`, the section's range, number and heading, a missing link's fields, the left draft's base) and, for a whole page's editor, the text its hash is of (`base`).
 The fields say how it would be taken: `keep_left=1` under the conflict banner or with markers left; after a failed save that may have been written, `leaving=1` without `merge`, so nothing is merged from the old hash; else `leaving=1` and `merge=1`.
 

@@ -34,8 +34,10 @@ const MAX_AGE = COPY_DAYS * DAY;
 // of that user's writes a copy (another tab's failed save, getting the
 // login page, writes none after the sign-out removed them all).
 export const SIGNED_OUT_PREFIX = 'zone-copy-signedout|';
-// Signed out in this page: no copy is written in its life any more,
-// whatever comes after the sign-out (pagehide's save on leaving).
+// Signed out in this page with the mark not written (the browser refused
+// it): this page writes no copy (pagehide's save on leaving) until it is
+// shown again from the back/forward cache, whoever may be signed in by
+// then. With the mark written the mark alone decides.
 let signedOutHere = false;
 
 const keyOf = (user, slug, id) => `${COPY_PREFIX}${encodeURIComponent(user)}|${encodeURIComponent(slug)}|${id}`;
@@ -162,18 +164,21 @@ export function pageCopies() {
 // every copy in this browser goes before the post, so the next one to sign
 // in here finds none, and none is written after: not in this page (its
 // save on leaving), nor by user's other tabs (the mark).
+// The mark goes first, so a tab of user's writing between it and the
+// removals finds it.
 export function signOut(storage, user) {
-  signedOutHere = true;
   const store = quietly(storage, null);
-  if (!store) return;
+  if (!store) { signedOutHere = true; return; }
+  const marked = user && quietly(() => { store.setItem(SIGNED_OUT_PREFIX + encodeURIComponent(user), '1'); return true; }, false);
+  if (!marked) signedOutHere = true;
   for (const k of copyKeys(store)) quietly(() => store.removeItem(k));
-  if (user) quietly(() => store.setItem(SIGNED_OUT_PREFIX + encodeURIComponent(user), '1'));
 }
 
 if (typeof document !== 'undefined' && document.body && document.body.dataset.visitor === undefined) {
   const store = pageCopies();
   store?.purgeOthers();
   store?.signedIn();
+  window.addEventListener('pageshow', e => { if (e.persisted) signedOutHere = false; });
   // Bubbling, after forms.js: a form it cancelled (one in a page's own
   // HTML) signs no one out and removes nothing. Also without a user (the
   // setup page's Sign out of a password-only session).

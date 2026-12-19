@@ -1163,3 +1163,21 @@ def test_signing_out_from_the_editor_leaves_no_copy(editors):
     alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url(re.compile(r"/login"))
     assert copy_keys(alice) == []
+
+
+def test_signing_in_again_keeps_copies_again(editors):
+    """alice signs out (the mark stops her tabs' copies) and signs in
+    again: her next page removes the mark, so her editor, its saves
+    failing, keeps a copy again."""
+    alice, _ = editors
+    alice.locator(".top-user").click()
+    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.wait_for_url(re.compile(r"/login"))
+    assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") == "1"
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    alice.goto("/edit/plans")
+    assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") is None
+    alice.route("**/api/save/**", lambda route: route.abort())
+    type_after(alice, " By Alice.", "First.")
+    wait_until(alice, lambda: copy_keys(alice), settled=False)
+    assert copy_keys(alice)[0].startswith("zone-copy|alice|plans|")

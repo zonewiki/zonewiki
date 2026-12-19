@@ -301,12 +301,14 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // leaving=1 without merge, so nothing is merged from the old hash;
   // else leaving=1 and merge), and for a whole page's editor the text its
   // hash is of (base). Written at a failed save and before the save on
-  // leaving; copySeq and copyText: the mark it was written from and its
+  // leaving, never of a mark older than the copy's (a save out at
+  // pagehide failing after the page is shown again from the back/forward
+  // cache); copySeq and copyText: the mark it was written from and its
   // text, set only when the write took (a refused one leaves the copy
   // before it, and what clears that).
   let copySeq = 0, copyText = null;
   function keep(sent) {
-    if (!copies || !sent) return;
+    if (!copies || !sent || sent.seq < copySeq) return;
     let out = [...saveFields(), ...leavingFields()];
     if (sectionConflict || unresolved()) out.push(['keep_left', '1']);
     else if (lost.length) out = out.filter(([name]) => name !== 'merge');
