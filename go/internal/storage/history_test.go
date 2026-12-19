@@ -192,3 +192,11 @@ func TestJoinWritersPutsTheLastWriterLast(t *testing.T) {
 		t.Error("Writer: not the last of the writers")
 	}
 }
+
+// A co-writer's trailer is git's Co-authored-by with the name and the
+// address Zonewiki writes for it: what LogAsk.Author finds.
+func TestCoWriterTrailerNamesTheAddress(t *testing.T) {
+	if got := CoWriterTrailer("bob"); got != "Co-authored-by: bob <bob@zone>" {
+		t.Errorf("bob's trailer: %q", got)
+	}
+}

@@ -874,6 +874,8 @@ func historyFailed(t *testing.T, h storage.History, v []storage.Version, broke f
 	historyNoAnswer(t, "Changes", h.Changes(ctx, v, storage.ChangesAsk{}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Log after a version", h.Log(ctx, storage.LogAsk{In: storage.Whole(), After: v[1]}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Log of a file", h.Log(ctx, storage.LogAsk{Rel: "notes/a.md"}, func(storage.Change) bool { return true }))
+	historyNoAnswer(t, "Log of an author", h.Log(ctx, storage.LogAsk{In: storage.Whole(), Author: "nobody"}, func(storage.Change) bool { return true }))
+	historyNoAnswer(t, "Log of an author after a version", h.Log(ctx, storage.LogAsk{In: storage.Whole(), Author: "nobody", After: v[1]}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Deleted", h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: v[1]}, func(storage.Removal) bool { return true }))
 	got, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
 	historyNoAnswer(t, "Unversioned", err)
