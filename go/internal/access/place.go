@@ -489,7 +489,11 @@ func (ac *Access) AddressedPlace(folder string) (place.Place, bool) {
 // first) that space's, by the names alone (SeesTasksAt denies one without
 // its file; one OwnerFolder can't file no one's), a group's (Owner.Group)
 // the group's: where a task is kept is who sees it, as for a page
-// (PlaceOf). The zero Owner's is no one's (OwnerFolder files it so).
+// (PlaceOf). The zero Owner's is no one's (OwnerFolder files it so). A
+// user's is labelled by the name alone, a user's or not: the visitor's
+// tasks (store.Visitor, no user in the settings) are their place's; so
+// one of a name no user has is seen only by an asker of that very name
+// (Sees), as a removed user's folder isn't (PlaceOf).
 func (ac *Access) OwnerPlace(owner Owner) place.Place {
 	if owner.Shared() {
 		return place.Everyone()

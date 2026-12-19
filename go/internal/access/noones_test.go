@@ -13,7 +13,7 @@ import (
 
 // noOnesAskers: every kind of asker a no one's place must refuse: users,
 // an admin among them, and an asker who is no one.
-var noOnesAskers = []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana"), {}}
+var noOnesAskers = []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana"), AsUser("ghost"), {}}
 
 // noOnesWiki: a wiki whose users are alice, bob and dana, an admin, and
 // no user ghost; a space dev of alice's, so x_y is beside a space that is.
@@ -69,11 +69,46 @@ func TestNoOnesPlaceAtEveryLookup(t *testing.T) {
 	for _, o := range []Owner{{}, taskmodel.SpaceOwner("x_y"), taskmodel.ParseOwner("../ghost"), taskmodel.PrivateSpaceOwner("ghost", "..")} {
 		noOne("OwnerPlace("+o.String()+")", ac.OwnerPlace(o))
 	}
-	// A user's tasks are filed by name (OwnerFolder): ghost's are his
-	// place's, which no one is in while he is no user.
-	for _, a := range noOnesAskers {
-		if ac.Sees(ac.OwnerPlace(taskmodel.UserOwner("ghost")), a) {
-			t.Errorf("ghost's tasks seen by %+v", a)
+	// A user's tasks are labelled by name (OwnerPlace: the visitor's are
+	// theirs too, no user in the settings): ghost's are seen by no asker
+	// of another name.
+	for _, o := range []Owner{taskmodel.UserOwner("ghost"), taskmodel.PrivateSpaceOwner("ghost", "journal")} {
+		for _, a := range noOnesAskers {
+			if a.Name == "ghost" {
+				continue
+			}
+			if ac.Sees(ac.OwnerPlace(o), a) {
+				t.Errorf("%s's tasks seen by %+v", o, a)
+			}
+		}
+	}
+}
+
+// spaces/lost/: a name a space can have, with no space's file: the
+// space lost's place, which has no members, so no asker (an admin, one
+// named lost) reads, writes or reads the past of anything there, nor of its
+// tasks; its uploads are its own folder's, never another place's.
+func TestASpaceNoOneIsInIsSeenByNoOne(t *testing.T) {
+	t.Parallel()
+	ac := noOnesWiki(t)
+	askers := append([]Asker{AsUser("lost")}, noOnesAskers...)
+	for _, rel := range []string{"spaces/lost/x", "spaces/lost/_assets/photo.png", "spaces/lost/AGENTS.md", "spaces/Lost/x"} {
+		p := ac.PlaceOf(rel)
+		if p.Kind != place.OfSpace || p.Name != "lost" {
+			t.Errorf("PlaceOf(%q): %+v, not the space lost's", rel, p)
+		}
+		if f, ok := ac.KeptFolder(p); !ok || f != "spaces/lost/_assets" {
+			t.Errorf("KeptFolder of %s's place: %q %v", rel, f, ok)
+		}
+		for _, a := range askers {
+			if ac.Sees(p, a) || ac.Sees(ac.HistoryPlaceOf(rel), a) || ac.CanSeeInHistory(a, rel) || ac.CanWrite(a, rel) {
+				t.Errorf("%+v reads, reads the past of, or writes %s", a, rel)
+			}
+		}
+	}
+	for _, a := range askers {
+		if ac.Sees(ac.OwnerPlace(taskmodel.SpaceOwner("lost")), a) {
+			t.Errorf("the space lost's tasks seen by %+v", a)
 		}
 	}
 }
