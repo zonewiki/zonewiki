@@ -82,6 +82,10 @@ type Env struct {
 	// ticked the box only where that was someone else (taskDates). "": no
 	// one signed in, so every name shows.
 	Reader string
+	// Uploads: the URL of an upload a relative link in the text names,
+	// resolved from the page whose text it is; ok false: not an upload
+	// link, left as written. nil: no page, every link left as written.
+	Uploads func(href string) (url string, ok bool)
 }
 
 // TOCEntry: a ## or ### heading as the side column lists it: its level,
@@ -333,6 +337,7 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 				n.SetAttributeString("class", "img-block")
 			}
 		case *ast.Image:
+			n.Destination = t.uploadLink(n.Destination)
 			if t.blockedImage(n) {
 				blocked = append(blocked, n)
 			} else if t.env.Links != nil {
@@ -340,6 +345,7 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			}
 			imageWidth(n, src)
 		case *ast.Link:
+			n.Destination = t.uploadLink(n.Destination)
 			if unsafeLink(n.Destination) {
 				unsafe = append(unsafe, n)
 			} else if t.env.Links != nil {
@@ -372,6 +378,19 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 		}
 		return ast.WalkContinue, nil
 	})
+}
+
+// uploadLink: a link's or an image's target dest as Env.Uploads resolves
+// it (a relative link to an upload of the page's own space, as its
+// /uploads/… URL), or as written, which the Links then record too.
+func (t *zoneTransformer) uploadLink(dest []byte) []byte {
+	if t.env.Uploads == nil {
+		return dest
+	}
+	if url, ok := t.env.Uploads(string(dest)); ok {
+		return []byte(url)
+	}
+	return dest
 }
 
 // unsafeLink: a URL Zonewiki refuses to link (javascript:, vbscript:,

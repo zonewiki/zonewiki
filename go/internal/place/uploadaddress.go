@@ -100,3 +100,21 @@ func uploadsAt(seg []string) (UploadAt, bool) {
 	}
 	return UploadAt{}, false
 }
+
+// UploadsSpace: the space segment of the address of the place's uploads
+// under UploadsPrefix, what ParseUploadPath reads back: MainSpaceName for
+// the main space and the wiki's guide, "dev", "~alice", "~alice/journal",
+// a task's TaskUploadsSpace and its id ("_tasks/<id>"). ok false for no
+// one's, which no address names.
+func (p Place) UploadsSpace() (string, bool) {
+	folder, ok := p.AddressFolder()
+	switch {
+	case !ok:
+		return "", false
+	case p.Kind == OfTask:
+		return TaskUploadsSpace + "/" + p.Name, true
+	case folder == "":
+		return MainSpaceName, true
+	}
+	return strings.TrimPrefix(folder, SpacesDir+"/"), true
+}

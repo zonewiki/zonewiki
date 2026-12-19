@@ -204,7 +204,7 @@ func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	masked, stash := mdtext.MaskCode(content)
 	masked = tasksyntax.TasksRE.ReplaceAllString(masked, "*(tasks)*")
-	out := sv.renderMd(rq, mdtext.StripH1(mdtext.UnmaskCode(masked, stash)), RenderOpts{HeadingIDs: render.HeadingPID})
+	out := sv.renderMd(rq, mdtext.StripH1(mdtext.UnmaskCode(masked, stash)), RenderOpts{HeadingIDs: render.HeadingPID, Rel: slug + ".md"})
 	writeJSON(w, http.StatusOK, M{"title": mdtext.PageTitle(content, slug), "html": out})
 }
 
@@ -283,7 +283,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	var toc []render.TOCEntry
 	f, chip, err := sv.frameLinked(rq, slug, path, content, func(tasks []wiki.TaskLink, headings []render.PageHeading) []string {
 		var links []string
-		o := RenderOpts{Page: slug, TOC: &toc, Links: &links}
+		o := RenderOpts{Page: slug, Rel: slug + ".md", TOC: &toc, Links: &links}
 		if !fromUncommitted {
 			o.HideTags, o.HideTldr, o.EditSlug = true, true, slug
 			o.SectionKeys, o.SectionTasks = render.SectionKeys(content, headings), tasks
@@ -685,11 +685,13 @@ func (sv *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	// ?page=: the page being edited, for what depends on where the text is
 	// (a private folder, or shared); only pages the user may see count.
 	rq := sv.newReq(r)
-	page := r.URL.Query().Get("page")
+	page, rel := r.URL.Query().Get("page"), ""
 	if !sv.wk.Access.PageNamed(page) || !sv.wk.Access.CanSee(rq.Who(), page) {
 		page = ""
+	} else {
+		rel = page + ".md" // its relative upload links resolve as on the page
 	}
-	_, _ = io.WriteString(w, sv.renderMd(rq, string(body), RenderOpts{Page: page}))
+	_, _ = io.WriteString(w, sv.renderMd(rq, string(body), RenderOpts{Page: page, Rel: rel}))
 }
 
 // joinInts: numbers as "1,2,3", for a header.

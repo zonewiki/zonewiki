@@ -52,6 +52,23 @@ func UploadURL(p place.Place, file string) string {
 	return mdtext.PathURL(parts...)
 }
 
+// UploadsURL: the address file in a place's uploads is served under
+// (place.UploadsPrefix), built from the place alone: /uploads/main/<file>
+// for the main space and the wiki's guide (whose uploads are the main
+// space's, UploadPlace), /uploads/dev/<file>, /uploads/~alice/<file>,
+// /uploads/~alice/journal/<file>, a task's /uploads/_tasks/<id>/<file>;
+// percent-encoded as UploadURL. "" for no one's, which keeps none.
+func UploadsURL(p place.Place, file string) string {
+	if p.WikiGuide() {
+		p = place.Everyone()
+	}
+	space, ok := p.UploadsSpace()
+	if !ok || UploadRel(p, file) == "" {
+		return "" // no one's: it keeps no uploads
+	}
+	return strings.TrimSuffix(place.UploadsPrefix, "/") + mdtext.PathURL(append(strings.Split(space, "/"), file)...)
+}
+
 // EncodeUploadLinks: text with the links to uploads that are written with
 // the file's name as it is, spaces and all (SpacedUploadRE), percent-encoded,
 // so they are links (code aside). The text on disk stays as written.

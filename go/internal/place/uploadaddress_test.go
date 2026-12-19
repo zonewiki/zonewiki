@@ -78,3 +78,30 @@ func TestMainIsNoSpacesName(t *testing.T) {
 		t.Error("main or _tasks can be a space's name")
 	}
 }
+
+func TestUploadsSpaceIsReadBackByTheRoutes(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		p    place.Place
+		want string
+		at   place.UploadAt
+	}{
+		{place.Everyone(), "main", place.UploadAt{Main: true, File: "a.png"}},
+		{place.Place{Kind: place.OfGuide}, "main", place.UploadAt{Main: true, File: "a.png"}},
+		{place.Place{Kind: place.OfSpace, Name: "dev"}, "dev", place.UploadAt{Space: "dev", File: "a.png"}},
+		{place.Place{Kind: place.OfUser, Name: "alice"}, "~alice", place.UploadAt{Space: "~alice", File: "a.png"}},
+		{place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}, "~alice/journal", place.UploadAt{Space: "~alice/journal", File: "a.png"}},
+		{place.Place{Kind: place.OfTask, Name: "k3x9"}, "_tasks/k3x9", place.UploadAt{Task: "k3x9", File: "a.png"}},
+	} {
+		space, ok := c.p.UploadsSpace()
+		if !ok || space != c.want {
+			t.Errorf("%v.UploadsSpace() = %q, %v; want %q", c.p, space, ok, c.want)
+		}
+		if at, ok := place.ParseUploadPath(place.UploadsPrefix + space + "/a.png"); !ok || at != c.at {
+			t.Errorf("ParseUploadPath of %q's address = %+v, %v; want %+v", space, at, ok, c.at)
+		}
+	}
+	if space, ok := (place.Place{}).UploadsSpace(); ok {
+		t.Errorf("no one's place has an uploads address: %q", space)
+	}
+}

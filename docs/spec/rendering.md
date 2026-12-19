@@ -167,9 +167,19 @@ Tests: `test_a_name_that_tells_is_a_chip` in `tests/test_page_mentions.py`.
 
 `highlight.js` (vendored, see Pins and vendored libraries in `docs/spec/security.md`) auto-highlights fenced code blocks client-side after load; math and Mermaid diagrams render client-side too (Math and diagrams).
 
+### Relative links to uploads
+
+- **A relative link to an upload of the page's own space renders to its `/uploads/` address**: `![](_assets/a.png)` on a page at the space's top, `[deck](../_assets/My%20Deck.pdf)` one folder down, an image or a link alike, becomes `/uploads/<space>/<file>` (`main`, `dev`, `~alice`, `~alice/journal`: Uploads in `docs/spec/routes.md`), its query and `#fragment` kept; a page's Files list it in that form.
+  The link is resolved from the file of the page whose text it is (`render.Env.Uploads`, made by `uploadLinks` in `go/internal/web/render.go` from `RenderOpts.Rel`; `pagefiles.ResolveUpload`), and the address is built from that page's place (`pagefiles.UploadsURL`), never from the link, so a resolved link names no other space's file.
+  A `..` above the space's folder, a private space's `_assets/` from its user's personal space (`../journal/_assets/a.png` from `spaces/~/alice/notes/x.md`), another space's folder spelled out, `_tasks/…` or `.zone/…` resolve to nothing; the wiki's guide's links name the main space's uploads, where its files are kept.
+- **Where it is resolved**: the page view and its editor's Files, the search's preview (`/api/page-preview`), the editor's preview (`/api/preview?page=`, a page the asker sees), a version in the history (the rel the page had at that version, so a page moved to another space since shows that version's own space's file), and the frontmatter's sources.
+  Text that is no page's resolves nothing: a task's description and comments (they go with the task onto every page that shows its list) and the import report.
+- **A link that doesn't resolve stays as written**, and the browser reads it against the page's own address (`/page/<slug>`), which may land on an older address of an upload, another space's too: "names no other space" holds only for resolved links. Nothing is shown by it that an absolute link couldn't show, as every address of an upload is judged per reader by the routes (Uploads in `docs/spec/routes.md`).
+- **Copied into another space's page, the same relative link names that space's file of the same name**, if there is one; the file isn't copied with the text.
+
 ### Task descriptions and comments
 
-**Task descriptions and comments** render with the same markdown (`renderNotes`, `POST /api/render-notes`): wikilinks, `[[task:…]]` chips, task-date chips, without what only a page has (frontmatter, `[[tasks:]]`, ✎ per section, heading ids).
+**Task descriptions and comments** render with the same markdown (`renderNotes`, `POST /api/render-notes`): wikilinks, `[[task:…]]` chips, task-date chips, without what only a page has (frontmatter, `[[tasks:]]`, ✎ per section, heading ids, relative links to uploads, which stay as written: Relative links to uploads).
 A `<style>` in them shows as text (inline `style=` stays): a task's text goes with it onto every page that shows its list (A task's text has no `<style>` in `docs/spec/security.md`).
 See Description in `docs/spec/tasks.md`.
 

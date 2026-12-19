@@ -233,3 +233,23 @@ func FuzzUploadHref(f *testing.F) {
 		}
 	})
 }
+
+func TestUploadsURLIsBuiltFromThePlace(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		p          place.Place
+		file, want string
+	}{
+		{place.Everyone(), "a.png", "/uploads/main/a.png"},
+		{uploadLinksGuide, "a.png", "/uploads/main/a.png"},
+		{uploadLinksDev, "My Deck (v2).pdf", "/uploads/dev/My%20Deck%20%28v2%29.pdf"},
+		{uploadLinksAlice, "a.png", "/uploads/~alice/a.png"},
+		{uploadLinksJournal, "%.png", "/uploads/~alice/journal/%25.png"},
+		{place.Place{Kind: place.OfTask, Name: "k3x9"}, "a.png", "/uploads/_tasks/k3x9/a.png"},
+		{place.Place{}, "a.png", ""},
+	} {
+		if got := UploadsURL(c.p, c.file); got != c.want {
+			t.Errorf("UploadsURL(%v, %q) = %q; want %q", c.p, c.file, got, c.want)
+		}
+	}
+}

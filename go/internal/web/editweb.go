@@ -123,7 +123,7 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 		var err error
 		f, chip, err = sv.frameLinked(rq, slug, path, a.content, func([]wiki.TaskLink, []render.PageHeading) []string {
 			var links []string
-			sv.renderMd(rq, a.content, RenderOpts{Page: slug, Links: &links})
+			sv.renderMd(rq, a.content, RenderOpts{Page: slug, Rel: slug + ".md", Links: &links})
 			return links
 		})
 		if err != nil {

@@ -54,7 +54,7 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 	text, refs := oracleMaskTaskRefs(text)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
-		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
+		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links, Uploads: sv.uploadLinks(o.Rel)}
 	if o.Page != "" {
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
@@ -66,7 +66,7 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 	if len(embeds) > 0 {
 		result = injectTasksEmbeds(result, embeds)
 	}
-	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, o.HeadingIDs, o.TOC)
+	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env)
 }
 
 func (sv *Server) oracleRenderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {

@@ -278,9 +278,11 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	}
 	title := mdtext.PageTitle(content, slug)
 	current := pageExists && sv.wk.Pages.IsCurrent(r.Context(), slug, entries)
-	when := mdtext.RunePrefix(sha, 7)
+	// The rel the text had at that version, which its relative upload
+	// links resolve from: a deleted page's read at its name (DeletedVersion).
+	when, rel := mdtext.RunePrefix(sha, 7), slug+".md"
 	if i >= 0 {
-		when = entries[i].Time
+		when, rel = entries[i].Time, entries[i].Path
 	}
 	bc := sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "", access.Crumb{Label: title, Href: ""})
 	if pageExists {
@@ -297,7 +299,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Slug: slug, Sha: sha,
 		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Entries: entries,
 		I: max(i, 0), HasI: i >= 0, Current: current, When: when, Back: back,
-		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{})), BreadcrumbHTML: bc})
+		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Rel: rel})), BreadcrumbHTML: bc})
 }
 
 func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {

@@ -128,6 +128,11 @@ type RenderOpts struct {
 	HeadingIDs         render.HeadingIDs  // as data-pid in a preview (render.Env.HeadingIDs)
 	TOC                *[]render.TOCEntry // where the ## and ### headings go, for the side column (railToc); nil: not wanted
 	Links              *[]string          // where the page's link and image targets go, for its Files (pageFiles); nil: not wanted
+	// Rel: the file whose text is rendered, as it was named at that version
+	// ("spaces/dev/x.md"; a revision's the rel it had then), whose own
+	// space's uploads its relative upload links name (uploadLinks); "": no
+	// page's text, every relative link left as written.
+	Rel string
 }
 
 // renderMd renders a page's markdown: each kind's embeds masked by its view
@@ -139,12 +144,37 @@ func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
 	text, views := sv.maskEmbeds(rq, text, viewSite{Page: o.Page, Settings: o.EditSlug != "" && o.EditSlug == o.Page}, false)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
-		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links, Reader: readerOf(rq)}
+		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links, Reader: readerOf(rq), Uploads: sv.uploadLinks(o.Rel)}
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
 	result := sv.injectEmbeds(rq, sv.markdown(text, env, false), views, o.TOC)
-	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, o.HeadingIDs, o.TOC)
+	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env)
+}
+
+// uploadLinks: render.Env.Uploads for the text of the page kept at rel:
+// a relative link to an upload of the page's own place (ResolveUpload,
+// from rel and PlaceOf of that very rel) as that upload's /uploads/… URL
+// (UploadsURL), built from the place, never from the link, so it names
+// no other space; the link's query and fragment kept. Whether the reader
+// may have the file is the route's to judge, as for any upload. nil for
+// no page (rel ""): nothing resolves.
+func (sv *Server) uploadLinks(rel string) func(href string) (string, bool) {
+	if rel == "" {
+		return nil
+	}
+	p := sv.wk.Access.PlaceOf(rel)
+	return func(href string) (string, bool) {
+		name, ok := pagefiles.ResolveUpload(p, rel, href)
+		u := pagefiles.UploadsURL(p, name)
+		if !ok || u == "" {
+			return "", false
+		}
+		if i := strings.IndexAny(href, "?#"); i >= 0 {
+			u += href[i:]
+		}
+		return u, true
+	}
 }
 
 // tocTaskRefs: a [[task:…]] in a heading as its task's title in the side
@@ -440,18 +470,19 @@ func renderFrontmatterHTML(meta mdtext.Frontmatter, showTags, showTldr bool) str
 // renderSourcesHTML: frontmatter sources as a list at the article's end,
 // each inline markdown, under a ## heading with id "sources" (unless the
 // article has one of that id), carried as ids says (data-pid in a preview),
-// and in toc after the article's headings.
-func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article string, ids render.HeadingIDs, toc *[]render.TOCEntry) string {
+// and in toc after the article's headings: ids, toc and the page's
+// relative upload links (Uploads) as the article's env has them.
+func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article string, of *render.Env) string {
 	if len(sources) == 0 {
 		return ""
 	}
 	// Its id as the article's headings have theirs (render.Env.HeadingIDs).
-	attr := map[render.HeadingIDs]string{render.HeadingAsID: "id", render.HeadingPID: "data-pid"}[ids]
+	attr := map[render.HeadingIDs]string{render.HeadingAsID: "id", render.HeadingPID: "data-pid"}[of.HeadingIDs]
 	hid := "sources"
 	for n := 1; attr != "" && strings.Contains(article, attr+`="`+hid+`"`); n++ {
 		hid = "sources-" + strconv.Itoa(n)
 	}
-	env := &render.Env{Host: requestHost(rq), Wikilink: sv.wikilinker(rq, nil, ""), Reader: readerOf(rq)}
+	env := &render.Env{Host: requestHost(rq), Wikilink: sv.wikilinker(rq, nil, ""), Reader: readerOf(rq), Uploads: of.Uploads}
 	var items strings.Builder
 	for _, s := range sources {
 		items.WriteString("<li>" + sv.markdown(s, env, true) + "</li>")
@@ -460,8 +491,8 @@ func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article st
 	if attr != "" {
 		h2 = `<h2 ` + attr + `="` + hid + `">`
 	}
-	if toc != nil && ids == render.HeadingAsID {
-		*toc = append(*toc, render.TOCEntry{Level: 2, ID: hid, Label: "Sources"})
+	if of.TOC != nil && of.HeadingIDs == render.HeadingAsID {
+		*of.TOC = append(*of.TOC, render.TOCEntry{Level: 2, ID: hid, Label: "Sources"})
 	}
 	return `<section class="page-sources">` + h2 + `Sources</h2><ul>` + items.String() + `</ul></section>`
 }
