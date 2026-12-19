@@ -256,7 +256,7 @@ func (s *Store) holdsFile(ctx context.Context, dir, rel string) (bool, error) {
 			return err
 		case p == dir || d.Type()&fs.ModeSymlink != 0:
 			return ctx.Err()
-		case d.IsDir() && storage.CleanRel(rel+filepath.ToSlash(strings.TrimPrefix(p, dir))):
+		case d.IsDir() && s.rules.CleanRel(rel+filepath.ToSlash(strings.TrimPrefix(p, dir))):
 			return ctx.Err()
 		}
 		found = true
@@ -277,7 +277,7 @@ func (s *Store) Taken(ctx context.Context, rel string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	if !storage.CleanRel(rel) {
+	if !s.rules.CleanRel(rel) {
 		return false, fmt.Errorf("%q: no name the store holds", rel)
 	}
 	return liesFolded(s.root, strings.Split(rel, "/"))

@@ -21,8 +21,7 @@ import (
 // they are, so the kits' parts that need them run: the round trip ends
 // in st's own rels, so the rels they take and give are the kit's.
 func Through(prefix string, st storage.Store) storage.Store {
-	wiki := router.Renamed(st, router.Below(prefix))
-	through := &passed{renamed: router.Renamed(wiki, above(prefix)).(renamed), under: st}
+	through := &passed{renamed: router.Renamed(Wiki(prefix, st), above(prefix)).(renamed), under: st}
 	if h, ok := st.(testHooks); ok {
 		return &passedHooked{through, h}
 	}
@@ -31,6 +30,12 @@ func Through(prefix string, st storage.Store) storage.Store {
 		panic(fmt.Sprintf("routertest: %T has some of storagetest's hooks, not all three: hand them on (testHooks)", st))
 	}
 	return through
+}
+
+// Wiki: st, a store opened on rules.Below(prefix), as the router's prefix
+// adapter of prefix hands it to the wiki: with the wiki's rels.
+func Wiki(prefix string, st storage.Store) storage.Store {
+	return router.Renamed(st, router.Below(prefix))
 }
 
 // passed: a store Through handed out.
@@ -79,9 +84,12 @@ func (p *passedHooked) NoteLanding() func() []string { return p.h.NoteLanding() 
 func (p *passedHooked) FoldersBelow(under string) []string { return p.h.FoldersBelow(under) }
 
 // ThroughRules: the rules a store under Through is opened on: r, a kit's,
-// asked through the wiki's names and back.
+// asked through the wiki's names and back, at the top or below it as r
+// is (BelowTop): the kits' runs at the top skip lost+found as before.
 func ThroughRules(prefix string, r storage.NameRules) storage.NameRules {
-	return aboveRules(prefix, r).Below(prefix)
+	through := aboveRules(prefix, r).Below(prefix)
+	through.BelowTop = r.BelowTop
+	return through
 }
 
 // ThroughHooks: the hooks a store under Through is opened with: h, a

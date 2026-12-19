@@ -31,7 +31,7 @@ func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
 		ask.ToRel = ask.FromRel
 	}
 	for _, rel := range []string{ask.FromRel, ask.ToRel} {
-		if !storage.CleanRel(rel) {
+		if !s.rules.CleanRel(rel) {
 			return "", fmt.Errorf("%w: the file %q", storage.ErrBadScope, rel)
 		}
 	}
@@ -49,13 +49,13 @@ func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
 	}
 	var a, b textdiff.File
 	var aBlob, bBlob int64
-	if a, aBlob, err = fileAt(ctx, tx, from, ask.FromRel); err != nil {
+	if a, aBlob, err = fileAt(ctx, tx, s.rules, from, ask.FromRel); err != nil {
 		return "", err
 	}
 	if ask.To == "" {
 		b, bBlob, err = fileNow(ctx, tx, ask.ToRel)
 	} else {
-		b, bBlob, err = fileAt(ctx, tx, to, ask.ToRel)
+		b, bBlob, err = fileAt(ctx, tx, s.rules, to, ask.ToRel)
 	}
 	if err != nil {
 		return "", err
@@ -116,11 +116,11 @@ func diffText(ctx context.Context, q querier, id int64, rel string) (string, err
 
 // fileAt: rel as the version id has it (blobAt), and its blob; None
 // (blob 0) where it hasn't it or id is 0.
-func fileAt(ctx context.Context, q querier, id int64, rel string) (textdiff.File, int64, error) {
+func fileAt(ctx context.Context, q querier, rules storage.NameRules, id int64, rel string) (textdiff.File, int64, error) {
 	if id == 0 {
 		return textdiff.File{Rel: rel, None: true}, 0, nil
 	}
-	blob, _, _, err := blobAt(ctx, q, versionID(id), rel)
+	blob, _, _, err := blobAt(ctx, q, rules, versionID(id), rel)
 	if errors.Is(err, storage.ErrNotExist) {
 		return textdiff.File{Rel: rel, None: true}, 0, nil
 	} else if err != nil {

@@ -162,7 +162,7 @@ const (
 	PagesOnly ScopeKind = iota + 1
 	// AnyFile: a question about any stored file (history, a file's
 	// entries), which reaches _tasks and _assets too: each folder
-	// only a clean rel (CleanRel: nothing in .zone or .git, no "..", no
+	// only a clean rel (NameRules.CleanRel: nothing in .zone or .git, no "..", no
 	// leading "/").
 	AnyFile
 )
@@ -180,7 +180,7 @@ func (s Scope) Valid(rules NameRules, kind ScopeKind) error {
 	case PagesOnly:
 		folderOK, butOK = rules.FolderOK, func(b string) bool { return rules.FolderOK(b) || rules.PageOK(b) }
 	case AnyFile:
-		folderOK, butOK = func(f string) bool { return f == "" || CleanRel(f) }, CleanRel
+		folderOK, butOK = func(f string) bool { return f == "" || rules.CleanRel(f) }, rules.CleanRel
 	default:
 		return fmt.Errorf("%w: no kind of question", ErrBadScope)
 	}

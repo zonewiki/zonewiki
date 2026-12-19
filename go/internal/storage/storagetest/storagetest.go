@@ -181,6 +181,7 @@ func RunPages(t *testing.T, make Maker, unlistable Unlistable) {
 		contractPastRefused(t, ctx, st)
 	})
 	t.Run("lost+found below the top", func(t *testing.T) { t.Parallel(); contractLostFoundBelow(t, ctx, make, unlistable) })
+	t.Run("a store below the top", func(t *testing.T) { t.Parallel(); contractStoreBelowTop(t, ctx, make) })
 	pages := reflect.TypeFor[storage.Pages]()
 	for i := range pages.NumMethod() {
 		if name := pages.Method(i).Name; !ran[name] {
@@ -377,6 +378,30 @@ func contractLostFoundBelow(t *testing.T, ctx context.Context, make Maker, unlis
 	}
 	if got, err := st.Folders(ctx, "notes/lost+found"); err == nil {
 		t.Errorf("Folders(\"notes/lost+found\") over a folder it can't list: %q", got)
+	}
+}
+
+// contractStoreBelowTop: a store below the wiki's top (a space's:
+// NameRules.BelowTop) holds a file system's own folder as any other: its
+// lost+found/a.md is listed and read, where a store at the top
+// skips it (contractLostFoundBelow).
+func contractStoreBelowTop(t *testing.T, ctx context.Context, make Maker) {
+	rules := Rules()
+	rules.BelowTop = true
+	st := make(t, rules, map[string]string{"lost+found/a.md": "# A\n", "b.md": "# B\n"})
+	var names []string
+	if err := st.Names(ctx, storage.Whole(), func(slug string) bool { names = append(names, slug); return true }); err != nil || !slices.Equal(names, []string{"b", "lost+found/a"}) {
+		t.Errorf("Names: %q, %v", names, err)
+	}
+	names = nil
+	if err := st.Names(ctx, storage.Under("lost+found"), func(slug string) bool { names = append(names, slug); return true }); err != nil || !slices.Equal(names, []string{"lost+found/a"}) {
+		t.Errorf("Names(Under(\"lost+found\")): %q, %v", names, err)
+	}
+	if text, _, err := st.Read(ctx, "lost+found/a"); err != nil || text != "# A\n" {
+		t.Errorf("Read: %q, %v", text, err)
+	}
+	if got, err := st.Folders(ctx, ""); err != nil || !slices.Equal(got, []string{"lost+found"}) {
+		t.Errorf("Folders(\"\"): %q, %v", got, err)
 	}
 }
 

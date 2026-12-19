@@ -1,6 +1,6 @@
 // The name rules a store holds on every method: what a page's slug may be,
 // handed to the store when it is opened (NameRules), and the rule every
-// store holds beside them, whatever they say (CleanRel).
+// store holds beside them, whatever they say (NameRules.CleanRel).
 
 package storage
 
@@ -15,14 +15,27 @@ import (
 // above it (access's name rules) and the two cannot drift. A nil rule
 // refuses every name. The store applies them on every method: a name they
 // refuse is not there to a read and no page of a listing.
+//
+// BelowTop tells the store whether it sits below the wiki's top, which
+// decides whether it skips a file system's own folders (CleanRel).
 type NameRules struct {
 	Page func(slug string) bool
 	File func(rel string) bool
+	// BelowTop: the store holds a folder below the wiki's top (a space's;
+	// Below sets it), so a file system's own folder (lost+found) is to it
+	// a folder like any other, which Page and File decide; false: it sits
+	// at the wiki's top, where a mount puts those, and skips them. Today's
+	// single store, and main's until the stores move to one per space,
+	// sit at the top; after the move none does, and the setting goes away
+	// with the old layout.
+	BelowTop bool
 }
 
 // Below: the rules for a store that holds the wiki's folder prefix (""
 // the whole wiki), whose names are those below it: each asks r of the
-// wiki's name, prefix and "/" before it. A nil rule stays nil.
+// wiki's name, prefix and "/" before it. A nil rule stays nil. Such a
+// store is below the wiki's top: it doesn't skip a file system's own
+// folders (CleanRel).
 func (r NameRules) Below(prefix string) NameRules {
 	if prefix == "" {
 		return r
@@ -33,16 +46,16 @@ func (r NameRules) Below(prefix string) NameRules {
 		}
 		return func(name string) bool { return rule(prefix + "/" + name) }
 	}
-	return NameRules{Page: below(r.Page), File: below(r.File)}
+	return NameRules{Page: below(r.Page), File: below(r.File), BelowTop: true}
 }
 
 // folderProbe: the page name a folder is judged by: a folder passes where
 // a page directly in it could (FolderOK).
 const folderProbe = "page"
 
-// PageOK: slug is a clean rel (CleanRel) and Page accepts it.
+// PageOK: slug is a clean rel (r.CleanRel) and Page accepts it.
 func (r NameRules) PageOK(slug string) bool {
-	return CleanRel(slug) && r.Page != nil && r.Page(slug)
+	return r.CleanRel(slug) && r.Page != nil && r.Page(slug)
 }
 
 // FolderOK: folder ("" the top) is one a page may lie in: the top, or a
@@ -52,9 +65,9 @@ func (r NameRules) FolderOK(folder string) bool {
 	return folder == "" || r.PageOK(folder+"/"+folderProbe)
 }
 
-// FileOK: rel is a clean rel (CleanRel) and File accepts it.
+// FileOK: rel is a clean rel (r.CleanRel) and File accepts it.
 func (r NameRules) FileOK(rel string) bool {
-	return CleanRel(rel) && r.File != nil && r.File(rel)
+	return r.CleanRel(rel) && r.File != nil && r.File(rel)
 }
 
 // FileFolderOK: folder ("" the top) is one a file may lie in: the top, or
@@ -65,21 +78,27 @@ func (r NameRules) FileFolderOK(folder string) bool {
 }
 
 // CleanRel: rel is a clean slash path inside the wiki and not in what the
-// store or the file system keeps for itself: not empty, no leading "/", no
-// backslash, no empty, "." or ".." part, no part that is .zone or .git (at
-// any depth: a repository below the top is git's too) as any file system
-// reads it (ownFolder), and no first part that is a file system's own
-// folder (fsFolders: a mount puts it at the wiki's top; below, it is a
-// folder like any other, which the rules decide). Every store refuses any
-// other name, whatever its NameRules say: a folder of these is never
-// walked into, nor read.
-func CleanRel(rel string) bool {
+// store or the file system keeps for itself, as the wiki's top sees it
+// (NameRules.CleanRel of rules at the top): the rule above the stores.
+func CleanRel(rel string) bool { return NameRules{}.CleanRel(rel) }
+
+// CleanRel: rel is a clean slash path inside the store and not in what
+// the store or the file system keeps for itself: not empty, no leading
+// "/", no backslash, no empty, "." or ".." part, no part that is .zone or
+// .git (at any depth: a repository below the top is git's too) as any
+// file system reads it (ownFolder), and, for a store at the wiki's top
+// (r.BelowTop false), no first part that is a file system's own folder
+// (fsFolders: a mount puts it at the wiki's top; below, it is a folder
+// like any other, which the rules decide). Every store refuses any other
+// name, whatever its Page and File say: a folder of these is never walked
+// into, nor read.
+func (r NameRules) CleanRel(rel string) bool {
 	if rel == "" || strings.HasPrefix(rel, "/") || strings.ContainsRune(rel, '\\') || path.Clean(rel) != rel {
 		return false
 	}
 	for i := 0; rel != ""; i++ {
 		part, rest, _ := strings.Cut(rel, "/")
-		if part == "" || part == "." || part == ".." || ownFolder(part) || i == 0 && fsFolder(part) {
+		if part == "" || part == "." || part == ".." || ownFolder(part) || i == 0 && !r.BelowTop && fsFolder(part) {
 			return false
 		}
 		rel = rest

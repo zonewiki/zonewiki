@@ -101,11 +101,11 @@ func TestSqlitestoreHistoryDiffFailsClosed(t *testing.T) {
 	if _, err := s.Diff(ctx, storage.DiffAsk{From: v1, FromRel: "../x.md"}); !errors.Is(err, storage.ErrBadScope) {
 		t.Errorf("Diff of a name outside: %v, want ErrBadScope", err)
 	}
-	old, _, _, err := blobAt(ctx, s.read, v1, "a.md")
+	old, _, _, err := blobAt(ctx, s.read, s.rules, v1, "a.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	now, _, _, err := blobAt(ctx, s.read, v1, "b.md")
+	now, _, _, err := blobAt(ctx, s.read, s.rules, v1, "b.md")
 	if err != nil {
 		t.Fatal(err)
 	}

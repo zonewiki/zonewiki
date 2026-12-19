@@ -377,7 +377,7 @@ func (s *Store) Size(ctx context.Context) (int64, error) {
 
 // Taken: an entry at rel or below it, in any case: by entries_fold.
 func (s *Store) Taken(ctx context.Context, rel string) (bool, error) {
-	if !storage.CleanRel(rel) {
+	if !s.rules.CleanRel(rel) {
 		return false, fmt.Errorf("%q: %w", rel, storage.ErrBadName)
 	}
 	f := fold(rel)

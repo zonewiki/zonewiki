@@ -340,7 +340,7 @@ func (w *entriesWalk) visit(p string, d fs.DirEntry, err error) error {
 		w.skipped.Entries = append(w.skipped.Entries, err.Error())
 		w.skipped.Folders = append(w.skipped.Folders, rel)
 		return filepath.SkipDir
-	case !storage.CleanRel(rel):
+	case !w.s.rules.CleanRel(rel):
 		return w.refused(rel, d)
 	}
 	if err := w.ctx.Err(); err != nil {

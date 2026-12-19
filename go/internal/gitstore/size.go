@@ -1,6 +1,6 @@
 // Size in the git store (storage.Store's): the bytes of every file of the
 // wiki's folder, but its own folders at the top (.git, .zone, a file
-// system's lost+found: what storage.CleanRel refuses), with every error
+// system's lost+found at the wiki's top: what the rules' CleanRel refuses), with every error
 // of the walk kept: never a smaller figure where a folder can't be read.
 
 package gitstore
@@ -15,7 +15,7 @@ import (
 )
 
 // Size: the bytes of the wiki's files (SizeOf).
-func (s *Store) Size(ctx context.Context) (int64, error) { return sizeOf(ctx, s.root) }
+func (s *Store) Size(ctx context.Context) (int64, error) { return sizeOf(ctx, s.rules, s.root) }
 
 // SizeOf: the bytes of the regular files under the wiki's folder dir
 // (its links followed once, as Open's): a link counts nothing, a file
@@ -29,11 +29,12 @@ func SizeOf(ctx context.Context, dir string) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("gitstore: the wiki's size: %w", err)
 	}
-	return sizeOf(ctx, abs)
+	return sizeOf(ctx, storage.NameRules{}, abs) // the wiki's folder: its top
 }
 
-// sizeOf: SizeOf of root, its links already followed.
-func sizeOf(ctx context.Context, root string) (int64, error) {
+// sizeOf: SizeOf of root, its links already followed, the folders at its
+// top that rules' CleanRel refuses left out.
+func sizeOf(ctx context.Context, rules storage.NameRules, root string) (int64, error) {
 	var total int64
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		switch {
@@ -43,7 +44,7 @@ func sizeOf(ctx context.Context, root string) (int64, error) {
 			return err
 		case p == root:
 			return ctx.Err()
-		case filepath.Dir(p) == root && !storage.CleanRel(d.Name()):
+		case filepath.Dir(p) == root && !rules.CleanRel(d.Name()):
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

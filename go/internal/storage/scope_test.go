@@ -132,6 +132,38 @@ func TestCleanRelRefusesWhatLeavesTheWiki(t *testing.T) {
 	}
 }
 
+// A store below the wiki's top (Below, or BelowTop) takes a file system's
+// own folder as its first part, which the top's rule refuses; the rest of
+// CleanRel holds for it too.
+func TestCleanRelBelowTheTopTakesFsFolders(t *testing.T) {
+	t.Parallel()
+	all := func(string) bool { return true }
+	top := NameRules{Page: all, File: all}
+	below := top.Below("dev")
+	if !below.BelowTop || top.BelowTop || top.Below("").BelowTop {
+		t.Errorf("BelowTop: below %v, top %v, Below(\"\") %v", below.BelowTop, top.BelowTop, top.Below("").BelowTop)
+	}
+	for _, rel := range []string{"lost+found", "LOST+FOUND/y", "System Volume Information/a", "$Recycle.Bin/x", "lost+found."} {
+		if top.CleanRel(rel) || top.FileOK(rel) || CleanRel(rel) {
+			t.Errorf("%q is clean at the top", rel)
+		}
+		if !below.CleanRel(rel) || !below.FileOK(rel) || !below.PageOK(rel) {
+			t.Errorf("%q is not clean below the top", rel)
+		}
+		if err := Under(rel).Valid(below, AnyFile); err != nil {
+			t.Errorf("Under(%q) below the top: %v", rel, err)
+		}
+		if err := Under(rel).Valid(top, AnyFile); err == nil {
+			t.Errorf("Under(%q) at the top: valid", rel)
+		}
+	}
+	for _, rel := range []string{"", "..", "a/../b", ".git/HEAD", "a/.zone", "GIT~1", "lost+found/.git/x"} {
+		if below.CleanRel(rel) {
+			t.Errorf("%q is clean below the top", rel)
+		}
+	}
+}
+
 // A stamp written down reads back as itself; nothing else reads as one.
 func TestAStampReadsBackAsWritten(t *testing.T) {
 	t.Parallel()

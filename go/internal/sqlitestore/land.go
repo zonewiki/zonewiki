@@ -104,7 +104,7 @@ func busyOr(err error) error {
 // file's the rules take.
 func (s *Store) writable(rel string) bool {
 	slug, page := strings.CutSuffix(rel, ".md")
-	return storage.CleanRel(rel) && (page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel))
+	return s.rules.CleanRel(rel) && (page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel))
 }
 
 // named: w's names are ones a Landing may name: a removal's Rel clean
@@ -112,7 +112,7 @@ func (s *Store) writable(rel string) bool {
 // Rel and From writable.
 func (s *Store) named(w storage.Write) bool {
 	if w.Removes() {
-		return storage.CleanRel(w.Rel)
+		return s.rules.CleanRel(w.Rel)
 	}
 	return s.writable(w.Rel) && (w.From == "" || s.writable(w.From))
 }
@@ -129,7 +129,7 @@ func (s *Store) landable(l storage.Landing) error {
 	if err := storage.LeadsThroughAWrite(l.Writes); err != nil {
 		return err
 	}
-	if err := alsoable(l); err != nil {
+	if err := s.alsoable(l); err != nil {
 		return err
 	}
 	removed := map[string]bool{}
@@ -155,12 +155,12 @@ func (s *Store) landable(l storage.Landing) error {
 
 // alsoable: nil where l's Also rels are clean and l no draft (a draft
 // takes nothing in); else why l is refused.
-func alsoable(l storage.Landing) error {
+func (s *Store) alsoable(l storage.Landing) error {
 	if l.Draft && len(l.Also) > 0 {
 		return errors.New("sqlitestore: a draft with rels already in place (Also): refused, nothing written")
 	}
 	for _, rel := range l.Also {
-		if !storage.CleanRel(rel) {
+		if !s.rules.CleanRel(rel) {
 			return fmt.Errorf("%q (Also): %w", rel, storage.ErrBadName)
 		}
 	}

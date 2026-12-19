@@ -25,11 +25,11 @@ import (
 // chunks); ErrNoVersion for a version the store never made, ErrNotExist
 // for a file v hasn't, another error for a blob the version names and the
 // store lost.
-func blobAt(ctx context.Context, q querier, v storage.Version, rel string) (id, size int64, data any, err error) {
+func blobAt(ctx context.Context, q querier, rules storage.NameRules, v storage.Version, rel string) (id, size int64, data any, err error) {
 	if _, ok := versionOf(v); !ok {
 		return 0, 0, nil, fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
 	}
-	if !storage.CleanRel(rel) {
+	if !rules.CleanRel(rel) {
 		return 0, 0, nil, fmt.Errorf("%q: %w", rel, storage.ErrNotExist)
 	}
 	at, err := known(ctx, q, v)
@@ -74,7 +74,7 @@ func (s *Store) openAt(ctx context.Context, v storage.Version, rel string) (*blo
 		return nil, err
 	}
 	defer tx.Rollback()
-	id, size, data, err := blobAt(ctx, tx, v, rel)
+	id, size, data, err := blobAt(ctx, tx, s.rules, v, rel)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (s *Store) SizeAt(ctx context.Context, v storage.Version, rel string) (int6
 		return 0, err
 	}
 	defer tx.Rollback()
-	_, size, _, err := blobAt(ctx, tx, v, rel)
+	_, size, _, err := blobAt(ctx, tx, s.rules, v, rel)
 	return size, err
 }
 
@@ -133,7 +133,7 @@ func (s *Store) SameAt(ctx context.Context, v storage.Version, rel string) (bool
 		return false, err
 	}
 	defer tx.Rollback()
-	id, _, _, err := blobAt(ctx, tx, v, rel)
+	id, _, _, err := blobAt(ctx, tx, s.rules, v, rel)
 	if err != nil {
 		return false, err
 	}

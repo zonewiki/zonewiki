@@ -134,7 +134,7 @@ var sqliteHistoryKit = storagetest.HistoryKit{
 	},
 	LoseText: func(t *testing.T, h storage.History, v storage.Version, rel string) {
 		s := h.(*Store)
-		id, _, _, err := blobAt(context.Background(), s.read, v, rel)
+		id, _, _, err := blobAt(context.Background(), s.read, s.rules, v, rel)
 		if err != nil {
 			t.Fatal(err)
 		}

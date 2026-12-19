@@ -88,12 +88,38 @@ func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable
 			t.Run(name, func(t *testing.T) { c.run(t, make, unlistable, failing) })
 		}
 	}
+	t.Run("below the top", func(t *testing.T) { contractLandBelowTop(t, make) })
 	for key := range onlyYet {
 		if s, name, _ := strings.Cut(key, " "); s == store {
 			if _, ok := full.MethodByName(name); !ok {
 				t.Errorf("onlyYet names %q, no operation of storage.Store", key)
 			}
 		}
+	}
+}
+
+// contractLandBelowTop: a store below the wiki's top (NameRules.BelowTop)
+// lands a page in its lost+found, which it then holds (Taken) and reads,
+// as a store at the top refuses it (refusedRels).
+func contractLandBelowTop(t *testing.T, make StoreMaker) {
+	ctx := context.Background()
+	rules := Rules()
+	rules.BelowTop = true
+	st := make(t, rules, storage.Hooks{}, map[string]string{"lost+found/a.md": "# A\n"})
+	if tk, ok := st.(taker); ok {
+		if got, err := tk.Taken(ctx, "lost+found/a.md"); err != nil || !got {
+			t.Errorf("Taken(lost+found/a.md): %v, %v", got, err)
+		}
+	}
+	ld, ok := st.(storage.Lander)
+	if !ok {
+		return
+	}
+	if _, err := ld.Land(ctx, storage.Landing{User: "alice", Message: "c", Writes: []storage.Write{{Rel: "lost+found/c.md", Text: Text("# C\n")}}}); err != nil {
+		t.Fatalf("Land lost+found/c.md: %v", err)
+	}
+	if text, _, err := st.Read(ctx, "lost+found/c"); err != nil || text != "# C\n" {
+		t.Errorf("Read lost+found/c: %q, %v", text, err)
 	}
 }
 

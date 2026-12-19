@@ -295,7 +295,7 @@ func (f files) entriesIn(ctx context.Context, pre string, in storage.Scope, see 
 		if err != nil {
 			return false, err
 		}
-		if !storage.CleanRel(sc.rel) || !in.Covers(sc.rel) {
+		if !f.s.rules.CleanRel(sc.rel) || !in.Covers(sc.rel) {
 			continue
 		}
 		e, err := entryOf(sc)

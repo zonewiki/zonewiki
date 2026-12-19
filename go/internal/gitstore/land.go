@@ -231,7 +231,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	if l.Draft {
 		return d, s.opts.draftPlaced(s.root, l, d.Written, before)
 	}
-	c, err := landPlaced(&s.opts, s.root, l, append(p.touched(), l.Also...), before)
+	c, err := landPlaced(&s.opts, s.rules, s.root, l, append(p.touched(), l.Also...), before)
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
 	return d, notCommitted(err)
 }
@@ -339,7 +339,7 @@ func (s *Store) paths(w storage.Write) (to, from string, err error) {
 // file; the rules aside, and a link at its place taken away itself.
 // ErrBadName where it isn't; another error where that can't be told.
 func (s *Store) removable(rel string) (string, error) {
-	if !storage.CleanRel(rel) {
+	if !s.rules.CleanRel(rel) {
 		return "", fmt.Errorf("%q: %w", rel, storage.ErrBadName)
 	}
 	target := filepath.Join(s.root, filepath.FromSlash(rel))
@@ -362,7 +362,7 @@ func (s *Store) removable(rel string) (string, error) {
 // that can't be told.
 func (s *Store) writable(rel string) (string, error) {
 	slug, page := strings.CutSuffix(rel, ".md")
-	if !storage.CleanRel(rel) || !(page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel)) {
+	if !s.rules.CleanRel(rel) || !(page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel)) {
 		return "", fmt.Errorf("%q: %w", rel, storage.ErrBadName)
 	}
 	target := filepath.Join(s.root, filepath.FromSlash(rel))

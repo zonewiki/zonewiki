@@ -76,7 +76,7 @@ func (s *Store) atRule(v storage.Version, rel string) error {
 	if !versionRE.MatchString(string(v)) {
 		return fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
 	}
-	if !storage.CleanRel(rel) {
+	if !s.rules.CleanRel(rel) {
 		return fmt.Errorf("%q: %w", rel, storage.ErrNotExist)
 	}
 	return nil
@@ -168,7 +168,7 @@ func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
 		rels = append(rels, ask.ToRel)
 	}
 	for _, rel := range rels {
-		if !storage.CleanRel(rel) {
+		if !s.rules.CleanRel(rel) {
 			return "", fmt.Errorf("%w: the file %q", storage.ErrBadScope, rel)
 		}
 	}

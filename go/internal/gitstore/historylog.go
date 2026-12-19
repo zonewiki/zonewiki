@@ -409,7 +409,7 @@ func logKeeper(ask storage.LogAsk, in storage.Scope, lines map[string]map[string
 // the scope in, may be read: rel clean (storage.CleanRel), in valid for
 // any stored file; else an error that is storage.ErrBadScope.
 func (s *Store) askOK(rel string, in storage.Scope) error {
-	if rel != "" && !storage.CleanRel(rel) {
+	if rel != "" && !s.rules.CleanRel(rel) {
 		return fmt.Errorf("%w: the file %q", storage.ErrBadScope, rel)
 	} else if rel == "" {
 		return in.Valid(s.rules, storage.AnyFile)

@@ -280,7 +280,7 @@ func versionsOf(ctx context.Context, q querier, ids []int64, moves bool) ([]stor
 // askOK: nil where a history question about the file rel, or with rel ""
 // the scope in, may be read; else an error that is storage.ErrBadScope.
 func (s *Store) askOK(rel string, in storage.Scope) error {
-	if rel != "" && !storage.CleanRel(rel) {
+	if rel != "" && !s.rules.CleanRel(rel) {
 		return fmt.Errorf("%w: the file %q", storage.ErrBadScope, rel)
 	} else if rel == "" {
 		return in.Valid(s.rules, storage.AnyFile)

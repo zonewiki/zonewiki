@@ -56,12 +56,12 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 	lock := o.lock()
 	lock.Lock()
 	defer lock.Unlock()
-	return commitRels(o, root, l, rels, nil)
+	return commitRels(o, storage.NameRules{}, root, l, rels, nil) // the wiki's folder: its top
 }
 
 // landPlaced: Land's steps once its writes are placed, under the commit
 // lock: synced (synced), its step commit, committed (commitRels).
-func landPlaced(o *Options, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
+func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
 	d, err := synced(o, root, l, rels, before)
 	if err != nil || o.Git == nil {
 		return d, err
@@ -70,7 +70,7 @@ func landPlaced(o *Options, root string, l storage.Landing, rels []string, befor
 		o.keepDrafts(root, l, rels, before)
 		return storage.Landed{}, err
 	}
-	return commitRels(o, root, l, rels, before)
+	return commitRels(o, rules, root, l, rels, before)
 }
 
 // synced: the hook's step sync, then rels' folders synced (where o.Sync);
@@ -107,9 +107,9 @@ func synced(o *Options, root string, l storage.Landing, rels []string, before ma
 // for a commit git didn't name: Version ""); nothing to commit is no
 // error, no version and no hook. An error (git's) leaves rels
 // l.User's drafts.
-func commitRels(o *Options, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
+func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
 	d := storage.Landed{}
-	candidates, err := commitCandidates(o.Git, root, l.Message, rels)
+	candidates, err := commitCandidates(o.Git, rules, root, l.Message, rels)
 	var changed []string
 	if err == nil && len(candidates) > 0 {
 		changed, err = stageCandidates(o, root, l.Message, candidates)
@@ -135,10 +135,10 @@ func commitRels(o *Options, root string, l storage.Landing, rels []string, befor
 // deletion), less what .gitignore leaves out. An error where one can't be looked at, or git ls-files or
 // check-ignore fails: a file or a deletion that can't be told is never
 // "nothing to commit".
-func commitCandidates(git Git, root, message string, rels []string) ([]string, error) {
+func commitCandidates(git Git, rules storage.NameRules, root, message string, rels []string) ([]string, error) {
 	var candidates, missing []string
 	for _, rel := range rels {
-		if rel != "." && !storage.CleanRel(rel) { // ".": the whole wiki
+		if rel != "." && !rules.CleanRel(rel) { // ".": the whole wiki
 			return nil, fmt.Errorf("commit %q: %s is outside the wiki", message, rel)
 		}
 		switch _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); {

@@ -1,6 +1,8 @@
 package gitstore
 
 import (
+	"context"
+	"slices"
 	"testing"
 	"zonewiki/internal/router/routertest"
 	"zonewiki/internal/storage"
@@ -85,4 +87,21 @@ func TestGitstoreHoldsTheContractsThroughThePrefixAdapter(t *testing.T) {
 			historyGitWrite(t, throughOf(st).root, rel, text)
 		})
 	})
+}
+
+// A space's store under the router's prefix adapter holds a folder named
+// like a file system's own as any other (review 2, finding 1): the wiki's
+// dev/lost+found/a is listed and read, though at the store's top.
+func TestGitstoreUnderTheAdapterHoldsDevLostFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := gitstoreWith(t, storagetest.Rules().Below(throughDev), map[string]string{"lost+found/a.md": "# A\n", "b.md": "# B\n"})
+	wiki := routertest.Wiki(throughDev, st)
+	var names []string
+	if err := wiki.Names(ctx, storage.Under(throughDev), func(slug string) bool { names = append(names, slug); return true }); err != nil || !slices.Equal(names, []string{"dev/b", "dev/lost+found/a"}) {
+		t.Errorf("Names(Under(dev)): %q, %v", names, err)
+	}
+	if text, _, err := wiki.Read(ctx, "dev/lost+found/a"); err != nil || text != "# A\n" {
+		t.Errorf("Read dev/lost+found/a: %q, %v", text, err)
+	}
 }
