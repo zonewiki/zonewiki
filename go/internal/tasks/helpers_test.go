@@ -465,7 +465,7 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 		if _, err := cn.CreateListOp(ph, alice, "errands", true, false, "journal", ""); err == nil {
 			t.Errorf("%s: a list is made in the space", how)
 		}
-		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "journal/_tasks"))); err == nil {
+		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Own("alice", "journal")))); err == nil {
 			t.Errorf("%s: written into the space's folder", how)
 		}
 		if l, ok := cn.ListOnPage("todo", layouttest.Own("alice", "note"), cn.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {

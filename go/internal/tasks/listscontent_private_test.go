@@ -127,7 +127,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	if l, ok := cn.TaskLists(alice)[ref]; !ok || l.Owner != listsContentJournalOwner {
 		t.Errorf("the new list: %+v %v", l, ok)
 	}
-	if !storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "journal/_tasks/lists.json"))) {
+	if !storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.ListsFile(layouttest.Own("alice", "journal")))) {
 		t.Error("not kept in the journal's folder")
 	}
 	if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "errands") {

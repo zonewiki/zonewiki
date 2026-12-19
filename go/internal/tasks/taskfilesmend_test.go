@@ -89,7 +89,7 @@ func TestAMendTakesAPrivateSpacesTaskFilesToIt(t *testing.T) {
 	listsContentJournalList(t, cn, "todo")
 	pastContentCommitFiles(t, cn, "a carry cut off", map[string]string{layouttest.TaskUpload(layouttest.Main, "j-todo", "a.txt"): "day"})
 	cn.MendTaskFiles()
-	own := layouttest.Own("alice", "journal/_tasks/files/j-todo/_assets/a.txt")
+	own := layouttest.TaskUpload(layouttest.Own("alice", "journal"), "j-todo", "a.txt")
 	if got := fileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))); got != "day" || pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.TaskFiles(layouttest.Main, "j-todo"))) {
 		t.Errorf("the task's file in its private space: %q, or still in the main space's folder", got)
 	}
