@@ -30,13 +30,20 @@ func TestPlaceUnseenNamesEveryJoinedSkip(t *testing.T) {
 // joinedSkipsStore: a store whose page listings hand out what st holds
 // and end with skipped, named by its store as the router names one
 // ("dev: "): what Access reads past where its listing is the router's.
+// It lands nothing and holds no bytes: the test reads alone.
 type joinedSkipsStore struct {
-	storage.Store
+	store.Pages
 	skipped *storage.Skipped
 }
 
+func (joinedSkipsStore) Land(context.Context, storage.Landing) (storage.Landed, error) {
+	return storage.Landed{}, errors.New("joinedSkipsStore lands nothing")
+}
+
+func (joinedSkipsStore) Size(context.Context) (int64, error) { return 0, nil }
+
 func (s joinedSkipsStore) Names(ctx context.Context, in storage.Scope, see func(string) bool) error {
-	if err := s.Store.Names(ctx, in, see); err != nil {
+	if err := s.Pages.Names(ctx, in, see); err != nil {
 		return err
 	}
 	return fmt.Errorf("dev: %w", s.skipped)
@@ -49,7 +56,12 @@ func (s joinedSkipsStore) Names(ctx context.Context, in storage.Scope, see func(
 // opener is the process's.
 func joinedSkipsOn(t *testing.T, ac *Access, skipped *storage.Skipped) {
 	t.Helper()
-	held := ac.wikiPages().(storage.Store)
+	// Held by a store of its own over the same folder: ac's pages are
+	// closed when ac opens again, and a closed router would open its
+	// store anew, through this opener.
+	own := store.New(func(store.Commit) {}, func() {}, func(_, _ *store.Settings) {})
+	own.Cfg = ac.Cfg
+	held := own.OpenPages(pageRules)
 	before := store.OpenerInUse()
 	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return joinedSkipsStore{held, skipped}, nil

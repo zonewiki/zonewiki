@@ -629,6 +629,7 @@ var storeImports = map[string]string{
 	"zonewiki/internal/settingsfile": "the settings file's format, read strictly",
 	"zonewiki/internal/storage":      "the storage interface, which the store is to hold a store of (storage plan B4)",
 	"zonewiki/internal/gitstore":     "the git store, the store's backend for a wiki under git (storage plan B4)",
+	"zonewiki/internal/router":       "the wiki's stores, one per space's folder, seen as one (OpenPages); a landing's one store (For)",
 	"zonewiki/internal/tasksyntax":   "whether a changed file is a task file, which the usage counts tell apart (usageCommit)",
 }
 

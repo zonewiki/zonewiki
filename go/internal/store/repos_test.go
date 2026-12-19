@@ -57,7 +57,7 @@ func perRepoLand(st *Store, r *repo, l storage.Landing) (storage.Landed, error) 
 	if err != nil {
 		return storage.Landed{}, err
 	}
-	return s.With(st.gitOptions(nil, r)).Land(context.Background(), l)
+	return s.With(st.gitOptions(nil, r.key)).Land(context.Background(), l)
 }
 
 // The table: a rel reaches its space's repository, the rel inside it
@@ -366,7 +366,7 @@ func TestPerRepoPrunePassOneMark(t *testing.T) {
 // it, so a landing in one repository waits for the other's pack.
 func TestPerRepoLandingWaitsForTheOthersPack(t *testing.T) {
 	st, main, dev := perRepoStore(t, true)
-	if o := st.gitOptions(nil, main); o.CommitLock != &st.CommitMu {
+	if o := st.gitOptions(nil, main.key); o.CommitLock != &st.CommitMu {
 		t.Fatal("main lands under a lock of its own")
 	}
 	if !dev.claimPack() {

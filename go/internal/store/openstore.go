@@ -108,9 +108,18 @@ func (d diskless) Land(ctx context.Context, l storage.Landing) (storage.Landed, 
 	return landed, err
 }
 
+// Close: the store's handles closed (closeStore's io.Closer), so the
+// router closing its stores closes this one.
+func (d diskless) Close() error {
+	if c, ok := d.Store.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
 // openPages: the store openStore names, opened on the database in the
-// folder data with rules, as Pages.
-func (st *Store) openPages(data string, rules storage.NameRules) (Pages, error) {
+// folder data with rules, as the wiki's store "" (diskless).
+func (st *Store) openPages(data string, rules storage.NameRules) (storage.Store, error) {
 	s, err := openStore.Open(filepath.Join(data, DBName), rules, st.Cfg.Sync)
 	if err != nil {
 		return nil, err
@@ -127,9 +136,14 @@ var readRules = storage.NameRules{Page: func(string) bool { return true }, File:
 // wiki's folder; false where it hasn't.
 func (st *Store) pagesOpened() (storage.Store, bool) {
 	st.pageStore.Lock()
-	defer st.pageStore.Unlock()
-	d, ok := st.pageStore.pages.(diskless)
-	if !ok || st.pageStore.data != st.Cfg.Data {
+	r, open := st.pageStore.router, st.pageStore.data == st.Cfg.Data
+	st.pageStore.Unlock()
+	if r == nil || !open || openStore == nil {
+		return nil, false
+	}
+	e, err := r.Store("") // opened by OpenPages already
+	d, ok := e.Raw.(diskless)
+	if err != nil || !ok {
 		return nil, false
 	}
 	return d.Store, true
@@ -177,9 +191,9 @@ func closeStore(s any) {
 func (st *Store) ClosePages() {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
-	if d, ok := st.pageStore.pages.(diskless); ok {
-		closeStore(d.Store)
-		st.pageStore.pages, st.pageStore.data = nil, ""
+	if openStore != nil && st.pageStore.router != nil {
+		closeRouter(st.pageStore.router)
+		st.pageStore.pages, st.pageStore.data, st.pageStore.router = nil, "", nil
 	}
 }
 
@@ -234,10 +248,8 @@ func (st *Store) Side() any {
 	if openStore == nil {
 		return gitSide{st}
 	}
-	st.pageStore.Lock()
-	defer st.pageStore.Unlock()
-	if d, ok := st.pageStore.pages.(diskless); ok && st.pageStore.data == st.Cfg.Data {
-		return d.Store
+	if s, ok := st.pagesOpened(); ok {
+		return s
 	}
 	return nil
 }

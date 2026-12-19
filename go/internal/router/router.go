@@ -63,6 +63,60 @@ type Entry struct {
 	Raw    storage.Store // as opened: the names below Prefix
 	// Store: Raw with the wiki's names (under); Raw itself for Prefix "".
 	Store storage.Store
+	// Rels: how Raw's names differ from the wiki's, for a landing made
+	// through Raw itself (a store made ready for one landing, a landing
+	// of files on disk).
+	Rels Rels
+}
+
+// Rels: how the names of a store that holds the wiki's folder differ
+// from the wiki's (Below's); the zero Rels, the store ""'s, changes
+// nothing: its store is handed out as it is.
+type Rels struct{ n *Names }
+
+// RelsOf: the Rels of the store key, whose folder in the wiki is its
+// prefix (the zero Rels for the store "").
+func RelsOf(key Key) Rels {
+	if key == "" {
+		return Rels{}
+	}
+	n := Below(string(key))
+	return Rels{&n}
+}
+
+// Store: st, a store of the entry's (its Raw made ready for one
+// landing), seen with the wiki's names (under); st itself for the store "".
+func (r Rels) Store(st storage.Store) storage.Store {
+	if r.n == nil {
+		return st
+	}
+	return Renamed(st, *r.n)
+}
+
+// Hooks: h, as the entry's store is to call it: told of each landing in
+// the wiki's names; h itself for the store "".
+func (r Rels) Hooks(h storage.Hooks) storage.Hooks {
+	if r.n == nil {
+		return h
+	}
+	return r.n.Hooks(h)
+}
+
+// Inner: the store's rel of the wiki rel rel; false where rel isn't the
+// store's.
+func (r Rels) Inner(rel string) (string, bool) {
+	if r.n == nil {
+		return rel, true
+	}
+	return r.n.Inner(rel)
+}
+
+// Out: d, what the store says it landed, in the wiki's names.
+func (r Rels) Out(d storage.Landed) storage.Landed {
+	if r.n == nil {
+		return d
+	}
+	return r.n.landed(d)
 }
 
 // New: the router over the stores keys names, a rel's store told by
@@ -93,7 +147,7 @@ func (r *Router) Store(key Key) (Entry, error) {
 	case err != nil:
 		return Entry{}, fmt.Errorf("the store of %q couldn't be opened: %w", key, reachable(err))
 	}
-	e := Entry{Key: key, Prefix: prefix, Raw: raw, Store: under(prefix, raw)}
+	e := Entry{Key: key, Prefix: prefix, Raw: raw, Store: under(prefix, raw), Rels: RelsOf(key)}
 	r.opened[key] = e
 	return e, nil
 }

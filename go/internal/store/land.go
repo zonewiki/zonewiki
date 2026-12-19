@@ -17,8 +17,10 @@ import (
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
@@ -108,7 +110,10 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // landBusyTries times, unless anything of it was placed (ErrNotCommitted,
 // which wins over an ErrBusy it wraps: never handed in again); one whose
 // adds (a write expected not to be there) the wiki has no room for
-// (CheckRoom) is refused before the store is asked, unless it AsksNoRoom.
+// (CheckRoom) is refused before the store is asked, unless it AsksNoRoom;
+// one whose files lie in two of the wiki's stores before that
+// (storeFor: storage.ErrAcrossStores, nothing written, no draft noted,
+// no hook told).
 // l.Placing is called by the store, as storage.Landing's: at most once in
 // all (an ErrBusy try never called it), its func once after it. A
 // version names the co-writers of the drafts it takes in (coWriterLines);
@@ -135,12 +140,17 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 	if err != nil {
 		return storage.Landed{}, err
 	}
+	l.also = also
+	key, err := st.storeFor(l.storage())
+	if err != nil {
+		return storage.Landed{}, err
+	}
 	if !l.AsksNoRoom {
 		if err := st.CheckRoom(addedBytes(l)); err != nil {
 			return storage.Landed{}, err
 		}
 	}
-	ld, err := st.lander(&l, also)
+	ld, err := st.lander(&l, key)
 	if err != nil {
 		return storage.Landed{}, err
 	}
@@ -255,40 +265,53 @@ func (l Landing) storage() storage.Landing {
 	return storage.Landing{User: l.User, Email: email, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Placing: l.Placing}
 }
 
-// lander: the store of the wiki's pages (OpenPages'), landing as l: the
-// git store with also (l.Paths' and l.Also's rels) committed along; a
-// store openStore names lands no files written on disk (Paths, or an Also
-// rel that is a file in the wiki's folder: refused, nothing written), and
-// takes in its own drafts' rels (Also: what it holds uncommitted).
-// An error where OpenPages hasn't opened it (no name rules to hold the
-// writes to).
-func (st *Store) lander(l *Landing, also []string) (storage.Lander, error) {
+// lander: the store key of the wiki's pages (OpenPages' router),
+// landing as l: the git store of its repository with l.also (l.Paths'
+// and l.Also's rels) committed along, seen with the wiki's names
+// (router.Rels); a store openStore names lands no files written on disk
+// (Paths, or an Also rel that is a file in the wiki's folder: refused,
+// nothing written), and takes in its own drafts' rels (Also: what it
+// holds uncommitted). An error where OpenPages hasn't opened it (no name
+// rules to hold the writes to).
+func (st *Store) lander(l *Landing, key router.Key) (storage.Lander, error) {
 	st.pageStore.Lock()
-	pages, open := st.pageStore.pages, st.pageStore.data == st.Cfg.Data
+	r, open := st.pageStore.router, st.pageStore.data == st.Cfg.Data
 	st.pageStore.Unlock()
-	switch s := pages.(type) {
+	if r == nil || !open {
+		return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
+	}
+	e, err := r.Store(key)
+	if err != nil {
+		return nil, err
+	}
+	switch s := e.Raw.(type) {
 	case *gitstore.Store:
-		if open {
-			l.also = also
-			return s.With(st.gitOptions(l, st.repoOf(""))), nil
-		}
+		return e.Rels.Store(s.With(st.gitOptions(l, key))), nil
 	case diskless:
-		if !open {
-			break
-		}
-		if err := st.noneOnDisk(l, also); err != nil {
+		if err := st.noneOnDisk(l, l.also); err != nil {
 			return nil, err
 		}
-		l.also = also
 		return s, nil
 	}
-	return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
+	return nil, fmt.Errorf("the pages' store of %s lands nothing: nothing written", st.Cfg.Data)
 }
 
-// landPaths: Land of files on disk (l.Paths), as the git store lands
-// them (gitstore.LandPaths); a store openStore names keeps no files on
-// disk: refused, not written. A path outside the wiki is an error, before
-// anything is synced.
+// storeFor: the one of the wiki's stores every rel of l lies in
+// (router.For, over the layout and the stores the repositories are told
+// of: no store opened, none asked); where they lie in two, refused as
+// the wiki says it (pagefiles.AcrossStores: storage.ErrAcrossStores to
+// errors.Is, nothing written); storage.ErrBadName for a rel in none.
+func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
+	key, err := router.New(st.layoutOf, st.storeKeys, nil, storage.NameRules{}).For(l)
+	return key, pagefiles.AcrossStores(err)
+}
+
+// landPaths: Land of files on disk (l.Paths), as the git store of
+// their repository lands them (gitstore.LandPaths), in the rels inside
+// it, what it landed said in the wiki's (router.Rels); paths in two
+// repositories are refused (storeFor), nothing synced; a store
+// openStore names keeps no files on disk: refused, not written. A path
+// outside the wiki is an error, before anything is synced.
 func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 	if openStore != nil {
 		return storage.Landed{}, fmt.Errorf("commit %q: files on disk don't land in this wiki's store: not written", l.Message)
@@ -297,8 +320,20 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 	if err != nil {
 		return storage.Landed{}, err
 	}
-	o := st.gitOptions(&l, st.repoOf(""))
-	return gitstore.LandPaths(&o, st.Cfg.Data, l.storage(), rels)
+	key := router.Key("")
+	if len(rels) > 0 {
+		if key, err = st.storeFor(storage.Landing{Also: rels}); err != nil {
+			return storage.Landed{}, err
+		}
+	}
+	rs := router.RelsOf(key)
+	inner := make([]string, len(rels))
+	for i, rel := range rels {
+		inner[i], _ = rs.Inner(rel) // storeFor: each is key's
+	}
+	o := st.gitOptions(&l, key)
+	d, err := gitstore.LandPaths(&o, st.repoOf(key).dir(), l.storage(), inner)
+	return rs.Out(d), err
 }
 
 // pathRels: paths, of a Landing with message, as rels of the wiki; an
@@ -315,20 +350,23 @@ func (st *Store) pathRels(message string, paths []string) ([]string, error) {
 	return rels, nil
 }
 
-// gitOptions: what the git store of the repository r lands with: r's
-// git (none where the wiki keeps no history), the wiki's one CommitMu (a
-// landing in any repository waits for a commit or a pack's removal in
-// any other: repos.go), r's drafts and its answer to NoRepository, the
-// wiki's aside folder (asideDir), the sync setting, the commit's author,
-// and the hooks: the steps (landStep) and what a version does (landed),
-// each told of l as Steps hears it (nil: the Landing the store hands on).
-func (st *Store) gitOptions(l *Landing, r *repo) gitstore.Options {
+// gitOptions: what the git store of the repository of key, r, lands
+// with: r's git (none where the wiki keeps no history), the wiki's one
+// CommitMu (a landing in any repository waits for a commit or a pack's
+// removal in any other: repos.go), r's drafts and its answer to
+// NoRepository, the wiki's aside folder (asideDir), the sync setting,
+// the commit's author, and the hooks, told of each landing in the
+// wiki's rels (router.RelsOf): the steps (landStep) and what a version
+// does (landed, of r), each told of l as Steps hears it (nil: the
+// Landing the store hands on).
+func (st *Store) gitOptions(l *Landing, key router.Key) gitstore.Options {
+	r := st.repoOf(key)
 	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &r.drafts, Sync: st.Cfg.Sync, Author: commitAuthor,
 		NoRepository: r.noRepositoryOf(r.dir()), Aside: st.asideDir(),
-		Hooks: storage.Hooks{
+		Hooks: router.RelsOf(key).Hooks(storage.Hooks{
 			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(r, asStore(l, sl), d) },
 			Step:   func(step storage.Step, sl storage.Landing) error { return st.landStep(step, asStore(l, sl)) },
-		}}
+		})}
 	if st.Cfg.Caps.History {
 		o.Git = r
 	} else {
@@ -387,11 +425,14 @@ func (st *Store) landed(r *repo, l Landing, d storage.Landed) {
 		oplog.Logf("commit %q: %s stopped before its hook: %v", l.Message, d.Version, err)
 		return
 	}
-	parent := ""
+	parent, key := "", storage.StoreKey("")
 	if d.Tells {
 		parent = string(d.Parent)
 	}
-	st.Committed(Commit{User: l.User, Sha: string(d.Version), Parent: parent, Changed: d.Changed, Tells: d.Tells})
+	if r != nil {
+		key = r.key
+	}
+	st.Committed(Commit{User: l.User, Key: key, Sha: string(d.Version), Parent: parent, Changed: d.Changed, Tells: d.Tells})
 }
 
 // landStep: what the fault point of a build for the fault matrix

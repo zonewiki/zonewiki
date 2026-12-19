@@ -106,34 +106,50 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 }
 
 // repoAt: the repository the wiki rel is kept in, under the wiki's
-// layout (place.StoreOf, the one mapping), and the rel inside it; false
-// where it is no one's: in no store, or in one not among the wiki's
-// (allRepos), for which no repository is made.
+// layout (layoutOf), and the rel inside it; false where it is no one's:
+// in no store, or in one not among the wiki's (storeKeys), for which no
+// repository is made.
 func (st *Store) repoAt(rel string) (*repo, string, bool) {
-	st.repos.Lock()
-	layout, keys := st.repos.layout, st.repos.keys
-	st.repos.Unlock()
-	key, inner, ok := place.StoreOf(layout, rel)
-	if !ok || !slices.Contains(keys, storage.StoreKey(key)) && (len(keys) > 0 || key != "") {
+	key, inner, ok := st.layoutOf(rel)
+	if !ok || !slices.Contains(st.storeKeys(), key) {
 		return nil, "", false
 	}
-	return st.repoOf(storage.StoreKey(key)), inner, true
+	return st.repoOf(key), inner, true
 }
 
-// allRepos: the wiki's repositories, in the order of their keys: the
-// one "" of a wiki kept whole, or those a test set (repos.keys).
+// allRepos: the wiki's repositories, in the order of their keys
+// (storeKeys).
 func (st *Store) allRepos() []*repo {
-	st.repos.Lock()
-	keys := st.repos.keys
-	st.repos.Unlock()
-	if len(keys) == 0 {
-		return []*repo{st.repoOf("")}
-	}
+	keys := st.storeKeys()
 	rs := make([]*repo, len(keys))
 	for i, k := range keys {
 		rs[i] = st.repoOf(k)
 	}
 	return rs
+}
+
+// layoutOf: the store a wiki rel is kept in under the wiki's layout
+// (repos.layout, through place.StoreOf: the one mapping), and the rel
+// inside it; false where it is no one's. The repositories (repoAt) and
+// the router (newRouter) are both told it here, never each their own.
+func (st *Store) layoutOf(rel string) (storage.StoreKey, string, bool) {
+	st.repos.Lock()
+	layout := st.repos.layout
+	st.repos.Unlock()
+	key, inner, ok := place.StoreOf(layout, rel)
+	return storage.StoreKey(key), inner, ok
+}
+
+// storeKeys: the wiki's stores, a copy: those a test set (repos.keys),
+// or the one "" of a wiki kept whole. With layoutOf, the one source of
+// the repositories' table and the router's.
+func (st *Store) storeKeys() []storage.StoreKey {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	if len(st.repos.keys) == 0 {
+		return []storage.StoreKey{""}
+	}
+	return slices.Clone(st.repos.keys)
 }
 
 // asideDir: where a Landing of any of the wiki's repositories sets its

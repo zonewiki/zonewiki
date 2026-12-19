@@ -1,15 +1,20 @@
 // The wiki's pages as its storage backend keeps them (storage.Pages): the
-// git store of the wiki's folder (or the store openStore names), opened on the name rules the access
-// layer hands it, and opened again where a test points the wiki at
-// another folder (OpenPages).
+// router over the git store of each of the wiki's repositories (or the
+// store openStore names), opened on the name rules the access layer
+// hands it, and opened again where a test points the wiki at another
+// folder (OpenPages).
 
 package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"zonewiki/internal/gitstore"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
@@ -29,14 +34,16 @@ type Pages interface {
 }
 
 // OpenPages: the wiki's pages (Pages) in its folder cfg.Data, in the git
-// store or the one openStore names,
+// store or the one openStore names, through the router of the wiki's
+// stores (newRouter: one, "", but where a test splits the wiki among
+// several), the store ""'s history beside it (routedPages),
 // holding to rules on every method: the access layer's, which its one
 // caller (access's wikiPages, behind Access.PageStore) hands on every call, the same each time (its
 // package's pageRules): the store keeps those it was first opened on (a
 // caller with other rules would be held to those: functions can't be
 // compared, so none is looked for; so a second caller fails
 // TestThePageStoreIsOpenedByAccessAlone). Opened once a folder
-// (a test may set another) and kept; one that couldn't be opened (a folder
+// (a test may set another) and kept; one whose store "" couldn't be opened (a folder
 // whose links can't be followed, a mount not there yet) is tried again on
 // the next call, and meanwhile answers every call with why: never "no
 // page there".
@@ -47,29 +54,99 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	if ps.pages != nil && ps.data == st.Cfg.Data {
 		return ps.pages
 	}
-	// Its Land refuses (no git handed in): a write lands through the
-	// store's Land, which hands it the options of now (lander). The
-	// drafts are handed in for its history's Unversioned, whose Writers
-	// they name.
-	// A store openStore names: its pages have no files, and its landings
-	// do what the git store's hooks do (diskless).
-	var pages Pages
-	var err error
-	if openStore == nil {
-		r := st.repoOf("")
-		pages, err = gitstore.Open(st.Cfg.Data, rules, gitstore.Options{Drafts: &r.drafts, NoRepository: r.noRepositoryOf(st.Cfg.Data)})
-	} else {
-		pages, err = st.openPages(st.Cfg.Data, rules)
-	}
+	r := st.newRouter(rules)
+	pages, err := routedPages(r)
 	if err != nil {
-		// Not wrapped: a folder not there would read as "no page" (ErrNotExist).
-		return unopened{fmt.Errorf("the pages' store couldn't be opened: %v", err)}
+		closeRouter(r)
+		// Not wrapped but by the router: a folder not there would read as "no page" (ErrNotExist).
+		return unopened{err}
 	}
-	if old, ok := ps.pages.(diskless); ok {
-		closeStore(old.Store) // the folder's before: its handle not left open
+	if ps.router != nil {
+		closeRouter(ps.router) // the folder's before: its handles not left open
 	}
-	ps.data, ps.pages = st.Cfg.Data, pages
+	ps.data, ps.pages, ps.router = st.Cfg.Data, pages, r
 	return pages
+}
+
+// newRouter: the router of the wiki's stores on rules: where a rel is
+// kept (layoutOf) and which stores there are (storeKeys), as the
+// repositories are told it (repoAt: one source), each opened by
+// openKept. A store's Land refuses (no git handed in): a write lands
+// through the store's Land, which hands it the options of now (lander).
+func (st *Store) newRouter(rules storage.NameRules) *router.Router {
+	return router.New(st.layoutOf, st.storeKeys, st.openKept, rules)
+}
+
+// openKept: the store of key opened on rules: the git store of its
+// repository's folder, handed its drafts (for its history's
+// Unversioned, whose Writers they name) and its answer to NoRepository;
+// or the store openStore names, whose pages have no files and whose
+// landings do what the git store's hooks do (diskless): the one store
+// "" alone (D5: SQLite keeps a wiki whole).
+func (st *Store) openKept(key router.Key, prefix string, rules storage.NameRules) (storage.Store, error) {
+	if openStore != nil {
+		return st.openBare(key, prefix, rules)
+	}
+	r := st.repoOf(key)
+	return gitstore.Open(r.dir(), rules, gitstore.Options{Drafts: &r.drafts, NoRepository: r.noRepositoryOf(r.dir())})
+}
+
+// openBare: the store of key opened on rules with nothing of the
+// process's handed in (no drafts, no answer to NoRepository), for a
+// question of what it holds alone (contentSize): the git store of its
+// repository's folder, or the store openStore names (diskless), which
+// keeps a wiki whole: the store "" alone.
+func (st *Store) openBare(key router.Key, _ string, rules storage.NameRules) (storage.Store, error) {
+	switch {
+	case openStore == nil:
+		return gitstore.Open(st.repoOf(key).dir(), rules, gitstore.Options{})
+	case key != "":
+		return nil, fmt.Errorf("the store %q: this wiki's store keeps it whole, in one store", key)
+	}
+	return st.openPages(st.Cfg.Data, rules)
+}
+
+// routedPages: the router r as Pages, the store ""'s history beside it
+// (pagesOf), opened now: its error where it can't be. A wiki split among
+// stores without "" (a test's) has no history of the whole: every
+// history read fails, saying so (R3b asks a history by rel). Where the
+// store "" is the only one, its grep is handed on (grepPagesOf): the
+// git store's git grep, as before the router.
+func routedPages(r *router.Router) (Pages, error) {
+	keys := r.Keys()
+	if !slices.Contains(keys, "") {
+		return pagesOf{r, unopened{errors.New("the wiki is kept in several stores: a history is a store's")}}, nil
+	}
+	e, err := r.Store("")
+	if err != nil {
+		return nil, err
+	}
+	p := pagesOf{r, e.Store}
+	if g, ok := storage.GrepperOf(e.Raw); ok && len(keys) == 1 {
+		return grepPagesOf{p, g}, nil
+	}
+	return p, nil
+}
+
+// pagesOf: the router as Pages, with the history of one store beside it
+// (routedPages).
+type pagesOf struct {
+	*router.Router
+	storage.History
+}
+
+// grepPagesOf: pagesOf with its one store's grep (storage.Grepper).
+type grepPagesOf struct {
+	pagesOf
+	storage.Grepper
+}
+
+// closeRouter: r's stores closed (router.Close), its error only logged,
+// as nothing waits on it.
+func closeRouter(r *router.Router) {
+	if err := r.Close(); err != nil {
+		oplog.Logf("the pages' stores couldn't be closed: %v", err)
+	}
 }
 
 // unopened: the pages of a store that couldn't be opened: every call fails

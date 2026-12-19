@@ -4,5 +4,6 @@
 // rel routed to its store, a listing asked of every store it reaches, a
 // landing refused across stores) over the prefix adapter (under, over
 // Renamed), which translates a store's names to the wiki's and back at
-// every edge. Nothing uses it yet.
+// every edge. The store opens it behind OpenPages and lands through it
+// (For, Rels).
 package router

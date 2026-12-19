@@ -13,6 +13,10 @@ const (
 	msgPageHiddenFolderQuoted said.Message = "%q: pages can't go in folders starting with '_' or '.'"
 )
 
+// msgAcrossStores: a change whose files lie in two spaces kept apart
+// (storage.ErrAcrossStores, AcrossStores): nothing was written.
+const msgAcrossStores said.Message = "This change reaches two spaces, which are kept apart: nothing was written."
+
 // A page's name or title a person may have typed (NameRefused, TitleRefused).
 const (
 	msgPageNameDevice said.Message = "A page or folder can't be named %q: Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."

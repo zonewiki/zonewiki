@@ -501,9 +501,12 @@ func (st *Store) GitCommit(user, message string, paths ...string) error {
 // (as asked: Visitor for a public wiki's visitor), its Sha as git named
 // it ("" when its answer didn't say), its Changed paths, and Tells: who its
 // pages name anew is told; with Tells, Parent: HEAD before it, "" when
-// there was none (the first commit).
+// there was none (the first commit). Key: the store, the repository, it
+// was made in ("" the one of a wiki kept whole); its Changed are the
+// wiki's rels.
 type Commit struct {
 	User, Sha, Parent string
+	Key               storage.StoreKey
 	Changed           []string
 	Tells             bool
 }

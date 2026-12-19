@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"math"
 	"time"
-	"zonewiki/internal/gitstore"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/router"
 )
 
 // FormatSize: n bytes for a message: "100 MB", "1.5 GB", "512 bytes".
@@ -47,7 +47,7 @@ func (st *Store) UsedBytes(fresh bool) (int64, error) {
 	defer st.used.Unlock()
 	age := time.Since(st.used.at)
 	if st.used.at.IsZero() || age > usageEvery || fresh && age > usageRecheck {
-		n, err := gitstore.SizeOf(context.Background(), st.Cfg.Data)
+		n, err := st.contentSize(context.Background())
 		if err != nil {
 			st.used.at = time.Time{}
 			return 0, err
@@ -55,6 +55,25 @@ func (st *Store) UsedBytes(fresh bool) (int64, error) {
 		st.used.bytes, st.used.at = n, time.Now()
 	}
 	return st.used.bytes, nil
+}
+
+// contentSize: what the wiki's stores hold now (router.Size, the sum):
+// OpenPages' router's; before OpenPages opened it, one opened on
+// readRules for this question alone (openBare) and closed after it, as
+// the store's own reads do (openedStore).
+func (st *Store) contentSize(ctx context.Context) (int64, error) {
+	st.pageStore.Lock()
+	r := st.pageStore.router
+	if st.pageStore.data != st.Cfg.Data {
+		r = nil
+	}
+	st.pageStore.Unlock()
+	if r != nil {
+		return r.Size(ctx)
+	}
+	r = router.New(st.layoutOf, st.storeKeys, st.openBare, readRules)
+	defer closeRouter(r)
+	return r.Size(ctx)
 }
 
 // ForgetUsage: the wiki holds less (a page deleted): the next check walks

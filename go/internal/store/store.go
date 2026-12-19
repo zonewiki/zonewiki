@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
+	"zonewiki/internal/router"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 )
@@ -148,11 +149,13 @@ type Store struct {
 	// is but in a test: the machine's.
 	Clock func() time.Time
 
-	// pageStore: OpenPages' store, opened for the folder data.
+	// pageStore: OpenPages' store, opened for the folder data: the
+	// router of the wiki's stores, and the Pages it is handed out as.
 	pageStore struct {
 		sync.Mutex
-		data  string
-		pages Pages
+		data   string
+		pages  Pages
+		router *router.Router
 	}
 
 	// The configuration (config.go).
