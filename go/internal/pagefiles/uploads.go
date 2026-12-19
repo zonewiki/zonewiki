@@ -41,13 +41,15 @@ func UploadRel(p place.Place, file string) string {
 // name (/spaces/~alice/_assets/…, AddressFolder), where it is kept in
 // spaces/~/alice/_assets/. "" for no one's, which keeps none.
 func UploadURL(p place.Place, file string) string {
-	if UploadRel(p, file) == "" {
+	folder, ok := p.AddressFolder()
+	if !ok || UploadRel(p, file) == "" {
 		return "" // no one's: it keeps no uploads
 	}
-	if p.Shared() {
-		return mdtext.PathURL("_assets", file)
+	parts := []string{"_assets", file}
+	if folder != "" { // the main space's address: /_assets/…
+		parts = append(strings.Split(folder, "/"), parts...)
 	}
-	return mdtext.PathURL(append(strings.Split(p.AddressFolder(), "/"), "_assets", file)...)
+	return mdtext.PathURL(parts...)
 }
 
 // EncodeUploadLinks: text with the links to uploads that are written with

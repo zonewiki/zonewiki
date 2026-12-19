@@ -134,7 +134,7 @@ func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok
 		return "", "", false
 	}
 	if p, there := ac.GroupPlace(g); there && ac.Sees(p, user) {
-		return g, p.Folder(), true
+		return g, p.LinkedFolder(), true
 	}
 	return "", "", false
 }

@@ -157,7 +157,7 @@ func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in f
 			byOwner[owner] = append(byOwner[owner], f.Rel)
 		}
 		if p.ForMembers() && !pg.Sees(p, user) {
-			byGroup[p.Folder()] = append(byGroup[p.Folder()], f.Rel)
+			byGroup[p.LinkedFolder()] = append(byGroup[p.LinkedFolder()], f.Rel)
 		}
 	}
 	for _, folder := range slices.Sorted(maps.Keys(byGroup)) {

@@ -125,7 +125,9 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	withGroups(t, cn, nil, "alice", "bob")
 	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
 	uploads, _ := journal.Uploads()
-	got := []string{journal.Folder(), journal.Home(), uploads, journal.AddressFolder(), pagefiles.UploadRel(journal, "a b.png"),
+	folder, _ := journal.Folder()
+	address, _ := journal.AddressFolder()
+	got := []string{folder, journal.Home(), uploads, address, pagefiles.UploadRel(journal, "a b.png"),
 		pagefiles.UploadURL(journal, "a b.png"), cn.UploadDir(journal), journal.User(), journal.Author(), journal.ListsOwner().String()}
 	want := []string{"spaces/~/alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", "spaces/~alice/journal",
 		"spaces/~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
@@ -133,10 +135,10 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("alice's journal:\n got %q\nwant %q", got, want)
 	}
-	if f := place.AddressedFolder("~alice/journal"); f != journal.Folder() {
+	if f := place.AddressedFolder("~alice/journal"); f != folder {
 		t.Errorf("AddressedFolder(~alice/journal) = %q, want its folder", f)
 	}
-	if p, ok := cn.PlaceAt(journal.Folder()); ok || p != (place.Place{}) || cn.PlaceOf(journal.Folder()+"/x") != (place.Place{Kind: place.OfUser, Name: "alice"}) {
-		t.Errorf("PlaceAt(%q) = %+v, %v: a folder PlaceOf finds as the personal space's is no place's folder", journal.Folder(), p, ok)
+	if p, ok := cn.PlaceAt(folder); ok || p != (place.Place{}) || cn.PlaceOf(folder+"/x") != (place.Place{Kind: place.OfUser, Name: "alice"}) {
+		t.Errorf("PlaceAt(%q) = %+v, %v: a folder PlaceOf finds as the personal space's is no place's folder", folder, p, ok)
 	}
 }

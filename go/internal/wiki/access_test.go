@@ -56,8 +56,8 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 				t.Errorf("%s: seen by %+v", how, user)
 			}
 		}
-		if p.Shared() || p.Folder() != "" || p.User() != "" || p.Group() != "" || p == place.Everyone() {
-			t.Errorf("%s: shared %v, folder %q, user %q, group %q", how, p.Shared(), p.Folder(), p.User(), p.Group())
+		if folder, kept := p.Folder(); p.Shared() || kept || folder != "" || p.User() != "" || p.Group() != "" || p == place.Everyone() {
+			t.Errorf("%s: shared %v, folder %q %v, user %q, group %q", how, p.Shared(), folder, kept, p.User(), p.Group())
 		}
 		if who, name := wk.Access.PlaceWho(p).String(), access.PlaceName(p); who != "nobody" || name != "" || len(wk.Access.PlaceSeers(p)) != 0 {
 			t.Errorf("%s: for %s, in:%s, seen by %v", how, who, name, wk.Access.PlaceSeers(p))
@@ -79,7 +79,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 				t.Errorf("%s: not seen by %+v", how, user)
 			}
 		}
-		if !p.Shared() || p != place.Everyone() || p == (wiki.Place{}) || p.Folder() != "" || access.PlaceName(p) != textsearch.PlaceMain ||
+		if !p.Shared() || p != place.Everyone() || p == (wiki.Place{}) || p.LinkedFolder() != "" || access.PlaceName(p) != textsearch.PlaceMain ||
 			!wk.Access.Within(p, place.Everyone()) || !wk.Access.Within(wk.Access.PlaceOf("spaces/~/alice/x"), p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}

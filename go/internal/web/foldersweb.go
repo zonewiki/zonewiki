@@ -116,9 +116,9 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 	first := 0
 	if p := sv.wk.Access.PlaceOf(path.Join(dir, "x")); p.Shared() && sv.wk.Access.Sees(p, rq.Who()) {
 		crumbs = append(crumbs, access.Crumb{Label: sv.wk.Access.MainLabel(rq.User), Href: folderURL("")})
-	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && p.Folder() != "" {
-		c.Href = folderURL(p.Folder())
-		crumbs, first = append(crumbs, c), strings.Count(p.Folder(), "/")+1 // the place's folder's names
+	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && p.LinkedFolder() != "" {
+		c.Href = folderURL(p.LinkedFolder())
+		crumbs, first = append(crumbs, c), strings.Count(p.LinkedFolder(), "/")+1 // the place's folder's names
 	}
 	if dir == "" {
 		return crumbs
@@ -146,14 +146,17 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 
 // folderMoveAsk: the folder view's Move folder… for folder, nil where it
 // is no folder of a space but the space's own (the wiki's top, a space's
-// folder) or the asker writes in no space. to: the folder a move went back
+// folder), a folder of no one's or the asker writes in no space. to: the folder a move went back
 // with (moveFolderRoute), its values in the query; its refusal or question
 // is put again from it (CheckFolderMove, as renameAsk does a page's), the
 // dialog open with the space it lies in chosen; an empty one too (no folder
 // given: the operation's refusal). Without to, the folder's own space and
 // path.
 func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string) *folderMove {
-	own := sv.wk.Access.PlaceOf(folder + "/x").Folder()
+	own, kept := sv.wk.Access.PlaceOf(folder + "/x").Folder()
+	if !kept {
+		return nil // no one's: no space it lies in, never the main space
+	}
 	targets := sv.wk.Access.FolderTargets(user)
 	if sv.wk.Access.SpaceTop(user, folder) || len(targets) == 0 {
 		return nil

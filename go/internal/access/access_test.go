@@ -703,7 +703,7 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 		}
 	}
 	// What a slug ending in .. opens (spaces.md, beside the folders) is what it is judged as.
-	if p := ac.PlaceOf("spaces/~/alice/../.."); p != ac.PlaceOf("spaces") || p.Shared() || p.Folder() != "" {
+	if p := ac.PlaceOf("spaces/~/alice/../.."); p != ac.PlaceOf("spaces") || p.Shared() || p != (place.Place{}) {
 		t.Error("spaces/~/alice/../.. is judged other than the page it opens")
 	}
 	var slugs []string
@@ -1019,5 +1019,55 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 	}
 	if ac.CanSeePath(AsUser(store.Visitor), "_TASKS/tasks.json") {
 		t.Error("a visitor sees a task file spelled in capitals")
+	}
+}
+
+// No one's place is never the main space's: what lies in spaces/ outside a
+// user's or a space's folder (and spaces itself) has no folder (ok false),
+// no PlaceAt and no history of the main space's, while a path anywhere else
+// is the main space's, in its folder (MainFolder). The rules that read
+// "this is the main space's" by path (placeOf, HistoryPlaceOf,
+// SpaceTopByName, KeptNowhere, inMainFolder) all ask MainHolds.
+func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	for _, rel := range []string{"spaces", "spaces.md", "Spaces", "spaces/x", "spaces/~/ghost/x", "spaces/~ghost/x", "spaces/x_y/z", "\u017fpaces/~/ghost/x"} {
+		for how, p := range map[string]place.Place{"PlaceOf": ac.PlaceOf(rel), "HistoryPlaceOf": ac.HistoryPlaceOf(rel)} {
+			if f, ok := p.Folder(); p != (place.Place{}) || ok || f != "" {
+				t.Errorf("%s(%q) = %+v, folder %q %v: want no one's, with no folder", how, rel, p, f, ok)
+			}
+		}
+		if p := ac.PlaceOf(rel); p.Lists(place.Everyone()) || place.Everyone().Lists(p) {
+			t.Errorf("%q is listed with the main space's top", rel)
+		}
+	}
+	for _, rel := range []string{"index", "docs/x", "private/alice/x", "groups/dev/x", "spacesx/y"} {
+		for how, p := range map[string]place.Place{"PlaceOf": ac.PlaceOf(rel), "HistoryPlaceOf": ac.HistoryPlaceOf(rel)} {
+			if f, ok := p.Folder(); p != place.Everyone() || !ok || f != place.MainFolder() {
+				t.Errorf("%s(%q) = %+v, folder %q %v: want the main space's", how, rel, p, f, ok)
+			}
+		}
+	}
+	// PlaceAt names a user's or a space's folder, never the main space's
+	// nor no one's.
+	for _, folder := range []string{place.MainFolder(), "spaces", "spaces/~", "spaces/~/ghost", "spaces/x_y", "docs"} {
+		if p, ok := ac.PlaceAt(folder); ok || p != (place.Place{}) {
+			t.Errorf("PlaceAt(%q) = %+v, %v", folder, p, ok)
+		}
+	}
+	for folder, want := range map[string]bool{place.MainFolder(): true, "docs": false, "spaces": true, "spaces/dev": true, "spaces/~/alice": true, "spaces/dev/x": false} {
+		if got := SpaceTopByName(folder); got != want {
+			t.Errorf("SpaceTopByName(%q) = %v, want %v", folder, got, want)
+		}
+	}
+	for rel, want := range map[string]bool{"spaces": true, "Spaces.md": true, "index": false, "spaces/~/ghost/x": false} {
+		if got := ac.KeptNowhere(rel); got != want {
+			t.Errorf("KeptNowhere(%q) = %v, want %v", rel, got, want)
+		}
+	}
+	for rel, want := range map[string]bool{"docs/x.md": true, "x.md": true, "spaces/dev/x.md": false, "SPACES/x.md": false, "_x/y.md": false} {
+		if got := inMainFolder(rel); got != want {
+			t.Errorf("inMainFolder(%q) = %v, want %v", rel, got, want)
+		}
 	}
 }

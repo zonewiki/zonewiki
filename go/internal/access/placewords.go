@@ -401,11 +401,11 @@ func (ac *Access) PageSeenBy(slug string) string {
 				strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see") + "). Not for a page or task outside it"
 		}
 	case place.OfUser:
-		return "\nseen by: only " + p.Name + " (a private page, in " + p.Folder() + "/)"
+		return "\nseen by: only " + p.Name + " (a private page, in " + p.LinkedFolder() + "/)"
 	case place.OfSpace:
 		return "\nseen by: the space " + ac.SpaceTitle(p) + " (" + ac.entriesSaid(p) + ": " +
 			strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see") +
-			"; its folder is " + p.Folder() + "/). Not for a page or task outside the space"
+			"; its folder is " + p.LinkedFolder() + "/). Not for a page or task outside the space"
 	}
 	return ""
 }
@@ -425,7 +425,7 @@ func (ac *Access) ListSeenBy(owner Owner) string {
 		}
 		return "the space " + ac.mainTitle() + ", the main space (" + who + ")"
 	case place.OfUser:
-		return "only " + p.Name + " (a private list, in " + p.Folder() + "/)"
+		return "only " + p.Name + " (a private list, in " + p.LinkedFolder() + "/)"
 	case place.OfSpace:
 		return "the space " + ac.SpaceLabel(p) + " (" + ac.entriesSaid(p) + ": " + who + ")"
 	}
@@ -699,9 +699,9 @@ func LinkMark(p place.Place) (class, title string) {
 func (ac *Access) FolderLabel(p place.Place, dir string) string {
 	switch p.Kind {
 	case place.OfUser:
-		return "🔒 " + ac.privateTitle(p) + strings.TrimPrefix(dir, p.Folder())
+		return "🔒 " + ac.privateTitle(p) + strings.TrimPrefix(dir, p.LinkedFolder())
 	case place.OfSpace:
-		return "👥 " + p.Name + strings.TrimPrefix(dir, p.Folder())
+		return "👥 " + p.Name + strings.TrimPrefix(dir, p.LinkedFolder())
 	}
 	return dir
 }

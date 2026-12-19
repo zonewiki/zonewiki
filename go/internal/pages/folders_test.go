@@ -142,3 +142,29 @@ func TestFoundFolderIsTheDeepestThatHoldsAPage(t *testing.T) {
 		t.Error("FoundFolder of the top found no page")
 	}
 }
+
+// No one's pages are listed nowhere by place alone, with no request whose
+// asker HiddenPage would hide them from: the main space's top counts no
+// page of spaces/ (spaces/~/ghost/x, spaces/x_y/z, spaces/stray), and a
+// folder of no one's lists nothing, not even its own pages.
+func TestNoOnesPagesAreListedNowhere(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, map[string]string{
+		"index":            "# Home\n",
+		"docs/a":           "# A\n",
+		"spaces/~/ghost/x": "# Secret\n",
+		"spaces/x_y/z":     "# Secret\n",
+		"spaces/stray":     "# Secret\n",
+	})
+	withUsers(t, cn, "alice")
+	l, ok := cn.ListFolder(nil, "", pagefiles.FolderAsk{Deep: true})
+	if !ok || !reflect.DeepEqual(pastContentSlugsOf(l), []string{"index", "docs/a"}) ||
+		!reflect.DeepEqual(l.Folders, []pagefiles.Subfolder{{Name: "docs", Path: "docs", Pages: 1}}) {
+		t.Errorf("the top: %v %v %+v", ok, pastContentSlugsOf(l), l.Folders)
+	}
+	for _, folder := range []string{"spaces", "spaces/~/ghost", "spaces/x_y"} {
+		if l, ok := cn.ListFolder(nil, folder, pagefiles.FolderAsk{Deep: true}); ok || len(l.Pages)+len(l.Folders) > 0 {
+			t.Errorf("%s lists %v %+v", folder, pastContentSlugsOf(l), l.Folders)
+		}
+	}
+}

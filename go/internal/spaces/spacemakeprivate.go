@@ -116,7 +116,7 @@ func (sps *Spaces) MakePrivateYes(user access.Asker, name string) string {
 // MakePrivateYes, which End's question asks each time).
 func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (makePrivate, error) {
 	sp, p, err := sps.spaceToManage(user, name)
-	mk := makePrivate{space: sp, from: p.Folder(), to: place.PrivateSpaceFolder(user.Name, name), logs: logs}
+	mk := makePrivate{space: sp, from: p.LinkedFolder(), to: place.PrivateSpaceFolder(user.Name, name), logs: logs}
 	switch {
 	case err == nil && !sps.Sees(p, user):
 		err = refusal.ErrNotFound // an admin who isn't in it: no space of theirs
@@ -231,7 +231,7 @@ func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.
 	if !soleOwner(sp, user.Name) || !place.PrivateSpaceName(sp.Name) {
 		return false, false, nil, nil
 	}
-	from, to := p.Folder(), place.PrivateSpaceFolder(user.Name, sp.Name)
+	from, to := p.LinkedFolder(), place.PrivateSpaceFolder(user.Name, sp.Name)
 	inFrom, err := sps.folderMoves(from, to)
 	if err != nil || len(inFrom) > 0 {
 		return false, false, inFrom, err

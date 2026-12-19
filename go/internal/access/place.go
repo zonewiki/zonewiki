@@ -86,8 +86,11 @@ func HoldsFolders(rel string) bool {
 // there or not.
 func SpaceTopByName(folder string) bool {
 	parts := strings.Split(folder, "/")
+	if place.MainHolds(folder) {
+		return folder == place.MainFolder()
+	}
 	if !strings.EqualFold(parts[0], place.SpacesDir) {
-		return folder == ""
+		return false
 	}
 	return len(parts) <= 2 || len(parts) == 3 && parts[1] == place.UserMark
 }
@@ -97,7 +100,7 @@ func SpaceTopByName(folder string) bool {
 // case it folds.
 func (ac *Access) privateTop(folder string) bool {
 	p := ac.PlaceOf(folder + "/x")
-	return p.Space != "" && strings.EqualFold(p.Folder(), folder)
+	return p.Space != "" && strings.EqualFold(p.LinkedFolder(), folder)
 }
 
 // taskFilesOwner: whose folder the files of the task id are kept in: the
@@ -279,12 +282,12 @@ func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 		dir = strings.TrimSuffix(dir, ".md") // the page of that name, as git names its file
 	}
 	switch {
-	case !strings.EqualFold(dir, place.SpacesDir) && ac.wikiGuide(path.Clean(rel), dir, found, pulls):
+	case place.MainHolds(dir) && ac.wikiGuide(path.Clean(rel), dir, found, pulls):
 		return place.Place{Kind: place.OfGuide}
-	case !strings.EqualFold(dir, place.SpacesDir):
+	case place.MainHolds(dir):
 		return place.Everyone()
-	case !found:
-		return place.Place{Kind: place.OfNoOne}
+	case !strings.EqualFold(dir, place.SpacesDir) || !found:
+		return place.Place{Kind: place.OfNoOne} // in no space's folder, or spaces itself
 	}
 	name, after, inside := strings.Cut(place.FoldName(rest), "/")
 	user, below, in := strings.Cut(after, "/")
@@ -317,10 +320,10 @@ func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
 // below a folder of Zonewiki's own (_…, .…). Where the wiki's guide may
 // pull a page in from (WikiGuidePulls), which can't ask PlaceOf.
 func inMainFolder(rel string) bool {
-	parts := strings.Split(rel, "/")
-	if len(parts) > 1 && strings.EqualFold(parts[0], place.SpacesDir) {
+	if !place.MainHolds(rel) {
 		return false
 	}
+	parts := strings.Split(rel, "/")
 	for _, part := range parts[:len(parts)-1] {
 		if strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".") || part == ".." {
 			return false
@@ -350,7 +353,7 @@ func (ac *Access) KeptNowhere(rel string) bool {
 		return false
 	}
 	dir, _, found := strings.Cut(path.Clean(rel), "/")
-	return !found && strings.EqualFold(strings.TrimSuffix(dir, ".md"), place.SpacesDir)
+	return !found && !place.MainHolds(strings.TrimSuffix(dir, ".md"))
 }
 
 // HistoryPlaceOf: the place whose people read what the history holds at
@@ -370,6 +373,7 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 	user, _, in := strings.Cut(after, "/")
 	switch {
 	case s == nil: // no settings yet: PlaceOf's label alone
+		return ac.PlaceOf(rel)
 	case place.ASCIILower(dir) == place.SpacesDir && !inside:
 		return place.Place{Kind: place.OfNoOne}
 	case place.ASCIILower(dir) == place.SpacesDir && name == place.UserMark && in && place.UserNameRE.MatchString(user) && s.Users[user] != nil:
@@ -378,8 +382,10 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 		return SpacePlace(name)
 	case place.ASCIILower(dir) == place.SpacesDir, strings.EqualFold(dir, place.SpacesDir):
 		return place.Place{Kind: place.OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
+	case place.MainHolds(dir):
+		return ac.PlaceOf(rel)
 	}
-	return ac.PlaceOf(rel)
+	return place.Place{Kind: place.OfNoOne}
 }
 
 // OnePast: files at a and at b (as git names them) are in one place as
@@ -392,7 +398,7 @@ func (ac *Access) OnePast(a, b string) bool {
 	return ac.HistoryPlaceOf(a).SpaceOfPast() == ac.HistoryPlaceOf(b).SpaceOfPast()
 }
 
-// PlaceAt: the place whose folder (Place.Folder) is folder, exactly as it
+// PlaceAt: the place whose folder (Place.LinkedFolder) is folder, exactly as it
 // is spelled: a user's ("spaces/~/alice", of a user there is) or a group's
 // ("spaces/dev", a name a group can have), as a route or a link names it.
 // ok false for any other folder (one that only folds to a place's,
@@ -400,7 +406,7 @@ func (ac *Access) OnePast(a, b string) bool {
 // no one's: what it gives is PlaceOf's answer, never a place PlaceOf
 // wouldn't give.
 func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
-	if p := ac.PlaceOf(folder + "/x"); p.Folder() != "" && p.Folder() == folder {
+	if p := ac.PlaceOf(folder + "/x"); p.LinkedFolder() != "" && p.LinkedFolder() == folder {
 		return p, true
 	}
 	return place.Place{}, false

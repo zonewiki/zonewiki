@@ -36,7 +36,7 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 	} {
 		_, mark := ac.PlaceMark(p)
 		crumb, _ := ac.PlaceCrumb(p, AsUser("alice"))
-		if got := []string{ac.SpaceTitle(p), mark, crumb.Label, ac.FolderLabel(p, p.Folder()+"/notes")}; !slices.Equal(got, want) {
+		if got := []string{ac.SpaceTitle(p), mark, crumb.Label, ac.FolderLabel(p, p.LinkedFolder()+"/notes")}; !slices.Equal(got, want) {
 			t.Errorf("%+v said as %q, want %q", p, got, want)
 		}
 	}

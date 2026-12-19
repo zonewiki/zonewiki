@@ -46,8 +46,13 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 		if p.User() != c.user || p.Author() != c.user || p.Group() != c.group {
 			t.Errorf("%s: user %q author %q group %q", c.name, p.User(), p.Author(), p.Group())
 		}
-		if p.Folder() != c.folder || p.AddressFolder() != c.address || p.Home() != c.home {
-			t.Errorf("%s: folder %q address %q home %q", c.name, p.Folder(), p.AddressFolder(), p.Home())
+		// No one's has no folder and no address (ok false), every other
+		// kind has both.
+		folder, folderOK := p.Folder()
+		address, addressOK := p.AddressFolder()
+		kept := p != place.Place{}
+		if folder != c.folder || folderOK != kept || address != c.address || addressOK != kept || p.Home() != c.home {
+			t.Errorf("%s: folder %q %v address %q %v home %q", c.name, folder, folderOK, address, addressOK, p.Home())
 		}
 		if up, ok := p.Uploads(); up != c.uploads || ok != c.uploadsOK {
 			t.Errorf("%s: uploads %q %v", c.name, up, ok)
@@ -109,9 +114,10 @@ func TestTheFoldersOfNames(t *testing.T) {
 	}
 	// An address's folder and back: a user's and a private space's.
 	for _, p := range []place.Place{{Kind: place.OfUser, Name: "alice"}, {Kind: place.OfUser, Name: "alice", Space: "journal"}, {Kind: place.OfSpace, Name: "dev"}} {
-		addr := p.AddressFolder()
-		if got := place.AddressedFolder(addr[len("spaces/"):]); got != p.Folder() {
-			t.Errorf("%+v: address %q is the folder %q, want %q", p, addr, got, p.Folder())
+		addr, _ := p.AddressFolder()
+		folder, _ := p.Folder()
+		if got := place.AddressedFolder(addr[len("spaces/"):]); got != folder {
+			t.Errorf("%+v: address %q is the folder %q, want %q", p, addr, got, folder)
 		}
 	}
 }
@@ -140,6 +146,13 @@ func TestListsAndSamePeople(t *testing.T) {
 		{"dev at the top", place.Everyone(), dev, false, false},
 		{"the guide in the main space", place.Everyone(), place.Place{Kind: place.OfGuide}, true, false},
 		{"alice's in dev", dev, alice, false, false},
+		// No one's lists nothing and is listed nowhere, the main space's
+		// top neither, though neither has a folder of its own in spaces/.
+		{"no one's at the top", place.Everyone(), place.Place{}, false, false},
+		{"the top in no one's", place.Place{}, place.Everyone(), false, false},
+		{"no one's in no one's", place.Place{}, place.Place{}, false, true},
+		{"no one's in the guide", place.Place{Kind: place.OfGuide}, place.Place{}, false, false},
+		{"no one's in alice's", alice, place.Place{}, false, false},
 	} {
 		if got := c.p.Lists(c.q); got != c.lists {
 			t.Errorf("%s: lists %v", c.name, got)
@@ -261,6 +274,40 @@ func TestLinkedFolderIsAUsersOrAGroups(t *testing.T) {
 	} {
 		if got := p.LinkedFolder(); got != want {
 			t.Errorf("%+v: %q, want %q", p, got, want)
+		}
+	}
+}
+
+// The main space's folder is MainFolder, the wiki's guide's too (kept
+// there), whatever MainFolder is; no one's has none, so its "" is never
+// read as the main space's.
+func TestMainFolderIsTheMainSpacesAndTheGuides(t *testing.T) {
+	t.Parallel()
+	for _, p := range []place.Place{place.Everyone(), {Kind: place.OfGuide}} {
+		if f, ok := p.Folder(); f != place.MainFolder() || !ok {
+			t.Errorf("%+v: folder %q %v, want the main space's %q", p, f, ok, place.MainFolder())
+		}
+	}
+	if f, ok := (place.Place{}).Folder(); ok || f != "" {
+		t.Errorf("no one's: folder %q %v, want none", f, ok)
+	}
+	if got := place.OwnerFolder(taskmodel.SharedOwner()); got != place.MainFolder() {
+		t.Errorf("the shared owner's folder %q, want the main space's", got)
+	}
+}
+
+// MainHolds: a path in the main space's folder by its names, any but one
+// in spaces/ (in any case EqualFold folds) or the name spaces itself.
+func TestMainHolds(t *testing.T) {
+	t.Parallel()
+	for rel, want := range map[string]bool{
+		"index": true, "docs/x": true, "_assets/a.png": true, "private/alice/x": true, "groups/dev/x": true,
+		"spaces.md": true, "spacesx/y": true, "": true,
+		"spaces": false, "spaces/dev/x": false, "spaces/~/alice/x": false, "Spaces/x": false, "SPACES": false,
+		"\u017fpaces/x": false,
+	} {
+		if got := place.MainHolds(rel); got != want {
+			t.Errorf("MainHolds(%q) = %v, want %v", rel, got, want)
 		}
 	}
 }

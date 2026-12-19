@@ -51,15 +51,13 @@ func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
 	if s.Users[user.Name] == nil || sps.IsProtected(slug) || sps.IsQuicknote(slug) || !sps.CanWrite(user, slug) {
 		return nil
 	}
-	rest := slug
-	if f := from.Folder(); f != "" {
-		if rest = strings.TrimPrefix(slug, f+"/"); rest == slug || rest == "" {
-			return nil
-		}
+	rest, in := pathInPlace(from, slug)
+	if !in {
+		return nil
 	}
 	var folders []string
 	for _, p := range append(sps.SpacePlaces(user), sps.PrivatePlaces(user)...) {
-		folders = append(folders, p.Folder())
+		folders = append(folders, p.LinkedFolder())
 	}
 	var out []ShareTarget
 	for _, t := range append(access.Prefixed(folders, rest), rest) {
@@ -74,6 +72,21 @@ func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
 		out = append(out, sps.shareTarget(slug, t, to))
 	}
 	return out
+}
+
+// pathInPlace: slug's path inside its place from's folder (the whole slug
+// in the main space's at the wiki's top); ok false for no one's, which has
+// no folder, and for a slug that is the folder itself or outside it.
+func pathInPlace(from place.Place, slug string) (string, bool) {
+	f, kept := from.Folder()
+	if !kept {
+		return "", false
+	}
+	if f == "" { // the wiki's top (the main space's folder today): the whole slug
+		return slug, true
+	}
+	rest := strings.TrimPrefix(slug, f+"/")
+	return rest, rest != slug && rest != ""
 }
 
 // shareTarget: Move to space… of slug to t in the place to, with the move's

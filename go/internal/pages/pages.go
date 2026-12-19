@@ -443,14 +443,16 @@ func (pg *Pages) FolderChoices(rq *shared.Req) []pagefiles.FolderChoice {
 	var own, wiki []pagefiles.FolderChoice
 	for _, f := range pg.pageFolders(rq) {
 		p := pg.PlaceOf(f + "/x")
+		_, kept := p.Folder()
 		switch {
 		case !pg.CanWrite(rq.Who(), f+"/x"):
-		case f == p.Folder() && (pg.Own(p, rq.Who()) || p.ForMembers()):
+		case f == p.LinkedFolder() && (pg.Own(p, rq.Who()) || p.ForMembers()):
 			own = append(own, pagefiles.FolderChoice{Path: f, Label: pg.FolderLabel(p, f)})
 		case p.Shared():
 			wiki = append(wiki, pagefiles.FolderChoice{Path: f})
-		case p.Folder() == "":
-			// spaces/ itself: what is put there no one sees.
+		case !kept, p.WikiGuide():
+			// no one's (spaces/ itself): what is put there no one sees;
+			// the wiki's guide's, which an admin writes, offered to none.
 		default:
 			own = append(own, pagefiles.FolderChoice{Path: f})
 		}
@@ -475,7 +477,7 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 	// The folders of the user's groups are there before a page is.
 	if rq != nil && !rq.Sharing {
 		for _, p := range pg.SpacePlaces(rq.User) {
-			set[p.Folder()] = true
+			set[p.LinkedFolder()] = true
 		}
 	}
 	// spaces/ itself is no place for a page: what is put there no one sees.

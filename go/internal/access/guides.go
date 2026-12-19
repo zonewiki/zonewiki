@@ -147,7 +147,8 @@ type GuideReading struct {
 
 // unread: the reading may have missed what a guide of p pulls in.
 func (r GuideReading) unread(p place.Place) bool {
-	below := func(f string) bool { return p.Folder() != "" && strings.HasPrefix(p.Folder()+"/", f+"/") }
+	folder, ok := p.Folder()
+	below := func(f string) bool { return ok && strings.HasPrefix(folder+"/", f+"/") }
 	return r.unlisted != nil || r.failedIn[p] || slices.ContainsFunc(r.unlistedIn, below)
 }
 

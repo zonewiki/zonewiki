@@ -44,6 +44,23 @@ func FormerUsersFolder() string { return "private" }
 // FormerUsersFolder says the users'.
 func FormerGroupsFolder() string { return "groups" }
 
+// MainFolder: the main space's folder, relative to the wiki: "" today, the
+// wiki's top. Code that means the main space's folder says this (or asks
+// Place.Shared), never a literal "", which no one's place also had once.
+func MainFolder() string { return "" }
+
+// MainHolds: the path rel (slash-separated, relative to the wiki) is in
+// the main space's folder, by its names alone: today every path whose
+// first name isn't spaces (SpacesFolder) in any case EqualFold folds
+// ("Spaces", "ſpaces"), the name spaces itself not either. The one rule
+// of "this is the main space's" by path; what it doesn't hold, and no
+// space holds, is no one's (PlaceOf). rel as the caller has it: a page's
+// name at the top without ".md".
+func MainHolds(rel string) bool {
+	first, _, _ := strings.Cut(rel, "/")
+	return !strings.EqualFold(first, SpacesDir)
+}
+
 // SpacesFolder: the folder that holds the users' and the groups' folders
 // (spaces), no place itself: what lies in it outside such a folder is no
 // one's (PlaceOf). For what takes that folder as a whole: lists it (what is
@@ -272,9 +289,9 @@ func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 func (p Place) Home() string {
 	switch p.Kind {
 	case OfEveryone:
-		return "index"
+		return path.Join(MainFolder(), "index")
 	case OfUser, OfSpace:
-		return p.Folder() + "/index"
+		return p.LinkedFolder() + "/index"
 	}
 	return ""
 }
@@ -284,11 +301,12 @@ func (p Place) Home() string {
 // _assets/ in its folder for a user's, a group's and a task's; ok false for
 // no one's, which keeps none.
 func (p Place) Uploads() (string, bool) {
-	if p.Shared() {
-		return "_assets", true
-	}
-	if folder := p.Folder(); folder != "" {
-		return folder + "/_assets", true
+	switch p.Kind {
+	case OfEveryone:
+		return path.Join(MainFolder(), "_assets"), true
+	case OfUser, OfSpace, OfTask:
+		folder, ok := p.Folder()
+		return folder + "/_assets", ok
 	}
 	return "", false
 }
@@ -334,19 +352,25 @@ func (p Place) Group() string {
 	return ""
 }
 
-// Folder: the place's folder ("spaces/~/alice", a private space's
-// "spaces/~/alice/journal", "spaces/dev"), "" for the shared pages (the
-// wiki itself) and for no one's.
-func (p Place) Folder() string {
+// Folder: the place's folder, relative to the wiki ("spaces/~/alice", a
+// private space's "spaces/~/alice/journal", "spaces/dev"), the main
+// space's (MainFolder) for the shared pages and for the wiki's guide, kept
+// there; ok false for no one's, which has none, so that no caller reads
+// its "" as the main space's. A task's files' is an address,
+// _tasks/files/<id>: the files lie in their owner's folder (KeptFolder).
+// Code that means "a user's or a space's folder" asks LinkedFolder.
+func (p Place) Folder() (folder string, ok bool) {
 	switch p.Kind {
+	case OfEveryone, OfGuide:
+		return MainFolder(), true
 	case OfUser:
-		return UserFolder(p.Name) + p.spaceSuffix()
+		return UserFolder(p.Name) + p.spaceSuffix(), true
 	case OfSpace:
-		return SpaceFolder(p.Name)
+		return SpaceFolder(p.Name), true
 	case OfTask:
-		return TaskFilesDir + "/" + p.Name
+		return TaskFilesDir + "/" + p.Name, true
 	}
-	return ""
+	return "", false
 }
 
 // LinkedFolder: the folder of a user's or a group's place (Folder), the
@@ -354,8 +378,11 @@ func (p Place) Folder() string {
 // offer, and a save's links pointed into the page's space); "" for any
 // other place.
 func (p Place) LinkedFolder() string {
-	if p.Personal() || p.ForMembers() {
-		return p.Folder()
+	switch p.Kind {
+	case OfUser:
+		return UserFolder(p.Name) + p.spaceSuffix()
+	case OfSpace:
+		return SpaceFolder(p.Name)
 	}
 	return ""
 }
@@ -364,9 +391,13 @@ func (p Place) LinkedFolder() string {
 // what is put in that folder (ListFolder): p's own, and a private space's
 // in its user's personal folder, whose folder is one of theirs. So the main
 // space's top leaves spaces/ out and a made space's folder another's, while
-// a user's personal folder still shows their private spaces' folders.
+// a user's personal folder still shows their private spaces' folders. No
+// one's place, which has no folder, lists nothing and is listed nowhere,
+// at the main space's top neither.
 func (p Place) Lists(q Place) bool {
-	return p.Folder() == q.Folder() || p.Kind == OfUser && p.Space == "" && q.Kind == OfUser && q.Name == p.Name
+	pf, pok := p.Folder()
+	qf, qok := q.Folder()
+	return pok && qok && (pf == qf || p.Kind == OfUser && p.Space == "" && q.Kind == OfUser && q.Name == p.Name)
 }
 
 // SamePeople: what moves from p to q stays with the same people by the
@@ -389,7 +420,7 @@ func (p Place) spaceSuffix() string {
 // PrivateSpaceFolder: the folder of the user name's private space space
 // ("spaces/~/alice/journal"), by the names alone, as UserFolder.
 func PrivateSpaceFolder(user, space string) string {
-	return Place{Kind: OfUser, Name: user, Space: space}.Folder()
+	return Place{Kind: OfUser, Name: user, Space: space}.LinkedFolder()
 }
 
 // UserFolder: the folder the user name's private pages are kept in
@@ -425,13 +456,20 @@ func AddressedFolder(name string) string {
 
 // AddressFolder: the place's folder as an address names it (AddressedFolder
 // the other way): a user's by the personal space's name, "spaces/~alice",
-// a private space's by that and its own, "spaces/~alice/journal"; any
-// other its Folder.
-func (p Place) AddressFolder() string {
-	if p.Kind == OfUser {
-		return SpaceFolder(UserMark+p.Name) + p.spaceSuffix()
+// a private space's by that and its own, "spaces/~alice/journal", a
+// group's its folder, a task's its files' address; "" for the main space
+// and the wiki's guide (/_assets/x), whichever folder the main space keeps
+// on disk (MainFolder). ok false for no one's, which no address names.
+func (p Place) AddressFolder() (string, bool) {
+	switch p.Kind {
+	case OfEveryone, OfGuide:
+		return "", true
+	case OfUser:
+		return SpaceFolder(UserMark+p.Name) + p.spaceSuffix(), true
+	case OfSpace, OfTask:
+		return p.Folder()
 	}
-	return p.Folder()
+	return "", false
 }
 
 // NoOwnersFolder: the folder OwnerFolder gives an owner it can't file, one
@@ -454,7 +492,7 @@ func OwnerFolder(owner taskmodel.Owner) string {
 		return NoOwnersFolder
 	}
 	if owner.Shared() {
-		return ""
+		return MainFolder()
 	}
 	if g, ok := owner.Group(); ok {
 		return SpaceFolder(g)

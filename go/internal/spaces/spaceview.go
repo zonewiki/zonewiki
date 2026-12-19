@@ -59,7 +59,7 @@ func (sps *Spaces) SpacesOf(rq *shared.Req) []SpaceShown {
 		}
 	}
 	for _, p := range sps.SpacePlaces(user) {
-		if sp, ok := sps.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
+		if sp, ok := sps.spaceShown(user, path.Base(p.LinkedFolder()), pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -82,7 +82,7 @@ func (sps *Spaces) EndedSpaces(rq *shared.Req) []SpaceShown {
 	var out []SpaceShown
 	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
 	for _, p := range sps.EndedPlaces(user) {
-		if sp, ok := sps.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
+		if sp, ok := sps.spaceShown(user, path.Base(p.LinkedFolder()), pages, named); ok {
 			out = append(out, sp)
 		}
 	}

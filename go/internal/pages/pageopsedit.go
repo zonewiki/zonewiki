@@ -589,7 +589,7 @@ func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, grou
 	}
 	// In on's own folder, where its readers are: never the user's own for
 	// a page of no space (the wiki's guide an admin writes).
-	if target, group = pg.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || p.Folder() == "" || target != p.Folder()+"/"+slug {
+	if target, group = pg.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || p.LinkedFolder() == "" || target != p.LinkedFolder()+"/"+slug {
 		return "", "", refusal.Refuse(msgPageNothingToMake)
 	}
 	if !pg.CanWrite(user, target) {

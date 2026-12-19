@@ -383,7 +383,7 @@ func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 		out = append(out, reached{name: folder + "/", writes: tl.wk.Access.Writes(tl.wk.Access.PlaceOf(path.Join(folder, "index")), user)})
 	}
 	for _, p := range tl.wk.Access.SpacePlaces(user) {
-		out = append(out, tl.reachedAs(user, p, p.Folder()+"/"))
+		out = append(out, tl.reachedAs(user, p, p.LinkedFolder()+"/"))
 	}
 	return out
 }
