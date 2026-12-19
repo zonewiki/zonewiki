@@ -109,7 +109,7 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, erro
 		src, named := place.TaskFilesFolder(from, m.ID)
 		dest, _ := place.TaskFilesFolder(m.To, m.ID)
 		if !named {
-			// An id no folder is named (one stored by hand): no files are
+			// An id no folder is named (stored by hand, or a snapshot's): no files are
 			// kept for it (KeptFolder), and "../../x" names none of a task's.
 			oplog.Logf("the task %q has an id no folder is named: no files go with it", m.ID)
 			continue

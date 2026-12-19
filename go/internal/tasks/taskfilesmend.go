@@ -33,8 +33,9 @@ import (
 // an empty folder at a file's place as the store's Taken finds it: files
 // it can't list all of, there or here, refuse it too, never "none". Asked
 // before a write moves the task, so that a refusal leaves it all as it
-// was. A task whose id is no folder's name (TaskFilesFolder: one stored by
-// hand) keeps no files: nothing is looked at, and it may go (logged).
+// was. A task whose id is no folder's name (TaskFilesFolder: stored by
+// hand, or a snapshot's) keeps no files: nothing is looked at, and it may
+// go (logged).
 func (tk *Tasks) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
 	from, named := place.TaskFilesFolder(t.Owner, t.ID)
 	dest, _ := place.TaskFilesFolder(to, t.ID)
