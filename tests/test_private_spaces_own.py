@@ -50,7 +50,7 @@ def test_a_name_is_checked_against_ones_own_private_spaces_alone(client, wiki):
     assert make(client, "journal", TITLE).status_code == 303
     again = make(client, "journal")
     assert again.status_code == 409 and "You have a private space journal." in body(again)
-    for name in ("private", "main", "everyone", "admins", "index"):
+    for name in ("private", "main", "everyone", "admins", "index", "home"):
         assert make(client, name).status_code == 400, name
     assert make(client, "dev").status_code == 303, "a made space's name"
     sign_in(client, "bob")

@@ -137,10 +137,11 @@ func ownLogLine(line people.SpaceLogLine) bool {
 
 // IsPrivateSpaceFile: folder/name is a user's private space's file in
 // .zone/spaces/ as the reader takes it: folder ~ and a user's name as
-// written, name one a private space may have (not index, not a temporary
-// file of a write).
+// written, name one a new private space may have (MakeablePrivateSpaceName:
+// not index or home, not a temporary file of a write), as an import makes
+// none of another.
 func IsPrivateSpaceFile(folder, name string) bool {
-	return IsPrivateSpacesFolder(folder) && place.PrivateSpaceName(name)
+	return IsPrivateSpacesFolder(folder) && place.MakeablePrivateSpaceName(name)
 }
 
 // IsPrivateSpacesFolder: folder, in .zone/spaces/, is one of a user's
@@ -161,7 +162,8 @@ func privateSpacesUser(folder string) (string, bool) {
 // file folder/name found in an archive (text), with the imported
 // settings s: its title alone, the name where it has none or one no space
 // may have, so the file never takes a key a made space's file has. A file
-// of a user s doesn't have, of a name no private space has, or that can't
+// of a user s doesn't have, of a name no new private space may have
+// (MakeablePrivateSpaceName: not index, not home), or that can't
 // be read is written not at all (why says so): the user's folder, which
 // the history brings, stays a folder of Private.
 func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) (out, why string) {
@@ -169,7 +171,7 @@ func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) (ou
 	switch {
 	case !ok:
 		return "", "no user's folder"
-	case !place.PrivateSpaceName(name):
+	case !place.MakeablePrivateSpaceName(name):
 		return "", "no private space's name"
 	case s.Users[user] == nil:
 		return "", user + " is no user here"

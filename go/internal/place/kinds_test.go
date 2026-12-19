@@ -194,7 +194,7 @@ func TestFormerPathNow(t *testing.T) {
 
 // What a made space and a private space may be called: a group's name,
 // none of the words that name a place or an entry, and a private space
-// not index.
+// not index; a new one not home either.
 func TestSpaceNames(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"dev", "a", "team-2", "index"} {
@@ -207,8 +207,21 @@ func TestSpaceNames(t *testing.T) {
 			t.Errorf("%q taken as a space's name", name)
 		}
 	}
-	if !place.PrivateSpaceName("journal") || place.PrivateSpaceName("index") || place.PrivateSpaceName("main") {
-		t.Error("PrivateSpaceName")
+	for _, c := range []struct {
+		name              string
+		private, makeable bool
+	}{
+		{"journal", true, true},
+		{"home", true, false},
+		{"index", false, false},
+		{"main", false, false},
+		{"Home", false, false},
+		{"", false, false},
+	} {
+		if place.PrivateSpaceName(c.name) != c.private || place.MakeablePrivateSpaceName(c.name) != c.makeable {
+			t.Errorf("%q: PrivateSpaceName %v, MakeablePrivateSpaceName %v; want %v, %v", c.name,
+				place.PrivateSpaceName(c.name), place.MakeablePrivateSpaceName(c.name), c.private, c.makeable)
+		}
 	}
 }
 

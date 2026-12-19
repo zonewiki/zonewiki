@@ -181,6 +181,7 @@ const (
 // MakePrivateSpaceOp, RemovePrivateSpaceOp).
 const (
 	msgPrivateSpaceIndex message = "\"index\" can't be a private space's name: it is the name of its home page."
+	msgPrivateSpaceHome  message = "\"home\" can't be a private space's name: it is the name of your personal space."
 	msgPrivateSpaceHave  message = "You have a private space %s."
 	msgPrivateSpaceAsk   message = "%s will be a folder of Private again; its pages stay."
 	// The question (%s) with what closes with the space (its task lists,

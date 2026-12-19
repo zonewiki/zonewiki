@@ -50,13 +50,13 @@ type makePrivate struct {
 
 // OffersMakePrivate: Manage… of the made space name offers user Make
 // private: to an owner of it (through a group too) who may make a private
-// space, for any made space but the main one or one named index, which
-// never can be one. It is offered where MakePrivateOp refuses it too (one
+// space, for any made space but the main one or one named index or home,
+// which never can be one (MakeablePrivateSpaceName). It is offered where MakePrivateOp refuses it too (one
 // more in the space, a private space of the name), so its refusal says
 // what is in the way; MakePrivateYes tells whether it would ask.
 func (sps *Spaces) OffersMakePrivate(user access.Asker, name string) bool {
 	p, ok := managedPlace(name)
-	return ok && name != place.MainSpaceFile && place.PrivateSpaceName(name) && sps.ManagesSpace(user, name) &&
+	return ok && name != place.MainSpaceFile && place.MakeablePrivateSpaceName(name) && sps.ManagesSpace(user, name) &&
 		sps.OwnedBy(p, user) && sps.MayMakePrivateSpace(user)
 }
 
@@ -161,7 +161,8 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 // makePrivateRefused: why user can't make the space sp (at p), which they
 // manage, private, nil when they can: not the main space, one they don't
 // write in (an archived one), one whose list is other than user alone by
-// name, owning; not without a Private to
+// name, owning, one named index or home (privateSpaceNameRefused); not
+// without a Private to
 // make it in, nor where a private space of
 // the name, its file (one that can't be read too) or its folder (a link
 // or anything that can't be looked at too) is there, unless it finishes a
@@ -176,8 +177,8 @@ func (sps *Spaces) makePrivateRefused(user access.Asker, sp people.Space, p plac
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, p))
 	case !soleOwner(sp, user.Name):
 		return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateNotAlone, sp.Title, user.Name)
-	case !place.PrivateSpaceName(sp.Name):
-		return refusal.Refuse(msgPrivateSpaceIndex)
+	case !place.MakeablePrivateSpaceName(sp.Name):
+		return privateSpaceNameRefused(sp.Name)
 	case again:
 		return nil
 	}
@@ -228,7 +229,7 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 // space's pages, each to its name in Private (folderMoves: the one
 // listing of them the plan makes), nil where it isn't user's alone.
 func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.Place) (again, there bool, moves map[string]string, err error) {
-	if !soleOwner(sp, user.Name) || !place.PrivateSpaceName(sp.Name) {
+	if !soleOwner(sp, user.Name) || !place.MakeablePrivateSpaceName(sp.Name) {
 		return false, false, nil, nil
 	}
 	from, to := p.LinkedFolder(), place.PrivateSpaceFolder(user.Name, sp.Name)

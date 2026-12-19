@@ -34,6 +34,16 @@ func IndexOf(folder string) string {
 // words that name a place), and not index, the name of a space's home.
 func PrivateSpaceName(name string) bool { return SpaceName(name) && name != IndexPage }
 
+// MakeablePrivateSpaceName: name can be a new private space's, the name
+// at every door that makes or names one: a private space's name
+// (PrivateSpaceName) and not home, the key of its user's personal space
+// (personalSpaceName), which a private space of that name would have no
+// folder of its own beside. PrivateSpaceName still reads one made so
+// before.
+func MakeablePrivateSpaceName(name string) bool {
+	return PrivateSpaceName(name) && name != personalSpaceName
+}
+
 // GroupNameRE: what a group (and a made space) may be called. Groups
 // (docs/spec/users.md): who belongs together is said once, for
 // whatever is for some and not for all (a task list for a group, a group's

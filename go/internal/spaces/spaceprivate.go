@@ -41,6 +41,19 @@ func (sps *Spaces) MayMakePrivateSpace(user access.Asker) bool {
 // WriteSpaceFile and LockSpaceFile name it, ~<user>/<name>.
 func privateSpaceFile(user, name string) string { return place.UserMark + user + "/" + name }
 
+// privateSpaceNameRefused: why the space's name name (SpaceName) can't be
+// a new private space's (MakeablePrivateSpaceName): index, its home
+// page's, or home, its user's personal space's; nil where it can.
+func privateSpaceNameRefused(name string) error {
+	switch {
+	case !place.PrivateSpaceName(name):
+		return refusal.Refuse(msgPrivateSpaceIndex)
+	case !place.MakeablePrivateSpaceName(name):
+		return refusal.Refuse(msgPrivateSpaceHome)
+	}
+	return nil
+}
+
 // ownPrivateSpace: user has the private space name, its file read, and
 // may make private spaces (MayMakePrivateSpace): what changing or removing
 // it asks. By the space book in effect, so another user's is none.
@@ -66,8 +79,8 @@ func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, na
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 	}
 	name, err := SpaceNameOf(nameText)
-	if err == nil && !place.PrivateSpaceName(name) {
-		err = refusal.Refuse(msgPrivateSpaceIndex)
+	if err == nil {
+		err = privateSpaceNameRefused(name)
 	}
 	if err != nil {
 		return "", err
