@@ -27,6 +27,8 @@ type linksTableWant struct {
 	Form string `json:"form"`
 	OK   bool   `json:"ok"`
 	Want string `json:"want"`
+	// Refused: RefusesHref's answer (section refuses).
+	Refused bool `json:"refused"`
 }
 
 type linksTableRow struct {
@@ -45,6 +47,7 @@ type linksTable struct {
 	Hrefs   []linksTableRow `json:"hrefs"`
 	LinkFor []linksTableRow `json:"linkFor"`
 	HrefFor []linksTableRow `json:"hrefFor"`
+	Refuses []linksTableRow `json:"refuses"`
 }
 
 var linksTableForms = map[string]place.HrefForm{"md": place.RelMd, "bare": place.RelBare, "abs": place.Abs}
@@ -83,8 +86,8 @@ func TestLinksTable(t *testing.T) {
 	if err := json.Unmarshal(linksTableJSON, &table); err != nil {
 		t.Fatal(err)
 	}
-	if len(table.Links) == 0 || len(table.Hrefs) == 0 || len(table.LinkFor) == 0 || len(table.HrefFor) == 0 {
-		t.Fatalf("a section of the table is empty: %d %d %d %d", len(table.Links), len(table.Hrefs), len(table.LinkFor), len(table.HrefFor))
+	if len(table.Links) == 0 || len(table.Hrefs) == 0 || len(table.LinkFor) == 0 || len(table.HrefFor) == 0 || len(table.Refuses) == 0 {
+		t.Fatalf("a section of the table is empty: %d %d %d %d %d", len(table.Links), len(table.Hrefs), len(table.LinkFor), len(table.HrefFor), len(table.Refuses))
 	}
 	linksTableEach(table.Links, func(l place.StoreLayout, name string, r linksTableRow, w linksTableWant) {
 		isPage := func(rel string) bool { return slices.Contains(r.Pages, rel) }
@@ -114,6 +117,11 @@ func TestLinksTable(t *testing.T) {
 		form, known := linksTableForms[r.Form]
 		if got := place.HrefFor(linksTableMakeFrom(l, r.From), w.Rel, form); !known || got != w.Want {
 			t.Errorf("%s HrefFor(%+v, %q, %s): %q; want %q", name, r.From, w.Rel, r.Form, got, w.Want)
+		}
+	})
+	linksTableEach(table.Refuses, func(l place.StoreLayout, name string, r linksTableRow, w linksTableWant) {
+		if got := place.RefusesHref(linksTableMakeFrom(l, r.From), r.Href); got != w.Refused {
+			t.Errorf("%s RefusesHref(%+v, %q): %v; want %v", name, r.From, r.Href, got, w.Refused)
 		}
 	})
 }

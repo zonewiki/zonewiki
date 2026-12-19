@@ -8,7 +8,9 @@
 package place
 
 import (
+	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskmodel"
@@ -279,8 +281,15 @@ func ResolveHref(f From, href string) (rel string, form HrefForm, ok bool) {
 // (climbsInBrowser), and so is a path of FromNowhere. False where nothing
 // is left.
 func resolvePath(f From, p string) (string, bool) {
+	rel, refused := walkPath(f, p)
+	return rel, !refused && rel != ""
+}
+
+// walkPath: resolvePath's rel ("" where nothing is left: the space's top)
+// and whether it is refused rather than resolved.
+func walkPath(f From, p string) (rel string, refused bool) {
 	if !f.set || !f.spaced {
-		return "", false
+		return "", true
 	}
 	var names, norm []string
 	if f.dir != "" {
@@ -291,16 +300,70 @@ func resolvePath(f From, p string) (string, bool) {
 		case name == ".." && len(norm) > 0:
 			norm = norm[:len(norm)-1]
 		case f.layout == SpaceStores && (name == ".." || climbsInBrowser(name)):
-			return "", false
+			return "", true
 		case name != ".." && name != "" && name != ".":
 			norm = append(norm, name)
 		}
 	}
-	rel := strings.Join(norm, "/")
+	rel = strings.Join(norm, "/")
 	if f.layout == SpaceStores && rel != "" {
 		rel = f.key + "/" + rel
 	}
-	return rel, rel != ""
+	return rel, false
+}
+
+// urlSchemeRE: an href that starts with a scheme, as a browser reads one.
+var urlSchemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+
+// RefusesHref: whether a reader's browser would take href, written in
+// f's text, to a page f may not name, so that it is shown with no target
+// (a markdown link as its text, a raw HTML href dropped). Never under
+// OneStore, where every href goes where it always went (ResolveHref
+// clamps). Else, with its query and fragment not asked and read as a
+// browser reads it (tabs and line breaks dropped, the ends trimmed, a
+// backslash a slash): an href with a scheme, an anchor alone or a path
+// from the top that is no page's (percent-decoded and dot-normalized, as
+// the server reads it: not "/page/…") is not refused; a path to a page
+// from the top is refused where ResolveHref refuses it as written
+// ("/page/" naming no space, a name a browser may read as a climb, a dot
+// segment or an empty name, even one the browser would normalize to a
+// page f may name: refused rather than guessed); a relative one where it
+// climbs above f's
+// space's top (walkPath), or f knows no space. A relative href to the
+// space's top or a folder ("../" from dev/notes/p) is not refused, nor
+// a name with an encoded slash ("..%2f..", one name to the browser; the
+// server refuses its path, dotSegments). The
+// zero From refuses every page's href (testdata/links.json, "refuses").
+func RefusesHref(f From, href string) bool {
+	if f.set && f.layout == OneStore {
+		return false
+	}
+	if i := strings.IndexAny(href, "?#"); i >= 0 {
+		href = href[:i]
+	}
+	seen := strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return -1
+		}
+		return r
+	}, href)
+	seen = strings.ReplaceAll(strings.TrimFunc(seen, func(r rune) bool { return r <= ' ' }), `\`, "/")
+	switch {
+	case seen == "" || urlSchemeRE.MatchString(seen):
+		return false
+	case strings.HasPrefix(seen, "/"):
+		decoded, err := url.PathUnescape(seen)
+		if err != nil {
+			decoded = seen
+		}
+		if clean := path.Clean(decoded); clean != "/page" && !strings.HasPrefix(clean, "/page/") {
+			return false
+		}
+		_, _, ok := ResolveHref(f, seen)
+		return !ok
+	}
+	_, refused := walkPath(f, href)
+	return refused
 }
 
 // LinkFor: the page part of a wikilink to rel written in f's text, where

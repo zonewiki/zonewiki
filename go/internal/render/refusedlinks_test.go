@@ -37,3 +37,42 @@ func TestRefusedLinksAreTheirText(t *testing.T) {
 	// Without Refuses every link stays.
 	expectIn(t, render(t, "[out](../../main/x.md)\n", Env{}), `<a href="../../main/x.md">out</a>`)
 }
+
+// A raw HTML href Env.Refuses refuses, read as the browser reads it
+// (entities decoded, the ends trimmed), is dropped, its tag left without
+// a target; one Uploads resolves is not asked, a src is not a link, and
+// the rest stay. Without Uploads it is dropped all the same.
+func TestRefusedLinksRawHTMLHrefDropped(t *testing.T) {
+	t.Parallel()
+	var asked []string
+	refuses := func(href string) bool {
+		asked = append(asked, href)
+		return strings.HasPrefix(href, "../../")
+	}
+	uploads := func(href string) (string, bool) {
+		if href == "../../_assets/a.pdf" {
+			return "/uploads/dev/a.pdf", true
+		}
+		return "", false
+	}
+	src := "<p><a href=\" &#46;./../main/x\">out</a> <a title=t href='../x.md'>in</a> <a href=../../_assets/a.pdf>deck</a> <img src=\"../../i.png\"> <a HREF=\"../../y\">up</a></p>\n"
+	for _, env := range []Env{{Refuses: refuses, Uploads: uploads}, {Refuses: refuses}} {
+		asked = nil
+		html := render(t, src, env)
+		for _, gone := range []string{"main/x", "../../y"} {
+			if strings.Contains(html, gone) {
+				t.Errorf("uploads %v: a refused href rendered (%s):\n%s", env.Uploads != nil, gone, html)
+			}
+		}
+		for _, kept := range []string{`>out</a>`, `href='../x.md'`, `src="../../i.png"`, `>up</a>`} {
+			expectIn(t, html, kept)
+		}
+		if env.Uploads != nil {
+			expectIn(t, html, `/uploads/dev/a.pdf`)
+		}
+		if slices.Contains(asked, "../../_assets/a.pdf") == (env.Uploads != nil) || slices.Contains(asked, "../../i.png") {
+			t.Errorf("uploads %v: asked %q", env.Uploads != nil, asked)
+		}
+	}
+	expectIn(t, render(t, src, Env{}), `HREF="../../y"`)
+}

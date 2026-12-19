@@ -334,8 +334,9 @@ func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport) *importReport 
 		for _, l := range sec.lines {
 			b.WriteString("- " + l + "\n")
 		}
-		// No page's text: no Rel, its relative links stay as written.
-		rep.Sections = append(rep.Sections, importSection{Title: sec.title, HTML: htmlOf(sv.renderMd(rq, b.String(), RenderOpts{}))})
+		// No page's text: no Rel, its relative links stay as written; its
+		// links resolve in the space it imports into.
+		rep.Sections = append(rep.Sections, importSection{Title: sec.title, HTML: htmlOf(sv.renderMd(rq, b.String(), RenderOpts{Folder: wi.Folder}))})
 	}
 	return rep
 }

@@ -7,7 +7,6 @@ package web
 // layout is asked here (6b5).
 
 import (
-	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -63,7 +62,7 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 		{dev, "[[???]]", `<span class="wikilink-refused">???</span>`},
 		{place.FromNowhere(place.SpaceStores), "[[x]]", `<span class="wikilink-refused">x</span>`},
 		{place.FromNowhere(place.SpaceStores), "[[/dev/x]]", `<a href="/page/dev/x" class="wikilink">/dev/x</a>`},
-		{renderFrom(place.SpaceStores, "spaces/x.md"), "[[x]]", `<span class="wikilink-refused">x</span>`},
+		{renderFrom(place.SpaceStores, RenderOpts{Rel: "spaces/x.md"}), "[[x]]", `<span class="wikilink-refused">x</span>`},
 		{place.FromNowhere(place.OneStore), "[[???]]", `<a href="/page/" class="wikilink wikilink-missing">???</a>`},
 	}
 	for _, c := range cases {
@@ -102,49 +101,58 @@ func TestRenderLinksSourcesResolveFromTheirPage(t *testing.T) {
 	}
 }
 
-// Under SpaceStores an href a browser takes as a page's, relative or
-// "/page/…", that ResolveHref refuses from the page is refused; every
-// other href stays (a scheme, an anchor, another of Zonewiki's paths, a
-// page that names its space). Under OneStore nothing is refused.
+// hrefRefuser is place.RefusesHref's answer from the From handed in (its
+// cases: testdata/links.json, "refuses"); nil under OneStore.
 func TestRenderLinksHrefRefuser(t *testing.T) {
 	dev := hrefRefuser(place.SpaceStores, renderLinksFrom(t, "dev/notes/p.md"))
-	for _, href := range []string{"../../main/x.md", "../../x", "./../../x?y#z", `..\..\main\x`, "%2e%2e/%2e%2e/x", "/page/nospace", "/page/dev/../main/x", "/page/spaces/x", ` ../../x`} {
-		if !dev(href) {
-			t.Errorf("%q from dev/notes/p: not refused", href)
-		}
-	}
-	for _, href := range []string{"x.md", "../x.md", "./y", "x.md#a", "../x?y", "https://e.org/../../x", "mailto:a@b", "#s", "?q=1", "", "/uploads/dev/x.png", "//e.org/x", "/page/main/x", "/search?q=x", "\thttps://e.org"} {
-		if dev(href) {
-			t.Errorf("%q from dev/notes/p: refused", href)
-		}
-	}
-	nowhere := hrefRefuser(place.SpaceStores, place.FromNowhere(place.SpaceStores))
-	if !nowhere("x.md") || nowhere("/page/main/x") {
-		t.Errorf("from no space: x.md %v, /page/main/x %v", nowhere("x.md"), nowhere("/page/main/x"))
-	}
-	if noOne := hrefRefuser(place.SpaceStores, renderFrom(place.SpaceStores, "spaces/x.md")); !noOne("x.md") {
-		t.Errorf("from no one's page: x.md not refused")
+	if !dev("../../main/x.md") || dev("../x.md") || dev("../") {
+		t.Errorf("from dev/notes/p: ../../main/x.md %v, ../x.md %v, ../ %v", dev("../../main/x.md"), dev("../x.md"), dev("../"))
 	}
 	if hrefRefuser(place.OneStore, place.FromNowhere(place.OneStore)) != nil {
 		t.Errorf("OneStore: a refuser")
 	}
 }
 
-// The page's frame says the layout to the client code only where it is
-// SpaceStores: data-layout="spaces" on the body (nothing under OneStore:
-// TestRenderLinksDecodedClimbIsRefusedAtTheDoors' page).
-func TestRenderLinksLayoutInTheFrame(t *testing.T) {
-	var b bytes.Buffer
-	v := &hiddenView{}
-	v.setShell(&pageShell{SpaceStores: true})
-	if err := views["hidden.html"].ExecuteTemplate(&b, "layout", v); err != nil || !strings.Contains(b.String(), ` data-layout="spaces"`) {
-		t.Errorf("SpaceStores: %v, data-layout %v", err, strings.Contains(b.String(), `data-layout="spaces"`))
+// renderMd under SpaceStores (its seam renderMdIn): the text's links
+// resolve from its file (Rel) over its page's name, refused hrefs (a
+// markdown link's, a raw HTML one's) have no target; an import's report
+// (no page, Folder) resolves in the space it imports into; notes from no
+// space; and the frame says the layout to the client code.
+func TestRenderLinksUnderSpaceStores(t *testing.T) {
+	sv, rq := renderLinksWiki(t, nil)
+	text := "[[x]] [out](../../main/x.md) <a href=\"../../main/y\">raw</a> [in](../z.md)\n"
+	got := sv.renderMdIn(rq, text, RenderOpts{Rel: "dev/notes/p.md", Page: "main/q"}, place.SpaceStores)
+	for _, want := range []string{`href="/page/dev/x?on=main%2Fq"`, `out`, `>raw</a>`, `href="../z.md"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("from dev/notes/p: no %s in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "main/x") || strings.Contains(got, "main/y") {
+		t.Errorf("from dev/notes/p: a refused href rendered:\n%s", got)
+	}
+	if got := sv.renderMdIn(rq, "[[x]]\n", RenderOpts{Folder: "dev/imp"}, place.SpaceStores); !strings.Contains(got, `href="/page/dev/x"`) {
+		t.Errorf("import report into dev/imp: %s", got)
+	}
+	if got := sv.renderMdIn(rq, "[[x]]\n", RenderOpts{}, place.SpaceStores); !strings.Contains(got, "wikilink-refused") {
+		t.Errorf("no page's text: %s", got)
+	}
+	if got := sv.renderNotesIn(rq, []string{"[[x]] [[/dev/x]]"}, false, place.SpaceStores); len(got) != 1 || !strings.Contains(got[0], "wikilink-refused") || !strings.Contains(got[0], `href="/page/dev/x"`) {
+		t.Errorf("notes: %q", got)
+	}
+	for l, want := range map[place.StoreLayout]bool{place.SpaceStores: true, place.OneStore: false} {
+		w := httptest.NewRecorder()
+		sv.pageIn(w, rq, http.StatusOK, "hidden.html", "t", shell{}, &hiddenView{}, l)
+		if got := strings.Contains(w.Body.String(), ` data-layout="spaces"`); got != want {
+			t.Errorf("layout %v: data-layout %v", l, got)
+		}
 	}
 }
 
 // A ".." the server decodes from "%2f" ("..%2f..%2fmain%2fx", one name
-// to the browser and to ResolveHref) is refused at every door by a page's
-// name (dotSegments: 400), never resolved to the page it would climb to.
+// to the browser and to ResolveHref) is refused before routing
+// (dotSegments: 400), never resolved to the page it would climb to: here
+// at the doors by a page's name, a folder's or a revision's path. The
+// query's slugs (?on=, ?from=) are not checked here.
 func TestRenderLinksDecodedClimbIsRefusedAtTheDoors(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{layouttest.Space("dev", "notes/p"): "# P\n", "main/x": "# X\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
@@ -173,9 +181,10 @@ func TestRenderLinksDecodedClimbIsRefusedAtTheDoors(t *testing.T) {
 	}
 	climb := layouttest.Space("dev", "notes") + "/..%2f..%2f..%2fmain%2fx"
 	for _, door := range []string{"GET /page/", "GET /api/page-preview/", "GET /edit/", "GET /history/", "POST /edit/", "POST /api/save/",
-		"POST /api/page-hash/", "POST /rename/", "POST /delete/", "POST /append/", "POST /api/toggle-checkbox/", "POST /tell/"} {
+		"POST /api/page-hash/", "POST /rename/", "POST /delete/", "POST /append/", "POST /api/toggle-checkbox/", "POST /tell/",
+		"POST /promote/", "GET /diff-uncommitted/", "GET /folder/", "POST /move-folder/", "GET /revision/", "GET /diff/", "POST /restore/"} {
 		method, prefix, _ := strings.Cut(door, " ")
-		if code, _ := do(method, prefix+climb); code != http.StatusBadRequest {
+		if code, body := do(method, prefix+climb); code != http.StatusBadRequest || !strings.Contains(body, "Bad Request") {
 			t.Errorf("%s%s: %d, want 400", door, climb, code)
 		}
 	}

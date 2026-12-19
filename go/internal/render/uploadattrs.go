@@ -30,13 +30,55 @@ import (
 	"strings"
 )
 
-// uploadAttrs: raw, defused, with its tags' relative upload links resolved;
-// raw itself where the render has no Env.Uploads.
+// uploadAttrs: raw, before it is defused, without the href attributes
+// Env.Refuses refuses (dropRefusedHrefs) and with its tags' relative
+// upload links resolved; raw itself where the render has neither
+// Env.Refuses nor Env.Uploads.
 func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
-	if r.env == nil || r.env.Uploads == nil {
+	if r.env == nil {
+		return raw
+	}
+	if r.env.Refuses != nil {
+		raw = dropRefusedHrefs(raw, r.env.Uploads, r.env.Refuses)
+	}
+	if r.env.Uploads == nil {
 		return raw
 	}
 	return resolveUploadAttrs(raw, r.env.Uploads, r.env.Links)
+}
+
+// dropRefusedHrefs: raw without each href attribute (its name, "=" and
+// value) whose link, decoded as a browser reads it, refuses refuses and
+// uploads (nil: none) doesn't resolve: such a link has no target, as a
+// refused markdown link has none. Every other byte as it was; what is
+// left of the tag is defused after, as the author's own would be.
+func dropRefusedHrefs(raw []byte, uploads func(string) (string, bool), refuses func(string) bool) []byte {
+	var out []byte
+	last := 0
+	for _, v := range uploadAttrSpans(raw) {
+		if !v.href {
+			continue
+		}
+		dec, _ := decodeAttr(raw[v.start:v.end])
+		link := ""
+		if u := attrURLs(dec, false); len(u) == 1 {
+			link = dec[u[0][0]:u[0][1]]
+		}
+		if uploads != nil {
+			if _, ok := uploads(link); ok {
+				continue
+			}
+		}
+		if !refuses(link) {
+			continue
+		}
+		out = append(out, raw[last:v.attrStart]...)
+		last = v.attrEnd
+	}
+	if out == nil {
+		return raw
+	}
+	return append(out, raw[last:]...)
 }
 
 // resolveUploadAttrs: raw with each link uploads resolves in its src,
@@ -124,10 +166,14 @@ func safeUploadURL(url string, srcset bool) (string, bool) {
 }
 
 // attrSpan: where an attribute value that may hold upload links is in the
-// raw HTML; srcset: a srcset's list of URLs, else one URL.
+// raw HTML; srcset: a srcset's list of URLs, else one URL. attrStart and
+// attrEnd: where the whole attribute is, its name to past its value; href:
+// it is an href (dropRefusedHrefs).
 type attrSpan struct {
-	start, end int
-	srcset     bool
+	start, end         int
+	srcset             bool
+	attrStart, attrEnd int
+	href               bool
 }
 
 // uploadAttrSpans: the values of src, href, poster and srcset in raw's
@@ -278,7 +324,7 @@ func tagAttrs(raw []byte, p int) (int, []attrSpan) {
 			return -1, nil
 		}
 		if (name == "src" || name == "href" || name == "poster" || name == "srcset") && ve > vs {
-			spans = append(spans, attrSpan{vs, ve, name == "srcset"})
+			spans = append(spans, attrSpan{start: vs, end: ve, srcset: name == "srcset", attrStart: nameStart, attrEnd: next, href: name == "href"})
 		}
 		p = next
 	}
