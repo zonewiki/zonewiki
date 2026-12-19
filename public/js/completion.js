@@ -1,5 +1,11 @@
 import { sharingOn } from './actions.js';
 import { toSlug } from './mdtext.js';
+import { SPACES, USERS } from './layout.js';
+
+// The folders spaces/… as regexps, built from layout.js.
+const privateFolderRE = new RegExp(`^${SPACES}/(?:~/[^/]+|[^~/][^/]*)(?=/)`);
+const nameInSpacesRE = new RegExp(`^[/]|^${SPACES}/`, 'i');
+const groupPageRE = new RegExp(`^${SPACES}/[^~/][^/]*/`);
 
 // ── Link completion ───────────────────────────────────────────────────────────
 // In a text field, `[[` offers pages, `[[task:` open tasks (with
@@ -130,9 +136,9 @@ function inCode(before) {
 // folder (the editor's data-folder, or undefined) }.
 function offered(where) {
   const slug = where.page;
-  if (slug === null || slug.startsWith('spaces/~/')) return wikiPages;
+  if (slug === null || slug.startsWith(`${USERS}/`)) return wikiPages;
   const own = privateFolder(where);   // a group's folder here, or ''
-  return wikiPages.filter(p => !p.startsWith('spaces/') || own && p.startsWith(own + '/'));
+  return wikiPages.filter(p => !p.startsWith(`${SPACES}/`) || own && p.startsWith(own + '/'));
 }
 
 // The folder of the private or the group's page being edited
@@ -141,7 +147,7 @@ function offered(where) {
 // of the path a slug alone tells.
 function privateFolder(where) {
   if (where.folder !== undefined) return where.folder;
-  const m = /^spaces\/(?:~\/[^/]+|[^~/][^/]*)(?=\/)/.exec(where.page || '');
+  const m = privateFolderRE.exec(where.page || '');
   return m ? m[0] : '';
 }
 
@@ -153,12 +159,12 @@ function privateFolder(where) {
 // page exists (it is among the pages found).
 export function newPageOffers(q, found, where) {
   const folder = privateFolder(where), name = q.trim();
-  if (!folder || !name || /[|#]/.test(name) || /^[/]|^spaces\//i.test(name)) return found;
+  if (!folder || !name || /[|#]/.test(name) || nameInSpacesRE.test(name)) return found;
   const exact = toSlug(name), slug = `${folder}/${exact}`;
   if (!exact) return found;
   const shared = wikiPages.includes(exact) ? [] : [{ value: `/${exact}|${name}`, label: `New shared page: ${name}`, meta: exact }];
   if (wikiPages.includes(slug)) return [...found, ...shared];
-  const space = folder.slice('spaces/'.length), group = space.startsWith('~') ? '' : space;
+  const space = folder.slice(`${SPACES}/`.length), group = space.startsWith('~') ? '' : space;
   const offer = { value: `${slug}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
   return found.includes(exact) ? [exact, offer, ...shared, ...found.filter(p => p !== exact)] : [offer, ...shared, ...found];
 }
@@ -329,7 +335,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       item.dataset.value = value;
       item.textContent = typeof m === 'string' ? m : m.label;
       // A page of a group: its mark before the slug.
-      if (typeof m === 'string' && mode !== 'emoji' && mode !== 'task' && mode !== 'mention' && /^spaces\/[^~/][^/]*\//.test(m)) {
+      if (typeof m === 'string' && mode !== 'emoji' && mode !== 'task' && mode !== 'mention' && groupPageRE.test(m)) {
         item.textContent = `👥 ${m}`;
       }
       if (m.meta) {

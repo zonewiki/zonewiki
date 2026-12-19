@@ -59,7 +59,9 @@ def answers():
     # As an .mjs file: an older Node only loads a file as an ES module by
     # that extension (there is no package.json to say so).
     module = work / "mdtext.mjs"
-    module.write_text((REPO / "public" / "js" / "mdtext.js").read_text(encoding="utf-8"), encoding="utf-8")
+    # mdtext.js imports layout.js: the copy of it imports the .mjs copy.
+    module.write_text((REPO / "public" / "js" / "mdtext.js").read_text(encoding="utf-8").replace("./layout.js", "./layout.mjs"), encoding="utf-8")
+    (work / "layout.mjs").write_text((REPO / "public" / "js" / "layout.js").read_text(encoding="utf-8"), encoding="utf-8")
     core = work / "tasks-core.mjs"                 # the task app's pure logic: a date word as quick-add reads one
     core.write_text((REPO / "public" / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
     (work / "in.json").write_text(json.dumps({"now": golden["now"], "today": golden["today"],
@@ -135,7 +137,8 @@ def test_a_tick_names_who_ticked():
               "- [x] b <!--t:2026-01-01T10:00:00 d:2026-05-04T03:02:01 by:anna-b-->\n")
     with tempfile.TemporaryDirectory(prefix="tickname_") as work:
         module = Path(work) / "mdtext.mjs"
-        module.write_text((REPO / "public" / "js" / "mdtext.js").read_text(encoding="utf-8"), encoding="utf-8")
+        module.write_text((REPO / "public" / "js" / "mdtext.js").read_text(encoding="utf-8").replace("./layout.js", "./layout.mjs"), encoding="utf-8")
+        (Path(work) / "layout.mjs").write_text((REPO / "public" / "js" / "layout.js").read_text(encoding="utf-8"), encoding="utf-8")
         script = f"""
 import * as T from {json.dumps(module.as_uri())};
 const text = {json.dumps(text)}, now = '2026-05-04T03:02:01';
