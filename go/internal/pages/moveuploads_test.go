@@ -145,7 +145,7 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	var text strings.Builder
 	for i := range 64 {
 		name := fmt.Sprintf("f%02d.bin", i)
-		movesPutFile(t, cn, "_assets/"+name, append([]byte(name), big...))
+		movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, name), append([]byte(name), big...))
 		text.WriteString("[f](/_assets/" + name + ")\n")
 	}
 	// A file of 16 MiB there already with the same bytes: compared, not read whole.
@@ -186,7 +186,7 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 	cn := movesWiki(t)
 	cn.Settings().BaseURL = "https://wiki.example.org"
 	for _, f := range []string{"a.png", "b.png", "doc.pdf", "My Deck.pdf"} {
-		movesPutFile(t, cn, "_assets/"+f, []byte(f))
+		movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, f), []byte(f))
 	}
 	for text, want := range map[string]string{
 		"![a](/_assets/a.png)\n":                                 "![a](/spaces/dev/_assets/a.png)\n",
@@ -244,11 +244,11 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 	cn := moveWiki(t)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("a"))
-	putFile(t, cn, "spaces/dev/_assets/"+StagingPrefix+"b.png", []byte("b"))
-	putFile(t, cn, "_assets/"+StagingPrefix+"c.png", []byte("c"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), StagingPrefix+"b.png"), []byte("b"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, StagingPrefix+"c.png"), []byte("c"))
 	cn.DropStagedCopies()
-	for rel, want := range map[string]bool{"spaces/dev/_assets/" + StagingPrefix + "b.png": false,
-		"_assets/" + StagingPrefix + "c.png": false, layouttest.Uploads(layouttest.Space("dev"), "a.png"): true, layouttest.Uploads(layouttest.Main, "a.png"): true} {
+	for rel, want := range map[string]bool{layouttest.Uploads(layouttest.Space("dev"), StagingPrefix+"b.png"): false,
+		layouttest.Uploads(layouttest.Main, StagingPrefix+"c.png"): false, layouttest.Uploads(layouttest.Space("dev"), "a.png"): true, layouttest.Uploads(layouttest.Main, "a.png"): true} {
 		if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) != want {
 			t.Errorf("%s there: %v", rel, !want)
 		}

@@ -11,7 +11,7 @@ import (
 // it did before: a name that is part of another stays out of it.
 func TestNoshareFolderHidesEverySpellingPlaceOfReadsAsIt(t *testing.T) {
 	cn := testPages(t, nil)
-	cn.Settings().NoshareFolder = []string{"spaces/~/sam/", "spaces/kiln/"}
+	cn.Settings().NoshareFolder = []string{layouttest.Own("sam") + "/", layouttest.Space("kiln") + "/"}
 	for slug, in := range map[string]bool{layouttest.Own("sam", "x"): true, layouttest.Own("SAM", "x"): true, layouttest.Own("ſam", "x"): true, "ſpaces/~/sam/x": true,
 		layouttest.Space("Kiln", "x"): true, layouttest.Own("samuel", "x"): false, layouttest.Own("ſamuel", "x"): false, layouttest.Space("kİln", "x"): true} {
 		if got := cn.inNoshareFolder(slug); got != in {

@@ -88,7 +88,7 @@ func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", plan, moveVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := storeRead(cn, "_assets/"+name); !ok || got != "%PDF-1.4\n" {
+	if got, ok := storeRead(cn, layouttest.Uploads(layouttest.Main, name)); !ok || got != "%PDF-1.4\n" {
 		t.Errorf("the upload: %q, %v", got, ok)
 	}
 	if store.OpenerInUse() != nil {

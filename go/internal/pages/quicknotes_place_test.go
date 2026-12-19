@@ -21,7 +21,7 @@ func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
 	mine, err := cn.CreateQuicknote(ph, dana, "idea", nil, "")
-	if err != nil || mine != "spaces/~/dana/"+filepath.Base(mine) {
+	if err != nil || mine != layouttest.Own("dana", filepath.Base(mine)) {
 		t.Fatalf("dana's note: %q %v", mine, err)
 	}
 	want := refusal.Refuse(access.MsgNoPrivate).Error()

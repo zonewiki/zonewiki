@@ -88,7 +88,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}
 		}
-		if left := x2Under(t, cn, "fresh/", "spaces/~/bob/notes/", "spaces/dev/"); len(left) > 0 {
+		if left := x2Under(t, cn, "fresh/", layouttest.Own("bob", "notes")+"/", layouttest.Space("dev")+"/"); len(left) > 0 {
 			t.Errorf("%s: %v landed", c.name, left)
 		}
 	}
@@ -99,13 +99,13 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), layouttest.Space("dev", "x"), p, moveVaultFiles, "", ""); err == nil {
 		t.Error("a page in a hidden folder of a group's: imported")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces", "dev", layouttest.Uploads(layouttest.Main))) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.Space("dev"))))) {
 		t.Error("the group's uploads folder was left")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces", "dev", "x")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Space("dev", "x")))) {
 		t.Error("the group's folder was written")
 	}
-	if left := x2Under(t, cn, "spaces/dev/_assets/", "spaces/dev/x/"); len(left) > 0 {
+	if left := x2Under(t, cn, layouttest.Uploads(layouttest.Space("dev"))+"/", layouttest.Space("dev", "x")+"/"); len(left) > 0 {
 		t.Errorf("%v landed", left)
 	}
 }

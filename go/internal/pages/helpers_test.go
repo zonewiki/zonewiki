@@ -639,7 +639,7 @@ func moveLandingPageAs(ph shared.PagesHeld, cn *Pages, user, slug, newSlug strin
 func moveLinkContent(t *testing.T) (*Pages, map[string]string) {
 	t.Helper()
 	cn := movesWiki(t)
-	movesPage(t, cn, "spaces/dev/f/a.md")
+	movesPage(t, cn, layouttest.Space("dev", "f/a.md"))
 	files := map[string]string{}
 	for _, f := range []string{"dev", "ops", "far", "owned", "~alice", ""} {
 		rel := "links.md"
@@ -703,8 +703,8 @@ func moveWiki(t *testing.T) *Pages {
 	writeSpace(t, cn, "owned", "members = alice:owns\n")
 	writeSpace(t, cn, "written", "members = alice:writes, carol:owns\n")
 	writeSpace(t, cn, "twin", "title = Twin team\nmembers = @dev:owns\n")
-	for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
-		"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+	for _, f := range []string{"", layouttest.Own("alice") + "/", layouttest.Space("dev") + "/", layouttest.Space("ops") + "/", layouttest.Space("far") + "/", layouttest.Space("owned") + "/",
+		layouttest.Space("written") + "/", layouttest.Space("twin") + "/", layouttest.Space("nobody") + "/"} {
 		writeTestPage(t, cn, f+"x.md")
 	}
 	return cn
@@ -740,8 +740,8 @@ func movesWiki(t *testing.T) *Pages {
 	t.Helper()
 	cn := moveWiki(t)
 	if store.OpenerInUse() != nil {
-		for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
-			"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+		for _, f := range []string{"", layouttest.Own("alice") + "/", layouttest.Space("dev") + "/", layouttest.Space("ops") + "/", layouttest.Space("far") + "/", layouttest.Space("owned") + "/",
+			layouttest.Space("written") + "/", layouttest.Space("twin") + "/", layouttest.Space("nobody") + "/"} {
 			movesPage(t, cn, f+"x.md")
 		}
 	}

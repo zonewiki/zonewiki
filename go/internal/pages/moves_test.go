@@ -27,7 +27,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	alice := access.AsUser("alice")
-	mine := []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/owned/", "spaces/written/", "spaces/twin/"}
+	mine := []string{"", layouttest.Own("alice") + "/", layouttest.Space("dev") + "/", layouttest.Space("ops") + "/", layouttest.Space("owned") + "/", layouttest.Space("written") + "/", layouttest.Space("twin") + "/"}
 	for _, from := range mine {
 		for _, to := range mine {
 			_, _, err := cn.CheckRename(alice, from+"x", to+"y", "")
@@ -46,7 +46,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 	notThere := func(err error, name string) string { return strings.ReplaceAll(err.Error(), name, "NAME") }
 	for _, from := range mine {
 		_, _, gone := cn.CheckRename(alice, from+"x", layouttest.Space("gone", "y"), yesTo(cn, alice, from+"x", layouttest.Space("gone", "y")))
-		for _, to := range []string{"spaces/far/", "spaces/nobody/", "spaces/~/bob/"} {
+		for _, to := range []string{layouttest.Space("far") + "/", layouttest.Space("nobody") + "/", layouttest.Own("bob") + "/"} {
 			_, _, err := cn.CheckRename(alice, from+"x", to+"y", yesTo(cn, alice, from+"x", to+"y"))
 			if _, ok := moveAsked(err); err == nil || ok {
 				t.Errorf("%sx → %sy: %v", from, to, err)
@@ -58,9 +58,9 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 		}
 	}
 	_, _, gone := cn.CheckRename(alice, layouttest.Space("gone", "x"), "y", yesTo(cn, alice, layouttest.Space("gone", "x"), "y"))
-	for _, from := range []string{"spaces/far/", "spaces/nobody/", "spaces/~/bob/"} {
+	for _, from := range []string{layouttest.Space("far") + "/", layouttest.Space("nobody") + "/", layouttest.Own("bob") + "/"} {
 		_, _, err := cn.CheckRename(alice, from+"x", "y", yesTo(cn, alice, from+"x", "y"))
-		if err == nil || notThere(err, from) != notThere(gone, "spaces/gone/") {
+		if err == nil || notThere(err, from) != notThere(gone, layouttest.Space("gone")+"/") {
 			t.Errorf("%sx → y: %v, not %v", from, err, gone)
 		}
 	}
@@ -76,9 +76,9 @@ func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
 	cn := movesWiki(t)
 	dana := access.AsUser("dana")
 	_, _, gone := cn.CheckRename(dana, "x", layouttest.Space("gone", "x"), yesTo(cn, dana, "x", layouttest.Space("gone", "x")))
-	for _, to := range []string{"spaces/dev/", "spaces/owned/"} {
+	for _, to := range []string{layouttest.Space("dev") + "/", layouttest.Space("owned") + "/"} {
 		_, _, err := cn.CheckRename(dana, "x", to+"x", yesTo(cn, dana, "x", to+"x"))
-		if err == nil || strings.ReplaceAll(err.Error(), to, "spaces/gone/") != gone.Error() {
+		if err == nil || strings.ReplaceAll(err.Error(), to, layouttest.Space("gone")+"/") != gone.Error() {
 			t.Errorf("dana: x → %sx: %v", to, err)
 		}
 	}
@@ -449,7 +449,7 @@ func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
 	cn := moveCrowdContent(t)
 	alice := access.AsUser("alice")
 	for _, p := range []string{"a", "b", "c"} {
-		movesPage(t, cn, "spaces/~/alice/f/"+p+".md")
+		movesPage(t, cn, layouttest.Own("alice", "f/"+p+".md"))
 	}
 	yes := folderYes(cn, alice, layouttest.Own("alice", "f"), layouttest.Space("big", "f"))
 	if yes == "" {
@@ -594,7 +594,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 		cn := movesWiki(t)
 		ph := sharedtest.HoldPages(t, cn)
 		alice := access.AsUser("alice")
-		note := "spaces/~/alice/2026-12-01_10-00-00_idea"
+		note := layouttest.Own("alice", "2026-12-01_10-00-00_idea")
 		movesPage(t, cn, note+".md")
 		text := "# Links\n\nSee [[" + note + "]].\n"
 		files := map[string]string{}
@@ -608,9 +608,9 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 		}
 		var err error
 		if appendIt {
-			_, _, _, err = cn.AppendQuicknote(ph, alice, note, "spaces/ops/x", "Idea", "")
+			_, _, _, err = cn.AppendQuicknote(ph, alice, note, layouttest.Space("ops", "x"), "Idea", "")
 		} else {
-			_, _, err = cn.MoveQuicknote(ph, alice, note, "spaces/ops", "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "spaces/ops/idea", "")))
+			_, _, err = cn.MoveQuicknote(ph, alice, note, layouttest.Space("ops"), "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, layouttest.Space("ops", "idea"), "")))
 		}
 		if err != nil {
 			t.Fatal(err)

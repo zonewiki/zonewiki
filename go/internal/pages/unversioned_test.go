@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -29,7 +30,7 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 	if err := cn.CommitOthersDraft(ph, alice, "q", at("q.md")); err != nil || last("q.md") != "bob: Save q" {
 		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("q.md"))
 	}
-	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return strings.HasPrefix(rel, "spaces/") }); err != nil ||
+	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return strings.HasPrefix(rel, place.SpacesDir+"/") }); err != nil ||
 		!strings.HasPrefix(last(layouttest.Own("bob", "new.md")), "bob: ") {
 		t.Errorf("bob's unsaved private file before alice's write: %v, %q", err, last(layouttest.Own("bob", "new.md")))
 	}

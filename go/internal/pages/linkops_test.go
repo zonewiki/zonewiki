@@ -166,10 +166,10 @@ func TestSameNamePagesAreOnlyWhatTheUserSees(t *testing.T) {
 		limit   int
 		want    string
 	}{
-		{"alice", false, 9, "secret/plan spaces/dev/plan spaces/~/alice/plan"},
+		{"alice", false, 9, "secret/plan " + layouttest.Space("dev", "plan") + " " + layouttest.Own("alice", "plan")},
 		{"alice", true, 9, layouttest.Space("dev", "plan") + " " + layouttest.Own("alice", "plan")},
 		{"alice", false, 1, "secret/plan"},
-		{"bob", false, 9, "secret/plan spaces/far/plan"},
+		{"bob", false, 9, "secret/plan " + layouttest.Space("far", "plan")},
 		{"erin", false, 9, "secret/plan"},
 	} {
 		rq := &shared.Req{User: access.AsUser(c.user), Sharing: c.sharing}
