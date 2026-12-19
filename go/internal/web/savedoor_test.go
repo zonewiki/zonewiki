@@ -349,6 +349,24 @@ func TestAVisitorsEditorNamesNoOne(t *testing.T) {
 	}
 }
 
+// The refusal's words are true whoever is signed in now: alice's session
+// ended and bob signed in, or (a wiki visitors edit) no one, her session
+// a visitor's now; a visitor's editor under a session.
+func TestARefusedEditorSaveSaysWhoIsNoLongerSignedIn(t *testing.T) {
+	for _, c := range []struct{ user, named, want string }{
+		{"bob", "alice", "you’re no longer signed in as alice in this browser"},
+		{store.Visitor, "alice", "you’re no longer signed in as alice in this browser"},
+		{"bob", "", "someone has signed in in this browser since this editor was opened"},
+	} {
+		r := httptest.NewRequest("POST", "/api/save/notes", strings.NewReader(url.Values{"editor_user": {c.named}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		if !refuseOtherUsersSave(w, withUser(r, c.user)) || !strings.HasPrefix(w.Body.String(), c.want) {
+			t.Errorf("%s, editor of %q: %d %q", c.user, c.named, w.Code, w.Body.String())
+		}
+	}
+}
+
 // A replay of a text taken once but saved over since is no taken one:
 // alice left the page at x (noted), typed "foo" (auto-saved), took it
 // out again offline and closed the tab; her copy, x sent from x+foo's

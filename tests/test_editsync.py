@@ -2957,3 +2957,35 @@ def test_a_save_refused_as_another_users_keeps_its_copy_and_is_not_tried_again()
                next: next.waiting().map(c => c.text) };
     """)
     assert got == {"saves": 1, "failed": [403], "timers": [], "next": ["# A\n\nalice\ntyped\n"]}
+
+
+def test_a_new_pages_done_without_a_hash_saves_first_and_a_refusal_keeps_the_copy():
+    """A new page's Done before any save gave it a hash goes through the
+    auto-save first, never straight to a native post: refused (403, another
+    user signed in), it is told and failed for good, the editor stays and
+    the text is kept as the copy; saved, Done is posted with the hash the
+    save gave. Its text as loaded (nothing to save), the form posts itself."""
+    got = editsync_run("""
+      const out = {};
+      const r = copyEditor({ text: '', hash: '', isNew: true });
+      r.surf.type('# New\\n\\nmine\\n');
+      r.answers.push(answer(403, 'no longer signed in.', 'text/plain'));
+      const d = r.s.done();
+      await d; await settle();
+      out.refused = { promise: !!d, kinds: r.sent.map(x => Object.keys(x)[0]), went: r.ui.went, failed: r.ui.failed,
+                      leaving: r.s.isLeaving(), copies: r.copies().map(c => c.text), timers: r.clock.pending() };
+      const s = editsyncEditor({ text: '', hash: '', isNew: true });
+      s.surf.type('# New\\n\\nmine\\n');
+      s.answers.push(answer(200, { file_hash: 'h2' }),
+                     answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
+      await s.s.done(); await settle(); await settle();
+      out.saved = { kinds: s.sent.map(x => Object.keys(x)[0]), went: s.ui.went };
+      const u = editsyncEditor({ text: '# New\\n', hash: '', isNew: true });
+      await u.s.done(); await settle();
+      out.unchanged = { sent: u.sent.length, went: u.ui.went };
+      return out;
+    """)
+    assert got["refused"] == {"promise": True, "kinds": ["save"], "went": [], "failed": [403], "leaving": False,
+                              "copies": ["# New\n\nmine\n"], "timers": []}
+    assert got["saved"] == {"kinds": ["save", "post"], "went": ["http://wiki/page/p"]}
+    assert got["unchanged"] == {"sent": 0, "went": ["submitChecked"]}

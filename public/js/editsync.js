@@ -990,6 +990,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     }
     handMerge = false;
     clock.clearTimeout(timer);
+    if (page.isNew && page.hasHashField && !fields.hash && page.canSave) return saveNewFirst();
     formSubmitting = true;
     if (!(page.hasHashField && fields.hash)) return null;
     return postForm().then(({ res, got, sent, unreachable }) => {
@@ -1007,6 +1008,21 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
         failed(sent, res, unreachable);
       }
     });
+  }
+
+  // A new page's Done before any save gave it a hash: its text saved
+  // first by the auto-save, so a refusal (another user signed in, 403) is
+  // a failed save like any (told, the copy kept, the editor staying), not
+  // a native post landing on the refusal's page. Saved (a hash), Done
+  // goes on as with one; the text as loaded, nothing to save, the form
+  // posts itself; failed or a conflict, the editor stays.
+  async function saveNewFirst() {
+    await autoSave();
+    if (fields.hash) return done();
+    if (holds(lastSaved) && !told && !sectionConflict) {
+      formSubmitting = true;
+      ui.submitChecked();
+    }
   }
 
   // Done's post or a link's, in the queue, with the text read at its turn

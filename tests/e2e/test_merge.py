@@ -683,9 +683,9 @@ def test_an_editor_left_open_never_saves_as_the_next_user_signed_in(editors, wik
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
     type_after(alice, " By Alice.", "First.")
     failed = alice.locator("#save-failed")
-    expect(failed).to_contain_text("someone else is signed in", timeout=8000)
+    expect(failed).to_contain_text("no longer signed in as alice", timeout=8000)
     alice.get_by_role("button", name="Done").click()
-    expect(failed).to_contain_text("someone else is signed in")
+    expect(failed).to_contain_text("no longer signed in as alice")
     settle(alice)
     assert "/edit/plans" in alice.url
     assert wiki.read("plans") == PAGE
@@ -693,6 +693,27 @@ def test_an_editor_left_open_never_saves_as_the_next_user_signed_in(editors, wik
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
     alice.reload()
     wait_until(alice, lambda: "First. By Alice." in wiki.read("plans"))
+
+
+def test_a_new_pages_done_under_another_users_session_stays_in_the_editor(editors, wiki):
+    """A new page's Done pressed before any save gave it a hash, with bob
+    signed in in alice's browser since: saved first through the auto-save,
+    refused there, so the editor stays with the Not saved notice and her
+    text kept as her copy, never the refusal's page. Signed in again, the
+    text is hers."""
+    alice, _ = editors
+    alice.goto("/edit/fresh-idea")
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    page_editor(alice).caret_after("Fresh")
+    alice.keyboard.type(" words")
+    alice.get_by_role("button", name="Done").click()      # before her auto-save
+    expect(alice.locator("#save-failed")).to_contain_text("no longer signed in as alice")
+    assert "/edit/fresh-idea" in alice.url
+    assert alice.evaluate("Object.keys(localStorage).filter(k => k.startsWith('zone-copy|alice|fresh-idea|')).length") == 1
+    assert not (wiki.root / "fresh-idea.md").exists()
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    alice.reload()
+    wait_until(alice, lambda: (wiki.root / "fresh-idea.md").exists() and " words" in wiki.read("fresh-idea"))
 
 def wait_for(pg, path):
     for _ in range(50):

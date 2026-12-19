@@ -527,14 +527,20 @@ func refuseOtherUsersSave(w http.ResponseWriter, r *http.Request) bool {
 	if ok && named[0] == user {
 		return false
 	}
-	http.Error(w, otherUserSignedIn, http.StatusForbidden)
+	http.Error(w, otherUserSaveRefused(r.PostFormValue("editor_user")), http.StatusForbidden)
 	return true
 }
 
-// otherUserSignedIn: why a save from another user's editor wasn't saved,
-// the Not saved notice's reason (js/editor.js's showSaveFailed); a
-// user's copy stays in the browser for their next sign-in.
-const otherUserSignedIn = "someone else is signed in in this browser now than whom this editor was opened for, so it can't save as you."
+// otherUserSaveRefused: why a save from the editor of named ("" a
+// visitor's, or none named) wasn't saved, the Not saved notice's reason
+// (js/editor.js's showSaveFailed), true whether another user is signed in
+// now or no one (a wiki visitors edit: an ended session is a visitor's).
+func otherUserSaveRefused(named string) string {
+	if named == "" {
+		return "someone has signed in in this browser since this editor was opened, so nothing was saved."
+	}
+	return "you’re no longer signed in as " + named + " in this browser, so nothing was saved. Sign in as " + named + " again to save it."
+}
 
 // apiSave: the editor's auto-save (no commit): a whole page, a section
 // (guarded by the file's hash), or force_section (spliced where the section
