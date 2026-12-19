@@ -66,8 +66,6 @@ func foldersAnswer(t *testing.T, l place.StoreLayout, row foldersRow) (json.RawM
 	switch row.Fn {
 	case "MainFolder":
 		out = []any{l.MainFolder()}
-	case "NoOwnersFolder":
-		out = []any{l.NoOwnersFolder()}
 	case "UploadFolderGlobs":
 		out = []any{l.UploadFolderGlobs()}
 	case "MainHolds":
@@ -176,7 +174,7 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 		}
 		probed[row.Fn]++
 	}
-	for _, fn := range []string{"MainFolder", "NoOwnersFolder", "UploadFolderGlobs", "MainHolds", "InUserFolder",
+	for _, fn := range []string{"MainFolder", "UploadFolderGlobs", "MainHolds", "InUserFolder",
 		"InSpaceFolder", "UserMarkPlaced", "NamesKeptDir", "QuicknoteRE", "UploadIn", "SpaceFolder", "UserFolder",
 		"AddressedFolder", "PrivateSpaceFolder", "Folder", "LinkedFolder", "Home", "Uploads", "Lists", "OwnerFolder",
 		"TaskFilesFolder", "FolderOwner"} {
@@ -243,7 +241,7 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 		case "OwnerFolder":
 			o := taskmodel.ParseOwner(row.In[0])
 			f := l.OwnerFolder(o)
-			if f == l.NoOwnersFolder() {
+			if f == place.NoOwnersFolder {
 				continue
 			}
 			owners++
@@ -258,6 +256,17 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 					t.Errorf("%+v: folder %q is no store's key", p, f)
 				}
 			}
+		case "AddressedFolder", "PrivateSpaceFolder":
+			var f string
+			var ok bool
+			if row.Fn == "AddressedFolder" {
+				f, ok = l.AddressedFolder(row.In[0])
+			} else {
+				f, ok = l.PrivateSpaceFolder(row.In[0], row.In[1])
+			}
+			if ok && (!isKey(f) || f == l.MainFolder()) {
+				t.Errorf("%s %q: %q with ok, which is no space's store key", row.Fn, row.In, f)
+			}
 		case "FolderOwner":
 			if o, ok := l.FolderOwner(row.In[0]); ok && l.OwnerFolder(o) != row.In[0] {
 				t.Errorf("folder %q: owner %q, whose folder is %q", row.In[0], o, l.OwnerFolder(o))
@@ -267,7 +276,7 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 	if owners < 4 || kept < 4 {
 		t.Errorf("only %d owners and %d places have a folder: the probes miss the cases", owners, kept)
 	}
-	if f := l.NoOwnersFolder(); isKey(f) {
+	if f := place.NoOwnersFolder; isKey(f) {
 		t.Errorf("the no one's folder %q is a store's key", f)
 	}
 }

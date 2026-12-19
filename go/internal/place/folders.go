@@ -81,18 +81,31 @@ func (l StoreLayout) UserFolder(name string) string {
 
 // PrivateSpaceFolder: the folder of the user's private space under l
 // ("spaces/~/alice/journal", "~/alice/journal"), the personal space's for
-// the space ""; false under SpaceStores for the space home, whose folder
+// the space ""; under OneStore the names unchecked, as today; under
+// SpaceStores false where it is no store's key (spacedFolder: a name no
+// user or private space may have), and for the space home, whose folder
 // is the personal space's (a private space so named has none).
 func (l StoreLayout) PrivateSpaceFolder(user, space string) (string, bool) {
 	switch {
 	case l == OneStore:
 		return l.LinkedFolder(Place{Kind: OfUser, Name: user, Space: space}), true
 	case l == SpaceStores && space == "":
-		return l.UserFolder(user), true
+		return spacedFolder(l.UserFolder(user))
 	case l == SpaceStores && space != personalSpaceName:
-		return UserMark + "/" + user + "/" + space, true
+		return spacedFolder(UserMark + "/" + user + "/" + space)
 	}
 	return "", false
+}
+
+// spacedFolder: folder where it is a store's key under SpaceStores other
+// than main's (spaceKey): the folder of a made space, a user's personal
+// space or a private space; false for any other ("", "spaces", "Dev",
+// "~//home", main).
+func spacedFolder(folder string) (string, bool) {
+	if folder == MainSpaceName || !spaceKey(folder) {
+		return "", false
+	}
+	return folder, true
 }
 
 // Folder: p's folder under l (Place.Folder); under SpaceStores ok only
@@ -113,23 +126,14 @@ func (l StoreLayout) Folder(p Place) (string, bool) {
 			return TaskFilesDir + "/" + p.Name, true
 		}
 	case SpaceStores:
-		var folder string
 		switch p.Kind {
 		case OfEveryone, OfGuide:
 			return l.MainFolder(), true
 		case OfUser:
-			f, ok := l.PrivateSpaceFolder(p.Name, p.Space)
-			if !ok {
-				return "", false
-			}
-			folder = f
+			return l.PrivateSpaceFolder(p.Name, p.Space)
 		case OfSpace:
-			folder = l.SpaceFolder(p.Name)
+			return spacedFolder(l.SpaceFolder(p.Name))
 		}
-		if folder == MainSpaceName || !spaceKey(folder) {
-			return "", false
-		}
-		return folder, true
 	}
 	return "", false
 }
@@ -205,11 +209,6 @@ func (l StoreLayout) TaskFilesFolder(owner taskmodel.Owner, id string) string {
 	return path.Join(l.OwnerFolder(owner), TaskFilesDir, id)
 }
 
-// NoOwnersFolder: the folder OwnerFolder gives an owner it can't file,
-// spaces/~ under both layouts: no one's under each (StoreOf refuses
-// spaces under SpaceStores).
-func (l StoreLayout) NoOwnersFolder() string { return NoOwnersFolder }
-
 // OwnerFolder: the folder the task store keeps owner's files in under l
 // (OwnerFolder); under SpaceStores its space's key (OwnerSpace): main for
 // the shared owner, ~/<user>/home for a user's own, a private space's or
@@ -229,7 +228,10 @@ func (l StoreLayout) OwnerFolder(owner taskmodel.Owner) string {
 // FolderOwner: whose task files folder holds under l, as OwnerFolder
 // files them (FolderOwner); under SpaceStores the owner whose space's key
 // the folder is, as spelled (main the shared owner's, ~/<user>/home the
-// user's own), false for any folder that is no owner's key.
+// user's own), false for any folder that is no owner's key. Every key
+// spaceKey takes is one OwnerSpace gives that owner (the shared one's
+// main, a group's its name, a user's ~/<user>/home, a private space's
+// its folder), so the owner is read from the key's names alone.
 func (l StoreLayout) FolderOwner(folder string) (taskmodel.Owner, bool) {
 	if l == OneStore {
 		return oneStoreFolderOwner(folder)
@@ -250,16 +252,15 @@ func (l StoreLayout) FolderOwner(folder string) (taskmodel.Owner, bool) {
 			o = taskmodel.SharedOwner()
 		}
 	}
-	if key, ok := OwnerSpace(o); !ok || key != folder {
-		return taskmodel.Owner{}, false
-	}
 	return o, true
 }
 
 // AddressedFolder: the folder of the space an address names name
-// (AddressedFolder) under l: under SpaceStores "~alice" is ~/alice/home,
-// "~alice/journal" ~/alice/journal, any other name a made space's
-// folder, unchecked; false for "~alice/home", no address of a space.
+// (AddressedFolder) under l: under OneStore unchecked, as today; under
+// SpaceStores "~alice" is ~/alice/home, "~alice/journal" ~/alice/journal,
+// any other name a made space's folder, each only where it is a store's
+// key other than main's (spacedFolder); false for "", "~", "spaces",
+// "Dev", "main" and "~alice/home", no address of a space's store.
 func (l StoreLayout) AddressedFolder(name string) (string, bool) {
 	switch l {
 	case OneStore:
@@ -270,7 +271,7 @@ func (l StoreLayout) AddressedFolder(name string) (string, bool) {
 	case SpaceStores:
 		rest, mine := strings.CutPrefix(name, UserMark)
 		if !mine {
-			return l.SpaceFolder(name), true
+			return spacedFolder(l.SpaceFolder(name))
 		}
 		user, space, _ := strings.Cut(rest, "/")
 		return l.PrivateSpaceFolder(user, space)
@@ -282,6 +283,10 @@ func (l StoreLayout) AddressedFolder(name string) (string, bool) {
 // where l keeps the users' folders (UserMarkPlaced): under SpaceStores the
 // whole first name, followed by a user's name that is neither empty nor
 // starts with "_" or ".".
+// Names as spelled, the rel not judged clean ("dev/../main/x" is in
+// dev's): no place, and under SpaceStores an unclean rel is no one's at
+// PlaceOf. Its callers ask it for a message or a notice, never for
+// access; one that decides who sees what asks PlaceOf.
 func (l StoreLayout) UserMarkPlaced(p string) bool {
 	switch l {
 	case OneStore, SpaceStores:
@@ -308,6 +313,10 @@ func (l StoreLayout) UserMarkPlaced(p string) bool {
 
 // InUserFolder: p is in a user's folder under l, as spelled
 // (InUserFolder): under SpaceStores it starts with "~/" and a name.
+// Names as spelled, the rel not judged clean ("dev/../main/x" is in
+// dev's): no place, and under SpaceStores an unclean rel is no one's at
+// PlaceOf. Its callers ask it for a message or a notice, never for
+// access; one that decides who sees what asks PlaceOf.
 func (l StoreLayout) InUserFolder(p string) bool {
 	prefix := UserMark + "/"
 	switch l {
@@ -324,6 +333,10 @@ func (l StoreLayout) InUserFolder(p string) bool {
 // InSpaceFolder: p is in a made space's folder under l, as spelled
 // (InSpaceFolder): under SpaceStores its first name is a SpaceName (never
 // main, nor one starting with "~") other than spaces, as StoreOf reads it.
+// Names as spelled, the rel not judged clean ("dev/../main/x" is in
+// dev's): no place, and under SpaceStores an unclean rel is no one's at
+// PlaceOf. Its callers ask it for a message or a notice, never for
+// access; one that decides who sees what asks PlaceOf.
 func (l StoreLayout) InSpaceFolder(p string) bool {
 	switch l {
 	case OneStore:
@@ -376,7 +389,10 @@ func (l StoreLayout) UploadFolderGlobs() []string {
 // UploadIn: the name of the file rel where it lies directly in an
 // uploads' folder under l (UploadIn); under SpaceStores also only where
 // the rel is a store's and clean (spacedRel), so "spaces/_assets/x",
-// "~/ghost/x/_assets/y" or "Dev/_assets/x" are in none.
+// "dev/../main/_assets/x" or "Dev/_assets/x" are in none. Read from the
+// names alone: "~/ghost/x/_assets/y" is in one though no user ghost has a
+// space x; whether that store exists is the router's and PlaceOf's to
+// refuse, never this answer's.
 func (l StoreLayout) UploadIn(rel string, starOK func(part string) bool) (name string, ok bool) {
 	switch l {
 	case OneStore:
