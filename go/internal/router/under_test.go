@@ -64,6 +64,11 @@ func (f *underFake) Land(_ context.Context, l storage.Landing) (storage.Landed, 
 	f.landing = l
 	d := storage.Landed{Changed: []string{"a.md"}, At: map[string]storage.Stamp{"a.md": {}}, Written: []string{"a.md"},
 		Failed: []storage.WriteErr{{Rel: "b.md", Err: errors.New("no")}}}
+	if f.hooks.Step != nil {
+		if err := f.hooks.Step(storage.StepCommit, l); err != nil {
+			return storage.Landed{}, err
+		}
+	}
 	if f.hooks.Landed != nil {
 		f.hooks.Landed(l, d)
 	}
@@ -265,7 +270,10 @@ func underSkippedCheck(t *testing.T, st storage.Store, f *underFake) {
 
 func underLandCheck(t *testing.T, st storage.Store, f *underFake) {
 	var hooked []any
-	f.hooks = Below("dev").Hooks(storage.Hooks{Landed: func(l storage.Landing, d storage.Landed) { hooked = append(hooked, l, d) }})
+	f.hooks = Below("dev").Hooks(storage.Hooks{
+		Step:   func(s storage.Step, l storage.Landing) error { hooked = append(hooked, s, l); return nil },
+		Landed: func(l storage.Landing, d storage.Landed) { hooked = append(hooked, l, d) },
+	})
 	l := storage.Landing{User: "alice", Message: "dev/a.md moved", Also: []string{"dev/c.md"},
 		Writes: []storage.Write{{Rel: "dev/b.md", From: "dev/a.md"}, {Rel: "dev/x.md"}},
 		Expect: []storage.Expect{{Rel: "dev/a.md"}}}
@@ -276,7 +284,7 @@ func underLandCheck(t *testing.T, st storage.Store, f *underFake) {
 	out := storage.Landed{Changed: []string{"dev/a.md"}, At: map[string]storage.Stamp{"dev/a.md": {}}, Written: []string{"dev/a.md"},
 		Failed: []storage.WriteErr{{Rel: "dev/b.md", Err: errors.New("no")}}}
 	want(t, "Land", f.landing, inner, d, out, err)
-	want(t, "the Landed hook", "", "", hooked, []any{l, out}, nil)
+	want(t, "the Step and Landed hooks", "", "", hooked, []any{storage.StepCommit, l, l, out}, nil)
 	_, err = st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "dev/a.md", From: "main/a.md"}}})
 	if !errors.Is(err, storage.ErrBadName) {
 		t.Errorf("a move from another store's rel: %v; want ErrBadName", err)

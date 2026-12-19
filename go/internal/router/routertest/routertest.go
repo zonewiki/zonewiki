@@ -6,6 +6,7 @@
 package routertest
 
 import (
+	"fmt"
 	"strings"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
@@ -74,7 +75,9 @@ func above(prefix string) router.Names {
 			if inner, ok := strings.CutPrefix(wiki, prefix+"/"); ok {
 				return inner
 			}
-			return wiki
+			// A rel the router let out untranslated, the store's own:
+			// the kit would see the name it asked of and pass.
+			panic(fmt.Sprintf("routertest: %q came out of the router, not below %q: a name it doesn't translate", wiki, prefix))
 		},
 		Scope: func(in storage.Scope, folded bool) (storage.Scope, bool) {
 			if folded {
