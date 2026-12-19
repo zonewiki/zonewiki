@@ -428,20 +428,24 @@ A row that could not shrink once made the page wider than a phone, which pushed 
 
 A page whose text was auto-saved and not yet made a version (a draft) says whose edits it is in its file row, in place of "— uncommitted" (The file row in `docs/spec/rendering.md`):
 
+A draft has writers, the last writer last (Another user's draft in `docs/spec/editor.md`); the row names them all:
+
 | Who wrote the draft | The row says |
 |---------------------|--------------|
-| the reader | **Your edits, not saved yet** · **Continue editing** (`/edit/<slug>`, where the reader may write the page) · **Save as a version** (the Commit form to `/api/commit-file`, where Commit shows, which makes the version in the reader's name) |
-| another signed-in user | **bob's edits, not saved yet** · **see changes** (`/diff-uncommitted/<slug>`), the name as the page's history shows the user; **bob is editing now** · **see changes** while bob has the page's editor open (`Pages.IsEditingNow`, Who else is editing in `docs/spec/editor.md`) |
-| a public wiki's visitor | **A visitor's edits, not saved yet** · **see changes**, no name |
+| the reader, alone or with others | **Your edits, not saved yet**, **Your and bob's edits, not saved yet** · **Continue editing** (`/edit/<slug>`, where the reader may write the page) · **Save as a version** (the Commit form to `/api/commit-file`, where Commit shows, which makes the version in the reader's name, the other writers its co-writers) |
+| others, not the reader | **bob's edits, not saved yet**, **alice's and bob's edits**, **alice's, bob's and carol's edits** · **see changes** (`/diff-uncommitted/<slug>`), the names as the page's history shows the users |
+| a public wiki's visitor among them | **a visitor** in the list (**A visitor's edits, not saved yet**, **A visitor's and bob's edits**), no name |
 
-The writer is the store's noted one (`Pages.DraftWriter`, from `Store.Writer`: on git a map read, no git status; on SQLite one query), read at every view; the rest of the row is `changeOf`'s, kept per change stamp.
+Who of the other writers has the page's editor open now (`Pages.IsEditingNow`, asked per writer; Who else is editing in `docs/spec/editor.md`) is said after the words: **alice's and bob's edits, not saved yet · bob is editing now**, **Your and bob's edits, not saved yet · bob is editing now**; where that is every writer and the reader is none of them, in their place: **bob is editing now** · **see changes**, **alice and bob are editing now** · **see changes**. A visitor is never told editing.
+
+The writers are the store's noted ones (`Pages.DraftWriters`, from `Store.Draft`: on git a map read, no git status; on SQLite one query), read at every view; the rest of the row is `changeOf`'s, kept per change stamp (the words `draftBy` in `go/internal/web/routes.go`).
 The row says "— uncommitted" as before where:
 
 - no writer is noted: a hand edit on disk, Zonewiki's own write, on git a draft from before a restart;
-- the store can't say who wrote it (no name rather than a guess);
+- the store can't say who wrote it (no name rather than a guess, and never "Your edits");
 - the draft differs from the page's newest version by ticked checkboxes alone (`Pages.DraftOnlyTicks`, read once per change and kept with it; where it can't be read, taken as ticks and not kept).
 
-`Pages.DraftWriter` tells it only to a reader who sees the page (`CanSee`, as the view's `refusePage`), never to a visitor reading (who sees the text, no marker) or in sharing mode (which names no one); the editor's file row has none (`draftOf`).
+`Pages.DraftWriters` tells them only to a reader who sees the page (`CanSee`, as the view's `refusePage`), never to a visitor reading (who sees the text, no marker) or in sharing mode (which names no one); the editor's file row has none (`draftOf`).
 
 ### Backlinks
 

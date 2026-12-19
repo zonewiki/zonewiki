@@ -575,9 +575,9 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 ### Who is shown a draft's writer
 
 A page's view names who wrote its text not yet in a version (Edits not saved yet in `docs/spec/routes.md`) only to a signed-in reader who sees the page (`refusePage`): the same people see the name in its history once the text is a version, and the changes behind `/diff-uncommitted/` are refused to anyone else.
-A visitor reading is shown no writer, and sharing mode none; a visitor's draft is named "a visitor", never by the session or address it came from.
-Where the store can't say who wrote a draft, no name is shown.
-The rule is `Pages.DraftWriter`'s (it checks `CanSee`, sharing mode and a visitor itself), so any door that shows a draft's writer asks it.
+A visitor reading is shown no writer, and sharing mode none; a visitor among a draft's writers is named "a visitor", never by the session or address it came from.
+Where the store can't say who wrote a draft, no name is shown, and no reader is told the edits are theirs.
+The rule is `Pages.DraftWriters`'s (it checks `CanSee`, sharing mode and a visitor itself), so any door that shows a draft's writer asks it.
 
 ### Who is shown who else is editing
 
@@ -603,6 +603,7 @@ With `edit` they write the main space's pages as an editor does, but never a gui
 **No user's name** is shown to a visitor:
 
 - a page's history shows when it changed and what, not who (`PageLog`; a visitor's own changes say "anonymous");
+- nor any co-writer of a version (its `Co-authored-by` trailers, `CommitMark.With`; Commits in `docs/spec/users.md`): every name but a visitor's ("anonymous") is dropped, whoever the author is, so of a version a visitor wrote last with bob they read "anonymous" alone (`visitorsWith`, in `PageLog` and `changedBy`; `TestAVisitorIsToldNoCoWriter`); a visitor reaches no other door that names one (Changes, Updates and `/mcp` are not theirs), and no JSON carries co-writers;
 - a search result says whether an assistant made the last change, but not for whom (`changedBy`; Who changed a page last in `docs/spec/search.md`);
 - a merge names no one (`OtherAuthor`).
 
@@ -619,6 +620,7 @@ There is no public part of a wiki yet: keep what isn't for everyone in a private
 
 A visitor's edits are committed as **anonymous** (`VisitorAuthor`).
 Every visitor is the same one to Zonewiki: two of them on one page merge as one user's two tabs do.
+So all visitors are one writer of a draft: a second visitor's save onto a first one's draft is that writer's own, never a version between them, and a visitor's save without a hash writes over another visitor's draft without committing it first, as one user's would (they have no name that could tell them apart; Another user's draft in `docs/spec/editor.md`).
 `storage-max` bounds what they can add.
 
 - No draft is kept for a visitor who leaves a page in conflict (`LeaveDraft`): it would be shown to the next one.

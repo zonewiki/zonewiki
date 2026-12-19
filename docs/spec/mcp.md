@@ -406,6 +406,7 @@ Git history, three ways:
 | `slug` and `version` | What that version changed, as `VersionDiff` with the rename handling of the browser's Changes view. |
 
 An assistant's change is marked after its message, `(by alice through Claude)`, `(through an assistant)` without a user's name (Which assistant); its message is shown without the `(MCP)` its first line ends in.
+A version's co-writers (its `Co-authored-by` trailers; Commits in `docs/spec/users.md`) follow its author: `(by alice and bob)`, `(by alice through Claude and bob)` (`byAuthor`).
 Without git, a tool error.
 A page that isn't there (deleted) is named as `read_guides` names a page not yet written (`pageOrSeenSlug`): it asks only that the asker may see it, so a viewer and a connection that only reads read a deleted page's history too; one in a place they don't see is refused as a write there is, saying nothing of whether it was ever there.
 

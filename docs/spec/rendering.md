@@ -569,7 +569,7 @@ Task reads don't take the task files' lock: they wait only while a write replace
 
 Pages made or replaced in one commit are one operation, `WritePagesOp`: a list of pages, each new or there already, the commit's message, and what to call them in the commit of text kept first.
 A new page must have a path (`SafePath()`), be the asker's to write (`CanWrite`) and not be there yet;
-one there already must be the asker's to write (`WritablePage`), and what it held not yet in git is committed first (`KeepPendingPages`, "Save <what>", a commit per author).
+one there already must be the asker's to write (`WritablePage`), and what it held not yet in git is committed first (`KeepPendingPages`, "Save <what>", a commit per set of writers).
 `CheckRoom` asks for the new pages' text (a replacement adds nothing), and what is written new is counted (`added`).
 One page that isn't the asker's or isn't as it was said to be (a new one there already, one there already missing, a page named twice), or a wiki without room, refuses the whole write: nothing is written or committed, not even the text kept first.
 The pages are then handed to the git store as one landing (`LandFiles`, the one door every page write goes through; a list's rename or move lands its pages through it too, its own space's with its tasks and registries, each other space's as Zonewiki's: Renaming a list in `docs/spec/tasks.md`; the guide's pulls asked of all of them first, then each page a `Write` with its `Expect`), all or none: a new page must still not be there, one there already must still be as it was looked at (`WritablePage`), or as it was read where the caller built its text from a read (`PageWrite.At`: the example pages' line on the home page, the import's on its home, each page of `replace_in_pages`).
@@ -640,6 +640,8 @@ newest first,
 one row each (`.hist-list`): date and time,
 what the save did in words (`VersionLabel`, of the message as `CommitWhat` gives it, an assistant's without its `(MCP)`: Zonewiki's own commit messages read alike, so "Update p" → Edited, "Rename a to b" → Renamed from “a”, at the old name Renamed to “b”, or, on a page whose link was updated, Link updated ("Promote <note> to b" likewise: Moved from Notes, at the note Moved to the wiki as “b”), "Restore p to <sha>" → Restored the version of <date>, also Created/Deleted/Imported;
 other messages as written), who made it and, for an assistant's, through which ("alice through Claude"; "alice through an assistant" for a token's, or without a name: Which assistant in `docs/spec/mcp.md`), and the lines added/removed (`--numstat`).
+Who made it names the version's co-writers after its author, "alice and bob", "alice, bob and carol" (its `Co-authored-by` trailers, `CommitMark.With`; `history.WrittenBy`), here, on Changes and as who changed a page last; a public wiki's visitor is told none but a visitor's (No user's name in `docs/spec/security.md`), and a reader who doesn't see all of a commit's files none, as its assistant isn't (`CommitSaid`).
+A version is one commit, so each of its rows names all its co-writers, also one who wrote another of its files alone; the commits of drafts before a write make one version per set of writers (`KeepPendingPages`), so that is a landing that took drafts of several sets at once.
 The row opens that version; the page as it is now is marked **Current** and opens the page itself (`IsCurrent`: the newest commit equals the file on disk; with edits not committed yet a "Now · Not committed yet" row is the current one instead).
 **Changes** opens the diff.
 
@@ -766,6 +768,7 @@ every task it changed is as it was before it (an edit reverted, a completion reo
 in one commit, "Undo 1a2b3c4: Update garden", and a change of pages and tasks together (a commit made by hand, say) in one commit too.
 One click and no question: the undo is a change like any other, at the top of the list, and undoing it brings the change back.
 The list then says what it did ("Undone: garden as before; the task “Water the beds” as before."), naming three of each kind and counting the rest ("p00, p01, p02 and 22 more deleted again": an import undone takes back thousands, and the sentence goes in the redirect's URL, which a proxy refuses past a few KB).
+It says so only while the newest change shown is the reader's own undo (`undoneOnTop`: Zonewiki wrote it in their name, and no one else co-wrote it), as its "undo the undo" is that row's Undo.
 A page's History calls it "Undid the change of <time>".
 
 #### Undoing a change of tasks

@@ -31,7 +31,7 @@ It lists every saved version of the page, newest first, one row each:
 - the date and time;
 - what the save did, such as Created, Edited, Renamed from "…", Restored the version of …, Undid the change of … or Deleted
   (**Link updated** means a rename elsewhere changed a link on this page);
-- who made it, and for an AI assistant's change which assistant, as in "Anna through Claude";
+- who made it, and for an AI assistant's change which assistant, as in "Anna through Claude"; everyone who wrote a version together is named, as in "Anna and Ben";
 - how many lines were added and removed.
 
 The page as it is now is marked **Current**.
@@ -173,11 +173,13 @@ When there are some, a badge with their number appears at the top right, next to
 Click it for **Uncommitted Changes**, the list of those files, with **Diff** to see the change and **View** to open the page.
 **Commit All** commits each file on its own.
 A page with an uncommitted change also says "— uncommitted" after **Changed …**, with a **Commit** link.
-When the change is someone's auto-saved text, the page says whose instead:
+When the change is auto-saved text, the page says whose instead, naming everyone who wrote some of it:
 
-- **Your edits, not saved yet**, with **Continue editing** and **Save as a version**, when it is yours;
-- **bob's edits, not saved yet**, with **see changes**, when it is another user's (**bob is editing now** while bob has the page's editor open);
-- **A visitor's edits, not saved yet**, with **see changes**, when someone who isn't signed in wrote it on a public wiki.
+- **Your edits, not saved yet**, or **Your and bob's edits, not saved yet** when bob wrote some too, with **Continue editing** and **Save as a version**, when you are one of them;
+- **bob's edits, not saved yet**, or **alice's and bob's edits, not saved yet**, with **see changes**, when others wrote it (**bob is editing now** while bob has the page's editor open);
+- **A visitor's edits, not saved yet**, with **see changes**, when someone who isn't signed in wrote it on a public wiki ("a visitor" in the list when others wrote some too).
+
+The version that saves such text names them all: its history row says **alice and bob**.
 
 Ticked checkboxes alone, and changes made on disk, still say "— uncommitted".
 
