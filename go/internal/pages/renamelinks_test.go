@@ -152,10 +152,12 @@ func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 		if c.split {
 			renameLinksSplit(cn)
 		}
-		// An admin: under SpaceStores the wiki's guide is read from no
-		// store yet, and who may write then is 6b5's (design-6b).
 		withGroups(t, cn, nil, "dana")
-		cn.Settings().Users["dana"].Role = people.RoleAdmin
+		if c.split {
+			// An admin: under SpaceStores the wiki's guide is read from no
+			// store yet, and who may write then is 6b5's (design-6b).
+			cn.Settings().Users["dana"].Role = people.RoleAdmin
+		}
 		if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), c.on, c.slug, c.target); err != nil {
 			t.Fatalf("%s → %s: %v", c.slug, c.target, err)
 		}
