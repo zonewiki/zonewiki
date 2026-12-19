@@ -316,6 +316,51 @@ func TestOwnerSpaceNamesTheTasksSpace(t *testing.T) {
 	}
 }
 
+// A task's text resolves from its owner's space under SpaceStores (a bare
+// link in it, a ".." above it refused), from the top under OneStore
+// whoever owns it, and from nowhere for an owner of no space.
+func TestFromOwnerIsTheOwnersSpace(t *testing.T) {
+	t.Parallel()
+	never := func(string) bool { return false }
+	for _, c := range []struct {
+		l    place.StoreLayout
+		o    taskmodel.Owner
+		want string // ResolveLink of "x"; "": not ok
+	}{
+		{place.SpaceStores, taskmodel.SpaceOwner("dev"), "dev/x"},
+		{place.SpaceStores, taskmodel.UserOwner("alice"), "~/alice/home/x"},
+		{place.SpaceStores, taskmodel.SharedOwner(), "main/x"},
+		{place.SpaceStores, taskmodel.Owner{}, ""},
+		{place.OneStore, taskmodel.SpaceOwner("dev"), "x"},
+		{place.OneStore, taskmodel.Owner{}, "x"},
+	} {
+		f := place.FromOwner(c.l, c.o)
+		if rel, ok := place.ResolveLink(f, "x", never); rel != c.want && (ok || c.want != "") {
+			t.Errorf("FromOwner(%v, %v): [[x]] is %q, %v; want %q", c.l, c.o, rel, ok, c.want)
+		}
+	}
+	if f := place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev")); !place.RefusesHref(f, "../main/x") || place.RefusesHref(f, "y") {
+		t.Error(`FromOwner(dev): "../main/x" not refused or "y" refused`)
+	}
+}
+
+// Only a From of OneStore refuses nothing (RefusesAny): the zero From and
+// every From of SpaceStores may refuse.
+func TestRefusesAnyButOneStore(t *testing.T) {
+	t.Parallel()
+	for f, want := range map[place.From]bool{
+		place.FromNowhere(place.OneStore):                               false,
+		place.FromOwner(place.OneStore, taskmodel.SpaceOwner("dev")):    false,
+		place.FromNowhere(place.SpaceStores):                            true,
+		place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev")): true,
+		{}: true,
+	} {
+		if place.RefusesAny(f) != want {
+			t.Errorf("RefusesAny(%+v) = %v", f, !want)
+		}
+	}
+}
+
 // The converter (6c's, built and tested here): a link or href resolved
 // under the old From, its rel moved, written under the new one; left as
 // written where it doesn't resolve or moved has no place for it.

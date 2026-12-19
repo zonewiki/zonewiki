@@ -7,6 +7,7 @@ import (
 	"maps"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -29,7 +30,9 @@ type (
 // own list, <space>/<name> for a space's), "private" (whether it is its
 // user's own) and, for a space's task, "space" (the space's name; none for
 // the main space's and a user's own): what a snapshot of it carries back
-// (placeSnapshot). Its JSON is MarshalJSON's (json.Marshaler).
+// (placeSnapshot). Under SpaceStores "space" is the key of the space its
+// texts' links resolve from (place.OwnerSpace: "main", "~/u/home" too),
+// for every task that has one. Its JSON is MarshalJSON's (json.Marshaler).
 type APITask struct {
 	*access.Task        // the task as its file has it
 	Cn           *Tasks // the content of the wiki it is of, whose settings and looks its JSON depends on
@@ -47,6 +50,9 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 		t.Followers = cn.followersTold(a.Task) // those who are told: the others are told nothing
 	}
 	space, ok := t.Owner.Group()
+	if cn.Layout() == place.SpaceStores {
+		space, ok = place.OwnerSpace(t.Owner)
+	}
 	if _, kept := t.Extra["space"]; kept {
 		t.Extra = maps.Clone(t.Extra)
 		delete(t.Extra, "space") // a key of that name kept from a file says no space

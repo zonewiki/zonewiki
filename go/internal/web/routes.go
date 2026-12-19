@@ -7,6 +7,7 @@ package web
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"html/template"
 	"io"
@@ -23,6 +24,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
@@ -505,7 +507,9 @@ func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings
 		}
 	}
 	var tasks []wiki.TaskLink
-	for _, t := range tasklogic.FindTaskBacklinks(sv.wk.Tasks.OpenTasksFor(rq), slug) {
+	l := sv.wk.Store.Layout()
+	ownerFrom := func(t *access.Task) place.From { return place.FromOwner(l, t.Owner) }
+	for _, t := range tasklogic.FindTaskBacklinks(sv.wk.Tasks.OpenTasksFor(rq), slug, ownerFrom) {
 		if inline[t.ID] {
 			continue
 		}
@@ -705,7 +709,10 @@ func joinInts(ns []int) string {
 
 // apiRenderNotes: task notes and comments as HTML, as pages render:
 // {"notes": [text…], "comments": [text…]} → the same with HTML. A comment
-// keeps its lines: a line's end is a line break.
+// keeps its lines: a line's end is a line break. "note_tasks" and
+// "comment_tasks" ([id…], as long as their texts) name the task of each
+// text, whose owner's space its links resolve from (noteTasks); a text
+// of no task the user sees ("", or none given), from no space.
 func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	data, err := jsonObject(r)
@@ -723,7 +730,12 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		out[key] = sv.renderNotes(rq, texts, key == "comments")
+		tasks, ok := sv.noteTasks(rq, len(texts), data[strings.TrimSuffix(key, "s")+"_tasks"])
+		if !ok {
+			badRequestPage(w)
+			return
+		}
+		out[key] = sv.renderNotes(rq, notesOf(sv.wk.Store.Layout(), texts, tasks), key == "comments")
 		if key == "notes" {
 			// Where each one's boxes are in its text: the dialog ticks there.
 			marks := make([][]int, len(texts))
@@ -734,6 +746,51 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// noteTasks: the task of each of n texts that ids names (a JSON list of
+// n task ids, or null or nothing: none), looked up among the tasks the user sees
+// (ResolveTaskRefs); nil for "" and an id of no such task. False where
+// ids is not such a list.
+func (sv *Server) noteTasks(rq *shared.Req, n int, ids json.RawMessage) ([]*access.Task, bool) {
+	out := make([]*access.Task, n)
+	if jsonobj.IsNull(ids) {
+		return out, true
+	}
+	refs, ok := jsonobj.As[[]string](ids)
+	if !ok || len(refs) != n {
+		return nil, false
+	}
+	var want []string
+	for i, id := range refs {
+		if refs[i] = strings.ToLower(id); id != "" {
+			want = append(want, refs[i])
+		}
+	}
+	if len(want) == 0 {
+		return out, true
+	}
+	tasks := sv.wk.Tasks.ResolveTaskRefs(rq.Who(), want)
+	for i, id := range refs {
+		if id != "" {
+			out[i] = tasks[id]
+		}
+	}
+	return out, true
+}
+
+// notesOf: texts as renderNotes takes them, each from the owner's space
+// of its task under the layout l (place.FromOwner), from no space where
+// it has none (nil).
+func notesOf(l place.StoreLayout, texts []string, tasks []*access.Task) []noteText {
+	out := make([]noteText, len(texts))
+	for i, text := range texts {
+		out[i] = noteText{text, place.FromNowhere(l)}
+		if tasks[i] != nil {
+			out[i].From = place.FromOwner(l, tasks[i].Owner)
+		}
+	}
+	return out
 }
 
 // apiSearch: the search modal's results (?limit=, ?unlinked=1; ?notes=1:

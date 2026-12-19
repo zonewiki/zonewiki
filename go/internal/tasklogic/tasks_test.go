@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
@@ -386,7 +387,8 @@ func TestFindTaskBacklinks(t *testing.T) {
 		{ID: "t5", Title: "[[garden-plan|the plan]]"},
 		{ID: "t6", Title: "Nothing"},
 	}
-	got := FindTaskBacklinks(open, "garden-plan")
+	oneStore := func(t *taskmodel.Task) place.From { return place.FromOwner(place.OneStore, t.Owner) }
+	got := FindTaskBacklinks(open, "garden-plan", oneStore)
 	var ids []string
 	for _, l := range got {
 		ids = append(ids, l.ID)
@@ -403,7 +405,7 @@ func TestFindTaskBacklinks(t *testing.T) {
 	if got[2].Section != "seed depth" || got[2].Anchor != render.HeadingID("seed-depth") {
 		t.Errorf("t3: %+v", got[2])
 	}
-	if FindTaskBacklinks(open, "other-page") != nil {
+	if FindTaskBacklinks(open, "other-page", oneStore) != nil {
 		t.Error("a page none links to has backlinks")
 	}
 }
@@ -625,5 +627,41 @@ func TestMoveTo(t *testing.T) {
 		&taskmodel.Task{ID: "w", Owner: main})
 	if err := MoveTo(active, []string{"a"}, OrderPos{At: "bottom"}); err != nil || tlOrder(active, dev) != "vubcda" || tlOrder(active, main) != "s-" {
 		t.Errorf("unplaced: %v %s %s", err, tlOrder(active, dev), tlOrder(active, main))
+	}
+}
+
+// Under SpaceStores each task's links resolve from its owner's space: a
+// bare [[x]] of dev's task names dev/x, not main's; "/main/x" and
+// /page/main/x name main's from anywhere; a link of a task whose owner has
+// no space names nothing.
+func TestFindTaskBacklinksPerTaskSpace(t *testing.T) {
+	t.Parallel()
+	open := []*taskmodel.Task{
+		{ID: "dev", Title: "[[X]]", Owner: taskmodel.SpaceOwner("dev")},
+		{ID: "main", Title: "[[x]]", Owner: taskmodel.SharedOwner()},
+		{ID: "top", Title: "[[/main/x]]", Owner: taskmodel.SpaceOwner("dev")},
+		{ID: "md", Description: "[x](/page/main/x)", Owner: taskmodel.SpaceOwner("dev")},
+		{ID: "md-bad", Description: "[x](/page/nospace)", Owner: taskmodel.SpaceOwner("dev")},
+		{ID: "none", Title: "[[x]]"},
+	}
+	from := func(t *taskmodel.Task) place.From { return place.FromOwner(place.SpaceStores, t.Owner) }
+	ids := func(slug string) []string {
+		var out []string
+		for _, l := range FindTaskBacklinks(open, slug, from) {
+			out = append(out, l.ID)
+		}
+		return out
+	}
+	if got := ids("main/x"); !slices.Equal(got, []string{"main", "top", "md"}) {
+		t.Errorf("main/x: %v", got)
+	}
+	if got := ids("dev/x"); !slices.Equal(got, []string{"dev"}) {
+		t.Errorf("dev/x: %v", got)
+	}
+	if got := ids("dev/X"); !slices.Equal(got, []string{"dev"}) {
+		t.Errorf("dev/X, the written name: %v", got)
+	}
+	if got := ids("x"); got != nil {
+		t.Errorf("x, no space's: %v", got)
 	}
 }

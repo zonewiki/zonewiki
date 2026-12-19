@@ -490,17 +490,21 @@ func RenamedTags(tags []string, old, name string) (out []string, changed bool) {
 }
 
 // FindTaskBacklinks: those of the open tasks (a user's: Content.OpenTasksFor)
-// whose title or notes link to slug (a wikilink, or a markdown link to
-// /page/<slug>).
-func FindTaskBacklinks(open []*taskmodel.Task, slug string) []tasksyntax.TaskLink {
+// whose title or notes link to the page slug (a wikilink, or a markdown
+// link to /page/<slug>), each link resolved from its task's text (from:
+// place.FromOwner of its owner): a wikilink names the page where any of
+// its candidates is slug (place.LinkCandidates: where both pages are
+// there, both list it), a markdown link where place.ResolveHref says so.
+func FindTaskBacklinks(open []*taskmodel.Task, slug string, from func(*taskmodel.Task) place.From) []tasksyntax.TaskLink {
 	var out []tasksyntax.TaskLink
 	for _, t := range open {
+		f := from(t)
 		text := t.Title + "\n" + t.Description
 		found, section, anchor := false, "", ""
 		for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(text, -1) {
 			l := mdtext.ParseWikilink(m[0])
 			page, sec := strings.TrimSpace(l.Page), strings.TrimSpace(l.Section)
-			if page != "" && (page == slug || mdtext.ToSlug(page) == slug) {
+			if page != "" && slices.Contains(place.LinkCandidates(f, page), slug) {
 				found = true
 				if sec != "" && section == "" {
 					section, anchor = sec, render.SectionAnchor(sec)
@@ -509,7 +513,7 @@ func FindTaskBacklinks(open []*taskmodel.Task, slug string) []tasksyntax.TaskLin
 		}
 		for _, m := range tasksyntax.MdLinkRE.FindAllStringSubmatch(text, -1) {
 			page, frag, _ := strings.Cut(m[2], "#")
-			if page == slug {
+			if rel, _, ok := place.ResolveHref(f, "/page/"+page); ok && rel == slug {
 				found = true
 				if frag != "" && section == "" {
 					section, anchor = strings.ReplaceAll(frag, "-", " "), render.HeadingID(frag)

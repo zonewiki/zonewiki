@@ -2481,6 +2481,7 @@ var layerMembersToday = map[string]bool{
 	"internal/mcp Store.Cfg":                     true,
 	"internal/mcp Store.CountUsage":              true,
 	"internal/mcp Store.GitSetup":                true,
+	"internal/mcp Store.Layout":                  true, // a task's links resolved from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
 	"internal/mcp Store.Settings":                true,
 	"internal/mcp Store.UsageActive":             true,
 	"internal/mcp Store.Zone":                    true,

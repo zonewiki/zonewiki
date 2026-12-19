@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
@@ -199,7 +200,9 @@ func (tl *Tools) mcpLinkedTasks(slug, content, base string, user asker.Asker) st
 	}
 	lists := tl.wk.Tasks.TaskLists(user)
 	var lines []string
-	for _, t := range tasklogic.FindTaskBacklinks(tl.wk.Access.TaskFiles.Open(user), slug) {
+	l := tl.wk.Store.Layout()
+	ownerFrom := func(t *taskmodel.Task) place.From { return place.FromOwner(l, t.Owner) }
+	for _, t := range tasklogic.FindTaskBacklinks(tl.wk.Access.TaskFiles.Open(user), slug, ownerFrom) {
 		if inline[t.ID] {
 			continue
 		}

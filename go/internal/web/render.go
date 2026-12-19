@@ -205,8 +205,7 @@ func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
 }
 
 // renderMdFrom: renderMd with the text's links resolved from from: its
-// wikilinks (wikilinker) and the hrefs refused (place.RefusesHref, which
-// refuses none under OneStore).
+// wikilinks (wikilinker) and the hrefs refused (hrefRefuser).
 func (sv *Server) renderMdFrom(rq *shared.Req, text string, o RenderOpts, from place.From) string {
 	meta, text := mdtext.ParseFrontmatter(text)
 	fmHTML := renderFrontmatterHTML(meta, !o.HideTags, !o.HideTldr)
@@ -215,12 +214,23 @@ func (sv *Server) renderMdFrom(rq *shared.Req, text string, o RenderOpts, from p
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, from, o.Page), TOC: o.TOC, Links: o.Links, Reader: readerOf(rq), Uploads: sv.uploadLinks(o.Rel),
-		Refuses: func(href string) bool { return place.RefusesHref(from, href) }}
+		Refuses: hrefRefuser(from)}
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
 	result := sv.injectEmbeds(rq, sv.markdown(rq, text, env, false), views, o.TOC)
 	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env, from)
+}
+
+// hrefRefuser: render.Env.Refuses for a text whose links resolve from
+// from: place.RefusesHref's; nil where it refuses nothing
+// (place.RefusesAny: under OneStore), so such a render reads its raw
+// HTML as it always did.
+func hrefRefuser(from place.From) func(href string) bool {
+	if !place.RefusesAny(from) {
+		return nil
+	}
+	return func(href string) bool { return place.RefusesHref(from, href) }
 }
 
 // renderFrom: where the links of o's text resolve from under the layout
@@ -309,21 +319,55 @@ func requestHost(rq *shared.Req) string {
 	return rq.Asked.Host
 }
 
+// noteText: a task's note or comment to render (renderNotes), and where
+// its links resolve from: its task's owner's space (place.FromOwner), or
+// FromNowhere where no task is known for it.
+type noteText struct {
+	Text string
+	From place.From
+}
+
 // renderNotes renders task notes or comments as a page is, without what only a page has (frontmatter, the
 // embeds of kinds not read in notes: [[tasks:]], ✎),
 // without heading ids, which would clash with the page's own, and with a
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
-func (sv *Server) renderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
-	// From no page's space: each owner's comes with 6b2c (design-6b Notes).
-	links, chips := sv.wikilinker(rq, nil, place.FromNowhere(sv.wk.Store.Layout()), ""), sv.wk.News.MentionChips(rq, "")
+// Each text's links resolve from its From: its wikilinks (wikilinker) and
+// the hrefs refused (hrefRefuser); never its
+// uploads (design-6a Settled 5: no Env.Uploads).
+func (sv *Server) renderNotes(rq *shared.Req, texts []noteText, lineBreaks bool) []string {
+	links, chips := map[place.From]func(string) (string, string, string){}, sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
-	for i, text := range texts {
-		text, stash := mdtext.MaskCode(text)
+	for i, nt := range texts {
+		from := nt.From
+		if links[from] == nil {
+			links[from] = sv.wikilinker(rq, nil, from, "")
+		}
+		text, stash := mdtext.MaskCode(nt.Text)
 		text, views := sv.maskEmbeds(rq, text, viewSite{}, true)
 		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-		result := sv.markdown(rq, text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true, Reader: readerOf(rq)}, false)
+		result := sv.markdown(rq, text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links[from], Mention: chips, LineBreaks: lineBreaks, NoStyle: true, Reader: readerOf(rq),
+			Refuses: hrefRefuser(from)}, false)
 		out[i] = sv.injectEmbeds(rq, result, views, nil)
+	}
+	return out
+}
+
+// taskTexts: the notes (comments: the comments) of tasks as renderNotes
+// takes them, in the tasks' order, each from its task's owner's space
+// under the layout l (place.FromOwner).
+func taskTexts(l place.StoreLayout, tasks []*access.Task, comments bool) []noteText {
+	var out []noteText
+	for _, t := range tasks {
+		from := place.FromOwner(l, t.Owner)
+		if !comments && t.Description != "" {
+			out = append(out, noteText{t.Description, from})
+		}
+		for _, c := range t.Comments {
+			if comments {
+				out = append(out, noteText{c.Text, from})
+			}
+		}
 	}
 	return out
 }

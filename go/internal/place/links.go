@@ -106,6 +106,15 @@ func OwnerSpace(o taskmodel.Owner) (key string, ok bool) {
 	return key, true
 }
 
+// FromOwner: the From of a task's text (its title, notes, comments) of
+// the owner o: its space's top (OwnerSpace, FromSpace); under OneStore
+// the wiki's top, as before; the zero From, which resolves nothing, where
+// o has no space under SpaceStores.
+func FromOwner(l StoreLayout, o taskmodel.Owner) From {
+	key, _ := OwnerSpace(o)
+	return FromSpace(l, key)
+}
+
 // LinkCandidates: the rels a wikilink's page part (trimmed, as LinkSlug
 // takes it) may name from f, in order: the name as written (a file synced
 // in, "Meeting Notes"), then its slug; once where they are one, none
@@ -337,7 +346,7 @@ var urlSchemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 // its path, dotSegments). The
 // zero From refuses every page's href (testdata/links.json, "refuses").
 func RefusesHref(f From, href string) bool {
-	if f.set && f.layout == OneStore {
+	if !RefusesAny(f) {
 		return false
 	}
 	if i := strings.IndexAny(href, "?#"); i >= 0 {
@@ -370,6 +379,12 @@ func RefusesHref(f From, href string) bool {
 	_, refused := walkPath(f, href)
 	return refused
 }
+
+// RefusesAny: whether RefusesHref may refuse an href from f: false for
+// a From of OneStore, true for every other (the zero From's too), so a
+// render under OneStore asks nothing (render.Env.Refuses nil) and stays
+// as it was.
+func RefusesAny(f From) bool { return !f.set || f.layout != OneStore }
 
 // ownFolder: href, as RefusesHref reads it, is "/page/" and a folder of
 // f's own space ending in "/" (its top "/page/dev/", or "/page/dev/a/"),

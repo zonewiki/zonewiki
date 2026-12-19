@@ -11,7 +11,9 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -102,7 +104,7 @@ func TestUploadLinksRenderNothingWithoutAPage(t *testing.T) {
 	t.Parallel()
 	wk := uploadLinksRenderWiki(t)
 	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
-	for _, html := range append(sv.renderNotes(rq, []string{"![i](_assets/a.png)", "[l](../_assets/a.png)"}, true),
+	for _, html := range append(sv.renderNotes(rq, notesFrom6b2c(place.FromOwner(place.OneStore, taskmodel.SpaceOwner("dev")), "![i](_assets/a.png)", "[l](../_assets/a.png)"), true),
 		sv.renderMd(rq, "![i](_assets/a.png)\n", RenderOpts{Page: "spaces/dev/x"})) {
 		uploadLinksRenderOnly(t, "no page", html, "")
 	}

@@ -178,7 +178,7 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 				}
 			}
 			for _, lb := range []bool{false, true} {
-				got, want := sv.renderNotes(rq(), []string{text, text + "x"}, lb), sv.oracleRenderNotes(rq(), []string{text, text + "x"}, lb)
+				got, want := sv.renderNotes(rq(), notesFrom6b2c(place.FromNowhere(place.OneStore), text, text+"x"), lb), sv.oracleRenderNotes(rq(), []string{text, text + "x"}, lb)
 				compared++
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("notes %s %q:\n got %q\nwant %q", name, text, got, want)
