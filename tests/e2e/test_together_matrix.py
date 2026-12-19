@@ -133,7 +133,7 @@ WHY_NOT = [
     (("ime", "firefox", "*"), "untestable: Firefox has no DevTools protocol to compose with"),
     (("*", "firefox", "*"), "Firefox runs a smoke subset only (typing, a backward selection, a line read above the change), for time"),
     (("ime", "*", "*"), "a composition is typing to the save that merges: the typing row covers each place, this row where it lands"),
-    (("scrolled", "section", "*"), "untestable: a section's editor holds one short section, the window has nothing to scroll"),
+    (("scrolled", "section", "*"), "untestable: a section's editor holds one short section, no line further down to read"),
     (("dialog", "section", "*"), "untestable: a section's editor has no Rename… (a whole page's only)"),
     (("*", "section", "*"), "the section editor's own places are in the typing row; this state is the whole page's"),
     (("*", "phone", "*"), "the phone runs the rows its size can change (layout, scroll); the rest is the desktop's code path"),
@@ -398,7 +398,9 @@ def run_cell(doing, surface, place, together, wiki):
     assert (now.before, now.after) == (spot.before, spot.after), "the caret stays on its character"
     if doing == "scrolled":
         assert abs(editor.text_top(READ) - read_top) <= 4, "the line she reads stays where it was"
-    elif surface != "section":   # a section's page can't scroll to keep it
+    elif not (surface == "section" and clash):
+        # A section's editor opens with the window at its top, where a
+        # clash's banner moves the text down by its height (editor.md, A clash).
         assert abs(now.top - spot.top) <= 4, "the caret's line stays where it was in the window"
     assert (editor.selected_text(), editor.selection_backward()) == (selected, backward), "the selection is kept"
     if clash or doing == "completion":

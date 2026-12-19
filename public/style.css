@@ -2438,16 +2438,26 @@ body.has-notice { padding-top: var(--notice-h); }
     height: 3px; background: var(--accent); pointer-events: none;
   }
 }
-/* Room under the page while editing, about the window's height (a few
-   lines of the text stay in sight at the window's top when scrolled to its
-   end), as a code editor scrolls past the end: the window can always
-   scroll, so where another's change lands above the line being read, the
-   editor holds that line by scrolling by what came in, on a page shorter
-   than the window too (editor.md, What holds when a change lands, rule 3).
-   Under the grid, not in the card: the card ends with its text, a click
-   in the room reaches no editor, and a preview stacked under the card
-   stays right under it. */
-.page-grid.editing { padding-bottom: calc(100vh - 22rem); padding-bottom: calc(100dvh - 22rem); }
+/* Room under the page while editing, the window's height less 22rem (at
+   the end, the text's last line or two stay in sight under the bars; on a
+   phone held sideways little or none), as a code editor scrolls past the
+   end: the window can scroll by what a change landing above the line being
+   read moved, on a page shorter than the window too, for most changes
+   (editor.md, What holds when a change lands, rule 3). The card's bottom
+   margin, outside its ring: a click in it reaches no editor, and it is in
+   the grid's row, so a sticky column beside it (the side columns, the
+   preview beside the text) stays in the window scrolled into it. A preview
+   stacked under the card (Editor layout) stays right under it and takes
+   the room itself. It stands for main's own room at its foot, so a sticky
+   column's foot reaches the window's at the end. None in print. */
+main:has(> .page-grid.editing) { padding-bottom: 0; }
+.page-grid.editing { --edit-room: calc(100vh - 22rem); --edit-room: calc(100dvh - 22rem); }
+.page-grid.editing > .page-col { margin-bottom: var(--edit-room); }
+@media (max-width: 999px) {
+  .page-grid.editing:has(> .preview-pane.visible) > .page-col { margin-bottom: 0; }
+  .page-grid.editing > .preview-pane.visible { margin-bottom: var(--edit-room); }
+}
+@media print { .page-grid.editing > :is(.page-col, .preview-pane) { margin-bottom: 0; } }
 .page-grid.editing > .rail-context { opacity: .7; transition: opacity .15s; }
 .page-grid.editing > .rail-context:is(:hover, :focus-within) { opacity: 1; }
 .page-header-actions [hidden] { display: none; }

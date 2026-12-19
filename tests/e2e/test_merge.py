@@ -1068,6 +1068,20 @@ def test_their_item_above_leaves_the_read_line_where_it_was_on_a_short_page(edit
     expect(editor.locator).to_be_focused()
 
 
+def test_the_preview_beside_the_text_stays_in_the_window_scrolled_into_the_room(long_plans):
+    """The markdown editor with its preview beside it (a wide window), a
+    long page, the window scrolled to its end, into the room under the
+    page: the preview still sticks to the window's top, its foot at the
+    window's foot."""
+    alice, _ = long_plans()
+    pane = alice.locator(".preview-pane.visible")
+    expect(pane).to_contain_text("Item 39")
+    alice.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    box = pane.bounding_box()
+    assert box["y"] > 0, "its top in the window"
+    assert abs(box["y"] + box["height"] - alice.viewport_size["height"]) <= 2, "its foot at the window's foot"
+
+
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
 @pytest.mark.parametrize("change, held", [("put_before", "Item 20"), ("rewritten", "Rewritten by bob")])
 def test_their_change_at_the_top_line_leaves_the_window_where_it_was(editor_surface, long_plans, change, held):
