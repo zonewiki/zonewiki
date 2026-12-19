@@ -101,11 +101,15 @@ func (s Scope) But(rels ...string) Scope {
 // beside it is dropped, as is a part that leaves prefix out (it, or a
 // folder above it, among its But); of a part's But, a rel below prefix
 // is kept there, one beside it dropped. False where no part reaches the
-// store, which is then asked nothing. A refused scope stays refused
-// (ErrBadScope), and reaches every store.
+// store, which is then asked nothing. A scope the wiki refuses (Valid
+// for AnyFile: In("dev/"), "..") stays refused and reaches every store,
+// which answers ErrBadScope: never cut into one a store takes.
 func (s Scope) Below(prefix string) (Scope, bool) {
 	if s.bad != "" {
 		return Scope{bad: s.bad}, true
+	}
+	if err := s.Valid(NameRules{}, AnyFile); err != nil {
+		return Scope{bad: "below " + prefix + ": " + err.Error()}, true
 	}
 	var out Scope
 	for _, p := range s.parts {
