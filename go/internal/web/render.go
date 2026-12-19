@@ -172,7 +172,10 @@ func (sv *Server) uploadLinks(rel string) func(href string) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		u := pagefiles.UploadAddressURL(p, name) // never "": ok means p keeps uploads
+		u := pagefiles.UploadAddressURL(p, name)
+		if u == "" { // a place with no upload address: left as written
+			return "", false
+		}
 		if i := strings.IndexAny(href, "?#"); i >= 0 {
 			u += href[i:]
 		}
