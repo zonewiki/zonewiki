@@ -1121,9 +1121,12 @@ def test_no_way_in_of_a_removed_user_is_let_in(client, users, wiki_dir, monkeypa
     resp = client.post("/api/upload", data={"file": (io.BytesIO(b"late"), "late.txt")}, content_type="multipart/form-data",
                        headers={**from_(12), "Authorization": f"Bearer {ticket}"})
     assert resp.status_code == 401 and not (wiki_dir / layout.uploads(layout.MAIN, "late.txt")).exists(), "ticket"
+    # The reset link and a sign-in with the password it would have set:
+    # each refused as such (its page again, saying why), not answered
+    # otherwise (a 500, a wait).
     client.cookies.clear()
-    resp = client.post(link, headers=HOST, data={"password": "after the removal", "again": "after the removal"})
-    assert resp.status_code != 303 and REMOVED_WORD not in resp.data.decode(), "reset link"
-    client.cookies.clear()
-    assert client.post("/login", data={"username": "bob", "password": "after the removal"}, headers=HOST).status_code != 302
-    assert client.get(f"/page/{layout.own('bob', 'diary')}", headers=HOST).status_code == 302
+    resp = client.post(link, headers=from_(13), data={"password": "after the removal", "again": "after the removal"})
+    assert resp.status_code == 200 and "there is no user bob any more" in resp.data.decode(), "reset link"
+    assert REMOVED_WORD not in resp.data.decode() and "Set-Cookie" not in resp.headers, "reset link"
+    resp = client.post("/login", data={"username": "bob", "password": "after the removal"}, headers=from_(14))
+    assert resp.status_code == 200 and "Incorrect user name or password." in resp.data.decode(), "sign-in"
