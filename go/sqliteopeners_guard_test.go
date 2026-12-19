@@ -10,13 +10,16 @@ import (
 	"testing"
 )
 
-// TestEveryTestsSQLiteHookIsSet: each variable of a function type that a
-// test file of go/ declares at its package's top with SQLite in its name
-// (writersSQLiteOpen, mcpSQLiteUse …: the tests on the SQLite store skip
-// while it is nil) is set in a test file of the same folder that only the
-// tag sqlitestore builds. Without one the SQLite variants skip in every
-// build, the tagged run too, and nothing says so (2026-12-19: shared's,
-// pages' and tasks' never ran). Every file is parsed whatever its tags.
+// TestEveryTestsSQLiteHookIsSet: each variable without a value that a
+// test file of go/ declares at its package's top with sqlite in its name,
+// any case, of a function type, a named type or a bool (writersSQLiteOpen,
+// mcpSQLiteUse, web's suiteOnSQLite …: the tests on the SQLite store skip
+// while it is unset), is set in a top-level func init of a test file of
+// the same folder that only the tag sqlitestore builds: its plain name
+// assigned something other than nil. Without that the SQLite variants
+// skip in every build, the tagged run too, and nothing says so
+// (2026-12-19: shared's, pages' and tasks' never ran). Every file is
+// parsed whatever its tags.
 func TestEveryTestsSQLiteHookIsSet(t *testing.T) {
 	fset := token.NewFileSet()
 	declared := map[string]token.Position{} // folder + " " + name
@@ -43,11 +46,16 @@ func TestEveryTestsSQLiteHookIsSet(t *testing.T) {
 			}
 			for _, spec := range g.Specs {
 				v := spec.(*ast.ValueSpec)
-				if _, isFunc := v.Type.(*ast.FuncType); !isFunc || len(v.Values) > 0 {
+				switch v.Type.(type) {
+				case *ast.FuncType, *ast.Ident, *ast.SelectorExpr:
+				default:
+					continue
+				}
+				if len(v.Values) > 0 {
 					continue
 				}
 				for _, n := range v.Names {
-					if strings.Contains(n.Name, "SQLite") {
+					if strings.Contains(strings.ToLower(n.Name), "sqlite") {
 						declared[dir+" "+n.Name] = fset.Position(n.Pos())
 					}
 				}
@@ -56,21 +64,24 @@ func TestEveryTestsSQLiteHookIsSet(t *testing.T) {
 		if !sqliteTagged(f) {
 			return nil
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			a, ok := n.(*ast.AssignStmt)
-			if !ok || a.Tok != token.ASSIGN {
-				return true
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || fn.Name.Name != "init" || fn.Body == nil {
+				continue
 			}
-			for _, l := range a.Lhs {
-				switch l := l.(type) {
-				case *ast.Ident:
-					set[dir+" "+l.Name] = true
-				case *ast.SelectorExpr:
-					set[dir+" "+l.Sel.Name] = true
+			for _, st := range fn.Body.List {
+				a, ok := st.(*ast.AssignStmt)
+				if !ok || a.Tok != token.ASSIGN || len(a.Lhs) != len(a.Rhs) {
+					continue
+				}
+				for i, l := range a.Lhs {
+					l, ok := l.(*ast.Ident)
+					if r, isNil := a.Rhs[i].(*ast.Ident); ok && !(isNil && r.Name == "nil") {
+						set[dir+" "+l.Name] = true
+					}
 				}
 			}
-			return true
-		})
+		}
 		return nil
 	})
 	if err != nil {
@@ -81,7 +92,7 @@ func TestEveryTestsSQLiteHookIsSet(t *testing.T) {
 	}
 	for k, pos := range declared {
 		if !set[k] {
-			t.Errorf("%s: %s is set in no test file of its folder under //go:build sqlitestore: its tests on the SQLite store skip in every build. Set it in an init of a *_sqlite_test.go with that build line.", pos, strings.SplitN(k, " ", 2)[1])
+			t.Errorf("%s: %s is set in no test file of its folder under //go:build sqlitestore: its tests on the SQLite store skip in every build. Set it by its name, to something other than nil, in a func init of a *_sqlite_test.go with that build line.", pos, strings.SplitN(k, " ", 2)[1])
 		}
 	}
 }

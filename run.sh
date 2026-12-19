@@ -54,7 +54,7 @@ Only in a checkout:
   test                     gofmt, go vet, go test -race, the unit/API tests
   api                      the unit/API tests alone, for narrowed runs
                            (-k, a file); a change lands after test
-  quick [go/PKG…] [tests/FILE…] [-run RE] [-k EXPR] [-shuffle on|off|N]
+  quick [go/PKG…|go/FILE.go…] [tests/FILE…] [-run RE] [-k EXPR] [-shuffle on|off|N]
         [-count N]         while building: gofmt, go vet, go test (no -race)
                            of the packages and the root's guards, pytest
                            of the files; without any, what differs from
@@ -464,7 +464,7 @@ case "${1:-up}" in
     # experiment the image sets; and the fault matrix's build, -tags
     # faultpoints, of the two packages it changes, and the wiki's naming
     # killed at each write of a start; and the SQLite store's build, -tags
-    # sqlitestore, vetted, its packages tested (the store's and the root's SQLite tests, shared's, pages' and tasks' OnEveryStore ones; search's, news's and wikitest's suites on it), and a plain build's modules
+    # sqlitestore, vetted, its packages tested (the SQLite tests of the store, the root, access, spaces, shared, pages, tasks, content, mcp and web, and the sqlite case of spaces', shared's, pages' and tasks' OnEveryStore ones; search's, news's and wikitest's suites on it), and a plain build's modules
     # checked as the release's are (scripts/released-modules.sh); each
     # package's own coverage from the race run against go/owncoverage.txt,
     # scripts/owncoverage.sh, the other runs not counted), then the unit/API
@@ -521,7 +521,7 @@ case "${1:-up}" in
            CGO_ENABLED=1 $nodac go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $nodac go test ./internal/encoder &&
            echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/pages ./internal/wiki && $nodac go test -tags faultpoints ./internal/atomicfile ./internal/store && $nodac go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki &&
-           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest && $nodac go test -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest && $nodac go test -tags sqlitestore -run SQLite . ./internal/store ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp && $nodac go test -tags sqlitestore -run OnEveryStore ./internal/shared ./internal/pages ./internal/tasks &&
+           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest ./internal/web && $nodac go test -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest && $nodac go test -tags sqlitestore -run SQLite . ./internal/store ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/web && $nodac go test -tags sqlitestore -run 'OnEveryStore/^sqlite$' ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks &&
            go build -tags sqlitestore -o /dev/null . && plain=$(mktemp) && go build -o "$plain" . && sh ../scripts/released-modules.sh "$plain"
        }
        if [ -z "$ZONE_TESTS_TOGETHER" ]; then
@@ -559,7 +559,7 @@ case "${1:-up}" in
     # The check while building, in seconds rather than test's minutes:
     # gofmt, go vet and go test (without -race) of the Go packages named or
     # changed, and pytest of the test files named or changed. A change lands
-    # only after ./run.sh test. ./run.sh quick [go/PKG…] [tests/FILE…]
+    # only after ./run.sh test. ./run.sh quick [go/PKG…|go/FILE.go…] [tests/FILE…]
     # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (the last two
     # go test's, for a flaky or order-bound test): without packages or
     # files, what differs from main (committed or not) picks them, and the
@@ -583,6 +583,9 @@ case "${1:-up}" in
           [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "./run.sh quick: -count takes a number above 0." >&2; exit 1; }
           gocount=$2; shift 2 ;;
         go|go/) pkgs+=(.) named=1; shift ;;
+        # A Go file stands for its folder's package: go test of the file
+        # alone would compile it without the rest of its package.
+        go/*.go) p=$(dirname "${1#go/}"); pkgs+=("./$p") named=1; shift ;;
         go/*) p=${1#go/}; pkgs+=("./${p%/}") named=1; shift ;;
         tests/*) pyargs+=("$1") named=1; shift ;;
         *) echo "./run.sh quick: '$1' is neither go/PKG, tests/FILE, -run RE, -k EXPR, -shuffle nor -count." >&2; exit 1 ;;

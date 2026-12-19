@@ -2006,10 +2006,10 @@ func x4LandHand(s storage.Store, rel, text string) error {
 	return err
 }
 
-// x4OnSQLite: store.OpenerInUse() wrapped for the rest of the test
-// (x4WrapStores), each store it opens an x4Store asking *fault (nil: none
-// fails); skipped on git's store, whose tests are the disk's (of:
-// which). inner: the store under the double opened last and still open,
+// x4OnSQLite: the SQLite store's opener swapped in for the rest of the
+// test (x4WrapStores), each store it opens an x4Store asking *fault (nil:
+// none fails); skipped in a build without the tag sqlitestore, git's
+// store's case being the disk's tests (of: which). inner: the store under the double opened last and still open,
 // to land on beside the wiki's own landings.
 func x4OnSQLite(t *testing.T, of string) (fault *x4Fault, inner func() storage.Store) {
 	t.Helper()
@@ -2399,10 +2399,10 @@ func (s x4Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, e
 // x4WrapStores: the SQLite store's opener (writersSQLiteOpen, set under
 // the tag sqlitestore) in store.OpenerInUse() for the rest of the test,
 // each store it opens handed out as wrap makes it (a test's double around
-// it), closed when the test ends; skipped with skip where
-// writersSQLiteOpen is nil (a build without the tag). Not parallel:
-// store.OpenerInUse() is the process's, put back after. The one swap of
-// the store's opener for a double in pages's tests (x4OnSQLite,
+// it), closed by the wiki or, when the test ends, by the opener; skipped
+// with skip where writersSQLiteOpen is nil (a build without the tag). Not
+// parallel: store.OpenerInUse() is the process's, put back after. The one
+// swap of the store's opener for a double in pages' tests (x4OnSQLite,
 // writersOnSQLiteAs). inner: the store under the double opened last and
 // still open.
 func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.Store) (inner func() storage.Store) {
@@ -2433,15 +2433,7 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 		}}, nil
 	}
 	store.UseStore(&o)
-	t.Cleanup(func() {
-		store.UseStore(before)
-		mu.Lock()
-		left := slices.Clone(open)
-		mu.Unlock()
-		for _, s := range left {
-			_ = s.(interface{ Close() error }).Close()
-		}
-	})
+	t.Cleanup(func() { store.UseStore(before) })
 	return func() storage.Store {
 		mu.Lock()
 		defer mu.Unlock()
