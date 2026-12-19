@@ -277,6 +277,23 @@ func TestJoinsAHashlessSaveWritesNothingWhereWritersCantBeRead(t *testing.T) {
 	})
 }
 
+// So where git can't list the files not in a version (KeepPending asks it
+// before a hashless save writes): nothing written, never read as none.
+func TestJoinsAHashlessSaveWritesNothingWhileGitCantListDrafts(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		bobs := "# P\n\nbob's\n"
+		joinsSave(t, cn, ph, "bob", "p", bobs, false)
+		s := draftSaveRead(cn, "p")
+		failingGit(t, "status")
+		if err := cn.WriteDraft(ph, access.AsUser("alice"), s, "# P\n\nalice's\n", false); err == nil {
+			t.Error("a hashless save while git can't list the drafts: written")
+		}
+		if got := storePage(cn, "p.md"); got != bobs {
+			t.Errorf("the page holds %q, want bob's %q", got, bobs)
+		}
+	})
+}
+
 // A rename by bob commits a shared draft first, as the draft's (alice
 // wrote in it too): of the page it moves, and of a page whose links it
 // re-points.
