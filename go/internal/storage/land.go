@@ -31,6 +31,12 @@ var (
 	// name rules refuse, or a path the Writes name twice (NamedTwice).
 	// The caller tells its user the name is refused.
 	ErrBadName = errors.New("a name the store's rules refuse")
+	// ErrAcrossStores: a Landing whose rels (its Writes' Rel and From,
+	// its Expects', its Also) lie in more than one of the stores a wiki
+	// is kept in (one per space's folder): refused whole, by the router
+	// before any store is asked, never landed in part. The caller tells
+	// its user the change reaches parts that are kept apart.
+	ErrAcrossStores = errors.New("a change that reaches more than one store")
 	// ErrNotCommitted: the writes are in place, but no version was made
 	// (the git store: its folders' sync, git, a step's stop failed after
 	// placing). Landed.Written names them; they are User's drafts, which

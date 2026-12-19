@@ -71,6 +71,14 @@ func ParseStamp(text string) (Stamp, error) {
 // handed back, never parsed or compared but for equality. "" is none.
 type Version string
 
+// StoreKey: one of the stores a wiki is kept in, named by its folder
+// under the wiki's data folder, as written ("dev", "main",
+// "~/alice/home"); "" is the one store of a wiki kept whole. Printed
+// after a version's hash and an "@" where a list names versions of
+// several stores (version form D), so a key holds no "@", whitespace
+// or ","; a space's folder never does.
+type StoreKey string
+
 // PageInfo: a page without its text: its slug, its stamp, and the times
 // and size the views show and sort by.
 type PageInfo struct {

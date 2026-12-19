@@ -265,7 +265,7 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 // that name, which holds what they held of the settings' people (the space
 // book's private spaces, member lists, who is in a group).
 var (
-	placePackage  = []string{"internal/place/doc.go", "internal/place/names.go", "internal/place/place.go"}
+	placePackage  = []string{"internal/place/doc.go", "internal/place/names.go", "internal/place/place.go", "internal/place/stores.go"}
 	peoplePackage = []string{"internal/people/configfile.go", "internal/people/doc.go", "internal/people/membership.go", "internal/people/messages.go",
 		"internal/people/place.go", "internal/people/rules.go", "internal/people/spacefile.go", "internal/people/users.go"}
 	accessFile     = []string{"internal/access/access.go"}

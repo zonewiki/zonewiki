@@ -653,6 +653,13 @@ var storageLayerImports = map[string]map[string]string{
 		"zonewiki/internal/atomicfile": "Land's texts staged and placed, its moves and removals, its folders synced, at the fault points of the matrix",
 		"zonewiki/internal/gitrepo":    "the result of git, which the wiki's store runs for Land's commit (Git); git run in the wiki's repository, under a time limit: the history (historylog.go)",
 	},
+	"internal/router": {
+		"zonewiki/internal/storage": "the interface its stores hold and it holds itself, a space's folder each (the prefix adapter: under)",
+	},
+	"internal/router/routertest": {
+		"zonewiki/internal/storage": "the interface the adapter's reverse holds",
+		"zonewiki/internal/router":  "the adapter it reverses (Renamed, Below), so the kits run through it",
+	},
 	"internal/sqlitestore": {
 		"zonewiki/internal/storage":   "the interface it is a store of",
 		"zonewiki/internal/pagefiles": "the pure half of the pages' files: line ends (Newlines), as the git store's",
@@ -666,12 +673,14 @@ var storageLayerTestImports = map[string]map[string]string{
 	"internal/gitstore": {
 		"zonewiki/internal/storage/storagetest": "the contract every store's tests run",
 		"zonewiki/internal/layouttest":          "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+		"zonewiki/internal/router/routertest":   "the router's prefix adapter and its reverse, which the contracts run through (Through)",
 	},
 	"internal/sqlitestore": {
 		"zonewiki/internal/storage/storagetest": "the contract every store's tests run",
 		"zonewiki/internal/layouttest":          "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 		"zonewiki/internal/gitstore":            "a tree loaded into the store read back as the git store reads it, and the two measured on one tree (BenchmarkStores)",
 		"zonewiki/internal/modetest":            "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+		"zonewiki/internal/router/routertest":   "the router's prefix adapter and its reverse, which the contracts run through (Through)",
 	},
 }
 

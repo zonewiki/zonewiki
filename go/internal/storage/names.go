@@ -20,6 +20,22 @@ type NameRules struct {
 	File func(rel string) bool
 }
 
+// Below: the rules for a store that holds the wiki's folder prefix (""
+// the whole wiki), whose names are those below it: each asks r of the
+// wiki's name, prefix and "/" before it. A nil rule stays nil.
+func (r NameRules) Below(prefix string) NameRules {
+	if prefix == "" {
+		return r
+	}
+	below := func(rule func(string) bool) func(string) bool {
+		if rule == nil {
+			return nil
+		}
+		return func(name string) bool { return rule(prefix + "/" + name) }
+	}
+	return NameRules{Page: below(r.Page), File: below(r.File)}
+}
+
 // folderProbe: the page name a folder is judged by: a folder passes where
 // a page directly in it could (FolderOK).
 const folderProbe = "page"

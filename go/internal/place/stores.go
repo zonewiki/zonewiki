@@ -1,0 +1,52 @@
+// The stores a wiki is kept in: which one holds a wiki rel, under the
+// layout of the time (one store for the whole wiki, or one per space).
+
+package place
+
+import "strings"
+
+// StoreLayout: how a wiki's files are split among its stores.
+type StoreLayout int
+
+const (
+	// OneStore: every rel is in the one store "" (today's wiki, and a
+	// wiki in SQLite always).
+	OneStore StoreLayout = iota
+	// SpaceStores: one store per space, a rel's first names say which:
+	// "~", a user's name and a private space's name, or a made space's
+	// name (or "main"), each followed by the rel inside it.
+	SpaceStores
+)
+
+// StoreOf: the store a wiki rel is kept in under l (its key, a space's
+// folder as written, "" the one store of OneStore), and the rel inside
+// it; false where it is no one's: under SpaceStores a rel at the top,
+// in no space's folder (spaces is reserved, a name no space may have
+// is none), or that is a space's folder itself. Read from the rel's
+// names alone, as spelled: whether such a space exists is the router's
+// question, never place's.
+func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
+	switch l {
+	case OneStore:
+		return "", rel, true
+	case SpaceStores:
+		first, rest, _ := strings.Cut(rel, "/")
+		if first == UserMark {
+			user, rest, _ := strings.Cut(rest, "/")
+			name, inner, _ := strings.Cut(rest, "/")
+			if !UserNameRE.MatchString(user) || !PrivateSpaceName(name) || inner == "" {
+				return "", "", false
+			}
+			return UserMark + "/" + user + "/" + name, inner, true
+		}
+		if first == SpacesDir || first != MainSpaceName && !SpaceName(first) || rest == "" {
+			return "", "", false
+		}
+		return first, rest, true
+	}
+	return "", "", false
+}
+
+// StoreFolder: the folder of the store key under the wiki's data folder
+// ("" for the one store ""): the prefix of every rel kept in it.
+func StoreFolder(key string) string { return key }

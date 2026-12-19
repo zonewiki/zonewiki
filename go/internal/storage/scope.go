@@ -94,6 +94,56 @@ func (s Scope) But(rels ...string) Scope {
 	return out
 }
 
+// Below: s as a store that holds the wiki's folder prefix (not "") reads
+// it, its rels those below prefix, compared as written (for a folded
+// question, s.Folded().Below(FoldRel(prefix))): a part at or above
+// prefix is the store's whole, one below it is its folder there, one
+// beside it is dropped, as is a part that leaves prefix out (it, or a
+// folder above it, among its But); of a part's But, a rel below prefix
+// is kept there, one beside it dropped. False where no part reaches the
+// store, which is then asked nothing. A refused scope stays refused
+// (ErrBadScope), and reaches every store.
+func (s Scope) Below(prefix string) (Scope, bool) {
+	if s.bad != "" {
+		return Scope{bad: s.bad}, true
+	}
+	var out Scope
+	for _, p := range s.parts {
+		if q, ok := p.below(prefix); ok {
+			out.parts = append(out.parts, q)
+		}
+	}
+	return out, len(out.parts) > 0
+}
+
+// below: the part p as Below reads it in the store of prefix; false
+// where it reaches nothing there.
+func (p scopePart) below(prefix string) (scopePart, bool) {
+	inner := func(rel string) string { return strings.TrimPrefix(rel, prefix+"/") }
+	var q scopePart
+	switch {
+	case p.kind == partWhole, p.kind == partUnder && within(prefix, p.folder):
+		q.kind = partWhole
+	case p.kind == partUnder && within(p.folder, prefix):
+		q = scopePart{kind: partUnder, folder: inner(p.folder)}
+	case p.kind == partIn && p.folder == prefix:
+		q = scopePart{kind: partIn}
+	case p.kind == partIn && within(p.folder, prefix):
+		q = scopePart{kind: partIn, folder: inner(p.folder)}
+	default:
+		return q, false
+	}
+	for _, b := range p.but {
+		switch {
+		case within(prefix, b):
+			return q, false
+		case within(b, prefix):
+			q.but = append(q.but, inner(b))
+		}
+	}
+	return q, true
+}
+
 // Empty: the scope holds nothing (the zero Scope, or one built from no
 // folders); a refused one is not empty.
 func (s Scope) Empty() bool { return len(s.parts) == 0 && s.bad == "" }
