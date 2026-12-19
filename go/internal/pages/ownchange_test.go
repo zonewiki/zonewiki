@@ -30,6 +30,26 @@ func TestOtherAuthorNamesAHandCommitInTheUsersName(t *testing.T) {
 	}
 }
 
+// Without a draft, a merge against alice's version that bob co-wrote
+// names bob to alice ("theirs"), the last co-writer who isn't her; a
+// version with no co-writer but alice names no one, and to bob the author.
+func TestOtherAuthorNamesTheLastCoWriterOfTheReadersVersion(t *testing.T) {
+	t.Parallel()
+	cn := lastCommitsWiki(t)
+	at := filepath.Join(cn.Cfg.Data, "p.md")
+	commitPage(t, cn, "p.md", "alice", "Update p\n\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("carol")+"\n"+storage.CoWriterTrailer("alice"))
+	if got := cn.OtherAuthor(at, "alice"); got != "carol" {
+		t.Errorf("alice's version with bob and carol, to alice: %q, want carol", got)
+	}
+	if got := cn.OtherAuthor(at, "bob"); got != "alice" {
+		t.Errorf("to bob: %q, want alice", got)
+	}
+	commitPage(t, cn, "p.md", "alice", "Update p again\n\n"+storage.CoWriterTrailer("alice"))
+	if got := cn.OtherAuthor(at, "alice"); got != "" {
+		t.Errorf("alice's version with only herself: %q", got)
+	}
+}
+
 // A public wiki's visitor is told a commit's author only for one Zonewiki
 // wrote for a visitor (anonymous <anonymous@zone>): not for one by hand as
 // "anonymous <other@x>", nor as "alice <other@x>": not as who changed a

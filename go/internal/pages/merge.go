@@ -534,8 +534,10 @@ func (pg *Pages) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok
 
 // OtherAuthor: who other than user changed path last, as far as Zonewiki
 // knows: the draft's last writer other than user, else the last commit's
-// ("": none, Zonewiki, the draft user's alone, or its writers can't be
-// read: the last commit's author may not have written the text pending).
+// author, or its last co-writer other than user where user is the author
+// ("": none, Zonewiki, the draft or version user's alone, or its writers
+// can't be read: the last commit's author may not have written the text
+// pending).
 func (pg *Pages) OtherAuthor(path, user string) string {
 	// A public wiki's visitor learns no user's name ("theirs" in a merge).
 	if user == store.Visitor {
@@ -564,8 +566,16 @@ func (pg *Pages) OtherAuthor(path, user string) string {
 	if err != nil {
 		oplog.Logf("who changed %s last: %v", path, err) // not known: no name
 	}
-	if len(log) > 0 && !history.WrittenFor(user, log[0].Author, log[0].Email) {
+	if len(log) == 0 {
+		return ""
+	}
+	if !history.WrittenFor(user, log[0].Author, log[0].Email) {
 		return log[0].Author
+	}
+	for _, w := range slices.Backward(log[0].With) {
+		if w != user {
+			return w // the user's version, part another's
+		}
 	}
 	return ""
 }
