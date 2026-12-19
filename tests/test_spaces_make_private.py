@@ -58,9 +58,9 @@ def test_make_private_moves_the_pages_into_private_with_links_working(client, wi
     assert (wiki / layout.member_list("~alice/shed")).read_text() == f"title = {TITLE}\n"
     assert "ended = private" in (wiki / layout.member_list("shed")).read_text()
     page = body(client.get(f"/page/{layout.own("alice", "shed/plan")}", headers=HOST))
-    assert 'href="/page/spaces/~/alice/shed/beds"' in page and "wikilink-missing" not in page
+    assert f'href="/page/{layout.own("alice", "shed/beds")}"' in page and "wikilink-missing" not in page
     notes = body(client.get(f"/page/{layout.own("alice", "notes")}", headers=HOST))
-    assert 'href="/page/spaces/~/alice/shed/beds"' in notes
+    assert f'href="/page/{layout.own("alice", "shed/beds")}"' in notes
     assert "Raised." in body(client.get(f"/page/{layout.own("alice", "shed/beds")}", headers=HOST))
     assert TITLE in body(client.get("/private/shed", headers=HOST)) or client.get("/private/shed", headers=HOST).status_code == 302
     # Its name stays taken: a made space of it is refused.
@@ -159,7 +159,7 @@ def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
     sign_in(client, "alice")
     client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
     assert until(lambda: "from=private:journal" in body(client.get(f"/page/{layout.own("alice", "journal/day")}", headers=HOST)))
-    edit = body(client.get("/edit/garden?from=private:journal&on=spaces/~/alice/journal/day", headers=HOST))
+    edit = body(client.get(f"/edit/garden?from=private:journal&on={layout.own("alice", "journal/day")}", headers=HOST))
     assert 'action="/link-new"' in edit and "Make it private" in edit
     done = client.post("/link-new", data={"slug": "garden", "on": layout.own("alice", "journal/day")}, headers=HOST)
     assert done.status_code == 303 and done.headers["Location"] == f"/edit/{layout.own("alice", "journal/garden")}"
@@ -192,13 +192,13 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
         sign_in(client, "bob")
         texts = [body(client.get(path, headers=HOST)) for path in (
             "/page/_deleted", "/changes?under=spaces/shed", "/changes", f"/history/{layout.space("shed", "beds")}",
-            f"/revision/spaces/shed/beds/{edit}", "/search?q=Raised", "/spaces")]
+            f"/revision/{layout.space("shed", "beds")}/{edit}", "/search?q=Raised", "/spaces")]
         texts += [ask(client, "bob", "history"),
                   ask(client, "bob", "undo_changes", versions=edit), ask(client, "bob", "search_wiki", query="Raised")]
         for i, text in enumerate(texts):
             assert "cedar" not in text and layout.space("shed", "beds") not in text and "seedling" not in text and TITLE not in text, i
         for tool, args in (("restore_page", {"version": edit[:7]}), ("history", {})):
-            mine, none = (ask(client, "bob", tool, slug=f"spaces/{n}/beds", **args) for n in ("shed", "nothere"))
+            mine, none = (ask(client, "bob", tool, slug=layout.space(n, "beds"), **args) for n in ("shed", "nothere"))
             assert mine.replace("shed", "nothere") == none, tool
         assert (wiki / layout.member_list("shed")).read_text() == before
 

@@ -821,7 +821,7 @@ def test_rename_list_changes_it_everywhere_in_one_commit(client, shop):
     before = git(shop, "rev-parse", "HEAD").strip()
     assert list_op(client, "rename", list="shop", new_name=" #Food ") == "/tasks?list=food"
     bread = tasks_file(shop, list="food")[-1]                         # in the folder of the list's new name
-    assert not (shop / "_tasks/lists/shop").exists()
+    assert not (shop / layout.list_dir(layout.MAIN, "shop")).exists()
     assert bread["list"] == "food" and bread["tags"] == ["shop"]      # the tag of that name is no list
     assert tasks_file(shop)[0]["tags"] == ["shop", "weekly"]
     assert "(/tasks?tag=shop) and [the list](/tasks?list=food)" in tasks_file(shop)[1]["description"]
@@ -1109,7 +1109,7 @@ class TestUndo:
         assert upload(client, "deck.pdf", b"v2\r\n", overwrite="1") == "/_assets/deck.pdf"
         assert undo(client, door, head(wiki)) is True
         assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE
-        git(wiki, "rm", "-q", "_assets/deck.pdf")
+        git(wiki, "rm", "-q", layout.uploads(name="deck.pdf"))
         git(wiki, "commit", "-q", "-m", "Delete deck.pdf")
         assert undo(client, door, head(wiki)) is True
         assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE
@@ -1135,7 +1135,7 @@ class TestUndo:
         (wiki / layout.uploads(layout.MAIN, "big.bin")).write_bytes(b"x" * 20_000)
         git(wiki, "add", "-A")
         git(wiki, "commit", "-q", "-m", "Add big.bin")
-        git(wiki, "rm", "-q", "_assets/big.bin")
+        git(wiki, "rm", "-q", layout.uploads(name="big.bin"))
         git(wiki, "commit", "-q", "-m", "Delete big.bin")
         assert "The wiki is full" in undo(client, door, head(wiki))
         assert not (wiki / layout.uploads(layout.MAIN, "big.bin")).exists()
@@ -1405,7 +1405,7 @@ class TestUndoAnothersTasks:
     def test_who_doesnt_see_them_all_finds_no_change(self, client, wiki, door):
         self.sign_in(client, "alice")
         t = new_task(client, title="Alice's own")                         # her Inbox: private
-        assert all_tasks(wiki)[t["id"]]["file"].startswith("spaces/~/alice/")
+        assert all_tasks(wiki)[t["id"]]["file"].startswith(layout.own("alice") + "/")
         put_task(client, t["id"], title="Alice's own, renamed")
         hers = head(wiki)
         self.sign_in(client, "bob")

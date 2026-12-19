@@ -47,7 +47,7 @@ def test_space_links_create_a_missing_link_opens_the_spaces_editor_and_writes_no
     body = client.get(SPACE_EDITOR, headers=HOST).get_data(as_text=True)
     assert 'id="space-new-banner"' in body and "This new page will be a page of @dev" in body
     assert 'href="/edit/brand-new?from=group:dev&amp;on=spaces%2Fdev%2Fstandup"' in body and "Make it shared instead" in body
-    assert 'name="link_on" id="space-new-on" value="spaces/dev/standup"' in body
+    assert f'name="link_on" id="space-new-on" value="{layout.space("dev", "standup")}"' in body
     assert 'name="link_slug" id="space-new-slug" value="brand-new"' in body
     assert 'id="shared-new-banner"' not in body
     assert state(wiki) == before                                   # the click and the editor wrote nothing
@@ -126,7 +126,7 @@ def test_space_links_create_did_you_mean_comes_first(client, wiki):
     sign_in(client, "alice")
     body = client.get(SPACE_EDITOR, headers=HOST).get_data(as_text=True)
     assert 0 < body.index('id="same-name-banner"') < body.index('id="space-new-banner"')
-    assert '<input type="hidden" name="slug" value="brand-new"><input type="hidden" name="on" value="spaces/dev/standup">' in body
+    assert f'<input type="hidden" name="slug" value="brand-new"><input type="hidden" name="on" value="{layout.space("dev", "standup")}">' in body
     resp = client.post("/relink", data={"slug": "brand-new", "on": STANDUP, "target": layout.own("alice", "brand-new")}, headers=HOST)
     assert resp.status_code == 303 and "[[spaces/~/alice/brand-new|Brand New]]" in standup(wiki)
 

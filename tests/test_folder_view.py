@@ -175,7 +175,7 @@ def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
     own = client.get(f"/folder/{layout.own("alice")}", headers=HOST).get_data(as_text=True)
     assert "<h1>🔒 Private</h1>" in own and rows(own, "folders") == ["📁 notes 1 page"]
     notes = client.get(f"/page/{layout.own("alice", "notes/own")}", headers=HOST).get_data(as_text=True)
-    assert '<a href="/folder/spaces/~/alice">🔒 Private</a>' in notes and '<a href="/folder/spaces/~/alice/notes" class="crumb-folder">Notes</a>' in notes
+    assert f'<a href="/folder/{layout.own("alice")}">🔒 Private</a>' in notes and f'<a href="/folder/{layout.own("alice", "notes")}" class="crumb-folder">Notes</a>' in notes
     top = client.get("/folder/", headers=HOST).get_data(as_text=True)
     assert "spaces" not in "".join(rows(top, "folders")) and "Plans" in "".join(rows(top, "pages"))
     assert client.get("/folder/spaces", headers=HOST).status_code == 404

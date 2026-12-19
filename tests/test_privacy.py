@@ -290,7 +290,7 @@ def test_alice_sees_her_own(client, wiki):
     assert SECRET in client.get(f"/page/{DIARY}", headers=HOST).data.decode()
     assert SECRET in client.get("/api/search", query_string={"q": QUERY}, headers=HOST).data.decode()
     plans = client.get("/page/plans", headers=HOST).data.decode()
-    assert 'href="/page/spaces/~/alice/diary"' in plans
+    assert f'href="/page/{layout.own("alice", "diary")}"' in plans
     assert f"Task {SECRET}" in plans                                 # the [[task:…]] chip
     tasks = client.get("/api/tasks", headers=HOST).get_json()
     assert [t["private"] for t in tasks if t["id"] == TASK_ID] == [True]
@@ -786,7 +786,7 @@ def test_a_new_task_goes_to_her_inbox(alice, wiki):
     assert 'id="task-edit-list"' in tasks and "task-edit-private" not in tasks
     assert 'data-inbox-private="1"' in tasks and "data-default-list" not in tasks
     assert '{"ref":"private/secretlist","name":"secretlist","private":true,' in tasks and '{"ref":"team","name":"team","private":false,' in tasks
-    assert 'data-private-folder="spaces/~/alice"' in tasks
+    assert f'data-private-folder="{layout.own("alice")}"' in tasks
     headless = alice.get("/api/tasks/headless", headers=HOST).data.decode()
     assert 'data-inbox-private="1"' in headless and "data-default-list" not in headless
     # The task itself: hers alone, in her files, though her pinned list is another.
@@ -1046,7 +1046,7 @@ def test_read_guides_tells_no_folder_he_may_not_see(client, wiki):
     same = lambda there, none: mcp(client, "read_guides", slug=there).replace(there, "X") == \
         mcp(client, "read_guides", slug=none).replace(none, "X")
     assert same(layout.own("alice", "jobsearch"), layout.own("alice", "nothere"))
-    assert same("spaces/~/alice/jobsearch/", "spaces/~/alice/nothere/")
+    assert same(layout.own("alice", "jobsearch") + "/", layout.own("alice", "nothere") + "/")
     up = "../" * 12
     assert same(up + "etc", up + "nonexistent-folder")
     assert "is no page or folder of this wiki" in mcp(client, "read_guides", slug=up + "etc")
@@ -1238,7 +1238,7 @@ def test_an_assistant_makes_a_shared_page_private_only_once_asked(alice, wiki):
     (wiki / "games.md").write_text("# Games\n\nSee [[toy]].\n")
     out = mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug=layout.own("alice", "toy"))
     toy = confirm_of(out)
-    assert say.NOT_MOVED in out and say.loses("bob", say.quoted("toy")) in out and toy.startswith("spaces/~/alice/toy#"), out
+    assert say.NOT_MOVED in out and say.loses("bob", say.quoted("toy")) in out and toy.startswith(layout.own("alice", "toy#")), out
     assert (wiki / "toy.md").exists() and "[[toy]]" in (wiki / "games.md").read_text()
     (wiki / "stuff").mkdir()
     (wiki / "stuff/a.md").write_text("# A\n")

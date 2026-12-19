@@ -217,7 +217,7 @@ def test_owners_and_an_admin_outside_manage_a_space(client, wiki):
     text = page(client)
     row = text.split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     assert "Other spaces" in text and "bob:writes, alice:owns" in row and "1 pages" in row
-    assert 'href="/groups/garden"' not in text and 'href="/page/spaces/garden' not in text
+    assert 'href="/groups/garden"' not in text and f'href="/page/{layout.space("garden")}' not in text
     resp = client.post("/spaces/garden/title", data={"title": "Beds"}, headers=HOST)
     assert resp.status_code == 303 and "title = Beds" in space_file(wiki, "garden")
     assert client.get(f"/page/{layout.space("garden", "index")}", headers=HOST).status_code == 404
@@ -427,7 +427,7 @@ def test_its_pages_name_it_by_its_title(client, wiki):
     garden(client, wiki)
     text = page(client, f"/page/{layout.space("garden", "index")}")
     assert '<a class="page-seen" href="/groups/garden">👥 The garden: alice and bob see this page.</a>' in text
-    assert '<a href="/folder/spaces/garden">👥 The garden</a>' in text   # the first crumb, to the space's folder view
+    assert f'<a href="/folder/{layout.space("garden")}">👥 The garden</a>' in text   # the first crumb, to the space's folder view
     listed = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert (listed[layout.space("garden", "index")]["group"], listed[layout.space("garden", "index")]["space"]) == ("garden", "The garden")
 

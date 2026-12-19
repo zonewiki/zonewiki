@@ -179,7 +179,7 @@ class TestWritesCommit:
         client.post("/api/upload", data={"file": (io.BytesIO(b"x"), "a.txt")},
                     content_type="multipart/form-data", headers=HOST)
         assert commit_messages(wiki_dir)[0] == "Upload a.txt"
-        assert "_assets/a.txt" in git(wiki_dir, "ls-files").splitlines()
+        assert layout.uploads(name="a.txt") in git(wiki_dir, "ls-files").splitlines()
 
     def test_toggle_checkbox_leaves_change_uncommitted(self, client, wiki_dir):
         save(client, "todo", "# Todo\n\n- [ ] one\n")
@@ -533,9 +533,9 @@ class TestDeletedPages:
 
     def test_deleted_assets_not_listed(self, client, wiki_dir):
         (wiki_dir / layout.uploads() / "note.md").write_text("x", encoding="utf-8")
-        git(wiki_dir, "add", "_assets/note.md")
+        git(wiki_dir, "add", layout.uploads(name="note.md"))
         git(wiki_dir, "commit", "-qm", "add")
-        git(wiki_dir, "rm", "-q", "_assets/note.md")
+        git(wiki_dir, "rm", "-q", layout.uploads(name="note.md"))
         git(wiki_dir, "commit", "-qm", "rm")
         assert deleted_pages(client) == []
 
@@ -647,7 +647,7 @@ class TestUncommitted:
         (wiki_dir / layout.uploads() / "pic.png").write_bytes(b"png")
         entries = {e["filepath"]: e for e in client.get("/api/uncommitted", headers=HOST).get_json()}
         assert entries["index.md"] == {"slug": "index", "title": "Home", "filepath": "index.md"}
-        assert entries["_assets/pic.png"]["slug"] is None
+        assert entries[layout.uploads(name="pic.png")]["slug"] is None
         html = client.get("/uncommitted", headers=HOST).get_data(as_text=True)
         assert "/diff-uncommitted/index" in html
         header = html.split('<header class="page-header">', 1)[1].split("</header>", 1)[0]
@@ -686,8 +686,8 @@ class TestUncommitted:
         # committing it failed.
         (wiki_dir / layout.uploads() / "my ü.pdf").write_bytes(b"pdf")
         entries = client.get("/api/uncommitted", headers=HOST).get_json()
-        assert [e["filepath"] for e in entries] == ["_assets/my ü.pdf"]
-        resp = client.post("/api/commit-file", json={"filepath": "_assets/my ü.pdf"}, headers=HOST)
+        assert [e["filepath"] for e in entries] == [layout.uploads(name="my ü.pdf")]
+        resp = client.post("/api/commit-file", json={"filepath": layout.uploads(name="my ü.pdf")}, headers=HOST)
         assert resp.get_json() == {"success": True}
         assert is_clean(wiki_dir)
 
@@ -704,7 +704,7 @@ class TestUncommitted:
 
     def test_commit_file_asset_message(self, client, wiki_dir):
         (wiki_dir / layout.uploads() / "pic.png").write_bytes(b"png")
-        client.post("/api/commit-file", json={"filepath": "_assets/pic.png"}, headers=HOST)
+        client.post("/api/commit-file", json={"filepath": layout.uploads(name="pic.png")}, headers=HOST)
         assert commit_messages(wiki_dir)[0] == "Update _assets/pic.png"
 
     def test_commit_file_requires_filepath(self, client):

@@ -327,7 +327,7 @@ def test_every_user_reads_the_wikis_guide(client, git_wiki_dir, monkeypatch, mem
         assert GUIDE_WORD in client.get("/page/wiki-guide", headers=HOST).data.decode()
         assert GUIDE_WORD in mcp(client, who, "read_page", slug="wiki-guide")
         assert GUIDE_WORD in mcp(client, who, "read_guides")
-        assert GUIDE_WORD in mcp(client, who, "read_guides", slug=f"spaces/~/{who}/")
+        assert GUIDE_WORD in mcp(client, who, "read_guides", slug=layout.own(who) + "/")
         assert GUIDE_WORD in instructions(client, who)
         assert "wiki-guide" not in client.get("/api/pages", headers=HOST).data.decode()
         assert "wiki-guide" not in client.get("/api/search", query_string={"q": "sentences"}, headers=HOST).data.decode()

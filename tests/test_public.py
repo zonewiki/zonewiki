@@ -91,7 +91,7 @@ def wiki(git_wiki_dir, monkeypatch):
     (w / layout.tasks(layout.own("alice"))).mkdir()
     (w / layout.tasks_file(layout.own("alice"))).write_text(json.dumps([task(MINE_ID, f"Mine {SECRET}", ["shop"])]) + "\n")
     (w / layout.lists_file()).write_text('{"lists": [{"name": "shop"}], "pinned": ["shop"]}\n')
-    (w / "_tasks/lists/shop").mkdir(parents=True)
+    (w / layout.list_dir(layout.MAIN, "shop")).mkdir(parents=True)
     (w / layout.tasks_file(list="shop")).write_text(
         json.dumps([{**task(TASK_ID, f"Buy {TASKWORD}", [TASKWORD]), "list": "shop"}]) + "\n")
     git(w, "add", "-A")
