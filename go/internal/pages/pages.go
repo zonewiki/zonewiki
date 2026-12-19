@@ -231,8 +231,9 @@ func (pg *Pages) PageMetaEntryOf(slug string) pagefiles.PageMetaEntry {
 
 // MetaAt: the meta entry of the page slug, which the store stamped at
 // (just now: its listing or Stat), from MetaCache while the entry is of
-// that stamp and of the wiki's layout (its Targets' rels), else read and kept with the stamp of the text read. A page
-// that can't be read has its display name alone, kept nowhere.
+// that stamp and of the wiki's layout (its Targets' rels), else read and
+// kept with the stamp of the text read. A page that can't be read has
+// its display name alone, kept nowhere.
 func (pg *Pages) MetaAt(ctx context.Context, slug string, at storage.Stamp) pagefiles.PageMetaEntry {
 	pg.MetaMu.Lock()
 	cached, ok := pg.MetaCache[slug]
