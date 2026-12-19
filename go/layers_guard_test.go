@@ -508,7 +508,7 @@ var pagefilesImports = map[string]string{
 // disk, so that a file added there is a choice: files, paths and names, no
 // operation.
 var pagefilesPackage = []string{"internal/pagefiles/folders.go", "internal/pagefiles/messages.go", "internal/pagefiles/pages.go",
-	"internal/pagefiles/uploads.go", "internal/pagefiles/writes.go"}
+	"internal/pagefiles/uploadlinks.go", "internal/pagefiles/uploads.go", "internal/pagefiles/writes.go"}
 
 // tasksyntaxImports: the packages of Zonewiki the task syntax
 // (go/internal/tasksyntax: the embeds' parameters and settings, list names,
