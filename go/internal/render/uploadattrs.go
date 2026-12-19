@@ -82,7 +82,14 @@ func resolvedAttrURL(val []byte, dec string, at []int, u [2]int, uploads func(st
 	if u[0] > 0 && val[at[u[0]-1]] == '&' && val[rs-1] != ';' {
 		return "", "", false
 	}
-	if url, ok = uploads(dec[u[0]:u[1]]); !ok {
+	// A tab or line break decoded from a character reference (&#9;) is
+	// dropped from the URL by the browser, so the link names another file
+	// than the one resolved here: left as written.
+	link := dec[u[0]:u[1]]
+	if strings.ContainsAny(link, "\t\n\r") {
+		return "", "", false
+	}
+	if url, ok = uploads(link); !ok {
 		return "", "", false
 	}
 	esc, ok = safeUploadURL(url, srcset)

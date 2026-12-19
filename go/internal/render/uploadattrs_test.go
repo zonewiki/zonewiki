@@ -48,6 +48,9 @@ func TestUploadAttrsResolveRawHTMLLinks(t *testing.T) {
 		{`<img srcset="&#95;assets/a.png&#32;2x">`, `<img srcset="/uploads/dev/a.png&#32;2x">`},
 		// A reference without its ";" before the link would eat the URL.
 		{`<img srcset="x.png 1x&#44_assets/a.png">`, `<img srcset="x.png 1x&#44_assets/a.png">`},
+		// A tab or line break the browser drops from the URL: left as written.
+		{`<img src="_assets/a&#9;b.png">`, `<img src="_assets/a&#9;b.png">`},
+		{`<img src="_assets/a&#10;b.png">`, `<img src="_assets/a&#10;b.png">`},
 		// What only looks like the attribute, inside another's value or
 		// under another name.
 		{`<img title="src=_assets/a.png" alt='href="_assets/a.png"'>`, `<img title="src=_assets/a.png" alt='href="_assets/a.png"'>`},
@@ -127,6 +130,9 @@ func TestUploadAttrsWriteOnlySafeURLs(t *testing.T) {
 // ends it and the URL's words become the iframe's attributes. Defusing
 // runs on what the rewriter wrote, so a srcdoc, ping or id it spells
 // is renamed (or the link stays as written), never let through.
+//
+// This test passes with the old order too; the order (defusing last) is
+// pinned by the textarea and NoStyle tests above.
 func TestUploadAttrsAcrossChunksStayDefused(t *testing.T) {
 	unrenamed := regexp.MustCompile(`(?i)(^|[^-])(srcdoc|ping)[\t\n\f\r ]*=|(^|[\t\n\f\r /"'])id[\t\n\f\r ]*=[\t\n\f\r ]*[^u\t\n\f\r ]`)
 	for _, word := range []string{"&#115;rcdoc", "&#112;ing", "&#105;d"} {
