@@ -114,6 +114,8 @@ var pagesNotUsedAbove = map[string]string{
 	"SpacesLinksMessage":           forWikiTests,
 	"StagingPrefix":                forWikiTests,
 	"TakenText":                    forWikiTests,
+	"takenNote.At":                 keptInAFile,
+	"takenNote.Hash":               keptInAFile,
 	"Uncommitted":                  forContentsOwnPagesTests,
 	"Uncommitted.Has":              forContentsOwnPagesTests,
 	"UndoBatch":                    forContentsOwnPagesTests,

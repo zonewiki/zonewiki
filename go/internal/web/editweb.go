@@ -514,9 +514,15 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	if r.PostFormValue("leaving") == "1" {
-		sv.wk.Pages.LeftEditing(sv.newReq(r), s.Slug) // whatever the save's outcome: the editor is gone
+	if sv.replayTaken(w, r, s) {
+		return
 	}
+	if r.PostFormValue("leaving") == "1" && r.PostFormValue("replay") != "1" {
+		// Whatever the save's outcome: the editor is gone. A replay comes
+		// from an editor just opened, not leaving.
+		sv.wk.Pages.LeftEditing(sv.newReq(r), s.Slug)
+	}
+	sv.keepPostedBase(r, s)
 	force, okF := formInt(r, "force_section")
 	isForce := okF && force >= 1
 	if r.PostFormValue("set_aside") == "1" {
@@ -530,6 +536,7 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 			serverError(w, r, err)
 			return
 		}
+		sv.noteTaken(ph, r, s)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -555,7 +562,54 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	}
 	sv.wk.Pages.DropDraft(ph, userOf(r).Name, s.Slug, t.content, s.LeftBase) // the text written (Keep mine's too)
 	sv.wk.Pages.KeepBase(t.content)
+	if r.PostFormValue("leaving") == "1" {
+		sv.noteTaken(ph, r, s)
+	}
 	writeJSON(w, http.StatusOK, t.answer(s, isForce))
+}
+
+// replayTaken: the browser's copy of a save on leaving, posted again by
+// the next editor of the page (replay=1), whose text is the user's last
+// save on leaving Zonewiki took (Pages.Taken): answered 200 {taken: true,
+// file_hash: the page's hash now (none where no page is)}, nothing
+// written, so the editor drops the copy (true). Any other is saved as
+// any save on leaving (false).
+func (sv *Server) replayTaken(w http.ResponseWriter, r *http.Request, s *pages.EditorSave) bool {
+	if r.PostFormValue("replay") != "1" || !sv.wk.Pages.Taken(userOf(r).Name, s.Slug, mdtext.ContentHash(s.Text)) {
+		return false
+	}
+	answer := M{"taken": true}
+	if s.Current != nil {
+		answer["file_hash"] = mdtext.ContentHash(*s.Current)
+	}
+	writeJSON(w, http.StatusOK, answer)
+	return true
+}
+
+// noteTaken: the save on leaving s (leaving=1 or keep_left=1) was taken,
+// written, merged or kept as the left draft: its text's hash noted for its
+// user (Pages.NoteTaken), so its copy replayed later writes nothing
+// (replayTaken). A note not written is logged there and changes nothing
+// here: the save's outcome stands; its copy is then offered again as a
+// clash, never lost.
+func (sv *Server) noteTaken(ph shared.PagesHeld, r *http.Request, s *pages.EditorSave) {
+	_ = sv.wk.Pages.NoteTaken(ph, userOf(r).Name, s.Slug, mdtext.ContentHash(s.Text))
+}
+
+// keepPostedBase: the save's base, the text its editor loaded (the
+// browser's copy sends it for a whole page), kept as a given base where
+// its hash is the save's file_hash and no list has that text: after a
+// restart the save would otherwise have no merge and no Merge by hand.
+// The user hands in only the text of their own save's hash, checked, and
+// could fill that list by /edit loads already.
+func (sv *Server) keepPostedBase(r *http.Request, s *pages.EditorSave) {
+	base := r.PostFormValue("base")
+	if base == "" || s.FileHash == "" || mdtext.ContentHash(base) != s.FileHash {
+		return
+	}
+	if _, ok := sv.wk.Pages.BaseText(s.FileHash); !ok {
+		sv.wk.Pages.KeepGivenBase(base)
+	}
 }
 
 // apiPageHash: POST /api/page-hash/{slug}: the page's hash now, for an open
@@ -740,6 +794,10 @@ func (sv *Server) saveConflict(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		if err := sv.keepLeftDraft(ph, r, s); err != nil {
 			serverError(w, r, err) // not kept: never told as a conflict whose text waits
 			return true
+		}
+		if userOf(r).Name != store.Visitor { // a visitor's is kept nowhere (keepLeftDraft)
+			answer["left"] = true // the browser's copy of it can go
+			sv.noteTaken(ph, r, s)
 		}
 	}
 	writeJSON(w, http.StatusConflict, answer)

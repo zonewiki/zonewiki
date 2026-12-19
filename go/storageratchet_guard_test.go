@@ -348,6 +348,8 @@ var storageReadsToday = map[string]int{
 	"internal/pages/merge.go DraftLeft":                       1,
 	"internal/pages/merge.go DropDraft":                       1,
 	"internal/pages/merge.go LeaveDraft":                      1,
+	"internal/pages/takennote.go NoteTaken":                   1,
+	"internal/pages/takennote.go Taken":                       1,
 	"internal/pages/moveuploads.go DropStagedCopies":          2,
 	"internal/pages/moveuploads.go untracked":                 1,
 	"internal/shared/placelanding.go LandFiles":               1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
@@ -504,6 +506,8 @@ var storageReadsStay = map[string]string{
 	"internal/pages/merge.go DraftLeft":                       zoneOwnFile,
 	"internal/pages/merge.go DropDraft":                       zoneOwnFile,
 	"internal/pages/merge.go LeaveDraft":                      zoneOwnFile,
+	"internal/pages/takennote.go NoteTaken":                   zoneOwnFile,
+	"internal/pages/takennote.go Taken":                       zoneOwnFile,
 	"internal/content/namehistory.go WatchesUnder":            zoneOwnFile,
 	"internal/content/namehistory.go nameHistoryThere":        zoneOwnFile,
 	"internal/tasks/taskseen.go loadSeen":                     zoneOwnFile,

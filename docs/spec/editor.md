@@ -869,6 +869,10 @@ at most 20 MB,
 and merges with Zonewiki's own `textmerge.Merge3` (`MergeText`, `MergeSave`; `go/internal/textmerge`), with git or without:
 it merges as `git merge-file` does at the level git uses, the same merged text, conflicts and markers, but for lines both only added at one place, which it keeps both (above); held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
 It is Zonewiki's own, not git's, as it takes less time (no process, no files: about 15 ms for a page of 5,000 lines with 50 changes a side) and works the same on every store.
+A whole page's save may carry the text it was made from (`base`; the browser's copy of an unsaved text sends it, Limits of a copy kept in the browser):
+where its hash is the save's `file_hash` and neither list has that text (a restart forgot it), it is kept as a handed-out text before the save is checked (`keepPostedBase` in `go/internal/web/editweb.go`), so the save merges, or its conflict offers Merge by hand, as it would have before the restart;
+a `base` of another hash is ignored (`TestASaveCarryingItsBaseMergesAfterTheBaseIsForgotten`, `TestABaseOfAnotherHashIsIgnored`).
+The user hands in only the text behind their own save's hash, checked, and could fill the list by `/edit` loads already.
 Its texts' lines end in `"\n"`, as every page's do (the stores and the doors normalize them, `pagefiles.Newlines`); a `"\r"` is text in a line, and its markers end in `"\n"`
 (git decides per conflict from the lines around it and ends its markers with `"\r\n"` where those do; no caller hands such line ends).
 
@@ -1030,6 +1034,7 @@ refused, its text can't wait for a banner, and writing it would lose the other's
 So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/pages/merge.go`): `.zone/drafts/<user>/<slug>.json`, by the page's name on any store (also SQLite, where pages have no file; on git the same file as by the page's path; not a page, not in git, shown to no one else, none for a visitor),
 the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.
 It is kept before the save is answered: one that can't be kept (the folder not writable, a section that can't be placed) answers 500, never the conflict or 204 as if it waited (`TestARefusedSaveWhoseDraftCantBeKeptIsAnError`); a public wiki's visitor has none kept (all visitors are one), and their refused save answers as before.
+A refused save on leaving whose text was kept says so: its 409 adds `"left": true` (not a visitor's, not a conflict found only at the write, `changedMeanwhile`, which keeps nothing; `TestARefusedLeavingSaveSaysItsDraftIsKept`), so the browser's copy of the text can go.
 An earlier draft of the user's for the page isn't lost to a new one (two of their tabs refused in turn): unless it is the new one's base or text, the two are merged, both texts kept, git's markers where their lines clash (`TestALeftDraftKeepsTheEarlierOne`): from the new one's base where both were made from it, else both whole, the lines they share once and every run they differ in marked (`textmerge.Mark2`, git's merge from nothing), so a change made between their bases is marked, never undone unseen (`TestALeftDraftOfAnotherBaseRevertsNothing`). Opening the editor on a page that holds the draft drops it, read again and dropped under the page lock (`WithPagesLocked`, where drafts are left), so a draft left meanwhile stays (`TestTheEditorDropsAHeldDraftUnderTheSaveDoor`, `TestDropDraftOfATextLeavesANewerOne`).
 
 The user's next `/edit` of the page (a section editor redirects to the whole page) shows the banner: "You left changes here (date) that clash with a change made since.",
@@ -1046,6 +1051,22 @@ an editor opened on a page that holds the draft drops it too (above);
 after 30 days it is no longer offered (`DraftLeft`, a read, which leaves its file), and goes at the user's next save of the page or draft left for it, both under the page lock (`DropDraft`, `LeaveDraft`, which merges nothing of it in), or at start (`CleanLeftDrafts`) (`TestAnExpiredDraftGoesOnlyUnderTheLock`).
 It is written whole into place (`atomicfile`), one draft at a time, so two tabs closed at once leave both texts merged, never a mix;
 a file that doesn't parse all the same (a crash, a full disk) is not offered but kept and logged, for its text to be saved by hand, until a new draft left for the page replaces it or it goes by its file's age (a save of the page leaves it).
+
+#### The note of a save on leaving taken
+
+Beside the left drafts, the server notes, per user and page, the content hash of the last save on leaving it took (`leaving=1` or `keep_left=1`; written, merged, or kept as the left draft): `.zone/drafts/<user>/<slug>.taken`, `{hash, at}`, by the page's name on any store as the draft is (`NoteTaken` in `go/internal/pages/takennote.go`), written whole into place under the page lock, over the one before; none for a visitor, none for a refused save that kept nothing.
+It answers the browser's copy of an unsaved text, posted again by the next editor of the page with `replay=1`: a replay whose text's hash (`content`, as posted) is the note is answered 200 `{"taken": true, "file_hash": <the page's hash now>}` (no `file_hash` where no page is) and writes nothing, no draft and no commit (`replayTaken`, `TestAReplayOfATakenTextWritesNothing`);
+any other replay (another text, another user's note, no note) is saved as any save on leaving.
+A replay is no editor leaving: it drops no one from Who else is editing.
+The note is a file, so it holds over a restart; it is no note after 30 days (`Taken`), and goes at start with the left drafts (`CleanLeftDrafts`, by its file's age);
+one that can't be read or doesn't parse is no note (the copy is then saved again, never dropped unseen).
+A note that can't be written is logged and changes nothing: the save's own outcome stands (written 200, kept 204 or 409), never a refusal turned into a write nor a save into a failure (`TestASaveWhoseNoteCantBeWrittenStands`); the cost is that copy offered again later as a clash, never a loss.
+
+#### Limits of a copy kept in the browser
+
+- A page renamed or deleted meanwhile: the copy waits under the old name, as a left draft does (drafts don't follow a page rename), and goes after 30 days.
+- A base the server forgot (restart): `base` restores it for a whole page (The texts merged from); a section's copy is spliced into the page as it is (`keepLeftDraft`) and offered with no Merge by hand.
+- A tab killed without `pagehide` (mobile) keeps only what a failed save wrote.
 
 ### Another user's draft
 
