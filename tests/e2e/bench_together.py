@@ -94,7 +94,8 @@ SESSIONS = {
 }
 
 # Budgets, in one place. MEASURED is what five runs measured on
-# 2026-12-18 (loads from 2 to 66), per session and editor: the most, and
+# 2026-12-19 on a quiet machine (load under 0.3), after the editor left
+# room under the page (24113bea), per session and editor: the most, and
 # for phrases seen the fewest. A budget is that plus MARGIN, the room the
 # timing gives between runs (a save that goes out a key earlier or later):
 # a count 1, a time 3 s, a shift 23 px (a markdown line); seen at least
@@ -103,20 +104,20 @@ SESSIONS = {
 # doubled. The others are today's state, not a goal: a regression fails.
 MARGIN = {"count": 1, "s": 3.0, "px": 23}
 ZERO = ("caret_jumps", "lost", "doubled")
-KEY_LAG_LIMIT_S = 1.0     # later than that, the script's pauses aren't a person's (measured at most 0.6)
+KEY_LAG_LIMIT_S = 1.0     # later than that, the script's pauses aren't a person's (measured at most 0.6 under load, 0.04 quiet)
 PHRASES_AT_LEAST = 10     # each session's script types 10 to 12
 _M = ("clashes", "see_median_s", "see_max_s", "lost_to_view", "view_shifts", "max_shift_px", "seen")
 MEASURED = {key: dict(zip(_M, values)) for key, values in {
-    ("meeting-notes", "markdown"): (3, 14.2, 27.4, 5, 0, 0, 7),
-    ("own-sections", "markdown"): (0, 9.5, 23.6, 0, 4, 46, 11),
-    ("touching-lines", "markdown"): (4, 11.2, 29.5, 2, 0, 0, 9),
-    ("top-and-bottom", "markdown"): (0, 16.3, 25.3, 2, 0, 0, 9),
-    ("same-paragraph", "markdown"): (3, 9.7, 23.6, 2, 1, 23, 8),
-    ("meeting-notes", "visual"): (3, 13.0, 27.1, 4, 1, 240, 8),
-    ("own-sections", "visual"): (0, 10.9, 23.6, 1, 3, 158, 10),
-    ("touching-lines", "visual"): (0, 10.9, 25.1, 0, 1, 26, 11),
-    ("top-and-bottom", "visual"): (0, 14.9, 25.4, 0, 0, 0, 11),
-    ("same-paragraph", "visual"): (3, 10.2, 23.3, 2, 1, 23, 8),
+    ("meeting-notes", "markdown"): (0, 7.5, 24.3, 2, 0, 0, 10),
+    ("own-sections", "markdown"): (0, 3.4, 11.6, 0, 0, 0, 11),
+    ("touching-lines", "markdown"): (2, 7.2, 26.8, 1, 0, 0, 10),
+    ("top-and-bottom", "markdown"): (0, 4.4, 25.1, 0, 0, 0, 11),
+    ("same-paragraph", "markdown"): (3, 9.3, 23.4, 2, 0, 0, 8),
+    ("meeting-notes", "visual"): (0, 7.4, 24.2, 2, 0, 0, 10),
+    ("own-sections", "visual"): (0, 3.4, 11.6, 0, 0, 0, 11),
+    ("touching-lines", "visual"): (0, 2.9, 11.4, 0, 0, 0, 11),
+    ("top-and-bottom", "visual"): (0, 4.4, 25.0, 0, 0, 0, 11),
+    ("same-paragraph", "visual"): (3, 9.3, 23.3, 2, 0, 0, 8),
 }.items()}
 
 
