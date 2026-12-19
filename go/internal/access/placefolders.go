@@ -163,8 +163,7 @@ func (ac *Access) FolderHolds(from string) (paths []string, holds bool, others [
 // under itself where it names none (an entry it couldn't look at, or
 // another error).
 func placeUnseen(under string, err error) []string {
-	var sk *storage.Skipped
-	if errors.As(err, &sk) && len(sk.Folders) > 0 {
+	if sk, ok := storage.SkippedOf(err); ok && len(sk.Folders) > 0 {
 		return slices.Clone(sk.Folders)
 	}
 	oplog.Logf("what is in %s couldn't all be read: %v", under, err)

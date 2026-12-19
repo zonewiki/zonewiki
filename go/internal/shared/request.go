@@ -88,15 +88,14 @@ func (rq *Req) PageListing(sh *Shared) ([]pagefiles.PageFile, error) {
 // only skipped entries it couldn't read (each logged once, logSkipped, as a list shown leaves
 // them out), the error otherwise (logged, but for the request's end).
 func (sh *Shared) Listed(err error) error {
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
-	case storage.OnlySkipped(err):
-		var sk *storage.Skipped
-		errors.As(err, &sk)
+	}
+	if sk, ok := storage.SkippedOf(err); ok {
 		sh.logSkipped(sk.Entries...)
 		return nil
-	case !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded):
+	}
+	if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		oplog.Logf("the pages couldn't be listed: %v", err)
 	}
 	return err

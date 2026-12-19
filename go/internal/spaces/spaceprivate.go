@@ -194,8 +194,8 @@ func (sps *Spaces) privateFolderPages(folder string) ([]pagefiles.PageFile, erro
 // folders only (a skipped page's place isn't known), each below a folder
 // of top not called name in any case.
 func privateSkipsElsewhere(err error, top, name string) bool {
-	var sk *storage.Skipped
-	if !errors.As(err, &sk) || len(sk.Entries) != len(sk.Folders) {
+	sk, ok := storage.SkippedOf(err)
+	if !ok || len(sk.Entries) != len(sk.Folders) {
 		return false
 	}
 	for _, f := range sk.Folders {

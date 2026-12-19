@@ -164,11 +164,11 @@ func (s *Store) listFolders(folder, rel string) ([]string, error) {
 // that failed with err: the first folder it couldn't go into, else the
 // first entry it couldn't read (a store without folders), else rel.
 func listedUnreadable(err error, rel string) error {
-	var skipped *storage.Skipped
+	skipped, ok := storage.SkippedOf(err)
 	switch {
-	case errors.As(err, &skipped) && len(skipped.Folders) > 0:
+	case ok && len(skipped.Folders) > 0:
 		return Unreadable(skipped.Folders[0] + "/")
-	case errors.As(err, &skipped) && len(skipped.Files) > 0:
+	case ok && len(skipped.Files) > 0:
 		return Unreadable(skipped.Files[0])
 	}
 	return Unreadable(rel + "/")
