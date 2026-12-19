@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -540,7 +541,7 @@ func contractSize(t *testing.T, make StoreMaker, unlistable Unlistable, _ Failin
 // takenWiki: Taken's wiki: a space's folder in another case, a user's
 // holding only an upload, a page at the top, a name with a letter that
 // folds outside ASCII (k, the Kelvin sign's fold).
-var takenWiki = map[string]string{"spaces/Dev/p.md": "x", alice + "/_assets/x.png": "x", "Notes.md": "x", "spaces/kelvin/q.md": "x"}
+var takenWiki = map[string]string{place.SpaceFolder("Dev") + "/p.md": "x", alice + "/_assets/x.png": "x", "Notes.md": "x", place.SpaceFolder("kelvin") + "/q.md": "x"}
 
 // contractTaken: a name in any case, a file or a folder holding anything;
 // a name that isn't clean an error, never false.
@@ -548,17 +549,17 @@ func contractTaken(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 	t.Parallel()
 	ctx := context.Background()
 	st := make(t, Rules(), storage.Hooks{}, maps.Clone(takenWiki)).(taker)
-	for _, rel := range []string{"spaces/dev", "SPACES/DEV", "spaces/dev/P.md", strings.ToUpper(alice), alice + "/_assets", "notes.md", "spaces/Kelvin", "spaces"} {
+	for _, rel := range []string{place.SpaceFolder("dev"), "SPACES/DEV", place.SpaceFolder("dev") + "/P.md", strings.ToUpper(alice), alice + "/_assets", "notes.md", place.SpaceFolder("Kelvin"), place.SpacesDir} {
 		if taken, err := st.Taken(ctx, rel); err != nil || !taken {
 			t.Errorf("%q: %v, %v; want taken", rel, taken, err)
 		}
 	}
-	for _, rel := range []string{"spaces/de", "spaces/dev/p", "notes", "spaces/other", "spaces/dev/p.md/x", "spaces/dev2"} {
+	for _, rel := range []string{place.SpaceFolder("de"), place.SpaceFolder("dev") + "/p", "notes", place.SpaceFolder("other"), place.SpaceFolder("dev") + "/p.md/x", place.SpaceFolder("dev2")} {
 		if taken, err := st.Taken(ctx, rel); err != nil || taken {
 			t.Errorf("%q: %v, %v; want not taken", rel, taken, err)
 		}
 	}
-	for _, rel := range []string{"", "..", "spaces/../x", ".zone", "/spaces", ".git/x", "spaces//dev"} {
+	for _, rel := range []string{"", "..", place.SpaceFolder("..") + "/x", ".zone", "/" + place.SpacesDir, ".git/x", place.SpacesDir + "//dev"} {
 		if taken, err := st.Taken(ctx, rel); err == nil && !taken {
 			t.Errorf("%q: not taken, no error: a name the store can't hold read as free", rel)
 		}

@@ -18,9 +18,9 @@ import (
 // each folder whose only file lies deep in an _assets, _x or .x folder,
 // or in a .git folder of its own (a repository a person put there).
 func contractFoldersHeld(t *testing.T, ctx context.Context, make Maker) {
-	st := make(t, Rules(), map[string]string{"spaces/up/_assets/sub/a.png": "png", "spaces/hand/_x/h.pdf": "pdf", "spaces/dot/.x/y": "y",
-		"spaces/repo/.git/HEAD": "ref", place.UserFolder("carol") + "/_assets/scan.png": "png"})
-	for under, want := range map[string][]string{"spaces": {"spaces/dot", "spaces/hand", "spaces/repo", "spaces/up", place.UsersDir}, place.UsersDir: {place.UserFolder("carol")}} {
+	st := make(t, Rules(), map[string]string{place.SpaceFolder("up") + "/_assets/sub/a.png": "png", place.SpaceFolder("hand") + "/_x/h.pdf": "pdf", place.SpaceFolder("dot") + "/.x/y": "y",
+		place.SpaceFolder("repo") + "/.git/HEAD": "ref", place.UserFolder("carol") + "/_assets/scan.png": "png"})
+	for under, want := range map[string][]string{place.SpacesDir: {place.SpaceFolder("dot"), place.SpaceFolder("hand"), place.SpaceFolder("repo"), place.SpaceFolder("up"), place.UsersDir}, place.UsersDir: {place.UserFolder("carol")}} {
 		got, err := st.Folders(ctx, under)
 		slices.Sort(got)
 		if err != nil || !slices.Equal(got, want) {

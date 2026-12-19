@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -31,7 +32,7 @@ func taskLandingRules() storage.NameRules {
 	file := r.File
 	r.File = func(rel string) bool {
 		dir, name := path.Split(rel)
-		tasks := strings.HasPrefix(dir, "_tasks/") || strings.HasPrefix(dir, "spaces/") && strings.Contains(dir, "/_tasks/")
+		tasks := strings.HasPrefix(dir, "_tasks/") || strings.HasPrefix(dir, place.SpacesDir+"/") && strings.Contains(dir, "/_tasks/")
 		return file(rel) || tasks && strings.HasSuffix(name, ".json") && !strings.Contains(name, "~")
 	}
 	return r

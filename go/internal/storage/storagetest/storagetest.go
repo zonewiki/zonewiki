@@ -84,31 +84,31 @@ var alice, tildeAlice = place.UserFolder("alice"), place.SpacesDir + "/" + place
 // file, a page in a folder or under a name the rules refuse, .zone's and
 // .git's files, a file that isn't markdown).
 var pagesWiki = map[string]string{
-	"index.md":                    "# Home\r\nline\r\n",
-	"empty.md":                    "",
-	"notes/a.md":                  "# A\n",
-	"notes/deep/b.md":             "# B\n",
-	"notes-x/c.md":                "# C\n",
-	"spaces/dev/d.md":             "# D\n",
-	alice + "/e.md":               "# E\n",
-	alice + "/_assets/up.md":      "upload",
-	"_tasks/tasks.md":             "tasks",
-	"_x/page.md":                  "no page",
-	".zone/config.md":             "secret",
-	".git/HEAD.md":                "ref",
-	"notes/a.txt":                 "no page",
-	"notes/~x/f.md":               "a ~ out of place",
-	"bad\x01name.md":              "a refused rune",
-	`"quoted.md`:                  "a leading quote",
-	tildeAlice + "/g.md":          "a ~ out of place",
-	"notes/con.md":                "a device's name",
-	"lost+found/lost.md":          "the file system's own folder",
-	"top-only/_assets/upload.pdf": "an upload in a folder with no page",
+	"index.md":                         "# Home\r\nline\r\n",
+	"empty.md":                         "",
+	"notes/a.md":                       "# A\n",
+	"notes/deep/b.md":                  "# B\n",
+	"notes-x/c.md":                     "# C\n",
+	place.SpaceFolder("dev") + "/d.md": "# D\n",
+	alice + "/e.md":                    "# E\n",
+	alice + "/_assets/up.md":           "upload",
+	"_tasks/tasks.md":                  "tasks",
+	"_x/page.md":                       "no page",
+	".zone/config.md":                  "secret",
+	".git/HEAD.md":                     "ref",
+	"notes/a.txt":                      "no page",
+	"notes/~x/f.md":                    "a ~ out of place",
+	"bad\x01name.md":                   "a refused rune",
+	`"quoted.md`:                       "a leading quote",
+	tildeAlice + "/g.md":               "a ~ out of place",
+	"notes/con.md":                     "a device's name",
+	"lost+found/lost.md":               "the file system's own folder",
+	"top-only/_assets/upload.pdf":      "an upload in a folder with no page",
 	place.UserFolder("bob") + "/_assets/scan.jpeg": "bob's upload",
 }
 
 // pagesThere: the pages of pagesWiki.
-var pagesThere = []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b", "spaces/dev/d", alice + "/e"}
+var pagesThere = []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b", place.SpaceFolder("dev") + "/d", alice + "/e"}
 
 // refusedNames: slugs no method may reach a file by: they leave the wiki,
 // name the store's own files, or the rules refuse them (each is a file of
@@ -167,7 +167,7 @@ func RunPages(t *testing.T, make Maker, unlistable Unlistable) {
 		// The refused ones in spaces/dev sort before its page d.md and
 		// after it: Folders("spaces") looks into spaces/dev and must not
 		// go into them.
-		for _, rel := range []string{"notes/long", "only/long", "lost+found", "_x", ".git", "spaces/dev/.git", "spaces/dev/_x", "spaces/dev/~x"} {
+		for _, rel := range []string{"notes/long", "only/long", "lost+found", "_x", ".git", place.SpaceFolder("dev") + "/.git", place.SpaceFolder("dev") + "/_x", place.SpaceFolder("dev") + "/~x"} {
 			unlistable(t, st, rel)
 		}
 		contractFailedListing(t, ctx, st)
@@ -247,9 +247,9 @@ func contractListing(t *testing.T, ctx context.Context, st storage.Pages, list f
 		{`Under("notes")`, storage.Under("notes"), []string{"notes/a", "notes/deep/b"}},
 		{`In("notes")`, storage.In("notes"), []string{"notes/a"}},
 		{"Under(alice)", storage.Under(alice), []string{alice + "/e"}},
-		{`Whole().But("spaces")`, storage.Whole().But("spaces"), []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b"}},
-		{`Whole().But("notes/a", "index")`, storage.Whole().But("notes/a", "index"), []string{"empty", "notes-x/c", "notes/deep/b", "spaces/dev/d", alice + "/e"}},
-		{`In("").And(Under("spaces"))`, storage.In("").And(storage.Under("spaces")), []string{"empty", "index", "spaces/dev/d", alice + "/e"}},
+		{`Whole().But("spaces")`, storage.Whole().But(place.SpacesDir), []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b"}},
+		{`Whole().But("notes/a", "index")`, storage.Whole().But("notes/a", "index"), []string{"empty", "notes-x/c", "notes/deep/b", place.SpaceFolder("dev") + "/d", alice + "/e"}},
+		{`In("").And(Under("spaces"))`, storage.In("").And(storage.Under(place.SpacesDir)), []string{"empty", "index", place.SpaceFolder("dev") + "/d", alice + "/e"}},
 		{`Under("missing")`, storage.Under("missing"), nil},
 		{"zero", storage.Scope{}, nil},
 		{"Under()", storage.Under(), nil},
@@ -278,13 +278,13 @@ func contractListing(t *testing.T, ctx context.Context, st storage.Pages, list f
 // the rules refuse.
 func contractFolders(t *testing.T, ctx context.Context, st storage.Pages) {
 	cases := map[string][]string{
-		"":             {"notes", "notes-x", "spaces", "top-only"},
-		"notes":        {"notes/deep"},
-		"spaces":       {"spaces/dev", place.UsersDir},
-		place.UsersDir: {alice, place.UserFolder("bob")},
-		alice:          nil,
-		"missing":      nil,
-		"notes/a":      nil,
+		"":              {"notes", "notes-x", place.SpacesDir, "top-only"},
+		"notes":         {"notes/deep"},
+		place.SpacesDir: {place.SpaceFolder("dev"), place.UsersDir},
+		place.UsersDir:  {alice, place.UserFolder("bob")},
+		alice:           nil,
+		"missing":       nil,
+		"notes/a":       nil,
 	}
 	for under, want := range cases {
 		got, err := st.Folders(ctx, under)
@@ -323,7 +323,7 @@ func contractFailedListing(t *testing.T, ctx context.Context, st storage.Pages) 
 				t.Errorf("%s(%+v): a Skipped that names no folder it couldn't go into: %v", name, in, err)
 			}
 		}
-		for _, in := range []storage.Scope{storage.In(""), storage.Under("spaces"), storage.Whole().But("notes", "only")} {
+		for _, in := range []storage.Scope{storage.In(""), storage.Under(place.SpacesDir), storage.Whole().But("notes", "only")} {
 			if err := list(in); err != nil {
 				t.Errorf("%s(%+v), which doesn't cover it: %v", name, in, err)
 			}
@@ -334,7 +334,7 @@ func contractFailedListing(t *testing.T, ctx context.Context, st storage.Pages) 
 			t.Errorf("Folders(%q) over a folder that can't be listed: %q, %v", under, got, err)
 		}
 	}
-	if got, err := st.Folders(ctx, "spaces"); err != nil || len(got) != 2 {
+	if got, err := st.Folders(ctx, place.SpacesDir); err != nil || len(got) != 2 {
 		t.Errorf("Folders(\"spaces\"), past none: %q, %v", got, err)
 	}
 }
@@ -351,7 +351,7 @@ func contractPastRefused(t *testing.T, ctx context.Context, st storage.Pages) {
 		t.Errorf("Texts past folders the rules refuse: %v", err)
 	}
 	got, err := st.Folders(ctx, "")
-	if slices.Sort(got); err != nil || !slices.Equal(got, []string{"notes", "notes-x", "spaces", "top-only"}) {
+	if slices.Sort(got); err != nil || !slices.Equal(got, []string{"notes", "notes-x", place.SpacesDir, "top-only"}) {
 		t.Errorf("Folders(\"\") past folders the rules refuse: %q, %v", got, err)
 	}
 }
