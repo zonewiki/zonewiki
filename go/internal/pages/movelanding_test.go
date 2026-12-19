@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -34,11 +35,11 @@ func TestAFileThatComesWhereACopyGoesAfterThePlanStopsTheMove(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() { putFile(t, cn, "spaces/dev/_assets/a.png", []byte("bob's")) })
-	if err == nil || moveLandingFile(cn, "spaces/dev/_assets/a.png") != "bob's" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
-		t.Errorf("moved past a file that came where its copy goes: %v; the file %q", err, moveLandingFile(cn, "spaces/dev/_assets/a.png"))
+	err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() { putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("bob's")) })
+	if err == nil || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")) != "bob's" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
+		t.Errorf("moved past a file that came where its copy goes: %v; the file %q", err, moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")))
 	}
 }
 
@@ -49,15 +50,15 @@ func TestAnUploadThatCantBeOpenedStopsTheMove(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	src := filepath.Join(cn.Cfg.Data, "_assets", "a.png")
+	src := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "a.png")
 	t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
-	err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() { _ = os.Chmod(src, 0) })
-	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
+	err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() { _ = os.Chmod(src, 0) })
+	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Errorf("moved with an upload it couldn't copy: %v", err)
 	}
-	if _, serr := os.Lstat(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets/a.png")); serr == nil {
+	if _, serr := os.Lstat(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png"))); serr == nil {
 		t.Error("a copy is left")
 	}
 }
@@ -87,7 +88,7 @@ func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
 func TestAMovesCopiesAskForRoom(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, "_assets/big.bin", make([]byte, 4096))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "big.bin"), make([]byte, 4096))
 	putFile(t, cn, "x.md", []byte("# X\n\n[b](/_assets/big.bin)\n"))
 	if err := storeCommit(t, cn, "alice", "Big", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
@@ -96,8 +97,8 @@ func TestAMovesCopiesAskForRoom(t *testing.T) {
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 100
 	cn.Current.Store(&s)
-	err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() {})
-	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/_assets/big.bin") != "" {
+	err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() {})
+	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "big.bin")) != "" {
 		t.Errorf("copies past the room: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
@@ -27,9 +28,9 @@ import (
 func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
 	storeOnDiskOnly(t, "a temp-like file git tracks, links and hidden folders on disk")
 	cn := importOpContent(t)
-	gone := []string{".x.md.tmp-1", "notes/deep/.p.md.tmp-42", "_assets/.a.png.tmp-7", "notes/.~.tmp-3", "_assets/.~.tmp-9"}
+	gone := []string{".x.md.tmp-1", "notes/deep/.p.md.tmp-42", layouttest.Uploads(layouttest.Main, ".a.png.tmp-7"), "notes/.~.tmp-3", layouttest.Uploads(layouttest.Main, ".~.tmp-9")}
 	kept := []string{"notes/.y.md.tmp-01", "notes/y.md.tmp-3", "notes/.y.md.tmp-x", "notes/.y.md.tmp--1",
-		"notes/.tracked.md.tmp-5", ".zone/.cache.tmp-4", "_tasks/.tasks.json.tmp-6x", "notes/.fresh.md.tmp-8"}
+		"notes/.tracked.md.tmp-5", ".zone/.cache.tmp-4", layouttest.Tasks(layouttest.Main, ".tasks.json.tmp-6x"), "notes/.fresh.md.tmp-8"}
 	for _, rel := range append(append([]string{"~odd/a.md"}, gone...), kept...) {
 		putFile(t, cn, rel, []byte("half"))
 		if rel != "notes/.fresh.md.tmp-8" {
@@ -93,7 +94,7 @@ func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		return // the SQLite store writes no temp file in the wiki's folder: the upload landed in its database
 	}
-	if temps, err := atomicfile.TempsIn(filepath.Join(cn.Cfg.Data, "_assets")); err != nil || len(temps) != 0 {
+	if temps, err := atomicfile.TempsIn(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main))); err != nil || len(temps) != 0 {
 		t.Errorf("temp files left: %q %v", temps, err)
 	}
 }
@@ -106,9 +107,9 @@ func TestAStartSweepsNoLinkedUploadsFolder(t *testing.T) {
 		cn := importOpContent(t)
 		cn.Cfg.Caps.History = git
 		assets, inAssets := cutTempsOutside(t, ".theirs.png.tmp-7")
-		space, inSpace := cutTempsOutside(t, "_assets/.theirs.png.tmp-8")
-		_ = os.RemoveAll(filepath.Join(cn.Cfg.Data, "_assets"))
-		for link, to := range map[string]string{"_assets": assets, "spaces/ext": space} {
+		space, inSpace := cutTempsOutside(t, layouttest.Uploads(layouttest.Main, ".theirs.png.tmp-8"))
+		_ = os.RemoveAll(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main)))
+		for link, to := range map[string]string{layouttest.Uploads(layouttest.Main): assets, layouttest.Space("ext"): space} {
 			if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, link)), 0o777); err != nil {
 				t.Fatal(err)
 			}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -22,8 +23,8 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
-	putFile(t, cn, "_assets/a.png", []byte("kept"))
-	*fault = x4Unreadable("_assets")
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
+	*fault = x4Unreadable(layouttest.Uploads(layouttest.Main))
 	want := msgUploadUnwritable.With("a.png").String()
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
@@ -38,7 +39,7 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 		t.Error("a name the store can't look at was free")
 	}
 	*fault = nil
-	if names := moveAssetNames(t, cn); len(names) != 1 || uploadLandingFile(t, cn, "_assets/a.png") != "kept" {
+	if names := moveAssetNames(t, cn); len(names) != 1 || uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")) != "kept" {
 		t.Errorf("the folder holds %q", names)
 	}
 }
@@ -189,15 +190,15 @@ func TestOnSQLiteAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 	cn.PageStore()
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
 	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
-	writersLand(t, cn, "bob", "spaces/cellar/draft.md", "# P\n", true)
+	writersLand(t, cn, "bob", layouttest.Space("cellar", "draft.md"), "# P\n", true)
 	alice := access.AsUser("alice")
-	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(cn, alice, "spaces/garden/beds", "spaces/shed/beds")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"), "", yesTo(cn, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"))); err != nil {
 		t.Fatal(err)
 	}
-	if got := x4Uncommitted(t, cn); !slices.Equal(got, []string{"spaces/cellar/draft.md"}) {
+	if got := x4Uncommitted(t, cn); !slices.Equal(got, []string{layouttest.Space("cellar", "draft.md")}) {
 		t.Errorf("left as drafts: %q; want cellar's", got)
 	}
-	if w, err := cn.Writer("spaces/cellar/draft.md"); w != "bob" || err != nil {
+	if w, err := cn.Writer(layouttest.Space("cellar", "draft.md")); w != "bob" || err != nil {
 		t.Errorf("the draft's writer: %q %v", w, err)
 	}
 }
@@ -214,11 +215,11 @@ func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	cn.Cfg.Caps.History = true
 	cn.PageStore()
 	files := placeLinks(t, cn, "x", "~alice")
-	movesPage(t, cn, "spaces/~/alice/other.md")
-	movesPage(t, cn, "spaces/dev/loose.md")
-	writersLand(t, cn, "alice", "spaces/~/alice/links.md", "See [[x]].\n\nHers.\n", true)
-	writersLand(t, cn, "alice", "spaces/~/alice/other.md", "# P\n\nHers.\n", true)
-	writersLand(t, cn, "carol", "spaces/dev/loose.md", "# P\n\nCarol's.\n", true)
+	movesPage(t, cn, layouttest.Own("alice", "other.md"))
+	movesPage(t, cn, layouttest.Space("dev", "loose.md"))
+	writersLand(t, cn, "alice", layouttest.Own("alice", "links.md"), "See [[x]].\n\nHers.\n", true)
+	writersLand(t, cn, "alice", layouttest.Own("alice", "other.md"), "# P\n\nHers.\n", true)
+	writersLand(t, cn, "carol", layouttest.Space("dev", "loose.md"), "# P\n\nCarol's.\n", true)
 	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +234,7 @@ func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Errorf("her page's versions: %q by %q, %q by %q; want Zonewiki's re-pointing after her draft, landed as hers",
 			log[0].Msg, log[0].Author, log[1].Msg, log[1].Author)
 	}
-	if got := x4Uncommitted(t, cn); !slices.Equal(got, []string{"spaces/dev/loose.md", "spaces/~/alice/other.md"}) {
+	if got := x4Uncommitted(t, cn); !slices.Equal(got, []string{layouttest.Space("dev", "loose.md"), layouttest.Own("alice", "other.md")}) {
 		t.Errorf("left as drafts: %q; want her other draft and carol's alone", got)
 	}
 }

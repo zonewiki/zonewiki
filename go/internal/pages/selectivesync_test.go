@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -22,7 +23,7 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		cn.Cfg.Sync = on
 		synced := pastContentSelectiveSyncs(t, nil)
-		assets := filepath.Join(cn.Cfg.Data, "_assets")
+		assets := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main))
 		if err := cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("index"), "new.bin", strings.NewReader("bytes"), "", shared.UploadSeen{}); err != nil {
 			t.Fatal(err)
 		}
@@ -40,13 +41,13 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		mw := movesWiki(t)
 		mwph := sharedtest.HoldPages(t, mw)
 		mw.Cfg.Sync = on
-		movesPutFile(t, mw, "_assets/a.png", []byte("a"))
+		movesPutFile(t, mw, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 		movesPutFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 		before = len(synced())
-		if err := moveLandingPage(mwph, mw, "x", "spaces/dev/x2", func() {}); err != nil {
+		if err := moveLandingPage(mwph, mw, "x", layouttest.Space("dev", "x2"), func() {}); err != nil {
 			t.Fatal(err)
 		}
-		if got := synced()[before:]; pastContentSyncedIn(got, filepath.Join(mw.Cfg.Data, "spaces/dev/_assets")) != map[bool]int{true: 1, false: 0}[on] {
+		if got := synced()[before:]; pastContentSyncedIn(got, filepath.Join(mw.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) != map[bool]int{true: 1, false: 0}[on] {
 			t.Errorf("ZONE_SYNC %v: the move's copy synced %q", on, got)
 		}
 	}
@@ -63,7 +64,7 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 		if ok, _ := filepath.Match(atomicfile.TempGlob, name); ok {
 			name = name[1:strings.LastIndex(name, ".tmp-")]
 		}
-		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Base(filepath.Dir(path)) == "_assets" && pagefiles.Exists(filepath.Join(filepath.Dir(path), name)) {
+		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Base(filepath.Dir(path)) == layouttest.Uploads(layouttest.Main) && pagefiles.Exists(filepath.Join(filepath.Dir(path), name)) {
 			named = append(named, path)
 		}
 	}
@@ -77,9 +78,9 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	mw := movesWiki(t)
 	mwph := sharedtest.HoldPages(t, mw)
 	mw.Cfg.Sync = true
-	movesPutFile(t, mw, "_assets/a.png", []byte("a"))
+	movesPutFile(t, mw, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	if err := moveLandingPage(mwph, mw, "x", "spaces/dev/x2", func() {}); err != nil {
+	if err := moveLandingPage(mwph, mw, "x", layouttest.Space("dev", "x2"), func() {}); err != nil {
 		t.Fatal(err)
 	}
 	if len(named) != 0 {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -22,7 +23,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	commitPage(t, cn, "a.md", "bob", "Update a")
-	commitPage(t, cn, "spaces/~/bob/b.md", "bob", "Update b")
+	commitPage(t, cn, layouttest.Own("bob", "b.md"), "bob", "Update b")
 	storeByHand(t, cn, "a.md", storeText("# P\n\ntyped, not saved\n"))
 	head := storeHead(t, cn)
 	ok := []PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
@@ -33,9 +34,9 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	}{
 		{"a new page that is there", PageWrite{Slug: "a", Text: "x", IsNew: true}, refusal.RefusedExists},
 		{"a page that isn't there", PageWrite{Slug: "missing", Text: "x"}, refusal.RefusedNotFound},
-		{"another user's private page", PageWrite{Slug: "spaces/~/bob/b", Text: "x"}, refusal.RefusedNotFound},
-		{"a new page in another user's folder", PageWrite{Slug: "spaces/~/bob/c", Text: "x", IsNew: true}, refusal.RefusedNotFound},
-		{"a new page in a hidden folder", PageWrite{Slug: "_assets/c", Text: "x", IsNew: true}, refusal.RefusedInvalid},
+		{"another user's private page", PageWrite{Slug: layouttest.Own("bob", "b"), Text: "x"}, refusal.RefusedNotFound},
+		{"a new page in another user's folder", PageWrite{Slug: layouttest.Own("bob", "c"), Text: "x", IsNew: true}, refusal.RefusedNotFound},
+		{"a new page in a hidden folder", PageWrite{Slug: layouttest.Uploads(layouttest.Main, "c"), Text: "x", IsNew: true}, refusal.RefusedInvalid},
 		{"a page named twice", PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)

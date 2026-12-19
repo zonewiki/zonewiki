@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -27,8 +28,8 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 	cn.SeenEditing(&shared.Req{User: access.AsUser("carol"), Sharing: true}, "a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(&shared.Req{}, "a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(nil, "a", editingPage, "", false, "", "", at)
-	cn.SeenEditing(alice, "spaces/~/alice/mine", editingPage, "## C#", true, "", "", at)
-	cn.SeenEditing(bob, "spaces/~/alice/mine", editingPage, "", false, "", "", at) // not his to write
+	cn.SeenEditing(alice, layouttest.Own("alice", "mine"), editingPage, "## C#", true, "", "", at)
+	cn.SeenEditing(bob, layouttest.Own("alice", "mine"), editingPage, "", false, "", "", at) // not his to write
 	for _, c := range []struct {
 		name string
 		rq   *shared.Req
@@ -42,8 +43,8 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 		{"in sharing mode", &shared.Req{User: access.AsUser("vera"), Sharing: true}, "a", nil},
 		{"to no user", &shared.Req{}, "a", nil},
 		{"to no request", nil, "a", nil},
-		{"a page bob doesn't see", bob, "spaces/~/alice/mine", nil},
-		{"one's own page, alone on it", alice, "spaces/~/alice/mine", nil},
+		{"a page bob doesn't see", bob, layouttest.Own("alice", "mine"), nil},
+		{"one's own page, alone on it", alice, layouttest.Own("alice", "mine"), nil},
 	} {
 		if got := cn.editingNow(c.rq, c.slug, at); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)

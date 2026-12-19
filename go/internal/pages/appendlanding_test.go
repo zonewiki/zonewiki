@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -94,7 +95,7 @@ func TestAnAppendToAPageNamedThroughDotDotLands(t *testing.T) {
 	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "spaces/ops/../dev/x", "Idea", ""); err != nil {
 		t.Fatalf("append through ..: %v", err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/x.md")); !strings.Contains(got, "## Idea") || (storePage(cn, note+".md") != "") {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "x.md"))); !strings.Contains(got, "## Idea") || (storePage(cn, note+".md") != "") {
 		t.Errorf("the page %q, the note there %v", got, (storePage(cn, note+".md") != ""))
 	}
 }
@@ -111,7 +112,7 @@ func appendNamesWiki(t *testing.T) (*Pages, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"spaces/~/alice/l.md", "spaces/dev/l.md", "spaces/far/l.md"} {
+	for _, f := range []string{layouttest.Own("alice", "l.md"), layouttest.Space("dev", "l.md"), layouttest.Space("far", "l.md")} {
 		putFile(t, cn, f, []byte("# L\n\nsee [["+note+"]]\n"))
 	}
 	if err := storeCommit(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
@@ -160,7 +161,7 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "spaces/dev/bob-is-fired/../../../y", "Idea", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"spaces/far/l.md", "spaces/dev/l.md", "spaces/~/alice/l.md"} {
+	for _, f := range []string{layouttest.Space("far", "l.md"), layouttest.Space("dev", "l.md"), layouttest.Own("alice", "l.md")} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, f)); got != "# L\n\nsee [[y#Idea]]\n" {
 			t.Errorf("%s: %q", f, got)
 		}
@@ -194,7 +195,7 @@ func TestAnAppendOfANoteNamedThroughDotDotRepointsItsLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	putFile(t, cn, "spaces/~/alice/l2.md", []byte("# L2\n\nsee [["+note2+"]]\n"))
+	putFile(t, cn, layouttest.Own("alice", "l2.md"), []byte("# L2\n\nsee [["+note2+"]]\n"))
 	if err := storeCommit(t, cn, "alice", "The link to note2", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +203,7 @@ func TestAnAppendOfANoteNamedThroughDotDotRepointsItsLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/~/alice/l2.md")); got != "# L2\n\nsee [[y#Other]]\n" {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "l2.md"))); got != "# L2\n\nsee [[y#Other]]\n" {
 		t.Errorf("the link to note2: %q", got)
 	}
 	if (storePage(cn, note2+".md") != "") || !(storePage(cn, note1+".md") != "") {

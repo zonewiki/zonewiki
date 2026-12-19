@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -169,7 +170,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
-		"spaces/~/alice/x": "# X\n", "spaces/~/bob/y": "# Y\n", "notes/a": "# A\n"})
+		layouttest.Own("alice", "x"): "# X\n", layouttest.Own("bob", "y"): "# Y\n", "notes/a": "# A\n"})
 	if in, err := cn.seenScope(access.AsUser("alice")); err != nil || in.Covers("spaces") || !in.Covers("index") {
 		t.Errorf("not named yet: %v", err)
 	}
@@ -179,8 +180,8 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A page named private or groups is the main space's, as index is.
-	for rel, want := range map[string]bool{"index": true, "private": true, "Groups": true, "notes/a": true, "spaces/~/alice/x": true,
-		"spaces": false, "spaces/~/bob/y": false, "spaces/x": false} {
+	for rel, want := range map[string]bool{"index": true, "private": true, "Groups": true, "notes/a": true, layouttest.Own("alice", "x"): true,
+		"spaces": false, layouttest.Own("bob", "y"): false, layouttest.Space("x"): false} {
 		if in.Covers(rel) != want {
 			t.Errorf("%s: covered %v, want %v", rel, !want, want)
 		}
@@ -191,10 +192,10 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 // spaces' folder: a page refused there is refused with a space's words, and
 // spaces/ itself is offered as no page's folder.
 func TestSpacesStaysTheSpacesFolderOnceTheUsersAreGone(t *testing.T) {
-	cn := testPages(t, map[string]string{"spaces/dev/plan": "# Plan\n", "notes/a": "# A\n"})
+	cn := testPages(t, map[string]string{layouttest.Space("dev", "plan"): "# Plan\n", "notes/a": "# A\n"})
 	cn.Settings().Users = nil
-	if got := cn.NotYoursFolder("spaces/dev/x").String(); got != "that folder is a space's you aren't in" {
-		t.Errorf("spaces/dev/x refused with %q", got)
+	if got := cn.NotYoursFolder(layouttest.Space("dev", "x")).String(); got != "that folder is a space's you aren't in" {
+		t.Errorf(layouttest.Space("dev", "x refused with %q"), got)
 	}
 	if got := cn.pageFolders(nil); slices.Contains(got, "spaces") || !slices.Contains(got, "notes") {
 		t.Errorf("the folders offered: %q", got)

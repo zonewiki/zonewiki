@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 )
 
 // The drafts another user left are the ones committed in their name
@@ -50,7 +51,7 @@ func TestDraftOnlyTicksAgainstTheNewestVersion(t *testing.T) {
 		{"ticked and unticked", "a.md", "# A\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n- [ ] two\n", true},
 		{"ticked, and a word typed", "a.md", "# A\n\n- [x] one more <!--d:2026-12-17T09:00:00-->\n- [ ] two\n", false},
 		{"never in a version", "new.md", "# New\n\n- [x] one\n", false},
-		{"not a page (no draft written)", "_assets/list.txt", "", false},
+		{"not a page (no draft written)", layouttest.Uploads(layouttest.Main, "list.txt"), "", false},
 	} {
 		if c.text != "" {
 			x1LandDraft(t, cn, c.rel, "alice", c.text)

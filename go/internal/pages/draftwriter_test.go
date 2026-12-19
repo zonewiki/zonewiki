@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
@@ -15,7 +16,7 @@ import (
 // commas.
 func draftWriterTold(t *testing.T, cn *Pages) {
 	t.Helper()
-	for _, rel := range []string{"a.md", "v.md", "h.md", "s.md", "w.md", "spaces/~/alice/mine.md"} {
+	for _, rel := range []string{"a.md", "v.md", "h.md", "s.md", "w.md", layouttest.Own("alice", "mine.md")} {
 		versionsTestWrite(t, cn, rel, "# Page\n", "Create "+rel)
 	}
 	x1LandDraft(t, cn, "a.md", "bob", "# Page\n\nbob typed\n")
@@ -25,7 +26,7 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 	x1LandDraft(t, cn, "s.md", "bob", "# Page\n\nalice typed\n\nbob typed\n")
 	x1LandDraft(t, cn, "w.md", store.Visitor, "# Page\n\na visitor typed\n")
 	x1LandDraft(t, cn, "w.md", "bob", "# Page\n\na visitor typed\n\nbob typed\n")
-	x1LandDraft(t, cn, "spaces/~/alice/mine.md", "alice", "# Page\n\nalice typed\n")
+	x1LandDraft(t, cn, layouttest.Own("alice", "mine.md"), "alice", "# Page\n\nalice typed\n")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	for _, c := range []struct {
 		name string
@@ -46,8 +47,8 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 		{"sharing mode", &shared.Req{User: alice, Sharing: true}, "a", ""},
 		{"no user", &shared.Req{}, "a", ""},
 		{"no request", nil, "a", ""},
-		{"a page the reader doesn't see", &shared.Req{User: bob}, "spaces/~/alice/mine", ""},
-		{"one's private page", &shared.Req{User: alice}, "spaces/~/alice/mine", "alice"},
+		{"a page the reader doesn't see", &shared.Req{User: bob}, layouttest.Own("alice", "mine"), ""},
+		{"one's private page", &shared.Req{User: alice}, layouttest.Own("alice", "mine"), "alice"},
 	} {
 		if got := strings.Join(cn.DraftWriters(c.rq, c.slug), ","); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)

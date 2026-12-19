@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -63,7 +64,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			return err
 		}},
 		{"upload plan", func(*Pages) string { return "draft" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.PlanUploads(map[string]string{"draft": "spaces/garden/draft"})
+			_, err := cn.PlanUploads(map[string]string{"draft": layouttest.Space("garden", "draft")})
 			return err
 		}},
 	}
@@ -92,7 +93,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 		})
 	}
 	cn, _, _ := x5FailingWiki(t)
-	if _, err := cn.PlanUploads(map[string]string{"gone": "spaces/garden/gone"}); err != nil {
+	if _, err := cn.PlanUploads(map[string]string{"gone": layouttest.Space("garden", "gone")}); err != nil {
 		t.Errorf("a page that isn't there refused the plan: %v", err)
 	}
 }
@@ -107,8 +108,8 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	writersLand(t, cn, "alice", "f/a.md", "# A\n", false)
-	writersLand(t, cn, "alice", "spaces/~/alice/f/a.md", "# A\n", false)
-	writersLand(t, cn, "bob", "spaces/~/bob/b.md", "# B\n", false)
+	writersLand(t, cn, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", false)
+	writersLand(t, cn, "bob", layouttest.Own("bob", "b.md"), "# B\n", false)
 	*skip = "f/m"
 	_, err := cn.CheckFolderPages(alice, "f", "g", "")
 	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != MsgFolderMoveUnread.With("f").String() {
@@ -120,13 +121,13 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	if pageWritesText(t, cn, "f/a") != "# A\n" || pageWritesText(t, cn, "g/a") != "" {
 		t.Error("f/a moved")
 	}
-	*skip = "spaces/~/alice/f/m"
-	_, err = cn.CheckFolderPages(bob, "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~/alice/f")
+	*skip = layouttest.Own("alice", "f/m")
+	_, err = cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "g", "")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, layouttest.Own("alice", "f"))
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
-	_, err = cn.CheckFolderPages(alice, "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, "spaces/~/alice/f")
+	_, err = cn.CheckFolderPages(alice, layouttest.Own("alice", "f"), "g", "")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, layouttest.Own("alice", "f"))
 	*skip = ""
 	if paths, err := cn.CheckFolderPages(alice, "f", "g", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder listed whole: %v, %v", paths, err)
@@ -139,21 +140,21 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	cn, slug, _ := x5FailingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writersLand(t, cn, "alice", "spaces/garden/plan.md", "# Plan\n", false)
-	writersLand(t, cn, "alice", "spaces/~/alice/notes.md", "# Notes\n\nSee [[plan]].\n", false)
+	writersLand(t, cn, "alice", layouttest.Space("garden", "plan.md"), "# Plan\n", false)
+	writersLand(t, cn, "alice", layouttest.Own("alice", "notes.md"), "# Notes\n\nSee [[plan]].\n", false)
 	*slug = "plan"
 	var err error
 	said := stderrOf(t, func() {
-		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/garden/plan")
+		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, layouttest.Own("alice", "notes"), "plan", layouttest.Space("garden", "plan"))
 	})
 	*slug = ""
-	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/garden/plan", "plan").String() || errors.Is(err, errX5Failing) {
+	if err == nil || err.Error() != msgPageNotLookedFor.With(layouttest.Space("garden", "plan"), "plan").String() || errors.Is(err, errX5Failing) {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
 	}
 	if !strings.Contains(said, "relink: plan couldn't be looked up") || !strings.Contains(said, errX5Failing.Error()) {
 		t.Errorf("the log: %q", said)
 	}
-	if got := pageWritesText(t, cn, "spaces/~/alice/notes"); got != "# Notes\n\nSee [[plan]].\n" {
+	if got := pageWritesText(t, cn, layouttest.Own("alice", "notes")); got != "# Notes\n\nSee [[plan]].\n" {
 		t.Errorf("the page changed: %q", got)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -26,21 +27,21 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	if err != nil || there {
 		t.Fatalf("nothing there yet: %v %v", there, err)
 	}
-	storeByHand(t, cn, "_assets/a.png", storeText("theirs"))
+	storeByHand(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), storeText("theirs"))
 	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
 		t.Errorf("an upload over a file put there since: %v", err)
 	}
-	if got := uploadLandingFile(t, cn, "_assets/a.png"); got != "theirs" {
+	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "theirs" {
 		t.Errorf("the file put there since holds %q", got)
 	}
 	if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
 		t.Fatal(err)
 	}
-	storeByHand(t, cn, "_assets/a.png", storeText("changed again"))
+	storeByHand(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), storeText("changed again"))
 	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
 		t.Errorf("an upload over a file changed since it was seen: %v", err)
 	}
-	if got := uploadLandingFile(t, cn, "_assets/a.png"); got != "changed again" {
+	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "changed again" {
 		t.Errorf("the file changed since holds %q", got)
 	}
 	if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
@@ -49,7 +50,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); err != nil {
 		t.Fatal(err)
 	}
-	if got := uploadLandingFile(t, cn, "_assets/a.png"); got != "mine" {
+	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "mine" {
 		t.Errorf("over the file seen: %q", got)
 	}
 	if name, err := cn.StoreFreeUpload(ph, alice, main, "a.png", strings.NewReader("free"), ""); err != nil || name != "a-2.png" {
@@ -67,8 +68,8 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
-	putFile(t, cn, "_assets/a.png", []byte("kept"))
-	uploadLandingLocked(t, cn, "_assets", 0)
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
+	uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Main), 0)
 	want := msgUploadUnwritable.With("a.png").String()
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
@@ -82,8 +83,8 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	if _, err := cn.freeUploadName(main, "a.png"); err == nil {
 		t.Error("a name the store can't look at was free")
 	}
-	_ = os.Chmod(filepath.Join(cn.Cfg.Data, "_assets"), 0o777)
-	if names := moveAssetNames(t, cn); len(names) != 1 || uploadLandingFile(t, cn, "_assets/a.png") != "kept" {
+	_ = os.Chmod(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main)), 0o777)
+	if names := moveAssetNames(t, cn); len(names) != 1 || uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")) != "kept" {
 		t.Errorf("the folder holds %q", names)
 	}
 }
@@ -113,7 +114,7 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 			return func() { putFile(t, cn, "vault/garden.md", []byte("# Theirs\n")) }
 		},
 		"a file meanwhile": func(t *testing.T, cn *Pages) func() {
-			return func() { putFile(t, cn, "_assets/deck.pdf", []byte("theirs")) }
+			return func() { putFile(t, cn, layouttest.Uploads(layouttest.Main, "deck.pdf"), []byte("theirs")) }
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -127,7 +128,7 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 			if _, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", moveVaultPlan("vault"), src, "", ""); err == nil {
 				t.Fatal("imported")
 			}
-			if got := uploadLandingFile(t, cn, "_assets/pic.png"); got != "" {
+			if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != "" {
 				t.Errorf("a file of it left: %q", got)
 			}
 			if _, there := moveDataFile(t, cn, "vault/index.md"); there {
@@ -144,8 +145,8 @@ func TestImportLandingNameUntoldRefuses(t *testing.T) {
 	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	cn := importOpContent(t)
-	putFile(t, cn, "_assets/old.png", []byte("x"))
-	uploadLandingLocked(t, cn, "_assets", 0)
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "old.png"), []byte("x"))
+	uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Main), 0)
 	opts, err := cn.ImportOptions(access.AsUser("alice"), "vault")
 	if err != nil {
 		t.Fatal(err)

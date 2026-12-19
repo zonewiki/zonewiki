@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -20,26 +21,26 @@ func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, "spaces/~/alice/_assets/keep.png", []byte("hers"))
-	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces/~/bob"), 0o777); err != nil {
+	putFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "keep.png"), []byte("hers"))
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, layouttest.Own("bob")), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(cn.Cfg.Data, "spaces/~/alice/_assets"), filepath.Join(cn.Cfg.Data, "spaces/~/bob/_assets")); err != nil {
+	if err := os.Symlink(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Own("alice"))), filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Own("bob")))); err != nil {
 		t.Fatal(err)
 	}
-	bob, bobs := access.AsUser("bob"), cn.PlaceOf("spaces/~/bob/x")
+	bob, bobs := access.AsUser("bob"), cn.PlaceOf(layouttest.Own("bob", "x"))
 	if err := cn.StoreUpload(ph, bob, bobs, "x.png", bytes.NewReader([]byte("his")), "", shared.UploadSeen{}); err == nil {
 		t.Error("an upload into a linked uploads' folder was stored")
 	}
-	if _, err := cn.ImportOp(ph, bob, "spaces/~/bob/vault", moveVaultPlan("spaces/~/bob/vault"), moveVaultFiles, "", ""); err == nil {
+	if _, err := cn.ImportOp(ph, bob, layouttest.Own("bob", "vault"), moveVaultPlan(layouttest.Own("bob", "vault")), moveVaultFiles, "", ""); err == nil {
 		t.Error("an import's files went into a linked uploads' folder")
 	}
-	putFile(t, cn, "_assets/a.png", []byte("a"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, "shown.md", []byte("# Shown\n\n![a](/_assets/a.png)\n"))
-	if plan, err := cn.PlanUploads(map[string]string{"shown": "spaces/~/bob/shown"}); err == nil {
+	if plan, err := cn.PlanUploads(map[string]string{"shown": layouttest.Own("bob", "shown")}); err == nil {
 		t.Errorf("a move's copy planned into a linked uploads' folder: %q", copiesSaid(plan))
 	}
-	if names := uploadReadsNames(t, cn, "spaces/~/alice/_assets"); !slices.Equal(names, []string{"keep.png"}) {
+	if names := uploadReadsNames(t, cn, layouttest.Uploads(layouttest.Own("alice"))); !slices.Equal(names, []string{"keep.png"}) {
 		t.Errorf("alice's uploads: %q", names)
 	}
 }
@@ -50,16 +51,16 @@ func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
 func TestNoMoveCopyGoesOntoALinkAtItsName(t *testing.T) {
 	storeOnDiskOnly(t, "a symlink at an upload's name")
 	cn := importOpContent(t)
-	putFile(t, cn, "spaces/~/alice/_assets/a.png", []byte("a"))
-	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces/~/bob/_assets"), 0o777); err != nil {
+	putFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "a.png"), []byte("a"))
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Own("bob"))), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(cn.Cfg.Data, "spaces/~/alice/_assets/a.png"), filepath.Join(cn.Cfg.Data, "spaces/~/bob/_assets/a.png")); err != nil {
+	if err := os.Symlink(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Own("alice"), "a.png")), filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Own("bob"), "a.png"))); err != nil {
 		t.Fatal(err)
 	}
-	putFile(t, cn, "_assets/a.png", []byte("a"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, "shown.md", []byte("# Shown\n\n![a](/_assets/a.png)\n"))
-	if plan, err := cn.PlanUploads(map[string]string{"shown": "spaces/~/bob/shown"}); err == nil {
+	if plan, err := cn.PlanUploads(map[string]string{"shown": layouttest.Own("bob", "shown")}); err == nil {
 		t.Errorf("a move's copy planned onto a link at its name: %q", copiesSaid(plan))
 	}
 }

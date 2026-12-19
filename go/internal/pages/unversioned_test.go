@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -29,8 +30,8 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("q.md"))
 	}
 	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return strings.HasPrefix(rel, "spaces/") }); err != nil ||
-		!strings.HasPrefix(last("spaces/~/bob/new.md"), "bob: ") {
-		t.Errorf("bob's unsaved private file before alice's write: %v, %q", err, last("spaces/~/bob/new.md"))
+		!strings.HasPrefix(last(layouttest.Own("bob", "new.md")), "bob: ") {
+		t.Errorf("bob's unsaved private file before alice's write: %v, %q", err, last(layouttest.Own("bob", "new.md")))
 	}
 	cn.NoteDraft(at("notes/r.md"), "bob")
 	if n, err := cn.KeepPendingPages(ph, []string{at("p.md"), at("notes/r.md")}, "two"); err != nil || n != 2 ||
@@ -77,8 +78,8 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		t.Skip("no git")
 	}
 	for _, c := range []struct{ files, want string }{
-		{"spaces/dev/a.md spaces/dev/b.md", "Save 2 files in spaces/dev"},
-		{"spaces/~/alice/a.md spaces/~/alice/notes/b.md", "Save 2 files in spaces/~/alice"},
+		{layouttest.Space("dev", "a.md spaces/dev/b.md"), "Save 2 files in spaces/dev"},
+		{layouttest.Own("alice", "a.md spaces/~/alice/notes/b.md"), "Save 2 files in spaces/~/alice"},
 	} {
 		cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 		ph := sharedtest.HoldPages(t, cn)

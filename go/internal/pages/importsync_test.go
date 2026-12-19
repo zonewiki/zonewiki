@@ -12,6 +12,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -34,7 +35,7 @@ func importSyncTargets(cn *Pages, plan *mdimport.Plan) map[string]string {
 		targets[filepath.Join(cn.Cfg.Data, filepath.FromSlash(p.Slug)+".md")] = p.Text
 	}
 	for _, f := range plan.Files {
-		targets[filepath.Join(cn.Cfg.Data, "_assets", f.Name)] = string(moveVaultFiles[f.Src].Data)
+		targets[filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), f.Name)] = string(moveVaultFiles[f.Src].Data)
 	}
 	return targets
 }

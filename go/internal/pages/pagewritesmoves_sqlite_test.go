@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -107,25 +108,25 @@ func TestOnSQLiteAMoveOntoAGuidesPullOrIntoAnothersFolderIsRefused(t *testing.T)
 	// guide's page bob may not write (ReadOnly), not asked as a move to
 	// another space; alice's folder as hers (CanWrite), not asked either.
 	for what, err := range map[string]error{
-		"rename onto the guide's pull":     pageWritesErr(cn.CheckRename(bob, "spaces/garden/p", "spaces/garden/new", "")),
-		"note moved onto the guide's pull": cn.CheckQuicknoteMove(bob, note, "spaces/garden/new", ""),
+		"rename onto the guide's pull":     pageWritesErr(cn.CheckRename(bob, layouttest.Space("garden", "p"), layouttest.Space("garden", "new"), "")),
+		"note moved onto the guide's pull": cn.CheckQuicknoteMove(bob, note, layouttest.Space("garden", "new"), ""),
 	} {
 		if !pageWritesRefused(err, refusal.RefusedReadOnly) {
 			t.Errorf("bob's %s, checked: %v; want the guide's refusal", what, err)
 		}
 	}
 	for what, err := range map[string]error{
-		"rename onto the guide's pull":     pageWritesErr(cn.RenamePageOp(ph, bob, "spaces/garden/p", "spaces/garden/new", "", "x")),
-		"rename into alice's folder":       pageWritesErr(cn.RenamePageOp(ph, bob, "spaces/garden/p", "spaces/~/alice/stolen", "", "x")),
-		"note moved onto the guide's pull": pageWritesErr(cn.MoveQuicknote(ph, bob, note, "spaces/garden", "new", false, "", "x")),
-		"note moved into alice's folder":   pageWritesErr(cn.MoveQuicknote(ph, bob, note, "spaces/~/alice", "stolen", false, "", "x")),
+		"rename onto the guide's pull":     pageWritesErr(cn.RenamePageOp(ph, bob, layouttest.Space("garden", "p"), layouttest.Space("garden", "new"), "", "x")),
+		"rename into alice's folder":       pageWritesErr(cn.RenamePageOp(ph, bob, layouttest.Space("garden", "p"), layouttest.Own("alice", "stolen"), "", "x")),
+		"note moved onto the guide's pull": pageWritesErr(cn.MoveQuicknote(ph, bob, note, layouttest.Space("garden"), "new", false, "", "x")),
+		"note moved into alice's folder":   pageWritesErr(cn.MoveQuicknote(ph, bob, note, layouttest.Own("alice"), "stolen", false, "", "x")),
 	} {
 		if err == nil || strings.Contains(what, "alice's") && !strings.Contains(err.Error(), "another user's") {
 			t.Errorf("bob's %s: %v; want it refused, alice's folder as another user's", what, err)
 		}
 	}
-	if pageWritesText(t, cn, "spaces/garden/p") != "# P\n" || pageWritesText(t, cn, note) != "Bob's note.\n" ||
-		pageWritesText(t, cn, "spaces/garden/new") != "" || pageWritesText(t, cn, "spaces/~/alice/stolen") != "" {
+	if pageWritesText(t, cn, layouttest.Space("garden", "p")) != "# P\n" || pageWritesText(t, cn, note) != "Bob's note.\n" ||
+		pageWritesText(t, cn, layouttest.Space("garden", "new")) != "" || pageWritesText(t, cn, layouttest.Own("alice", "stolen")) != "" {
 		t.Error("a page or the note moved")
 	}
 }

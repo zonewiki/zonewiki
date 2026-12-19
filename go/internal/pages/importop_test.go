@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -19,13 +20,13 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	commitPage(t, cn, "taken/a.md", "bob", "Update taken/a")
-	writePageSaying(t, cn, "_assets/pic.png", "an upload of bob's")
-	if err := storeCommit(t, cn, "bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, "_assets", "pic.png")); err != nil {
+	writePageSaying(t, cn, layouttest.Uploads(layouttest.Main, "pic.png"), "an upload of bob's")
+	if err := storeCommit(t, cn, "bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "pic.png")); err != nil {
 		t.Fatal(err)
 	}
 	head := storeHead(t, cn)
 	status := cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout
-	pic, _ := moveDataFile(t, cn, "_assets/pic.png")
+	pic, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png"))
 
 	vault := func(f func(p *mdimport.Plan)) *mdimport.Plan {
 		p := moveVaultPlan("fresh")
@@ -53,9 +54,9 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		kind   refusal.Refusal
 	}{
 		{"an existing folder", "alice", "taken", vault(nil), false, refusal.RefusedExists},
-		{"another user's private folder", "alice", "spaces/~/bob/notes", vault(nil), false, refusal.RefusedNotFound},
-		{"a group's the asker isn't in", "bob", "spaces/dev/notes", vault(nil), false, refusal.RefusedNotFound},
-		{"a place's own folder", "alice", "spaces/dev", vault(nil), false, refusal.RefusedInvalid},
+		{"another user's private folder", "alice", layouttest.Own("bob", "notes"), vault(nil), false, refusal.RefusedNotFound},
+		{"a group's the asker isn't in", "bob", layouttest.Space("dev", "notes"), vault(nil), false, refusal.RefusedNotFound},
+		{"a place's own folder", "alice", layouttest.Space("dev"), vault(nil), false, refusal.RefusedInvalid},
 		{"a viewer", "vera", "fresh", vault(nil), false, refusal.RefusedReadOnly},
 		{"a full wiki", "alice", "fresh", vault(nil), true, refusal.RefusedFull},
 		{"an upload's name taken meanwhile", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[0].Name = "pic.png" }), false, refusal.RefusedExists},
@@ -79,10 +80,10 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		if now := cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout; now != status {
 			t.Errorf("%s: left %q", c.name, now)
 		}
-		if got, _ := moveDataFile(t, cn, "_assets/pic.png"); got != pic {
+		if got, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != pic {
 			t.Errorf("%s: bob's upload overwritten", c.name)
 		}
-		for _, dir := range []string{"fresh", "spaces/~/bob/notes", "spaces/dev"} {
+		for _, dir := range []string{"fresh", layouttest.Own("bob", "notes"), layouttest.Space("dev")} {
 			if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(dir))) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}
@@ -93,12 +94,12 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	}
 	// The uploads' folder of a place, made for files that then went again,
 	// goes too (the group's home, made first as a visit makes it, stays).
-	p := moveVaultPlan("spaces/dev/x")
-	p.Pages[1].Slug = "spaces/dev/x/_y/notes"
-	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "spaces/dev/x", p, moveVaultFiles, "", ""); err == nil {
+	p := moveVaultPlan(layouttest.Space("dev", "x"))
+	p.Pages[1].Slug = layouttest.Space("dev", "x/_y/notes")
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), layouttest.Space("dev", "x"), p, moveVaultFiles, "", ""); err == nil {
 		t.Error("a page in a hidden folder of a group's: imported")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces", "dev", "_assets")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces", "dev", layouttest.Uploads(layouttest.Main))) {
 		t.Error("the group's uploads folder was left")
 	}
 	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces", "dev", "x")) {
@@ -116,8 +117,8 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 func TestImportOptions(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	writePageSaying(t, cn, "spaces/~/alice/_assets/pic.png", "there")
-	storeMirror(t, cn, "spaces/~/alice/_assets/pic.png")
+	writePageSaying(t, cn, layouttest.Uploads(layouttest.Own("alice"), "pic.png"), "there")
+	storeMirror(t, cn, layouttest.Uploads(layouttest.Own("alice"), "pic.png"))
 	if _, err := cn.ImportOptions(access.AsUser("alice"), "index"); err != nil {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
 	}
@@ -134,8 +135,8 @@ func TestImportOptions(t *testing.T) {
 		t.Error("a folder with a page in it: no refusal")
 	}
 	for folder, kind := range map[string]refusal.Refusal{
-		"spaces/~/bob/x": refusal.RefusedNotFound, "_hidden/x": refusal.RefusedInvalid, "a//b": refusal.RefusedInvalid, "../x": refusal.RefusedInvalid,
-		"spaces/~/alice": refusal.RefusedInvalid, "spaces/~/alice/_assets": refusal.RefusedInvalid,
+		layouttest.Own("bob", "x"): refusal.RefusedNotFound, "_hidden/x": refusal.RefusedInvalid, "a//b": refusal.RefusedInvalid, "../x": refusal.RefusedInvalid,
+		layouttest.Own("alice"): refusal.RefusedInvalid, layouttest.Uploads(layouttest.Own("alice")): refusal.RefusedInvalid,
 	} {
 		if _, err := cn.ImportOptions(access.AsUser("alice"), folder); err == nil {
 			t.Errorf("%s: no refusal", folder)
@@ -147,11 +148,11 @@ func TestImportOptions(t *testing.T) {
 		t.Error("a viewer's import: no refusal")
 	}
 
-	o, err := cn.ImportOptions(access.AsUser("alice"), "spaces/~/alice/vault")
+	o, err := cn.ImportOptions(access.AsUser("alice"), layouttest.Own("alice", "vault"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Folder != "spaces/~/alice/vault" || o.PagePart("a:b") || !o.PagePart("notes") {
+	if o.Folder != layouttest.Own("alice", "vault") || o.PagePart("a:b") || !o.PagePart("notes") {
 		t.Errorf("folder %q, page parts", o.Folder)
 	}
 	if o.NoteRefused("agents") == "" || o.NoteRefused("claude") == "" || o.NoteRefused("notes") != "" {

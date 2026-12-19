@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -43,13 +44,13 @@ func moveAssetNames(t *testing.T, cn *Pages) []string {
 	t.Helper()
 	var names []string
 	if store.OpenerInUse() != nil {
-		infos, _ := cn.FileStore().List(t.Context(), "_assets")
+		infos, _ := cn.FileStore().List(t.Context(), layouttest.Uploads(layouttest.Main))
 		for _, f := range infos {
 			names = append(names, path.Base(f.Rel))
 		}
 		return names
 	}
-	entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "_assets"))
+	entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main)))
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
@@ -72,7 +73,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 		t.Errorf("a cut-off new upload left %q", names)
 	}
 	old := bytes.Repeat([]byte("o"), 4000)
-	storeByHand(t, cn, "_assets/old.bin", storeText(string(old)))
+	storeByHand(t, cn, layouttest.Uploads(layouttest.Main, "old.bin"), storeText(string(old)))
 	seen, _, err := cn.SeeUpload(main, "old.bin")
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +81,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if err := cn.StoreUpload(ph, access.AsUser("alice"), main, "old.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", seen); err == nil {
 		t.Fatal("a cut-off overwrite was stored")
 	}
-	if got, _ := storeRead(cn, "_assets/old.bin"); got != string(old) {
+	if got, _ := storeRead(cn, layouttest.Uploads(layouttest.Main, "old.bin")); got != string(old) {
 		t.Errorf("a cut-off overwrite left %d bytes of %q…", len(got), got[:min(len(got), 8)])
 	}
 	if names := moveAssetNames(t, cn); len(names) != 1 {
@@ -89,7 +90,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if err := cn.StoreUpload(ph, access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), "", seen); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := storeRead(cn, "_assets/old.bin"); got != string(body) {
+	if got, _ := storeRead(cn, layouttest.Uploads(layouttest.Main, "old.bin")); got != string(body) {
 		t.Errorf("an overwrite wrote %d bytes", len(got))
 	}
 }
@@ -99,7 +100,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 	cn := importOpContent(t)
 	main := cn.PlaceOf("index")
-	temp := "_assets/.a.png.tmp-123"
+	temp := layouttest.Uploads(layouttest.Main, ".a.png.tmp-123")
 	putFile(t, cn, temp, []byte("half"))
 	if _, ok := cn.UploadPath(main, filepath.Base(temp)); ok {
 		t.Error("the temp file is an upload's name")
@@ -118,15 +119,15 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
 	storeOnDiskOnly(t, "a temp-like file git tracks, and temp files on disk")
 	cn := importOpContent(t)
-	putFile(t, cn, "_assets/.x.tmp-12", []byte("kept"))
-	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
-	moveGitIn(t, cn, "add", "-f", "_assets/.x.tmp-12")
-	moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", "_assets/.x.tmp-12")
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, ".x.tmp-12"), []byte("kept"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), []byte("half"))
+	moveGitIn(t, cn, "add", "-f", layouttest.Uploads(layouttest.Main, ".x.tmp-12"))
+	moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", layouttest.Uploads(layouttest.Main, ".x.tmp-12"))
 	cn.SweepAtStart(time.Now().Add(time.Minute))
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_assets/.x.tmp-12")) {
+	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".x.tmp-12"))) {
 		t.Error("a start took away a file git tracks")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_assets/.a.png.tmp-5")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
 		t.Error("a start left a temp file git doesn't know")
 	}
 }
@@ -136,10 +137,10 @@ func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
 func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
 	storeOnDiskOnly(t, "a broken .git/index, and temp files on disk")
 	cn := importOpContent(t)
-	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), []byte("half"))
 	putFile(t, cn, ".git/index", []byte("broken"))
 	cn.SweepAtStart(time.Now().Add(time.Minute))
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_assets/.a.png.tmp-5")) {
+	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
 		t.Error("a start took away a file git couldn't say it doesn't track")
 	}
 }

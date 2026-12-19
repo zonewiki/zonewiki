@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -103,15 +104,15 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := moveHistoryContent(t)
 	bob := access.AsUser("bob")
-	moveCommitText(t, cn, "alice", "spaces/~/alice/f/a.md", "# A\n", "Create a")
-	moveCommitText(t, cn, "bob", "spaces/~/bob/b.md", "# B\n", "Create b")
-	pageThereBlocked(t, cn, "a socket by its name", "spaces/~/alice/f/m")
-	_, err := cn.CheckFolderPages(bob, "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~/alice/f")
+	moveCommitText(t, cn, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", "Create a")
+	moveCommitText(t, cn, "bob", layouttest.Own("bob", "b.md"), "# B\n", "Create b")
+	pageThereBlocked(t, cn, "a socket by its name", layouttest.Own("alice", "f/m"))
+	_, err := cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "g", "")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, layouttest.Own("alice", "f"))
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
-	_, err = cn.CheckFolderPages(access.AsUser("alice"), "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, "spaces/~/alice/f")
+	_, err = cn.CheckFolderPages(access.AsUser("alice"), layouttest.Own("alice", "f"), "g", "")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, layouttest.Own("alice", "f"))
 }
 
 // A missing page's links are pointed elsewhere only where it is missing:
@@ -122,15 +123,15 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writePages(t, cn, "spaces/dev/plan")
-	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
+	writePages(t, cn, layouttest.Space("dev", "plan"))
+	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "plan")
 	was := fileText(t, own)
 	pageThereBlocked(t, cn, "a socket by its name", "plan")
 	var err error
 	said := stderrOf(t, func() {
-		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/dev/plan")
+		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, layouttest.Own("alice", "notes"), "plan", layouttest.Space("dev", "plan"))
 	})
-	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/dev/plan", "plan").String() || strings.Contains(err.Error(), "no file") {
+	if err == nil || err.Error() != msgPageNotLookedFor.With(layouttest.Space("dev", "plan"), "plan").String() || strings.Contains(err.Error(), "no file") {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
 	}
 	if !strings.Contains(said, "relink: plan couldn't be looked up") {

@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -523,7 +524,7 @@ func moveCrowdContent(t *testing.T) *Pages {
 	}
 	withGroups(t, cn, nil, users...)
 	writeSpace(t, cn, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u09\n")
-	movesPage(t, cn, "spaces/~/alice/x.md")
+	movesPage(t, cn, layouttest.Own("alice", "x.md"))
 	return cn
 }
 
@@ -575,14 +576,14 @@ func moveGitOpsContent(t *testing.T) *Pages {
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	cn.Cfg.Caps.History = true
 	if store.OpenerInUse() != nil {
-		storeLand(t, cn, "alice", "Save", map[string]string{"spaces/garden/beds.md": "# P\n"})
+		storeLand(t, cn, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 		return cn
 	}
-	movesPage(t, cn, "spaces/garden/beds.md")
+	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, "spaces/garden/beds.md")); err != nil {
+	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
 	return cn
@@ -876,10 +877,10 @@ func pageWritesErr(v ...any) error {
 func pageWritesMovesGarden(t *testing.T) (cn *Pages, fail *bool) {
 	t.Helper()
 	cn, fail, _ = pageWritesWiki(t)
-	writersLand(t, cn, "bob", "spaces/garden/p.md", "# P\n", false)
-	writersLand(t, cn, "alice", "spaces/garden/AGENTS.md", "# Guide\n\n@new.md\n", false)
-	writersLand(t, cn, "alice", "spaces/~/alice/home.md", "# Home\n", false)
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "spaces/garden/AGENTS.md")})
+	writersLand(t, cn, "bob", layouttest.Space("garden", "p.md"), "# P\n", false)
+	writersLand(t, cn, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\n@new.md\n", false)
+	writersLand(t, cn, "alice", layouttest.Own("alice", "home.md"), "# Home\n", false)
+	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), layouttest.Space("garden", "AGENTS.md"))})
 	return cn, fail
 }
 
@@ -1072,10 +1073,10 @@ func pastContentSyncedWrite(synced []string, path string) bool {
 func pastContentTaskPastMove(t *testing.T, cn *Pages) (int, error) {
 	t.Helper()
 	for from, to := range map[string]string{
-		"private/alice/_tasks/tasks.json": "spaces/~/alice/_tasks/tasks.json",
-		"groups/dev/_tasks/tasks.json":    "spaces/dev/_tasks/tasks.json",
-		"_tasks/files/t-alice":            "spaces/~/alice/_tasks/files/t-alice",
-		"_tasks/files/t-dev":              "spaces/dev/_tasks/files/t-dev",
+		"private/alice/_tasks/tasks.json":                layouttest.TasksFile(layouttest.Own("alice")),
+		"groups/dev/_tasks/tasks.json":                   layouttest.TasksFile(layouttest.Space("dev")),
+		layouttest.TaskFiles(layouttest.Main, "t-alice"): layouttest.TaskFiles(layouttest.Own("alice"), "t-alice"),
+		layouttest.TaskFiles(layouttest.Main, "t-dev"):   layouttest.TaskFiles(layouttest.Space("dev"), "t-dev"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
 			t.Fatal(err)
@@ -1109,18 +1110,18 @@ func pastContentTaskPastWiki(t *testing.T) *Pages {
 		t.Fatal(err)
 	}
 	for rel, text := range map[string]string{
-		".zone-format":                          "1\n",
-		"_tasks/files/t-alice/_assets/scan.png": "PNG",
-		"_tasks/files/t-dev/_assets/spec.txt":   "spec",
-		"_tasks/files/t-dev/_assets/old.txt":    "old",
-		"_tasks/files/t-shared/_assets/s.txt":   "s",
-		"_tasks/files/t-gone/_assets/g.txt":     "g",
+		".zone-format": "1\n",
+		layouttest.TaskUpload(layouttest.Main, "t-alice", "scan.png"): "PNG",
+		layouttest.TaskUpload(layouttest.Main, "t-dev", "spec.txt"):   "spec",
+		layouttest.TaskUpload(layouttest.Main, "t-dev", "old.txt"):    "old",
+		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"):   "s",
+		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):     "g",
 	} {
 		pastContentWriteRel(t, cn, rel, text)
 	}
 	pastContentTaskPastTasks(t, cn, "private/alice/_tasks/tasks.json", "t-alice")
 	pastContentTaskPastTasks(t, cn, "groups/dev/_tasks/tasks.json", "t-dev")
-	pastContentTaskPastTasks(t, cn, "_tasks/tasks.json", "t-shared")
+	pastContentTaskPastTasks(t, cn, layouttest.TasksFile(layouttest.Main), "t-shared")
 	pastContentGitIn(t, cn, "add", "-A")
 	pastContentGitIn(t, cn, "commit", "-q", "-m", "Tasks and their files in the earlier layout")
 	return cn
@@ -1520,7 +1521,7 @@ func unversionedWiki(t *testing.T) *Pages {
 	t.Helper()
 	cn := importOpContent(t)
 	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md") })
-	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "notes/gone.md", "spaces/~/bob/x.md", "a b.md", "ü.md"} {
+	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "notes/gone.md", layouttest.Own("bob", "x.md"), "a b.md", "ü.md"} {
 		pastContentCommitPage(t, cn, rel, "# "+rel+"\n", "Create "+rel)
 	}
 	write := func(rel, text string) {
@@ -1530,7 +1531,7 @@ func unversionedWiki(t *testing.T) *Pages {
 			t.Fatal("can't write", rel)
 		}
 	}
-	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "new.md", "spaces/~/bob/new.md", "added.md", "a b.md", "ü.md", "sub/s.md"} {
+	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "new.md", layouttest.Own("bob", "new.md"), "added.md", "a b.md", "ü.md", "sub/s.md"} {
 		write(rel, "# "+rel+"\nchanged\n")
 	}
 	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "p.md"), "alice")

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/layouttest"
 )
 
 // A page moving to another space whose text can't be read (its file is a
@@ -17,10 +18,10 @@ func TestPageReadsRefuseAnUploadPlanTheyCantRead(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "p.md"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if plan, err := cn.PlanUploads(map[string]string{"p": "spaces/dev/p"}); err == nil {
+	if plan, err := cn.PlanUploads(map[string]string{"p": layouttest.Space("dev", "p")}); err == nil {
 		t.Errorf("a page that can't be read planned: %+v", plan)
 	}
-	if _, err := cn.PlanUploads(map[string]string{"gone": "spaces/dev/gone"}); err != nil {
+	if _, err := cn.PlanUploads(map[string]string{"gone": layouttest.Space("dev", "gone")}); err != nil {
 		t.Errorf("a page that isn't there refused the plan: %v", err)
 	}
 }

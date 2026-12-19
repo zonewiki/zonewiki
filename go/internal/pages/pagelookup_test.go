@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared"
 )
@@ -21,7 +22,7 @@ import (
 func TestFreeUploadNameNeverTakesAFilesName(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	main, dev := cn.PlaceOf("x"), cn.PlaceOf("spaces/dev/x")
+	main, dev := cn.PlaceOf("x"), cn.PlaceOf(layouttest.Space("dev", "x"))
 	put := func(dir, name string) {
 		t.Helper()
 		storeByHand(t, cn, storeRel(cn, filepath.Join(dir, name)), storeText("x"))
@@ -55,18 +56,18 @@ func TestFreeUploadNameNeverTakesAFilesName(t *testing.T) {
 func TestDeletedTitleIsReadOnlyForWhoSeesThatVersion(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
-	last := moveCommitText(t, cn, "alice", "spaces/dev/memo.md", "# The secret plan\n\nText.\n", "Memo")
-	x3Delete(t, cn, "alice", "Delete memo", "spaces/dev/memo.md")
+	last := moveCommitText(t, cn, "alice", layouttest.Space("dev", "memo.md"), "# The secret plan\n\nText.\n", "Memo")
+	x3Delete(t, cn, "alice", "Delete memo", layouttest.Space("dev", "memo.md"))
 	for user, want := range map[string]string{
 		"alice": "The secret plan",
 		"carol": "The secret plan",
-		"bob":   mdtext.SlugDisplayName("spaces/dev/memo"),
+		"bob":   mdtext.SlugDisplayName(layouttest.Space("dev", "memo")),
 	} {
-		if got := cn.DeletedTitle(access.AsUser(user), last, "spaces/dev/memo"); got != want {
+		if got := cn.DeletedTitle(access.AsUser(user), last, layouttest.Space("dev", "memo")); got != want {
 			t.Errorf("%s: %q, want %q", user, got, want)
 		}
 	}
-	if strings.Contains(mdtext.SlugDisplayName("spaces/dev/memo"), "secret") {
+	if strings.Contains(mdtext.SlugDisplayName(layouttest.Space("dev", "memo")), "secret") {
 		t.Fatal("the name itself tells the title: the test tells nothing")
 	}
 }
@@ -80,14 +81,14 @@ func TestNoRestoreWhyGoesByWhoWritesThere(t *testing.T) {
 		user, slug string
 		may        bool
 	}{
-		{"alice", "spaces/dev/x", true},
-		{"carol", "spaces/dev/x", true},
-		{"alice", "spaces/~/alice/x", true},
+		{"alice", layouttest.Space("dev", "x"), true},
+		{"carol", layouttest.Space("dev", "x"), true},
+		{"alice", layouttest.Own("alice", "x"), true},
 		{"erin", "x", true},
-		{"vera", "spaces/dev/x", false}, // a viewer reads dev alone
-		{"bob", "spaces/dev/x", false},  // not in dev
-		{"carol", "spaces/owned/x", false},
-		{"bob", "spaces/~/alice/x", false},
+		{"vera", layouttest.Space("dev", "x"), false}, // a viewer reads dev alone
+		{"bob", layouttest.Space("dev", "x"), false},  // not in dev
+		{"carol", layouttest.Space("owned", "x"), false},
+		{"bob", layouttest.Own("alice", "x"), false},
 	} {
 		why := cn.NoRestoreWhy(access.AsUser(c.user), c.slug)
 		if (why == "") != c.may {
@@ -100,12 +101,12 @@ func TestNoRestoreWhyGoesByWhoWritesThere(t *testing.T) {
 // what decides who sees which is the caller's.
 func TestAllSlugsAreEveryPageSorted(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"b/c": "# C\n", "a": "# A\n", "secret/d": "# D\n", "spaces/~/alice/p": "# P\n"})
+	cn := testPages(t, map[string]string{"b/c": "# C\n", "a": "# A\n", "secret/d": "# D\n", layouttest.Own("alice", "p"): "# P\n"})
 	got := cn.AllSlugs()
 	if !slices.IsSorted(got) {
 		t.Errorf("not sorted: %v", got)
 	}
-	for _, s := range []string{"a", "b/c", "secret/d", "spaces/~/alice/p"} {
+	for _, s := range []string{"a", "b/c", "secret/d", layouttest.Own("alice", "p")} {
 		if !slices.Contains(got, s) {
 			t.Errorf("%s missing from %v", s, got)
 		}
@@ -123,7 +124,7 @@ func TestFolderChoicesAreWhereTheUserWrites(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	writeSpace(t, cn, "shelf", "members = alice:owns, erin:reads\n")
-	writePages(t, cn, "notes/a", "secret/b", "spaces/dev/sub/c", "spaces/shelf/d")
+	writePages(t, cn, "notes/a", "secret/b", layouttest.Space("dev", "sub/c"), layouttest.Space("shelf", "d"))
 	paths := func(user string, sharing bool) []string {
 		var out []string
 		for _, c := range cn.FolderChoices(&shared.Req{User: access.AsUser(user), Sharing: sharing}) {
@@ -132,34 +133,34 @@ func TestFolderChoicesAreWhereTheUserWrites(t *testing.T) {
 		return out
 	}
 	alice := paths("alice", false)
-	for _, f := range []string{"spaces/~/alice", "spaces/dev", "spaces/dev/sub", "spaces/ops", "spaces/owned", "spaces/written", "spaces/shelf", "notes", "secret"} {
+	for _, f := range []string{layouttest.Own("alice"), layouttest.Space("dev"), layouttest.Space("dev", "sub"), layouttest.Space("ops"), layouttest.Space("owned"), layouttest.Space("written"), layouttest.Space("shelf"), "notes", "secret"} {
 		if !slices.Contains(alice, f) {
 			t.Errorf("alice: %s missing from %v", f, alice)
 		}
 	}
-	for _, f := range []string{"spaces/far", "spaces/nobody", "spaces", "spaces/~/bob"} {
+	for _, f := range []string{layouttest.Space("far"), layouttest.Space("nobody"), "spaces", layouttest.Own("bob")} {
 		if slices.Contains(alice, f) {
 			t.Errorf("alice is offered %s: %v", f, alice)
 		}
 	}
-	if i, j := slices.Index(alice, "spaces/~/alice"), slices.Index(alice, "notes"); i < 0 || j < 0 || i > j {
+	if i, j := slices.Index(alice, layouttest.Own("alice")), slices.Index(alice, "notes"); i < 0 || j < 0 || i > j {
 		t.Errorf("alice's own folder isn't before the wiki's: %v", alice)
 	}
 	for _, c := range cn.FolderChoices(&shared.Req{User: access.AsUser("alice")}) {
-		if c.Path == "spaces/~/alice" && c.Label == "" {
+		if c.Path == layouttest.Own("alice") && c.Label == "" {
 			t.Error("alice's own folder is offered unnamed")
 		}
 	}
 	if vera := paths("vera", false); len(vera) != 0 {
 		t.Errorf("vera, a viewer, writes nowhere but is offered %v", vera)
 	}
-	if !cn.CanSee(access.AsUser("erin"), "spaces/shelf/d") {
+	if !cn.CanSee(access.AsUser("erin"), layouttest.Space("shelf", "d")) {
 		t.Fatal("erin doesn't read shelf: the row below tells nothing")
 	}
-	if erin := paths("erin", false); slices.Contains(erin, "spaces/dev") || slices.Contains(erin, "spaces/shelf") || !slices.Contains(erin, "notes") {
+	if erin := paths("erin", false); slices.Contains(erin, layouttest.Space("dev")) || slices.Contains(erin, layouttest.Space("shelf")) || !slices.Contains(erin, "notes") {
 		t.Errorf("erin (reads shelf alone): %v", erin)
 	}
-	if bob := paths("bob", false); slices.Contains(bob, "spaces/dev") || !slices.Contains(bob, "spaces/far") {
+	if bob := paths("bob", false); slices.Contains(bob, layouttest.Space("dev")) || !slices.Contains(bob, layouttest.Space("far")) {
 		t.Errorf("bob (ops, far): %v", bob)
 	}
 	if shared := paths("alice", true); slices.Contains(shared, "secret") || !slices.Contains(shared, "notes") {

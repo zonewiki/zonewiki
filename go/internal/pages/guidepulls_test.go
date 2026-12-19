@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -15,14 +16,14 @@ import (
 // diary. Such a line pulls nothing at all, and the rename adds no pull.
 func TestAPagesRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, true, map[string]string{"spaces/ops/a.md": "# A\n"})
+	cn := pullsWiki(t, true, map[string]string{layouttest.Space("ops", "a.md"): "# A\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
 	line := "@[x](spaces/ops/a.md)/../../../../diary.md"
 	if err := cn.CreatePageOp(ph, dana, "wiki-guide", "# Guide\n\n"+line+"\n", ""); err != nil {
 		t.Fatalf("dana writes the guide's line: %v", err)
 	}
-	_, _, _ = cn.RenamePageOp(ph, dana, "spaces/ops/a", "spaces/ops/b/c", "", "yes")
+	_, _, _ = cn.RenamePageOp(ph, dana, layouttest.Space("ops", "a"), layouttest.Space("ops", "b/c"), "", "yes")
 	if pullsDiary(cn) {
 		t.Errorf("a page's rename made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "wiki-guide.md"))
 	}
@@ -32,14 +33,14 @@ func TestAPagesRenameMakesTheGuidePullNothingNew(t *testing.T) {
 // one folder deeper.
 func TestAFoldersMoveMakesTheGuidePullNothingNew(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, true, map[string]string{"spaces/ops/x/a.md": "# A\n"})
+	cn := pullsWiki(t, true, map[string]string{layouttest.Space("ops", "x/a.md"): "# A\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
 	line := "@[x](spaces/ops/x/a.md)/../../../../../diary.md"
 	if err := cn.CreatePageOp(ph, dana, "wiki-guide", "# Guide\n\n"+line+"\n", ""); err != nil {
 		t.Fatalf("dana writes the guide's line: %v", err)
 	}
-	_, _, _, _ = cn.MoveFolderOp(ph, dana, "spaces/ops/x", "spaces/ops/y/z", "", "yes")
+	_, _, _, _ = cn.MoveFolderOp(ph, dana, layouttest.Space("ops", "x"), layouttest.Space("ops", "y/z"), "", "yes")
 	if pullsDiary(cn) {
 		t.Errorf("a folder's move made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "wiki-guide.md"))
 	}
@@ -92,7 +93,7 @@ func TestADeleteMakesTheGuidePullNothingNew(t *testing.T) {
 // and nothing is written.
 func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
+	cn := pullsWiki(t, true, map[string]string{layouttest.Space("ops", "t.md"): "# T\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
 	note, err := cn.CreateQuicknote(ph, dana, "idea", nil, "")
@@ -102,12 +103,12 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 	if err := cn.CreatePageOp(ph, dana, "wiki-guide", "# Guide\n\nSee [["+note+"]].\n", ""); err != nil {
 		t.Fatalf("dana writes the guide's link: %v", err)
 	}
-	guide, page := wikiFile(cn, "wiki-guide.md"), wikiFile(cn, "spaces/ops/t.md")
-	_, _, _, err = cn.AppendQuicknote(ph, dana, note, "spaces/ops/t", "x\n@diary.md\ny", "")
+	guide, page := wikiFile(cn, "wiki-guide.md"), wikiFile(cn, layouttest.Space("ops", "t.md"))
+	_, _, _, err = cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "t"), "x\n@diary.md\ny", "")
 	if pullsDiary(cn) {
 		t.Errorf("a note's append made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "wiki-guide.md"))
 	}
-	if err == nil || wikiFile(cn, "wiki-guide.md") != guide || wikiFile(cn, "spaces/ops/t.md") != page || !x3PageThere(t, cn, note) {
+	if err == nil || wikiFile(cn, "wiki-guide.md") != guide || wikiFile(cn, layouttest.Space("ops", "t.md")) != page || !x3PageThere(t, cn, note) {
 		t.Errorf("the append isn't refused with nothing written: %v", err)
 	}
 }
@@ -147,19 +148,19 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return cn.SetAsideOp(ph, dana, draftSaveRead(cn, "wiki-guide"), added, guide)
 		},
 		"a rename": func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.RenamePageOp(ph, dana, "spaces/ops/p", "notes/x", "", "")
+			_, _, err := cn.RenamePageOp(ph, dana, layouttest.Space("ops", "p"), "notes/x", "", "")
 			return err
 		},
 		"a rename, its checks skipped": func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.MovePage(ph, dana, cn.SafePath("spaces/ops/p"), cn.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename", nil)
+			_, err := cn.MovePage(ph, dana, cn.SafePath(layouttest.Space("ops", "p")), cn.SafePath("notes/x"), layouttest.Space("ops", "p"), "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move": func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, _, err := cn.MoveFolderOp(ph, dana, "spaces/ops/f", "notes/f", "", "")
+			_, _, _, err := cn.MoveFolderOp(ph, dana, layouttest.Space("ops", "f"), "notes/f", "", "")
 			return err
 		},
 		"a folder's move, its checks skipped": func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.MoveFolder(ph, dana, "spaces/ops/f", "notes/f", "Move", nil)
+			_, _, err := cn.MoveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil)
 			return err
 		},
 		"a note moved into the wiki": func(ph shared.PagesHeld, cn *Pages) error {
@@ -184,11 +185,11 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cn := pullsWiki(t, true, map[string]string{
 				"wiki-guide.md": guide, "notes/style.md": "# Style\n",
-				"spaces/ops/p.md": "# P\n\n@../diary.md\n", "spaces/ops/f/q.md": "# Q\n\n@../../diary.md\n",
+				layouttest.Space("ops", "p.md"): "# P\n\n@../diary.md\n", layouttest.Space("ops", "f/q.md"): "# Q\n\n@../../diary.md\n",
 			})
 			ph := sharedtest.HoldPages(t, cn)
 			before := map[string]string{}
-			for _, rel := range []string{"wiki-guide.md", "notes/style.md", "notes/x.md", "notes/f/q.md", "CLAUDE.md", "spaces/ops/p.md", "spaces/ops/f/q.md"} {
+			for _, rel := range []string{"wiki-guide.md", "notes/style.md", "notes/x.md", "notes/f/q.md", "CLAUDE.md", layouttest.Space("ops", "p.md"), layouttest.Space("ops", "f/q.md")} {
 				before[rel] = wikiFile(cn, rel)
 			}
 			err := write(ph, cn)
@@ -243,11 +244,11 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 	dana := access.AsUser("dana")
 	for name, write := range map[string]func(ph shared.PagesHeld, cn *Pages, note string) error{
 		"an append to no page": func(ph shared.PagesHeld, cn *Pages, note string) error {
-			_, _, _, err := cn.AppendQuicknote(ph, dana, note, "spaces/ops/none", "Idea", "")
+			_, _, _, err := cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "none"), "Idea", "")
 			return err
 		},
 		"an append under a heading the page has": func(ph shared.PagesHeld, cn *Pages, note string) error {
-			_, _, _, err := cn.AppendQuicknote(ph, dana, note, "spaces/ops/p", "Idea", "")
+			_, _, _, err := cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "p"), "Idea", "")
 			return err
 		},
 		"Keep mine after a conflict": func(ph shared.PagesHeld, cn *Pages, _ string) error {
@@ -255,23 +256,23 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return cn.KeepMineOp(ph, dana, draftSaveRead(cn, "wiki-guide"), cur+"@diary.md\n")
 		},
 		"a rename": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, _, err := cn.RenamePageOp(ph, dana, "spaces/ops/q", "notes/x", "", "")
+			_, _, err := cn.RenamePageOp(ph, dana, layouttest.Space("ops", "q"), "notes/x", "", "")
 			return err
 		},
 		"a rename, its checks skipped": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, err := cn.MovePage(ph, dana, cn.SafePath("spaces/ops/q"), cn.SafePath("notes/x"), "spaces/ops/q", "notes/x", "Rename", nil)
+			_, err := cn.MovePage(ph, dana, cn.SafePath(layouttest.Space("ops", "q")), cn.SafePath("notes/x"), layouttest.Space("ops", "q"), "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move, its checks skipped": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, _, err := cn.MoveFolder(ph, dana, "spaces/ops/f", "notes/f", "Move", nil)
+			_, _, err := cn.MoveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil)
 			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn := pullsWiki(t, true, map[string]string{
 				"wiki-guide.md": "# Guide\n\n@notes/x.md\n@notes/f/r.md\n", "notes/a.md": "# A\n",
-				"spaces/ops/p.md": "# P\n\n## Idea\n", "spaces/ops/q.md": "# Q\n\n@../diary.md\n",
-				"spaces/ops/f/r.md": "# R\n\n@../../diary.md\n",
+				layouttest.Space("ops", "p.md"): "# P\n\n## Idea\n", layouttest.Space("ops", "q.md"): "# Q\n\n@../diary.md\n",
+				layouttest.Space("ops", "f/r.md"): "# R\n\n@../../diary.md\n",
 			})
 			ph := sharedtest.HoldPages(t, cn)
 			text := "An idea.\n"
@@ -282,8 +283,8 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			if err := cn.WriteDraft(ph, access.AsUser("owner"), draftSaveRead(cn, "notes/a"), "# A\n\nThe owner's draft.\n", false); err != nil {
 				t.Fatal(err)
 			}
-			x3Draft(t, cn, "spaces/ops/q.md", "# Q\n\n@../diary.md\n\nNot in git yet.\n")
-			x3Draft(t, cn, "spaces/ops/f/r.md", "# R\n\n@../../diary.md\n\nNot in git yet.\n")
+			x3Draft(t, cn, layouttest.Space("ops", "q.md"), "# Q\n\n@../diary.md\n\nNot in git yet.\n")
+			x3Draft(t, cn, layouttest.Space("ops", "f/r.md"), "# R\n\n@../../diary.md\n\nNot in git yet.\n")
 			x3Draft(t, cn, "wiki-guide.md", "# Guide\n\n@notes/x.md\n@notes/f/r.md\n\nNot in git yet.\n")
 			head, said := storeHead(t, cn), len(x3Subjects(t, cn))
 			if err := write(ph, cn, note); err == nil {

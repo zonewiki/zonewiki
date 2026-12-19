@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -16,14 +17,14 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	for _, rel := range []string{"index.md", "spaces/~/bob/notes.md"} {
+	for _, rel := range []string{"index.md", layouttest.Own("bob", "notes.md")} {
 		x3Draft(t, cn, rel, "# Changed\n")
 	}
 	head := storeHead(t, cn)
 	for _, c := range []struct {
 		user, rel string
 		kind      refusal.Refusal
-	}{{"vera", "index.md", refusal.RefusedReadOnly}, {"alice", "spaces/~/bob/notes.md", refusal.RefusedNotFound}} {
+	}{{"vera", "index.md", refusal.RefusedReadOnly}, {"alice", layouttest.Own("bob", "notes.md"), refusal.RefusedNotFound}} {
 		err := cn.CommitFile(ph, access.AsUser(c.user), c.rel)
 		if rf, refused := refusal.RefusalOf(err); !refused || rf.Kind != c.kind {
 			t.Errorf("%s committing %s: %v, want a refusal of kind %d", c.user, c.rel, err, c.kind)

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 )
 
 // A page leaving alice's private space takes copies of her uploads alone:
@@ -15,10 +16,10 @@ func TestAPageLeavingAPrivateSpaceTakesNoOtherUsersUploads(t *testing.T) {
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	writeSpace(t, cn, "~bob/journal", "title = His\n")
 	writeSpace(t, cn, "dev", "members = alice:owns, bob:writes\n")
-	for _, f := range []string{"spaces/~/bob/_assets/s.png", "spaces/~/bob/journal/_assets/s.png", "spaces/~/alice/journal/_assets/j.png", "spaces/~/alice/journal/p.md"} {
+	for _, f := range []string{layouttest.Uploads(layouttest.Own("bob"), "s.png"), layouttest.Own("bob", "journal/_assets/s.png"), layouttest.Own("alice", "journal/_assets/j.png"), layouttest.Own("alice", "journal/p.md")} {
 		storeByHand(t, cn, f, storeText("# P\n![](/spaces/~bob/_assets/s.png) ![](/spaces/~bob/journal/_assets/s.png) ![](/spaces/~alice/journal/_assets/j.png)\n"))
 	}
-	plan, err := cn.PlanUploads(map[string]string{"spaces/~/alice/journal/p": "spaces/dev/p"})
+	plan, err := cn.PlanUploads(map[string]string{layouttest.Own("alice", "journal/p"): layouttest.Space("dev", "p")})
 	if err != nil || len(plan.Copies) != 1 || !strings.HasSuffix(plan.Copies[0].Src, filepath.FromSlash("alice/journal/_assets/j.png")) {
 		t.Errorf("copies %+v, %v", plan.Copies, err)
 	}

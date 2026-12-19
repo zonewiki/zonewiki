@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -152,13 +153,13 @@ func TestHiddenPageAndSharing(t *testing.T) {
 	cn := testPages(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testPages)
 	withUsers(t, cn, "alice")
 	alice, aliceSharing := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("alice"), Sharing: true}
-	if cn.HiddenPage(alice, "spaces/~/alice/x") || !cn.HiddenPage(&shared.Req{User: access.AsUser("bob")}, "spaces/~/alice/x") {
+	if cn.HiddenPage(alice, layouttest.Own("alice", "x")) || !cn.HiddenPage(&shared.Req{User: access.AsUser("bob")}, layouttest.Own("alice", "x")) {
 		t.Error("private")
 	}
-	if cn.HiddenPage(alice, "secret/x") || !cn.HiddenPage(aliceSharing, "secret/x") || !cn.HiddenPage(aliceSharing, "spaces/~/bob/x") {
+	if cn.HiddenPage(alice, "secret/x") || !cn.HiddenPage(aliceSharing, "secret/x") || !cn.HiddenPage(aliceSharing, layouttest.Own("bob", "x")) {
 		t.Error("sharing")
 	}
-	if cn.HiddenPage(nil, "spaces/~/bob/x") {
+	if cn.HiddenPage(nil, layouttest.Own("bob", "x")) {
 		t.Error("no request (Zonewiki itself) sees everything")
 	}
 }

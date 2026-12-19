@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -40,7 +41,7 @@ func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	tracked := filepath.Join(cn.Cfg.Data, "_assets", "kept.png")
+	tracked := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "kept.png")
 	if err := os.MkdirAll(filepath.Dir(tracked), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
 	}
 	var paths []string
 	for i := range 30000 {
-		paths = append(paths, filepath.Join(cn.Cfg.Data, "_assets", "."+strings.Repeat("u", 90)+".tmp-"+strconv.Itoa(i)))
+		paths = append(paths, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "."+strings.Repeat("u", 90)+".tmp-"+strconv.Itoa(i)))
 	}
 	left := cn.untracked(append(paths, tracked))
 	if len(left) != len(paths) || left[0] != paths[0] || left[len(left)-1] != paths[len(paths)-1] {
@@ -77,23 +78,23 @@ func copiesSaid(plan UploadPlan) []string {
 func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	for rel, data := range map[string]string{"_assets/a.png": "a", "_assets/b.png": "b", "_assets/b-2.png": "b2",
-		"spaces/dev/_assets/a.png": "a", "spaces/dev/_assets/b.png": "not b"} {
+	for rel, data := range map[string]string{layouttest.Uploads(layouttest.Main, "a.png"): "a", layouttest.Uploads(layouttest.Main, "b.png"): "b", layouttest.Uploads(layouttest.Main, "b-2.png"): "b2",
+		layouttest.Uploads(layouttest.Space("dev"), "a.png"): "a", layouttest.Uploads(layouttest.Space("dev"), "b.png"): "not b"} {
 		movesPutFile(t, cn, rel, []byte(data))
 	}
 	text := "![a](/_assets/a.png) ![again](/_assets/a.png) ![b](/_assets/b.png) ![b2](/_assets/b-2.png) `/_assets/a.png`\n"
 	movesPutFile(t, cn, "x.md", []byte(text))
-	plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
+	plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := "![a](/spaces/dev/_assets/a.png) ![again](/spaces/dev/_assets/a.png) ![b](/spaces/dev/_assets/b-2.png) " +
 		"![b2](/spaces/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
-	if out := TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); out != want {
+	if out := TakenText(plan, "x", cn.PlaceOf(layouttest.Space("dev", "x")), text); out != want {
 		t.Errorf("the text: %q, want %q", out, want)
 	}
-	if got, w := copiesSaid(plan), []string{"spaces/dev/_assets/a.png:true", "spaces/dev/_assets/b-2.png:false",
-		"spaces/dev/_assets/b-2-2.png:false"}; !slices.Equal(got, w) {
+	if got, w := copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "a.png:true"), layouttest.Uploads(layouttest.Space("dev"), "b-2.png:false"),
+		layouttest.Uploads(layouttest.Space("dev"), "b-2-2.png:false")}; !slices.Equal(got, w) {
 		t.Errorf("the copies: %q, want %q", got, w)
 	}
 	// Within one space, nothing goes anywhere.
@@ -107,15 +108,15 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	for _, text := range []string{
 		"[r](https://example.com/go?to=/_assets/a.png)\n",
 		"[v6](http://[::1]/_assets/a.png)\n",
 		"[h](https://example.com/app#/_assets/a.png)\n",
 	} {
 		movesPutFile(t, cn, "x.md", []byte(text))
-		plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-		if out := TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.Copies) != 0 {
+		plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
+		if out := TakenText(plan, "x", cn.PlaceOf(layouttest.Space("dev", "x")), text); err != nil || out != text || len(plan.Copies) != 0 {
 			t.Errorf("%q became %q, copies %q (%v)", text, out, copiesSaid(plan), err)
 		}
 	}
@@ -126,8 +127,8 @@ func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	movesPutFile(t, cn, "spaces/dev/_assets", []byte("not a folder"))
-	if err := cn.UploadsRefused(map[string]string{"x": "spaces/dev/y"}); err != nil {
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev")), []byte("not a folder"))
+	if err := cn.UploadsRefused(map[string]string{"x": layouttest.Space("dev", "y")}); err != nil {
 		t.Errorf("a page showing no file refused: %v", err)
 	}
 }
@@ -149,17 +150,17 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	}
 	// A file of 16 MiB there already with the same bytes: compared, not read whole.
 	huge := append([]byte("f00.bin"), bytes.Repeat(big, 16)...)
-	movesPutFile(t, cn, "_assets/f00.bin", huge)
-	movesPutFile(t, cn, "spaces/dev/_assets/f00.bin", huge)
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "f00.bin"), huge)
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "f00.bin"), huge)
 	movesPutFile(t, cn, "x.md", []byte(text.String()))
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	if err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() {}); err != nil {
+	if err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() {}); err != nil {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
-	written, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets"))
+	written, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"))))
 	// The whole move is measured (its page reads, the landing's staging:
 	// about 4.4 MiB, twice that under the race detector) against 80 MiB of
 	// files: a file held whole would pass 16 MiB alone.
@@ -169,7 +170,7 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	if len(written) != 64 {
 		t.Errorf("%d files where the copies go, want 64 (one there already)", len(written))
 	}
-	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets/f63.bin")); !bytes.Equal(got, append([]byte("f63.bin"), big...)) {
+	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "f63.bin"))); !bytes.Equal(got, append([]byte("f63.bin"), big...)) {
 		t.Errorf("the last copy holds %d bytes", len(got))
 	}
 }
@@ -208,8 +209,8 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 		"`/_assets/a.png`\n":                                     "`/_assets/a.png`\n",
 	} {
 		movesPutFile(t, cn, "x.md", []byte(text))
-		plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-		if out := TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
+		plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
+		if out := TakenText(plan, "x", cn.PlaceOf(layouttest.Space("dev", "x")), text); err != nil || out != want {
 			t.Errorf("%q became %q, want %q (copies %q, %v)", text, out, want, copiesSaid(plan), err)
 		}
 	}
@@ -222,16 +223,16 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	from := filepath.Join(cn.Cfg.Data, "x.md")
-	to := filepath.Join(cn.Cfg.Data, "spaces/dev/x2.md")
-	_, _, err := cn.MoveWithLinks(ph, access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
-		map[string]string{"spaces/dev/x2": to}, "Move", "spaces/dev/x2", func() error { return errors.New("stop") })
+	to := filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "x2.md"))
+	_, _, err := cn.MoveWithLinks(ph, access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": layouttest.Space("dev", "x2")},
+		map[string]string{layouttest.Space("dev", "x2"): to}, "Move", layouttest.Space("dev", "x2"), func() error { return errors.New("stop") })
 	if err == nil {
 		t.Fatal("not stopped")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
 		t.Error("the folder made for the copies is left")
 	}
 }
@@ -241,13 +242,13 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "spaces/dev/_assets/a.png", []byte("a"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
+	putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("a"))
 	putFile(t, cn, "spaces/dev/_assets/"+StagingPrefix+"b.png", []byte("b"))
 	putFile(t, cn, "_assets/"+StagingPrefix+"c.png", []byte("c"))
 	cn.DropStagedCopies()
 	for rel, want := range map[string]bool{"spaces/dev/_assets/" + StagingPrefix + "b.png": false,
-		"_assets/" + StagingPrefix + "c.png": false, "spaces/dev/_assets/a.png": true, "_assets/a.png": true} {
+		"_assets/" + StagingPrefix + "c.png": false, layouttest.Uploads(layouttest.Space("dev"), "a.png"): true, layouttest.Uploads(layouttest.Main, "a.png"): true} {
 		if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) != want {
 			t.Errorf("%s there: %v", rel, !want)
 		}
@@ -261,14 +262,14 @@ func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	movesPutFile(t, cn, "spaces/dev/_assets", []byte("raw"))
-	err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() {})
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev")), []byte("raw"))
+	err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() {})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "is in the way there") {
 		t.Errorf("moved past a file where the uploads go: %v", err)
 	}
-	if moveLandingFile(cn, "spaces/dev/_assets") != "raw" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
+	if moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"))) != "raw" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Error("something moved")
 	}
 }

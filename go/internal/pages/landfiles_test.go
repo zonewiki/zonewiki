@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -120,7 +121,7 @@ func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
 	if got, _ := moveDataFile(t, cn, "my-vault/garden.md"); got != "# Mine\n" {
 		t.Errorf("garden.md holds %q", got)
 	}
-	if _, ok := moveDataFile(t, cn, "_assets/pic.png"); ok {
+	if _, ok := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); ok {
 		t.Error("the import's upload left after it was refused")
 	}
 }
@@ -143,7 +144,7 @@ func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
 		if err == nil || pagefiles.WrittenAnyway(err) {
 			t.Errorf("%v: want refused, nothing written", err)
 		}
-		for _, rel := range []string{"_assets/pic.png", "my-vault/garden.md"} {
+		for _, rel := range []string{layouttest.Uploads(layouttest.Main, "pic.png"), "my-vault/garden.md"} {
 			if _, ok := moveDataFile(t, cn, rel); ok {
 				t.Errorf("%s written", rel)
 			}
@@ -153,7 +154,7 @@ func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
 	if !pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want written, not committed", err)
 	}
-	for _, rel := range []string{"_assets/pic.png", "my-vault/garden.md"} {
+	for _, rel := range []string{layouttest.Uploads(layouttest.Main, "pic.png"), "my-vault/garden.md"} {
 		p := filepath.Join(cn.Cfg.Data, rel)
 		if _, ok := moveDataFile(t, cn, rel); !ok || draftWriterOf(cn, p) != "alice" {
 			t.Errorf("%s: there %v, draft of %q", rel, ok, draftWriterOf(cn, p))
@@ -211,7 +212,7 @@ func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nTyped by hand during the copy.\n" {
 		t.Errorf("index.md holds %q", got)
 	}
-	for _, rel := range []string{"_assets/pic.png", "my-vault/garden.md"} {
+	for _, rel := range []string{layouttest.Uploads(layouttest.Main, "pic.png"), "my-vault/garden.md"} {
 		if _, ok := moveDataFile(t, cn, rel); ok {
 			t.Errorf("%s left after the import was refused", rel)
 		}

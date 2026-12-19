@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -44,7 +45,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 	}
 	notThere := func(err error, name string) string { return strings.ReplaceAll(err.Error(), name, "NAME") }
 	for _, from := range mine {
-		_, _, gone := cn.CheckRename(alice, from+"x", "spaces/gone/y", yesTo(cn, alice, from+"x", "spaces/gone/y"))
+		_, _, gone := cn.CheckRename(alice, from+"x", layouttest.Space("gone", "y"), yesTo(cn, alice, from+"x", layouttest.Space("gone", "y")))
 		for _, to := range []string{"spaces/far/", "spaces/nobody/", "spaces/~/bob/"} {
 			_, _, err := cn.CheckRename(alice, from+"x", to+"y", yesTo(cn, alice, from+"x", to+"y"))
 			if _, ok := moveAsked(err); err == nil || ok {
@@ -56,7 +57,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 			}
 		}
 	}
-	_, _, gone := cn.CheckRename(alice, "spaces/gone/x", "y", yesTo(cn, alice, "spaces/gone/x", "y"))
+	_, _, gone := cn.CheckRename(alice, layouttest.Space("gone", "x"), "y", yesTo(cn, alice, layouttest.Space("gone", "x"), "y"))
 	for _, from := range []string{"spaces/far/", "spaces/nobody/", "spaces/~/bob/"} {
 		_, _, err := cn.CheckRename(alice, from+"x", "y", yesTo(cn, alice, from+"x", "y"))
 		if err == nil || notThere(err, from) != notThere(gone, "spaces/gone/") {
@@ -74,7 +75,7 @@ func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	dana := access.AsUser("dana")
-	_, _, gone := cn.CheckRename(dana, "x", "spaces/gone/x", yesTo(cn, dana, "x", "spaces/gone/x"))
+	_, _, gone := cn.CheckRename(dana, "x", layouttest.Space("gone", "x"), yesTo(cn, dana, "x", layouttest.Space("gone", "x")))
 	for _, to := range []string{"spaces/dev/", "spaces/owned/"} {
 		_, _, err := cn.CheckRename(dana, "x", to+"x", yesTo(cn, dana, "x", to+"x"))
 		if err == nil || strings.ReplaceAll(err.Error(), to, "spaces/gone/") != gone.Error() {
@@ -102,7 +103,7 @@ func TestWhoChangesNothingMovesNothing(t *testing.T) {
 	readOnly := access.AsUser("alice")
 	readOnly.ReadOnly = true
 	for _, who := range []access.Asker{access.AsUser("vera"), readOnly} {
-		for _, m := range [][2]string{{"spaces/dev/x", "spaces/dev/y"}, {"spaces/dev/x", "y"}, {"x", "spaces/dev/y"}} {
+		for _, m := range [][2]string{{layouttest.Space("dev", "x"), layouttest.Space("dev", "y")}, {layouttest.Space("dev", "x"), "y"}, {"x", layouttest.Space("dev", "y")}} {
 			if _, _, err := cn.CheckRename(who, m[0], m[1], yesTo(cn, who, m[0], m[1])); err == nil {
 				t.Errorf("%s (read-only %v): %s → %s", who.Name, who.ReadOnly, m[0], m[1])
 			}
@@ -110,22 +111,22 @@ func TestWhoChangesNothingMovesNothing(t *testing.T) {
 	}
 	onlyDev := access.AsUser("alice")
 	onlyDev.NoPrivate, onlyDev.OnlySpaces, onlyDev.Spaces = true, true, []string{"dev", "main"}
-	_, _, err := cn.CheckRename(onlyDev, "spaces/dev/x", "spaces/ops/x", yesTo(cn, onlyDev, "spaces/dev/x", "spaces/ops/x"))
-	_, _, gone := cn.CheckRename(onlyDev, "spaces/dev/x", "spaces/gone/x", yesTo(cn, onlyDev, "spaces/dev/x", "spaces/gone/x"))
+	_, _, err := cn.CheckRename(onlyDev, layouttest.Space("dev", "x"), layouttest.Space("ops", "x"), yesTo(cn, onlyDev, layouttest.Space("dev", "x"), layouttest.Space("ops", "x")))
+	_, _, gone := cn.CheckRename(onlyDev, layouttest.Space("dev", "x"), layouttest.Space("gone", "x"), yesTo(cn, onlyDev, layouttest.Space("dev", "x"), layouttest.Space("gone", "x")))
 	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
 		t.Errorf("dev → ops, given dev alone: %v, not %v", err, gone)
 	}
-	_, _, err = cn.CheckRename(onlyDev, "spaces/ops/x", "spaces/dev/y", yesTo(cn, onlyDev, "spaces/ops/x", "spaces/dev/y"))
-	_, _, gone = cn.CheckRename(onlyDev, "spaces/gone/x", "spaces/dev/y", yesTo(cn, onlyDev, "spaces/gone/x", "spaces/dev/y"))
+	_, _, err = cn.CheckRename(onlyDev, layouttest.Space("ops", "x"), layouttest.Space("dev", "y"), yesTo(cn, onlyDev, layouttest.Space("ops", "x"), layouttest.Space("dev", "y")))
+	_, _, gone = cn.CheckRename(onlyDev, layouttest.Space("gone", "x"), layouttest.Space("dev", "y"), yesTo(cn, onlyDev, layouttest.Space("gone", "x"), layouttest.Space("dev", "y")))
 	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
 		t.Errorf("ops → dev, given dev alone: %v, not %v", err, gone)
 	}
-	for _, to := range []string{"spaces/~/alice/x", "spaces/far/x"} { // given the main space too, which is no other space
-		if _, _, err := cn.CheckRename(onlyDev, "spaces/dev/x", to, yesTo(cn, onlyDev, "spaces/dev/x", to)); err == nil {
+	for _, to := range []string{layouttest.Own("alice", "x"), layouttest.Space("far", "x")} { // given the main space too, which is no other space
+		if _, _, err := cn.CheckRename(onlyDev, layouttest.Space("dev", "x"), to, yesTo(cn, onlyDev, layouttest.Space("dev", "x"), to)); err == nil {
 			t.Errorf("dev → %s, given dev alone", to)
 		}
 	}
-	if _, _, err := cn.CheckRename(onlyDev, "spaces/dev/x", "spaces/dev/y", ""); err != nil {
+	if _, _, err := cn.CheckRename(onlyDev, layouttest.Space("dev", "x"), layouttest.Space("dev", "y"), ""); err != nil {
 		t.Errorf("inside dev, given dev: %v", err)
 	}
 }
@@ -139,17 +140,17 @@ func TestAFolderMoveTellsWhoReadsThatTheyReadAlone(t *testing.T) {
 	cn := movesWiki(t)
 	writeSpace(t, cn, "read", "members = alice:owns, bob:reads\n")
 	movesPage(t, cn, "f/a.md")
-	movesPage(t, cn, "spaces/read/f/a.md")
+	movesPage(t, cn, layouttest.Space("read", "f/a.md"))
 	bob := access.AsUser("bob")
-	want := cn.ReadOnlyWhy(bob, "spaces/read/f/a").String()
-	for _, m := range [][2]string{{"f", "spaces/read/f"}, {"spaces/read/f", "g"}} {
+	want := cn.ReadOnlyWhy(bob, layouttest.Space("read", "f/a")).String()
+	for _, m := range [][2]string{{"f", layouttest.Space("read", "f")}, {layouttest.Space("read", "f"), "g"}} {
 		if _, err := cn.CheckFolderMove(bob, m[0], m[1], folderYes(cn, bob, m[0], m[1])); err == nil || err.Error() != want {
 			t.Errorf("bob, who reads read: %s → %s: %v, not %q", m[0], m[1], err, want)
 		}
 	}
 	erin := access.AsUser("erin")
-	_, err := cn.CheckFolderMove(erin, "f", "spaces/read/f", folderYes(cn, erin, "f", "spaces/read/f"))
-	_, gone := cn.CheckFolderMove(erin, "f", "spaces/gone/f", folderYes(cn, erin, "f", "spaces/gone/f"))
+	_, err := cn.CheckFolderMove(erin, "f", layouttest.Space("read", "f"), folderYes(cn, erin, "f", layouttest.Space("read", "f")))
+	_, gone := cn.CheckFolderMove(erin, "f", layouttest.Space("gone", "f"), folderYes(cn, erin, "f", layouttest.Space("gone", "f")))
 	if err == nil || gone == nil || err.Error() != gone.Error() {
 		t.Errorf("erin, outside read: %v, not %v", err, gone)
 	}
@@ -173,29 +174,29 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 		return q
 	}
 	for _, c := range []struct{ from, to, want string }{
-		{"spaces/dev/x", "y", "“spaces/dev/x” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin."},
-		{"x", "spaces/dev/y", "bob, dana and erin will no longer see “x”, moved out of the main space: in dev, @dev sees it."},
-		{"spaces/dev/x", "spaces/ops/y", "carol and vera will no longer see “spaces/dev/x”, moved out of dev, and bob will: in ops, @ops sees it."},
-		{"spaces/dev/x", "spaces/twin/y", "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."},
-		{"spaces/written/x", "spaces/~/alice/y", "carol will no longer see “spaces/written/x”, moved out of written: in the personal space of alice, alice sees it."},
-		{"spaces/~/alice/x", "spaces/written/y", "New to it: carol."},
-		{"spaces/~/alice/x", "spaces/written/y", "will be seen by alice and carol (written). Now alice sees it."},
+		{layouttest.Space("dev", "x"), "y", "“spaces/dev/x” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin."},
+		{"x", layouttest.Space("dev", "y"), "bob, dana and erin will no longer see “x”, moved out of the main space: in dev, @dev sees it."},
+		{layouttest.Space("dev", "x"), layouttest.Space("ops", "y"), "carol and vera will no longer see “spaces/dev/x”, moved out of dev, and bob will: in ops, @ops sees it."},
+		{layouttest.Space("dev", "x"), layouttest.Space("twin", "y"), "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."},
+		{layouttest.Space("written", "x"), layouttest.Own("alice", "y"), "carol will no longer see “spaces/written/x”, moved out of written: in the personal space of alice, alice sees it."},
+		{layouttest.Own("alice", "x"), layouttest.Space("written", "y"), "New to it: carol."},
+		{layouttest.Own("alice", "x"), layouttest.Space("written", "y"), "will be seen by alice and carol (written). Now alice sees it."},
 	} {
 		if got := ask(c.from, c.to); !strings.Contains(got, c.want) {
 			t.Errorf("%s → %s: %q, not %q", c.from, c.to, got, c.want)
 		}
 	}
 	// A viewer is among the people: vera, in dev, loses it too.
-	if got := ask("spaces/dev/x", "spaces/~/alice/y"); !strings.HasPrefix(got, "carol and vera will no longer see") {
+	if got := ask(layouttest.Space("dev", "x"), layouttest.Own("alice", "y")); !strings.HasPrefix(got, "carol and vera will no longer see") {
 		t.Errorf("dev → alice's: %q", got)
 	}
-	movesPage(t, cn, "spaces/dev/f/a.md")
-	movesPage(t, cn, "spaces/dev/f/b.md")
-	_, err := cn.CheckFolderMove(alice, "spaces/dev/f", "f", "")
+	movesPage(t, cn, layouttest.Space("dev", "f/a.md"))
+	movesPage(t, cn, layouttest.Space("dev", "f/b.md"))
+	_, err := cn.CheckFolderMove(alice, layouttest.Space("dev", "f"), "f", "")
 	if q, ok := moveAsked(err); !ok || !strings.HasPrefix(q, "“spaces/dev/f/a”") && !strings.Contains(q, "2 pages (spaces/dev/f/a …)") {
 		t.Errorf("a folder: %v", err)
 	}
-	if _, err := cn.CheckFolderMove(alice, "spaces/dev/f", "f", folderYes(cn, alice, "spaces/dev/f", "f")); err != nil {
+	if _, err := cn.CheckFolderMove(alice, layouttest.Space("dev", "f"), "f", folderYes(cn, alice, layouttest.Space("dev", "f"), "f")); err != nil {
 		t.Errorf("a folder, asked: %v", err)
 	}
 	// The wiki's guide by its own words, not as nobody's.
@@ -206,7 +207,7 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 	for i := range 9 {
 		cn.Settings().Users["user"+string(rune('a'+i))] = &people.User{Name: "user" + string(rune('a'+i))}
 	}
-	if got := ask("x", "spaces/~/alice/y"); !strings.HasPrefix(got, "14 people will no longer see “x”") {
+	if got := ask("x", layouttest.Own("alice", "y")); !strings.HasPrefix(got, "14 people will no longer see “x”") {
 		t.Errorf("many: %q", got)
 	}
 }
@@ -251,29 +252,29 @@ func TestAMoveKeepsAGuidesRule(t *testing.T) {
 	movesPage(t, cn, "docs/AGENTS.md")
 	movesPage(t, cn, "docs/a.md")
 	alice := access.AsUser("alice")
-	for _, m := range [][2]string{{access.GuideSlug, "old-guide"}, {"x", "AGENTS"}, {"x", "notes/CLAUDE"}, {"spaces/dev/x", "spaces/dev/AGENTS"},
-		{"spaces/~/alice/x", "AGENTS"}, {"docs/AGENTS", "spaces/~/alice/AGENTS"}, {"x", "spaces/dev/AGENTS"}} {
+	for _, m := range [][2]string{{access.GuideSlug, "old-guide"}, {"x", "AGENTS"}, {"x", "notes/CLAUDE"}, {layouttest.Space("dev", "x"), layouttest.Space("dev", "AGENTS")},
+		{layouttest.Own("alice", "x"), "AGENTS"}, {"docs/AGENTS", layouttest.Own("alice", "AGENTS")}, {"x", layouttest.Space("dev", "AGENTS")}} {
 		if _, _, err := cn.CheckRename(alice, m[0], m[1], yesTo(cn, alice, m[0], m[1])); err == nil {
 			t.Errorf("alice: %s → %s", m[0], m[1])
 		}
 	}
-	if _, err := cn.CheckFolderMove(alice, "docs", "spaces/owned/docs", folderYes(cn, alice, "docs", "spaces/owned/docs")); err == nil {
+	if _, err := cn.CheckFolderMove(alice, "docs", layouttest.Space("owned", "docs"), folderYes(cn, alice, "docs", layouttest.Space("owned", "docs"))); err == nil {
 		t.Error("alice moved a folder with the main space's guide")
 	}
 	// Her own personal space's guide is hers alone, and a space she owns hers to write.
-	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/~/alice/AGENTS", ""); err != nil {
+	if _, _, err := cn.CheckRename(alice, layouttest.Own("alice", "x"), layouttest.Own("alice", "AGENTS"), ""); err != nil {
 		t.Errorf("alice: her own guide: %v", err)
 	}
-	if _, _, err := cn.CheckRename(alice, "x", "spaces/owned/AGENTS", ""); err == nil {
+	if _, _, err := cn.CheckRename(alice, "x", layouttest.Space("owned", "AGENTS"), ""); err == nil {
 		t.Error("a guide made in owned unasked")
 	} else if _, ok := moveAsked(err); !ok {
 		t.Errorf("alice: x → spaces/owned/AGENTS: %v", err)
 	}
 	cn.Settings().Users["alice"].Role = people.RoleAdmin
-	if _, err := cn.CheckFolderMove(alice, "docs", "spaces/owned/docs", folderYes(cn, alice, "docs", "spaces/owned/docs")); err != nil {
+	if _, err := cn.CheckFolderMove(alice, "docs", layouttest.Space("owned", "docs"), folderYes(cn, alice, "docs", layouttest.Space("owned", "docs"))); err != nil {
 		t.Errorf("an admin's folder with the main space's guide, into a space she owns: %v", err)
 	}
-	if _, _, err := cn.CheckRename(alice, "x", "spaces/dev/AGENTS", yesTo(cn, alice, "x", "spaces/dev/AGENTS")); err == nil {
+	if _, _, err := cn.CheckRename(alice, "x", layouttest.Space("dev", "AGENTS"), yesTo(cn, alice, "x", layouttest.Space("dev", "AGENTS"))); err == nil {
 		t.Error("an admin made a guide in a space she doesn't own")
 	}
 }
@@ -285,10 +286,10 @@ func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	erin := access.AsUser("erin")
-	_, gone := cn.CheckFolderMove(erin, "spaces/gone", "f", folderYes(cn, erin, "spaces/gone", "f"))
-	for _, f := range []string{"spaces/far", "spaces/nobody", "spaces/~/alice"} {
+	_, gone := cn.CheckFolderMove(erin, layouttest.Space("gone"), "f", folderYes(cn, erin, layouttest.Space("gone"), "f"))
+	for _, f := range []string{layouttest.Space("far"), layouttest.Space("nobody"), layouttest.Own("alice")} {
 		_, err := cn.CheckFolderMove(erin, f, "f", folderYes(cn, erin, f, "f"))
-		if err == nil || strings.ReplaceAll(err.Error(), f, "spaces/gone") != gone.Error() {
+		if err == nil || strings.ReplaceAll(err.Error(), f, layouttest.Space("gone")) != gone.Error() {
 			t.Errorf("erin moves %s: %v, not %v", f, err, gone)
 		}
 	}
@@ -305,24 +306,24 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 	cn := movesWiki(t)
 	writeSpace(t, cn, place.MainSpaceFile, "members = alice, carol:owns\n")
 	erin := access.AsUser("erin")
-	_, _, err := cn.CheckRename(erin, "spaces/~/erin/x", "y", yesTo(cn, erin, "spaces/~/erin/x", "y"))
+	_, _, err := cn.CheckRename(erin, layouttest.Own("erin", "x"), "y", yesTo(cn, erin, layouttest.Own("erin", "x"), "y"))
 	if err == nil || strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "carol") {
 		t.Errorf("erin into the main space: %v", err)
 	}
-	movesPage(t, cn, "spaces/~/erin/x.md")
-	if _, _, err := cn.CheckRename(erin, "spaces/~/erin/x", "y", yesTo(cn, erin, "spaces/~/erin/x", "y")); err == nil {
+	movesPage(t, cn, layouttest.Own("erin", "x.md"))
+	if _, _, err := cn.CheckRename(erin, layouttest.Own("erin", "x"), "y", yesTo(cn, erin, layouttest.Own("erin", "x"), "y")); err == nil {
 		t.Error("erin moved a page into a main space she isn't in")
 	}
-	_, _, err = cn.CheckRename(erin, "x", "spaces/~/erin/y", yesTo(cn, erin, "x", "spaces/~/erin/y"))
-	_, _, gone := cn.CheckRename(erin, "gone", "spaces/~/erin/y", yesTo(cn, erin, "gone", "spaces/~/erin/y"))
+	_, _, err = cn.CheckRename(erin, "x", layouttest.Own("erin", "y"), yesTo(cn, erin, "x", layouttest.Own("erin", "y")))
+	_, _, gone := cn.CheckRename(erin, "gone", layouttest.Own("erin", "y"), yesTo(cn, erin, "gone", layouttest.Own("erin", "y")))
 	if err == nil || strings.ReplaceAll(err.Error(), `"x"`, `"gone"`) != gone.Error() {
 		t.Errorf("erin out of the main space: %v, not %v", err, gone)
 	}
 	alice := access.AsUser("alice")
 	for _, c := range []struct{ from, to, want string }{
-		{"x", "spaces/dev/y", "“x” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."},
-		{"spaces/dev/x", "y", "vera will no longer see “spaces/dev/x”, moved out of dev: in the main space, alice and carol see it."},
-		{"x", "spaces/ops/y", "carol will no longer see “x”, moved out of the main space, and bob will: in ops, @ops sees it."},
+		{"x", layouttest.Space("dev", "y"), "“x” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."},
+		{layouttest.Space("dev", "x"), "y", "vera will no longer see “spaces/dev/x”, moved out of dev: in the main space, alice and carol see it."},
+		{"x", layouttest.Space("ops", "y"), "carol will no longer see “x”, moved out of the main space, and bob will: in ops, @ops sees it."},
 	} {
 		_, _, err := cn.CheckRename(alice, c.from, c.to, "")
 		if q, _ := moveAsked(err); !strings.HasPrefix(q, c.want) {
@@ -330,7 +331,7 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 		}
 	}
 	writeSpace(t, cn, place.MainSpaceFile, "title = Handbook\nmembers = alice, carol:owns\n")
-	_, _, err = cn.CheckRename(alice, "spaces/dev/x", "y", "")
+	_, _, err = cn.CheckRename(alice, layouttest.Space("dev", "x"), "y", "")
 	if q, _ := moveAsked(err); !strings.Contains(q, "in Handbook, alice and carol see it.") {
 		t.Errorf("a titled main space: %v", err)
 	}
@@ -365,16 +366,16 @@ func TestAYesGoesStaleWithTheList(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "x", "spaces/owned/y")
+	yes := yesTo(cn, alice, "x", layouttest.Space("owned", "y"))
 	if yes == "" {
 		t.Fatal("x → owned: not asked")
 	}
 	writeSpace(t, cn, "owned", "members = alice:owns, bob:writes\n")
-	_, _, err := cn.CheckRename(alice, "x", "spaces/owned/y", yes)
+	_, _, err := cn.CheckRename(alice, "x", layouttest.Space("owned", "y"), yes)
 	if q, ok := moveAsked(err); !ok || !strings.HasPrefix(q, "carol, dana, erin and vera will no longer see") {
 		t.Fatalf("the old yes, the list changed: %v, not moveAsked again", err)
 	}
-	if _, _, err := cn.CheckRename(alice, "x", "spaces/owned/y", yesTo(cn, alice, "x", "spaces/owned/y")); err != nil {
+	if _, _, err := cn.CheckRename(alice, "x", layouttest.Space("owned", "y"), yesTo(cn, alice, "x", layouttest.Space("owned", "y"))); err != nil {
 		t.Errorf("the yes to the new question: %v", err)
 	}
 }
@@ -390,7 +391,7 @@ func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
 	storeByHand(t, cn, storeRel(cn, filepath.Join(cn.Cfg.Data, access.GuideSlug+".md")), storeText("# Guide\n\n@docs/rules.md\n"))
 	movesPage(t, cn, "docs/rules.md")
 	movesPage(t, cn, "docs/other.md")
-	_, err := cn.CheckFolderMove(alice, "docs", "spaces/dev/docs", "")
+	_, err := cn.CheckFolderMove(alice, "docs", layouttest.Space("dev", "docs"), "")
 	q, _ := moveAsked(err)
 	for _, want := range []string{"bob, dana and erin will no longer see “docs/other”, moved out of the main space: in dev, @dev sees it.",
 		"bob, dana and erin will no longer see “docs/rules”, moved out of the wiki's guide, written by admins: in dev, @dev sees it."} {
@@ -408,15 +409,15 @@ func TestAYesGoesStaleWhenOneOfManyIsSwapped(t *testing.T) {
 	t.Parallel()
 	cn := moveCrowdContent(t)
 	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "spaces/~/alice/x", "spaces/big/x")
+	yes := yesTo(cn, alice, layouttest.Own("alice", "x"), layouttest.Space("big", "x"))
 	if yes == "" {
 		t.Fatal("~alice → big: not asked")
 	}
 	writeSpace(t, cn, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u10\n")
-	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/big/x", yes); err == nil {
+	if _, _, err := cn.CheckRename(alice, layouttest.Own("alice", "x"), layouttest.Space("big", "x"), yes); err == nil {
 		t.Error("u09 swapped for u10 since the question: the old yes still moves the page")
 	}
-	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/big/x", yesTo(cn, alice, "spaces/~/alice/x", "spaces/big/x")); err != nil {
+	if _, _, err := cn.CheckRename(alice, layouttest.Own("alice", "x"), layouttest.Space("big", "x"), yesTo(cn, alice, layouttest.Own("alice", "x"), layouttest.Space("big", "x"))); err != nil {
 		t.Errorf("the yes to the new question: %v", err)
 	}
 }
@@ -428,14 +429,14 @@ func TestAYesGoesStaleWhenAGroupsMemberIsSwapped(t *testing.T) {
 	alice := access.AsUser("alice")
 	cn.Settings().Users["alice"].Groups = []string{"crowd"}
 	cn.Settings().JoinGroups()
-	yes := yesTo(cn, alice, "spaces/~/alice/x", "spaces/crowd/x")
+	yes := yesTo(cn, alice, layouttest.Own("alice", "x"), layouttest.Space("crowd", "x"))
 	if yes == "" {
 		t.Fatal("~alice → crowd: not asked")
 	}
 	s := cn.Settings()
 	s.Users["u10"].Groups, s.Users["u11"].Groups = nil, []string{"crowd"}
 	s.JoinGroups()
-	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/crowd/x", yes); err == nil {
+	if _, _, err := cn.CheckRename(alice, layouttest.Own("alice", "x"), layouttest.Space("crowd", "x"), yes); err == nil {
 		t.Error("u10 swapped for u11 in crowd since the question: the old yes still moves the page")
 	}
 }
@@ -450,13 +451,13 @@ func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
 	for _, p := range []string{"a", "b", "c"} {
 		movesPage(t, cn, "spaces/~/alice/f/"+p+".md")
 	}
-	yes := folderYes(cn, alice, "spaces/~/alice/f", "spaces/big/f")
+	yes := folderYes(cn, alice, layouttest.Own("alice", "f"), layouttest.Space("big", "f"))
 	if yes == "" {
 		t.Fatal("~alice/f → big: not asked")
 	}
-	storeByHand(t, cn, "spaces/~/alice/f/c.md", nil)
-	movesPage(t, cn, "spaces/~/alice/f/secret.md")
-	if _, err := cn.CheckFolderMove(alice, "spaces/~/alice/f", "spaces/big/f", yes); err == nil {
+	storeByHand(t, cn, layouttest.Own("alice", "f/c.md"), nil)
+	movesPage(t, cn, layouttest.Own("alice", "f/secret.md"))
+	if _, err := cn.CheckFolderMove(alice, layouttest.Own("alice", "f"), layouttest.Space("big", "f"), yes); err == nil {
 		t.Error("c swapped for secret since the question: the old yes still moves secret")
 	}
 }
@@ -469,14 +470,14 @@ func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
 	cn := testPages(t, nil)
 	withGroups(t, cn, nil, "alice", "bob")
 	writeSpace(t, cn, "two", "members = alice:owns, bob:writes\n")
-	movesPage(t, cn, "spaces/~/alice/x.md")
+	movesPage(t, cn, layouttest.Own("alice", "x.md"))
 	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "spaces/~/alice/x", "spaces/two/x")
+	yes := yesTo(cn, alice, layouttest.Own("alice", "x"), layouttest.Space("two", "x"))
 	if yes == "" {
 		t.Fatal("~alice → two: not asked")
 	}
 	writeSpace(t, cn, "two", "members = alice:owns, bob:owns\n")
-	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/two/x", yes); err == nil {
+	if _, _, err := cn.CheckRename(alice, layouttest.Own("alice", "x"), layouttest.Space("two", "x"), yes); err == nil {
 		t.Error("bob writes → owns since the question: the old yes still moves the page")
 	}
 }
@@ -493,10 +494,10 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
 	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
 	const text = "# Notes\n\nSee [[spaces/garden/beds]].\n"
-	notes, tools := filepath.Join(cn.Cfg.Data, "spaces/cellar/notes.md"), filepath.Join(cn.Cfg.Data, "spaces/shed/tools.md")
-	storeLand(t, cn, "bob", "Save", map[string]string{"spaces/cellar/notes.md": text, "spaces/shed/tools.md": text})
+	notes, tools := filepath.Join(cn.Cfg.Data, layouttest.Space("cellar", "notes.md")), filepath.Join(cn.Cfg.Data, layouttest.Space("shed", "tools.md"))
+	storeLand(t, cn, "bob", "Save", map[string]string{layouttest.Space("cellar", "notes.md"): text, layouttest.Space("shed", "tools.md"): text})
 	alice := access.AsUser("alice")
-	changed, _, err := cn.RenamePageOp(ph, alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(cn, alice, "spaces/garden/beds", "spaces/shed/beds"))
+	changed, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"), "", yesTo(cn, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,11 +508,11 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	if strings.Contains(got, "shed") {
 		t.Errorf("frank, in cellar only, now reads the name of shed")
 	}
-	if e := movesLast(t, cn, "spaces/cellar/notes.md"); e.Author != "bob" || e.Msg != "Save" {
+	if e := movesLast(t, cn, layouttest.Space("cellar", "notes.md")); e.Author != "bob" || e.Msg != "Save" {
 		t.Errorf("committed into cellar by %s: %s", e.Author, e.Msg)
 	}
 	if store.OpenerInUse() == nil {
-		if out, _ := exec.Command("git", "-C", cn.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); strings.TrimSpace(string(out)) != "bob" {
+		if out, _ := exec.Command("git", "-C", cn.Cfg.Data, "log", "-1", "--format=%an", "--", layouttest.Space("cellar", "notes.md")).Output(); strings.TrimSpace(string(out)) != "bob" {
 			t.Errorf("committed into cellar by %s", out)
 		}
 	}
@@ -533,7 +534,7 @@ func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	cn, files := moveLinkContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(cn, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("dev", "x"), layouttest.Space("ops", "y"), "", yesTo(cn, alice, layouttest.Space("dev", "x"), layouttest.Space("ops", "y"))); err != nil {
 		t.Fatal(err)
 	}
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
@@ -551,10 +552,10 @@ func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
 	t.Parallel()
 	cn, files := moveLinkContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPage(t, cn, "spaces/dev/deep/more.md")
-	more := filepath.Join(cn.Cfg.Data, "spaces/dev/deep/more.md")
+	movesPage(t, cn, layouttest.Space("dev", "deep/more.md"))
+	more := filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "deep/more.md"))
 	storeByHand(t, cn, storeRel(cn, more), storeText("[[spaces/dev/x]]\n"))
-	if _, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "spaces/dev/x", "spaces/dev/z", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), layouttest.Space("dev", "x"), layouttest.Space("dev", "z"), "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["dev"] || !got["~alice"] || !got["owned"] {
@@ -573,7 +574,7 @@ func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
 	cn, files := moveLinkContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, _, _, err := cn.MoveFolderOp(ph, alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(cn, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
+	if _, _, _, err := cn.MoveFolderOp(ph, alice, layouttest.Space("dev", "f"), layouttest.Space("ops", "f"), "", folderYes(cn, alice, layouttest.Space("dev", "f"), layouttest.Space("ops", "f"))); err != nil {
 		t.Fatal(err)
 	}
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
@@ -632,16 +633,16 @@ func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
 	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
-	movesPage(t, cn, "spaces/cellar/draft.md")
+	movesPage(t, cn, layouttest.Space("cellar", "draft.md"))
 	alice := access.AsUser("alice")
-	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(cn, alice, "spaces/garden/beds", "spaces/shed/beds")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"), "", yesTo(cn, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"))); err != nil {
 		t.Fatal(err)
 	}
 	left := map[string]bool{}
 	for _, f := range must(cn.UncommittedFiles()) {
 		left[f.Filepath] = true
 	}
-	if !left["spaces/cellar/draft.md"] {
+	if !left[layouttest.Space("cellar", "draft.md")] {
 		t.Error("cellar's uncommitted file was committed by a move that doesn't write there")
 	}
 }
@@ -655,10 +656,10 @@ func TestAMoveIntoASpaceRepointsLinksOfItsMembersAlone(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	files := placeLinks(t, cn, "x", "~carol", "~bob", "dev", "ops", "")
 	alice := access.AsUser("alice")
-	if _, _, err := cn.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", yesTo(cn, alice, "x", "spaces/dev/x2")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "x2"), "", yesTo(cn, alice, "x", layouttest.Space("dev", "x2"))); err != nil {
 		t.Fatal(err)
 	}
-	if got := moveFollowedTo(t, cn, files, "spaces/dev/x2"); !slices.Equal(got, []string{"dev", "~carol"}) {
+	if got := moveFollowedTo(t, cn, files, layouttest.Space("dev", "x2")); !slices.Equal(got, []string{"dev", "~carol"}) {
 		t.Errorf("followed in %q: dev and ~carol", got)
 	}
 }
@@ -694,7 +695,7 @@ func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 	} else {
 		storeByHand(t, cn, storeRel(cn, files["dev"]), storeText("Secret plan, see [[x]].\n"))
 		cn.NoteDraft(files["dev"], "carol")
-		t.Cleanup(func() { cn.ForgetDrafts("spaces/dev/links.md") })
+		t.Cleanup(func() { cn.ForgetDrafts(layouttest.Space("dev", "links.md")) })
 		hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
 		_ = os.MkdirAll(filepath.Dir(hook), 0o777)
 		if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
@@ -725,8 +726,8 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	movesPage(t, cn, "spaces/~/carol/p.md")
-	files := placeLinks(t, cn, "spaces/~/carol/p", "")
+	movesPage(t, cn, layouttest.Own("carol", "p.md"))
+	files := placeLinks(t, cn, layouttest.Own("carol", "p"), "")
 	if store.OpenerInUse() == nil {
 		if err := cn.GitCommit("alice", "The links", cn.Cfg.Data); err != nil {
 			t.Fatal(err)
@@ -739,7 +740,7 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	// Text of no known author not in a version yet: on the SQLite store a
 	// draft of no writer, as git's uncommitted file is.
 	x3Draft(t, cn, storeRel(cn, files[""]), "Alice's secret, see [[spaces/~/carol/p]].\n")
-	if _, _, err := cn.RenamePageOp(ph, carol, "spaces/~/carol/p", "spaces/dev/p", "", yesTo(cn, carol, "spaces/~/carol/p", "spaces/dev/p")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, carol, layouttest.Own("carol", "p"), layouttest.Space("dev", "p"), "", yesTo(cn, carol, layouttest.Own("carol", "p"), layouttest.Space("dev", "p"))); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, files[""]); got != "Alice's secret, see [[spaces/dev/p]].\n" {

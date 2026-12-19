@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -100,26 +101,26 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 	}
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
-	sparseFile(t, cn, "_assets/b.bin", writeLimit+1<<20)
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
+	sparseFile(t, cn, layouttest.Uploads(layouttest.Main, "b.bin"), writeLimit+1<<20)
 	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	before := gitOf(t, cn, "rev-parse", "HEAD")
 	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "x", "spaces/dev/moved")
+	yes := yesTo(cn, alice, "x", layouttest.Space("dev", "moved"))
 	var err error
-	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", "spaces/dev/moved", "", yes) })
+	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "moved"), "", yes) })
 	var we *pagefiles.WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") ||
 		strings.Contains(err.Error(), cn.Cfg.Data) {
 		t.Errorf("the mover is told %v", err)
 	}
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "x.md")) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces/dev/moved.md")) {
+	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "x.md")) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "moved.md"))) {
 		t.Error("the page moved")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
 		t.Error("copies, or their folder, left in dev")
 	}
 	if gitOf(t, cn, "rev-parse", "HEAD") != before {
@@ -139,10 +140,10 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	}
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
-	movesPutFile(t, cn, "spaces/dev/_assets/a.png", []byte("a")) // there already, the same bytes
-	movesPutFile(t, cn, "_assets/b.png", []byte("b"))
-	sparseFile(t, cn, "_assets/c.bin", writeLimit+1<<20)
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("a")) // there already, the same bytes
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
+	sparseFile(t, cn, layouttest.Uploads(layouttest.Main, "c.bin"), writeLimit+1<<20)
 	texts := map[string]string{"proj/a.md": "# A\n\n![a](/_assets/a.png)\n", "proj/b.md": "# B\n\n![b](/_assets/b.png)\n",
 		"proj/c.md": "# C\n\n[c](/_assets/c.bin)\n"}
 	for rel, s := range texts {
@@ -153,9 +154,9 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	}
 	head := gitOf(t, cn, "rev-parse", "HEAD")
 	alice := access.AsUser("alice")
-	yes := folderYes(cn, alice, "proj", "spaces/dev/proj")
+	yes := folderYes(cn, alice, "proj", layouttest.Space("dev", "proj"))
 	var err error
-	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(ph, alice, "proj", "spaces/dev/proj", "", yes) })
+	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(ph, alice, "proj", layouttest.Space("dev", "proj"), "", yes) })
 	if err == nil {
 		t.Fatal("moved")
 	}
@@ -165,7 +166,7 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	if gitOf(t, cn, "rev-parse", "HEAD") != head {
 		t.Error("committed")
 	}
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets/a.png")) {
+	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png"))) {
 		t.Error("a file that was there is gone")
 	}
 	for rel, s := range texts {
@@ -186,7 +187,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	}
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	text := "# X\n\n![a](/_assets/a.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"
 	movesPutFile(t, cn, "x.md", []byte(text))
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
@@ -194,9 +195,9 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	}
 	head := gitOf(t, cn, "rev-parse", "HEAD")
 	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "x", "spaces/dev/moved")
+	yes := yesTo(cn, alice, "x", layouttest.Space("dev", "moved"))
 	var err error
-	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", "spaces/dev/moved", "", yes) })
+	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "moved"), "", yes) })
 	var we *pagefiles.WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") {
 		t.Errorf("the mover is told %v", err)
@@ -204,7 +205,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "x.md")); string(got) != text {
 		t.Error("the page isn't where it was, as it was")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces/dev/moved.md")) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "moved.md"))) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
 		t.Error("the page, a copy or its folder left in dev")
 	}
 	if gitOf(t, cn, "rev-parse", "HEAD") != head || strings.TrimSpace(gitOf(t, cn, "status", "--porcelain", "--untracked-files=all")) != "" {
@@ -223,8 +224,8 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 	}
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
-	movesPutFile(t, cn, "_assets/b.png", []byte("b"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
 	texts := map[string]string{"proj/a.md": "# A\r\n\r\n![a](/_assets/a.png)\r\n",
 		"proj/b.md": "# B\n\n![b](/_assets/b.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"}
 	for rel, s := range texts {
@@ -234,9 +235,9 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 		t.Fatal(err)
 	}
 	alice := access.AsUser("alice")
-	yes := folderYes(cn, alice, "proj", "spaces/dev/proj")
+	yes := folderYes(cn, alice, "proj", layouttest.Space("dev", "proj"))
 	var err error
-	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(ph, alice, "proj", "spaces/dev/proj", "", yes) })
+	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(ph, alice, "proj", layouttest.Space("dev", "proj"), "", yes) })
 	if err == nil {
 		t.Fatal("moved")
 	}
@@ -258,19 +259,21 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 	}
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(writeLimit+1<<20))+"\n"))
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "x", "spaces/dev/new/deep/moved")
+	yes := yesTo(cn, alice, "x", layouttest.Space("dev", "new/deep/moved"))
 	var err error
-	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", "spaces/dev/new/deep/moved", "", yes) })
+	limitWrites(t, func() {
+		_, _, err = cn.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "new/deep/moved"), "", yes)
+	})
 	if err == nil {
 		t.Fatal("moved")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces/dev/new")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "new"))) {
 		t.Error("a folder the move made is left")
 	}
 }

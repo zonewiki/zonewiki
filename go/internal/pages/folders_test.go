@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -24,15 +25,15 @@ func pastContentSlugsOf(l pagefiles.FolderList) []string {
 func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{
-		"recipes/index":            "# Recipes\n\nWhat we cook.\n",
-		"recipes/bread":            "# Bread\n\n- Flour, water and salt.\n",
-		"recipes/apple-pie":        "---\ntldr: Grandma's.\n---\n# Apple Pie\n\nLong text.\n",
-		"recipes/cakes/sponge":     "# Sponge\n",
-		"recipes/cakes/tarts/lime": "# Lime\n",
-		"recipes/hidden/x":         "---\ntags: noshare\n---\n# X\n",
-		"spaces/~/alice/diary":     "# Diary\n",
-		"spaces/~/bob/plans/x":     "# X\n",
-		"spaces/dev/roadmap":       "# Roadmap\n",
+		"recipes/index":                    "# Recipes\n\nWhat we cook.\n",
+		"recipes/bread":                    "# Bread\n\n- Flour, water and salt.\n",
+		"recipes/apple-pie":                "---\ntldr: Grandma's.\n---\n# Apple Pie\n\nLong text.\n",
+		"recipes/cakes/sponge":             "# Sponge\n",
+		"recipes/cakes/tarts/lime":         "# Lime\n",
+		"recipes/hidden/x":                 "---\ntags: noshare\n---\n# X\n",
+		layouttest.Own("alice", "diary"):   "# Diary\n",
+		layouttest.Own("bob", "plans/x"):   "# X\n",
+		layouttest.Space("dev", "roadmap"): "# Roadmap\n",
 	})
 	withUsers(t, cn, "alice", "bob")
 	alice := &shared.Req{User: access.AsUser("alice")}
@@ -85,10 +86,10 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 	if !ok || len(top.Folders) != 1 || top.Folders[0].Path != "recipes" || top.Folders[0].Pages != 6 {
 		t.Errorf("top: %+v", top.Folders)
 	}
-	if own, ok := cn.ListFolder(alice, "spaces/~/alice", pagefiles.FolderAsk{}); !ok || !reflect.DeepEqual(pastContentSlugsOf(own), []string{"spaces/~/alice/diary"}) {
+	if own, ok := cn.ListFolder(alice, layouttest.Own("alice"), pagefiles.FolderAsk{}); !ok || !reflect.DeepEqual(pastContentSlugsOf(own), []string{layouttest.Own("alice", "diary")}) {
 		t.Errorf("her own: %v", pastContentSlugsOf(own))
 	}
-	for _, folder := range []string{"spaces/~/bob", "spaces/~/bob/plans", "spaces/dev", "spaces", "spaces/~", "nothing", "recipes/", "Recipes", "recipes/../recipes"} {
+	for _, folder := range []string{layouttest.Own("bob"), layouttest.Own("bob", "plans"), layouttest.Space("dev"), "spaces", "spaces/~", "nothing", "recipes/", "Recipes", "recipes/../recipes"} {
 		if l, ok := cn.ListFolder(alice, folder, pagefiles.FolderAsk{}); ok || len(l.Pages)+len(l.Folders) > 0 {
 			t.Errorf("%s: %+v", folder, l)
 		}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -15,12 +16,12 @@ import (
 // one is none.
 func TestUserFoldersHeldAreThoseWithSomethingIn(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"spaces/~/bob/diary": "# Diary\n", "notes": "# Notes\n"})
+	cn := testPages(t, map[string]string{layouttest.Own("bob", "diary"): "# Diary\n", "notes": "# Notes\n"})
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces", "~", "carol"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	held, err := cn.UserFoldersHeld(context.Background())
-	if want := map[string]bool{"spaces/~/bob": true}; err != nil || !reflect.DeepEqual(held, want) {
+	if want := map[string]bool{layouttest.Own("bob"): true}; err != nil || !reflect.DeepEqual(held, want) {
 		t.Errorf("held: %v, %v; want %v", held, err, want)
 	}
 }
@@ -28,7 +29,7 @@ func TestUserFoldersHeldAreThoseWithSomethingIn(t *testing.T) {
 // A store that couldn't be opened answers its error, never "none held".
 // Not parallel: store.OpenerInUse() is the process's.
 func TestUserFoldersHeldOnAStoreNotOpenedIsAnError(t *testing.T) {
-	cn := testPages(t, map[string]string{"spaces/~/bob/diary": "# Diary\n"})
+	cn := testPages(t, map[string]string{layouttest.Own("bob", "diary"): "# Diary\n"})
 	before := store.OpenerInUse()
 	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("no database")

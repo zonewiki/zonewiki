@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -107,19 +108,19 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	moveCommitText(t, cn, "alice", "spaces/ops/run.md", "# Run\n", "Create run")
-	moveRenameAsked(t, ph, cn, alice, "spaces/ops/run", "spaces/dev/run")
+	moveCommitText(t, cn, "alice", layouttest.Space("ops", "run.md"), "# Run\n", "Create run")
+	moveRenameAsked(t, ph, cn, alice, layouttest.Space("ops", "run"), layouttest.Space("dev", "run"))
 	moved := storeHead(t, cn)
-	if sha, _, _, ok := cn.LastDeletion(alice, "spaces/ops/run"); !ok || sha != moved || moveListedBy(cn, "spaces/ops/run") != moved {
+	if sha, _, _, ok := cn.LastDeletion(alice, layouttest.Space("ops", "run")); !ok || sha != moved || moveListedBy(cn, layouttest.Space("ops", "run")) != moved {
 		t.Errorf("the prompt offers %q (%v), want the move %q", sha, ok, moved)
 	}
-	if _, err := cn.RestoreDeletedOp(ph, access.AsUser("carol"), "spaces/ops/run", moved, ""); err == nil {
+	if _, err := cn.RestoreDeletedOp(ph, access.AsUser("carol"), layouttest.Space("ops", "run"), moved, ""); err == nil {
 		t.Error("carol restored a page of ops")
 	}
-	if _, err := cn.RestoreDeletedOp(ph, access.AsUser("bob"), "spaces/ops/run", moved, ""); err != nil {
+	if _, err := cn.RestoreDeletedOp(ph, access.AsUser("bob"), layouttest.Space("ops", "run"), moved, ""); err != nil {
 		t.Fatal(err)
 	}
-	if b := storePage(cn, "spaces/ops/run.md"); b != "# Run\n" {
+	if b := storePage(cn, layouttest.Space("ops", "run.md")); b != "# Run\n" {
 		t.Errorf("run now: %q", b)
 	}
 }
@@ -203,12 +204,12 @@ func TestATasksFilesAreNoDeletedPages(t *testing.T) {
 	storeOnDiskOnly(t, "task files of the earlier layout moved by an upgrade under git; no store holds a .md under _tasks")
 	t.Parallel()
 	cn := pastContentTaskPastWiki(t)
-	rel := "_tasks/files/t-alice/notes.md"
+	rel := layouttest.Tasks(layouttest.Main, "files/t-alice/notes.md")
 	pastContentCommitFiles(t, cn, "Upload "+rel, map[string]string{rel: "# Hushed\n\nAlice's own.\n"})
 	if _, err := pastContentTaskPastMove(t, cn); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"_tasks/files/t-shared/plain.md", "spaces/dev/_tasks/files/t-dev/spec.md"} {
+	for _, f := range []string{layouttest.Tasks(layouttest.Main, "files/t-shared/plain.md"), layouttest.Tasks(layouttest.Space("dev"), "files/t-dev/spec.md")} {
 		pastContentCommitFiles(t, cn, "Upload "+f, map[string]string{f: "# File\n"})
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(f))
 		if err := os.Remove(p); err != nil {
@@ -218,7 +219,7 @@ func TestATasksFilesAreNoDeletedPages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, slug := range []string{"_tasks/files/t-alice/notes", "_tasks/files/t-shared/plain", "spaces/dev/_tasks/files/t-dev/spec"} {
+	for _, slug := range []string{layouttest.Tasks(layouttest.Main, "files/t-alice/notes"), layouttest.Tasks(layouttest.Main, "files/t-shared/plain"), layouttest.Tasks(layouttest.Space("dev"), "files/t-dev/spec")} {
 		if sha := moveListedBy(cn, slug); sha != "" {
 			t.Errorf("Deleted Pages lists %s", slug)
 		}

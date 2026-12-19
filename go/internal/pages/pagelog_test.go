@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -83,14 +84,14 @@ func pageLogWiki(t *testing.T) *Pages {
 	commit("", "Update a (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"), "a.md", "other.md")
 	move("a.md", "b.md", "Rename a to b")
 	commit("1999-12-31T23:59:00-05:00", "Update b\n\n# ------------------------ >8 ------------------------\r\nAssistant: Claude", "b.md")
-	commit("", history.WithTrailers("Update b", []string{"Task: 1"})+"\n\n\nConflicts:", "b.md", "_tasks/tasks.json")
+	commit("", history.WithTrailers("Update b", []string{"Task: 1"})+"\n\n\nConflicts:", "b.md", layouttest.TasksFile(layouttest.Main))
 	move("b.md", "c.md", "Rename b to c")
 	commit("", "Nothing changed")
-	commit("", "Make s", "spaces/~/alice/s.md")
-	commit("", "Update s", "spaces/~/alice/s.md")
-	move("spaces/~/alice/s.md", "c2.md", "Move s in")
-	move("c2.md", "spaces/~/alice/away.md", "Move c2 away")
-	move("spaces/~/alice/away.md", "c2.md", "Move c2 back")
+	commit("", "Make s", layouttest.Own("alice", "s.md"))
+	commit("", "Update s", layouttest.Own("alice", "s.md"))
+	move(layouttest.Own("alice", "s.md"), "c2.md", "Move s in")
+	move("c2.md", layouttest.Own("alice", "away.md"), "Move c2 away")
+	move(layouttest.Own("alice", "away.md"), "c2.md", "Move c2 back")
 	commit("", "Update c2", "c2.md")
 	git("", "rm", "-q", "c.md")
 	git("", "commit", "-q", "-m", "Delete c")
@@ -105,7 +106,7 @@ func pageLogWiki(t *testing.T) *Pages {
 	}
 	git("", "add", "c.md")
 	git("", "commit", "-q", "-m", "Merge side")
-	bin := filepath.Join(cn.Cfg.Data, "_assets", "x.bin")
+	bin := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "x.bin")
 	if err := os.MkdirAll(filepath.Dir(bin), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func pageLogWiki(t *testing.T) *Pages {
 		if err := os.WriteFile(bin, b, 0o666); err != nil {
 			t.Fatal(err)
 		}
-		git("", "add", "-f", "_assets/x.bin")
+		git("", "add", "-f", layouttest.Uploads(layouttest.Main, "x.bin"))
 		git("", "commit", "-q", "-m", fmt.Sprintf("Upload x %d", i))
 	}
 	return cn
@@ -184,10 +185,10 @@ func pageLogUnclocked(entries []history.GitEntry) {
 func TestPageLogListsWhatFileLogListed(t *testing.T) {
 	storeOnDiskOnly(t, "the page log against git's own log of the file, merges among it")
 	cn := pageLogWiki(t)
-	if cn.OnePast("spaces/~/alice/s.md", "c2.md") {
+	if cn.OnePast(layouttest.Own("alice", "s.md"), "c2.md") {
 		t.Fatal("the move in is no move between spaces: the test proves nothing of it")
 	}
-	for _, rel := range []string{"c.md", "c2.md", "other.md", "_assets/x.bin", "none.md", "spaces/~/alice/s.md"} {
+	for _, rel := range []string{"c.md", "c2.md", "other.md", layouttest.Uploads(layouttest.Main, "x.bin"), "none.md", layouttest.Own("alice", "s.md")} {
 		for _, max := range []int{0, 1, 2, 3, 5} {
 			t.Run(fmt.Sprintf("%s %d", rel, max), func(t *testing.T) {
 				path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -204,7 +205,7 @@ func TestPageLogListsWhatFileLogListed(t *testing.T) {
 			})
 		}
 	}
-	for _, rel := range []string{"c.md", "c2.md", "_assets/x.bin"} {
+	for _, rel := range []string{"c.md", "c2.md", layouttest.Uploads(layouttest.Main, "x.bin")} {
 		log := must(cn.pageLog(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 0))
 		var shas []string
 		for _, v := range log {

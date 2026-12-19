@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 )
 
 // GitLog follows renames itself (a log of one path, which the
@@ -189,7 +190,7 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if got := list(); !reflect.DeepEqual(got, []string{"gone: gone"}) {
 		t.Fatalf("first: %q", got)
 	}
-	g.move(cn, "plans.md", "spaces/~/alice/plans.md")
+	g.move(cn, "plans.md", layouttest.Own("alice", "plans.md"))
 	g.move(cn, "notes/a.md", "papers/a.md")
 	g.write(cn, "gone.md", "# gone again\n")
 	g.move(cn, "gone.md", "kept.md")
@@ -200,15 +201,15 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if got := list(); !reflect.DeepEqual(got, []string{"plans: plans", "gone: gone"}) {
 		t.Errorf("with users: %q", got)
 	}
-	g.move(cn, "spaces/~/alice/plans.md", "plans.md")
-	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~/alice/plans: plans", "gone: gone"}) {
+	g.move(cn, layouttest.Own("alice", "plans.md"), "plans.md")
+	if got := list(); !reflect.DeepEqual(got, []string{layouttest.Own("alice", "plans: plans"), "gone: gone"}) {
 		t.Errorf("moved back: %q", got)
 	}
 	// Renamed again inside its place, read from what is new: the older
 	// deletion stays behind it.
 	g.write(cn, "gone.md", "# gone a third time\n")
 	g.move(cn, "gone.md", "kept-too.md")
-	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~/alice/plans: plans", "gone: gone"}) {
+	if got := list(); !reflect.DeepEqual(got, []string{layouttest.Own("alice", "plans: plans"), "gone: gone"}) {
 		t.Errorf("renamed again: %q", got)
 	}
 }
