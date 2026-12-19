@@ -126,6 +126,65 @@ func TestJoinsDoneThatChangesNothingNamesADraftsWriter(t *testing.T) {
 	}
 }
 
+// joinsJoined: bob's draft of p was joined by alice's save, no version
+// made since before: the writers bob then alice.
+func joinsJoined(t *testing.T, cn *Pages, before []string) {
+	t.Helper()
+	if got := joinsLog(t, cn, "p.md"); len(got) != len(before) {
+		t.Errorf("the save onto bob's draft made versions: %q", got[:len(got)-len(before)])
+	}
+	if got := joinsWriters(cn, "p.md"); !slices.Equal(got, []string{"bob", "alice"}) {
+		t.Errorf("the draft's writers: %q, want bob then alice", got)
+	}
+}
+
+// A section's save spliced into the page read (SpliceSent) rests on it:
+// alice joins bob's draft, no version made.
+func TestJoinsASectionSaveOntoAnothersDraftJoins(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		before := joinsLog(t, cn, "p.md")
+		bobs := "# P\n\n## A\n\nbob's\n\n## B\n\nb\n"
+		joinsSave(t, cn, ph, "bob", "p", bobs, false)
+		s, err := cn.EditorRead("p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Section, s.Start, s.End = true, strings.Index(bobs, "## B"), len(bobs)
+		s.Text, s.FileHash = "## B\n\nalice's\n", mdtext.ContentHash(bobs)
+		content, _, _, _, ok := s.SpliceSent()
+		if !ok {
+			t.Fatal("the section's save isn't spliced")
+		}
+		if err := cn.WriteDraft(ph, access.AsUser("alice"), s, content, false); err != nil {
+			t.Fatal(err)
+		}
+		joinsJoined(t, cn, before)
+	})
+}
+
+// A save merged cleanly onto the page read (MergeSave) rests on it: alice,
+// whose editor had the page before bob's draft, joins it, no version made.
+func TestJoinsACleanMergeOntoAnothersDraftJoins(t *testing.T) {
+	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
+		before := joinsLog(t, cn, "p.md")
+		base := storePage(cn, "p.md")
+		joinsSave(t, cn, ph, "bob", "p", "# P\n\nbob's\n\n- [ ] a\n", false)
+		s, err := cn.EditorRead("p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Text, s.FileHash = base+"\nalice's\n", cn.KeepGivenBase(base)
+		m, ok := cn.MergeSave(s, access.AsUser("alice"))
+		if !ok || !m.Clean {
+			t.Fatalf("the merge: ok %v, clean %v", ok, m.Clean)
+		}
+		if err := cn.WriteDraft(ph, access.AsUser("alice"), s, m.Content, false); err != nil {
+			t.Fatal(err)
+		}
+		joinsJoined(t, cn, before)
+	})
+}
+
 // A tick onto bob's draft rests on the text read (TickRead): alice joins
 // the draft, no version made.
 func TestJoinsATickOntoAnothersDraftJoins(t *testing.T) {
