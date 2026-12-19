@@ -1,0 +1,143 @@
+package pages
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// historyByRelPages: test pages on two roots, the stores main and dev
+// (Data/main, Data/dev under place.SpaceStores, each its own repository
+// holding its first commit), with a page in each and a file at the top,
+// in no store; then b's second version landed in dev. Skipped without
+// git, or where the wiki is kept in another store (one store whole).
+func historyByRelPages(t *testing.T) (pg *Pages, mainHead, devHead string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+		t.Skip("no git, or the wiki kept in another store")
+	}
+	pg = testPages(t, map[string]string{"main/a": "# A\n", "dev/b": "- [ ] b\n", "top": "# Top\n"})
+	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	pg.Cfg.Caps.History = true
+	if err := pg.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if keys := pg.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) { // the pages opened: a landing asks them
+		t.Fatalf("HistoryKeys: %q", keys)
+	}
+	text := "- [ ] b\nmore\n"
+	if _, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit b",
+		Writes: []storage.Write{{Rel: "dev/b.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	return pg, historyByRelHead(t, pg, "main"), historyByRelHead(t, pg, "dev")
+}
+
+// historyByRelHead: the newest version of the store key.
+func historyByRelHead(t *testing.T, pg *Pages, key storage.StoreKey) string {
+	t.Helper()
+	h, err := pg.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := h.Head(context.Background())
+	if err != nil || v == "" {
+		t.Fatalf("the head of %q: %q, %v", key, v, err)
+	}
+	return string(v)
+}
+
+// On two roots each reader by a rel or a version asks the store that
+// holds it: a page's log, a version's text and diff, the text before,
+// an undo's files, lookups and last versions, a commit's subject, a
+// draft that only ticks, a page's change and its diff since its commit.
+func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
+	pg, mainHead, devHead := historyByRelPages(t)
+	ctx := context.Background()
+	b := filepath.Join(pg.Cfg.Data, "dev", "b.md")
+	log, err := pg.GitLog(b, 0)
+	if err != nil || len(log) != 2 || log[0].Sha != devHead || log[0].Path != "dev/b.md" {
+		t.Fatalf("GitLog of dev/b.md: %+v, %v; want dev's two versions, %s first", log, err, devHead)
+	}
+	if mainLog, err := pg.GitLog(filepath.Join(pg.Cfg.Data, "main", "a.md"), 0); err != nil || len(mainLog) != 1 || mainLog[0].Sha != mainHead {
+		t.Errorf("GitLog of main/a.md: %+v, %v; want main's one version %s", mainLog, err, mainHead)
+	}
+	if text, deleted, ok, err := pg.VersionText(ctx, b, log, log[1].Sha); text != "- [ ] b\n" || deleted || !ok || err != nil {
+		t.Errorf("VersionText: %q %v %v %v; want b's first text", text, deleted, ok, err)
+	}
+	if d, ok := pg.VersionDiff(ctx, b, log, devHead); !ok || !strings.Contains(d, "+more") {
+		t.Errorf("VersionDiff: %q, %v; want the line added", d, ok)
+	}
+	if text, err := pg.TextBefore(log[1].Sha, "dev/b.md"); text != "- [ ] b\n" || err != nil {
+		t.Errorf("TextBefore: %q, %v", text, err)
+	}
+	if files := pg.undoFilesOf(devHead); len(files) != 1 || files[0].Path != "dev/b.md" {
+		t.Errorf("undoFilesOf(dev's head): %+v; want dev/b.md", files)
+	}
+	if since, _, err := pg.UndoLookups([]string{devHead}, UndoBatch+1); err != nil || !slices.Contains(since["dev/b.md"], devHead) {
+		t.Errorf("UndoLookups of dev's head: %v, %v", since, err)
+	}
+	if _, _, err := pg.UndoLookups([]string{devHead, mainHead}, UndoBatch+1); !errors.Is(err, storage.ErrAcrossStores) {
+		t.Errorf("UndoLookups of a version in each store: %v; want ErrAcrossStores", err)
+	}
+	if last, err := pg.undoLastOf(nil, "dev/b.md", 5); err != nil || !slices.Equal(last, []string{log[0].Sha, log[1].Sha}) {
+		t.Errorf("undoLastOf: %v, %v", last, err)
+	}
+	for _, v := range []string{devHead, mainHead} {
+		if sha, _, ok := pg.CommitOf(v); !ok || sha != v {
+			t.Errorf("CommitOf(%s): %s, %v", v, sha, ok)
+		}
+	}
+	if err := os.WriteFile(b, []byte("- [x] b <!--d:2026-12-17T09:00:00-->\nmore\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if ticks, err := pg.DraftOnlyTicks("dev/b.md"); !ticks || err != nil {
+		t.Errorf("DraftOnlyTicks: %v, %v; want a tick", ticks, err)
+	}
+	if dirty, _, ok := pg.PageChange("dev/b.md", b); !dirty || !ok {
+		t.Errorf("PageChange: dirty %v, ok %v", dirty, ok)
+	}
+	if d, err := pg.UncommittedDiff(ctx, b); err != nil || !strings.Contains(d, "+- [x] b") {
+		t.Errorf("UncommittedDiff: %q, %v", d, err)
+	}
+	if !pg.HistoryHas(storage.LogAsk{Rel: "dev/b.md"}) || !pg.HistoryHas(storage.LogAsk{In: storage.Under("dev")}) {
+		t.Error("HistoryHas: dev's file and folder have no past")
+	}
+}
+
+// A file in no store (at the top, under SpaceStores) answers as a page
+// that isn't there: no log, no tick, no text before, never committed,
+// no past; never an error as of a history that couldn't say.
+func TestHistoryByRelAnswersNoOnesRelAsNoPage(t *testing.T) {
+	pg, _, devHead := historyByRelPages(t)
+	top := filepath.Join(pg.Cfg.Data, "top.md")
+	if log, err := pg.GitLog(top, 0); len(log) != 0 || err != nil {
+		t.Errorf("GitLog: %+v, %v", log, err)
+	}
+	if ticks, err := pg.DraftOnlyTicks("top.md"); ticks || err != nil {
+		t.Errorf("DraftOnlyTicks: %v, %v", ticks, err)
+	}
+	if text, err := pg.TextBefore(devHead, "top.md"); text != "" || err != nil {
+		t.Errorf("TextBefore: %q, %v", text, err)
+	}
+	if last, err := pg.undoLastOf(nil, "top.md", 3); last != nil || err != nil {
+		t.Errorf("undoLastOf: %v, %v", last, err)
+	}
+	if dirty, at, ok := pg.PageChange("top.md", top); dirty || !at.IsZero() || !ok {
+		t.Errorf("PageChange: %v %v %v; want never committed", dirty, at, ok)
+	}
+	if _, err := pg.UncommittedDiff(context.Background(), top); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("UncommittedDiff: %v; want ErrNotExist", err)
+	}
+	if pg.HistoryHas(storage.LogAsk{Rel: "top.md"}) {
+		t.Error("HistoryHas: a file in no store has a past")
+	}
+}

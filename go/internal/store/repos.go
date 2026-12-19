@@ -105,6 +105,24 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 	return r
 }
 
+// SplitStores: the wiki kept from now on in the stores keys (each a
+// repository at its folder), a rel's told by layout: a test's wiki on
+// sibling folders (Data/main, Data/dev under place.SpaceStores), until a
+// wiki is kept so from its start. The pages are opened again at the
+// next call (OpenPages), the router before closed; a repository not
+// there yet is made by GitSetup.
+func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) {
+	st.repos.Lock()
+	st.repos.layout, st.repos.keys = layout, slices.Clone(keys)
+	st.repos.Unlock()
+	st.pageStore.Lock()
+	defer st.pageStore.Unlock()
+	if st.pageStore.router != nil {
+		closeRouter(st.pageStore.router)
+	}
+	st.pageStore.data, st.pageStore.pages, st.pageStore.router = "", nil, nil
+}
+
 // repoAt: the repository the wiki rel is kept in, under the wiki's
 // layout (layoutOf), and the rel inside it; false where it is no one's:
 // in no store, or in one not among the wiki's (storeKeys), for which no
