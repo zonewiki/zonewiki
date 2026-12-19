@@ -1,0 +1,449 @@
+// The folders of places under the layout of the time (design-R7): which
+// folder a place, an owner or a space's name has, and which folders and
+// paths a rel's names say it is in. Under OneStore every answer is the one
+// the free functions of place.go gave (testdata/folders.json records them);
+// under SpaceStores a space's folder is its store's key (StoreOf), read as
+// spelled: no case folded, no rel cleaned, an unclean one no one's.
+// A layout that is neither answers as no one's: false, and the no one's
+// folder (NoOwnersFolder) where a folder is answered without an ok.
+
+package place
+
+import (
+	"path"
+	"regexp"
+	"strings"
+	"zonewiki/internal/taskmodel"
+)
+
+// MainFolder: the main space's folder under l: "" (the wiki's top) under
+// OneStore, main under SpaceStores.
+func (l StoreLayout) MainFolder() string {
+	switch l {
+	case OneStore:
+		return ""
+	case SpaceStores:
+		return MainSpaceName
+	}
+	return NoOwnersFolder
+}
+
+// MainHolds: rel is in the main space's folder under l, by its names
+// alone: under OneStore MainHolds; under SpaceStores its first name is
+// exactly main, more follows, and the rel is clean (spacedRel).
+func (l StoreLayout) MainHolds(rel string) bool {
+	switch l {
+	case OneStore:
+		first, _, _ := strings.Cut(rel, "/")
+		return !strings.EqualFold(first, SpacesDir)
+	case SpaceStores:
+		key, _, ok := spacedRel(rel)
+		return ok && key == MainSpaceName
+	}
+	return false
+}
+
+// spacedRel: StoreOf's answer for rel under SpaceStores, where the rel is
+// also clean inside its store (cleanRel, as FromPage asks it): an unclean
+// rel ("dev/../main/x", "main//x") is no one's, so that what reads a rel's
+// place and the router read one string.
+func spacedRel(rel string) (key, inner string, ok bool) {
+	key, inner, ok = StoreOf(SpaceStores, rel)
+	if !ok || !cleanRel(inner) {
+		return "", "", false
+	}
+	return key, inner, true
+}
+
+// SpaceFolder: the folder of a made space's name under l ("spaces/dev",
+// "dev"), the name unchecked (SpaceFolder).
+func (l StoreLayout) SpaceFolder(name string) string {
+	switch l {
+	case OneStore:
+		return SpacesDir + "/" + name
+	case SpaceStores:
+		return name
+	}
+	return NoOwnersFolder
+}
+
+// UserFolder: the folder of the user name's personal space under l
+// ("spaces/~/alice", "~/alice/home"), the name unchecked (UserFolder).
+func (l StoreLayout) UserFolder(name string) string {
+	switch l {
+	case OneStore:
+		return UsersDir + "/" + name
+	case SpaceStores:
+		return UserMark + "/" + name + "/" + personalSpaceName
+	}
+	return NoOwnersFolder
+}
+
+// PrivateSpaceFolder: the folder of the user's private space under l
+// ("spaces/~/alice/journal", "~/alice/journal"), the personal space's for
+// the space ""; false under SpaceStores for the space home, whose folder
+// is the personal space's (a private space so named has none).
+func (l StoreLayout) PrivateSpaceFolder(user, space string) (string, bool) {
+	switch {
+	case l == OneStore:
+		return l.LinkedFolder(Place{Kind: OfUser, Name: user, Space: space}), true
+	case l == SpaceStores && space == "":
+		return l.UserFolder(user), true
+	case l == SpaceStores && space != personalSpaceName:
+		return UserMark + "/" + user + "/" + space, true
+	}
+	return "", false
+}
+
+// Folder: p's folder under l (Place.Folder); under SpaceStores ok only
+// where it is a store's key (a made space's name, a user's and a private
+// space's that StoreOf reads back), never for a task's files, whose
+// address is no rel there (KeptFolder is), nor for no one's.
+func (l StoreLayout) Folder(p Place) (string, bool) {
+	switch l {
+	case OneStore:
+		switch p.Kind {
+		case OfEveryone, OfGuide:
+			return l.MainFolder(), true
+		case OfUser:
+			return l.UserFolder(p.Name) + p.spaceSuffix(), true
+		case OfSpace:
+			return l.SpaceFolder(p.Name), true
+		case OfTask:
+			return TaskFilesDir + "/" + p.Name, true
+		}
+	case SpaceStores:
+		var folder string
+		switch p.Kind {
+		case OfEveryone, OfGuide:
+			return l.MainFolder(), true
+		case OfUser:
+			f, ok := l.PrivateSpaceFolder(p.Name, p.Space)
+			if !ok {
+				return "", false
+			}
+			folder = f
+		case OfSpace:
+			folder = l.SpaceFolder(p.Name)
+		}
+		if folder == MainSpaceName || !spaceKey(folder) {
+			return "", false
+		}
+		return folder, true
+	}
+	return "", false
+}
+
+// LinkedFolder: the folder of a user's or a group's place under l
+// (Place.LinkedFolder); "" for any other place, and under SpaceStores for
+// one with no folder there (Folder).
+func (l StoreLayout) LinkedFolder(p Place) string {
+	if l == OneStore {
+		switch p.Kind {
+		case OfUser:
+			return l.UserFolder(p.Name) + p.spaceSuffix()
+		case OfSpace:
+			return l.SpaceFolder(p.Name)
+		}
+		return ""
+	}
+	if p.Kind != OfUser && p.Kind != OfSpace {
+		return ""
+	}
+	folder, ok := l.Folder(p)
+	if !ok {
+		return ""
+	}
+	return folder
+}
+
+// Home: the slug of p's home page under l (Place.Home); "" for a place
+// with none, and under SpaceStores for one with no folder there.
+func (l StoreLayout) Home(p Place) string {
+	switch p.Kind {
+	case OfEveryone:
+		if l == OneStore || l == SpaceStores {
+			return IndexOf(l.MainFolder())
+		}
+	case OfUser, OfSpace:
+		if folder := l.LinkedFolder(p); folder != "" {
+			return IndexOf(folder)
+		}
+	}
+	return ""
+}
+
+// Uploads: the folder p keeps its uploads in under l (Place.Uploads);
+// under SpaceStores the _assets of its folder, none for a task's files
+// (their one rel is the owner's, KeptFolder) and for no one's.
+func (l StoreLayout) Uploads(p Place) (string, bool) {
+	switch p.Kind {
+	case OfEveryone:
+		if folder, ok := l.Folder(p); ok {
+			return path.Join(folder, "_assets"), true
+		}
+	case OfUser, OfSpace, OfTask:
+		if folder, ok := l.Folder(p); ok {
+			return folder + "/_assets", true
+		}
+	}
+	return "", false
+}
+
+// Lists: what is kept at q is listed in a folder of p's under l
+// (Place.Lists); under SpaceStores only in p's own folder: a private
+// space is a store beside its user's personal one, not in it.
+func (l StoreLayout) Lists(p, q Place) bool {
+	pf, pok := l.Folder(p)
+	qf, qok := l.Folder(q)
+	return pok && qok && (pf == qf || l == OneStore && p.Kind == OfUser && p.Space == "" && q.Kind == OfUser && q.Name == p.Name)
+}
+
+// TaskFilesFolder: the folder the files of the task id of owner are kept
+// in under l: _tasks/files/<id> in owner's folder (OwnerFolder).
+func (l StoreLayout) TaskFilesFolder(owner taskmodel.Owner, id string) string {
+	return path.Join(l.OwnerFolder(owner), TaskFilesDir, id)
+}
+
+// NoOwnersFolder: the folder OwnerFolder gives an owner it can't file,
+// spaces/~ under both layouts: no one's under each (StoreOf refuses
+// spaces under SpaceStores).
+func (l StoreLayout) NoOwnersFolder() string { return NoOwnersFolder }
+
+// OwnerFolder: the folder the task store keeps owner's files in under l
+// (OwnerFolder); under SpaceStores its space's key (OwnerSpace): main for
+// the shared owner, ~/<user>/home for a user's own, a private space's or
+// a group's folder; NoOwnersFolder for any owner OwnerSpace refuses (the
+// zero Owner, the visitor's "_visitor", "@" names, a private space
+// home, a group main).
+func (l StoreLayout) OwnerFolder(owner taskmodel.Owner) string {
+	if l == OneStore {
+		return oneStoreOwnerFolder(owner)
+	}
+	if key, ok := OwnerSpace(owner); ok && l == SpaceStores {
+		return key
+	}
+	return NoOwnersFolder
+}
+
+// FolderOwner: whose task files folder holds under l, as OwnerFolder
+// files them (FolderOwner); under SpaceStores the owner whose space's key
+// the folder is, as spelled (main the shared owner's, ~/<user>/home the
+// user's own), false for any folder that is no owner's key.
+func (l StoreLayout) FolderOwner(folder string) (taskmodel.Owner, bool) {
+	if l == OneStore {
+		return oneStoreFolderOwner(folder)
+	}
+	if l != SpaceStores || !spaceKey(folder) {
+		return taskmodel.Owner{}, false
+	}
+	var o taskmodel.Owner
+	if rest, mine := strings.CutPrefix(folder, UserMark+"/"); mine {
+		user, space, _ := strings.Cut(rest, "/")
+		o = taskmodel.PrivateSpaceOwner(user, space)
+		if space == personalSpaceName {
+			o = taskmodel.UserOwner(user)
+		}
+	} else {
+		o = taskmodel.SpaceOwner(folder)
+		if folder == MainSpaceName {
+			o = taskmodel.SharedOwner()
+		}
+	}
+	if key, ok := OwnerSpace(o); !ok || key != folder {
+		return taskmodel.Owner{}, false
+	}
+	return o, true
+}
+
+// AddressedFolder: the folder of the space an address names name
+// (AddressedFolder) under l: under SpaceStores "~alice" is ~/alice/home,
+// "~alice/journal" ~/alice/journal, any other name a made space's
+// folder, unchecked; false for "~alice/home", no address of a space.
+func (l StoreLayout) AddressedFolder(name string) (string, bool) {
+	switch l {
+	case OneStore:
+		if user, mine := strings.CutPrefix(name, UserMark); mine {
+			return l.UserFolder(user), true
+		}
+		return l.SpaceFolder(name), true
+	case SpaceStores:
+		rest, mine := strings.CutPrefix(name, UserMark)
+		if !mine {
+			return l.SpaceFolder(name), true
+		}
+		user, space, _ := strings.Cut(rest, "/")
+		return l.PrivateSpaceFolder(user, space)
+	}
+	return "", false
+}
+
+// UserMarkPlaced: every "~" in the path p (slash-separated, cleaned) is
+// where l keeps the users' folders (UserMarkPlaced): under SpaceStores the
+// whole first name, followed by a user's name that is neither empty nor
+// starts with "_" or ".".
+func (l StoreLayout) UserMarkPlaced(p string) bool {
+	switch l {
+	case OneStore, SpaceStores:
+		if !strings.Contains(p, UserMark) {
+			return true
+		}
+	default:
+		return false
+	}
+	mark, after, inside := strings.Cut(p, "/")
+	if l == OneStore {
+		dir, rest, _ := strings.Cut(p, "/")
+		mark, after, inside = strings.Cut(rest, "/")
+		if !strings.EqualFold(dir, SpacesDir) {
+			return false
+		}
+	}
+	if mark != UserMark || strings.Contains(after, UserMark) {
+		return false
+	}
+	user, _, _ := strings.Cut(after, "/")
+	return !inside || user != "" && !strings.HasPrefix(user, "_") && !strings.HasPrefix(user, ".")
+}
+
+// InUserFolder: p is in a user's folder under l, as spelled
+// (InUserFolder): under SpaceStores it starts with "~/" and a name.
+func (l StoreLayout) InUserFolder(p string) bool {
+	prefix := UserMark + "/"
+	switch l {
+	case OneStore:
+		prefix = UsersDir + "/"
+	case SpaceStores:
+	default:
+		return false
+	}
+	user, ok := strings.CutPrefix(p, prefix)
+	return ok && user != "" && !strings.HasPrefix(user, "/")
+}
+
+// InSpaceFolder: p is in a made space's folder under l, as spelled
+// (InSpaceFolder): under SpaceStores its first name is a SpaceName (never
+// main, nor one starting with "~") other than spaces, as StoreOf reads it.
+func (l StoreLayout) InSpaceFolder(p string) bool {
+	switch l {
+	case OneStore:
+		dir, rest, _ := strings.Cut(p, "/")
+		return dir == SpacesDir && rest != "" && !strings.HasPrefix(rest, UserMark)
+	case SpaceStores:
+		first, _, _ := strings.Cut(p, "/")
+		return first != SpacesDir && SpaceName(first)
+	}
+	return false
+}
+
+// QuicknoteRE: a note's slug's shape under l (QuicknoteRE): under
+// SpaceStores at the top of a user's personal space,
+// ~/<user>/home/<stamp>_<title>, the first group its timestamp. Under a
+// layout that is neither, a pattern nothing matches.
+func (l StoreLayout) QuicknoteRE() *regexp.Regexp {
+	switch l {
+	case OneStore:
+		return QuicknoteRE
+	case SpaceStores:
+		return spacedQuicknoteRE
+	}
+	return nothingRE
+}
+
+var (
+	spacedQuicknoteRE = regexp.MustCompile(`^` + UserMark + `/[a-z0-9-]+/` + personalSpaceName + `/(\d{4}-\d{2}-\d{2}_` +
+		`\d{2}-\d{2}-\d{2})_(.+)$`)
+	nothingRE = regexp.MustCompile(`[^\x00-\x{10FFFF}]`)
+)
+
+// UploadFolderGlobs: where the uploads are kept under l, as globs of
+// folders in the wiki (UploadFolderGlobs): under SpaceStores the _assets
+// of a store's top and of its tasks' files, each "*" before them a part of
+// a store's key (UploadIn holds them to StoreOf).
+func (l StoreLayout) UploadFolderGlobs() []string {
+	switch l {
+	case OneStore:
+		return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets", SpacesDir + "/*/" + TaskFilesDir + "/*/_assets",
+			UsersDir + "/*/_assets", UsersDir + "/*/" + TaskFilesDir + "/*/_assets", UsersDir + "/*/*/_assets",
+			UsersDir + "/*/*/" + TaskFilesDir + "/*/_assets"}
+	case SpaceStores:
+		private := UserMark + "/*/*"
+		return []string{"*/_assets", "*/" + TaskFilesDir + "/*/_assets", private + "/_assets", private + "/" + TaskFilesDir + "/*/_assets"}
+	}
+	return nil
+}
+
+// UploadIn: the name of the file rel where it lies directly in an
+// uploads' folder under l (UploadIn); under SpaceStores also only where
+// the rel is a store's and clean (spacedRel), so "spaces/_assets/x",
+// "~/ghost/x/_assets/y" or "Dev/_assets/x" are in none.
+func (l StoreLayout) UploadIn(rel string, starOK func(part string) bool) (name string, ok bool) {
+	switch l {
+	case OneStore:
+		return uploadIn(l.UploadFolderGlobs(), rel, starOK)
+	case SpaceStores:
+		if _, _, ok := spacedRel(rel); !ok {
+			return "", false
+		}
+		return uploadIn(l.UploadFolderGlobs(), rel, starOK)
+	}
+	return "", false
+}
+
+// NamesKeptDir: msg may name a path that is not the main space's under l
+// (NamesKeptDir); under SpaceStores any message holding "/" or "~", as
+// every space's folder is at the top beside main's.
+func (l StoreLayout) NamesKeptDir(msg string) bool {
+	switch l {
+	case OneStore:
+		return keptDirRE.MatchString(msg)
+	case SpaceStores:
+		return strings.ContainsAny(msg, "/"+UserMark)
+	}
+	return true
+}
+
+// oneStoreOwnerFolder: OwnerFolder under OneStore, its body before the
+// layouts.
+func oneStoreOwnerFolder(owner taskmodel.Owner) string {
+	if owner.Check() != nil {
+		return NoOwnersFolder
+	}
+	if owner.Shared() {
+		return OneStore.MainFolder()
+	}
+	if g, ok := owner.Group(); ok {
+		return OneStore.SpaceFolder(g)
+	}
+	u, ok := owner.User()
+	if !ok {
+		return NoOwnersFolder
+	}
+	space, spaced := owner.Space()
+	if !spaced && !strings.Contains(u, "/") {
+		return OneStore.UserFolder(u)
+	}
+	folder, _ := OneStore.PrivateSpaceFolder(u, space) // never false under OneStore
+	if back, ok := oneStoreFolderOwner(folder); !spaced || !ok || back != owner {
+		return NoOwnersFolder
+	}
+	return folder
+}
+
+// oneStoreFolderOwner: FolderOwner under OneStore, its body before the
+// layouts.
+func oneStoreFolderOwner(folder string) (taskmodel.Owner, bool) {
+	dir, name, _ := strings.Cut(folder, "/")
+	user, mine := strings.CutPrefix(name, UserMark+"/")
+	switch {
+	case dir != SpacesDir || name == "":
+		return taskmodel.Owner{}, false
+	case mine && strings.Count(user, "/") == 1:
+		return privateSpaceOwner(folder, user)
+	case mine && user != "" && !strings.Contains(user, "/") && OneStore.UserMarkPlaced(folder) && taskmodel.UserOwner(user).Private():
+		return taskmodel.UserOwner(user), true
+	case !mine && !strings.HasPrefix(name, UserMark) && !strings.Contains(name, "/"):
+		return taskmodel.SpaceOwner(name), true
+	}
+	return taskmodel.Owner{}, false
+}

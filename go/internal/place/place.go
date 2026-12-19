@@ -47,7 +47,7 @@ func FormerGroupsFolder() string { return "groups" }
 // MainFolder: the main space's folder, relative to the wiki: "" today, the
 // wiki's top. Code that means the main space's folder says this (or asks
 // Place.Shared), never a literal "", which no one's place also had once.
-func MainFolder() string { return "" }
+func MainFolder() string { return OneStore.MainFolder() }
 
 // MainHolds: the path rel (slash-separated, relative to the wiki) is in
 // the main space's folder, by its names alone: today every path whose
@@ -57,8 +57,7 @@ func MainFolder() string { return "" }
 // space holds, is no one's (PlaceOf). rel as the caller has it: a page's
 // name at the top without ".md".
 func MainHolds(rel string) bool {
-	first, _, _ := strings.Cut(rel, "/")
-	return !strings.EqualFold(first, SpacesDir)
+	return OneStore.MainHolds(rel)
 }
 
 // SpacesFolder: the folder that holds the users' and the groups' folders
@@ -79,15 +78,13 @@ func SpacesFolder() string { return SpacesDir }
 // its case and knows the users): what asks this cleans or folds p first
 // where it means to.
 func InUserFolder(p string) bool {
-	user, ok := strings.CutPrefix(p, UsersDir+"/")
-	return ok && user != "" && !strings.HasPrefix(user, "/")
+	return OneStore.InUserFolder(p)
 }
 
 // InSpaceFolder: p is in a made space's folder, as InUserFolder says of a
 // user's.
 func InSpaceFolder(p string) bool {
-	dir, rest, _ := strings.Cut(p, "/")
-	return dir == SpacesDir && rest != "" && !strings.HasPrefix(rest, UserMark)
+	return OneStore.InSpaceFolder(p)
 }
 
 // UserMarkPlaced: every "~" in the path p (slash-separated, cleaned) is
@@ -100,16 +97,7 @@ func InSpaceFolder(p string) bool {
 // Zonewiki's own folders do, which SafePath opens and IterPages lists
 // nothing in.
 func UserMarkPlaced(p string) bool {
-	if !strings.Contains(p, UserMark) {
-		return true
-	}
-	dir, rest, _ := strings.Cut(p, "/")
-	mark, after, inside := strings.Cut(rest, "/")
-	if !strings.EqualFold(dir, SpacesDir) || mark != UserMark || strings.Contains(after, UserMark) {
-		return false
-	}
-	user, _, _ := strings.Cut(after, "/")
-	return !inside || user != "" && !strings.HasPrefix(user, "_") && !strings.HasPrefix(user, ".")
+	return OneStore.UserMarkPlaced(p)
 }
 
 // Place: whose a page or a file is, which its path alone says (where
@@ -165,7 +153,7 @@ const TaskFilesDir = taskfiles.DirName + "/files"
 // in, relative to the wiki: _tasks/files/<id> in owner's folder
 // (OwnerFolder: the main space's at the wiki's top).
 func TaskFilesFolder(owner taskmodel.Owner, id string) string {
-	return path.Join(OwnerFolder(owner), TaskFilesDir, id)
+	return OneStore.TaskFilesFolder(owner, id)
 }
 
 // PlaceOfTask: the place of the files of the task id.
@@ -287,13 +275,7 @@ func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 // (PrivateHomeSlug) and a group's (GroupHomeSlug); "" for a task's files
 // and no one's, which have none.
 func (p Place) Home() string {
-	switch p.Kind {
-	case OfEveryone:
-		return IndexOf(MainFolder())
-	case OfUser, OfSpace:
-		return IndexOf(p.LinkedFolder())
-	}
-	return ""
+	return OneStore.Home(p)
 }
 
 // Uploads: the folder the place keeps its uploads in, relative to the
@@ -301,14 +283,7 @@ func (p Place) Home() string {
 // _assets/ in its folder for a user's, a group's and a task's; ok false for
 // no one's, which keeps none.
 func (p Place) Uploads() (string, bool) {
-	switch p.Kind {
-	case OfEveryone:
-		return path.Join(MainFolder(), "_assets"), true
-	case OfUser, OfSpace, OfTask:
-		folder, ok := p.Folder()
-		return folder + "/_assets", ok
-	}
-	return "", false
+	return OneStore.Uploads(p)
 }
 
 // IndexName: the name a place's own search index is kept under on disk
@@ -360,17 +335,7 @@ func (p Place) Group() string {
 // _tasks/files/<id>: the files lie in their owner's folder (KeptFolder).
 // Code that means "a user's or a space's folder" asks LinkedFolder.
 func (p Place) Folder() (folder string, ok bool) {
-	switch p.Kind {
-	case OfEveryone, OfGuide:
-		return MainFolder(), true
-	case OfUser:
-		return UserFolder(p.Name) + p.spaceSuffix(), true
-	case OfSpace:
-		return SpaceFolder(p.Name), true
-	case OfTask:
-		return TaskFilesDir + "/" + p.Name, true
-	}
-	return "", false
+	return OneStore.Folder(p)
 }
 
 // LinkedFolder: the folder of a user's or a group's place (Folder), the
@@ -378,13 +343,7 @@ func (p Place) Folder() (folder string, ok bool) {
 // offer, and a save's links pointed into the page's space); "" for any
 // other place.
 func (p Place) LinkedFolder() string {
-	switch p.Kind {
-	case OfUser:
-		return UserFolder(p.Name) + p.spaceSuffix()
-	case OfSpace:
-		return SpaceFolder(p.Name)
-	}
-	return ""
+	return OneStore.LinkedFolder(p)
 }
 
 // Lists: what is kept at q is listed in a folder of p's, the place of
@@ -395,9 +354,7 @@ func (p Place) LinkedFolder() string {
 // one's place, which has no folder, lists nothing and is listed nowhere,
 // at the main space's top neither.
 func (p Place) Lists(q Place) bool {
-	pf, pok := p.Folder()
-	qf, qok := q.Folder()
-	return pok && qok && (pf == qf || p.Kind == OfUser && p.Space == "" && q.Kind == OfUser && q.Name == p.Name)
+	return OneStore.Lists(p, q)
 }
 
 // SamePeople: what moves from p to q stays with the same people by the
@@ -420,7 +377,8 @@ func (p Place) spaceSuffix() string {
 // PrivateSpaceFolder: the folder of the user name's private space space
 // ("spaces/~/alice/journal"), by the names alone, as UserFolder.
 func PrivateSpaceFolder(user, space string) string {
-	return Place{Kind: OfUser, Name: user, Space: space}.LinkedFolder()
+	folder, _ := OneStore.PrivateSpaceFolder(user, space) // never false under OneStore
+	return folder
 }
 
 // UserFolder: the folder the user name's private pages are kept in
@@ -431,13 +389,13 @@ func PrivateSpaceFolder(user, space string) string {
 // is kept there is, and who sees it, is PlaceOf's to judge (no one's for a
 // folder no group can be named as, or of no user; everyone's without
 // users). PrivateFolder(user) is the asker's own, where they have one.
-func UserFolder(name string) string { return UsersDir + "/" + name }
+func UserFolder(name string) string { return OneStore.UserFolder(name) }
 
 // SpaceFolder: the folder in spaces/ of a made space's name ("dev"), the
 // name unchecked (PlaceAt judges what it is): of "~alice" spaces/~alice,
 // which is no one's. A personal space's folder is UserFolder's, and the
 // folder of a space as an address names it ("~alice" too) AddressedFolder's.
-func SpaceFolder(name string) string { return SpacesDir + "/" + name }
+func SpaceFolder(name string) string { return OneStore.SpaceFolder(name) }
 
 // AddressedFolder: the folder of the space named name where an address
 // names a personal space as "~" and its user, beside the made spaces by
@@ -448,10 +406,8 @@ func SpaceFolder(name string) string { return SpacesDir + "/" + name }
 // "~", "~Alice", "~alice/x" where she has no private space x are no
 // place's folder).
 func AddressedFolder(name string) string {
-	if user, mine := strings.CutPrefix(name, UserMark); mine {
-		return UserFolder(user)
-	}
-	return SpaceFolder(name)
+	folder, _ := OneStore.AddressedFolder(name) // never false under OneStore
+	return folder
 }
 
 // AddressFolder: the place's folder as an address names it (AddressedFolder
@@ -488,27 +444,7 @@ const NoOwnersFolder = UsersDir
 // alice's own), as is the zero Owner's (Check), never the shared ones'.
 // Who sees what is kept there is OwnerPlace's question.
 func OwnerFolder(owner taskmodel.Owner) string {
-	if owner.Check() != nil {
-		return NoOwnersFolder
-	}
-	if owner.Shared() {
-		return MainFolder()
-	}
-	if g, ok := owner.Group(); ok {
-		return SpaceFolder(g)
-	}
-	u, ok := owner.User()
-	if !ok {
-		return NoOwnersFolder
-	}
-	space, spaced := owner.Space()
-	if !spaced && !strings.Contains(u, "/") {
-		return UserFolder(u)
-	}
-	if back, ok := FolderOwner(PrivateSpaceFolder(u, space)); !spaced || !ok || back != owner {
-		return NoOwnersFolder
-	}
-	return PrivateSpaceFolder(u, space)
+	return OneStore.OwnerFolder(owner)
 }
 
 // FolderOwner: whose task files a folder (relative to the wiki:
@@ -520,19 +456,7 @@ func OwnerFolder(owner taskmodel.Owner) string {
 // other folder ("spaces/~alice" too). As spelled, not in any case: the
 // store reads back what it wrote.
 func FolderOwner(folder string) (taskmodel.Owner, bool) {
-	dir, name, _ := strings.Cut(folder, "/")
-	user, mine := strings.CutPrefix(name, UserMark+"/")
-	switch {
-	case dir != SpacesDir || name == "":
-		return taskmodel.Owner{}, false
-	case mine && strings.Count(user, "/") == 1:
-		return privateSpaceOwner(folder, user)
-	case mine && user != "" && !strings.Contains(user, "/") && UserMarkPlaced(folder) && taskmodel.UserOwner(user).Private():
-		return taskmodel.UserOwner(user), true
-	case !mine && !strings.HasPrefix(name, UserMark) && !strings.Contains(name, "/"):
-		return taskmodel.SpaceOwner(name), true
-	}
-	return taskmodel.Owner{}, false
+	return OneStore.FolderOwner(folder)
 }
 
 // privateSpaceOwner: whose task files the folder spaces/~/<rel> holds, rel
@@ -541,7 +465,7 @@ func FolderOwner(folder string) (taskmodel.Owner, bool) {
 // (PrivateSpaceName), as spelled; false for any other.
 func privateSpaceOwner(folder, rel string) (taskmodel.Owner, bool) {
 	user, space, _ := strings.Cut(rel, "/")
-	if !UserNameRE.MatchString(user) || !UserMarkPlaced(folder) || !PrivateSpaceName(space) {
+	if !UserNameRE.MatchString(user) || !OneStore.UserMarkPlaced(folder) || !PrivateSpaceName(space) {
 		return taskmodel.Owner{}, false
 	}
 	return taskmodel.PrivateSpaceOwner(user, space), true
@@ -600,9 +524,7 @@ func UploadPath(target string) (folder, rest string, ok bool) {
 // tasks' too (a folder of a personal space that is none keeps no uploads
 // there, and is told no more than to store them whole).
 func UploadFolderGlobs() []string {
-	return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets", SpacesDir + "/*/" + TaskFilesDir + "/*/_assets",
-		UsersDir + "/*/_assets", UsersDir + "/*/" + TaskFilesDir + "/*/_assets", UsersDir + "/*/*/_assets",
-		UsersDir + "/*/*/" + TaskFilesDir + "/*/_assets"}
+	return OneStore.UploadFolderGlobs()
 }
 
 // UploadIn: the name of the file rel where rel lies directly in an
@@ -613,12 +535,17 @@ func UploadFolderGlobs() []string {
 // asked about: the wiki's file rule (access) and the stores' tests' copy
 // of it hold their rules to the one list of folders.
 func UploadIn(rel string, starOK func(part string) bool) (name string, ok bool) {
+	return OneStore.UploadIn(rel, starOK)
+}
+
+// uploadIn: UploadIn over the globs a layout keeps uploads in.
+func uploadIn(globs []string, rel string, starOK func(part string) bool) (name string, ok bool) {
 	i := strings.LastIndex(rel, "/")
 	if i < 0 {
 		return "", false
 	}
 	parts := strings.Split(rel[:i], "/")
-	for _, glob := range UploadFolderGlobs() {
+	for _, glob := range globs {
 		if globParts := strings.Split(glob, "/"); len(globParts) == len(parts) && partsMatch(globParts, parts, starOK) {
 			return rel[i+1:], true
 		}
@@ -646,7 +573,7 @@ var TaskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 // folds it (EqualFold's, which RE2's (?i) shares: "ſpaces/" and
 // "_tasKs/files/", with the Kelvin sign, are such paths, as strings.ToLower
 // doesn't say).
-func NamesKeptDir(msg string) bool { return keptDirRE.MatchString(msg) }
+func NamesKeptDir(msg string) bool { return OneStore.NamesKeptDir(msg) }
 
 // keptDirRE: spaces/ or the tasks' files, with its "/", in any case
 // (NamesKeptDir).
