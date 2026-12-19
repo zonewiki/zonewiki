@@ -482,13 +482,13 @@ func (ac *Access) EndGrantOf(token, clientHash string) error {
 }
 
 // RevokeGrantsOf ends every connection of user's (they were removed, or
-// set a new password by a reset link); a failure is logged.
-func (ac *Access) RevokeGrantsOf(user string) int {
+// set a new password by a reset link). A failure is logged, and returned.
+func (ac *Access) RevokeGrantsOf(user string) (int, error) {
 	n, err := ac.RevokeGrants(func(g Grant) bool { return g.User == user })
 	if err != nil {
 		oplog.Logf("ending %s connections: %v", userLabel(user), err)
 	}
-	return n
+	return n, err
 }
 
 // EndGoneUsersGrants ends the connections of who is no user in s, at start

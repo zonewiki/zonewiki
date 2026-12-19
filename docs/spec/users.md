@@ -1041,6 +1041,7 @@ It greets the invitee by name (or says whose password it sets) and asks for a pa
 
 Only its POST uses the link: an invite adds the user with its role;
 a reset sets the new password, which ends every session of the old one (`passwordStamp`) and the connections of the assistants they allowed (`RevokeGrantsOf`: whoever needs a reset may have lost the account to someone; their static token stays, to be revoked on Connect an assistant);
+a reset ends those connections and uses up its link before it writes the password, so one that can't (the connections' or the links' file can't be written) is refused with the password unchanged and the link still open, to be tried again: never a new password with the connections alive or a link that opens again;
 either way the change is logged as that user's, the link is gone, and they are signed in (a session made with the new hash, `setSessionHash`, as the settings take effect only once the request has ended).
 A user who was removed (reset), or a name someone took meanwhile (invite), is refused.
 

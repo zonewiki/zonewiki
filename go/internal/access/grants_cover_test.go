@@ -273,7 +273,7 @@ func TestAnAccessTokenOfNoLiveConnectionIsNone(t *testing.T) {
 func TestEndingAUsersConnectionsEndsOnlyTheirs(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	if n := ac.RevokeGrantsOf("alice"); n != 0 {
+	if n, err := ac.RevokeGrantsOf("alice"); n != 0 || err != nil {
 		t.Errorf("ended %d of none", n)
 	}
 	if _, err := os.Stat(ac.GrantsPath()); !errors.Is(err, os.ErrNotExist) {
@@ -282,7 +282,7 @@ func TestEndingAUsersConnectionsEndsOnlyTheirs(t *testing.T) {
 	a1, _ := grantsCoverMake(t, ac, "alice", "A1", Less{})
 	_, _ = grantsCoverMake(t, ac, "bob", "B", Less{})
 	_, _ = grantsCoverMake(t, ac, "alice", "A2", Less{})
-	if n := ac.RevokeGrantsOf("alice"); n != 2 {
+	if n, err := ac.RevokeGrantsOf("alice"); n != 2 || err != nil {
 		t.Errorf("ended %d, want 2", n)
 	}
 	if got := grantsCoverClients(t, ac); got != "B" || ac.GrantOf(a1.Access) != nil {

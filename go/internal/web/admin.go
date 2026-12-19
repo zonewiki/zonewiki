@@ -333,7 +333,7 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	if _, err := sv.wk.Spaces.RevokeLink(u.Name); err != nil { // a reset link of theirs
 		oplog.Logf("removing %s's link: %v", u.Name, err)
 	}
-	sv.wk.Access.RevokeGrantsOf(u.Name) // their assistants' connections
+	_, _ = sv.wk.Access.RevokeGrantsOf(u.Name) // their assistants' connections
 	sv.afterChange(w, r, "remove", u.Name)
 }
 

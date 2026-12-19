@@ -266,6 +266,13 @@ func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.S
 // UseLink: the link's change (the user added, or their new password) in
 // the settings file (logged as the user's: they chose it), and
 // the link gone; the password's hash, for the session.
+//
+// A reset ends the user's connections and removes its link before the
+// password is written, and a failure of either refuses it with the
+// password unchanged: whoever needed a reset may have lost the account to
+// someone, so a new password with their connections alive, or with a link
+// that opens again, is never left. A stop after them leaves the old
+// password and no connections (the link gone too: they ask for another).
 func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 	hash := people.HashPassword(password)
 	err := sps.ChangeSettings(link.User, func(f *settingsfile.File) error {
@@ -281,6 +288,11 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		case len(f.Users) == 0:
 			return errors.New("this wiki has no users any more. Ask whoever sent the link.")
 		}
+		if link.Kind == "reset" {
+			if err := sps.resetEnds(link.User); err != nil {
+				return err
+			}
+		}
 		f.Set(link.User, "password", hash)
 		if link.Kind == "invite" && link.Role != "" && link.Role != people.RoleEditor {
 			f.Set(link.User, "role", link.Role)
@@ -290,13 +302,26 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if link.Kind == "reset" {
+		// One allowed with the old password while the new one was written
+		// (resetEnds ran before it took effect) ends too.
+		_, _ = sps.RevokeGrantsOf(link.User)
+		return hash, nil
+	}
 	if _, err := sps.RevokeLink(link.User); err != nil {
 		oplog.Logf("removing %s's link: %v", link.User, err)
 	}
-	if link.Kind == "reset" {
-		// Whoever needed a reset may have lost the account to someone: the
-		// assistants allowed in their name are let go with the sessions.
-		sps.RevokeGrantsOf(link.User)
-	}
 	return hash, nil
+}
+
+// resetEnds: what a reset of user's ends before its password is written,
+// their connections and their link; an error if either couldn't be.
+func (sps *Spaces) resetEnds(user string) error {
+	if _, err := sps.RevokeGrantsOf(user); err != nil {
+		return fmt.Errorf("not changed: the assistants' connections couldn't be ended (%w). Try again.", err)
+	}
+	if _, err := sps.RevokeLink(user); err != nil {
+		return fmt.Errorf("not changed: the link couldn't be used up (%w). Try again.", err)
+	}
+	return nil
 }

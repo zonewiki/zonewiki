@@ -630,7 +630,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if note := wk.Tasks.HandOnNote(c.name); note != "" {
 		fmt.Fprintln(c.stdout, note+".")
 	}
-	wk.Access.RevokeGrantsOf(c.name) // their assistants' connections (grants.go)
+	_, _ = wk.Access.RevokeGrantsOf(c.name) // their assistants' connections (grants.go)
 	// An open link of theirs (an invite not taken, a reset) is no way in for
 	// whoever is added by that name later: gone, as the admin page's Remove does.
 	if _, err := wk.Spaces.RevokeLink(c.name); err != nil {
