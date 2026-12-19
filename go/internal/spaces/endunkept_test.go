@@ -26,7 +26,7 @@ func endUnkeptWiki(t *testing.T, git, kept bool, rel string) *spacesTestWiki {
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 	spacesWriteTestPage(t, wk, layouttest.Space("solo", "a.md"))
 	if kept {
-		spacesPutFile(t, wk, "spaces/solo/"+rel, []byte("kept\n"))
+		spacesPutFile(t, wk, layouttest.Space("solo", rel), []byte("kept\n"))
 	}
 	if git {
 		wk.Cfg.Caps.History = true
@@ -35,7 +35,7 @@ func endUnkeptWiki(t *testing.T, git, kept bool, rel string) *spacesTestWiki {
 		}
 	}
 	if !kept {
-		spacesPutFile(t, wk, "spaces/solo/"+rel, []byte("not in git\n"))
+		spacesPutFile(t, wk, layouttest.Space("solo", rel), []byte("not in git\n"))
 	}
 	wk.TakeSpacesNow()
 	return wk

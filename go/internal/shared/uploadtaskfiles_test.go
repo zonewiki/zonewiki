@@ -15,9 +15,9 @@ func TestNoUploadReadReachesATaskFile(t *testing.T) {
 	cn := moveWiki(t)
 	for rel, text := range map[string]string{
 		layouttest.TasksFile(layouttest.Main): `[{"id":"m1","title":"main"}]`, layouttest.ListsFile(layouttest.Main): `{"lists":[]}`,
-		layouttest.TasksFile(layouttest.Own("alice")):      `[{"id":"a1","title":"alice"}]`,
-		layouttest.TasksFile(layouttest.Main, "_assets"):   `[{"id":"l1","title":"list named _assets"}]`,
-		layouttest.ClosedFile(layouttest.Space("dev"), ""): `[]`,
+		layouttest.TasksFile(layouttest.Own("alice")):                     `[{"id":"a1","title":"alice"}]`,
+		layouttest.TasksFile(layouttest.Main, "_assets"):                  `[{"id":"l1","title":"list named _assets"}]`,
+		layouttest.ClosedFile(layouttest.Space("dev"), layouttest.Latest): `[]`,
 	} {
 		putFile(t, cn, rel, []byte(text))
 	}
@@ -25,7 +25,7 @@ func TestNoUploadReadReachesATaskFile(t *testing.T) {
 	places := append([]place.Place{cn.PlaceOf("index"), cn.PlaceOf(layouttest.Tasks(layouttest.Main, "x")), cn.PlaceOf(layouttest.Tasks(layouttest.Own("alice"), "x")),
 		cn.PlaceOf(layouttest.Tasks(layouttest.Space("dev"), "x")), cn.PlaceOf(layouttest.ListDir(layouttest.Main, "x")), place.PlaceOfTask("m1")}, odd...)
 	for _, p := range places {
-		for _, name := range []string{"tasks.json", "lists.json", "closed.json", "../tasks.json", layouttest.TasksFile(layouttest.Main)} {
+		for _, name := range []string{"tasks.json", "lists.json", "closed.json", "../tasks.json", "_tasks/tasks.json"} {
 			if f, err := cn.OpenUpload(p, name); err == nil {
 				f.Close()
 				t.Errorf("OpenUpload(%+v, %q) opened a file", p, name)

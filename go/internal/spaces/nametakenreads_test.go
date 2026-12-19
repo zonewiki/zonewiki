@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 )
@@ -45,7 +46,7 @@ func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 	for what, plant := range plant {
 		t.Run(what, func(t *testing.T) {
 			wk := testSpaces(t, nil)
-			spacesPutFile(t, wk, "spaces/garden/plan.md", []byte("# Plan\n"))
+			spacesPutFile(t, wk, layouttest.Space("garden", "plan.md"), []byte("# Plan\n"))
 			if !wk.FolderFreeToTake("garden") || wk.SpaceNameTaken("loft") {
 				t.Fatal("taken before anything names it")
 			}
@@ -68,7 +69,7 @@ func TestASpacesNameIsTakenWhereItsFileCantBeLookedAt(t *testing.T) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	wk := testSpaces(t, nil)
-	spacesPutFile(t, wk, "spaces/garden/plan.md", []byte("# Plan\n"))
+	spacesPutFile(t, wk, layouttest.Space("garden", "plan.md"), []byte("# Plan\n"))
 	if !wk.FolderFreeToTake("garden") || wk.SpaceNameTaken("loft") {
 		t.Fatal("taken before anything names it")
 	}

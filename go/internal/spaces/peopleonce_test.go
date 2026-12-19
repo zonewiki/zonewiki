@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -141,7 +142,7 @@ func peopleWiki(t *testing.T, seed uint64) *spacesTestWiki {
 	}
 	spacesWriteSpace(t, wk, "broken", "members = @dev:writes, alice:owns\nbogus = 1\n")
 	spacesWriteSpace(t, wk, "gone", "members = @dev:writes, alice:owns\nended = yes\n")
-	for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~/alice/mine"} {
+	for _, slug := range []string{"index", layouttest.Space("s0", "index"), layouttest.Space("s1", "notes"), layouttest.Own("alice", "mine")} {
 		p := filepath.Join(wk.Cfg.Data, slug+".md")
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -224,7 +225,7 @@ func peopleAnswers(wk *spacesTestWiki, naive bool) string {
 		fmt.Fprintf(&b, "group %s %q\n", g, members)
 	}
 	for _, n := range tasksyntax.SortedKeys(s.Users) {
-		for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~/alice/mine"} {
+		for _, slug := range []string{"index", layouttest.Space("s0", "index"), layouttest.Space("s1", "notes"), layouttest.Own("alice", "mine")} {
 			names, groups := wk.Tellables(access.AsUser(n), slug)
 			if naive {
 				names, groups = naiveTellables(wk, access.AsUser(n), slug)

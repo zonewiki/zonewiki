@@ -75,7 +75,7 @@ func TestAnEndThatDeletesStopsWhereItWouldLoseWhatIsNoPage(t *testing.T) {
 			if err := wk.GitSetup(); err != nil {
 				t.Fatal(err)
 			}
-			spacesPutFile(t, wk, "spaces/garden/"+rel, []byte("not yet in git\n"))
+			spacesPutFile(t, wk, layouttest.Space("garden", rel), []byte("not yet in git\n"))
 			if committed {
 				wk.RunGit("add", "-A")
 				if r := wk.RunGit("commit", "-q", "-m", "x"); r.Code != 0 {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -118,7 +119,7 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 		return true
 	})
 	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, _, err := wk.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+		if _, _, err := wk.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "x2"), "", newsYesTo(wk, alice, "x", layouttest.Space("dev", "x2"))); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -126,7 +127,7 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 	if len(w.Watch) != 0 || len(w.Seen) != 0 || len(w.Mentions) != 0 {
 		t.Errorf("bob keeps watches %v, seen %v, mentions %v", w.Watch, w.Seen, w.Mentions)
 	}
-	if _, ok := wk.WatchesOf("alice").Watch["spaces/dev/x2"]; !ok {
+	if _, ok := wk.WatchesOf("alice").Watch[layouttest.Space("dev", "x2")]; !ok {
 		t.Errorf("alice's watch didn't follow: %v", wk.WatchesOf("alice").Watch)
 	}
 }
@@ -145,7 +146,7 @@ func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 		wk.Settings().Users[name].Disabled = true
 	}
 	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, _, err := wk.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+		if _, _, err := wk.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "x2"), "", newsYesTo(wk, alice, "x", layouttest.Space("dev", "x2"))); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -155,7 +156,7 @@ func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 	keys := func(name string) string {
 		return strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf(name).Watch)), " ")
 	}
-	if got := keys("carol"); got != "spaces/dev/x2" {
+	if got := keys("carol"); got != layouttest.Space("dev", "x2") {
 		t.Errorf("carol's watches: %s", got)
 	}
 	for _, name := range []string{"bob", "dana"} {
@@ -178,12 +179,12 @@ func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
 		u := wk.Settings().Users["carol"]
 		u.Pending, u.Disabled = true, disabled
 		wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
-			if _, _, err := wk.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+			if _, _, err := wk.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "x2"), "", newsYesTo(wk, alice, "x", layouttest.Space("dev", "x2"))); err != nil {
 				t.Fatal(err)
 			}
 		})
 		u.Pending, u.Disabled = false, false
-		if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("carol").Watch)), " "); got != "spaces/dev/x2" {
+		if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("carol").Watch)), " "); got != layouttest.Space("dev", "x2") {
 			t.Errorf("disabled too %v: carol's watches: %s", disabled, got)
 		}
 	}
@@ -201,7 +202,7 @@ func TestAMentionFollowsAMove(t *testing.T) {
 		return true
 	})
 	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, _, err := wk.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+		if _, _, err := wk.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "x2"), "", newsYesTo(wk, alice, "x", layouttest.Space("dev", "x2"))); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -210,7 +211,7 @@ func TestAMentionFollowsAMove(t *testing.T) {
 	for _, m := range wk.MentionsFor(carol) {
 		got = append(got, m.Slug)
 	}
-	if strings.Join(got, " ") != "spaces/dev/x2" {
+	if strings.Join(got, " ") != layouttest.Space("dev", "x2") {
 		t.Errorf("carol's mentions on Updates: %v", got)
 	}
 }
@@ -228,7 +229,7 @@ func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
 		wk.SetWatch(u, "z/", true)
 		wk.SetWatch(u, "z/dev/", true)
 	}
-	wk.WatchesMoved(alice, map[string]string{"z/dev/roadmap": "spaces/dev/roadmap"}, "z", "spaces", false)
+	wk.WatchesMoved(alice, map[string]string{"z/dev/roadmap": layouttest.Space("dev", "roadmap")}, "z", "spaces", false)
 	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("alice").Watch)), " "); got != "spaces/ spaces/dev/" {
 		t.Errorf("alice's watches: %s", got)
 	}
@@ -241,13 +242,13 @@ func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
 // or only some of their groups. Each only ever takes away.
 func TestANarrowedAskerSeesLess(t *testing.T) {
 	t.Parallel()
-	wk := testNews(t, map[string]string{"plans": "# Plans\n", "spaces/~/alice/diary": "# Diary\n",
-		"spaces/dev/roadmap": "# Roadmap\n", "spaces/ops/runbook": "# Runbook\n", "spaces/hr/files": "# Files\n"})
+	wk := testNews(t, map[string]string{"plans": "# Plans\n", layouttest.Own("alice", "diary"): "# Diary\n",
+		layouttest.Space("dev", "roadmap"): "# Roadmap\n", layouttest.Space("ops", "runbook"): "# Runbook\n", layouttest.Space("hr", "files"): "# Files\n"})
 	newsWithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	alice := access.AsUser("alice")
 	sees := func(user access.Asker) string {
 		var out []string
-		for _, slug := range []string{"plans", "spaces/~/alice/diary", "spaces/dev/roadmap", "spaces/ops/runbook", "spaces/hr/files"} {
+		for _, slug := range []string{"plans", layouttest.Own("alice", "diary"), layouttest.Space("dev", "roadmap"), layouttest.Space("ops", "runbook"), layouttest.Space("hr", "files")} {
 			if wk.Access.CanSee(user, slug) != wk.Access.CanWrite(user, slug) {
 				t.Errorf("%s: seen and written differ for %+v", slug, user)
 			}
@@ -279,7 +280,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	if got := wk.Access.SpacesFor(narrowed); !reflect.DeepEqual(got, []string{"dev"}) {
 		t.Errorf("SpacesFor: %v", got)
 	}
-	if !wk.Access.LacksPrivate(narrowed) || wk.Access.LacksPrivate(alice) || wk.Access.Own(wk.Access.PlaceOf("spaces/~/alice/diary"), narrowed) {
+	if !wk.Access.LacksPrivate(narrowed) || wk.Access.LacksPrivate(alice) || wk.Access.Own(wk.Access.PlaceOf(layouttest.Own("alice", "diary")), narrowed) {
 		t.Error("the private place of an asker that wasn't given it")
 	}
 	// A folder's watch (WatchKey): who was given less than its user sees
@@ -302,7 +303,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		{access.AsUser("bob").WithSpaces([]string{"main"}), "plans spaces/~/bob"},
 	} {
 		var got []string
-		for _, folder := range []string{"plans", "spaces/~/alice", "spaces/dev", "spaces/ops", "spaces/hr", "spaces/~/bob"} {
+		for _, folder := range []string{"plans", layouttest.Own("alice"), layouttest.Space("dev"), layouttest.Space("ops"), layouttest.Space("hr"), layouttest.Own("bob")} {
 			if key := wk.News.WatchKey(c.user, "", folder); key == folder+"/" {
 				got = append(got, folder)
 			} else if key != "" {
@@ -325,11 +326,11 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		wk.News.SetWatch(alice, key, true)
 	}
 	onlyDev := alice.WithSpaces([]string{"main", "dev"})
-	moved := map[string]string{"spaces/dev/roadmap": "z/dev/roadmap"}
+	moved := map[string]string{layouttest.Space("dev", "roadmap"): "z/dev/roadmap"}
 	if wk.Shared.WatchesMoved(onlyDev, moved, "spaces", "z", false); keys() != "spaces/ spaces/ops/ z/dev/" {
 		t.Errorf("after one given dev moved spaces/ to z/: %s", keys())
 	}
-	back := map[string]string{"z/dev/roadmap": "spaces/dev/roadmap"}
+	back := map[string]string{"z/dev/roadmap": layouttest.Space("dev", "roadmap")}
 	if wk.Shared.WatchesMoved(onlyDev, back, "z", "spaces", false); keys() != "spaces/ spaces/dev/ spaces/ops/" {
 		t.Errorf("and back: %s", keys())
 	}

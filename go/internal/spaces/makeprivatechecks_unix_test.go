@@ -166,11 +166,11 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		for _, at := range []string{"journal/deep", "Journal/deep", "journal/aaa"} {
 			folder, _, _ := strings.Cut(at, "/")
-			wk := listNamesWiki(t, map[string]string{"spaces/~/alice/" + folder + "/day": "# Day\n\n[[tasks: list=todo]]\n"})
+			wk := listNamesWiki(t, map[string]string{layouttest.Own("alice", folder, "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				spacesMustList(ph, t, wk, "alice", "todo", true)
 			})
-			skip(t, wk, "spaces/~/alice/"+at+"/odd.md")
+			skip(t, wk, layouttest.Own("alice", at, "odd.md"))
 			var err error
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				_, err = wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "")
@@ -178,7 +178,7 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 			if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), layouttest.Own("alice", "journal")) || strings.Contains(err.Error(), wk.Cfg.Data) {
 				t.Errorf("%s: %v", folder, err)
 			}
-			if text, _ := spacesPageText(t, wk, "spaces/~/alice/"+folder+"/day"); !strings.Contains(text, "[[tasks: list=todo]]") {
+			if text, _ := spacesPageText(t, wk, layouttest.Own("alice", folder, "day")); !strings.Contains(text, "[[tasks: list=todo]]") {
 				t.Errorf("%s: the page was re-pointed: %s", folder, text)
 			}
 			if spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
@@ -224,7 +224,7 @@ func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			spacesMustList(ph, t, wk, "alice", "todo", true)
 		})
-		spacesS3Skips["locked folder"](t, wk, "spaces/~/alice/"+locked+"/odd.md")
+		spacesS3Skips["locked folder"](t, wk, layouttest.Own("alice", locked, "odd.md"))
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", ""); err != nil {
 				t.Errorf("%s locked: %v", locked, err)

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -92,7 +93,7 @@ func TestALinkOfAnAdminDemotedWhileUnreadableEndsWhenMadeAdminAgain(t *testing.T
 func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, "[user alice]\npassword = "+people.HashPassword("p")+"\ngroups = dev, ops\nrole = admin\n")
-	spacesWriteTestPage(t, wk, "spaces/dev/plan.md")
+	spacesWriteTestPage(t, wk, layouttest.Space("dev", "plan.md"))
 	alice := access.AsUser("alice")
 	only := func(g ...string) access.Less { return access.Less{Spaces: &g} }
 	for client, l := range map[string]access.Less{"dev": only("dev"), "both": only("dev", "ops"), "ops": only("ops"), "all": {NoPrivate: true}} {

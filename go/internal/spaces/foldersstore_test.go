@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -30,7 +31,7 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, wk *spacesTestWiki)) {
 			wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 			spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 			text := "# Plan\n"
-			spacesSQLiteLand(t, wk, "alice", "spaces/shed/plan.md", &text)
+			spacesSQLiteLand(t, wk, "alice", layouttest.Space("shed", "plan.md"), &text)
 			run(t, wk)
 		})
 	}
@@ -46,7 +47,7 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 			t.Fatalf("no folder in Private yet: %v", err)
 		}
 		text := "# Mine\n"
-		spacesSQLiteLand(t, wk, "alice", "spaces/~/alice/shed/mine.md", &text)
+		spacesSQLiteLand(t, wk, "alice", layouttest.Own("alice", "shed/mine.md"), &text)
 		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("a folder of pages in Private: %v, want refused as there", err)
 		}
@@ -62,10 +63,10 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
 		text := "# Old\n"
-		spacesSQLiteLand(t, wk, "alice", "spaces/~/alice/shed/old.md", &text)
+		spacesSQLiteLand(t, wk, "alice", layouttest.Own("alice", "shed/old.md"), &text)
 		var err error
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
-			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), "spaces/shed", "spaces/~/alice/shed", []string{"spaces/shed/plan.md"}, "Move", "Left", "moving")
+			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), layouttest.Space("shed"), layouttest.Own("alice", "shed"), []string{layouttest.Space("shed", "plan.md")}, "Move", "Left", "moving")
 		})
 		if !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("into a folder of pages: %v, want refused as there", err)
@@ -93,7 +94,7 @@ func TestAnEmptySpaceFolderTakesTheNameAndIsAFolderToTake(t *testing.T) {
 		t.Errorf("--existing-folder on an empty folder: %v", err)
 	}
 	text := "# Hay\n"
-	spacesSQLiteLand(t, wk, "alice", "spaces/Loft/hay.md", &text)
+	spacesSQLiteLand(t, wk, "alice", layouttest.Space("Loft", "hay.md"), &text)
 	if wk.FolderFreeToTake("loft") {
 		t.Error("spaces/Loft holding a page is free to take as loft")
 	}
@@ -116,9 +117,9 @@ func TestASpaceMadeOnANameReadsNoPageOfALookAlikeFolder(t *testing.T) {
 					}
 				}
 				text := "# Stranger\n"
-				spacesSQLiteLand(t, wk, "alice", "spaces/lİft/p.md", &text)
+				spacesSQLiteLand(t, wk, "alice", layouttest.Space("lİft", "p.md"), &text)
 				if _, err := wk.MakeSpaceOnHost("lift", entries(t, wk, "alice:owns"), existing); err == nil {
-					if p := wk.PlaceOf("spaces/lİft/p"); p == access.SpacePlace("lift") || wk.CanSee(access.AsUser("alice"), "spaces/lİft/p") {
+					if p := wk.PlaceOf(layouttest.Space("lİft", "p")); p == access.SpacePlace("lift") || wk.CanSee(access.AsUser("alice"), layouttest.Space("lİft", "p")) {
 						t.Errorf("space lift (existing folder %v) made over spaces/lİft/'s page: %+v", existing, p)
 					}
 				}

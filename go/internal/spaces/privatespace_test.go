@@ -3,6 +3,7 @@ package spaces
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
@@ -16,20 +17,20 @@ import (
 // there.
 func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	spacesWritePages(t, wk, "spaces/~/alice/note", "spaces/~/alice/journal/index", "spaces/~/alice/journal/day")
+	spacesWritePages(t, wk, layouttest.Own("alice", "note"), layouttest.Own("alice", "journal/index"), layouttest.Own("alice", "journal/day"))
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	alice, bob := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("bob")}
-	l, ok := wk.ListFolder(alice, "spaces/~/alice", pagefiles.FolderAsk{})
+	l, ok := wk.ListFolder(alice, layouttest.Own("alice"), pagefiles.FolderAsk{})
 	if !ok || len(l.Folders) != 1 || l.Folders[0].Name != "journal" || l.Folders[0].Pages != 2 || len(l.Pages) != 1 {
 		t.Errorf("the personal folder: %+v", l)
 	}
-	if l, ok := wk.ListFolder(alice, "spaces/~/alice/journal", pagefiles.FolderAsk{}); !ok || len(l.Pages) != 2 {
+	if l, ok := wk.ListFolder(alice, layouttest.Own("alice", "journal"), pagefiles.FolderAsk{}); !ok || len(l.Pages) != 2 {
 		t.Errorf("the space's folder: %+v", l)
 	}
-	if l, ok := wk.ListFolder(bob, "spaces/~/alice/journal", pagefiles.FolderAsk{}); ok {
+	if l, ok := wk.ListFolder(bob, layouttest.Own("alice", "journal"), pagefiles.FolderAsk{}); ok {
 		t.Errorf("bob: %+v", l)
 	}
-	if !wk.IsProtected("spaces/~/alice/journal/index") || wk.IsProtected("spaces/~/alice/journal/day") {
+	if !wk.IsProtected(layouttest.Own("alice", "journal/index")) || wk.IsProtected(layouttest.Own("alice", "journal/day")) {
 		t.Error("its home")
 	}
 }
@@ -42,7 +43,7 @@ func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
 func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
-	p, ok := wk.UploadPlace(access.AsUser("alice"), "spaces/~/alice/journal/x")
+	p, ok := wk.UploadPlace(access.AsUser("alice"), layouttest.Own("alice", "journal/x"))
 	if want := (place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}); !ok || p != want {
 		t.Fatalf("UploadPlace %+v %v", p, ok)
 	}
