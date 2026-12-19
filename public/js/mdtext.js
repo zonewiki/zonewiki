@@ -1,4 +1,4 @@
-import { SPACES } from './layout.js';
+import { SPACES, USER_MARK } from './layout.js';
 
 // ── Text functions the browser shares with the server ───────────────────────
 // Each one here does in the browser what a function of the server does (named
@@ -19,11 +19,11 @@ export function toSlug(name) {
   for (const part of name.trim().split('/')) {
     let p = part.trim().toLowerCase();
     let mark = '';
-    if (parts.length === 1 && parts[0] === SPACES && p === '~') {
+    if (parts.length === 1 && parts[0] === SPACES && p === USER_MARK) {
       parts.push(p);
       continue;
     }
-    if (parts.length === 1 && parts[0] === SPACES && p.startsWith('~')) [p, mark] = [p.slice(1), '~'];
+    if (parts.length === 1 && parts[0] === SPACES && p.startsWith(USER_MARK)) [p, mark] = [p.slice(USER_MARK.length), USER_MARK];
     const s = p.replace(/[^a-z0-9_]+/g, '-').replace(/^-+|-+$/g, '');
     if (s) parts.push(mark + s);
   }

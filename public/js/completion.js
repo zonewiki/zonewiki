@@ -1,11 +1,11 @@
 import { sharingOn } from './actions.js';
 import { toSlug } from './mdtext.js';
-import { SPACES, USERS } from './layout.js';
+import { SPACES, USER_MARK, USERS } from './layout.js';
 
 // The folders spaces/… as regexps, built from layout.js.
-const privateFolderRE = new RegExp(`^${SPACES}/(?:~/[^/]+|[^~/][^/]*)(?=/)`);
+const privateFolderRE = new RegExp(`^${SPACES}/(?:${USER_MARK}/[^/]+|[^${USER_MARK}/][^/]*)(?=/)`);
 const nameInSpacesRE = new RegExp(`^[/]|^${SPACES}/`, 'i');
-const groupPageRE = new RegExp(`^${SPACES}/[^~/][^/]*/`);
+const groupPageRE = new RegExp(`^${SPACES}/[^${USER_MARK}/][^/]*/`);
 
 // ── Link completion ───────────────────────────────────────────────────────────
 // In a text field, `[[` offers pages, `[[task:` open tasks (with
@@ -164,7 +164,7 @@ export function newPageOffers(q, found, where) {
   if (!exact) return found;
   const shared = wikiPages.includes(exact) ? [] : [{ value: `/${exact}|${name}`, label: `New shared page: ${name}`, meta: exact }];
   if (wikiPages.includes(slug)) return [...found, ...shared];
-  const space = folder.slice(`${SPACES}/`.length), group = space.startsWith('~') ? '' : space;
+  const space = folder.slice(`${SPACES}/`.length), group = space.startsWith(USER_MARK) ? '' : space;
   const offer = { value: `${slug}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
   return found.includes(exact) ? [exact, offer, ...shared, ...found.filter(p => p !== exact)] : [offer, ...shared, ...found];
 }
