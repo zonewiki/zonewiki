@@ -2179,10 +2179,19 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
         f.answers.push(editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
         await f.s.done();
       });
-      await run('pollTakes', async f => {
+      // Theirs taken over the typing, then the tab closed (no leave): the
+      // typing is in no save, so the copy stays.
+      await run('pollMergesOverTyping', async f => {
         f.answers.push(answer(200, { file_hash: 'h2', content: '# B\\n\\nalice\\n', by: 'bob' }));
         await f.s.poll();
         out.taken = f.surf.text;
+      });
+      // The failed save found in the page, merged there with theirs: the
+      // field takes the page's text, nothing of the user's left unsaved.
+      await run('pollTakes', async f => {
+        f.answers.push(answer(200, { file_hash: 'h3', content: '# B\\n\\nalice\\nbob\\n', by: 'bob' }));
+        await f.s.poll();
+        out.takenWhole = f.surf.text;
       });
       await run('pollTakesNothing', async f => {
         f.answers.push(answer(200, { file_hash: 'h1', content: '# A\\n\\nalice\\n', by: '' }));
@@ -2192,8 +2201,10 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
     """)
     assert got.pop("earlierAnswer") == ["two\n"]
     assert got.pop("taken") == "# B\n\nalice\nbob\n"
+    assert got.pop("takenWhole") == "# B\n\nalice\nbob\n"
     assert got == {"saved": [1, 0], "unchanged": [1, 0], "keepMine": [1, 0], "reloadTheirs": [1, 0],
-                   "done": [1, 0], "pollTakes": [1, 0], "pollTakesNothing": [1, 1]}
+                   "done": [1, 0], "pollMergesOverTyping": [1, 1], "pollTakes": [1, 0],
+                   "pollTakesNothing": [1, 1]}
 
 
 @pytest.mark.parametrize("throws", ["all", "set", "get", "key", "length", "remove"])

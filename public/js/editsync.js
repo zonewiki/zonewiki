@@ -530,7 +530,9 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     }
     if (!put) { liveRefused = json.file_hash; return false; }
     lastSaved = { content: json.content, rev: null, surface: surface() };
-    settle();
+    // The copy stays while typing of the user's is in the field beside
+    // theirs: no save has that yet.
+    if (text === json.content) settle();
     setHash(json.file_hash, json.start_char, json.end_char);
     return true;
   }
