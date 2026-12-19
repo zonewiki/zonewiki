@@ -217,10 +217,11 @@ Anyone with the browser profile can read it, as they can the browser's cache; wh
 
 - A visitor's page keeps none: it doesn't even open the storage (a visitor shares the name with everyone).
 - Any page loaded with someone signed in removes every copy of another user's (`purgeOthers` in `js/editcopy.js`): a session that ended, then someone else signed in in the same browser, or a stale tab that wrote after its user signed out. The login page runs no script, so a session that merely ended keeps its user's copies for when they sign in again.
-- Sign out removes every copy in the browser before its post (`signOut` in `js/editcopy.js`), whoever's: the next one to sign in finds none. A form in a page's own HTML posting to `/logout` is cancelled before (`js/forms.js`) and removes nothing.
-- A copy goes after 30 days, at any editor's opening.
+- Sign out removes every copy in the browser before its post (`signOut` in `js/editcopy.js`), whoever's: the next one to sign in finds none. The setup page's Sign out too, with no user named. A form in a page's own HTML posting to `/logout` is cancelled before (`js/forms.js`) and removes nothing.
+- After Sign out no copy is written again: not by the page signed out from (its save on leaving at `pagehide` comes after the submit), nor by the user's other open tabs (a failed save getting the login page), which a mark `zone-copy-signedout|<user>` stops until a page with that user signed in loads.
+- A copy goes after 30 days, or dated more than a day ahead, at any editor's opening.
 
-Tests: `test_another_users_copies_go_and_a_visitor_keeps_none` in `tests/test_editsync.py`, `test_signing_out_removes_the_copies` in `tests/e2e/test_merge.py`.
+Tests: `test_another_users_copies_go_and_a_visitor_keeps_none` in `tests/test_editsync.py`, `test_signing_out_removes_every_copy_and_keeps_any_from_being_written` and `test_expiry_leaves_copies_it_cant_read_of_others_and_ages_those_dated_ahead` there; `test_signing_out_removes_the_copies` and `test_signing_out_from_the_editor_leaves_no_copy` in `tests/e2e/test_merge.py`.
 
 #### A new password
 

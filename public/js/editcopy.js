@@ -11,10 +11,13 @@
 // only that user's copies are read. A visitor's page has no store at all
 // (no read, write or delete), as the server keeps no left draft for one.
 //
-// Bounds: a copy older than COPY_DAYS goes at any editor's opening (any
-// user's); all copies together at most COPY_CHARS characters: over that,
-// or the browser refusing, a copy is written without its base, else not
-// at all, and the editor's earlier copy stays. Never an eviction, and
+// Bounds: a copy older than COPY_DAYS (or dated more than a day ahead,
+// the clock set back) goes at any editor's opening, any user's whose shape
+// this code reads; one it can't parse only if it is this user's (another
+// version's, written by a newer tab during a deploy, stays); all copies
+// together at most COPY_CHARS characters: over that, or the browser
+// refusing, a copy is written without its base, else not at all, and the
+// editor's earlier copy stays. Never an eviction, and
 // never an exception out of here (every storage call caught, as
 // js/chrome.js's trail): a save goes on whatever the storage does.
 //
@@ -24,7 +27,16 @@
 export const COPY_PREFIX = 'zone-copy|';
 export const COPY_DAYS = 30;
 export const COPY_CHARS = 2000000;
-const MAX_AGE = COPY_DAYS * 24 * 3600 * 1000;
+const DAY = 24 * 3600 * 1000;
+const MAX_AGE = COPY_DAYS * DAY;
+// Signed out from this browser: <prefix><user>, set at Sign out, removed
+// at the next page with that user signed in. While it is there, no editor
+// of that user's writes a copy (another tab's failed save, getting the
+// login page, writes none after the sign-out removed them all).
+export const SIGNED_OUT_PREFIX = 'zone-copy-signedout|';
+// Signed out in this page: no copy is written in its life any more,
+// whatever comes after the sign-out (pagehide's save on leaving).
+let signedOutHere = false;
 
 const keyOf = (user, slug, id) => `${COPY_PREFIX}${encodeURIComponent(user)}|${encodeURIComponent(slug)}|${id}`;
 
@@ -53,6 +65,16 @@ const quietly = (fn, otherwise) => {
   try { return fn(); } catch { return otherwise; }
 };
 
+// The copies' keys in store, whoever's.
+const copyKeys = store => quietly(() => {
+  const out = [];
+  for (let i = 0; i < store.length; i++) {
+    const k = store.key(i);
+    if (typeof k === 'string' && k.startsWith(COPY_PREFIX)) out.push(k);
+  }
+  return out;
+}, []);
+
 // The copies of user's in storage (a function giving localStorage: not
 // called for a visitor), now() the time in ms. Null for a visitor or no
 // one signed in: nothing is kept, read or deleted then.
@@ -60,28 +82,29 @@ export function copyStore({ storage, user, visitor, now }) {
   if (visitor || !user) return null;
   const store = quietly(storage, null);
   if (!store) return null;
-  const keys = () => quietly(() => {
-    const out = [];
-    for (let i = 0; i < store.length; i++) {
-      const k = store.key(i);
-      if (typeof k === 'string' && k.startsWith(COPY_PREFIX)) out.push(k);
-    }
-    return out;
-  }, []);
+  const keys = () => copyKeys(store);
   const raw = key => quietly(() => store.getItem(key), null);
-  const read = key => quietly(() => {
-    const v = JSON.parse(raw(key));
+  // A copy's value: undefined if it isn't JSON, null if it is JSON of no
+  // shape this code reads.
+  const parse = key => {
+    let v;
+    try { v = JSON.parse(raw(key)); } catch { return undefined; }
     return v && v.v === 1 && typeof v.at === 'number' && typeof v.text === 'string' && Array.isArray(v.fields) ? v : null;
-  }, null);
+  };
+  const read = key => parse(key) || null;
   const remove = key => quietly(() => store.removeItem(key));
   const isMine = key => partsOf(key)?.user === user;
+  // Signed out (fail-closed: a mark that can't be read is there).
+  const outMark = SIGNED_OUT_PREFIX + encodeURIComponent(user);
+  const isSignedOut = () => signedOutHere || quietly(() => store.getItem(outMark) !== null, true);
 
-  // A copy older than COPY_DAYS, or one that can't be read, whoever's.
+  // A copy older than COPY_DAYS or dated more than a day ahead, whoever's;
+  // one that isn't JSON, this user's.
   function expire() {
     const t = now();
     for (const k of keys()) {
-      const v = read(k);
-      if (!v || !(t - v.at < MAX_AGE)) remove(k);
+      const v = parse(k);
+      if (v === undefined ? isMine(k) : v && !(t - v.at < MAX_AGE && v.at - t <= DAY)) remove(k);
     }
   }
 
@@ -98,11 +121,12 @@ export function copyStore({ storage, user, visitor, now }) {
       return true;
     }, false);
     return {
-      // copy: {text, base?, fields}, fields as [name, value] pairs.
+      // copy: {text, base?, fields}, fields as [name, value] pairs. True:
+      // written (false: refused, or signed out; the earlier copy stays).
       keep({ text, base, fields }) {
+        if (isSignedOut()) return false;
         const value = { v: 1, at: now(), text, fields };
-        if (typeof base === 'string' && write({ ...value, base })) return;
-        write(value);
+        return (typeof base === 'string' && write({ ...value, base })) || write(value);
       },
       clear: () => remove(key),
     };
@@ -113,7 +137,7 @@ export function copyStore({ storage, user, visitor, now }) {
     // This user's copies of slug, oldest first: {key, at, text, base?, fields}.
     list: slug => keys()
       .filter(k => { const p = partsOf(k); return p && p.user === user && p.slug === slug; })
-      .map(k => { const v = read(k); return v && { key: k, ...v }; })
+      .map(k => { const v = read(k); return v && { ...v, key: k }; })
       .filter(Boolean)
       .sort((a, b) => a.at - b.at),
     remove,
@@ -122,10 +146,8 @@ export function copyStore({ storage, user, visitor, now }) {
     purgeOthers() {
       for (const k of keys()) if (!isMine(k)) remove(k);
     },
-    // Every copy, whoever's (signing out).
-    removeAll() {
-      for (const k of keys()) remove(k);
-    },
+    // This user signed in (a page of theirs): their editors keep copies again.
+    signedIn: () => remove(outMark),
   };
 }
 
@@ -135,20 +157,29 @@ export function pageCopies() {
   return copyStore({ storage: () => window.localStorage, user, visitor: visitor !== undefined, now: () => Date.now() });
 }
 
-// Signing out (a form posting to /logout): every copy in this browser goes
-// before the post, so the next one to sign in here finds none.
-export function signOut(store) {
-  store.removeAll();
+// Signing out (a form posting to /logout) user (none: a session without
+// one, the setup page's) from storage (a function giving localStorage):
+// every copy in this browser goes before the post, so the next one to sign
+// in here finds none, and none is written after: not in this page (its
+// save on leaving), nor by user's other tabs (the mark).
+export function signOut(storage, user) {
+  signedOutHere = true;
+  const store = quietly(storage, null);
+  if (!store) return;
+  for (const k of copyKeys(store)) quietly(() => store.removeItem(k));
+  if (user) quietly(() => store.setItem(SIGNED_OUT_PREFIX + encodeURIComponent(user), '1'));
 }
 
-if (typeof document !== 'undefined' && document.body) {
+if (typeof document !== 'undefined' && document.body && document.body.dataset.visitor === undefined) {
   const store = pageCopies();
-  if (store) {
-    store.purgeOthers();
-    // Bubbling, after forms.js: a form it cancelled (one in a page's own
-    // HTML) signs no one out and removes nothing.
-    document.addEventListener('submit', e => {
-      if (!e.defaultPrevented && e.target.getAttribute?.('action') === '/logout') signOut(store);
-    });
-  }
+  store?.purgeOthers();
+  store?.signedIn();
+  // Bubbling, after forms.js: a form it cancelled (one in a page's own
+  // HTML) signs no one out and removes nothing. Also without a user (the
+  // setup page's Sign out of a password-only session).
+  document.addEventListener('submit', e => {
+    if (!e.defaultPrevented && e.target.getAttribute?.('action') === '/logout') {
+      signOut(() => window.localStorage, document.body.dataset.user);
+    }
+  });
 }

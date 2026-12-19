@@ -301,8 +301,10 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // leaving=1 without merge, so nothing is merged from the old hash;
   // else leaving=1 and merge), and for a whole page's editor the text its
   // hash is of (base). Written at a failed save and before the save on
-  // leaving; copySeq: the mark it was written from.
-  let copySeq = 0;
+  // leaving; copySeq and copyText: the mark it was written from and its
+  // text, set only when the write took (a refused one leaves the copy
+  // before it, and what clears that).
+  let copySeq = 0, copyText = null;
   function keep(sent) {
     if (!copies || !sent) return;
     let out = [...saveFields(), ...leavingFields()];
@@ -310,14 +312,15 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     else if (lost.length) out = out.filter(([name]) => name !== 'merge');
     const copy = { text: sent.content, fields: out };
     if (!fields.section && fields.hash && frameHash === fields.hash) copy.base = lastSaved.content;
-    copies.keep(copy);
+    if (!copies.keep(copy)) return;
     copySeq = sent.seq;
+    copyText = sent.content;
   }
   // The page has the copy's text: a save confirmed that was taken at or
-  // after it (sent; none: the editor took the page's text as its own).
-  // An earlier save's answer leaves it.
+  // after it or sent the same text (sent; none: the editor took the page's
+  // text as its own). An earlier save's answer of another text leaves it.
   function settle(sent) {
-    if (!copies || (sent && !(sent.seq >= copySeq))) return;
+    if (!copies || (sent && !(sent.seq >= copySeq) && sent.content !== copyText)) return;
     copies.clear();
   }
 
@@ -548,7 +551,9 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
       // (askLost); unanswered, tried again by the backoff; under a
       // composition, by the timer. Taken, it may be all there was to save.
       const asked = await askLost();
-      if (asked === 'failed') { failed(null, null); return; }
+      // Unanswered (offline): the copy follows the text the retries are
+      // for, the field's now, so it stays at most one try behind.
+      if (asked === 'failed') { keep(sending()); failed(null, null); return; }
       if (asked === 'later') { restartTimer(); return; }
       if (holds(lastSaved)) return;
       const sent = sending();

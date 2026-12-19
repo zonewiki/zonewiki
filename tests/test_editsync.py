@@ -176,7 +176,8 @@ def editsync_run(body: str, module: Path = SYNC_MJS) -> object:
     editsync.mjs beside SYNC_MJS to run it with."""
     script = (
         f"import {{ editSync, SAVE_AFTER, POLL_EVERY }} from {json.dumps(module.as_uri())};"
-        f"import {{ copyStore, COPY_CHARS, COPY_DAYS }} from {json.dumps(COPY_MJS.as_uri())};"
+        f"import {{ copyStore, signOut, COPY_CHARS, COPY_DAYS }} from {json.dumps(COPY_MJS.as_uri())};"
+        f"const COPY_URI = {json.dumps(COPY_MJS.as_uri())};"
         f"import {{ fakeStorage }} from {json.dumps(FAKES_MJS.as_uri())};"
         + EDITSYNC_FAKES
         + "const out = await (async () => {" + body + "})();"
@@ -2179,6 +2180,10 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
         f.answers.push(editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
         await f.s.done();
       });
+      await run('follow', async f => {
+        f.answers.push(editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
+        await f.s.follow('/page/q');
+      });
       // Theirs taken over the typing, then the tab closed (no leave): the
       // typing is in no save, so the copy stays.
       await run('pollMergesOverTyping', async f => {
@@ -2193,6 +2198,25 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
         await f.s.poll();
         out.takenWhole = f.surf.text;
       });
+      // Typed and taken back to the failed save's text: the page has it,
+      // merged with theirs, and the field takes the page's text whole.
+      await run('pollTakesOverUndo', async f => {
+        f.surf.type('# A\\n\\nalice\\nbob\\nx\\n');
+        f.surf.type('# A\\n\\nalice\\nbob\\n');
+        f.s.cancelTimer();
+        f.answers.push(answer(200, { file_hash: 'h3', content: '# B\\n\\nalice\\nbob\\n', by: 'bob' }));
+        await f.s.poll();
+        out.takenOverUndo = f.surf.text;
+      });
+      // The failed save's line deleted again, the editor swapped (it holds
+      // the text last saved): the poll takes the page's text whole.
+      await run('pollTakesAfterSwap', async f => {
+        f.surf.type('# A\\n\\nalice\\n');
+        f.swap();
+        f.s.cancelTimer();
+        f.answers.push(answer(200, { file_hash: 'h3', content: '# B\\n\\nalice\\n', by: 'bob' }));
+        await f.s.poll();
+      });
       await run('pollTakesNothing', async f => {
         f.answers.push(answer(200, { file_hash: 'h1', content: '# A\\n\\nalice\\n', by: '' }));
         await f.s.poll();
@@ -2202,9 +2226,10 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
     assert got.pop("earlierAnswer") == ["two\n"]
     assert got.pop("taken") == "# B\n\nalice\nbob\n"
     assert got.pop("takenWhole") == "# B\n\nalice\nbob\n"
+    assert got.pop("takenOverUndo") == "# B\n\nalice\nbob\n"
     assert got == {"saved": [1, 0], "unchanged": [1, 0], "keepMine": [1, 0], "reloadTheirs": [1, 0],
-                   "done": [1, 0], "pollMergesOverTyping": [1, 1], "pollTakes": [1, 0],
-                   "pollTakesNothing": [1, 1]}
+                   "done": [1, 0], "follow": [1, 0], "pollMergesOverTyping": [1, 1], "pollTakes": [1, 0],
+                   "pollTakesOverUndo": [1, 0], "pollTakesAfterSwap": [1, 0], "pollTakesNothing": [1, 1]}
 
 
 @pytest.mark.parametrize("throws", ["all", "set", "get", "key", "length", "remove"])
@@ -2234,8 +2259,8 @@ def test_storage_that_throws_breaks_no_save(throws):
 def test_copies_are_bounded_by_size_and_age():
     """All copies together at most COPY_CHARS: over that, or the browser
     refusing, written without the base, else not at all, and the earlier
-    copy stays (nobody's evicted). A copy older than COPY_DAYS, or one
-    that can't be read, goes when an editor opens, whoever's it is."""
+    copy stays (nobody's evicted). A copy older than COPY_DAYS goes when
+    an editor opens, whoever's it is; one that can't be read, the user's."""
     got = editsync_run("""
       const out = {};
       const texts = st => [...st.items.values()].map(v => { const c = JSON.parse(v); return [c.text.length, (c.base || '').length]; });
@@ -2262,7 +2287,7 @@ def test_copies_are_bounded_by_size_and_age():
         t = at;
         copyStore({ storage: () => old, user, now: () => t }).editor('p').keep({ text: user + at, fields: [] });
       }
-      old.items.set('zone-copy|alice|p|junk', '{not json');
+      old.items.set('zone-copy|carol|p|junk', '{not json');
       old.items.set('other', 'kept');
       t = COPY_DAYS * day + 5;
       copyStore({ storage: () => old, user: 'carol', now: () => t }).editor('q');
@@ -2301,10 +2326,152 @@ def test_another_users_copies_go_and_a_visitor_keeps_none():
       out.visitor = copyStore({ storage: open, user: 'alice', visitor: true, now: () => 0 });
       out.noOne = copyStore({ storage: open, user: '', now: () => 0 });
       out.opened = opened;
-      alice.removeAll();
-      out.signedOut = st.items.size;
       return out;
     """)
     assert got == {"listed": [["first", 2, [["new", "1"]]], ["second", 3, [["new", "1"]]]],
                    "afterRemove": ["second"], "left": ["other page", "second"],
-                   "visitor": None, "noOne": None, "opened": 0, "signedOut": 0}
+                   "visitor": None, "noOne": None, "opened": 0}
+
+
+def test_a_copy_follows_the_text_retried_offline():
+    """Offline after a lost save, every retry first asks the page for the
+    lost text and gets no answer either: the copy follows the field's text
+    each time (without merge: a lost save may have been written)."""
+    got = editsync_run("""
+      const e = copyEditor();
+      e.surf.type('# A\\n\\nalice\\nbob\\n');
+      e.s.cancelTimer();
+      e.answers.push('throw');
+      await e.s.autoSave();
+      e.surf.type('# A\\n\\nalice\\nbob\\ncarol\\n');
+      e.s.cancelTimer();
+      e.answers.push('throw');
+      await e.s.autoSave();
+      return { copies: e.copies(), sent: e.sent.map(x => Object.keys(x)[0]), timers: e.clock.pending().length };
+    """)
+    assert got == {"copies": [{"text": "# A\n\nalice\nbob\ncarol\n", "base": "# A\n\nalice\n",
+                               "fields": {"file_hash": "h1", "leaving": "1"}}],
+                   "sent": ["save", "hash"], "timers": 1}
+
+
+def test_a_copy_goes_with_its_text_saved_and_stays_when_its_write_is_refused():
+    """An earlier save that sent the copy's very text clears it (the save
+    on leaving copied the same text while that save was out). A copy whose
+    write was refused leaves the one before it, which a save of that
+    earlier text still clears. A merged answer taken whole clears it."""
+    got = editsync_run("""
+      const out = {};
+      const e = copyEditor();
+      e.surf.type('one\\n');
+      e.s.cancelTimer();
+      const first = later();
+      e.answers.push(first.promise, later().promise);
+      const saving = e.s.autoSave();
+      await settle();
+      e.s.leave();
+      out.kept = e.copies().map(c => c.text);
+      first.resolve(answer(200, { file_hash: 'h2' }));
+      await saving; await settle();
+      out.sameText = e.copies().length;
+      // A copy of a refused save; a save of more typing out, then the
+      // save on leaving's copy too large to write: that save's answer
+      // clears the refused save's copy, older than its text.
+      const r = copyEditor();
+      r.surf.type('# A\\n\\nalice\\nbob\\n');
+      r.s.cancelTimer();
+      r.answers.push(answer(403, 'no', 'text/plain'));
+      await r.s.autoSave();
+      r.surf.type('# A\\n\\nalice\\nbob\\ncarol\\n');
+      r.s.cancelTimer();
+      const second = later();
+      r.answers.push(second.promise, later().promise);
+      const savingMore = r.s.autoSave();
+      await settle();
+      r.surf.type('x'.repeat(COPY_CHARS));
+      r.s.leave();
+      out.refused = r.copies().map(c => c.text.length);
+      second.resolve(answer(200, { file_hash: 'h2' }));
+      await savingMore; await settle();
+      out.savedAfter = r.copies().length;
+      // The save on leaving copied more typing while a save was out; the
+      // typing taken back and the editor swapped (it holds that save's
+      // text again): that save's merged answer is taken whole, and the
+      // copy of typing no longer in the field goes.
+      const m = copyEditor();
+      m.surf.type('# A\\n\\nalice\\nbob\\n');
+      m.s.cancelTimer();
+      const out1 = later();
+      m.answers.push(out1.promise, later().promise);
+      const savingM = m.s.autoSave();
+      await settle();
+      m.surf.type('# A\\n\\nalice\\nbob\\nx\\n');
+      m.s.leave();
+      m.surf.type('# A\\n\\nalice\\nbob\\n');
+      const now = m.swap();
+      m.s.cancelTimer();
+      out.leftCopy = m.copies().map(c => c.text);
+      out1.resolve(answer(200, { merged: true, by: 'bob', file_hash: 'hm', sent_hash: 'hs', content: '# B\\n\\nalice\\nbob\\n' }));
+      await savingM; await settle();
+      out.mergedTaken = [now.text, m.copies().length];
+      return out;
+    """)
+    assert got == {"kept": ["one\n"], "sameText": 0, "refused": [15], "savedAfter": 0,
+                   "leftCopy": ["# A\n\nalice\nbob\nx\n"], "mergedTaken": ["# B\n\nalice\nbob\n", 0]}
+
+
+def test_signing_out_removes_every_copy_and_keeps_any_from_being_written():
+    """Sign out removes every copy in the browser, whoever's, and no copy
+    is written after it: not in that page (its save on leaving), nor by
+    the user's other tabs (another instance of the module) until a page
+    with the user signed in comes. Without a user (the setup page's Sign
+    out) the copies go too."""
+    got = editsync_run("""
+      const out = {};
+      const st = fakeStorage();
+      const as = (mod, user) => mod.copyStore({ storage: () => st, user, now: () => 1 });
+      const mine = { copyStore };
+      const ed = as(mine, 'alice').editor('p');
+      ed.keep({ text: 'a', fields: [] });
+      as(mine, 'bob').editor('p').keep({ text: 'b', fields: [] });
+      st.items.set('other', 'kept');
+      signOut(() => st, 'alice');
+      out.after = [...st.items.keys()].sort();
+      out.keptHere = ed.keep({ text: 'a2', fields: [] });
+      const tab = await import(COPY_URI + '?tab');
+      const there = as(tab, 'alice').editor('p');
+      out.keptThere = there.keep({ text: 'a3', fields: [] });
+      as(tab, 'alice').signedIn();
+      out.keptAfterSignIn = there.keep({ text: 'a4', fields: [] });
+      const setup = await import(COPY_URI + '?setup');
+      setup.signOut(() => st, undefined);
+      out.setup = [...st.items.keys()].sort();
+      return out;
+    """)
+    assert got == {"after": ["other", "zone-copy-signedout|alice"], "keptHere": False, "keptThere": False,
+                   "keptAfterSignIn": True, "setup": ["other"]}
+
+
+def test_expiry_leaves_copies_it_cant_read_of_others_and_ages_those_dated_ahead():
+    """At an editor's opening: a copy not JSON goes only if it is this
+    user's; another version's stays, whoever's; one dated more than a day
+    ahead (the clock set back) goes as one too old. The list's key is the
+    real key, whatever the copy holds."""
+    got = editsync_run("""
+      const st = fakeStorage();
+      const day = 24 * 3600 * 1000;
+      const t = 100 * day;
+      const put = (k, v) => st.items.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+      put('zone-copy|alice|p|junk', '{not json');
+      put('zone-copy|bob|p|junk', '{not json');
+      put('zone-copy|bob|p|v2', { v: 2, at: 0 });
+      put('zone-copy|alice|p|v2', { v: 2, at: 0 });
+      put('zone-copy|alice|p|ahead', { v: 1, at: t + 2 * day, text: 'ahead', fields: [] });
+      put('zone-copy|alice|p|soon', { v: 1, at: t + day / 2, text: 'soon', fields: [] });
+      put('zone-copy|alice|p|now', { v: 1, at: t, text: 'now', fields: [], key: 'zone-copy|alice|p|soon' });
+      const store = copyStore({ storage: () => st, user: 'alice', now: () => t });
+      store.editor('q');
+      return { left: [...st.items.keys()].sort(), listed: store.list('p').map(c => c.key) };
+    """)
+    assert got == {"left": ["zone-copy|alice|p|now", "zone-copy|alice|p|soon", "zone-copy|alice|p|v2",
+                            "zone-copy|bob|p|junk", "zone-copy|bob|p|v2"],
+                   "listed": ["zone-copy|alice|p|now", "zone-copy|alice|p|soon"]}

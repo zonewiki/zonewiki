@@ -1150,3 +1150,16 @@ def test_signing_out_removes_the_copies(editors):
     alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url(re.compile(r"/login"))
     assert copy_keys(alice) == []
+
+
+def test_signing_out_from_the_editor_leaves_no_copy(editors):
+    """alice types in the editor and signs out at once, her saves failing:
+    the page's save on leaving (pagehide) comes after Sign out removed the
+    copies and writes none again."""
+    alice, _ = editors
+    alice.route("**/api/save/**", lambda route: route.abort())
+    type_after(alice, " By Alice.", "First.")
+    alice.locator(".top-user").click()
+    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.wait_for_url(re.compile(r"/login"))
+    assert copy_keys(alice) == []
