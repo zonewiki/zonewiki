@@ -14,9 +14,12 @@ import (
 // or a space's folder" asks LinkedFolder, one that may meet the main space
 // keeps the ok and refuses on false. Either is called where it is named:
 // a method value (fn := p.Folder) is refused, as the guard couldn't follow
-// it to the call that drops the ok. Not seen: a function of its own that
-// returns a place's folder and its ok, whose callers drop that ok; such a
-// wrapper is for review to catch.
+// it to the call that drops the ok. Not seen, and for review to catch: a
+// function of its own that returns a place's folder and its ok, whose
+// callers drop that ok; a call through an interface or a type parameter;
+// p.Folder() passed straight to a function that ignores the bool; and
+// code the guard doesn't read (tests, test-helper packages, files behind
+// the sqlitestore tag).
 func TestTheFoldersOkIsNeverDropped(t *testing.T) {
 	s := readTypedSource(t)
 	methods := []types.Object{s.member("Place", "Folder"), s.member("Place", "AddressFolder")}
