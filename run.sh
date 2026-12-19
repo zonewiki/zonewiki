@@ -514,7 +514,7 @@ case "${1:-up}" in
     # detector too (tests/goserver.py); several times slower.
     in_image "$image" ${ZONE_TEST_RACE:+-e ZONE_TEST_RACE=1} ${together:+-e ZONE_TESTS_TOGETHER=1} -- sh -c \
       'echo "==> gofmt, go vet" >&2
-       (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
+       (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
          go vet ./...) || exit 1
        gotests() {
          nodac="setpriv --bounding-set=-dac_override,-dac_read_search"
@@ -653,13 +653,13 @@ case "${1:-up}" in
       -e "QUICK_GUARDS=$guards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh -c \
       'if [ -n "$QUICK_PKGS" ]; then
          echo "==> gofmt, go vet, go test $QUICK_PKGS (without -race)" >&2
-         (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
+         (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
            go vet $QUICK_PKGS &&
            setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_PKGS) || exit 1
        fi
        if [ -n "$QUICK_TAGGED" ]; then
          echo "==> gofmt, go vet, go test -tags sqlitestore $QUICK_TAGGED (without -race)" >&2
-         (cd go && f=$(gofmt -l .) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
+         (cd go && f=$(gofmt -l .) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
            go vet -tags sqlitestore $QUICK_TAGGED &&
            setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGGED) || exit 1
        fi
