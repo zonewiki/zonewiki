@@ -139,9 +139,9 @@ func carryTaskWiki(t *testing.T) (cn *Tasks, id string, folder func(owner taskmo
 	cn.GitSetup()
 	cn.WithPagesLocked(func(ph shared.PagesHeld) { id = newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board").ID })
 	folder = func(owner taskmodel.Owner) string {
-		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.OwnerTaskFiles(owner, id)))
+		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OwnerFolder(owner), id)))
 	}
-	put := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.OwnerTaskFiles(taskmodel.SharedOwner(), id), "scan.png")))
+	put := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), id), "scan.png")))
 	storeByHandAt(t, cn, put, "scan")
 	return cn, id, folder
 }

@@ -280,12 +280,13 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 // dialog's not saved, which a task restored or imported under that id into
 // owner's space must not take up (it is skipped, as a task whose id is
 // there). Owner's own folder never does; anything the store lists in it
-// does, and so does a folder it can't list all of, and an id that is no
-// folder's name (TaskFilesFolder).
+// does, and so does a folder it can't list all of. An id that is no
+// folder's name (TaskFilesFolder; a snapshot's "_note1") takes up none:
+// nothing is looked at, and its task is put back without files.
 func (tk *Tasks) TaskFolderElsewhere(id string, owner access.Owner) bool {
 	mine, named := place.TaskFilesFolder(owner, id)
 	if !named {
-		return true // no folder is its: it takes none up, nor is let near one
+		return false // no folder is its: it takes none up (and KeptFolder gives it no files)
 	}
 	folders, err := tk.TaskFilesFolders()
 	if err != nil {

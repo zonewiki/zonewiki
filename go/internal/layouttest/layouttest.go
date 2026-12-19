@@ -27,7 +27,6 @@ import (
 
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/taskmodel"
 )
 
 // Main: the main space's folder, the wiki's top.
@@ -112,17 +111,6 @@ func ClosedFile(folder, month string, list ...string) string {
 
 // TaskFiles: the folder of a task's own files, kept by its place.
 func TaskFiles(folder, id string) string { return join(folder, place.TaskFilesDir, id) }
-
-// OwnerTaskFiles: the folder of the files of the task id of owner as the
-// wiki keeps them (place.TaskFilesFolder); a fixture's id is a folder's
-// name, so one that isn't (refused there) panics.
-func OwnerTaskFiles(owner taskmodel.Owner, id string) string {
-	folder, ok := place.TaskFilesFolder(owner, id)
-	if !ok {
-		panic("layouttest.OwnerTaskFiles: no folder is named " + id)
-	}
-	return folder
-}
 
 // TaskUpload: a task's uploads' folder, or one of them (name).
 func TaskUpload(folder, id string, name ...string) string {

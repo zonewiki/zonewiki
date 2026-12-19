@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -17,11 +18,11 @@ func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
 		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner()}
 		garden := taskmodel.SpaceOwner("garden")
-		storeByHand(t, cn, layouttest.Uploads(layouttest.OwnerTaskFiles(task.Owner, task.ID), "scan.png"), storeText("scan"))
+		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), storeText("scan"))
 		if err := cn.MayCarryTaskFiles(task, garden, "beds"); err != nil {
 			t.Fatalf("nothing in the way: %v", err)
 		}
-		storeByHand(t, cn, layouttest.Uploads(layouttest.OwnerTaskFiles(garden, task.ID)), storeText("in the way"))
+		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID)), storeText("in the way"))
 		if err := cn.MayCarryTaskFiles(task, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a file where their folder goes: %v, want refused", err)
 		}
@@ -34,8 +35,8 @@ func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
 		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner()}
 		garden := taskmodel.SpaceOwner("garden")
-		storeByHand(t, cn, layouttest.Uploads(layouttest.OwnerTaskFiles(task.Owner, task.ID), "scan.png"), storeText("scan"))
-		storeByHand(t, cn, layouttest.Uploads(layouttest.OwnerTaskFiles(garden, task.ID), "scan.png", "inner"), storeText("in the way"))
+		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), storeText("scan"))
+		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID), "scan.png", "inner"), storeText("in the way"))
 		if err := cn.MayCarryTaskFiles(task, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a folder where their file goes: %v, want refused", err)
 		}
@@ -48,7 +49,7 @@ func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 		if cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner()) {
 			t.Fatal("no files anywhere, yet elsewhere")
 		}
-		storeByHand(t, cn, layouttest.Uploads(layouttest.OwnerTaskFiles(taskmodel.SpaceOwner("garden"), foldersTaskID), "x.png"), storeText("x"))
+		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("garden")), foldersTaskID), "x.png"), storeText("x"))
 		if !cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner()) {
 			t.Error("its files in garden's folder aren't seen")
 		}

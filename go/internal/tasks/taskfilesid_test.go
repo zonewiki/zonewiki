@@ -1,10 +1,15 @@
 package tasks
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -58,18 +63,59 @@ func TestR7kAMovedTaskWithABadIDMovesNoSpacesUploads(t *testing.T) {
 	}
 }
 
-// An id that is no folder's name is never placed: a restore or import
-// skips it (TaskFolderElsewhere), a mend finds it no home. (R7k.)
+// An id that is no folder's name takes up no folder, so a restore puts
+// its task back (TaskFolderElsewhere false), and a mend finds its files
+// no home. (R7k.)
 func TestR7kABadIDHasNoTaskFilesFolder(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	for _, id := range r7kBadIDs {
-		if !cn.TaskFolderElsewhere(id, taskmodel.SharedOwner()) {
-			t.Errorf("TaskFolderElsewhere(%q): false, want true", id)
+		if cn.TaskFolderElsewhere(id, taskmodel.SharedOwner()) {
+			t.Errorf("TaskFolderElsewhere(%q): true, want false", id)
 		}
 		task := &access.Task{ID: id, Owner: taskmodel.SpaceOwner("garden")}
 		if to, ok := cn.taskFilesHome(id, "_tasks/files/"+id, task); ok || to != "" {
 			t.Errorf("taskFilesHome(%q): %q, %v; want none", id, to, ok)
 		}
+	}
+}
+
+// The undo of a delete puts back a task whose id a task file kept but no
+// folder is named by ("_note1", "-a": a snapshot's id, not a folder's):
+// it takes up no other space's files, so it isn't skipped. (R7k, review M1.)
+func TestR7kARestoreBringsBackATaskWhoseIDNamesNoFolder(t *testing.T) {
+	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	for _, id := range []string{"_note1", "-a"} {
+		snap := []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
+		restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), snap)
+		if err != nil || len(restored) != 1 || restored[0].ID != id {
+			t.Errorf("the restore of %q: %v, %v; want it back", id, restored, err)
+		}
+	}
+}
+
+// A dialog's files (no task has the id, its uploader's record kept) found
+// in the main space's folder belong in their uploader's own; an id no
+// folder is named by, recorded all the same, finds no home: nothing of a
+// folder it would name is moved. (R7k.)
+func TestR7kADialogsFilesHomeNeedsAFolderID(t *testing.T) {
+	t.Parallel()
+	cn := taskMoveWiki(t)
+	at := cn.Now().Format("2006-01-02T15:04")
+	records := `{"t-dialog": {"by": "alice", "at": "` + at + `"}, "../../x": {"by": "alice", "at": "` + at + `"}}`
+	if err := os.MkdirAll(filepath.Dir(cn.StatePath("unsaved-files.json")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cn.StatePath("unsaved-files.json"), []byte(records), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	main := layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), "t-dialog")
+	if to, ok := cn.taskFilesHome("t-dialog", main, nil); !ok || to != layouttest.TaskFiles(place.OwnerFolder(taskmodel.UserOwner("alice")), "t-dialog") {
+		t.Errorf("the dialog's files: %q, %v; want alice's own folder", to, ok)
+	}
+	if to, ok := cn.taskFilesHome("../../x", "x", nil); ok || to != "" {
+		t.Errorf("the dialog's files of an id no folder is named by: %q, %v; want none", to, ok)
 	}
 }
