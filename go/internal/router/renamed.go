@@ -19,10 +19,14 @@ type Names struct {
 	// Prefix: named before the error of every call ("" none), the
 	// error wrapped, so errors.Is and errors.As still hold.
 	Prefix string
-	// Inner: the store's rel of rel; false where rel isn't the store's
-	// (a read answers ErrNotExist, a landing ErrBadName, a listing
-	// nothing). The folder the store holds is its "" (Folders, List).
+	// Inner: the store's rel of rel, a file or a page; false where rel
+	// isn't one of the store's (a read answers ErrNotExist, a landing
+	// ErrBadName, a history nothing), the folder the store holds too:
+	// as a file it is none of the store's, never the store's whole.
 	Inner func(rel string) (string, bool)
+	// Folder: the store's folder of folder, the one it holds its ""
+	// (Folders, Files().List); false where folder isn't the store's.
+	Folder func(folder string) (string, bool)
 	// Rel: the rel the store's rel is seen with; "" the folder it holds.
 	Rel func(inner string) string
 	// Scope: the store's part of in, folded as Scope.Folded where the
@@ -257,7 +261,7 @@ func (r *renamed) Texts(ctx context.Context, in storage.Scope, see func(storage.
 // Folders: under's folders in the store; none where under isn't the
 // store's (a folder above the store's is the router's to answer).
 func (r *renamed) Folders(ctx context.Context, under string) ([]string, error) {
-	inner, ok := r.n.Inner(under)
+	inner, ok := r.n.Folder(under)
 	if !ok {
 		return nil, nil
 	}
@@ -468,7 +472,7 @@ func (f renamedFiles) Stat(ctx context.Context, rel string) (storage.FileInfo, e
 
 // List: none where folder isn't the store's.
 func (f renamedFiles) List(ctx context.Context, folder string) ([]storage.FileInfo, error) {
-	inner, ok := f.r.n.Inner(folder)
+	inner, ok := f.r.n.Folder(folder)
 	if !ok {
 		return nil, nil
 	}

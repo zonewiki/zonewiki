@@ -388,6 +388,44 @@ func TestUnderKeepsOtherStoresRelsOut(t *testing.T) {
 	}
 }
 
+// The store's folder named as a file is no file of the store: a
+// question about it asks the store nothing, never one about the store's
+// whole (Rel "" and In Whole() would be every version). Only a folder's
+// question (Folders, Files().List) reads it as the store's top.
+func TestUnderAsksNothingOfItsFolderAsAFile(t *testing.T) {
+	t.Parallel()
+	f := &underFake{}
+	st := under("dev", f)
+	whole := storage.Whole()
+	if err := st.Log(ctx, storage.LogAsk{Rel: "dev", In: whole}, func(storage.Change) bool { return true }); err != nil || !reflect.DeepEqual(f.log, storage.LogAsk{}) {
+		t.Errorf("Log of the file dev: %v, the store asked %+v; want nothing asked", err, f.log)
+	}
+	if err := st.Deleted(ctx, storage.DeletedAsk{Rel: "dev", In: whole}, func(storage.Removal) bool { return true }); err != nil || !reflect.DeepEqual(f.deleted, storage.DeletedAsk{}) {
+		t.Errorf("Deleted of the file dev: %v, the store asked %+v; want nothing asked", err, f.deleted)
+	}
+	if got, err := st.Unversioned(ctx, storage.UnversionedAsk{Rel: "dev", In: whole}); err != nil || got != nil || !reflect.DeepEqual(f.unver, storage.UnversionedAsk{}) {
+		t.Errorf("Unversioned of the file dev: %v, %v, the store asked %+v; want nothing asked", got, err, f.unver)
+	}
+	if _, err := st.Diff(ctx, storage.DiffAsk{FromRel: "dev"}); !errors.Is(err, storage.ErrNotExist) || !reflect.DeepEqual(f.diff, storage.DiffAsk{}) {
+		t.Errorf("Diff of the file dev: %v, the store asked %+v; want ErrNotExist", err, f.diff)
+	}
+	if _, _, err := st.Read(ctx, "dev"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Read of dev: %v; want ErrNotExist", err)
+	}
+	if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "dev"}}}); !errors.Is(err, storage.ErrBadName) {
+		t.Errorf("Land of dev: %v; want ErrBadName", err)
+	}
+	if taken, err := st.Taken(ctx, "dev"); taken || !errors.Is(err, storage.ErrBadName) {
+		t.Errorf("Taken(dev): %v, %v; want ErrBadName", taken, err)
+	}
+	if f.rel != "" {
+		t.Errorf("the file dev reached the store as %q", f.rel)
+	}
+	if got, err := st.Folders(ctx, "dev"); err != nil || !reflect.DeepEqual(got, []string{"dev/x"}) {
+		t.Errorf("Folders(dev): %q, %v; want the store's top, [dev/x]", got, err)
+	}
+}
+
 // underUntouched: the fields of the storage interface that hold a string
 // under leaves as it is, each with why.
 var underUntouched = map[string]string{

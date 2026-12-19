@@ -60,11 +60,12 @@ func AboveRules(prefix string, r storage.NameRules) storage.NameRules {
 // below prefix: the reverse of the router's.
 func above(prefix string) router.Names {
 	return router.Names{
-		Inner: func(rel string) (string, bool) {
-			if rel == "" {
+		Inner: func(rel string) (string, bool) { return prefix + "/" + rel, rel != "" },
+		Folder: func(folder string) (string, bool) {
+			if folder == "" {
 				return prefix, true
 			}
-			return prefix + "/" + rel, true
+			return prefix + "/" + folder, true
 		},
 		Rel: func(wiki string) string {
 			if wiki == prefix {
