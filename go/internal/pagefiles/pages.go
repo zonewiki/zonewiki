@@ -225,14 +225,15 @@ func CurrentText(path string) (*string, error) {
 type PageFile struct{ Path, Slug string }
 
 // WalkPagesFolder: whether WalkPages goes into the folder at p (rel, its
-// path in the wiki; name, its own): filepath.SkipDir where it doesn't.
-func WalkPagesFolder(p, rel, name, under string, marked func(rel string)) error {
+// path in the wiki; name, its own) under the layout l: filepath.SkipDir
+// where it doesn't, a "~" where l keeps no users' folders marked.
+func WalkPagesFolder(l place.StoreLayout, p, rel, name, under string, marked func(rel string)) error {
 	switch {
 	case under != "" && !strings.HasPrefix(rel+"/", under+"/") && !strings.HasPrefix(under, rel+"/"):
 		return filepath.SkipDir
 	case strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !PagePart(name):
 		return filepath.SkipDir
-	case !place.UserMarkPlaced(rel):
+	case !l.UserMarkPlaced(rel):
 		if marked != nil && holdsPage(p) {
 			marked(rel + "/")
 		}
@@ -242,13 +243,13 @@ func WalkPagesFolder(p, rel, name, under string, marked func(rel string)) error 
 }
 
 // WalkPagesFile: the file at p (rel, its path in the wiki; name, its own)
-// handed to page or marked as WalkPages does; filepath.SkipAll where page
-// ends the walk.
-func WalkPagesFile(p, rel, name, under string, page func(PageFile) bool, marked func(rel string)) error {
+// handed to page or marked as WalkPages does under the layout l;
+// filepath.SkipAll where page ends the walk.
+func WalkPagesFile(l place.StoreLayout, p, rel, name, under string, page func(PageFile) bool, marked func(rel string)) error {
 	slug, ok := strings.CutSuffix(rel, ".md")
 	switch {
 	case !ok || !PagePart(strings.TrimSuffix(name, ".md")) || under != "" && !strings.HasPrefix(slug, under+"/"):
-	case place.UserMarkPlaced(slug):
+	case l.UserMarkPlaced(slug):
 		if !page(PageFile{p, slug}) {
 			return filepath.SkipAll
 		}

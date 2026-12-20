@@ -1,6 +1,10 @@
 package pagefiles
 
 import (
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
 	"testing"
 	"zonewiki/internal/place"
 )
@@ -91,5 +95,48 @@ func TestSpacedCallersNameRefused(t *testing.T) {
 		if _, got := NameRefusedIn(place.SpaceStores, c.slug); got != c.split {
 			t.Errorf("SpaceStores: NameRefusedIn(%q) refused %v, want %v", c.slug, got, c.split)
 		}
+	}
+}
+
+// The disk's walk goes into ~/alice/home and takes its page under
+// SpaceStores, where OneStore marks the "~" there misplaced and walks
+// neither; spaces/~/alice the other way round. A "~" deeper is marked
+// under both.
+func TestSpacedCallersWalkPages(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "x.md"), []byte("# X\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		rel      string
+		one, spd bool // walked into under OneStore, SpaceStores
+	}{
+		{"~", false, true},
+		{"~/alice/home", false, true},
+		{"spaces/~/alice", true, false},
+		{"main/~", false, false},
+		{"dev/notes", true, true},
+	} {
+		for _, l := range []struct {
+			l    place.StoreLayout
+			want bool
+		}{{place.OneStore, c.one}, {place.SpaceStores, c.spd}} {
+			var marks []string
+			err := WalkPagesFolder(l.l, dir, c.rel, path.Base(c.rel), "", func(rel string) { marks = append(marks, rel) })
+			if walked := err == nil; walked != l.want || walked == (len(marks) > 0) {
+				t.Errorf("%v %s: walked %v (%v), marked %v; want walked %v", l.l == place.SpaceStores, c.rel, walked, err, marks, l.want)
+			}
+		}
+	}
+	var pages, marks []string
+	page := func(p PageFile) bool { pages = append(pages, p.Slug); return true }
+	mark := func(rel string) { marks = append(marks, rel) }
+	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores} {
+		if err := WalkPagesFile(l, filepath.Join(dir, "x.md"), "~/alice/home/x.md", "x.md", "", page, mark); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(pages, []string{"~/alice/home/x"}) || !slices.Equal(marks, []string{"~/alice/home/x.md"}) {
+		t.Errorf("~/alice/home/x: pages %v (SpaceStores'), marks %v (OneStore's)", pages, marks)
 	}
 }

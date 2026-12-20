@@ -338,7 +338,7 @@ func (ac *Access) pageFile(slug string) pagefiles.PageFile {
 // goes into whose name is a temp file's (atomicfile.IsTemp) handed to it
 // by its path (StartWalk).
 func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(pagefiles.PageFile) bool, marked func(rel string), temp func(p string)) {
-	root := ac.Cfg.Data
+	root, l := ac.Cfg.Data, ac.Layout()
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p == root || d.Type()&fs.ModeSymlink != 0 {
 			return nil
@@ -349,13 +349,13 @@ func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(
 			return filepath.SkipDir
 		}
 		if d.IsDir() {
-			return pagefiles.WalkPagesFolder(p, rel, d.Name(), under, marked)
+			return pagefiles.WalkPagesFolder(l, p, rel, d.Name(), under, marked)
 		}
 		if temp != nil && d.Type().IsRegular() && atomicfile.IsTemp(d.Name()) {
 			temp(p)
 			return nil
 		}
-		return pagefiles.WalkPagesFile(p, rel, d.Name(), under, page, marked)
+		return pagefiles.WalkPagesFile(l, p, rel, d.Name(), under, page, marked)
 	})
 }
 
