@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -552,7 +551,7 @@ func (sh *Shared) closedPrivateOwners(every []access.Owner) []access.Owner {
 	var out []access.Owner
 	ctx, pages, l := context.Background(), sh.PageStore(), sh.Layout()
 	for _, u := range tasksyntax.SortedKeys(sh.Settings().Users) {
-		top, named := privateSpacesTop(l, u)
+		top, named := l.PrivateStoresFolder(u)
 		if !named {
 			continue
 		}
@@ -581,14 +580,6 @@ func (sh *Shared) closedPrivateOwners(every []access.Owner) []access.Owner {
 		}
 	}
 	return out
-}
-
-// privateSpacesTop: the folder the user's private spaces' folders are
-// in under l, the parent of any of them (spaces/~/alice, ~/alice); false
-// for a name that has none (PrivateSpaceFolder).
-func privateSpacesTop(l place.StoreLayout, user string) (string, bool) {
-	folder, ok := l.PrivateSpaceFolder(user, "x")
-	return path.Dir(folder), ok
 }
 
 // taskFolderParents: the folders directly in the folder under that hold

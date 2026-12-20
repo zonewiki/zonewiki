@@ -123,11 +123,11 @@ func (pg *Pages) folderSummary(ctx context.Context, slug string, e pagefiles.Pag
 // never "none held".
 func (pg *Pages) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
 	l := pg.Layout()
-	users, named := l.PrivateSpaceFolder("u", "x") // spaces/~/u/x, ~/u/x: the users' folders' parent is two up
+	users, named := l.UsersFolder()
 	if !named {
 		return nil, errors.New("this layout keeps no users' folders")
 	}
-	folders, err := pg.PageStore().Folders(ctx, path.Dir(path.Dir(users)))
+	folders, err := pg.PageStore().Folders(ctx, users)
 	if err != nil {
 		return nil, err
 	}

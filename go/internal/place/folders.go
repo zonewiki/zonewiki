@@ -116,6 +116,32 @@ func (l StoreLayout) PrivateSpaceFolder(user, space string) (string, bool) {
 	return "", false
 }
 
+// PrivateStoresFolder: the folder all of the user's private spaces'
+// folders lie in under l, their personal space's too: the parent of any of
+// them ("spaces/~/alice"; "~/alice", beside ~/alice/home and
+// ~/alice/journal), what names all of a user's private pages at once (a
+// removed user's) and holds their private spaces' folders. False where
+// PrivateSpaceFolder keeps no private space for the user.
+func (l StoreLayout) PrivateStoresFolder(user string) (string, bool) {
+	folder, ok := l.PrivateSpaceFolder(user, "x")
+	if !ok {
+		return "", false
+	}
+	return path.Dir(folder), true
+}
+
+// UsersFolder: the folder every user's PrivateStoresFolder lies in under
+// l ("spaces/~", "~"); false under a layout that keeps none.
+func (l StoreLayout) UsersFolder() (string, bool) {
+	switch l {
+	case OneStore:
+		return UsersDir, true
+	case SpaceStores:
+		return UserMark, true
+	}
+	return "", false
+}
+
 // spacedFolder: folder where it is a store's key under SpaceStores other
 // than main's (spaceKey): the folder of a made space, a user's personal
 // space or a private space; false for any other ("", "spaces", "Dev",

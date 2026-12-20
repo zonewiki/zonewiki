@@ -16,7 +16,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -152,7 +151,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 	} else if r.URL.Query().Get("done") == "remove" && place.UserNameRE.MatchString(name) {
 		done = "Removed " + name + "."
 		if l := sv.wk.Store.Layout(); sv.privateFolders(r)[l.UserFolder(name)] {
-			done += " Their private pages and tasks stay in the wiki, in " + userPrivateFolders(l, name) + "/, seen by no one."
+			done += " Their private pages and tasks stay in the wiki, in " + privateStoresNamed(l, name) + "/, seen by no one."
 		}
 	}
 	sv.showUsers(w, r, http.StatusOK, done, "")
@@ -482,13 +481,12 @@ func (sv *Server) editorDefaultRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/wiki?done=editor", http.StatusSeeOther)
 }
 
-// userPrivateFolders: the folder all of the user name's private spaces'
-// folders lie in under l, their personal space's too (spaces/~/alice
-// under OneStore, ~/alice under SpaceStores, beside ~/alice/home): what a
-// removal names, never a private space's own name.
-func userPrivateFolders(l place.StoreLayout, name string) string {
-	if f, ok := l.PrivateSpaceFolder(name, "x"); ok {
-		return path.Dir(f)
+// privateStoresNamed: the folder all of the user name's private spaces'
+// folders lie in under l (PrivateStoresFolder), else their personal
+// space's: what a removal names, never a private space's own name.
+func privateStoresNamed(l place.StoreLayout, name string) string {
+	if f, ok := l.PrivateStoresFolder(name); ok {
+		return f
 	}
 	return l.UserFolder(name)
 }

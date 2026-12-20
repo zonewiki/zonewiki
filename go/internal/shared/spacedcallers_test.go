@@ -61,25 +61,6 @@ func TestSpacedCallersCarryTaskFiles(t *testing.T) {
 	}
 }
 
-func TestSpacedCallersPrivateSpacesTop(t *testing.T) {
-	for _, c := range []struct {
-		l    place.StoreLayout
-		user string
-		want string
-		ok   bool
-	}{
-		{place.OneStore, "alice", "spaces/~/alice", true},
-		{place.SpaceStores, "alice", "~/alice", true},
-		{place.SpaceStores, "", "", false},
-		{place.SpaceStores, "Alice/..", "", false},
-	} {
-		got, ok := privateSpacesTop(c.l, c.user)
-		if ok != c.ok || ok && got != c.want {
-			t.Errorf("privateSpacesTop(%v, %q) = %q, %v; want %q, %v", c.l, c.user, got, ok, c.want, c.ok)
-		}
-	}
-}
-
 // A removed private space's task folder is found under SpaceStores too,
 // in its store below ~/alice (a page in it too: the router lists a store
 // below ~/alice by what its top holds): its owner is a closed one, the
