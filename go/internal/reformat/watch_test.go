@@ -126,17 +126,26 @@ func TestReformatWatchPrivateSpaceRenamed(t *testing.T) {
 	}
 }
 
-// A folder no one folder of the new layout is (spaces/, spaces/~/, a
-// user's folder holding a private space, the top) is dropped, never put
-// in one of the spaces it spans.
+// A folder no one folder of the new layout is (spaces/, spaces/~/,
+// another user's folder holding a private space, the top) is dropped,
+// never put in one of the spaces it spans. A user's own folder becomes a
+// folder watch on each space of theirs in it (home and each private
+// space), theirs alone as the folder was.
 func TestReformatWatchSpanningFolderDropped(t *testing.T) {
-	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch":
-		{"spaces/": 1, "spaces/~/": 2, "spaces/~/alice/": 3, "/": 4, "spaces/~/ghost/": 5, "spaces/~/alice/x/": 6}}`})
-	if w := reformatWatchOf(t, out); !maps.Equal(w.Watch, map[string]int64{"~/alice/home/x/": 6}) {
-		t.Errorf("watch %v, want only the folder in alice's home", w.Watch)
+	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
+		"watch/alice.json": `{"watch": {"spaces/": 1, "spaces/~/": 2, "spaces/~/Alice/": 3, "/": 4, "spaces/~/ghost/": 5,
+			"spaces/~/alice/x/": 6, "spaces/~/alice/journal/": 1}}`,
+		"watch/bob.json": `{"watch": {"spaces/~/alice/": 1, "spaces/~/bob/": 2}}`})
+	want := map[string]int64{"~/alice/home/": 3, "~/alice/journal/": 1, "~/alice/home/x/": 6}
+	if w := reformatWatchOf(t, out); !maps.Equal(w.Watch, want) {
+		t.Errorf("alice's watch %v, want %v", w.Watch, want)
 	}
-	if out.Report.WatchesDropped != 5 || !maps.Equal(out.Report.WatchesDroppedBy, map[string]int{"alice": 5}) {
-		t.Errorf("dropped %d, by %v; want 5, all alice's", out.Report.WatchesDropped, out.Report.WatchesDroppedBy)
+	var bob shared.Watched
+	if err := json.Unmarshal(out.Write["watch/bob.json"], &bob); err != nil || !maps.Equal(bob.Watch, map[string]int64{"~/bob/home/": 2}) {
+		t.Errorf("bob's watch %v, %v; want his home alone", bob.Watch, err)
+	}
+	if out.Report.WatchesDropped != 5 || !maps.Equal(out.Report.WatchesDroppedBy, map[string]int{"alice": 4, "bob": 1}) {
+		t.Errorf("dropped %d, by %v; want alice 4, bob 1", out.Report.WatchesDropped, out.Report.WatchesDroppedBy)
 	}
 }
 

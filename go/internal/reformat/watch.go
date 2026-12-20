@@ -54,7 +54,7 @@ func watchFiles(in StateIn) (map[string][]byte, map[string]int, error) {
 		var out []byte
 		var n int
 		if err == nil {
-			out, n, err = in.Plan.watchedRekeyed(raw, in.FirstShas)
+			out, n, err = in.Plan.watchedRekeyed(strings.TrimSuffix(e.Name(), ".json"), raw, in.FirstShas)
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s can't be carried over: fix it by hand first, so that nothing it says is lost: %w", name, err)
@@ -75,10 +75,10 @@ func watchFiles(in StateIn) (map[string][]byte, map[string]int, error) {
 	return written, dropped, nil
 }
 
-// watchedRekeyed: the watch file raw re-keyed (nil where nothing in it
+// watchedRekeyed: user's watch file raw re-keyed (nil where nothing in it
 // changes), and how many of its watch entries and mentions were dropped
 // as nowhere in the new layout. Each key is moved as its page's or
-// folder's path is (watchKey, pageKey). watch: an entry that can't be
+// folder's path is (watchKeys, pageKey). watch: an entry that can't be
 // placed (an orphan's, a folder spanning spaces) is dropped, never put
 // where a guess would. seen, and read's seen: the commit reset to the
 // first of the page's repo (firstShas by key), its time kept, so that no
@@ -88,7 +88,7 @@ func watchFiles(in StateIn) (map[string][]byte, map[string]int, error) {
 // askKey). Every other key (mail, editor, unfollowed, those this version
 // doesn't know) is kept byte for byte; so is a known one that doesn't
 // change.
-func (pl *Plan) watchedRekeyed(raw []byte, firstShas map[string]string) ([]byte, int, error) {
+func (pl *Plan) watchedRekeyed(user string, raw []byte, firstShas map[string]string) ([]byte, int, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
 		return nil, 0, err
@@ -113,31 +113,31 @@ func (pl *Plan) watchedRekeyed(raw []byte, firstShas map[string]string) ([]byte,
 		v.Sha = ""
 		return moved, v, nil
 	}
-	since := func(had, v int64) int64 { return min(had, v) } // a page watched twice is watched since the earlier
 	rw := &watchRewrite{top: top}
 	watchField(rw, "watch", true, func(w map[string]int64) (map[string]int64, int, error) {
-		return rekeyed(w, func(k string, v int64) (string, int64, error) { return pl.watchKey(k), v, nil }, since)
+		w, n := pl.watchRekeyed(user, w)
+		return w, n, nil
 	})
 	watchField(rw, "seen", false, func(m map[string]shared.SeenAt) (map[string]shared.SeenAt, int, error) {
-		return rekeyed(m, seen, nil)
+		return rekeyed(m, seen)
 	})
 	watchField(rw, "mentions", true, func(m map[string]shared.PageMention) (map[string]shared.PageMention, int, error) {
-		return rekeyed(m, mention, nil)
+		return rekeyed(m, mention)
 	})
 	watchField(rw, "read", false, func(v *shared.MarkReadUndo) (*shared.MarkReadUndo, int, error) {
 		var err error
 		if v != nil {
-			if v.Mentions, _, err = rekeyed(v.Mentions, mention, nil); err == nil {
-				v.Seen, _, err = rekeyed(v.Seen, seen, nil)
+			if v.Mentions, _, err = rekeyed(v.Mentions, mention); err == nil {
+				v.Seen, _, err = rekeyed(v.Seen, seen)
 			}
 		}
 		return v, 0, err
 	})
 	watchField(rw, "lists", false, func(m map[string]string) (map[string]string, int, error) {
-		return rekeyed(m, func(k, v string) (string, string, error) { return pl.listKey(k), v, nil }, nil)
+		return rekeyed(m, func(k, v string) (string, string, error) { return pl.listKey(k), v, nil })
 	})
 	watchField(rw, "asks", false, func(m map[string]shared.SpaceAsk) (map[string]shared.SpaceAsk, int, error) {
-		return rekeyed(m, func(k string, v shared.SpaceAsk) (string, shared.SpaceAsk, error) { return pl.askKey(k), v, nil }, nil)
+		return rekeyed(m, func(k string, v shared.SpaceAsk) (string, shared.SpaceAsk, error) { return pl.askKey(k), v, nil })
 	})
 	switch {
 	case rw.err != nil:
@@ -188,8 +188,8 @@ func watchField[T any](rw *watchRewrite, name string, told bool, rekey func(T) (
 
 // rekeyed: m with each key and value as to makes them, an entry to
 // gives no key dropped, and how many were. Keys are taken A–Z; where two
-// give one key, merge makes the value (nil: the first's kept).
-func rekeyed[V any](m map[string]V, to func(string, V) (string, V, error), merge func(had, v V) V) (map[string]V, int, error) {
+// give one key, the first's value is kept.
+func rekeyed[V any](m map[string]V, to func(string, V) (string, V, error)) (map[string]V, int, error) {
 	if m == nil {
 		return nil, 0, nil
 	}
@@ -199,14 +199,10 @@ func rekeyed[V any](m map[string]V, to func(string, V) (string, V, error), merge
 		if err != nil {
 			return nil, 0, err
 		}
-		had, met := out[key]
-		switch {
-		case key == "":
+		if _, met := out[key]; key == "" {
 			dropped++
-		case !met:
+		} else if !met {
 			out[key] = v
-		case merge != nil:
-			out[key] = merge(had, v)
 		}
 	}
 	return out, dropped, nil
@@ -241,42 +237,76 @@ func (pl *Plan) pageKey(slug string) (moved, key string, ok bool) {
 	return key + "/" + rest, key, true
 }
 
-// watchKey: where a watch entry goes: a page's slug as pageKey moves it,
-// a folder's ("<folder>/") its new folder's, a space's own folder its
-// store's whole ("dev/"; asked first: spaces/~/alice/journal as a page is
-// in alice's home, as a folder it is her space journal); "" for one that can't be placed: an orphan's,
-// and one spanning spaces (spaces/, spaces/~/, the top, a user's folder
-// that holds a private space too), which no one folder of the new layout
-// is.
-func (pl *Plan) watchKey(key string) string {
-	folder, isFolder := strings.CutSuffix(key, "/")
-	if !isFolder {
-		moved, _, _ := pl.pageKey(key)
-		return moved
+// watchRekeyed: user's watches w, each entry where watchKeys puts it,
+// and how many were dropped (put nowhere). A page or folder watched
+// twice is watched since the earlier.
+func (pl *Plan) watchRekeyed(user string, w map[string]int64) (map[string]int64, int) {
+	if w == nil {
+		return nil, 0
 	}
-	if k, old, _, ok := pl.moved(folder + "/page"); ok && old == path.Clean(folder) {
-		if pl.holdsSpaces(k) {
-			return ""
+	out, dropped := make(map[string]int64, len(w)), 0
+	for k, since := range w {
+		keys := pl.watchKeys(user, k)
+		if len(keys) == 0 {
+			dropped++
 		}
-		return k + "/"
+		for _, key := range keys {
+			if had, met := out[key]; !met || since < had {
+				out[key] = since
+			}
+		}
 	}
-	if moved, ok := pl.Moved(folder); ok {
-		return moved + "/"
-	}
-	return ""
+	return out, dropped
 }
 
-// holdsSpaces: the old folder of the space of key holds another space's
-// folder: a user's, with a private space of theirs in it.
-func (pl *Plan) holdsSpaces(key string) bool {
-	i := slices.IndexFunc(pl.Spaces, func(s Space) bool { return s.Key == key })
-	if i < 0 || pl.Spaces[i].Place.Kind != place.OfUser || pl.Spaces[i].Place.Space != "" {
-		return false
+// watchKeys: where user's watch entry key goes: a page's slug as pageKey
+// moves it, a folder's ("<folder>/") its new folder's, a space's own
+// folder its store's whole ("dev/"; asked first: spaces/~/alice/journal
+// as a page is in alice's home, as a folder it is her space journal).
+// User's own folder holding private spaces of theirs goes to each of
+// those spaces' and their home's whole: all theirs alone, as it was.
+// None for one that can't be placed: an orphan's, and one spanning
+// spaces (spaces/, spaces/~/, the top, another user's folder holding a
+// private space), which no one folder of the new layout is.
+func (pl *Plan) watchKeys(user, key string) []string {
+	folder, isFolder := strings.CutSuffix(key, "/")
+	if !isFolder {
+		if moved, _, ok := pl.pageKey(key); ok {
+			return []string{moved}
+		}
+		return nil
 	}
-	user := pl.Spaces[i].Place.Name
-	return slices.ContainsFunc(pl.Spaces, func(s Space) bool {
-		return s.Place.Kind == place.OfUser && s.Place.Name == user && s.Place.Space != ""
-	})
+	if k, old, _, ok := pl.moved(folder + "/page"); ok && old == path.Clean(folder) {
+		held := pl.heldSpaces(k)
+		if len(held) > 1 && place.FoldName(user) != held[0].Place.Name {
+			return nil
+		}
+		keys := make([]string, len(held))
+		for i, s := range held {
+			keys[i] = s.Key + "/"
+		}
+		return keys
+	}
+	if moved, ok := pl.Moved(folder); ok {
+		return []string{moved + "/"}
+	}
+	return nil
+}
+
+// heldSpaces: the spaces whose old folder lies in that of the space of
+// key, the space itself first: a user's home with each private space of
+// theirs, any other space alone.
+func (pl *Plan) heldSpaces(key string) []Space {
+	i := slices.IndexFunc(pl.Spaces, func(s Space) bool { return s.Key == key })
+	held := []Space{pl.Spaces[i]} // moved gives only keys of the table
+	if p := held[0].Place; p.Kind == place.OfUser && p.Space == "" {
+		for _, s := range pl.Spaces {
+			if s.Place.Kind == place.OfUser && s.Place.Name == p.Name && s.Place.Space != "" {
+				held = append(held, s)
+			}
+		}
+	}
+	return held
 }
 
 // listKey: a followed list's key (shared.ListFollowKey: its owner's
