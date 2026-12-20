@@ -447,6 +447,18 @@ def _quick_run(log):
     return run
 
 
+def test_quick_takes_gos_flags_with_an_equals_sign_too(sandbox):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", "go/internal/wiki", "-run=Move", "-shuffle=on", "-count=5"],
+                       cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    run = _quick_run(log)
+    assert "-e QUICK_RUN=Move " in run and "-e QUICK_SHUFFLE=on " in run and "-e QUICK_COUNT=5 " in run
+    r = subprocess.run(["./run.sh", "quick", "go/internal/wiki", "-count=0"], cwd=repo, env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "-count takes a number above 0" in r.stderr
+
+
 def test_quick_checks_what_it_is_named_without_waiting_for_the_lock(sandbox):
     # While building: no -race, Go's cache kept, and not queued behind a
     # full run that holds the machine's test lock.

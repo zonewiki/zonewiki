@@ -564,7 +564,7 @@ case "${1:-up}" in
     # gofmt, go vet and go test (without -race) of the Go packages named or
     # changed, and pytest of the test files named or changed. A change lands
     # only after ./run.sh test. ./run.sh quick [go/PKG…|go/FILE.go…] [tests/FILE…]
-    # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (the last two
+    # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (also -flag=value; the last two
     # go test's, for a flaky or order-bound test): without packages or
     # files, what differs from main (committed or not) picks them, and the
     # root package, where the guards live, comes with any change to go/,
@@ -577,6 +577,8 @@ case "${1:-up}" in
     pkgs=() pyargs=() kargs=() gorun= goshuffle= gocount= named=
     shift
     while [[ $# -gt 0 ]]; do
+      # Go's own spelling, -shuffle=on, means the same as -shuffle on.
+      case "$1" in -run=*|-shuffle=*|-count=*) set -- "${1%%=*}" "${1#*=}" "${@:2}" ;; esac
       case "$1" in
         -run) gorun=${2:?./run.sh quick: -run needs a pattern}; shift 2 ;;
         -k) kargs=(-k "${2:?./run.sh quick: -k needs an expression}"); shift 2 ;;
