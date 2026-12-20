@@ -572,7 +572,6 @@ var complexFuncs = map[string]int{
 	"internal/spaces/spaceops.go sightSaid":                 19,
 	"internal/spaces/spaceview.go SpacesChanges":            18,
 	"internal/tasks/tasklists.go listDeleteTarget":          19,
-	"internal/tasks/tasklogic.go sanitizeSnapshot":          19,
 	"internal/tasklogic/tasklogic.go newsReader.ofHistory":  36,
 	"internal/tasks/tasks.go CreateTask":                    20,
 	"internal/tasks/tasks.go MoveStatus":                    18,

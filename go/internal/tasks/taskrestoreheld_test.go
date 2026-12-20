@@ -19,8 +19,8 @@ func TestARestoreOrImportRefusesAnotherWikisLock(t *testing.T) {
 	if restored, err := cn.RestoreTasksOp(theirs, alice, []json.RawMessage{json.RawMessage(task)}); err == nil || restored != nil {
 		t.Errorf("the restore: %v, %v", restored, err)
 	}
-	if ids, _, _, err := cn.ImportTasksOp(theirs, alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); err == nil || ids != nil {
-		t.Errorf("the import: %v, %v", ids, err)
+	if got, err := cn.ImportTasksOp(theirs, alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); err == nil || got.IDs != nil {
+		t.Errorf("the import: %v, %v", got.IDs, err)
 	}
 	if headSHA(t, cn) != sha {
 		t.Error("a refused restore or import committed")

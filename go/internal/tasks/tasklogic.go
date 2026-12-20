@@ -777,6 +777,23 @@ func LastActivity(t *access.Task) string {
 
 var ymdPrefixRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
 
+// snapshotIDs: the ids of the snapshot snap on t, sanitizeSnapshot's. A
+// task's id as its files' folder takes it (SnapshotIDRE); one written by
+// hand that names no folder ("_note1") under RestoredID, the same every
+// time, so a repeated undo of its delete restores it once; one of another
+// shape is left as it is (newTask's). spawned_from names no folder: kept
+// as a file written by hand may have it (SnapshotRefRE).
+func snapshotIDs(t *access.Task, snap jsonobj.Obj) {
+	if s, ok := jsonobj.As[string](snap["id"]); ok && tasklogic.SnapshotIDRE.MatchString(s) {
+		t.ID = s
+	} else if ok && tasklogic.SnapshotRefRE.MatchString(s) {
+		t.ID = tasklogic.RestoredID(s)
+	}
+	if s, ok := jsonobj.As[string](snap["spawned_from"]); ok && tasklogic.SnapshotRefRE.MatchString(s) {
+		t.SpawnedFrom = s
+	}
+}
+
 // sanitizeSnapshot rebuilds a task from an untrusted snapshot (undo after
 // delete), known fields only; nil without a usable title. A bad optional
 // value falls back to its default.
@@ -804,13 +821,9 @@ func (tk *Tasks) sanitizeSnapshot(snap jsonobj.Obj) *access.Task {
 		}
 	}
 	// Ids and times only as Zonewiki writes them: the browser builds the cards
-	// from them, and a snapshot is whatever its sender made it. An id of
-	// another shape gets a new one (newTask's), a time that is none is now.
-	for f, field := range map[string]*string{"id": &t.ID, "spawned_from": &t.SpawnedFrom} {
-		if s, ok := jsonobj.As[string](snap[f]); ok && tasklogic.SnapshotIDRE.MatchString(s) {
-			*field = s
-		}
-	}
+	// from them, and a snapshot is whatever its sender made it (snapshotIDs).
+	// A time that is none is now.
+	snapshotIDs(t, snap)
 	if s, ok := jsonobj.As[string](snap["created_at"]); ok && tasklogic.SnapshotTimeRE.MatchString(s) {
 		t.CreatedAt = s
 	}

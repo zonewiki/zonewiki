@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -93,8 +95,16 @@ func TestR7kARestoreBringsBackATaskWhoseIDNamesNoFolder(t *testing.T) {
 		snap := []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
 		restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), snap)
 		if err != nil || len(restored) != 1 || restored[0].Title != "Milk" || !place.TaskFolderRE.MatchString(restored[0].ID) {
-			t.Errorf("the restore of %q: %v, %v; want it back under an id a folder may have", id, restored, err)
+			t.Fatalf("the restore of %q: %v, %v; want it back under an id a folder may have", id, restored, err)
 		}
+		// The undo repeated (a second click, a resent request) finds it
+		// back already: nothing is restored twice.
+		if again, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), snap); err != nil || len(again) != 0 {
+			t.Errorf("the restore of %q again: %v, %v; want nothing restored", id, again, err)
+		}
+	}
+	if open := openByID(cn, "alice"); len(open) != 2 {
+		t.Errorf("alice's open tasks after the undos: %d; want the two once each", len(open))
 	}
 }
 
@@ -119,5 +129,19 @@ func TestR7kADialogsFilesHomeNeedsAFolderID(t *testing.T) {
 	}
 	if to, ok := cn.taskFilesHome("../../x", "x", nil); ok || to != "" {
 		t.Errorf("the dialog's files of an id no folder is named by: %q, %v; want none", to, ok)
+	}
+}
+
+// spawned_from names no folder: a snapshot keeps it as a file written by
+// hand may have it (as a comment's id), not only as a folder's name.
+// (R7d.)
+func TestR7dSnapshotKeepsAHandMadeSpawnedFrom(t *testing.T) {
+	t.Parallel()
+	cn := testTasks(t, nil)
+	for from, want := range map[string]string{"_note1": "_note1", "-a": "-a", "t1": "t1", "../x": "", "a b": ""} {
+		got := cn.sanitizeSnapshot(jsonobj.Obj{"title": json.RawMessage(`"Milk"`), "spawned_from": json.RawMessage(strconv.Quote(from))})
+		if got == nil || got.SpawnedFrom != want {
+			t.Errorf("spawned_from %q: %+v; want %q", from, got, want)
+		}
 	}
 }

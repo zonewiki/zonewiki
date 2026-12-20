@@ -139,51 +139,61 @@ var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-f
 // (NewTaskTags). Without list (All tasks, a tag's view) a task goes where
 // its own list says, as an undo's does (placeSnapshot). A task exported
 // private stays private wherever it is imported: into a shared list it
-// goes to the user's Inbox instead. A task keeps its id, and one whose id
+// goes to the user's Inbox instead; one with no private folder (an
+// anonymous visitor) leaves it out. A task keeps its id, and one whose id
 // is here already is skipped, so the same file imported twice adds
 // nothing. also: more tags for them, the user's own for this import.
 // Refused, nothing written, for one who may write no tasks, a file that
 // isn't an export or holds a task that can't be read, a list user may not
 // write, or a task file that can't be read. The added tasks are written in
-// one commit, and noted as user's to delete again (noteBrought): their ids,
-// in the file's order, for the notice's Undo (batch-delete); skipped, how
-// many it skipped (their id is here already); unassigned, how many lost
-// their assignee. Under the page lock (ph), as every one that makes a
-// list does (a place's general here), so no task lands in a space while it
-// ends.
-func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json.RawMessage, list, tag, newTags, also string) (ids []string, skipped, unassigned int, err error) {
+// one commit, and noted as user's to delete again (noteBrought). What it
+// did, as Imported says. Under the page lock (ph), as every one that makes
+// a list does (a place's general here), so no task lands in a space while
+// it ends.
+func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json.RawMessage, list, tag, newTags, also string) (Imported, error) {
 	if err := tk.CheckHeld(ph, "ImportTasksOp"); err != nil {
-		return nil, 0, 0, err
+		return Imported{}, err
 	}
 	if err := tk.MayWriteTasks(user); err != nil {
-		return nil, 0, 0, err
+		return Imported{}, err
 	}
 	snaps, add, err := importAsked(file, tag, newTags, also)
 	if err != nil {
-		return nil, 0, 0, err
+		return Imported{}, err
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	to, err := tk.importTargetOf(user, list)
 	if err != nil {
-		return nil, 0, 0, err
+		return Imported{}, err
 	}
 	plan, err := tk.planImport(user, snaps, add, to)
 	if err != nil {
-		return nil, 0, 0, err
+		return Imported{}, err
 	}
-	ids = plan.ids
+	ids := plan.got.IDs
 	tk.noteBrought(user.Name, ids) // the undo deletes them again (mayDeleteTask)
 	if len(ids) > 0 {
 		also, err := tk.ensureGenerals(plan.generals)
 		if err != nil {
-			return nil, 0, 0, err
+			return Imported{}, err
 		}
 		if err := tk.TaskFiles.WriteBothLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), also...); err != nil {
-			return nil, 0, 0, err
+			return Imported{}, err
 		}
 	}
-	return ids, plan.skipped, plan.unassigned, nil
+	return plan.got, nil
+}
+
+// Imported: what ImportTasksOp did. IDs, the added tasks', in the file's
+// order, for the notice's Undo (batch-delete); Skipped, how many it left
+// out because their id is here already; Private, how many it left out
+// because they were exported private and the importer has no private
+// folder to keep them in (an anonymous visitor's import); Unassigned, how
+// many lost their assignee.
+type Imported struct {
+	IDs                          []string
+	Skipped, Private, Unassigned int
 }
 
 // ensureGenerals: the lists "general" of the places owners (the main
@@ -265,41 +275,41 @@ func (tk *Tasks) importTargetOf(user access.Asker, ref string) (importTarget, er
 
 // taskImport: what an import will add, worked out under the task files'
 // lock and not yet written (planImport): the open and closed tasks user
-// writes, the imported ones among them; the added tasks' ids, in the
-// file's order; how many were skipped (their id is here already) and how
-// many lost their assignee; and the places whose list general takes some
-// (placeSnapshot), which the write makes where there is none.
+// writes, the imported ones among them; what the import does (Imported);
+// and the places whose list general takes some (placeSnapshot), which the
+// write makes where there is none.
 type taskImport struct {
-	active, closed      []*access.Task
-	ids                 []string
-	skipped, unassigned int
-	generals            map[access.Owner]bool
+	got            Imported
+	active, closed []*access.Task
+	generals       map[access.Owner]bool
 }
 
 // planImport: the tasks of snaps as user's import adds them to, with the
 // tags add, each placed as to says (placeImported), read under the task
 // files' lock, which the caller holds until it is written. A task keeps its
-// id unless it is no UUID; one whose id is here already is skipped. It
-// writes no file; refused when a task can't be read.
+// id unless it is no UUID; one whose id is here already is skipped, as is
+// one exported private when user has no private folder. It writes no
+// file; refused when a task can't be read.
 func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
 	active, closed, existing, err := tk.readWithIDsLocked(user)
 	if err != nil {
 		return nil, err
 	}
-	plan := &taskImport{ids: []string{}, generals: map[access.Owner]bool{}}
+	plan := &taskImport{got: Imported{IDs: []string{}}, generals: map[access.Owner]bool{}}
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonobj.Obj](s)
-		t := tk.sanitizeSnapshot(snap)
+		t, err := tk.importedTask(user, snap)
+		if err != nil {
+			return nil, err
+		}
 		if t == nil {
-			return nil, notExport()
+			plan.got.Private++
+			continue
 		}
 		// Assigned to someone who can't be given tasks here (another
 		// wiki's user): imported as no one's, and said so.
 		who, _ := jsonobj.As[string](snap["assignee"])
 		lost := taskmodel.CleanAssignee(who) != "" && t.Assignee == ""
-		if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {
-			t.ID = tasklogic.UUID4()
-		}
 		// An admin's import keeps the file's names and series (a wiki
 		// moved, a backup put back); anyone else's only their own.
 		known := tk.knownTask(t)
@@ -313,7 +323,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 			return nil, err
 		}
 		if existing[strings.ToLower(t.ID)] || tk.TaskFolderElsewhere(t.ID, t.Owner) {
-			plan.skipped++ // here already, or its id's files are another space's (TaskFolderElsewhere)
+			plan.got.Skipped++ // here already, or its id's files are another space's (TaskFolderElsewhere)
 			continue
 		}
 		existing[strings.ToLower(t.ID)] = true
@@ -327,17 +337,35 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 			t.Assignee, lost = "", true
 		}
 		if lost {
-			plan.unassigned++
+			plan.got.Unassigned++
 		}
 		if t.IsOpen() {
 			active = append(active, t)
 		} else {
 			closed = append(closed, t)
 		}
-		plan.ids = append(plan.ids, t.ID)
+		plan.got.IDs = append(plan.got.IDs, t.ID)
 	}
 	plan.active, plan.closed = active, closed
 	return plan, nil
+}
+
+// importedTask: the task an import makes of snap (sanitizeSnapshot), with
+// a new id unless the file's is a UUID; nil when it was exported private
+// and user has no private folder to keep it in (snapshotPrivate), which the
+// import leaves out and counts. Refused when snap is no task.
+func (tk *Tasks) importedTask(user access.Asker, snap jsonobj.Obj) (*access.Task, error) {
+	t := tk.sanitizeSnapshot(snap)
+	if t == nil {
+		return nil, notExport()
+	}
+	if _, err := tk.snapshotPrivate(user, snap); err != nil {
+		return nil, nil
+	}
+	if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {
+		t.ID = tasklogic.UUID4()
+	}
+	return t, nil
 }
 
 // placeImported: the list and owner of the imported task t (snap, as the

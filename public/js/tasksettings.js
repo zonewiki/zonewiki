@@ -411,8 +411,12 @@ export function initTaskSettings(app) {
       const out = await res.json();
       if (res.ok) {
         importDialog.close();
+        // Private tasks are left out for one with no private folder to keep them in.
+        const kept = out.private
+          ? `${out.private === 1 ? '1 private task was' : `${out.private} private tasks were`} left out: sign in to keep private tasks` : '';
         if (!out.added) {
-          showNotice(out.skipped ? 'Nothing imported: the tasks are already here.' : 'Nothing imported: the file has no tasks.');
+          showNotice(kept ? `Nothing imported: ${kept}.`
+            : out.skipped ? 'Nothing imported: the tasks are already here.' : 'Nothing imported: the file has no tasks.');
           return;
         }
         const reload = () => { app.refresh(); app.refreshOtherInstances(app.instanceId); refreshDueBadge(); };
@@ -420,7 +424,7 @@ export function initTaskSettings(app) {
         // Undo (the toast's button, Ctrl+Z): the imported tasks go again.
         const lost = out.unassigned
           ? `; ${out.unassigned === 1 ? '1 was' : `${out.unassigned} were`} assigned to people who can't be given tasks here` : '';
-        app.showUndo(`Imported ${n(out.added)}${out.skipped ? `; ${out.skipped} already here` : ''}${lost}.`, async () => {
+        app.showUndo(`Imported ${n(out.added)}${out.skipped ? `; ${out.skipped} already here` : ''}${kept ? `; ${kept}` : ''}${lost}.`, async () => {
           const gone = await fetch('/api/tasks/batch-delete', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: out.ids }),
           });

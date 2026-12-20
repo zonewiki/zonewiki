@@ -664,21 +664,26 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 
 // apiImport adds an export's tasks: {file, list, tag, new, also}, as
 // ImportTasksOp adds them. file is what apiExport wrote (or a bare list of
-// tasks). Answers {added, skipped, ids, unassigned (when some lost their
-// assignee)}: ids, the added tasks', for the notice's Undo (batch-delete).
+// tasks). Answers {added, skipped, ids, private (when some were left out:
+// exported private, and the importer has no private folder), unassigned
+// (when some lost their assignee)}: ids, the added tasks', for the
+// notice's Undo (batch-delete).
 func (sv *Server) apiImport(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
 	}
 	str := func(k string) string { s, _ := jsonobj.As[string](data[k]); return s }
-	ids, skipped, unassigned, err := sv.wk.Tasks.ImportTasksOp(ph, userOf(r), data["file"], str("list"), str("tag"), str("new"), str("also"))
+	got, err := sv.wk.Tasks.ImportTasksOp(ph, userOf(r), data["file"], str("list"), str("tag"), str("new"), str("also"))
 	if err != nil {
 		return err
 	}
-	out := map[string]any{"added": len(ids), "skipped": skipped, "ids": ids}
-	if unassigned > 0 {
-		out["unassigned"] = unassigned
+	out := map[string]any{"added": len(got.IDs), "skipped": got.Skipped, "ids": got.IDs}
+	if got.Private > 0 {
+		out["private"] = got.Private
+	}
+	if got.Unassigned > 0 {
+		out["unassigned"] = got.Unassigned
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil

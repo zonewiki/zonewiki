@@ -151,6 +151,7 @@ var tasksNotUsedAbove = map[string]string{
 	"APITask.MarshalJSON":        throughAnInterface,
 	"Comment":                    forWikiExternalTests,
 	"HistoryEntry":               forWikiExternalTests,
+	"Imported":                   "ImportTasksOp's answer, whose fields the web reads without naming its type",
 	"LastActivity":               forWikiExternalTests,
 	"listRenamePage.Text":        forOtherTests,
 	"listRenamePlan.Done":        forOtherTests,

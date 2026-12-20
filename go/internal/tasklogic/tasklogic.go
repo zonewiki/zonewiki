@@ -6,6 +6,7 @@ package tasklogic
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"math"
@@ -427,7 +428,7 @@ func CleanComments(raw json.RawMessage) []taskmodel.Comment {
 		}
 		id, _ := jsonobj.As[string](c["id"])
 		by, _ := jsonobj.As[string](c["by"])
-		if !commentIDRE.MatchString(id) {
+		if !SnapshotRefRE.MatchString(id) {
 			id = "" // a new one (CleanCommentList)
 		}
 		cs = append(cs, taskmodel.Comment{ID: id, At: at, By: byUser(by), Text: text})
@@ -526,13 +527,25 @@ func FindTaskBacklinks(open []*taskmodel.Task, slug string) []tasksyntax.TaskLin
 // task's id as its files' folder takes it (place.TaskFolderRE, the one
 // rule: a UUID as Zonewiki makes them, or a word of letters, digits, -
 // and _ as a file written by hand may have it, never starting with - or
-// _), a comment's id as a file written by hand may have it
-// (commentIDRE), a time as Timestamp() writes it, or its day alone.
+// _); an id that names no folder as a file written by hand may have it
+// (SnapshotRefRE: a comment's, the task a spawn came from, and a task's
+// that comes back under RestoredID), a time as Timestamp() writes it, or
+// its day alone.
 var (
 	SnapshotIDRE   = place.TaskFolderRE
+	SnapshotRefRE  = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 	SnapshotTimeRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$`)
-	commentIDRE    = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 )
+
+// RestoredID: the id a task whose id was written by hand and names no
+// folder (SnapshotRefRE but not SnapshotIDRE: "_note1", "-a") comes back
+// under: a UUID's shape made from that id, the same every time, so a
+// second undo of its delete finds it there and puts back nothing.
+func RestoredID(handID string) string {
+	sum := sha256.Sum256([]byte("zonewiki restored task id\x00" + handID))
+	h := hex.EncodeToString(sum[:16])
+	return h[:8] + "-" + h[8:12] + "-5" + h[13:16] + "-" + h[16:20] + "-" + h[20:]
+}
 
 // byUser: who a snapshot's history entry or comment says it is by, if that
 // could be a user's name; else no one.

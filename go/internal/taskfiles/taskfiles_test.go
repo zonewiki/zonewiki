@@ -825,3 +825,21 @@ func TestFileOwner(t *testing.T) {
 		}
 	}
 }
+
+// A path with an empty folder part names no owner's task files, though
+// the parts joined name the top folder, main's (keeperOf("")): a leading
+// or doubled slash is no way into main's tasks or lists (ownerOfFolder).
+// (R7d.)
+func TestTaskRelRefusesAnEmptyFolderPart(t *testing.T) {
+	t.Parallel()
+	for _, rel := range []string{"/_tasks/tasks.json", "/_tasks/lists.json", "/_tasks/2026-01.json", "a//_tasks/tasks.json", "spaces//_tasks/lists.json"} {
+		if TaskRel(rel, keeperOf) {
+			t.Errorf("%q: a task file; want none", rel)
+		}
+	}
+	for _, rel := range []string{"_tasks/tasks.json", "_tasks/lists.json", "spaces/dev/_tasks/tasks.json"} {
+		if !TaskRel(rel, keeperOf) {
+			t.Errorf("%q: no task file; want one", rel)
+		}
+	}
+}

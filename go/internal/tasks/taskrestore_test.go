@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // An import is worked out before anything is written: which of the file's
@@ -53,12 +54,12 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.skipped != 1 || len(plan.ids) != 2 || len(plan.generals) != 0 || plan.unassigned != 0 {
+	if plan.got.Skipped != 1 || len(plan.got.IDs) != 2 || len(plan.generals) != 0 || plan.got.Unassigned != 0 {
 		t.Fatalf("plan: %+v", plan)
 	}
 	byTitle := map[string]*access.Task{}
 	for _, task := range plan.active {
-		if slices.Contains(plan.ids, task.ID) {
+		if slices.Contains(plan.got.IDs, task.ID) {
 			byTitle[task.Title] = task
 		}
 	}
@@ -130,11 +131,11 @@ func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
 	vera := access.AsUser("vera")
 	want := cn.MayWriteTasks(vera)
 	ph := sharedtest.HoldPages(t, cn)
-	_, _, _, err := cn.ImportTasksOp(ph, vera, notAFile, "", "", "", "")
+	_, err := cn.ImportTasksOp(ph, vera, notAFile, "", "", "", "")
 	if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedReadOnly || want == nil || err.Error() != want.Error() {
 		t.Errorf("a viewer's import: %v, want %v", err, want)
 	}
-	if _, _, _, err := cn.ImportTasksOp(ph, access.AsUser("alice"), notAFile, "", "", "", ""); err == nil || err.Error() != msgTaskNotExport.With().String() {
+	if _, err := cn.ImportTasksOp(ph, access.AsUser("alice"), notAFile, "", "", "", ""); err == nil || err.Error() != msgTaskNotExport.With().String() {
 		t.Errorf("an import of no export: %v", err)
 	}
 	if headSHA(t, cn) != sha {
@@ -155,8 +156,8 @@ func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
 	if restored, err := cn.RestoreTasksOp(ph, alice, []json.RawMessage{json.RawMessage(task)}); !errors.Is(err, taskfiles.ErrCorrupt) || restored != nil {
 		t.Errorf("the restore: %v, %v", restored, err)
 	}
-	if ids, _, _, err := cn.ImportTasksOp(ph, alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); !errors.Is(err, taskfiles.ErrCorrupt) || ids != nil {
-		t.Errorf("the import: %v, %v", ids, err)
+	if got, err := cn.ImportTasksOp(ph, alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); !errors.Is(err, taskfiles.ErrCorrupt) || got.IDs != nil {
+		t.Errorf("the import: %v, %v", got.IDs, err)
 	}
 	if headSHA(t, cn) != sha {
 		t.Error("a refused restore or import committed")
@@ -198,15 +199,15 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	alice := access.AsUser("alice")
 	file := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Bread"}, {"title": "Jam", "assignee": "nobody-here"}]`)
 	sha := headSHA(t, cn)
-	ids, skipped, unassigned, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
-	if err != nil || len(ids) != 2 || skipped != 0 || unassigned != 1 {
-		t.Fatalf("import: %v, %d skipped, %d unassigned, %v", ids, skipped, unassigned, err)
+	got, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
+	if err != nil || len(got.IDs) != 2 || got.Skipped != 0 || got.Unassigned != 1 {
+		t.Fatalf("import: %+v, %v", got, err)
 	}
-	if b := openByID(cn, "alice")[ids[0]]; b == nil || b.List != "shop" || !slices.Contains(b.Tags, "food") {
+	if b := openByID(cn, "alice")[got.IDs[0]]; b == nil || b.List != "shop" || !slices.Contains(b.Tags, "food") {
 		t.Errorf("bread: %+v", b)
 	}
 	cn.Brought.Lock()
-	by := cn.Brought.By[ids[1]]
+	by := cn.Brought.By[got.IDs[1]]
 	cn.Brought.Unlock()
 	if by != "alice" {
 		t.Errorf("jam brought by %q", by)
@@ -214,9 +215,9 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	if got := cn.RunGit("rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
 		t.Errorf("commits: %q", got)
 	}
-	again, skipped, _, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
-	if err != nil || len(again) != 1 || skipped != 1 {
-		t.Errorf("again: %v, %d skipped, %v", again, skipped, err)
+	again, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
+	if err != nil || len(again.IDs) != 1 || again.Skipped != 1 {
+		t.Errorf("again: %+v, %v", again, err)
 	}
 }
 
@@ -230,16 +231,16 @@ func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 	frank := access.AsUser("frank")
 	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
 	ph := sharedtest.HoldPages(t, cn)
-	ids, _, _, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
-	if _, ok := refusal.RefusalOf(err); !ok || want == nil || err.Error() != want.Error() || ids != nil {
-		t.Errorf("frank's import into garden: %v, %v (want %v)", ids, err, want)
+	got, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
+	if _, ok := refusal.RefusalOf(err); !ok || want == nil || err.Error() != want.Error() || got.IDs != nil {
+		t.Errorf("frank's import into garden: %v, %v (want %v)", got.IDs, err, want)
 	}
 	if headSHA(t, cn) != sha {
 		t.Error("a refused import committed")
 	}
 	// bob, who writes in garden, may.
-	if ids, _, _, err := cn.ImportTasksOp(ph, access.AsUser("bob"), file, "", "", "", ""); err != nil || len(ids) != 1 {
-		t.Errorf("bob's import into garden: %v, %v", ids, err)
+	if got, err := cn.ImportTasksOp(ph, access.AsUser("bob"), file, "", "", "", ""); err != nil || len(got.IDs) != 1 {
+		t.Errorf("bob's import into garden: %v, %v", got.IDs, err)
 	}
 }
 
@@ -258,9 +259,9 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	refused := func(what string, file json.RawMessage) {
 		t.Helper()
 		sha := headSHA(t, cn)
-		ids, skipped, _, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
-		if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want.Error() || ids != nil || skipped != 0 {
-			t.Errorf("%s: %v, %d skipped, %v (want %v)", what, ids, skipped, err, want)
+		got, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
+		if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want.Error() || got.IDs != nil || got.Skipped != 0 {
+			t.Errorf("%s: %v, %d skipped, %v (want %v)", what, got.IDs, got.Skipped, err, want)
 		}
 		if headSHA(t, cn) != sha {
 			t.Errorf("%s: a refused import committed", what)
@@ -268,12 +269,38 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	}
 	refused("his task, then garden's", json.RawMessage(`[{"title": "Mine"}, {"title": "Weed", "space": "garden"}]`))
 	weed := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Weed", "space": "garden"}]`)
-	if ids, _, _, err := cn.ImportTasksOp(ph, access.AsUser("bob"), weed, "", "", "", ""); err != nil || len(ids) != 1 {
-		t.Fatalf("bob's import into garden: %v, %v", ids, err)
+	if got, err := cn.ImportTasksOp(ph, access.AsUser("bob"), weed, "", "", "", ""); err != nil || len(got.IDs) != 1 {
+		t.Fatalf("bob's import into garden: %v, %v", got.IDs, err)
 	}
 	refused("garden's task already there", weed)
 	// His own task alone he may import: the first refusal was garden's.
-	if ids, _, _, err := cn.ImportTasksOp(ph, frank, json.RawMessage(`[{"title": "Mine"}]`), "", "", "", ""); err != nil || len(ids) != 1 {
-		t.Errorf("frank's own task: %v, %v", ids, err)
+	if got, err := cn.ImportTasksOp(ph, frank, json.RawMessage(`[{"title": "Mine"}]`), "", "", "", ""); err != nil || len(got.IDs) != 1 {
+		t.Errorf("frank's own task: %v, %v", got.IDs, err)
+	}
+}
+
+// A private task in an import for one with no private folder (a nameless
+// asker) is left out and counted; the batch's shared tasks are imported
+// all the same, one with no list into its place's general.
+func TestImportLeavesOutPrivateTasksOfOneWithNoPrivateFolder(t *testing.T) {
+	t.Parallel()
+	cn := testTasks(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	file := json.RawMessage(`[{"title": "Milk", "list": "shop"}, {"title": "Diary", "private": true}, {"title": "Gift", "list": "shop", "private": true}, {"title": "Bread"}]`)
+	got, err := cn.ImportTasksOp(ph, access.AsUser(""), file, "", "", "", "")
+	if err != nil || len(got.IDs) != 2 || got.Private != 2 || got.Skipped != 0 {
+		t.Fatalf("the import: %+v, %v; want Milk and Bread, two private ones left out", got, err)
+	}
+	open := openByID(cn, "")
+	if m := open[got.IDs[0]]; m == nil || m.Title != "Milk" || m.List != "shop" || m.Private() {
+		t.Errorf("milk: %+v", m)
+	}
+	if b := open[got.IDs[1]]; b == nil || b.Title != "Bread" || b.List != tasksyntax.GeneralListName || b.Private() {
+		t.Errorf("bread: %+v", b)
+	}
+	// Into a shared list, where one with an Inbox has a private one go there.
+	if got, err := cn.ImportTasksOp(ph, access.AsUser(""), file, "shop", "", "", ""); err != nil || len(got.IDs) != 2 || got.Private != 2 {
+		t.Errorf("the import into shop: %+v, %v; want two private ones left out", got, err)
 	}
 }
