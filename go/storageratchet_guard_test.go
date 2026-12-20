@@ -320,6 +320,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/grants.go RegroupGrants":                 1,
 	"internal/access/grants.go RevokeGrants":                  1,
 	"internal/access/guides.go PullTarget":                    1,
+	"internal/access/opensequences.go OpenSequencesSeen":      1, // .zone/sequences listed (store.OpenSequences) for the admin page's notice: Zonewiki's own state, no store's file
 	"internal/access/pagepaths.go WikiRoot":                   1,
 	"internal/access/pagepaths.go walkPages":                  3,
 	"internal/access/pagepaths.go wikiPages":                  1, // the git store's NoRepository (.git looked for), handed in by OpenPages for its Log: HistoryHas's before

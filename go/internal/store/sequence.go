@@ -131,8 +131,9 @@ func appendNew(to, rels []string) []string {
 // that doesn't hold or can't be read now and an intent that can't be
 // written (beginSequence: the intent in .zone/sequences, written before
 // the first part, noted after each, removed after the last). How a
-// part's failure is answered: landParts. FinishSequences, the start's,
-// is never called here.
+// part's failure is answered: landParts. While it lands, its id is
+// noted live, so OpenSequences doesn't list its intent. FinishSequences,
+// the start's, is never called here.
 func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (SequenceLanded, error) {
 	if !st.acrossStores(l) {
 		d, err := st.LandWrites(ctx, l)
@@ -152,6 +153,8 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 		return SequenceLanded{}, err
 	}
 	s := SequenceLanded{ID: newSequenceID()}
+	st.sequenceLanding(s.ID, true)
+	defer st.sequenceLanding(s.ID, false)
 	for i := range parts {
 		say := seq.Say(parts[i].SequencePart)
 		if strings.TrimSpace(say) == "" {

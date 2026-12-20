@@ -60,6 +60,10 @@ type Store struct {
 	// lock.
 	moves movePairings
 
+	// live: the sequences landing now (LandSequence), which
+	// OpenSequences doesn't list.
+	live liveSequences
+
 	// folderLock: the wiki folder's lock (LockFolder), which the start
 	// took (TakeFolderLock) and holds as long as the process runs; nil:
 	// not held (not taken, or not to be had).

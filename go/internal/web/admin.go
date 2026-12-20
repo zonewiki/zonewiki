@@ -83,6 +83,9 @@ type usersView struct {
 	Stray []string
 	Tabs  []adminTab // the admin page's section tabs
 	Tab   string     // the one shown
+	// Sequences: the notice of changes across spaces left half done
+	// (adminsequences.go), on every tab.
+	Sequences sequenceNotice
 	// The module switcher and Admin › Users, as on every view, so the top
 	// row stays put; not in the navigation trail.
 	BreadcrumbHTML template.HTML
@@ -169,7 +172,7 @@ func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, 
 // usersData: what the Users tab lists, the users and the open links.
 func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.Store.LatestSettings(), userOf(r)
-	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
+	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users", Sequences: sv.sequenceNotice(r),
 		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	var err error
@@ -341,10 +344,11 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // of the wiki an admin sets in the browser. The timezone for now.
 type adminWikiView struct {
 	view
-	Tabs  []adminTab
-	Tab   string
-	Done  string
-	Error string
+	Tabs      []adminTab
+	Tab       string
+	Sequences sequenceNotice // as on usersView
+	Done      string
+	Error     string
 	// Timezone: the setting, "" when unset; Typed: what a refused form
 	// said; Now: the wiki's time as it is with it; ServerZone: what unset
 	// means here.
@@ -398,7 +402,7 @@ func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 	if s.Zone != nil {
 		loc = s.Zone
 	}
-	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Done: done, Error: refused, Timezone: s.Timezone, Typed: typed, Zones: commonZones,
+	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Sequences: sv.sequenceNotice(r), Done: done, Error: refused, Timezone: s.Timezone, Typed: typed, Zones: commonZones,
 		ListedSpaces:   s.ListedSpaces,
 		Editor:         cmp.Or(s.Editor, people.EditorMarkdown),
 		Now:            time.Now().In(loc).Format("Monday 2 January 2006, 15:04"),

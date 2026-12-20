@@ -11,7 +11,7 @@ package main
 // the store's state through a name of this list.
 var storeForDoors = []string{
 	// Types a door is handed by the wiki's store, or fills.
-	"Config", "GitResult", "MailConfig", "SpooledMail", "Throttle", "TryOutcome", "UsageDay",
+	"Config", "GitResult", "MailConfig", "OpenPart", "OpenSequence", "SpooledMail", "Throttle", "TryOutcome", "UsageDay",
 	// Constants: roles, names of files and folders, a try's outcomes, the usage's form, the version.
 	"AppName", "FormatFileName", "ImportDirName", "ImportedName", "PublicEdit", "PublicView", "SourceURL",
 	"TryNeither", "TryRight", "TryWrong", "UsageDateFormat", "UsageDays", "Version", "Visitor", "WikiFormat",

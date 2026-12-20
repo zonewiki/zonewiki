@@ -124,6 +124,10 @@ var accessForDoors = []string{
 	"Access.StrayMarksLine", "Access.StrayPrivate", "Access.StraySpaces", "Access.TaskFiles", "Access.UserGrant",
 	"Access.VisiblePages", "Access.VisibleSlugs", "Access.WhoOpens", "Access.WhoSees", "Access.WikiGuideReading",
 	"Access.WriteGroupSpaces", "Access.WriteMainSpace", "Access.WriteRefused", "Access.WritersSaid",
+	// The admin page's notice of open sequences (design-4, open point 8
+	// (b)): the store's list narrowed to what the admin reads, refused to
+	// anyone else.
+	"Access.OpenSequencesSeen",
 	// Methods of place.Place and people.Settings at 49b92dcc moved onto
 	// Access in 4.3, which the doors called as p.Sees(wk, u) and now as
 	// wk.Sees(p, u).

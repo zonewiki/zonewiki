@@ -16,6 +16,7 @@
   {{- end}}
 </nav>
 <h1>Users</h1>
+{{- template "admin_sequences" .Sequences}}
 {{- with .Done}}
 <p class="users-done" role="status">{{.}}</p>
 {{- end}}

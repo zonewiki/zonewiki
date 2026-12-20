@@ -1,0 +1,110 @@
+// The open sequences, for the admin page's notice (design-4, open
+// point 8 (b)): the intents left in .zone/sequences that no sequence of
+// this run is landing now: a part left (a file changed meanwhile, or its
+// store no longer the wiki's: never tried again, kept for an admin) or
+// one the start couldn't tell or finish (kept, tried again at each
+// start), each as its files say. Under OneStore no intent is ever
+// written, so none is listed.
+
+package store
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+)
+
+// OpenSequence: an intent in .zone/sequences: its id (its folder's
+// name), kind and when it was made, and each part in order; Unreadable
+// where its intent or a part file can't be read or isn't of a format
+// known: nothing of it is known but its id.
+type OpenSequence struct {
+	ID, Kind, At string
+	Unreadable   bool
+	Parts        []OpenPart
+}
+
+// OpenPart: a part of an open sequence: its store, its state as
+// intent.json notes it ("pending", "landed", "written" or "left") and
+// the files it names (partFile.rels), each once, sorted; Unseen: how
+// many of them a reader's narrowing left out of Rels
+// (access.OpenSequencesSeen), 0 as listed here.
+type OpenPart struct {
+	Store  string
+	State  string
+	Rels   []string
+	Unseen int
+}
+
+// Left: whether a part of o is left (never tried again, for an admin).
+func (o OpenSequence) Left() bool {
+	return slices.ContainsFunc(o.Parts, func(p OpenPart) bool { return p.State == partLeft })
+}
+
+// OpenSequences: the intents in .zone/sequences in the order of their
+// ids, but those a sequence of this run is landing now (liveSequences)
+// and folders without intent.json (nothing landed: the start removes
+// them); none where the folder isn't there. An error where it is there
+// and can't be listed: never read as "none".
+func (st *Store) OpenSequences() ([]OpenSequence, error) {
+	top := st.StatePath(sequencesFolder)
+	es, err := os.ReadDir(top)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w", top, err)
+	}
+	var open []OpenSequence
+	for _, e := range es {
+		if st.sequenceLive(e.Name()) {
+			continue
+		}
+		in, files, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))
+		switch {
+		case errors.Is(err, errNoIntent):
+			continue
+		case err != nil:
+			open = append(open, OpenSequence{ID: e.Name(), Unreadable: true})
+			continue
+		}
+		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At}
+		for i, p := range in.f.Parts {
+			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels())))})
+		}
+		open = append(open, o)
+	}
+	return open, nil
+}
+
+// liveSequences: the ids of the sequences LandSequence is landing now,
+// whose intents OpenSequences doesn't list (they are not left open, only
+// not done yet); its own lock.
+type liveSequences struct {
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+// sequenceLanding: the sequence id noted as landing now (on) or done.
+func (st *Store) sequenceLanding(id string, on bool) {
+	st.live.mu.Lock()
+	defer st.live.mu.Unlock()
+	if !on {
+		delete(st.live.ids, id)
+		return
+	}
+	if st.live.ids == nil {
+		st.live.ids = map[string]bool{}
+	}
+	st.live.ids[id] = true
+}
+
+// sequenceLive: whether the sequence id is landing now.
+func (st *Store) sequenceLive(id string) bool {
+	st.live.mu.Lock()
+	defer st.live.mu.Unlock()
+	return st.live.ids[id]
+}

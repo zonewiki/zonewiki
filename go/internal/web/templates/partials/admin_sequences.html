@@ -1,0 +1,27 @@
+{{- /* The admin page's notice of open sequences (adminsequences.go),
+    under each tab's heading: changes across spaces left half done in
+    .zone/sequences, each with its kind, time, and every part's store
+    and state; a part's file names only where the admin reads them,
+    else their count. Where they can't be listed it says so, never
+    "none". Nothing where none is open. */ -}}
+{{define "admin_sequences" -}}
+{{- if .Unlistable}}
+<div class="users-error admin-sequences" role="alert">
+  <p>Zonewiki can't read its record of changes across spaces left half done (<code>.zone/sequences</code>), so it can't tell whether any is open. The server log says why.</p>
+</div>
+{{- else if .Rows}}
+<div class="users-error admin-sequences" role="status">
+  <p>{{len .Rows}} {{if eq (len .Rows) 1}}change across spaces is{{else}}changes across spaces are{{end}} left half done{{if .Left}}, {{.Left}} with a part Zonewiki won't try again{{end}}. Each is kept in <code>.zone/sequences</code> on the host and named in the server log at every start; a part not landed yet is tried again at the next start, one left is for an admin to finish by hand and then remove its folder.</p>
+  <ul>
+  {{- range .Rows}}
+    <li><code>{{.ID}}</code>{{if .Unreadable}}: its record can't be read{{else}}, a {{.Kind}} of {{.At}}{{if .Left}}, a part left{{end}}:
+      <ul>
+      {{- range .Parts}}
+        <li>in <code>{{.Store}}</code>: {{.State}}{{if .Rels}}: {{range $i, $r := .Rels}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}{{end}}{{if .Unnamed}}{{if .Rels}}, and{{else}}:{{end}} {{.Unnamed}} {{if eq .Unnamed 1}}file{{else}}files{{end}} you don't read{{end}}</li>
+      {{- end}}
+      </ul>{{end}}</li>
+  {{- end}}
+  </ul>
+</div>
+{{- end}}
+{{- end}}
