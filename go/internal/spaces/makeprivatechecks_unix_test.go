@@ -3,6 +3,7 @@
 package spaces
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 )
 
 // privateChecksSkips: spacesS3Skips' kinds of entry a page listing
@@ -233,5 +235,63 @@ func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
 		if !spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
 			t.Errorf("%s locked: no space's file", locked)
 		}
+	}
+}
+
+// Under SpaceStores the listing of ~/alice that skips a folder of another
+// of her stores (~/alice/other/deep, ~/alice/home/sub) still lists
+// journal's pages whole; one it skips in journal's own folder refuses
+// (privateFolderPages, privateSkipsElsewhere).
+// The skip is a folder too deep to open (r7hTooDeep), so the test runs as
+// root too, where a folder's mode doesn't stop the listing.
+func TestR7hSpacedPrivateFolderPagesSkips(t *testing.T) {
+	spacesOnDiskOnly(t, "a folder too deep to be opened")
+	for locked, refused := range map[string]bool{"~/alice/other/deep": false, "~/alice/home/sub": false, "~/alice/journal/sub": true} {
+		w := spacesSpacedWikiOn(t, map[string]string{"~/alice/journal/day": "# Day\n"}, "main", "~/alice/home", "~/alice/journal", "~/alice/other")
+		r7hTooDeep(t, w, locked)
+		pages, err := w.privateFolderPages("~/alice/journal")
+		if _, isRefusal := refusal.RefusalOf(err); isRefusal != refused {
+			t.Errorf("%s skipped: %v, want refused %v", locked, err, refused)
+		}
+		if !refused && (len(pages) != 1 || pages[0].Slug != "~/alice/journal/day") {
+			t.Errorf("%s skipped: %v, want ~/alice/journal/day alone", locked, pages)
+		}
+	}
+}
+
+// r7hTooDeep plants below the folder rel of wk a chain of folders whose
+// last one's path is longer than the system opens (ENAMETOOLONG), made
+// one name at a time through os.Root, and checks that the listing of
+// ~/alice skips it (storage.Skipped, a folder): a folder no listing can
+// go into, as root too.
+func r7hTooDeep(t *testing.T, wk *spacesTestWiki, rel string) {
+	t.Helper()
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := strings.Repeat("d", 200)
+	for depth := len(dir); depth <= 4200; depth += len(name) + 1 {
+		if err := r.Mkdir(name, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		next, err := r.OpenRoot(name)
+		_ = r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = next
+	}
+	if err := r.WriteFile("odd.md", []byte("# Odd\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Close()
+	err = wk.PageStore().Names(context.Background(), storage.Under("~/alice"), func(string) bool { return true })
+	if sk, ok := storage.SkippedOf(err); !ok || len(sk.Folders) != 1 || !strings.HasPrefix(sk.Folders[0], rel+"/") {
+		t.Fatalf("the listing of ~/alice past %s: %v, want its one folder skipped", rel, err)
 	}
 }
