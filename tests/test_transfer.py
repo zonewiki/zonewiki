@@ -238,8 +238,9 @@ class TestImport:
         assert "locale = de-AT" in text and "notice = Moving soon" in text and "query-log = yes" in text
         assert "hosts" not in text and "storage-max" not in text
         # Of .zone/, what the import wrote: no key, no sessions of the old
-        # host; who is in each space.
-        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "imported", "spaces"]
+        # host; who is in each space; the settings' empty lock file, which
+        # the import's move of .zone/ takes as every settings writer does.
+        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "config.lock", "imported", "spaces"]
         assert "Who is in each space came along (1 space)." in said
 
         with served(dest, monkeypatch, tmp_path_factory) as c:
@@ -740,7 +741,7 @@ class TestWhatUsersKeep:
         assert self.kept(dest, "seen", "alice") == {"cdef0123": self.LOOK, "fedc3210": {"at": "2026-11-20T10:00"}}
         assert sorted(p.name for p in (dest / ".zone" / "watch").iterdir()) == ["alice.json"]
         assert sorted(p.name for p in (dest / ".zone" / "seen").iterdir()) == ["alice.json"]
-        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "imported", "seen", "spaces", "watch"]
+        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "config.lock", "imported", "seen", "spaces", "watch"]
         assert not (dest / ".zone" / "seen" / "alice.json").is_symlink()
 
     def test_a_users_file_too_big_refuses_the_archive(self, source, out):
