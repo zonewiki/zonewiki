@@ -323,3 +323,19 @@ func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 		t.Errorf("a srcset's link escaped: %q, %v", esc, ok)
 	}
 }
+
+// WalkUnescapedLinks hands no link escaped by a backslash (the render
+// shows it as words) and leaves it as written; WalkLinks, a move's walk,
+// hands every one, as before.
+func TestWalkUnescapedLinksLeaveEscaped(t *testing.T) {
+	t.Parallel()
+	text := "\\[[a]] [[b]] \\[x](/page/c) [y](/page/d) `[[e]]`"
+	link := func(m string) string { return "[[" + strings.ToUpper(m[2:len(m)-2]) + "]]" }
+	href := func(h string) (string, bool) { return strings.ToUpper(h), true }
+	if got, want := WalkUnescapedLinks(text, link, href), "\\[[a]] [[B]] \\[x](/page/c) [y](/PAGE/D) `[[e]]`"; got != want {
+		t.Errorf("WalkUnescapedLinks:\n got %q\nwant %q", got, want)
+	}
+	if got, want := WalkLinks(text, link, href), "\\[[A]] [[B]] \\[x](/PAGE/C) [y](/PAGE/D) `[[e]]`"; got != want {
+		t.Errorf("WalkLinks:\n got %q\nwant %q", got, want)
+	}
+}

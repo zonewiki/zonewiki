@@ -343,13 +343,9 @@ func TestReformatRefusesNoUsers(t *testing.T) {
 	}
 }
 
-// The stage's hooks, until 6c2 and 6c4 fill them: a text as it is, no
-// state written.
-func TestReformatHooksChangeNothingYet(t *testing.T) {
+// The stage's state hook, until 6c4 fills it: no state written.
+func TestReformatStateHookChangesNothingYet(t *testing.T) {
 	pl := reformatPlanOf(t, reformatPlanWiki(t), nil, nil)
-	if text, report := Text(pl, "a.md", "[[b]]\n"); text != "[[b]]\n" || report.Rewritten != 0 || report.Left != nil {
-		t.Errorf("Text: %q, %+v", text, report)
-	}
 	old := fstest.MapFS{"config": {Data: []byte("x")}, "watch/alice.json": {Data: []byte("{}")}}
 	in := StateIn{Plan: pl, Old: old, FirstShas: map[string]string{"main": "abc"}, Now: time.Now(), OldHead: "def"}
 	if out, err := State(in); err != nil || out.Write != nil || out.Archive != nil || !reflect.DeepEqual(out.Report, StateReport{}) {

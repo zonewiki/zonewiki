@@ -97,10 +97,8 @@ func PointLinksInto(text string, lp LinkPointing) (string, []string) {
 func pointLink(m string, lp LinkPointing) (string, string) {
 	l := ParseWikilink(m)
 	page := strings.TrimSpace(l.Page)
-	lower := strings.ToLower(page)
 	slug := ToSlug(page)
-	if slug == "" || TopLink(page) || strings.Contains(m, "\n") ||
-		strings.HasPrefix(lower, "task:") || strings.HasPrefix(lower, "tasks:") || lp.Stays(page, slug) {
+	if slug == "" || TopLink(page) || strings.Contains(m, "\n") || TaskEmbed(page) || lp.Stays(page, slug) {
 		return m, ""
 	}
 	if !l.HasLabel {
@@ -111,4 +109,12 @@ func pointLink(m string, lp LinkPointing) (string, string) {
 	// A table's escaped pipe ([[idea\|Idea]]) stays escaped.
 	l.Page = target + strings.Repeat("\\", len(l.Page)-len(strings.TrimRight(l.Page, "\\")))
 	return l.String(), target
+}
+
+// TaskEmbed: a wikilink's page part (trimmed) is a task's embed, not a
+// page's name: [[task:…]], [[tasks: …]], in any case. A walk that
+// re-points page links leaves it (PointLinksInto, the format step's).
+func TaskEmbed(page string) bool {
+	lower := strings.ToLower(page)
+	return strings.HasPrefix(lower, "task:") || strings.HasPrefix(lower, "tasks:")
 }

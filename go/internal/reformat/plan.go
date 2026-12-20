@@ -63,6 +63,7 @@ type Plan struct {
 	Orphans  []string
 	Former   []string
 	old      map[string]bool // the old head's files, as NewPlan was handed them (OldFile)
+	new      map[string]bool // where Moved lays out each of them (newFile)
 	settings *people.Settings
 	renames  map[string]string
 }
@@ -81,7 +82,7 @@ func NewPlan(s *people.Settings, rels []string, renames map[string]string) (*Pla
 	if s == nil || len(s.Users) == 0 {
 		return nil, Refused{{"no-users", "the wiki has no users: it can't be formatted until it has one"}}
 	}
-	pl := &Plan{settings: s, renames: renames, old: map[string]bool{}}
+	pl := &Plan{settings: s, renames: renames, old: map[string]bool{}, new: map[string]bool{}}
 	for _, rel := range rels {
 		pl.old[rel] = true
 	}
@@ -178,11 +179,12 @@ func (pl *Plan) layOut(rels []string) Refused {
 	spelled := map[string]string{} // a key → the first spelling of its old folder met
 	told := map[string]bool{}
 	for _, rel := range slices.Sorted(slices.Values(rels)) {
-		key, folder, _, ok := pl.moved(rel)
+		key, folder, rest, ok := pl.moved(rel)
 		if !ok {
 			pl.Orphans = append(pl.Orphans, rel)
 			continue
 		}
+		pl.new[key+"/"+rest] = true
 		top, _, _ := strings.Cut(rel, "/")
 		if folder == "" && strings.Contains(rel, "/") && (top == place.FormerUsersFolder() || top == place.FormerGroupsFolder()) && !slices.Contains(pl.Former, top) {
 			pl.Former = append(pl.Former, top)
@@ -203,6 +205,10 @@ func (pl *Plan) layOut(rels []string) Refused {
 // file of the old head the plan was made from: what a link's old side is
 // resolved against (6c2) before it is rewritten.
 func (pl *Plan) OldFile(rel string) bool { return pl.old[rel] }
+
+// newFile: rel (as the new layout spells it) is where Moved lays out a
+// file of the old head: what a link's new side is resolved against.
+func (pl *Plan) newFile(rel string) bool { return pl.new[rel] }
 
 // Moved: where the old rel (slash-separated, relative to the wiki) goes
 // in the new layout: the store's key of the space the old layout reads

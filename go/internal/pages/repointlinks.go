@@ -91,18 +91,8 @@ func MdLinkMisses(content string, f place.From, sees, isPage func(rel string) bo
 	misses := map[string]string{}
 	for _, m := range mdLinks(text) {
 		href := m.href
-		switch {
-		case href == "/page/" || strings.HasPrefix(href, "/page/_"):
+		if !PageHref(href) {
 			continue
-		case strings.HasPrefix(href, "/page/"):
-		case pagefiles.HasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") || strings.HasSuffix(href, "/"):
-			continue
-		case strings.HasSuffix(href, ".md"):
-			if namesNothing(strings.TrimSuffix(href, ".md")) {
-				continue
-			}
-		case strings.Contains(href[strings.LastIndex(href, "/")+1:], "."):
-			continue // and "." or ".." last: a bare href names something
 		}
 		target, _, ok := place.ResolveHref(f, href)
 		inner, _ := place.InnerRel(f, target)
@@ -116,6 +106,26 @@ func MdLinkMisses(content string, f place.From, sees, isPage func(rel string) bo
 		}
 	}
 	return misses
+}
+
+// PageHref: a markdown link's href (up to any #anchor, ?query or
+// title) may name a page, as MdLinkMisses checks one: "/page/<rel>" or a
+// relative path to a page's file ("x.md") or its name ("x"). Not an
+// external link, an anchor, another path from the top, a folder (a
+// trailing /), a file of another extension, an href that names nothing
+// ("/page/", ".md") nor "/page/_…" (Zonewiki's own views).
+func PageHref(href string) bool {
+	switch {
+	case href == "/page/" || strings.HasPrefix(href, "/page/_"):
+		return false
+	case strings.HasPrefix(href, "/page/"):
+		return true
+	case pagefiles.HasAnyPrefix(href, "http://", "https://", "//", "/", "#") || strings.Contains(href, ":") || strings.HasSuffix(href, "/"):
+		return false
+	case strings.HasSuffix(href, ".md"):
+		return !namesNothing(strings.TrimSuffix(href, ".md"))
+	}
+	return !strings.Contains(href[strings.LastIndex(href, "/")+1:], ".") // and "." or ".." last: a bare href names something
 }
 
 // namesNothing: a relative path with no name in it, only "", "." and
@@ -488,9 +498,40 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 // an image's; up to any #anchor, ?query or title) by what href returns
 // where ok, the link's words and the rest kept.
 func WalkLinks(text string, link func(wikilink string) string, href func(href string) (string, bool)) string {
+	return walkLinks(text, false, link, href)
+}
+
+// WalkUnescapedLinks: WalkLinks, but a link escaped by a backslash before
+// its "[" (\[[x]], \[a](x)), which the render shows as words and not
+// as a link, is not handed to link or href and stays as written (the
+// format step's: it rewrites only what is a link). A move's walk
+// (WalkLinks) still hands every one, as before.
+func WalkUnescapedLinks(text string, link func(wikilink string) string, href func(href string) (string, bool)) string {
+	return walkLinks(text, true, link, href)
+}
+
+// walkLinks: WalkLinks' walk; with unescaped, a link right after a
+// backslash is left as written (WalkUnescapedLinks).
+func walkLinks(text string, unescaped bool, link func(wikilink string) string, href func(href string) (string, bool)) string {
 	text, stash := mdtext.MaskCode(text)
-	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, link)
+	escaped := func(start int) bool { return unescaped && start > 0 && text[start-1] == '\\' }
+	var b strings.Builder
+	last := 0
+	for _, ix := range mdtext.WikilinkRE.FindAllStringIndex(text, -1) {
+		b.WriteString(text[last:ix[0]])
+		if escaped(ix[0]) {
+			b.WriteString(text[ix[0]:ix[1]])
+		} else {
+			b.WriteString(link(text[ix[0]:ix[1]]))
+		}
+		last = ix[1]
+	}
+	b.WriteString(text[last:])
+	text = b.String()
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
+		if escaped(m.start) {
+			return text[m.start:m.end]
+		}
 		if h, ok := href(m.href); ok {
 			return m.prefix + h + m.rest
 		}

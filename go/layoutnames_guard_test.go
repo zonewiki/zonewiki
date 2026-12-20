@@ -107,6 +107,7 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/access/place.go", "Access.placeOfSpaced"}:        "PlaceOf's SpaceStores arm",
 	{"internal/reformat/plan.go", "Plan.table"}:                 "the format's spaces table: each space's folder in the old layout",
 	{"internal/reformat/plan.go", "Plan.key"}:                   "the format's plan: a space's store's key in the new layout",
+	{"internal/reformat/text.go", "Text"}:                       "the format's rewrite: a page's links read under the old layout, written under the new",
 	{"internal/access/place.go", "OneStorePlaceOf"}:             "the old layout's reading itself, free of an Access, for PlaceOf's OneStore arm and the format",
 	{"internal/access/place.go", "appendStoreFolder"}:           "SpaceStores' store folders, called from its arms alone",
 	{"internal/access/place.go", "spacedStore"}:                 "the store of a rel under SpaceStores, called from its arms alone",
