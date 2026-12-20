@@ -895,6 +895,7 @@ The check runs at start before Zonewiki writes anything in the folder, after the
   A `.git` git doesn't take for a repository (an empty folder, an unmounted volume's mount point) stops the start, before anything is written: restore it, or remove it to start a new history (Settings that name no user, in `docs/spec/users.md`).
   So does a bare repository as `.git` (`git clone --mirror` into it), which has no working tree for the wiki's files: clone it without `--mirror` or `--bare`.
   Its log says which it did at each start: "made … a git repository" (its files as they are, in one commit), "found a git repository in …" (the history goes on), or, without git on `PATH`, that the wiki keeps no history
+  That is the wiki kept in one store, the whole folder (`place.OneStore`), as every wiki is today; kept in a store per space (`place.SpaceStores`, the router's, in tests alone so far), each space's folder holds its own `.git/` and the top none, and an export clones each (`zonewiki export`, How an export is made, below).
 - `$ZONE_DATA/.zone-format` — the format the wiki's files are in, a number, in git (The data format, below)
 - `$ZONE_DATA/.zone/` — Zonewiki's own state, out of git (What is in .zone/, below)
 
@@ -1265,6 +1266,7 @@ Nothing is committed by an import: the history is the archive's, to the commit.
 
 `exportMain` in `go/transfer.go`.
 It clones the repository as a git client fetches it (`git clone --no-local`), not by copying its files, which Zonewiki packs and prunes while it runs (Packing the repository, below): so an export is whole whatever the server does meanwhile, and takes none of its locks.
+The repositories are the store's (`Store.Repositories`): the wiki's one at the top, or under `place.SpaceStores` each store's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted is told in each, named from the wiki's folder (`notInGit`, `go/transferr6_test.go`).
 The clone has `core.symlinks=false`, so a link in the history is a file that names its target; its `origin`, which would name the folder the wiki was in, is removed.
 What git still keeps in `.zone/` (a `git add -f`, a wiki not started since its import) is taken out of the clone's files: the archive's `.zone/` is what the export writes.
 The settings file is copied in as it is; Zonewiki writes it whole, by a rename, so the copy is never half a file.
