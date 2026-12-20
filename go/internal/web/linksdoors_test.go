@@ -7,6 +7,7 @@ package web
 // moves is a bug), the SpaceStores row its access answers.
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,7 +16,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -241,6 +244,60 @@ func TestLinksDoorsRenameFollowsWhereAllSee(t *testing.T) {
 			if got := d.text(key, inner); got != want {
 				t.Errorf("%v: %s after the rename: %q, want %q", l, at, got, want)
 			}
+		}
+	}
+}
+
+// linksDoorsNotes: the notes as POST /api/render-notes renders them for
+// user through the whole handler, each of the task of its id.
+func (d *linksDoors) notes(user string, notes, ids []string) []string {
+	d.t.Helper()
+	body, _ := json.Marshal(map[string][]string{"notes": notes, "note_tasks": ids})
+	r := httptest.NewRequest("POST", "/api/render-notes", strings.NewReader(string(body)))
+	r.Host = "localhost"
+	r.Header.Set("Content-Type", "application/json")
+	r.AddCookie(gateSession(d.t, d.wk, user))
+	w := httptest.NewRecorder()
+	d.h.ServeHTTP(w, r)
+	var out struct{ Notes []string }
+	if err := json.Unmarshal(w.Body.Bytes(), &out); w.Code != http.StatusOK || err != nil || len(out.Notes) != len(notes) {
+		d.t.Fatalf("%v: render-notes as %s: %d %v %.300s", d.l, user, w.Code, err, w.Body.String())
+	}
+	return out.Notes
+}
+
+// A task's notes through the doors (renderNotes via apiRenderNotes)
+// resolve from the task's owner's space, as the server looks it up from
+// the id: a shared task's [[x]] is main's x, alice's private task's [[d]]
+// her own d. Bob, who doesn't see her task,
+// gets that note from no space: under SpaceStores its bare link is its
+// label alone, under OneStore the wiki's top, as before.
+func TestLinksDoorsNotesResolveFromTheirTask(t *testing.T) {
+	for _, l := range linksDoorsLayouts {
+		d := linksDoorsWiki(t, l, map[string]string{"main/x": "# X\n", "~alice/d": "# D\n"})
+		var team, mine *access.Task
+		d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			team = wikitest.NewTask(ph, t, d.wk, "alice", "Sweep", false)
+			mine = wikitest.NewTask(ph, t, d.wk, "alice", "Mine", true)
+		})
+		texts, ids := []string{"[[x]]", "[[d]]"}, []string{team.ID, mine.ID}
+		got := d.notes("alice", texts, ids)
+		if want := d.expand(`href="/page{main/x}"`); !strings.Contains(got[0], want) {
+			t.Errorf("%v: alice's shared note: %s, want %s", l, got[0], want)
+		}
+		wantMine := d.expand(`href="/page{~alice/d}"`)
+		if l == place.OneStore {
+			wantMine = `href="/page/d"` // the top, as before
+		}
+		if !strings.Contains(got[1], wantMine) {
+			t.Errorf("%v: alice's own note: %s, want %s", l, got[1], wantMine)
+		}
+		bob := d.notes("bob", texts, ids)
+		if want := d.expand(`href="/page{main/x}"`); !strings.Contains(bob[0], want) {
+			t.Errorf("%v: bob's shared note: %s, want %s", l, bob[0], want)
+		}
+		if refused := strings.Contains(bob[1], "wikilink-refused") && !strings.Contains(bob[1], "href"); refused != (l == place.SpaceStores) {
+			t.Errorf("%v: alice's note to bob: %s", l, bob[1])
 		}
 	}
 }
