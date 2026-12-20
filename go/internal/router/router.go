@@ -518,7 +518,9 @@ func nextToward(under, key string) (string, bool) {
 }
 
 // holds: the store key holds a page or a file somewhere (a folder below
-// its top that holds one, or a file at its top); an error where it can't
+// its top that holds one, a file at its top, or a task file, which lies
+// in a _tasks folder no page folder's rule takes: a removed private
+// space with its tasks alone still holds them); an error where it can't
 // say, never false then.
 func (r *Router) holds(ctx context.Context, key Key) (bool, error) {
 	e, err := r.Store(key)
@@ -530,7 +532,15 @@ func (r *Router) holds(ctx context.Context, key Key) (bool, error) {
 		return err == nil, err
 	}
 	files, err := e.Raw.Files().List(ctx, "")
-	return len(files) > 0 && err == nil, err
+	if err != nil || len(files) > 0 {
+		return err == nil, err
+	}
+	tasks := false
+	err = e.Raw.Files().Entries(ctx, storage.Whole(), func(en storage.Entry) bool {
+		tasks = en.Kind == storage.KindTask
+		return !tasks
+	})
+	return tasks && err == nil, err
 }
 
 // Taken: something lies at rel or below it under a name equal to rel's
