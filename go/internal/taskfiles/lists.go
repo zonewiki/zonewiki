@@ -290,9 +290,9 @@ func (s *Store) ListsPath(owner Owner) string { return filepath.Join(s.Dir(owner
 func (s *Store) ListsOwner(rel string) (owner Owner, ok bool) {
 	switch dir, found := strings.CutSuffix(rel, "/"+DirName+"/"+ListsName); {
 	case rel == DirName+"/"+ListsName:
-		return taskmodel.SharedOwner(), true
+		return s.ownerOfFolder(nil)
 	case found:
-		return s.FolderOwner(dir)
+		return s.ownerOfFolder(strings.Split(dir, "/"))
 	}
 	return Owner{}, false
 }

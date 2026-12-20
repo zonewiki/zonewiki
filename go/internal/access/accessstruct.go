@@ -13,7 +13,6 @@ import (
 	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -131,8 +130,8 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 	return &taskfiles.Store{
 		Root:        func() string { return ac.Cfg.Data },
 		Storage:     func() storage.Files { return ac.wikiPages().Files() },
-		Folder:      place.OwnerFolder,
-		FolderOwner: place.FolderOwner,
+		Folder:      func(owner Owner) string { return ac.Layout().OwnerFolder(owner) },
+		FolderOwner: func(folder string) (Owner, bool) { return taskFolderOwner(ac.Layout())(folder) },
 		Users:       func() []string { return tasksyntax.SortedKeys(ac.Settings().Users) },
 		Private:     ac.HasPrivate,
 		NoTasks:     func(user Asker) bool { return user.Name == store.Visitor },

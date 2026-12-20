@@ -19,7 +19,6 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/taskmodel"
 )
 
 // ---- where the files are ----
@@ -48,13 +47,23 @@ func (s *Store) FileOwner(rel string) (owner Owner, ok bool) {
 	if n := len(dir); n >= 3 && dir[n-2] == ListsDirName && dir[n-3] == DirName && listDirRE.MatchString(dir[n-1]) {
 		dir = dir[:n-2]
 	}
-	switch {
-	case len(dir) == 1 && dir[0] == DirName:
-		return taskmodel.SharedOwner(), true
-	case len(dir) > 1 && dir[len(dir)-1] == DirName:
-		return s.FolderOwner(strings.Join(dir[:len(dir)-1], "/"))
+	if n := len(dir); n == 0 || dir[n-1] != DirName {
+		return Owner{}, false
 	}
-	return Owner{}, false
+	return s.ownerOfFolder(dir[:len(dir)-1])
+}
+
+// ownerOfFolder: whose task folder is in the folder of the names dir
+// (FolderOwner; none, the top, as FolderOwner reads ""): the store knows
+// no layout, so _tasks/ at the top is whoever FolderOwner says "" is (the
+// shared owner's in today's one store, no one's where main is a folder of
+// its own). No one's where a name is empty ("/_tasks/…", "a//_tasks/…"),
+// which no folder is.
+func (s *Store) ownerOfFolder(dir []string) (Owner, bool) {
+	if slices.Contains(dir, "") {
+		return Owner{}, false
+	}
+	return s.FolderOwner(strings.Join(dir, "/"))
 }
 
 // ListFolderNameable: a list called name gets a folder the store names

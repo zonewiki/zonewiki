@@ -177,8 +177,8 @@ func ptr[T any](v T) *T { return &v }
 
 // The task files of every owner the task store reads for anyone (the main
 // space's, a user's, a group's, a private space's) are files the store
-// names and the task store takes for its own (taskfiles.TaskRel of
-// place.FolderOwner, storage.CleanRel): else every strict read of that
+// names and the task store takes for its own (taskfiles.TaskRel of its
+// FolderOwner, storage.CleanRel, the file rule): else every strict read of that
 // owner's tasks is refused, and a registry read of it drops every list.
 func TestEveryOwnersTaskFilesAreTheStores(t *testing.T) {
 	t.Parallel()
@@ -192,8 +192,8 @@ func TestEveryOwnersTaskFilesAreTheStores(t *testing.T) {
 			_, user := o.User()
 			kinds[fmt.Sprint(o == taskmodel.SharedOwner(), group, spaced, user)] = true
 			for _, name := range []string{"tasks.json", "closed-2025-01.json", "lists.json", "lists/shop/tasks.json"} {
-				rel := path.Join(place.OwnerFolder(o), taskfiles.DirName, name)
-				if !storage.CleanRel(rel) || !taskfiles.TaskRel(rel, place.FolderOwner) {
+				rel := path.Join(ac.TaskFiles.Folder(o), taskfiles.DirName, name)
+				if !storage.CleanRel(rel) || !taskfiles.TaskRel(rel, ac.TaskFiles.FolderOwner) || !ac.pageRules().FileOK(rel) {
 					t.Errorf("%q's %s: %q isn't a task file the store names", o, name, rel)
 				}
 			}

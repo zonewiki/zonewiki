@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
 
@@ -45,6 +46,9 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	}
 }
 
+// oneStoreRules: the wiki's name rules under OneStore (rulesUnder).
+var oneStoreRules = rulesUnder(func() place.StoreLayout { return place.OneStore })
+
 // The wiki's file rule (fileOK, the store's NameRules.File) takes a file
 // a page's name could be and an upload in each of the uploads' folders
 // (place.UploadFolderGlobs), and nothing else: no temp file or staged
@@ -57,7 +61,7 @@ func TestTheFileRuleTakesUploads(t *testing.T) {
 		"spaces/~/alice/notes/_assets/n.png", "_tasks/files/0b6e-4f/_assets/f.txt", "spaces/dev/_tasks/files/t1/_assets/g.txt",
 		"spaces/~/alice/_tasks/files/t1/_assets/h.txt", "spaces/~/alice/journal/_tasks/files/t1/_assets/j.txt",
 		"_assets/Scan 1 (final).JPEG"} {
-		if !fileOK(rel) || !pageRules.FileOK(rel) {
+		if !fileOK(place.OneStore, rel) || !oneStoreRules.FileOK(rel) {
 			t.Errorf("%q refused", rel)
 		}
 	}
@@ -67,7 +71,7 @@ func TestTheFileRuleTakesUploads(t *testing.T) {
 		"_tasks/files/_t/_assets/x.png", "spaces/~/alice/_x/_assets/x.png", "spaces/~/alice/~b/_assets/x.png", "_assets/a\x01b.png",
 		"_assets/con.png", "_assets/x.", "_assets/", "_assets/sub/x.png", "../_assets/x.png", "_assets/../.zone/config",
 		"spaces/~/alice/a/b/_assets/x.png", "_ASSETS/x.png", `spaces/"q/_assets/x.png`} {
-		if pageRules.FileOK(rel) {
+		if oneStoreRules.FileOK(rel) {
 			t.Errorf("%q taken", rel)
 		}
 	}
@@ -84,7 +88,7 @@ func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 		"_tasks/lists/shop/tasks.json", "_tasks/lists/shop/closed-2025-12.json", "spaces/dev/_tasks/closed.json",
 		"spaces/dev/_tasks/lists.json", "spaces/~/alice/_tasks/tasks.json", "spaces/~/alice/_tasks/lists/own/closed.json",
 		"spaces/~/alice/journal/_tasks/tasks.json"} {
-		if !pageRules.FileOK(rel) {
+		if !oneStoreRules.FileOK(rel) {
 			t.Errorf("%q refused", rel)
 		}
 	}
@@ -92,7 +96,7 @@ func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 		"_tasks/lists/tasks.json", "_tasks/lists/shop/sub/tasks.json", "_tasks/lists/.x/tasks.json", "notes/_tasks/tasks.json",
 		"spaces/~alice/_tasks/tasks.json", "spaces/~/_tasks/tasks.json", "spaces/dev/x/_tasks/tasks.json", "_tasks/files/t1/tasks.json",
 		"spaces/~/alice/_tasks/files/t1/lists.json", "_TASKS/tasks.json", "_tasks/../.zone/tasks.json"} {
-		if pageRules.FileOK(rel) {
+		if oneStoreRules.FileOK(rel) {
 			t.Errorf("%q taken", rel)
 		}
 	}

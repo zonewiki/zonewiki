@@ -106,6 +106,8 @@ func keeperOf(folder string) (Owner, bool) {
 	dir, name, _ := strings.Cut(folder, "/")
 	user, mine := strings.CutPrefix(name, "~/")
 	switch {
+	case folder == "":
+		return taskmodel.SharedOwner(), true
 	case dir != "spaces" || name == "":
 		return taskmodel.SharedOwner(), false
 	case mine && user != "" && !strings.Contains(user, "/") && taskmodel.UserOwner(user).Private():

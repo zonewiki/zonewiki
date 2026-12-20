@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // SafePath is the page's file when it is inside the wiki and not in a
@@ -44,7 +45,7 @@ import (
 // ("Assistant: Claude"), and git quotes such a name where it lists files
 // (cleanPath hides it).
 func (ac *Access) SafePath(slug string) string {
-	clean, ok := SafeSlug(slug)
+	clean, ok := ac.SafeSlug(slug)
 	if !ok {
 		return ""
 	}
@@ -66,7 +67,7 @@ func (ac *Access) SafePath(slug string) string {
 // a store not opened) is no page's name: the gate stays closed, never
 // opened by a file that isn't there.
 func (ac *Access) PageNamed(slug string) bool {
-	clean, ok := SafeSlug(slug)
+	clean, ok := ac.SafeSlug(slug)
 	if !ok {
 		return false
 	}
@@ -84,20 +85,31 @@ func (ac *Access) PagePathKey(slug string) string {
 	if p := ac.SafePath(slug); p != "" || !ac.PageNamed(slug) {
 		return p
 	}
-	clean, _ := SafeSlug(slug)
+	clean, _ := ac.SafeSlug(slug)
 	return filepath.Join(ac.WikiRoot(), filepath.FromSlash(clean+".md"))
 }
 
-// SafeSlug: SafePath's name rules, which ask nothing of the disk: slug
-// cleaned, and whether a page may have that name. The store holds the
-// wiki's pages to them on every method (pageRules), and keeps the disk's
-// rules itself (no link on the way, the name read as written).
-func SafeSlug(slug string) (string, bool) {
+// SafeSlug: SafePath's name rules under today's layout (OneStore), for
+// the callers not yet handed the wiki's (Access.SafeSlug; they move in
+// R7f): safeSlug's.
+func SafeSlug(slug string) (string, bool) { return safeSlug(place.OneStore, slug) }
+
+// SafeSlug: SafePath's name rules under the wiki's layout, read on every
+// call (Layout): safeSlug's.
+func (ac *Access) SafeSlug(slug string) (string, bool) { return safeSlug(ac.Layout(), slug) }
+
+// safeSlug: SafePath's name rules under the layout l, which ask nothing of
+// the disk: slug cleaned, and whether a page may have that name. The store
+// holds the wiki's pages to them on every method (pageRules), and keeps
+// the disk's rules itself (no link on the way, the name read as written).
+// Under a layout that is neither OneStore nor SpaceStores no name is one
+// (UserMarkPlaced refuses every "~"; the router opens no store).
+func safeSlug(l place.StoreLayout, slug string) (string, bool) {
 	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
 		return "", false
 	}
 	clean := path.Clean(slug)
-	if !place.UserMarkPlaced(clean) {
+	if !l.UserMarkPlaced(clean) {
 		return "", false
 	}
 	for rest := clean; ; { // part by part, no slice of them (it runs on every page a listing walks)
@@ -113,32 +125,58 @@ func SafeSlug(slug string) (string, bool) {
 }
 
 // pageRules: the name rules the wiki's store holds its pages and files to
-// (PageStore): SafeSlug's for a page's slug, fileOK for a file's rel.
-var pageRules = storage.NameRules{Page: slugOK, File: fileOK}
+// (PageStore), under the wiki's layout as it is when asked (Layout), never
+// as it was when the store was first opened, which keeps the rules it was
+// opened on: rulesUnder's.
+func (ac *Access) pageRules() storage.NameRules { return rulesUnder(ac.Layout) }
 
-// slugOK: SafeSlug accepts slug.
-func slugOK(slug string) bool { _, ok := SafeSlug(slug); return ok }
+// rulesUnder: safeSlug's rule for a page's slug and fileOK's for a file's
+// rel, each under the layout layout gives when the rule is asked.
+func rulesUnder(layout func() place.StoreLayout) storage.NameRules {
+	return storage.NameRules{
+		Page: func(slug string) bool { _, ok := safeSlug(layout(), slug); return ok },
+		File: func(rel string) bool { return fileOK(layout(), rel) },
+	}
+}
 
-// fileOK: rel names a file the store may hold: one SafeSlug accepts (a
-// file put by hand in a page's folder, notes/x.pdf, as a page's name), or
-// an upload, a file in one of the uploads' folders (place.UploadIn: the
-// shared _assets, a space's, a user's, a private space's in its user's
-// folder, a task's files' _assets, a private space's task's among them) under a name an upload may have
-// (pagefiles.UploadNamed: no leading ".", so no temp file or staged
-// copy); or a task file or registry (taskfiles.TaskRel: an owner's
-// tasks.json, closed.json, closed-YYYY-MM.json, lists.json in their
-// _tasks folder, the first three in a list's folder there, of an owner
-// place.FolderOwner reads the folder as), and nothing else under a _tasks
-// folder. spaces/~/<user>/<folder>/_assets is an upload's folder by its
-// name whether <folder> is a private space or a page's folder: the rule
-// says what the store may name, who may write there is decided above it
-// (who reads a task file: the task store's Owners).
-func fileOK(rel string) bool {
-	if slugOK(rel) || taskfiles.TaskRel(rel, place.FolderOwner) {
+// fileOK: under the layout l, rel names a file the store may hold: one
+// safeSlug accepts (a file put by hand in a page's folder, notes/x.pdf, as
+// a page's name), or an upload, a file in one of the uploads' folders
+// (l.UploadIn: the shared _assets, a space's, a user's, a private space's
+// in its user's folder, a task's files' _assets, a private space's task's
+// among them; a task's folder only under an id place.TaskFolderRE takes)
+// under a name an upload may have (pagefiles.UploadNamed: no leading ".",
+// so no temp file or staged copy); or a task file or registry
+// (taskfiles.TaskRel: an owner's tasks.json, closed.json,
+// closed-YYYY-MM.json, lists.json in their _tasks folder, the first three
+// in a list's folder there, of an owner taskFolderOwner reads the folder
+// as), and nothing else under a _tasks folder. spaces/~/<user>/<folder>/_assets
+// is an upload's folder by its name whether <folder> is a private space
+// or a page's folder: the rule says what the store may name, who may
+// write there is decided above it (who reads a task file: the task
+// store's Owners).
+func fileOK(l place.StoreLayout, rel string) bool {
+	if _, ok := safeSlug(l, rel); ok || taskfiles.TaskRel(rel, taskFolderOwner(l)) {
 		return true
 	}
-	name, ok := place.UploadIn(rel, pagefiles.UploadFolderPart)
+	name, ok := l.UploadIn(rel, pagefiles.UploadFolderPart)
 	return ok && pagefiles.UploadNamed(name)
+}
+
+// taskFolderOwner: whose task files the folder holds under l, as the task
+// store reads a folder (taskfiles.Store.FolderOwner): the shared owner's
+// folder (l.OwnerFolder, the main folder: "" under OneStore, main under
+// SpaceStores) the shared owner's, any other l.FolderOwner's; the no
+// one's folder, which a layout that is neither gives every owner, no
+// one's. So _tasks/ at the top is the shared owner's under OneStore and
+// no one's under SpaceStores, where main/_tasks/ is.
+func taskFolderOwner(l place.StoreLayout) func(folder string) (Owner, bool) {
+	return func(folder string) (Owner, bool) {
+		if folder != place.NoOwnersFolder && folder == l.OwnerFolder(taskmodel.SharedOwner()) {
+			return taskmodel.SharedOwner(), true
+		}
+		return l.FolderOwner(folder)
+	}
 }
 
 // PageStore: the wiki's pages as its store keeps them (store.OpenPages),
@@ -163,7 +201,7 @@ func (ac *Access) HistoryStore() storage.History { return store.WholeHistory(ac.
 
 // wikiPages: PageStore with what access asks of the store beside the
 // pages: Taken (FolderLies) and PagePath (SafePath).
-func (ac *Access) wikiPages() store.Pages { return ac.Store.OpenPages(pageRules) }
+func (ac *Access) wikiPages() store.Pages { return ac.Store.OpenPages(ac.pageRules()) }
 
 // WikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
 // the start, but a test may set another), which SafePath finds pages in;

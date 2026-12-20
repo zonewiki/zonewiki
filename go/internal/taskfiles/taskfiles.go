@@ -61,14 +61,16 @@ type Store struct {
 	// link on the way is an error there, never "not there").
 	Storage func() storage.Files
 	// Folder: the folder owner's task files are kept in (slash-separated,
-	// relative to Root; Dir is its DirName): "" for the shared ones
-	// (taskmodel.SharedOwner()), a user's own folder, a group's
-	// (taskmodel.SpaceOwner).
+	// relative to Root; Dir is its DirName): the main space's for the
+	// shared ones (taskmodel.SharedOwner(); "" in today's one store), a
+	// user's own folder, a group's (taskmodel.SpaceOwner), as the wiki's
+	// layout puts them.
 	// Where a task is kept is who sees it, as for a page, so where that is
 	// is the wiki's to say, not the store's.
 	Folder func(owner Owner) string
 	// FolderOwner: whose files a folder (slash-separated, as
-	// Folder gives them) holds, Folder read back; false for any other.
+	// Folder gives them; "" the top) holds, Folder read back; false for
+	// any other. The store reads no folder itself, the top's _tasks/ too.
 	FolderOwner func(folder string) (owner Owner, ok bool)
 	// Users: the users who may have task files of their own, sorted.
 	Users func() []string
