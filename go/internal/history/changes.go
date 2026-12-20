@@ -94,14 +94,30 @@ func OnOneLine(s string, max int) string {
 	return tasksyntax.CutRunes(s, max, "")
 }
 
-// MarkFormat: a commit's Assistant, Source and Co-authored-by trailers in
-// a git log format, for CommitMarkOf: the Assistant's and the Source's
-// values each alone, on one line (the first, should a commit have
-// several), the co-writers' values with a \x1d between them
-// (coWriterSeparator), a \x1f between the three.
+// MarkFormat: a commit's Assistant, Source, Co-authored-by, Zone-Move
+// and Zone-Step trailers in a git log format, for CommitMarkOf: the
+// Assistant's, the Source's and the two sequence keys' values each
+// alone, on one line (should a commit have several, joined by a space),
+// the co-writers' values with a \x1d between them (coWriterSeparator), a
+// \x1f between the five.
 const MarkFormat = "%(trailers:key=" + ViaTrailerKey + ",valueonly,separator=%x20)\x1f" +
 	"%(trailers:key=" + sourceTrailerKey + ",valueonly,separator=%x20)\x1f" +
-	"%(trailers:key=" + CoWriterTrailerKey + ",valueonly,separator=%x1d)"
+	"%(trailers:key=" + CoWriterTrailerKey + ",valueonly,separator=%x1d)\x1f" +
+	"%(trailers:key=" + MoveTrailerKey + ",valueonly,separator=%x20)\x1f" +
+	"%(trailers:key=" + StepTrailerKey + ",valueonly,separator=%x20)"
+
+// The trailers of a part of a sequence landed across stores
+// (store.LandSequence), naming its id: Zone-Move on a move's (of pages,
+// folders, lists, spaces, tasks), which history pairs through the move's
+// pairing file; Zone-Step on a tag rename's and an undo's, which pairs
+// nothing.
+const (
+	MoveTrailerKey = "Zone-Move"
+	StepTrailerKey = "Zone-Step"
+)
+
+// sequenceIDLen: the length of a sequence's id, in hex digits.
+const sequenceIDLen = 16
 
 // CoWriterTrailerKey: the trailer naming a version's co-writer, one per
 // writer of its draft other than its author, as "name <address>" (the
@@ -127,10 +143,17 @@ type CommitMark struct {
 	// once (coWritersOf); nil for none. Never encoded as JSON: a reader
 	// may not be told them (a public wiki's visitor: PageLog).
 	With []string `json:"-"`
+	// Move, Step: the id of the sequence whose part it is, as its
+	// Zone-Move or Zone-Step trailer names it (SequenceIDOf); "" for
+	// none. Never encoded as JSON: what a reader is told of a move comes
+	// from its pairing, read where the id is found in it.
+	Move string `json:"-"`
+	Step string `json:"-"`
 }
 
-// CommitMarkOf: the mark of a commit whose Assistant, Source and
-// Co-authored-by trailers have these values (as MarkFormat gives them).
+// CommitMarkOf: the mark of a commit whose Assistant, Source,
+// Co-authored-by, Zone-Move and Zone-Step trailers have these values (as
+// MarkFormat gives them).
 // The one place that decides who co-wrote a commit (coWritersOf), and
 // whether an assistant wrote a commit: by the trailer that each of its
 // writes carries (CommitTrailers), never by its message, which a page's
@@ -138,8 +161,8 @@ type CommitMark struct {
 // 2026-11-20 has no such trailer when written with an MCP token, and is no
 // assistant's; one made by hand says what its author wrote, as its author
 // does.
-func CommitMarkOf(assistant, source, with string) CommitMark {
-	m := CommitMark{With: coWritersOf(with)}
+func CommitMarkOf(assistant, source, with, move, step string) CommitMark {
+	m := CommitMark{With: coWritersOf(with), Move: SequenceIDOf(move), Step: SequenceIDOf(step)}
 	if assistant = OnOneLine(assistant, ClientNameMost); assistant != "" {
 		m.Assistant, m.Source = assistant, OnOneLine(source, sourceMax)
 	}
@@ -164,6 +187,18 @@ func coWritersOf(with string) []string {
 		}
 	}
 	return names
+}
+
+// SequenceIDOf: the id a Zone-Move or Zone-Step trailer's values name:
+// value where it is one id, 16 lowercase hex digits as LandSequence makes
+// them; "" for anything else (none, two trailers, one typed otherwise).
+// The one rule of what is an id, also where one names a file
+// (store.MovePairingOf).
+func SequenceIDOf(value string) string {
+	if len(value) != sequenceIDLen || strings.Trim(value, "0123456789abcdef") != "" {
+		return ""
+	}
+	return value
 }
 
 // ByAssistant: an assistant wrote the commit.

@@ -60,7 +60,8 @@ func TrailersOf(message string) []Trailer {
 func CommitMarkOfMessage(message string) CommitMark {
 	trailers := TrailersOf(message)
 	return CommitMarkOf(trailerValues(trailers, ViaTrailerKey, " "), trailerValues(trailers, sourceTrailerKey, " "),
-		trailerValues(trailers, CoWriterTrailerKey, coWriterSeparator))
+		trailerValues(trailers, CoWriterTrailerKey, coWriterSeparator), trailerValues(trailers, MoveTrailerKey, " "),
+		trailerValues(trailers, StepTrailerKey, " "))
 }
 
 // TaskMarkOfMessage: the task mark of a commit with this message: what

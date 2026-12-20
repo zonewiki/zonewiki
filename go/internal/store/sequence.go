@@ -32,12 +32,6 @@ const (
 	SequenceUndo  = "undo"
 )
 
-// The trailer keys of a sequence's parts (sequenceTrailerKey).
-const (
-	moveTrailerKey = "Zone-Move"
-	stepTrailerKey = "Zone-Step"
-)
-
 // Sequence: how a landing across stores is said, part by part.
 type Sequence struct {
 	Kind string // one of the kinds above; another refuses the landing
@@ -182,7 +176,9 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 
 // landParts: parts landed in their order into s, each noted in the
 // intent in, then the step StepPart; the intent removed after the last
-// where every part is in place (sequenceIntent.done). Part 1 failing
+// where every part is in place (sequenceIntent.done) and, for a move,
+// its pairing written (pairSequence; where that fails the intent is
+// kept, for the start). Part 1 failing
 // ends it, the intent removed: nothing happened (the start never lands
 // part 1 itself). A later part that
 // gains, failing, ends it with its error, made in part (pending in the
@@ -226,7 +222,11 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		}
 		failed = failed || len(d.Failed) > 0
 	}
-	in.done()
+	if err := st.pairSequence(in.f); err != nil { // kept for the start, which writes the pairing
+		oplog.Logf("a sequence %s landed, its pairing not written: %v", in.f.ID, err)
+	} else {
+		in.done()
+	}
 	switch {
 	case len(s.Left) > 0:
 		return pagefiles.MadeInPart("a change across stores made, an old copy that changed meanwhile left", errors.Join(held...))
@@ -326,9 +326,9 @@ func (st *Store) acrossStores(l Landing) bool {
 func sequenceTrailerKey(kind string) (string, error) {
 	switch kind {
 	case SequenceMove, SequenceTasks:
-		return moveTrailerKey, nil
+		return history.MoveTrailerKey, nil
 	case SequenceTag, SequenceUndo:
-		return stepTrailerKey, nil
+		return history.StepTrailerKey, nil
 	}
 	return "", fmt.Errorf("a sequence of the kind %q: refused, nothing written", kind)
 }

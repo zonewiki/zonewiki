@@ -53,6 +53,10 @@ type Store struct {
 		by     map[storage.StoreKey]*repo
 	}
 
+	// moves: the moves' pairings read (MovePairingOf), by file; its own
+	// lock.
+	moves movePairings
+
 	// folderLock: the wiki folder's lock (LockFolder), which the start
 	// took (TakeFolderLock) and holds as long as the process runs; nil:
 	// not held (not taken, or not to be had).

@@ -1,0 +1,180 @@
+package store
+
+// A move's pairing (moves.go) on two repositories, main and dev
+// (routedStore): written once after the last part, read back for the
+// versions it names alone; a forged, mismatched or unreadable one is
+// no pair.
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
+)
+
+// movePairingHead: r's head commit.
+func movePairingHead(r *repo) storage.Version {
+	return storage.Version(strings.TrimSpace(r.RunGit("rev-parse", "HEAD").Stdout))
+}
+
+// movePairingLand: main/index.md moved to dev/moved.md with its pairing
+// (sequenceIntentMove); the sequence's id.
+func movePairingLand(t *testing.T, st *Store) string {
+	t.Helper()
+	s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
+	if err != nil || s.ID == "" {
+		t.Fatalf("%+v, %v", s, err)
+	}
+	return s.ID
+}
+
+// The move's pairing is .zone/moves/<id>.json (0600, its folder 0700),
+// written after the last part, the intent gone: the id, user, when, the
+// pairs, main's version that took the old name away and dev's that made
+// the new one, each commit marked with the id. It is read back for
+// either version; a second write for the id is refused, the file as it
+// was; a sequence without pairs writes none.
+func TestMovePairingWrittenOnceAndRead(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	id := movePairingLand(t, st)
+	path := st.StatePath(movesFolder, id+".json")
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("pairing %v, %v, want 0600", fi, err)
+	}
+	if fi, err := os.Stat(filepath.Dir(path)); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("moves folder %v, %v, want 0700", fi, err)
+	}
+	b, err := os.ReadFile(path)
+	var p MovePairing
+	if err == nil {
+		err = json.Unmarshal(b, &p)
+	}
+	from, to := MoveSide{Store: "main", Version: movePairingHead(main)}, MoveSide{Store: "dev", Version: movePairingHead(dev)}
+	if err != nil || p.ID != id || p.User != "alice" || p.At == "" || p.From != from || p.To != to ||
+		!slices.Equal(p.Pairs, [][2]string{{"main/index.md", "dev/moved.md"}}) {
+		t.Errorf("pairing %+v, %v; want from %+v, to %+v", p, err, from, to)
+	}
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+	for _, r := range []*repo{main, dev} {
+		if m := history.CommitMarkOfMessage(sequenceLastMessage(r)); m.Move != id || m.Step != "" {
+			t.Errorf("%s's commit marked %+v, want move %s", r.key, m, id)
+		}
+	}
+	for _, side := range []MoveSide{from, to} {
+		if got, ok := st.MovePairingOf(side.Store, side.Version, id); !ok || got.ID != id || got.From != from || got.To != to {
+			t.Errorf("MovePairingOf(%+v) = %+v, %v", side, got, ok)
+		}
+	}
+	again := p
+	again.User = "mallory"
+	if err := st.writeMovePairing(again); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("second write: %v, want refused as there", err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(b) {
+		t.Errorf("pairing after a second write:\n%s\nwas\n%s", after, b)
+	}
+	if _, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		routedText("main/n.md", "n"), routedText("dev/n.md", "n"),
+	}}, sequenceSays(SequenceMove)); err != nil {
+		t.Fatal(err)
+	}
+	if es, err := os.ReadDir(filepath.Dir(path)); err != nil || len(es) != 1 {
+		t.Errorf("pairings %v, %v, want the move's alone", es, err)
+	}
+}
+
+// A pairing is found only for the commit it names: an id with no file,
+// one that isn't an id (a path, upper case, empty), a store or version
+// not the pairing's, a file of another id's pairing, a file that
+// doesn't parse or can't be read: no pair. A pairing missing when asked
+// is found once written (a miss is not kept).
+func TestMovePairingForgedIDNoPair(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	before := movePairingHead(main)
+	id := movePairingLand(t, st)
+	mainV, devV := movePairingHead(main), movePairingHead(dev)
+	path := st.StatePath(movesFolder, id+".json")
+	for _, c := range []struct {
+		key     storage.StoreKey
+		version storage.Version
+		id      string
+	}{
+		{"main", mainV, "00000000000000aa"},
+		{"main", mainV, "../moves/" + id},
+		{"main", mainV, strings.ToUpper(id)},
+		{"main", mainV, ""},
+		{"main", before, id},
+		{"main", devV, id},
+		{"dev", mainV, id},
+		{"main", "", id},
+	} {
+		if p, ok := st.MovePairingOf(c.key, c.version, c.id); ok {
+			t.Errorf("MovePairingOf(%s, %s, %q) = %+v, want no pair", c.key, c.version, c.id, p)
+		}
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const other = "00000000000000bb"
+	if err := os.WriteFile(st.StatePath(movesFolder, other+".json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := st.MovePairingOf("main", mainV, other); ok {
+		t.Errorf("another id's pairing copied: %+v, want no pair", p)
+	}
+	for name, text := range map[string]string{"00000000000000cc": "{not json", "00000000000000dd": ""} {
+		if err := os.WriteFile(st.StatePath(movesFolder, name+".json"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if p, ok := st.MovePairingOf("main", mainV, name); ok {
+			t.Errorf("a pairing %q: %+v, want no pair", text, p)
+		}
+	}
+	const folder = "00000000000000ee"
+	if err := os.Mkdir(st.StatePath(movesFolder, folder+".json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := st.MovePairingOf("main", mainV, folder); ok {
+		t.Errorf("an unreadable pairing: %+v, want no pair", p)
+	}
+	const late = "00000000000000ff"
+	if _, ok := st.MovePairingOf("main", mainV, late); ok {
+		t.Fatal("a pairing not yet written found")
+	}
+	if err := st.writeMovePairing(MovePairing{ID: late, From: MoveSide{Store: "main", Version: mainV}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.MovePairingOf("main", mainV, late); !ok {
+		t.Error("a pairing written after a miss not found")
+	}
+	if err := st.writeMovePairing(MovePairing{ID: "../x"}); err == nil {
+		t.Error("a pairing with a path for its id written")
+	}
+}
+
+// Where the pairing can't be written (a file where its folder goes),
+// the move stands and its intent is kept, all landed, for the start to
+// write the pairing.
+func TestMovePairingNotWrittenKeepsIntent(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	if err := os.MkdirAll(st.StatePath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.StatePath(movesFolder), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := movePairingLand(t, st)
+	dir, f := sequenceIntentOf(t, st)
+	if filepath.Base(dir) != id || !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded}) {
+		t.Errorf("intent %s %+v, want %s all landed", dir, f.Parts, id)
+	}
+}

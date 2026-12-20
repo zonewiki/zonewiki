@@ -232,7 +232,7 @@ func pathDir(name string) string {
 // zoneFileOwners: each file and folder of .zone/ by its name under
 // StatePath, with its owner's folder (from go/).
 var zoneFileOwners = map[string]string{
-	"config": "internal/store/", "format.lock": "internal/store/", "tmp": "internal/store/", "usage": "internal/store/", "outbox": "internal/store/", "sequences": "internal/store/",
+	"config": "internal/store/", "format.lock": "internal/store/", "tmp": "internal/store/", "usage": "internal/store/", "outbox": "internal/store/", "sequences": "internal/store/", "moves": "internal/store/",
 	"outbox-": "internal/store/", // outbox-<name>.tmp, a spooled mail being written
 	"grants":  "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
 	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "tasks-checked": "internal/tasks/",

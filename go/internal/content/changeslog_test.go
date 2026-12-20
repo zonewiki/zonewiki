@@ -177,12 +177,12 @@ func changesLogOracle(cn *Content, since string, paths []string, limit int, see 
 		}
 		records := history.LogRecords(r.Stdout)
 		for _, record := range records {
-			parts := strings.SplitN(record.Head, "\x1f", 12)
-			if len(parts) != 12 {
+			parts := strings.SplitN(record.Head, "\x1f", 14)
+			if len(parts) != 14 {
 				continue
 			}
-			e := history.LogEntry{Sha: storage.VersionAt{ID: storage.Version(parts[0])}, Time: parts[1], Rel: parts[2], Author: cn.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[11],
-				CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8]), TaskMark: history.TaskMarkOf(parts[9], parts[10])}
+			e := history.LogEntry{Sha: storage.VersionAt{ID: storage.Version(parts[0])}, Time: parts[1], Rel: parts[2], Author: cn.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[13],
+				CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8], parts[9], parts[10]), TaskMark: history.TaskMarkOf(parts[11], parts[12])}
 			e.At, _ = strconv.ParseInt(parts[5], 10, 64)
 			for i := 0; i+1 < len(record.Fields); i += 2 {
 				kind, n := record.Fields[i], record.Fields[i+1]

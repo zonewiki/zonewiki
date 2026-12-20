@@ -147,12 +147,12 @@ func pageLogFileLog(t *testing.T, cn *Pages, before, rel string, n int) []histor
 	}
 	var entries []history.GitEntry
 	for _, record := range history.LogRecords(r.Stdout) {
-		parts := strings.SplitN(record.Head, "\x1f", 10)
-		if len(parts) != 10 {
+		parts := strings.SplitN(record.Head, "\x1f", 12)
+		if len(parts) != 12 {
 			continue
 		}
 		e := history.GitEntry{Sha: storage.VersionAt{ID: storage.Version(parts[0])}, Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5],
-			Msg: parts[9], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8]), Path: rel}
+			Msg: parts[11], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8], parts[9], parts[10]), Path: rel}
 		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
 		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
 		for i := 0; i < len(record.Fields); i++ {

@@ -61,6 +61,9 @@ var storeNotForDoors = []string{
 	// A landing across stores and its kinds (LandSequence): a door that
 	// cut one itself would land a change in part.
 	"Sequence", "SequenceLanded", "SequencePart", "SequenceMove", "SequenceTag", "SequenceTasks", "SequenceUndo",
+	// A move's pairing (MovePairingOf): read by the history's words in
+	// the layers, which decide who is shown which side.
+	"MovePairing", "MoveSide",
 	// The history's and files' readers and what they hand the layers.
 	"ChangeTime", "FilesOf", "OwnFolder", "Commit", "CommitMark", "FileChange", "GitEntry",
 	"LogEntry", "Pages", "Settings", "SettingsLock", "UncommittedFile", "User",
