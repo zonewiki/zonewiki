@@ -809,59 +809,77 @@ func (st *Store) commitUntrack(dir string) error {
 // reads it, and a .git that can't be looked at or names nothing
 // (history.HasGitDir), or a history with no git on the PATH to read it, is an
 // error too. On the store openStore names, its own history is read
-// (storeUsersInHistory), never .git.
+// (storeUsersInHistory), never .git. A wiki kept in several repositories
+// has each read in turn (repo.usersInHistory) until one names a user; one
+// that can't be read is an error, never "no users" (R5).
 func (st *Store) usersInHistory() (string, error) {
 	if openStore != nil {
 		return st.storeUsersInHistory()
 	}
-	if there, err := history.HasGitDir(st.Cfg.Data); err != nil {
+	for _, r := range st.allRepos() {
+		if user, err := r.usersInHistory(); err != nil || user != "" {
+			return user, err
+		}
+	}
+	return "", nil
+}
+
+// usersInHistory: a user who made a commit in the repository's history,
+// as the store's usersInHistory reads each of the wiki's.
+func (r *repo) usersInHistory() (string, error) {
+	if there, err := history.HasGitDir(r.dir()); err != nil {
 		return "", fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
 	} else if !there {
 		return "", nil
 	}
-	if !st.Cfg.Caps.History {
+	if !r.st.Cfg.Caps.History {
 		return "", errors.New("this wiki has a git history (.git), and git isn't installed (not on PATH) to read it, " +
 			"to see whether it had users: install git")
 	}
-	git, err := st.historyGit()
+	git, err := r.historyGit()
 	if err != nil {
 		return "", err
 	}
 	// A pack without its index first: git passes over its objects, in the
 	// branches' history too. Refused here, never indexed (lostPackIndex):
 	// a naming may run beside a running Zonewiki's bulk add.
-	if err := st.lostPackIndex(git, false); err != nil {
+	if err := r.lostPackIndex(git, false); err != nil {
 		return "", err
 	}
-	r := st.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
-	if r.Code != 0 {
-		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))
+	got := r.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
+	if got.Code != 0 {
+		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(got.Stderr))
 	}
-	if user := history.Author(r.Stdout); user != "" {
+	if user := history.Author(got.Stdout); user != "" {
 		return user, nil
 	}
-	return st.userInObjects(git)
+	return r.userInObjects(git)
 }
 
-// mendPackIndex: a pack of the wiki's repository that lost its index
-// indexed again (lostPackIndex), asked by every start (StartKind) before
-// anything else writes there; nil without git or a .git (the start's
-// other checks say why one can't be read).
+// mendPackIndex: a pack of each of the wiki's repositories that lost its
+// index indexed again (lostPackIndex), asked by every start (StartKind)
+// before anything else writes there; nothing for one without git or a
+// .git (the start's other checks say why one can't be read).
 func (st *Store) mendPackIndex() error {
-	if there, err := history.HasGitDir(st.Cfg.Data); !st.Cfg.Caps.History || !there || err != nil {
-		return nil
+	for _, r := range st.allRepos() {
+		if there, err := history.HasGitDir(r.dir()); !st.Cfg.Caps.History || !there || err != nil {
+			continue
+		}
+		git, err := r.historyGit()
+		if err != nil {
+			return err
+		}
+		if err := r.lostPackIndex(git, true); err != nil {
+			return err
+		}
 	}
-	git, err := st.historyGit()
-	if err != nil {
-		return err
-	}
-	return st.lostPackIndex(git, true)
+	return nil
 }
 
-// historyGit: git's arguments for a read of the wiki's own history
+// historyGit: git's arguments for a read of the repository's own history
 // (usersInHistory, mendPackIndex).
-func (st *Store) historyGit() ([]string, error) {
-	data, err := filepath.Abs(st.Cfg.Data)
+func (r *repo) historyGit() ([]string, error) {
+	data, err := filepath.Abs(r.dir())
 	if err != nil {
 		return nil, err
 	}
@@ -891,28 +909,28 @@ func (st *Store) historyGit() ([]string, error) {
 // read (a pack whose index is empty or corrupt, a damaged object) with a
 // word there and success. Only a partial clone's warning of its promisor
 // remote, which every listing of one gives, is no error.
-func (st *Store) userInObjects(git []string) (string, error) {
-	r := st.RunGitEnv(history.GitTimeout, "", []string{"LC_ALL=C"}, // git's own words, not a translation
+func (r *repo) userInObjects(git []string) (string, error) {
+	got := r.RunGitEnv(history.GitTimeout, "", []string{"LC_ALL=C"}, // git's own words, not a translation
 		append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectname)")...)
-	if strings.TrimSpace(strings.ReplaceAll(r.Stderr, history.PromisorWarning, "")) != "" {
-		r.Code = max(r.Code, 1)
+	if strings.TrimSpace(strings.ReplaceAll(got.Stderr, history.PromisorWarning, "")) != "" {
+		got.Code = max(got.Code, 1)
 	}
 	var ids strings.Builder
-	for line := range strings.Lines(r.Stdout) {
+	for line := range strings.Lines(got.Stdout) {
 		if id, ok := strings.CutPrefix(line, "commit "); ok {
 			ids.WriteString(id)
 		}
 	}
-	if r.Code == 0 && ids.Len() > 0 {
-		r = st.RunGitEnv(history.GitTimeout, ids.String(), nil, append(git, "log", "--no-walk=unsorted", "--stdin", "-1", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
+	if got.Code == 0 && ids.Len() > 0 {
+		got = r.RunGitEnv(history.GitTimeout, ids.String(), nil, append(git, "log", "--no-walk=unsorted", "--stdin", "-1", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
 	}
-	if r.Code != 0 {
-		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))
+	if got.Code != 0 {
+		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(got.Stderr))
 	}
 	if ids.Len() == 0 {
 		return "", nil
 	}
-	return history.Author(r.Stdout), nil
+	return history.Author(got.Stdout), nil
 }
 
 // lostPackIndex: a pack of the repository that has lost its index (a .pack
@@ -927,14 +945,14 @@ func (st *Store) userInObjects(git []string) (string, error) {
 // when the packs' folder can't be read. What else lies there (an
 // interrupted gc's tmp_pack_*, a stray file), which git calls garbage too,
 // is no error.
-func (st *Store) lostPackIndex(git []string, mend bool) error {
-	r := st.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
-	dir := strings.TrimSpace(r.Stdout)
-	if r.Code != 0 || dir == "" {
-		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users: %s", strings.TrimSpace(r.Stderr))
+func (r *repo) lostPackIndex(git []string, mend bool) error {
+	got := r.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
+	dir := strings.TrimSpace(got.Stdout)
+	if got.Code != 0 || dir == "" {
+		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users: %s", strings.TrimSpace(got.Stderr))
 	}
 	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(st.Cfg.Data, dir)
+		dir = filepath.Join(r.dir(), dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
@@ -952,9 +970,9 @@ func (st *Store) lostPackIndex(git []string, mend bool) error {
 				"start Zonewiki, whose start indexes it again, or restore the repository from a backup", pack)
 		}
 		oplog.Logf("the wiki's git repository has a pack without its index (%s), as a bulk add or a repack cut off leaves one: git indexes it again", pack)
-		if r := st.RunGitEnv(history.GitTimeout, "", nil, append(git, "index-pack", pack)...); r.Code != 0 {
+		if idx := r.RunGitEnv(history.GitTimeout, "", nil, append(git, "index-pack", pack)...); idx.Code != 0 {
 			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't index again (%s): "+
-				"its objects are lost; restore the repository from a backup", pack, strings.TrimSpace(r.Stderr))
+				"its objects are lost; restore the repository from a backup", pack, strings.TrimSpace(idx.Stderr))
 		}
 	}
 	return nil

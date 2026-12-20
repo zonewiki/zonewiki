@@ -440,3 +440,39 @@ func TestPerRepoAtRefusesAStoreNotTheWikis(t *testing.T) {
 		t.Error("a repository made for a store not the wiki's")
 	}
 }
+
+// A wiki in two repositories has each read for a user's commit, the
+// second too where the first has none (HadUsersBefore names dev's
+// carol); one that can't be read is an error, never "no users", whichever
+// of the two it is.
+func TestPerRepoUsersInHistoryReadsEachRepository(t *testing.T) {
+	st, main, dev := perRepoStore(t, true)
+	if user, err := st.usersInHistory(); user != "" || err != nil {
+		t.Fatalf("Zonewiki's commits only: %q %v", user, err)
+	}
+	if err := os.WriteFile(filepath.Join(dev.dir(), "idea.md"), []byte("# Idea\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "idea.md"}, {"commit", "-q", "-m", "Idea", "--author=carol <carol@zone>"}} {
+		if r := dev.RunGit(args...); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	if user, err := st.usersInHistory(); user != "carol" || err != nil {
+		t.Errorf("carol's commit in dev: %q %v", user, err)
+	}
+	if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "carol made changes") {
+		t.Errorf("the naming: %v", err)
+	}
+	for _, broken := range []storage.StoreKey{main.key, dev.key} {
+		t.Run(string(broken), func(t *testing.T) {
+			st, _, _ := perRepoStore(t, true)
+			if err := os.WriteFile(filepath.Join(st.repoOf(broken).dir(), ".git", "HEAD"), []byte("not a ref\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			if user, err := st.usersInHistory(); err == nil {
+				t.Errorf("%s unreadable: %q, no error", broken, user)
+			}
+		})
+	}
+}
