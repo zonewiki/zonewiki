@@ -16,5 +16,11 @@ func FreeBytes(dir string) (uint64, error) {
 	if err := syscall.Statfs(dir, &fs); err != nil {
 		return 0, &os.PathError{Op: "statfs", Path: dir, Err: err}
 	}
-	return uint64(fs.Bavail) * uint64(fs.Bsize), nil
+	return freeOf(&fs), nil
+}
+
+// freeOf: the bytes an unprivileged writer may still write, by statfs's
+// answer: its free blocks in the file system's fragment size (blockUnit).
+func freeOf(fs *syscall.Statfs_t) uint64 {
+	return uint64(fs.Bavail) * blockUnit(fs)
 }

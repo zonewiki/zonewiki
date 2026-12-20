@@ -50,7 +50,7 @@ var storeNotForDoors = []string{
 	// A stopped wiki's folder checked with no Store (its owner, its file
 	// systems' room and devices) and the format the split leaves: the
 	// format's (storeForMain), which refuses what they say.
-	"FolderOwnerError", "FreeBytes", "SameDevice", "ReposFormat",
+	"FolderOwnerError", "FreeBytes", "SameDevice", "CanWrite", "ReposFormat",
 	// The session key's file (access), the mail's credentials (privacy), a
 	// throttle's key.
 	"SecretKey", "LoadMail", "PairKey",
@@ -85,11 +85,12 @@ var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "Open
 // The format (go/format.go) reads a stopped wiki's settings by SettingsIn,
 // and checks its folder before it writes, with no Store of its own: which
 // store the build keeps (OpenerInUse), the owner (FolderOwnerError), .zone
-// on the root's file system (SameDevice), the room for the stage
+// and each root folder on the root's file system (SameDevice), a root
+// folder Zonewiki's user may write in (CanWrite), the room for the stage
 // (FreeBytes), and the formats it takes and leaves (TabsFormat,
 // ReposFormat).
 var storeForMain = []string{"UseStore", "Opener", "SettingsIn",
-	"OpenerInUse", "FolderOwnerError", "SameDevice", "FreeBytes", "TabsFormat", "ReposFormat"}
+	"OpenerInUse", "FolderOwnerError", "SameDevice", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat"}
 
 // storeForReformatTests: what the format's tests (internal/reformat) may
 // name of store: a wiki folder's settings read as the command reads them

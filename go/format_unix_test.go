@@ -76,51 +76,104 @@ func formatFrameCommit(t *testing.T, dir string) {
 	formatFrameGit(t, dir, "commit", "-q", "-m", "x")
 }
 
-// formatFrameRun runs zonewiki format with args (free space as free
-// says; nil: the disk's), its exit code, stdout and stderr.
-func formatFrameRun(t *testing.T, getenv func(string) string, free func(string) (uint64, error), args ...string) (int, string, string) {
-	t.Helper()
-	return formatFrameRunLocked(t, getenv, free, nil, args...)
-}
-
-// formatFrameRunLocked: formatFrameRun with the folder's lock taken as
-// lock says (nil: LockFolder).
-func formatFrameRunLocked(t *testing.T, getenv func(string) string, free func(string) (uint64, error), lock func(string) (*os.File, error), args ...string) (int, string, string) {
+// formatFrameRun runs zonewiki format with args, the system answering
+// as sys changes it (nil: the system's own), its exit code, stdout and
+// stderr.
+func formatFrameRun(t *testing.T, getenv func(string) string, sys func(*formatSystem), args ...string) (int, string, string) {
 	t.Helper()
 	var out, errs bytes.Buffer
 	r, code := formatOptions(args, &out, &errs)
 	if r == nil {
 		return code, out.String(), errs.String()
 	}
-	if free != nil {
-		r.free = free
-	}
-	if lock != nil {
-		r.lock = lock
+	if sys != nil {
+		sys(&r.sys)
 	}
 	code = r.main(wiki.NewWiki(), getenv)
 	return code, out.String(), errs.String()
 }
 
-// formatFrameNotRoot skips where the test runs as root, whom no mode
-// keeps from a file.
-func formatFrameNotRoot(t *testing.T) {
+// formatFrameDenied: a system answer for a path (by its last names, as
+// spaces/dev), which a mode can't make fail for root: the tests run as
+// root and as a user, so what can't be read or written is the system's
+// answer, not a mode.
+func formatFrameDenied(p, rel string) error {
+	if strings.HasSuffix(filepath.ToSlash(p), "/"+rel) {
+		return &fs.PathError{Op: "open", Path: p, Err: fs.ErrPermission}
+	}
+	return nil
+}
+
+// formatFrameOtherOwner gives dir to another user, as root can, or else
+// points its .git at a folder root owns (as git's gitdir file may), which
+// the owner check reads as another user's: the tests run as root and as a
+// user alike.
+func formatFrameOtherOwner(t *testing.T, dir string) {
 	t.Helper()
 	if os.Geteuid() == 0 {
-		t.Skip("root reads every file")
+		if err := os.Lchown(dir, 54321, -1); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Lchown(dir, 0, -1) })
+		return
 	}
+	if err := os.Rename(filepath.Join(dir, ".git"), filepath.Join(dir, ".zone", "git")); err != nil {
+		t.Fatal(err)
+	}
+	formatFrameWrite(t, dir, ".git", "gitdir: /\n")
 }
 
 // Every reason of design-6c 6.1 refuses a run before it writes, exit 3,
 // with its word on a line of its own: refused: <word>: <text>.
 func TestFormatRefusesEachReason(t *testing.T) {
-	noRoom := func(string) (uint64, error) { return 10, nil }
-	cantTell := func(string) (uint64, error) { return 0, errors.New("no statfs") }
+	noRoom := func(s *formatSystem) { s.free = func(string) (uint64, error) { return 10, nil } }
+	cantTell := func(s *formatSystem) { s.free = func(string) (uint64, error) { return 0, errors.New("no statfs") } }
+	unreadable := func(rel string) func(*formatSystem) {
+		return func(s *formatSystem) {
+			open := s.open
+			s.open = func(p string) (*os.File, error) {
+				if err := formatFrameDenied(p, rel); err != nil {
+					return nil, err
+				}
+				return open(p)
+			}
+		}
+	}
+	unwritable := func(rel string) func(*formatSystem) {
+		return func(s *formatSystem) {
+			s.canWrite = func(p string) error {
+				if err := formatFrameDenied(p, rel); err != nil {
+					return err
+				}
+				return store.CanWrite(p)
+			}
+		}
+	}
+	elsewhere := func(rel string) func(*formatSystem) {
+		return func(s *formatSystem) {
+			s.device = func(a, b string) (bool, error) {
+				if formatFrameDenied(a, rel) != nil {
+					return false, nil
+				}
+				return store.SameDevice(a, b)
+			}
+		}
+	}
+	unlistable := func(s *formatSystem) { // git's answer to a folder it can't open: a warning, exit 0
+		git := s.git
+		s.git = func(dir string, args ...string) store.GitResult {
+			res := git(dir, args...)
+			if args[0] == "ls-files" {
+				res.Stderr += "warning: could not open directory 'spaces/dev/new/': Permission denied\n"
+			}
+			return res
+		}
+	}
 	for _, c := range []struct {
 		name, word string
 		setup      func(t *testing.T, dir string)
 		args       []string
-		free       func(string) (uint64, error)
+		sys        func(*formatSystem)
 	}{
 		{"running", "running", func(t *testing.T, dir string) {
 			lock, err := store.LockFolder(dir)
@@ -158,7 +211,16 @@ func TestFormatRefusesEachReason(t *testing.T) {
 			}
 		}, nil, nil},
 		{"rename of no space", "rename", nil, []string{"--rename", "nosuch=x"}, nil},
-		{"rename onto a root entry", "collision", func(t *testing.T, dir string) { formatFrameWrite(t, dir, "Docs/c.md", "# C\n") }, []string{"--rename", "dev=docs"}, nil},
+		{"rename onto a space", "collision", func(t *testing.T, dir string) {
+			if code := spaceMain(wiki.NewWiki(), []string{"add", "docs", "+alice:owns"}, func(k string) string {
+				if k == "ZONE_DATA" {
+					return dir
+				}
+				return ""
+			}, io.Discard, io.Discard); code != 0 {
+				t.Fatal("space add docs")
+			}
+		}, []string{"--rename", "dev=docs"}, nil},
 		{"no users", "no-users", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/config", "") }, nil, nil},
 		{"settings unreadable", "settings", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/config", "[user\n") }, nil, nil},
 		{"link leaving the wiki", "owner", func(t *testing.T, dir string) {
@@ -177,11 +239,27 @@ func TestFormatRefusesEachReason(t *testing.T) {
 			}
 			formatFrameWrite(t, dir, "spaces/dev", "a file where a folder was")
 		}, nil, nil},
-		{"another user's folder", "owner", func(t *testing.T, dir string) {
-			if err := os.Lchown(dir, 54321, -1); err != nil {
-				t.Skipf("can't give a file to another user: %v", err)
+		{"another user's folder", "owner", formatFrameOtherOwner, nil, nil},
+		{"a page unreadable", "owner", nil, nil, unreadable("a.md")},
+		{"a folder of untracked files unlistable", "owner", nil, nil, unlistable},
+		{"a root folder unwritable", "owner", nil, nil, unwritable("spaces")},
+		{"a root folder on another file system", "disk", nil, nil, elsewhere("spaces")},
+		{"a fifo where a page was", "special", func(t *testing.T, dir string) { // git lists it as the page's, tracked
+			if err := os.Remove(filepath.Join(dir, "a.md")); err != nil {
+				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = os.Lchown(dir, os.Geteuid(), -1) })
+			if err := syscall.Mkfifo(filepath.Join(dir, "a.md"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}, nil, nil},
+		{"a space's file unreadable", "space", func(t *testing.T, dir string) {
+			p := filepath.Join(dir, ".zone", "spaces", "dev")
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("dev", p); err != nil { // a loop: unreadable for root too
+				t.Fatal(err)
+			}
 		}, nil, nil},
 		{"aside unreadable", "aside", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/aside", "a file") }, nil, nil},
 		{"no room", "disk", nil, nil, noRoom},
@@ -200,33 +278,9 @@ func TestFormatRefusesEachReason(t *testing.T) {
 			if c.setup != nil {
 				c.setup(t, dir)
 			}
-			code, out, errs := formatFrameRun(t, getenv, c.free, append([]string{"--dry-run"}, c.args...)...)
+			code, out, errs := formatFrameRun(t, getenv, c.sys, append([]string{"--dry-run"}, c.args...)...)
 			if code != formatExitRefused || !strings.Contains("\n"+errs, "\nrefused: "+c.word+": ") || !strings.Contains(out, "refused") {
 				t.Errorf("exit %d, want 3 with the word %s:\nstdout: %s\nstderr: %s", code, c.word, out, errs)
-			}
-		})
-	}
-}
-
-// What can't be read refuses (fail closed): a page's file, a folder of
-// pages, a space's file. Never read as "nothing there".
-func TestFormatRefusesWhatCantBeRead(t *testing.T) {
-	formatFrameNotRoot(t)
-	for _, c := range []struct{ name, rel, word string }{
-		{"a page", "a.md", "owner"},
-		{"a folder", "spaces/dev", "owner"},
-		{"a space's file", ".zone/spaces/dev", "space"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			dir, getenv := formatFrameWiki(t)
-			p := filepath.Join(dir, c.rel)
-			if err := os.Chmod(p, 0); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(p, 0o777) })
-			code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
-			if code != formatExitRefused || !strings.Contains("\n"+errs, "\nrefused: "+c.word+": ") {
-				t.Errorf("exit %d, want 3 with %s: %s", code, c.word, errs)
 			}
 		})
 	}
@@ -236,16 +290,16 @@ func TestFormatRefusesWhatCantBeRead(t *testing.T) {
 // file system without locks): refused as running.
 func TestFormatRefusesAnyLockError(t *testing.T) {
 	_, getenv := formatFrameWiki(t)
-	noLocks := func(string) (*os.File, error) { return nil, syscall.ENOLCK }
-	code, _, errs := formatFrameRunLocked(t, getenv, nil, noLocks, "--dry-run")
+	noLocks := func(s *formatSystem) { s.lock = func(string) (*os.File, error) { return nil, syscall.ENOLCK } }
+	code, _, errs := formatFrameRun(t, getenv, noLocks, "--dry-run")
 	if code != formatExitRefused || !strings.Contains(errs, "refused: running: the folder's lock can't be had") {
 		t.Errorf("exit %d, want 3, running: %s", code, errs)
 	}
 }
 
 // .zone on another file system than the wiki's root refuses: the switch
-// moves between them by renames (EXDEV). Skipped where no other file
-// system can be written to.
+// moves between them by renames (EXDEV). Where no other file system can
+// be written to, the system says .zone is on one.
 func TestFormatRefusesZoneOnOtherDevice(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	var other string
@@ -258,10 +312,14 @@ func TestFormatRefusesZoneOnOtherDevice(t *testing.T) {
 			}
 		}
 	}
-	if other == "" {
-		t.Skip("no other file system to write to")
-	}
+	var sys func(*formatSystem)
 	zone := filepath.Join(dir, ".zone")
+	if other == "" {
+		sys = func(s *formatSystem) {
+			s.device = func(a, b string) (bool, error) { return b != zone, nil }
+		}
+		other = t.TempDir()
+	}
 	if out, err := exec.Command("cp", "-a", zone+"/.", other).CombinedOutput(); err != nil {
 		t.Fatalf("cp: %v %s", err, out)
 	}
@@ -271,7 +329,7 @@ func TestFormatRefusesZoneOnOtherDevice(t *testing.T) {
 	if err := os.Symlink(other, zone); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
+	code, _, errs := formatFrameRun(t, getenv, sys, "--dry-run")
 	if code != formatExitRefused || !strings.Contains(errs, "refused: disk: ") || !strings.Contains(errs, "another file system") {
 		t.Errorf("exit %d, want 3, disk: %s", code, errs)
 	}
@@ -435,5 +493,27 @@ func TestFormatUsage(t *testing.T) {
 	}
 	if code := formatMain(wiki.NewWiki(), []string{"--status"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Errorf("formatMain --status: exit %d", code)
+	}
+}
+
+// A store's new key beside a folder of the main space's of its name
+// refuses nothing, renamed or not: the switch moves the main space's
+// folders into the archive before it puts the stores at the root.
+func TestFormatKeyBesideAMainFolder(t *testing.T) {
+	for _, c := range []struct {
+		name, folder string
+		args         []string
+	}{
+		{"renamed", "Docs", []string{"--rename", "dev=docs"}},
+		{"not renamed", "dev", nil},
+		{"not renamed, other case", "DEV", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, getenv := formatFrameWiki(t)
+			formatFrameWrite(t, dir, c.folder+"/c.md", "# C\n")
+			if code, out, errs := formatFrameRun(t, getenv, nil, append([]string{"--dry-run"}, c.args...)...); code != 0 {
+				t.Errorf("exit %d, want 0:\n%s%s", code, out, errs)
+			}
+		})
 	}
 }

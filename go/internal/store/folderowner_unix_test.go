@@ -28,11 +28,39 @@ func TestFolderOwnerErrorWithoutStore(t *testing.T) {
 	if err := FolderOwnerError(filepath.Join(dir, "missing")); err != nil {
 		t.Errorf("a folder not there: %v", err)
 	}
-	if err := os.Lchown(repo, 54321, -1); err != nil {
-		t.Skipf("can't give a file to another user: %v", err)
+	other := "/" // root's: another user's for a user
+	if os.Geteuid() == 0 {
+		if err := os.Lchown(repo, 54321, -1); err != nil {
+			t.Fatal(err)
+		}
+		other = repo
 	}
-	if err := FolderOwnerError(dir); err == nil || !strings.Contains(err.Error(), repo) {
-		t.Errorf("another user's repository: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+other+"\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := FolderOwnerError(dir); err == nil || !strings.Contains(err.Error(), other) {
+		t.Errorf("another user's repository %s: %v", other, err)
+	}
+}
+
+// CanWrite: nil in a folder of one's own, an error for a path not there
+// and (for a user, as root writes in any) a folder without write.
+func TestFolderCanWriteWithoutStore(t *testing.T) {
+	dir := t.TempDir()
+	if err := CanWrite(dir); err != nil {
+		t.Errorf("own folder: %v", err)
+	}
+	if err := CanWrite(filepath.Join(dir, "missing")); err == nil {
+		t.Error("a path not there: no error")
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(dir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(dir, 0o777)
+		if err := CanWrite(dir); err == nil {
+			t.Error("a folder without write: no error")
+		}
 	}
 }
 

@@ -735,22 +735,22 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// before package place had them are the wiki's (with spaces', which
 	// names a private space's file by its user: privateSpaceFile,
 	// privateSpacesUser), place's and people's (the space book, which
-	// reads the private spaces' files) alone, and the format's plan's
-	// (reformat: a private space's name in a --rename, ~alice/journal); and
-	// UserMark in package pagefiles's NameRefusedIn, the wiki's own check that
-	// a page's name has no "~" outside the users' folder, which builds no
-	// folder (UserMark there only, the other parts not).
+	// reads the private spaces' files) alone; UserMark in package
+	// pagefiles's NameRefusedIn, the wiki's own check that a page's name has
+	// no "~" outside the users' folder, and in reformat's renameKey (a
+	// private space's name in a --rename, ~alice/journal), neither of which
+	// builds a folder (UserMark there only, the other parts not).
 	named := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "UsersDir", "NoOwnersFolder")
 	})
 	for where, at := range s.outside(nil, func(n ast.Node) bool { return s.named(n, "UserMark") }) {
-		if where != "internal/pagefiles/pages.go NameRefusedIn" {
+		if where != "internal/pagefiles/pages.go NameRefusedIn" && where != "internal/reformat/plan.go renameKey" {
 			named[where] = append(named[where], at...)
 		}
 	}
 	for where, at := range named {
 		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/spaces/") && !strings.HasPrefix(where, "internal/content/") && !strings.HasPrefix(where, "internal/shared/") && !strings.HasPrefix(where, "internal/pages/") && !strings.HasPrefix(where, "internal/tasks/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
-			!strings.HasPrefix(where, "internal/people/") && !strings.HasPrefix(where, "internal/reformat/") {
+			!strings.HasPrefix(where, "internal/people/") {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
 				"which alone puts one together", where, strings.Join(at, ", "))
 		}

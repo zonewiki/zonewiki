@@ -132,16 +132,19 @@ func (pl *Plan) checkRenames(places []place.Place) Refused {
 }
 
 // table: the spaces table of places, and what refuses it: a space
-// whose name is reserved and not renamed, and two spaces of one key.
+// whose name is reserved and not renamed, and a key, renamed or not, that
+// is another's, case folded: the stores' folders sit side by side at the
+// root (the main space's main among them), and a file system that folds
+// case would take two such for one. What else the new root holds (.zone,
+// .zone-format) no key can be: SpaceStores has no folder for a name
+// with a dot or a capital (key). The main space's folders and the rest
+// the switch moves into the archive are gone from the root by then: no
+// key is held against them.
 func (pl *Plan) table(places []place.Place) Refused {
 	var refused Refused
-	byKey := map[string]Space{}
+	byKey := map[string]Space{} // by the key, case folded
 	for _, p := range places {
-		old, ok := place.OneStore.Folder(p)
-		if !ok { // never for a space the settings or a folder name: refused rather than read as the main space
-			refused = append(refused, Refusal{"space", renameKey(p) + ": the old layout has no folder for it"})
-			continue
-		}
+		old := place.OneStore.LinkedFolder(p) // "" for everyone's: the old layout's main folder
 		if reserved(p) && pl.renames[renameKey(p)] == "" {
 			refused = append(refused, Refusal{"reserved", old + ": the new layout keeps its name; name a new one: --rename " + renameKey(p) + "=<name>"})
 			continue
@@ -150,11 +153,11 @@ func (pl *Plan) table(places []place.Place) Refused {
 		if !ok {
 			continue // a rename checkRenames refused
 		}
-		if was, taken := byKey[key]; taken {
+		if was, taken := byKey[strings.ToLower(key)]; taken {
 			refused = append(refused, Refusal{"collision", was.Old + " and " + old + " would both be " + key})
 			continue
 		}
-		byKey[key] = Space{Old: old, Place: p, Key: key, Renamed: pl.renames[renameKey(p)] != ""}
+		byKey[strings.ToLower(key)] = Space{Old: old, Place: p, Key: key, Renamed: pl.renames[renameKey(p)] != ""}
 	}
 	for _, key := range slices.Sorted(maps.Keys(byKey)) {
 		pl.Spaces = append(pl.Spaces, byKey[key])

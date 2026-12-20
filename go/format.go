@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
@@ -51,6 +52,26 @@ const (
 // link leaving the wiki) are named, each a line; the rest are counted.
 const formatShownMax = 20
 
+// formatSystem: what a run asks the system, each a test's to answer in
+// its place (a lock that fails, a folder on another file system, a file
+// root could read): formatOS's the system's own.
+type formatSystem struct {
+	lock     func(dir string) (*os.File, error)
+	free     func(dir string) (uint64, error)
+	device   func(a, b string) (bool, error)
+	canWrite func(path string) error
+	open     func(path string) (*os.File, error)
+	git      func(dir string, args ...string) store.GitResult
+}
+
+// formatOS: the system's own answers: the store's and git's.
+func formatOS() formatSystem {
+	return formatSystem{lock: store.LockFolder, free: store.FreeBytes, device: store.SameDevice, canWrite: store.CanWrite, open: os.Open,
+		git: func(dir string, args ...string) store.GitResult {
+			return transferGit(nil, gitrepo.Repo{Dir: dir}, args...)
+		}}
+}
+
 // formatRun: one run of zonewiki format: what its flags asked, where it
 // says things, and what its checks found. Made by formatOptions, it lives
 // as long as the command.
@@ -59,8 +80,7 @@ type formatRun struct {
 	renames                        map[string]string // --rename, a space's name (~user/name: a private one's) to its new one
 	maxTime                        time.Duration     // --max-time; 0: none (the stage's, 6c3)
 	stdout, stderr                 io.Writer
-	free                           func(dir string) (uint64, error)   // store.FreeBytes; a test's
-	lock                           func(dir string) (*os.File, error) // store.LockFolder; a test's
+	sys                            formatSystem
 
 	data    string
 	started time.Time
@@ -88,7 +108,7 @@ func formatOptions(args []string, stdout, stderr io.Writer) (*formatRun, int) {
 		fmt.Fprintln(stdout, formatUsage)
 		return nil, 0
 	}
-	r := &formatRun{renames: map[string]string{}, stdout: stdout, stderr: stderr, free: store.FreeBytes, lock: store.LockFolder}
+	r := &formatRun{renames: map[string]string{}, stdout: stdout, stderr: stderr, sys: formatOS()}
 	fl := flag.NewFlagSet("zonewiki format", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	fl.BoolVar(&r.dryRun, "dry-run", false, "check and report what a run would do, and change nothing")
@@ -149,7 +169,7 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	if r.status {
 		return r.sayStatus()
 	}
-	lock, err := r.lock(r.data)
+	lock, err := r.sys.lock(r.data)
 	if err == nil {
 		defer lock.Close()
 	}
@@ -204,6 +224,7 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 	r.checkAside()
 	r.checkDevice()
 	r.checkFiles()
+	r.checkSpaceFiles()
 	r.checkDisk()
 	r.makePlan()
 	return false
@@ -259,8 +280,7 @@ func (r *formatRun) checkGit(wk *wiki.Wiki) {
 		r.refuse("git", "the wiki's .git can't be had (%v): the format keeps the wiki's history, so it needs one", err)
 		return
 	}
-	repo := gitrepo.Repo{Dir: r.data}
-	res := transferGit(nil, repo, "rev-parse", "--absolute-git-dir")
+	res := r.sys.git(r.data, "rev-parse", "--absolute-git-dir")
 	if res.Code != 0 {
 		r.refuse("git", "git can't read the wiki's repository: %s", strings.TrimSpace(res.Stderr))
 		return
@@ -274,13 +294,17 @@ func (r *formatRun) checkGit(wk *wiki.Wiki) {
 			r.refuse("git", "%s can't be looked for (%v)", name, err)
 		}
 	}
-	if res := transferGit(nil, repo, "status", "--porcelain", "-z"); res.Code != 0 {
+	if res := r.sys.git(r.data, "status", "--porcelain", "-z"); res.Code != 0 {
 		r.refuse("git", "git status fails in the wiki: %s", strings.TrimSpace(res.Stderr))
 		return
 	}
-	res = transferGit(nil, repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-	if res.Code != 0 {
+	res = r.sys.git(r.data, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	switch {
+	case res.Code != 0:
 		r.refuse("git", "git ls-files fails in the wiki: %s", strings.TrimSpace(res.Stderr))
+		return
+	case strings.TrimSpace(res.Stderr) != "": // a folder git couldn't open: its files would be left out of the stage, not "nothing there"
+		r.refuse("owner", "git couldn't list all the wiki's files: %s", strings.TrimSpace(res.Stderr))
 		return
 	}
 	rels := strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00")
@@ -303,16 +327,39 @@ func (r *formatRun) checkAside() {
 	}
 }
 
-// checkDevice: .zone on the root's file system: the switch renames
-// between the two, which fails across file systems (EXDEV).
+// checkDevice: .zone on the root's file system, and each folder at the
+// root that the switch moves into .zone/archive on it too and one the
+// user may write in: the switch renames between them, which fails across
+// file systems (EXDEV, a folder mounted there) and for a folder whose
+// ".." the user can't change, after the switch began.
 func (r *formatRun) checkDevice() {
 	zone := store.StateDirIn(r.data)
-	same, err := store.SameDevice(r.data, zone)
+	r.sameDevice(r.data, zone)
+	entries, err := os.ReadDir(r.data)
+	if err != nil {
+		r.refuse("owner", "%s can't be listed (%v)", r.data, err)
+		return
+	}
+	for _, e := range entries {
+		if e.Name() == filepath.Base(zone) || !e.IsDir() {
+			continue // a file or a link is renamed as an entry of the root, on its file system
+		}
+		p := filepath.Join(r.data, e.Name())
+		r.sameDevice(p, zone)
+		if err := r.sys.canWrite(p); err != nil {
+			r.refuse("owner", "%s can't be moved by Zonewiki's user, who can't write in it (%v): give it to Zonewiki's user first", p, err)
+		}
+	}
+}
+
+// sameDevice: p on the file system of .zone (zone), else refused.
+func (r *formatRun) sameDevice(p, zone string) {
+	same, err := r.sys.device(p, zone)
 	switch {
 	case err != nil:
-		r.refuse("disk", "whether %s is on the file system of %s can't be told (%v)", zone, r.data, err)
+		r.refuse("disk", "whether %s is on the file system of %s can't be told (%v)", p, zone, err)
 	case !same:
-		r.refuse("disk", "%s is on another file system than %s: the format moves files between them by renames, which can't cross one", zone, r.data)
+		r.refuse("disk", "%s is on another file system than %s: the format moves files between them by renames, which can't cross one", zone, p)
 	}
 }
 
@@ -328,7 +375,7 @@ func (r *formatRun) checkFiles() {
 		return
 	}
 	r.sizes = map[string]int64{}
-	var unread, leaving []string
+	var unread, leaving, special []string
 	kept := r.rels[:0]
 	for _, rel := range r.rels {
 		p := filepath.Join(r.data, filepath.FromSlash(rel))
@@ -345,7 +392,7 @@ func (r *formatRun) checkFiles() {
 				leaving = append(leaving, rel)
 			}
 		case st.Mode().IsRegular():
-			f, err := os.Open(p)
+			f, err := r.sys.open(p)
 			if err != nil {
 				unread = append(unread, fmt.Sprintf("%s (%v)", rel, err))
 				break
@@ -353,12 +400,48 @@ func (r *formatRun) checkFiles() {
 			f.Close()
 			r.sizes[rel] = st.Size()
 			r.bytes += st.Size()
+		default: // a FIFO would hang the stage's copy; a socket or a device has nothing to copy
+			special = append(special, rel)
 		}
 		kept = append(kept, rel)
 	}
 	r.rels = kept
 	r.refuseFiles("owner", "can't be read: give it to Zonewiki's user, or remove it", unread)
+	r.refuseFiles("special", "is no file (a pipe, a socket or a device): the format copies only files; remove it", special)
 	r.refuseFiles("owner", "is a link that leaves the wiki or leads nowhere: the format would copy what it reaches; make it a file, or remove it", leaving)
+}
+
+// checkSpaceFiles: each entry of .zone/spaces a file, or a user's folder
+// of files (~alice): the settings pass over any other entry as no space's
+// file, which would format its space as one without its file (no members
+// kept), so such an entry refuses rather than read as nothing there.
+func (r *formatRun) checkSpaceFiles() {
+	dir := filepath.Join(store.StateDirIn(r.data), people.SpaceFilesDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.refuse("space", "%s can't be listed (%v)", dir, err)
+	}
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), "~") {
+			r.spaceFile(p, e)
+			continue
+		}
+		inner, err := os.ReadDir(p)
+		if err != nil {
+			r.refuse("space", "%s can't be listed (%v)", p, err)
+		}
+		for _, f := range inner {
+			r.spaceFile(filepath.Join(p, f.Name()), f)
+		}
+	}
+}
+
+// spaceFile: the entry e at p of .zone/spaces refused unless a file.
+func (r *formatRun) spaceFile(p string, e fs.DirEntry) {
+	if !e.Type().IsRegular() {
+		r.refuse("space", "%s is no file (%v): the settings would pass over it; make it the space's file, or remove it", p, e.Type())
+	}
 }
 
 // refuseFiles: a refusal of word a file of names, the first
@@ -377,7 +460,7 @@ func (r *formatRun) refuseFiles(word, why string, names []string) {
 // and a tenth more.
 func (r *formatRun) checkDisk() {
 	need := uint64(r.bytes) + uint64(r.bytes)/10
-	free, err := r.free(r.data)
+	free, err := r.sys.free(r.data)
 	switch {
 	case err != nil:
 		r.refuse("disk", "the free space of %s can't be told (%v)", r.data, err)
@@ -387,8 +470,7 @@ func (r *formatRun) checkDisk() {
 }
 
 // makePlan: the plan (reformat.NewPlan) from the wiki's settings and
-// files, with its refusals; and, after a --rename, a space whose new
-// key is the name of a root entry.
+// files, with its refusals.
 func (r *formatRun) makePlan() {
 	s, err := store.SettingsIn(r.data)
 	if err != nil {
@@ -406,22 +488,6 @@ func (r *formatRun) makePlan() {
 		return
 	}
 	r.plan = pl
-	entries, err := os.ReadDir(r.data)
-	if err != nil {
-		r.refuse("collision", "%s can't be listed (%v)", r.data, err)
-		return
-	}
-	for _, sp := range pl.Spaces {
-		if !sp.Renamed {
-			continue
-		}
-		top, _, _ := strings.Cut(sp.Key, "/")
-		for _, e := range entries {
-			if strings.EqualFold(e.Name(), top) {
-				r.refuse("collision", "%s, renamed %s, would be where the wiki's %s is: give it another name", sp.Old, sp.Key, e.Name())
-			}
-		}
-	}
 }
 
 // formatSummary: what the run says on stdout at its end, as --json
