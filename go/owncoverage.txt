@@ -10,7 +10,7 @@ internal/embeds 34/34 100.0%
 internal/encoder 600/609 98.5%
 internal/gitrepo 192/209 91.9%
 internal/gitstore 1850/1969 94.0%
-internal/history 343/451 76.1%
+internal/history 362/470 77.0%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 27/27 100.0%
 internal/mcp 1724/2754 62.6%
@@ -37,7 +37,7 @@ internal/shared/sharedtest 42/43 97.7%
 internal/spaces 2007/2335 86.0%
 internal/storage 389/391 99.5%
 internal/storage/storagetest 0/1541 0.0%
-internal/store 1817/2071 87.7%
+internal/store 2037/2317 87.9%
 internal/taskfiles 1440/1560 92.3%
 internal/tasklogic 430/601 71.5%
 internal/taskmodel 205/212 96.7%
@@ -48,6 +48,6 @@ internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 5261/7212 72.9%
-internal/wiki 295/405 72.8%
+internal/wiki 301/411 73.2%
 internal/wiki/wikitest 140/435 32.2%
 internal/wikiarchive 291/306 95.1%
