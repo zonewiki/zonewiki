@@ -68,7 +68,7 @@ var accessExports = []string{
 	"Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuidePulls", "Access.SpaceLists", "Access.UnsavedFiles",
 	"Access.WriteUnsaved", "PastSeer.Ac", "PastSeer.At", "PastSeer.Seer",
 	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "GroupSpaceEntries", "HomeText",
-	"ListWords", "MemberChoicesOf", "MemberWords", "SafeSlug", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
+	"ListWords", "MemberChoicesOf", "MemberWords", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
 	"PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
 	"UnreadableTasks", "UploadedBy", "UsersNamed",
 	// The rest that no door uses (4.4): the type and its embedded store,

@@ -89,11 +89,6 @@ func (ac *Access) PagePathKey(slug string) string {
 	return filepath.Join(ac.WikiRoot(), filepath.FromSlash(clean+".md"))
 }
 
-// SafeSlug: SafePath's name rules under today's layout (OneStore), for
-// the callers not yet handed the wiki's (Access.SafeSlug; they move in
-// R7f): safeSlug's.
-func SafeSlug(slug string) (string, bool) { return safeSlug(place.OneStore, slug) }
-
 // SafeSlug: SafePath's name rules under the wiki's layout, read on every
 // call (Layout): safeSlug's.
 func (ac *Access) SafeSlug(slug string) (string, bool) { return safeSlug(ac.Layout(), slug) }

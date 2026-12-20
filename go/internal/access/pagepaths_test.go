@@ -128,7 +128,7 @@ func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 	}
 }
 
-// SafeSlug's verdicts, name by name: the page-name gate refuses and cleans
+// safeSlug's verdicts under OneStore, name by name: the page-name gate refuses and cleans
 // the same however its parts are walked ("_" and "." only on a folder, never
 // on the last part; "..", a bad rune or a device's name on any part).
 func TestSafeSlugVerdicts(t *testing.T) {
@@ -142,9 +142,9 @@ func TestSafeSlugVerdicts(t *testing.T) {
 		"notes/a ": "", `"quoted`: "", "nul": "", "aux/x": "", "notes/aux": "", "a:b": "", "notes:x/a": "",
 		"Café/Über straße": "Café/Über straße", "日本/ページ": "日本/ページ", "a/b\u200b": "a/b\u200b", "a\nb": "", "a/..x": "a/..x", "a/..b/c": "",
 	} {
-		got, ok := SafeSlug(slug)
+		got, ok := safeSlug(place.OneStore, slug)
 		if got != want || ok != (want != "") {
-			t.Errorf("SafeSlug(%q) = %q, %v; want %q", slug, got, ok, want)
+			t.Errorf("safeSlug(OneStore, %q) = %q, %v; want %q", slug, got, ok, want)
 		}
 	}
 }

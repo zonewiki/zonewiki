@@ -35,9 +35,6 @@ func TestLayoutRulesFollowAFlipAfterTheFirstOpen(t *testing.T) {
 	check("OneStore", oneStore)
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home"})
 	check("SpaceStores", spaced)
-	if _, ok := SafeSlug("~/alice/home/x"); ok {
-		t.Error("the free SafeSlug takes SpaceStores' name")
-	}
 	ac.SplitStores(place.StoreLayout(9), nil)
 	if rules.PageOK("~/alice/home/x") || rules.PageOK("spaces/~/alice/x") {
 		t.Error("a layout that is neither: a user's page named")

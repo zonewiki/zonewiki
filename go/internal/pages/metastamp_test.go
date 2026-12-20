@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -57,7 +56,7 @@ func TestSharingModeHidesAPageTheStoreWontRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		slug := "lost+found/" + name
-		if _, named := access.SafeSlug(slug); !named {
+		if _, named := cn.SafeSlug(slug); !named {
 			t.Fatalf("SafeSlug refuses %s: the test asks nothing", slug)
 		}
 		if !cn.IsNoshare(slug) {

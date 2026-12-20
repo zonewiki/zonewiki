@@ -170,7 +170,7 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 }
 
 // pathUnjudged: where SafePath gave slug no file, the store's error for a
-// name the rules take (access.SafeSlug) whose path the store couldn't
+// name the rules take (Access.SafeSlug) whose path the store couldn't
 // judge (a folder on the way it may not look in, a link that leads
 // nowhere it can follow): that error, not a refusal of the name nor "no
 // page", is the answer, as PageInStore's where SafePath gave a file; and
