@@ -10,8 +10,10 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -636,12 +638,40 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if _, err := wk.Spaces.RevokeLink(c.name); err != nil {
 		fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, err)
 	}
-	dir := wk.Store.Layout().UserFolder(c.name)
-	if !pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, dir)) {
+	l := wk.Store.Layout()
+	var dirs []string
+	if home := l.UserFolder(c.name); pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, home)) {
+		dirs = append(dirs, home)
+	}
+	beside, err := userSpacesBeside(l, func(under string) ([]string, error) {
+		return wk.Access.PageStore().Folders(context.Background(), under)
+	}, c.name)
+	if err != nil {
+		fmt.Fprintf(c.stderr, "%s's private spaces' folders couldn't be listed: %v\n", c.name, err)
+	}
+	if dirs = append(dirs, beside...); len(dirs) == 0 {
 		return 0
 	}
-	fmt.Fprintf(c.stdout, "Their files stay in the wiki, seen by no one: %s/. Move or delete them there.\n", dir)
+	fmt.Fprintf(c.stdout, "Their files stay in the wiki, seen by no one: %s/. Move or delete them there.\n", strings.Join(dirs, "/, "))
 	return 0
+}
+
+// userSpacesBeside: the folders of the user name's private spaces under l
+// that lie beside their personal space's folder (UserFolder), not in it,
+// and hold a page or a file, as folders (the store's Folders) lists the
+// folder they are in: under SpaceStores ~/alice/journal beside
+// ~/alice/home, each as PrivateSpaceFolder names it, A-Z; none under
+// OneStore, where they are in the personal space's folder.
+func userSpacesBeside(l place.StoreLayout, folders func(under string) ([]string, error), name string) ([]string, error) {
+	held, err := folders(path.Dir(l.UserFolder(name)))
+	var out []string
+	for _, f := range held {
+		if pf, ok := l.PrivateSpaceFolder(name, path.Base(f)); ok && pf == f {
+			out = append(out, f)
+		}
+	}
+	slices.Sort(out)
+	return out, err
 }
 
 // userLine: a user as zonewiki user list shows them ("  alice (admin, MCP

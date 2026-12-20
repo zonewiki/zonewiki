@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -48,5 +51,28 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 	if _, errs := user("", "remove", "alice"); errs != "zonewiki user: alice is the last user, and a wiki with users keeps one "+
 		"(its spaces/ is theirs): add another first (zonewiki user add NAME), then remove alice.\n" {
 		t.Errorf("remove alice: %q", errs)
+	}
+}
+
+// user remove names, beside the personal space's folder, each private
+// space's folder of the user's that holds something: under SpaceStores
+// those beside it (~/alice/journal beside ~/alice/home), none of another
+// user's nor a folder no private space has (~/alice/Notes); under
+// OneStore none, as they are in the personal space's folder; the listing's
+// error handed on (userSpacesBeside).
+func TestUserRemoveNamesThePrivateSpacesBeside(t *testing.T) {
+	listed := map[string][]string{
+		"spaces/~": {"spaces/~/alice", "spaces/~/bob"},
+		"~/alice":  {"~/alice/notes", "~/alice/home", "~/alice/journal", "~/alice/Notes", "~/alice/home/x"},
+	}
+	folders := func(under string) ([]string, error) { return listed[under], nil }
+	for l, want := range map[place.StoreLayout][]string{place.OneStore: nil, place.SpaceStores: {"~/alice/journal", "~/alice/notes"}} {
+		if got, err := userSpacesBeside(l, folders, "alice"); err != nil || !slices.Equal(got, want) {
+			t.Errorf("layout %d: %v, %v; want %v", l, got, err, want)
+		}
+	}
+	failed := errors.New("unlisted")
+	if _, err := userSpacesBeside(place.SpaceStores, func(string) ([]string, error) { return nil, failed }, "alice"); err != failed {
+		t.Errorf("a failed listing: %v, want it handed on", err)
 	}
 }
