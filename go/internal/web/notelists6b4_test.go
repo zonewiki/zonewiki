@@ -30,21 +30,29 @@ func TestNoteLists6b4(t *testing.T) {
 		task = wikitest.NewTask(ph, t, wk, "alice", "Mine", true)
 	})
 	sv, alice := web(wk), &shared.Req{User: asker.User("alice")}
-	l := wk.Store.Layout()
-	got, ok := sv.noteLists(alice, 5, rawJSON6b2c(t, []any{board, "", secret, "nolist", nil}))
-	if !ok || len(got) != 5 || got[4] != nil {
-		t.Fatalf("noteLists: %v, %v", got, ok)
+	// Under each layout: under OneStore every From is the top, under
+	// SpaceStores a shared list's (main), the Inbox's (alice's home) and no
+	// list's (no space) differ, so a wrong owner fails there.
+	if s, h, n := place.FromOwner(place.SpaceStores, taskmodel.SharedOwner()), place.FromOwner(place.SpaceStores, taskmodel.UserOwner("alice")), place.FromNowhere(place.SpaceStores); s == h || s == n || h == n {
+		t.Fatalf("SpaceStores Froms not told apart: %v %v %v", s, h, n)
 	}
-	for i, want := range []place.From{place.FromOwner(l, taskmodel.SharedOwner()), place.FromOwner(l, taskmodel.UserOwner("alice")), place.FromNowhere(l), place.FromNowhere(l)} {
-		if got[i] == nil || *got[i] != want {
-			t.Errorf("noteLists[%d] = %v; want %v", i, got[i], want)
+	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores} {
+		got, ok := sv.noteLists(alice, l, 5, rawJSON6b2c(t, []any{board, "", secret, "nolist", nil}))
+		if !ok || len(got) != 5 || got[4] != nil {
+			t.Fatalf("%v, noteLists: %v, %v", l, got, ok)
+		}
+		for i, want := range []place.From{place.FromOwner(l, taskmodel.SharedOwner()), place.FromOwner(l, taskmodel.UserOwner("alice")), place.FromNowhere(l), place.FromNowhere(l)} {
+			if got[i] == nil || *got[i] != want {
+				t.Errorf("%v, noteLists[%d] = %v; want %v", l, i, got[i], want)
+			}
 		}
 	}
-	if got, ok := sv.noteLists(alice, 2, nil); !ok || !slices.Equal(got, []*place.From{nil, nil}) {
+	l := wk.Store.Layout()
+	if got, ok := sv.noteLists(alice, l, 2, nil); !ok || !slices.Equal(got, []*place.From{nil, nil}) {
 		t.Errorf("no lists: %v, %v", got, ok)
 	}
 	for _, bad := range []any{[]string{""}, "x", []int{1, 2}} {
-		if got, ok := sv.noteLists(alice, 2, rawJSON6b2c(t, bad)); ok {
+		if got, ok := sv.noteLists(alice, l, 2, rawJSON6b2c(t, bad)); ok {
 			t.Errorf("noteLists(%v): %v, ok", bad, got)
 		}
 	}

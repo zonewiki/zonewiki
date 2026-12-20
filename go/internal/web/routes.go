@@ -724,7 +724,7 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	out := M{}
+	out, l := M{}, sv.wk.Store.Layout()
 	for _, key := range []string{"notes", "comments"} {
 		var texts []string
 		if !data.Null(key) {
@@ -741,12 +741,12 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 		}
 		var lists []*place.From
 		if key == "notes" {
-			if lists, ok = sv.noteLists(rq, len(texts), data["note_lists"]); !ok {
+			if lists, ok = sv.noteLists(rq, l, len(texts), data["note_lists"]); !ok {
 				badRequestPage(w)
 				return
 			}
 		}
-		out[key] = sv.renderNotes(rq, notesOf(sv.wk.Store.Layout(), texts, tasks, lists), key == "comments")
+		out[key] = sv.renderNotes(rq, notesOf(l, texts, tasks, lists), key == "comments")
 		if key == "notes" {
 			// Where each one's boxes are in its text: the dialog ticks there.
 			marks := make([][]int, len(texts))
@@ -783,9 +783,9 @@ func (sv *Server) noteTasks(rq *shared.Req, n int, ids json.RawMessage) ([]*acce
 // noteLists: where each of n texts' task is going that refs names (a
 // JSON list of n list refs or nulls, or null or nothing: none): for a
 // ref, the From of the owner a task put in that list by the user would
-// have (Tasks.ListOwner), from no space where it names no list they
-// see; nil for null. False where refs is not such a list.
-func (sv *Server) noteLists(rq *shared.Req, n int, refs json.RawMessage) ([]*place.From, bool) {
+// have (Tasks.ListOwner) under the layout l, from no space where it names
+// no list they see; nil for null. False where refs is not such a list.
+func (sv *Server) noteLists(rq *shared.Req, l place.StoreLayout, n int, refs json.RawMessage) ([]*place.From, bool) {
 	out := make([]*place.From, n)
 	if jsonobj.IsNull(refs) {
 		return out, true
@@ -794,7 +794,6 @@ func (sv *Server) noteLists(rq *shared.Req, n int, refs json.RawMessage) ([]*pla
 	if !ok || len(given) != n {
 		return nil, false
 	}
-	l := sv.wk.Store.Layout()
 	for i, ref := range given {
 		if ref == nil {
 			continue
