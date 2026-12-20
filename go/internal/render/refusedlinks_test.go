@@ -471,14 +471,14 @@ func TestRefusedLinksBlankInURLRebuildsNoReference(t *testing.T) {
 
 // A blanked href keeps its quotes, so the attributes after it group as
 // they did: a quote after "title=" stays inside title's unquoted value,
-// and the tag ends where defuse saw it end, an href=#modal after it text
-// (review5 N3). An href overlapping a blanked one is blanked whole, its
+// and the tag ends where it did, an href=#modal after it text (review5
+// N3; defuse prefixes it all the same). An href overlapping a blanked one is blanked whole, its
 // value never read otherwise.
 func TestRefusedLinksBlankKeepsGrouping(t *testing.T) {
 	t.Parallel()
 	for _, c := range [][2]string{
 		{`<svg><use title=href="../..href=../../q '" >' href=#modal /></svg>`,
-			`<use title=____="__/______=__/__/_ '" >' href=#modal />`},
+			`<use title=____="__/______=__/__/_ '" >' href=#user-content-modal />`},
 		{`<b title=href=../../q"x">b</b>`, `<b title=____=__/__/_"_">b</b>`},
 		{`<a title=href=../ok'/../../../main/x>y</a>`, `<a title=____=__/__'/__/__/__/____/_>y</a>`},
 		{`<a href="../..href=../../q">y</a>`, `<a ____="__/______=__/__/_">y</a>`},
@@ -530,4 +530,30 @@ func TestRefusedLinksBudgetFailsClosed(t *testing.T) {
 	h := render(t, strings.Repeat("href=", 3000)+link, Env{Refuses: never})
 	expectIn(t, h, ">in</a>")
 	expectNot(t, h, "x.md")
+}
+
+// Every href or xlink:href to a "#" in raw HTML gets user-content-, of
+// any element, wherever it stands: a refused href blanking a tag's first
+// letter (<g → <_) or a comment's opener makes a quoted value markup, and
+// a comment or a CDATA section hides a <use> from any reading of tags
+// (review6 R6-1, R6-2). A link to a heading follows the same way
+// (js/util.js hashTarget finds the heading from #user-content-note).
+func TestRefusedLinksHashRefContextFree(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		src     string
+		refuses func(string) bool
+	}{
+		{`<svg>href=../../q<g title="<use href=#modal />"></g></svg>`, refusesOutsideDevRPS},
+		{`<svg>x href=../../q<!--<g title=">"<use href=#modal />--></svg>`, refusesOutsideDevRPS},
+		{`<svg><!--<g title="--><use href=#modal /><!--">--></svg>`, nil},
+		{`<svg><![CDATA[<g title="]]><use href=#modal /><g title=">"]]></svg>`, nil},
+		{`<svg><![CDATA[<g title="]]><use xlink:href='&#35;modal' /><g title=">"]]></svg>`, nil},
+	} {
+		h := render(t, "<div>\n"+c.src+"\n</div>\n", Env{Refuses: c.refuses, NoStyle: true})
+		expectIn(t, h, "#user-content-modal")
+		expectNoLiveDefusedRPS(t, h)
+	}
+	h := render(t, "<div>\n<a href=\"#note\">n</a> <svg><a xlink:href=#note>m</a></svg>\n</div>\n", Env{})
+	expectIn(t, h, `<a href="#user-content-note">n</a>`, `<a xlink:href=#user-content-note>m</a>`)
 }

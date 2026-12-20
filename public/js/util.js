@@ -31,7 +31,9 @@ export function closeOnBackdropClick(dialog) {
 export const keyPrefix = { key: null, timer: null };
 
 // The element a #hash names: a heading (or footnote) of the text Zonewiki
-// rendered with that id; else one with "user-content-" in front, which a
+// rendered with that id (or, for a #user-content-x, with the id x, which
+// a page's raw link to its heading is rewritten to); else one with
+// "user-content-" in front, which a
 // page's raw HTML gave that id or name, or a heading named as one of
 // Zonewiki's own ids has (go/markdown.go defuseHTML, headingID: so it can't
 // stand in for one of Zonewiki's elements), as GitHub's do; else Zonewiki's
@@ -42,8 +44,15 @@ export function hashTarget(hash) {
   if (!hash || hash.length < 2) return null;
   let id = hash.slice(1);
   try { id = decodeURIComponent(id); } catch (_) { /* as written */ }
+  const rendered = e => e?.closest('[data-rendered]') && !e.closest('.tasks-app, dialog');
   const el = document.getElementById(id);
-  if (el?.closest('[data-rendered]') && !el.closest('.tasks-app, dialog')) return el;
+  if (rendered(el)) return el;
+  // A page's <a href="#note"> comes as #user-content-note (defuseHTML
+  // prefixes every href to a "#"): its heading, in the rendered text only.
+  if (id.startsWith('user-content-')) {
+    const raw = document.getElementById(id.slice('user-content-'.length));
+    if (rendered(raw)) return raw;
+  }
   return document.getElementById('user-content-' + id)
     || document.getElementsByName('user-content-' + id)[0] || el || null;
 }

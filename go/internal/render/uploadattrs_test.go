@@ -59,7 +59,7 @@ func TestUploadAttrsResolveRawHTMLLinks(t *testing.T) {
 		{`<img data-src="_assets/a.png" srcx="_assets/a.png">`, `<img data-src="_assets/a.png" srcx="_assets/a.png">`},
 		{`<img src>_assets/a.png`, `<img src>_assets/a.png`},
 		// Not upload links, or not tags.
-		{`<a href="https://x.example/_assets/a.png">x</a> <a href="#n">n</a>`, `<a href="https://x.example/_assets/a.png">x</a> <a href="#n">n</a>`},
+		{`<a href="https://x.example/_assets/a.png">x</a> <a href="#n">n</a>`, `<a href="https://x.example/_assets/a.png">x</a> <a href="#user-content-n">n</a>`},
 		{`<!-- <img src="_assets/a.png"> -->`, `<!-- <img src="_assets/a.png"> -->`},
 		{"<div>\na </img src=\"_assets/a.png\"> b", `a </img src="_assets/a.png"> b`},
 		{"<div>\n<style>\n<img src=\"_assets/a.png\">\n</style>\n<img src=\"_assets/b.png\">\n</div>\n",
