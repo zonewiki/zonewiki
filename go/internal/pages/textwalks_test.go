@@ -304,7 +304,8 @@ func TestWalkLinksReadsOneSideWritesAnother(t *testing.T) {
 func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 	t.Parallel()
 	text := "![m](/_assets/m.png) [x]: /_assets/r.png <img src=\"/_assets/h.png\" srcset=\"/_assets/s1.png 1x, /uploads/dev/s2.png 2x\">\n" +
-		"<a href=/_assets/u.png>u</a> <video poster='/_assets/p.png'></video> <https://wiki.example.org/_assets/auto.png> `<img src=\"/_assets/c.png\">`\n"
+		"<a href=/_assets/u.png>u</a> <video poster='/_assets/p.png'></video> <https://wiki.example.org/_assets/auto.png> `<img src=\"/_assets/c.png\">`\n" +
+		"<IMG SRC='/_assets/up.png'> <img SrcSet='/_assets/q1.png 1x,/_assets/q2.png 2x'> <img srcset=/_assets/n1.png> <A HREF=/_assets/a.png>a</A>\n"
 	masked, _ := mdtext.MaskCode(text)
 	var got []string
 	for _, r := range UploadRefs(masked, "wiki.example.org", nil) {
@@ -312,7 +313,9 @@ func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 	}
 	want := []string{"m.png html=false srcset=false", "r.png html=false srcset=false", "h.png html=true srcset=false",
 		"s1.png html=true srcset=true", "s2.png html=true srcset=true", "u.png html=true srcset=false",
-		"p.png html=true srcset=false", "auto.png html=false srcset=false"}
+		"p.png html=true srcset=false", "auto.png html=false srcset=false",
+		"up.png html=true srcset=false", "q1.png html=true srcset=true", "q2.png html=true srcset=true",
+		"n1.png html=true srcset=true", "a.png html=true srcset=false"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the refs:\n got %q\nwant %q", got, want)
 	}
