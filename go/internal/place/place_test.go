@@ -259,12 +259,15 @@ func TestSpacedUploadLinksTakeANameOnlyWhereItsFileIs(t *testing.T) {
 			t.Errorf("%q without exists: %q", in, got)
 		}
 	}
-	// Every file there: still each link alone (round 1's lines).
+	// Every file there: still each link alone (round 1's lines), and no
+	// name read past a line's end, a quote or an angle bracket.
 	all := func(string) bool { return true }
 	for in, want := range map[string][]string{
 		"[p](_assets/a.pdf?v=1) [b](_assets/c.pdf) [d](_assets/e f.pdf)": {"_assets/c.pdf", "_assets/e f.pdf"},
 		"[a](_assets/notes) and [b](_assets/y z.pdf)":                    {"_assets/y z.pdf"},
 		"[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)":                   {"/_assets/c d.pdf"},
+		// A name ends at a line's end, a quote or an angle bracket.
+		"[a](_assets/x y\nz.pdf)": nil, "[a](_assets/x y\"z.pdf)": nil, "[a](_assets/x y<z.pdf)": nil,
 	} {
 		if got := targets(in, all); !slices.Equal(got, want) {
 			t.Errorf("%q, every file there: %q, want %q", in, got, want)
