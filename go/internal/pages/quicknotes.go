@@ -26,9 +26,18 @@ import (
 	"zonewiki/internal/store"
 )
 
-// NoteDate: the day a note was created (YYYY-MM-DD).
-func NoteDate(slug string) string {
-	m := place.QuicknoteRE.FindStringSubmatch(slug)
+// NoteDate: the day a note was created (YYYY-MM-DD), its slug read as
+// the wiki's layout files notes (StoreLayout.QuicknoteRE).
+func (pg *Pages) NoteDate(slug string) string { return noteDate(pg.Layout().QuicknoteRE(), slug) }
+
+// NoteDate: Pages.NoteDate as today's layout files notes, for the
+// callers above pages until they ask the wiki's (R7g; R7h removes it).
+func NoteDate(slug string) string { return noteDate(place.QuicknoteRE, slug) }
+
+// noteDate: the day in a note's slug as re reads it (its first group the
+// note's timestamp); "" for a slug no note's.
+func noteDate(re *regexp.Regexp, slug string) string {
+	m := re.FindStringSubmatch(slug)
 	if m == nil {
 		return ""
 	}
@@ -36,7 +45,13 @@ func NoteDate(slug string) string {
 }
 
 // AppendHeading: the section heading a note gets on the page it is
-// appended to: its title and its day.
+// appended to: its title and its day (Pages.NoteDate).
+func (pg *Pages) AppendHeading(slug, title string) string {
+	return title + " (" + pg.NoteDate(slug) + ")"
+}
+
+// AppendHeading: Pages.AppendHeading as today's layout files notes, for
+// the callers above pages until they ask the wiki's (R7g; R7h removes it).
 func AppendHeading(slug, title string) string { return title + " (" + NoteDate(slug) + ")" }
 
 // CreateQuicknote makes a note named after title (a / in it is a
@@ -160,7 +175,7 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 	}
 	date := ""
 	if keepDate {
-		date = NoteDate(slug)
+		date = pg.NoteDate(slug)
 	}
 	newSlug := mdtext.PromotedSlug(folder, name, date)
 	if err := pg.CheckQuicknoteMove(user, slug, newSlug, yes); err != nil {

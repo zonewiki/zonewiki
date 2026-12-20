@@ -145,7 +145,7 @@ func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in f
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
 	l := pg.Layout()
-	files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(place.SpacesFolder())})
+	files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: placesScope(l)})
 	if err != nil {
 		return shared.PendingUnknown(err)
 	}
@@ -193,6 +193,17 @@ func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in f
 		}
 	}
 	return nil
+}
+
+// placesScope: the folders of the places others' files may lie in
+// uncommitted (CommitOthersDrafts) under the layout l: spaces/ where the
+// main space's folder is the top (OneStore), else all but the main
+// space's folder.
+func placesScope(l place.StoreLayout) storage.Scope {
+	if main := l.MainFolder(); main != "" {
+		return storage.Whole().But(main)
+	}
+	return storage.Under(place.SpacesFolder())
 }
 
 // CommitFile commits the uncommitted file at rel (from the wiki's folder)

@@ -4,14 +4,19 @@ import (
 	"context"
 	"maps"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -249,5 +254,75 @@ func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
 				t.Errorf("%s: %s left after a start", c.name, rel)
 			}
 		}
+	}
+}
+
+// What lies uncommitted in a group's folder the writer isn't in, or in
+// another user's personal space, is committed first under SpaceStores
+// too, in that space's store, under the folder's name.
+func TestSpacedCallersOthersFilesSavedUnderTheirFolder(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	if store.OpenerInUse() != nil {
+		t.Skip("the wiki kept in another store")
+	}
+	for _, c := range []struct{ key, files, want string }{
+		{"dev", "dev/a.md dev/b.md", "Save 2 files in dev"},
+		{"~/alice/home", "~/alice/home/a.md ~/alice/home/notes/b.md", "Save 2 files in ~/alice/home"},
+	} {
+		cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+		ph := sharedtest.HoldPages(t, cn)
+		cn.Cfg.Caps.History = true
+		writeTestPage(t, cn, "main/index.md")
+		writeTestPage(t, cn, path.Join(c.key, "index.md"))
+		cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", storage.StoreKey(c.key)})
+		if err := cn.GitSetup(); err != nil { // each store's repository, holding its first commit
+			t.Fatal(err)
+		}
+		for _, rel := range strings.Fields(c.files) {
+			writeTestPage(t, cn, rel)
+		}
+		if err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil); err != nil {
+			t.Fatal(err)
+		}
+		repo := filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.key))
+		out, _ := exec.Command("git", "-C", repo, "log", "-1", "--format=%s").Output()
+		if got := strings.TrimSpace(string(out)); got != c.want {
+			t.Errorf("the commit of %s: %q, want %q", c.files, got, c.want)
+		}
+	}
+}
+
+// A note's day is read from its slug as the wiki's layout files notes:
+// at the top of ~/alice/home under SpaceStores, of spaces/~/alice under
+// OneStore; a slug of the other layout, in another case or below a
+// folder is no note's.
+func TestSpacedCallersNoteDate(t *testing.T) {
+	const stamp = "2026-10-27_09-30-00_idea"
+	one := testPages(t, map[string]string{"index": "# Home\n"})
+	pg := spacedCallersPages(t, map[string]string{"main/index": "# Home\n"}, "main")
+	for _, c := range []struct {
+		pg        *Pages
+		slug, day string
+	}{
+		{one, "spaces/~/alice/" + stamp, "2026-10-27"},
+		{one, "~/alice/home/" + stamp, ""},
+		{pg, "~/alice/home/" + stamp, "2026-10-27"},
+		{pg, "spaces/~/alice/" + stamp, ""},
+		{pg, stamp, ""},
+		{pg, "~/Alice/home/" + stamp, ""},
+		{pg, "~/alice/home/notes/" + stamp, ""},
+		{pg, "~/alice/journal/" + stamp, ""},
+	} {
+		if got := c.pg.NoteDate(c.slug); got != c.day {
+			t.Errorf("%v: NoteDate(%q) = %q, want %q", c.pg.Layout() == place.SpaceStores, c.slug, got, c.day)
+		}
+	}
+	if got := pg.AppendHeading("~/alice/home/"+stamp, "Idea"); got != "Idea (2026-10-27)" {
+		t.Errorf("SpaceStores: AppendHeading %q", got)
+	}
+	if got := one.AppendHeading("spaces/~/alice/"+stamp, "Idea"); got != "Idea (2026-10-27)" || AppendHeading("spaces/~/alice/"+stamp, "Idea") != got {
+		t.Errorf("OneStore: AppendHeading %q", got)
 	}
 }
