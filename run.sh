@@ -467,7 +467,8 @@ case "${1:-up}" in
     # arithmetic once more as a plain go build has it, without the simd
     # experiment the image sets; and the fault matrix's build, -tags
     # faultpoints, of the two packages it changes, and the wiki's naming
-    # killed at each write of a start; and the SQLite store's build, -tags
+    # killed at each write of a start, and the format killed at each of its
+    # points; and the SQLite store's build, -tags
     # sqlitestore, vetted, its packages tested (the SQLite tests of the store, the root, access, spaces, shared, pages, tasks, content, mcp and web, and the sqlite case of spaces', shared's, pages' and tasks' OnEveryStore ones; search's, news's and wikitest's suites on it), and a plain build's modules
     # checked as the release's are (scripts/released-modules.sh); each
     # package's own coverage from the race run against go/owncoverage.txt,
@@ -524,7 +525,7 @@ case "${1:-up}" in
          cd go && echo "==> go test -race, and each package'"'"'s own coverage" >&2 && prof=$(mktemp) &&
            CGO_ENABLED=1 $nodac go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $nodac go test ./internal/encoder &&
-           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/pages ./internal/wiki && $nodac go test -tags faultpoints ./internal/atomicfile ./internal/store && $nodac go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki &&
+           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints . ./internal/atomicfile ./internal/store ./internal/pages ./internal/wiki && $nodac go test -tags faultpoints ./internal/atomicfile ./internal/store && $nodac go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki && $nodac go test -tags faultpoints -run '^TestFormatKillLoop' . &&
            echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest ./internal/web && $nodac go test -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest && $nodac go test -tags sqlitestore -run SQLite . ./internal/store ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/web && $nodac go test -tags sqlitestore -run 'OnEveryStore/^sqlite$' ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks &&
            go build -tags sqlitestore -o /dev/null . && plain=$(mktemp) && go build -o "$plain" . && sh ../scripts/released-modules.sh "$plain"
        }

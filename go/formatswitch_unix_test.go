@@ -421,3 +421,15 @@ func TestFormatThreeAfterSwitchRefused(t *testing.T) {
 		}
 	}
 }
+
+// formatSwitchMainIn: zonewiki format with args on the wiki in dir, as a
+// process runs it (stdout and stderr its own); its exit code. For a test
+// binary run again (the fault matrix's build reaches the wiki through it).
+func formatSwitchMainIn(dir string, args ...string) int {
+	return formatMain(wiki.NewWiki(), args, func(k string) string {
+		if k == "ZONE_DATA" {
+			return dir
+		}
+		return ""
+	}, os.Stdout, os.Stderr)
+}
