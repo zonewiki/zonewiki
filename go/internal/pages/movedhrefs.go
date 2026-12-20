@@ -71,7 +71,7 @@ func linkRefs(masked string, exists func(target string) bool, format bool) []Rel
 		}
 		if t, ok := spaced[i]; ok {
 			refs = append(refs, RelUploadRef{start: t[0], end: t[1], Link: masked[t[0]:t[1]]})
-		} else if start, end, ok := mdDestination(masked, i+2); ok {
+		} else if start, end, ok := mdDestination(masked, i+2); ok && (!format || masked[i+1] == '(' || defEnds(masked, end)) {
 			refs = append(refs, RelUploadRef{start: start, end: end, Link: masked[start:end]})
 		}
 	}
@@ -183,9 +183,10 @@ func (o *formatOpeners) opens(s string, i int) bool {
 
 // refDefLabel: whether the "]" at i in s ends a reference definition's
 // label: "[" at its line's start, after up to 3 spaces (and a quote's
-// ">"s), the label not blank, no "[" or "]" in it unescaped, not a
-// footnote's ("[^"). A list item's line is left out: there "[x]:" is a
-// task box more often than a definition.
+// ">"s or a list item's marker, each with up to 3 spaces after it: a
+// definition in a list item is one too, the render having no task boxes),
+// the label not blank, no "[" or "]" in it unescaped, not a footnote's
+// ("[^").
 func refDefLabel(s string, i int) bool {
 	line := s[strings.LastIndexByte(s[:i], '\n')+1 : i]
 	for {
@@ -193,10 +194,14 @@ func refDefLabel(s string, i int) bool {
 		if len(line)-len(t) > 3 {
 			return false
 		}
-		if line = t; !strings.HasPrefix(line, ">") {
+		line = t
+		if strings.HasPrefix(line, ">") {
+			line = line[1:]
+		} else if n := listMarker(line); n > 0 {
+			line = line[n:]
+		} else {
 			break
 		}
-		line = line[1:]
 	}
 	if !strings.HasPrefix(line, "[") || strings.HasPrefix(line, "[^") || strings.TrimSpace(line[1:]) == "" {
 		return false
@@ -207,6 +212,36 @@ func refDefLabel(s string, i int) bool {
 		}
 	}
 	return true
+}
+
+// defEnds: what follows a reference definition's destination ending at
+// end in s ends it, as CommonMark reads one: the line's end, or a title
+// opening ("[x]: done today" is words).
+func defEnds(s string, end int) bool {
+	rest := strings.TrimLeft(s[end:], " \t")
+	return rest == "" || strings.IndexByte("\r\n\"'(", rest[0]) >= 0
+}
+
+// listMarker: the length of the list item's marker line starts with ("-",
+// "*", "+", or up to 9 digits and "." or ")"), followed by a space; 0
+// where it starts with none.
+func listMarker(line string) int {
+	n := 0
+	for n < len(line) && n < 9 && line[n] >= '0' && line[n] <= '9' {
+		n++
+	}
+	switch {
+	case n > 0 && n < len(line) && (line[n] == '.' || line[n] == ')'):
+		n++
+	case n == 0 && line != "" && strings.IndexByte("-*+", line[0]) >= 0:
+		n = 1
+	default:
+		return 0
+	}
+	if n < len(line) && line[n] == ' ' {
+		return n + 1
+	}
+	return 0
 }
 
 // linkOpener: where the "[" is that the "]" at i closes (as opens reads

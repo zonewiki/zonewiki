@@ -315,6 +315,41 @@ func EveryAttrLink(text []byte) []AttrLink {
 	return attrLinks(text, true)
 }
 
+// AttrValue: where the value of an attribute of a raw-HTML start tag is
+// written (Start, End: its bytes, without the quotes), and whether it is
+// a srcset's.
+type AttrValue struct {
+	Start, End int
+	Srcset     bool
+}
+
+// AttrValues: the values of every attribute of every start tag in text (a
+// page's, code masked), each once, in order, read as AttrLinks reads its
+// tags (each from its own "<"): where a link written into raw HTML is to
+// be escaped for its value (data-src, title and the rest too, not only the
+// ones the render resolves), and never anywhere outside a tag.
+func AttrValues(text []byte) []AttrValue {
+	var out []AttrValue
+	seen := map[int]bool{}
+	for i := 0; i < len(text); i++ {
+		if text[i] != '<' || i+1 >= len(text) || !asciiLetter(text[i+1]) {
+			continue
+		}
+		end, spans := tagAttrs(text, tagNameEnd(text, i+1), true)
+		if end < 0 {
+			continue
+		}
+		for _, v := range spans {
+			if !seen[v.start] {
+				seen[v.start] = true
+				out = append(out, AttrValue{v.start, v.end, v.srcset})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b AttrValue) int { return a.Start - b.Start })
+	return out
+}
+
 // attrLinks: AttrLinks' links, and the refused ones too where refused.
 func attrLinks(text []byte, refused bool) []AttrLink {
 	var out []AttrLink
@@ -323,7 +358,7 @@ func attrLinks(text []byte, refused bool) []AttrLink {
 		if text[i] != '<' || i+1 >= len(text) || !asciiLetter(text[i+1]) {
 			continue
 		}
-		end, spans := tagAttrs(text, tagNameEnd(text, i+1))
+		end, spans := tagAttrs(text, tagNameEnd(text, i+1), false)
 		if end < 0 { // runs to text's end: no tag the render reads
 			continue
 		}
@@ -432,7 +467,7 @@ func markupAt(raw []byte, i int) (next int, spans []attrSpan) {
 	case len(rest) > 0 && (rest[0] == '!' || rest[0] == '?'):
 		return closeAfter(raw, i+2), nil
 	case len(rest) > 1 && rest[0] == '/' && asciiLetter(rest[1]):
-		end, _ := tagAttrs(raw, tagNameEnd(raw, i+2))
+		end, _ := tagAttrs(raw, tagNameEnd(raw, i+2), false)
 		return end, nil
 	case len(rest) > 0 && rest[0] == '/':
 		return closeAfter(raw, i+2), nil
@@ -447,7 +482,7 @@ func markupAt(raw []byte, i int) (next int, spans []attrSpan) {
 // to raw's end.
 func startTag(raw []byte, i int) (int, []attrSpan) {
 	nameEnd := tagNameEnd(raw, i+1)
-	end, spans := tagAttrs(raw, nameEnd)
+	end, spans := tagAttrs(raw, nameEnd, false)
 	if end < 0 {
 		return -1, nil
 	}
@@ -531,9 +566,9 @@ var linkAttrs = map[string]attrSpan{
 }
 
 // tagAttrs: where the tag whose attributes start at p ends (past its ">")
-// and the values of its upload attributes; -1: it runs to raw's end (no
-// spans).
-func tagAttrs(raw []byte, p int) (int, []attrSpan) {
+// and the values of its upload attributes (every attribute's where
+// every: a srcset's marked so); -1: it runs to raw's end (no spans).
+func tagAttrs(raw []byte, p int, every bool) (int, []attrSpan) {
 	var spans []attrSpan
 	for {
 		for p < len(raw) && (attrSpace(raw[p]) || raw[p] == '/') {
@@ -559,8 +594,8 @@ func tagAttrs(raw []byte, p int) (int, []attrSpan) {
 		if next < 0 {
 			return -1, nil
 		}
-		if span, ok := linkAttrs[name]; ok && ve > vs {
-			span.start, span.end = vs, ve
+		if span, ok := linkAttrs[name]; (ok || every) && ve > vs {
+			span.start, span.end, span.srcset = vs, ve, name == "srcset"
 			spans = append(spans, span)
 		}
 		p = next

@@ -285,7 +285,7 @@ func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) f
 	return func(target string) bool {
 		var p place.Place
 		var name string
-		if r, ok := parseUploadRef(target, host); ok {
+		if r, ok := ParseUploadRef(target, host); ok {
 			p, _ = pg.AddressedPlace(r.Folder)
 			name = r.File
 		} else if name, ok = pagefiles.ResolveUploadIn(pg.Layout(), from, slug, target); ok {
@@ -352,7 +352,7 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 		return slices.ContainsFunc(refs, func(r UploadRef) bool { return start < r.end && r.start < end })
 	}
 	add := func(start, end int, target string) {
-		if r, ok := parseUploadRef(target, host); ok && !taken(start, end) {
+		if r, ok := ParseUploadRef(target, host); ok && !taken(start, end) {
 			r.start, r.end = start, end
 			refs = append(refs, r)
 		}
@@ -385,21 +385,16 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 }
 
 // markInHTML: refs (in masked) that are in raw HTML marked so (HTML): in
-// a link attribute render.AttrLinks reads, or in a srcset's value
-// (Srcset too).
+// the value of any attribute of a tag (render.AttrValues: a link
+// attribute the render reads, data-src, title and the rest), Srcset too
+// in a srcset's; a srcset= written outside a tag is text, and marks none.
 func markInHTML(masked string, refs []UploadRef) {
-	mark := func(start, end int, srcset bool) {
+	for _, v := range render.AttrValues([]byte(masked)) {
 		for i, r := range refs {
-			if start <= r.start && r.end <= end {
-				refs[i].HTML, refs[i].Srcset = true, r.Srcset || srcset
+			if v.Start <= r.start && r.end <= v.End {
+				refs[i].HTML, refs[i].Srcset = true, r.Srcset || v.Srcset
 			}
 		}
-	}
-	for _, a := range render.AttrLinks([]byte(masked)) {
-		mark(a.Start, a.End, a.Srcset)
-	}
-	for _, m := range srcsetRE.FindAllStringSubmatchIndex(masked, -1) {
-		mark(m[0], m[1], true)
 	}
 }
 
@@ -438,11 +433,11 @@ func opensLink(masked string, i int) bool {
 	return false
 }
 
-// parseUploadRef: target, an address as a page writes it, as a link to an
+// ParseUploadRef: target, an address as a page writes it, as a link to an
 // upload: the wiki's own address before it kept (host; another site's is
 // none), the space's folder, the file (percent-encoding read) and what
 // follows its name. ok false for anything else.
-func parseUploadRef(target, host string) (UploadRef, bool) {
+func ParseUploadRef(target, host string) (UploadRef, bool) {
 	var r UploadRef
 	if i := strings.Index(target, "://"); i >= 0 {
 		scheme, rest := strings.ToLower(target[:i]), target[i+3:]
@@ -646,7 +641,7 @@ func WalkUploads(text, host string, there func(target string) bool, abs func(Upl
 func (plan UploadPlan) takes(oldSlug string, from place.Place) func(target string) bool {
 	taken := plan.names[oldSlug]
 	return func(target string) bool {
-		if r, ok := parseUploadRef(target, plan.host); ok {
+		if r, ok := ParseUploadRef(target, plan.host); ok {
 			_, ok = taken[r.Folder+"/"+r.File]
 			return ok
 		}

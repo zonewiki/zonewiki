@@ -297,15 +297,17 @@ func TestWalkLinksReadsOneSideWritesAnother(t *testing.T) {
 	}
 }
 
-// UploadRefs tells a link in raw HTML (an attribute the render reads, a
-// srcset's value) from a markdown one, so that a caller of WalkUploads
+// UploadRefs tells a link in raw HTML (in any attribute of a tag: one the
+// render reads, a srcset's value, data-src, title) from a markdown one,
+// and a srcset= written outside a tag is text, so that a caller of WalkUploads
 // escapes what it writes there (AttrHref), as TakenText does for
 // relative ones.
 func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 	t.Parallel()
 	text := "![m](/_assets/m.png) [x]: /_assets/r.png <img src=\"/_assets/h.png\" srcset=\"/_assets/s1.png 1x, /uploads/dev/s2.png 2x\">\n" +
 		"<a href=/_assets/u.png>u</a> <video poster='/_assets/p.png'></video> <https://wiki.example.org/_assets/auto.png> `<img src=\"/_assets/c.png\">`\n" +
-		"<IMG SRC='/_assets/up.png'> <img SrcSet='/_assets/q1.png 1x,/_assets/q2.png 2x'> <img srcset=/_assets/n1.png> <A HREF=/_assets/a.png>a</A>\n"
+		"<IMG SRC='/_assets/up.png'> <img SrcSet='/_assets/q1.png 1x,/_assets/q2.png 2x'> <img srcset=/_assets/n1.png> <A HREF=/_assets/a.png>a</A>\n" +
+		"<img data-src=\"/_assets/d.png\" title='/_assets/t.png'> words srcset=\"/_assets/w.png 1x\"\n"
 	masked, _ := mdtext.MaskCode(text)
 	var got []string
 	for _, r := range UploadRefs(masked, "wiki.example.org", nil) {
@@ -315,7 +317,8 @@ func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 		"s1.png html=true srcset=true", "s2.png html=true srcset=true", "u.png html=true srcset=false",
 		"p.png html=true srcset=false", "auto.png html=false srcset=false",
 		"up.png html=true srcset=false", "q1.png html=true srcset=true", "q2.png html=true srcset=true",
-		"n1.png html=true srcset=true", "a.png html=true srcset=false"}
+		"n1.png html=true srcset=true", "a.png html=true srcset=false",
+		"d.png html=true srcset=false", "t.png html=true srcset=false", "w.png html=false srcset=false"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the refs:\n got %q\nwant %q", got, want)
 	}
@@ -361,19 +364,20 @@ func TestWalkFormatLinksLeaveEscapedMdLinks(t *testing.T) {
 }
 
 // WalkFormatLinks hands a "]:" only where it ends a reference
-// definition's label at a line's start (up to 3 spaces, in a quote too)
-// and a "](" only after a link's own "[": not a wikilink's, a footnote's
-// ([^1]), a task box's in a list or a "](" no "[" opens (review 2, N3).
+// definition's label at a line's start (up to 3 spaces, in a quote or a
+// list item too) whose destination ends the line or opens a title, and a
+// "](" only after a link's own "[": not a wikilink's, a footnote's ([^1]),
+// words after a "[x]:" in a list or a "](" no "[" opens (review 2, N3).
 func TestWalkFormatLinksOnlyRealLinks(t *testing.T) {
 	t.Parallel()
-	text := "[[idea]]: notes here\n[^1]: footnote text\n- [x]: done today\ntext ]( /page/a)\n[[idea]](/page/b) [^2](/page/c)\n\n" +
+	text := "[[idea]]: notes here\n[^1]: footnote text\n- [x]: done today\n- [y]: /page/y\n2) [z]: /page/z \"T\"\ntext ]( /page/a)\n[[idea]](/page/b) [^2](/page/c)\n\n" +
 		"[r]: /page/r\n   [s]: /page/s\n> [t]: /page/t\n    [u]: /page/u\n[v\\]]: /page/v\nw [x]: /page/x\n"
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return h, true }
 	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
 		t.Errorf("WalkFormatLinks changed it: %q", got)
 	}
-	if w := []string{"/page/r", "/page/s", "/page/t", "/page/v"}; !slices.Equal(hrefs, w) {
+	if w := []string{"/page/y", "/page/z", "/page/r", "/page/s", "/page/t", "/page/v"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed %q, want %q", hrefs, w)
 	}
 }
