@@ -23,6 +23,7 @@ const (
 // Converting the zip's notes (ConvertImport).
 const (
 	msgImportNoNotes message = "The zip holds no markdown notes (.md files): there is nothing to import."
+	msgImportNoLink  message = "Nothing was imported: a link to “%s” can't be written where the notes are imported."
 )
 
 // Adding the example pages (ExamplePagesOp).

@@ -395,12 +395,17 @@ func importName(root, zipName string, dokuData bool) string {
 	return zipName
 }
 
-// ConvertImport: the plan of wi's notes, made with opts (importOptions).
+// ConvertImport: the plan of wi's notes, made with opts (importOptions);
+// refused where they are none or a link to one can't be written where
+// they are imported (mdimport.NoLinkError).
 func (wk *Wiki) ConvertImport(wi WaitingImport, opts mdimport.Options) (*mdimport.Plan, error) {
 	opts.Name, opts.Obsidian = wi.Name, wi.Obsidian
 	plan, err := mdimport.Convert(os.DirFS(wi.Notes(wk)), opts)
 	if errors.Is(err, mdimport.ErrNoNotes) {
 		return nil, refusal.Refuse(msgImportNoNotes)
+	}
+	if nl := (*mdimport.NoLinkError)(nil); errors.As(err, &nl) {
+		return nil, refusal.Refuse(msgImportNoLink, nl.Slug)
 	}
 	return plan, err
 }

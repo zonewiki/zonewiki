@@ -633,7 +633,8 @@ func TestImportLinkWritesEveryWikilink(t *testing.T) {
 }
 
 // TestImportFailsWhereLinkWritesNone: a page Link can write no link to
-// (false) fails the plan, which holds no page with [[#Sec|…]] instead.
+// (false) fails the plan with a NoLinkError of the first such page,
+// rather than hold a page with [[#Sec|…]].
 func TestImportFailsWhereLinkWritesNone(t *testing.T) {
 	fsys := fstest.MapFS{
 		"a.md": {Data: []byte("[[b#Sec]]\n")},
@@ -641,7 +642,8 @@ func TestImportFailsWhereLinkWritesNone(t *testing.T) {
 	}
 	o := options()
 	o.Link = func(slug string) (string, bool) { return "", slug != "my-vault/b" }
-	if plan, err := Convert(fsys, o); err == nil || !strings.Contains(err.Error(), "my-vault/b") {
-		t.Errorf("Convert: %v, %v; want it to fail naming my-vault/b", plan, err)
+	plan, err := Convert(fsys, o)
+	if nl := (*NoLinkError)(nil); !errors.As(err, &nl) || nl.Slug != "my-vault/b" || !strings.Contains(err.Error(), "my-vault/b") {
+		t.Errorf("Convert: %v, %v; want a NoLinkError naming my-vault/b", plan, err)
 	}
 }

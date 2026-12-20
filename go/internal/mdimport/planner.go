@@ -23,6 +23,12 @@ import (
 // ErrNoNotes: the folder holds no markdown note to import.
 var ErrNoNotes = errors.New("the folder has no markdown notes (.md files)")
 
+// NoLinkError: Options.Link wrote no link to the page Slug, one of the
+// notes': Convert fails with it, so no page holds a link to nothing.
+type NoLinkError struct{ Slug string }
+
+func (e *NoLinkError) Error() string { return "mdimport: no link to " + e.Slug }
+
 // note: a page of the folder (a markdown file, a DokuWiki page) and the
 // page it becomes.
 type note struct {
@@ -61,7 +67,8 @@ type planner struct {
 // Convert reads the folder fsys and plans it as pages under o.Folder,
 // following the rules in Importing pages in docs/spec/editor.md: a
 // DokuWiki when it holds one's pages/ and no notes (dokuRoot), else
-// markdown notes. It writes nothing; the error is fsys's, or ErrNoNotes.
+// markdown notes. It writes nothing; the error is fsys's, ErrNoNotes or
+// a *NoLinkError.
 func Convert(fsys fs.FS, o Options) (*Plan, error) {
 	if o.Folder == "" {
 		return nil, errors.New("mdimport: no folder to import into")
@@ -127,7 +134,7 @@ func (p *planner) plan(s source) (*Plan, error) {
 	plan.Report = p.rep
 	plan.Index = Page{Slug: p.o.Folder + "/index", Text: p.indexText(s.kind(), notes, head)}
 	if p.noLink != "" {
-		return nil, errors.New("mdimport: no link to " + p.noLink)
+		return nil, &NoLinkError{p.noLink}
 	}
 	return plan, nil
 }
