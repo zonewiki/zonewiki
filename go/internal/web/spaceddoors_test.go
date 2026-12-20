@@ -786,10 +786,9 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 
 // A commit's message in a store bob sees that names a path in alice's
 // private space (a move out of it, say) tells him nothing of it in the
-// history: /changes hides the path as on OneStore. Step 4's (hiddenAs,
-// privateNameRE: design-R7 section 5), not this probe's.
+// history: /changes hides the path as on OneStore (hiddenAs,
+// privateNameRE: design-R7 section 5).
 func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
-	t.Skip("step 4: a message naming another space's path is hidden by hiddenAs/privateNameRE, design-R7 section 5")
 	spacedWk, _, _ := wikitest.DoorsTwins(t)
 	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
 	journal := wikitest.DoorsAims(place.SpaceStores)["journal"].Rel
