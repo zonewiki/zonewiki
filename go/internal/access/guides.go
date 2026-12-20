@@ -74,7 +74,7 @@ func (ac *Access) keepGuidePulls() {
 // guide's or one a guide pulls in: so the write check and what an
 // assistant is given of the guides change together, at once.
 func (ac *Access) ForgetGuideReadings(paths []string) {
-	root := ac.WikiRoot()
+	root, rootOK := guideRootOf(ac.Layout(), ac.WikiRoot())
 	ac.GuidePulls.Lock()
 	wikiReading := ac.GuidePulls.reading
 	ac.GuidePulls.Unlock()
@@ -84,7 +84,7 @@ func (ac *Access) ForgetGuideReadings(paths []string) {
 	touched := false
 	for _, p := range paths {
 		name := filepath.Base(p)
-		if GuideFiles[strings.ToLower(name)] || filepath.Dir(p) == root && GuideAtTop(name) ||
+		if GuideFiles[strings.ToLower(name)] || (!rootOK || filepath.Dir(p) == root) && GuideAtTop(name) ||
 			wikiReading.Counts(p) || spacesReading.Counts(p) {
 			touched = true
 			break
@@ -196,23 +196,33 @@ func (ac *Access) WikiGuideReading() GuideReading {
 }
 
 // wikiGuideReading: WikiGuideReading as it would be with the files of
-// over holding the text over gives (readGuidePulls).
+// over holding the text over gives (readGuidePulls), under the layout of
+// the time: its files at the top of the main space's folder (guideRootOf),
+// its pulls inside that folder (guidePullable). The pulled pages are kept
+// by their paths from the wiki (pulledSlugs), as PlaceOf asks them. Under a
+// layout that is neither the reading is unread (errNoGuideRoot): a page of
+// any place may be one it pulls in (writesUnread).
 func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 	// Its pulls are of the main space's folder alone; PlaceOf would ask
 	// this reading (WikiGuidePulls).
 	main := func(string) place.Place { return place.Everyone() }
-	root, r := ac.WikiRoot(), guideReader{ac: ac, placeOf: main}
+	l, wiki, r := ac.Layout(), ac.WikiRoot(), guideReader{ac: ac, placeOf: main}
+	root, ok := guideRootOf(l, wiki)
+	if !ok {
+		none := func(_, _ string) bool { return false }
+		return GuideReading{pulls: none, unlisted: errNoGuideRoot}
+	}
 	textOf := func(file string) (string, bool) {
 		if text, ok := over[file]; ok {
 			return Deref(text), text != nil
 		}
-		return r.text(root, file)
+		return r.text(wiki, file)
 	}
 	tops := map[string]bool{}
-	atTop := func(slug string) bool { return GuideAtTop(slug + ".md") }
-	r.keep(ac.wikiPages().Names(context.Background(), storage.In(""), func(slug string) bool {
+	atTop := func(slug string) bool { return guideAtTop(l, slug) }
+	r.keep(ac.wikiPages().Names(context.Background(), storage.In(l.MainFolder()), func(slug string) bool {
 		if atTop(slug) {
-			tops[filepath.Join(root, slug+".md")] = true
+			tops[filepath.Join(wiki, filepath.FromSlash(slug)+".md")] = true
 		}
 		return true
 	}), atTop)
@@ -221,12 +231,73 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 			tops[file] = true // one a write makes (a page renamed to wiki-guide)
 		}
 	}
+	// Read inside the main space's folder (Data/main under SpaceStores),
+	// so a pull climbing out of it is none, the rel then the wiki's again.
 	pulls := func(_, target string) bool {
 		rel, inside := pagefiles.RelInside(root, target)
-		return inside && inMainFolder(filepath.ToSlash(rel))
+		return inside && guidePullable(l, slashJoin(l.MainFolder(), filepath.ToSlash(rel)))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
 	return GuideReading{tops, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn}
+}
+
+// errNoGuideRoot: the wiki's guide has no folder under the layout of the
+// time (guideRootOf), so what it pulls in is unread.
+var errNoGuideRoot = errors.New("the wiki's guide has no folder under this layout")
+
+// guideRootOf: the folder of the wiki's guide (absolute, wiki resolved)
+// under the layout l: the main space's folder, wiki itself under
+// OneStore, wiki/main under SpaceStores; false under a layout that is
+// neither.
+func guideRootOf(l place.StoreLayout, wiki string) (string, bool) {
+	switch l {
+	case place.OneStore:
+		return wiki, true
+	case place.SpaceStores:
+		return filepath.Join(wiki, filepath.FromSlash(l.MainFolder())), true // a store's folder is no link
+	}
+	return "", false
+}
+
+// guideAtTop: the page slug (its path from the wiki, without .md) is one
+// of the wiki's guide's own files (GuideAtTop) at the top of the main
+// space's folder under l: "wiki-guide" under OneStore, "main/wiki-guide"
+// under SpaceStores, as spelled. None under a layout that is neither.
+func guideAtTop(l place.StoreLayout, slug string) bool {
+	switch l {
+	case place.OneStore:
+		return !strings.Contains(slug, "/") && GuideAtTop(slug+".md")
+	case place.SpaceStores:
+		name, ok := strings.CutPrefix(slug, l.MainFolder()+"/")
+		return ok && !strings.Contains(name, "/") && GuideAtTop(name+".md")
+	}
+	return false
+}
+
+// guidePullable: rel (slash-separated, from the wiki) lies where the
+// wiki's guide may pull a page in from under l: under OneStore
+// inMainFolder of it cleaned, as before the layouts; under SpaceStores, as
+// spelled, a clean rel in main's store (spacedStore, as PlaceOf reads it)
+// whose rel inside it is pullableIn. Nowhere under a layout that is
+// neither.
+func guidePullable(l place.StoreLayout, rel string) bool {
+	switch l {
+	case place.OneStore:
+		return inMainFolder(path.Clean(rel))
+	case place.SpaceStores:
+		key, inner, ok := spacedStore(rel)
+		return ok && key == l.MainFolder() && pullableIn(inner)
+	}
+	return false
+}
+
+// slashJoin: the rel inside the folder (both slash-separated) as a rel
+// from the wiki: rel where folder is the wiki's top (""), never cleaned.
+func slashJoin(folder, rel string) string {
+	if folder == "" {
+		return rel
+	}
+	return folder + "/" + rel
 }
 
 // guideReader: one reading's reads of the store (wikiGuideReading,
@@ -426,12 +497,14 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 	if ac.writesMain(user) {
 		return nil
 	}
-	root, before := ac.WikiRoot(), ac.ReadGuidePulls(nil)
+	wiki, before := ac.WikiRoot(), ac.ReadGuidePulls(nil)
+	root, rootOK := guideRootOf(ac.Layout(), wiki)
 	read := false
 	for file := range over {
-		rel, ok := pagefiles.RelInside(root, file)
+		rel, ok := pagefiles.RelInside(wiki, file)
 		slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
-		read = read || ok && (filepath.Dir(file) == root && GuideAtTop(filepath.Base(file)) || before[slug])
+		top := (!rootOK || filepath.Dir(file) == root) && GuideAtTop(filepath.Base(file))
+		read = read || ok && (top || before[slug])
 	}
 	if !read {
 		return nil

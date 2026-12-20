@@ -363,7 +363,7 @@ func (ac *Access) placeOfSpaced(rel string, pulls bool) place.Place {
 		if !found {
 			dir = strings.TrimSuffix(dir, ".md")
 		}
-		if ac.wikiGuide(inner, dir, found, pulls) {
+		if ac.wikiGuide(rel, dir, found, pulls) { // the pulls by their paths from the wiki (pulledSlugs)
 			return place.Place{Kind: place.OfGuide}
 		}
 		return place.Everyone()
@@ -438,9 +438,14 @@ func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
 // below a folder of Zonewiki's own (_…, .…). Where the wiki's guide may
 // pull a page in from (WikiGuidePulls), which can't ask PlaceOf.
 func inMainFolder(rel string) bool {
-	if !place.MainHolds(rel) {
-		return false
-	}
+	return place.MainHolds(rel) && pullableIn(rel)
+}
+
+// pullableIn: rel (slash-separated, relative to the main space's folder)
+// is not in or below a folder of Zonewiki's own (_…, .…), nor "..", nor
+// empty or absolute: what inMainFolder and guidePullable ask beside the
+// folder.
+func pullableIn(rel string) bool {
 	parts := strings.Split(rel, "/")
 	for _, part := range parts[:len(parts)-1] {
 		if strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".") || part == ".." {

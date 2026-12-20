@@ -283,6 +283,7 @@ func (ac *Access) GuideRefused(user Asker, slug string) bool {
 // (othersFollow), only who writes p's guides. One place's guide that
 // can't be read leaves the others' pages as they are.
 func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
+	l := ac.Layout()
 	ac.GuidePulls.Lock()
 	ac.keepGuidePulls()
 	wikiFailed := ac.GuidePulls.reading.unreadAny()
@@ -292,7 +293,7 @@ func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 	spacesFailed := ac.imports.reading.unread(p)
 	ac.imports.Unlock()
 	switch {
-	case wikiFailed && inMainFolder(path.Clean(slug)+".md") && !ac.writesGuide(ac.PlaceOf(GuideSlug), user):
+	case wikiFailed && guidePullable(l, slug+".md") && !ac.writesGuide(ac.PlaceOf(slashJoin(l.MainFolder(), GuideSlug)), user):
 		return false
 	case spacesFailed && othersFollow(p) && !ac.writesGuide(p, user):
 		return false
@@ -363,7 +364,7 @@ func (ac *Access) readGuideImports() map[string]bool { return ac.spaceGuidesRead
 // only pages of its own place, so what one space's guides pull in is
 // theirs alone.
 func (ac *Access) spaceGuidesReading() GuideReading {
-	root, r := ac.WikiRoot(), guideReader{ac: ac, placeOf: ac.PlaceOf}
+	l, root, r := ac.Layout(), ac.WikiRoot(), guideReader{ac: ac, placeOf: ac.PlaceOf}
 	textOf := func(file string) (string, bool) { return r.text(root, file) }
 	// A space's guide: a folder's AGENTS.md or CLAUDE.md but those at the
 	// top (not one straight in spaces/ itself either: no one's), where an
@@ -371,7 +372,8 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 	// spaces/ of no user or space) steers no one.
 	var starts []string
 	guide := func(slug string) bool {
-		return GuideFiles[strings.ToLower(path.Base(slug))+".md"] && strings.Contains(slug, "/") && othersFollow(ac.PlaceOf(slug))
+		return GuideFiles[strings.ToLower(path.Base(slug))+".md"] && strings.Contains(slug, "/") && !guideAtTop(l, slug) &&
+			othersFollow(ac.PlaceOf(slug))
 	}
 	r.keep(ac.wikiPages().Names(context.Background(), storage.Whole(), func(slug string) bool {
 		if guide(slug) {
