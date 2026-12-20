@@ -664,8 +664,8 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 // OneStore, where they are in the personal space's folder, and nothing is
 // listed there.
 func userSpacesBeside(l place.StoreLayout, folders func(under string) ([]string, error), name string) ([]string, error) {
-	top := path.Dir(l.UserFolder(name))
-	if probe, ok := l.PrivateSpaceFolder(name, "x"); !ok || path.Dir(probe) != top {
+	top, ok := l.PrivateStoresFolder(name)
+	if !ok || top == l.UserFolder(name) { // in the personal space's folder (OneStore)
 		return nil, nil
 	}
 	held, err := folders(top)
