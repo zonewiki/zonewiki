@@ -42,7 +42,7 @@ internal/taskfiles 1440/1560 92.3%
 internal/tasklogic 430/601 71.5%
 internal/taskmodel 205/212 96.7%
 internal/tasks 2649/3387 78.2%
-internal/tasksyntax 750/859 87.3%
+internal/tasksyntax 754/863 87.4%
 internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
