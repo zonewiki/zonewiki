@@ -287,12 +287,33 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 	}
 }
 
-// Only OneStore folds the case of a folder's names; SpaceStores reads them
-// as spelled, and a layout that is neither folds nothing.
-func TestFoldsCaseIsOneStoresAlone(t *testing.T) {
-	for l, want := range map[place.StoreLayout]bool{place.OneStore: true, place.SpaceStores: false, place.StoreLayout(99): false} {
-		if got := l.FoldsCase(); got != want {
-			t.Errorf("layout %d: %v, want %v", l, got, want)
+// A private space's folder holds the rels below it as the layout reads a
+// rel's place by its names: under OneStore in any case of the space's
+// name, cleaned, as PlaceOf reads spaces/~/alice/Journal/x; under
+// SpaceStores in its store as spelled, an unclean rel no one's; under a
+// layout that is neither, none.
+func TestPrivateFolderHoldsAsTheLayoutReadsNames(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		l           place.StoreLayout
+		folder, rel string
+		want        bool
+	}{
+		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/journal/day", true},
+		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/Journal/a/b", true},
+		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/journal", false},
+		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/notes/day", false},
+		{place.OneStore, "spaces/~/alice/journal", "spaces/~/Alice/journal/day", false},
+		{place.SpaceStores, "~/alice/journal", "~/alice/journal/day", true},
+		{place.SpaceStores, "~/alice/journal", "~/alice/journal/a/b", true},
+		{place.SpaceStores, "~/alice/journal", "~/alice/Journal/day", false},
+		{place.SpaceStores, "~/alice/journal", "~/alice/home/journal/day", false},
+		{place.SpaceStores, "~/alice/journal", "~/alice/journal/a/../day", false},
+		{place.SpaceStores, "~/alice/journal/../journal", "~/alice/journal/day", false},
+		{place.StoreLayout(99), "~/alice/journal", "~/alice/journal/day", false},
+	} {
+		if got := c.l.PrivateFolderHolds(c.folder, c.rel); got != c.want {
+			t.Errorf("layout %d, %s holds %s: %v, want %v", c.l, c.folder, c.rel, got, c.want)
 		}
 	}
 }

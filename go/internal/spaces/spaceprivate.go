@@ -198,26 +198,21 @@ func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func
 }
 
 // privateFolderPages: the pages of folder, the folder of a user's
-// private space name, every one of them by the store's listing (Names):
-// under a layout that folds case (OneStore: spaces/~/<user>/<name>) in
-// any case of its name, as PlaceOf reads a path, listed from the Private;
-// under one that doesn't (SpaceStores: its store, ~/<user>/<name>) as
-// spelled, listed from the folder alone. A listing that isn't whole
-// refuses Only me with nothing written, logged with what it skipped: a
-// page left out would keep a plain list name that the space then reads as
-// its own; but for one that skipped only folders of other names
-// (privateSkipsElsewhere), whose pages none moves.
+// private space name (PrivateSpaceFolder), every one of them by the
+// store's listing (Names) of the folder its user's folders are in, those
+// the layout reads as below it (PrivateFolderHolds: under OneStore in any
+// case of its name, as PlaceOf reads a path; under SpaceStores its store's
+// as spelled). A listing that isn't whole refuses Only me with nothing
+// written, logged with what it skipped: a page left out would keep a
+// plain list name that the space then reads as its own; but for one that
+// skipped only folders of other names (privateSkipsElsewhere), whose
+// pages none moves.
 func (sps *Spaces) privateFolderPages(folder string) ([]pagefiles.PageFile, error) {
-	folds := sps.Layout().FoldsCase()
+	l := sps.Layout()
 	top, name := path.Dir(folder), path.Base(folder)
-	if !folds {
-		top, name = folder, ""
-	}
 	var pages []pagefiles.PageFile
 	err := sps.PageStore().Names(context.Background(), storage.Under(top), func(slug string) bool {
-		rest, in := strings.CutPrefix(slug, top+"/")
-		first, _, below := strings.Cut(rest, "/")
-		if in && (!folds || below && strings.EqualFold(first, name)) {
+		if l.PrivateFolderHolds(folder, slug) {
 			pages = append(pages, pagefiles.PageFile{Path: filepath.Join(sps.Cfg.Data, filepath.FromSlash(slug)+".md"), Slug: slug})
 		}
 		return true
@@ -225,7 +220,7 @@ func (sps *Spaces) privateFolderPages(folder string) ([]pagefiles.PageFile, erro
 	if err != nil {
 		oplog.Logf("only me of %s: %v", folder, err)
 	}
-	if err != nil && (!folds || !privateSkipsElsewhere(err, top, name)) {
+	if err != nil && !privateSkipsElsewhere(err, top, name) {
 		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgPrivatePagesUnlisted, folder)
 	}
 	return pagefiles.SortPages(pages), nil

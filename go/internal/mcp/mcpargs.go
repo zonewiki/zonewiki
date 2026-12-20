@@ -368,10 +368,8 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
 	l := tl.wk.Store.Layout()
-	w, rel := notYoursWordsOf(l), slug
-	if l.FoldsCase() {
-		rel = strings.ToLower(path.Clean(slug))
-	}
+	w := notYoursWordsOf(l)
+	rel := w.read(slug)
 	q := strconv.Quote(slug)
 	if w.inMain(l, rel) && !tl.wk.Access.Sees(place.Everyone(), user) {
 		if yours := tl.yourSpaces(user, true); len(yours) > 0 {
@@ -401,8 +399,23 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 
 // notYoursWords: how NotYours names, under a layout, where the main
 // space's pages are (main), the folder the made spaces' folders are in
-// (spaces) and the one the users' are in (users).
-type notYoursWords struct{ main, spaces, users string }
+// (spaces) and the one the users' are in (users); atTop: the main space
+// is at the wiki's top (OneStore), the one test of the layout NotYours
+// makes.
+type notYoursWords struct {
+	main, spaces, users string
+	atTop               bool
+}
+
+// read: slug as NotYours reads it: cleaned and in lower case with the
+// main space at the top (as PlaceOf reads a path there), else as spelled
+// (SpaceStores, whose stores read names so).
+func (w notYoursWords) read(slug string) string {
+	if w.atTop {
+		return strings.ToLower(path.Clean(slug))
+	}
+	return slug
+}
 
 // notYoursWordsOf: NotYours' words under l: with the main space at the
 // wiki's top (OneStore) all outside spaces/ is the main space's and
@@ -415,14 +428,14 @@ func notYoursWordsOf(l place.StoreLayout) notYoursWords {
 		return notYoursWords{main: m + "/", spaces: "the wiki's top", users: users + "/"}
 	}
 	s := place.SpacesFolder() + "/"
-	return notYoursWords{main: "outside " + s, spaces: s, users: s}
+	return notYoursWords{main: "outside " + s, spaces: s, users: s, atTop: true}
 }
 
 // inMain: rel, as NotYours reads it, is the main space's by its names:
 // outside spaces/ with the main space at the top, else in its folder
 // (MainHolds).
 func (w notYoursWords) inMain(l place.StoreLayout, rel string) bool {
-	if l.MainFolder() != "" {
+	if !w.atTop {
 		return l.MainHolds(rel)
 	}
 	return !strings.HasPrefix(rel, w.spaces)
