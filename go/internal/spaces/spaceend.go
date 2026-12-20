@@ -192,7 +192,11 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 	if err != nil {
 		return spaceEnd{}, err
 	}
-	end := spaceEnd{name: name, from: sps.Layout().LinkedFolder(p), space: sp, place: p, held: held, namesLists: sps.Sees(p, user)}
+	from, ok := sps.Layout().Folder(p)
+	if !ok { // no folder of the space's: never the wiki's top read as one
+		return spaceEnd{}, refusal.Refuse(msgSpaceNoFolder, name)
+	}
+	end := spaceEnd{name: name, from: from, space: sp, place: p, held: held, namesLists: sps.Sees(p, user)}
 	end.alone, end.makePrivate = sps.endAlone(user, name, p)
 	end.paths, end.holds, end.others = sps.FolderHolds(end.from)
 	end.files = sps.UploadsKept(end.from)
@@ -544,6 +548,10 @@ func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskEr
 		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, peopleSaid(sps.ListPeople(sp.Name, sp.Entries).In()))
 	}
 	p, _ := managedPlace(sp.Name)
+	folder, ok := sps.Layout().Folder(p)
+	if !ok { // no folder of the space's: no files of the wiki's top said as its
+		return nil, refusal.Refuse(msgSpaceNoFolder, sp.Name)
+	}
 	held, err := sps.spaceTasks(sp, sps.Sees(p, user))
 	if err != nil {
 		return nil, err
@@ -554,7 +562,7 @@ func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskEr
 	case held.Any():
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, sps.Sees(p, user)))
 	}
-	if sps.UploadsKept(sps.Layout().LinkedFolder(p)) {
+	if sps.UploadsKept(folder) {
 		ask = msgSpaceRestoreFiles.With(ask)
 	}
 	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil

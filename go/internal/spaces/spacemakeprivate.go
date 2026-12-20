@@ -131,12 +131,11 @@ func (sps *Spaces) MakePrivateYes(user access.Asker, name string) string {
 // MakePrivateYes, which End's question asks each time).
 func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (makePrivate, error) {
 	sp, p, err := sps.spaceToManage(user, name)
-	l := sps.Layout()
-	to, toOK := l.PrivateSpaceFolder(user.Name, name)
-	mk := makePrivate{space: sp, from: l.LinkedFolder(p), to: to, logs: logs}
+	from, to, foldersErr := sps.makePrivateFolders(user, name, p)
+	mk := makePrivate{space: sp, from: from, to: to, logs: logs}
 	switch {
-	case err == nil && !toOK: // no private space's folder under the layout (home under SpaceStores)
-		err = privateFolderRefused(name)
+	case err == nil && foldersErr != nil:
+		err = foldersErr
 	case err == nil && !sps.Sees(p, user):
 		err = refusal.ErrNotFound // an admin who isn't in it: no space of theirs
 	case err == nil:
@@ -175,6 +174,23 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 	mk.asked = &shared.AskError{Said: mk.ask, Facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
 		sp.Name, mk.paths, SpaceEntriesText(sp.Entries), mk.tasks.lists, mk.tasks.ids)}
 	return mk, nil
+}
+
+// makePrivateFolders: the folder of the space name (at p) that Make
+// private moves from and the folder of user's private space it moves to,
+// under the layout; refused where the space has none (never the wiki's
+// top read as its folder) or no private space's folder is there for its
+// name (home under SpaceStores: privateFolderRefused).
+func (sps *Spaces) makePrivateFolders(user access.Asker, name string, p place.Place) (from, to string, err error) {
+	l := sps.Layout()
+	from, ok := l.Folder(p)
+	if !ok {
+		return "", "", refusal.Refuse(msgSpaceNoFolder, name)
+	}
+	if to, ok = l.PrivateSpaceFolder(user.Name, name); !ok {
+		return "", "", privateFolderRefused(name)
+	}
+	return from, to, nil
 }
 
 // privateFolderRefused: the refusal where the layout gives no folder to
@@ -269,7 +285,10 @@ func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.
 		return false, false, nil, nil
 	}
 	l := sps.Layout()
-	from := l.LinkedFolder(p)
+	from, ok := l.Folder(p)
+	if !ok {
+		return false, false, nil, refusal.Refuse(msgSpaceNoFolder, sp.Name)
+	}
 	to, ok := l.PrivateSpaceFolder(user.Name, sp.Name)
 	if !ok {
 		return false, false, nil, nil // no stop to finish where the space has no folder (makePrivateRefused)

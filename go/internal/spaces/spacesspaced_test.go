@@ -20,11 +20,16 @@ import (
 // read under that layout. Skipped where the wiki is kept in another store.
 func spacesSpacedWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 	t.Helper()
+	return spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home", "~/alice/journal")
+}
+
+// spacesSpacedWikiOn: spacesSpacedWiki on the stores keys.
+func spacesSpacedWikiOn(t *testing.T, pages map[string]string, keys ...storage.StoreKey) *spacesTestWiki {
+	t.Helper()
 	if store.OpenerInUse() != nil {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	w := testSpaces(t, pages)
-	keys := []storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"}
 	for _, k := range keys {
 		if err := os.MkdirAll(filepath.Join(w.Content.Cfg.Data, filepath.FromSlash(string(k))), 0o777); err != nil {
 			t.Fatal(err)
@@ -118,5 +123,72 @@ func TestSpacedOnlyMeOfHomeIsRefusedByItsName(t *testing.T) {
 	_, err := w.keepPlainListsFind(access.AsUser("alice"), "home", func(string) {})
 	if _, refused := refusal.RefusalOf(err); !refused {
 		t.Errorf("home: %v, want refused by its name", err)
+	}
+}
+
+// spacesSpacedPagesStay: t fails unless every slug of pages is still there.
+func spacesSpacedPagesStay(t *testing.T, w *spacesTestWiki, pages map[string]string) {
+	t.Helper()
+	for rel := range pages {
+		if _, err := os.Stat(filepath.Join(w.Cfg.Data, filepath.FromSlash(rel)+".md")); err != nil {
+			t.Errorf("%s is gone", rel)
+		}
+	}
+}
+
+// Under SpaceStores a made space whose name is no store's key (spaces:
+// a space's name, but no folder there) has no folder, never read as the
+// wiki's top: Make private, its question's yes and End of it are refused
+// and nothing moves; nor is an ended one of that name restored
+// (planMakePrivate, makePrivateAgain, planSpaceEnd, restoreAsk).
+func TestSpacedSpaceWithNoFolderIsRefusedNeverTheWholeWiki(t *testing.T) {
+	pages := map[string]string{"main/x": "# X\n", "dev/y": "# Y\n", "~/alice/home/z": "# Z\n"}
+	w := spacesSpacedWiki(t, pages)
+	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
+	spacesWriteSpace(t, w, "spaces", "members = alice:owns\n")
+	alice := access.AsUser("alice")
+	if mk, err := w.planMakePrivate(alice, "spaces", false); err == nil {
+		t.Errorf("Make private: planned from %q, %d moves, want refused", mk.from, len(mk.moves))
+	}
+	if yes := w.MakePrivateYes(alice, "spaces"); yes != "" {
+		t.Errorf("Make private's yes: %q, want none", yes)
+	}
+	sp := mustSpace(t, w, "spaces")
+	if again, _, moves, err := w.makePrivateAgain(alice, sp, access.SpacePlace("spaces")); err == nil {
+		t.Errorf("Make private again: %v, %d moves, want refused", again, len(moves))
+	}
+	for _, pg := range []string{SpacePagesDelete, SpacePagesMove} {
+		if end, err := w.planSpaceEnd(alice, "spaces", pg, "dev", "old"); err == nil {
+			t.Errorf("End (%s): planned from %q, %d pages, want refused", pg, end.from, len(end.paths))
+		}
+	}
+	spacesWriteSpace(t, w, "spaces", "members = alice:owns\nended = yes\n")
+	if ask, err := w.restoreAsk(alice, mustSpace(t, w, "spaces")); err == nil {
+		t.Errorf("Restore: asked %v, want refused", ask)
+	}
+	spacesSpacedPagesStay(t, w, pages)
+}
+
+// Under SpaceStores Make private of dev is refused where alice's private
+// space's folder of its name (~/alice/dev) holds pages beside dev's
+// (folderInTheWay); with dev empty it finishes a Make private that
+// stopped (makePrivateAgain), its moves none.
+func TestSpacedMakePrivateReadsThePrivateSpacesStore(t *testing.T) {
+	pages := map[string]string{"dev/x": "# X\n", "~/alice/dev/y": "# Y\n"}
+	w := spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home", "~/alice/dev")
+	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
+	spacesWriteSpace(t, w, "dev", "members = alice:owns\n")
+	alice := access.AsUser("alice")
+	_, err := w.planMakePrivate(alice, "dev", false)
+	if !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("with ~/alice/dev/y there: %v, want refused as there", err)
+	}
+	spacesSpacedPagesStay(t, w, pages)
+	if err := os.Remove(filepath.Join(w.Content.Cfg.Data, "dev", "x.md")); err != nil {
+		t.Fatal(err)
+	}
+	again, there, moves, err := w.makePrivateAgain(alice, mustSpace(t, w, "dev"), access.SpacePlace("dev"))
+	if err != nil || !again || there || len(moves) != 0 {
+		t.Errorf("dev empty: again %v, there %v, moves %v, %v; want again, nothing to move", again, there, moves, err)
 	}
 }

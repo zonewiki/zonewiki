@@ -272,6 +272,8 @@ var spacesHelperTwins = map[string]string{
 // why.
 var spacesOwnHelpers = map[string]string{
 	"spacesSpacedWiki":      "testSpaces on the stores of place.SpaceStores (SplitStores), which spaces' own guide count and private folders are asked under; wikitest.OnSpaceStores is a door's, which spaces' tests can't import",
+	"spacesSpacedWikiOn":    "spacesSpacedWiki on stores a test names (a private space's beside a made space's of its name), for the same reason",
+	"spacesSpacedPagesStay": "that a spaces test's pages are still on disk after a refused plan, by their files: the wiki's tests have no such check",
 	"spacesSQLiteOpen":      "the SQLite store's opener for spaces' tests, set by its file under the tag sqlitestore alone; the wiki's tests have no seam yet (B6.8b2)",
 	"spacesSQLiteOpener":    "spacesSQLiteOpen's value in the build with the tag sqlitestore, its stores closed when the test ends",
 	"spacesOnSQLite":        "testSpaces on the SQLite store (store.OpenerInUse()), for who may take a name there; the wiki's tests have no such seam yet (B6.8b2)",
