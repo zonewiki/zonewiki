@@ -21,7 +21,7 @@ import (
 // the task's. A note_lists not one per note is refused.
 func TestNoteLists6b4(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	var board, secret string
 	var task *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -47,7 +47,14 @@ func TestNoteLists6b4(t *testing.T) {
 			}
 		}
 	}
-	l := wk.Store.Layout()
+	// A space's general not made yet is where a new task goes (no task
+	// given), never an existing one, as Save reads it.
+	l := place.SpaceStores
+	if got, ok := sv.noteLists(alice, l, []*access.Task{nil, task}, rawJSON6b2c(t, []any{"dev/general", "dev/general"})); !ok || len(got) != 2 ||
+		got[0] == nil || *got[0] != place.FromOwner(l, taskmodel.SpaceOwner("dev")) || got[1] == nil || *got[1] != place.FromNowhere(l) {
+		t.Errorf("general not made, new and existing: %v, %v", got, ok)
+	}
+	l = wk.Store.Layout()
 	if got, ok := sv.noteLists(alice, l, make([]*access.Task, 2), nil); !ok || !slices.Equal(got, []*place.From{nil, nil}) {
 		t.Errorf("no lists: %v, %v", got, ok)
 	}
