@@ -870,6 +870,9 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 		return fmt.Errorf("%v. Run the import again.", err)
 	}
 	defer h.Unlock()
+	if others := writtenBeside(wk.Store.Cfg.Data); len(others) > 0 {
+		return fmt.Errorf("something wrote into %s during the import (%s). Run the import again.", wk.Store.Cfg.Data, shownNames(others))
+	}
 	moved, err := os.ReadDir(r.wiki)
 	if err != nil {
 		return err
@@ -902,6 +905,29 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 		return fmt.Errorf("%v. Run the import again.", err)
 	}
 	return nil
+}
+
+// writtenBeside: what the folder holds besides the stage and the lock
+// files in its .zone: what a command wrote during the import, which
+// moving in would silently replace.
+func writtenBeside(data string) []string {
+	var others []string
+	entries, _ := os.ReadDir(data)
+	for _, e := range entries {
+		switch e.Name() {
+		case store.ImportDirName:
+		case people.StateDirName:
+			inner, _ := os.ReadDir(filepath.Join(data, e.Name()))
+			for _, f := range inner {
+				if !strings.HasSuffix(f.Name(), ".lock") {
+					others = append(others, e.Name()+"/"+f.Name())
+				}
+			}
+		default:
+			others = append(others, e.Name())
+		}
+	}
+	return others
 }
 
 // report: what the command says when the wiki is in place.

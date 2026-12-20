@@ -102,3 +102,41 @@ func TestAnImportMovesInUnderTheSettingsLock(t *testing.T) {
 		t.Error("the stage is left")
 	}
 }
+
+// A settings command run while the import fetched (no lock held then)
+// wrote .zone/config: moving in refuses, keeping the command's file,
+// rather than silently replacing it.
+func TestAnImportRefusesWhatWasWrittenBesideIt(t *testing.T) {
+	wk := importFolder(t)
+	r := &importRun{stderr: &bytes.Buffer{}}
+	if err := r.makeStage(wk); err != nil {
+		t.Fatal(err)
+	}
+	r.wiki = filepath.Join(r.stage, "wiki")
+	for rel, text := range map[string]string{".zone/config": "locale = de-AT\n", "page.md": "# Page\n", ".git/HEAD": "x\n"} {
+		p := filepath.Join(r.wiki, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config := filepath.Join(wk.Store.Cfg.Data, ".zone", "config")
+	if err := os.MkdirAll(filepath.Dir(config), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte("[user bob]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := r.moveIntoPlace(wk)
+	if err == nil || !strings.Contains(err.Error(), "during the import (.zone/config)") {
+		t.Errorf("moved in over a file written beside the import: %v", err)
+	}
+	if b, _ := os.ReadFile(config); string(b) != "[user bob]\n" {
+		t.Errorf("the command's file is now %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "page.md")); err == nil {
+		t.Error("a page moved in beside the command's file")
+	}
+}

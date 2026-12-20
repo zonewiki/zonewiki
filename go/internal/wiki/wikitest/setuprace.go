@@ -60,6 +60,10 @@ func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	// takes the task files' lock: held here, it stops the naming after
 	// its shared hold ends and before noshareInFile, while the settings
 	// lock is taken again (which waits for that shared hold to end).
+	// This test's order (task files, then settings) is the reverse of
+	// production's (settings shared, then task files): safe here, where
+	// nothing else runs, but never reuse it beside a Make private or End
+	// space, which would hang.
 	wk.Access.TaskFiles.Lock()
 	unlockMain()
 	unlockConfig = setupLock(t, wk.Store.ConfigPath()+".lock")
