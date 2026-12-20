@@ -142,6 +142,20 @@ var (
 	ChangesUndone = commitWords("Undo %s changes: %s", aCount, aText).labelled(func(m []string, _ string, _ func(string) (string, bool)) string {
 		return "Undid " + m[0] + " changes"
 	})
+	// PageMovedAway, PageMovedHere: the two parts of a page's move to
+	// another space whose store isn't the one it left (a landing across
+	// stores), each said in its own store and naming the page by its name
+	// there alone: a commit names only rels of the store it lands in
+	// (where both names lie in one store, PageRenamed is said). "the
+	// page": "Move %s to another space" would read the subjects of
+	// before as one ("Move task to another space", SpacePagesMovedIn's
+	// "Move pages in from another space").
+	PageMovedAway = commitWords("Move the page %s to another space", aName).labelled(says("Moved to another space"))
+	PageMovedHere = commitWords("Move the page %s in from another space", aName).labelled(says(MovedInMessage))
+	// FolderMovedAway, FolderMovedHere: a folder's parts of such a move,
+	// as PageMovedAway's (where both lie in one store, FolderMoved).
+	FolderMovedAway = commitWords("Move the folder %s/ to another space", aName)
+	FolderMovedHere = commitWords("Move the folder %s/ in from another space", aName)
 )
 
 // MovedInMessage: what a commit says of a page it added where its reader
@@ -170,7 +184,7 @@ var commitWordings = []Word{
 	PageUpdated, PageSaved, FilesSaved, PageCreated, PageDeleted, InitialImport,
 	PageSetAside, PageReloaded, PagesImported, FolderMoved,
 	PageRenamed, NotePromoted, NoteAppended, PageRestored, ChangeUndone, ChangesUndone,
-	PageMovedOut, PageMovedIn, PagesMoved, SomeDeleted, SomeCreated, SomeUpdated,
+	PageMovedAway, PageMovedHere, FolderMovedAway, FolderMovedHere, PageMovedOut, PageMovedIn, PagesMoved, SomeDeleted, SomeCreated, SomeUpdated,
 	TasksChanged, NoneSeen,
 }
 
@@ -260,13 +274,22 @@ var (
 // (LandApart), the assistant's replace, what a start mends or notes, the
 // move into spaces/ and the saves before it (saveUncommitted).
 var (
-	SpacePagesDeleted   = commitWords("Remove the space %s: its pages", aName)
-	SpaceLeftRemoved    = commitWords("Remove the space %s: the files no page showed", aName)
-	SpacePagesMovedIn   = commitWords("Move pages in from another space")
-	FileUploaded        = commitWords("Upload %s", aName)
-	TagRenamed          = commitWords("Rename tag #%s to #%s", aName, aName)
-	TagMerged           = commitWords("Merge tag #%s into #%s", aName, aName)
-	LinksRepointed      = commitWords("Re-point links to %s", aPhrase)
+	SpacePagesDeleted = commitWords("Remove the space %s: its pages", aName)
+	SpaceLeftRemoved  = commitWords("Remove the space %s: the files no page showed", aName)
+	SpacePagesMovedIn = commitWords("Move pages in from another space")
+	// SpacePagesMovedOut: a space's end whose pages moved to a space of
+	// another store, said in the space's own (the other's part says
+	// SpacePagesMovedIn).
+	SpacePagesMovedOut = commitWords("Remove the space %s: its pages moved to another space", aName)
+	FileUploaded       = commitWords("Upload %s", aName)
+	TagRenamed         = commitWords("Rename tag #%s to #%s", aName, aName)
+	TagMerged          = commitWords("Merge tag #%s into #%s", aName, aName)
+	LinksRepointed     = commitWords("Re-point links to %s", aPhrase)
+	// MovedLinksPointed: LinksRepointed where the pages went to another
+	// store than the links' (or where the store can't be told), which
+	// names nothing there ("the": LinksRepointed would read "Re-point
+	// links to a moved page" as naming one).
+	MovedLinksPointed   = commitWords("Re-point the links to a moved page")
 	RenamedListPointed  = commitWords("Re-point links and pins to a renamed list")
 	MovedListPointed    = commitWords("Re-point links and pins to a moved list")
 	PrivateListsPointed = commitWords("Re-point embeds to your own lists before making the space %s", aName)
@@ -297,8 +320,8 @@ var saidWordings = []Word{
 	TaskCreated, TaskCommented, TaskDeleted, TasksDeleted, TasksTagged, TaskCommentEdited,
 	TaskCommentDeleted, TasksRestored, TasksImported, TasksReopened, TasksClosedWontDo,
 	TasksCompleted, TasksUpdated, TasksUncommittedSaved, TasksReordered, MyTasksReordered, AllSettingsChanged,
-	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, FileUploaded, TagRenamed, TagMerged,
-	LinksRepointed, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
+	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, SpacePagesMovedOut, FileUploaded, TagRenamed, TagMerged,
+	LinksRepointed, MovedLinksPointed, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
 	PagesReplaced, ExamplesAdded, FormatNoted, TaskFilesMended, MineTabsGiven, ViewsTabsGiven, OwnFilesUntracked,
 	FoldersMoved, FoldersRepointed, SavedBeforeMove,
 }

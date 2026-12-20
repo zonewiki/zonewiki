@@ -45,7 +45,7 @@ var subjectTakers = map[string][]int{
 	"GitCommit": {1},
 	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "CommitLists": {1},
 	"WriteBothLocked": {3},
-	"MovePage":        {6}, "MoveFolder": {4}, "MoveWithLinks": {5}, "landMove": {6}, "landTheirs": {3}, "LandPlace": {3}, "landAppend": {5}, "MoveListTo": {4},
+	"MovePage":        {6}, "MoveFolder": {4}, "MoveWithLinks": {5}, "landMove": {6}, "LandPlace": {3}, "landAppend": {5}, "MoveListTo": {4},
 	"deletePlaceFolder": {4}, "RemovePlaceFolder": {2}, "placeRemoval": {2}, "moveFolderInto": {5, 6},
 	"LandApart": {2}, "landListPlace": {4}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {3},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
@@ -84,7 +84,7 @@ var subjectsLeft = []string{"ChangePageOp", "changePage", "LandSequence"}
 // those whose result is said when their argument at the index is (a
 // message with the trailers or the suffix put on).
 var (
-	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "Message", "arrivedOnTop"}
+	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "Message", "arrivedOnTop", "repointedSaid"}
 	subjectPassers = map[string]int{"WithTrailers": 0, "commitMsg": 0}
 	subjectFields  = []string{"message"}
 )
@@ -572,12 +572,12 @@ func (cn *Content) save(slug string, p undoPlan) {
 // name declared elsewhere doesn't stand in for it.
 var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
-	"PageCreatedMessage": ".", "Message": "../pages", "arrivedOnTop": "../web",
+	"PageCreatedMessage": ".", "Message": "../pages", "arrivedOnTop": "../web", "repointedSaid": "../pages",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
 	"GitCommit": "../store", "Landing": "../store", "Sequence": "../store", "PagesWrite": "../pages",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../tasks",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
-	"MovePage": "../pages", "MoveFolder": "../pages", "MoveWithLinks": "../pages", "landMove": "../pages", "landTheirs": "../pages", "LandPlace": "../shared", "landAppend": "../pages", "MoveListTo": "../tasks",
+	"MovePage": "../pages", "MoveFolder": "../pages", "MoveWithLinks": "../pages", "landMove": "../pages", "LandPlace": "../shared", "landAppend": "../pages", "MoveListTo": "../tasks",
 	"deletePlaceFolder": "../spaces", "RemovePlaceFolder": "../access", "placeRemoval": "../access", "moveFolderInto": "../spaces",
 	"LandApart": "../shared", "landListPlace": "../tasks", "ReorderTasks": "../tasks", "DeleteTasksLocked": "../tasks", "ReplacePagesOp": "../pages",
 	"commitTasks": "../access", "CreateTask": "../tasks", "writeNewTaskLocked": "../tasks", "AddComment": "../tasks",

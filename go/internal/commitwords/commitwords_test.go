@@ -161,3 +161,34 @@ func TestAStoresDecimalVersionReadsBack(t *testing.T) {
 		}
 	}
 }
+
+// TestAMoveAcrossStoresReadsBack: the parts of a move to another store's
+// space read back with their own entries and labels, a folder's never as
+// a page's; a page's history labels each as written for it, and the
+// subjects of before that begin alike as before.
+func TestAMoveAcrossStoresReadsBack(t *testing.T) {
+	for subject, want := range map[string]string{
+		"Move the page dev/plan to another space":             "Moved to another space",
+		"Move the page main/plan in from another space":       MovedInMessage,
+		"Move the folder dev/recipes/ to another space":       "",
+		"Move the folder main/recipes/ in from another space": "",
+		"Move task to another space":                          "",
+		"Move tasks to another space":                         "",
+		"Move pages in from another space":                    "",
+		"Move recipes/ to another space":                      "",
+	} {
+		label, ok := HistoryLabel(subject, "dev/plan.md", nil)
+		if label != want || ok != (want != "") {
+			t.Errorf("HistoryLabel(%q) = %q, %v; want %q", subject, label, ok, want)
+		}
+	}
+	if got := FolderMovedAway.read(FolderMovedAway.Say("dev/recipes")); !slices.Equal(got, []string{"dev/recipes"}) {
+		t.Errorf("a folder's part reads back as %q", got)
+	}
+	if PageMovedAway.read(FolderMovedAway.Say("dev/recipes")) != nil || PageMovedHere.read(FolderMovedHere.Say("dev/recipes")) != nil {
+		t.Error("a folder's part is read as a page's")
+	}
+	if LinksRepointed.read(MovedLinksPointed.Say()) != nil || SpacePagesDeleted.read(SpacePagesMovedOut.Say("dev")) != nil {
+		t.Error("a part across stores is read as naming what the old entry names")
+	}
+}

@@ -46,9 +46,10 @@ import (
 // users' drafts of what it writes (othersFirst). Once the landing holds,
 // the links of every other place are re-pointed (where every reader sees
 // where the pages went: LinksInto), one landing of Zonewiki's a place,
-// "Re-point links to repointTo" (landTheirs): who reads a place learns
-// nothing of another. changed: every file whose links changed; linkErr:
-// what failed of those (linkErrors, a place's landing that failed
+// "Re-point links to repointTo", or where repointTo lies in another
+// store than the place, words that name nothing (landTheirs,
+// repointedSaid): who reads a place learns nothing of another.
+// changed: every file whose links changed; linkErr: what failed of those (linkErrors, a place's landing that failed
 // where user sees it), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were.
@@ -93,7 +94,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 		return nil, nil, moveNotWritten(moves)
 	}
 	repointed, theirErr := pg.landTheirs(ph, user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
-		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(repointTo))
+		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, repointTo)
 	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr), nil
 }
 
@@ -347,11 +348,12 @@ type theirLinks struct {
 
 // landTheirs re-points the links of t, one landing a place (the place
 // whose readers see the file: PlaceOfFile, OwnerPlace), as Zonewiki's
-// (User "", Quiet), with message, which names only where the pages went
-// (LinksInto): so no commit holds files of a place only some of its
-// readers see, and no reader learns from one of Zonewiki's that another
-// place's pages linked too. Each place all or none: every file there
-// expects the stamp it was read at, so a hand edit after the read
+// (User "", Quiet), said by repointedSaid: it names only where the pages
+// went (to: LinksInto), and that only where to lies in the place's own
+// store: so no commit holds files of a place only some of its readers
+// see, no reader learns from one of Zonewiki's that another place's pages
+// linked too, and no commit names a rel of another store. Each place
+// all or none: every file there expects the stamp it was read at, so a hand edit after the read
 // refuses it, never overwritten. A task file there that can't be read
 // keeps its links, as a page that couldn't be (the caller's linkErrors),
 // and doesn't stop the others (PlanFilesLocked): never read as nothing
@@ -360,35 +362,38 @@ type theirLinks struct {
 // couldn't be read, that user sees (each logged; of one they don't,
 // being told would say that a page or a task there linked), nil for
 // none. Under the task files' lock.
-func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks, message string) (written []string, err error) {
+func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks, to string) (written []string, err error) {
 	if err := pg.CheckHeld(ph, "landTheirs"); err != nil {
 		return nil, err
 	}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	var order []place.Place
-	places := map[place.Place]*shared.TheirPlace{}
-	in := func(p place.Place) *shared.TheirPlace {
+	places, rels := map[place.Place]*shared.TheirPlace{}, map[place.Place]string{}
+	in := func(p place.Place, path string) *shared.TheirPlace {
 		if places[p] == nil {
-			order, places[p] = append(order, p), &shared.TheirPlace{}
+			rel, _ := pg.WikiRel(path) // none: its store not told, nothing named
+			order, places[p], rels[p] = append(order, p), &shared.TheirPlace{}, filepath.ToSlash(rel)
 		}
 		return places[p]
 	}
 	for _, f := range t.pages {
 		rel, _ := pg.WikiRel(f.Path)
 		p, _ := pg.PlaceOfFile(filepath.ToSlash(rel))
-		in(p).Pages = append(in(p).Pages, f)
+		tp := in(p, f.Path)
+		tp.Pages = append(tp.Pages, f)
 	}
 	files, listErr := pg.EveryTaskFile()
 	for _, f := range files {
 		if !t.mine(f.Owner) {
-			p := in(pg.OwnerPlace(f.Owner))
+			p := in(pg.OwnerPlace(f.Owner), f.Path)
 			p.Tasks = append(p.Tasks, f)
 		}
 	}
 	left := &LinksLeft{left: listErr != nil}
 	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
+		message := repointedSaid(pg.Layout(), rels[p], to)
 		w, unread, err := pg.LandPlace(ph, places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)
 		for _, e := range []error{unread, err} {
@@ -407,6 +412,22 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 		return written, nil
 	}
 	return written, left
+}
+
+// repointedSaid: the subject of Zonewiki's landing that re-points the
+// links of the file rel to pages that went to to (a page's slug, a
+// folder's with its "/"): LinksRepointed, which names to, where to lies
+// in rel's store (place.StoreOf under the wiki's layout, the store's one
+// mapping: always under OneStore); else MovedLinksPointed, which names
+// nothing: a commit names only rels of the store it lands in, and where
+// either's store can't be told, nothing.
+func repointedSaid(l place.StoreLayout, rel, to string) string {
+	key, _, ok := place.StoreOf(l, rel)
+	toKey, _, toOK := place.StoreOf(l, strings.TrimSuffix(to, "/")+"/.")
+	if ok && toOK && key == toKey {
+		return commitwords.LinksRepointed.Say(to)
+	}
+	return commitwords.MovedLinksPointed.Say()
 }
 
 // movedText: what a move (MoveWithLinks) writes of the page p, and the
