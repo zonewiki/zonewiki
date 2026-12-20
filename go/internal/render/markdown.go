@@ -92,6 +92,10 @@ type Env struct {
 	// ticked the box only where that was someone else (taskDates). "": no
 	// one signed in, so every name shows.
 	Reader string
+	// escaped: the source is HTML-escaped text (a wikilink's label,
+	// renderLabel), so a code span shows its text unescaped once: as
+	// typed, not its entities (codeSpan).
+	escaped bool
 }
 
 // TOCEntry: a ## or ### heading as the side column lists it: its level,
@@ -686,6 +690,7 @@ func (r *zoneRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindMathBlock, r.mathBlock)
 	reg.Register(kindWikilink, r.wikilink)
 	reg.Register(kindMention, r.mention)
+	reg.Register(ast.KindCodeSpan, r.codeSpan)
 	for _, k := range []ast.NodeKind{ast.KindLink, ast.KindImage, ast.KindAutoLink} {
 		reg.Register(k, quotedURL(r.goldmark[k]))
 	}
@@ -1254,5 +1259,19 @@ func renderLabel(label string, env *Env) string {
 	if plainLabelRE.MatchString(label) && !strings.Contains(label, "--") && !strings.Contains(label, "...") {
 		return gohtml.EscapeString(label)
 	}
-	return Markdown(gohtml.EscapeString(label), &Env{Host: env.Host, HeadingIDs: HeadingNoID, LoadsFrom: env.LoadsFrom, Logf: env.Logf}, true)
+	return Markdown(gohtml.EscapeString(label), &Env{Host: env.Host, HeadingIDs: HeadingNoID, LoadsFrom: env.LoadsFrom, Logf: env.Logf, escaped: true}, true)
+}
+
+// codeSpan: goldmark's code span; in an escaped source (Env.escaped) its
+// text unescaped once, so [[P|`it's`]] shows it's, not &#39;.
+func (r *zoneRenderer) codeSpan(w util.BufWriter, src []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if r.env == nil || !r.env.escaped || !entering {
+		return r.goldmark[ast.KindCodeSpan](w, src, node, entering)
+	}
+	_, _ = w.WriteString("<code>")
+	for c := node.FirstChild(); c != nil; c = c.NextSibling() {
+		v := bytes.ReplaceAll(c.(*ast.Text).Segment.Value(src), []byte("\n"), []byte(" "))
+		quoteWriter{}.RawWrite(w, []byte(gohtml.UnescapeString(string(v))))
+	}
+	return ast.WalkSkipChildren, nil
 }
