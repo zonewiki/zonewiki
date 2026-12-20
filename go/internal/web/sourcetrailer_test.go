@@ -35,7 +35,7 @@ func TestSourceTrailerHiddenPerReader(t *testing.T) {
 					t.Errorf("%s at %s: %s shown %v: %.3000s", who, door, rel, shown, body)
 				}
 			}
-			if (who == "alice" || who == "bob") && !strings.Contains(body, "from https://zone.example/") {
+			if (who == "alice" || who == "bob") && !strings.Contains(body, "from https://") {
 				t.Errorf("%s at %s: no Source: %.3000s", who, door, body)
 			}
 			if who == "bob" && (!strings.Contains(body, wikitest.SourceTrailerOutside) || !strings.Contains(body, "a private page")) {

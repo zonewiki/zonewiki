@@ -178,7 +178,8 @@ func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
 // (HideSourceNames): a URL from outside, whose host and path are words of
 // no store, is shown whole; a store's word in a URL is judged as anywhere
 // ("https://host/dev/plan" shown to alice, in dev, hidden from bob, a
-// visitor and a connection narrowed to main), a user's folder in one too;
+// visitor and a connection narrowed to main, the whole URL hidden: its
+// host and path may hold more of the place), a user's folder in one too;
 // a word of no store standing alone still hides.
 func TestHideSourceNamesPerStoreReader(t *testing.T) {
 	ac := placeSpacedAccess(t)
@@ -191,10 +192,10 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 		}
 	}
 	for src, want := range map[string]string{
-		"https://host/dev/plan":               "https://host/a group's page",
-		"https://host/spaces/dev/plan":        "https://host/a group's page",
-		"see https://host/~/alice/journal/x":  "see https://host/a private page",
-		"https://host/x/~/alice and dev/plan": "https://host/x/a private page and a group's page",
+		"https://host/dev/plan":               "https://a group's page",
+		"https://host/spaces/dev/plan":        "https://a group's page",
+		"see https://host/~/alice/journal/x":  "see https://a private page",
+		"https://host/x/~/alice and dev/plan": "https://a private page and a group's page",
 		"ops/plan":                            "a group's page",
 	} {
 		if got := ac.HideSourceNames(AsUser("bob"), hidePrivateNamesCommit, src); got != want {
@@ -213,7 +214,7 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 			t.Errorf("alice: %q: %q, want %q", src, got, want)
 		}
 	}
-	if got := ac.HideSourceNames(mainOnly, hidePrivateNamesCommit, "https://host/dev/plan"); got != "https://host/a group's page" {
+	if got := ac.HideSourceNames(mainOnly, hidePrivateNamesCommit, "https://host/dev/plan"); got != "https://a group's page" {
 		t.Errorf("alice narrowed to main: %q", got)
 	}
 }
@@ -259,5 +260,77 @@ func TestHidePrivateNamesUserFoldersJudgedWhereverTheyLie(t *testing.T) {
 		if got := ac.HideCommitNames(AsUser(c.who), hidePrivateNamesCommit, c.msg, nil); got != c.want {
 			t.Errorf("%s: %q: %q, want %q", c.who, c.msg, got, c.want)
 		}
+	}
+}
+
+// Inside a URL the wiki's own address forms, percent-decoded, are read
+// as words of their store or user and judged so (review 1 of 4b2, H1):
+// an upload of alice's private space, "%7E" for "~", "~alice" and a
+// segment naming a store alone hide the whole URL from bob and a visitor,
+// as Source and in a message, and are shown to alice, who reads them.
+func TestHideSourceNamesWikiAddressesInURLs(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	for src, as := range map[string]string{
+		"https://zone.example/uploads/~alice/journal/secret-plan.pdf": "a private page",
+		"https://zone.example/uploads/~alice/secret.pdf":              "a private page",
+		"https://zone.example/uploads/%7Ealice/journal/x.pdf":         "a private page",
+		"https://zone.example/%7E/alice/journal/secret":               "a private page",
+		"https://zone.example/x/%7E/alice/journal/secret":             "a private page",
+		"https://zone.example/x/%257E/alice/journal/secret":           "a private page",
+		"https://h/~/alice/x":                                         "a private page",
+		"https://h/~alice":                                            "a private page",
+		"https://zone.example/uploads/dev/x.png":                      "a group's page",
+		"https://h/dev":                                               "a group's page",
+		"https://h/x?space=DEV":                                       "a group's page",
+	} {
+		scheme, _, _ := strings.Cut(src, "://")
+		for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor)} {
+			if got, want := ac.HideSourceNames(who, hidePrivateNamesCommit, src), scheme+"://"+as; got != want {
+				t.Errorf("%s: Source %q: %q, want %q", who.Name, src, got, want)
+			}
+			if got, want := ac.HideCommitNames(who, hidePrivateNamesCommit, "Edit "+src, nil), "Edit "+scheme+"://"+as; got != want {
+				t.Errorf("%s: message %q: %q, want %q", who.Name, src, got, want)
+			}
+		}
+		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, src); got != src {
+			t.Errorf("alice: %q: %q", src, got)
+		}
+	}
+	if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, "https://h/~bob/x"); got != "https://a private page" {
+		t.Errorf("alice: bob's folder: %q", got)
+	}
+}
+
+// Where the stores can't be told (the list names none of the spaces'),
+// a URL is hidden as any other text is, a URL from outside too (review 1
+// of 4b2, M1).
+func TestHideSourceNamesStoresUnlistedHidesURLs(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	ac.SplitStores(place.SpaceStores, nil)
+	for _, src := range []string{"https://h/dev/plan", "https://h/~/alice/journal/x", "https://en.wikipedia.org/wiki/Foo"} {
+		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, src); got == src || strings.Contains(got, "/wiki/") || strings.Contains(got, "plan") || strings.Contains(got, "journal") {
+			t.Errorf("%q: %q", src, got)
+		}
+	}
+}
+
+// A URL ends at a space: a folder named after it is judged on its own,
+// not hidden with the URL's words; a "://" with no scheme before it starts
+// no URL, its words judged as anywhere.
+func TestHideSourceNamesURLEndsAtASpace(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	for _, c := range []struct{ who, src, want string }{
+		{"alice", "https://h/x ~/alice", "https://h/x ~/alice"},
+		{"bob", "https://h/x ~/alice", "https://h/x a private page"},
+		{"bob", "://dev/plan", "://a group's page"},
+		{"bob", "1://dev/plan", "1://a group's page"},
+		{"bob", "see ://h/x/y", "see ://a group's page"},
+	} {
+		if got := ac.HideSourceNames(AsUser(c.who), hidePrivateNamesCommit, c.src); got != c.want {
+			t.Errorf("%s: %q: %q, want %q", c.who, c.src, got, c.want)
+		}
+	}
+	if spans := urlSpans("://dev/plan 1://x"); len(spans) != 0 {
+		t.Errorf("URLs without a scheme: %v", spans)
 	}
 }

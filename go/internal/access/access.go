@@ -1302,23 +1302,29 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 // with the words its name goes on in, as hiddenAs says of it, and so is a
 // shown word that overlaps a hidden one ("main/dev/plan" holds
 // "dev/plan"), the overlapping words replaced as one (hiddenSpans). But a
-// hidden word of no store wholly inside a shown word or a URL hides
-// nothing (withoutNoStoreInsideShown).
+// hidden word of no store wholly inside a shown word, or starting in a URL
+// whose addresses of the wiki the reader all sees (urlWords), hides
+// nothing (withoutNoStoreInsideShown). Where the stores can't be told
+// (HistoryKeys names none but ""), no URL is told apart: every word of
+// no store hides.
 func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string) string {
-	found, folders := l.StoreWords(msg), ac.userFolderWords(user, msg)
-	if len(found) == 0 && len(folders) == 0 {
+	stores, known := map[storage.StoreKey]bool{}, false
+	for _, k := range ac.HistoryKeys() {
+		stores[k], known = true, known || k != ""
+	}
+	var urls []urlSpan
+	if known {
+		urls = urlSpans(msg)
+	}
+	found, words := l.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, v, msg, urls, stores)...)
+	if len(found) == 0 && len(words) == 0 {
 		return msg
 	}
-	stores := map[storage.StoreKey]bool{}
-	for _, k := range ac.HistoryKeys() {
-		stores[k] = true
-	}
-	words := folders
 	for _, w := range found {
 		words = append(words, judgedWord{word: w, hidden: !ac.seesStoreWord(user, v, w, stores)})
 	}
 	slices.SortStableFunc(words, func(a, b judgedWord) int { return a.word.At - b.word.At })
-	words = withoutNoStoreInsideShown(words, stores, urlSpans(msg))
+	words = withoutNoStoreInsideShown(words, stores, urls)
 	var out strings.Builder
 	last := 0
 	for _, span := range hiddenSpans(l, msg, words) {
@@ -1333,7 +1339,7 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 type judgedWord struct {
 	word   place.StoreWord
 	hidden bool
-	folder bool // a user's folder named alone (userFolderWords), judged by its place
+	placed bool // judged by a place, never as a word of no store: a user's folder (userFolderWords), a URL (urlWords)
 }
 
 // userFolderWords: the users' folders msg names alone (userFoldersIn),
@@ -1354,20 +1360,23 @@ func (ac *Access) userFolderWords(user Asker, msg string) []judgedWord {
 // visible, read again from a later start, naming no store. A word of a
 // store there is ("dev/plan" in "main/dev/plan") stays wherever it
 // starts, and one of no store standing on its own ("ops/plan") too. So
-// does a hidden word of no store wholly inside a URL (urls: "org/wiki/x"
-// of "https://en.wikipedia.org/wiki/x"), a text from outside whose host
-// and path are no rel. A user's folder hidden is judged by its place, and
-// stays wherever it lies ("main/x/~/bob", "https://host/~/bob").
-func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]bool, urls [][2]int) []judgedWord {
+// does a hidden word of no store that starts in a URL (urls: "org/wiki/x"
+// of "https://en.wikipedia.org/wiki/x", "h/x ~/bob" of "https://h/x
+// ~/bob"), a text whose host and path are no rel once the wiki's own
+// addresses in it are judged (urlWords: a URL holding one the reader
+// doesn't see is hidden whole); what follows the URL is read on its own.
+// A word judged by its place (placed) stays wherever it lies
+// ("main/x/~/bob").
+func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]bool, urls []urlSpan) []judgedWord {
 	var kept []judgedWord
 	for i, w := range words {
 		end := w.word.At + len(w.word.Word)
-		dropped := w.hidden && !w.folder && !stores[storage.StoreKey(w.word.Store)]
-		inside := slices.ContainsFunc(urls, func(u [2]int) bool { return u[0] <= w.word.At && end <= u[1] })
+		dropped := w.hidden && !w.placed && !stores[storage.StoreKey(w.word.Store)]
+		inside := slices.ContainsFunc(urls, func(u urlSpan) bool { return u.from <= w.word.At && w.word.At < u.to })
 		for j, o := range words {
 			// A shown user's folder covers the words read inside it from
 			// its own start too ("~/alice/" holds "~/alice/" and "alice/").
-			starts := o.word.At < w.word.At || o.folder && j != i && o.word.At == w.word.At
+			starts := o.word.At < w.word.At || o.placed && j != i && o.word.At == w.word.At
 			inside = inside || !o.hidden && starts && end <= o.word.At+len(o.word.Word)
 		}
 		if !dropped || !inside {
@@ -1377,10 +1386,14 @@ func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]b
 	return kept
 }
 
-// urlSpans: where each URL of msg lies after its "scheme://", to the
+// urlSpan: where a URL of a message lies after its "scheme://", to the
 // next space, in bytes.
-func urlSpans(msg string) [][2]int {
-	var spans [][2]int
+type urlSpan struct{ from, to int }
+
+// urlSpans: the URLs of msg, each a "scheme://" (letters, "+") and what
+// follows it to the next space; a "://" with no scheme starts none.
+func urlSpans(msg string) []urlSpan {
+	var spans []urlSpan
 	for i := strings.Index(msg, "://"); i >= 0; i = nextIndex(msg, "://", i) {
 		scheme := len(msg[:i]) - len(strings.TrimRightFunc(msg[:i], func(r rune) bool { return r < utf8.RuneSelf && (unicode.IsLetter(r) || r == '+') }))
 		if scheme == 0 {
@@ -1391,9 +1404,99 @@ func urlSpans(msg string) [][2]int {
 		if end < 0 {
 			end = len(msg) - from
 		}
-		spans = append(spans, [2]int{from, from + end})
+		spans = append(spans, urlSpan{from, from + end})
 	}
 	return spans
+}
+
+// urlWords: a word over each URL of msg (urls) that holds an address of
+// the wiki user doesn't see, hidden, named as the first such address is.
+// The URL is read percent-decoded (as often as it holds an escape, "%257E"
+// too), a backslash as "/", and split at "/", "?", "#", "&", "=" and ";"
+// into segments, its case folded: a segment that is a store's key
+// ("dev", "~/alice/journal" as its three) is that store's, asked as its
+// home (seesStoreWord); one led by "~" ("~alice", "~" and "alice") is
+// that user's store named next where it is one ("uploads/~alice/journal/x"),
+// else that user's folder, shown only where the settings have the user
+// and user sees their place. So "uploads/~alice/…", "uploads/dev/…",
+// "spaces/…", "%7E/alice" and "/~alice" are judged as the store or user
+// they name; the words of a page in it are judged as anywhere too.
+func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []urlSpan, stores map[storage.StoreKey]bool) []judgedWord {
+	var out []judgedWord
+	for _, u := range urls {
+		if rel, hidden := ac.urlAddressHidden(user, v, msg[u.from:u.to], stores); hidden {
+			out = append(out, judgedWord{place.StoreWord{Word: msg[u.from:u.to], At: u.from, Rel: rel}, true, true})
+		}
+	}
+	return out
+}
+
+// urlAddressHidden: the first address of the wiki in the URL text (after
+// its "://", urlWords) that user doesn't see, and whether there is one.
+func (ac *Access) urlAddressHidden(user Asker, v storage.VersionAt, text string, stores map[storage.StoreKey]bool) (string, bool) {
+	segs := strings.FieldsFunc(place.FoldName(percentDecoded(text)), func(r rune) bool { return strings.ContainsRune(`/\?#&=;`, r) })
+	for i, seg := range segs {
+		if name, ok := strings.CutPrefix(seg, place.UserMark); ok {
+			next := i + 1
+			if name == "" && next < len(segs) {
+				name, next = segs[next], next+1
+			}
+			if name == "" {
+				continue
+			}
+			folder := place.UserMark + "/" + name
+			if next < len(segs) && stores[storage.StoreKey(folder+"/"+segs[next])] {
+				key := folder + "/" + segs[next]
+				if !ac.seesStoreWord(user, v, place.StoreWord{Store: key, Rel: key}, stores) {
+					return key, true
+				}
+				continue
+			}
+			if of, known := ac.userFolderPlace(name); !known || !ac.Sees(of, user) {
+				return folder, true
+			}
+		} else if seg != "" && stores[storage.StoreKey(seg)] && !ac.seesStoreWord(user, v, place.StoreWord{Store: seg, Rel: seg}, stores) {
+			return seg, true
+		}
+	}
+	return "", false
+}
+
+// percentDecoded: s with each "%XX" escape decoded, again while the
+// text still changes (at most a few rounds: "%257E" is "~").
+func percentDecoded(s string) string {
+	for range 4 {
+		var b strings.Builder
+		for i := 0; i < len(s); i++ {
+			if s[i] == '%' && i+2 < len(s) && isHex(s[i+1]) && isHex(s[i+2]) {
+				b.WriteByte(unhex(s[i+1])<<4 | unhex(s[i+2]))
+				i += 2
+				continue
+			}
+			b.WriteByte(s[i])
+		}
+		if b.String() == s {
+			break
+		}
+		s = b.String()
+	}
+	return s
+}
+
+// isHex: c is a hexadecimal digit.
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+}
+
+// unhex: the value of the hexadecimal digit c.
+func unhex(c byte) byte {
+	switch {
+	case c >= 'a':
+		return c - 'a' + 10
+	case c >= 'A':
+		return c - 'A' + 10
+	}
+	return c - '0'
 }
 
 // hiddenWithOverlaps: which of words are hidden, those hidden on their

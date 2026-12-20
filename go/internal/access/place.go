@@ -1350,11 +1350,17 @@ func (ac *Access) userFoldersIn(msg string) []userFolderWord {
 		if strings.HasSuffix(place.ASCIILower(msg[:i]), place.SpacesDir+"/") {
 			from -= len(place.SpacesDir) + 1
 		}
-		s := ac.Settings()
-		w := place.StoreWord{Word: msg[from:end], At: from, Rel: mark + name}
-		out = append(out, userFolderWord{w, place.Place{Kind: place.OfUser, Name: name}, s != nil && s.Users[name] != nil})
+		of, known := ac.userFolderPlace(name)
+		out = append(out, userFolderWord{place.StoreWord{Word: msg[from:end], At: from, Rel: mark + name}, of, known})
 	}
 	return out
+}
+
+// userFolderPlace: the place of the user name's folder, and whether the
+// settings have the user (userFoldersIn, urlAddressHidden).
+func (ac *Access) userFolderPlace(name string) (place.Place, bool) {
+	s := ac.Settings()
+	return place.Place{Kind: place.OfUser, Name: name}, s != nil && s.Users[name] != nil
 }
 
 // nextIndex: where sub is found in s after the one found at i, -1 for
