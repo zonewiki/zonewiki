@@ -58,8 +58,8 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 // space's folder of the user's that holds something: under SpaceStores
 // those beside it (~/alice/journal beside ~/alice/home), none of another
 // user's nor a folder no private space has (~/alice/Notes); under
-// OneStore none, as they are in the personal space's folder; the listing's
-// error handed on (userSpacesBeside).
+// OneStore none and nothing listed, as they are in the personal space's
+// folder; the listing's error handed on (userSpacesBeside).
 func TestUserRemoveNamesThePrivateSpacesBeside(t *testing.T) {
 	listed := map[string][]string{
 		"spaces/~": {"spaces/~/alice", "spaces/~/bob"},
@@ -74,5 +74,8 @@ func TestUserRemoveNamesThePrivateSpacesBeside(t *testing.T) {
 	failed := errors.New("unlisted")
 	if _, err := userSpacesBeside(place.SpaceStores, func(string) ([]string, error) { return nil, failed }, "alice"); err != failed {
 		t.Errorf("a failed listing: %v, want it handed on", err)
+	}
+	if got, err := userSpacesBeside(place.OneStore, func(string) ([]string, error) { return nil, failed }, "alice"); err != nil || got != nil {
+		t.Errorf("OneStore: %v, %v; want nothing listed, as its private spaces are in the personal space's folder", got, err)
 	}
 }
