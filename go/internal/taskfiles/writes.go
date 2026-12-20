@@ -251,8 +251,9 @@ type taskLanding struct {
 	expect []storage.Expect
 	paths  map[string]string
 	last   map[string][]*Task
-	at     map[string]int // each rel's write in writes, its last
-	gains  int            // how many of writes gain (writePlanned): those before the first loss
+	at     map[string]int      // each rel's write in writes, its last
+	gains  int                 // how many of writes gain (writePlanned): those before the first loss
+	back   map[string][]string // the tasks it puts back where an open move took them from (givenBack)
 }
 
 // with: tl's writes and expects with what goes along with its tasks
@@ -307,13 +308,18 @@ func (tl *taskLanding) rels() []string {
 // text, the losses after the gains. A file made new
 // where the store doesn't sync (ZONE_SYNC) is a barrier of its own: one a
 // crash left empty is refused by every write after (peekFile).
-// Where a task goes into a file that holds its superseded old copy, it
-// is refused (refuseSuperseded).
+// Where a task goes into a file where an open move superseded it, it
+// is given back as the landing lands, or refused (givenBack).
 func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
-	if err := s.refuseSuperseded(files); err != nil {
+	back, err := s.givenBack(files)
+	if err != nil {
 		return nil, err
 	}
-	return s.landingOf(files, tasks, reformat, durable)
+	tl, err := s.landingOf(files, tasks, reformat, durable)
+	if tl != nil {
+		tl.back = back
+	}
+	return tl, err
 }
 
 // landingOf: writePlanned's landing of files, none refused.
@@ -698,7 +704,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	// The registries first, on disk before the task files that name
 	// their lists are placed (Durable).
 	writes, expect := tl.with(carried, carriedExpect)
-	d, err := s.Land(user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
+	d, err := s.landBack(tl, user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
 		Writes: slices.Concat(regWrites, writes), Expect: slices.Concat(regExpect, expect), Also: rels, Placing: s.placing(tl)})
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, d, err)
@@ -715,6 +721,33 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 		return "", ErrChanged
 	}
 	return string(d.Version), err
+}
+
+// landBack: l landed (Land) with the tasks tl puts back where an open
+// move took them from given back first (giveBack): refused, nothing
+// landed, where that can't be noted; and noted no longer where the
+// landing was refused whole (the tasks where they were, the old copies
+// hidden again), logged where that fails.
+func (s *Store) landBack(tl *taskLanding, user, message string, touched Touches, l storage.Landing) (storage.Landed, error) {
+	if err := s.giveBack(tl.back, true); err != nil {
+		return storage.Landed{}, err
+	}
+	d, err := s.Land(user, message, touched, l)
+	s.backRefused(tl, message, err)
+	return d, err
+}
+
+// backRefused: where tl's landing (its message) was refused whole
+// (err, nothing placed), the tasks it was to put back (giveBack) noted
+// no longer given back: they are where they were, the old copies hidden
+// again; logged where that fails.
+func (s *Store) backRefused(tl *taskLanding, message string, err error) {
+	if placedSome(err) {
+		return
+	}
+	if err := s.giveBack(tl.back, false); err != nil {
+		oplog.Logf("%s: refused, %v", message, err)
+	}
 }
 
 // madeInPartAnswer: landTasks' answer to a landing across stores made

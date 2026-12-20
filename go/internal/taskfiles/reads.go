@@ -84,23 +84,23 @@ func (s *Store) OpenOf(owner Owner) []*Task { return s.lenient(Everyone, s.openO
 // shared moves between two files, and a read between their writes would
 // miss it.
 func (s *Store) Open(user asker.Asker) []*Task {
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	return s.readOpen(user)
 }
 
 // All: every task user sees, archived ones too, one snapshot.
 func (s *Store) All(user asker.Asker) []*Task {
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	return slices.Concat(s.readOpen(user), s.readClosed(user), s.readArchived(user, s.Owners(user)))
 }
 
 // Every: every task of every owner (Task.Owner says whose), for what keeps
 // all of them and filters by user later (the search index).
 func (s *Store) Every() []*Task {
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	return s.EveryLocked()
 }
 
@@ -117,8 +117,8 @@ func (s *Store) EveryLocked() []*Task {
 // that task's on a file system that ignores case (macOS, Windows), so who
 // asks by it is asked about that task.
 func (s *Store) Find(id string) *Task {
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	owners := s.EveryOwner()
 	var folded *Task
 	for _, read := range []func() []*Task{
@@ -154,8 +154,8 @@ func (s *Store) FindEachStrict(ids []string) (map[string]*Task, error) {
 	if len(ids) == 0 {
 		return map[string]*Task{}, nil
 	}
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	tasks, err := s.everyStrict()
 	if err != nil {
 		return nil, err
@@ -183,8 +183,8 @@ func (s *Store) FindEachStrict(ids []string) (map[string]*Task, error) {
 // or a lists folder can't be read), for what a task's absence lets
 // through (a removed user's name free to a stranger).
 func (s *Store) EveryStrict() ([]*Task, error) {
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	return s.everyStrict()
 }
 
@@ -223,7 +223,7 @@ func (s *Store) IDsLocked() (map[string]bool, error) {
 // (this year's view takes tasks without a usable date too).
 func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
 	current := s.CurrentYear()
-	s.view.RLock()
+	s.readLock()
 	// The current file (this month's, and what has no usable date) and the
 	// year's archives.
 	tasks := s.readClosed(user)
@@ -233,7 +233,7 @@ func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
 		})
 		return l
 	})...)
-	s.view.RUnlock()
+	s.readUnlock()
 	out := []*Task{}
 	for _, t := range tasks {
 		if year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year {
@@ -248,7 +248,7 @@ func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
 func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) []string {
 	current := s.CurrentYear()
 	years := map[string]bool{current: true}
-	s.view.RLock()
+	s.readLock()
 	for _, t := range s.readClosed(user) {
 		if in(t) && pastYearOf(t, current) != "" {
 			years[ClosedYear(t)] = true
@@ -264,7 +264,7 @@ func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) []string {
 			}
 		}
 	}
-	s.view.RUnlock()
+	s.readUnlock()
 	out := slices.Sorted(maps.Keys(years))
 	slices.Reverse(out)
 	return out

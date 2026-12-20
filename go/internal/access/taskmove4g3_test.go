@@ -1,13 +1,13 @@
 package access
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -165,44 +165,74 @@ func TestTaskMoveOldCopyStaysHiddenAfterTheNewChanges(t *testing.T) {
 }
 
 // A task moved back (dev to main) while its first move's loss in main
-// is left or pending is refused, nothing written: main's file still
-// holds the first move's old copy, which would hide the one moved back
-// (and, the first move done, the old copy would be read). m1 stays in
-// dev, read once. Once the start lands the pending loss, the move back
-// is made; while the loss is left (an admin's), it stays refused.
-func TestTaskMoveBackWhileTheFirstLossIsOpen(t *testing.T) {
+// is pending, main's file still holding the old copy the start is to
+// take away, is refused, nothing written, in words that say the next
+// start finishes the first move (never "try again"); m1 stays in dev,
+// read once. After the start the move back is made.
+func TestTaskMoveBackWhileTheFirstLossIsPending(t *testing.T) {
+	ac, err := taskMove4g3Moved(t, taskMove4g3Stops[1].stop)
+	mustDo(t, err)
+	back := func() error { return taskMove4g1Write(ac, taskmodel.SharedOwner(), "Back") }
+	err = back()
+	if rf, ok := refusal.RefusalOf(err); !ok || !strings.Contains(rf.Text(), "start") || strings.Contains(rf.Text(), "ry again") {
+		t.Errorf("the move back answers %v, want it refused until the next start, said so", err)
+	}
+	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1 m1" {
+		t.Errorf("refused: dev's file holds %q, main's %q; want them as the first move left them", dev, main)
+	}
+	if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + taskmodel.SharedOwner().String(), "m1 " + taskmodel.SpaceOwner("dev").String()}) {
+		t.Errorf("refused: alice lists %q, want m1 once, dev's", got)
+	}
+	taskMove4g3Start(t, ac)
+	mustDo(t, back())
+	taskMove4g3Back(t, ac, "moved back after the start")
+}
+
+// taskMove4g3Start: the start's FinishSequences, under the task lock.
+func taskMove4g3Start(t *testing.T, ac *Access) {
+	t.Helper()
+	ac.TaskFiles.Lock()
+	defer ac.TaskFiles.Unlock()
+	mustDo(t, ac.FinishSequences(t.Context()))
+}
+
+// taskMove4g3Back: m1 read once, main's as moved back, by Find and
+// alice's list, in main's file alone.
+func taskMove4g3Back(t *testing.T, ac *Access, when string) {
+	t.Helper()
+	if m1 := ac.TaskFiles.Find("m1"); m1 == nil || m1.Owner != taskmodel.SharedOwner() || m1.Title != "Back" {
+		t.Errorf("%s: m1 read as %+v, want main's", when, m1)
+	}
+	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "" || main != "s1 m1" {
+		t.Errorf("%s: dev's file holds %q, main's %q; want m1 in main's alone", when, dev, main)
+	}
+	if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + taskmodel.SharedOwner().String(), "m1 " + taskmodel.SharedOwner().String()}) {
+		t.Errorf("%s: alice lists %q, want m1 once, main's", when, got)
+	}
+}
+
+// A first move's loss in main left, never to be finished by a start:
+// main's file edited by hand between the parts (the old copy still in
+// it), or the loss pending and main's file written before the start (s1
+// edited: the old copy dropped), which the start then leaves. Moving
+// m1 back to main is made, not locked out for good: m1 read once,
+// main's, and it stays so after a write of main's file and another
+// start (the first move's intent no longer hides it).
+func TestTaskMoveBackAfterTheFirstLossIsLeft(t *testing.T) {
 	for _, c := range taskMove4g3Stops {
 		t.Run(c.name, func(t *testing.T) {
 			ac, err := taskMove4g3Moved(t, c.stop)
 			mustDo(t, err)
-			back := func() error { return taskMove4g1Write(ac, taskmodel.SharedOwner(), "Back") }
-			if err := back(); !errors.Is(err, taskfiles.ErrChanged) {
-				t.Errorf("the move back answers %v, want it refused (changed)", err)
+			if c.name == "pending" {
+				taskMove4g3Edit(t, ac, "Stays")
+				taskMove4g3Start(t, ac)
 			}
-			if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1 m1" {
-				t.Errorf("refused: dev's file holds %q, main's %q; want them as the first move left them", dev, main)
-			}
-			if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + taskmodel.SharedOwner().String(), "m1 " + taskmodel.SpaceOwner("dev").String()}) {
-				t.Errorf("refused: alice lists %q, want m1 once, dev's", got)
-			}
-			ac.TaskFiles.Lock()
-			err = ac.FinishSequences(t.Context())
-			ac.TaskFiles.Unlock()
-			mustDo(t, err)
-			err = back()
-			if c.name == "left" {
-				if !errors.Is(err, taskfiles.ErrChanged) {
-					t.Errorf("the loss left, the move back answers %v, want it refused", err)
-				}
-				return
-			}
-			mustDo(t, err)
-			if m1 := ac.TaskFiles.Find("m1"); m1 == nil || m1.Owner != taskmodel.SharedOwner() || m1.Title != "Back" {
-				t.Errorf("moved back: m1 read as %+v, want main's", m1)
-			}
-			if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "" || main != "s1 m1" {
-				t.Errorf("moved back: dev's file holds %q, main's %q; want m1 in main's alone", dev, main)
-			}
+			mustDo(t, taskMove4g1Write(ac, taskmodel.SharedOwner(), "Back"))
+			taskMove4g3Back(t, ac, "moved back")
+			taskMove4g3Edit(t, ac, "Stays, edited")
+			taskMove4g3Back(t, ac, "main written")
+			taskMove4g3Start(t, ac)
+			taskMove4g3Back(t, ac, "after the start")
 		})
 	}
 }

@@ -9,53 +9,98 @@
 package taskfiles
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sync"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 )
 
-// OpenMove: a sequence of task landings whose intent is open: the rels
-// of the files of its parts in place (Placed) and of those not (Open:
-// left or pending), each as its part names them, and the ids of the
-// tasks it moved (Moved), as its intent recorded them: never as the
-// files are now, so a task closed, deleted or moved on from its new
-// file doesn't bring its old copy back.
+// OpenMove: a sequence of task landings whose intent is open: its id,
+// the rels of the files of its parts in place (Placed) and of those not
+// (Open: left or pending), of these those the start may still land
+// (Pending), each as its part names them, and the ids of the tasks it
+// moved (Moved), as its intent recorded them: never as the files are
+// now, so a task closed, deleted or moved on from its new file doesn't
+// bring its old copy back; but none a later write put back (GiveBack).
 type OpenMove struct {
-	Placed, Open, Moved []string
+	ID                           string
+	Placed, Open, Pending, Moved []string
 }
 
-// openMoves: OpenMoves' answer, kept only while a write is in progress
+// openMoves: OpenMoves' answer, kept while a write is in progress
 // (from Lock to Unlock: every task sequence lands under Lock, the
-// start's too), its error too; outside a write each read asks again.
+// start's too), its error too; outside a write, while readers hold the
+// view (readLock: from the first reader in to the last one out, never
+// across a write's Lock or Unlock), its answer but not its error, so a
+// read operation asks once, not once per file. last: the last answer
+// told, which a reader's read uses where the open moves can't be told
+// (superseded: the old copies known hidden, never shown beside the new).
 type openMoves struct {
 	mu      sync.Mutex
 	writing bool
 	known   bool
 	moves   []OpenMove
 	err     error
+	readers int
+	last    []OpenMove
 }
 
-// moving: the open moves (OpenMoves), asked once per write, at each
-// read outside one; none where it isn't set (one store).
+// moving: the open moves (OpenMoves), asked once per write and once per
+// read operation outside one (openMoves); none where it isn't set (one
+// store). Where they can't be told, the last told with the error.
 func (s *Store) moving() ([]OpenMove, error) {
 	if s.OpenMoves == nil {
 		return nil, nil
 	}
 	s.moves.mu.Lock()
 	defer s.moves.mu.Unlock()
-	if s.moves.writing && s.moves.known {
-		return s.moves.moves, s.moves.err
+	if s.moves.known && (s.moves.writing || s.moves.readers > 0) {
+		if s.moves.err != nil {
+			return s.moves.last, s.moves.err
+		}
+		return s.moves.moves, nil
 	}
 	moves, err := s.OpenMoves()
 	if err != nil {
 		oplog.Logf("task files: the open moves can't be told: %v", err)
+	} else {
+		s.moves.last = moves
 	}
-	if s.moves.writing {
+	if s.moves.writing || s.moves.readers > 0 && err == nil {
 		s.moves.known, s.moves.moves, s.moves.err = true, moves, err
 	}
-	return moves, err
+	if err != nil {
+		return s.moves.last, err
+	}
+	return moves, nil
+}
+
+// readLock: the view held by a reader (view.RLock), the open moves kept
+// for the readers holding it (openMoves); readUnlock lets it go.
+func (s *Store) readLock() {
+	s.view.RLock()
+	s.moves.mu.Lock()
+	defer s.moves.mu.Unlock()
+	if s.moves.readers == 0 && !s.moves.writing {
+		s.moves.known, s.moves.moves, s.moves.err = false, nil, nil
+	}
+	s.moves.readers++
+}
+
+// readUnlock: readLock's view let go, the open moves forgotten once the
+// last reader is out (outside a write).
+func (s *Store) readUnlock() {
+	s.moves.mu.Lock()
+	s.moves.readers--
+	if s.moves.readers == 0 && !s.moves.writing {
+		s.moves.known, s.moves.moves, s.moves.err = false, nil, nil
+	}
+	s.moves.mu.Unlock()
+	s.view.RUnlock()
 }
 
 // keepMoves: the open moves kept from their next read to the end of
@@ -76,21 +121,13 @@ func (s *Store) forgetMoves(done bool) {
 }
 
 // superseded: the ids of the tasks of the file rel that an open move
-// took to another file: rel is a file of a part not in place, and the
-// move moved them (Moved). A file both in place and not in one move (it
-// gained and loses) is in place: which copy is the move's can't be told
-// by its files, and both are read (landTasks doesn't answer such a move
-// saved). No write puts a task into a file where it is superseded
-// (refuseSuperseded), so no later move gives one back. err: the open
-// moves can't be told.
+// took to another file (supersedes). err: the open moves can't be told,
+// the ids as the last told have them (moving).
 func (s *Store) superseded(rel string) (map[string]bool, error) {
 	moves, err := s.moving()
-	if err != nil {
-		return nil, err
-	}
 	var out map[string]bool
 	for _, m := range moves {
-		if slices.Contains(m.Placed, rel) || !slices.Contains(m.Open, rel) {
+		if !m.supersedes(rel) {
 			continue
 		}
 		if out == nil {
@@ -100,29 +137,85 @@ func (s *Store) superseded(rel string) (map[string]bool, error) {
 			out[id] = true
 		}
 	}
-	return out, nil
+	return out, err
 }
 
-// refuseSuperseded: ErrChanged where the write would put a task into a
-// file of files where an open move superseded it (a task moved back
-// while its move's old copy is still to be taken away): it would be
-// read as no one's there, or, once that move closed, its old copy as a
-// task; the start or an admin finishes that move first. ErrCorrupt
-// where the open moves can't be told.
-func (s *Store) refuseSuperseded(files []planned) error {
+// supersedes: whether the tasks m moved (Moved) are no one's in the file
+// rel: rel is a file of a part of m not in place. A file both in place
+// and not in one move (it gained and loses) is in place: which copy is
+// the move's can't be told by its files, and both are read (landTasks
+// doesn't answer such a move saved).
+func (m OpenMove) supersedes(rel string) bool {
+	return !slices.Contains(m.Placed, rel) && slices.Contains(m.Open, rel)
+}
+
+// givenBack: the tasks the write's files put into a file where an open
+// move superseded them (a task moved back), by the move's id: given
+// back (GiveBack) as the write lands, so the move no longer hides the
+// copy put back, nor, once it closes, is its old copy read. Refused
+// (errMoveUnfinished) where the file still holds the move's old copy
+// and the start may still take it away (Pending): the move back waits
+// for that start; once its loss is left, or its file no longer holds
+// the task (a write dropped it), the write takes the old copy's place.
+// ErrCorrupt where the open moves can't be told.
+func (s *Store) givenBack(files []planned) (map[string][]string, error) {
+	moves, err := s.moving()
+	if err != nil {
+		return nil, ErrCorrupt
+	}
+	var back map[string][]string
 	for _, f := range files {
 		rel, err := s.relOf(f.path)
 		if err != nil {
 			continue
 		}
-		gone, err := s.superseded(rel)
-		if err != nil {
-			return ErrCorrupt
-		}
-		for _, t := range f.tasks {
-			if gone[t.ID] {
-				return fmt.Errorf("task files: the task %s goes into %s, which still holds its old copy that a move across stores is to take away (the start, or an admin): %w", t.ID, rel, ErrChanged)
+		for _, m := range moves {
+			if !m.supersedes(rel) {
+				continue
 			}
+			for _, t := range f.tasks {
+				switch {
+				case !slices.Contains(m.Moved, t.ID):
+				case slices.Contains(m.Pending, rel) && s.idsIn([]string{rel})[t.ID]:
+					return nil, errMoveUnfinished
+				default:
+					if back == nil {
+						back = map[string][]string{}
+					}
+					back[m.ID] = append(back[m.ID], t.ID)
+				}
+			}
+		}
+	}
+	return back, nil
+}
+
+// errMoveUnfinished: givenBack's refusal: a task moved back into a file
+// whose earlier move away the next start is to finish.
+var errMoveUnfinished = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnfinished)
+
+// giveBack: back (givenBack) noted in each move's intent (GiveBack),
+// given or, where the write was refused whole, no longer; the moves
+// asked again after. An error at the first that fails: where given,
+// those noted before it taken back (the write is refused); where taken
+// back, the caller logs it.
+func (s *Store) giveBack(back map[string][]string, given bool) error {
+	if len(back) == 0 {
+		return nil
+	}
+	defer s.forgetMoves(false)
+	if s.GiveBack == nil {
+		return errors.New("task files: no one notes a task moved back")
+	}
+	ids := slices.Sorted(maps.Keys(back))
+	for i, id := range ids {
+		if err := s.GiveBack(id, back[id], given); err != nil {
+			for _, done := range ids[:i] { // given: the write is refused, none noted
+				if given && s.GiveBack(done, back[done], false) != nil {
+					oplog.Logf("task files: the tasks %v stay noted as moved back in %s", back[done], done)
+				}
+			}
+			return fmt.Errorf("task files: the tasks %v moved back can't be noted in their earlier move: %w", back[id], err)
 		}
 	}
 	return nil
@@ -144,17 +237,18 @@ func (s *Store) idsIn(rels []string) map[string]bool {
 // withoutSuperseded: tasks, the file path's, without those an open move
 // took to another file (superseded), in a slice of its own (tasks may be
 // the cache's: peekFile); err where the open moves can't be told, tasks
-// as they are.
+// without those the last told took (a reader's read never shows an old
+// copy known beside its new one; a write refuses on err).
 func (s *Store) withoutSuperseded(path string, tasks []*Task) ([]*Task, error) {
 	rel, err := s.relOf(path)
 	if err != nil {
 		return tasks, nil // no file of the store's: no move's
 	}
 	gone, err := s.superseded(rel)
-	if err != nil || len(gone) == 0 {
+	if len(gone) == 0 {
 		return tasks, err
 	}
-	return slices.DeleteFunc(slices.Clone(tasks), func(t *Task) bool { return gone[t.ID] }), nil
+	return slices.DeleteFunc(slices.Clone(tasks), func(t *Task) bool { return gone[t.ID] }), err
 }
 
 // MovesWord: the open moves (OpenMoves) as a word that changes where they

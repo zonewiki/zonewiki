@@ -80,7 +80,10 @@ func (s *Store) PlanBothLocked(user asker.Asker, active, closed []*Task) (TaskLa
 // plannedLanding: tl, planned by writeLocked (err: refused), as the
 // TaskLanding the caller lands: a view held given back, StopEach's stop
 // asked before each task file (stopped: refused there, nothing planned),
-// the files the tasks moved carry along after its writes (carry).
+// the files the tasks moved carry along after its writes (carry); the
+// tasks it puts back where an open move took them from given back
+// (giveBack: refused where that can't be noted), and no longer where
+// the caller's landing was refused whole (Settle: backRefused).
 func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) {
 	if err != nil {
 		s.Touched()
@@ -94,6 +97,9 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 	}
 	carried, carriedExpect, err := s.carry(tl, moved)
 	touched := s.Touched()
+	if err == nil {
+		err = s.giveBack(tl.back, true) // the caller lands it next, under Lock
+	}
 	if err != nil {
 		return TaskLanding{}, err
 	}
@@ -102,7 +108,10 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 		Writes:  writes,
 		Expect:  expect,
 		Placing: s.placing(tl),
-		Settle:  func(d storage.Landed, err error) { s.settle(tl, d, err) },
+		Settle: func(d storage.Landed, err error) {
+			s.settle(tl, d, err)
+			s.backRefused(tl, "a planned task write", err)
+		},
 		Touched: touched,
 	}, nil
 }

@@ -68,6 +68,11 @@ type intentFile struct {
 	At     string       `json:"at"`
 	Pairs  [][2]string  `json:"pairs"`
 	Parts  []intentPart `json:"parts"`
+	// Back: the ids of the tasks a later write put back into the file
+	// the sequence's loss was to take them from, while that loss was
+	// left or its file no longer held them (GiveBack): no longer what
+	// the sequence moved (access.openTaskMoves).
+	Back []string `json:"back,omitempty"`
 }
 
 // intentPart: a part's line in intent.json: its store, the store's head
@@ -451,8 +456,8 @@ var errLogged = errors.New("logged")
 // judged, with every part pending (as read or half placed): nothing
 // taken away, the folder removed, the count placed logged; a later part
 // as its expects read: landed now as recorded (its user, message and
-// trailer), a loss only where every gain before it is in place by its
-// files now (replayLoss); one whose landing fails stays pending, tried
+// trailer), a loss only where every file a gain before it put is there
+// now (replayLoss); one whose landing fails stays pending, tried
 // again at the next start. A part neither in place nor as read (a file
 // changed since), or whose store is no longer one of the wiki's, is
 // noted left (leave: never tried again, logged). Every part in place,
@@ -460,7 +465,7 @@ var errLogged = errors.New("logged")
 // (closeSequence), kept for the next start where it can't be. Anything
 // else stops the walk with nothing after it landed: a part that can't be
 // read or judged, fails to land or names a rel outside its store, a gain
-// left. So a loss lands only after every gain before it is in place.
+// left. So a loss lands only after every gain before it is there.
 func (st *Store) finishSequence(ctx context.Context, dir string) error {
 	in, files, err := readSequence(st.Cfg.Data, dir)
 	switch {
@@ -634,23 +639,46 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 }
 
 // replayLoss: the loss files[i] replayed (replayPart) only where every
-// gain before it is in place by its files now, one noted landed too: a
-// gain's file taken away while Zonewiki was stopped stops the walk, so
-// the page is never left in neither place.
+// gain before it is there (gainThere): a gain's file taken away while
+// Zonewiki was stopped stops the walk, so the page or upload is never
+// left in neither place. A gain's file written since (a task edited in
+// its new file) doesn't: its loss is judged by its own files (judgePart:
+// the old one as recorded) and the new copy being there, not by the
+// gain's text being as it put it. A gain not there keeps the loss
+// pending, the intent kept and logged at each start, for an admin.
 func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, j judged) error {
 	for _, g := range files[:i] {
 		if g.loses() {
 			continue
 		}
-		gj, err := judgePart(ctx, pages, g)
+		there, err := gainThere(ctx, pages, g)
 		switch {
 		case err != nil:
 			return fmt.Errorf("its gain in the store %q can't be judged: %w", g.Store, err)
-		case gj.placed != gj.of:
-			return fmt.Errorf("its gain in the store %q isn't in place any more, so its loss doesn't land", g.Store)
+		case !there:
+			return fmt.Errorf("its gain in the store %q isn't there any more (a file it put is gone), so its loss doesn't land: the old copy is kept, for an admin", g.Store)
 		}
 	}
 	return st.replayPart(ctx, in, i, files[i], j)
+}
+
+// gainThere: every file the gain f puts (partEnds: not taken away) is
+// there now, whatever it holds; an error where one can't be read.
+func gainThere(ctx context.Context, pages Pages, f partFile) (bool, error) {
+	end, rels := partEnds(f)
+	for _, rel := range rels {
+		if end[rel].gone {
+			continue
+		}
+		now, err := sequenceRead(ctx, pages, rel)
+		if err != nil {
+			return false, err
+		}
+		if now.sum == "" {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // replayPart: f, part i of in, landed now as it was recorded, but for

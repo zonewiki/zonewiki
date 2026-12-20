@@ -45,15 +45,18 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 			}
 			p.Rels, p.Message, p.Texts = seen, "", nil // what it moved is no admin's to read
 		}
+		open[i].Back = nil
 	}
 	return open, nil
 }
 
 // openTaskMoves: the task store's OpenMoves: each open sequence of task
 // landings (store.SequenceTasks, OpenSequences) in the order they were
-// made, the files of its parts in place and of the others, and the ids
-// it moved (movedIDs), as its intent recorded them: never from the
-// files as they are now, which a later write changes. One whose intent
+// made, its id, the files of its parts in place and of the others, of
+// these those the start may still land (pending, not kept behind a gain
+// left), and the ids it moved (movedIDs), as its intent recorded them:
+// never from the files as they are now, which a later write changes;
+// but those a later write put back (store.OpenSequence.Back). One whose intent
 // can't be read is logged and passed over (what it moved can't be told:
 // both copies are read, as before the move). An error where the open
 // sequences can't be listed.
@@ -71,15 +74,19 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 		if o.Kind != store.SequenceTasks {
 			continue
 		}
-		var m taskfiles.OpenMove
+		m := taskfiles.OpenMove{ID: o.ID}
 		for _, p := range o.Parts {
-			if p.Placed() {
+			switch {
+			case p.Placed():
 				m.Placed = append(m.Placed, p.Rels...)
-			} else {
+			case p.Pending():
+				m.Pending = append(m.Pending, p.Rels...)
+				fallthrough
+			default:
 				m.Open = append(m.Open, p.Rels...)
 			}
 		}
-		m.Moved = movedIDs(o.Parts)
+		m.Moved = slices.DeleteFunc(movedIDs(o.Parts), func(id string) bool { return slices.Contains(o.Back, id) })
 		moves = append(moves, m)
 	}
 	return moves, nil
@@ -118,4 +125,11 @@ func movedIDs(parts []store.OpenPart) []string {
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+// giveTaskBack: the task store's GiveBack: the tasks ids noted as put
+// back (given), or no longer, in the open move id's intent
+// (store.GiveBack).
+func (ac *Access) giveTaskBack(id string, ids []string, given bool) error {
+	return ac.GiveBack(id, ids, given)
 }

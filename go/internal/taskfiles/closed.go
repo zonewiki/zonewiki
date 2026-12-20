@@ -133,8 +133,8 @@ func (tl *taskLanding) join(o *taskLanding) {
 // (lookAt), so a page view copies the few it wants, not two months' tasks.
 func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 	last := "closed-" + s.Now().AddDate(0, 0, 1-s.Now().Day()).AddDate(0, -1, 0).Format("2006-01") + ".json"
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	out := []*Task{}
 	for _, o := range s.Owners(user) {
 		two := s.twice(user, o)
@@ -188,8 +188,8 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 		owner              Owner
 	}
 	var all []found
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	for _, o := range s.Owners(user) {
 		two := s.twice(user, o)
 		for _, d := range s.dirs(user, o) {
@@ -272,8 +272,8 @@ func IsArchive(path string) bool { return archiveNameRE.MatchString(filepath.Bas
 // by looking, without a copy of a year's tasks.
 func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) bool) int {
 	current := s.CurrentYear()
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	n := 0
 	for _, o := range s.Owners(user) {
 		two := s.twice(user, o)
@@ -305,8 +305,8 @@ func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) 
 // a copy of them (an export) never lacks a file's tasks without a word. Under the readers' lock, not the write lock
 // (Lock): writes go on deciding meanwhile.
 func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error) {
-	s.view.RLock()
-	defer s.view.RUnlock()
+	s.readLock()
+	defer s.readUnlock()
 	open, closed = []*Task{}, []*Task{}
 	for _, o := range s.Owners(user) {
 		folders, err := s.taskFoldersOf(o)

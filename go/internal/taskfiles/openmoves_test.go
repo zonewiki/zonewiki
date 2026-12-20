@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/asker"
 )
 
 // openMoves4g3IDs: the ids of tasks, in their order.
@@ -19,9 +20,10 @@ func openMoves4g3IDs(tasks []*Task) string {
 
 // The old copy of a task an open move took to another file (x, moved
 // out of the shared file) is read by no one; where the open moves can't
-// be told, a write's read is refused (ErrCorrupt) and a reader sees
-// both copies. That answer is kept only for the write in progress: a
-// read outside a write asks again, and so does the next write.
+// be told, a write's read is refused (ErrCorrupt) and a reader reads
+// without the old copies the last told moves took (never both copies).
+// That answer is kept only for the write in progress: a read outside a
+// write asks again, and so does the next write.
 func TestOpenMovesHideTheOldCopyAndFailClosed(t *testing.T) {
 	f := newStore(t, "alice")
 	path := filepath.Join(f.root, "_tasks", "tasks.json")
@@ -33,7 +35,10 @@ func TestOpenMovesHideTheOldCopyAndFailClosed(t *testing.T) {
 	}
 	var fail error
 	f.OpenMoves = func() ([]OpenMove, error) {
-		return []OpenMove{{Placed: []string{"spaces/dev/_tasks/tasks.json"}, Open: []string{"_tasks/tasks.json"}, Moved: []string{"x"}}}, fail
+		if fail != nil {
+			return nil, fail
+		}
+		return []OpenMove{{Placed: []string{"spaces/dev/_tasks/tasks.json"}, Open: []string{"_tasks/tasks.json"}, Moved: []string{"x"}}}, nil
 	}
 	strict := func(when, want string) {
 		t.Helper()
@@ -55,7 +60,7 @@ func TestOpenMovesHideTheOldCopyAndFailClosed(t *testing.T) {
 	lenient("open move", "a")
 	fail = errors.New("the sequences can't be listed")
 	strict("not told", "")
-	lenient("not told", "a x")
+	lenient("not told", "a")
 	fail = nil
 	strict("told again", "a")
 	f.Lock()
@@ -68,4 +73,30 @@ func TestOpenMovesHideTheOldCopyAndFailClosed(t *testing.T) {
 	f.Lock()
 	strict("the next write", "a")
 	f.Unlock()
+}
+
+// A read operation outside a write (Open, over the shared file and
+// alice's own) asks the open moves once, not once per file; the next
+// operation asks again.
+func TestOpenMovesAskedOncePerRead(t *testing.T) {
+	f := newStore(t, "alice")
+	for id, rel := range map[string]string{"a": "_tasks/tasks.json", "b": "spaces/~/alice/_tasks/tasks.json"} {
+		path := filepath.Join(f.root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(`[{"id":"`+id+`","title":"A"}]`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked := 0
+	f.OpenMoves = func() ([]OpenMove, error) { asked++; return nil, nil }
+	for i := 1; i <= 2; i++ {
+		if got := openMoves4g3IDs(f.Open(asker.User("alice"))); got != "a b" && got != "b a" {
+			t.Errorf("alice reads %q, want a and b", got)
+		}
+		if asked != i {
+			t.Errorf("after %d reads the open moves were asked %d times, want %d", i, asked, i)
+		}
+	}
 }

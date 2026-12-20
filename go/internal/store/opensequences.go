@@ -25,6 +25,7 @@ type OpenSequence struct {
 	ID, Kind, At string
 	Unreadable   bool
 	Parts        []OpenPart
+	Back         []string // intentFile.Back: never shown
 }
 
 // OpenPart: a part of an open sequence: its store, its state as
@@ -62,6 +63,9 @@ func knownState(state string) bool {
 // Placed: whether p is in place (landed, or written without a version).
 func (p OpenPart) Placed() bool { return intentPart{State: p.State}.placed() }
 
+// Pending: whether the start may still land p: pending, not Kept.
+func (p OpenPart) Pending() bool { return p.State == partPending && !p.Kept }
+
 // Left: whether a part of o is left (never tried again, for an admin).
 func (o OpenSequence) Left() bool {
 	return slices.ContainsFunc(o.Parts, func(p OpenPart) bool { return p.State == partLeft })
@@ -94,7 +98,7 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 			open = append(open, OpenSequence{ID: e.Name(), Unreadable: true})
 			continue
 		}
-		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At}
+		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At, Back: in.f.Back}
 		stopped := false
 		for i, p := range in.f.Parts {
 			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Why: p.Why, Kept: stopped && p.State == partPending, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels()))), Message: files[i].Message, Texts: files[i].texts()})
@@ -103,6 +107,33 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 		open = append(open, o)
 	}
 	return open, nil
+}
+
+// GiveBack: the tasks ids noted in the open sequence id's intent as put
+// back (given) into the file its loss was to take them from (Back), or
+// no longer (not given: the write that put them back was refused
+// whole); an error, nothing noted, where the intent can't be read or
+// written, or is one being landed now. The caller holds the task
+// files' lock, under which every task sequence lands and the start
+// finishes them, so no one else writes the intent meanwhile.
+func (st *Store) GiveBack(id string, ids []string, given bool) error {
+	if st.sequenceLive(id) || id == "" || filepath.Base(id) != id {
+		return fmt.Errorf("the sequence %q isn't an open one", id)
+	}
+	path := filepath.Join(st.StatePath(sequencesFolder), id, "intent.json")
+	var f intentFile
+	if err := readJSON(path, &f); err != nil {
+		return fmt.Errorf("the sequence %s's intent can't be read: %w", id, err)
+	}
+	back := slices.DeleteFunc(f.Back, func(b string) bool { return slices.Contains(ids, b) })
+	if given {
+		back = append(back, ids...)
+	}
+	f.Back = back
+	if err := writeJSONDurable(path, f); err != nil {
+		return fmt.Errorf("the sequence %s's intent can't be written: %w", id, err)
+	}
+	return nil
 }
 
 // liveSequences: the ids of the sequences LandSequence is landing now,

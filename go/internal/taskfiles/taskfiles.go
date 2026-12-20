@@ -129,6 +129,10 @@ type Store struct {
 	// oldest first; an error where they can't be told. nil: none (one
 	// store).
 	OpenMoves func() ([]OpenMove, error)
+	// GiveBack: the tasks ids noted in the open move id's intent as put
+	// back into the file it was to take them from (given), or no longer;
+	// an error where it can't be. nil: none (one store).
+	GiveBack func(id string, ids []string, given bool) error
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
 	// Synced: a written file's bytes go to disk before its rename

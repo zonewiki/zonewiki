@@ -239,3 +239,53 @@ func TestTaskCarryingUploadsRemovalFailsPending(t *testing.T) {
 		t.Errorf("intents left after the start: %v", es)
 	}
 }
+
+// A removal of the old upload that failed lands at the start though
+// dev's task file was written since (the task edited there): it is
+// judged by the uploads, the old one as it was and the new copy there;
+// where the new copy is gone, the old upload and the intent are kept.
+func TestTaskCarryingUploadsRemovalLandsAfterAnEdit(t *testing.T) {
+	for _, newGone := range []bool{false, true} {
+		sh := taskSwap4g1Shared(t)
+		restore := taskCarry4g3Unwritable(t, sh, "main/_tasks/files/m1/_assets")
+		err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
+		restore()
+		if err != nil {
+			t.Fatalf("the move answers %v, want it saved", err)
+		}
+		sh.TaskFiles.Lock()
+		err = sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "m1", Title: "M edited", Owner: taskmodel.SpaceOwner("dev")}, {ID: "d1", Title: "D", Owner: taskmodel.SpaceOwner("dev")}}, "Edit a task")
+		sh.TaskFiles.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := sh.Cfg.Data
+		old, copied := filepath.Join(data, "main/_tasks/files/m1/_assets/a.png"), filepath.Join(data, "dev/_tasks/files/m1/_assets/a.png")
+		if newGone {
+			if err := os.Remove(copied); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sh.TaskFiles.Lock()
+		err = sh.FinishSequences(t.Context())
+		sh.TaskFiles.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		es, _ := os.ReadDir(sh.StatePath("sequences"))
+		_, oldErr := os.Stat(old)
+		switch {
+		case newGone && (oldErr != nil || len(es) != 1):
+			t.Errorf("the new copy gone: the old upload %v, intents %v; want both kept", oldErr, es)
+		case !newGone && (!errors.Is(oldErr, os.ErrNotExist) || len(es) != 0):
+			t.Errorf("after the start: the old upload %v, intents %v; want it removed, none kept", oldErr, es)
+		case !newGone:
+			if _, err := os.Stat(copied); err != nil {
+				t.Errorf("the task's upload in dev: %v", err)
+			}
+			if got := sh.TaskFiles.Find("m1"); got == nil || got.Title != "M edited" {
+				t.Errorf("m1 is %+v, want dev's edited copy", got)
+			}
+		}
+	}
+}

@@ -62,11 +62,12 @@ const catalogTypes = "internal/said/said.go"
 // owners and place, an embed's settings; MsgSpaceMain, which the wiki says
 // too), package tasklogic's (a task request's fields, its position and
 // recurrence, an undo of tasks; MsgQuoted and MsgPosition*, which the wiki
-// says too) and package pagefiles's (a page's name and title, a moved page
-// not written). Each pattern has a file, or the guard
+// says too), package pagefiles's (a page's name and title, a moved page
+// not written) and package taskfiles's (a task moved back before its
+// earlier move is finished). Each pattern has a file, or the guard
 // fails: a catalog moved away would leave its texts unheld.
 var catalogFiles = []string{"internal/wiki/messages*.go", "internal/shared/messages*.go", "internal/pages/messages*.go", "internal/tasks/messages*.go", "internal/spaces/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
-	"internal/tasklogic/messages.go", "internal/pagefiles/messages.go"}
+	"internal/tasklogic/messages.go", "internal/pagefiles/messages.go", "internal/taskfiles/messages.go"}
 
 // refusalPath: the package whose Refuse and RefuseAs say a text of the
 // catalog, which every operation refuses with.
