@@ -302,7 +302,8 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.commitLeftovers":                1, // P1 writes the exclude rules (history.ExcludeState), as the start does
 	"formatstage.go formatRun.copyState":                      1, // the old .zone walked, its files copied into the stage
 	"formatstage.go formatRun.stage":                          1, // the old .zone handed to reformat.State (os.DirFS)
-	"formatstage.go formatRun.stageFile":                      3, // a file looked at, a link read, a page read for its links
+	"formatstage.go formatRun.stageFile":                      5, // a file looked at, a link read, a page read for its links, its time set back as it was (ModTime, Chtimes)
+	"formatstage.go formatRun.stageLastChange":                1, // the last-change table written into the stage, for Zonewiki's user alone
 	"formatstage.go formatRun.stageMain":                      1, // the settings lock held from the stage's start to its end (LockSettingsForFormat)
 	"formatstage.go formatRun.stageRepos":                     2, // each space's folder in the stage made, its .gitignore looked for
 	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
@@ -364,6 +365,7 @@ var storageReadsToday = map[string]int{
 	"internal/shared/manual.go ManualFind":                    2,
 	"internal/shared/manual.go ManualPages":                   1,
 	"internal/shared/manual.go ManualTopics":                  1,
+	"internal/pages/lastchange.go lastChangeRows":             1,
 	"internal/pages/merge.go CleanLeftDrafts":                 2,
 	"internal/pages/pagelog.go movePartOf":                    1, // a move's pairing (.zone/moves: store.MovePairingOf), no file of the wiki's
 	"internal/content/namehistory.go WatchesUnder":            1,
@@ -484,6 +486,7 @@ var storageReadsToday = map[string]int{
 	"transferstate.go exportPrivateSpaceFiles":                3,
 	"transferstate.go exportSpaceFiles":                       5,
 	"transferstate.go exportUserFiles":                        2,
+	"transferstate.go exportLastChange":                       4,
 	"transferstate.go readSpaceFiles":                         3,
 	"transferstate.go readUserFiles":                          2,
 	"transferstate.go spaceFiles.readPrivate":                 2,
@@ -529,6 +532,7 @@ var storageReadsStay = map[string]string{
 	"internal/access/spacefileread.go WithSpaceFiles":         zoneOwnFile,
 	"internal/access/unsaved.go LoadUnsaved":                  zoneOwnFile,
 	"internal/access/unsaved.go WriteUnsaved":                 zoneOwnFile,
+	"internal/pages/lastchange.go lastChangeRows":             zoneOwnFile,
 	"internal/pages/merge.go CleanLeftDrafts":                 zoneOwnFile,
 	"internal/pages/merge.go DraftLeft":                       zoneOwnFile,
 	"internal/pages/merge.go DropDraft":                       zoneOwnFile,
@@ -566,6 +570,7 @@ var storageReadsStay = map[string]string{
 	"transferstate.go exportPrivateSpaceFiles":                zoneTransfer,
 	"transferstate.go exportSpaceFiles":                       zoneTransfer,
 	"transferstate.go exportUserFiles":                        zoneTransfer,
+	"transferstate.go exportLastChange":                       zoneTransfer,
 	"transferstate.go readSpaceFiles":                         zoneTransfer,
 	"transferstate.go readUserFiles":                          zoneTransfer,
 	"transferstate.go spaceFiles.readPrivate":                 zoneTransfer,

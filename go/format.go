@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/reformat"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -93,11 +94,12 @@ type formatRun struct {
 	sizes   map[string]int64 // each one's
 	plan    *reformat.Plan
 
-	stop           *transferStop           // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
-	sync           bool                    // the stage's git syncs what it writes (Config.Sync)
-	atStep         func(step string) error // a test's: called at each step of the stage, a stop where it returns one
-	committedLeft  bool                    // P1 committed the files left uncommitted
-	committingLeft atomic.Bool             // P1's add and commit run, which a signal waits for (commitLeft)
+	stop           *transferStop                                                 // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
+	sync           bool                                                          // the stage's git syncs what it writes (Config.Sync)
+	atStep         func(step string) error                                       // a test's: called at each step of the stage, a stop where it returns one
+	logOld         func(ask storage.LogAsk, see func(storage.Change) bool) error // the old history's Log (Store.LogKeptWhole), for the last-change table
+	committedLeft  bool                                                          // P1 committed the files left uncommitted
+	committingLeft atomic.Bool                                                   // P1's add and commit run, which a signal waits for (commitLeft)
 }
 
 func formatMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {

@@ -2478,6 +2478,7 @@ var layerMembersToday = map[string]bool{
 	". Store.NoRepository":                       true, // export refuses a store without its repository, by the store's own rule: a check, no access
 	". Store.StartKind":                          true,
 	". Store.LockSettings":                       true, // zonewiki import moves .zone in under the settings lock, as every writer of the settings and spaces' files takes it: a lock, no access
+	". Store.LogKeptWhole":                       true, // the format's one pass over the old history for the last-change table (6c5): a read of versions on a stopped wiki, no access
 	". Store.LockSettingsForFormat":              true, // a format holds the settings lock from its start to its end (6c3a; the commands' test holds it so): a lock, no access
 	". Store.FormatHeld":                         true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
 	". Store.Settings":                           true,

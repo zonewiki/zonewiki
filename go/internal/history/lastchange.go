@@ -22,6 +22,36 @@ type LastCommit struct {
 	Sha  string   // the commit (a diff of it is a look at the page as it is: LookedAt)
 }
 
+// LastChangeDir: the last-change table's folder in .zone (design-6c 8,
+// D6): last-change/<key>.json a store's, written by the format from the
+// old history, since a store's first commit is Zonewiki's and names
+// nobody who wrote its pages. Out of git: it names authors and their
+// addresses, which no member of a space reads from a clone.
+const LastChangeDir = "last-change"
+
+// LastChange: a row of the last-change table: a page's last commit in the
+// history the format left, as LastCommit says it, but every field
+// encoded (Email and With too, which LastCommit never encodes: they are
+// read back as they were, so that a visitor is told no more than before).
+type LastChange struct {
+	Author    string   `json:"author"`
+	Email     string   `json:"email,omitempty"`
+	Assistant string   `json:"assistant,omitempty"`
+	With      []string `json:"with,omitempty"`
+	At        int64    `json:"at"`
+	Sha       string   `json:"sha"` // the old commit's, in the archive's history
+}
+
+// LastChangeOf: c as a row of the last-change table.
+func LastChangeOf(c LastCommit) LastChange {
+	return LastChange{Author: c.Author, Email: c.Email, Assistant: c.Assistant, With: c.With, At: c.At, Sha: c.Sha}
+}
+
+// Commit: the row as the last commit it was read from.
+func (c LastChange) Commit() LastCommit {
+	return LastCommit{Author: c.Author, Email: c.Email, Assistant: c.Assistant, With: c.With, At: c.At, Sha: c.Sha}
+}
+
 // LastCommitWait: how long after the scan of the history started
 // (scanLastCommits) a search waits for it before its results go without
 // who changed them; the scan goes on, and later searches have it. A

@@ -109,3 +109,12 @@ func TestChangesOfByTakesTheCoWriters(t *testing.T) {
 		}
 	}
 }
+
+// A row of the last-change table is the last commit it was made of,
+// every field back as it was.
+func TestLastChangeRowRoundTrip(t *testing.T) {
+	c := LastCommit{Author: "Ann", Email: "ann@x", Assistant: "token:1", With: []string{"bob"}, At: 1700000000, Sha: "abc"}
+	if got := LastChangeOf(c).Commit(); !reflect.DeepEqual(got, c) {
+		t.Errorf("%+v, want %+v", got, c)
+	}
+}

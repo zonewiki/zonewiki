@@ -32,6 +32,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/reformat"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -218,6 +219,9 @@ func (r *formatRun) stage() (*formatStaged, error) {
 	if err := r.stageState(in, staged); err != nil {
 		return nil, err
 	}
+	if err := r.stageLastChange(files); err != nil {
+		return nil, err
+	}
 	if err := r.going("verify"); err != nil {
 		return nil, err
 	}
@@ -374,9 +378,18 @@ func (r *formatRun) stageFile(rel, to string, staged *formatStaged) error {
 		}
 		return stageError(rel, err)
 	}
+	// Its time kept: a file written after its commit is changed since
+	// (who changed it isn't known), and the format's first commit holds
+	// it as it is staged.
+	keepTime := func(err error) error {
+		if err == nil {
+			err = os.Chtimes(dst, st.ModTime(), st.ModTime())
+		}
+		return stageError(rel, err)
+	}
 	page, tasks := formatPage(rel), reformat.IsTasksFile(rel)
 	if !page && !tasks {
-		return stageError(rel, copyFormatFile(from, dst, st.Mode().Perm()))
+		return keepTime(copyFormatFile(from, dst, st.Mode().Perm()))
 	}
 	b, err := os.ReadFile(from)
 	if err != nil {
@@ -394,7 +407,7 @@ func (r *formatRun) stageFile(rel, to string, staged *formatStaged) error {
 	for _, link := range rep.Left {
 		staged.linksLeft = append(staged.linksLeft, formatLinkLeft{rel, link})
 	}
-	return stageError(rel, createFormatFile(dst, b, st.Mode().Perm()))
+	return keepTime(createFormatFile(dst, b, st.Mode().Perm()))
 }
 
 // stageError: a stop for err, which staging rel met; nil for nil.
@@ -538,6 +551,50 @@ func (r *formatRun) copyState(out reformat.StateOut) error {
 	})
 }
 
+// stageLastChange: the last-change table (reformat.LastChanges: who
+// changed each page of files last, from one pass over the old history,
+// whose head P1 left and the folder's lock keeps) written into the
+// stage's state/, a file a space; the pass ends at a stop (a signal,
+// --max-time), which stops the run.
+func (r *formatRun) stageLastChange(files []string) error {
+	if err := r.going("last-change"); err != nil {
+		return err
+	}
+	var pages []string
+	for _, rel := range files {
+		if formatPage(rel) {
+			pages = append(pages, rel)
+		}
+	}
+	var stopped error
+	n := 0
+	tables, err := reformat.LastChanges(r.plan, pages, func(see func(storage.Change) bool) error {
+		return r.logOld(storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
+			if n++; n%1000 == 0 {
+				if stopped = r.going("last-change"); stopped != nil {
+					return false
+				}
+			}
+			return see(c)
+		})
+	})
+	switch {
+	case stopped != nil:
+		return stopped
+	case err != nil:
+		return formatStop("git", "who changed the pages last can't be read from the old history (%v)", err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(tables)) {
+		// Its users' names and addresses: for Zonewiki's user alone.
+		if err := r.writing(func() error {
+			return atomicfile.WriteOwnerOnly(r.stageDir("state", filepath.FromSlash(name)), string(tables[name]))
+		}); err != nil {
+			return formatStop("state", "%s can't be written into the stage (%v)", name, err)
+		}
+	}
+	return nil
+}
+
 // copyStateEntry: the old .zone's file or folder p copied to dst with
 // p's mode exactly, whatever the umask, as the live wiki left it (its
 // secrets owner-only, usage/counts.json one a host may read): a folder
@@ -627,6 +684,7 @@ func (r *formatRun) stageMain(wk *wiki.Wiki) int {
 	}
 	defer h.Unlock()
 	r.refused, r.plan = nil, nil
+	r.logOld = wk.Store.LogKeptWhole
 	r.checkSpaceFiles()
 	r.makePlan()
 	if len(r.refused) > 0 {

@@ -10,8 +10,12 @@ package pages
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io/fs"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -79,11 +83,15 @@ func (pg *Pages) WhoChanged(rq *shared.Req) func(slug string, mtime time.Time) s
 func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) string {
 	pg.LastCommits.RLock()
 	c, ok := pg.LastCommits.Pages[slug+".md"]
+	first, before := pg.LastCommits.first[slug+".md"]
 	pg.LastCommits.RUnlock()
 	// Git keeps whole seconds: a file written in the second it was
 	// committed is as committed.
 	if !ok || mtime.Unix() > c.At {
 		return ""
+	}
+	if before && first.root == c.Sha {
+		c = first.was // who changed it before the format, not Zonewiki's first commit
 	}
 	name, with := pg.CommitAuthor(c.Author), c.With
 	if who.Name == store.Visitor {
@@ -259,17 +267,18 @@ func (pg *Pages) startScan(pages []pagefiles.PageFile, keys []storage.StoreKey) 
 	want := pg.scanWants(pages, keys)
 	lc.done, lc.deadline = done, time.Now().Add(history.LastCommitWait)
 	if whole {
-		lc.Pages, lc.at = nil, nil
+		lc.Pages, lc.at, lc.first = nil, nil, nil
 	}
 	for rel := range lc.Pages {
 		if key, _, err := pg.HistoryOfRel(rel); err != nil || want[key] != nil {
 			delete(lc.Pages, rel)
+			delete(lc.first, rel)
 		}
 	}
 	hs, herr := pg.scanHistories(want) // taken here, the wiki's own (review 6.4-C2 L2)
 	go func() {
 		defer close(done)
-		at, pages, err := pg.scanStores(hs, want, herr)
+		at, pages, first, err := pg.scanStores(hs, want, herr)
 		lc.Lock()
 		defer lc.Unlock()
 		if lc.gen != gen || lc.Wiki != wiki {
@@ -284,11 +293,12 @@ func (pg *Pages) startScan(pages []pagefiles.PageFile, keys []storage.StoreKey) 
 			lc.broken = true
 			return
 		}
-		if lc.Pages == nil || lc.at == nil {
-			lc.Pages, lc.at = map[string]history.LastCommit{}, map[storage.StoreKey]lastAt{}
+		if lc.Pages == nil || lc.at == nil || lc.first == nil {
+			lc.Pages, lc.at, lc.first = map[string]history.LastCommit{}, map[storage.StoreKey]lastAt{}, map[string]firstChange{}
 		}
 		maps.Copy(lc.Pages, pages)
 		maps.Copy(lc.at, at)
+		maps.Copy(lc.first, first)
 	}()
 }
 
@@ -325,26 +335,28 @@ func (pg *Pages) scanHistories(want map[storage.StoreKey]map[string]bool) (map[s
 }
 
 // scanStores: scanLastCommits of each store of want (its history in hs)
-// for its pages wanted, with each one's head and stamp; no pages and no
-// error where a head isn't known; an error where a store can't be opened
-// (herr) or read.
-func (pg *Pages) scanStores(hs map[storage.StoreKey]storage.History, want map[storage.StoreKey]map[string]bool, herr error) (map[storage.StoreKey]lastAt, map[string]history.LastCommit, error) {
+// for its pages wanted, with each one's head and stamp, and the
+// last-change table's rows of its pages whose last commit is its first
+// (lastChangeRows); no pages and no error where a head isn't known; an
+// error where a store can't be opened (herr) or read.
+func (pg *Pages) scanStores(hs map[storage.StoreKey]storage.History, want map[storage.StoreKey]map[string]bool, herr error) (map[storage.StoreKey]lastAt, map[string]history.LastCommit, map[string]firstChange, error) {
 	if herr != nil {
-		return nil, nil, herr
+		return nil, nil, nil, herr
 	}
 	at := make(map[storage.StoreKey]lastAt, len(want))
-	all := map[string]history.LastCommit{}
+	all, first := map[string]history.LastCommit{}, map[string]firstChange{}
 	for key, w := range want {
 		h := hs[key]
 		stamp := stampOf(h)
-		head, pages, err := pg.scanLastCommits(h, w)
+		head, pages, roots, err := pg.scanLastCommits(h, w)
 		if err != nil || pages == nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		at[key] = lastAt{head: head, stamp: stamp}
 		maps.Copy(all, pages)
+		maps.Copy(first, pg.lastChangeRows(key, roots, pages))
 	}
-	return at, all, nil
+	return at, all, first, nil
 }
 
 // scanLastCommits: the last commit of each of the pages wanted, from the
@@ -356,21 +368,22 @@ func (pg *Pages) scanStores(hs map[storage.StoreKey]storage.History, want map[st
 // git's log without -m gave it no files. No pages and no error where the
 // history couldn't say which commit HEAD is at: not known yet (a git that
 // timed out once is no broken history). An error where the history
-// couldn't be read, never pages without their last commits.
-func (pg *Pages) scanLastCommits(h storage.History, want map[string]bool) (string, map[string]history.LastCommit, error) {
-	pages := map[string]history.LastCommit{}
+// couldn't be read, never pages without their last commits. roots: the
+// pages whose last commit is the history's first (it has no parent).
+func (pg *Pages) scanLastCommits(h storage.History, want map[string]bool) (head string, pages map[string]history.LastCommit, roots []string, err error) {
+	pages = map[string]history.LastCommit{}
 	head, ok := pg.headOf(h)
 	if !ok {
-		return "", nil, nil
+		return "", nil, nil, nil
 	}
 	if head == "" || len(want) == 0 {
-		return head, pages, nil // no commit yet, or no page
+		return head, pages, nil, nil // no commit yet, or no page
 	}
 	names := map[string]string{}
 	pg.lastCommitGits.Add(1)
 	ctx, cancel := context.WithTimeout(context.Background(), history.ScanTimeout)
 	defer cancel()
-	err := h.Log(ctx, storage.LogAsk{In: storage.Whole(), Upto: storage.Version(head), Files: true}, func(c storage.Change) bool {
+	err = h.Log(ctx, storage.LogAsk{In: storage.Whole(), Upto: storage.Version(head), Files: true}, func(c storage.Change) bool {
 		pg.scannedCommits.Add(1)
 		if len(c.Parents) > 1 {
 			return true
@@ -383,14 +396,17 @@ func (pg *Pages) scanLastCommits(h storage.History, want map[string]bool) (strin
 			delete(want, f.Rel) // seen: older commits of it are no news
 			if f.How != storage.Removed {
 				pages[f.Rel] = last
+				if len(c.Parents) == 0 {
+					roots = append(roots, f.Rel)
+				}
 			}
 		}
 		return len(want) > 0
 	})
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
-	return head, pages, nil
+	return head, pages, roots, nil
 }
 
 // lastCommitsSince takes the versions after head up to now into
@@ -448,4 +464,47 @@ func (pg *Pages) headOf(h storage.History) (string, bool) {
 	defer cancel()
 	v, err := h.Head(ctx)
 	return string(v), err == nil
+}
+
+// firstChange: the last-change table's row of a page (was), shown in
+// place of its last commit while that is root, its repository's first.
+type firstChange struct {
+	root string
+	was  history.LastCommit
+}
+
+// lastChangeRows: of the pages roots of the store key, whose last commit
+// (in pages) is its repository's first, the row the last-change table
+// (.zone/last-change/<key>.json, design-6c 8: written by the format from
+// the old history) keeps of each by its rel inside the store; none for a
+// wiki kept whole (key "": its first commit is no format's), a page the
+// table doesn't name, or a table not there. A table that can't be read
+// gives none, logged: its pages name no one, as Zonewiki's commit does.
+func (pg *Pages) lastChangeRows(key storage.StoreKey, roots []string, pages map[string]history.LastCommit) map[string]firstChange {
+	if key == "" || len(roots) == 0 {
+		return nil
+	}
+	p := filepath.Join(pg.StatePath(history.LastChangeDir), filepath.FromSlash(string(key))+".json")
+	b, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	var rows map[string]history.LastChange
+	if err == nil {
+		err = json.Unmarshal(b, &rows)
+	}
+	if err != nil {
+		oplog.Logf("could not read who changed the pages of %s before the format (%v): search results name no one for them", key, err)
+		return nil
+	}
+	out := map[string]firstChange{}
+	for _, rel := range roots {
+		// The store's folder is its key (router.folderOf): a page's rel
+		// inside it is the wiki's rel after it.
+		inner, ok := strings.CutPrefix(rel, string(key)+"/")
+		if row, named := rows[inner]; ok && named {
+			out[rel] = firstChange{root: pages[rel].Sha, was: row.Commit()}
+		}
+	}
+	return out
 }

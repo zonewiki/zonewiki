@@ -60,3 +60,19 @@ func (st *Store) history() (h storage.History, ctx context.Context, cancel conte
 	}
 	return h, ctx, cancel, err
 }
+
+// LogKeptWhole: ask asked of the history of a wiki kept whole (history:
+// its one store's, opened for it where OpenPages hasn't), within
+// history.ScanTimeout, see called as its Log calls it; errSeveralStores
+// where it is kept in several. The format's one pass over the old
+// history for the last-change table (design-6c 8, D6).
+func (st *Store) LogKeptWhole(ask storage.LogAsk, see func(storage.Change) bool) error {
+	h, _, cancel, err := st.history()
+	cancel()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), history.ScanTimeout)
+	defer cancel()
+	return h.Log(ctx, ask, see)
+}

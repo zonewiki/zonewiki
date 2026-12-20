@@ -235,7 +235,7 @@ var zoneFileOwners = map[string]string{
 	"config": "internal/store/", "format.lock": "internal/store/", "tmp": "internal/store/", "usage": "internal/store/", "outbox": "internal/store/", "sequences": "internal/store/", "moves": "internal/store/",
 	"outbox-": "internal/store/", // outbox-<name>.tmp, a spooled mail being written
 	"grants":  "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
-	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "tasks-checked": "internal/tasks/",
+	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "last-change": "internal/pages/", "tasks-checked": "internal/tasks/",
 	"index/tasks": "internal/tasks/",
 	"index":       "internal/search/", "queries.jsonl": "internal/search/",
 	"digest.json": "internal/news/", "wake": "internal/news/",
@@ -289,6 +289,7 @@ var zoneFileElsewhere = map[string]struct {
 	"transfer.go importRun.writeState":                 {3, zoneTransfer},
 	"transferstate.go exportSpaceFiles":                {4, zoneTransfer},
 	"transferstate.go exportUserFiles":                 {2, zoneTransfer},
+	"transferstate.go exportLastChange":                {2, zoneTransfer},
 	"transferstate.go readSpaceFiles":                  {2, zoneTransfer},
 	"transferstate.go readUserFiles":                   {1, zoneTransfer},
 	"transferstate.go spaceFiles.write":                {2, zoneTransfer},

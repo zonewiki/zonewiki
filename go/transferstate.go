@@ -411,3 +411,30 @@ func (f spaceFiles) write(dir string) error {
 	}
 	return atomicfile.WriteDurable(filepath.Join(dir, people.StateDirName, spaces.SpacesLogFile), f.log, 0o600)
 }
+
+// exportLastChange copies the last-change table (.zone/last-change/, a
+// file a store, which the format wrote: who changed each page before it)
+// into the clone an export writes, each file for the owner alone. None
+// there is nothing left out; a file or folder that can't be read stops
+// the export, as a space's file does: nothing is left out without a word.
+func exportLastChange(wk *wiki.Wiki, clone string) error {
+	dir := wk.Store.StatePath(history.LastChangeDir)
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	to := filepath.Join(clone, people.StateDirName, history.LastChangeDir)
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".json") {
+			return err
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		return atomicfile.WriteOwnerOnly(filepath.Join(to, rel), string(raw))
+	})
+}

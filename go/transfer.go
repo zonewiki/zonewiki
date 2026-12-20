@@ -377,8 +377,12 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 	}
 	// Who is in each space: without them every made space and the main
 	// space are no one's where the wiki moves to.
-	r.spaces, r.spacesOut, err = exportSpaceFiles(wk, r.clone)
-	return err
+	if r.spaces, r.spacesOut, err = exportSpaceFiles(wk, r.clone); err != nil {
+		return err
+	}
+	// Who changed each page before the format: a formatted wiki's pages
+	// would name no one where it moves to (O2 a).
+	return exportLastChange(wk, r.clone)
 }
 
 // writeArchive: the archive of the clone, to stdout or as the new file.
