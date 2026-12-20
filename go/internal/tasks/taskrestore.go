@@ -359,7 +359,7 @@ func (tk *Tasks) importedTask(user access.Asker, snap jsonobj.Obj) (*access.Task
 	if t == nil {
 		return nil, notExport()
 	}
-	if _, err := tk.snapshotPrivate(user, snap); err != nil {
+	if jsonobj.True(snap["private"]) && tk.PrivateFolder(user) == "" {
 		return nil, nil
 	}
 	if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {

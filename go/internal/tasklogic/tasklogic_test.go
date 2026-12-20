@@ -123,3 +123,20 @@ func TestTaskIDRuleIsTheSnapshots(t *testing.T) {
 		t.Errorf("a comment's id: %+v", cs)
 	}
 }
+
+// TestRestoredID: a hand-made id comes back under a folder name, the same
+// every time, and two hand-made ids under two.
+func TestRestoredID(t *testing.T) {
+	for _, id := range []string{"_note1", "-a", "_"} {
+		got := RestoredID(id)
+		if !SnapshotIDRE.MatchString(got) {
+			t.Errorf("RestoredID(%q) = %q, no folder name", id, got)
+		}
+		if again := RestoredID(id); again != got {
+			t.Errorf("RestoredID(%q) gave %q, then %q", id, got, again)
+		}
+	}
+	if RestoredID("_note1") == RestoredID("_note2") {
+		t.Error("two hand-made ids came back under one")
+	}
+}
