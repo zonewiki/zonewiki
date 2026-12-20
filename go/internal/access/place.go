@@ -775,7 +775,7 @@ func (ac *Access) addressedFolder(name string) (string, bool) {
 // name no group can have, and above all a personal space's ("~alice",
 // whose SpaceFolder spaces/~alice is no one's), which is never a group's.
 func (ac *Access) GroupPlace(group string) (place.Place, bool) {
-	if p, ok := ac.PlaceAt(place.SpaceFolder(group)); ok && p.Kind == place.OfSpace {
+	if p, ok := ac.PlaceAt(ac.Layout().SpaceFolder(group)); ok && p.Kind == place.OfSpace {
 		return p, true
 	}
 	return place.Place{}, false

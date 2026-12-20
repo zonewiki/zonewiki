@@ -43,6 +43,24 @@ func (l StoreLayout) MainHolds(rel string) bool {
 	return false
 }
 
+// MainName: rel's name inside the main space's folder, what a page of
+// that name is called in another folder ("main/idea" is "idea" under
+// SpaceStores; under OneStore rel itself, the main folder being the top):
+// ok false where rel isn't in the main folder (MainHolds).
+func (l StoreLayout) MainName(rel string) (name string, ok bool) {
+	switch l {
+	case OneStore:
+		if l.MainHolds(rel) {
+			return rel, true
+		}
+	case SpaceStores:
+		if key, inner, ok := spacedRel(rel); ok && key == MainSpaceName {
+			return inner, true
+		}
+	}
+	return "", false
+}
+
 // spacedRel: StoreOf's answer for rel under SpaceStores, where the rel is
 // also clean inside its store (cleanRel, as FromPage asks it): an unclean
 // rel ("dev/../main/x", "main//x") is no one's, so that what reads a rel's

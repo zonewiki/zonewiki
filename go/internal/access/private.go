@@ -154,19 +154,20 @@ func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok
 		return "", "", false
 	}
 	if p, there := ac.GroupPlace(g); there && ac.Sees(p, user) {
-		return g, p.LinkedFolder(), true
+		return g, ac.Layout().LinkedFolder(p), true
 	}
 	return "", "", false
 }
 
-// SharedNewOffer: a new page opened from a link on one of the user's private
-// pages (?from=private, or private:<name> from their private space name) or on a page of a group they are in
-// (?from=group:<name>) that would be shared: the slug in that folder a link
-// could name instead (the editor's note says so), and the group it would be
-// for ("" for the user's own). "" when there is nothing to offer (not from
-// such a page, the page isn't a shared one, that page exists or can't be
-// told not to, or
-// the user doesn't write there: a space they read alone).
+// SharedNewOffer: a new page opened from a link on one of the user's
+// private pages (?from=private, or private:<name> from their private space
+// name) or on a page of a group they are in (?from=group:<name>) that would
+// be shared: the slug's name in the main folder (StoreLayout.MainName) in
+// that folder, which a link could name instead (the editor's note says
+// so), and the group it would be for ("" for the user's own). "" when
+// there is nothing to offer (not from such a page, the page isn't a shared
+// one, that page exists or can't be told not to, or the user doesn't write
+// there: a space they read alone).
 func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group string) {
 	folder := ""
 	if g, at, ok := ac.GroupOffered(user, from); ok {
@@ -174,10 +175,11 @@ func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group s
 	} else {
 		folder = ac.privateOffered(user, from)
 	}
-	if folder == "" || !ac.PlaceOf(slug).Shared() {
+	name, inMain := ac.Layout().MainName(slug)
+	if folder == "" || !inMain || !ac.PlaceOf(slug).Shared() {
 		return "", ""
 	}
-	target = folder + "/" + slug
+	target = folder + "/" + name
 	// A page that may be there (the store can't say) is no page to offer.
 	clean, _ := ac.SafeSlug(target)
 	if there, err := storage.Exists(context.Background(), ac.PageStore(), clean); !ac.PageNamed(target) || there || err != nil || !ac.CanWrite(user, target) {
