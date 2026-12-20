@@ -7,6 +7,7 @@ package access
 import (
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
 )
 
 func TestOneStorePlaceSameAsPlaceOf(t *testing.T) {
@@ -34,5 +35,26 @@ func TestOneStorePlaceSameAsPlaceOf(t *testing.T) {
 	}
 	if got := OneStorePlaceOf(nil, "x"); got.Kind != place.OfNoOne {
 		t.Errorf("no settings: %+v, want no one's", got)
+	}
+}
+
+// OneStoreTaskFolderOwner reads a task folder as the task store of a wiki
+// in the old layout does: the top's the shared owner's, a made space's
+// its space's, a private space's its user's space's; a folder no owner
+// has, no one's.
+func TestOneStoreTaskFolderOwnerReadsTheOldLayout(t *testing.T) {
+	for folder, want := range map[string]Owner{
+		"":                       taskmodel.SharedOwner(),
+		"spaces/dev":             taskmodel.SpaceOwner("dev"),
+		"spaces/~/alice/journal": taskmodel.PrivateSpaceOwner("alice", "journal"),
+	} {
+		if got, ok := OneStoreTaskFolderOwner(folder); !ok || got != want {
+			t.Errorf("%q: %v %v, want %v", folder, got, ok, want)
+		}
+	}
+	for _, folder := range []string{"spaces/~", "spaces", "notes/x", "main"} {
+		if got, ok := OneStoreTaskFolderOwner(folder); ok {
+			t.Errorf("%q: %v, want no owner", folder, got)
+		}
 	}
 }
