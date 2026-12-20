@@ -1,0 +1,246 @@
+package web
+
+// A page's links through the doors under both layouts (design-6b, 6b5):
+// the marks a page view gives each reader, the offers of a missing link,
+// and what a rename re-points, on a wiki of each layout, the twins
+// side by side: the OneStore row is how it was before (a golden that
+// moves is a bug), the SpaceStores row its access answers.
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"zonewiki/internal/place"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// linksDoorsLayouts: the layouts each test of this file runs under.
+var linksDoorsLayouts = []place.StoreLayout{place.OneStore, place.SpaceStores}
+
+// linksDoors: a wiki under one layout behind its doors (no git): alice in
+// dev and ops, bob in none, carol in ops; its spaces main, dev, ops and
+// alice's own (~alice), each a store under SpaceStores.
+type linksDoors struct {
+	t  *testing.T
+	l  place.StoreLayout
+	wk *wiki.Wiki
+	h  http.Handler
+}
+
+// linksDoorsWiki: the wiki under l with texts, by "key/inner" (key main,
+// dev, ops or ~alice), each text expanded (expand).
+func linksDoorsWiki(t *testing.T, l place.StoreLayout, texts map[string]string) *linksDoors {
+	t.Helper()
+	d := &linksDoors{t: t, l: l}
+	pages := map[string]string{}
+	for at, text := range texts {
+		key, inner, _ := strings.Cut(at, "/")
+		pages[d.rel(key, inner)] = d.expand(text)
+	}
+	d.wk = wikitest.New(t, pages)
+	if l == place.SpaceStores {
+		wikitest.OnSpaceStores(t, d.wk, "main", "dev", "ops", "~/alice/home")
+	}
+	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob", "carol:ops")
+	d.h = web(d.wk).NewHandler()
+	return d
+}
+
+// rel: the page inner of the space key, as the layout keeps it.
+func (d *linksDoors) rel(key, inner string) string {
+	switch {
+	case d.l == place.SpaceStores && key == "~alice":
+		return "~/alice/home/" + inner
+	case d.l == place.SpaceStores:
+		return key + "/" + inner
+	case key == "main":
+		return inner
+	case key == "~alice":
+		return "spaces/~/alice/" + inner
+	}
+	return "spaces/" + key + "/" + inner
+}
+
+var linksDoorsRefRE = regexp.MustCompile(`\{(on:)?([^/}]+)/([^}]*)\}`)
+
+// expand: s with each {key/inner} the page's link from the wiki's top
+// ("/dev/b", "/spaces/dev/b"), each {on:key/inner} its rel as a query
+// value (dev%2Fb).
+func (d *linksDoors) expand(s string) string {
+	return linksDoorsRefRE.ReplaceAllStringFunc(s, func(m string) string {
+		g := linksDoorsRefRE.FindStringSubmatch(m)
+		if rel := d.rel(g[2], g[3]); g[1] == "" {
+			return "/" + rel
+		} else {
+			return url.QueryEscape(rel)
+		}
+	})
+}
+
+// do: one request through the whole handler, with user's session.
+func (d *linksDoors) do(user, method, target string, form url.Values) *httptest.ResponseRecorder {
+	d.t.Helper()
+	return gatesDo(d.t, d.h, method, "localhost", target, http.Header{"Cookie": {gateSession(d.t, d.wk, user).String()}}, form)
+}
+
+var linksDoorsLinkRE = regexp.MustCompile(`<(a|span) [^>]*class="wikilink[^"]*"[^>]*>[^<]*</(a|span)>`)
+
+// links: the wikilinks of the page key/inner as user's view shows them.
+func (d *linksDoors) links(user, key, inner string) []string {
+	d.t.Helper()
+	w := d.do(user, "GET", "/page/"+d.rel(key, inner), nil)
+	if w.Code != http.StatusOK {
+		d.t.Fatalf("%s's view of %s/%s: %d", user, key, inner, w.Code)
+	}
+	return linksDoorsLinkRE.FindAllString(w.Body.String(), -1)
+}
+
+// text: the page's file's text ("" none).
+func (d *linksDoors) text(key, inner string) string {
+	b, _ := os.ReadFile(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(d.rel(key, inner))+".md"))
+	return string(b)
+}
+
+// The marks of a page view per reader, both layouts: a live link, a
+// missing one with the page as ?on= (under OneStore a bare link from a
+// group's page names the wiki's top: offered in dev, or marked as one
+// that creates a shared page where dev has the page), a link to a page
+// not every reader sees marked for who sees it (👥, 🔒) and its label
+// alone to who doesn't, whether or not the page is there (a missing dev
+// page reads to bob as a hidden one does). Under SpaceStores a bare link
+// is its space's, so dev's [[c]] is dev/c, live; a missing main page
+// from dev is marked as shared.
+func TestLinksDoorsMarksPerReader(t *testing.T) {
+	texts := map[string]string{
+		"main/a": "# A\n\n[[x]] [[gone]] [[{dev/c}|devc]] [[{dev/none}|devnone]] [[{~alice/d}|mine]]\n",
+		"main/x": "# X\n", "dev/c": "# C\n", "~alice/d": "# D\n", "ops/o": "# O\n",
+		"dev/b": "# B\n\n[[c]] [[nope]] [[{main/x}|mainx]] [[{main/gone2}|maingone]] [[{ops/o}|opso]]\n",
+	}
+	hidden := func(label string) string { return `<span class="wikilink-hidden">` + label + `</span>` }
+	mainA := func(dev ...string) []string {
+		return append([]string{`<a href="/page{main/x}" class="wikilink">x</a>`,
+			`<a href="/page{main/gone}?on={on:main/a}" class="wikilink wikilink-missing">gone</a>`}, dev...)
+	}
+	devLinks := []string{
+		`<a href="/page{dev/c}" class="wikilink wikilink-group" title="Links to a page of @dev: others see plain text">devc</a>`,
+		`<a href="/page{dev/none}" class="wikilink wikilink-missing">devnone</a>`,
+		`<a href="/page{~alice/d}" class="wikilink wikilink-private" title="Links to a private page: others see plain text">mine</a>`}
+	devB := map[place.StoreLayout][]string{
+		place.OneStore: {
+			`<a href="/page{main/c}?from=group:dev&amp;on={on:dev/b}" class="wikilink wikilink-missing wikilink-shared-new" title="Creates a shared page">c</a>`,
+			`<a href="/page{main/nope}?from=group:dev&amp;on={on:dev/b}" class="wikilink wikilink-missing">nope</a>`},
+		place.SpaceStores: {
+			`<a href="/page{dev/c}" class="wikilink">c</a>`,
+			`<a href="/page{dev/nope}?on={on:dev/b}" class="wikilink wikilink-missing">nope</a>`},
+	}
+	for _, l := range linksDoorsLayouts {
+		d := linksDoorsWiki(t, l, texts)
+		want := map[string][]string{
+			"alice main/a": mainA(devLinks...),
+			"bob main/a":   mainA(hidden("devc"), hidden("devnone"), hidden("mine")),
+			"carol main/a": mainA(hidden("devc"), hidden("devnone"), hidden("mine")),
+			"alice dev/b": append(devB[l], `<a href="/page{main/x}" class="wikilink">mainx</a>`,
+				`<a href="/page{main/gone2}?from=group:dev" class="wikilink wikilink-missing wikilink-shared-new" title="Creates a shared page">maingone</a>`,
+				`<a href="/page{ops/o}" class="wikilink wikilink-group" title="Links to a page of @ops: others see plain text">opso</a>`),
+		}
+		for who, links := range want {
+			user, at, _ := strings.Cut(who, " ")
+			key, inner, _ := strings.Cut(at, "/")
+			got := d.links(user, key, inner)
+			for i := range links {
+				links[i] = d.expand(links[i])
+			}
+			if strings.Join(got, "\n") != strings.Join(links, "\n") {
+				t.Errorf("%v, %s's view of %s:\n got %s\nwant %s", l, user, at, strings.Join(got, "\n     "), strings.Join(links, "\n     "))
+			}
+		}
+	}
+}
+
+// A missing link offers a relink (Did you mean) only where RelinkOp would
+// point it: a bare one, of the page's own space under SpaceStores, carries
+// the page as ?on=, its editor offers the page of that name alice sees
+// elsewhere, and the relink points the link there. A link from the
+// wiki's top into another space ([[/ops/plan]] from dev) carries no
+// ?on= (mdtext.TopLink), so its editor offers no relink: pointLinksOp
+// leaves such a link be and RelinkOp would refuse. Both layouts alike.
+func TestLinksDoorsRelinkOnlyWhereRelinkOpActs(t *testing.T) {
+	for _, l := range linksDoorsLayouts {
+		d := linksDoorsWiki(t, l, map[string]string{
+			"dev/b": "# B\n\n[[nope]] [[{ops/plan}|plan]]\n", "ops/nope": "# Nope\n", "dev/plan": "# Plan\n",
+		})
+		links := d.links("alice", "dev", "b")
+		if len(links) != 2 || !strings.Contains(links[0], "on="+d.expand("{on:dev/b}")) || strings.Contains(links[1], "on=") ||
+			!strings.Contains(links[1], `href="`+d.expand("/page{ops/plan}")+`"`) {
+			t.Fatalf("%v: alice's links on dev/b: %q", l, links)
+		}
+		follow := func(href string) string {
+			href = strings.ReplaceAll(href, "&amp;", "&")
+			for i := 0; i < 3; i++ {
+				w := d.do("alice", "GET", href, nil)
+				if w.Code != http.StatusFound {
+					return w.Body.String()
+				}
+				href = w.Header().Get("Location")
+			}
+			t.Fatalf("%v: %s redirects on", l, href)
+			return ""
+		}
+		hrefOf := func(link string) string {
+			_, h, _ := strings.Cut(link, `href="`)
+			h, _, _ = strings.Cut(h, `"`)
+			return h
+		}
+		if body := follow(hrefOf(links[0])); !strings.Contains(body, `id="same-name-banner"`) || !strings.Contains(body, `value="`+d.rel("ops", "nope")+`"`) {
+			t.Errorf("%v: the editor of [[nope]] offers no relink to %s: %.2000s", l, d.rel("ops", "nope"), body)
+		}
+		if body := follow(hrefOf(links[1])); strings.Contains(body, `id="same-name-banner"`) {
+			t.Errorf("%v: the editor of %s offers a relink: %.2000s", l, d.rel("ops", "plan"), body)
+		}
+		missing, _, _ := strings.Cut(strings.TrimPrefix(hrefOf(links[0]), "/page/"), "?")
+		w := d.do("alice", "POST", "/relink", url.Values{"on": {d.rel("dev", "b")}, "slug": {missing}, "target": {d.rel("ops", "nope")}})
+		// Written from the top under OneStore bare, as before.
+		want := d.expand("# B\n\n[[{ops/nope}|nope]] [[{ops/plan}|plan]]\n")
+		if l == place.OneStore {
+			want = strings.Replace(want, "[[/", "[[", 1)
+		}
+		if w.Code != http.StatusSeeOther || d.text("dev", "b") != want {
+			t.Errorf("%v: relink: %d, dev/b %q, want %q", l, w.Code, d.text("dev", "b"), want)
+		}
+	}
+}
+
+// A rename inside dev re-points the links to the page in the places
+// whose readers all see dev (FollowsInto: dev itself) and in the
+// renamer's own space; in main (bob doesn't see dev) and ops (carol
+// doesn't) the links keep the old address. Where a link follows,
+// everyone who reads it sees the page, so no words are added (keepWords).
+// Both layouts alike; a bare link under OneStore names the wiki's top and
+// stays.
+func TestLinksDoorsRenameFollowsWhereAllSee(t *testing.T) {
+	link := "[[{dev/c}]] [[c]]\n"
+	for _, l := range linksDoorsLayouts {
+		d := linksDoorsWiki(t, l, map[string]string{
+			"dev/c": "# C\n", "main/a": link, "ops/o": link, "~alice/n": link, "dev/b": link,
+		})
+		if w := d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), url.Values{"new_name": {d.rel("dev", "c2")}}); w.Code != http.StatusFound {
+			t.Fatalf("%v: rename: %d %q", l, w.Code, w.Header().Get("Location"))
+		}
+		// Written from the top under OneStore bare, as before; a bare
+		// link of dev's under SpaceStores stays bare.
+		moved := map[place.StoreLayout]string{place.OneStore: "[[spaces/dev/c2]] [[c]]\n", place.SpaceStores: "[[/dev/c2]] [[c2]]\n"}
+		for at, want := range map[string]string{"main/a": d.expand(link), "ops/o": d.expand(link),
+			"~alice/n": strings.Replace(moved[l], "[[c2]]", "[[c]]", 1), "dev/b": moved[l]} {
+			key, inner, _ := strings.Cut(at, "/")
+			if got := d.text(key, inner); got != want {
+				t.Errorf("%v: %s after the rename: %q, want %q", l, at, got, want)
+			}
+		}
+	}
+}

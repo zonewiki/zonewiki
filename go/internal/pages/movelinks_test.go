@@ -67,9 +67,8 @@ const (
 // space, a bare wikilink names what it named (from the space's top) and
 // stays; a relative href is recomputed from the page's new folder, one
 // that climbs out climbs out by as much.
-// A relative href into another space is left out: whether it is
-// rebased is the readers rule's, an access answer under SpaceStores
-// (6b5's).
+// A relative href into another space, and the words of an unlabelled
+// wikilink, are the readers rule's: TestLinksReadersMoveRebasesByWhoSees.
 func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 	t.Parallel()
 	cn := moveLinksSplit(t, nil)
