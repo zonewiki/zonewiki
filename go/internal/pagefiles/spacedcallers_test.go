@@ -58,6 +58,11 @@ func TestSpacedCallersResolveUpload(t *testing.T) {
 		{alice, "~/alice/home/a", "_assets/x.png", true},
 		{alice, "~/alice/a", "_assets/x.png", false},
 		{place.PlaceOfTask("t1"), "main/a", "_assets/x.png", false},
+		// a store is its folder as spelled (StoreOf): no other case is it
+		{place.Everyone(), "MAIN/a", "_assets/x.png", false},
+		{dev, "Dev/a", "_assets/x.png", false},
+		{alice, "~/Alice/home/a", "_assets/x.png", false},
+		{alice, "~/alice/Home/a", "_assets/x.png", false},
 	} {
 		name, ok := ResolveUploadIn(place.SpaceStores, c.p, c.pageRel, c.href)
 		if ok != c.ok || ok && name != "x.png" {
@@ -73,6 +78,10 @@ func TestSpacedCallersResolveUpload(t *testing.T) {
 	// OneStore unchanged: the top is the main space's folder.
 	if name, ok := ResolveUploadIn(place.OneStore, place.Everyone(), "a", "_assets/x.png"); !ok || name != "x.png" {
 		t.Errorf("OneStore: a main page's upload: %q, %v", name, ok)
+	}
+	// OneStore folds a space's folder, as PlaceOf does.
+	if href, ok := UploadHref(place.OneStore, dev, "Spaces/DEV/a", "x.png"); !ok || href != "_assets/x.png" {
+		t.Errorf("OneStore: a folded space folder's upload href: %q, %v", href, ok)
 	}
 	if got := PageUploadURLIn(place.SpaceStores, dev, "dev/sub/a", "x.png"); got != "../_assets/x.png" {
 		t.Errorf("SpaceStores: PageUploadURLIn = %q", got)

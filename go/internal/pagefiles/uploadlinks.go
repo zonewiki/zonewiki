@@ -150,15 +150,26 @@ func pageInPlace(l place.StoreLayout, p place.Place, pageRel string) ([]string, 
 		}
 		return dirs, true
 	}
+	return belowTop(l, top, pageRel, dirs)
+}
+
+// belowTop: dirs, the folders of the page at pageRel, below the place's
+// folder top (not ""); false where the page is not below it.
+func belowTop(l place.StoreLayout, top, pageRel string, dirs []string) ([]string, bool) {
+	// the store pageRel is kept in, as the layout reads it: its folder
+	// is the store's name as spelled, compared exactly; below it, inside
+	// the store, t is a folded name (PlaceOf's fold under OneStore)
+	key, _, ok := place.StoreOf(l, pageRel)
 	topParts := strings.Split(top, "/")
-	if len(dirs) < len(topParts) {
+	if !ok || len(dirs) < len(topParts) {
 		return nil, false
 	}
+	stored := 0
+	if store := place.StoreFolder(key); store != "" {
+		stored = len(strings.Split(store, "/"))
+	}
 	for i, t := range topParts {
-		// t is a folded name under OneStore: PlaceOf's fold; under
-		// SpaceStores p is PlaceOf(pageRel), which folds nothing, so a
-		// rel in another case has no place here
-		if !strings.EqualFold(dirs[i], t) {
+		if i < stored && dirs[i] != t || !strings.EqualFold(dirs[i], t) {
 			return nil, false
 		}
 	}
