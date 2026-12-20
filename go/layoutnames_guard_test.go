@@ -68,10 +68,17 @@ func TestLayoutNamesGuardRefusesItsPlants(t *testing.T) {
 			t.Errorf("%q in an unlisted func of access: refused %v, want %v (%q)", c.body, len(found) > 0, c.refused, found)
 		}
 	}
+	// views.go's listed decl is its var funcs alone: another var there is refused.
+	for name, refused := range map[string]bool{"funcs": false, "other": true} {
+		found := layoutNamesFound("internal/web/views.go", "package x\n\nvar "+name+" = place.OneStore\n", map[layoutFunc]bool{})
+		if (len(found) > 0) != refused {
+			t.Errorf("var %s of views.go naming a layout: refused %v, want %v", name, len(found) > 0, refused)
+		}
+	}
 }
 
-// layoutFunc: a func of a file (relative to go/), "" outside one, a
-// method as Type.Method.
+// layoutFunc: a func of a file (relative to go/), a method as
+// Type.Method, a package-level var, const or type by its (first) name.
 type layoutFunc struct{ file, fn string }
 
 // layoutTodayPackages: the packages that may name a layout: the folders
@@ -107,7 +114,7 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/pagefiles/pages.go", "LinkTarget"}:               "6b's, until it is handed a From (design-R7, R7h's list)",
 	{"internal/pagefiles/pages.go", "RelHref"}:                  "6b's, until it is handed a From (design-R7, R7h's list)",
 	{"internal/pages/moveuploads.go", "uploadsAddress"}:         "an upload's address as UploadPath spells it today: links are 6b's",
-	{"internal/web/views.go", ""}:                               "the templates' folder words: templates are 6e's (design-R7 section 5)",
+	{"internal/web/views.go", "funcs"}:                          "the templates' folder words: templates are 6e's (design-R7 section 5)",
 	{"internal/wiki/wikitest/wikitest.go", "OldLayout"}:         "the upgrade from 0.7's folders into today's, for the tests",
 	{"internal/wiki/wikitest/spacestores.go", "OnSpaceStores"}:  "the tests' split of a wiki among stores (store.Store.SplitStores)",
 }
@@ -181,16 +188,33 @@ func layoutNamesFound(file, src string, seen map[layoutFunc]bool) []string {
 		})
 	}
 	for _, d := range f.Decls {
-		fn := ""
-		if fd, ok := d.(*ast.FuncDecl); ok {
-			fn = fd.Name.Name
-			if fd.Recv != nil && len(fd.Recv.List) == 1 {
-				fn = layoutNamesRecv(fd.Recv.List[0].Type) + "." + fn
+		switch x := d.(type) {
+		case *ast.FuncDecl:
+			fn := x.Name.Name
+			if x.Recv != nil && len(x.Recv.List) == 1 {
+				fn = layoutNamesRecv(x.Recv.List[0].Type) + "." + fn
+			}
+			check(fn, x)
+		case *ast.GenDecl:
+			for _, spec := range x.Specs {
+				check(layoutNamesSpec(spec), spec)
 			}
 		}
-		check(fn, d)
 	}
 	return found
+}
+
+// layoutNamesSpec: the name a package-level spec is listed by in
+// layoutTodayFuncs: a var's or const's first name, a type's name; ""
+// for an import.
+func layoutNamesSpec(spec ast.Spec) string {
+	switch x := spec.(type) {
+	case *ast.ValueSpec:
+		return x.Names[0].Name
+	case *ast.TypeSpec:
+		return x.Name.Name
+	}
+	return ""
 }
 
 // layoutName: sel is place.OneStore or place.SpaceStores.
