@@ -324,22 +324,32 @@ func (st *Store) landingStore(l storage.Landing) (router.Key, error) {
 // summary may name any path, and the read side hides it (hidePrivateNames).
 // Under one store, nil and nothing read.
 func (st *Store) otherStoresNamed(message string, key router.Key) error {
+	said, err := st.otherStoresRefused(message, key)
+	if said != "" && err == nil {
+		oplog.Logf("%s: another store's name, landed", said)
+	}
+	return err
+}
+
+// otherStoresRefused: otherStoresNamed without its log line: what the
+// message names of another store, said ("" where nothing), and the
+// error where the wiki refuses it (a test's split).
+func (st *Store) otherStoresRefused(message string, key router.Key) (string, error) {
 	st.repos.Lock()
 	layout, several, refused := st.repos.layout, len(st.repos.keys) > 1, st.repos.namesRefused
 	st.repos.Unlock()
 	if !several {
-		return nil
+		return "", nil
 	}
 	words := layout.OtherStoresWords(message, string(key))
 	if len(words) == 0 {
-		return nil
+		return "", nil
 	}
 	said := fmt.Sprintf("commit %q in the store %q names %q, a rel of the store %q", message, key, words[0].Word, words[0].Store)
 	if refused {
-		return errors.New(said + ": another store's name, nothing written")
+		return said, errors.New(said + ": another store's name, nothing written")
 	}
-	oplog.Logf("%s: another store's name, landed", said)
-	return nil
+	return said, nil
 }
 
 // landPaths: Land of files on disk (l.Paths), as the git store of

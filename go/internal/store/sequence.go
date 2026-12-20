@@ -295,8 +295,9 @@ func lossesAfter(parts []seqPart, i int) []int {
 // sequenceAsked: nil where every part of l may land as far as can be
 // asked before the first does: room for all of l's adds (CheckRoom,
 // unless it AsksNoRoom), each part's co-writers named (coWriterLines),
-// each part's message naming no rel of another store than the part's
-// (otherStoresNamed), so a later part's refusal lands no part before it.
+// each part's message, with those co-writers' lines, naming no rel of
+// another store than the part's (otherStoresRefused: LandWrites logs it
+// once, as it lands), so a later part's refusal lands no part before it.
 func (st *Store) sequenceAsked(l Landing, parts []seqPart) error {
 	if !l.AsksNoRoom {
 		if err := st.CheckRoom(addedBytes(l)); err != nil {
@@ -304,10 +305,11 @@ func (st *Store) sequenceAsked(l Landing, parts []seqPart) error {
 		}
 	}
 	for _, p := range parts {
-		if _, err := st.coWriterLines(p.l); err != nil {
+		lines, err := st.coWriterLines(p.l)
+		if err != nil {
 			return err
 		}
-		if err := st.otherStoresNamed(p.l.Message, p.Key); err != nil {
+		if _, err := st.otherStoresRefused(history.WithTrailers(p.l.Message, lines), p.Key); err != nil {
 			return err
 		}
 	}
