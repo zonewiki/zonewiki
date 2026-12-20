@@ -1,0 +1,42 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// The answer to an import counts the private tasks it left out (private),
+// for one with no private folder (no one signed in to a wiki with no
+// users), and says nothing of them for alice, who keeps them: never their
+// titles.
+func TestTheImportAnswerCountsThePrivateTasksLeftOut(t *testing.T) {
+	const body = `{"file": [{"title": "Milk"}, {"title": "Diary", "private": true}, {"title": "Gift", "private": true}]}`
+	for _, c := range []struct {
+		user           string
+		added, private float64
+	}{{"", 1, 2}, {"alice", 3, 0}} {
+		wk := wikitest.New(t, nil)
+		if c.user != "" {
+			wikitest.WithUsers(t, wk, c.user)
+		}
+		mux := http.NewServeMux()
+		web(wk).tasksRoutes(mux)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", "/api/tasks/import", strings.NewReader(body)), c.user))
+		var got map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &got); w.Code != http.StatusOK || err != nil {
+			t.Fatalf("%q: %d %s", c.user, w.Code, w.Body)
+		}
+		private, said := got["private"]
+		if got["added"] != c.added || said != (c.private > 0) || said && private != c.private {
+			t.Errorf("%q: %v; want %v added, %v private left out", c.user, got, c.added, c.private)
+		}
+		if strings.Contains(w.Body.String(), "Diary") || strings.Contains(w.Body.String(), "Gift") {
+			t.Errorf("%q: the answer names a private task: %s", c.user, w.Body)
+		}
+	}
+}
