@@ -262,6 +262,11 @@ func TestUploadPath(t *testing.T) {
 			t.Errorf("UploadPath(%q): %q %q %v", target, folder, rest, addr)
 		}
 	}
+	for folder, want := range map[string]string{"": "", "spaces/dev": "dev", "spaces/~alice/journal": "~alice/journal", "notes": "", "spaces": ""} {
+		if got := place.UploadSpaceName(folder); got != want {
+			t.Errorf("UploadSpaceName(%q) = %q, want %q", folder, got, want)
+		}
+	}
 }
 
 // A message names a kept folder where it holds spaces/ or the tasks'

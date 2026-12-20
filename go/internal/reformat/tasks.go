@@ -1,0 +1,124 @@
+// The format's rewrite of tasks' texts, of the lists' registries and of
+// lists' addresses in any text (design-6c section 3, 6c2b). A list's
+// address names its space by its name, not its folder (main/todo,
+// dev/todo, private/journal/todo; tasksyntax.ParseListAddress), so the
+// new layout reads each as the old did: only a space the run renames
+// changes it. Embeds of pages and lists need nothing more: no page
+// changes space in the format, so a [[tasks: list=todo]] keeps the lists
+// of the space it is in (the move rewrite embeds.Kinds.Rewrite makes
+// would be none), and a [[task:…]] names a task's id, which doesn't move.
+
+package reformat
+
+import (
+	"strings"
+
+	"zonewiki/internal/access"
+	"zonewiki/internal/place"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// TaskText: the text of a task of owner (its title, notes or a comment)
+// as the new layout needs it, its links rewritten as Text rewrites a
+// page's, read from its owner's space's top under each layout
+// (place.FromOwner): under the old one the wiki's top, under the new one
+// the top of its space, renamed as the run says. There is no page, so a
+// link to an upload of its own space is written by its address too. A
+// task of an owner whose space the plan doesn't keep (an orphan's, or
+// one with no space) is as it is.
+func TaskText(pl *Plan, owner taskmodel.Owner, text string) (string, TextReport) {
+	newOwner := pl.newOwner(owner)
+	key, ok := place.OwnerSpace(newOwner)
+	if !ok || !pl.keeps(key) {
+		return text, TextReport{}
+	}
+	from, to := place.FromOwner(place.OneStore, owner), place.FromOwner(place.SpaceStores, newOwner)
+	r := linkRewrite{pl: pl, from: from, to: to, convert: place.Convert(from, to, pl.Moved), newKey: key}
+	user, _ := owner.User()
+	return r.all(text, textHome(user))
+}
+
+// Registry: the registry of the lists of owner (its _tasks' file of
+// lists) with its pins and the keys of its own tabs of lists (list_tabs)
+// that name a list of a space the run renames renamed, through the
+// rename path of a list's rename (tasksyntax.RenameRefs); true where one
+// was, and the registry is to be written. where: its file, for the log.
+func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where string) bool {
+	user, _ := owner.User()
+	return tasksyntax.RenameRefs(reg, pl.listRename(textHome(user)), where)
+}
+
+// textHome: whose a text's private/ addresses are: the user whose
+// personal or private space it is in, who alone reads it there; "" for
+// any other space's text, where private/ names each reader's own.
+type textHome string
+
+// textHome: the textHome of the page at the old rel.
+func (pl *Plan) textHome(oldRel string) textHome {
+	o, _ := access.OneStorePlaceOf(pl.settings, oldRel).TasksOwner()
+	user, _ := o.User()
+	return textHome(user)
+}
+
+// listsRenamed: text with the addresses of lists its [[tasks: list=…]]
+// embeds and its /tasks?list= links name renamed where they name a space
+// the run renames (listRename; tasksyntax.RenameListInText, the path a
+// list's rename takes), the rest and code as written.
+func (pl *Plan) listsRenamed(text string, home textHome) string {
+	if len(pl.renames) == 0 {
+		return text
+	}
+	rename := pl.listRename(home)
+	return tasksyntax.RenameListInText(text, taskmodel.SharedOwner(), func(ref string, _ taskmodel.Owner) string { return rename(ref) })
+}
+
+// listRename: a list's address as written after the run's renames, read
+// in a text of home: <space>/<name> of a renamed made space with its new
+// name, private/<space>/<name> of home's private space renamed so; any
+// other as it is (a plain name: its space's list, whatever its name;
+// main/, private/ of a reader not known).
+func (pl *Plan) listRename(home textHome) func(ref string) string {
+	return func(ref string) string {
+		a := tasksyntax.ParseListAddress(ref)
+		space, private := strings.CutPrefix(a.Space, tasksyntax.AddressPrivate+"/")
+		to := ""
+		switch {
+		case private && home != "":
+			if s, ok := pl.newOwner(taskmodel.PrivateSpaceOwner(string(home), space)).Space(); ok && s != space {
+				to = tasksyntax.AddressPrivate + "/" + s
+			}
+		case !private && a.Space != tasksyntax.AddressPrivate && a.Space != tasksyntax.AddressMain && a.Space != "":
+			if g, ok := pl.newOwner(taskmodel.SpaceOwner(a.Space)).Group(); ok && g != a.Space {
+				to = g
+			}
+		}
+		if to == "" {
+			return ref
+		}
+		return tasksyntax.ListAddress{Space: to, Name: a.Name}.String()
+	}
+}
+
+// newOwner: the owner o of the old layout as the run renames its space:
+// a renamed made space's group, a user's renamed private space; else o.
+func (pl *Plan) newOwner(o taskmodel.Owner) taskmodel.Owner {
+	for _, sp := range pl.Spaces {
+		if old, ok := sp.Place.TasksOwner(); ok && sp.Renamed && old == o {
+			renamed, _ := pl.renamed(sp.Place).TasksOwner()
+			return renamed
+		}
+	}
+	return o
+}
+
+// keeps: key is the key of a space of the plan's table.
+func (pl *Plan) keeps(key string) bool {
+	for _, sp := range pl.Spaces {
+		if sp.Key == key {
+			return true
+		}
+	}
+	return false
+}

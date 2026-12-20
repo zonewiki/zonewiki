@@ -71,8 +71,8 @@ func linkRefs(masked string, exists func(target string) bool, format bool) []Rel
 		}
 		if t, ok := spaced[i]; ok {
 			refs = append(refs, RelUploadRef{start: t[0], end: t[1], Link: masked[t[0]:t[1]]})
-		} else if start, end, ok := mdDestination(masked, i+2); ok && (!format || masked[i+1] == '(' || defEnds(masked, end)) {
-			refs = append(refs, RelUploadRef{start: start, end: end, Link: masked[start:end]})
+		} else if r, ok := destinationRef(masked, i, format); ok {
+			refs = append(refs, r)
 		}
 	}
 	attrLinks := render.AttrLinks
@@ -212,6 +212,17 @@ func refDefLabel(s string, i int) bool {
 		}
 	}
 	return true
+}
+
+// destinationRef: the destination after the "](" or "]:" at i in masked
+// (mdDestination); for the format a definition's only where it ends as
+// one (defEnds).
+func destinationRef(masked string, i int, format bool) (RelUploadRef, bool) {
+	start, end, ok := mdDestination(masked, i+2)
+	if !ok || format && masked[i+1] == ':' && !defEnds(masked, end) {
+		return RelUploadRef{}, false
+	}
+	return RelUploadRef{start: start, end: end, Link: masked[start:end]}, true
 }
 
 // defEnds: what follows a reference definition's destination ending at

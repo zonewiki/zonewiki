@@ -132,21 +132,9 @@ var pagesNotUsedAbove = map[string]string{
 	"uploadCopy.There":             forWikiTests,
 	"UploadPlan":                   forWikiTests,
 	"UploadPlan.Copies":            forWikiTests,
-	"UploadRef":                    forTheFormatStep,
-	"UploadRef.Addr":               forTheFormatStep,
-	"UploadRef.File":               forWikiTests,
-	"UploadRef.Folder":             forWikiTests,
-	"UploadRef.Keep":               forTheFormatStep,
-	"UploadRef.Site":               forTheFormatStep,
 	"UploadRefs":                   forWikiTests,
-	"ErrUploadLinksOverlap":        forTheFormatStep,
-	"RelUploadRef":                 forTheFormatStep,
 	"RelUploadRef.Link":            "the format step leaves relative upload links as written and reads Link to check each names the same file under SpaceStores (design-6c, section 3)",
-	"UploadRef.HTML":               forTheFormatStep,
-	"UploadRef.Srcset":             forTheFormatStep,
-	"AttrHref":                     forTheFormatStep,
 	"WalkLinks":                    forTheFormatStep,
-	"WalkUploads":                  forTheFormatStep,
 }
 
 // TestEveryPagesExportIsUsedAbove: TestEveryContentExportIsUsedAbove's

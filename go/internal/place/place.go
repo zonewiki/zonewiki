@@ -513,6 +513,18 @@ func UploadPath(target string) (folder, rest string, addr, ok bool) {
 	return folder, target[strings.LastIndex(p, "/")+1:], true, true
 }
 
+// UploadSpaceName: the name of the space an upload's folder as UploadPath
+// gives it names, as an address writes it ("spaces/dev": "dev",
+// "spaces/~alice/journal": "~alice/journal"); "" for the main space's
+// ("") and a folder UploadPath gives none of.
+func UploadSpaceName(folder string) string {
+	name, _ := strings.CutPrefix(folder, SpacesDir+"/")
+	if name == folder {
+		return ""
+	}
+	return name
+}
+
 // uploadIn: UploadIn over the globs a layout keeps uploads in.
 func uploadIn(globs []string, rel string, starOK func(part string) bool) (name string, ok bool) {
 	i := strings.LastIndex(rel, "/")

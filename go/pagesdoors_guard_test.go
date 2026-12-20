@@ -43,7 +43,7 @@ var pagesNotForDoors = []string{
 	// format step (design-6c, 6c0), what they hand their funcs, how a
 	// raw-HTML link is escaped, and the overlap they refuse; the walk that
 	// finds every link the format rewrites and which hrefs may name a page (6c2a).
-	"WalkLinks", "WalkFormatLinks", "PageHref", "WalkUploads", "UploadRef", "RelUploadRef", "AttrHref", "ErrUploadLinksOverlap",
+	"WalkLinks", "WalkFormatLinks", "PageHref", "WalkUploads", "ParseUploadRef", "UploadRef", "RelUploadRef", "AttrHref", "ErrUploadLinksOverlap",
 	// An error's detail for the log, the first of two errors.
 	"ErrLogDetail", "ErrOrElse",
 	// The bases an edit's merge keeps, their count and size.
@@ -74,6 +74,6 @@ var pagesForLayers = map[string][]string{
 		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage"},
 	"internal/spaces": {"ErrLogDetail", "ErrOrElse", "LinksLeft", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs",
 		"MsgFolderDeleteUnread", "MsgFolderMoveNotYours", "MsgFolderMoveUnread"},
-	"internal/reformat": {"WalkFormatLinks", "PageHref"},
+	"internal/reformat": {"WalkFormatLinks", "PageHref", "WalkUploads", "ParseUploadRef", "UploadRef", "RelUploadRef", "AttrHref", "ErrUploadLinksOverlap"},
 	"internal/wiki":     {"Pages", "PageWrite", "PagesWrite", "WithLineAdded", "ImportInto", "BaseBytes", "BaseCount"},
 }

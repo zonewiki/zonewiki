@@ -1,6 +1,7 @@
 // The format's rewrite of a page's or a task's text for the new layout
 // (design-6c section 3): the stage's hook. Page links here (6c2a);
-// uploads, tasks and embeds are 6c2b's.
+// uploads (uploads.go), tasks' texts, registries and lists' addresses
+// (tasks.go) are 6c2b's.
 
 package reformat
 
@@ -40,7 +41,9 @@ type TextReport struct {
 // and reported in Left (a wikilink whole, another link by its
 // destination), never changed. Task embeds, anchors alone, other sites,
 // files and Zonewiki's own "_" pages are no page links: as written, not
-// reported. Uploads' links are 6c2b's.
+// reported. Then a task's file's old address and the old absolute links
+// to uploads (upload, taskUpload) and the addresses of lists in a renamed
+// space (listsRenamed) are rewritten.
 func Text(pl *Plan, oldRel, text string) (string, TextReport) {
 	newRel, ok := pl.Moved(oldRel)
 	if !ok {
@@ -48,18 +51,33 @@ func Text(pl *Plan, oldRel, text string) (string, TextReport) {
 	}
 	from, _ := place.FromPage(place.OneStore, oldRel)
 	to, _ := place.FromPage(place.SpaceStores, newRel) // the zero From where it can't be: every link left
-	r := linkRewrite{pl: pl, from: from, to: to, convert: place.Convert(from, to, pl.Moved)}
-	out := pages.WalkFormatLinks(text, r.wikilink, r.href, r.unwritten)
-	return out, r.report
+	key, _, _ := strings.Cut(newRel, "/")
+	if sp, ok := pl.spaceOf(oldRel); ok {
+		key = sp.Key
+	}
+	r := linkRewrite{pl: pl, from: from, to: to, convert: place.Convert(from, to, pl.Moved), newRel: newRel, newKey: key}
+	return r.all(text, pl.textHome(oldRel))
 }
 
 // linkRewrite: Text's rewrite of one text's links, from (the old layout,
-// at the page's old rel) to (the new, at its new one), and what it did.
+// at the page's old rel or a task's owner's) to (the new, at its new
+// one), and what it did. newKey: the key of the text's space in the new
+// layout; newRel: its page's new rel, "" for a task's text.
 type linkRewrite struct {
-	pl       *Plan
-	from, to place.From
-	convert  place.Converter
-	report   TextReport
+	pl             *Plan
+	from, to       place.From
+	convert        place.Converter
+	newRel, newKey string
+	report         TextReport
+}
+
+// all: text with every link the format rewrites rewritten: pages', a
+// task's file's, uploads' (uploads) and lists' addresses (listsRenamed,
+// read in the space home).
+func (r *linkRewrite) all(text string, home textHome) (string, TextReport) {
+	out := pages.WalkFormatLinks(text, r.wikilink, r.href, r.unwritten)
+	out = r.uploads(out)
+	return r.pl.listsRenamed(out, home), r.report
 }
 
 // wikilink: Text's answer for one wikilink m, as written.
@@ -100,8 +118,12 @@ func (r *linkRewrite) wikilink(m string) string {
 func (r *linkRewrite) href(href string) (string, bool) {
 	raw, site := r.sitePath(href)
 	dest, encode := pathDecoded(raw)
-	out, ok := r.rewrite(href, raw, dest, site)
-	if out = encode(out); ok && site && strings.HasPrefix(out, "/") {
+	out, ok := r.taskUpload(raw)
+	if !ok {
+		out, ok = r.rewrite(href, raw, dest, site)
+		out = encode(out)
+	}
+	if ok && site && strings.HasPrefix(out, "/") {
 		out = href[:len(href)-len(raw)] + out // by the site's address as written: an autolink or a bare URL stays one
 	}
 	return out, ok

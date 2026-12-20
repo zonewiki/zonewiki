@@ -477,14 +477,17 @@ var peopleImports = map[string]string{
 // 13.17 D), and no tree, no git: the command hands it those. Of store
 // only a folder's format file and journal (Status).
 var reformatImports = map[string]string{
-	"zonewiki/internal/access":    "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, SpacesKept, SpaceFilesUnread)",
-	"zonewiki/internal/mdtext":    "a wikilink's parts and what is a task's embed, as the move's walk reads them",
-	"zonewiki/internal/pages":     "the walks that find a text's links (WalkFormatLinks, PageHref): the format writes no pattern of its own (design-6c section 11)",
-	"zonewiki/internal/people":    "the settings the plan is made from",
-	"zonewiki/internal/place":     "both layouts' folders and keys, and the names the new one reserves",
-	"zonewiki/internal/shared":    "the watch file's types (SeenAt, PageMention, MarkReadUndo, SpaceAsk, Watched), which the watch files are re-keyed in",
-	"zonewiki/internal/store":     "the format file's reading and .zone's place, for how far a folder's format got (Status)",
-	"zonewiki/internal/taskmodel": "a followed list's owner read from its key (ParseOwner) and written renamed",
+	"zonewiki/internal/access":     "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, SpacesKept, SpaceFilesUnread)",
+	"zonewiki/internal/mdtext":     "a wikilink's parts and what is a task's embed, as the move's walk reads them",
+	"zonewiki/internal/pagefiles":  "an upload's address and its link relative to a page under the new layout (UploadAddressURL, UploadHref), as the wiki writes them",
+	"zonewiki/internal/pages":      "the walks that find a text's links (WalkFormatLinks, PageHref): the format writes no pattern of its own (design-6c section 11)",
+	"zonewiki/internal/people":     "the settings the plan is made from",
+	"zonewiki/internal/place":      "both layouts' folders and keys, and the names the new one reserves",
+	"zonewiki/internal/shared":     "the watch file's types (SeenAt, PageMention, MarkReadUndo, SpaceAsk, Watched), which the watch files are re-keyed in",
+	"zonewiki/internal/store":      "the format file's reading and .zone's place, for how far a folder's format got (Status)",
+	"zonewiki/internal/taskfiles":  "a list registry's type, whose pins and list_tabs are renamed (Registry)",
+	"zonewiki/internal/taskmodel":  "a followed list's owner read from its key (ParseOwner) and written renamed",
+	"zonewiki/internal/tasksyntax": "a list's address read and its rename's paths through texts and registries (RenameListInText, RenameRefs), which the format takes",
 }
 
 // reformatTestImports: what the format's tests import besides: the

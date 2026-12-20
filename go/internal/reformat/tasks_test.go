@@ -1,0 +1,112 @@
+package reformat
+
+// The format's rewrite of tasks' texts, registries and lists' addresses
+// (design-6c section 3, 6c2b).
+
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+)
+
+// A task's text is read from its owner's space's top: under the old
+// layout the wiki's top, under the new one its space's (renamed as the
+// run says), so each link opens the page or file it opened; an upload of
+// its own space by its address (there is no page). An orphan owner's
+// task, or one of no space, is as it is.
+func TestReformatTaskNotesFromOwnerSpace(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools"})
+	cases := []struct {
+		owner      taskmodel.Owner
+		text, want string
+	}{
+		{taskmodel.SpaceOwner("dev"), "[[idea]]", "[[/main/idea]]"},
+		{taskmodel.SpaceOwner("dev"), "[[spaces/dev/idea]] [i](/page/spaces/dev/idea)", "[[idea]] [i](/page/tools/idea)"},
+		{taskmodel.SpaceOwner("dev"), "![d](/spaces/dev/_assets/d.png)", "![d](/uploads/tools/d.png)"},
+		{taskmodel.SharedOwner(), "[[idea]] ![m](/_assets/m.png)", "[[idea]] ![m](/uploads/main/m.png)"},
+		{taskmodel.UserOwner("alice"), "[[spaces/~/alice/todo]]", "[[todo]]"},
+		{taskmodel.PrivateSpaceOwner("alice", "journal"), "[[spaces/~/alice/journal/day]] [[spaces/~/alice/todo]]", "[[day]] [[/~/alice/home/todo]]"},
+		{taskmodel.UserOwner("carol"), "[[idea]] ![m](/_assets/m.png)", "[[idea]] ![m](/_assets/m.png)"},
+		{taskmodel.Owner{}, "[[idea]]", "[[idea]]"},
+	}
+	for _, c := range cases {
+		if got, _ := TaskText(pl, c.owner, c.text); got != c.want {
+			t.Errorf("TaskText(%v, %q) = %q, want %q", c.owner, c.text, got, c.want)
+		}
+	}
+}
+
+// A registry's pins and the keys of its list_tabs that name a list of a
+// renamed space are renamed (a made space's always, a private space's in
+// its user's own registry only, where private/ is theirs); plain names,
+// main/ and the rest stay.
+func TestReformatListTabsAndPinsRewritten(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools", "~alice/journal": "diary"})
+	reg := func() *taskfiles.Registry {
+		return &taskfiles.Registry{Pinned: []string{"dev/todo", "todo", "private/journal/x", "main/y", "private/z"},
+			Extra: map[string]json.RawMessage{"list_tabs": json.RawMessage(`{"dev/todo": {"tabs": 1}, "todo": {"tabs": 2}}`)}}
+	}
+	alices := reg()
+	if !Registry(pl, taskmodel.UserOwner("alice"), alices, "test") {
+		t.Fatal("alice's registry: nothing renamed")
+	}
+	if want := []string{"tools/todo", "todo", "private/diary/x", "main/y", "private/z"}; !slices.Equal(alices.Pinned, want) {
+		t.Errorf("alice's pins %q, want %q", alices.Pinned, want)
+	}
+	var tabs map[string]json.RawMessage
+	if err := json.Unmarshal(alices.Raw("list_tabs"), &tabs); err != nil || tabs["tools/todo"] == nil || tabs["todo"] == nil || tabs["dev/todo"] != nil {
+		t.Errorf("alice's list_tabs %s (%v)", alices.Raw("list_tabs"), err)
+	}
+	shared := reg()
+	Registry(pl, taskmodel.SharedOwner(), shared, "test")
+	if want := []string{"tools/todo", "todo", "private/journal/x", "main/y", "private/z"}; !slices.Equal(shared.Pinned, want) {
+		t.Errorf("the shared pins %q, want %q", shared.Pinned, want)
+	}
+	none := reg()
+	if Registry(reformatUploadsPlan(t, "", nil), taskmodel.UserOwner("alice"), none, "test") || !slices.Equal(none.Pinned, reg().Pinned) {
+		t.Errorf("no renames: %q", none.Pinned)
+	}
+}
+
+// A list's address in a page's or a task's text, in an embed or a
+// /tasks?list= link, follows a renamed space as a registry's do; code and
+// what names no renamed space stay as written.
+func TestReformatListAddressesRewritten(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools", "~alice/journal": "diary"})
+	cases := []struct{ src, text, want string }{
+		{"idea.md", "[[tasks: list=dev/todo]]", "[[tasks: list=tools/todo]]"},
+		{"idea.md", "[t](/tasks?list=dev/todo)", "[t](/tasks?list=tools/todo)"},
+		{"idea.md", "`[[tasks: list=dev/todo]]` [[tasks: list=main/todo]] [[tasks: list=private/journal/x]]",
+			"`[[tasks: list=dev/todo]]` [[tasks: list=main/todo]] [[tasks: list=private/journal/x]]"},
+		{"spaces/~/alice/todo.md", "[[tasks: list=private/journal/x]]", "[[tasks: list=private/diary/x]]"},
+		{"spaces/~/alice/journal/day.md", "[[tasks: list=private/journal/x]] [[tasks: list=todo]]", "[[tasks: list=private/diary/x]] [[tasks: list=todo]]"},
+	}
+	for _, c := range cases {
+		if got, _ := Text(pl, c.src, c.text); got != c.want {
+			t.Errorf("Text(%s, %q) = %q, want %q", c.src, c.text, got, c.want)
+		}
+	}
+	if got, _ := TaskText(pl, taskmodel.UserOwner("alice"), "[[tasks: list=private/journal/x]]"); got != "[[tasks: list=private/diary/x]]" {
+		t.Errorf("alice's task: %q", got)
+	}
+}
+
+// Embeds keep what they show: no page changes space in the format, so a
+// list's view by its plain name shows its space's list as before, an
+// address of a space not renamed names it alike, and [[task:…]] a task's
+// id; none is changed.
+func TestReformatEmbedsFollowMoves(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", nil)
+	text := "[[tasks: list=todo]]\n[[tasks: list=dev/todo view=board]]\n[[task:abc123]]\n[[tasks: list=main/todo]]\n"
+	for _, src := range []string{"idea.md", "spaces/dev/idea.md", "spaces/~/alice/journal/day.md"} {
+		if got, rep := Text(pl, src, text); got != text || rep.Rewritten != 0 || len(rep.Left) != 0 {
+			t.Errorf("%s: %q %+v", src, got, rep)
+		}
+	}
+	if got, _ := TaskText(pl, taskmodel.SpaceOwner("dev"), "[[task:abc123]] [[tasks: list=todo]]"); got != "[[task:abc123]] [[tasks: list=todo]]" {
+		t.Errorf("a task's: %q", got)
+	}
+}
