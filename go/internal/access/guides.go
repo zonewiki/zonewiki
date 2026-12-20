@@ -276,14 +276,15 @@ func guideAtTop(l place.StoreLayout, slug string) bool {
 
 // guidePullable: rel (slash-separated, from the wiki) lies where the
 // wiki's guide may pull a page in from under l: under OneStore
-// inMainFolder of it cleaned, as before the layouts; under SpaceStores, as
+// inMainFolder (the caller cleans rel, as before the layouts: a page's
+// slug before its .md is added); under SpaceStores, as
 // spelled, a clean rel in main's store (spacedStore, as PlaceOf reads it)
 // whose rel inside it is pullableIn. Nowhere under a layout that is
 // neither.
 func guidePullable(l place.StoreLayout, rel string) bool {
 	switch l {
 	case place.OneStore:
-		return inMainFolder(path.Clean(rel))
+		return inMainFolder(rel)
 	case place.SpaceStores:
 		key, inner, ok := spacedStore(rel)
 		return ok && key == l.MainFolder() && pullableIn(inner)

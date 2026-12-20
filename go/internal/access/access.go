@@ -283,7 +283,10 @@ func (ac *Access) GuideRefused(user Asker, slug string) bool {
 // (othersFollow), only who writes p's guides. One place's guide that
 // can't be read leaves the others' pages as they are.
 func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
-	l := ac.Layout()
+	l, file := ac.Layout(), slug+".md"
+	if l == place.OneStore {
+		file = path.Clean(slug) + ".md" // cleaned before .md, as before the layouts; no rel is cleaned under SpaceStores
+	}
 	ac.GuidePulls.Lock()
 	ac.keepGuidePulls()
 	wikiFailed := ac.GuidePulls.reading.unreadAny()
@@ -293,7 +296,7 @@ func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 	spacesFailed := ac.imports.reading.unread(p)
 	ac.imports.Unlock()
 	switch {
-	case wikiFailed && guidePullable(l, slug+".md") && !ac.writesGuide(ac.PlaceOf(slashJoin(l.MainFolder(), GuideSlug)), user):
+	case wikiFailed && guidePullable(l, file) && !ac.writesGuide(ac.PlaceOf(slashJoin(l.MainFolder(), GuideSlug)), user):
 		return false
 	case spacesFailed && othersFollow(p) && !ac.writesGuide(p, user):
 		return false

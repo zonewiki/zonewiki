@@ -420,9 +420,10 @@ func (ac *Access) placeOfOneStore(rel string, pulls bool) place.Place {
 	return place.Place{Kind: place.OfNoOne}
 }
 
-// wikiGuide: the path clean (cleaned; dir its first name, without .md
-// where it is all of it, found: there is more) outside spaces/ is the
-// wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
+// wikiGuide: the path clean (its path from the wiki: cleaned under
+// OneStore, as spelled and clean under SpaceStores; dir its first name in
+// the main space's folder, without .md where it is all of it, found: there
+// is more) in the main space's folder is the wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
 // CLAUDE.md) at the top, in any case, as guidePage takes them, or a page
 // they pull in (WikiGuidePulls) as it is spelled, where pulls.
 func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {

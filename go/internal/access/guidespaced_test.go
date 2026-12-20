@@ -3,7 +3,9 @@ package access
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -152,5 +154,118 @@ func TestGuideSpacedNoLayoutReadsUnread(t *testing.T) {
 	}
 	if guidePullable(place.StoreLayout(99), "notes/style.md") || guideAtTop(place.StoreLayout(99), "wiki-guide") {
 		t.Error("a layout that is neither has a guide's folder")
+	}
+}
+
+// guideSpacedUnread: the wiki's guide's reading of ac made to fail under
+// the layout (main its folder's prefix): wiki-guide pulls in
+// notes/loop.md, a link to itself no read gets past (unreadGuideLoop),
+// and the reading is forgotten by the guide's own file
+// (ForgetGuideReadings), so it is read anew failed.
+func guideSpacedUnread(t *testing.T, ac *Access, main, guide string) {
+	t.Helper()
+	guideFile := filepath.Join(ac.WikiRoot(), filepath.FromSlash(main+"wiki-guide.md"))
+	mustDo(t, os.WriteFile(guideFile, []byte(guide+"@notes/loop.md\n"), 0o666))
+	unreadGuideLoop(t, ac, main+"notes/loop.md")
+	ac.GuidePulls.Lock()
+	ac.GuidePulls.at = time.Now() // so only ForgetGuideReadings reads it anew
+	ac.GuidePulls.Unlock()
+	ac.ForgetGuideReadings([]string{guideFile})
+	if !ac.WikiGuideReading().unreadAny() {
+		t.Fatal("the guide's reading didn't fail")
+	}
+}
+
+// Where the wiki's guide's reading failed, a page of the main space's
+// folder is written only by who writes the guide, under each layout
+// (main/x under SpaceStores): alice, a main writer who is no admin, is
+// refused main's pages, also one named past a folder of Zonewiki's own
+// and back (notes/_x/.., the page notes under OneStore), and still writes
+// dev's page and her own.
+func TestGuideSpacedUnreadGuardsMainsPages(t *testing.T) {
+	t.Parallel()
+	for _, c := range guideSpacedLayouts {
+		t.Run(c.name, func(t *testing.T) {
+			ac := guideSpacedAccess(t, c.layout, c.main, c.out, c.guide)
+			alice, own := AsUser("alice"), "spaces/~/alice/p"
+			if c.layout == place.SpaceStores {
+				own = "~/alice/home/p"
+			}
+			if ac.GuideRefused(alice, c.main+"notes/other") {
+				t.Fatal("a page no guide pulls in is guarded before the reading fails")
+			}
+			guideSpacedUnread(t, ac, c.main, c.guide)
+			guarded := []string{c.main + "notes/other", c.main + "x"}
+			if c.layout == place.OneStore {
+				guarded = append(guarded, "notes/_x/..", "notes/x/_y/..", "_tasks/..")
+			}
+			for _, slug := range guarded {
+				if ac.CanWrite(alice, slug) {
+					t.Errorf("alice writes %s while the guide can't be read", slug)
+				}
+			}
+			for _, slug := range []string{c.out, own} {
+				if !ac.CanWrite(alice, slug) {
+					t.Errorf("alice doesn't write %s, outside the main space's folder", slug)
+				}
+			}
+			if !ac.CanWrite(AsUser("dana"), c.main+"notes/other") {
+				t.Errorf("dana, an admin, doesn't write %snotes/other", c.main)
+			}
+		})
+	}
+}
+
+// What a write would make the wiki's guide pull in is asked under each
+// layout: with the main space narrowed to alice, dana (an admin outside
+// it) is refused a line pulling notes/secret into the guide's own file,
+// into a page it pulls in, and into a new Claude.md at the main folder's
+// top; the guide written as it is passes.
+func TestGuideSpacedPullsRefusedAsksTheMainFolder(t *testing.T) {
+	t.Parallel()
+	for _, c := range guideSpacedLayouts {
+		t.Run(c.name, func(t *testing.T) {
+			ac := guideSpacedAccess(t, c.layout, c.main, c.out, c.guide)
+			writeSpace(t, ac, place.MainSpaceFile, "members = alice:owns\n")
+			dana, root := AsUser("dana"), ac.WikiRoot()
+			file := func(name string) string { return filepath.Join(root, filepath.FromSlash(c.main+name)) }
+			same := c.guide
+			if err := ac.GuidePullsRefused(dana, map[string]*string{file("wiki-guide.md"): &same}); err != nil {
+				t.Fatalf("the guide written as it is: %v", err)
+			}
+			line := "# Guide\n\n@notes/secret.md\n"
+			for _, name := range []string{"wiki-guide.md", "notes/style.md", "Claude.md"} {
+				err := ac.GuidePullsRefused(dana, map[string]*string{file(name): &line})
+				if err == nil || !strings.Contains(err.Error(), "secret") {
+					t.Errorf("dana pulls notes/secret in through %s%s: %v", c.main, name, err)
+				}
+			}
+		})
+	}
+}
+
+// Under a layout that is neither, a write of any file by a guide's name at
+// a folder's top forgets the guide's reading and is asked as the guide's
+// (refused to who writes outside the main space: its reading is unread),
+// never passed as no guide's file.
+func TestGuideSpacedNoLayoutForgetsAndRefuses(t *testing.T) {
+	t.Parallel()
+	ac := guideSpacedAccess(t, place.OneStore, "", "spaces/dev/x", guideSpacedLayouts[0].guide)
+	ac.SplitStores(place.StoreLayout(99), nil)
+	file := filepath.Join(ac.WikiRoot(), "elsewhere", "wiki-guide.md")
+	ac.GuidePulls.Lock()
+	ac.GuidePulls.Slugs = map[string]bool{}
+	ac.GuidePulls.Unlock()
+	ac.ForgetGuideReadings([]string{file})
+	ac.GuidePulls.Lock()
+	forgot := ac.GuidePulls.Slugs == nil
+	ac.GuidePulls.Unlock()
+	if !forgot {
+		t.Error("a guide's file under no layout leaves the reading kept")
+	}
+	writeSpace(t, ac, place.MainSpaceFile, "members = alice:owns\n") // dana, an admin, writes in no main space
+	text := "# Guide\n"
+	if ac.GuidePullsRefused(AsUser("dana"), map[string]*string{file: &text}) == nil {
+		t.Error("a guide's file under no layout is written past an unread reading")
 	}
 }
