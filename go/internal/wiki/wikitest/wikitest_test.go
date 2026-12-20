@@ -3,6 +3,7 @@ package wikitest
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -110,5 +111,25 @@ func TestConfigWikiSpacesTakesUpTheSpacesFiles(t *testing.T) {
 	b := wk.Store.Settings().Spaces()
 	if !slices.Contains(b.Names(), "dev") || !b.PrivateSpace("alice", "journal") {
 		t.Errorf("the settings' spaces: %q, alice's journal %v; want dev and alice's journal", b.Names(), b.PrivateSpace("alice", "journal"))
+	}
+}
+
+// SourceTrailerCommit commits its page by hand in the main space's store,
+// in either layout, with the Assistant trailer and a Source trailer that
+// names the two rels it returns and SourceTrailerOutside.
+func TestSourceTrailerCommitCommitsItsPage(t *testing.T) {
+	spaced, twin, _ := DoorsTwins(t)
+	for _, wk := range []*wiki.Wiki{spaced, twin} {
+		slug, named := SourceTrailerCommit(t, wk)
+		dir := wk.Store.Cfg.Data
+		if wk.Store.Layout() == place.SpaceStores {
+			dir = filepath.Join(dir, place.MainSpaceName)
+		}
+		out, err := exec.Command("git", "-C", dir, "log", "-1", "--format=%B", "--name-only").CombinedOutput()
+		msg := string(out)
+		if err != nil || !strings.HasSuffix(slug, "by-hand") || len(named) != 2 || !strings.Contains(msg, "Assistant: Claude") ||
+			!strings.Contains(msg, SourceTrailerOutside) || !strings.Contains(msg, named[0]) || !strings.Contains(msg, named[1]) || !strings.Contains(msg, "by-hand.md") {
+			t.Errorf("%v: slug %q, named %q, last commit %q (%v)", wk.Store.Layout(), slug, named, msg, err)
+		}
 	}
 }

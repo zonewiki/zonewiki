@@ -303,3 +303,19 @@ func TestReformatUploadEdges(t *testing.T) {
 		t.Errorf("an unreadable base-url: %q %+v", got, rep)
 	}
 }
+
+// A link to an upload of the page's own space whose name no page may
+// link to (a hidden file's, pagefiles.UploadNamed) stays as written and
+// is reported, by the address it was written as: the main space's too.
+func TestReformatUploadUnlinkableNameLeft(t *testing.T) {
+	s := reformatPlanWiki(t)
+	pl := reformatPlanOf(t, s, append(slices.Clone(reformatUploadsRels), "_assets/.m.png"), nil)
+	for text, left := range map[string]string{
+		"![m](/uploads/main/.m.png)": "/uploads/main/.m.png",
+		"![m](/_assets/.m.png)":      "/_assets/.m.png",
+	} {
+		if got, rep := Text(pl, "idea.md", text); got != text || rep.Rewritten != 0 || !slices.Equal(rep.Left, []string{left}) {
+			t.Errorf("Text(%q) = %q %+v, want it as written, %s reported", text, got, rep, left)
+		}
+	}
+}

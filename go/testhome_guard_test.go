@@ -113,6 +113,7 @@ var testHomeToday = map[string]string{
 	"internal/wiki/wikitest TestByHandPutsAPageInTheWikisStore":                      "wikitest's own helpers ByHand and OnDiskOnly, which the guard counts as no package's code (a helper package): their test is wikitest's",
 	"internal/wiki/wikitest TestLandTextsLandsThroughTheWikisStore":                  "wikitest's own helper LandTexts, which the guard counts as no package's code (a helper package): its test is wikitest's",
 	"internal/wiki/wikitest TestDoorsTwinsHoldEachPlacesPage":                        "wikitest's own helpers DoorsTwins, DoorsAims and DoorsFiles, which the guard counts as no package's code (a helper package): their test is wikitest's",
+	"internal/wiki/wikitest TestSourceTrailerCommitCommitsItsPage":                   "wikitest's own helper SourceTrailerCommit, which the guard counts as no package's code (a helper package): its test is wikitest's",
 	"internal/wiki/wikitest TestConfigWikiSpacesTakesUpTheSpacesFiles":               "wikitest's own helper ConfigWikiSpaces, which the guard counts as no package's code (a helper package): its test is wikitest's",
 	"internal/content TestOnSQLiteDraftWriterIsTheEntrysWriter":                      "pages' DraftWriter on the SQLite store: content's suite is the lowest that opens one (writersOnSQLite); pages' own case is git's (TestDraftWriterIsToldWhoSeesThePage)",
 	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                          "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
