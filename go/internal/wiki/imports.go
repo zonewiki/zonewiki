@@ -249,17 +249,33 @@ func (wk *Wiki) ImportSpace(user access.Asker, who, private string) (string, err
 // besides the personal one ("private:journal").
 const ImportForPrivate = "private:"
 
-// ImportFolder: the folder an import goes into: the one typed, else one
-// named after the zip, as a slug, in the place For says (as /new puts a
-// page there); "" for a private space For names that the user hasn't
-// (any more), which ImportOptions refuses.
-func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
+// importFolderNamed: the folder an import's name says, before its
+// place: the one typed, as a slug, else one named after the zip, else
+// imported-notes; "" for a typed "~" name that is no private space's
+// (the layout's Slug refuses it), never the zip's folder instead.
+func (wk *Wiki) importFolderNamed(typed, zip string) string {
 	folder := wk.Store.Layout().Slug(typed)
+	if folder == "" && strings.HasPrefix(strings.TrimSpace(typed), place.UserMark) {
+		return ""
+	}
 	if folder == "" {
 		folder = mdtext.ToSlug(strings.TrimSuffix(pagefiles.BaseName(zip), filepath.Ext(zip)))
 	}
 	if folder == "" {
 		folder = "imported-notes"
+	}
+	return folder
+}
+
+// ImportFolder: the folder an import goes into: the one typed, else one
+// named after the zip, as a slug, in the place For says (as /new puts a
+// page there); "" for a private space For names that the user hasn't
+// (any more), or a typed "~" name the layout refuses (Slug), which
+// ImportOptions refuses.
+func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
+	folder := wk.importFolderNamed(typed, zip)
+	if folder == "" {
+		return ""
 	}
 	g, isGroup := strings.CutPrefix(who, "group:")
 	space, isPrivateSpace := strings.CutPrefix(who, ImportForPrivate)

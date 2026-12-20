@@ -60,14 +60,21 @@ func StoreFolder(key string) string { return key }
 // key as written (StoreOf) followed by the rest slugged, so the "~" of a
 // private space's key stays (design-6b, Facts), and the whole slugged
 // where its names are no space's; a space's key alone (a folder) or
-// followed by nothing a slug keeps is the key.
+// followed by nothing a slug keeps is the key. The name is trimmed of
+// spaces first; one led by "~" that is no private space's (~/Alice/x,
+// ~/alice/home /x) is "", refused, never slugged into another space's
+// names (alice/home/x).
 func (l StoreLayout) Slug(name string) string {
 	if l == SpaceStores {
+		name = strings.TrimSpace(name)
 		if key, inner, ok := StoreOf(l, strings.TrimRight(name, "/")+"/."); ok {
 			if s := mdtext.ToSlug(inner); s != "" {
 				return key + "/" + s
 			}
 			return key
+		}
+		if first, _, _ := strings.Cut(name, "/"); first == UserMark {
+			return ""
 		}
 	}
 	return mdtext.ToSlug(name)

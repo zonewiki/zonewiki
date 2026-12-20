@@ -40,6 +40,11 @@ func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 	if got := wk.ImportFolder(alice, "private:Journal", "", "My Vault.zip"); got != "" {
 		t.Errorf("private:Journal: folder %q, want none", got)
 	}
+	for _, typed := range []string{"~/Alice/journal/v", " ~/alice/journal /v", "~/zed"} {
+		if got := wk.ImportFolder(alice, "", typed, "x.zip"); got != "" {
+			t.Errorf("%q typed: folder %q, want none", typed, got)
+		}
+	}
 	if got := wk.ImportFolder(alice, "group:dev", "", "x.zip"); got != "dev/x" {
 		t.Errorf("group:dev: folder %q, want dev/x", got)
 	}

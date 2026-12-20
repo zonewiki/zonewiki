@@ -63,7 +63,8 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 // A typed name's rel under each layout: under OneStore its slug
 // (mdtext.ToSlug, unchanged); under SpaceStores the space's key as
 // written (StoreOf) and the rest slugged, the whole slugged where its
-// names are no space's (design-6b, Facts).
+// names are no space's (design-6b, Facts), and "" (refused) for a name
+// led by "~" that is no private space's.
 func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"Tickets/BUG 1234", "spaces/~/Alice/Notes", "spaces/~Alice", "~/alice/home/My Page", "Main/X", ""} {
@@ -78,7 +79,12 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		"main/Tickets/BUG 1234": "main/tickets/bug-1234",
 		"dev/x y":               "dev/x-y",
 		"Dev/X":                 "dev/x",
-		"~/Alice/home/x":        "alice/home/x",
+		"~/Alice/home/x":        "",
+		" ~/alice/home/x ":      "~/alice/home/x",
+		"~/alice/home /x":       "",
+		"~/zed":                 "",
+		"~":                     "",
+		" Dev/X":                "dev/x",
 		"~/alice/home":          "~/alice/home",
 		"dev/":                  "dev",
 		"~/alice/home/..":       "~/alice/home",
@@ -107,6 +113,7 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		{"dev", "N", "", "dev/n"},
 		{"", "N", "", "n"},
 		{"~/alice/home", "", "", ""},
+		{"~/Alice/home", "N", "", ""},
 	} {
 		if got := place.SpaceStores.PromotedSlug(c[0], c[1], c[2]); got != c[3] {
 			t.Errorf("SpaceStores.PromotedSlug(%q, %q, %q) = %q, want %q", c[0], c[1], c[2], got, c[3])
