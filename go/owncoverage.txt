@@ -9,7 +9,7 @@ internal/content 606/713 85.0%
 internal/embeds 34/34 100.0%
 internal/encoder 600/609 98.5%
 internal/gitrepo 192/209 91.9%
-internal/gitstore 1852/1969 94.1%
+internal/gitstore 1850/1969 94.0%
 internal/history 343/451 76.1%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 27/27 100.0%
