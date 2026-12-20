@@ -1,7 +1,7 @@
 // Whether two paths are on one mount, where no mount id can be read
-// (not Linux): unknown.
+// (neither Linux nor another unix): unknown.
 
-//go:build !linux
+//go:build !unix
 
 package store
 
