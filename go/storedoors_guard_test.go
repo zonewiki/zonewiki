@@ -53,6 +53,9 @@ var storeNotForDoors = []string{
 	// The history's and files' readers and what they hand the layers.
 	"ChangeTime", "FilesOf", "OwnFolder", "Commit", "CommitMark", "FileChange", "GitEntry",
 	"LogEntry", "Pages", "Settings", "SettingsLock", "UncommittedFile", "User",
+	// The wiki's repositories' folders, for the host's export (main's):
+	// a door that ran git in one would bypass the store's locks.
+	"Repository",
 }
 
 // storeForWikitest: what wikitest (go/internal/wiki/wikitest), which lands

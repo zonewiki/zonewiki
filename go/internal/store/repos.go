@@ -137,6 +137,29 @@ func (st *Store) allRepos() []*repo {
 	return rs
 }
 
+// Repository: one of the wiki's git repositories as a command on the
+// host sees it (zonewiki export): its store's key, its folder in the
+// wiki's, slash-separated ("": the wiki's folder itself), and the folder.
+type Repository struct {
+	Key    storage.StoreKey
+	Folder string
+	Dir    string
+}
+
+// Repositories: the wiki's repositories, in the order of their keys
+// (storeKeys): the one at the wiki's folder of a wiki kept whole.
+func (st *Store) Repositories() []Repository {
+	var out []Repository
+	for _, r := range st.allRepos() {
+		folder := ""
+		if r.key != "" {
+			folder = place.StoreFolder(string(r.key))
+		}
+		out = append(out, Repository{Key: r.key, Folder: folder, Dir: r.dir()})
+	}
+	return out
+}
+
 // layoutOf: the store a wiki rel is kept in under the wiki's layout
 // (repos.layout, through place.StoreOf: the one mapping), and the rel
 // inside it; false where it is no one's. The repositories (repoAt) and

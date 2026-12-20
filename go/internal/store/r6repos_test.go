@@ -2,6 +2,7 @@ package store
 
 import (
 	"os/exec"
+	"slices"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -28,5 +29,20 @@ func TestR6HasRepositoryOfEachStore(t *testing.T) {
 		if got := st.HasRepository(key); got != want {
 			t.Errorf("HasRepository(%q) after the start: %v, want %v", key, got, want)
 		}
+	}
+}
+
+// Repositories names each store's repository by its key, its folder in
+// the wiki's and that folder: the wiki's folder itself, "" by name, for
+// a wiki kept whole.
+func TestR6RepositoriesOfEachStore(t *testing.T) {
+	st, main, dev := perRepoStore(t, false)
+	want := []Repository{{Key: "main", Folder: "main", Dir: main.dir()}, {Key: "dev", Folder: "dev", Dir: dev.dir()}}
+	if got := st.Repositories(); !slices.Equal(got, want) {
+		t.Errorf("two stores: %+v, want %+v", got, want)
+	}
+	whole := testStore(t, nil)
+	if got := whole.Repositories(); !slices.Equal(got, []Repository{{Key: "", Folder: "", Dir: whole.Cfg.Data}}) {
+		t.Errorf("one store: %+v", got)
 	}
 }

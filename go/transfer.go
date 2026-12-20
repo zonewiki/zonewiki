@@ -215,9 +215,11 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err := wk.Store.OwnerError(); err != nil { // before any git, as the start (WikiFolderError)
 		return err
 	}
-	if !pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, ".git")) {
-		return fmt.Errorf("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
-			"copy it, with Zonewiki stopped.", wk.Store.Cfg.Data)
+	for _, repo := range exportRepos(wk) {
+		if !pagefiles.IsDir(filepath.Join(repo.dir, ".git")) {
+			return fmt.Errorf("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
+				"copy it, with Zonewiki stopped.", repo.dir)
+		}
 	}
 	return nil
 }
@@ -277,9 +279,14 @@ type exportRepo struct {
 	folder, dir string
 }
 
-// exportRepos: the wiki's repositories, today the one at the top.
+// exportRepos: the wiki's repositories (store.Repositories): the one at
+// the top of a wiki kept whole, else each store's at its folder.
 func exportRepos(wk *wiki.Wiki) []exportRepo {
-	return []exportRepo{{folder: "", dir: wk.Store.Cfg.Data}}
+	var out []exportRepo
+	for _, r := range wk.Store.Repositories() {
+		out = append(out, exportRepo{folder: r.Folder, dir: r.Dir})
+	}
+	return out
 }
 
 // cloneWiki: the wiki's repositories cloned into the export's folder, each
@@ -432,16 +439,23 @@ func writeArchiveFile(path, dir string, repos []string) (int64, error) {
 	return st.Size(), nil
 }
 
-// notInGit: the wiki's files with changes git doesn't hold yet (an
+// notInGit: the wiki's files with changes git doesn't hold yet, in each
+// of its repositories, named from the wiki's folder (an
 // auto-save not committed, an edit on disk, a new file): a clone, and so
 // an export, is without them. Read without taking git's locks (no git
 // call does: gitrepo), which a running Zonewiki's commits need.
 func notInGit(wk *wiki.Wiki) []string {
-	r := transferGit(nil, gitrepo.Repo{Dir: wk.Store.Cfg.Data}, "status", "--porcelain", "--untracked-files=all")
 	var names []string
-	for _, line := range strings.Split(r.Stdout, "\n") {
-		if len(line) > 3 {
-			names = append(names, strings.TrimSpace(line[3:]))
+	for _, repo := range exportRepos(wk) {
+		r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "status", "--porcelain", "--untracked-files=all")
+		for _, line := range strings.Split(r.Stdout, "\n") {
+			if len(line) > 3 {
+				name := strings.TrimSpace(line[3:])
+				if repo.folder != "" {
+					name = repo.folder + "/" + name
+				}
+				names = append(names, name)
+			}
 		}
 	}
 	return names

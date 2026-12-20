@@ -2470,6 +2470,7 @@ var layerMembersToday = map[string]bool{
 	". Store.OwnerError":                         true, // export and import check the folder's owner as the start does (WikiFolderError)
 	". Store.OtherStoreError":                    true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
 	". Store.Layout":                             true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
+	". Store.Repositories":                       true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
 	". Store.StartKind":                          true,
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,
