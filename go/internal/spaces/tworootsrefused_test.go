@@ -24,9 +24,14 @@ import (
 // its own repository), alice an admin in the group dev, bob in none.
 // Skipped without git, or where the wiki is kept in another store.
 type twoRootsRefused struct {
-	t  *testing.T
-	wk *spacesTestWiki
+	t    *testing.T
+	wk   *spacesTestWiki
+	note string // a row's quick note, made in its setUp
 }
+
+// twoRootsRefusedHome: alice's own space's store (her quick notes, and
+// where a space she makes private goes).
+const twoRootsRefusedHome = "~/alice/home"
 
 // twoRootsRefusedWiki: a twoRootsRefused, set up.
 func twoRootsRefusedWiki(t *testing.T) *twoRootsRefused {
@@ -34,8 +39,8 @@ func twoRootsRefusedWiki(t *testing.T) *twoRootsRefused {
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	wk := testSpaces(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	wk.Content.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	wk := testSpaces(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", twoRootsRefusedHome + "/x": "# X\n"})
+	wk.Content.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", twoRootsRefusedHome})
 	wk.Content.Cfg.Caps.History = true
 	if err := wk.Content.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -120,6 +125,24 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 				return err
 			})
 		}},
+		{name: "a note of alice's (her own store) moved into dev",
+			setUp: func(d *twoRootsRefused) {
+				body := "# Idea\n"
+				d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
+					var err error
+					if d.note, err = d.wk.Content.Pages.CreateQuicknote(ph, alice, "idea", &body, ""); err != nil {
+						d.t.Fatal(err)
+					}
+				})
+				d.git(twoRootsRefusedHome, "add", "-A")
+				d.git(twoRootsRefusedHome, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Set up", "--allow-empty")
+			},
+			op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
+				return twoRootsRefusedYes(t, func(yes string) error {
+					_, _, err := d.wk.Content.Pages.MoveQuicknote(ph, alice, d.note, "dev", "idea", false, "", yes)
+					return err
+				})
+			}},
 		{name: "a task list moved from dev to the shared tasks",
 			setUp: func(d *twoRootsRefused) {
 				d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -145,7 +168,7 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 				c.setUp(d)
 			}
 			before := map[string]string{}
-			for _, key := range []string{"main", "dev"} {
+			for _, key := range []string{"main", "dev", twoRootsRefusedHome} {
 				before[key] = d.git(key, "rev-parse", "HEAD") + "|" + d.git(key, "status", "--porcelain")
 			}
 			files := twoRootsRefusedFiles(t, d)
@@ -154,7 +177,7 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 			if !errors.Is(err, storage.ErrAcrossStores) {
 				t.Errorf("err %v; want it refused as across stores", err)
 			}
-			for _, key := range []string{"main", "dev"} {
+			for _, key := range []string{"main", "dev", twoRootsRefusedHome} {
 				if now := d.git(key, "rev-parse", "HEAD") + "|" + d.git(key, "status", "--porcelain"); now != before[key] {
 					t.Errorf("%s changed: %q, was %q", key, now, before[key])
 				}
