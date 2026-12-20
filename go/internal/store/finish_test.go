@@ -9,6 +9,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -382,9 +383,11 @@ func TestSequenceIntentSyncFailedWritesNothing(t *testing.T) {
 }
 
 // What the start can't judge it never lands, and deletes nothing: a
-// part file it can't read, an intent of a format it doesn't know, a
-// part whose store isn't the wiki's, a state it doesn't know, a part's
-// file that can't be read, the intents' folder that can't be listed.
+// part file it can't read, missing (an old build's part 1 too), with a
+// field it doesn't know or no writes, an intent of a format it doesn't
+// know, a part whose store isn't the wiki's or whose files aren't in
+// it any more, a state it doesn't know, a part's file that can't be
+// read, the intents' folder that can't be listed.
 // Every case after the gain landed, main's loss pending.
 func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 	for name, spoil := range map[string]func(t *testing.T, st *Store, main *repo, dir string){
@@ -411,6 +414,36 @@ func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = os.Remove(top); _ = os.Rename(top+".aside", top) })
+		},
+		"part file missing": func(t *testing.T, _ *Store, _ *repo, dir string) {
+			if err := os.Remove(filepath.Join(dir, "part-2.json")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"an old build's, no part-1.json": func(t *testing.T, _ *Store, _ *repo, dir string) {
+			if err := os.Remove(filepath.Join(dir, "part-1.json")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"unknown field": func(t *testing.T, _ *Store, _ *repo, dir string) {
+			finishRewrite(t, dir, `"mayFail": false`, `"mayFail": false, "mode": 1`)
+		},
+		"two values": func(t *testing.T, _ *Store, _ *repo, dir string) {
+			finishEditJSON(t, filepath.Join(dir, "part-2.json"), &partFile{}, func(any) {})
+			f, err := os.OpenFile(filepath.Join(dir, "part-2.json"), os.O_APPEND|os.O_WRONLY, 0)
+			if err == nil {
+				_, err = f.WriteString("{}")
+				err = errors.Join(err, f.Close())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		},
+		"no writes": func(t *testing.T, _ *Store, _ *repo, dir string) {
+			finishEditJSON(t, filepath.Join(dir, "part-2.json"), &partFile{}, func(v any) { v.(*partFile).Writes = nil })
+		},
+		"store moved": func(t *testing.T, _ *Store, _ *repo, dir string) {
+			finishRewrite(t, dir, `"store": "main"`, `"store": "dev"`)
 		},
 		"unreadable": func(t *testing.T, _ *Store, main *repo, _ string) {
 			p := filepath.Join(main.dir(), "index.md")
@@ -486,5 +519,116 @@ func TestFinishSequencesFailedReplayTriedAgain(t *testing.T) {
 	st.FinishSequences(t.Context())
 	if sequenceFile(main, "main/index.md") != "" || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Error("the next start didn't finish the move")
+	}
+}
+
+// finishEditJSON: the JSON file path read into v, edit applied, written
+// back.
+func finishEditJSON(t *testing.T, path string, v any, edit func(any)) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(b, v)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit(v)
+	if b, err = json.Marshal(v); err == nil {
+		err = os.WriteFile(path, b, 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// finishKilledAt: the move of main/index.md to dev/moved.md (and
+// dev/b.md) killed at the step's first reach: its intent's folder.
+func finishKilledAt(t *testing.T, st *Store, at Step) string {
+	t.Helper()
+	st.Steps = func(step Step, _ Landing) error {
+		if step == at {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	l := sequenceIntentMove(t, st)
+	l.Writes = append(l.Writes, routedText("dev/b.md", "b\n"))
+	_, _ = st.LandSequence(t.Context(), l, sequenceIntentMoveSays())
+	dir, _ := sequenceIntentOf(t, st)
+	return dir
+}
+
+// Part 1 as read while a later part is noted landed (no intent
+// landParts writes): the start never lands part 1 itself; the intent
+// kept, dev untouched.
+func TestFinishSequencesPartOneNotReplayedOutOfTurn(t *testing.T) {
+	st, _, dev, _ := routedStore(t)
+	dir := finishKilledAt(t, st, StepIntent)
+	finishEditJSON(t, filepath.Join(dir, "intent.json"), &intentFile{}, func(v any) { v.(*intentFile).Parts[1].State = partLanded })
+	finishStart(t, st)
+	if sequenceFile(dev, "dev/moved.md") != "" || len(sequenceIntentDirs(t, st)) != 1 {
+		t.Error("part 1 landed by the start, or the intent dropped")
+	}
+}
+
+// Part 1 half placed (dev/moved.md there, dev/b.md not), every part
+// pending: as design 3.2's row 3, the intent removed, the source and the
+// placed file left as they are.
+func TestFinishSequencesHalfPlacedPartOneRemoved(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishKilledAt(t, st, StepIntent)
+	if err := os.WriteFile(filepath.Join(dev.dir(), "moved.md"), []byte("# main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if len(sequenceIntentDirs(t, st)) != 0 {
+		t.Error("the intent kept")
+	}
+	if sequenceFile(main, "main/index.md") != "# main\n" || sequenceFile(dev, "dev/moved.md") != "# main\n" {
+		t.Error("the source or the placed file touched")
+	}
+}
+
+// dev's gain noted landed, then its file taken away while Zonewiki was
+// stopped: the start lands no loss (the page would be in neither
+// space) and keeps the intent.
+func TestFinishSequencesGainGoneKeepsLoss(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishKilledAt(t, st, StepPart)
+	if err := os.Remove(filepath.Join(dev.dir(), "moved.md")); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if sequenceFile(main, "main/index.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 1 {
+		t.Error("main's loss landed after its gain was gone, or the intent dropped")
+	}
+}
+
+// An upload moved to dev, stopped after the intent; a file of the same
+// size but other bytes put at dev's rel: part 1 is judged by the bytes
+// recorded, not in place, and main keeps p.png.
+func TestFinishSequencesUploadJudgedByBytes(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	const from = "main/_uploads/p.png"
+	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
+		t.Fatal(err)
+	}
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepIntent {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	_, _ = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, sequenceUpload("dev/_uploads/p.png")}}, sequenceSays(SequenceMove))
+	if err := os.MkdirAll(filepath.Join(dev.dir(), "_uploads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dev.dir(), "_uploads", "p.png"), []byte("xyz"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if sequenceFile(main, from) != "png" {
+		t.Error("main's upload taken away for a foreign file of its size")
 	}
 }
