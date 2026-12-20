@@ -51,7 +51,7 @@ func TestAPlannedTaskWriteLandsWithTheCallersFiles(t *testing.T) {
 	before := f.text(t, "_tasks/tasks.json")
 	f.Lock()
 	tl, err := f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner()}, planLockedRename("Renamed"))
-	if err != nil || f.text(t, "_tasks/tasks.json") != before || !slices.Equal(tl.Touched, []string{"o1"}) || len(tl.Writes) != 1 || len(tl.Expect) != 1 {
+	if err != nil || f.text(t, "_tasks/tasks.json") != before || !slices.Equal(tl.Touched.IDs(), []string{"o1"}) || len(tl.Writes) != 1 || len(tl.Expect) != 1 {
 		t.Fatalf("planned: %v, touched %q, %d writes, the file %q", err, tl.Touched, len(tl.Writes), f.text(t, "_tasks/tasks.json"))
 	}
 	f.Unlock()
@@ -145,7 +145,7 @@ func TestAPlannedRewriteOfFilesIsRefusedPastAHandEdit(t *testing.T) {
 	f.viewer = "alice"
 	owners := []Owner{taskmodel.SharedOwner(), mine}
 	tl, perr, lerr := planFilesLand(t, f, owners, "Renamed", func() {})
-	if perr != nil || lerr != nil || len(tl.Writes) != 1 || tl.Writes[0].Rel != "_tasks/tasks.json" || !slices.Equal(tl.Touched, []string{"o1"}) {
+	if perr != nil || lerr != nil || len(tl.Writes) != 1 || tl.Writes[0].Rel != "_tasks/tasks.json" || !slices.Equal(tl.Touched.IDs(), []string{"o1"}) {
 		t.Fatalf("planned: %v, %v, %+v, touched %q", perr, lerr, tl.Writes, tl.Touched)
 	}
 	if got := f.Open(asker.User("alice")); len(got) != 2 || got[0].Title != "Renamed" && got[1].Title != "Renamed" {
@@ -184,7 +184,7 @@ func TestAPlannedWriteOfBothLandsWithTheCallersFiles(t *testing.T) {
 	changed := task("o1", taskmodel.SharedOwner(), "")
 	changed.Title = "Back"
 	tl, err := f.PlanBothLocked(asker.User("alice"), []*Task{changed}, nil)
-	if err != nil || len(tl.Writes) != 1 || !slices.Equal(tl.Touched, []string{"o1"}) || f.text(t, "_tasks/tasks.json") != before {
+	if err != nil || len(tl.Writes) != 1 || !slices.Equal(tl.Touched.IDs(), []string{"o1"}) || f.text(t, "_tasks/tasks.json") != before {
 		t.Fatalf("planned: %v, %d writes, touched %q", err, len(tl.Writes), tl.Touched)
 	}
 	d, lerr := f.lander.Land(context.Background(), storage.Landing{User: "alice", Message: "Undo", Writes: tl.Writes, Expect: tl.Expect, Placing: tl.Placing})

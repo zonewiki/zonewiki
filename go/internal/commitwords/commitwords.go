@@ -231,11 +231,17 @@ const ListMark = "#"
 // place they see are ListMovedTo, ListShared and ListSharedWith
 // (saysListCameTo).
 var (
-	ListCreated          = commitWords("Create list #%s", aList)
-	ListDeleted          = commitWords("Delete list #%s", aList)
-	ListShared           = commitWords("Share list #%s", aList)
-	ListSharedWith       = commitWords("Share list #%s with the group %s", aList, aName)
-	ListMovedTo          = commitWords("Move list #%s to %s", aList, aPhrase)
+	ListCreated    = commitWords("Create list #%s", aList)
+	ListDeleted    = commitWords("Delete list #%s", aList)
+	ListShared     = commitWords("Share list #%s", aList)
+	ListSharedWith = commitWords("Share list #%s with the group %s", aList, aName)
+	ListMovedTo    = commitWords("Move list #%s to %s", aList, aPhrase)
+	// ListMovedAway, ListMovedHere: the two parts of a list's move to a
+	// place kept in another store (a landing across stores), each said in
+	// its own store, naming neither the other place nor its files (where
+	// both places lie in one store, ListMovedTo is said).
+	ListMovedAway        = commitWords("Move list #%s out to another space", aList)
+	ListMovedHere        = commitWords("Move list #%s in from another space", aList)
 	ListRenamed          = commitWords("Rename list #%s to #%s", aList, aList)
 	ListSettingsChanged  = commitWords("Change the settings of list #%s", aList)
 	ListTabsChanged      = commitWords("Change the tabs of list #%s", aList)
@@ -354,7 +360,7 @@ var (
 // commitWordings, the order a page's subject is read in: "Update task" is
 // a page's edit there, as it always was.
 var saidWordings = []Word{
-	ListCreated, ListDeleted, ListShared, ListSharedWith, ListMovedTo, ListRenamed,
+	ListCreated, ListDeleted, ListShared, ListSharedWith, ListMovedTo, ListMovedAway, ListMovedHere, ListRenamed,
 	ListSettingsChanged, ListTabsChanged, OwnListTabsChanged, MySettingsChanged, MyTabsChanged, InboxSettingsChanged, InboxTabsChanged, AllTabsChanged, OwnAllTabsChanged, ListPinned, ListPinnedFirst, ListUnpinned,
 	PinsReordered, GeneralPinsNamed, GeneralFilled,
 	TaskUpdated, TaskSkipped, TaskReopened, TaskClosedWontDo, TaskUncompleted, TaskCompleted,

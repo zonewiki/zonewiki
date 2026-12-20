@@ -1293,7 +1293,7 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 		msg = commitwords.ListSharedWith.Say(l.Name, g)
 	}
 	// Shared now, and theirs to manage.
-	err = tk.MoveListTo(ph, user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
+	err = tk.MoveListTo(ph, user, l, to, msg, suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
 	return tasksyntax.ListRef(to, l.Name), err
 }
 
@@ -1304,15 +1304,21 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 // and in user's personal space, as a rename re-points (newListPlan,
 // listPlanAsked); its entry taken from its place's registry into to's
 // (with what made does to it), and its tasks moved (moveListTasks), in
-// one landing by user of message with what is re-pointed in to's place
-// that user writes (landListPlace); the rest in Zonewiki's landings
+// one landing by user of message and suffix (who wrote it through what)
+// with what is re-pointed in to's place that user writes (landListPlace:
+// where the two places lie in two stores, a sequence, each part said in
+// its own store's words with suffix); the rest in Zonewiki's landings
 // right after, one per place (LandApart), the re-pointed text of the
 // place it leaves too. Stopped or refused before its own landing, it
 // leaves nothing anywhere: no place names an address no list has. Once
 // that is placed, who followed it and sees it there follows it there
-// (listFollowsMoved), whatever the other places' landings do. check (a
-// door's own) is asked as a rename asks it (RenameListOp).
-func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
+// (listFollowsMoved), whatever the other places' landings do; so too
+// where a sequence's later part failed (shared.ErrTasksMadeInPart),
+// which is answered not saved all the same (MsgListsChanged): the list
+// is in both places until the start takes it from the old one, or an
+// admin where that part was left. check (a door's own) is asked as a
+// rename asks it (RenameListOp).
+func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message, suffix string, made func(*taskfiles.List), check []func(pages []string) error) error {
 	if err := tk.CheckHeld(ph, "MoveListTo"); err != nil {
 		return err
 	}
@@ -1351,8 +1357,9 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 		plan.movedInMemory(tk, user, beside, slices.Concat(active, closed))
 		return tk.TaskFiles.PlanBothLocked(user, active, closed)
 	}
-	err = listsLanded(tk.landListPlace(ph, user, plan, own, message, both))
-	if err != nil && !pagefiles.WrittenAnyway(err) {
+	err = tk.landListPlace(ph, user, plan, own, message, suffix, both)
+	inPart := errors.Is(err, shared.ErrTasksMadeInPart) // not saved, but in its new place: followed and pointed to there
+	if err = listsLanded(err); err != nil && !pagefiles.WrittenAnyway(err) && !inPart {
 		return err
 	}
 	tk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
@@ -1522,7 +1529,7 @@ func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, gro
 	if err != nil {
 		return "", err
 	}
-	return tasksyntax.ListRef(to, l.Name), tk.MoveListTo(ph, user, l, to, commitwords.ListMovedTo.Say(l.Name, tasksyntax.PlaceWords(to).String())+suffix, nil, check)
+	return tasksyntax.ListRef(to, l.Name), tk.MoveListTo(ph, user, l, to, commitwords.ListMovedTo.Say(l.Name, tasksyntax.PlaceWords(to).String()), suffix, nil, check)
 }
 
 // CheckListPlace: why SetListPlaceOp of the same list and group would be

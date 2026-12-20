@@ -940,10 +940,11 @@ func (ac *Access) listCameToSeen(ctx context.Context, h storage.History, user As
 }
 
 // SaysListCameTo: msg is, whole, the message Zonewiki writes for the list
-// name moved to owner's place (SetListPlaceOp) or made shared there
+// name moved to owner's place (SetListPlaceOp; ListMovedHere, its part
+// in owner's store where it came from another's) or made shared there
 // (ShareListOp), a message that names nothing but the list and that place.
 func SaysListCameTo(msg, name string, owner Owner) bool {
-	if msg == commitwords.ListMovedTo.Say(name, tasksyntax.PlaceWords(owner).String()) {
+	if msg == commitwords.ListMovedTo.Say(name, tasksyntax.PlaceWords(owner).String()) || msg == commitwords.ListMovedHere.Say(name) {
 		return true
 	}
 	if g, ok := owner.Group(); ok {

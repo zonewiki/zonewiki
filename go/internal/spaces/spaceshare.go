@@ -249,9 +249,9 @@ func (sps *Spaces) carryList(ph shared.PagesHeld, user access.Asker, from, to ac
 		return refusal.RefuseAs(refusal.RefusedConflict, msgListChangedSinceYes, n)
 	}
 	if g, made := to.Group(); made {
-		return sps.MoveListTo(ph, user, l, to, commitwords.ListSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
+		return sps.MoveListTo(ph, user, l, to, commitwords.ListSharedWith.Say(n, g), "", func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
 	}
-	return sps.MoveListTo(ph, user, l, to, commitwords.ListMovedTo.Say(n, tasksyntax.PlaceWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
+	return sps.MoveListTo(ph, user, l, to, commitwords.ListMovedTo.Say(n, tasksyntax.PlaceWords(to).String()), "", func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
 }
 
 // shareEnd: the file of user's private space space taken away (its lock

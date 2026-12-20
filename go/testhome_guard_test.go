@@ -109,7 +109,7 @@ const pagesAndTasksInContent = "reaches pages and tasks both, nothing of content
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
-	"internal/spaces TestTwoRootsRefusedAcrossStores":                                "its last space row went with 4e2 (space end across stores, now spaceendacross_test.go); the rows left (tag rename, undo of several, list move) are content's and tasks', each taken out by 4g/4h, which change this file here: moves to content at their join, or goes with its last row",
+	"internal/spaces TestTwoRootsRefusedAcrossStores":                                "its last space row went with 4e2 (space end across stores, now spaceendacross_test.go); the tag rename, undo and list move rows went with 4h1, 4h2 and 4g2; the row left (a note filed into another store's space) is pages' MoveQuicknote: goes with that row",
 	"internal/shared TestTaskCarryingUploadsMovesAcrossStores":                       "shared's hook carryTaskFiles (the task store's Carry, installed by NewAccess), which the guard can't see: its copy into dev and removal of main's upload are what the sequence lands",
 	"internal/shared TestTaskCarryingUploadsCopyFailsRefused":                        "shared's hook carryTaskFiles (Carry, installed by NewAccess), which the guard can't see: its copy, not MayFail, is what refuses the move",
 	"internal/shared TestTaskCarryingUploadsRemovalFailsPending":                     "shared's hook carryTaskFiles (Carry, installed by NewAccess), which the guard can't see: its removal, not MayFail, is what stays pending for the start",

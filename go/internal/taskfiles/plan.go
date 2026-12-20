@@ -20,14 +20,15 @@ import (
 // filed under another owner (Carry) after them; the stamps they rest on;
 // Placing, the landing's (the view held while the store places them);
 // Settle, called once with what the landing returned (the parse cache
-// and the read basis after it); and the ids of the tasks it changes, for
-// the commit's trailers (Touched).
+// and the read basis after it); and the tasks it changes, each with its
+// files' rels, for the commit's trailers (Touched: a landing across
+// stores names in each part only the tasks of its files, Touches.In).
 type TaskLanding struct {
 	Writes  []storage.Write
 	Expect  []storage.Expect
 	Placing func() (placed func())
 	Settle  func(d storage.Landed, err error)
-	Touched []string
+	Touched Touches
 }
 
 // PlanLocked plans the write of the tasks of owners (of user's) that
@@ -98,7 +99,7 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 		return TaskLanding{}, err
 	}
 	carried, carriedExpect, err := s.carry(tl, moved)
-	touched := s.Touched()
+	touched := s.touches()
 	if err == nil {
 		err = s.giveBack(tl.back, true) // the caller lands it next, under Lock
 	}
@@ -170,7 +171,7 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 		Expect:  w.expect,
 		Placing: s.placing(w),
 		Settle:  func(d storage.Landed, err error) { s.settle(w, d, err) },
-		Touched: s.Touched(),
+		Touched: s.touches(),
 	}, unread, nil
 }
 

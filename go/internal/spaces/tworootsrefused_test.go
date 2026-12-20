@@ -15,8 +15,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/tasksyntax"
 )
 
 // twoRootsRefused: a wiki on two roots: main/a and dev/b kept in the
@@ -118,19 +116,6 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 					_, _, err := d.wk.Content.Pages.MoveQuicknote(ph, alice, d.note, "dev", "idea", false, "", yes)
 					return err
 				})
-			}},
-		{name: "a task list moved from dev to the shared tasks",
-			setUp: func(d *twoRootsRefused) {
-				d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
-					if _, err := d.wk.Content.Tasks.CreateListOp(ph, alice, "chores", false, false, "dev", ""); err != nil {
-						d.t.Fatal(err)
-					}
-				})
-			},
-			op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
-				d.wk.Content.Tasks.TaskFiles.Lock()
-				defer d.wk.Content.Tasks.TaskFiles.Unlock()
-				return d.wk.Content.Tasks.MoveListTo(ph, alice, tasksyntax.ListInfo{Name: "chores", Owner: taskmodel.SpaceOwner("dev")}, taskmodel.SharedOwner(), "Move", nil, nil)
 			}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

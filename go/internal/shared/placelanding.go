@@ -81,7 +81,10 @@ type FileLand struct {
 // place, also where the error says they are uncommitted
 // (storage.ErrNotCommitted, which is pagefiles.WrittenAnyway: never
 // "nothing written"); any other error (storage.ErrChanged where a file
-// isn't as it was read) leaves none written. landed: each file written's
+// isn't as it was read) leaves none written, but ErrTasksMadeInPart (a
+// sequence with task files made in part: not saved, the gain in place).
+// With before.Sequence, each part names the tasks of its own files
+// (Touches.In), unless the Sequence says its own. landed: each file written's
 // stamp as placed, what a write after it rests on (SetAsideOp), and the
 // version made.
 func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
@@ -112,13 +115,13 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 	}
 	l.Writes, l.Expect = writes, expect
 	if len(before.Tasks.Touched) > 0 { // the tasks it changes named in its trailers, as a task write's
-		l.Message = history.WithTrailers(l.Message, history.TaskTrailers(before.Tasks.Touched))
+		l.Message = history.WithTrailers(l.Message, history.TaskTrailers(before.Tasks.Touched.IDs()))
 	}
 	if before.Tasks.Placing != nil {
 		l.Placing = before.Tasks.Placing
 	}
 	sh.PageStore() // opened, as a write may be the first thing cn does
-	d, seq, err := sh.landFileWrites(l, sequenceTasks(before.Sequence, before.Tasks))
+	d, seq, err := sh.landFileWrites(l, before)
 	path := func(rel string) string { // a rel of l's own Writes (a task file's) by the wiki's folder
 		if p, ok := paths[rel]; ok {
 			return p
@@ -140,37 +143,39 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 	return written, landed, err
 }
 
-// landFileWrites: l landed as one (LandWrites), or, with seq, as a
-// sequence (LandSequence: as one where its rels lie in one store), its
-// parts merged (SequenceLanded.Merged) and handed back.
-func (sh *Shared) landFileWrites(l store.Landing, seq *store.Sequence) (storage.Landed, store.SequenceLanded, error) {
-	if seq == nil {
+// ErrTasksMadeInPart: LandFiles' answer to a landing across stores
+// with task files (a task or a list moved to another store's place) made
+// in part (the store's pagefiles.MadeInPart: its gain landed, a later
+// part left or pending for the start): not saved, in
+// taskfiles.ErrChanged's words, as a task write answers it. A task or a
+// list is then in its new place and its old one both (design 10.3),
+// and which copy a write before the start keeps is not the move's to
+// say: never told saved. Its caller may still finish what the made
+// part needs (a list's links re-pointed: MoveListTo).
+var ErrTasksMadeInPart = fmt.Errorf("%w: made in part", taskfiles.ErrChanged)
+
+// landFileWrites: l landed as one (LandWrites), or, with
+// before.Sequence, as a sequence (LandSequence: as one where its rels lie
+// in one store), each part naming the tasks of its own files
+// (before.Tasks.Touched.In, unless the Sequence says its own), its parts
+// merged (SequenceLanded.Merged) and handed back. Made in part with
+// task files among its writes, it answers ErrTasksMadeInPart, the
+// store's error logged.
+func (sh *Shared) landFileWrites(l store.Landing, before FileWrites) (storage.Landed, store.SequenceLanded, error) {
+	if before.Sequence == nil {
 		d, err := sh.LandWrites(context.Background(), l)
 		return d, store.SequenceLanded{}, err
 	}
-	s, err := sh.LandSequence(context.Background(), l, *seq)
+	seq := *before.Sequence
+	if seq.Tasks == nil && len(before.Tasks.Touched) > 0 {
+		seq.Tasks = before.Tasks.Touched.In
+	}
+	s, err := sh.LandSequence(context.Background(), l, seq)
+	if s.ID != "" && pagefiles.WrittenAnyway(err) && len(before.Tasks.Writes) > 0 {
+		oplog.Logf("%s: made in part, answered not saved: %v", l.Message, err)
+		err = ErrTasksMadeInPart
+	}
 	return s.Merged(), s, err
-}
-
-// sequenceTasks: seq, where it names no tasks of its own (Tasks) and
-// tasks changes some, naming them all in each part that writes a task
-// file of tasks' (a move's: one, where the pages went), as LandFiles
-// names them in a landing's trailers; seq as it is otherwise (nil:
-// none).
-func sequenceTasks(seq *store.Sequence, tasks taskfiles.TaskLanding) *store.Sequence {
-	if seq == nil || seq.Tasks != nil || len(tasks.Touched) == 0 {
-		return seq
-	}
-	with := *seq
-	with.Tasks = func(rels []string) []string {
-		for _, w := range tasks.Writes {
-			if slices.Contains(rels, w.Rel) {
-				return tasks.Touched
-			}
-		}
-		return nil
-	}
-	return &with
 }
 
 // fileWrite: f as the store's write (storage.Write), its rel's path

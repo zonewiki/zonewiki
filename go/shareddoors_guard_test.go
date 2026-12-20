@@ -46,8 +46,9 @@ var sharedNotForDoors = []string{
 	// what lands in one place, a list's pins apart.
 	"FileLand", "FileWrites", "PinsApart", "PlaceFiles", "PlaceLanding", "TheirPlace",
 	// The uploads and writes below the doors: a name with no file, two
-	// files of the same bytes, a write refused for a cause not known.
-	"ErrNoUpload", "PendingUnknown", "SameUploadBytes",
+	// files of the same bytes, a write refused for a cause not known, a
+	// landing of task files across stores made in part (not saved).
+	"ErrNoUpload", "ErrTasksMadeInPart", "PendingUnknown", "SameUploadBytes",
 	// The watch file read, an ask to join a space kept in it, Updates'
 	// mark read and its undo, a commit of one's own.
 	"ReadWatched", "SpaceAsk", "MarkReadUndo", "OwnChange",
@@ -75,7 +76,7 @@ var sharedForLayers = map[string][]string{
 	"internal/pages":    {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "SameUploadBytes", "TheirPlace"},
 	"internal/spaces": {"MsgMoveAskGain", "MsgMoveAskKept", "MsgMoveAskKeptMany", "MsgMoveAskSame", "MsgMovePages",
 		"MsgPeopleCount", "PeopleNamed", "SpaceAsk"},
-	"internal/tasks": {"Shared", "FileLand", "FileWrites", "MsgListsNotSaved", "MsgNoList", "MsgRenamePageUnreadable",
+	"internal/tasks": {"Shared", "ErrTasksMadeInPart", "FileLand", "FileWrites", "MsgListsNotSaved", "MsgNoList", "MsgRenamePageUnreadable",
 		"MsgRenamePagesUnlisted", "PendingUnknown", "PinsApart", "PlaceFiles", "PlaceLanding", "SameUploadBytes"},
 	"internal/wiki": {"Shared", "MsgNoList"},
 }

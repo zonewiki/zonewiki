@@ -12,7 +12,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
 )
 
 // One store (OneStore): LandFiles with a Sequence lands what it lands
@@ -50,34 +49,5 @@ func TestLandFilesWithSequenceOneStoreUnchanged(t *testing.T) {
 	}
 	if _, err := os.Stat(sh.StatePath("sequences")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf(".zone/sequences: %v, want none", err)
-	}
-}
-
-// A sequence that names no tasks of its own names the tasks a landing's
-// task files change in each part that writes one of those files, none
-// in a part that writes none; one that names its own, or a landing
-// whose tasks change none, keeps its sequence as it is.
-func TestSequenceTasksNamedInThePartWritingThem(t *testing.T) {
-	tasks := taskfiles.TaskLanding{Writes: []storage.Write{{Rel: "dev/_tasks/open.md"}}, Touched: []string{"t1", "t2"}}
-	if sequenceTasks(nil, tasks) != nil {
-		t.Error("no sequence became one")
-	}
-	own := &store.Sequence{Kind: store.SequenceMove, Tasks: func([]string) []string { return []string{"own"} }}
-	if got := sequenceTasks(own, tasks); got != own {
-		t.Error("a sequence naming its own tasks was changed")
-	}
-	bare := &store.Sequence{Kind: store.SequenceMove}
-	if got := sequenceTasks(bare, taskfiles.TaskLanding{}); got != bare {
-		t.Error("a sequence was changed where no task changes")
-	}
-	got := sequenceTasks(bare, tasks)
-	if bare.Tasks != nil {
-		t.Error("the sequence handed in was changed")
-	}
-	if named := got.Tasks([]string{"dev/a.md", "dev/_tasks/open.md"}); !slices.Equal(named, tasks.Touched) {
-		t.Errorf("the part writing the task file names %q, want %q", named, tasks.Touched)
-	}
-	if named := got.Tasks([]string{"main/a.md"}); named != nil {
-		t.Errorf("a part writing no task file names %q", named)
 	}
 }

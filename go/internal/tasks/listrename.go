@@ -11,7 +11,9 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
@@ -404,7 +406,7 @@ func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *l
 	filed := func([]taskfiles.File) (taskfiles.TaskLanding, error) {
 		return tk.TaskFiles.PlanFiledLocked([]access.Owner{l.Owner}, func(t *taskfiles.Task) { plan.renameTask(l.Owner, follows, t) })
 	}
-	err = listsLanded(tk.landListPlace(ph, user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix, filed))
+	err = listsLanded(tk.landListPlace(ph, user, plan, own, commitwords.ListRenamed.Say(l.Name, name), suffix, filed))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
@@ -555,26 +557,41 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 }
 
 // landListPlace: the list's landing (own: renameApart), by user, with
-// message, all or none: its tasks as tasks plans them, given own's task
-// files (a move's, beside where the list goes: movedInMemory; a rename's filed
-// into the folder of its new name, PlanFiledLocked; a move's, moved,
-// PlanBothLocked: refused whole where one of the files can't be read),
-// its registries (WithPendingLocked), its pages, each expecting its
-// read's stamp; what every page of the plan held uncommitted kept first
-// (KeepPendingPages). It asks no room, as no edit does.
-func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
+// message and suffix (who wrote it through what), all or none where it
+// lies in one store: its tasks as tasks plans them, given own's task
+// files (a move's, beside where the list goes: movedInMemory; a rename's
+// filed into the folder of its new name, PlanFiledLocked; a move's,
+// moved, PlanBothLocked: refused whole where one of the files can't be
+// read), its registries (WithPendingLocked), its pages, each expecting
+// its read's stamp; what every page of the plan held uncommitted kept
+// first (KeepPendingPages). It asks no room, as no edit does. A move's
+// writes go gains first (moveWrites), and where the place it leaves is
+// kept in another store than the one it goes to, it lands as a sequence
+// (listMoveSequence): the new store's part first, then the old one's.
+// Made in part there, it answers shared.ErrTasksMadeInPart: not saved.
+func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, message, suffix string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
 	tl, err := tasks(own.Tasks)
 	if err == nil {
-		if tl, err = tk.TaskFiles.WithPendingLocked(tl, own.Regs...); err != nil && tl.Settle != nil {
-			tl.Settle(storage.Landed{}, err)
+		tl, err = tk.TaskFiles.WithPendingLocked(tl, own.Regs...)
+	}
+	var files []shared.FileLand
+	var seq *store.Sequence
+	switch {
+	case err != nil:
+	case plan.to == plan.l.Owner:
+		for _, f := range own.Pages {
+			files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: own.At[f.Path]})
+		}
+	default:
+		if tl, err = tk.moveWrites(plan, own, tl); err == nil {
+			seq = tk.listMoveSequence(plan, suffix)
 		}
 	}
 	if err != nil {
+		if tl.Settle != nil {
+			tl.Settle(storage.Landed{}, err)
+		}
 		return err
-	}
-	var files []shared.FileLand
-	for _, f := range own.Pages {
-		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: own.At[f.Path]})
 	}
 	paths := make([]string, len(plan.Pages))
 	for i, p := range plan.Pages {
@@ -588,9 +605,63 @@ func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *lis
 		_, err := tk.KeepPendingPages(ph, paths, "pages before "+what+" list #"+plan.l.Name)
 		return err
 	}
-	_, landed, err := tk.LandFiles(ph, user, files, shared.FileWrites{First: keep, Asked: true, Tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	_, landed, err := tk.LandFiles(ph, user, files, shared.FileWrites{First: keep, Asked: true, Tasks: tl, Sequence: seq}, store.Landing{User: user.Name, Message: message + suffix, AsksNoRoom: true})
 	if tl.Settle != nil {
 		tl.Settle(landed.D, err)
 	}
 	return err
+}
+
+// moveWrites: tl, a list's move's task files and registries
+// (landListPlace), with own's pages, ordered so that what the move gains
+// lands before what it takes away, in one store as in two (a sequence
+// lands its parts in their writes' order, a removal's after every put):
+// own's pages first, then tl's writes as planned (the registries, the
+// task files' gains, a barrier, their losses), the registry of the place
+// the list leaves moved last.
+func (tk *Tasks) moveWrites(plan *listRenamePlan, own shared.PlaceLanding, tl taskfiles.TaskLanding) (taskfiles.TaskLanding, error) {
+	var writes []storage.Write
+	var expect []storage.Expect
+	for _, f := range own.Pages {
+		rel, ok := tk.WikiRel(f.Path)
+		if !ok || !filepath.IsLocal(rel) {
+			return tl, fmt.Errorf("nothing was written: %s is outside the wiki", f.Path)
+		}
+		rel = filepath.ToSlash(rel)
+		writes, expect = append(writes, storage.Write{Rel: rel, Text: f.Text}), append(expect, storage.Expect{Rel: rel, At: own.At[f.Path]})
+	}
+	from := tk.registryRel(plan.l.Owner)
+	var left []storage.Write
+	for _, w := range tl.Writes {
+		if w.Rel == from {
+			left = append(left, w)
+		} else {
+			writes = append(writes, w)
+		}
+	}
+	tl.Writes, tl.Expect = append(writes, left...), slices.Concat(expect, tl.Expect)
+	return tl, nil
+}
+
+// registryRel: the wiki's rel of owner's registry.
+func (tk *Tasks) registryRel(owner access.Owner) string {
+	rel, _ := tk.WikiRel(tk.TaskFiles.ListsPath(owner))
+	return filepath.ToSlash(rel)
+}
+
+// listMoveSequence: how a list's move (plan) lands where the place it
+// leaves is kept in another store than the one it goes to: a move,
+// paired by the two registries; each part said in its store's words,
+// ListMovedAway in the old place's, ListMovedHere in the new one's (the
+// store's; a part lands in one), each with suffix. In one store
+// LandSequence lands it as one, with the landing's own message.
+func (tk *Tasks) listMoveSequence(plan *listRenamePlan, suffix string) *store.Sequence {
+	from, to := tk.registryRel(plan.l.Owner), tk.registryRel(plan.to)
+	away, _, _ := place.StoreOf(tk.Layout(), from)
+	return &store.Sequence{Kind: store.SequenceMove, Pairs: [][2]string{{from, to}}, Say: func(p store.SequencePart) string {
+		if string(p.Key) == away {
+			return commitwords.ListMovedAway.Say(plan.l.Name) + suffix
+		}
+		return commitwords.ListMovedHere.Say(plan.l.Name) + suffix
+	}}
 }
