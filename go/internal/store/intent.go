@@ -780,6 +780,9 @@ func partEnds(f partFile) (map[string]endFile, []string) {
 		case w.Text != nil:
 			sum := sha256.Sum256([]byte(*w.Text))
 			set(w.Rel, endFile{sum: hex.EncodeToString(sum[:])})
+			if w.From != "" { // a move with a new text: From goes as well
+				set(w.From, endFile{gone: true})
+			}
 		case w.From != "":
 			from, ok := end[w.From]
 			if !ok {

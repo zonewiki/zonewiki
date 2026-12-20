@@ -284,6 +284,44 @@ func TestFinishSequencesHalfDoneLossFinished(t *testing.T) {
 	finishCommitted(t, main, f.ID)
 }
 
+// A gain in main that moves main/a.md to main/c.md with a new text and
+// puts main/d.md, killed after the move and before d.md: a.md, gone as
+// the move leaves it, counts as done with c.md (not "changed
+// meanwhile"), d.md is landed, the move committed with it.
+func TestFinishSequencesHalfDoneMoveWithTextFinished(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add a", Writes: []storage.Write{routedText("main/a.md", "a\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	c := "c\n"
+	_, _ = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		routedText("dev/moved.md", "# main\n"), {Rel: "main/c.md", From: "main/a.md", Text: &c}, routedText("main/d.md", "d\n"),
+	}, Expect: []storage.Expect{{Rel: "main/a.md", At: sequenceIntentStamp(t, st, "main/a.md")}, {Rel: "main/d.md"}}}, sequenceSays(SequenceMove))
+	_, f := sequenceIntentOf(t, st)
+	if !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending}) || f.Parts[1].Store != "main" {
+		t.Fatalf("intent %+v, want dev landed, main pending", f.Parts)
+	}
+	if err := os.WriteFile(filepath.Join(main.dir(), "c.md"), []byte(c), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(main.dir(), "a.md")); err != nil {
+		t.Fatal(err)
+	}
+	if log := finishRefusedStart(t, st); strings.Contains(log, "A sequence") {
+		t.Errorf("log %q, want the sequence finished", log)
+	}
+	if sequenceFile(main, "main/d.md") != "d\n" || sequenceFile(dev, "dev/moved.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Error("the half-done move isn't finished")
+	}
+	finishCommitted(t, main, f.ID)
+}
+
 // A loss whose files now lie in another store's folder (a layout
 // change: its rels routed to dev): noted left with its own reason, one
 // line each start, nothing landed.
