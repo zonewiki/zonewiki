@@ -264,6 +264,15 @@ type tagRename struct {
 	Merged bool
 	Tasks  int
 	Pages  []string
+	// InPart: made in some stores only (a landing across stores whose
+	// later part didn't land, pagefiles.MadeInPart): "later", the rest
+	// landed at the next start; "left", a file there changed meanwhile
+	// and keeps the old tag (pages.TagRenamedInPartSaid says either);
+	// "" made whole.
+	InPart string
+	// Commits: the commits it made, one per store it reached (a sequence's
+	// parts landed); 1 where it landed as one.
+	Commits int
 }
 
 // RenameTagOp renames a tag: on tasks (open, closed, archived), in
@@ -278,8 +287,8 @@ type tagRename struct {
 // read changes nothing; each write expects the stamp of the read its text
 // comes from, so a page or a task file changed after it refuses the
 // rename, nothing written (renameTagChanged), never written over (a
-// file changed between two stores' parts: the parts before it made, the
-// error says so, pagefiles.MadeInPart); text
+// file changed between two stores' parts: the parts before it made,
+// answered as made in part, tagRename's InPart); text
 // not yet in git is committed first. Not the tags in pages' frontmatter:
 // those sort pages.
 func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, newName string, merge bool, suffix string) (*tagRename, error) {
@@ -317,7 +326,7 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 	if err := cn.CatchUpTaskFiles(tasks); err != nil {
 		return nil, err
 	}
-	err = cn.landTagRename(ph, user, plan, tasks, cn.tagTasksOfRels(all, byOwner, tasks.Touched), suffix)
+	err = cn.landTagRename(ph, user, plan, tasks, cn.tagTasksOfRels(all, byOwner, tasks.Touched), suffix, done)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
@@ -351,8 +360,9 @@ func (cn *Content) tagTasksOfRels(all []taskfiles.File, byOwner map[access.Owner
 // marked Zone-Step, naming the tasks of its own files (tasksOf), so a
 // stop between two parts leaves the tag renamed in some stores, finished
 // forward at the start; in one store (always with OneStore) as one
-// landing, as before.
-func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, tasksOf func([]string) []string, suffix string) error {
+// landing, as before. done: its Commits noted, and its InPart where a
+// sequence was made in part, that error logged, not returned.
+func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, tasksOf func([]string) []string, suffix string, done *tagRename) error {
 	files := make([]sharedpkg.FileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
 	for i, p := range plan.pages {
@@ -371,10 +381,30 @@ func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
+	done.Commits = max(len(landed.Sequence.Parts), 1)
+	if done.InPart = tagInPart(landed.Sequence, err); done.InPart != "" {
+		oplog.Logf("rename of tag #%s made in part: %v", plan.Old, err)
+		return nil
+	}
 	if cn.ChangedMeanwhile(err) {
 		return cn.renameTagChanged(plan, err)
 	}
 	return err
+}
+
+// tagInPart: what a tag rename landed as s answered with err left
+// undone (tagRename's InPart): "" where it landed as one, or made whole
+// (err nil, or in place uncommitted: storage.ErrNotCommitted), or made
+// nothing; "left" where a later part was refused as a file changed,
+// else "later".
+func tagInPart(s store.SequenceLanded, err error) string {
+	switch {
+	case s.ID == "" || !pagefiles.WrittenAnyway(err) || errors.Is(err, storage.ErrNotCommitted):
+		return ""
+	case errors.Is(err, storage.ErrChanged):
+		return "left"
+	}
+	return "later"
 }
 
 // renameTagChanged: a tag's rename the store found a file of not as it

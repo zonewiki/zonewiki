@@ -17,9 +17,10 @@ var pagesForDoors = []string{
 	// and links, a write done in part, a page that isn't there, an upload
 	// moved meanwhile, a note pending, the changes an undo refused named
 	// again in Changes' address, the old copy a move across stores kept
-	// (said in fixed words after the web's move).
+	// (said in fixed words after the web's move), a tag's rename made in
+	// some spaces only.
 	"ConflictBlocks", "IsNoPage", "MdLinkMisses", "OldCopy", "Partly",
-	"PendingNote", "PendingPagesNote", "UndoRefusedNames", "UploadedMeanwhile",
+	"PendingNote", "PendingPagesNote", "TagRenamedInPartSaid", "UndoRefusedNames", "UploadedMeanwhile",
 	// A refusal a door tells apart (errors.Is) to send its code, not its
 	// words, back to the dialog: a move changed meanwhile.
 	"ErrMoveChangedMeanwhile",

@@ -116,6 +116,10 @@ const (
 	MsgTagRenameNoTag     message = "There is no such tag: no task or page you see has it"
 	MsgTagRenameMerges    message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
 	MsgTagRenameUnchanged message = "The tag is already called #%s"
+	// A rename across stores made in some of them only (content's
+	// tagRename.InPart, said by TagRenamedInPartSaid).
+	msgTagRenamedInPartLater message = "It is renamed in some spaces so far: the others follow at Zonewiki's next start"
+	msgTagRenamedInPartLeft  message = "It is renamed in some spaces only: a page or a tasks file of another was changed meanwhile and keeps the old tag"
 )
 
 // The folder an import goes into (CheckImportFolder).

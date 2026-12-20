@@ -546,11 +546,26 @@ func (tl *Tools) renameTaskTag(ph shared.PagesHeld, args jsonobj.Obj, base strin
 	if done.Merged {
 		verb = "Merged tag #" + plan.Old + " into #" + done.Name
 	}
-	out := fmt.Sprintf("%s, in one commit: %d %s", verb, done.Tasks, history.Plural(done.Tasks, "task"))
-	if len(done.Pages) > 0 {
-		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), history.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
+	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Commits, done.InPart), nil
+}
+
+// tagRenameAnswer: rename_task_tag's answer: what it did (verb), the
+// commits it made (one per store where its files are kept in several:
+// content's tagRename.Commits), the tasks and pages it changed, and,
+// made in some spaces only (InPart), that.
+func tagRenameAnswer(verb string, tasks int, pageSlugs []string, commits int, inPart string) string {
+	in := "in one commit"
+	if commits > 1 {
+		in = fmt.Sprintf("in %d commits, one per space kept apart", commits)
 	}
-	return out + ".", nil
+	out := fmt.Sprintf("%s, %s: %d %s", verb, in, tasks, history.Plural(tasks, "task"))
+	if len(pageSlugs) > 0 {
+		out += fmt.Sprintf(", %d %s (%s)", len(pageSlugs), history.Plural(len(pageSlugs), "page"), strings.Join(pageSlugs, ", "))
+	}
+	if said := pages.TagRenamedInPartSaid(inPart); said != "" {
+		out += ". " + said
+	}
+	return out + "."
 }
 
 // confirmArg: the digest of the question of a move to another space, to the

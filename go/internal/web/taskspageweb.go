@@ -196,6 +196,7 @@ type tasksPageView struct {
 	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
 	RenameName, RenameError         string
 	RenameMerge                     string // a name in use: the yes to merging into it the form sends (tagRenameAsk)
+	RenamedInPart                   string // a rename of the tag made in some spaces only, said (renamed=, pages.TagRenamedInPartSaid)
 	ListRenameName, ListRenameError string
 	DeleteError, ShareError         string // a refusal or question said again (listMenuOf)
 	DeleteTo                        string // the list Delete… came back with (its tasks to go there)

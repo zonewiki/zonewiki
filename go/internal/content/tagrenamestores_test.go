@@ -132,7 +132,7 @@ func TestTagRenameAcrossStores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done.Tasks != 2 || len(done.Pages) != 2 {
+	if done.Tasks != 2 || len(done.Pages) != 2 || done.Commits != 2 || done.InPart != "" {
 		t.Errorf("the rename says %+v", done)
 	}
 	for key, page := range map[string]string{"main": "a", "dev": "b"} {
@@ -178,6 +178,37 @@ func TestTagRenameStopBetweenPartsThenStart(t *testing.T) {
 	tagRenameStoresMarked(t, cn)
 }
 
+// A page of the second store edited by hand between the parts: that
+// part is refused as changed, the first stays made. The rename answers
+// as made in part, the change left (InPart "left"), never as an error
+// or as nothing written; the hand edit stays.
+func TestTagRenameLaterPartChangedMadeInPart(t *testing.T) {
+	cn := tagRenameStoresWiki(t)
+	edited := ""
+	cn.Steps = func(step store.Step, _ store.Landing) error {
+		if step != store.StepPart || edited != "" {
+			return nil
+		}
+		for key, page := range map[string]string{"main": "a", "dev": "b"} {
+			if p := filepath.Join(cn.Cfg.Data, key, page+".md"); strings.Contains(fileText(t, p), "tag=old") {
+				edited = p
+				if err := os.WriteFile(p, []byte("# By hand\n\n[[tasks: tag=old]]\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return nil
+	}
+	ph := sharedtest.HoldPages(t, cn)
+	done, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, "")
+	if err != nil || done == nil || done.InPart != "left" {
+		t.Fatalf("the rename, its second part refused: %+v, %v", done, err)
+	}
+	if edited == "" || !strings.HasPrefix(fileText(t, edited), "# By hand") {
+		t.Errorf("the hand edit of %q isn't kept", edited)
+	}
+}
+
 // With one store (OneStore) a tag's rename is one landing as before: no
 // mark, no intent written.
 func TestTagRenameInOneStoreUnmarked(t *testing.T) {
@@ -191,8 +222,12 @@ func TestTagRenameInOneStoreUnmarked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := history.CommitMarkOfMessage(c.Message); m.Step != "" || m.Move != "" || !strings.HasPrefix(c.Message, commitwords.TagRenamed.Say("old", "new")) {
-		t.Errorf("the rename's message: %q", c.Message)
+	open, _, err := cn.TaskFiles.ReadAllStrict(access.AsUser("alice"))
+	if err != nil || len(open) != 1 {
+		t.Fatalf("alice's tasks: %v, %v", open, err)
+	}
+	if want := history.WithTrailers(commitwords.TagRenamed.Say("old", "new"), history.TaskTrailers([]string{open[0].ID})); strings.TrimSuffix(c.Message, "\n") != want { // git ends a message with a line break
+		t.Errorf("the rename's message: %q, not %q", c.Message, want)
 	}
 	if _, err := os.Stat(cn.StatePath("sequences")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a sequence's folder with one store: %v", err)

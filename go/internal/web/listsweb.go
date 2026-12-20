@@ -13,6 +13,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
@@ -56,6 +57,7 @@ func (sv *Server) tagMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, plac
 	if tags := taskmodel.CleanTags([]string{q.Get("tag")}); place == "all" && len(tags) == 1 && !strings.ContainsAny(tags[0], ",|") {
 		v.Tag = tags[0]
 		v.RenameName = tasklogic.FirstNonEmpty(q.Get("rename_name"), v.Tag)
+		v.RenamedInPart = pages.TagRenamedInPartSaid(q.Get("renamed"))
 		if q.Has("rename_name") {
 			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"))
 		}
@@ -361,7 +363,7 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		_, offer := sv.tagRenameAsk(userOf(r), tag, name)
 		merge = offer != "" && yes == offer
 	}
-	_, err := sv.wk.Content.RenameTagOp(ph, userOf(r), tag, name, merge, "")
+	done, err := sv.wk.Content.RenameTagOp(ph, userOf(r), tag, name, merge, "")
 	if err != nil {
 		pe, ok := refusal.RefusalOf(err)
 		switch {
@@ -374,7 +376,18 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		}
 		return
 	}
-	http.Redirect(w, r, "/tasks?tag="+url.QueryEscape(strings.TrimLeft(name, "#")), http.StatusFound)
+	http.Redirect(w, r, tagRenamedTo(name, done.InPart), http.StatusFound)
+}
+
+// tagRenamedTo: where a tag's rename to name goes when made: the tag's
+// view, with renamed=<inPart> where it was made in some spaces only
+// (tagMenuOf says so there).
+func tagRenamedTo(name, inPart string) string {
+	to := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(name, "#"))
+	if inPart != "" {
+		to += "&renamed=" + url.QueryEscape(inPart)
+	}
+	return to
 }
 
 // tagRenameAsk: the tag's rename dialog's refusal of the name it came back
