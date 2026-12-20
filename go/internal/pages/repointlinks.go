@@ -460,7 +460,7 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
-		rel, ok := pg.rebasedRel(from, to, page, moves)
+		rel, ok := rebasedRel(from, to, page, moves)
 		if !ok {
 			return m
 		}
@@ -486,6 +486,27 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 	return mdtext.UnmaskCode(text, stash)
 }
 
+// keptRefused: href, a relative href refused in source's text (from:
+// under SpaceStores it climbs above its space's top), written for
+// newSource (to) so that it is refused there too: one "../" more per
+// folder newSource is deeper, so it climbs out by as much and names no
+// page the writer didn't (design-6b, 6b3a2 round 1). False where it
+// stays as written: from the top, not refused from source, refused from
+// newSource as it is (never under OneStore, where ResolveHref clamps).
+func keptRefused(from, to place.From, source, newSource, href string) (string, bool) {
+	if strings.HasPrefix(href, "/") || !place.RefusesHref(from, href) || place.RefusesHref(to, href) {
+		return "", false
+	}
+	old, okOld := place.InnerRel(from, source)
+	inner, okNew := place.InnerRel(to, newSource)
+	extra := strings.Count(inner, "/") - strings.Count(old, "/")
+	if !okOld || !okNew || extra <= 0 {
+		return "", false
+	}
+	out := strings.Repeat("../", extra) + href
+	return out, place.RefusesHref(to, out)
+}
+
 // noteLinksFiled: section, the note's text as a section of the page
 // target, with its links pointed where it is filed: under OneStore each
 // bare wikilink to a page not there pointed into target's space, as
@@ -503,10 +524,14 @@ func (pg *Pages) noteLinksFiled(user access.Asker, note, target, section string)
 // rebasedRel: the rel a wikilink's page part (trimmed), written in a text
 // whose links resolved from from, is to name from to: the new slug where
 // a rel it may name moved (place.LinkCandidates: the written name first,
-// as before), else the page it names from from (place.ResolveLink) where
-// to would read it as another; false where it names the same from to
-// (always under OneStore, where every link is from the top) or nothing.
-func (pg *Pages) rebasedRel(from, to place.From, page string, moves map[string]string) (string, bool) {
+// as before), else, where to would read it as another, its first
+// candidate from from (the written name where it is clean, else its
+// slug), which a "/"-led link names from anywhere as the bare one did
+// from from; no store is asked whether a page is there, so the written
+// form tells no reader of to what from's space holds. False where it
+// names the same from to (always under OneStore, where every link is
+// from the top) or nothing.
+func rebasedRel(from, to place.From, page string, moves map[string]string) (string, bool) {
 	cands := place.LinkCandidates(from, page)
 	for _, c := range cands {
 		if n, ok := moves[c]; ok {
@@ -516,22 +541,20 @@ func (pg *Pages) rebasedRel(from, to place.From, page string, moves map[string]s
 	if cands == nil || slices.Equal(cands, place.LinkCandidates(to, page)) {
 		return "", false
 	}
-	return place.ResolveLink(from, page, func(rel string) bool {
-		there, err := pg.PageInStore(context.Background(), rel)
-		return there || err != nil // can't say: the name as written, its writer's words
-	})
+	return cands[0], true
 }
 
 // rebasedHref: a markdown link's href, written in source's text (whose
 // links resolve from from), re-pointed for newSource (to) and the moves
 // in its form (place.HrefFor: under SpaceStores "/page/rel" into another
-// space); false where it stays as written: no page's (ResolveHref), an
+// space), one refused from source kept refused (keptRefused); false where
+// it stays as written: no page's (ResolveHref), an
 // upload's (uploadHrefLeft), one that names the same, or one that would
 // name a space not all newSource's readers see (asked under s).
 func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, newSource, href string, moves map[string]string) (string, bool) {
 	target, form, ok := place.ResolveHref(from, href)
 	if !ok {
-		return "", false
+		return keptRefused(from, to, source, newSource, href)
 	}
 	newTarget, moved := moves[target]
 	if form == place.Abs { // names its page from anywhere: only a move changes it

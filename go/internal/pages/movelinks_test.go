@@ -44,11 +44,10 @@ func TestMoveLinksOneStoreAsBefore(t *testing.T) {
 }
 
 // moveLinksSplit: renameLinksSplit's wiki (main, dev, ops on
-// SpaceStores) with the page dev/Meeting Notes, whose written name a
-// link resolves to (place.ResolveLink).
-func moveLinksSplit(t *testing.T) *Pages {
+// SpaceStores), with the pages given.
+func moveLinksSplit(t *testing.T, pages map[string]string) *Pages {
 	t.Helper()
-	return renameLinksSplit(t, testPages(t, map[string]string{"dev/Meeting Notes": "# Meeting Notes\n"}))
+	return renameLinksSplit(t, testPages(t, pages))
 }
 
 // moveLinksDevWiki, Abs and Rel: links of each kind in a text of
@@ -61,27 +60,27 @@ const (
 )
 
 // Under SpaceStores a page moved to another space keeps where its links
-// point: a bare wikilink names its old space ("/dev/…", the page it
-// resolves to: the written name where that page is there, else its
-// slug; ".." a name), a "/"-led one stays, one to a moved page follows
+// point: a bare wikilink names its old space ("/dev/…", its written
+// name where that is clean, else its slug; ".." a name), a "/"-led one stays, one to a moved page follows
 // it, so does a "/page/" one; a relative href that climbs out of the
 // space stays as written (refused, design-6b). Moved within its
 // space, a bare wikilink names what it named (from the space's top) and
-// stays; a relative href is recomputed from the page's new folder.
+// stays; a relative href is recomputed from the page's new folder, one
+// that climbs out climbs out by as much.
 // A relative href into another space is left out: whether it is
 // rebased is the readers rule's, an access answer under SpaceStores
 // (6b5's).
 func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 	t.Parallel()
-	cn := moveLinksSplit(t)
+	cn := moveLinksSplit(t, nil)
 	moves := map[string]string{"dev/idea": "dev/ideas/new"}
 	for _, c := range []struct{ to, text, want string }{
 		{"ops/p", moveLinksDevWiki + moveLinksDevAbs,
-			"[[/dev/plan|a]] [[/dev/Meeting Notes|b]] [[/dev/some-idea|c]] [[/dev/ideas/new|d]] [[/ops/x|e]] [[/dev/plan|f]] [[/dev/plan|g]] [[/main/x|h]]\n" +
+			"[[/dev/plan|a]] [[/dev/Meeting Notes|b]] [[/dev/Some Idea|c]] [[/dev/ideas/new|d]] [[/ops/x|e]] [[/dev/plan|f]] [[/dev/plan|g]] [[/main/x|h]]\n" +
 				"[k](/page/dev/plan) [l](/page/dev/ideas/new) [m](../../x.md)"},
 		{"dev/a/b/p", moveLinksDevWiki + moveLinksDevAbs + moveLinksDevRel,
 			"[[plan|a]] [[Meeting Notes|b]] [[Some Idea|c]] [[ideas/new|d]] [[/ops/x|e]] [[/dev/plan|f]] [[ ../plan |g]] [[/main/x|h]]\n" +
-				"[k](/page/dev/plan) [l](/page/dev/ideas/new) [m](../../x.md) [i](../../plan.md) [j](../../ideas/new.md) [n](../../notes/plan)"},
+				"[k](/page/dev/plan) [l](/page/dev/ideas/new) [m](../../../x.md) [i](../../plan.md) [j](../../ideas/new.md) [n](../../notes/plan)"},
 	} {
 		if got := cn.RebaseLinks(c.text, "dev/notes/p", c.to, moves); got != c.want {
 			t.Errorf("dev/notes/p → %s:\n got %q\nwant %q", c.to, got, c.want)
@@ -92,10 +91,53 @@ func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 	if got, want := cn.RebaseLinks("[[/dev/plan|a]] [[plan|b]]", "ops/p", "dev/q", nil), "[[/dev/plan|a]] [[/ops/plan|b]]"; got != want {
 		t.Errorf("ops/p → dev/q: %q, want %q", got, want)
 	}
-	// To or from no one's page (FromPage refuses it): nothing is rebased.
-	for _, c := range [][2]string{{"dev/p", "spaces/dev/p"}, {"spaces/dev/p", "ops/p"}} {
-		if got := cn.RebaseLinks("[[plan|a]] [b](plan.md)", c[0], c[1], nil); got != "[[plan|a]] [b](plan.md)" {
-			t.Errorf("%s → %s: %q", c[0], c[1], got)
+	// To or from no one's page (FromPage refuses it), or a page moved to
+	// a rel no space's (no link can name it): nothing is rebased.
+	const text = "[[plan|a]] [b](plan.md) [c](/page/dev/plan)"
+	for _, c := range []struct {
+		from, to string
+		moves    map[string]string
+	}{
+		{"dev/p", "spaces/dev/p", map[string]string{"dev/plan": "dev/new"}},
+		{"spaces/dev/p", "ops/p", nil},
+		{"dev/p", "dev/q", map[string]string{"dev/plan": "spaces/dev/plan"}},
+	} {
+		if got := cn.RebaseLinks(text, c.from, c.to, c.moves); got != text {
+			t.Errorf("%s → %s: %q", c.from, c.to, got)
+		}
+	}
+}
+
+// A bare wikilink is written from its words alone, the same whether or
+// not its written name's page is there: no store is asked, so the form
+// tells no reader of the new space what the old one holds.
+func TestMoveLinksSpaceStoresAskNoStore(t *testing.T) {
+	t.Parallel()
+	const text = "[[Meeting Notes|b]] [[Other Notes|c]]"
+	const want = "[[/dev/Meeting Notes|b]] [[/dev/Other Notes|c]]"
+	for _, pages := range []map[string]string{nil, {"dev/Meeting Notes": "# Meeting Notes\n"}} {
+		if got := moveLinksSplit(t, pages).RebaseLinks(text, "dev/notes/p", "ops/p", nil); got != want {
+			t.Errorf("pages %v: %q, want %q", pages, got, want)
+		}
+	}
+}
+
+// A relative href that climbs out of its space from where its page was
+// (refused) climbs out by as much from where it is now: one "../" more
+// per folder deeper, so it names no page its writer didn't. From a
+// shallower folder it climbs out as written.
+func TestMoveLinksSpaceStoresRefusedHrefStaysRefused(t *testing.T) {
+	t.Parallel()
+	cn := moveLinksSplit(t, nil)
+	const text = "[m](../../x.md) [n](../../x)"
+	for _, c := range []struct{ to, want string }{
+		{"dev/a/b/c/p", "[m](../../../../x.md) [n](../../../../x)"},
+		{"ops/a/b/c/p", "[m](../../../../x.md) [n](../../../../x)"},
+		{"ops/p", text},
+		{"dev/notes/q", text},
+	} {
+		if got := cn.RebaseLinks(text, "dev/notes/p", c.to, nil); got != c.want {
+			t.Errorf("dev/notes/p → %s: %q, want %q", c.to, got, c.want)
 		}
 	}
 }
@@ -105,7 +147,7 @@ func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 // a bare wikilink names the home, a "/"-led one stays.
 func TestMoveLinksNoteFiledRebasesFromItsSpace(t *testing.T) {
 	t.Parallel()
-	cn := moveLinksSplit(t)
+	cn := moveLinksSplit(t, nil)
 	const note = "~/alice/home/2026-01-02_10-00-00_idea"
 	got := cn.noteLinksFiled(access.AsUser("alice"), note, "dev/x", "## Idea\n\n[[plan|a]] [[/dev/y|b]] `[[plan]]`\n")
 	if want := "## Idea\n\n[[/~/alice/home/plan|a]] [[/dev/y|b]] `[[plan]]`\n"; got != want {
