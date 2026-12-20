@@ -66,10 +66,10 @@ func (tk *Tasks) RestoreTasksOp(ph shared.PagesHeld, user access.Asker, snaps []
 			continue
 		}
 		known := tk.checkArrived(user.Name, t)
-		toGeneral := tk.placeSnapshot(user, t, snap, lists)
 		// Where it would go is asked before its id: who may not put a task
 		// there is told the same whether a task of that id is there or not.
-		if err := tk.MayPutAt(user, t.Owner); err != nil {
+		toGeneral, err := tk.placedToPut(user, t, func() (bool, error) { return tk.placeSnapshot(user, t, snap, lists) })
+		if err != nil {
 			return nil, err
 		}
 		// Nor one whose id has files in another space's folder: a stranger's
@@ -97,6 +97,18 @@ func (tk *Tasks) RestoreTasksOp(ph shared.PagesHeld, user access.Asker, snaps []
 		return nil, err
 	}
 	return restored, nil
+}
+
+// placedToPut: place puts the task t where it goes (placeSnapshot,
+// placeImported: true for its place's general), then user is asked
+// whether they may put a task there (MayPutAt); refused where either
+// refuses.
+func (tk *Tasks) placedToPut(user access.Asker, t *access.Task, place func() (general bool, err error)) (bool, error) {
+	general, err := place()
+	if err != nil {
+		return false, err
+	}
+	return general, tk.MayPutAt(user, t.Owner)
 }
 
 // writeRestoredLocked: RestoreTasksOp's tasks written, the open and the
@@ -294,10 +306,10 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		if !tk.AdminWrites(user) {
 			tk.checkArrived(user.Name, t)
 		}
-		toGeneral := tk.placeImported(user, t, snap, to)
 		// Where it would go is asked before its id: who may not put a task
 		// there is told the same whether a task of that id is there or not.
-		if err := tk.MayPutAt(user, t.Owner); err != nil {
+		toGeneral, err := tk.placedToPut(user, t, func() (bool, error) { return tk.placeImported(user, t, snap, to) })
+		if err != nil {
 			return nil, err
 		}
 		if existing[strings.ToLower(t.ID)] || tk.TaskFolderElsewhere(t.ID, t.Owner) {
@@ -333,10 +345,15 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 // private folder has none: importTargetOf refuses it). Into no list: where its own list
 // says (placeSnapshot); true when that is its place's general. A task exported private
 // stays private, wherever it is imported: into a shared list it goes to the
-// importer's Inbox instead.
-func (tk *Tasks) placeImported(user access.Asker, t *access.Task, snap jsonobj.Obj, to importTarget) (general bool) {
+// importer's Inbox instead; one with no private folder is refused it
+// (snapshotPrivate), never puts it in the shared list.
+func (tk *Tasks) placeImported(user access.Asker, t *access.Task, snap jsonobj.Obj, to importTarget) (general bool, err error) {
 	into := to.list
-	switch private := jsonobj.True(snap["private"]) && tk.PrivateFolder(user) != ""; {
+	private, err := tk.snapshotPrivate(user, snap)
+	if err != nil {
+		return false, err
+	}
+	switch {
 	case to.inbox:
 		// Into the Inbox: the importer's own, whatever the file says.
 		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
@@ -352,5 +369,5 @@ func (tk *Tasks) placeImported(user access.Asker, t *access.Task, snap jsonobj.O
 			t.Assignee = "" // a private task has no assignee
 		}
 	}
-	return false
+	return false, nil
 }

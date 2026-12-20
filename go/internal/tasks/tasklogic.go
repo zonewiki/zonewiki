@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
@@ -230,9 +231,14 @@ func (tk *Tasks) TasksWord(user access.Asker, scopes ...string) string {
 // list: the space the snapshot names, else the main space; there the caller
 // asks whether user may put it (MayPutAt), and refuses it where not, as for
 // a list it names, so it never goes to another place. So a snapshot never makes a shared task private,
-// nor a private one shared. A private task has no assignee.
-func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool) {
-	private := jsonobj.True(snap["private"]) && tk.PrivateFolder(user) != ""
+// nor a private one shared: a private one of a user with no private
+// folder (Zonewiki itself, a visitor) is refused (snapshotPrivate). A
+// private task has no assignee.
+func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool, err error) {
+	private, err := tk.snapshotPrivate(user, snap)
+	if err != nil {
+		return false, err
+	}
 	ref, _ := jsonobj.As[string](snap["list"])
 	space, _ := jsonobj.As[string](snap["space"])
 	home, own := taskmodel.SharedOwner(), tk.InboxOwner(user)
@@ -264,7 +270,21 @@ func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.O
 	if t.Private() {
 		t.Assignee = ""
 	}
-	return general
+	return general, nil
+}
+
+// snapshotPrivate: the snapshot snap is of a private task, for user to
+// put back or import; refused where it is and user has no private folder
+// (no Inbox of their own: Zonewiki itself, a visitor), never read as a
+// shared one.
+func (tk *Tasks) snapshotPrivate(user access.Asker, snap jsonobj.Obj) (bool, error) {
+	if !jsonobj.True(snap["private"]) {
+		return false, nil
+	}
+	if tk.PrivateFolder(user) == "" {
+		return false, refusal.Refuse(msgNoPrivate)
+	}
+	return true, nil
 }
 
 // NewsFor: what a shared task has for user that they haven't seen (Updates

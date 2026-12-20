@@ -311,7 +311,11 @@ func TestPlaceSnapshot(t *testing.T) {
 		lists := cn.TaskLists(access.AsUser(user))
 		for _, c := range cases {
 			task := &access.Task{Assignee: "bob"}
-			general := cn.placeSnapshot(access.AsUser(user), task, snap(c.list, c.private), lists)
+			general, err := cn.placeSnapshot(access.AsUser(user), task, snap(c.list, c.private), lists)
+			if err != nil {
+				t.Errorf("%q %+v: %v", user, c, err)
+				continue
+			}
 			if task.List != c.wantList || task.Owner != c.wantBy || general != c.general || (task.Owner != taskmodel.SharedOwner()) != (task.Assignee == "") {
 				t.Errorf("%q %+v: list %q owner %q general %v assignee %q", user, c, task.List, task.Owner, general, task.Assignee)
 			}
@@ -331,13 +335,27 @@ func TestPlaceSnapshot(t *testing.T) {
 		{"long-gone", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true}, // a shared one's too
 		{"", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},          // a shared task is always in a list
 	})
-	// A nameless asker has no Inbox: a private task of theirs is a shared
-	// one, in a list as every shared task is.
+	// A nameless asker has no Inbox: a shared task of theirs goes in a
+	// list as every shared task does, a private one is refused, never
+	// made a shared one (snapshotPrivate).
 	check("", []place{
-		{"gifts", true, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},
-		{"", true, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},
 		{"long-gone", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},
 	})
+	for _, who := range []string{"", store.Visitor} {
+		lists := cn.TaskLists(access.AsUser(who))
+		for _, list := range []string{"gifts", "", "shop"} {
+			task := &access.Task{Assignee: "bob"}
+			if general, err := cn.placeSnapshot(access.AsUser(who), task, snap(list, true), lists); err == nil {
+				t.Errorf("%q's private snapshot in %q: placed in %q of %q (general %v)", who, list, task.List, task.Owner, general)
+			}
+		}
+		// Nor imported into a shared list, where one with an Inbox has it go there.
+		shop := lists["shop"]
+		task := &access.Task{}
+		if _, err := cn.placeImported(access.AsUser(who), task, snap("", true), importTarget{list: &shop, lists: lists}); err == nil {
+			t.Errorf("%q's private task imported into shop: placed in %q of %q", who, task.List, task.Owner)
+		}
+	}
 	// No list is made for a user's private tasks any more.
 	if _, ok := cn.TaskLists(access.AsUser("alice"))["private"]; ok {
 		t.Error("a list private was made")
