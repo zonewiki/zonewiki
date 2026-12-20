@@ -246,10 +246,12 @@ const (
 
 // Moving a place's folder into another place (moveFolderInto).
 const (
-	msgShareFolderExists   message = "There is a folder %q in the wiki already: give the pages' folder another name."
-	msgShareFolderLeft     message = "The pages moved, but nothing else of %s was deleted"
-	msgSpaceEndCopyLeft    message = "The pages moved, except the old copy at %s, which changed meanwhile, so the space was not ended: check it, and end the space again."
-	msgSpaceEndCopyPending message = "The pages moved, but their old copies at %s are taken away at Zonewiki's next start, so the space was not ended: end it again after that start."
+	msgShareFolderExists        message = "There is a folder %q in the wiki already: give the pages' folder another name."
+	msgShareFolderLeft          message = "The pages moved, but nothing else of %s was deleted"
+	msgSpaceEndCopyLeft         message = "The pages moved, except the old copy at %s, which changed meanwhile, so the space was not ended: check it, and end the space again.%s"
+	msgSpaceEndCopyPending      message = "The pages moved, but their old copies at %s are taken away at Zonewiki's next start, so the space was not ended: end it again after that start.%s"
+	msgSpaceEndCopyUnknown      message = "The pages moved, but whether their old copies at %s are taken away can't be told, so the space was not ended: end it again after Zonewiki's next start.%s"
+	msgSpaceEndCopyNotCommitted message = " The pages in %s are written but not committed yet: Uncommitted lists them."
 )
 
 // Changing who is in a group (GroupPeopleOp).

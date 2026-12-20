@@ -214,7 +214,14 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 			oplog.Logf("a sequence %s: a write failed, so its part in the store %q, which takes files away, was left: its intent kept for an admin", in.f.ID, p.Key)
 			return fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
 		}
-		d, err := st.LandWrites(ctx, p.l)
+		var d storage.Landed
+		err := error(nil)
+		if i > 0 {
+			err = st.landStep(StepLand, p.l)
+		}
+		if err == nil {
+			d, err = st.LandWrites(ctx, p.l)
+		}
 		s.Parts = append(s.Parts, d)
 		state, end := s.partState(i, p, err)
 		switch {

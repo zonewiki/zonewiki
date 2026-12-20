@@ -144,7 +144,7 @@ func TestSpaceEndLeftCopyKeepsTheSpace(t *testing.T) {
 		return nil
 	}
 	err := spaceEndAcross(d)
-	if want := msgSpaceEndCopyLeft.With("dev/b").String(); err == nil || err.Error() != want {
+	if want := msgSpaceEndCopyLeft.With("dev/b", "").String(); err == nil || err.Error() != want {
 		t.Errorf("the end with a copy left answers %v, want %q", err, want)
 	}
 	if got := d.text("dev/b"); got != "# B by hand\n" {
@@ -189,7 +189,7 @@ func TestSpaceEndUncommittedGainWithCopyLeftKeepsTheSpace(t *testing.T) {
 		return nil
 	}
 	err := spaceEndAcross(d)
-	if want := msgSpaceEndCopyLeft.With("dev/b").String(); err == nil || err.Error() != want {
+	if want := msgSpaceEndCopyLeft.With("dev/b", msgSpaceEndCopyNotCommitted.With("main/old-dev").String()).String(); err == nil || err.Error() != want {
 		t.Errorf("the end answers %v, want %q", err, want)
 	}
 	if got := d.text("dev/b"); got != "# B by hand\n" {
@@ -242,5 +242,79 @@ func TestSpaceEndPendingCopyEndedBeforeTheStart(t *testing.T) {
 	}
 	if !strings.Contains(d.text("main/old-dev/b"), "# B") || d.text("dev/b") != "" {
 		t.Errorf("after the start b is in main %q and dev %q, want main alone", d.text("main/old-dev/b"), d.text("dev/b"))
+	}
+}
+
+// An end whose loss in dev fails before anything is placed (pending,
+// for the next start) keeps the space and says to end it after that
+// start; ending it again by a move before the start is refused in the
+// same words, nothing moved, so b never lands in main twice.
+func TestSpaceEndPendingCopyRefusesAMoveBeforeTheStart(t *testing.T) {
+	d := twoRootsRefusedWiki(t)
+	d.wk.Content.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepLand && strings.HasPrefix(l.Message, commitwords.SpacePagesMovedOut.Say("dev")) {
+			return errors.New("stopped before the loss")
+		}
+		return nil
+	}
+	err := spaceEndAcross(d)
+	d.wk.Content.Steps = nil
+	want := msgSpaceEndCopyPending.With("dev/b", "").String()
+	if err == nil || err.Error() != want {
+		t.Errorf("the end answers %v, want %q", err, want)
+	}
+	if d.text("dev/b") == "" || d.text("main/old-dev/b") == "" {
+		t.Fatalf("b in dev %q and main %q, want both until the start", d.text("dev/b"), d.text("main/old-dev/b"))
+	}
+	if sp, _ := d.wk.Spaces.spaceOf("dev"); sp.Ended {
+		t.Error("dev is ended though its copy is still to be taken away")
+	}
+	d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = twoRootsRefusedYes(t, func(yes string) error {
+			_, err := d.wk.Spaces.EndSpaceOp(ph, access.AsUser("alice"), "dev", SpacePagesMove, place.MainSpaceFile, "old-dev-2", yes, false)
+			return err
+		})
+	})
+	if err == nil || err.Error() != want {
+		t.Errorf("a move again before the start answers %v, want %q", err, want)
+	}
+	if got := d.text("main/old-dev-2/b"); got != "" {
+		t.Errorf("b moved twice into main: %q", got)
+	}
+	if sp, _ := d.wk.Spaces.spaceOf("dev"); sp.Ended {
+		t.Error("dev is ended by the refused move")
+	}
+}
+
+// An end whose intent can't be noted after main's gain (intent.json
+// made a folder: the loss never runs) can't tell what becomes of dev's
+// copies: it keeps the space and dev/b and says it can't tell.
+func TestSpaceEndUnnotedIntentKeepsTheSpace(t *testing.T) {
+	d := twoRootsRefusedWiki(t)
+	d.wk.Content.Steps = func(step store.Step, l store.Landing) error {
+		if step != store.StepTell || !strings.HasPrefix(l.Message, commitwords.SpacePagesMovedIn.Say()) {
+			return nil
+		}
+		d.wk.Content.Steps = nil
+		ins, _ := filepath.Glob(filepath.Join(d.wk.StatePath("sequences"), "*", "intent.json"))
+		for _, in := range ins {
+			if err := os.Remove(in); err != nil {
+				return err
+			}
+			if err := os.Mkdir(in, 0o700); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	err := spaceEndAcross(d)
+	if want := msgSpaceEndCopyUnknown.With("dev/b", "").String(); err == nil || err.Error() != want {
+		t.Errorf("the end answers %v, want %q", err, want)
+	}
+	if d.text("dev/b") == "" || d.text("main/old-dev/b") == "" {
+		t.Errorf("b in dev %q and main %q, want both", d.text("dev/b"), d.text("main/old-dev/b"))
+	}
+	if sp, _ := d.wk.Spaces.spaceOf("dev"); sp.Ended {
+		t.Error("dev is ended though what becomes of its copy can't be told")
 	}
 }

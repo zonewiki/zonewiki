@@ -39,6 +39,7 @@ import (
 const (
 	StepIntent Step = "intent" // the intent written, part 1 not yet landed
 	StepPart   Step = "part"   // a part landed and noted, the next not yet
+	StepLand   Step = "land"   // a later part about to land: a stop there fails it as its landing would, nothing placed
 )
 
 // sequencesFolder: the folder in .zone of the open sequences' intents.
@@ -397,6 +398,38 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// SequencePending: whether an open sequence (its intent, kept for the
+// next start: FinishSequences) has a part in the store key still to
+// land (pending): what that store holds is then not yet as it will be
+// after the start, so what would take its files elsewhere waits (a
+// space's end by a move: a loss's old copies, which the start takes
+// away, would be moved too, the pages twice). An error where the open
+// sequences, or an intent of theirs, can't be read: never read as
+// "none". A folder without intent.json is none (nothing landed).
+func (st *Store) SequencePending(key storage.StoreKey) (bool, error) {
+	top := st.StatePath(sequencesFolder)
+	es, err := os.ReadDir(top)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("the open sequences in %s can't be listed: %w", top, err)
+	}
+	for _, e := range es {
+		var f intentFile
+		switch err := readJSON(filepath.Join(top, e.Name(), "intent.json"), &f); {
+		case errors.Is(err, os.ErrNotExist):
+			continue
+		case err != nil:
+			return false, fmt.Errorf("the open sequence %s can't be read: %w", e.Name(), err)
+		}
+		if slices.ContainsFunc(f.Parts, func(p intentPart) bool { return p.Store == key && p.State == partPending }) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // errLogged: finishSequence stopped where it logged why already (a gain

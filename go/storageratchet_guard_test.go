@@ -427,6 +427,7 @@ var storageReadsToday = map[string]int{
 	"internal/web/usageweb.go Server.usagePage":               1,
 	"internal/web/views.go partials":                          1,
 	"internal/web/views.go views":                             1,
+	"internal/spaces/spacefolders.go copiesPending":           1, // .zone/sequences, store's SequencePending: a loss the start lands
 	"internal/spaces/forgot.go MailReset":                     1,
 	"internal/wiki/gettingstarted.go examplePages":            1,
 	"internal/wiki/imports.go ConvertImport":                  2,
