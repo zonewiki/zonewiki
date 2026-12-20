@@ -61,10 +61,13 @@ type SequencePart struct {
 	Moves   bool // a write moves a file within the store (From)
 }
 
-// Loses: p takes something away that a part before it may hold: a
-// removal, or a rewrite in a round after the first (what a file held
-// before the barrier, gained by another file in the round before).
-func (p SequencePart) Loses() bool { return p.Removes || p.Round > 0 }
+// Loses: p takes a file away (Removes). A part that puts never also
+// removes (cutSequence keeps a store's removals in a part of their
+// own), and no part that puts lands after one that loses. A rewrite is
+// no loss, in whatever round: a task landing's rewrite that drops a
+// task lands in a round after the one its new file gains it in, so a
+// stop between them leaves it in two files, never in none.
+func (p SequencePart) Loses() bool { return p.Removes }
 
 // SequenceLanded: what LandSequence did: the sequence's id ("" where it
 // landed as one) and each part's storage.Landed in the order landed,
@@ -233,19 +236,19 @@ type seqPart struct {
 
 // cutSequence: l cut into its parts, in the order they land, by the
 // store of each rel (storeFor). The Writes are cut into rounds
-// (sequenceRounds), and each round into one part per store holding its
-// writes in their order, Durable flags kept: the parts that gain first,
-// in the order of their first write, then the others (moves, removals). An
+// (sequenceRounds), and each round into parts (roundParts): per store,
+// one of its removals and one of its other writes, each in their
+// order, Durable flags kept. An
 // Expect goes to the first part of its store naming its rel (as a
 // write's Rel or From), else to its store's first; Paths and Also to
 // their store's first part. User, Quiet, AsksNoRoom and Placing go to
 // every part (each part places under storage's contract: Placing is
 // never held across two). A part with a Body (an upload's bytes) is
-// moved first. Refused, nothing written: a write moved From another
-// store (ErrAcrossStores: the caller hands its text), Body in two parts
-// or in a part of a later round, a removal in a round before the last
-// (it would land before a later round's gains), an Expect, Path or
-// Also of a store with no write.
+// moved first (bodyFirst). Refused, nothing written: a write moved From
+// another store (ErrAcrossStores: the caller hands its text), what
+// roundParts and bodyFirst refuse, a part that loses landing before one
+// that puts (a removal ahead of a later round's gains), an Expect, Path
+// or Also of a store with no write.
 func (st *Store) cutSequence(l Landing) ([]seqPart, error) {
 	keys, err := st.writeKeys(l.Writes)
 	if err != nil {
@@ -253,14 +256,18 @@ func (st *Store) cutSequence(l Landing) ([]seqPart, error) {
 	}
 	var parts []seqPart
 	for r, round := range sequenceRounds(l.Writes, keys) {
-		parts = append(parts, roundParts(l, keys, r, round)...)
+		rp, err := roundParts(l, keys, r, round)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, rp...)
 	}
 	if parts, err = bodyFirst(parts); err != nil {
 		return nil, err
 	}
-	last := parts[len(parts)-1].Round
-	if slices.ContainsFunc(parts, func(p seqPart) bool { return p.Removes && p.Round < last }) {
-		return nil, errors.New("a sequence with a removal before a later round: refused, nothing written")
+	if loss := slices.IndexFunc(parts, func(p seqPart) bool { return p.Loses() }); loss >= 0 &&
+		slices.ContainsFunc(parts[loss:], func(p seqPart) bool { return p.Puts }) {
+		return nil, fmt.Errorf("a sequence whose removal in the store %q would land before a later round's gains: refused, nothing written", parts[loss].Key)
 	}
 	for _, e := range l.Expect {
 		p, err := st.partOf(parts, e.Rel, e.Rel)
@@ -377,37 +384,51 @@ func sequenceRounds(ws []storage.Write, keys []storage.StoreKey) [][2]int {
 	return rounds
 }
 
-// roundParts: the parts of round r, l.Writes[round[0]:round[1]]: one
-// per store in the order of its first write, those that put (a new
-// file, a rewrite) before the others.
-func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) []seqPart {
+// roundParts: the parts of round r, l.Writes[round[0]:round[1]]: per
+// store, its removals in a part of their own and its other writes (puts,
+// moves) in another, each in their order; those that put first, in the
+// order of their first write, then those that only move, then those
+// that remove. So no removal lands before a put of the round, though
+// it costs a store with both a second commit. Refused: a rel removed
+// and then put again in one store's round (the cut would swap them).
+func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqPart, error) {
 	var parts []seqPart
 	for i := round[0]; i < round[1]; i++ {
-		at := slices.IndexFunc(parts, func(p seqPart) bool { return p.Key == keys[i] })
+		w := l.Writes[i]
+		at := slices.IndexFunc(parts, func(p seqPart) bool { return p.Key == keys[i] && p.Removes == w.Removes() })
 		if at < 0 {
 			at = len(parts)
 			parts = append(parts, seqPart{SequencePart: SequencePart{Key: keys[i], Round: r}, l: Landing{User: l.User, Quiet: l.Quiet, AsksNoRoom: l.AsksNoRoom, Placing: l.Placing}})
 		}
-		w, p := l.Writes[i], &parts[at]
+		if !w.Removes() && slices.ContainsFunc(parts, func(p seqPart) bool {
+			return p.Key == keys[i] && p.Removes && slices.ContainsFunc(p.l.Writes, func(x storage.Write) bool { return x.Rel == w.Rel || x.Rel == w.From })
+		}) {
+			return nil, fmt.Errorf("%q removed and then written again in one round of a sequence: refused, nothing written", w.Rel)
+		}
+		p := &parts[at]
 		p.l.Writes = append(p.l.Writes, w)
 		p.Puts, p.Removes, p.Moves = p.Puts || w.Puts(), p.Removes || w.Removes(), p.Moves || w.From != ""
 	}
-	slices.SortStableFunc(parts, func(a, b seqPart) int {
+	rank := func(p seqPart) int {
 		switch {
-		case a.Puts == b.Puts:
+		case p.Puts:
 			return 0
-		case a.Puts:
-			return -1
+		case p.Removes:
+			return 2
 		}
 		return 1
-	})
-	return parts
+	}
+	slices.SortStableFunc(parts, func(a, b seqPart) int { return rank(a) - rank(b) })
+	return parts, nil
 }
 
 // bodyFirst: parts with the one holding a Body (an upload's bytes, which
 // a stop after the first part can't record) moved first; refused where
-// two hold one, or the one is of a later round than the first (its
-// writes wait for the round before).
+// two hold one, or the one is of a later round than the first and does
+// more than add: it moves a file, or writes a rel a part of an earlier
+// round writes (its writes wait for the round before). An upload's
+// bytes alone, carried in a later round, gain nothing a stop could
+// lose where they land first.
 func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	at := -1
 	for i, p := range parts {
@@ -422,8 +443,12 @@ func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	switch {
 	case at <= 0:
 		return parts, nil
-	case parts[at].Round > 0:
-		return nil, errors.New("an upload's bytes in a later round of a sequence: refused, nothing written")
+	case parts[at].Round > 0 && (parts[at].Moves || slices.ContainsFunc(partRels(parts[at].l.Writes), func(rel string) bool {
+		return slices.ContainsFunc(parts, func(p seqPart) bool {
+			return p.Round < parts[at].Round && slices.Contains(partRels(p.l.Writes), rel)
+		})
+	})):
+		return nil, errors.New("an upload's bytes in a later round of a sequence, beside what waits for the round before: refused, nothing written")
 	}
 	return slices.Concat(parts[at:at+1], parts[:at], parts[at+1:]), nil
 }
