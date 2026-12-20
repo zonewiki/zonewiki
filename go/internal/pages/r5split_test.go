@@ -245,3 +245,30 @@ func TestR5SplitDeletedPagesKeepTheirReadOnAFailedLook(t *testing.T) {
 		t.Errorf("dev's read after dev/d: %+v, want the kept one read on", sd)
 	}
 }
+
+// commitsRenames gives none at all where a store can't say, never the
+// other stores' alone: a version of a store not opened, or one whose
+// Changes fails (dev's .git gone).
+func TestR5SplitCommitsRenamesNoneWhereAStoreFails(t *testing.T) {
+	pg := r5SplitPages(t)
+	moved := func(key storage.StoreKey, from, to string) storage.VersionAt {
+		t.Helper()
+		landed, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Rename " + from,
+			Writes: []storage.Write{{Rel: to, From: from}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return storage.VersionAt{Store: key, ID: landed.Version}
+	}
+	m, d := moved("main", "main/a.md", "main/a2.md"), moved("dev", "dev/b.md", "dev/b2.md")
+	if got := pg.commitsRenames([]storage.VersionAt{m, {Store: "nosuch", ID: d.ID}}); len(got) != 0 {
+		t.Errorf("commitsRenames with a store not opened: %v, want none", got)
+	}
+	dotGit := filepath.Join(pg.Cfg.Data, "dev", ".git")
+	if err := os.Rename(dotGit, dotGit+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pg.commitsRenames([]storage.VersionAt{m, d}); len(got) != 0 {
+		t.Errorf("commitsRenames with dev unreadable: %v, want none", got)
+	}
+}

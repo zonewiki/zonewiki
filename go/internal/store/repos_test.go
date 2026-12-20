@@ -476,3 +476,25 @@ func TestPerRepoUsersInHistoryReadsEachRepository(t *testing.T) {
 		})
 	}
 }
+
+// Every start mends a lost pack index in each of the wiki's
+// repositories (mendPackIndex): dev's too, the second of two.
+func TestPerRepoMendPackIndexMendsEachRepository(t *testing.T) {
+	st, _, dev := perRepoStore(t, true)
+	if r := dev.RunGit("repack", "-adq"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	idx, _ := filepath.Glob(filepath.Join(dev.dir(), ".git", "objects", "pack", "*.idx"))
+	if len(idx) != 1 {
+		t.Fatalf("dev's packs: %v", idx)
+	}
+	if err := os.Remove(idx[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.mendPackIndex(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(idx[0]); err != nil {
+		t.Errorf("dev's lone pack not indexed again: %v", err)
+	}
+}
