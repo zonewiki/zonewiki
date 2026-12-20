@@ -151,8 +151,12 @@ func TestTwoRootsDoorsChangesUndoInEachStore(t *testing.T) {
 	if w := d.do("bob", "GET", "/changes", nil); strings.Contains(w.Body.String(), "@dev") || strings.Contains(w.Body.String(), "alice in dev") {
 		t.Errorf("bob's Changes shows dev's change: %.1500s", w.Body.String())
 	}
+	devHead := d.git("dev", "rev-parse", "HEAD")
 	if w := d.do("bob", "POST", "/changes/undo", url.Values{"sha": {devEdit}}); w.Code == http.StatusSeeOther && strings.Contains(w.Header().Get("Location"), "undone=") {
 		t.Errorf("bob undid dev's change: %q", w.Header().Get("Location"))
+	}
+	if now := d.git("dev", "rev-parse", "HEAD"); now != devHead || d.text("dev/b") != "# B\n\nalice in dev\n" || d.git("dev", "status", "--porcelain") != "" {
+		t.Errorf("bob's undo wrote in dev: HEAD %s (was %s), dev/b %q", now, devHead, d.text("dev/b"))
 	}
 	for _, c := range []struct{ v, rel, want string }{{devEdit, "dev/b", "# B\n"}, {mainEdit, "main/a", "# A\n"}} {
 		w := d.do("alice", "POST", "/changes/undo", url.Values{"sha": {c.v}})
@@ -162,5 +166,29 @@ func TestTwoRootsDoorsChangesUndoInEachStore(t *testing.T) {
 	}
 	if d.git("dev", "status", "--porcelain") != "" || d.git("main", "status", "--porcelain") != "" {
 		t.Error("an undo left a store's files uncommitted")
+	}
+}
+
+// On two roots a rename in main whose backlink is on a page of dev is no
+// landing across stores: the move lands in main, and the link, in a place
+// other than the page's, is re-pointed in a landing of its own in dev
+// (pages' landTheirs, a landing per place), each store's commit its own.
+func TestTwoRootsRenameRepointsALinkInTheOtherStore(t *testing.T) {
+	d := twoRootsDoorsWiki(t)
+	text := "# B\n\nSee [[/main/a|A]].\n"
+	wikitest.LandTexts(t, d.wk, "alice", "Set up", map[string]*string{"dev/b.md": &text})
+	if w := d.do("alice", "POST", "/rename/main/a", url.Values{"new_name": {"main/c"}}); w.Code != http.StatusFound {
+		t.Fatalf("rename of main/a: %d %.300s", w.Code, w.Body.String())
+	}
+	if d.text("main/c") != "# A\n" || d.text("dev/b") != "# B\n\nSee [[/main/c|A]].\n" {
+		t.Errorf("after the rename: main/c %q, dev/b %q", d.text("main/c"), d.text("dev/b"))
+	}
+	for _, key := range []string{"main", "dev"} {
+		if st := d.git(key, "status", "--porcelain"); st != "" {
+			t.Errorf("%s left uncommitted: %q", key, st)
+		}
+	}
+	if !strings.Contains(d.git("dev", "show", "--name-only", "--format=", "HEAD"), "b.md") {
+		t.Error("dev's last commit doesn't re-point dev/b")
 	}
 }
