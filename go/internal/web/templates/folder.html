@@ -11,6 +11,7 @@
   {{- if .Move}}<button type="button" class="btn" data-dialog="folder-move-dialog">Move folder…</button>{{end}}
   </div>
 </header>
+{{- with .OldCopy}}<p class="page-reads old-copy" role="status">{{.}}</p>{{end}}
 {{- with .Move}}
 {{- /* Move folder…: its pages to a path in a space the asker writes in
     (POST /move-folder/<path>), links to them following, as the assistant's

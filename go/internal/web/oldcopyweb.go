@@ -1,0 +1,52 @@
+// The note a web move across stores gives where it kept the old copy
+// (pages.OldCopy): the rename and the folder doors go on to the new
+// place with ?old_copy=left|pending&old_at=<old name>, and its view says
+// so in fixed words, as the MCP tools' answer does (pages.Partly).
+package web
+
+import (
+	"fmt"
+	"net/url"
+
+	"zonewiki/internal/pages"
+	"zonewiki/internal/shared"
+)
+
+// oldCopyQuery: the query a move's door goes on with where err kept the
+// old copy (pages.OldCopy), "?old_copy=…&old_at=…"; "" where it kept none.
+func oldCopyQuery(err error) string {
+	at, pending := pages.OldCopy(err)
+	if at == "" {
+		return ""
+	}
+	kind := "left"
+	if pending {
+		kind = "pending"
+	}
+	return "?old_copy=" + kind + "&old_at=" + url.QueryEscape(at)
+}
+
+// oldCopyNote: what q's old_copy says, in fixed words: the old copy is
+// still there for the mover to remove (left), or taken away at the next
+// start (pending), its old name said only to one who sees that place
+// (as a page and as a folder: at+"/x", as the folder view asks; not in
+// sharing mode); "" for any other old_copy.
+func (sv *Server) oldCopyNote(rq *shared.Req, q url.Values) string {
+	at := q.Get("old_at")
+	if at == "" || rq.Sharing || !sv.wk.Access.PageNamed(at) || !sv.wk.Access.CanSee(rq.Who(), at) || !sv.wk.Access.CanSee(rq.Who(), at+"/x") {
+		at = ""
+	}
+	switch q.Get("old_copy") {
+	case "left":
+		if at != "" {
+			return fmt.Sprintf("Moved, but its old copy is still at “%s”, as it changed meanwhile or a write beside it failed: check it, and remove it there.", at)
+		}
+		return "Moved, but its old copy is still at its old place, as it changed meanwhile or a write beside it failed: check it, and remove it there."
+	case "pending":
+		if at != "" {
+			return fmt.Sprintf("Moved: its old copy at “%s” is taken away at Zonewiki's next start.", at)
+		}
+		return "Moved: its old copy at its old place is taken away at Zonewiki's next start."
+	}
+	return ""
+}

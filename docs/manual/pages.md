@@ -172,6 +172,7 @@ You can type a title like "Garden Shed 2027"; Zonewiki turns it into a name.
 Every link to the page in its space follows, keeping its label and anchor.
 The page's history follows it to its new name.
 Moved to another space, its history there starts with the move; the earlier versions stay in the old space.
+Rarely, the old copy can't be taken away at once: a line above the moved page then says where it still is, and whether to remove it there yourself or Zonewiki takes it away at its next start.
 Task lists on the page keep showing the same lists, as long as its new readers can see them ([Who may move a page to another space](../spec/users.md#who-may-move-a-page-to-another-space)).
 
 Zonewiki refuses a name another page already has; nothing is overwritten.

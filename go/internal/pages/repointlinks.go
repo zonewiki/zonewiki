@@ -445,6 +445,17 @@ func (e *LinksLeft) Error() string {
 	return strings.Join(said, "; ")
 }
 
+// OldCopy: the old name of the copy err's move across stores kept
+// (LinksLeft's oldAt), and whether the next start takes it away
+// (oldPending) or it stays for the mover to remove (oldLeft); "" where
+// err kept none. The web doors say it in fixed words (oldCopyNote).
+func OldCopy(err error) (at string, pending bool) {
+	if l := (*LinksLeft)(nil); errors.As(err, &l) && (l.oldLeft || l.oldPending) {
+		return l.oldAt, l.oldPending && !l.oldLeft
+	}
+	return "", false
+}
+
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log
 // (ErrLogDetail).
 func (e *LinksLeft) Unwrap() error { return e.err }

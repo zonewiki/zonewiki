@@ -325,7 +325,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		readsAlone = sv.wk.Access.ReadOnlyWhy(rq.User, slug).String()
 	}
 	f.RailTocHTML = railToc(toc)
-	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone,
+	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone, OldCopy: sv.oldCopyNote(rq, u.Query()),
 		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
 		MetaRowHTML: metaRow, ArticleHTML: article, Start: start, SpaceImport: spaceImport}, nil
 }
@@ -555,6 +555,7 @@ type pageView struct {
 	view
 	pageFrame
 	FromUncommitted          bool   // opened from the uncommitted list: Commit instead of Edit
+	OldCopy                  string // after a move across stores that kept the old copy (oldCopyNote); "" else
 	ReadsAlone               string // why it is ReadOnly (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
 	Commits                  bool   // the page is the user's to commit (mayCommit): Commit from the uncommitted list
 	TaskKeys                 string // a key per checkbox (render.TaskLineKeys), comma-separated

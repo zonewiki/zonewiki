@@ -394,6 +394,20 @@ func AtCommitOf(wk *wiki.Wiki, user string, do func()) {
 	}
 }
 
+// AfterSequenceGain: do, once, as a sequence (a move across stores)
+// reaches its first part's landing step, after its intent is written
+// and before its loss: what goes wrong between the two, for the tests
+// of the doors that do not import the store.
+func AfterSequenceGain(wk *wiki.Wiki, do func() error) {
+	wk.Store.Steps = func(step store.Step, _ store.Landing) error {
+		if step != store.StepPart {
+			return nil
+		}
+		wk.Store.Steps = nil
+		return do()
+	}
+}
+
 // HeadSHA: the commit the wiki's repository is at.
 func HeadSHA(t *testing.T, wk *wiki.Wiki) string {
 	t.Helper()

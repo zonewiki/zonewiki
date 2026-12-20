@@ -23,6 +23,7 @@
 
 {{- /* Why they only read it, the meta row (tags, tldr), the page, its end. */}}
 {{define "frame_main"}}
+{{- with .OldCopy}}<p class="page-reads old-copy" role="status">{{.}}</p>{{end}}
 {{- if not (or .Shell.Viewer .Shell.Visitor)}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
 {{.MetaRowHTML}}
 {{- /* A key per checkbox line: a tick from this view finds its item even

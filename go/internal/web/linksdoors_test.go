@@ -414,3 +414,45 @@ func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSees(t *testing.T) {
 		}
 	}
 }
+
+// A web rename across stores whose loss waits for the next start (the
+// aside folder blocked) goes on to the new page saying where the old
+// copy is and that the start takes it away, as MCP's answer does; one
+// who doesn't see the old place (carol, not in dev) is told without
+// its name. The folder view says a kept copy in the same fixed words.
+func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n"})
+	d.wk.Store.Cfg.Caps.History = true
+	if err := d.wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	aside := d.wk.Store.StatePath("aside")
+	wikitest.AfterSequenceGain(d.wk, func() error {
+		if err := os.RemoveAll(aside); err != nil {
+			return err
+		}
+		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
+	})
+	w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
+	where := "/page/" + d.rel("ops", "c") + "?old_copy=pending&old_at=" + url.QueryEscape(d.rel("dev", "c"))
+	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
+		t.Fatalf("the move with its loss pending: %d %q, want %s", w.Code, got, where)
+	}
+	said := map[string]string{
+		"alice": "Moved: its old copy at “" + d.rel("dev", "c") + "” is taken away at Zonewiki's next start.",
+		"carol": "Moved: its old copy at its old place is taken away at Zonewiki's next start.",
+	}
+	for who, want := range said {
+		if body := html.UnescapeString(d.do(who, "GET", where, nil).Body.String()); !strings.Contains(body, want) {
+			t.Errorf("%s isn't told %q: %.300s", who, want, body)
+		}
+	}
+	folder := "/folder/" + d.rel("dev", "notes") + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("ops", "notes"))
+	want := "Moved, but its old copy is still at “" + d.rel("ops", "notes") + "”, as it changed meanwhile or a write beside it failed: check it, and remove it there."
+	if body := html.UnescapeString(d.do("alice", "GET", folder, nil).Body.String()); !strings.Contains(body, want) {
+		t.Errorf("the folder view doesn't say the old copy kept: %.300s", body)
+	}
+	if body := d.do("alice", "GET", "/page/"+d.rel("ops", "c")+"?old_copy=other&old_at=x", nil).Body.String(); strings.Contains(body, "old copy") {
+		t.Errorf("an unknown old_copy is said: %.300s", body)
+	}
+}

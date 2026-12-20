@@ -74,10 +74,11 @@ var storeNotForDoors = []string{
 
 // storeForWikitest: what wikitest (go/internal/wiki/wikitest), which lands
 // a test's pages as the wiki's tests do, may name of store beside
-// storeForDoors: the database's name, a landing and its step, and the
+// storeForDoors: the database's name, a landing and its steps (a commit, a
+// sequence's part: AfterSequenceGain), and the
 // opener in use; main's tests may name OpenerInUse too (usestore_test.go,
 // which checks what main's useStore set).
-var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "OpenerInUse"}
+var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "StepPart", "OpenerInUse"}
 
 // storeForMain: what package main (go/), its tests included, may name of
 // store beside storeForDoors: UseStore and the Opener it takes, as main

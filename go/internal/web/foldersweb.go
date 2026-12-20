@@ -34,6 +34,7 @@ type folderView struct {
 	Sort           string      // the query the links to subfolders keep: "" or "?sort=edited"
 	NewHref        string      // New page here, where the asker writes; "" elsewhere
 	Move           *folderMove // Move folder…, where the asker writes; nil elsewhere
+	OldCopy        string      // after a move across stores that kept the old copy (oldCopyNote); "" else
 }
 
 // folderMove: the Move folder… dialog (folderMoveAsk): the spaces it
@@ -66,7 +67,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceOf(folder+"/x")) // the place of what is in it, as PlaceAt asks
-	v := &folderView{Folder: folder, ByEdit: byEdit}
+	v := &folderView{Folder: folder, ByEdit: byEdit, OldCopy: sv.oldCopyNote(rq, r.URL.Query())}
 	for _, p := range list.Pages {
 		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.Pages.FmtDate(p.Edited)})
 	}
@@ -210,6 +211,7 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
+	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
 		switch pe, ok := refusal.RefusalOf(err); {
 		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly:
@@ -221,5 +223,5 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		}
 		return
 	}
-	http.Redirect(w, r, folderURL(to), http.StatusFound)
+	http.Redirect(w, r, folderURL(to)+oldCopy, http.StatusFound)
 }

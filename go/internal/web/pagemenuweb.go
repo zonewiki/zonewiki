@@ -109,6 +109,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
 		return
 	}
+	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
 		switch pe, ok := refusal.RefusalOf(err); {
 		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedProtected || pe.Kind == refusal.RefusedReadOnly:
@@ -122,7 +123,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		}
 		return
 	}
-	http.Redirect(w, r, mdtext.PathURL(at, newSlug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL(at, newSlug)+oldCopy, http.StatusFound)
 }
 
 // quicknoteArg: the note a Move to wiki or Append route acts on

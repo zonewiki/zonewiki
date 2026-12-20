@@ -16,8 +16,9 @@ var pagesForDoors = []string{
 	// Pure functions of a text, a name or an error: an edit's conflicts
 	// and links, a write done in part, a page that isn't there, an upload
 	// moved meanwhile, a note pending, the changes an undo refused named
-	// again in Changes' address.
-	"ConflictBlocks", "IsNoPage", "MdLinkMisses", "Partly",
+	// again in Changes' address, the old copy a move across stores kept
+	// (said in fixed words after the web's move).
+	"ConflictBlocks", "IsNoPage", "MdLinkMisses", "OldCopy", "Partly",
 	"PendingNote", "PendingPagesNote", "UndoRefusedNames", "UploadedMeanwhile",
 }
 
