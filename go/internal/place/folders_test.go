@@ -70,9 +70,6 @@ func foldersAnswer(t *testing.T, l place.StoreLayout, row foldersRow) (json.RawM
 		out = []any{l.UploadFolderGlobs()}
 	case "MainHolds":
 		out = []any{l.MainHolds(in(0))}
-	case "MainName":
-		name, ok := l.MainName(in(0))
-		out = []any{name, ok}
 	case "InUserFolder":
 		out = []any{l.InUserFolder(in(0))}
 	case "InSpaceFolder":
@@ -178,7 +175,7 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 		}
 		probed[row.Fn]++
 	}
-	for _, fn := range []string{"MainFolder", "UploadFolderGlobs", "MainHolds", "MainName", "InUserFolder",
+	for _, fn := range []string{"MainFolder", "UploadFolderGlobs", "MainHolds", "InUserFolder",
 		"InSpaceFolder", "UserMarkPlaced", "NamesKeptDir", "QuicknoteRE", "UploadIn", "SpaceFolder", "UserFolder",
 		"AddressedFolder", "PrivateSpaceFolder", "Folder", "LinkedFolder", "Home", "Uploads", "Lists", "OwnerFolder",
 		"TaskFilesFolder", "FolderOwner"} {
@@ -196,9 +193,6 @@ func TestFoldersOfAnUnknownLayoutAreNoOnes(t *testing.T) {
 	for _, p := range []place.Place{place.Everyone(), {Kind: place.OfUser, Name: "alice"}, {Kind: place.OfSpace, Name: "dev"}} {
 		if f, ok := l.Folder(p); ok || f != "" {
 			t.Errorf("Folder(%+v): %q, %v", p, f, ok)
-		}
-		if f, ok := l.MainName(p.Name); ok || f != "" {
-			t.Errorf("MainName(%q): %q, %v", p.Name, f, ok)
 		}
 		if f, ok := l.Uploads(p); ok || f != "" || l.Home(p) != "" || l.LinkedFolder(p) != "" || l.Lists(p, p) {
 			t.Errorf("Uploads, Home, LinkedFolder or Lists of %+v answer %q, %v", p, f, ok)

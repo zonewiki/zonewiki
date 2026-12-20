@@ -590,7 +590,7 @@ func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, grou
 	}
 	// In on's own folder, where its readers are: never the user's own for
 	// a page of no space (the wiki's guide an admin writes).
-	name, _ := pg.Layout().MainName(slug)
+	_, name, _ := place.StoreOf(pg.Layout(), slug) // its name in main's store: SharedNewOffer's
 	if target, group = pg.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || pg.Layout().LinkedFolder(p) == "" || target != pg.Layout().LinkedFolder(p)+"/"+name {
 		return "", "", refusal.Refuse(msgPageNothingToMake)
 	}

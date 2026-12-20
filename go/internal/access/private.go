@@ -162,8 +162,8 @@ func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok
 // SharedNewOffer: a new page opened from a link on one of the user's
 // private pages (?from=private, or private:<name> from their private space
 // name) or on a page of a group they are in (?from=group:<name>) that would
-// be shared: the slug's name in the main folder (StoreLayout.MainName) in
-// that folder, which a link could name instead (the editor's note says
+// be shared: the slug's name in the main folder (its rel inside main's store,
+// StoreOf, where MainHolds) in that folder, which a link could name instead (the editor's note says
 // so), and the group it would be for ("" for the user's own). "" when
 // there is nothing to offer (not from such a page, the page isn't a shared
 // one, that page exists or can't be told not to, or the user doesn't write
@@ -175,8 +175,8 @@ func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group s
 	} else {
 		folder = ac.privateOffered(user, from)
 	}
-	name, inMain := ac.Layout().MainName(slug)
-	if folder == "" || !inMain || !ac.PlaceOf(slug).Shared() {
+	_, name, _ := place.StoreOf(ac.Layout(), slug)
+	if folder == "" || !ac.Layout().MainHolds(slug) || !ac.PlaceOf(slug).Shared() {
 		return "", ""
 	}
 	target = folder + "/" + name
