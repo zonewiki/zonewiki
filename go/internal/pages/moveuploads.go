@@ -611,14 +611,15 @@ func walkUploads(text, host string, there func(target string) bool, abs func(Upl
 // re-pointed by abs, relative ones as written; what the move's wider
 // reading (UploadRefs) finds besides (an address in words, in an
 // attribute that is no link's: alt, title, data-*, an inline style's
-// url()) handed to abs too, marked Unlinked, for abs to report and
-// leave. ok false, the text as it is, where two links overlap; no other
-// failure is possible (no relative pass).
+// url(), its quotes written as entities or not: quoteEntitiesRead)
+// handed to abs too, marked Unlinked, for abs to report and leave. ok
+// false, the text as it is, where two links overlap; no other failure is
+// possible (no relative pass).
 func WalkFormatUploads(text, host string, there func(target string) bool, abs func(UploadRef) (string, bool)) (string, bool) {
 	refs := func(masked string) []UploadRef {
 		linked := formatUploadRefs(masked, host, there)
 		refs := slices.Clone(linked)
-		for _, w := range UploadRefs(masked, host, there) {
+		for _, w := range UploadRefs(quoteEntitiesRead(masked), host, there) {
 			if !slices.ContainsFunc(linked, func(r UploadRef) bool { return w.start < r.end && r.start < w.end }) {
 				w.Unlinked = true
 				refs = append(refs, w)
@@ -632,6 +633,21 @@ func WalkFormatUploads(text, host string, there func(target string) bool, abs fu
 		return text, false
 	}
 	return out, true
+}
+
+// quoteEntityRE: a quote written as an HTML character reference, which
+// the browser reads as the quote in an attribute's value (an inline
+// style's url(&quot;…&quot;)).
+var quoteEntityRE = regexp.MustCompile(`(?i)&(?:quot|apos|#0*3[49]|#x0*2[27]);`)
+
+// quoteEntitiesRead: masked with each quote written as a reference
+// (quoteEntityRE) read as the quote, spaces before it so every byte
+// stays where it was: an address after one opens there, one before
+// one ends there.
+func quoteEntitiesRead(masked string) string {
+	return quoteEntityRE.ReplaceAllStringFunc(masked, func(e string) string {
+		return strings.Repeat(" ", len(e)-1) + `"`
+	})
 }
 
 // formatUploadRefs: the absolute links to uploads in masked (a page's

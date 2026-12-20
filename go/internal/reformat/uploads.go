@@ -23,7 +23,8 @@ import (
 // rewritten (pages.WalkFormatUploads, upload: only where a link stands,
 // never an address in words or in an attribute that is no link's); text
 // as it is, reported, where two of them overlap. One where no link stands
-// (Unlinked) is reported and stays.
+// (Unlinked) stays, reported where it names a file the run moves
+// (unlinked).
 func (r *linkRewrite) uploads(text string) string {
 	host := r.pl.host()
 	there := func(target string) bool {
@@ -32,7 +33,7 @@ func (r *linkRewrite) uploads(text string) string {
 	}
 	abs := func(u pages.UploadRef) (string, bool) {
 		if u.Unlinked {
-			return r.left(writtenUpload(u))
+			return r.unlinked(u)
 		}
 		return r.upload(u)
 	}
@@ -76,6 +77,25 @@ func (r *linkRewrite) upload(u pages.UploadRef) (string, bool) {
 	}
 	r.report.Rewritten++
 	return out, true
+}
+
+// unlinked: never a rewrite of u, an old path to an upload where no link
+// stands; reported where it names a file of the old head the run moves
+// and stops naming it (not an address of a space not renamed, which
+// names it still). In words a sentence's mark after the name ("see
+// /_assets/m.png.") is taken off where the name with it is no file.
+func (r *linkRewrite) unlinked(u pages.UploadRef) (string, bool) {
+	oldRel := oldUploadRel(u)
+	if !r.pl.OldFile(oldRel) && u.Keep == "" {
+		u.File = strings.TrimRight(u.File, ".,;:!?")
+		oldRel = oldUploadRel(u)
+	}
+	_, moved := r.pl.Moved(oldRel)
+	sp, spOK := r.pl.spaceOf(oldRel)
+	if moved && spOK && r.pl.OldFile(oldRel) && (!u.Addr || sp.Renamed) {
+		r.left(writtenUpload(u))
+	}
+	return "", false
 }
 
 // uploadsDir: the name of a space's uploads' folder, in either layout

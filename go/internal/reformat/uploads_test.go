@@ -214,8 +214,9 @@ func TestReformatRelativeUploadsUntouchedAndResolve(t *testing.T) {
 // An upload's old path where no link stands stays byte for byte, and is
 // reported (the move's wide reading, UploadRefs, takes it): in words, in
 // an attribute that is no link's (alt, title, data-*, an inline style's
-// url()), after a task box's words ("[x]: … done today" is no reference
-// definition). Where a link stands it is rewritten.
+// url(), its quotes written as entities or not), after a task box's
+// words ("[x]: … done today" is no reference definition). Where a link
+// stands it is rewritten.
 func TestReformatUploadPathInWordsUntouched(t *testing.T) {
 	pl := reformatUploadsPlan(t, "https://wiki.example.org", map[string]string{"dev": "tools"})
 	for text, left := range map[string]int{
@@ -228,6 +229,8 @@ func TestReformatUploadPathInWordsUntouched(t *testing.T) {
 		"see /uploads/dev/d.png, then https://other.org/_assets/m.png":                1,
 		`<div style="background:url(/spaces/dev/_assets/d.png)">x</div>`:              1,
 		`<span style='background-image: url("/_assets/m.png")'>x</span>`:              1,
+		`<div style="background:url(&quot;/spaces/dev/_assets/d.png&quot;)">x</div>`:  1,
+		`<div style="background:url(&#39;/_assets/m.png&#39;)">x</div>`:               1,
 	} {
 		if got, rep := Text(pl, "idea.md", text); got != text || rep.Rewritten != 0 || len(rep.Left) != left {
 			t.Errorf("Text(%q) = %q %+v, want it as written, %d reported", text, got, rep, left)
@@ -260,4 +263,20 @@ func TestReformatAngleRefDefRewritten(t *testing.T) {
 		{"idea.md", "[a]: </spaces/dev/_assets/d.png> 'title'\n\n[x][a]", "[a]: </uploads/tools/d.png> 'title'\n\n[x][a]"},
 		{"idea.md", "[a]: </page/spaces/dev/idea>\n\n[x][a]", "[a]: </page/tools/idea>\n\n[x][a]"},
 	})
+}
+
+// An upload's old path where no link stands isn't reported where the
+// run moves no file of that name, or where it still names its file (an
+// address of a space not renamed).
+func TestReformatUnlinkedUploadOfNoMovedFileQuiet(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools"})
+	for _, text := range []string{
+		"see /spaces/dev/_assets/nothere.png",
+		`<img alt="/_assets/gone.png" src="x.png">`,
+		"see /uploads/main/m.png",
+	} {
+		if got, rep := Text(pl, "idea.md", text); got != text || rep.Rewritten != 0 || len(rep.Left) != 0 {
+			t.Errorf("Text(%q) = %q %+v, want it as written, none reported", text, got, rep)
+		}
+	}
 }
