@@ -228,3 +228,28 @@ func TestATasksFilesAreNoDeletedPages(t *testing.T) {
 		}
 	}
 }
+
+// A restore at the version that took the page away is refused naming
+// that version by its first 7, asked by its whole id or by those 7; so
+// is Deleted Pages' Restore of a version that took no page of that name.
+func TestRestoreAtTheDeletingVersionNamesItBySeven(t *testing.T) {
+	storeOnDiskOnly(t, "git's ids, a person shown their first 7")
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	created := pastContentCommitPage(t, cn, "p.md", "# P\n\nfirst\n", "Create p")
+	gone := storeLand(t, cn, "alice", "Delete p", map[string]*string{"p.md": nil})
+	pastContentCommitPage(t, cn, "p.md", "# P\n\nagain\n", "Create p again")
+	ph := sharedtest.HoldPages(t, cn)
+	for _, asked := range []string{gone, gone[:7]} {
+		_, _, err := cn.RestorePageOp(ph, alice, "p", asked, "")
+		if want := msgPageVersionHasNoText.With(gone[:7], "p").String(); err == nil || err.Error() != want {
+			t.Errorf("restore at %s: %v, want %q", asked, err, want)
+		}
+	}
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "p.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cn.RestoreDeletedOp(ph, alice, "p", created, ""); err == nil || err.Error() != msgPageVersionHasNoText.With(created[:7], "p").String() {
+		t.Errorf("Deleted Pages' restore at the creation: %v", err)
+	}
+}

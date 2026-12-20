@@ -103,3 +103,29 @@ func TestUndoVersionsAnswersAnAbsentChangeAsAnUnknownStore(t *testing.T) {
 		}
 	}
 }
+
+// Changes' undo_refused names each change asked by a token its door reads
+// back: a whole id cut to its first 12 (with its store where it has
+// one), a typed prefix kept whole and lower-cased, a text that is no
+// version trimmed and cut to 12 runes; at most one past what an undo
+// takes.
+func TestUndoRefusedNamesCutEachAsked(t *testing.T) {
+	whole := strings.Repeat("0123456789", 4)
+	for text, want := range map[string]string{
+		whole:                           whole[:12],
+		" " + whole + "@dev ":           whole[:12] + "@dev",
+		"ABCDEF0123456789ab":            "abcdef0123456789ab",
+		"  wäre eine Änderung gewesen ": "wäre eine Än",
+	} {
+		if got := UndoRefusedNames([]string{text}); len(got) != 1 || got[0] != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	many := make([]string, UndoMost+2)
+	for i := range many {
+		many[i] = whole
+	}
+	if got := UndoRefusedNames(many); len(got) != UndoMost+1 {
+		t.Errorf("%d asked: %d named, want %d", len(many), len(got), UndoMost+1)
+	}
+}

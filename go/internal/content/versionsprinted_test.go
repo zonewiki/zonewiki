@@ -119,13 +119,19 @@ func TestVersionsPrintedOnTwoRootsCarryTheStore(t *testing.T) {
 	} else if !strings.HasSuffix(moved.Short(), "@dev") {
 		t.Errorf("dev's move printed %q, without its store", moved.Short())
 	}
-	if _, err := cn.UndoChangesOp(ph, bob, []storage.VersionAt{moved}, "", nil); err == nil || strings.Contains(err.Error(), moved.Short()) {
-		t.Errorf("bob's undo of dev's move, which he doesn't see: %v", err)
-	}
-	if _, err := cn.UndoChangesOp(ph, bob, vs, "", nil); err == nil || strings.Contains(err.Error(), short) {
-		t.Errorf("bob's undo of dev's change, which he doesn't see: %v", err)
-	} else if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedNotFound {
-		t.Errorf("bob's undo of dev's change: %v; want as no change", err)
+	// Bob is answered for dev's changes word for word as for one dev
+	// never had (his own words echoed): nothing learned of them.
+	for _, v := range []storage.VersionAt{moved, vs[0]} {
+		madeUp := storage.VersionAt{Store: "dev", ID: storage.Version(strings.Repeat("e", len(v.ID)))}
+		_, none := cn.UndoChangesOp(ph, bob, []storage.VersionAt{madeUp}, "", nil)
+		_, err := cn.UndoChangesOp(ph, bob, []storage.VersionAt{v}, "", nil)
+		if none == nil || err == nil || err.Error() != strings.ReplaceAll(none.Error(), madeUp.String(), v.String()) {
+			t.Errorf("bob's undo of dev's %s, which he doesn't see: %v; for no change: %v", v.Short(), err, none)
+		} else if strings.Contains(err.Error(), short) || strings.Contains(err.Error(), moved.Short()) {
+			t.Errorf("bob's undo of dev's %s names a change by its short form: %v", v.Short(), err)
+		} else if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedNotFound {
+			t.Errorf("bob's undo of dev's %s: %v; want as no change", v.Short(), err)
+		}
 	}
 }
 
