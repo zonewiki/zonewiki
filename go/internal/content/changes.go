@@ -266,11 +266,11 @@ func storesOf(entries []history.LogEntry) []storage.StoreKey {
 
 // undoable: user may undo e, a commit as a list has it, by what an undo
 // asked directly is let through by (UndoRefusal: of all its files, among
-// the latest commits, its first line as CommitOf reads it), and the tasks it names are each one they see (or
+// the latest commits, its first line as CommitOf reads it, its mark), and the tasks it names are each one they see (or
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest history.RecentCommits, ct history.ChangedTasks) bool {
-	if cn.UndoRefusal(user, e.Sha.String(), e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), func() bool { return latest.Has(e.Sha) }) != nil {
+	if cn.UndoRefusal(user, e.Sha.String(), e.Sha, history.CommitWhat(e.Msg, e.CommitMark), e.CommitMark, allChanges(e), func() bool { return latest.Has(e.Sha) }) != nil {
 		return false
 	}
 	for _, id := range e.Tasks {

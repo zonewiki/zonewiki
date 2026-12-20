@@ -82,7 +82,7 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if text, err := pg.TextBefore(string(log[1].Sha.ID), "dev/b.md"); text != "- [ ] b\n" || err != nil {
 		t.Errorf("TextBefore: %q, %v", text, err)
 	}
-	if files := pg.undoFilesOf("dev", devHead); len(files) != 1 || files[0].Path != "dev/b.md" {
+	if files, _ := pg.undoFilesOf("dev", devHead); len(files) != 1 || files[0].Path != "dev/b.md" {
 		t.Errorf("undoFilesOf(dev's head): %+v; want dev/b.md", files)
 	}
 	if since, _, err := pg.UndoLookups("dev", []string{devHead}, UndoBatch+1); err != nil || !slices.Contains(since["dev/b.md"], devHead) {
@@ -215,12 +215,12 @@ func TestHistoryByRelUndoTooOldNamesItsWindow(t *testing.T) {
 	if !ok {
 		t.Fatalf("CommitOf %s: none", dev)
 	}
-	changes := pg.undoFilesOf("dev", devHead)
+	changes, mark := pg.undoFilesOf("dev", devHead)
 	want := MsgUndoTooOld.With(full.Short(), "its space's", history.UndoWindow).String()
-	if err := pg.UndoRefusal(access.AsUser("alice"), dev.String(), full, subject, changes, func() bool { return false }); err == nil || err.Error() != want {
+	if err := pg.UndoRefusal(access.AsUser("alice"), dev.String(), full, subject, mark, changes, func() bool { return false }); err == nil || err.Error() != want {
 		t.Errorf("dev's change past its window: %v; want %q", err, want)
 	}
-	if err := pg.UndoRefusal(access.AsUser("alice"), dev.String(), full, subject, changes, func() bool { return true }); err != nil {
+	if err := pg.UndoRefusal(access.AsUser("alice"), dev.String(), full, subject, mark, changes, func() bool { return true }); err != nil {
 		t.Errorf("dev's change within its window: %v", err)
 	}
 	for key, want := range map[storage.StoreKey]string{"": "the wiki's", "dev": "its space's"} {

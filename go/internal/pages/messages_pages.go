@@ -151,15 +151,18 @@ const (
 
 // A change to undo (UndoRefusal).
 const (
-	msgUndoNoChange      message = "No change %q; history lists them."
-	msgUndoAddSpace      message = "Change %q names no space: add the space, as history lists it."
-	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
-	msgUndoWhatFiles     message = "files"
-	msgUndoWhatTaskFiles message = "a list or a task's files"
-	MsgUndoMovedPage     message = "Change %s moved a page: rename it back instead."
-	msgUndoUpgrade       message = "Change %s re-pointed the links to the folders the upgrade moved into spaces/, which Undo doesn't put back: undone, they would lead where no page is."
-	msgUndoTaskGone      message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
-	MsgUndoTooOld        message = "Change %s is older than %s latest %d changes, too far back for Undo: a page's History restores any of its versions."
+	msgUndoNoChange       message = "No change %q; history lists them."
+	msgUndoAddSpace       message = "Change %q names no space: add the space, as history lists it."
+	msgUndoOtherFiles     message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
+	msgUndoWhatFiles      message = "files"
+	msgUndoWhatTaskFiles  message = "a list or a task's files"
+	MsgUndoMovedPage      message = "Change %s moved a page: rename it back instead."
+	msgUndoMovedList      message = "Change %s moved a list: move it back instead."
+	msgUndoMovedTask      message = "Change %s moved a task: move it back instead."
+	msgUndoMarkUnreadable message = "Change %s is one part of a change made in several places, and which one can't be read: Undo doesn't take it back alone."
+	msgUndoUpgrade        message = "Change %s re-pointed the links to the folders the upgrade moved into spaces/, which Undo doesn't put back: undone, they would lead where no page is."
+	msgUndoTaskGone       message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
+	MsgUndoTooOld         message = "Change %s is older than %s latest %d changes, too far back for Undo: a page's History restores any of its versions."
 )
 
 // What undoing would do (planUndo).

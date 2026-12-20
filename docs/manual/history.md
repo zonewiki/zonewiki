@@ -128,7 +128,7 @@ There's no question first: the undo is itself a new change, and undoing it bring
 
 - the change touched only pages, uploaded files and tasks;
 - you may edit everything it touched;
-- it didn't rename or move a page (rename it back instead);
+- it didn't rename or move a page, or move a list or a task to another space (rename or move it back instead);
 - nothing it touched has changed since.
 
 If a page changed again, restore the version you want from that page's history instead.

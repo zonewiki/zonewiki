@@ -167,8 +167,8 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v.String())
 	}
 	sha := string(full.ID)
-	changes := pg.undoFilesOf(v.Store, sha)
-	if err := pg.UndoRefusal(user, v.String(), full, subject, changes, func() bool { return recentOf(full.Store).Has(full) }); err != nil {
+	changes, mark := pg.undoFilesOf(v.Store, sha)
+	if err := pg.UndoRefusal(user, v.String(), full, subject, mark, changes, func() bool { return recentOf(full.Store).Has(full) }); err != nil {
 		return err
 	}
 	// Taken once, but only after it is judged: a hash two stores share
@@ -200,20 +200,21 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent
 
 // undoFilesOf: every file the commit sha of the store key changed, with
 // how, as an undo takes them (store.FilesOf: a move a removal and an
-// addition, so it is refused as a page moved); none for a merge, and
-// where the history couldn't say: the undo of it is refused as of a
-// change that isn't there.
-func (pg *Pages) undoFilesOf(key storage.StoreKey, sha string) []history.FileChange {
+// addition, so it is refused as a page moved), and the commit's mark
+// (a part of a move is refused by it); none for a merge, and where the
+// history couldn't say: the undo of it is refused as of a change that
+// isn't there.
+func (pg *Pages) undoFilesOf(key storage.StoreKey, sha string) ([]history.FileChange, history.CommitMark) {
 	ctx := context.Background()
 	h, err := pg.HistoryIn(key)
 	if err != nil {
-		return nil
+		return nil, history.CommitMark{}
 	}
 	c, err := h.Change(ctx, storage.Version(sha))
 	if err != nil || len(c.Parents) > 1 {
-		return nil
+		return nil, history.CommitMark{}
 	}
-	return store.FilesOf(c)
+	return store.FilesOf(c), history.CommitMarkOfMessage(c.Message)
 }
 
 // SpacesLinksMessage: the second commit's message of the move into
@@ -238,7 +239,8 @@ func windowOf(key storage.StoreKey) string {
 }
 
 // UndoRefusal: why user may not undo the commit sha (v: the version it was
-// asked by; subject: its first line; changes: every file it changed;
+// asked by; subject: its first line; mark: its trailers' (a part of a
+// sequence is told by it alone); changes: every file it changed;
 // recent: whether it is among its store's latest history.UndoWindow
 // commits, asked only once user sees the commit), nil when they
 // may. The one answer Changes' Undo (undoable) and an undo asked directly
@@ -253,7 +255,8 @@ func windowOf(key storage.StoreKey) string {
 // change to them: answered as one that isn't there; but one whose every
 // such file they see in its past (CanSeeInHistoryAt: a task's files, of
 // one not theirs to see there now) is refused in words, as Changes shows them
-// all of it. Then it may be no upgrade's re-pointing
+// all of it. Then it may be no part of a move across stores
+// (movedPartRefusal), no upgrade's re-pointing
 // of links, among the latest commits (an older one
 // no list finds, and what changed since it isn't known cheaply: a page's
 // History restores any version), of
@@ -263,7 +266,7 @@ func windowOf(key storage.StoreKey) string {
 // not committed, a task not as the change left it, one user may not put
 // back where it was) is no part of it: the operation asks that exactly
 // (planUndo, TaskUndoLocked), the list from what it knows (undoneTogether).
-func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt, subject string, changes []history.FileChange, recent func() bool) error {
+func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt, subject string, mark history.CommitMark, changes []history.FileChange, recent func() bool) error {
 	none := refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	if len(changes) == 0 {
 		return none
@@ -274,6 +277,10 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 	}
 	short := full.Short() // a list door's: the store with it, as Changes and history list it
 	switch {
+	case mark.SequenceUnreadable:
+		return refusal.Refuse(msgUndoMarkUnreadable, short)
+	case mark.Move != "":
+		return pg.movedPartRefusal(short, changes)
 	case gone:
 		return refusal.Refuse(msgUndoTaskGone, short)
 	case repointedAtUpgrade(subject):
@@ -295,6 +302,28 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 		return refusal.Refuse(MsgUndoMovedPage, short)
 	}
 	return nil
+}
+
+// movedPartRefusal: the refusal of an undo of a part of a move across
+// stores, its commit marked Zone-Move (short: its short hash): undone
+// alone, it would leave what moved in both places or in neither. In
+// the words of what moved, by the part's files (changes): a list where
+// a list's registry (ListsOwner) is among them, a task where all are
+// task files, else a page (a page's move carries its uploads and its
+// tasks' files with it). A part of a tag rename or of an undo
+// (Zone-Step) is undone as any change.
+func (pg *Pages) movedPartRefusal(short string, changes []history.FileChange) error {
+	tasks := true
+	for _, c := range changes {
+		if _, isLists := pg.TaskFiles.ListsOwner(c.Path); isLists {
+			return refusal.Refuse(msgUndoMovedList, short)
+		}
+		tasks = tasks && taskfiles.IsTaskFile(c.Path)
+	}
+	if tasks {
+		return refusal.Refuse(msgUndoMovedTask, short)
+	}
+	return refusal.Refuse(MsgUndoMovedPage, short)
 }
 
 // undoSeen: whether user sees every file of the commit sha's changes (as

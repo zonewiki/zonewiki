@@ -1,0 +1,108 @@
+package pages
+
+// Undo of a part of a sequence landed across stores (store.LandSequence),
+// decided from the commit's mark alone (UndoRefusal): a part of a move
+// (Zone-Move) is refused, in the words of what it moved; a mark that
+// can't be read is refused; a part of a tag rename or of an undo
+// (Zone-Step) is undone as any change (docs/spec/spaces.md, Moving a
+// page to another space).
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"zonewiki/internal/access"
+	"zonewiki/internal/storage"
+)
+
+// undoMovedPartAsked: the store key's last commit, and the refusal of
+// user's undo of it.
+func undoMovedPartAsked(t *testing.T, pg *Pages, user string, key storage.StoreKey) (storage.VersionAt, error) {
+	t.Helper()
+	v := storage.VersionAt{Store: key, ID: storage.Version(historyByRelHead(t, pg, key))}
+	_, err := pg.UndoAsked(access.AsUser(user), []storage.VersionAt{v})
+	return v, err
+}
+
+// undoMovedPartCommit: rel (a wiki rel in the store key) written with
+// text and committed by hand in key's repository, its message the
+// subject and the trailer.
+func undoMovedPartCommit(t *testing.T, pg *Pages, key storage.StoreKey, rel, text, trailer string) {
+	t.Helper()
+	path := filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.FromSlash(string(key))
+	changesLogGit(t, pg, "-C", dir, "add", "-A")
+	changesLogGit(t, pg, "-C", dir, "commit", "-q", "-m", "Update "+rel, "-m", trailer)
+}
+
+// A page moved from dev to main is two commits, each with the move's
+// Zone-Move trailer: undoing either alone would leave the page in both
+// spaces or in neither, so each is refused as a page moved, naming
+// only its own commit; bob, who doesn't see dev, is told dev's is no
+// change, as of any commit of a store he doesn't read.
+func TestUndoRefusesEitherPartOfAMove(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n"})
+	if err := movedAcrossRename(t, pg, "dev/a", "main/a"); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []storage.StoreKey{"dev", "main"} {
+		v, err := undoMovedPartAsked(t, pg, "alice", key)
+		if want := MsgUndoMovedPage.With(v.Short()).String(); err == nil || err.Error() != want {
+			t.Errorf("alice's undo of %s's part of the move: %v; want %q", key, err, want)
+		}
+	}
+	v, err := undoMovedPartAsked(t, pg, "bob", "dev")
+	if want := msgUndoNoChange.With(v.String()).String(); err == nil || err.Error() != want {
+		t.Errorf("bob's undo of dev's part: %v; want %q", err, want)
+	}
+}
+
+// A part of a list's or a task's move is refused in the words of what
+// moved: a list's registry a list, a task's files alone a task.
+func TestUndoMovedPartSaysWhatMoved(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{})
+	for _, c := range []struct {
+		rel  string
+		want message
+	}{
+		{"dev/_tasks/tasks.json", msgUndoMovedTask},
+		{"dev/_tasks/lists.json", msgUndoMovedList},
+	} {
+		undoMovedPartCommit(t, pg, "dev", c.rel, "{}\n", "Zone-Move: 0123456789abcdef")
+		v, err := undoMovedPartAsked(t, pg, "alice", "dev")
+		if want := c.want.With(v.Short()).String(); err == nil || err.Error() != want {
+			t.Errorf("undo of a moved part changing %s: %v; want %q", c.rel, err, want)
+		}
+	}
+}
+
+// A commit whose Zone-Move trailer names no id (typed by hand, or two
+// of them) is a part of a sequence that can't be told which: refused,
+// never undone as a commit with no mark.
+func TestUndoUnreadableMarkRefuses(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"dev/b": "# B\n"})
+	for _, trailer := range []string{"Zone-Move: not-an-id", "Zone-Step: 0123456789abcdef\nZone-Move: 0123456789abcdef"} {
+		undoMovedPartCommit(t, pg, "dev", "dev/b.md", "# B\n\n"+trailer+"\n", trailer)
+		v, err := undoMovedPartAsked(t, pg, "alice", "dev")
+		if want := msgUndoMarkUnreadable.With(v.Short()).String(); err == nil || err.Error() != want {
+			t.Errorf("undo of a part marked %q: %v; want %q", trailer, err, want)
+		}
+	}
+}
+
+// A part of a tag rename or of an undo (Zone-Step) is undone like any
+// change, in its store.
+func TestUndoZoneStepPartAllowed(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"dev/b": "# B\n"})
+	undoMovedPartCommit(t, pg, "dev", "dev/b.md", "# B\n\n#renamed\n", "Zone-Step: 0123456789abcdef")
+	if v, err := undoMovedPartAsked(t, pg, "alice", "dev"); err != nil {
+		t.Errorf("undo of %s, a Zone-Step part: %v", v, err)
+	}
+}
