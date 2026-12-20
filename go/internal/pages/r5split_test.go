@@ -2,6 +2,7 @@ package pages
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -170,5 +171,31 @@ func TestR5SplitDeletedPagesFailClosed(t *testing.T) {
 		if got := pg.DeletedPagesFor(&shared.Req{User: access.AsUser(who)}); len(got) != 0 {
 			t.Errorf("%s's deleted pages with dev unreadable: %+v", who, got)
 		}
+	}
+}
+
+// commitsRenames asks each version's own store: a rename in main and
+// one in dev, asked together, each give what they moved, keyed with
+// their store; a version not in a store's form is left out, never handed
+// to git; none asked gives none.
+func TestR5SplitCommitsRenamesAskEachStore(t *testing.T) {
+	pg := r5SplitPages(t)
+	moved := func(key storage.StoreKey, from, to string) storage.VersionAt {
+		t.Helper()
+		landed, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Rename " + from,
+			Writes: []storage.Write{{Rel: to, From: from}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return storage.VersionAt{Store: key, ID: landed.Version}
+	}
+	m, d := moved("main", "main/a.md", "main/a2.md"), moved("dev", "dev/b.md", "dev/b2.md")
+	got := pg.commitsRenames([]storage.VersionAt{m, d, {Store: "dev", ID: "--all"}})
+	want := map[storage.VersionAt]map[string]string{m: {"main/a.md": "main/a2.md"}, d: {"dev/b.md": "dev/b2.md"}}
+	if len(got) != len(want) || !maps.Equal(got[m], want[m]) || !maps.Equal(got[d], want[d]) {
+		t.Errorf("commitsRenames: %v, want %v", got, want)
+	}
+	if got := pg.commitsRenames(nil); len(got) != 0 {
+		t.Errorf("commitsRenames of none: %v", got)
 	}
 }

@@ -165,10 +165,10 @@ func (tk *Tasks) TasksCheckedPath() string { return tk.StatePath("tasks-checked"
 // list's tasks in its folder), that a shared task is always in a list,
 // which a start sees to ("users=true": what it said when that was so only
 // in a wiki with users, so a mark left before the wiki had them doesn't
-// match), and the commit the repository was at.
-// (a line for each store, its version's whole token: version form D, a
-// bare id for the store "", so a wiki kept whole has today's one line;
-// sorted by store key).
+// match), and the commit each store's repository was at: a line for
+// each store, sorted by key, naming its version by the whole token
+// (version form D: a bare id for the store "", so a wiki kept whole has
+// today's one line).
 func (tk *Tasks) tasksCheckedMark(heads map[storage.StoreKey]storage.Version) string {
 	var b strings.Builder
 	for _, key := range slices.Sorted(maps.Keys(heads)) {

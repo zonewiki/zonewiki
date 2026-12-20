@@ -136,3 +136,34 @@ func TestHistoryByRelSharedAnswersNoOnesRelAsNoPage(t *testing.T) {
 		t.Errorf("UncommittedDiff: %v; want ErrNotExist", err)
 	}
 }
+
+// On two roots a page's history stamp is its own store's: a commit in
+// dev moves dev's pages' stamp and leaves main's as it was; a rel of no
+// store has none (an error, never a stamp that matches).
+func TestR5HistoryStampAtIsTheRelsStores(t *testing.T) {
+	sh, _, _ := historyByRelShared(t)
+	ctx := context.Background()
+	stamp := func(rel string) storage.Stamp {
+		t.Helper()
+		s, err := sh.HistoryStampAt(ctx, rel)
+		if err != nil || s.IsZero() {
+			t.Fatalf("HistoryStampAt(%q): %v, %v", rel, s, err)
+		}
+		return s
+	}
+	mainWas, devWas := stamp("main/a.md"), stamp("dev/b.md")
+	text := "- [ ] b\nmore\nand more\n"
+	if _, err := sh.LandWrites(ctx, store.Landing{User: "alice", Message: "Edit b again",
+		Writes: []storage.Write{{Rel: "dev/b.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := stamp("main/a.md"); got != mainWas {
+		t.Errorf("main/a's stamp moved with a commit in dev: %v, was %v", got, mainWas)
+	}
+	if got := stamp("dev/b.md"); got == devWas {
+		t.Errorf("dev/b's stamp didn't move with a commit in dev: %v", got)
+	}
+	if s, err := sh.HistoryStampAt(ctx, "top.md"); err == nil {
+		t.Errorf("HistoryStampAt of a rel in no store: %v, no error", s)
+	}
+}
