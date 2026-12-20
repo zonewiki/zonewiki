@@ -131,8 +131,6 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /import": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/import", form: url.Values{"folder": {a.Folder + "/vault"}, "for": {spacedDoorsFor(a)}}, upload: [2]string{"vault.zip", spacedDoorsZip}}
 	},
-	"POST /import/apply":  spacedDoorsForm("/import/apply", func(spacedDoorsAim) url.Values { return url.Values{"id": {strings.Repeat("0", 32)}} }),
-	"POST /import/cancel": spacedDoorsForm("/import/cancel", func(spacedDoorsAim) url.Values { return url.Values{"id": {strings.Repeat("0", 32)}} }),
 	"POST /api/upload": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/api/upload", form: url.Values{"page": {a.Rel}}, upload: [2]string{"s.png", "sneaked"}}
 	},
@@ -286,6 +284,8 @@ var spacedDoorsExempt = map[string]string{
 	"POST /oauth/authorize":                         "OAuth: the caller's own consent",
 	"POST /oauth/token":                             "OAuth: the caller's own tokens",
 	"POST /oauth/revoke":                            "OAuth: the caller's own tokens",
+	"POST /import/apply":                            "a staged import's id, its stager's alone (UserImport: another's is 404); its folder was the stager's at POST /import, that row's, and ImportOp checks it again",
+	"POST /import/cancel":                           "a staged import's id, its stager's alone (UserImport: another's is 404); removes that staged import, no place's files",
 	"GET /admin":                                    "admins only: names and roles, no page",
 	"GET /admin/users":                              "admins only: names and roles, no page",
 	"GET /admin/wiki":                               "admins only: the wiki's settings, no page",
