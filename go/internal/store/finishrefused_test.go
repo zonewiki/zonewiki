@@ -274,6 +274,9 @@ func TestFinishSequencesHalfDoneLossFinished(t *testing.T) {
 	if err := os.Remove(filepath.Join(main.dir(), "b.md")); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(main.dir(), "other.md"), []byte("other\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	_, f := sequenceIntentOf(t, st)
 	if log := finishRefusedStart(t, st); strings.Contains(log, "A sequence") {
 		t.Errorf("log %q, want the sequence finished", log)
@@ -281,7 +284,7 @@ func TestFinishSequencesHalfDoneLossFinished(t *testing.T) {
 	if sequenceFile(main, "main/index.md") != "" || sequenceFile(dev, "dev/moved.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Error("the half-done loss isn't finished")
 	}
-	finishCommitted(t, main, f.ID)
+	finishCommitted(t, main, f.ID, "?? other.md\n")
 }
 
 // A gain in main that moves main/a.md to main/c.md with a new text and
@@ -319,7 +322,7 @@ func TestFinishSequencesHalfDoneMoveWithTextFinished(t *testing.T) {
 	if sequenceFile(main, "main/d.md") != "d\n" || sequenceFile(dev, "dev/moved.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Error("the half-done move isn't finished")
 	}
-	finishCommitted(t, main, f.ID)
+	finishCommitted(t, main, f.ID, "")
 }
 
 // A loss whose files now lie in another store's folder (a layout
@@ -361,5 +364,5 @@ func TestFinishSequencesLossWithAlsoFinished(t *testing.T) {
 	if sequenceFile(main, "main/index.md") != "" || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Error("the loss isn't finished")
 	}
-	finishCommitted(t, main, f.ID)
+	finishCommitted(t, main, f.ID, "")
 }

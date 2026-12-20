@@ -424,12 +424,14 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	case err != nil:
 		return false, fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
 	case j.placed == j.of:
-		v, err := placedVersion(ctx, pages, in, i)
+		v, moved, err := placedVersion(ctx, pages, in, i)
 		switch {
 		case err != nil:
 			return false, fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", p.Store, err)
 		case v != "":
 			return false, in.note(i, partLanded, v, nil)
+		case moved: // its Also, never judged by bytes, may hold another's draft since
+			f.Also = nil
 		}
 		return false, st.replayPart(ctx, in, i, f, j) // its files committed, where a kill left them uncommitted
 	case i == 0 && !slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State != partPending }):
@@ -486,9 +488,10 @@ func (in *sequenceIntent) leave(i int, files []partFile, why string) error {
 // nothing of the sequence lands after it before the start); "" where it
 // doesn't (placed without a commit of its own, the head still an
 // earlier part's, or a commit made by hand since: replayPart then takes
-// its files into a version). An error where the head or its message
-// can't be read: the walk stops.
-func placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) (storage.Version, error) {
+// its files into a version); moved where the head isn't that last
+// commit. An error where the head or its message can't be read: the
+// walk stops.
+func placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) (v storage.Version, moved bool, err error) {
 	p := in.f.Parts[i]
 	known := p.Before
 	for _, q := range in.f.Parts[:i] {
@@ -498,23 +501,22 @@ func placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) 
 	}
 	h, err := pages.HistoryOf(p.Store)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	head, err := h.Head(ctx)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	var v storage.Version
-	if head != "" && string(head) != known {
+	if moved = string(head) != known; moved && head != "" {
 		c, err := h.Change(ctx, head)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if m := history.CommitMarkOfMessage(c.Message); m.Move == in.f.ID || m.Step == in.f.ID {
 			v = head
 		}
 	}
-	return v, nil
+	return v, moved, nil
 }
 
 // toJudge: whether part p (its file f) of the sequence id is to be

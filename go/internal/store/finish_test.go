@@ -803,20 +803,21 @@ func finishPairingTakesLoss(t *testing.T, st *Store, main, dev *repo, id string)
 	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
 		t.Fatalf("intents %v, want none", dirs)
 	}
-	finishCommitted(t, main, id)
+	finishCommitted(t, main, id, "")
 	p, ok := st.MovePairingOf("dev", movePairingHead(dev), id)
 	if want := (MoveSide{Store: "main", Version: movePairingHead(main)}); !ok || p.From != want {
 		t.Errorf("pairing %+v, %v; want from %+v", p, ok, want)
 	}
 }
 
-// finishCommitted: that r has nothing uncommitted and its HEAD marks
-// the sequence id (a part's files a kill left placed, taken into a
-// version by the start).
-func finishCommitted(t *testing.T, r *repo, id string) {
+// finishCommitted: that r has nothing uncommitted but its status
+// uncommitted (git status --porcelain, files not the part's) and its
+// HEAD marks the sequence id (a part's files a kill left placed, taken
+// into a version by the start).
+func finishCommitted(t *testing.T, r *repo, id, uncommitted string) {
 	t.Helper()
-	if s := r.RunGit("status", "--porcelain").Stdout; s != "" {
-		t.Errorf("%s's status %q, want clean", r.key, s)
+	if s := r.RunGit("status", "--porcelain").Stdout; s != uncommitted {
+		t.Errorf("%s's status %q, want %q", r.key, s, uncommitted)
 	}
 	if m := history.CommitMarkOfMessage(r.RunGit("log", "-1", "--format=%B").Stdout); m.Move != id && m.Step != id {
 		t.Errorf("%s's HEAD marks %+v, want the sequence %s", r.key, m, id)
@@ -836,6 +837,63 @@ func TestFinishSequencesTwoPartsOneStoreNoBorrowedCommit(t *testing.T) {
 	finishPairingTakesLoss(t, st, main, dev, id)
 	if sequenceFile(main, "main/index.md") != "" || sequenceFile(main, "main/a.md") != "a\n" {
 		t.Error("main not as the move left it")
+	}
+}
+
+// A commit made by hand in main that took the loss's files after they
+// were placed, before the start: nothing left to commit, the loss noted
+// without a version, the pairing naming none for main.
+func TestFinishSequencesHandCommitTookPartFiles(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	id := finishLossUncommitted(t, st)
+	main.RunGit("commit", "-q", "-a", "-m", "By hand")
+	head := movePairingHead(main)
+	finishStart(t, st)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 || movePairingHead(main) != head {
+		t.Fatalf("intents %v, main's head moved: %v", dirs, movePairingHead(main) != head)
+	}
+	p, ok := st.MovePairingOf("dev", movePairingHead(dev), id)
+	if want := (MoveSide{Store: "main"}); !ok || p.From != want {
+		t.Errorf("pairing %+v, %v; want from %+v", p, ok, want)
+	}
+}
+
+// A move whose loss takes along main/extra.md (Also, never judged by
+// its bytes), killed at the loss's commit, then a commit by hand of
+// another file and extra.md edited: the start commits the loss's own
+// file, never extra.md (head past the commit the intent knows: someone
+// else's draft there now), and leaves an unrelated file uncommitted.
+func TestFinishSequencesPlacedPartKeepsUnjudgedDrafts(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	extra := filepath.Join(main.dir(), "extra.md")
+	if err := os.WriteFile(extra, []byte("extra\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var snap map[string][]byte
+	st.Steps = func(step Step, l Landing) error {
+		if step == StepCommit && strings.HasPrefix(l.Message, "main loses") {
+			snap = finishSnapshot(t, st)
+			return errors.New("killed")
+		}
+		return nil
+	}
+	l := sequenceIntentMove(t, st)
+	l.Also = []string{extra}
+	_, _ = st.LandSequence(t.Context(), l, sequenceIntentMoveSays())
+	finishRestore(t, st, snap)
+	for name, text := range map[string]string{"hand.md": "hand\n", "extra.md": "a draft\n", "other.md": "other\n"} {
+		if err := os.WriteFile(filepath.Join(main.dir(), name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	main.RunGit("add", "hand.md")
+	main.RunGit("commit", "-q", "-m", "By hand", "--", "hand.md")
+	finishStart(t, st)
+	if s := main.RunGit("status", "--porcelain").Stdout; s != "?? extra.md\n?? other.md\n" {
+		t.Errorf("main's status %q, want extra.md and other.md uncommitted", s)
+	}
+	if len(finishMoveTrailers(main)) != 1 {
+		t.Error("main's loss not committed once")
 	}
 }
 
