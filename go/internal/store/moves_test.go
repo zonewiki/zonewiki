@@ -115,7 +115,7 @@ func TestMovePairingForgedIDNoPair(t *testing.T) {
 	}{
 		{"main", mainV, "00000000000000aa"},
 		{"main", mainV, "../moves/" + id},
-		{"main", mainV, strings.ToUpper(id)},
+		{"main", mainV, "A" + id[1:]}, // upper case: never id, whatever its digits
 		{"main", mainV, ""},
 		{"main", before, id},
 		{"main", devV, id},
