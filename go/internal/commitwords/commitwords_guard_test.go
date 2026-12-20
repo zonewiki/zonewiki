@@ -66,11 +66,19 @@ var subjectTakers = map[string][]int{
 // literalField).
 var subjectLiterals = map[string]string{"Landing": "Message", "PagesWrite": "Message"}
 
+// subjectSayFields: the types whose literals take a func that says a
+// commit message, by name, and the field that holds it (store.Sequence's
+// Say, each part's words of a landing across stores). Read as
+// subjectLiterals' are, the func's every return said (saysFunc).
+var subjectSayFields = map[string]string{"Sequence": "Say"}
+
 // subjectsLeft: the functions that build a subject of words given them,
 // which the guard doesn't read: ChangePageOp (through changePage, which
 // ChangePagePointsOp shares) puts its action before the page's name, and
 // their callers (the tests among them) give it words of their own.
-var subjectsLeft = []string{"ChangePageOp", "changePage"}
+// LandSequence says each part with its Sequence's Say, read where the
+// Sequence is made (subjectSayFields).
+var subjectsLeft = []string{"ChangePageOp", "changePage", "LandSequence"}
 
 // subjectSayers: functions that return a said subject; subjectPassers:
 // those whose result is said when their argument at the index is (a
@@ -191,6 +199,28 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 		return c.saidVariable(e.Name)
 	}
 	return false
+}
+
+// saysFunc: e is a func whose every return says a subject (a func
+// literal, its own returns read, not those of a func inside it), or a
+// function subjectSayers names.
+func (c *subjectCheck) saysFunc(e ast.Expr) bool {
+	lit, ok := e.(*ast.FuncLit)
+	if !ok {
+		return slices.Contains(subjectSayers, calleeName(&ast.CallExpr{Fun: e}))
+	}
+	returns, said := 0, true
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			returns++
+			said = said && len(n.Results) > 0 && c.said(n.Results[0])
+		}
+		return true
+	})
+	return said && returns > 0
 }
 
 // literalField: e reads the message field of a variable of a type
@@ -455,6 +485,17 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 							}
 						}
 					}
+					if field, ok := subjectSayFields[typeName(n.Type)]; ok {
+						for _, e := range n.Elts {
+							kv, keyed := e.(*ast.KeyValueExpr)
+							if !keyed {
+								bad = append(bad, where+"a "+typeName(n.Type)+" without its fields' names")
+								break
+							} else if k, _ := kv.Key.(*ast.Ident); k != nil && k.Name == field && !c.saysFunc(kv.Value) {
+								bad = append(bad, where+"a "+typeName(n.Type)+"'s "+field+" that says what is not said with the table's words")
+							}
+						}
+					}
 				case *ast.KeyValueExpr:
 					if k, ok := n.Key.(*ast.Ident); ok && slices.Contains(subjectFields, k.Name) && !c.said(n.Value) {
 						bad = append(bad, where+"a message field not said with the table's words")
@@ -464,6 +505,10 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 						if s, ok := l.(*ast.SelectorExpr); ok && (slices.Contains(subjectFields, s.Sel.Name) || slices.Contains(slices.Collect(maps.Values(subjectLiterals)), s.Sel.Name)) &&
 							(n.Tok != token.ASSIGN || !c.said(valueAt(n.Lhs, n.Rhs, i))) {
 							bad = append(bad, where+"a message field set to what is not said with the table's words")
+						}
+						if s, ok := l.(*ast.SelectorExpr); ok && slices.Contains(slices.Collect(maps.Values(subjectSayFields)), s.Sel.Name) &&
+							(n.Tok != token.ASSIGN || !c.saysFunc(valueAt(n.Lhs, n.Rhs, i))) {
+							bad = append(bad, where+"a "+s.Sel.Name+" set to what says what is not said with the table's words")
 						}
 					}
 				}
@@ -486,7 +531,7 @@ func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 		t.Error(bad)
 	}
 	listed := slices.Concat(subjectSayers, slices.Collect(maps.Keys(subjectPassers)), slices.Collect(maps.Keys(subjectTakers)),
-		slices.Collect(maps.Keys(subjectLiterals)))
+		slices.Collect(maps.Keys(subjectLiterals)), slices.Collect(maps.Keys(subjectSayFields)))
 	for _, name := range listed {
 		if dir := listedFolders[name]; dir == "" || !declaresFunc(files, dir, name) {
 			t.Errorf("subjectSayers, subjectPassers, subjectTakers or subjectLiterals names %s, which no file of %q declares (listedFolders): "+
@@ -529,7 +574,7 @@ var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
 	"PageCreatedMessage": ".", "Message": "../pages", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
-	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../pages",
+	"GitCommit": "../store", "Landing": "../store", "Sequence": "../store", "PagesWrite": "../pages",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../tasks",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"MovePage": "../pages", "MoveFolder": "../pages", "MoveWithLinks": "../pages", "landMove": "../pages", "landTheirs": "../pages", "LandPlace": "../shared", "landAppend": "../pages", "MoveListTo": "../tasks",
@@ -583,7 +628,7 @@ func declaresFunc(files map[string]*ast.File, dir, name string) bool {
 				return true
 			}
 			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.TYPE && slices.ContainsFunc(g.Specs, func(s ast.Spec) bool {
-				return s.(*ast.TypeSpec).Name.Name == name && subjectLiterals[name] != ""
+				return s.(*ast.TypeSpec).Name.Name == name && (subjectLiterals[name] != "" || subjectSayFields[name] != "")
 			}) {
 				return true
 			}
@@ -609,6 +654,37 @@ func (cn *Content) save(slug string, paths []string) {
 	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
 	if len(bad) != 2 {
 		t.Errorf("the raw message and the unkeyed literal are to be refused, the said one taken; the guard says %q", bad)
+	}
+}
+
+// A Sequence's Say, the words of each part of a landing across stores
+// (store.LandSequence, which the guard leaves: subjectsLeft), is read
+// where the Sequence is made: a func that returns raw words, or a
+// literal without its fields' names, is refused, in a literal or set
+// after it; one that says every subject with the table is taken.
+func TestCommitWordsGuardReadsASequencesSay(t *testing.T) {
+	src := `package content
+func (cn *Content) move(slug string, l store.Landing) {
+	cn.LandSequence(l, store.Sequence{Kind: store.SequenceMove, Say: func(p store.SequencePart) string { return "Moved " + slug }})
+	cn.LandSequence(l, store.Sequence{store.SequenceMove, nil, nil})
+	cn.LandSequence(l, store.Sequence{Kind: store.SequenceMove, Say: func(p store.SequencePart) string { return commitwords.PageCreated.Say(slug) }})
+	var s store.Sequence
+	s.Say = func(p store.SequencePart) string { m := "Moved"; return m }
+	s.Say = func(p store.SequencePart) string {
+		if p.Round > 0 {
+			return commitwords.PageCreated.Say(slug)
+		}
+		return commitwords.PageCreated.Say(slug)
+	}
+}`
+	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := guardedSources(t)
+	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
+	if len(bad) != 3 {
+		t.Errorf("the two raw Says and the unkeyed literal are to be refused, the said ones taken; the guard says %q", bad)
 	}
 }
 
