@@ -897,6 +897,9 @@ func TestFinishSequencesLeftLossKeepsIntent(t *testing.T) {
 		if want := fmt.Sprintf(`A sequence %s has its part in the store "main" left`, id); !strings.Contains(log, want) || !strings.Contains(log, "main/index.md") {
 			t.Errorf("log %q, want %q and main/index.md", log, want)
 		}
+		if n := strings.Count(log, "main/index.md"); n != 1 {
+			t.Errorf("log %q names main/index.md %d times, want once", log, n)
+		}
 		if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
 			t.Errorf("intent %+v, want kept, dev landed, main left", f.Parts)
 		}

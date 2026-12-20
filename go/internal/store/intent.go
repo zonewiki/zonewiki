@@ -455,14 +455,14 @@ func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) err
 // toJudge: whether part p (its file f) of the sequence id is to be
 // judged by its files: pending, in a store of keys; false with nil where
 // it is in place as noted or a loss left (logged with its store and
-// files, kept for an admin; the walk goes on), with an error where the
+// files, each once, kept for an admin; the walk goes on), with an error where the
 // walk stops (a gain left, a state not known, a store not the wiki's).
 func toJudge(id string, p intentPart, f partFile, keys []storage.StoreKey) (bool, error) {
 	switch {
 	case p.placed():
 		return false, nil
 	case p.State == partLeft && f.loses():
-		oplog.Logf("A sequence %s has its part in the store %q left (changed meanwhile, never tried again), kept for an admin: %s", id, p.Store, strings.Join(f.rels(), ", "))
+		oplog.Logf("A sequence %s has its part in the store %q left (changed meanwhile, never tried again), kept for an admin: %s", id, p.Store, strings.Join(slices.Compact(slices.Sorted(slices.Values(f.rels()))), ", "))
 		return false, nil
 	case p.State == partLeft:
 		return false, fmt.Errorf("its gain in the store %q was left, so nothing after it lands", p.Store)
