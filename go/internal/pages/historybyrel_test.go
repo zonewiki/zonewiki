@@ -95,6 +95,8 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	mainEdit := historyByRelHead(t, pg, "main")
 	across := []storage.VersionAt{{Store: "dev", ID: storage.Version(devHead)}, {Store: "main", ID: storage.Version(mainEdit)}}
 	recent := history.RecentCommits{Tasks: map[string]history.TaskMark{devHead: {}, mainEdit: {}}} // on two roots no list has them yet (R5)
+	// alice in dev and main: since R7b a space the settings lack is no one's.
+	withGroups(t, pg, nil, "alice:dev,main")
 	if _, err := pg.undoAskedOf(access.AsUser("alice"), across, recent); !errors.Is(err, storage.ErrAcrossStores) {
 		t.Errorf("UndoAsked of a version in each store: %v; want ErrAcrossStores", err)
 	}
