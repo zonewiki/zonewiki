@@ -324,12 +324,15 @@ func TestFinishSequencesHalfDoneMoveWithTextFinished(t *testing.T) {
 
 // A loss whose files now lie in another store's folder (a layout
 // change: its rels routed to dev): noted left with its own reason, one
-// line each start, nothing landed.
+// line each start, nothing landed; a later start logs the reason it was
+// left for, also once its files are in its store again.
 func TestFinishSequencesLeftWhenFilesMovedStore(t *testing.T) {
 	st, main, _, _ := routedStore(t)
 	dir := finishKilledAt(t, st, StepPart)
 	finishRewrite(t, dir, `"main/index.md"`, `"dev/index.md"`)
 	finishRefusedLeft(t, st, main, []string{partLanded, partLeft}, "main", "its files no longer in its store", "dev/index.md")
+	finishRewrite(t, dir, `"dev/index.md"`, `"main/index.md"`)
+	finishRefusedLeft(t, st, main, []string{partLanded, partLeft}, "main", "its files no longer in its store", "main/index.md")
 }
 
 // A move whose loss takes along main/extra.md (Also: written above the

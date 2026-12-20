@@ -69,12 +69,15 @@ type intentFile struct {
 }
 
 // intentPart: a part's line in intent.json: its store, the store's head
-// when the intent was made, its state and the version it landed as.
+// when the intent was made, its state and the version it landed as;
+// where the start left it for a reason other than its files, that
+// reason (leftWhy's), logged at each later start.
 type intentPart struct {
 	Store   storage.StoreKey `json:"store"`
 	Before  string           `json:"before"`
 	State   string           `json:"state"`
 	Version string           `json:"version"`
+	Why     string           `json:"why,omitempty"`
 }
 
 // partFile: part-<n>.json, a part as it is landed.
@@ -410,11 +413,10 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 // (stopped before its first part), an error where the walk stops.
 func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) (bool, error) {
 	p, f := in.f.Parts[i], files[i]
-	why := st.leftWhy(p, f, keys)
-	if judge, err := toJudge(in.f.ID, p, f, why); !judge {
+	if judge, err := toJudge(in.f.ID, p, f); !judge {
 		return false, err
 	}
-	if why != "" {
+	if why := st.leftWhy(p, f, keys); why != "" {
 		return false, in.leave(i, files, why)
 	}
 	j, err := judgePart(ctx, pages, f)
@@ -469,6 +471,7 @@ func (in *sequenceIntent) leave(i int, files []partFile, why string) error {
 			}
 		}
 	}
+	in.f.Parts[i].Why = why
 	if err := in.note(i, partLeft, "", losses); err != nil {
 		return err
 	}
@@ -517,14 +520,15 @@ func placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) 
 // toJudge: whether part p (its file f) of the sequence id is to be
 // judged by its files: pending; false with nil where it is in place as
 // noted or a loss left, false with errLogged where it is a gain left
-// (each left one logged with why: logLeft), with an error where the
-// walk stops (a state not known, a part file of another store).
-func toJudge(id string, p intentPart, f partFile, why string) (bool, error) {
+// (each left one logged with the reason it was left for: logLeft), with
+// an error where the walk stops (a state not known, a part file of
+// another store).
+func toJudge(id string, p intentPart, f partFile) (bool, error) {
 	switch {
 	case p.placed():
 		return false, nil
 	case p.State == partLeft:
-		return false, logLeft(id, p, f, why)
+		return false, logLeft(id, p, f, p.Why)
 	case p.State != partPending:
 		return false, fmt.Errorf("its part in the store %q is %q", p.Store, p.State)
 	case f.Store != p.Store:
