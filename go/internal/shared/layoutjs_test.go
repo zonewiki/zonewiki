@@ -32,6 +32,35 @@ func TestLayoutJSHoldsPlacesFolders(t *testing.T) {
 	}
 }
 
+// js/layout.js spells the names place.StoreOf reads a store per space by
+// (js/mdtext.js storeOf): MAIN_SPACE, the words no space may be called
+// (SpaceName), and GroupNameRE's and UserNameRE's patterns, INDEX_PAGE;
+// the test fails when they drift from package place's.
+func TestLayoutJSHoldsPlacesSpaceNames(t *testing.T) {
+	b, err := fs.ReadFile(BuiltInPublic, "js/layout.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := []string{}
+	for _, w := range []string{place.PrivateWord, place.MainSpaceName, place.EveryoneEntry, place.AdminsEntry, place.SharedWord} {
+		if place.SpaceName(w) {
+			t.Errorf("place.SpaceName(%q) is true: the list below drifted", w)
+		}
+		refused = append(refused, "'"+w+"'")
+	}
+	for line, want := range map[string]string{
+		"MAIN_SPACE":     "'" + place.MainSpaceName + "'",
+		"SPACE_NAME_RE":  "/" + place.GroupNameRE.String() + "/",
+		"NO_SPACE_NAMES": "[" + strings.Join(refused, ", ") + "]",
+		"USER_NAME_RE":   "/" + place.UserNameRE.String() + "/",
+		"INDEX_PAGE":     "'" + place.IndexPage + "'",
+	} {
+		if !strings.Contains(string(b), "\nexport const "+line+" = "+want+";\n") {
+			t.Errorf("layout.js has no `export const %s = %s;`", line, want)
+		}
+	}
+}
+
 var (
 	// publicComment: a comment of the browser code, /* … */ or // to the
 	// line's end (after a space or at its start, so no URL's //).

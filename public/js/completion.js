@@ -1,6 +1,6 @@
 import { sharingOn } from './actions.js';
-import { toSlug } from './mdtext.js';
-import { SPACES, USER_MARK, USERS } from './layout.js';
+import { ONE_STORE, fromNowhere, fromPage, layoutOf, linkFor, toSlug } from './mdtext.js';
+import { MAIN_SPACE, SPACES, USER_MARK, USERS } from './layout.js';
 
 // The folders spaces/… as regexps, built from layout.js.
 const privateFolderRE = new RegExp(`^${SPACES}/(?:${USER_MARK}/[^/]+|[^${USER_MARK}/][^/]*)(?=/)`);
@@ -31,6 +31,18 @@ export function loadWikiPages() {
     // `[[` typed before the list arrived: offer it now.
     fields.forEach(update => update(true));
   }).catch(() => {});
+}
+
+// Whether rel is one of the wiki's pages, as the list has them (none before
+// it has come): a wikilink names the page as written where it is one
+// (mdtext.js resolveLink, as the server's).
+export const isWikiPage = rel => !!wikiPages?.includes(rel);
+
+// Where the text of the page (its slug; '' or null: none known) resolves
+// its links from, under the page's layout (mdtext.js fromPage, fromNowhere).
+export function linkFromPage(page) {
+  const layout = layoutOf(document.body?.dataset);
+  return page ? fromPage(layout, page) : fromNowhere(layout);
 }
 
 // Open tasks for `[[task:` completion, fetched when first needed and again
@@ -158,6 +170,26 @@ function privateFolder(where) {
 // (a leading / is the wiki's top: mdtext.ToSlug), left out where that
 // page exists (it is among the pages found).
 export function newPageOffers(q, found, where) {
+  return linkValues(newPageRels(q, found, where), where);
+}
+
+// Under a store per space a wikilink names a page as written from where the
+// text is (mdtext.js linkFor: the name inside its own space, "/<space>/…"
+// elsewhere), so each page offered (its rel) is written so, shown by its
+// rel; a page of no space's is left out. Under one store, as offered.
+function linkValues(items, where) {
+  const f = linkFromPage(where.page);
+  if (f.layout === ONE_STORE) return items;
+  return items.flatMap(m => {
+    if (typeof m !== 'string') return [m];
+    const link = linkFor(f, '', m);
+    return link ? [{ value: link, label: m }] : [];
+  });
+}
+
+function newPageRels(q, found, where) {
+  const f = linkFromPage(where.page);
+  if (f.layout !== ONE_STORE) return newSpacePageRels(q, found, f);
   const folder = privateFolder(where), name = q.trim();
   if (!folder || !name || /[|#]/.test(name) || nameInSpacesRE.test(name)) return found;
   const exact = toSlug(name), slug = `${folder}/${exact}`;
@@ -167,6 +199,21 @@ export function newPageOffers(q, found, where) {
   const space = folder.slice(`${SPACES}/`.length), group = space.startsWith(USER_MARK) ? '' : space;
   const offer = { value: `${slug}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
   return found.includes(exact) ? [exact, offer, ...shared, ...found.filter(p => p !== exact)] : [offer, ...shared, ...found];
+}
+
+// newPageOffers under a store per space: `[[idea` on a page of a space
+// but the main one offers a new page in that space (written by its name
+// alone), then a new shared page, /main/idea; each left out where it is a
+// page, as above.
+function newSpacePageRels(q, found, f) {
+  const name = q.trim(), exact = toSlug(name);
+  if (!f.spaced || f.key === MAIN_SPACE || !exact || /[|#]/.test(name) || name.startsWith('/')) return found;
+  const slug = `${f.key}/${exact}`, sharedSlug = `${MAIN_SPACE}/${exact}`;
+  const shared = wikiPages.includes(sharedSlug) ? [] : [{ value: `/${sharedSlug}|${name}`, label: `New shared page: ${name}`, meta: sharedSlug }];
+  if (wikiPages.includes(slug)) return [...found, ...shared];
+  const group = f.key.startsWith(USER_MARK) ? '' : f.key;
+  const offer = { value: `${exact}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
+  return found.includes(sharedSlug) ? [sharedSlug, offer, ...found.filter(p => p !== sharedSlug)] : [offer, ...shared, ...found];
 }
 
 // The pages offered that match q, the current space's first (its folder:

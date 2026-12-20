@@ -1,4 +1,4 @@
-import { SPACES, USER_MARK } from './layout.js';
+import { INDEX_PAGE, MAIN_SPACE, NO_SPACE_NAMES, SPACES, SPACE_NAME_RE, USER_MARK, USER_NAME_RE } from './layout.js';
 
 // ── Text functions the browser shares with the server ───────────────────────
 // Each one here does in the browser what a function of the server does (named
@@ -58,14 +58,165 @@ export function splitWikilink(inner) {
   return { page, section, label };
 }
 
-// A wikilink's inside → { href, label }, as processWikilinks (go/internal/web/render.go)
-// links it. The section's anchor is its text's id: the server first takes
-// inline markdown out of it (mdtext.SectionAnchor), which a link written
-// here seldom has.
-export function wikilinkHref(inner) {
+// A wikilink's inside → { href, label }, as wikilinker (go/internal/web/render.go)
+// links it from f (fromPage, fromSpace, fromNowhere): its page resolved by
+// resolveLink, the name as written where isPage has it, else its slug. href
+// is null where the server shows the label alone (a link f names no page
+// by). The section's anchor is its text's id: the server first takes inline
+// markdown out of it (mdtext.SectionAnchor), which a link written here
+// seldom has.
+export function wikilinkHref(inner, f, isPage = () => false) {
   const { page, section, label } = splitWikilink(inner);
   const anchor = section ? '#' + headingId(section) : '';
-  return { href: page ? `/page/${toSlug(page)}${anchor}` : anchor || '#', label };
+  if (!page) return { href: anchor || '#', label };
+  const rel = resolveLink(f, page, isPage);
+  // Under OneStore a link of no slug alone ([[???]]) leads to /page/, as before.
+  if (rel === null) return { href: f.set && f.layout === ONE_STORE && linkCandidates(f, page).length ? `/page/${anchor}` : null, label };
+  return { href: pathURL('page', rel) + anchor, label };
+}
+
+// A task title's wikilink → { href, label } (js/taskutil.js linkifyTitle),
+// from the space the task's texts resolve from (its "space", under
+// SpaceStores); by slug alone: a title asks no page whether it is there.
+export const taskTitleLink = (inner, layout, space) => wikilinkHref(inner, fromSpace(layout, space));
+
+// mdtext.PathURL: "/" and each part, every byte but a letter, a digit and
+// _ . - ~ / percent-encoded.
+export function pathURL(...parts) {
+  const keep = /[A-Za-z0-9_.~/-]/;
+  return parts.map(p => '/' + [...new TextEncoder().encode(p)].map(b => {
+    const c = String.fromCharCode(b);
+    return b < 128 && keep.test(c) ? c : '%' + b.toString(16).toUpperCase().padStart(2, '0');
+  }).join('')).join('');
+}
+
+// ── Links from where a text is ───────────────────────────────────────────────
+// place/links.go's twin for wikilinks: a From (where a text's links resolve
+// from), the page a link names and how a link to a page is written. Held to
+// the same table as the Go (go/internal/place/testdata/links.json) by
+// tests/test_js_links.py. The layout: ONE_STORE, or SPACE_STORES where the
+// page's <body data-layout> says so (js/linkfrom.js).
+
+export const ONE_STORE = 'one', SPACE_STORES = 'spaces';
+
+// The layout a page says in its <body>'s dataset (data-layout, layout.html).
+export const layoutOf = dataset => dataset?.layout === SPACE_STORES ? SPACE_STORES : ONE_STORE;
+
+// The zero From: resolves no link and writes none, in either layout.
+const NO_FROM = Object.freeze({ set: false, layout: ONE_STORE, key: '', spaced: false });
+
+// place.SpaceName, place.PrivateSpaceName.
+const spaceName = name => !NO_SPACE_NAMES.includes(name) && SPACE_NAME_RE.test(name);
+
+// place.StoreOf: { key, inner } of the store rel is kept in under layout,
+// or null where it is no one's.
+export function storeOf(layout, rel) {
+  if (layout === ONE_STORE) return { key: '', inner: rel };
+  if (layout !== SPACE_STORES) return null;
+  const [first, rest] = cut(rel, '/');
+  if (first === USER_MARK) {
+    const [user, more] = cut(rest, '/'), [name, inner] = cut(more, '/');
+    if (!USER_NAME_RE.test(user) || !spaceName(name) || name === INDEX_PAGE || inner === '') return null;
+    return { key: `${USER_MARK}/${user}/${name}`, inner };
+  }
+  if (first === SPACES || first !== MAIN_SPACE && !spaceName(first) || rest === '') return null;
+  return { key: first, inner: rest };
+}
+
+// s cut at its first sep, as Go's strings.Cut: [before, after].
+function cut(s, sep) {
+  const i = s.indexOf(sep);
+  return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + sep.length)];
+}
+
+// place.spaceKey: key is a space's store key under SpaceStores.
+const spaceKey = key => storeOf(SPACE_STORES, key + '/x')?.key === key;
+
+// place.climbsInBrowser and place.cleanRel.
+const climbsInBrowser = name => name !== '' && (name.charCodeAt(0) <= 32 || name.charCodeAt(name.length - 1) <= 32)
+  || /[\\\t\n\r]/.test(name) || name.toLowerCase().includes('%2e');
+const cleanRel = rel => rel.split('/').every(n => n !== '' && n !== '.' && n !== '..' && !climbsInBrowser(n));
+
+// mdtext.TopLink: a link from the wiki's top ("/"-led).
+const topLink = page => page.trim().startsWith('/');
+
+// place.FromPage: the From of the page rel's text (the zero From where rel
+// is no one's).
+export function fromPage(layout, rel) {
+  const s = storeOf(layout, rel);
+  if (!s || layout === SPACE_STORES && !cleanRel(s.inner)) return NO_FROM;
+  return { set: true, layout, key: s.key, spaced: true };
+}
+
+// place.FromSpace: the From of a text with no page kept in the space key
+// (a task's: its "space"); under OneStore the wiki's top.
+export function fromSpace(layout, key) {
+  if (layout === ONE_STORE) return { set: true, layout, key: '', spaced: true };
+  if (layout === SPACE_STORES && spaceKey(key)) return { set: true, layout, key, spaced: true };
+  return NO_FROM;
+}
+
+// place.FromNowhere: no space known; under SpaceStores only links that
+// name their space resolve, and every link is written so.
+export function fromNowhere(layout) {
+  if (layout === ONE_STORE) return { set: true, layout, key: '', spaced: true };
+  if (layout === SPACE_STORES) return { set: true, layout, key: '', spaced: false };
+  return NO_FROM;
+}
+
+// place.topLinkSpace: { key, inner } of a "/"-led link, or null.
+function topLinkSpace(page) {
+  const names = page.trim().replace(/^\//, '').split('/');
+  const n = names[0].trim() === USER_MARK ? 3 : 1;
+  if (names.length <= n) return null;
+  for (let i = 0; i < n; i++) names[i] = names[i].trim().toLowerCase();
+  const key = names.slice(0, n).join('/');
+  return spaceKey(key) ? { key, inner: names.slice(n).join('/') } : null;
+}
+
+// place.spaceRels: [written, slug] of a link's page inner in the space key.
+function spaceRels(key, inner) {
+  const s = toSlug(inner);
+  const rels = [cleanRel(inner) ? `${key}/${inner}` : '', s ? `${key}/${s}` : ''];
+  return rels[0] || rels[1] ? rels : null;
+}
+
+// place.linkRels: [written, slug] a link's page names from f, or null.
+function linkRels(f, page) {
+  if (!f.set) return null;
+  if (f.layout === ONE_STORE) return [page, toSlug(page)];
+  if (topLink(page)) {
+    const t = topLinkSpace(page);
+    return t && spaceRels(t.key, t.inner);
+  }
+  return f.spaced ? spaceRels(f.key, page) : null;
+}
+
+// place.LinkCandidates: the rels a link's page may name from f.
+export function linkCandidates(f, page) {
+  const out = [];
+  for (const rel of linkRels(f, page) || []) if (rel && out[0] !== rel) out.push(rel);
+  return out;
+}
+
+// place.ResolveLink: the page a link's page part (trimmed) names from f,
+// the name as written where isPage has it, else its slug; null for none.
+export function resolveLink(f, page, isPage = () => false) {
+  const rels = linkRels(f, page);
+  if (!rels) return null;
+  if (rels[0] && isPage(rels[0])) return rels[0];
+  return rels[1] || null;
+}
+
+// place.LinkFor: the page part of a link to rel written in f's text, where
+// written is what it replaces ('' for a new one); '' where f or rel is no
+// one's.
+export function linkFor(f, written, rel) {
+  if (!f.set) return '';
+  if (f.layout === ONE_STORE) return topLink(written) ? '/' + rel : rel;
+  const s = storeOf(f.layout, rel);
+  if (!s || !cleanRel(s.inner)) return '';
+  return f.spaced && s.key === f.key && !topLink(written) ? s.inner : `/${s.key}/${s.inner}`;
 }
 
 // ── Search ───────────────────────────────────────────────────────────────────

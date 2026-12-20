@@ -11,6 +11,7 @@
 import { CodeBlock, DOMSerializer, Extension, ListItem, Node, StarterKit, Table, TaskItem, TaskList, TableKit, mergeAttributes }
   from '../../vendor/tiptap/tiptap.js';
 import { tickerName, wikilinkHref } from '../mdtext.js';
+import { isWikiPage, linkFromPage } from '../completion.js';
 import { embedPatterns } from './blocks.js';
 import { ENTITY_RE, MATH_RE, OBJ, escapeText, escapesOf } from '../textescape.js';
 import { frontForm, frontSummary } from './frontform.js';
@@ -84,7 +85,7 @@ export function holdMarkedAtoms(json) {
   return { json: walk(json), put: text => text.replace(new RegExp(HELD, 'g'), () => held.shift()) };
 }
 
-function wikilinkNode(embeds) {
+function wikilinkNode(embeds, page) {
   return Node.create({
     name: 'wikilink',
     group: 'inline',
@@ -94,8 +95,9 @@ function wikilinkNode(embeds) {
     addAttributes() { return { inner: { default: '' } }; },
     parseHTML() { return []; },
     renderHTML({ node, HTMLAttributes }) {
-      const { href, label } = wikilinkHref(node.attrs.inner);
-      return ['a', mergeAttributes(HTMLAttributes, { href, class: 'wikilink zv-chip', 'data-wikilink': node.attrs.inner,
+      // From the page edited, as the server links it; no href where it names no page.
+      const { href, label } = wikilinkHref(node.attrs.inner, linkFromPage(page), isWikiPage);
+      return ['a', mergeAttributes(HTMLAttributes, { ...(href === null ? {} : { href }), class: 'wikilink zv-chip', 'data-wikilink': node.attrs.inner,
         contenteditable: 'false' }), label];
     },
     renderText: ({ node }) => `[[${node.attrs.inner}]]`,
@@ -714,7 +716,7 @@ const ZoneTable = Table.extend({
 });
 
 // The editor's extensions, the embeds' patterns built from embedKinds.
-export function zoneExtensions({ embedKinds = [] } = {}) {
+export function zoneExtensions({ embedKinds = [], page = null } = {}) {
   const embeds = embedPatterns(embedKinds);
   const kit = kitParts();
   const own = { italic: delimited(kit.italic, 'em', '*'), bold: delimited(kit.bold, 'strong', '**'),
@@ -722,7 +724,7 @@ export function zoneExtensions({ embedKinds = [] } = {}) {
     // Code inside a link or bold (**`x`**, [`x`](y)), as the pages have it.
     code: kit.code.extend({ excludes: '' }) };
   return [...Object.values({ ...kit, ...own }), TableKit.configure({ table: false }), ZoneTable, TaskList, ZoneTaskItem.configure({ nested: true }),
-    wikilinkNode(embeds), inlineRawNode(embeds), Autolink, SoftBreak, BlockRaw, BlockId];
+    wikilinkNode(embeds, page), inlineRawNode(embeds), Autolink, SoftBreak, BlockRaw, BlockId];
 }
 
 // ── Text as written ──────────────────────────────────────────────────────────

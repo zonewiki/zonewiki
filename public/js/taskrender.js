@@ -242,7 +242,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
         <input type="checkbox"${attrs({ checked: !!(task.closed_at || pending), disabled: reads })} data-id="${task.id}">
       </label>
       <div class="task-content" data-id="${task.id}">
-        ${importanceMark(task)}<span class="task-title" data-id="${task.id}">${linkifyTitle(task.title)}</span>
+        ${importanceMark(task)}<span class="task-title" data-id="${task.id}">${linkifyTitle(task.title, task.space)}</span>
       </div>
       <div class="task-actions">
         ${expandBtn}<button type="button" class="task-menu-btn" data-id="${task.id}" aria-label="More actions" aria-haspopup="menu" title="More actions">${app.MORE_ICON}</button>

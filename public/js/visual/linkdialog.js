@@ -9,7 +9,7 @@ import { Extension, NodeSelection, Plugin } from '../../vendor/tiptap/tiptap.js'
 import { sharingOn } from '../actions.js';
 import { loadWikiPages, newPageOffers, onWikiPages, pageMatches } from '../completion.js';
 import { html, putHtml } from '../html.js';
-import { wikilinkHref } from '../mdtext.js';
+import { splitWikilink } from '../mdtext.js';
 import { completionListbox } from './complete.js';
 
 let dialogs = 0;
@@ -192,7 +192,7 @@ export function linkDialog(editor, where) {
   function remove() {
     d.close();
     if (target.chip !== undefined) {
-      const text = wikilinkHref(target.inner).label;
+      const text = splitWikilink(target.inner).label;
       editor.chain().focus().insertContentAt({ from: target.chip, to: target.chip + 1 }, text ? [{ type: 'text', text }] : []).run();
     } else if (target.link) {
       editor.chain().focus().setTextSelection(target.link).unsetLink().run();

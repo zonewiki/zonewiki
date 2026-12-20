@@ -6,7 +6,7 @@
 // stamps. An ES module tasks.js imports.
 
 import TasksCore from '../tasks-core.js';
-import { taskCheckboxOffsets, wikilinkHref } from './mdtext.js';
+import { layoutOf, splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
@@ -384,16 +384,25 @@ const extAttrs = (/** @type {string} */ href) => {
 
 // Links in a title: [[wikilinks]], [label](url) (a pasted URL with the
 // name the dialog asked for) and bare URLs; the rest is text. A link to
-// anything but the web, mail or this wiki (javascript: …) stays text.
+// anything but the web, mail or this wiki (javascript: …) stays text. A
+// wikilink resolves from space, the task's (its "space"), by slug alone;
+// one that names no page from there is its label alone.
 const TITLE_LINK_RE = /\[\[([^\[\]]+)\]\]|\[([^\[\]]*)\]\(([^()\s]+)\)|(https?:\/\/[^\s<>"]+)/g;
 /** @param {string} text */
-export function linkifyTitle(text) {
+export function linkifyTitle(text, space) {
   const out = [];
   let last = 0;
   for (const m of text.matchAll(TITLE_LINK_RE)) {
     let href, label, cls = 'task-link';
-    if (m[1] !== undefined) { ({ href, label } = wikilinkHref(m[1])); cls += ' wikilink'; }
-    else if (m[3] !== undefined) { href = m[3]; label = m[2] || m[3]; }
+    if (m[1] !== undefined) {
+      ({ href, label } = taskTitleLink(m[1], layoutOf(document.body.dataset), space));
+      cls += ' wikilink';
+      if (href === null) {
+        out.push(text.slice(last, m.index), label);
+        last = (m.index ?? 0) + m[0].length;
+        continue;
+      }
+    } else if (m[3] !== undefined) { href = m[3]; label = m[2] || m[3]; }
     else { href = label = m[4]; }
     if (!SAFE_HREF_RE.test(href)) continue;
     out.push(text.slice(last, m.index), html`<a href="${href}" class="${cls}"${extAttrs(href)}>${label}</a>`);
@@ -405,7 +414,7 @@ export function linkifyTitle(text) {
 // labels, as mdtext.plain_task_title does for the server.
 export function plainTitle(text) {
   return String(text || '').replace(TITLE_LINK_RE, (all, wiki, label, url, bare) =>
-    wiki !== undefined ? wikilinkHref(wiki).label : url !== undefined ? (label || url) : bare);
+    wiki !== undefined ? splitWikilink(wiki).label : url !== undefined ? (label || url) : bare);
 }
 // What a dragged card carries, with the mouse and on touch: a chip with
 // its title beside the pointer, not a copy of the card over the list, so

@@ -1,0 +1,176 @@
+"""The browser's links from where a text is (public/js/mdtext.js) against
+the server's table of link cases.
+
+go/internal/place/testdata/links.json holds how a wikilink resolves
+(place.ResolveLink) and how a link to a page is written (place.LinkFor),
+under each layout, from a page, a space, nowhere or no From; the Go tests
+(place/links_test.go) hold place to it, this holds the JavaScript twin to
+the same rows, in Node, and pins what the chips, follow and task titles
+make of them (wikilinkHref, taskTitleLink).
+"""
+
+import functools
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+TABLE = REPO / "go" / "internal" / "place" / "testdata" / "links.json"
+
+pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+
+LAYOUTS = {"one": "one", "spaces": "spaces"}
+
+
+@functools.cache
+def _module() -> Path:
+    # As .mjs files: an older Node only loads a file as an ES module by that
+    # extension; mdtext.js imports layout.js, the copy the .mjs copy.
+    work = Path(tempfile.mkdtemp(prefix="jslinks_"))
+    js = REPO / "public" / "js"
+    (work / "mdtext.mjs").write_text((js / "mdtext.js").read_text(encoding="utf-8").replace("./layout.js", "./layout.mjs"), encoding="utf-8")
+    (work / "layout.mjs").write_text((js / "layout.js").read_text(encoding="utf-8"), encoding="utf-8")
+    return work / "mdtext.mjs"
+
+
+def run_js(body: str):
+    """What the JavaScript body (with T, mdtext.js, and from(layout, row's
+    from) in scope) writes as JSON with out(value)."""
+    script = (
+        f"const T = await import({json.dumps(_module().as_uri())});"
+        "const from = (l, f) => 'page' in f ? T.fromPage(l, f.page) : 'space' in f ? T.fromSpace(l, f.space)"
+        " : f.nowhere ? T.fromNowhere(l) : T.fromPage('none', '');"
+        "const out = v => process.stdout.write(JSON.stringify(v));" + body
+    )
+    run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    return json.loads(run.stdout)
+
+
+def _rows(section):
+    table = json.loads(TABLE.read_text(encoding="utf-8"))
+    return [(row, layout) for row in table[section] for layout in LAYOUTS if layout in row]
+
+
+def test_every_links_row_resolves_as_the_go_side():
+    rows = _rows("links")
+    got = run_js(
+        f"const rows = {json.dumps([[r, LAYOUTS[l]] for r, l in rows])};"
+        "out(rows.map(([r, l]) => { const rel = T.resolveLink(from(l, r.from), r.link, p => (r.pages || []).includes(p));"
+        " return { rel: rel ?? '', ok: rel !== null }; }));"
+    )
+    diffs = [(r["from"], r["link"], layout, g, {"rel": r[layout].get("rel", ""), "ok": r[layout].get("ok", False)})
+             for (r, layout), g in zip(rows, got)
+             if g != {"rel": r[layout].get("rel", ""), "ok": r[layout].get("ok", False)}]
+    assert not diffs
+
+
+def test_every_link_for_row_is_written_as_the_go_side():
+    rows = _rows("linkFor")
+    got = run_js(
+        f"const rows = {json.dumps([[r, LAYOUTS[l]] for r, l in rows])};"
+        "out(rows.map(([r, l]) => T.linkFor(from(l, r.from), r.written, r[l === 'one' ? 'one' : 'spaces'].rel)));"
+    )
+    diffs = [(r["from"], r["written"], layout, g, r[layout].get("want", ""))
+             for (r, layout), g in zip(rows, got) if g != r[layout].get("want", "")]
+    assert not diffs
+
+
+def test_store_of_agrees_with_place():
+    got = run_js(
+        "out(['dev/x', 'main/a/b', '~/alice/home/x', '~/alice/index/x', '~/Alice/home/x', 'spaces/dev/x',"
+        " 'private/x', 'dev', 'x'].map(r => T.storeOf('spaces', r)));"
+    )
+    assert got == [{"key": "dev", "inner": "x"}, {"key": "main", "inner": "a/b"},
+                   {"key": "~/alice/home", "inner": "x"}, None, None, None, None, None, None]
+
+
+@pytest.mark.parametrize("layout,frm,inner,pages,want", [
+    # OneStore: the slug, or the name as written where it is a page (as the server).
+    ("one", {"page": "dev/p"}, "Meeting Notes", [], "/page/meeting-notes"),
+    ("one", {"page": "dev/p"}, "Meeting Notes", ["Meeting Notes"], "/page/Meeting%20Notes"),
+    ("one", {"page": "dev/p"}, "Idea#Run it|go", [], "/page/idea#run-it"),
+    ("one", {"page": "dev/p"}, "#Top", [], "#top"),
+    ("one", {"page": "dev/p"}, "???", [], "/page/"),
+    ("one", {}, "idea", [], None),
+    # SpaceStores: a bare link in the page's space, a "/"-led one in the space it names.
+    ("spaces", {"page": "dev/p"}, "Idea", [], "/page/dev/idea"),
+    ("spaces", {"page": "dev/p"}, "/main/Idea", [], "/page/main/idea"),
+    ("spaces", {"page": "dev/p"}, "/~/alice/home/x", [], "/page/~/alice/home/x"),
+    ("spaces", {"page": "dev/p"}, "/nospace", [], None),
+    ("spaces", {"nowhere": True}, "idea", [], None),
+    ("spaces", {"nowhere": True}, "/dev/idea", [], "/page/dev/idea"),
+    ("spaces", {"space": "~/alice/home"}, "x|y", [], "/page/~/alice/home/x"),
+])
+def test_wikilink_href_from_where_the_text_is(layout, frm, inner, pages, want):
+    got = run_js(f"out(T.wikilinkHref({json.dumps(inner)}, from({json.dumps(layout)}, {json.dumps(frm)}),"
+                 f" p => {json.dumps(pages)}.includes(p)));")
+    assert got["href"] == want
+
+
+def test_a_task_titles_link_is_by_slug_and_its_space():
+    # Task lists stay slug-only: a page of the written name is never asked.
+    got = run_js("out([T.taskTitleLink('Meeting Notes', 'one', undefined), T.taskTitleLink('Meeting Notes', 'spaces', 'dev'),"
+                 " T.taskTitleLink('/main/x', 'spaces', '~/bob/home'), T.taskTitleLink('x', 'spaces', undefined)]);")
+    assert [g["href"] for g in got] == ["/page/meeting-notes", "/page/dev/meeting-notes", "/page/main/x", None]
+
+
+@functools.cache
+def _completion() -> Path:
+    # completion.js as .mjs beside the mdtext copy, actions.js stubbed (it
+    # reaches the page's DOM on import).
+    work = _module().parent
+    js = REPO / "public" / "js"
+    src = (js / "completion.js").read_text(encoding="utf-8")
+    src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./layout.js", "./layout.mjs")
+    (work / "completion.mjs").write_text(src, encoding="utf-8")
+    (work / "actions.mjs").write_text("export const sharingOn = () => false;\n", encoding="utf-8")
+    return work / "completion.mjs"
+
+
+def offers_6b4(layout: str, pages: list, q: str, found: list, page: str):
+    """newPageOffers(q, found, {page}) with the body's layout and /api/pages
+    answering pages."""
+    script = (
+        f"globalThis.document = {{ body: {{ dataset: {json.dumps({'layout': layout} if layout == 'spaces' else {})} }} }};"
+        f"globalThis.fetch = async () => ({{ json: async () => {json.dumps(pages)} }});"
+        f"const C = await import({json.dumps(_completion().as_uri())});"
+        "C.loadWikiPages(); await new Promise(r => setTimeout(r, 0));"
+        f"process.stdout.write(JSON.stringify(C.newPageOffers({json.dumps(q)}, {json.dumps(found)}, {{ page: {json.dumps(page)} }})));"
+    )
+    run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    return json.loads(run.stdout)
+
+
+def test_new_page_offers_write_each_page_as_linked_from_its_space():
+    # One store: as offered before, the folder named in full, slugs as found.
+    one = offers_6b4("one", ["spaces/~/alice/x", "idea"], "Idea", ["idea"], "spaces/~/alice/x")
+    assert one[0] == "idea"
+    assert one[1]["value"] == "spaces/~/alice/idea|Idea"
+    # A store per space: the new page by its name in its own space, the
+    # shared one as /main/…, a found page as written from the space.
+    pages = ["dev/x", "dev/notes", "main/other"]
+    spaced = offers_6b4("spaces", pages, "Idea", ["dev/notes", "main/other"], "dev/x")
+    assert spaced[0]["value"] == "idea|Idea" and spaced[0]["meta"] == "dev/idea"
+    assert spaced[1]["value"] == "/main/idea|Idea"
+    assert spaced[2] == {"value": "notes", "label": "dev/notes"}
+    assert spaced[3]["value"] == "/main/other"
+    # The main space offers no new page of its own; an existing one isn't offered.
+    assert offers_6b4("spaces", ["main/x"], "x", ["main/x"], "main/x") == [{"value": "x", "label": "main/x"}]
+
+
+def test_every_preview_names_the_page_it_renders_for():
+    # A bare /api/preview resolves from no space (fail-closed): each caller
+    # sends ?page= whenever it renders for a page, and a task's notes the
+    # list the task is going to (note_lists), whose space links resolve from.
+    js = REPO / "public" / "js"
+    calls = [(p.name, line) for p in js.rglob("*.js") for line in p.read_text(encoding="utf-8").splitlines() if "fetch(" in line and "/api/preview" in line]
+    assert calls
+    for name, line in calls:
+        assert "/api/preview?page=" in line, f"{name}: {line.strip()}"
+    assert "note_lists: [app.listGoing" in (js / "tasknotes.js").read_text(encoding="utf-8")

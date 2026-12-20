@@ -315,7 +315,7 @@ function markFresh(editor, ids) {
 function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
   const editor = new Editor({
     element: host,
-    extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst, boxKeepsText,
+    extensions: [...zoneExtensions({ embedKinds, page }), Markdown, frontFirst, boxKeepsText,
       zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder }),
       ...visualUploads(() => page || ''), TickStamp, freshMarks, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds), page: () => page || '' })],
     content: '',

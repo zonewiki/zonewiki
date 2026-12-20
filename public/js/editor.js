@@ -5,6 +5,7 @@ import { readTrail } from './chrome.js';
 import { markdownSurface } from './surface-markdown.js';
 import { taskListDialog } from './tasklist.js';
 import { markdownBlocks, wikilinkHref } from './mdtext.js';
+import { isWikiPage, linkFromPage } from './completion.js';
 import { elementBlock, goToPlace, keepPlace, markdownPrint, takePlace } from './place.js';
 import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
@@ -60,7 +61,9 @@ if (editorTextarea && previewPane) {
   async function followWikilink(wlText) {
     await afterUploads('Following the link once the files are uploaded.');
     if (surface.getText() === null) { showSaveFailed(null); return; }
-    let { href } = wikilinkHref(wlText);
+    // From this page, as the server links it; a link that names no page leads nowhere.
+    let { href } = wikilinkHref(wlText, linkFromPage(pageSlug), isWikiPage);
+    if (href === null) return;
     if (href.startsWith('#')) href = new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/') + href;
     await sync.follow(href);
   }
