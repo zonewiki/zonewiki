@@ -141,7 +141,7 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 		return storage.Landed{}, err
 	}
 	l.also = also
-	key, err := st.storeFor(l.storage())
+	key, err := st.landingStore(l.storage())
 	if err != nil {
 		return storage.Landed{}, err
 	}
@@ -306,6 +306,42 @@ func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
 	return key, pagefiles.AcrossStores(err)
 }
 
+// landingStore: the store l lands in (storeFor), where its message names
+// no other store's rel (otherStoresNamed).
+func (st *Store) landingStore(l storage.Landing) (router.Key, error) {
+	key, err := st.storeFor(l)
+	if err != nil {
+		return "", err
+	}
+	return key, st.otherStoresNamed(l.Message, key)
+}
+
+// otherStoresNamed: the write rule (design-4 4.1), where the wiki has
+// more than one store: message, landing in the store key, names a rel of
+// another (place.StoreLayout.OtherStoresWords, trailers too). On a wiki a
+// test split (SplitStores) that is an error, before anything is written;
+// else a line in the log and nil, the landing goes on: a user's own
+// summary may name any path, and the read side hides it (hidePrivateNames).
+// Under one store, nil and nothing read.
+func (st *Store) otherStoresNamed(message string, key router.Key) error {
+	st.repos.Lock()
+	layout, several, refused := st.repos.layout, len(st.repos.keys) > 1, st.repos.namesRefused
+	st.repos.Unlock()
+	if !several {
+		return nil
+	}
+	words := layout.OtherStoresWords(message, string(key))
+	if len(words) == 0 {
+		return nil
+	}
+	said := fmt.Sprintf("commit %q in the store %q names %q, a rel of the store %q", message, key, words[0].Word, words[0].Store)
+	if refused {
+		return errors.New(said + ": another store's name, nothing written")
+	}
+	oplog.Logf("%s: another store's name, landed", said)
+	return nil
+}
+
 // landPaths: Land of files on disk (l.Paths), as the git store of
 // their repository lands them (gitstore.LandPaths), in the rels inside
 // it, what it landed said in the wiki's (router.Rels); paths in two
@@ -322,7 +358,7 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 	}
 	key := router.Key("")
 	if len(rels) > 0 {
-		if key, err = st.storeFor(storage.Landing{Also: rels}); err != nil {
+		if key, err = st.landingStore(storage.Landing{Message: l.Message, Also: rels}); err != nil {
 			return storage.Landed{}, err
 		}
 	}

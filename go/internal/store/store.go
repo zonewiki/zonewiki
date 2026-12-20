@@ -45,12 +45,15 @@ type Store struct {
 	// repos: the wiki's git repositories (repos.go), each made the first
 	// time it is asked for (repoOf), and how the wiki is split among them:
 	// layout (place.StoreOf's), and keys, those a start sets up and packs
-	// (none: the one ""). Its own lock, held over the table alone.
+	// (none: the one ""), and whether a message naming another store's
+	// rel is refused (namesRefused, a test's split wiki: otherStoresNamed).
+	// Its own lock, held over the table alone.
 	repos struct {
 		sync.Mutex
-		layout place.StoreLayout
-		keys   []storage.StoreKey
-		by     map[storage.StoreKey]*repo
+		layout       place.StoreLayout
+		keys         []storage.StoreKey
+		namesRefused bool
+		by           map[storage.StoreKey]*repo
 	}
 
 	// moves: the moves' pairings read (MovePairingOf), by file; its own

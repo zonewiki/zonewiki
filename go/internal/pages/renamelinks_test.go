@@ -174,3 +174,26 @@ func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 		}
 	}
 }
+
+// pointLinksOp's commit names its target where it lies in the store of
+// the page it links on (always under OneStore), else says "a page of
+// another space", also where either's store can't be told.
+func TestLinkToSaidByStore(t *testing.T) {
+	t.Parallel()
+	ss, one := place.SpaceStores, place.OneStore
+	for _, c := range []struct {
+		l          place.StoreLayout
+		on, target string
+		want       string
+	}{
+		{one, "notes", "spaces/ops/real", "Link to spaces/ops/real on"},
+		{ss, "dev/notes", "dev/real", "Link to dev/real on"},
+		{ss, "dev/notes", "ops/real", "Link to a page of another space on"},
+		{ss, "~/alice/home/n", "~/alice/journal/j", "Link to a page of another space on"},
+		{ss, "dev/notes", "real", "Link to a page of another space on"},
+	} {
+		if got := linkToSaid(c.l, c.on, c.target); got != c.want {
+			t.Errorf("%v %s → %s: %q, want %q", c.l, c.on, c.target, got, c.want)
+		}
+	}
+}

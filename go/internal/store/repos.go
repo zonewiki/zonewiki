@@ -101,10 +101,12 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 // sibling folders (Data/main, Data/dev under place.SpaceStores), until a
 // wiki is kept so from its start. The pages are opened again at the
 // next call (OpenPages), the router before closed; a repository not
-// there yet is made by GitSetup.
+// there yet is made by GitSetup. A message naming another store's rel
+// than the one it lands in is refused from now on (otherStoresNamed), so
+// every test on such a wiki checks Zonewiki's words.
 func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) {
 	st.repos.Lock()
-	st.repos.layout, st.repos.keys = layout, slices.Clone(keys)
+	st.repos.layout, st.repos.keys, st.repos.namesRefused = layout, slices.Clone(keys), true
 	st.repos.Unlock()
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()

@@ -83,21 +83,16 @@ func TestBacklinkInOtherStoreSaysNoName(t *testing.T) {
 }
 
 // movedLinksSaidOwnNames: no commit of any store of movedLinksSaidStores
-// names another store's rel (place.StoreWords; a word that is the end
-// of one of the store's own, "alice/home/x" of "~/alice/home/x", is that
-// word read from within), and each of pointed says MovedLinksPointed.
+// names another store's rel (place.StoreLayout.OtherStoresWords, each
+// word judged where it stands: "alice/home/x" inside the path of
+// "~/alice/home/x" is that word read from within, the same text
+// elsewhere is not), and each of pointed says MovedLinksPointed.
 func movedLinksSaidOwnNames(t *testing.T, pg *Pages, pointed ...storage.StoreKey) {
 	t.Helper()
 	for _, key := range movedLinksSaidStores {
 		log := movedLinksSaidLog(t, pg, key)
-		words := place.SpaceStores.StoreWords(log)
-		for _, w := range words {
-			within := slices.ContainsFunc(words, func(o place.StoreWord) bool {
-				return o.Store == string(key) && len(o.Word) > len(w.Word) && strings.HasSuffix(o.Word, w.Word)
-			})
-			if w.Store != string(key) && !within {
-				t.Errorf("a commit of %s names %q, a rel of %s:\n%s", key, w.Word, w.Store, log)
-			}
+		for _, w := range place.SpaceStores.OtherStoresWords(log, string(key)) {
+			t.Errorf("a commit of %s names %q, a rel of %s:\n%s", key, w.Word, w.Store, log)
 		}
 		if slices.Contains(pointed, key) && !strings.Contains(log, commitwords.MovedLinksPointed.Say()) {
 			t.Errorf("%s's commits say no %q:\n%s", key, commitwords.MovedLinksPointed.Say(), log)
@@ -108,17 +103,26 @@ func movedLinksSaidOwnNames(t *testing.T, pg *Pages, pointed ...storage.StoreKey
 // An append of alice's note to a page of her home re-points a link to the
 // note in her journal in Zonewiki's landing of the journal, which names
 // no rel of her home: "Re-point the links to a moved page", not the page
-// appended to; no commit of any store names another's.
+// appended to; no commit of any store names another's. dev, whose readers
+// don't all see her home, keeps its link to the note, nothing committed.
 func TestAppendBacklinkInOtherStoreSaysNoName(t *testing.T) {
 	const note = "~/alice/home/2026-12-01_10-00-00_idea"
+	devPage := "# D\n\n[[/" + note + "]]\n"
 	pg := movedLinksSaidWiki(t, map[string]string{note: "# Idea\n\nthought\n", "~/alice/home/p": "# P\n",
-		"~/alice/journal/j": "# J\n\n[[/" + note + "]]\n", "dev/d": "# D\n\n[[/" + note + "]]\n", "main/a": "# A\n"})
+		"~/alice/journal/j": "# J\n\n[[/" + note + "]]\n", "dev/d": devPage, "main/a": "# A\n"})
+	devLog := movedLinksSaidLog(t, pg, "dev")
 	ph := sharedtest.HoldPages(t, pg)
 	if _, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), note, "~/alice/home/p", "Idea", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storePage(pg, "~/alice/journal/j.md"); !strings.Contains(got, "~/alice/home/p#") {
 		t.Errorf("the journal's page holds %q: its link not pointed at the section", got)
+	}
+	if got := storePage(pg, "dev/d.md"); got != devPage {
+		t.Errorf("dev/d holds %q, want its old link kept: %q", got, devPage)
+	}
+	if got := movedLinksSaidLog(t, pg, "dev"); got != devLog {
+		t.Errorf("dev committed for the append:\n%s\nwas\n%s", got, devLog)
 	}
 	movedLinksSaidOwnNames(t, pg, "~/alice/journal")
 }

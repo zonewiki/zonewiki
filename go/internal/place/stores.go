@@ -4,6 +4,7 @@
 package place
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
@@ -154,6 +155,22 @@ func (l StoreLayout) StoreWords(text string) []StoreWord {
 // with, the key of its store under SpaceStores and the rel it reads as;
 // false where it is no store's rel.
 func storeWordAt(text string) (n int, key, rel string, ok bool) {
+	path := text[:storePathLen(text)]
+	rel = strings.NewReplacer("%2f", "/", `\`, "/").Replace(FoldName(path))
+	if !strings.Contains(rel, "/") {
+		return 0, "", "", false
+	}
+	rel = strings.TrimRight(strings.TrimPrefix(rel, SpacesDir+"/"), "/")
+	if key, _, ok = StoreOf(SpaceStores, rel+"/."); !ok {
+		return 0, "", "", false
+	}
+	return NameWordsEnd(text, len(path)), key, rel, true
+}
+
+// storePathLen: the length of the path text starts with, as a word of
+// StoreWords reads it: over the runes of a path's name, "~", a backslash
+// and "%2F", without the runes that end no name at its end.
+func storePathLen(text string) int {
 	end := 0
 	for end < len(text) {
 		if strings.HasPrefix(strings.ToLower(text[end:min(end+3, len(text))]), "%2f") {
@@ -166,16 +183,29 @@ func storeWordAt(text string) (n int, key, rel string, ok bool) {
 		}
 		end += size
 	}
-	path := strings.TrimRightFunc(text[:end], func(r rune) bool { return r != '/' && r != '\\' && !PathNameRune(r) })
-	rel = strings.NewReplacer("%2f", "/", `\`, "/").Replace(FoldName(path))
-	if !strings.Contains(rel, "/") {
-		return 0, "", "", false
+	return len(strings.TrimRightFunc(text[:end], func(r rune) bool { return r != '/' && r != '\\' && !PathNameRune(r) }))
+}
+
+// OtherStoresWords: the words of text (StoreWords) that are rels of a
+// store other than key, the store a text is written in, each judged
+// where it stands: one that starts inside the path of a word of key's
+// own is that path read from within ("alice/home/x" and "home/x" of
+// "~/alice/home/x", "dev/plan" of "main/dev/plan" in main) and is not
+// one, while the same text anywhere else is ("dev/x" in "main/a then
+// dev/x", though main's word goes on over it, NameGoesOn). Under
+// OneStore there are none.
+func (l StoreLayout) OtherStoresWords(text, key string) []StoreWord {
+	words, own := l.StoreWords(text), FoldName(key)
+	var other []StoreWord
+	for _, w := range words {
+		inside := slices.ContainsFunc(words, func(o StoreWord) bool {
+			return o.Store == own && o.At < w.At && w.At < o.At+storePathLen(text[o.At:])
+		})
+		if w.Store != own && !inside {
+			other = append(other, w)
+		}
 	}
-	rel = strings.TrimRight(strings.TrimPrefix(rel, SpacesDir+"/"), "/")
-	if key, _, ok = StoreOf(SpaceStores, rel+"/."); !ok {
-		return 0, "", "", false
-	}
-	return NameWordsEnd(text, len(path)), key, rel, true
+	return other
 }
 
 // nameLetter: whether r is, its case folded (FoldName), an ASCII letter

@@ -640,7 +640,7 @@ const MaxSameName = 5
 // where it names slug as a page's target does (place.TargetRels).
 func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
 	f := pg.LinksFrom(on)
-	_, _, _, err := pg.ChangePageOp(ph, user, on, "Link to "+target+" on", "", func(old string) (string, error) {
+	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(pg.Layout(), on, target), "", func(old string) (string, error) {
 		masked, stash := mdtext.MaskTopLinks(mdtext.MaskCode(old))
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
@@ -657,6 +657,20 @@ func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, 
 		return text, nil
 	})
 	return err
+}
+
+// linkToSaid: the action pointLinksOp's commit says before the page on's
+// name: "Link to <target> on" where target lies in on's store (place.StoreOf
+// under l, always under OneStore); else "Link to a page of another space
+// on", which names nothing: a commit names only rels of the store it lands
+// in, and where either's store can't be told, nothing.
+func linkToSaid(l place.StoreLayout, on, target string) string {
+	key, _, ok := place.StoreOf(l, on)
+	toKey, _, toOK := place.StoreOf(l, target)
+	if ok && toOK && key == toKey {
+		return "Link to " + target + " on"
+	}
+	return "Link to a page of another space on"
 }
 
 // pointIntoSpace: text, the page slug's text as a write is to make it,

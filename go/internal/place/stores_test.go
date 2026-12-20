@@ -1,7 +1,9 @@
 package place_test
 
 import (
+	"slices"
 	"testing"
+
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 )
@@ -219,6 +221,40 @@ func TestStoreWordsSayWhereAndWhichRel(t *testing.T) {
 func TestStoreWordsNoneUnderOneStore(t *testing.T) {
 	t.Parallel()
 	if got := place.OneStore.StoreWords("Move main/a.md to dev/b.md and ~/alice/home/x"); got != nil {
+		t.Errorf("OneStore found %v", got)
+	}
+}
+
+// A text written in a store names another where a word of that store
+// stands outside the paths of the store's own words: an own path read
+// from within names nothing more, the same text after it does, also
+// where the own word's name goes on over it.
+func TestOtherStoresWordsJudgedWhereTheyStand(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text, key string
+		want      []string
+	}{
+		{"Move ~/alice/home/x to ~/alice/home/y", "~/alice/home", nil},
+		{"Move ~/ALICE/Home/x", "~/alice/home", nil},
+		{"Edit main/dev/plan", "main", nil},
+		{"Edit spaces/main/x/", "main", nil},
+		{"Edit main/dev/plan", "dev", []string{"main/dev/plan"}},
+		{"Move main/a then dev/x", "main", []string{"dev/x"}},
+		{"Edit main/dev/x and dev/x", "main", []string{"dev/x"}},
+		{"Move main/a to ~/alice/home/x", "main", []string{"~/alice/home/x", "alice/home/x", "home/x"}},
+		{"Move ~/alice/home/x", "~/alice/journal", []string{"~/alice/home/x", "alice/home/x", "home/x"}},
+		{"Edit plan", "dev", nil},
+	} {
+		var got []string
+		for _, w := range place.SpaceStores.OtherStoresWords(c.text, c.key) {
+			got = append(got, w.Word)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q in %s: %q, want %q", c.text, c.key, got, c.want)
+		}
+	}
+	if got := place.OneStore.OtherStoresWords("Move main/a to dev/b", "main"); got != nil {
 		t.Errorf("OneStore found %v", got)
 	}
 }
