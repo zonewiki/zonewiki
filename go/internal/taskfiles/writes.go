@@ -427,8 +427,9 @@ func (s *Store) plannedRaw(tl *taskLanding, path string, i int, again bool) (raw
 // (a hand edit), or before the store lands it (an Expect,
 // storage.ErrChanged): refused in ErrCorrupt's words, nothing written;
 // or, a landing across stores made in part (a task moved between owners
-// whose old file changed between the rounds, a later store's part
-// refused), not saved as a whole: a moved task in its new file and its
+// whose later store's part was refused, as changed or for another
+// reason, or is left for the start), not saved as a whole: a moved task
+// in its new file and its
 // old one both (design 10.3), which copy a later write keeps not the
 // move's to say, so the move is to be made again (the next write files
 // it once, where it says).
@@ -646,9 +647,8 @@ func sameTasks(raw []byte, text string) bool {
 // whole after placing began (a full disk) still commits also alone, as
 // landOrAlso does where the plan was refused: what was written above the
 // store is never left there uncommitted. A landing across stores made in
-// part (madeInPart) lands the registries of the parts refused alone, and
-// answers ErrChanged (not saved) where a part was refused as changed,
-// else as made. sha: the commit (Landed.Version), "" for none.
+// part (madeInPart) answers ErrChanged, not saved (madeInPartNotSaved).
+// sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
 	s.Release()
@@ -678,9 +678,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	}
 	switch {
 	case madeInPart(err):
-		if left := s.pendingPaths(regs); len(left) > 0 {
-			s.landAlso(user, message, left) // a part refused: its registries alone, as landOrAlso
-		}
+		return "", s.madeInPartNotSaved(user, message, regs, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, also) // refused, or taken back whole: also alone, as landOrAlso
 	}
@@ -688,6 +686,23 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 		return "", ErrChanged
 	}
 	return string(d.Version), err
+}
+
+// madeInPartNotSaved: landTasks' answer to a landing across stores made
+// in part (err): ErrChanged, not saved, whatever of it is left to do. A
+// moved task sits in its new file and its old one until that is done
+// (design 10.3), and a write before it keeps the copy it reads, the old
+// owner's: so the move is to be made again. A part refused as changed
+// (storage.ErrChanged: left, never landed again) has its registries
+// landed alone, as landOrAlso; a part pending, for the start, keeps them
+// in the intent, landed with its task files there (a registry landed
+// alone now would fail that part's Expect: the loss left).
+func (s *Store) madeInPartNotSaved(user asker.Asker, message string, regs []string, err error) error {
+	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
+	if left := s.pendingPaths(regs); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
+		s.landAlso(user, message, left)
+	}
+	return ErrChanged
 }
 
 // carry: what goes along with the tasks moved (Carry) in tl's landing,

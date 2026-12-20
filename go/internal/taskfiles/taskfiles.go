@@ -291,9 +291,10 @@ func (s *Store) moved() []Moved {
 
 // Touched: the ids of the tasks the write in progress changed so far, in
 // the order it came to them, and forgets them (for its commit): a task it
-// made, deleted or changed (Same), wherever it is kept now; not one that
-// only moved between files (a month's archive) or whose file was written
-// for another's sake.
+// made, deleted, changed (Same) or filed under another owner (its files'
+// owners, wasOf and nowOf: the owner is in no file, so Same can't tell),
+// wherever it is kept now; not one that only moved between one owner's
+// files (a month's archive) or whose file was written for another's sake.
 func (s *Store) Touched() []string { return s.touches().IDs() }
 
 // touches: Touched, each task with the rels of its files (Touches).
@@ -304,7 +305,7 @@ func (s *Store) touches() Touches {
 	for _, id := range t.order {
 		was, wok := t.was[id]
 		now, nok := t.now[id]
-		if !wok || !nok || !now.Same(was) {
+		if !wok || !nok || !now.Same(was) || t.wasOf[id] != t.nowOf[id] {
 			out = append(out, Touch{ID: id, Rels: t.rels[id]})
 		}
 	}

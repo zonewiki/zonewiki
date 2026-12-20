@@ -219,6 +219,63 @@ func TestTaskMoveLossChangedMeanwhileNotSaved(t *testing.T) {
 	}
 }
 
+// A task move across stores whose loss in main fails for another reason
+// than a change (main's folder unwritable after dev's gain landed:
+// nothing placed, pending for the start) answers as not saved
+// (taskfiles.ErrChanged, never pagefiles.WrittenAnyway): m1 sits in both
+// files until the start, and a write before it reads main's copy (review
+// 2 M2). The move made again, with s1 retitled beside it, lands: m1 in
+// dev's file alone, as the move titles it; the start after it lands
+// nothing over that write, no copy back in main, s1 as retitled (main's
+// part judged left: its file is no longer as the part read it).
+func TestTaskMoveLossPendingNotSavedThenMadeAgain(t *testing.T) {
+	ac := taskMove4g1Access(t)
+	dir := filepath.Join(ac.Cfg.Data, "main", "_tasks")
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	ac.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart && taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json") == "m1" {
+			mustDo(t, os.Chmod(dir, 0o555))
+			ac.Steps = nil
+		}
+		return nil
+	}
+	err := taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moved and retitled")
+	mustDo(t, os.Chmod(dir, 0o755))
+	if !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
+		t.Fatalf("the move answers %v, want it not saved", err)
+	}
+	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1 m1" {
+		t.Errorf("dev's file holds %q, main's %q; want m1 in both", dev, main)
+	}
+	if es := taskMove4g1Intents(t, ac); len(es) != 1 {
+		t.Errorf("intents %v, want the pending one", es)
+	}
+	ac.TaskFiles.Lock()
+	err = ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
+		{ID: "s1", Title: "Stays, retitled", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moved and retitled", Owner: taskmodel.SpaceOwner("dev")},
+	}, "Move task to another space")
+	ac.TaskFiles.Unlock()
+	mustDo(t, err)
+	check := func(when string) {
+		t.Helper()
+		if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1" {
+			t.Errorf("%s: dev's file holds %q, main's %q", when, dev, main)
+		}
+		if m1 := ac.TaskFiles.Find("m1"); m1 == nil || m1.Owner != taskmodel.SpaceOwner("dev") || m1.Title != "Moved and retitled" {
+			t.Errorf("%s: m1 read as %+v", when, m1)
+		}
+		if s1 := ac.TaskFiles.Find("s1"); s1 == nil || s1.Title != "Stays, retitled" {
+			t.Errorf("%s: s1 read as %+v", when, s1)
+		}
+	}
+	check("made again")
+	mustDo(t, ac.FinishSequences(t.Context()))
+	check("after the start")
+	if es := taskMove4g1Intents(t, ac); len(es) != 1 {
+		t.Errorf("intents %v after the start, want main's part left (its file changed by the write made again), kept for an admin", es)
+	}
+}
+
 // Each store's commit of a task move across stores names in its Task
 // trailers only the tasks whose old or new copy is in its files (design
 // 13.11): dev's gain m1 alone, main's loss m1 and s1, retitled in the
@@ -292,6 +349,77 @@ func TestTaskMoveRefusedPartKeepsItsRegistry(t *testing.T) {
 	}
 	if out := taskMove4g1Git(t, ac, "dev", "status", "--porcelain"); strings.Contains(out, "lists") {
 		t.Errorf("dev's registry not committed: %q", out)
+	}
+}
+
+// A task landing across stores whose later part, which holds a list's
+// registry, fails for another reason than a change (its folder
+// unwritable: nothing placed, pending for the start) keeps that registry
+// in the part, for the start, never landed alone now (review 2 L4): one
+// landed alone would fail the part's Expect at the start, the loss left,
+// the moved task in both files for good. The start lands the part whole:
+// each registry holds the list, each store's files committed, m1 in
+// dev's file alone, no intent left.
+func TestTaskMovePendingPartLandsItsRegistryAtTheStart(t *testing.T) {
+	ac := taskMove4g1Access(t)
+	var blocked string
+	t.Cleanup(func() {
+		if blocked != "" {
+			os.Chmod(blocked, 0o755)
+		}
+	})
+	ac.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepPart && blocked == "" {
+			other := map[string]string{"main": "dev", "dev": "main"}[strings.SplitN(l.Writes[0].Rel, "/", 2)[0]]
+			blocked = filepath.Join(ac.Cfg.Data, other, "_tasks")
+			if _, err := os.Stat(blocked); errors.Is(err, fs.ErrNotExist) {
+				blocked = filepath.Dir(blocked) // its folder not there yet: its store's
+			}
+			mustDo(t, os.Chmod(blocked, 0o555))
+		}
+		return nil
+	}
+	land := ac.TaskFiles.Land
+	ac.TaskFiles.Land = func(user, message string, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+		if blocked != "" {
+			mustDo(t, os.Chmod(blocked, 0o755)) // only the part fails: a landing of its registry alone would land
+		}
+		return land(user, message, tasks, l)
+	}
+	ac.TaskFiles.Lock()
+	var paths []string
+	for _, o := range []Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
+		p, err := ac.TaskFiles.WriteListsOf(o, &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "weed"}}})
+		mustDo(t, err)
+		paths = append(paths, p...)
+	}
+	err := ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
+		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moves", Owner: taskmodel.SpaceOwner("dev")},
+	}, "Move task to another space", paths...)
+	ac.TaskFiles.Unlock()
+	ac.Steps, ac.TaskFiles.Land = nil, land
+	if blocked != "" {
+		mustDo(t, os.Chmod(blocked, 0o755))
+	}
+	if blocked == "" || !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
+		t.Fatalf("the write answers %v (blocked %q), want a later part pending, not saved", err, blocked)
+	}
+	mustDo(t, ac.FinishSequences(t.Context()))
+	if es := taskMove4g1Intents(t, ac); len(es) > 0 {
+		t.Errorf("intents %v after the start, want the part landed", es)
+	}
+	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1" {
+		t.Errorf("after the start: dev's file holds %q, main's %q", dev, main)
+	}
+	for _, p := range paths {
+		if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), "weed") {
+			t.Errorf("the registry %s holds %q (%v), want the list weed", p, b, err)
+		}
+	}
+	for _, key := range []string{"main", "dev"} {
+		if out := taskMove4g1Git(t, ac, key, "status", "--porcelain"); out != "" {
+			t.Errorf("%s not committed: %q", key, out)
+		}
 	}
 }
 

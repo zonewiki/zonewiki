@@ -475,6 +475,26 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 	}
 }
 
+// A task moved to another owner's files, nothing else of it changed (the
+// owner isn't in the file, so Task.Same holds), is the write's: its
+// commit names it (docs/spec/tasks.md, review 4g1 round 2 L5); the task
+// beside it, its file written for its sake, isn't named.
+func TestACommitNamesATaskMovedToAnotherOwnerAlone(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("a", taskmodel.SharedOwner(), ""), task("b", taskmodel.SharedOwner(), "")}, nil, "Write")
+	f.rewrite(t, "alice", "Move to alice", func(active, closed []*Task) ([]*Task, []*Task) {
+		for _, x := range active {
+			if x.ID == "a" {
+				x.Owner = taskmodel.UserOwner("alice")
+			}
+		}
+		return active, closed
+	})
+	if got := f.touched[len(f.touched)-1]; !reflect.DeepEqual(got, []string{"a"}) {
+		t.Errorf("moved to alice's files alone: %v, want a", got)
+	}
+}
+
 // CatchUp is asked before the first file of a write is written, with the
 // files the write changes (not one it leaves as it is); a write that holds
 // view already doesn't ask it.
