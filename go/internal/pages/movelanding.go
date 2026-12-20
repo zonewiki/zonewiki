@@ -83,7 +83,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	}
 	defer func() { pg.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	others, firstErr := pg.othersFirst(ph, user, first, pg.writtenBy(written)), error(nil)
-	mine, failed, old, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across))
+	mine, failed, old, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across), across.oldName())
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
@@ -171,6 +171,16 @@ func (a *movedAcross) movedPartSaid(p store.SequencePart) string {
 		return commitwords.FolderMovedHere.Say(a.new) + a.suffix
 	}
 	return commitwords.PageMovedHere.Say(a.new) + a.suffix
+}
+
+// oldName: the old name a's move leaves (a page's slug, a folder's),
+// as the mover's answer names it where an old copy stays (oldCopiesKept);
+// "" for a nil a (a move in one store).
+func (a *movedAcross) oldName() string {
+	if a == nil {
+		return ""
+	}
+	return a.old
 }
 
 // moveNotWritten: the failure of a move's landing with nothing moved,
@@ -315,9 +325,9 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // at its old name, expecting the stamp of that read (a move From
 // another store is refused). mine: the files whose links it changed;
 // failed: the MayFail texts that failed and the task files that
-// couldn't be planned (their links left); old: the old names it left
-// (oldCopiesKept), the move made.
-func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error, seq *store.Sequence) (mine []string, failed, old, err error) {
+// couldn't be planned (their links left); old: the old copies it left
+// (oldCopiesKept, naming oldAt, the move's old name), the move made.
+func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error, seq *store.Sequence, oldAt string) (mine []string, failed, old, err error) {
 	files, expect := pg.moveLands(m, plan, seq != nil)
 	l := store.Landing{User: user.Name, Message: message, Expect: expect}
 	pg.TaskFiles.Lock()
@@ -327,7 +337,7 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
-	if old = oldCopiesKept(landed.Sequence); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
+	if old = oldCopiesKept(landed.Sequence, oldAt); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		oplog.Logf("a move by %s, made: %v", user.Name, err)
 		err = nil
 	}
@@ -385,18 +395,19 @@ func (pg *Pages) storeOfFile(path string) string {
 }
 
 // oldCopiesKept: what the move landed as s left at its old names, its
-// new ones in place: a LinksLeft saying an old copy was kept (one that
-// changed meanwhile, refused as such, or one not taken away as a write
-// beside the new ones failed: Stopped; either for good, left to the
-// mover) or is taken away at the next start (Pending); nil where every
-// old name is taken away, or the move wasn't landed as a sequence.
-func oldCopiesKept(s store.SequenceLanded) error {
+// new ones in place: a LinksLeft saying an old copy was kept at at, the
+// move's old name (one that changed meanwhile, refused as such, or one
+// not taken away as a write beside the new ones failed: Stopped; either
+// for good, its intent kept for an admin, left to the mover to remove)
+// or is taken away at the next start (Pending); nil where every old
+// name is taken away, or the move wasn't landed as a sequence.
+func oldCopiesKept(s store.SequenceLanded, at string) error {
 	left, pending := len(s.Left) > 0 || s.Stopped, len(s.Pending) > 0
 	if !left && !pending {
 		return nil
 	}
 	err := fmt.Errorf("a move %s kept old copies: left in %q (stopped %t), pending in %q", s.ID, s.Left, s.Stopped, s.Pending)
-	return &LinksLeft{err: err, oldLeft: left, oldPending: pending}
+	return &LinksLeft{err: err, oldLeft: left, oldPending: pending, oldAt: at}
 }
 
 // moverWritesTasks: owner's task files are the mover's to re-point in

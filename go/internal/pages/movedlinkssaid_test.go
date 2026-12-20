@@ -35,8 +35,8 @@ func movedLinksSaidPages(t *testing.T) *Pages {
 // (movedLinksSaidPages).
 func movedLinksSaidWiki(t *testing.T, pages map[string]string) *Pages {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
-		t.Skip("no git, or the wiki kept in another store")
+	if store.OpenerInUse() != nil { // git is the test image's: never skipped for it
+		t.Skip("the wiki kept in another store")
 	}
 	pg := testPages(t, pages)
 	pg.SplitStores(place.SpaceStores, movedLinksSaidStores)

@@ -485,9 +485,10 @@ func TestSequenceTaskTrailersPerPart(t *testing.T) {
 // any part that loses: an upload moved from main to dev whose bytes
 // can't be written in dev stays in main (Stopped), nothing of it lost,
 // and its intent kept with the loss left (never tried, for an admin):
-// an intent is removed only where every part is in place. Each part
-// notes why (dev's write failed, main's files the only copy), which the
-// start logs, never "changed meanwhile".
+// the only record that main's copy is a stale duplicate; an intent is
+// removed only where every part is in place. Each part notes why (dev's
+// write failed, main's files the only copy), which the start logs,
+// never "changed meanwhile".
 func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"

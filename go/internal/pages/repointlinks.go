@@ -11,8 +11,10 @@
 package pages
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -353,7 +355,7 @@ func moreLinksLeft(left ...error) error {
 			m = l
 		default:
 			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted,
-				oldLeft: m.oldLeft || l.oldLeft, oldPending: m.oldPending || l.oldPending}
+				oldLeft: m.oldLeft || l.oldLeft, oldPending: m.oldPending || l.oldPending, oldAt: cmp.Or(m.oldAt, l.oldAt)}
 		}
 	}
 	if m == nil {
@@ -408,15 +410,18 @@ func leafErrors(errs []error) []error {
 // still at its old name (oldCopiesKept). Not a failure: the routes go on
 // as after a move (it is logged), the MCP tools say so (partly). What it
 // says names no file: which it is, and why, is for Zonewiki's log alone
-// (ErrLogDetail). As an error it says only that links were left (left),
+// (ErrLogDetail); only an old copy's place, the move's own old name the
+// mover gave (oldAt), is said. As an error it says only that links were left (left),
 // that links re-pointed in a place its reader sees aren't committed yet
 // (uncommitted: landTheirs), that an old copy was kept, as it changed
-// meanwhile or a write beside the new failed (oldLeft), that an old copy
-// is taken away at the next start (oldPending), or several of these.
+// meanwhile or a write beside the new failed (oldLeft: the page twice
+// until the mover removes the old copy), that an old copy is taken away
+// at the next start (oldPending), or several of these.
 type LinksLeft struct {
 	err                 error
 	left, uncommitted   bool
 	oldLeft, oldPending bool
+	oldAt               string
 }
 
 func (e *LinksLeft) Error() string {
@@ -427,8 +432,8 @@ func (e *LinksLeft) Error() string {
 	}{
 		{e.left, "not every link to it could be re-pointed (check_links finds them)"},
 		{e.uncommitted, "links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"},
-		{e.oldLeft, "its old copy is still at the old name, as it changed meanwhile or a write beside it failed"},
-		{e.oldPending, "its old copy is taken away at Zonewiki's next start"},
+		{e.oldLeft, fmt.Sprintf("its old copy is still at “%s”, as it changed meanwhile or a write beside it failed: check it, and remove it there", e.oldAt)},
+		{e.oldPending, fmt.Sprintf("its old copy at “%s” is taken away at Zonewiki's next start", e.oldAt)},
 	} {
 		if w.on {
 			said = append(said, w.said)

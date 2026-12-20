@@ -49,16 +49,17 @@ func movedAcrossTrailer(msg string) string {
 	return regexp.MustCompile(`(?m)^Zone-Move: \S+$`).FindString(msg)
 }
 
-// movedAcrossIntents: the intents of sequences not yet finished, of
-// every store (.zone/sequences of each).
+// movedAcrossIntents: the intents of sequences not yet finished (the
+// wiki's .zone/sequences).
 func movedAcrossIntents(t *testing.T, pg *Pages) []string {
 	t.Helper()
 	var left []string
-	for _, key := range movedLinksSaidStores {
-		entries, _ := os.ReadDir(filepath.Join(pg.Cfg.Data, filepath.FromSlash(string(key)), ".zone", "sequences"))
-		for _, e := range entries {
-			left = append(left, string(key)+": "+e.Name())
-		}
+	entries, err := os.ReadDir(pg.StatePath("sequences"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		left = append(left, e.Name())
 	}
 	return left
 }
@@ -170,8 +171,8 @@ func TestMoveAcrossStoresStopBetweenPartsThenStart(t *testing.T) {
 
 // A page changed by hand at its old name between the gain and the loss
 // is left there (the loss refused, ErrChanged): the move is made, its
-// answer a note that the old copy is still at the old name, which keeps
-// the hand's text; no intent is left.
+// answer a note that the old copy is still at its old name, which keeps
+// the hand's text; the intent is kept, for an admin.
 func TestMoveAcrossStoresOldCopyChangedIsLeft(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
 	pg.Steps = func(step store.Step, _ store.Landing) error {
@@ -185,7 +186,7 @@ func TestMoveAcrossStoresOldCopyChangedIsLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(note, "old copy is still at the old name") {
+	if !strings.Contains(note, "old copy is still at “main/a”") {
 		t.Errorf("the move's note is %q, want it to say the old copy is left", note)
 	}
 	if got := storePage(pg, "main/a.md"); got != "# A by hand\n" {
@@ -194,7 +195,66 @@ func TestMoveAcrossStoresOldCopyChangedIsLeft(t *testing.T) {
 	if storePage(pg, "dev/a.md") == "" {
 		t.Error("dev/a not there")
 	}
+	if left := movedAcrossIntents(t, pg); len(left) != 1 {
+		t.Errorf("a move whose loss was left keeps intents %q, want its own", left)
+	}
+}
+
+// A loss stopped as a write beside the new copies failed (Stopped: the
+// store's TestSequenceFailedGainStopsBeforeLosses keeps its intent for
+// an admin) is a move made whose answer says where the old copy stays
+// and that the mover removes it; one changed meanwhile (Left) the same.
+// (No door reaches a page's write failing after the move's reads but
+// the fault points: a change there is refused as changed.)
+func TestMoveAcrossStoresOldCopyKeptSaysWhere(t *testing.T) {
+	for _, s := range []store.SequenceLanded{{ID: "m", Stopped: true}, {ID: "m", Left: []storage.StoreKey{"main"}}} {
+		var left *LinksLeft
+		if err := oldCopiesKept(s, "main/a"); !errors.As(err, &left) || !strings.Contains(err.Error(), "old copy is still at “main/a”") || !strings.Contains(err.Error(), "remove it there") {
+			t.Errorf("%+v: %v, want a note saying where the old copy is", s, err)
+		}
+	}
+	if err := oldCopiesKept(store.SequenceLanded{ID: "m"}, "main/a"); err != nil {
+		t.Errorf("every old copy taken away: %v, want nil", err)
+	}
+}
+
+// A loss that fails otherwise than as changed (the folder its removal
+// sets the old file aside in can't be made) waits for the next start:
+// the mover is told the old copy at main/a is taken away then, and the
+// start takes it away, no intent left.
+func TestMoveAcrossStoresOldCopyPendingTillStart(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
+	aside := pg.StatePath("aside")
+	pg.Steps = func(step store.Step, _ store.Landing) error {
+		if step != store.StepPart {
+			return nil
+		}
+		pg.Steps = nil
+		if err := os.RemoveAll(aside); err != nil {
+			return err
+		}
+		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
+	}
+	note, err := Partly(movedAcrossRename(t, pg, "main/a", "dev/a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(note, "old copy at “main/a” is taken away at Zonewiki's next start") {
+		t.Errorf("the move's note is %q, want the old copy taken away at the next start", note)
+	}
+	if storePage(pg, "main/a.md") == "" || storePage(pg, "dev/a.md") == "" {
+		t.Fatalf("main/a %q, dev/a %q: want the page in both till the start", storePage(pg, "main/a.md"), storePage(pg, "dev/a.md"))
+	}
+	if err := os.Remove(aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := pg.FinishSequences(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := storePage(pg, "main/a.md"); got != "" {
+		t.Errorf("the start left main/a: %q", got)
+	}
 	if left := movedAcrossIntents(t, pg); len(left) != 0 {
-		t.Errorf("a move whose loss was left leaves intents: %q", left)
+		t.Errorf("intents %q after the start, want none", left)
 	}
 }

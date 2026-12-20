@@ -200,8 +200,10 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 // write: no loss is pending in the intent unless every gain before it
 // is landed or still to be tried. After a failed MayFail write those
 // losses aren't landed (Stopped), the intent kept with them left, for
-// an admin (removed only where every part is in place, as closeSequence
-// says; a gain after them still pending, for the start). A note that
+// an admin: the only record that the old copies are stale duplicates
+// (removed only where every part is in place, as closeSequence says; a
+// gain after them still pending, for the start; the start logs it,
+// OpenSequences lists it). A note that
 // fails stops before the next part.
 func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceIntent, parts []seqPart) error {
 	failed := false
@@ -209,6 +211,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 	for i, p := range parts {
 		if failed && p.Loses() { // noted left with the failed gain: the intent kept, for an admin
 			s.Stopped = true
+			oplog.Logf("a sequence %s: a write failed, so its part in the store %q, which takes files away, was left: its intent kept for an admin", in.f.ID, p.Key)
 			return fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
 		}
 		d, err := st.LandWrites(ctx, p.l)
