@@ -410,7 +410,7 @@ The `Zone-Tasks` header is a word that changes with every write of tasks or list
 
 `POST /api/tasks/lists` is New list… in the dialog that moves tasks to a list (A new list for the tasks in `docs/spec/tasks.md`).
 `for` is New list…'s For (`""` or `main` the main space, `group:<space>`, `private`, `private:<space>` one of the asker's private spaces); any other word is refused as a space one isn't in is, and `private: true` (for `"private"`) beside a `for` naming another space is refused.
-It answers 201 `{ref, name, private, space, space_title, pinned}` (pinned beside the user's other pins, never as their first), a refusal `{error}`.
+It answers 201 `{ref, name, private, space, space_title, pinned}` (pinned beside the user's other pins, never as their first; on a wiki with a store per space also `store`, the space its tasks' texts link from), a refusal `{error}`.
 
 ### Closed tasks
 
