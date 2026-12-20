@@ -23,7 +23,7 @@ internal/pagefiles 218/295 73.9%
 internal/pages 3247/3683 88.2%
 internal/people 978/1042 93.9%
 internal/place 638/639 99.8%
-internal/reformat 107/108 99.1%
+internal/reformat 283/287 98.6%
 internal/refusal 0/8 0.0%
 internal/render 1108/1157 95.8%
 internal/router 586/645 90.9%
@@ -32,12 +32,12 @@ internal/said 0/2 0.0%
 internal/search 836/997 83.9%
 internal/semantic 516/600 86.0%
 internal/settingsfile 151/158 95.6%
-internal/shared 627/1130 55.5%
+internal/shared 632/1135 55.7%
 internal/shared/sharedtest 42/43 97.7%
 internal/spaces 2007/2335 86.0%
 internal/storage 389/391 99.5%
 internal/storage/storagetest 0/1541 0.0%
-internal/store 1676/1919 87.3%
+internal/store 1787/2041 87.6%
 internal/taskfiles 1440/1560 92.3%
 internal/tasklogic 430/601 71.5%
 internal/taskmodel 205/212 96.7%
