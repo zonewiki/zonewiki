@@ -523,27 +523,47 @@ func TestFormatStageRewritesTasksAndRegistries(t *testing.T) {
 	}
 }
 
-// Under umask 022, every file the stage writes or copies into the new
-// .zone (config, a space's file with its grants, a draft, secret_key, a
-// watch file State writes)
-// is owner-only, and so are their folders, as the live wiki keeps them.
-func TestFormatStageStateOwnerOnly(t *testing.T) {
+// Under umask 022, the stage's new .zone keeps each copied file's and
+// folder's mode exactly, as the live wiki left it: its secrets (config,
+// grants, the spaces' member lists, a draft, secret_key) owner-only, a
+// narrower file narrow, usage/counts.json one a host may read, state/
+// as .zone. A file State writes (a watch file) is owner-only.
+func TestFormatStageStateModes(t *testing.T) {
 	defer syscall.Umask(syscall.Umask(0o022))
 	dir, getenv := formatFrameWiki(t)
-	formatFrameWrite(t, dir, ".zone/drafts/alice/spaces/dev/b.json", `{"text":"unsaved"}`)
-	formatFrameWrite(t, dir, ".zone/secret_key", "key")
-	formatFrameWrite(t, dir, ".zone/watch/alice.json", `{"watch": {"spaces/dev/b": 1}}`)
+	for rel, text := range map[string]string{"grants": "{}", "secret_key": "key", "removed-users": "bob\n", "usage/counts.json": "{}",
+		"drafts/alice/spaces/dev/b.json": `{"text":"unsaved"}`, "watch/alice.json": `{"watch": {"spaces/dev/b": 1}}`} {
+		formatFrameWrite(t, dir, ".zone/"+rel, text)
+	}
+	for rel, mode := range map[string]fs.FileMode{"grants": 0o600, "secret_key": 0o600, "removed-users": 0o400, "usage/counts.json": 0o644,
+		"drafts": 0o700, "drafts/alice": 0o700, "drafts/alice/spaces": 0o700, "drafts/alice/spaces/dev": 0o700, "drafts/alice/spaces/dev/b.json": 0o600} {
+		if err := os.Chmod(filepath.Join(dir, ".zone", filepath.FromSlash(rel)), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]fs.FileMode{}
+	for _, rel := range []string{".", "config", "spaces", "spaces/dev", "grants", "secret_key", "removed-users", "usage", "usage/counts.json", "watch",
+		"drafts", "drafts/alice", "drafts/alice/spaces", "drafts/alice/spaces/dev", "drafts/alice/spaces/dev/b.json"} {
+		st, err := os.Stat(filepath.Join(dir, ".zone", filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[rel] = st.Mode()
+	}
+	if want["config"] != 0o600 || want["spaces/dev"] != 0o600 || want["usage/counts.json"] != 0o644 || want["."] != fs.ModeDir|0o755 {
+		t.Fatalf("the live wiki's modes: %v", want)
+	}
+	want["watch/alice.json"] = 0o600 // State writes it, from a 0o644 one
 	state := filepath.Join(dir, ".zone", "format", "state")
-	modes := map[string]fs.FileMode{}
+	got := map[string]fs.FileMode{}
 	atStep := func(step string) error {
 		if step == "verified" {
-			for _, rel := range []string{".", "config", "spaces", "spaces/dev", "secret_key", "watch", "watch/alice.json", "drafts", "drafts/alice", "drafts/alice/spaces/dev", "drafts/alice/spaces/dev/b.json"} {
-				st, err := os.Stat(filepath.Join(state, filepath.FromSlash(rel)))
-				if err != nil {
+			for rel := range want {
+				if st, err := os.Stat(filepath.Join(state, filepath.FromSlash(rel))); err != nil {
 					t.Error(err)
-					continue
+				} else {
+					got[rel] = st.Mode()
 				}
-				modes[rel] = st.Mode()
 			}
 		}
 		return nil
@@ -551,16 +571,9 @@ func TestFormatStageStateOwnerOnly(t *testing.T) {
 	if code, _, errs := formatStageRun(t, getenv, atStep, "--dry-run"); code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	for rel, mode := range modes {
-		want := fs.FileMode(0o600)
-		if mode.IsDir() {
-			want = fs.ModeDir | 0o700
+	for rel, mode := range want {
+		if got[rel] != mode {
+			t.Errorf("%s: %v, want %v", rel, got[rel], mode)
 		}
-		if mode != want {
-			t.Errorf("%s: %v, want %v", rel, mode, want)
-		}
-	}
-	if len(modes) != 11 {
-		t.Errorf("%d of 11 entries seen", len(modes))
 	}
 }

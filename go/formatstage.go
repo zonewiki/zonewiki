@@ -497,7 +497,7 @@ func (r *formatRun) stageState(in reformat.StateIn, staged *formatStaged) error 
 	}
 	for _, name := range slices.Sorted(maps.Keys(out.Write)) {
 		if err := r.writing(func() error {
-			return writeStateFile(r.stageDir("state", filepath.FromSlash(name)), "", out.Write[name])
+			return writeStateFile(r.stageDir("state", filepath.FromSlash(name)), out.Write[name])
 		}); err != nil {
 			return formatStop("state", "%s can't be written into the stage (%v)", name, err)
 		}
@@ -507,7 +507,8 @@ func (r *formatRun) stageState(in reformat.StateIn, staged *formatStaged) error 
 
 // copyState: each file of the old .zone that State neither writes nor
 // archives, and that the stage keeps (reformat.StateKept), copied into
-// the stage's state/; anything there but a file or a folder an error.
+// the stage's state/, and each folder made there (state/ for .zone
+// itself); anything there but a file or a folder an error.
 func (r *formatRun) copyState(out reformat.StateOut) error {
 	old := store.StateDirIn(r.data)
 	return filepath.WalkDir(old, func(p string, d fs.DirEntry, err error) error {
@@ -515,38 +516,56 @@ func (r *formatRun) copyState(out reformat.StateOut) error {
 			return err
 		}
 		rel, err := filepath.Rel(old, p)
-		if err != nil || rel == "." {
+		if err != nil {
 			return err
 		}
 		name := filepath.ToSlash(rel)
 		switch {
+		case rel == ".":
 		case !reformat.StateKept(name, d.IsDir()) || formatArchived(name, out.Archive):
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		case d.IsDir():
-			return nil
 		case !d.Type().IsRegular():
 			return fmt.Errorf("%s is no file", p)
 		}
 		if _, written := out.Write[name]; written {
 			return nil
 		}
-		return r.writing(func() error { return writeStateFile(r.stageDir("state", rel), p, nil) })
+		return r.writing(func() error { return copyStateEntry(p, r.stageDir("state", rel), d) })
 	})
 }
 
-// writeStateFile: the new file p of the stage's state/, its folders made:
-// from copied, or b written where from is "". Every one owner-only (0o600,
-// its folders 0o700), whatever the umask, as the live wiki keeps .zone's
-// secrets: config's and grants' hashes, drafts, secret_key.
-func writeStateFile(p, from string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+// copyStateEntry: the old .zone's file or folder p copied to dst with
+// p's mode exactly, whatever the umask, as the live wiki left it (its
+// secrets owner-only, usage/counts.json one a host may read): a folder
+// made empty, its entries copied after it.
+func copyStateEntry(p, dst string, d fs.DirEntry) error {
+	info, err := d.Info()
+	if err != nil {
 		return err
 	}
-	if from != "" {
-		return copyFormatFile(from, p, 0o600)
+	mode := info.Mode().Perm()
+	if d.IsDir() {
+		err = os.Mkdir(dst, mode)
+	} else {
+		err = copyFormatFile(p, dst, mode)
+	}
+	if err != nil {
+		return err
+	}
+	return os.Chmod(dst, mode)
+}
+
+// writeStateFile: b written to the new file p of the stage's state/
+// (State's), its folders made where copyState made none. Owner-only
+// (0o600, new folders 0o700), whatever the umask, as the live wiki keeps
+// what State writes: config's and grants' hashes, drafts, watch files.
+func writeStateFile(p string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
 	}
 	return createFormatFile(p, b, 0o600)
 }
