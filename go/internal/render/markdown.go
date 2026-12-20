@@ -17,6 +17,7 @@
 package render
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	gohtml "html"
@@ -119,7 +120,7 @@ var typographer = extension.NewTypographer(extension.WithTypographicSubstitution
 // Markdown renders src; inline renders it as one paragraph's inline
 // content (no headings, lists, quotes …). Where Env.Refuses is set, the
 // whole of what it renders, as the browser gets it, is read once for the
-// hrefs to drop (dropRefusedHrefs): a tag raw HTML leaves open may take
+// hrefs to blank (dropRefusedHrefs): a tag raw HTML leaves open may take
 // in the markdown text after it.
 func Markdown(src string, env *Env, inline bool) string {
 	pool := &blockRenderers
@@ -163,10 +164,11 @@ var (
 
 // quoteWriter: goldmark's writer (html.DefaultWriter), its "'" written
 // as &#39;, as it writes a '"' as &quot;: in text, code spans, code
-// blocks, titles and math. So an href=' … in the render is the writer's
-// raw HTML alone, never a quote the text shows, which would open a value
-// running to the render's end for the refused-href scan
-// (dropRefusedHrefs), taking the rest of the render with it.
+// blocks, titles and math (in URLs: quotedURL). So an href=' … in the
+// render is the writer's raw HTML alone, never a quote the text shows,
+// which would open a value running to the render's end for the
+// refused-href scan (dropRefusedHrefs), taking the rest of the render
+// with it.
 type quoteWriter struct{}
 
 func (quoteWriter) Write(w util.BufWriter, src []byte) {
@@ -220,7 +222,9 @@ func (q quoteEscaper) WriteRune(r rune) (int, error) {
 }
 
 func newMDRenderer(inline bool) *mdRenderer {
-	m := &mdRenderer{transformer: &zoneTransformer{}, renderer: &zoneRenderer{}}
+	m := &mdRenderer{transformer: &zoneTransformer{}, renderer: &zoneRenderer{goldmark: funcsByKind{}}}
+	// goldmark's renderers, with the options of WithRendererOptions below.
+	html.NewRenderer(html.WithUnsafe(), html.WithXHTML(), html.WithWriter(quoteWriter{})).RegisterFuncs(m.renderer.goldmark)
 	opts := []goldmark.Option{
 		goldmark.WithExtensions(extension.Table, extension.Strikethrough,
 			extension.NewLinkify(extension.WithLinkifyURLRegexp(urlRE)),
@@ -669,6 +673,7 @@ func uniqueSlug(slug string, seen map[string]bool) string {
 type zoneRenderer struct {
 	env      *Env
 	sections int
+	goldmark funcsByKind // goldmark's own renderers, as newMDRenderer sets them up
 }
 
 func (r *zoneRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
@@ -681,6 +686,47 @@ func (r *zoneRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindMathBlock, r.mathBlock)
 	reg.Register(kindWikilink, r.wikilink)
 	reg.Register(kindMention, r.mention)
+	for _, k := range []ast.NodeKind{ast.KindLink, ast.KindImage, ast.KindAutoLink} {
+		reg.Register(k, quotedURL(r.goldmark[k]))
+	}
+}
+
+// funcsByKind: a renderer.NodeRendererFuncRegisterer that keeps what is
+// registered.
+type funcsByKind map[ast.NodeKind]renderer.NodeRendererFunc
+
+func (f funcsByKind) Register(k ast.NodeKind, fn renderer.NodeRendererFunc) { f[k] = fn }
+
+// quotedURL: base, the renderer of a link, an image or an autolink, with
+// each "'" in the tag it writes (the URL; quoteWriter writes a title's
+// and an alt's as &#39;) as %27, and in the text after it (an
+// autolink's) as &#39;. The browser reads the same URL and text, and the
+// refused-href scan (dropRefusedHrefs) no quote opening a value that
+// runs to the render's end, taking the rest of the render with it.
+func quotedURL(base renderer.NodeRendererFunc) renderer.NodeRendererFunc {
+	return func(w util.BufWriter, src []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+		var url, label []byte
+		switch n := node.(type) {
+		case *ast.Link:
+			url = n.Destination
+		case *ast.Image:
+			url = n.Destination
+		case *ast.AutoLink:
+			url, label = n.URL(src), n.Label(src)
+		}
+		if !entering || !bytes.ContainsRune(url, '\'') && !bytes.ContainsRune(label, '\'') {
+			return base(w, src, node, entering)
+		}
+		var b bytes.Buffer
+		bw := bufio.NewWriter(&b)
+		status, err := base(bw, src, node, entering)
+		_ = bw.Flush()
+		out := b.Bytes()
+		tag := bytes.IndexByte(out, '>') + 1
+		_, _ = w.Write(bytes.ReplaceAll(out[:tag], []byte("'"), []byte("%27")))
+		_, _ = w.Write(bytes.ReplaceAll(out[tag:], []byte("'"), []byte("&#39;")))
+		return status, err
+	}
 }
 
 func attr(n ast.Node, name string) string {

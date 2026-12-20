@@ -20,8 +20,9 @@
 // another URL. A link it can't write so stays as written, as does every
 // link where Env.Uploads is nil or says it is no upload's. What it
 // resolves goes into Env.Links, as a markdown link's target does. The
-// hrefs Env.Refuses refuses are replaced after, in the whole render,
-// wherever a browser may read them (dropRefusedHrefs).
+// hrefs Env.Refuses refuses are blanked after, in the whole render,
+// wherever a browser may read them, each structural byte kept in its
+// place so that no token boundary moves (dropRefusedHrefs).
 
 package render
 
@@ -35,7 +36,7 @@ import (
 
 // uploadAttrs: raw, before it is defused, with its tags' relative upload
 // links resolved; raw itself where the render has no Env.Uploads. The
-// hrefs Env.Refuses refuses are dropped from the whole render after
+// hrefs Env.Refuses refuses are blanked in the whole render after
 // (Markdown), so a resolved link is the upload's own URL by then.
 func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
 	if r.env == nil || r.env.Uploads == nil {
@@ -44,77 +45,70 @@ func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
 	return resolveUploadAttrs(raw, r.env.Uploads, r.env.Links)
 }
 
-// dropRefusedHrefs: raw, a whole render as the browser gets it, without
+// dropRefusedHrefs: raw, a whole render as the browser gets it, with
 // every href or xlink:href attribute a browser may read in it whose link
-// refuses refuses, wherever it stands: no context is read (a browser
-// mixes them: raw text, then foreign content in an <svg>, a <template>,
-// a <noscript> read with scripting on or off; a tag raw HTML leaves open
-// taking in the markdown text after it), so the name is looked for at
-// every position, in a tag, a comment, raw text, text or another
-// attribute's value alike, and its value read from there as the browser
-// would (hrefMatches). That drops an href that is only text too (a
-// comment's, a code sample's): the price of failing closed. So does what
-// runs on past raw's end (a value, the name or its "=" left open), which
-// the page raw is put in would go on.
+// refuses refuses blanked, wherever it stands: no context is read (a
+// browser mixes them: raw text, then foreign content in an <svg>, a
+// <template>, a <noscript> read with scripting on or off; a tag raw HTML
+// leaves open taking in the markdown text after it), so the name is
+// looked for at every position, in a tag, a comment, raw text, text or
+// another attribute's value alike, and its value read from there as the
+// browser would (hrefMatches). That blanks an href that is only text too
+// (a comment's, a code sample's): the price of failing closed. So does
+// what runs on past raw's end (a value, the name or its "=" left open),
+// which the page raw is put in would go on.
 //
-// What goes is replaced by one space, never deleted: deleting would join
-// what was before it and what follows into a tag or a name defuse had
-// disarmed, or into an href no one asked about. A space ends a token on
-// its left; on its right, every space and "=" after what goes goes too,
-// so no name before it takes a value after it ("srcdoc href=… =x"). An
-// href whose name or value holds the start of what goes goes from its
-// own start (enclosingHrefStart): its value would read otherwise. Cuts
-// that meet are one.
+// Blanked, never cut: each byte of the name and the value becomes "_",
+// but for those that are structure in some context the browser may read
+// them in (blankHref): whitespace, "<", ">", quotes, backtick, "=", "/".
+// So the length and every token boundary stay where defuse and this scan
+// saw them: removing bytes, or putting others in, moves them, and each
+// move rebuilds what defuse or the scan judged on the old ones (a tag, an
+// attribute name taking the "=" or the quote after it, a url(#…)). A "_"
+// starts no tag, name, entity or href; what is left, ____="__/__/_", is
+// inert. An href, refused or not, whose name or value overlaps a blanked
+// one is blanked whole too, to a fixpoint: its value would read
+// otherwise.
 func dropRefusedHrefs(raw []byte, refuses func(string) bool) []byte {
-	all, cuts := hrefMatches(raw, refuses)
-	if len(cuts) == 0 {
+	all, refused := hrefMatches(raw, refuses)
+	if !slices.Contains(refused, true) {
 		return raw
 	}
-	maxEnd := make([]int, len(all))
-	for k, m := range all {
-		maxEnd[k] = m[1]
-		if k > 0 {
-			maxEnd[k] = max(maxEnd[k], maxEnd[k-1])
+	out := slices.Clone(raw)
+	// The fixpoint: a run of hrefs (by start) each overlapping the run's
+	// reach so far is blanked whole where one of them is refused.
+	for i := 0; i < len(all); {
+		s, e, blank := all[i][0], all[i][1], refused[i]
+		j := i + 1
+		for ; j < len(all) && all[j][0] < e; j++ {
+			e, blank = max(e, all[j][1]), blank || refused[j]
+		}
+		if blank {
+			blankHref(out[s:e])
+		}
+		i = j
+	}
+	return out
+}
+
+// blankHref: b with each byte "_" but ASCII whitespace, "<", ">", '"',
+// "'", backtick, "=" and "/", which stay.
+func blankHref(b []byte) {
+	for k, c := range b {
+		if !attrSpace(c) && !strings.ContainsRune("<>\"'`=/", rune(c)) {
+			b[k] = '_'
 		}
 	}
-	var gone [][2]int // disjoint, right to left
-	for k := len(cuts) - 1; k >= 0; k-- {
-		s, e := cuts[k][0], cuts[k][1]
-		merge := func() {
-			for n := len(gone); n > 0 && e >= gone[n-1][0]; n = len(gone) {
-				s, e = min(s, gone[n-1][0]), max(e, gone[n-1][1])
-				gone = gone[:n-1]
-			}
-		}
-		// Merged first, the spaces after an end many cuts share (unquoted
-		// values to one space) are walked once.
-		merge()
-		for e < len(raw) && (attrSpace(raw[e]) || raw[e] == '=') {
-			e++
-		}
-		merge()
-		gone = append(gone, [2]int{enclosingHrefStart(all, maxEnd, s), e})
-	}
-	var out []byte
-	last := 0
-	for _, g := range slices.Backward(gone) {
-		out = append(append(out, raw[last:g[0]]...), ' ')
-		last = g[1]
-	}
-	return append(out, raw[last:]...)
 }
 
 // hrefMatches: every href or xlink:href attribute a browser may read in
 // raw (hrefAttrAt), by start: from its name to past its value, to raw's
-// end where it runs on (the value, a name or its "=" unfinished); cuts:
-// what goes of those running on (to raw's end) and of those whose link
-// refuses refuses: to past the value, an unquoted one only up to its
-// first quote, which may close another attribute's value (a title's)
-// that the browser read the href in. Links are asked up to a budget, a
-// few times raw's length: overlapping values may hold far more, each
-// asked anew at a cost growing with its length: past it every href goes
-// whole.
-func hrefMatches(raw []byte, refuses func(string) bool) (all, cuts [][2]int) {
+// end where it runs on (the value, a name or its "=" unfinished); refused:
+// for each, whether it is blanked: those running on, and those whose link
+// refuses refuses. Links are asked up to a budget, a few times raw's
+// length: overlapping values may hold far more, each asked anew at a cost
+// growing with its length: past it every href with a value is blanked.
+func hrefMatches(raw []byte, refuses func(string) bool) (all [][2]int, refused []bool) {
 	var stops [3]int // valueStop's
 	for k := range stops {
 		stops[k] = -2
@@ -129,24 +123,20 @@ func hrefMatches(raw []byte, refuses func(string) bool) (all, cuts [][2]int) {
 			continue
 		}
 		all = append(all, [2]int{start, end})
+		blank := false
 		switch {
 		case ve < 0:
-			cuts = append(cuts, [2]int{start, end})
+			blank = true
 		case ve == vs:
 		case budget-(ve-vs) < 0:
-			budget = -1
-			cuts = append(cuts, [2]int{start, end})
-		case refusedHref(raw[vs:ve], refuses):
-			budget -= ve - vs
-			if q := bytes.IndexAny(raw[vs:ve], `"'`); end == ve && q >= 0 {
-				end = vs + q
-			}
-			cuts = append(cuts, [2]int{start, end})
+			budget, blank = -1, true
 		default:
 			budget -= ve - vs
+			blank = refusedHref(raw[vs:ve], refuses)
 		}
+		refused = append(refused, blank)
 	}
-	return all, cuts
+	return all, refused
 }
 
 // hrefAttrAt: the attribute whose name "href" is at i (an "xlink:" just
@@ -222,20 +212,6 @@ func refusedHref(val []byte, refuses func(string) bool) bool {
 		link = dec[u[0][0]:u[0][1]]
 	}
 	return refuses(link)
-}
-
-// enclosingHrefStart: where what goes from s starts so that no href
-// before it reads otherwise: back over every href whose name and value
-// (all, by start, maxEnd their running greatest end) start before s and
-// reach past it.
-func enclosingHrefStart(all [][2]int, maxEnd []int, s int) int {
-	for {
-		k, _ := slices.BinarySearch(maxEnd, s+1)
-		if k == len(all) || all[k][0] >= s {
-			return s
-		}
-		s = all[k][0]
-	}
 }
 
 // resolveUploadAttrs: raw with each link uploads resolves in its src,
