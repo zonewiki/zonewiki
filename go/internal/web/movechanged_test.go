@@ -63,10 +63,9 @@ func TestRenameDialogSaysAMoveChangedMeanwhile(t *testing.T) {
 }
 
 // A folder's move refused likewise sends the folder back to its Move
-// folder… dialog with the code (the dialog's words are renameAsk's,
-// moveRefusedSaid; under SpaceStores the folder view offers no Move
-// folder… to test them through: FolderTargets asks place.Folder, the
-// OneStore folder, an open point of the report).
+// folder… dialog with the code, which the folder view offers under
+// SpaceStores too (FolderTargets asks the layout's folder of each
+// space) and says the refusal in the same fixed words.
 func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
 	d := moveChangedWiki(t, map[string]string{"dev/f/c": "# C\n", "ops/o": "[[{dev/f/c}]]\n"})
 	from, to := d.rel("dev", "f"), d.rel("ops", "f")
@@ -79,5 +78,6 @@ func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
 	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
 		t.Fatalf("the folder move changed meanwhile: %d %q, want %s", w.Code, got, where)
 	}
+	moveChangedSaid(d, where)
 	linksDoorsTexts(d, map[string]string{"ops/f/c": "", "dev/f/c": "# C\n", "ops/o": "# O\n\nby hand\n"})
 }

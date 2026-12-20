@@ -450,7 +450,7 @@ func (ac *Access) FolderTargets(user Asker) []FolderTarget {
 	places = append(places, ac.PrivatePlaces(user)...)
 	var out []FolderTarget
 	for _, p := range places {
-		if folder, ok := p.Folder(); ok && ac.MayMakePageIn(user, folder) {
+		if folder, ok := ac.Layout().Folder(p); ok && ac.MayMakePageIn(user, folder) {
 			out = append(out, FolderTarget{folder, ac.OfferedTitle(p)})
 		}
 	}
