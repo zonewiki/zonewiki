@@ -17,5 +17,5 @@ const (
 
 // msgSequenceNoHistory: a change across two spaces kept apart, one of
 // which keeps no history, which such a change needs
-// (sequenceHistoryRefused): nothing was written.
+// (SequenceHistoryRefused): nothing was written.
 const msgSequenceNoHistory said.Message = "This change reaches two spaces kept apart, and one of them keeps no history, which such a change needs: nothing was written."

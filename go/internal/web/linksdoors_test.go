@@ -332,16 +332,20 @@ func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
 
 // A move across stores where the stores keep no history (this fixture
 // runs no GitSetup: as a wiki without history, or whose git init
-// failed) is refused in plain words, nothing written: the rename door
-// sends the name back to its dialog, as for any refusal of the landing,
-// never a server error.
+// failed) is refused in plain words with the move's other checks,
+// before its question, nothing written: the rename door sends the name
+// back to its dialog, which says the refusal (never a server error).
 func TestLinksDoorsMoveAcrossStoresWithoutHistoryRefused(t *testing.T) {
 	link := "[[{dev/c}]]\n"
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "ops/o": link})
-	w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
+	w := d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), url.Values{"new_name": {d.rel("ops", "c")}})
 	where := "/page/" + d.rel("dev", "c") + "?rename_name=" + d.rel("ops", "c")
 	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
-		t.Errorf("the move without history: %d %q %.200s, want %s", w.Code, got, w.Body.String(), where)
+		t.Fatalf("the move without history: %d %q %.200s, want %s", w.Code, got, w.Body.String(), where)
+	}
+	body := html.UnescapeString(d.do("alice", "GET", where, nil).Body.String())
+	if !strings.Contains(body, "one of them keeps no history") || strings.Contains(body, `name="confirmed"`) {
+		t.Errorf("the dialog doesn't say the refusal, or asks: %.300s", body)
 	}
 	linksDoorsTexts(d, map[string]string{"ops/o": d.expand(link), "ops/c": "", "dev/c": "# C\n"})
 }

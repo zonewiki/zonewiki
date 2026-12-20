@@ -59,7 +59,26 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 	if err := pg.UploadsRefused(map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
+	if err := pg.historyAcrossRefused(slug, newSlug); err != nil {
+		return err
+	}
 	return pg.checkReaders(map[string]string{slug: newSlug}, yes)
+}
+
+// historyAcrossRefused: the refusal of a move of old (a page's slug, a
+// folder's) to new where they lie in different stores and one of them
+// keeps no history (store.SequenceHistoryRefused): asked with the move's
+// other checks, before its question, so the dialog says it; nil within
+// one store.
+func (pg *Pages) historyAcrossRefused(old, new string) error {
+	a := pg.movedAcross(false, old, new, "")
+	if a.oldKey == a.newKey {
+		return nil
+	}
+	if err := pg.SequenceHistoryRefused(a.oldKey); err != nil {
+		return err
+	}
+	return pg.SequenceHistoryRefused(a.newKey)
 }
 
 // RenamePageOp renames the page, links to it following (MovePage); what
@@ -166,6 +185,9 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 		return nil, err
 	}
 	if err := pg.UploadsRefused(moved); err != nil {
+		return nil, err
+	}
+	if err := pg.historyAcrossRefused(folder, newFolder); err != nil {
 		return nil, err
 	}
 	if err := pg.checkReaders(moved, yes); err != nil {
