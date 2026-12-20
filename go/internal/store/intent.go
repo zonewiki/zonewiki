@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
 
@@ -151,6 +152,9 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		if files[i], err = st.recordPart(ctx, pages, p, i == 0); err != nil {
 			return nil, err
 		}
+		if err := st.sequenceHistoryRefused(p.Key); err != nil {
+			return nil, err
+		}
 		h, err := pages.HistoryOf(p.Key)
 		if err != nil {
 			return nil, fmt.Errorf("a sequence's store %q: %w: refused, nothing written", p.Key, err)
@@ -168,6 +172,21 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		return nil, fmt.Errorf("a sequence's intent: %w: nothing landed", err)
 	}
 	return in, nil
+}
+
+// sequenceHistoryRefused: a refusal (RefusedConflict, nothing
+// written) where the store key keeps no history: the wiki keeps none,
+// or the store has no repository (its git init failed, or never ran).
+// A sequence needs it: its start tells what landed by the commits after
+// each store's head. Nil where it keeps one, or where that can't be
+// told (the head's error then says).
+func (st *Store) sequenceHistoryRefused(key storage.StoreKey) error {
+	r := st.repoOf(key)
+	if none, err := r.noRepositoryIn(r.dir()); st.Cfg.Caps.History && (err != nil || !none) {
+		return nil
+	}
+	oplog.Logf("a sequence refused: the store %q keeps no history", key)
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceNoHistory)
 }
 
 // recordPart: p as part-<n>.json records it, each Expect read now and

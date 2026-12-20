@@ -14,3 +14,8 @@ const (
 	// told (a folder the server can't read): nothing is added.
 	msgStorageUntold said.Message = "The wiki's size can't be told, so nothing more is added (it may hold up to %s). The server's log names the folder it can't read."
 )
+
+// msgSequenceNoHistory: a change across two spaces kept apart, one of
+// which keeps no history, which such a change needs
+// (sequenceHistoryRefused): nothing was written.
+const msgSequenceNoHistory said.Message = "This change reaches two spaces kept apart, and one of them keeps no history, which such a change needs: nothing was written."

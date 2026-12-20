@@ -27,7 +27,8 @@ import (
 // linksDoorsLayouts: the layouts each test of this file runs under.
 var linksDoorsLayouts = []place.StoreLayout{place.OneStore, place.SpaceStores}
 
-// linksDoors: a wiki under one layout behind its doors (no git): alice in
+// linksDoors: a wiki under one layout behind its doors (no git unless a
+// test sets it up): alice in
 // dev and ops, bob in none, carol in ops; its spaces main, dev, ops and
 // alice's own (~alice), each a store under SpaceStores.
 type linksDoors struct {
@@ -305,42 +306,68 @@ func TestLinksDoorsNotesResolveFromTheirTask(t *testing.T) {
 
 // A page moved to another space through the rename door, its question
 // answered as the dialog puts it (6b5 review L2): what the mover's
-// readers rule writes (FollowsInto, keepWords) at the doors under
-// OneStore; under SpaceStores the door refuses the move, so the rebase
-// across spaces is RebaseLinks' at pages level
-// (TestLinksReadersMoveRebasesByWhoSees) until moves across stores land.
+// readers rule writes (FollowsInto, keepWords), both layouts. Under
+// SpaceStores the move lands across stores as a sequence (4e1), each
+// store's commit its own paths: the page in ops, gone from dev, the
+// link in ops followed, those in main and dev left as written.
 func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
-	confirmed := regexp.MustCompile(`name="confirmed" value="([^"]*)"`)
 	link := "[[{dev/c}]]\n"
 	for _, l := range linksDoorsLayouts {
 		d := linksDoorsWiki(t, l, map[string]string{"dev/c": "# C\n", "main/a": link, "ops/o": link, "dev/b": link})
-		form := url.Values{"new_name": {d.rel("ops", "c")}}
-		w := d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), form)
-		m := confirmed.FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
-		if w.Code != http.StatusFound || m == nil {
-			t.Fatalf("%v: the move asks nothing: %d %q", l, w.Code, w.Header().Get("Location"))
+		d.wk.Store.Cfg.Caps.History = true
+		if err := d.wk.Store.GitSetup(); err != nil {
+			t.Fatal(err)
 		}
-		form.Set("confirmed", html.UnescapeString(m[1]))
-		w = d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), form)
-		// Under OneStore the page moves; the link follows in ops, whose
-		// readers all see the new place, and stays as written in main and
-		// dev. Under SpaceStores a move across stores is refused even with
-		// the yes (storage.ErrAcrossStores; the dialog asks again), and no
-		// page or link changes.
-		want := map[string]string{"main/a": d.expand(link), "ops/o": "[[spaces/ops/c]]\n", "dev/b": d.expand(link), "ops/c": "# C\n", "dev/c": ""}
-		where := d.rel("ops", "c")
+		w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
+		if got, want := w.Header().Get("Location"), "/page/"+d.rel("ops", "c"); w.Code != http.StatusFound || got != want {
+			t.Errorf("%v: the confirmed move: %d %q, want %s", l, w.Code, got, want)
+		}
+		followed := "[[spaces/ops/c]]\n" // from the wiki's top, as each layout writes it
 		if l == place.SpaceStores {
-			want = map[string]string{"main/a": d.expand(link), "ops/o": d.expand(link), "dev/b": d.expand(link), "ops/c": "", "dev/c": "# C\n"}
-			where = d.rel("dev", "c") + "?rename_name=" + d.rel("ops", "c")
+			followed = "[[/ops/c]]\n"
 		}
-		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != "/page/"+where {
-			t.Errorf("%v: the confirmed move: %d %q, want /page/%s", l, w.Code, got, where)
-		}
-		for at, text := range want {
-			key, inner, _ := strings.Cut(at, "/")
-			if got := d.text(key, inner); got != text {
-				t.Errorf("%v: %s after the move: %q, want %q", l, at, got, text)
-			}
+		linksDoorsTexts(d, map[string]string{"main/a": d.expand(link), "ops/o": followed, "dev/b": d.expand(link), "ops/c": "# C\n", "dev/c": ""})
+	}
+}
+
+// A move across stores where the stores keep no history (this fixture
+// runs no GitSetup: as a wiki without history, or whose git init
+// failed) is refused in plain words, nothing written: the rename door
+// sends the name back to its dialog, as for any refusal of the landing,
+// never a server error.
+func TestLinksDoorsMoveAcrossStoresWithoutHistoryRefused(t *testing.T) {
+	link := "[[{dev/c}]]\n"
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "ops/o": link})
+	w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
+	where := "/page/" + d.rel("dev", "c") + "?rename_name=" + d.rel("ops", "c")
+	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
+		t.Errorf("the move without history: %d %q %.200s, want %s", w.Code, got, w.Body.String(), where)
+	}
+	linksDoorsTexts(d, map[string]string{"ops/o": d.expand(link), "ops/c": "", "dev/c": "# C\n"})
+}
+
+// linksDoorsMoveConfirmed: alice's rename of key/inner into the space
+// to, asked and its question said yes to as the dialog puts it.
+func linksDoorsMoveConfirmed(d *linksDoors, key, inner, to string) *httptest.ResponseRecorder {
+	d.t.Helper()
+	confirmed := regexp.MustCompile(`name="confirmed" value="([^"]*)"`)
+	form := url.Values{"new_name": {d.rel(to, inner)}}
+	w := d.do("alice", "POST", "/rename/"+d.rel(key, inner), form)
+	m := confirmed.FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
+	if w.Code != http.StatusFound || m == nil {
+		d.t.Fatalf("%v: the move asks nothing: %d %q", d.l, w.Code, w.Header().Get("Location"))
+	}
+	form.Set("confirmed", html.UnescapeString(m[1]))
+	return d.do("alice", "POST", "/rename/"+d.rel(key, inner), form)
+}
+
+// linksDoorsTexts: each page "key/inner" of want has its text ("": none).
+func linksDoorsTexts(d *linksDoors, want map[string]string) {
+	d.t.Helper()
+	for at, text := range want {
+		key, inner, _ := strings.Cut(at, "/")
+		if got := d.text(key, inner); got != text {
+			d.t.Errorf("%v: %s after the move: %q, want %q", d.l, at, got, text)
 		}
 	}
 }
