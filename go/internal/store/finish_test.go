@@ -374,29 +374,6 @@ func TestFinishSequencesLeftGainStopsTheStart(t *testing.T) {
 	}
 }
 
-// A loss Stopped after a failed MayFail gain whose intent can't be
-// removed (.zone/sequences turned into a file, as root too): the
-// answer names the removal's failure beside the stop.
-func TestSequenceStoppedRemoveFailedSaysSo(t *testing.T) {
-	st, main, _, _ := routedStore(t)
-	s, err := sequenceIntentUploadMove(t, st, func(step Step, _ Landing) error {
-		if step != StepPart {
-			return nil
-		}
-		top := st.StatePath(sequencesFolder)
-		if err := os.Rename(top, top+".aside"); err != nil {
-			return err
-		}
-		return os.WriteFile(top, []byte("x"), 0o600)
-	})
-	if !s.Stopped || err == nil || !strings.Contains(err.Error(), "not a directory") {
-		t.Errorf("%+v, %v, want Stopped and the removal's error", s, err)
-	}
-	if sequenceFile(main, "main/_uploads/p.png") != "png" {
-		t.Error("main's upload taken away")
-	}
-}
-
 // The intent's folder whose sync fails (SyncDirs: the folder not under
 // the wiki's) writes no intent.json: the sequence refused.
 func TestSequenceIntentSyncFailedWritesNothing(t *testing.T) {

@@ -196,16 +196,17 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 // failed is noted with the parts that lose after it left, in the one
 // write: no loss is pending in the intent unless every gain before it
 // is landed or still to be tried. After a failed MayFail write those
-// losses aren't landed (Stopped), the intent removed. A note that
+// losses aren't landed (Stopped), the intent kept with them left, for
+// an admin (removed only where every part is in place, as closeSequence
+// says; a gain after them still pending, for the start). A note that
 // fails stops before the next part.
 func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceIntent, parts []seqPart) error {
 	failed := false
 	var held []error // what the parts made with an error said: not committed, a loss left or pending
 	for i, p := range parts {
-		if failed && p.Loses() { // noted left with the failed gain
+		if failed && p.Loses() { // noted left with the failed gain: the intent kept, for an admin
 			s.Stopped = true
-			err := fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
-			return errors.Join(err, in.remove())
+			return fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
 		}
 		d, err := st.LandWrites(ctx, p.l)
 		s.Parts = append(s.Parts, d)

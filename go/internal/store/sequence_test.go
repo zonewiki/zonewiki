@@ -484,7 +484,8 @@ func TestSequenceTaskTrailersPerPart(t *testing.T) {
 // A MayFail put that fails in a gaining part stops the sequence before
 // any part that loses: an upload moved from main to dev whose bytes
 // can't be written in dev stays in main (Stopped), nothing of it lost,
-// and its intent is removed.
+// and its intent kept with the loss left (never tried, for an admin):
+// an intent is removed only where every part is in place.
 func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
@@ -499,8 +500,8 @@ func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 	if sequenceFile(main, from) != "png" || sequenceFile(dev, to) != "" {
 		t.Errorf("main %q, dev %q: the upload must stay in main", sequenceFile(main, from), sequenceFile(dev, to))
 	}
-	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
-		t.Errorf("intents %v, want none: the loss is never to land", dirs)
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
+		t.Errorf("intent %+v, want dev landed, main's loss left", f.Parts)
 	}
 }
 
