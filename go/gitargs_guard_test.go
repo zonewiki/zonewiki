@@ -59,10 +59,9 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 }
 
 // gitArgsCallers: what runs git with an argument list: the store's and
-// gitrepo's functions, and each function declared above them (and above
-// the git store, whose History is the operation a layer asks: its Changes
-// takes a list of ids, not git's arguments) that takes
-// ...string or []string and hands it on to one of them in its arguments
+// gitrepo's functions, and each function declared above them that takes
+// ...string or []string (of string itself: a list of ids, as the git
+// store's Changes takes []storage.Version, is no git arguments) and hands it on to one of them in its arguments
 // (f(args...), f(append(own, args...)...), f(paths, …); and so on, until
 // none is new). Not one that makes its own list of what it is handed.
 // Fails
@@ -93,8 +92,8 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 	for grew := true; grew; {
 		grew = false
 		for name, f := range s.files {
-			if strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/gitstore/") || strings.HasPrefix(name, "internal/gitrepo/") {
-				continue // where git's lists are written: their operations (the git store's History) are what a layer above asks
+			if strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/gitrepo/") {
+				continue
 			}
 			for _, d := range f.Decls {
 				fd, ok := d.(*ast.FuncDecl)
@@ -133,6 +132,33 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 	return git
 }
 
+// The guard's spread reaches into the git store: a function there that
+// takes ...string and hands it to gitrepo's Run (historyGit) is one that
+// runs git, so a layer above that called such a wrapper would be caught;
+// its Changes, which takes ids ([]storage.Version) and makes its own list,
+// is not.
+func TestGitArgsGuardSpreadsThroughTheGitStore(t *testing.T) {
+	s := readTypedSource(t)
+	git := gitArgsCallers(t, s)
+	gitstore := typedSource.im.pkgs["zonewiki/internal/gitstore"]
+	if gitstore == nil {
+		t.Fatal("package gitstore wasn't read")
+	}
+	tn, _ := gitstore.Scope().Lookup("Store").(*types.TypeName)
+	if tn == nil {
+		t.Fatal("gitstore has no Store")
+	}
+	for name, want := range map[string]bool{"historyGit": true, "Changes": false} {
+		obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, gitstore, name)
+		if obj == nil {
+			t.Fatalf("gitstore.Store has no method %s: name another", name)
+		}
+		if git[obj] != want {
+			t.Errorf("gitstore.Store.%s counted as running git: %v, want %v", name, git[obj], want)
+		}
+	}
+}
+
 // gitArgsInterfaces marks each interface method the source calls or names,
 // whatever declares the interface (a type, a parameter's interface{ … }, a
 // type parameter's constraint), that a type with one of git's methods of
@@ -166,7 +192,8 @@ func gitArgsInterfaces(s *source, git map[types.Object]bool) bool {
 }
 
 // gitArgsStringLists: fd's parameters that are lists of strings (...string
-// or []string), and each list of strings in its body that one of them is
+// or []string, of the type string itself: not of a named type such as
+// storage.Version), and each list of strings in its body that one of them is
 // copied into (own := args, own = append(own, args...), copy(own, args),
 // var own = slices.Clone(args); and so on, until none is new).
 func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
@@ -179,7 +206,7 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 		if !ok {
 			return false
 		}
-		b, ok := sl.Elem().Underlying().(*types.Basic)
+		b, ok := types.Unalias(sl.Elem()).(*types.Basic)
 		return ok && b.Kind() == types.String
 	}
 	for _, field := range fd.Type.Params.List {
