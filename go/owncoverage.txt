@@ -9,7 +9,7 @@ internal/content 606/713 85.0%
 internal/embeds 34/34 100.0%
 internal/encoder 600/609 98.5%
 internal/gitrepo 192/209 91.9%
-internal/gitstore 1850/1969 94.0%
+internal/gitstore 1851/1969 94.0%
 internal/history 362/470 77.0%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 27/27 100.0%
@@ -37,7 +37,7 @@ internal/shared/sharedtest 42/43 97.7%
 internal/spaces 2007/2335 86.0%
 internal/storage 389/391 99.5%
 internal/storage/storagetest 0/1541 0.0%
-internal/store 2037/2317 87.9%
+internal/store 2045/2322 88.1%
 internal/taskfiles 1440/1560 92.3%
 internal/tasklogic 430/601 71.5%
 internal/taskmodel 205/212 96.7%
