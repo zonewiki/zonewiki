@@ -1,6 +1,8 @@
 package pages
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // An import refused leaves the wiki and git as they were: no page, no
@@ -236,5 +239,57 @@ func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
 	}
 	if _, err := importLink(place.SpaceStores, "index", "dev/v/index"); !isRefusal(err) {
 		t.Errorf("a home page in no space: %v, want a refusal", err)
+	}
+}
+
+// An import under SpaceStores asks the home's link (importLink) before
+// it makes the home (importHome, its own commit): an index whose name no
+// link inside the space can write ("%2e" climbs in a browser) is refused
+// with nothing made, the space's home not created either (fix 2's order;
+// 6b3b review). The converter's Link (ImportOptions) answers false for
+// such a name and for one in no space, true for one inside the space;
+// its OneStore twin writes the rel, as before.
+func TestImportOnSpaceStoresAsksTheLinkBeforeTheHome(t *testing.T) {
+	t.Parallel()
+	ss := linksReadersWiki(t)
+	ph := sharedtest.HoldPages(t, ss)
+	alice := access.AsUser("alice")
+	to, err := ss.checkImportFolder(alice, "dev/v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	homeThere := func() bool {
+		_, _, err := ss.PageStore().Read(context.Background(), to.home)
+		return !errors.Is(err, storage.ErrNotExist)
+	}
+	if homeThere() {
+		t.Fatalf("%s there before the import", to.home)
+	}
+	p := moveVaultPlan("dev/v")
+	p.Files = nil
+	p.Index.Slug = "dev/v/a%2eb/index"
+	_, err = ss.ImportOp(ph, alice, "dev/v", p, moveVaultFiles, "", "")
+	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedInvalid {
+		t.Errorf("an index no link can name: %v, want a refusal", err)
+	}
+	if homeThere() {
+		t.Errorf("%s made by a refused import", to.home)
+	}
+	opts, err := ss.ImportOptions(alice, "dev/v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for slug, want := range map[string]string{"dev/v/a": "v/a", "dev/v/a%2eb": "", "x": "", "ops/x": "/ops/x"} {
+		if got, ok := opts.Link(slug); got != want || ok != (want != "") {
+			t.Errorf("SpaceStores Link(%q) = %q, %v; want %q", slug, got, ok, want)
+		}
+	}
+	one := importOpContent(t)
+	opts, err = one.ImportOptions(alice, "fresh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := opts.Link("fresh/a%2eb"); got != "fresh/a%2eb" || !ok {
+		t.Errorf("OneStore Link = %q, %v; want the rel", got, ok)
 	}
 }
