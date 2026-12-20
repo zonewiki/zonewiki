@@ -1387,12 +1387,13 @@ func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]b
 }
 
 // urlSpan: where a URL of a message lies after its "scheme://", to the
-// next ASCII space, in bytes.
+// next space, in bytes.
 type urlSpan struct{ from, to int }
 
 // urlSpans: the URLs of msg, each a "scheme://" (letters, "+") and what
-// follows it to the next ASCII space (a no-break space is the URL's,
-// judged in it: urlSegments); a "://" with no scheme starts none.
+// follows it to the next space, a no-break or other Unicode one too (no
+// URL holds one, and what follows is judged on its own: a word of no
+// store there hides); a "://" with no scheme starts none.
 func urlSpans(msg string) []urlSpan {
 	var spans []urlSpan
 	for i := strings.Index(msg, "://"); i >= 0; i = nextIndex(msg, "://", i) {
@@ -1401,7 +1402,7 @@ func urlSpans(msg string) []urlSpan {
 			continue
 		}
 		from := i + len("://")
-		end := strings.IndexFunc(msg[from:], func(r rune) bool { return r < utf8.RuneSelf && unicode.IsSpace(r) })
+		end := strings.IndexFunc(msg[from:], unicode.IsSpace)
 		if end < 0 {
 			end = len(msg) - from
 		}
@@ -1471,7 +1472,7 @@ func (ac *Access) urlAddressHidden(user Asker, v storage.VersionAt, text string,
 // urlSegments: text cut into the runs of runes a space's or user's name
 // may hold (place.NameRune), each "~" a segment of its own: any other
 // rune separates, a URL's "/", "?", "=" and ";" as markdown's ")", a
-// sentence's ".", a quote or a no-break space, so "(https://h/dev)." holds
+// sentence's "." or a quote, so "(https://h/dev)." holds
 // the segment "dev".
 func urlSegments(text string) []string {
 	var segs []string

@@ -314,14 +314,18 @@ func TestHideSourceNamesStoresUnlistedHidesURLs(t *testing.T) {
 	}
 }
 
-// A URL ends at a space: a folder named after it is judged on its own,
-// not hidden with the URL's words; a "://" with no scheme before it starts
-// no URL, its words judged as anywhere.
+// A URL ends at a space, a no-break or other Unicode space too (review 3
+// of 4b2): a folder or a word of no store named after it is judged on its
+// own, not hidden with the URL's words or shown as one of them; a "://"
+// with no scheme before it starts no URL, its words judged as anywhere.
 func TestHideSourceNamesURLEndsAtASpace(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	for _, c := range []struct{ who, src, want string }{
 		{"alice", "https://h/x ~/alice", "https://h/x ~/alice"},
 		{"bob", "https://h/x ~/alice", "https://h/x a private page"},
+		{"bob", "https://h/x\u00a0acq/plan", "https://h/x\u00a0a group's page"},
+		{"bob", "https://h/x\u3000alice/journal/x", "https://h/x\u3000a group's page"},
+		{"bob", "https://h/\u00a0dev", "https://h/\u00a0dev"},
 		{"bob", "://dev/plan", "://a group's page"},
 		{"bob", "1://dev/plan", "1://a group's page"},
 		{"bob", "see ://h/x/y", "see ://a group's page"},
@@ -337,7 +341,7 @@ func TestHideSourceNamesURLEndsAtASpace(t *testing.T) {
 
 // Inside a URL a segment is a run of the runes a space's or user's name
 // may hold: whatever else ends the URL in its text (markdown's ")", "<…>",
-// "&gt;", a sentence's "." or ",", quotes, a no-break space) separates,
+// "&gt;", a sentence's "." or ",", quotes) separates,
 // so a space's name as the last segment is still judged (review 2 of
 // 4b2, F1): hidden from bob and a visitor, shown to alice, who reads dev.
 func TestHideSourceNamesURLSegmentsEndAtNoNameRune(t *testing.T) {
@@ -352,7 +356,6 @@ func TestHideSourceNamesURLSegmentsEndAtNoNameRune(t *testing.T) {
 		{`"https://h/dev"`, `"https://a group's page`},
 		{"https://h/dev*", "https://a group's page"},
 		{"https://h/`dev`", "https://a group's page"},
-		{"https://h/\u00a0dev", "https://a group's page"},
 		{"https://h/~alice).", "https://a private page"},
 	} {
 		for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor)} {
