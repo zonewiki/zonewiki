@@ -269,3 +269,24 @@ func TestReformatLinksAttrSpacesEncoded(t *testing.T) {
 		t.Errorf("got %q, %+v\nwant %q, 2 rewritten, a,b left", out, report, want)
 	}
 }
+
+// A link's path is read percent-decoded, as the browser opens it, so a
+// page whose name has a space, written %20, resolves (review 2, I); the
+// rewritten link keeps that encoding, one that still opens it stays.
+func TestReformatLinksPercentDecoded(t *testing.T) {
+	pl := reformatLinksPlan(t)
+	for _, c := range []struct{ src, text, want string }{
+		{"idea.md", "[a](spaces/dev/Big%20Idea) [b](/page/spaces/dev/Big%20Idea#x) [c](spaces/dev/Big%20Idea.md)",
+			"[a](/page/dev/Big%20Idea) [b](/page/dev/Big%20Idea#x) [c](/page/dev/Big%20Idea)"},
+		{"idea.md", "[m](Meeting%20notes) [p](spaces/dev/no%20page) [q](spaces/dev/Big%2FIdea)", ""},
+		{"spaces/dev/notes/a.md", "[d](../Big%20Idea) [e](/page/spaces/dev/Big%20idea)", "[d](../Big%20Idea) [e](/page/spaces/dev/Big%20idea)"},
+	} {
+		if c.want == "" {
+			c.want = c.text
+		}
+		out, report := Text(pl, c.src, c.text)
+		if out != c.want {
+			t.Errorf("%s: %q\n got %q (%+v)\nwant %q", c.src, c.text, out, report, c.want)
+		}
+	}
+}

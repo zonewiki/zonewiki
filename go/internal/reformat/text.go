@@ -5,7 +5,9 @@
 package reformat
 
 import (
+	"net/url"
 	"path"
+	"strconv"
 	"strings"
 
 	"zonewiki/internal/mdtext"
@@ -92,13 +94,54 @@ func (r *linkRewrite) wikilink(m string) string {
 }
 
 // href: Text's answer for one link's destination, as written: the
-// destination to write and true, or false where it stays as written.
+// destination to write and true, or false where it stays as written. Its
+// path is read percent-decoded, as the browser opens it (pathDecoded),
+// and what is written encoded alike.
 func (r *linkRewrite) href(href string) (string, bool) {
-	dest, site := r.sitePath(href)
+	raw, site := r.sitePath(href)
+	dest, encode := pathDecoded(raw)
+	out, ok := r.rewrite(href, raw, dest, site)
+	return encode(out), ok
+}
+
+// pathDecoded: dest with its %XX escapes decoded, and what writes a path
+// with each byte that was escaped in dest escaped as it was written there
+// (Big%20Idea stays so); dest as it is where it has none, an escape that
+// doesn't decode, or an escaped "/" (which no page's name holds).
+func pathDecoded(dest string) (string, func(string) string) {
+	same := func(p string) string { return p }
+	dec, err := url.PathUnescape(dest)
+	if err != nil || dec == dest || strings.Contains(strings.ToUpper(dest), "%2F") {
+		return dest, same
+	}
+	written := map[byte]string{}
+	for i := strings.IndexByte(dest, '%'); i >= 0; i = strings.IndexByte(dest, '%') {
+		esc := dest[i : i+3]
+		b, _ := strconv.ParseUint(esc[1:], 16, 8)
+		written[byte(b)] = esc
+		dest = dest[i+3:]
+	}
+	return dec, func(p string) string {
+		var b strings.Builder
+		for i := 0; i < len(p); i++ {
+			if esc, ok := written[p[i]]; ok {
+				b.WriteString(esc)
+			} else {
+				b.WriteByte(p[i])
+			}
+		}
+		return b.String()
+	}
+}
+
+// rewrite: href's answer for raw, href's path (by the site's address
+// where site), which names a page or folder as written, read as dest,
+// raw decoded.
+func (r *linkRewrite) rewrite(href, raw, dest string, site bool) (string, bool) {
 	switch {
-	case folderDest(dest):
+	case folderDest(raw):
 		return r.folderHref(href, dest, site)
-	case !pages.PageHref(dest):
+	case !pages.PageHref(raw):
 		return "", false
 	}
 	rel, _, ok := place.ResolveHref(r.from, dest)
