@@ -510,8 +510,8 @@ func readSequence(top, dir string) (*sequenceIntent, []partFile, error) {
 	return in, files, nil
 }
 
-// readJSON: the file path read into v, a field v doesn't know refused;
-// its read's error as it is.
+// readJSON: the file path read into v, a field v doesn't know or
+// anything after its one value refused; its read's error as it is.
 func readJSON(path string, v any) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -522,8 +522,8 @@ func readJSON(path string, v any) error {
 	if err := dec.Decode(v); err != nil {
 		return err
 	}
-	if dec.More() {
-		return errors.New("more than one value")
+	if _, err := dec.Token(); err != io.EOF {
+		return errors.New("more than its one value")
 	}
 	return nil
 }

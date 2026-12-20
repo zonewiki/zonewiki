@@ -442,6 +442,16 @@ func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"a trailing brace": func(t *testing.T, _ *Store, _ *repo, dir string) {
+			f, err := os.OpenFile(filepath.Join(dir, "part-2.json"), os.O_APPEND|os.O_WRONLY, 0)
+			if err == nil {
+				_, err = f.WriteString("}")
+				err = errors.Join(err, f.Close())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		},
 		"no writes": func(t *testing.T, _ *Store, _ *repo, dir string) {
 			finishEditJSON(t, filepath.Join(dir, "part-2.json"), &partFile{}, func(v any) { v.(*partFile).Writes = nil })
 		},
