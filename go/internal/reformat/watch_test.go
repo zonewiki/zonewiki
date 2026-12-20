@@ -292,3 +292,24 @@ func TestReformatWatchUnreadableRefuses(t *testing.T) {
 		t.Errorf("unreadable: %+v, %v; want the error naming the file", out, err)
 	}
 }
+
+// A .zone without a watch folder has no watch files to carry over; a
+// known key that is null stays null, and a list or ask key of no owner
+// or asker (no "#", no "/") is kept as it is beside one that is re-keyed.
+func TestReformatWatchNullsAndBareKeysKept(t *testing.T) {
+	pl := reformatWatchPlan(t, nil)
+	if out := reformatWatchState(t, pl, map[string]string{}); len(out.Write) != 0 {
+		t.Errorf("no watch folder: written %v, want nothing", slices.Sorted(maps.Keys(out.Write)))
+	}
+	w := reformatWatchOf(t, reformatWatchState(t, pl, map[string]string{"watch/alice.json": `{"watch": null, "seen": null,
+		"lists": {"bare": "t1", "@dev#x": "t2"}, "asks": {"bare": {"at": 1}, "dev/bob": {"at": 2}}}`}))
+	if w.Watch != nil || w.Seen != nil {
+		t.Errorf("watch %v, seen %v; want both null as they were", w.Watch, w.Seen)
+	}
+	if want := map[string]string{"bare": "t1", "@devs#x": "t2"}; !maps.Equal(w.Lists, want) {
+		t.Errorf("lists %v, want %v", w.Lists, want)
+	}
+	if want := map[string]shared.SpaceAsk{"bare": {At: 1}, "devs/bob": {At: 2}}; !maps.Equal(w.Asks, want) {
+		t.Errorf("asks %v, want %v", w.Asks, want)
+	}
+}
