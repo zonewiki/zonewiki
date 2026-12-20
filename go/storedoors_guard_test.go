@@ -53,7 +53,7 @@ var storeNotForDoors = []string{
 	// The database's files and name, the format's steps, a start's kinds,
 	// a landing and its steps, the spool's bound, a line of a mail.
 	"DBFiles", "DBName", "FirstFormat", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
-	"Landing", "Step", "StepCommit", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
+	"Landing", "Step", "StepCommit", "StepIntent", "StepPart", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
 	// A landing across stores and its kinds (LandSequence): a door that
 	// cut one itself would land a change in part.
 	"Sequence", "SequenceLanded", "SequencePart", "SequenceMove", "SequenceTag", "SequenceTasks", "SequenceUndo",

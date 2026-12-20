@@ -44,6 +44,10 @@ type FileWrites struct {
 	// writes first, their stamps, the view held while placed), planned
 	// under the task files' lock (TaskFiles.PlanLocked).
 	Tasks taskfiles.TaskLanding
+	// Sequence: the words of the landing's parts where its files lie in
+	// several stores (store.LandSequence, its answer in filesLanded's
+	// Sequence); nil: landed as one (LandWrites), refused across stores.
+	Sequence *store.Sequence
 }
 
 // FileLand: a file LandFiles writes: its path, the text it is to hold
@@ -114,7 +118,7 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 		l.Placing = before.Tasks.Placing
 	}
 	sh.PageStore() // opened, as a write may be the first thing cn does
-	d, err := sh.LandWrites(context.Background(), l)
+	d, seq, err := sh.landFileWrites(l, before.Sequence)
 	path := func(rel string) string { // a rel of l's own Writes (a task file's) by the wiki's folder
 		if p, ok := paths[rel]; ok {
 			return p
@@ -124,7 +128,7 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 	for _, rel := range d.Written {
 		written = append(written, path(rel))
 	}
-	landed = filesLanded{At: map[string]storage.Stamp{}, Version: string(d.Version), D: d}
+	landed = filesLanded{At: map[string]storage.Stamp{}, Version: string(d.Version), D: d, Sequence: seq}
 	for rel, stamp := range d.At {
 		landed.At[path(rel)] = stamp
 	}
@@ -134,6 +138,18 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 	}
 	landed.Failed = errors.Join(failed...)
 	return written, landed, err
+}
+
+// landFileWrites: l landed as one (LandWrites), or, with seq, as a
+// sequence (LandSequence: as one where its rels lie in one store), its
+// parts merged (SequenceLanded.Merged) and handed back.
+func (sh *Shared) landFileWrites(l store.Landing, seq *store.Sequence) (storage.Landed, store.SequenceLanded, error) {
+	if seq == nil {
+		d, err := sh.LandWrites(context.Background(), l)
+		return d, store.SequenceLanded{}, err
+	}
+	s, err := sh.LandSequence(context.Background(), l, *seq)
+	return s.Merged(), s, err
 }
 
 // fileWrite: f as the store's write (storage.Write), its rel's path
@@ -166,6 +182,9 @@ type filesLanded struct {
 	Version string
 	Failed  error
 	D       storage.Landed
+	// Sequence: what LandSequence did, where FileWrites.Sequence asked for
+	// it (its Left and Pending: losses not made); else the zero value.
+	Sequence store.SequenceLanded
 }
 
 // beforeWrites: what LandFiles does before its first write: the guide's

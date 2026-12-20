@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -46,6 +47,9 @@ type Sequence struct {
 	// Tasks: the ids of the tasks a part changes, of its writes' rels,
 	// named in its trailers (history.TaskTrailers); nil: none.
 	Tasks func(rels []string) []string
+	// Pairs: a move's old and new rels (the pairing), recorded in its
+	// intent; nil for any other.
+	Pairs [][2]string
 }
 
 // SequencePart: a part of a sequence, as Say is told it: its store, its
@@ -74,11 +78,16 @@ func (p SequencePart) Loses() bool { return p.Removes }
 // the one that failed last; Stopped where the parts after them were
 // not landed as a MayFail write of a part before failed (Landed.Failed)
 // and they lose (SequencePart.Loses): what it couldn't gain is kept
-// where it was.
+// where it was. Left: the stores whose part takes files away and was
+// refused as one wasn't as read (storage.ErrChanged): the file stays,
+// never tried again; Pending: those whose part failed otherwise, kept
+// in the intent for the start.
 type SequenceLanded struct {
 	ID      string
 	Parts   []storage.Landed
 	Stopped bool
+	Left    []storage.StoreKey
+	Pending []storage.StoreKey
 }
 
 // Merged: the parts' Landed as one: the first part's Version and
@@ -121,12 +130,13 @@ func appendNew(to, rels []string) []string {
 // and its tasks' (seq.Tasks), before its co-writers'. Refused before
 // anything is written: an unknown kind, no Say or a part it says
 // nothing for, a draft, what cutSequence refuses, a landing the wiki
-// has no room for (CheckRoom of all its parts, unless it AsksNoRoom)
-// and a part whose co-writers can't be named (coWriterLines). The first
-// part that fails ends it with its error; the parts before it stay
-// landed (an intent finishing them is a later piece's). After a part
-// whose MayFail write failed, no part that loses is landed: Stopped,
-// with an error.
+// has no room for (CheckRoom of all its parts, unless it AsksNoRoom),
+// a part whose co-writers can't be named (coWriterLines), an Expect
+// that doesn't hold or can't be read now and an intent that can't be
+// written (beginSequence: the intent in .zone/sequences, written before
+// the first part, noted after each, removed after the last). How a
+// part's failure is answered: landParts. FinishSequences, the start's,
+// is never called here.
 func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (SequenceLanded, error) {
 	if !st.acrossStores(l) {
 		d, err := st.LandWrites(ctx, l)
@@ -160,20 +170,88 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 	if err := st.sequenceAsked(l, parts); err != nil {
 		return SequenceLanded{}, err
 	}
+	in, err := st.beginSequence(ctx, s.ID, seq, l, parts)
+	if err != nil {
+		return SequenceLanded{}, err
+	}
+	if err := st.landStep(StepIntent, parts[0].l); err != nil {
+		return s, err
+	}
+	return s, st.landParts(ctx, &s, in, parts)
+}
+
+// landParts: parts landed in their order into s, each noted in the
+// intent in, then the step StepPart; the intent removed after the last
+// where every part is in place (sequenceIntent.done). Part 1 failing
+// ends it, the intent removed: nothing happened (part 1 isn't recorded
+// to be landed later). A later part that
+// gains, failing, ends it with its error, made in part (pending in the
+// intent, for the start). A part that loses, failing, is Left where
+// refused as changed, else Pending, and the parts after it go on: the
+// error says the change is made (pagefiles.MadeInPart). In place
+// without a version (storage.ErrNotCommitted) a part counts as made.
+// After a MayFail write failed, the parts that lose are noted left and
+// not landed (Stopped). A note that fails stops before the next part.
+func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceIntent, parts []seqPart) error {
 	failed := false
-	for _, p := range parts {
+	var held []error // what the parts made with an error said: not committed, a loss left or pending
+	for i, p := range parts {
 		if failed && p.Loses() {
 			s.Stopped = true
-			return s, fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
+			err := fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
+			return errors.Join(err, in.stop(i))
 		}
 		d, err := st.LandWrites(ctx, p.l)
 		s.Parts = append(s.Parts, d)
-		if err != nil {
-			return s, err
+		state, end := s.partState(i, p, err)
+		switch {
+		case end != nil && i == 0:
+			if rerr := in.remove(); rerr != nil {
+				oplog.Logf("a sequence %s, nothing landed, its intent not removed: %v", s.ID, rerr)
+			}
+			return end
+		case end != nil:
+			return end
+		case err != nil:
+			held = append(held, err)
+		}
+		if err := in.note(i, state, d.Version); err != nil {
+			return pagefiles.MadeInPart("a change across stores made in part", err)
+		}
+		if err := st.landStep(StepPart, p.l); err != nil {
+			return err
 		}
 		failed = failed || len(d.Failed) > 0
 	}
-	return s, nil
+	in.done()
+	switch {
+	case len(s.Left) > 0:
+		return pagefiles.MadeInPart("a change across stores made, an old copy that changed meanwhile left", errors.Join(held...))
+	case len(s.Pending) > 0:
+		return pagefiles.MadeInPart("a change across stores made, its old copies taken away at the next start", errors.Join(held...))
+	}
+	return errors.Join(held...)
+}
+
+// partState: the state in the intent of parts[i], p, whose landing
+// answered err (Left and Pending noted in s), or the error that ends
+// the sequence: part 1's as it is, a later gain's made in part.
+func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) {
+	switch {
+	case err == nil:
+		return partLanded, nil
+	case errors.Is(err, storage.ErrNotCommitted):
+		return partWritten, nil
+	case i == 0:
+		return "", err
+	case p.Loses() && errors.Is(err, storage.ErrChanged):
+		s.Left = append(s.Left, p.Key)
+		return partLeft, nil
+	case p.Loses():
+		s.Pending = append(s.Pending, p.Key)
+		return partPending, nil
+	}
+	return "", pagefiles.MadeInPart("a change across stores made in part, the rest landed at the next start", err)
 }
 
 // sequenceAsked: nil where every part of l may land as far as can be

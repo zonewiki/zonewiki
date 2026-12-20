@@ -294,22 +294,6 @@ func TestSequenceHandsLandWritesItsOwnRefusals(t *testing.T) {
 	}
 }
 
-// The first part that fails ends the sequence with its error, the parts
-// before it landed and handed back: main's loss refused as changed after
-// dev's gain landed.
-func TestSequenceStopsAtTheFailedPart(t *testing.T) {
-	st, main, dev, _ := routedStore(t)
-	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "main/index.md"}, routedText("dev/moved.md", "# main\n"),
-	}, Expect: []storage.Expect{{Rel: "main/index.md"}}}, sequenceSays(SequenceMove))
-	if !errors.Is(err, storage.ErrChanged) || len(s.Parts) != 2 || !slices.Equal(s.Parts[0].Changed, []string{"dev/moved.md"}) {
-		t.Errorf("%+v, %v, want dev's part landed, main's ErrChanged", s, err)
-	}
-	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "# main\n" {
-		t.Error("dev's gain not kept, or main's loss made")
-	}
-}
-
 // A kept page moved From another store is refused, the wiki's refusal
 // across stores, nothing written in either; the caller hands its text.
 func TestSequenceRefusesFromAcrossStores(t *testing.T) {
@@ -457,7 +441,8 @@ func TestSequenceTaskTrailersPerPart(t *testing.T) {
 
 // A MayFail put that fails in a gaining part stops the sequence before
 // any part that loses: an upload moved from main to dev whose bytes
-// can't be written in dev stays in main (Stopped), nothing of it lost.
+// can't be written in dev stays in main (Stopped), nothing of it lost,
+// and its intent is removed.
 func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
@@ -471,6 +456,9 @@ func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 	}
 	if sequenceFile(main, from) != "png" || sequenceFile(dev, to) != "" {
 		t.Errorf("main %q, dev %q: the upload must stay in main", sequenceFile(main, from), sequenceFile(dev, to))
+	}
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none: the loss is never to land", dirs)
 	}
 }
 
@@ -574,12 +562,15 @@ func TestSequenceMoveOnlyPart(t *testing.T) {
 
 // A store that puts and removes in one round does so in two parts, its
 // removal after every store's gain: where dev's gain is refused
-// (dev/moved.md is there already), main's a.md has landed but its
-// index.md is still there, never in neither store.
+// (dev/moved.md put there after main's gain landed), main's a.md has
+// landed but its index.md is still there, never in neither store.
 func TestSequenceRemovalAfterEveryGain(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
-	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add moved", Writes: []storage.Write{routedText("dev/moved.md", "dev's\n")}}); err != nil {
-		t.Fatal(err)
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepPart && sequenceFile(dev, "dev/moved.md") == "" {
+			return os.WriteFile(filepath.Join(dev.dir(), "moved.md"), []byte("dev's\n"), 0o644)
+		}
+		return nil
 	}
 	var told []SequencePart
 	seq := sequenceSays(SequenceMove)

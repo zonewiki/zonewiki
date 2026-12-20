@@ -35,6 +35,8 @@ var contentNotUsedAbove = map[string]string{
 var sharedNotUsedAbove = map[string]string{
 	"AskError.Error":        throughAnInterface,
 	"BuiltInPublic":         forWikiExternalTests,
+	"FileWrites.Sequence":   forTheMovesAcrossStores,
+	"filesLanded.Sequence":  forTheMovesAcrossStores,
 	"MsgListsMadeInPart":    forTheOtherLayersTests,
 	"PublicNear":            forWikiExternalTests,
 	"TicketsPerUser":        forOtherTests,
@@ -263,6 +265,7 @@ const (
 	forMCPsTests             = "the tools' tests name it as tasks.X (a task's repetition), as the wiki forwarded it as wiki.X before it held its Tasks as a field"
 	sentAsJSON               = "a value the web hands encoding/json as an answer (the editor's poll's editing: Pages.EditingAt), which writes exported fields alone; the web never names it"
 	forTheFormatStep         = "a text walk (WalkLinks, WalkUploads), what it hands its funcs, or how they escape a raw-HTML link (AttrHref), which the format step (design-6c, 6c2a) calls with place.Convert's sides"
+	forTheMovesAcrossStores  = "a landing across stores (store.LandSequence) asked and answered: the operations that move across stores opt in with it (design-4 step 4, piece 4e1), none yet"
 	throughKinds             = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
 )
 
