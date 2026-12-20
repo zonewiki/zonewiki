@@ -733,7 +733,7 @@ The spaces an asker is in are worked out once per request and shared by the **Sp
 |------|------------------------|
 | Who sees a page | one lookup |
 | A search | the spaces the asker is in: a view is put together per search from their indexes, nothing is kept per viewer, and search by meaning scores the vectors of those spaces only |
-| Changes and history | the commits that touched the asker's spaces, from a list of each commit's spaces that is kept as commits are made |
+| Changes and history | the whole wiki's log, merged from its spaces' stores newest first, each commit's files judged for the asker |
 | Open tasks on a page view | the asker's spaces, each space's read once and kept until its files change |
 | A space's member change | that space's file and lookups |
 
