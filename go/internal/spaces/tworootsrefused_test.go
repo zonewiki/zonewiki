@@ -101,19 +101,6 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 		setUp func(d *twoRootsRefused)
 		op    func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error
 	}{
-		{name: "an undo of changes in both stores",
-			setUp: func(d *twoRootsRefused) {
-				d.land("dev/b.md", "# B\n\nalice in dev\n")
-				d.land("main/a.md", "# A\n\nalice in main\n")
-			},
-			op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
-				versions := []storage.VersionAt{
-					{Store: "dev", ID: storage.Version(d.git("dev", "rev-parse", "HEAD"))},
-					{Store: "main", ID: storage.Version(d.git("main", "rev-parse", "HEAD"))},
-				}
-				_, err := d.wk.Content.UndoChangesOp(ph, alice, versions, "", nil)
-				return err
-			}},
 		{name: "a note of alice's (her own store) moved into dev",
 			setUp: func(d *twoRootsRefused) {
 				body := "# Idea\n"

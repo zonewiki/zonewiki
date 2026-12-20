@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"path/filepath"
 	"slices"
@@ -44,19 +43,48 @@ type undoCommit struct {
 // undo; whether it can be undone without losing anything is the plan's to
 // say (planUndo).
 type UndoAsk struct {
-	Store   storage.StoreKey // the one store the changes were made in: an undo never spans stores
-	Commits []undoCommit
+	Commits []undoCommit                               // each in its own store: the stores an undo lands in (Stores)
 	Files   []string                                   // the pages and uploads the changes changed, as first found
 	How     map[string]map[string]byte                 // file → commit → A, M or D
 	Uploads map[string]place.Place                     // of files, the uploads, with their places
 	Tasks   map[storage.VersionAt][]history.FileChange // commit → the task files it changed
 }
 
-// Shas: the changes, by their commits.
-func (a *UndoAsk) Shas() []string {
-	shas := make([]string, len(a.Commits))
-	for i, c := range a.Commits {
-		shas[i] = string(c.Sha.ID)
+// Stores: the stores the changes were made in, each once, in key order:
+// an undo plans and lands per store (a sequence where they are several).
+func (a *UndoAsk) Stores() []storage.StoreKey {
+	var keys []storage.StoreKey
+	for _, c := range a.Commits {
+		if !slices.Contains(keys, c.Sha.Store) {
+			keys = append(keys, c.Sha.Store)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// ShasIn: the changes made in the store key, by their commits.
+func (a *UndoAsk) ShasIn(key storage.StoreKey) []string { return shasIn(a.Commits, key) }
+
+// FilesIn: of Files, in their order, those a change made in the store
+// key changed (a file lies in one store, as its changes do).
+func (a *UndoAsk) FilesIn(key storage.StoreKey) []string {
+	var files []string
+	for _, rel := range a.Files {
+		if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { _, ok := a.How[rel][string(c.Sha.ID)]; return ok && c.Sha.Store == key }) {
+			files = append(files, rel)
+		}
+	}
+	return files
+}
+
+// shasIn: of commits, those made in the store key, by their hashes.
+func shasIn(commits []undoCommit, key storage.StoreKey) []string {
+	var shas []string
+	for _, c := range commits {
+		if c.Sha.Store == key {
+			shas = append(shas, string(c.Sha.ID))
+		}
 	}
 	return shas
 }
@@ -111,11 +139,11 @@ func UndoRefusedNames(texts []string) []string {
 }
 
 // undoAsked: the changes versions name, as what user asks to undo: each a
-// change there is that user may undo (UndoRefusal), all in one store
-// (else refused as reaching two spaces, pagefiles.AcrossStores). Every
-// change is judged before the stores are compared, so a store user can't
-// see, or that has no such change, answers exactly as a store that isn't
-// the wiki's: as no change, never as a second space. A change named
+// change there is that user may undo (UndoRefusal), in one store or
+// several (planned and landed per store). Every change is judged before
+// the stores are compared (the plan's UploadsInOneStore), so a store user
+// can't see, or that has no such change, answers exactly as a store that
+// isn't the wiki's: as no change, never as a second space. A change named
 // twice counts once.
 func (pg *Pages) UndoAsked(user access.Asker, versions []storage.VersionAt) (*UndoAsk, error) {
 	return pg.undoAskedOf(user, versions, undoWindowsOnce(func(key storage.StoreKey) history.RecentCommits {
@@ -147,11 +175,6 @@ func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, re
 	for _, v := range versions {
 		if err := a.take(pg, user, v, recentOf); err != nil {
 			return nil, err
-		}
-	}
-	for _, v := range versions {
-		if a.Store = versions[0].Store; v.Store != a.Store {
-			return nil, pagefiles.AcrossStores(fmt.Errorf("the changes %s and %s: %w", versions[0], v, storage.ErrAcrossStores))
 		}
 	}
 	return a, nil
@@ -396,8 +419,7 @@ type undoStep struct {
 // and what the undo will say it did. Making it writes nothing, so it can
 // be looked at; applyUndo does it.
 type UndoPlan struct {
-	Store   storage.StoreKey // the store the changes were made in (UndoAsk's)
-	Commits []undoCommit
+	Commits []undoCommit // each in its store (UndoAsk's)
 	Steps   []undoStep
 	Grows   int64
 	Tasks   []*tasklogic.TaskUndo
@@ -438,11 +460,11 @@ func (p *UndoPlan) before(pg *Pages, sha, rel string) (string, error) {
 	return h.TextAt(context.Background(), parent, rel)
 }
 
-// parentIn: the history of the plan's store, and what was before the
-// change sha in it.
+// parentIn: the history of the change sha's store, and what was before
+// the change in it.
 func (p *UndoPlan) parentIn(pg *Pages, sha string) (storage.History, storage.Version, error) {
 	ctx := context.Background()
-	h, err := pg.HistoryIn(p.Store)
+	h, err := pg.HistoryIn(p.storeOf(sha))
 	if err != nil {
 		return nil, "", err
 	}
@@ -450,27 +472,59 @@ func (p *UndoPlan) parentIn(pg *Pages, sha string) (storage.History, storage.Ver
 	return h, parent, err
 }
 
-// shas: the changes, by their commits.
-func (p *UndoPlan) shas() []string {
-	shas := make([]string, len(p.Commits))
-	for i, c := range p.Commits {
-		shas[i] = string(c.Sha.ID)
+// storeOf: the store the change sha was made in ("" where none of the
+// plan's is).
+func (p *UndoPlan) storeOf(sha string) storage.StoreKey {
+	for _, c := range p.Commits {
+		if string(c.Sha.ID) == sha {
+			return c.Sha.Store
+		}
 	}
-	return shas
+	return ""
 }
 
 // Message: the undo's commit message, without what the door adds to it:
 // each change by its hash alone, which its store, the undo's, needs no
 // more of.
-func (p *UndoPlan) Message() string {
-	if len(p.Commits) == 1 {
-		return commitwords.ChangeUndone.Say(p.Commits[0].Sha.ID.Short(), p.Commits[0].subject)
+func (p *UndoPlan) Message() string { return undoMessage(p.Commits) }
+
+// MessageIn: the message of the undo's part in the store key (a
+// sequence's, store.SequenceUndo): the changes made there; all of them
+// where none is (a part of task files alone).
+func (p *UndoPlan) MessageIn(key storage.StoreKey) string {
+	in := slices.DeleteFunc(slices.Clone(p.Commits), func(c undoCommit) bool { return c.Sha.Store != key })
+	if len(in) == 0 {
+		in = p.Commits
 	}
-	shas := make([]string, len(p.Commits))
-	for i, c := range p.Commits {
+	return undoMessage(in)
+}
+
+// undoMessage: the message of an undo of commits.
+func undoMessage(commits []undoCommit) string {
+	if len(commits) == 1 {
+		return commitwords.ChangeUndone.Say(commits[0].Sha.ID.Short(), commits[0].subject)
+	}
+	shas := make([]string, len(commits))
+	for i, c := range commits {
 		shas[i] = c.Sha.ID.Short() // the hash alone: a commit message names no store
 	}
-	return commitwords.ChangesUndone.Say(strconv.Itoa(len(p.Commits)), strings.Join(shas, " "))
+	return commitwords.ChangesUndone.Say(strconv.Itoa(len(commits)), strings.Join(shas, " "))
+}
+
+// UploadsInOneStore: refused where the plan puts back uploads' bytes in
+// more than one store (a sequence lands one part's bytes alone, first),
+// in words that name no space; asked once every change is judged.
+func (p *UndoPlan) UploadsInOneStore() error {
+	var keys []storage.StoreKey
+	for _, s := range p.Steps {
+		if k := p.storeOf(s.newest); s.Body != nil && !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) > 1 {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoUploadsApart)
+	}
+	return nil
 }
 
 // File: the page or upload rel in the plan: nothing but the changes asked
@@ -652,14 +706,24 @@ func (pg *Pages) UndoStampNow(s undoStep) (storage.Stamp, error) {
 // plan is still as these changes left it (refused where one changed
 // since, or holds what isn't committed, or git can't say).
 func (pg *Pages) UploadsAsLeft(plan *UndoPlan, uploads int) error {
-	history, dirty, err := pg.UndoLookups(plan.Store, plan.shas(), uploads)
-	if err != nil {
-		return err
+	type lookups struct {
+		history history.FileHistory
+		dirty   Uncommitted
 	}
+	of := map[storage.StoreKey]lookups{} // each store's, asked once
 	for _, s := range plan.Steps {
 		if s.Upload == "" {
 			continue
 		}
+		key := plan.storeOf(s.newest)
+		if _, ok := of[key]; !ok {
+			h, d, err := pg.UndoLookups(key, shasIn(plan.Commits, key), uploads)
+			if err != nil {
+				return err
+			}
+			of[key] = lookups{h, d}
+		}
+		history, dirty := of[key].history, of[key].dirty
 		held, err := dirty.Has(pg, s.Upload, s.Path)
 		if err != nil {
 			return err

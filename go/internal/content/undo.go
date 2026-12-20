@@ -10,6 +10,7 @@ package content
 import (
 	"cmp"
 	"errors"
+	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
@@ -109,22 +110,29 @@ func (cn *Content) CheckUndo(user access.Asker, versions []storage.VersionAt) er
 	return nil
 }
 
-// planUndo: what undoing the changes asked for takes: each page and upload
-// as it was before the oldest of them that changed it, where nothing but
-// these changes changed it since and it holds nothing uncommitted; each
-// task as before the first of them that changed it, read from the history
-// (TaskUndoPlan). Refused where there is nothing left to put back. Nothing
-// is written.
+// planUndo: what undoing the changes asked for takes, store by store in
+// key order: each page and upload as it was before the oldest of them
+// that changed it, where nothing but these changes changed it since and
+// it holds nothing uncommitted; each task as before the first of them
+// that changed it, read from the history (TaskUndoPlan). Refused where
+// there is nothing left to put back, and where uploads' bytes go back in
+// more than one store (UploadsInOneStore). Nothing is written.
 func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
-	plan := &pages.UndoPlan{Store: a.Store, Commits: a.Commits, Done: &history.Undone{}}
-	history, dirty, err := cn.UndoLookups(a.Store, a.Shas(), len(a.Files))
-	if err != nil {
-		return nil, err
-	}
-	for _, rel := range a.Files {
-		if err := plan.File(cn.Pages, a, rel, history, dirty); err != nil {
+	plan := &pages.UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
+	for _, key := range a.Stores() {
+		files := a.FilesIn(key)
+		history, dirty, err := cn.UndoLookups(key, a.ShasIn(key), len(files))
+		if err != nil {
 			return nil, err
 		}
+		for _, rel := range files {
+			if err := plan.File(cn.Pages, a, rel, history, dirty); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := plan.UploadsInOneStore(); err != nil {
+		return nil, err
 	}
 	if len(a.Tasks) > 0 {
 		var versions []storage.VersionAt
@@ -154,7 +162,7 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 	if err := cn.CheckHeld(ph, "ApplyUndo"); err != nil {
 		return nil, err
 	}
-	done, message := plan.Done, plan.Message()
+	done := plan.Done
 	var tw *tasklogic.TaskUndoWrite
 	if len(plan.Tasks) > 0 {
 		// The task files' lock before the first page is written (the page lock,
@@ -182,9 +190,9 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 	}
 	// The undo's commit as git named it when it made it, under CommitMu:
 	// HEAD by now may be another's commit, made right after.
-	sha, err := cn.landUndo(ph, user, plan, tw, message+suffix)
+	key, sha, err := cn.landUndo(ph, user, plan, tw, suffix)
 	if err == nil && sha != "" {
-		done.Sha, _, _ = cn.CommitOf(storage.VersionAt{Store: plan.Store, ID: storage.Version(sha)})
+		done.Sha, _, _ = cn.CommitOf(storage.VersionAt{Store: key, ID: storage.Version(sha)})
 	}
 	return done, err
 }
@@ -195,8 +203,13 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 // or none, each resting on the plan's read of it, so one changed since is
 // not written over (refused as changed since, nothing written); an
 // upload's bytes streamed from the history (its body). Nothing is
-// written outside the store. The version made.
-func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
+// written outside the store. Its message: the plan's, with the door's
+// suffix. Where the files lie in several stores, a sequence
+// (store.SequenceUndo): a part per store, each saying the changes made
+// there (MessageIn) and the tasks of its files (undoPartTasks); every
+// Expect read before the first. The version made: the first part's,
+// with its store.
+func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *tasklogic.TaskUndoWrite, suffix string) (storage.StoreKey, string, error) {
 	files := make([]shared.FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
 		files[i] = shared.FileLand{Path: s.Path, Text: s.Text, Body: s.Body, Size: s.Size, At: s.At}
@@ -205,13 +218,15 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 	if tw != nil {
 		var err error
 		if tasks, err = cn.TaskFiles.PlanBothLocked(user, tw.Active, tw.Closed); err != nil {
-			return "", tasksChangedMeanwhile(err)
+			return "", "", tasksChangedMeanwhile(err)
 		}
 		if len(files)+len(tasks.Writes) == 0 {
-			return "", nil
+			return "", "", nil
 		}
 	}
-	written, landed, err := cn.LandFiles(ph, user, files, shared.FileWrites{Tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	seq := &store.Sequence{Kind: store.SequenceUndo, Say: func(p store.SequencePart) string { return plan.MessageIn(p.Key) + suffix },
+		Tasks: cn.undoPartTasks(tasks, tw)}
+	written, landed, err := cn.LandFiles(ph, user, files, shared.FileWrites{Tasks: tasks, Sequence: seq}, store.Landing{User: user.Name, Message: plan.Message() + suffix, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
@@ -219,12 +234,49 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 		cn.ForgetUsage()
 	}
 	if cn.ChangedMeanwhile(err) {
-		return "", cn.undoChangedRefusal(plan, tw)
+		return "", "", cn.undoChangedRefusal(plan, tw)
 	}
 	if err != nil && plan.Unread != "" && !pagefiles.WrittenAnyway(err) {
-		return "", refusal.RefuseAs(refusal.RefusedConflict, pages.MsgUndoFileUnreadable, plan.Unread) // logged by the landing
+		return "", "", refusal.RefuseAs(refusal.RefusedConflict, pages.MsgUndoFileUnreadable, plan.Unread) // logged by the landing
 	}
-	return landed.Version, err
+	key := plan.Commits[0].Sha.Store // landed as one: in the changes' one store
+	if landed.Sequence.ID != "" && len(landed.D.Written) > 0 {
+		key, _, _ = cn.HistoryOfRel(landed.D.Written[0]) // the first part's first file
+	}
+	return key, landed.Version, err
+}
+
+// undoPartTasks: the tasks a sequence's part of an undo names in its
+// trailers (store.Sequence's Tasks), of those tasks touched: each where
+// the part writes its owner's task file (tw's tasks, by their Owner),
+// and one tw doesn't hold (taken away, returned) in every part that
+// writes a task file; nil where it puts back no task.
+func (cn *Content) undoPartTasks(tasks taskfiles.TaskLanding, tw *tasklogic.TaskUndoWrite) func(rels []string) []string {
+	if tw == nil || len(tasks.Touched) == 0 {
+		return nil
+	}
+	owners := map[string]taskfiles.Owner{}
+	for _, t := range slices.Concat(tw.Active, tw.Closed) {
+		owners[t.ID] = t.Owner
+	}
+	return func(rels []string) []string {
+		var written []taskfiles.Owner
+		for _, rel := range rels {
+			if o, ok := cn.TaskFiles.FileOwner(rel); ok {
+				written = append(written, o)
+			}
+		}
+		if len(written) == 0 {
+			return nil
+		}
+		var ids []string
+		for _, id := range tasks.Touched {
+			if o, ok := owners[id]; !ok || slices.Contains(written, o) {
+				ids = append(ids, id)
+			}
+		}
+		return ids
+	}
 }
 
 // undoChangedRefusal: an undo the store found a file of not as the plan

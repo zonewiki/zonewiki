@@ -174,6 +174,7 @@ const (
 const (
 	MsgUndoAlreadyPagesAndTasks message = "The pages and tasks already are as they were before."
 	MsgUndoAlreadyPages         message = "The pages already are as they were before."
+	msgUndoUploadsApart         message = "These changes put back uploads in more than one space: undo these one space at a time."
 )
 
 // Putting a file back (UndoPlan.File).

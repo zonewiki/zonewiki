@@ -2,7 +2,6 @@ package pages
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,8 +96,9 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	recent := history.RecentCommits{Tasks: map[storage.VersionAt]history.TaskMark{across[0]: {}, across[1]: {}}}
 	// alice in dev and main: since R7b a space the settings lack is no one's.
 	withGroups(t, pg, nil, "alice:dev,main")
-	if _, err := pg.undoAskedOf(access.AsUser("alice"), across, func(storage.StoreKey) history.RecentCommits { return recent }); !errors.Is(err, storage.ErrAcrossStores) {
-		t.Errorf("UndoAsked of a version in each store: %v; want ErrAcrossStores", err)
+	if a, err := pg.undoAskedOf(access.AsUser("alice"), across, func(storage.StoreKey) history.RecentCommits { return recent }); err != nil ||
+		!slices.Equal(a.Stores(), []storage.StoreKey{"dev", "main"}) || !slices.Equal(a.FilesIn("main"), []string{"main/a.md"}) || !slices.Equal(a.ShasIn("dev"), []string{devHead}) {
+		t.Errorf("UndoAsked of a version in each store: %+v, %v; want both, each store's file and change", a, err)
 	}
 	if _, _, err := pg.UndoLookups("ops", []string{devHead}, UndoBatch+1); err == nil {
 		t.Error("UndoLookups in a store none of the wiki's: no error")
@@ -109,7 +109,7 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if _, _, err := pg.UndoLookups("", nil, UndoBatch+1); err != nil {
 		t.Errorf("UndoLookups of no change: %v; want file by file, no error", err)
 	}
-	plan := &UndoPlan{Store: "dev"}
+	plan := &UndoPlan{Commits: []undoCommit{{Sha: storage.VersionAt{Store: "dev", ID: storage.Version(devHead)}}}}
 	if h, parent, err := plan.parentIn(pg, devHead); err != nil || parent != log[1].Sha.ID {
 		t.Errorf("parentIn(dev's head): %q, %v; want %s", parent, err, log[1].Sha)
 	} else if text, err := h.TextAt(ctx, parent, "dev/b.md"); text != "- [ ] b\n" || err != nil {

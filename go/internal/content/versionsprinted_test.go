@@ -2,7 +2,6 @@ package content
 
 import (
 	"context"
-	"errors"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -151,39 +150,5 @@ func TestVersionsPrintedUndoMessageHoldsTheHashAlone(t *testing.T) {
 	}
 	if subject := moveGitIn(t, cn, "log", "-1", "--format=%s"); subject != commitwords.ChangeUndone.Say(edit[:7], "Save p") {
 		t.Errorf("the undo's subject: %q", subject)
-	}
-}
-
-// An undo that names alice's change in dev and her change in main, each
-// hers to undo, is refused at the door Changes' undo calls, and again
-// where Changes says why (CheckUndo), as reaching two spaces: a
-// conflict, in the words pagefiles gives it, still ErrAcrossStores, and
-// nothing undone in either store.
-func TestVersionsPrintedUndoAcrossTwoSpacesIsRefused(t *testing.T) {
-	cn, devHead := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
-	text := "# A\n\nmore\n"
-	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit a",
-		Writes: []storage.Write{{Rel: "main/a.md", Text: &text}}}); err != nil {
-		t.Fatal(err)
-	}
-	mainHead := versionsPrintedHead(t, cn, "main")
-	vs, err := cn.UndoVersions([]string{string(devHead) + "@dev", string(mainHead) + "@main"})
-	if err != nil || len(vs) != 2 {
-		t.Fatalf("UndoVersions: %v, %v", vs, err)
-	}
-	alice := access.AsUser("alice")
-	_, undoErr := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), alice, vs, "", nil)
-	for name, err := range map[string]error{"UndoChangesOp": undoErr, "CheckUndo": cn.CheckUndo(alice, vs)} {
-		rf, refused := refusal.RefusalOf(err)
-		if !refused || rf.Kind != refusal.RefusedConflict || !errors.Is(err, storage.ErrAcrossStores) ||
-			rf.Text() != "This change reaches two spaces, which are kept apart: nothing was written." {
-			t.Errorf("%s of a change in dev and one in main: %v; want the conflict of two spaces", name, err)
-		}
-	}
-	for key, head := range map[storage.StoreKey]storage.Version{"dev": devHead, "main": mainHead} {
-		if now := versionsPrintedHead(t, cn, key); now != head {
-			t.Errorf("%s's head moved from %s to %s: undone", key, head, now)
-		}
 	}
 }
