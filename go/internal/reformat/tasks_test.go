@@ -138,11 +138,11 @@ func TestReformatPrivateListOfReaderKeptReported(t *testing.T) {
 
 // A task file's titles, notes and comments are rewritten from its owner's
 // space's top (TaskText), the owner read from the folder it is in (the
-// top's _tasks/ the shared owner's); a registry's pins and own tabs'
-// keys through Registry, each renamed counted, its kept addresses
-// reported. A file where nothing changes, one that can't be read as a
-// task list or a registry, and any other file are as they were, byte for
-// byte.
+// top's _tasks/ the shared owner's, a user's own and her private space's
+// theirs); a registry's pins and own tabs' keys through Registry, each
+// renamed counted, its kept addresses reported. A file where nothing
+// changes, one that can't be read as a task list or a registry, and any
+// other file are as they were, byte for byte.
 func TestReformatTasksFileRewritten(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools", "~alice/journal": "diary"})
 	raw := `[{"id":"t1","title":"[[spaces/dev/idea]]","description":"![d](/spaces/dev/_assets/d.png)","comments":[{"id":"c","text":"[[spaces/dev/idea]]"}]}]`
@@ -160,6 +160,15 @@ func TestReformatTasksFileRewritten(t *testing.T) {
 	if err != nil || reg == nil || !slices.Equal(reg.Pinned, []string{"tools/todo", "private/journal/x"}) || !strings.Contains(string(reg.Raw("list_tabs")), `"tools/plan"`) ||
 		!slices.Equal(rep.Left, []string{"private/journal/x"}) || rep.Rewritten != 2 {
 		t.Errorf("the shared registry: %s %+v %v", out, rep, err)
+	}
+	for rel, want := range map[string][2]string{ // a user's own and her private space's: their owner from the folder, private/ hers
+		"spaces/~/alice/_tasks/tasks.json":         {"[[tasks: list=private/journal/x]] [[spaces/dev/idea]]", "[[tasks: list=private/diary/x]] [[/tools/idea]]"},
+		"spaces/~/alice/journal/_tasks/tasks.json": {"![j](/spaces/~alice/journal/_assets/j.png)", "![j](/uploads/~alice/diary/j.png)"},
+	} {
+		out, rep, err := TasksFile(pl, rel, []byte(`[{"id":"t5","title":"`+want[0]+`"}]`))
+		if tasks, _ := taskmodel.Parse(out); err != nil || len(tasks) != 1 || tasks[0].Title != want[1] || rep.Rewritten == 0 {
+			t.Errorf("%s: %s %+v %v, want title %q", rel, out, rep, err, want[1])
+		}
 	}
 	for rel, raw := range map[string]string{
 		"spaces/dev/_tasks/tasks.json":      `[ {"id": "t3", "title": "plain"} ]`,
