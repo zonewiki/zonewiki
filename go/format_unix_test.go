@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -45,6 +46,7 @@ func formatFrameWiki(t *testing.T) (string, func(string) string) {
 		formatFrameWrite(t, dir, rel, text)
 	}
 	formatFrameGit(t, dir, "init", "-q")
+	history.ExcludeState(dir) // as every start leaves it
 	formatFrameCommit(t, dir)
 	return dir, getenv
 }

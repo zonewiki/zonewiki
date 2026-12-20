@@ -315,14 +315,10 @@ var (
 	// in the one repository (P1), so that its head holds every file the
 	// stage lays out; SpaceHistoryStarted: each space's repository's first
 	// commit that the format makes (design-6c 5), its space's key in a
-	// trailer (FormatSpaceTrailer), so that no two repos share a sha.
+	// trailer (history.SpaceTrailerKey), so that no two repos share a sha.
 	SavedBeforeFormat   = commitWords("Save %s files before the format into one repository per space", aCount)
 	SpaceHistoryStarted = commitWords("Start this space's history")
 )
-
-// FormatSpaceTrailer: the trailer of SpaceHistoryStarted's commit that
-// names the space's key (main, dev, ~/alice/home).
-const FormatSpaceTrailer = "Zonewiki-Space"
 
 // saidWordings: the entries of commits no page's history reads by kind
 // (of lists, tasks and the rest), written with Say. They are not in

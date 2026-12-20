@@ -10,6 +10,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
@@ -92,8 +94,8 @@ func (r *formatRun) journalPath() string {
 func (r *formatRun) runStage() int {
 	stop, done := onInterruptExit(formatExitStaged, func() {
 		r.unstage()
-		fmt.Fprintln(r.stderr, "stopped: signal: the format was stopped before the switch: the stage is removed, the wiki is as it was")
-	})
+		fmt.Fprintln(r.stderr, "stopped: signal: the format was stopped before the switch: the stage is removed, "+r.asWas())
+	}, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer done()
 	r.stop = stop
 	staged, err := r.stage()
@@ -104,14 +106,14 @@ func (r *formatRun) runStage() int {
 			err = formatStop("error", "%v", err)
 		}
 		fmt.Fprintf(r.stderr, "stopped: %v\n", err)
-		r.summary(formatSummary{Result: "stopped"}, "stopped before the switch: the stage is removed, the wiki is as it was")
+		r.summary(formatSummary{Result: "stopped"}, "stopped before the switch: the stage is removed, "+r.asWas())
 		return formatExitStaged
 	}
 	if r.dryRun {
 		r.sayDryRun(staged)
 		return 0
 	}
-	fmt.Fprintln(r.stderr, "zonewiki format: staged and verified, but this build doesn't switch yet (step 6c3b): the stage is removed, the wiki is as it was")
+	fmt.Fprintln(r.stderr, "zonewiki format: staged and verified, but this build doesn't switch yet (step 6c3b): the stage is removed, "+r.asWas())
 	return formatExitFailed
 }
 
@@ -220,6 +222,9 @@ func (r *formatRun) stage() (*formatStaged, error) {
 // stages the files as they are, which are the same). Whether a task file
 // is among them: the first start checks them all then.
 func (r *formatRun) commitLeftovers() (tasks bool, err error) {
+	if err := r.writing(func() error { history.ExcludeState(r.data); return nil }); err != nil { // as the start does before its own: .zone's files never into the history
+		return false, err
+	}
 	res := r.git(r.data, nil, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
 	if res.Code != 0 {
 		return false, formatStop("git", "git status fails in the wiki: %s", strings.TrimSpace(res.Stderr))
@@ -234,13 +239,30 @@ func (r *formatRun) commitLeftovers() (tasks bool, err error) {
 	if len(left) == 0 || r.dryRun {
 		return tasks, nil
 	}
-	env := zonewikiCommitter(time.Now().Unix())
-	for _, args := range [][]string{{"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "-m", commitwords.SavedBeforeFormat.Say(strconv.Itoa(len(left)))}} {
-		if res := r.git(r.data, env, args...); res.Code != 0 {
-			return tasks, formatStop("git", "the files left uncommitted can't be committed (git %s): %s", args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout))
+	return tasks, r.writing(func() error { return r.commitLeft(len(left)) })
+}
+
+// commitLeft: P1's commit of the n files left uncommitted, its git let
+// finish (a signal waits for it, writing) rather than killed in the live
+// repository, where it would leave .git/index.lock behind.
+func (r *formatRun) commitLeft(n int) error {
+	repo := gitrepo.Repo{Dir: r.data, Env: zonewikiCommitter(time.Now().Unix()), Sync: r.sync}
+	for _, args := range [][]string{{"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "-m", commitwords.SavedBeforeFormat.Say(strconv.Itoa(n))}} {
+		if res := repo.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout}, args...); res.Code != 0 {
+			return formatStop("git", "the files left uncommitted can't be committed (git %s): %s", args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout))
 		}
 	}
-	return tasks, nil
+	r.committedLeft = true
+	return nil
+}
+
+// asWas: what a run stopped before the switch leaves: the wiki as it
+// was, and P1's commit where it made one.
+func (r *formatRun) asWas() string {
+	if r.committedLeft {
+		return "the wiki is as it was, plus one commit of the files left uncommitted"
+	}
+	return "the wiki is as it was"
 }
 
 // headFiles: the old head's sha and the files the stage lays out: the
@@ -347,7 +369,7 @@ func (r *formatRun) stageFile(rel, to string, staged *formatStaged) error {
 	for _, link := range rep.Left {
 		staged.linksLeft = append(staged.linksLeft, formatLinkLeft{rel, link})
 	}
-	return stageError(rel, os.WriteFile(dst, []byte(text), st.Mode().Perm()))
+	return stageError(rel, createFormatFile(dst, []byte(text), st.Mode().Perm()))
 }
 
 // stageError: a stop for err, which staging rel met; nil for nil.
@@ -356,6 +378,18 @@ func stageError(rel string, err error) error {
 		return nil
 	}
 	return formatStop("stage", "%s can't be staged (%v)", rel, err)
+}
+
+// createFormatFile: the new file to, b its content, made here (O_EXCL as
+// copyFormatFile): never one staged before, so that two old files the
+// plan lays out to one path stop the stage.
+func createFormatFile(to string, b []byte, perm fs.FileMode) error {
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	_, err = out.Write(b)
+	return errors.Join(err, out.Close())
 }
 
 // copyFormatFile: the file from copied to the new file to, mode perm.
@@ -404,7 +438,7 @@ func (r *formatRun) stageRepos(at int64) (map[string]string, error) {
 		if err := r.writing(func() error { history.ExcludeState(dir); return nil }); err != nil {
 			return nil, err
 		}
-		msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + commitwords.FormatSpaceTrailer + ": " + sp.Key
+		msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + sp.Key
 		for _, args := range [][]string{{"config", "user.email", "zonewiki@localhost"}, {"config", "user.name", store.AppName}, {"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
 			if res := r.git(dir, zonewikiCommitter(at), args...); res.Code != 0 {
 				return nil, formatStop("git", "the repository of %s can't be made (git %s): %s", sp.Key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout))

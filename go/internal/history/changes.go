@@ -128,6 +128,11 @@ const sequenceIDLen = 16
 // --group=trailer:co-authored-by and the forges read.
 const CoWriterTrailerKey = "Co-authored-by"
 
+// SpaceTrailerKey: the trailer naming the space (its key) of a space's
+// repository's first commit, which the format makes: so that no two
+// repositories share a sha.
+const SpaceTrailerKey = "Zone-Space"
+
 // coWriterSeparator: what stands between the values of a commit's
 // Co-authored-by trailers in MarkFormat (and CommitMarkOfMessage).
 const coWriterSeparator = "\x1d"

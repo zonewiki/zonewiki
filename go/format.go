@@ -92,9 +92,10 @@ type formatRun struct {
 	sizes   map[string]int64 // each one's
 	plan    *reformat.Plan
 
-	stop   *transferStop           // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
-	sync   bool                    // the stage's git syncs what it writes (Config.Sync)
-	atStep func(step string) error // a test's: called at each step of the stage, a stop where it returns one
+	stop          *transferStop // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
+	sync          bool          // the stage's git syncs what it writes (Config.Sync)
+	atStep        func(step string) error
+	committedLeft bool // P1 committed the files left uncommitted // a test's: called at each step of the stage, a stop where it returns one
 }
 
 func formatMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {

@@ -298,6 +298,8 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.makePlan":                            1, // the settings (SettingsIn)
 	"format.go formatRun.sayStatus":                           1,
 	"formatstage.go copyFormatFile":                           2, // the format's stage (P3): a file of a stopped wiki copied into it
+	"formatstage.go createFormatFile":                         1, // a page, its links rewritten, made new in the stage
+	"formatstage.go formatRun.commitLeftovers":                1, // P1 writes the exclude rules (history.ExcludeState), as the start does
 	"formatstage.go formatRun.copyState":                      1, // the old .zone walked, its files copied into the stage
 	"formatstage.go formatRun.stage":                          1, // the old .zone handed to reformat.State (os.DirFS)
 	"formatstage.go formatRun.stageFile":                      3, // a file looked at, a link read, a page read for its links

@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -12,7 +14,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/wiki"
@@ -257,8 +261,8 @@ func TestFormatStopBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 		}
 		return nil
 	}
-	if code, _, errs := formatStageRun(t, getenv, atFiles, "--unserved"); code != formatExitStaged {
-		t.Errorf("leftovers: exit %d: %s", code, errs)
+	if code, out, errs := formatStageRun(t, getenv, atFiles, "--unserved"); code != formatExitStaged || !strings.Contains(out+errs, "plus one commit of the files left uncommitted") {
+		t.Errorf("leftovers: exit %d: %s %s", code, out, errs)
 	}
 	after := formatStageSnapshot(t, dir)
 	for p, was := range before {
@@ -330,9 +334,106 @@ func TestFormatCommitNamesOnlyItsRepo(t *testing.T) {
 	}
 	for _, key := range []string{"main", "dev"} {
 		r := repos[key]
-		want := commitwords.SpaceHistoryStarted.Say() + "\n\n" + commitwords.FormatSpaceTrailer + ": " + key
+		want := commitwords.SpaceHistoryStarted.Say() + "\n\n" + "Zone-Space: " + key
 		if len(r) != 4 || r[1] != "Zonewiki <zonewiki@localhost> Zonewiki <zonewiki@localhost>" || r[2] != formatStageAt+" "+formatStageAt || r[3] != want {
 			t.Errorf("%s: %q", key, r)
 		}
+	}
+}
+
+// Two old files the plan lays out to one new path stop the stage, exit
+// 4, rather than the second silently taking the first's place: a page is
+// made with O_EXCL as any other file.
+func TestFormatTwoFilesToOnePathStop(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	before := formatStageSnapshot(t, dir)
+	at := func(step string) error {
+		if step != "files" {
+			return nil
+		}
+		formatFrameWrite(t, filepath.Join(dir, ".zone", "format", "new"), "dev/b.md", "# Another B\n")
+		return nil
+	}
+	code, _, errs := formatStageRun(t, getenv, at, "--unserved")
+	if code != formatExitStaged || !strings.Contains(errs, "stopped: stage: spaces/dev/b.md can't be staged") {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	formatFrameSame(t, before, formatStageSnapshot(t, dir))
+}
+
+// P1 writes the exclude rules before it commits what was left, as the
+// start does: .zone's files (the settings' password hashes) never go
+// into the history, its .gitignore line and the exclude both gone.
+func TestFormatLeftoversKeepStateOut(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, ".gitignore", "")
+	formatFrameWrite(t, dir, ".git/info/exclude", "")
+	code, _, errs := formatStageRun(t, getenv, nil, "--unserved")
+	if code != formatExitFailed {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	out, err := exec.Command("git", "-C", dir, "ls-tree", "-r", "--name-only", "HEAD").Output()
+	if err != nil || strings.Contains(string(out), ".zone/") || !strings.Contains(string(out), ".gitignore") {
+		t.Errorf("the head holds %q (%v)", out, err)
+	}
+}
+
+// formatStageSignalEnv: where the test binary, run again by
+// TestFormatSignalBeforeSwitchLeavesWikiAsWas, finds its wiki and step.
+const formatStageSignalEnv = "ZONE_FORMAT_SIGNAL_TEST"
+
+// A real SIGTERM or SIGHUP partway through the stage (the format the
+// test binary again, held at a step) removes the stage and the journal,
+// exits 4 and says so: the wiki byte for byte as it was.
+func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
+	if env := os.Getenv(formatStageSignalEnv); env != "" {
+		dir, step, _ := strings.Cut(env, "\n")
+		getenv := func(k string) string {
+			if k == "ZONE_DATA" {
+				return dir
+			}
+			return ""
+		}
+		r, _ := formatOptions([]string{"--unserved"}, io.Discard, os.Stderr) // the signal's words where the test reads them
+		r.atStep = func(s string) error {
+			if s == step {
+				fmt.Println("at", s)
+				time.Sleep(time.Minute)
+			}
+			return nil
+		}
+		t.Fatalf("not stopped: exit %d", r.main(wiki.NewWiki(), getenv))
+	}
+	for _, c := range []struct {
+		step string
+		sig  syscall.Signal
+	}{{"repos", syscall.SIGTERM}, {"state", syscall.SIGTERM}, {"verified", syscall.SIGHUP}} {
+		dir, _ := formatFrameWiki(t)
+		before := formatStageSnapshot(t, dir)
+		cmd := exec.Command(os.Args[0], "-test.run=^TestFormatSignalBeforeSwitchLeavesWikiAsWas$")
+		cmd.Env = append(os.Environ(), formatStageSignalEnv+"="+dir+"\n"+c.step)
+		var errs bytes.Buffer
+		cmd.Stderr = &errs
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		line, _ := bufio.NewReader(out).ReadString('\n')
+		if line != "at "+c.step+"\n" {
+			_ = cmd.Process.Kill()
+			t.Fatalf("%s: the run didn't reach its step: %q %s", c.step, line, errs.String())
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".zone", "format", "new", "dev")); err != nil {
+			t.Errorf("%s: no stage to remove: %v", c.step, err)
+		}
+		_ = cmd.Process.Signal(c.sig)
+		err = cmd.Wait()
+		if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != formatExitStaged || !strings.Contains(errs.String(), "stopped: signal: the format was stopped before the switch: the stage is removed, the wiki is as it was") {
+			t.Errorf("%s: ended %v: %s", c.step, err, errs.String())
+		}
+		formatFrameSame(t, before, formatStageSnapshot(t, dir))
 	}
 }

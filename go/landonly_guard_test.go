@@ -118,7 +118,7 @@ var landOnlyToday = map[string]int{
 	"internal/gitstore/commit.go commitRels":         1,
 	"internal/gitstore/historylog.go Store.resolve":  1, // "commit" is the object type cat-file answers for a version, not a subcommand: it commits nothing
 	"internal/store/gitstore.go repo.gitSetup":       1,
-	"formatstage.go formatRun.commitLeftovers":       1, // the format's P1 on a stopped wiki (no Store): what was left uncommitted, as a start commits it
+	"formatstage.go formatRun.commitLeft":            1, // the format's P1 on a stopped wiki (no Store): what was left uncommitted, as a start commits it
 	"formatstage.go formatRun.stageRepos":            1, // the format's first commit of each space's new repository in the stage, as gitSetup's
 	"internal/store/gitstore.go Store.commitUntrack": 1,
 	"internal/store/wikiformat.go Store.NoteFormat":  1,
