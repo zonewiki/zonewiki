@@ -51,11 +51,24 @@ func MakeablePrivateSpaceName(name string) bool {
 // groups a group is made of ([group product] includes = dev, design: who is
 // in dev or in design is in product, and so on through what those include).
 // A group is its name; one nobody is in has no members, and is no error.
-var GroupNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+var GroupNameRE = regexp.MustCompile(`^[` + nameClass + `][` + nameClass + `-]{0,39}$`)
 
 // UserNameRE: what a user may be called. A user's name is a folder name
 // (spaces/~/<name>/), so letters, digits and inner hyphens.
-var UserNameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+var UserNameRE = regexp.MustCompile(`^[` + nameClass + `]+(-[` + nameClass + `]+)*$`)
+
+// nameClass: the letters and digits of a group's, space's and user's name
+// (GroupNameRE, UserNameRE), inside a regex's brackets; "-" goes between.
+const nameClass = `a-z0-9`
+
+// nameRuneRE: one rune of nameClass or "-" (NameRune).
+var nameRuneRE = regexp.MustCompile(`^[` + nameClass + `-]$`)
+
+// NameRune: r may be part of a group's, space's or user's name
+// (GroupNameRE, UserNameRE): a small ASCII letter, a digit or "-". Any
+// other rune ends such a name where text is read for one (a URL's
+// segments in access).
+func NameRune(r rune) bool { return nameRuneRE.MatchString(string(r)) }
 
 // FoldName: name with its case folded as strings.EqualFold folds it, the
 // one fold of a space's and a user's folder name: FoldName(a) ==

@@ -1387,11 +1387,12 @@ func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]b
 }
 
 // urlSpan: where a URL of a message lies after its "scheme://", to the
-// next space, in bytes.
+// next ASCII space, in bytes.
 type urlSpan struct{ from, to int }
 
 // urlSpans: the URLs of msg, each a "scheme://" (letters, "+") and what
-// follows it to the next space; a "://" with no scheme starts none.
+// follows it to the next ASCII space (a no-break space is the URL's,
+// judged in it: urlSegments); a "://" with no scheme starts none.
 func urlSpans(msg string) []urlSpan {
 	var spans []urlSpan
 	for i := strings.Index(msg, "://"); i >= 0; i = nextIndex(msg, "://", i) {
@@ -1400,7 +1401,7 @@ func urlSpans(msg string) []urlSpan {
 			continue
 		}
 		from := i + len("://")
-		end := strings.IndexFunc(msg[from:], unicode.IsSpace)
+		end := strings.IndexFunc(msg[from:], func(r rune) bool { return r < utf8.RuneSelf && unicode.IsSpace(r) })
 		if end < 0 {
 			end = len(msg) - from
 		}
@@ -1412,15 +1413,16 @@ func urlSpans(msg string) []urlSpan {
 // urlWords: a word over each URL of msg (urls) that holds an address of
 // the wiki user doesn't see, hidden, named as the first such address is.
 // The URL is read percent-decoded (as often as it holds an escape, "%257E"
-// too), a backslash as "/", and split at "/", "?", "#", "&", "=" and ";"
-// into segments, its case folded: a segment that is a store's key
-// ("dev", "~/alice/journal" as its three) is that store's, asked as its
-// home (seesStoreWord); one led by "~" ("~alice", "~" and "alice") is
-// that user's store named next where it is one ("uploads/~alice/journal/x"),
-// else that user's folder, shown only where the settings have the user
-// and user sees their place. So "uploads/~alice/…", "uploads/dev/…",
-// "spaces/…", "%7E/alice" and "/~alice" are judged as the store or user
-// they name; the words of a page in it are judged as anywhere too.
+// too; one still holding an escape after percentDecoded's rounds is
+// hidden whole), its case folded, and cut into segments (urlSegments):
+// a segment that is a store's key or a space the settings have ("dev",
+// "ops" with no store) is judged as a word of it anywhere, asked as its
+// home (seesStoreWord); "~" is that user's store or private space named
+// next where it is one ("uploads/~alice/journal/x"), else that user's
+// folder, shown only where the settings have the user and user sees
+// their place. So "uploads/~alice/…", "uploads/dev/…", "spaces/…",
+// "%7E/alice", "/~alice" and "(https://h/dev)" are judged as the store or
+// user they name; the words of a page in it are judged as anywhere too.
 func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []urlSpan, stores map[storage.StoreKey]bool) []judgedWord {
 	var out []judgedWord
 	for _, u := range urls {
@@ -1434,38 +1436,92 @@ func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []u
 // urlAddressHidden: the first address of the wiki in the URL text (after
 // its "://", urlWords) that user doesn't see, and whether there is one.
 func (ac *Access) urlAddressHidden(user Asker, v storage.VersionAt, text string, stores map[storage.StoreKey]bool) (string, bool) {
-	segs := strings.FieldsFunc(place.FoldName(percentDecoded(text)), func(r rune) bool { return strings.ContainsRune(`/\?#&=;`, r) })
-	for i, seg := range segs {
-		if name, ok := strings.CutPrefix(seg, place.UserMark); ok {
-			next := i + 1
-			if name == "" && next < len(segs) {
-				name, next = segs[next], next+1
+	decoded, ok := percentDecoded(text)
+	if !ok {
+		return "", true
+	}
+	segs := urlSegments(place.FoldName(decoded))
+	sees := func(key string) bool {
+		return !ac.storeOrSpace(key, stores) || ac.seesStoreWord(user, v, place.StoreWord{Store: key, Rel: key}, stores)
+	}
+	for i := 0; i < len(segs); i++ {
+		if segs[i] != place.UserMark {
+			if !sees(segs[i]) {
+				return segs[i], true
 			}
-			if name == "" {
-				continue
-			}
-			folder := place.UserMark + "/" + name
-			if next < len(segs) && stores[storage.StoreKey(folder+"/"+segs[next])] {
-				key := folder + "/" + segs[next]
-				if !ac.seesStoreWord(user, v, place.StoreWord{Store: key, Rel: key}, stores) {
-					return key, true
-				}
-				continue
-			}
-			if of, known := ac.userFolderPlace(name); !known || !ac.Sees(of, user) {
-				return folder, true
-			}
-		} else if seg != "" && stores[storage.StoreKey(seg)] && !ac.seesStoreWord(user, v, place.StoreWord{Store: seg, Rel: seg}, stores) {
-			return seg, true
+			continue
 		}
+		if i+1 == len(segs) || segs[i+1] == place.UserMark {
+			continue
+		}
+		name := segs[i+1]
+		folder := place.UserMark + "/" + name
+		if i+2 < len(segs) && ac.storeOrSpace(folder+"/"+segs[i+2], stores) {
+			if key := folder + "/" + segs[i+2]; !sees(key) {
+				return key, true
+			}
+		} else if of, known := ac.userFolderPlace(name); !known || !ac.Sees(of, user) {
+			return folder, true
+		}
+		i++
 	}
 	return "", false
 }
 
-// percentDecoded: s with each "%XX" escape decoded, again while the
-// text still changes (at most a few rounds: "%257E" is "~").
-func percentDecoded(s string) string {
-	for range 4 {
+// urlSegments: text cut into the runs of runes a space's or user's name
+// may hold (place.NameRune), each "~" a segment of its own: any other
+// rune separates, a URL's "/", "?", "=" and ";" as markdown's ")", a
+// sentence's ".", a quote or a no-break space, so "(https://h/dev)." holds
+// the segment "dev".
+func urlSegments(text string) []string {
+	var segs []string
+	from := -1
+	for i, r := range text + " " {
+		if place.NameRune(r) {
+			if from < 0 {
+				from = i
+			}
+			continue
+		}
+		if from >= 0 {
+			segs, from = append(segs, text[from:i]), -1
+		}
+		if string(r) == place.UserMark {
+			segs = append(segs, place.UserMark)
+		}
+	}
+	return segs
+}
+
+// storeOrSpace: key is a store's (stores) or a space's the settings have,
+// a made space's or a user's private one ("~/alice/journal"), its store
+// listed or not: a word seesStoreWord judges, as outside a URL ("ops/plan"
+// with no store hidden from everyone).
+func (ac *Access) storeOrSpace(key string, stores map[storage.StoreKey]bool) bool {
+	if stores[storage.StoreKey(key)] {
+		return true
+	}
+	s := ac.Settings()
+	if s == nil {
+		return false
+	}
+	if rest, ok := strings.CutPrefix(key, place.UserMark+"/"); ok {
+		u, name, _ := strings.Cut(rest, "/")
+		return s.Spaces().PrivateKept(u, name) != nil
+	}
+	return s.Spaces().Space(key) != nil
+}
+
+// percentDecodeRounds: how often percentDecoded decodes a text at most:
+// no address the wiki serves is encoded more than twice.
+const percentDecodeRounds = 4
+
+// percentDecoded: s with each "%XX" escape decoded, again while the text
+// still changes ("%257E" is "~"), at most percentDecodeRounds times; false
+// where it still holds an escape then. A "%" without two hex digits after
+// it is kept as written (url.PathUnescape would refuse the whole text).
+func percentDecoded(s string) (string, bool) {
+	for range percentDecodeRounds + 1 {
 		var b strings.Builder
 		for i := 0; i < len(s); i++ {
 			if s[i] == '%' && i+2 < len(s) && isHex(s[i+1]) && isHex(s[i+2]) {
@@ -1476,11 +1532,11 @@ func percentDecoded(s string) string {
 			b.WriteByte(s[i])
 		}
 		if b.String() == s {
-			break
+			return s, true
 		}
 		s = b.String()
 	}
-	return s
+	return s, false
 }
 
 // isHex: c is a hexadecimal digit.

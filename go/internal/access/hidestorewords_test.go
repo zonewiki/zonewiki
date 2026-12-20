@@ -334,3 +334,75 @@ func TestHideSourceNamesURLEndsAtASpace(t *testing.T) {
 		t.Errorf("URLs without a scheme: %v", spans)
 	}
 }
+
+// Inside a URL a segment is a run of the runes a space's or user's name
+// may hold: whatever else ends the URL in its text (markdown's ")", "<…>",
+// "&gt;", a sentence's "." or ",", quotes, a no-break space) separates,
+// so a space's name as the last segment is still judged (review 2 of
+// 4b2, F1): hidden from bob and a visitor, shown to alice, who reads dev.
+func TestHideSourceNamesURLSegmentsEndAtNoNameRune(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	for _, c := range []struct{ src, want string }{
+		{"[x](https://h/dev)", "[x](https://a group's page"},
+		{"<https://h/dev>", "<https://a group's page"},
+		{"&lt;https://h/dev&gt;", "&lt;https://a group's page"},
+		{"https://h/dev)", "https://a group's page"},
+		{"https://h/dev.", "https://a group's page"},
+		{"https://h/dev,", "https://a group's page"},
+		{`"https://h/dev"`, `"https://a group's page`},
+		{"https://h/dev*", "https://a group's page"},
+		{"https://h/`dev`", "https://a group's page"},
+		{"https://h/\u00a0dev", "https://a group's page"},
+		{"https://h/~alice).", "https://a private page"},
+	} {
+		for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor)} {
+			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, c.src); got != c.want {
+				t.Errorf("%s: Source %q: %q, want %q", who.Name, c.src, got, c.want)
+			}
+			if got := ac.HideCommitNames(who, hidePrivateNamesCommit, "Edit "+c.src, nil); got != "Edit "+c.want {
+				t.Errorf("%s: message %q: %q, want %q", who.Name, c.src, got, "Edit "+c.want)
+			}
+		}
+		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, c.src); got != c.src {
+			t.Errorf("alice: %q: %q", c.src, got)
+		}
+	}
+	for _, src := range []string{"https://h/devx", "https://h/x-dev", "https://h/ｄｅｖ/plan"} {
+		if got := ac.HideSourceNames(AsUser("bob"), hidePrivateNamesCommit, src); got != src {
+			t.Errorf("bob: no space's name: %q: %q", src, got)
+		}
+	}
+}
+
+// A space the settings have but the store list doesn't (the test wiki's
+// ops) is judged inside a URL as outside one, by seesStoreWord: hidden
+// from everyone, as "ops/plan" is (review 2 of 4b2, F2).
+func TestHideSourceNamesURLSpaceWithoutStore(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	for _, src := range []string{"https://h/ops/plan", "https://h/ops", "https://h/x?space=OPS"} {
+		for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser(store.Visitor)} {
+			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, src); got != "https://a group's page" {
+				t.Errorf("%s: %q: %q", who.Name, src, got)
+			}
+		}
+	}
+}
+
+// Text still holding an escape after percentDecoded's rounds is hidden
+// whole, from its own reader too (review 2 of 4b2, F3): no address the
+// wiki serves is encoded so often.
+func TestHideSourceNamesURLEncodedTooOften(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	src := "https://h/%25252525257E/alice/journal/secret"
+	for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser(store.Visitor)} {
+		if got := ac.HideSourceNames(who, hidePrivateNamesCommit, src); got != "https://a private page" {
+			t.Errorf("%s: %q", who.Name, got)
+		}
+	}
+	if got, ok := percentDecoded("%257E"); got != "~" || !ok {
+		t.Errorf("twice encoded: %q, %v", got, ok)
+	}
+	if _, ok := percentDecoded("%25252525257E"); ok {
+		t.Error("five times encoded read as decoded")
+	}
+}
