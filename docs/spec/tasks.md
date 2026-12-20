@@ -2742,6 +2742,7 @@ What needs every task reads everything still: an import and the undo of a delete
 **A write writes only its user's places** (`byOwner` in `go/internal/taskfiles`): a write hands over every open task its user sees, each with its owner, and one of an owner that isn't the user's (`Store.Owners`: the shared files, their own, their groups') is refused: no question per list.
 
 **A commit names the tasks it changed** (`Store.Touched`, handed to `Land` with the files): as a write replaces or removes a file, the store keeps what the file held (as it knows it, no read: `note`) and what it writes, and at the commit the tasks whose two differ (`Task.Same`), or that are in only one, are the write's: a task made, deleted, changed or moved to another list or owner; not one that only went into its month's archive.
+Where the write's files lie in several stores (a task moved between spaces kept in two), each store's commit names only the tasks whose old or new copy is in its files (`Touches.In`).
 Zonewiki writes them into the commit's trailers, `Task: <id>` (The tasks a commit changed in `docs/spec/rendering.md`), so Changes names them without reading a task file, and Undo knows which tasks a later commit changed.
 A landing of pages that takes task files along (a tag's rename, an undo, a move's or an append's landings, the mover's and each other place's) names the tasks they change the same way; a list's rename, which writes task files itself, names none.
 

@@ -157,25 +157,23 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 // stores) as a sequence of the kind store.SequenceTasks, cut at the
 // write's barriers into rounds (every store's gains before any loss),
 // each part said with message (a task's words name no rel) and naming
-// every task the write changed: a part may name one its files don't
-// hold, which makes an undo of a later change only more careful
-// (content's undo reads a commit's tasks as those it may have changed),
-// never less. Its Landed: the parts' merged. Its errors as the
+// the tasks whose old or new copy is in its files (Touches.In: design
+// 13.11, task trailers per part). Its Landed: the parts' merged. Its errors as the
 // store says them: storage.ErrNotCommitted (pagefiles.WrittenAnyway)
 // where the files are in place, a sequence's made in part
 // (pagefiles.WrittenAnyway: the task in its new file, its old copy left
 // or taken away at the next start), any other where nothing is.
-func (ac *Access) commitTasks(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+func (ac *Access) commitTasks(user, message string, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
 	also := make([]string, len(l.Also))
 	for i, rel := range l.Also {
 		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 	}
-	landing := store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks)),
+	landing := store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks.IDs())),
 		Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing, AsksNoRoom: true}
 	s, err := ac.LandSequence(context.Background(), landing, store.Sequence{
 		Kind:  store.SequenceTasks,
 		Say:   func(store.SequencePart) string { return message },
-		Tasks: func([]string) []string { return tasks },
+		Tasks: tasks.In,
 	})
 	return s.Merged(), err
 }

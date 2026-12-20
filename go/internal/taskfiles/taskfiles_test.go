@@ -75,8 +75,8 @@ func newStoreAt(t testing.TB, root string, users ...string) *fixture {
 			}
 			return nil
 		},
-		Land: func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
-			f.touched = append(f.touched, tasks)
+		Land: func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
+			f.touched = append(f.touched, tasks.IDs())
 			f.commits = append(f.commits, user+"|"+message+"|"+strings.Join(landedRels(l), " "))
 			return st.Land(context.Background(), l)
 		},
@@ -722,7 +722,7 @@ func (f *fixture) one(t *testing.T, user, id, message string, change func(active
 func TestAReadDoesntWaitForACommit(t *testing.T) {
 	f := newStore(t)
 	committing, done := make(chan bool), make(chan bool)
-	f.Store.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+	f.Store.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		d, err := f.lander.Land(context.Background(), l)
 		committing <- true
 		<-done

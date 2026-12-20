@@ -104,20 +104,37 @@ func (s *Store) alsoLanding(paths []string) (writes []storage.Write, expect []st
 	return writes, expect, also, regs, nil
 }
 
-// landedRegistries: regs no longer pending where their landing placed
-// them (placedSome: what is on disk now is read there), each change
-// counted; kept where it was refused, for a landing of them alone
+// landedRegistries: regs no longer pending where their landing, which
+// answered d and err, placed them (placedSome: what is on disk now is
+// read there; made in part: those d wrote, the landed parts'), each
+// change counted; kept where it was refused, for a landing of them alone
 // (landAlso) or the drop at Unlock.
-func (s *Store) landedRegistries(regs []string, err error) {
+func (s *Store) landedRegistries(regs []string, d storage.Landed, err error) {
 	if !placedSome(err) {
 		return
 	}
 	s.pending.Lock()
 	defer s.pending.Unlock()
 	for _, rel := range regs {
+		if madeInPart(err) && !slices.Contains(d.Written, rel) {
+			continue
+		}
 		changed(s.pending.regs[rel].path)
 		delete(s.pending.regs, rel)
 	}
+}
+
+// pendingPaths: the paths of the registries of regs still pending.
+func (s *Store) pendingPaths(regs []string) []string {
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	var out []string
+	for _, rel := range regs {
+		if p, ok := s.pending.regs[rel]; ok {
+			out = append(out, p.path)
+		}
+	}
+	return out
 }
 
 // dropPending: the registries that never landed forgotten (Unlock), the
@@ -159,9 +176,9 @@ func (s *Store) CommitFilesLocked(user asker.Asker, message string, quiet bool, 
 	if err != nil || len(writes)+len(also) == 0 {
 		return err
 	}
-	_, err = s.Land(user.Name, message, nil, storage.Landing{User: user.Name, Message: message, Quiet: quiet,
+	d, err := s.Land(user.Name, message, nil, storage.Landing{User: user.Name, Message: message, Quiet: quiet,
 		Writes: writes, Expect: expect, Also: also, Placing: s.placing(&taskLanding{})})
-	s.landedRegistries(regs, err)
+	s.landedRegistries(regs, d, err)
 	return err
 }
 

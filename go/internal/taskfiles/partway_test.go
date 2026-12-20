@@ -291,17 +291,17 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 		return writes, nil
 	}
 	lander := partLander{f: f, k: k, stop: stop, writes: &r.writes}
-	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		if len(l.Writes) == 0 { // a start's commit of its files
 			r.commits++
-			r.touched = tasks
+			r.touched = tasks.IDs()
 			r.committed = append(r.committed, l.Also...)
 			return storage.Landed{}, nil
 		}
 		d, err := lander.Land(l)
 		if err == nil {
 			r.commits++
-			r.touched = tasks
+			r.touched = tasks.IDs()
 			r.committed = append(r.committed, landedRels(l)...)
 		}
 		return d, err

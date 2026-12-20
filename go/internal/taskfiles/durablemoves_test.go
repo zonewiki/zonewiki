@@ -66,7 +66,7 @@ func durableMovesWrite(f *fixture, open, closed []*Task) error {
 func durableMovesLandings(f *fixture) func() [][]string {
 	var got [][]string
 	land := f.Land
-	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		var ws []string
 		for _, w := range l.Writes {
 			s := w.Rel

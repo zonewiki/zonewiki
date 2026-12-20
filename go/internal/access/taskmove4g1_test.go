@@ -181,12 +181,14 @@ func TestTaskMoveStopBetweenRoundsInBothNeverNone(t *testing.T) {
 }
 
 // A task move across stores whose old file changed between the rounds
-// (a hand edit of main's file after dev's gain landed) is made in part:
-// the move answers as written anyway (pagefiles.WrittenAnyway), never as
-// a refusal for a change meanwhile (taskfiles.ErrChanged: the write
-// wasn't made), m1 in dev's file and main's file as the edit left it,
-// the intent kept for an admin.
-func TestTaskMoveLossChangedMeanwhileMadeInPart(t *testing.T) {
+// (a hand edit of main's file after dev's gain landed) is made in part,
+// m1 in dev's file and main's as the edit left it, the intent kept for
+// an admin; it answers as not saved (taskfiles.ErrChanged, never
+// pagefiles.WrittenAnyway): which copy a later write keeps is not the
+// move's to say (main's, the first owner's, is the one a write reads),
+// so the move is made again, and lands: m1 in dev's file alone, as the
+// move titles it (review 1 M1).
+func TestTaskMoveLossChangedMeanwhileNotSaved(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	edited := filepath.Join(ac.Cfg.Data, "main", "_tasks", "tasks.json")
 	ac.Steps = func(step store.Step, _ store.Landing) error {
@@ -198,15 +200,98 @@ func TestTaskMoveLossChangedMeanwhileMadeInPart(t *testing.T) {
 		}
 		return nil
 	}
-	err := taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves")
-	if !pagefiles.WrittenAnyway(err) || errors.Is(err, taskfiles.ErrChanged) {
-		t.Fatalf("the move answers %v, want it made in part", err)
+	err := taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moved and retitled")
+	if !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
+		t.Fatalf("the move answers %v, want it not saved", err)
 	}
 	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1 m1" {
 		t.Errorf("dev's file holds %q, main's %q; want m1 in both", dev, main)
 	}
 	if es := taskMove4g1Intents(t, ac); len(es) != 1 {
 		t.Errorf("intents %v, want the one left kept", es)
+	}
+	mustDo(t, taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moved and retitled"))
+	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1" {
+		t.Errorf("made again: dev's file holds %q, main's %q", dev, main)
+	}
+	if m1 := ac.TaskFiles.Find("m1"); m1 == nil || m1.Owner != taskmodel.SpaceOwner("dev") || m1.Title != "Moved and retitled" {
+		t.Errorf("made again: m1 read as %+v", m1)
+	}
+}
+
+// Each store's commit of a task move across stores names in its Task
+// trailers only the tasks whose old or new copy is in its files (design
+// 13.11): dev's gain m1 alone, main's loss m1 and s1, retitled in the
+// same write (review 1 L1).
+func TestTaskMoveAcrossStoresTrailersPerPart(t *testing.T) {
+	ac := taskMove4g1Access(t)
+	ac.TaskFiles.Lock()
+	err := ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
+		{ID: "s1", Title: "Stays, retitled", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moved", Owner: taskmodel.SpaceOwner("dev")},
+	}, "Move task to another space")
+	ac.TaskFiles.Unlock()
+	mustDo(t, err)
+	trailers := func(key string) []string {
+		var out []string
+		for _, line := range strings.Split(taskMove4g1Git(t, ac, key, "log", "-1", "--format=%B"), "\n") {
+			if strings.HasPrefix(line, "Task: ") {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+	if got := trailers("dev"); !slices.Equal(got, []string{"Task: m1"}) {
+		t.Errorf("dev's commit names %q, want m1 alone", got)
+	}
+	if got := trailers("main"); !slices.Equal(got, []string{"Task: s1", "Task: m1"}) {
+		t.Errorf("main's commit names %q, want s1 and m1", got)
+	}
+}
+
+// A task landing across stores whose later part, which holds a list's
+// registry, is refused (dev's task file made meanwhile, after main's
+// registry landed) counts as landed only the registries of the parts
+// that landed (review 1 L2): dev's, never on disk, isn't dropped as
+// landed but lands alone, as a refused landing's registries do; the
+// write answers as not saved (taskfiles.ErrChanged).
+func TestTaskMoveRefusedPartKeepsItsRegistry(t *testing.T) {
+	ac := taskMove4g1Access(t)
+	x1 := &Task{ID: "x1", Title: "Dev's", Owner: taskmodel.SpaceOwner("dev")}
+	ac.TaskFiles.Lock()
+	mustDo(t, ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
+		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moves", Owner: taskmodel.SharedOwner()}, x1,
+	}, "Add a task"))
+	ac.TaskFiles.Unlock()
+	devTasks := filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")
+	ac.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepPart && l.Writes[0].Rel == "main/_tasks/lists.json" {
+			b, err := os.ReadFile(devTasks)
+			mustDo(t, err)
+			mustDo(t, os.WriteFile(devTasks, append(b, '\n'), 0o644))
+		}
+		return nil
+	}
+	ac.TaskFiles.Lock()
+	var paths []string
+	for _, o := range []Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
+		p, err := ac.TaskFiles.WriteListsOf(o, &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "weed"}}})
+		mustDo(t, err)
+		paths = append(paths, p...)
+	}
+	err := ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
+		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moves", Owner: taskmodel.SpaceOwner("dev")}, x1,
+	}, "Move task to another space", paths...)
+	ac.TaskFiles.Unlock()
+	if !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
+		t.Errorf("the write answers %v, want it not saved", err)
+	}
+	for _, p := range paths {
+		if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), "weed") {
+			t.Errorf("the registry %s holds %q (%v), want the list weed", p, b, err)
+		}
+	}
+	if out := taskMove4g1Git(t, ac, "dev", "status", "--porcelain"); strings.Contains(out, "lists") {
+		t.Errorf("dev's registry not committed: %q", out)
 	}
 }
 

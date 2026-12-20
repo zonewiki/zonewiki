@@ -425,7 +425,13 @@ func (s *Store) plannedRaw(tl *taskLanding, path string, i int, again bool) (raw
 
 // ErrChanged: a file a write rests on changed between two of its reads
 // (a hand edit), or before the store lands it (an Expect,
-// storage.ErrChanged): refused in ErrCorrupt's words, nothing written.
+// storage.ErrChanged): refused in ErrCorrupt's words, nothing written;
+// or, a landing across stores made in part (a task moved between owners
+// whose old file changed between the rounds, a later store's part
+// refused), not saved as a whole: a moved task in its new file and its
+// old one both (design 10.3), which copy a later write keeps not the
+// move's to say, so the move is to be made again (the next write files
+// it once, where it says).
 var ErrChanged = fmt.Errorf("%w (%w)", ErrCorrupt, storage.ErrChanged)
 
 // basisRead: the bytes of the task file at path for a write's plan, and
@@ -639,10 +645,12 @@ func sameTasks(raw []byte, text string) bool {
 // anything (an Expect, room, busy, a stage that failed) or taken back
 // whole after placing began (a full disk) still commits also alone, as
 // landOrAlso does where the plan was refused: what was written above the
-// store is never left there uncommitted. sha: the commit (Landed.Version), ""
-// for none.
+// store is never left there uncommitted. A landing across stores made in
+// part (madeInPart) lands the registries of the parts refused alone, and
+// answers ErrChanged (not saved) where a part was refused as changed,
+// else as made. sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
-	moved, touched := s.moved(), s.Touched()
+	moved, touched := s.moved(), s.touches()
 	s.Release()
 	if err := s.stopped(tl); err != nil {
 		return "", err // as a store's take-back leaves it: nothing
@@ -664,14 +672,19 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	d, err := s.Land(user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
 		Writes: slices.Concat(regWrites, tl.writes, carried), Expect: slices.Concat(regExpect, tl.expect), Also: rels, Placing: s.placing(tl)})
 	s.settle(tl, d, err)
-	s.landedRegistries(regs, err)
+	s.landedRegistries(regs, d, err)
 	for _, f := range d.Failed { // only a carried file may fail
 		oplog.Logf("%s: the task's file for %s stays where it was: %v", message, f.Rel, f.Err)
 	}
-	if err != nil && !errors.Is(err, storage.ErrNotCommitted) && !madeInPart(err) && len(tl.writes) > 0 {
+	switch {
+	case madeInPart(err):
+		if left := s.pendingPaths(regs); len(left) > 0 {
+			s.landAlso(user, message, left) // a part refused: its registries alone, as landOrAlso
+		}
+	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, also) // refused, or taken back whole: also alone, as landOrAlso
 	}
-	if errors.Is(err, storage.ErrChanged) && !madeInPart(err) {
+	if errors.Is(err, storage.ErrChanged) {
 		return "", ErrChanged
 	}
 	return string(d.Version), err

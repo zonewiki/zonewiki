@@ -194,7 +194,7 @@ func (s *Store) WithPendingLocked(tl TaskLanding, regs ...string) (TaskLanding, 
 		if settle != nil {
 			settle(d, err)
 		}
-		s.landedRegistries(rels, err)
+		s.landedRegistries(rels, d, err)
 	}
 	return tl, nil
 }

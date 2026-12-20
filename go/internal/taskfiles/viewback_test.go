@@ -23,7 +23,7 @@ func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 	f.now = time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
 	var free, placing bool
 	land := f.Land
-	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		if free = f.view.TryRLock(); free {
 			f.view.RUnlock()
 		}

@@ -29,6 +29,7 @@ package taskfiles
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -103,9 +104,10 @@ type Store struct {
 	// Land lands a write's files (l: its writes, the stamps they rest on,
 	// what is committed with them as it is, Placing), by user ("": Zonewiki
 	// itself), as one version naming tasks, the ids of the tasks the write
-	// changed (Touched), in its trailers: storage.Lander's Land, whose
-	// errors it answers with.
-	Land func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error)
+	// changed (Touched), in its trailers, each with the rels of its files
+	// (Touches: a landing across stores names in each store's commit only
+	// its own): storage.Lander's Land, whose errors it answers with.
+	Land func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error)
 	// CatchUp commits on its own what of the files paths an earlier write
 	// left uncommitted (its commit failed), before a write that changes
 	// them writes them, as well as it can: the write goes on where that
@@ -165,12 +167,46 @@ type Store struct {
 
 // touchedTasks: of each task a write's files held or hold, by id, what the
 // first file that held it had (was) and what the file that holds it has now
-// (now), whose those files are (wasOf, nowOf: FileOwner), and the ids in the
+// (now), whose those files are (wasOf, nowOf: FileOwner), the rels of every
+// file of the write's that held or holds it (rels), and the ids in the
 // order they came.
 type touchedTasks struct {
 	was, now     map[string]*Task
 	wasOf, nowOf map[string]Owner
+	rels         map[string][]string
 	order        []string
+}
+
+// Touch: a task a write changed (Touched) and the rels of the write's
+// files that held or hold it, its old copy's and its new one's.
+type Touch struct {
+	ID   string
+	Rels []string
+}
+
+// Touches: the tasks a write changed, in the order it came to them.
+type Touches []Touch
+
+// IDs: the tasks' ids, in their order.
+func (ts Touches) IDs() []string {
+	var out []string
+	for _, t := range ts {
+		out = append(out, t.ID)
+	}
+	return out
+}
+
+// In: the ids of the tasks a file among rels held or holds, in their
+// order: what the part of a landing that writes rels names (design
+// 13.11, task trailers per part).
+func (ts Touches) In(rels []string) []string {
+	var out []string
+	for _, t := range ts {
+		if slices.ContainsFunc(t.Rels, func(rel string) bool { return slices.Contains(rels, rel) }) {
+			out = append(out, t.ID)
+		}
+	}
+	return out
 }
 
 // Moved: a task the write in progress filed under another owner than the
@@ -207,7 +243,7 @@ func (s *Store) note(path string, old, tasks []*Task) {
 	t := &s.touched
 	if t.was == nil {
 		t.was, t.now = map[string]*Task{}, map[string]*Task{}
-		t.wasOf, t.nowOf = map[string]Owner{}, map[string]Owner{}
+		t.wasOf, t.nowOf, t.rels = map[string]Owner{}, map[string]Owner{}, map[string][]string{}
 	}
 	rel, _ := s.relOf(path)
 	owner, _ := s.FileOwner(rel)
@@ -216,6 +252,9 @@ func (s *Store) note(path string, old, tasks []*Task) {
 			if _, ok := t.now[id]; !ok {
 				t.order = append(t.order, id)
 			}
+		}
+		if !slices.Contains(t.rels[id], rel) {
+			t.rels[id] = append(t.rels[id], rel)
 		}
 	}
 	for _, x := range old {
@@ -255,15 +294,18 @@ func (s *Store) moved() []Moved {
 // made, deleted or changed (Same), wherever it is kept now; not one that
 // only moved between files (a month's archive) or whose file was written
 // for another's sake.
-func (s *Store) Touched() []string {
+func (s *Store) Touched() []string { return s.touches().IDs() }
+
+// touches: Touched, each task with the rels of its files (Touches).
+func (s *Store) touches() Touches {
 	t := s.touched
 	s.touched = touchedTasks{}
-	var out []string
+	var out Touches
 	for _, id := range t.order {
 		was, wok := t.was[id]
 		now, nok := t.now[id]
 		if !wok || !nok || !now.Same(was) {
-			out = append(out, id)
+			out = append(out, Touch{ID: id, Rels: t.rels[id]})
 		}
 	}
 	return out
