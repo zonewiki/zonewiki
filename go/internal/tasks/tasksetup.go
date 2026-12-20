@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -229,6 +230,19 @@ func tasksUnchangedSince(ctx context.Context, h storage.History, head storage.Ve
 // (once for the commits of a burst).
 var TaskMarkDelay = 3 * time.Second
 
+// taskFilesTouched: a task file is among the changed paths under the
+// layout l: in the shared tasks' folder (_tasks, under SpaceStores
+// main/_tasks) or in a _tasks folder in a user's folder.
+func taskFilesTouched(l place.StoreLayout, changed []string) bool {
+	shared := path.Join(l.MainFolder(), taskfiles.DirName)
+	for _, f := range changed {
+		if f == shared || strings.HasPrefix(f, shared+"/") || l.InUserFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // NoteTaskCommit: Zonewiki made the commit sha of these files (as git names
 // them). When a task file is among them, the mark moves to that commit
 // soon, so that the next start still takes the task files for Zonewiki's own:
@@ -236,12 +250,7 @@ var TaskMarkDelay = 3 * time.Second
 // by someone else after it is still seen. A Zonewiki that stops before that
 // reads them all once at its next start.
 func (tk *Tasks) NoteTaskCommit(changed []string, sha string) {
-	touches := false
-	for _, f := range changed {
-		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||
-			place.InUserFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/")
-	}
-	if !touches {
+	if !taskFilesTouched(tk.Layout(), changed) {
 		return
 	}
 	tk.tasksSetUp.Lock()

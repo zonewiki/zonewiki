@@ -547,8 +547,10 @@ var (
 // second undo of its delete finds it there and puts back nothing.
 func RestoredID(handID string) string {
 	sum := sha256.Sum256([]byte("zonewiki restored task id\x00" + handID))
+	sum[6] = sum[6]&0x0f | 0x50 // version 5, a name's
+	sum[8] = sum[8]&0x3f | 0x80 // the RFC 9562 variant, as UUID4's
 	h := hex.EncodeToString(sum[:16])
-	return h[:8] + "-" + h[8:12] + "-5" + h[13:16] + "-" + h[16:20] + "-" + h[20:]
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
 
 // byUser: who a snapshot's history entry or comment says it is by, if that

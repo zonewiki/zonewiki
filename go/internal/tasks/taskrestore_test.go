@@ -299,7 +299,8 @@ func TestImportLeavesOutPrivateTasksOfOneWithNoPrivateFolder(t *testing.T) {
 	if b := open[got.IDs[1]]; b == nil || b.Title != "Bread" || b.List != tasksyntax.GeneralListName || b.Private() {
 		t.Errorf("bread: %+v", b)
 	}
-	// Into a shared list, where one with an Inbox has a private one go there.
+	// Into a shared list too: the private ones are left out all the same,
+	// though for one with an Inbox they would go there.
 	if got, err := cn.ImportTasksOp(ph, access.AsUser(""), file, "shop", "", "", ""); err != nil || len(got.IDs) != 2 || got.Private != 2 {
 		t.Errorf("the import into shop: %+v, %v; want two private ones left out", got, err)
 	}

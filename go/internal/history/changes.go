@@ -359,9 +359,10 @@ func OwnStateCommit(e LogEntry) bool {
 
 // MayNameHidden: msg may name what a file user doesn't see holds, which
 // HideNames takes out: a user's or a group's folder, or a task's file
-// (place.NamesKeptDir), or a list (listChangeHidden).
-func MayNameHidden(msg string) bool {
-	return place.NamesKeptDir(msg) || strings.Contains(msg, "#")
+// (NamesKeptDir of the layout l, the store's), or a list
+// (listChangeHidden).
+func MayNameHidden(l place.StoreLayout, msg string) bool {
+	return l.NamesKeptDir(msg) || strings.Contains(msg, "#")
 }
 
 // CommitSplit: a commit's files, those its reader sees and those they

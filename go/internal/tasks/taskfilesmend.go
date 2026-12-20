@@ -37,8 +37,9 @@ import (
 // hand, or a snapshot's) keeps no files: nothing is looked at, and it may
 // go (logged).
 func (tk *Tasks) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
-	from, named := place.TaskFilesFolder(t.Owner, t.ID)
-	dest, _ := place.TaskFilesFolder(to, t.ID)
+	l := tk.Layout()
+	from, named := l.TaskFilesFolder(t.Owner, t.ID)
+	dest, _ := l.TaskFilesFolder(to, t.ID)
 	if !named {
 		oplog.Logf("the task %q has an id no folder is named: it keeps no files to go with it", t.ID)
 		return nil // nothing is looked at or moved: carryTaskFiles skips it too
@@ -113,7 +114,7 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 func (tk *Tasks) MendTaskFiles() {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	m := taskFilesMend{files: tk.FileStore(), taken: map[string]bool{}}
+	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), taken: map[string]bool{}}
 	for _, h := range tk.taskFilesHomes(tk.taskFilesFound()) {
 		m.add(h)
 	}
@@ -202,12 +203,13 @@ func (tk *Tasks) taskFilesHomes(found []*taskFilesAt) []*taskFilesAt {
 // main space's folder; ok false for any other (a task deleted for good,
 // an uploader's record gone): it stays.
 func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
+	l := tk.Layout()
 	if t != nil && t.ID == id {
-		return place.TaskFilesFolder(t.Owner, id)
+		return l.TaskFilesFolder(t.Owner, id)
 	}
-	shared, named := place.TaskFilesFolder(taskmodel.SharedOwner(), id)
+	shared, named := l.TaskFilesFolder(taskmodel.SharedOwner(), id)
 	if by := tk.UnsavedBy(id); by != "" && named && here == shared {
-		return place.TaskFilesFolder(taskmodel.UserOwner(by), id)
+		return l.TaskFilesFolder(taskmodel.UserOwner(by), id)
 	}
 	return "", false
 }
@@ -216,6 +218,7 @@ func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
 // expects, and the rels its moves take (taken).
 type taskFilesMend struct {
 	files  storage.Files
+	layout place.StoreLayout
 	writes []storage.Write
 	expect []storage.Expect
 	taken  map[string]bool
@@ -229,7 +232,7 @@ type taskFilesMend struct {
 func (m *taskFilesMend) add(h *taskFilesAt) {
 	var stays []string
 	for _, e := range h.entries {
-		name, ok := place.UploadIn(e.Rel, pagefiles.UploadFolderPart)
+		name, ok := m.layout.UploadIn(e.Rel, pagefiles.UploadFolderPart)
 		if e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) || !m.addOne(e, h.to+strings.TrimPrefix(e.Rel, h.here)) {
 			stays = append(stays, e.Rel)
 		}
@@ -285,7 +288,7 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 // folder's name (TaskFilesFolder; a snapshot's "_note1") takes up none:
 // nothing is looked at, and its task is put back without files.
 func (tk *Tasks) TaskFolderElsewhere(id string, owner access.Owner) bool {
-	mine, named := place.TaskFilesFolder(owner, id)
+	mine, named := tk.Layout().TaskFilesFolder(owner, id)
 	if !named {
 		return false // no folder is its: it takes none up (and KeptFolder gives it no files)
 	}
