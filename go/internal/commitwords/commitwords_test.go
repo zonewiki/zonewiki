@@ -192,3 +192,23 @@ func TestAMoveAcrossStoresReadsBack(t *testing.T) {
 		t.Error("a part across stores is read as naming what the old entry names")
 	}
 }
+
+// MovedAcrossRest: what follows a move part's words, a summary and marks
+// after them kept; a message in other words is none.
+func TestMovedAcrossRest(t *testing.T) {
+	for _, c := range []struct {
+		msg, rest string
+		ok        bool
+	}{
+		{PageMovedAway.Say("main/a"), "", true},
+		{PageMovedHere.Say("dev/a") + ": tidy (MCP)\n\nZone-Move: 0123456789abcdef", ": tidy (MCP)\n\nZone-Move: 0123456789abcdef", true},
+		{FolderMovedAway.Say("main/f") + "\n\nZone-Move: 0123456789abcdef", "\n\nZone-Move: 0123456789abcdef", true},
+		{FolderMovedHere.Say("dev/f"), "", true},
+		{PageRenamed.Say("main/a", "dev/a"), "", false},
+		{"Fix: " + PageMovedAway.Say("main/a"), "", false},
+	} {
+		if rest, ok := MovedAcrossRest(c.msg); rest != c.rest || ok != c.ok {
+			t.Errorf("MovedAcrossRest(%q) = %q, %v; want %q, %v", c.msg, rest, ok, c.rest, c.ok)
+		}
+	}
+}

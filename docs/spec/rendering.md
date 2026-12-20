@@ -738,6 +738,20 @@ Zonewiki's words are worked out from the files the reader sees alone, so they do
 | nothing they see (a commit whose files aren't known) | "Change files you don't see" |
 
 These are Zonewiki's own commit messages' words, so a page's History names them by kind as it names those (Update → Edited, Create → Created, Rename → Renamed from “…”), and each name is on one line.
+
+**A move between spaces kept in different repositories is two commits, one in each** (Moving a page to another space in `docs/spec/spaces.md`), each naming its own space's names alone, the two paired by their `Zone-Move` trailer and the move's pairing (`.zone/moves/<id>.json`: which version of which repository took the old names away and which made the new, and the names).
+What each reader is told of them is worked out when read (`CommitSaid`, `movePartOf`), from the pairing, never from words in the commit:
+
+| Reader | The commit at the old names | The commit at the new names |
+|------|------|------|
+| sees the old space only | as written, "Move the page a to another space" (History: Moved to another space); told in Zonewiki's words, "Moved “a” out of this space" | no row |
+| sees the new space only | no row | as written, "Move the page b in from another space" (History: Moved in from another space); in Zonewiki's words, "Moved in from another space" |
+| sees both (the other side's names in its repository at its version, `CanSeeInHistoryAt`) | "Rename a to b" (History: Renamed to “b”), a summary after it kept | "Rename a to b" (History: Renamed from “a”) |
+
+So Changes shows such a move as two rows, each with its own `<hash>@<space>`, and who sees both reads in each where the page went or came from, as a move within one repository reads; a page's History stays within its space all the same.
+A visitor and an assistant's connection given only some spaces read by what they reach.
+A pairing that is missing or doesn't name the commit's repository and version (a hand commit with a made-up or copied id) is no pair: the row reads as for one side; so does a row whose other side has no version (its part was in place before its commit was known), while that side's own row, whose commit carries the id, still finds the pairing.
+What decides an undo of such a commit (its trailer, read from its message) is kept whatever its reader is told.
 The same words at every door that shows a commit's message: Changes and its filtered lists, the MCP tool `history`, a page's History, a version's revision and diff; Changes' filters by assistant, by connection (`via`), of what an assistant said is from outside (`outside`) and by a co-writer (`user`), and the connections it offers to filter by, ask what the reader is told, so a commit they don't see all of is in none of them (by `user`, of such a commit only its author takes it) (`test_a_move_says_where_it_went_only_to_who_sees_both_spaces` and the tests after it in `tests/test_space_moves.py`).
 
 #### The tasks a commit changed

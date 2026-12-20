@@ -12,6 +12,7 @@ package pages
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -151,13 +152,123 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // commit's shape or on what it holds where they don't see, tasks' files
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
+// A part of a move across stores (its pairing: movePartOf) names the
+// other side's names only to a reader who sees them there: they read a
+// rename, from the old name to the new, in each store's row; anyone else
+// the part's own words, of their side alone (as written, or partSaid's
+// "Moved “a” out of this space", "Moved in from another space").
+// What decides an undo of the commit (its mark's Move, Step and
+// SequenceUnreadable, read from its message) is kept whatever is
+// cleared for the reader.
 func (pg *Pages) CommitSaid(user access.Asker, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
-	if !split.Told() {
+	mv := pg.movePartOf(user, v, *m)
+	rest, ownWords := commitwords.MovedAcrossRest(msg)
+	if !split.Told() && (!ownWords || !mv.named(split.Seen)) {
 		m.Source = pg.HideSourceNames(user, v, m.Source)
 		return pg.HideCommitNames(user, v, msg, unlisted)
 	}
-	*m = history.CommitMark{}
-	return pg.partSaid(v, split.Seen, rn)
+	if !split.Told() { // sees all of it, and where it went or came from
+		m.Source = pg.HideSourceNames(user, v, m.Source)
+		return pg.partSaid(v, split.Seen, rn, mv) + pg.HideCommitNames(user, v, rest, unlisted)
+	}
+	*m = history.CommitMark{Move: m.Move, Step: m.Step, SequenceUnreadable: m.SequenceUnreadable}
+	return pg.partSaid(v, split.Seen, rn, mv)
+}
+
+// movePart: what a commit that is a part of a move across stores moved,
+// as a reader sees it (movePartOf); the zero value of a commit that is
+// none, or whose pairing isn't found.
+type movePart struct {
+	moves map[string]string // old rel → new rel, of every pair
+	away  bool              // the part took the old names away (else it made the new)
+	other map[string]bool   // the other side's rels the reader sees there, at its version
+}
+
+// movePartOf: the move whose part the commit v is, by its mark's id
+// (m.Move) and its pairing (store.MovePairingOf, for either side), with
+// the other side's names user sees in its store at its version
+// (CanSeeInHistoryAt); none where the other side has no version.
+func (pg *Pages) movePartOf(user access.Asker, v storage.VersionAt, m history.CommitMark) movePart {
+	p, ok := pg.MovePairingOf(v.Store, v.ID, m.Move)
+	if !ok {
+		return movePart{}
+	}
+	mv := movePart{moves: map[string]string{}, away: p.From.Store == v.Store, other: map[string]bool{}}
+	otherVersion := p.From.Version
+	if mv.away {
+		otherVersion = p.To.Version
+	}
+	past := pg.PastSeer(user)
+	for _, pair := range p.Pairs {
+		mv.moves[pair[0]] = pair[1]
+		otherRel := pair[0]
+		if mv.away {
+			otherRel = pair[1]
+		}
+		if otherVersion != "" && past.At(otherRel, string(otherVersion)) {
+			mv.other[otherRel] = true
+		}
+	}
+	return mv
+}
+
+// named: of the files seen, one is moved where the reader sees the other
+// side's name.
+func (mv movePart) named(seen []history.FileChange) bool {
+	for _, c := range seen {
+		if rel, ok := mv.otherOf(c.Path); ok && mv.other[rel] {
+			return true
+		}
+	}
+	return false
+}
+
+// otherOf: the other side's name of rel, one of this side's names.
+func (mv movePart) otherOf(rel string) (string, bool) {
+	if mv.away {
+		n, ok := mv.moves[rel]
+		return n, ok
+	}
+	for o, n := range mv.moves {
+		if n == rel {
+			return o, true
+		}
+	}
+	return "", false
+}
+
+// joined: a commit's renames (moves, as its store found them), what it
+// took away (gone) and the files its reader sees (seen) with the move
+// mv's part in it: each of its seen names paired with the other side's
+// name, which reads as seen where the reader sees it there (and, of the
+// side that made the new names, as taken away by it), so that partSaid
+// tells a rename where they see both, a move out or in where they see
+// this side alone. moves and seen are copied, never changed.
+func (mv movePart) joined(moves map[string]string, gone []string, seen map[string]bool) (map[string]string, []string, map[string]bool) {
+	if len(mv.moves) == 0 {
+		return moves, gone, seen
+	}
+	moves, seen = maps.Clone(moves), maps.Clone(seen)
+	if moves == nil {
+		moves = map[string]string{}
+	}
+	for o, n := range mv.moves {
+		own, otherRel := o, n
+		if !mv.away {
+			own, otherRel = n, o
+		}
+		if !seen[own] {
+			continue
+		}
+		moves[o] = n
+		if mv.other[otherRel] {
+			seen[otherRel] = true
+			if !mv.away {
+				gone = append(slices.Clip(gone), o)
+			}
+		}
+	}
+	return moves, gone, seen
 }
 
 // SplitSeen: the commit sha's files (changes) as its reader sees them in the
@@ -195,9 +306,10 @@ func SplitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, kn
 // files you don't see". The words are entries of Zonewiki's own commit
 // wordings (go/internal/commitwords: "Update p" reads Edited in a page's
 // history; a rename's reader of one end alone is told
-// commitwords.PageMovedIn or commitwords.PageMovedOut),
+// commitwords.PageMovedIn or commitwords.PageMovedOut; a part of a move
+// across stores, mv, likewise: joined),
 // each name on one line.
-func (pg *Pages) partSaid(v storage.VersionAt, seen []history.FileChange, rn *Renames) string {
+func (pg *Pages) partSaid(v storage.VersionAt, seen []history.FileChange, rn *Renames, mv movePart) string {
 	seenPaths := make(map[string]bool, len(seen))
 	for _, c := range seen {
 		seenPaths[c.Path] = true
@@ -207,6 +319,7 @@ func (pg *Pages) partSaid(v storage.VersionAt, seen []history.FileChange, rn *Re
 	if len(gone) > 0 || len(added) > 0 {
 		moves = rn.of(v)
 	}
+	moves, gone, seenPaths = mv.joined(moves, gone, seenPaths)
 	m := history.SortMoves(gone, added, moves, seenPaths)
 	phrases := m.Said()
 	phrases = append(phrases, history.SomeSaid(commitwords.PageDeleted, commitwords.SomeDeleted, m.Deleted)...)

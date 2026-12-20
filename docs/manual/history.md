@@ -38,7 +38,7 @@ The page as it is now is marked **Current**.
 If it has changes not committed yet, a **Now · Not committed yet** row is the current one.
 The history follows a page across renames, so versions from before its old name are there too.
 It doesn't follow a page into another space: there its history starts with the move, and the older versions stay behind in the space it left.
-People who can't see the other space see only "Moved in from another space" or "Moved “…” out of this space".
+People who can't see the other space see only "Moved in from another space", "Moved to another space" or "Moved “…” out of this space"; people who see both see where it went or came from.
 
 ### Reading an old version
 

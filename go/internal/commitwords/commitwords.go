@@ -158,6 +158,29 @@ var (
 	FolderMovedHere = commitWords("Move the folder %s/ in from another space", aName)
 )
 
+// MovedAcrossRest: what message says after the words of a part of a
+// move across stores it starts with (PageMovedAway, PageMovedHere,
+// FolderMovedAway, FolderMovedHere: the summary and marks a writer put
+// after them), and true; false for a message that starts otherwise.
+func MovedAcrossRest(message string) (string, bool) {
+	for _, lead := range movedAcrossLeads {
+		if loc := lead.FindStringIndex(message); loc != nil {
+			return message[loc[1]:], true
+		}
+	}
+	return "", false
+}
+
+// movedAcrossLeads: the four wordings MovedAcrossRest reads, each as the
+// start of a message.
+var movedAcrossLeads = func() []*regexp.Regexp {
+	var leads []*regexp.Regexp
+	for _, w := range []Word{PageMovedAway, PageMovedHere, FolderMovedAway, FolderMovedHere} {
+		leads = append(leads, regexp.MustCompile(strings.TrimSuffix(w.re.String(), "$")))
+	}
+	return leads
+}()
+
 // MovedInMessage: what a commit says of a page it added where its reader
 // sees, when it deleted one where they don't: it moved in from another
 // space (partSaid).

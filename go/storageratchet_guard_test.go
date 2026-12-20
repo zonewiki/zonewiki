@@ -365,6 +365,7 @@ var storageReadsToday = map[string]int{
 	"internal/shared/manual.go ManualPages":                   1,
 	"internal/shared/manual.go ManualTopics":                  1,
 	"internal/pages/merge.go CleanLeftDrafts":                 2,
+	"internal/pages/pagelog.go movePartOf":                    1, // a move's pairing (.zone/moves: store.MovePairingOf), no file of the wiki's
 	"internal/content/namehistory.go WatchesUnder":            1,
 	"internal/content/namehistory.go nameHistoryThere":        1,
 	"internal/shared/placelanding.go CommitThere":             1, // the pending text landed (LandWrites), as the six Land calls it replaces were
