@@ -22,7 +22,7 @@ internal/oplog 15/17 88.2%
 internal/pagefiles 218/295 73.9%
 internal/pages 3247/3683 88.2%
 internal/people 978/1042 93.9%
-internal/place 594/595 99.8%
+internal/place 638/639 99.8%
 internal/reformat 107/108 99.1%
 internal/refusal 0/8 0.0%
 internal/render 1108/1157 95.8%
