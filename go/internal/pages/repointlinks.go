@@ -532,7 +532,7 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 	href := func(href string) (string, bool) {
 		return pg.rebasedHref(s, from, to, source, newSource, href, moves)
 	}
-	if to.Layout() != place.SpaceStores {
+	if pg.Layout() != place.SpaceStores {
 		return WalkLinks(text, link, href)
 	}
 	// An HTML attribute's href AttrHref can't write stays as written: a
