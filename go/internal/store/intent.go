@@ -71,7 +71,10 @@ type intentFile struct {
 // intentPart: a part's line in intent.json: its store, the store's head
 // when the intent was made, its state and the version it landed as;
 // where the start left it for a reason other than its files, that
-// reason (leftWhy's), logged at each later start.
+// reason (leftWhy's); on a loss left behind a gain that failed,
+// whyGainFailed; and on a part landed though a MayFail write of it
+// failed, whyWriteFailed: logged at each later start (logLeft), shown
+// on the admin page (OpenSequences).
 type intentPart struct {
 	Store   storage.StoreKey `json:"store"`
 	Before  string           `json:"before"`
@@ -79,6 +82,15 @@ type intentPart struct {
 	Version string           `json:"version"`
 	Why     string           `json:"why,omitempty"`
 }
+
+// The reasons noted in an intentPart's Why: on a gain whose MayFail
+// write failed (landParts), and on the losses left after a gain that
+// didn't land whole (that one, or one left), as what they would take
+// away may be the only copy.
+const (
+	whyWriteFailed = "a write of it failed: some of its files aren't there"
+	whyGainFailed  = "a part before it didn't land whole: its files may be the only copy, keep them"
+)
 
 // partFile: part-<n>.json, a part as it is landed.
 type partFile struct {
@@ -285,11 +297,12 @@ func (in *sequenceIntent) write(files []partFile) error {
 }
 
 // note: part i's state and version written into intent.json, and the
-// parts at left noted left (never to be landed) in the same write.
-func (in *sequenceIntent) note(i int, state string, version storage.Version, left []int) error {
+// parts at left noted left (never to be landed) in the same write, with
+// why where it isn't "".
+func (in *sequenceIntent) note(i int, state string, version storage.Version, left []int, why string) error {
 	in.f.Parts[i].State, in.f.Parts[i].Version = state, string(version)
 	for _, j := range left {
-		in.f.Parts[j].State = partLeft
+		in.f.Parts[j].State, in.f.Parts[j].Why = partLeft, why
 	}
 	if err := writeJSONDurable(filepath.Join(in.dir, "intent.json"), in.f); err != nil {
 		return fmt.Errorf("a sequence's intent, noting its part in the store %q: %w", in.f.Parts[i].Store, err)
@@ -306,8 +319,9 @@ func (p intentPart) placed() bool { return p.State == partLanded || p.State == p
 
 // closeSequence: the intent removed where every part is in place
 // (placed) and, for a move, its pairing written (pairSequence); kept
-// where a part is pending, for the start, or left (a loss refused as
-// changed, never tried again), for an admin, with no pairing (the move
+// where a part is pending, for the start, or left (refused as changed,
+// or a loss behind a gain that didn't land whole: never tried again,
+// its reason in Why), for an admin, with no pairing (the move
 // didn't complete): the start logs it each time (finishSequence); and
 // kept where the pairing or the removal fails (its error).
 func (st *Store) closeSequence(in *sequenceIntent) error {
@@ -429,7 +443,7 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 		case err != nil:
 			return false, fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", p.Store, err)
 		case v != "":
-			return false, in.note(i, partLanded, v, nil)
+			return false, in.note(i, partLanded, v, nil, "")
 		case moved: // its Also, never judged by bytes, may hold another's draft since
 			f.Also = nil
 		}
@@ -474,7 +488,7 @@ func (in *sequenceIntent) leave(i int, files []partFile, why string) error {
 		}
 	}
 	in.f.Parts[i].Why = why
-	if err := in.note(i, partLeft, "", losses); err != nil {
+	if err := in.note(i, partLeft, "", losses, whyGainFailed); err != nil {
 		return err
 	}
 	return logLeft(in.f.ID, in.f.Parts[i], files[i], why)
@@ -612,7 +626,7 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 	case len(d.Failed) > 0:
 		return fmt.Errorf("its part in the store %q landed without %v, so nothing after it lands", f.Store, d.Failed)
 	}
-	return in.note(i, state, d.Version, nil)
+	return in.note(i, state, d.Version, nil, "")
 }
 
 // errNoIntent: a sequence's folder has no intent.json (it stopped

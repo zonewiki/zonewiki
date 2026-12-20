@@ -11,13 +11,19 @@
 </div>
 {{- else if .Rows}}
 <div class="users-error admin-sequences" role="status">
-  <p>{{len .Rows}} {{if eq (len .Rows) 1}}change across spaces is{{else}}changes across spaces are{{end}} left half done{{if .Left}}, {{.Left}} with a part Zonewiki won't try again{{end}}. Each is kept in <code>.zone/sequences</code> on the host and named in the server log at every start; a part not landed yet is tried again at the next start, one left is for an admin to finish by hand and then remove its folder.</p>
+  <p>{{len .Rows}} {{if eq (len .Rows) 1}}change across spaces is{{else}}changes across spaces are{{end}} left half done. Each is kept in <code>.zone/sequences</code> on the host and named in the server log at every start.</p>
+  {{- if .Left}}
+  <p>{{.Left}} {{if eq .Left 1}}has a part{{else}}have a part{{end}} Zonewiki won't try again. Check both stores before you take anything away by hand: a part left may hold the only copy of its files. Then remove its folder.</p>
+  {{- end}}
+  {{- if .Pending}}
+  <p>{{.Pending}} {{if eq .Pending 1}}isn't{{else}}aren't{{end}} finished yet: {{if .NoHistory}}without history Zonewiki can't tell what landed, so it won't finish {{if eq .Pending 1}}it{{else}}them{{end}} by itself.{{else}}Zonewiki tries again at the next start.{{end}}</p>
+  {{- end}}
   <ul>
   {{- range .Rows}}
     <li><code>{{.ID}}</code>{{if .Unreadable}}: its record can't be read{{else}}, a {{.Kind}} of {{.At}}{{if .Left}}, a part left{{end}}:
       <ul>
       {{- range .Parts}}
-        <li>in <code>{{.Store}}</code>: {{.State}}{{if .Rels}}: {{range $i, $r := .Rels}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}{{end}}{{if .Unnamed}}{{if .Rels}}, and{{else}}:{{end}} {{.Unnamed}} {{if eq .Unnamed 1}}file{{else}}files{{end}} you don't read{{end}}</li>
+        <li>in {{if .Root}}the wiki&#39;s root{{else}}<code>{{.Store}}</code>{{end}}: {{.State}}{{if .Rels}}: {{range $i, $r := .Rels}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}{{end}}{{if .Unnamed}}{{if .Rels}}, and{{else}}:{{end}} {{.Unnamed}} {{if eq .Unnamed 1}}file{{else}}files{{end}} you don't read{{end}}</li>
       {{- end}}
       </ul>{{end}}</li>
   {{- end}}

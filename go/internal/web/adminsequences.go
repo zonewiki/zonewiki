@@ -16,9 +16,14 @@ import (
 )
 
 // sequenceNotice: the notice's view; the zero value shows nothing.
+// Pending: of Rows, those neither left nor unreadable, each to be
+// finished by the start; NoHistory: the wiki's stores have no history,
+// so the start finishes none of them (it can't tell what landed).
 type sequenceNotice struct {
 	Unlistable bool          // the intents can't be listed: something can't be read
 	Left       int           // of Rows, those with a part left
+	Pending    int           // of Rows, those the start is to finish
+	NoHistory  bool          // the start can't finish any (Caps.History off)
 	Rows       []sequenceRow // each open sequence, in the order of their ids
 }
 
@@ -32,21 +37,42 @@ type sequenceRow struct {
 	Parts            []sequencePartRow
 }
 
-// sequencePartRow: a part of an open sequence: its store's key, its
-// state in words, the files it names that the admin reads, and how many
-// more it names that they don't.
+// sequencePartRow: a part of an open sequence: its store's key (Root:
+// the wiki's one store, ""), its state in words, the files it names
+// that the admin reads, and how many more it names that they don't.
 type sequencePartRow struct {
 	Store, State string
+	Root         bool
 	Rels         []string
 	Unnamed      int
 }
 
-// sequenceStates: a part's state (intent.json's) in the notice's words.
+// sequenceStates: a part's state (intent.json's) in the notice's words;
+// a reason noted with it (OpenPart.Why) follows after a colon in place
+// of a left part's general one.
 var sequenceStates = map[string]string{
 	"pending": "not landed yet: tried again at the next start",
 	"landed":  "landed",
 	"written": "in place, not committed",
-	"left":    "left: a file changed meanwhile or its store is gone, never tried again",
+	"left":    "left, never tried again: a file changed meanwhile or its store is gone",
+}
+
+// sequenceStateWords: the words of part p's state (sequenceStates), with
+// the reason noted with it; a pending part's without the retry where
+// the start finishes nothing (noHistory).
+func sequenceStateWords(state, why string, noHistory bool) string {
+	words, ok := sequenceStates[state]
+	switch {
+	case !ok:
+		return "not known (" + state + ")"
+	case state == "pending" && noHistory:
+		words = "not landed yet: without history Zonewiki can't tell what landed, so it won't finish it by itself"
+	case why != "" && state == "left":
+		words = "left, never tried again: " + why
+	case why != "":
+		words += ", but " + why
+	}
+	return words
 }
 
 // sequenceNotice: the notice for the admin r asks as, their open
@@ -58,18 +84,17 @@ func (sv *Server) sequenceNotice(r *http.Request) sequenceNotice {
 		oplog.Logf("the admin page's notice of open sequences: %v", err)
 		return sequenceNotice{Unlistable: true}
 	}
-	var n sequenceNotice
+	n := sequenceNotice{NoHistory: !sv.wk.Store.Cfg.Caps.History}
 	for _, o := range open {
 		row := sequenceRow{ID: o.ID, Kind: o.Kind, At: o.At, Unreadable: o.Unreadable, Left: o.Left()}
 		for _, p := range o.Parts {
-			state := sequenceStates[p.State]
-			if state == "" {
-				state = "not known (" + p.State + ")"
-			}
-			row.Parts = append(row.Parts, sequencePartRow{Store: p.Store, State: state, Rels: p.Rels, Unnamed: p.Unseen})
+			row.Parts = append(row.Parts, sequencePartRow{Store: p.Store, Root: p.Store == "", State: sequenceStateWords(p.State, p.Why, n.NoHistory), Rels: p.Rels, Unnamed: p.Unseen})
 		}
-		if row.Left {
+		switch {
+		case row.Left:
 			n.Left++
+		case !row.Unreadable:
+			n.Pending++
 		}
 		n.Rows = append(n.Rows, row)
 	}

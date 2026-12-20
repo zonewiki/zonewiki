@@ -222,9 +222,9 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		}
 		var left []int // a MayFail write failed: no loss after it lands
 		if len(d.Failed) > 0 {
-			left = lossesAfter(parts, i)
+			left, in.f.Parts[i].Why = lossesAfter(parts, i), whyWriteFailed
 		}
-		if err := in.note(i, state, d.Version, left); err != nil {
+		if err := in.note(i, state, d.Version, left, whyGainFailed); err != nil {
 			return pagefiles.MadeInPart("a change across stores made in part", err)
 		}
 		if err := st.landStep(StepPart, p.l); err != nil {
@@ -280,7 +280,7 @@ func (in *sequenceIntent) ended(parts []seqPart, i int, state string, end error)
 			oplog.Logf("a sequence %s, nothing landed, its intent not removed: %v", in.f.ID, err)
 		}
 	case state == partLeft:
-		return errors.Join(end, in.note(i, state, "", lossesAfter(parts, i)))
+		return errors.Join(end, in.note(i, state, "", lossesAfter(parts, i), whyGainFailed))
 	}
 	return end
 }

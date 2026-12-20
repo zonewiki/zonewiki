@@ -22,6 +22,13 @@ func adminSequencesWrite(t *testing.T, top string) {
 		"part-1.json": `{"store": "main", "user": "bob", "email": "", "message": "Move", "quiet": false, "writes": [{"rel": "main/plan.md", "text": "# Plan\n", "durable": false, "mayFail": false}], "expect": [{"rel": "main/plan.md", "sha256": ""}], "also": null}`,
 		"part-2.json": `{"store": "~/bob/journal", "user": "bob", "email": "", "message": "Move", "quiet": false, "writes": [{"rel": "~/bob/journal/secretplan.md", "text": null, "durable": false, "mayFail": false}], "expect": [], "also": null}`,
 	}
+	adminSequencesFiles(t, dir, files)
+}
+
+// adminSequencesFiles: the files (by name) written in the intent's
+// folder dir.
+func adminSequencesFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +76,7 @@ func TestAdminNoticeOfLeftSequenceNamesOnlyReadStores(t *testing.T) {
 		body := adminSequencesBody(t, sv, path)
 		_, notice, _ := strings.Cut(body, "admin-sequences")
 		notice, _, _ = strings.Cut(notice, "</div>")
-		for _, want := range []string{"1 change across spaces is left half done, 1 with a part", "0123456789abcdef", "a move of 2026-12-20T10:00:00Z",
+		for _, want := range []string{"1 change across spaces is left half done.", "1 has a part Zonewiki won't try again. Check both stores", "0123456789abcdef", "a move of 2026-12-20T10:00:00Z",
 			"in <code>main</code>: landed: <code>main/plan.md</code>", "in <code>~/bob/journal</code>: left", ": 1 file you don't read"} {
 			if !strings.Contains(notice, want) {
 				t.Errorf("%s: notice %q lacks %q", path, notice, want)
@@ -95,7 +102,7 @@ func TestAdminNoticeOfLeftSequenceNamesOnlyReadStores(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := adminSequencesBody(t, sv, "/admin/users")
-	for _, want := range []string{"2 changes across spaces are left half done, 1 with a part", "in <code>main</code>: not known (weird)", "<code>ffffffffffffffff</code>: its record can't be read"} {
+	for _, want := range []string{"2 changes across spaces are left half done.", "in <code>main</code>: not known (weird)", "<code>ffffffffffffffff</code>: its record can't be read"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lacks %q", want)
 		}
@@ -110,5 +117,60 @@ func TestAdminNoticeOfLeftSequenceNamesOnlyReadStores(t *testing.T) {
 		if body := adminSequencesBody(t, sv, path); !strings.Contains(body, "can't read its record of changes across spaces") {
 			t.Errorf("%s: no notice that the intents can't be read", path)
 		}
+	}
+}
+
+// adminSequencesUpload: the intent a move of main's upload to dev leaves
+// where dev's write failed (store.landParts): dev's part landed with
+// that noted, main's loss left as the only copy; and one of the wiki's
+// root store, its part pending.
+var adminSequencesUpload = map[string]map[string]string{
+	"0123456789abcdef": {
+		"intent.json": `{"format": 1, "id": "0123456789abcdef", "kind": "move", "user": "bob", "at": "2026-12-20T10:00:00Z", "pairs": null,
+			"parts": [{"store": "dev", "before": "", "state": "landed", "version": "", "why": "a write of it failed: some of its files aren't there"},
+			{"store": "main", "before": "", "state": "left", "version": "", "why": "a part before it didn't land whole: its files may be the only copy, keep them"}]}`,
+		"part-1.json": `{"store": "dev", "user": "bob", "email": "", "message": "Move", "quiet": false, "writes": [{"rel": "dev/_uploads/p.png", "text": null, "upload": "` + strings.Repeat("a", 64) + `", "durable": false, "mayFail": true}], "expect": [], "also": null}`,
+		"part-2.json": `{"store": "main", "user": "bob", "email": "", "message": "Move", "quiet": false, "writes": [{"rel": "main/_uploads/p.png", "text": null, "durable": false, "mayFail": false}], "expect": [], "also": null}`,
+	},
+	"1111111111111111": {
+		"intent.json": `{"format": 1, "id": "1111111111111111", "kind": "tag", "user": "bob", "at": "2026-12-20T11:00:00Z", "pairs": null,
+			"parts": [{"store": "", "before": "", "state": "pending", "version": ""}]}`,
+		"part-1.json": `{"store": "", "user": "bob", "email": "", "message": "Tag", "quiet": false, "writes": [{"rel": "x.md", "text": "x\n", "durable": false, "mayFail": false}], "expect": [], "also": null}`,
+	},
+}
+
+// A move of an upload whose write in dev failed: the notice says dev's
+// part landed with a write failed and main's left as the only copy, to
+// keep, never "changed meanwhile"; an admin is told to check both stores.
+// A pending intent has its own line: tried again at the next start, or,
+// without history, not finished by Zonewiki at all. The root store ""
+// is named in words.
+func TestAdminNoticeOfFailedUploadKeepsTheOnlyCopy(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/index": "# Dev\n"})
+	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wikitest.WithUsers(t, wk, "bob", "dana")
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	sv := web(wk)
+	top := wk.Store.StatePath("sequences")
+	for id, files := range adminSequencesUpload {
+		adminSequencesFiles(t, filepath.Join(top, id), files)
+	}
+	wk.Store.Cfg.Caps.History = true
+	body := adminSequencesBody(t, sv, "/admin/users")
+	for _, want := range []string{"Check both stores before you take anything away by hand",
+		"in <code>dev</code>: landed, but a write of it failed: some of its files aren&#39;t there",
+		"in <code>main</code>: left, never tried again: a part before it didn&#39;t land whole: its files may be the only copy, keep them",
+		"1 isn't finished yet: Zonewiki tries again at the next start", "in the wiki&#39;s root: not landed yet: tried again at the next start"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "changed meanwhile") {
+		t.Error("main's copy said to have changed meanwhile")
+	}
+	wk.Store.Cfg.Caps.History = false
+	body = adminSequencesBody(t, sv, "/admin/users")
+	if !strings.Contains(body, "without history Zonewiki can&#39;t tell what landed, so it won&#39;t finish it by itself") || strings.Contains(body, "next start") {
+		t.Error("without history, a retry promised")
 	}
 }

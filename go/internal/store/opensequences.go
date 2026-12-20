@@ -29,13 +29,15 @@ type OpenSequence struct {
 
 // OpenPart: a part of an open sequence: its store, its state as
 // intent.json notes it ("pending", "landed", "written" or "left") and
-// the files it names (partFile.rels), each once, sorted; Unseen: how
+// the files it names (partFile.rels), each once, sorted; Why: the
+// reason noted with it (intentPart.Why), "" none; Unseen: how
 // many of them a reader's narrowing left out of Rels
 // (access.OpenSequencesSeen), 0 as listed here.
 type OpenPart struct {
 	Store  string
 	State  string
 	Rels   []string
+	Why    string
 	Unseen int
 }
 
@@ -73,7 +75,7 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 		}
 		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At}
 		for i, p := range in.f.Parts {
-			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels())))})
+			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Why: p.Why, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels())))})
 		}
 		open = append(open, o)
 	}

@@ -485,7 +485,9 @@ func TestSequenceTaskTrailersPerPart(t *testing.T) {
 // any part that loses: an upload moved from main to dev whose bytes
 // can't be written in dev stays in main (Stopped), nothing of it lost,
 // and its intent kept with the loss left (never tried, for an admin):
-// an intent is removed only where every part is in place.
+// an intent is removed only where every part is in place. Each part
+// notes why (dev's write failed, main's files the only copy), which the
+// start logs, never "changed meanwhile".
 func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
@@ -500,8 +502,13 @@ func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 	if sequenceFile(main, from) != "png" || sequenceFile(dev, to) != "" {
 		t.Errorf("main %q, dev %q: the upload must stay in main", sequenceFile(main, from), sequenceFile(dev, to))
 	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
-		t.Errorf("intent %+v, want dev landed, main's loss left", f.Parts)
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) ||
+		f.Parts[0].Why != whyWriteFailed || f.Parts[1].Why != whyGainFailed {
+		t.Errorf("intent %+v, want dev landed with its write failed, main's loss left as the only copy", f.Parts)
+	}
+	st.Steps = nil
+	if log := finishStderr(t, func() { finishStart(t, st) }); !strings.Contains(log, `"main" left (`+whyGainFailed) || strings.Contains(log, "changed meanwhile") {
+		t.Errorf("log %q, want main's loss left as the only copy, not as changed", log)
 	}
 }
 
