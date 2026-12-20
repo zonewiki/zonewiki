@@ -66,3 +66,25 @@ func TestLatestVersionsFailIsAnError(t *testing.T) {
 		t.Errorf(".git gone: no error: %+v", vs)
 	}
 }
+
+// RecentCommits reads each store named once, and one none of the wiki's
+// adds nothing and takes nothing of another's out: the window of the
+// wiki kept whole, as asked of its own store alone.
+func TestLatestVersionsRecentOfEachStoreNamed(t *testing.T) {
+	cn := importOpContent(t)
+	id := storeLand(t, cn, "alice", "Save a", map[string]*string{"a.md": storeText("# A\n")})
+	own := cn.RecentCommits([]storage.StoreKey{""})
+	v := storage.VersionAt{ID: storage.Version(id)}
+	if !own.Has(v) || !slices.Equal(own.Files["a.md"], []storage.VersionAt{v}) {
+		t.Fatalf("RecentCommits of the wiki's store: %+v; want %v with a.md", own, v)
+	}
+	if got := cn.RecentCommits([]storage.StoreKey{"", "ops", ""}); len(got.Tasks) != len(own.Tasks) || !slices.Equal(got.Files["a.md"], own.Files["a.md"]) {
+		t.Errorf("RecentCommits of it twice and ops: %+v; want %+v", got, own)
+	}
+	if got := cn.RecentCommits(nil); len(got.Tasks) != 0 {
+		t.Errorf("RecentCommits of no store: %+v", got)
+	}
+	if vs, err := cn.LatestVersions(t.Context(), "ops", 5); err == nil {
+		t.Errorf("LatestVersions of a store none of the wiki's: no error: %+v", vs)
+	}
+}
