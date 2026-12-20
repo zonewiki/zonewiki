@@ -2,8 +2,13 @@ package wikitest
 
 import (
 	"context"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
 )
 
 // ByHand puts a page in the wiki past its operations and takes it out
@@ -53,5 +58,38 @@ func TestLandTextsLandsThroughTheWikisStore(t *testing.T) {
 	}
 	if _, _, err := wk.Access.PageStore().Read(context.Background(), "gone"); err == nil {
 		t.Error("a page LandTexts removed still reads")
+	}
+}
+
+// DoorsTwins' wikis hold what the doors' probes read: each place's page
+// with its word and its link to DoorsGarden as the layout spells it, the
+// no one's places' files on the spaced wiki alone, and every page among
+// DoorsFiles.
+func TestDoorsTwinsHoldEachPlacesPage(t *testing.T) {
+	spaced, twin, bare := DoorsTwins(t)
+	for _, c := range []struct {
+		wk     *wiki.Wiki
+		l      place.StoreLayout
+		noOnes bool
+		link   string
+	}{
+		{spaced, place.SpaceStores, true, "[[/main/garden]]"},
+		{twin, place.OneStore, false, "[[garden]]"},
+		{bare, place.SpaceStores, false, "[[/main/garden]]"},
+	} {
+		if c.wk.Store.Layout() != c.l {
+			t.Errorf("layout %v, want %v", c.wk.Store.Layout(), c.l)
+		}
+		files := DoorsFiles(t, c.wk)
+		for name, a := range DoorsAims(c.l) {
+			if name == "dev/../main" || name == "main/" || doorsTopFile(name) {
+				continue
+			}
+			text, there := files[filepath.Join(c.wk.Store.Cfg.Data, filepath.FromSlash(a.Rel+".md"))]
+			noOne := slices.Contains(DoorsNoOnes, name)
+			if there != (!noOne || c.noOnes) || there && (!strings.Contains(text, a.Word) || !strings.Contains(text, c.link)) {
+				t.Errorf("%v %s: there %v, %q", c.l, name, there, text)
+			}
+		}
 	}
 }
