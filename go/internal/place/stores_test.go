@@ -124,8 +124,11 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 }
 
 // The words of a text that are a store's rels (design-4 4.1): by
-// spelling, case folded, ended by white space, quotes, brackets and
-// trailing punctuation.
+// spelling, case folded, starting after any rune that cannot continue a
+// name (overlapping where one starts inside another), ended by white
+// space, quotes, brackets and trailing punctuation; a store's key alone
+// with its slash, the old spelling under spaces/, %2F and a backslash
+// count; a bare space name and a look-alike tilde do not.
 func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 	t.Parallel()
 	l := place.SpaceStores
@@ -135,11 +138,28 @@ func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 		want []w
 	}{
 		{"Move main/a.md to dev/b.md", []w{{"main/a.md", "main"}, {"dev/b.md", "dev"}}},
-		{"Move ~/alice/home/x.md and ~/alice/journal/y.md.", []w{{"~/alice/home/x.md", "~/alice/home"}, {"~/alice/journal/y.md", "~/alice/journal"}}},
+		{"Move ~/alice/home/x.md and ~/ALICE/Journal/y.md.", []w{
+			{"~/alice/home/x.md", "~/alice/home"}, {"alice/home/x.md", "alice"}, {"home/x.md", "home"},
+			{"~/ALICE/Journal/y.md", "~/alice/journal"}, {"ALICE/Journal/y.md", "alice"}, {"Journal/y.md", "journal"}}},
+		{"~/\u212alaus/home/x", []w{{"~/\u212alaus/home/x", "~/klaus/home"}, {"\u212alaus/home/x", "klaus"}, {"home/x", "home"}}},
 		{`See "dev/plan", (main/x), [dev/y]; done!`, []w{{"dev/plan", "dev"}, {"main/x", "main"}, {"dev/y", "dev"}}},
 		{"‘dev/plan’: Dev/Plan?", []w{{"dev/plan", "dev"}, {"Dev/Plan", "dev"}}},
 		{"update read/write now", []w{{"read/write", "read"}}},
-		{"no rel here, main/ nor spaces/dev/x or ~/alice/x", nil},
+		{"[[/dev/plan]] [x](/main/y) ./dev/z", []w{{"dev/plan", "dev"}, {"main/y", "main"}, {"dev/z", "dev"}}},
+		{"[[x|dev/plan]] |main/a| [[dev/b|B]]", []w{{"dev/plan", "dev"}, {"main/a", "main"}, {"dev/b|B", "dev"}}},
+		{"**main/x** _dev/y_ -dev/z #dev/a @dev/b", []w{{"main/x", "main"}, {"dev/y", "dev"}, {"dev/z", "dev"}, {"dev/a", "dev"}, {"dev/b", "dev"}}},
+		{"key=dev/plan path:main/x https://wiki.example/dev/y", []w{{"dev/plan", "dev"}, {"main/x", "main"}, {"dev/y", "dev"}}},
+		{"—dev/plan \u200bmain/x", []w{{"dev/plan", "dev"}, {"main/x", "main"}}},
+		{"http://localhost/dev/plan", []w{{"localhost/dev/plan", "localhost"}, {"dev/plan", "dev"}}},
+		{"Remove the space ~/alice/secret", []w{{"~/alice/secret", "~/alice/secret"}, {"alice/secret", "alice"}}},
+		{"Move dev/ and main/ away", []w{{"dev/", "dev"}, {"main/", "main"}}},
+		{"spaces/dev/x", []w{{"spaces/dev/x", "dev"}, {"dev/x", "dev"}}},
+		{"spaces/~/alice/journal/x", []w{
+			{"spaces/~/alice/journal/x", "~/alice/journal"}, {"~/alice/journal/x", "~/alice/journal"},
+			{"alice/journal/x", "alice"}, {"journal/x", "journal"}}},
+		{`dev%2Fplan dev%2fplan dev\plan`, []w{{"dev%2Fplan", "dev"}, {"dev%2fplan", "dev"}, {`dev\plan`, "dev"}}},
+		{"～/alice/home/x", []w{{"alice/home/x", "alice"}, {"home/x", "home"}}},
+		{"no rel here: dev, main, ~/alice, spaces/, index.md", nil},
 		{"", nil},
 	} {
 		got := l.StoreWords(c.text)
