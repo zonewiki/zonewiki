@@ -404,12 +404,13 @@ func editListTabs(reg *taskfiles.Registry, where string, edit func([]listTabsMem
 }
 
 // renameListTabs: reg's list_tabs with each key rename changes renamed
-// (its value as it is); true when one was. A key renamed onto one that
+// (its value as it is); how many were. A key renamed onto one that
 // stays as it is (a stale key of a list gone) takes its place; of two
 // renamed onto one name the first, the other keeps its key (logged) and
 // is no stale key to a third renamed onto that, so nothing is lost.
-func renameListTabs(reg *taskfiles.Registry, rename func(ref string) string, where string) bool {
-	return editListTabs(reg, where, func(members []listTabsMember) ([]listTabsMember, bool) {
+func renameListTabs(reg *taskfiles.Registry, rename func(ref string) string, where string) int {
+	n := 0
+	editListTabs(reg, where, func(members []listTabsMember) ([]listTabsMember, bool) {
 		out, stays, renamed := slices.Clone(members), make([]bool, len(members)), map[string]bool{}
 		for i, m := range out {
 			switch n := rename(m.name); {
@@ -428,8 +429,10 @@ func renameListTabs(reg *taskfiles.Registry, rename func(ref string) string, whe
 				kept = append(kept, m)
 			}
 		}
-		return kept, len(renamed) > 0
+		n = len(renamed)
+		return kept, n > 0
 	})
+	return n
 }
 
 // dropListTabs: reg's list_tabs without the keys drop names; true when one

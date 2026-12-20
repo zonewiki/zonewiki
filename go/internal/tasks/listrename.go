@@ -481,7 +481,7 @@ func (p *listRenamePlan) pendRegistries(tk *Tasks) ([]string, error) {
 func (p *listRenamePlan) pinsFollow(tk *Tasks) []access.Owner {
 	var changed []access.Owner
 	for _, o := range p.pins {
-		if tasksyntax.RenameRefs(p.regs[o], pinsRenamed(p.renameFor(o)), tk.TaskFiles.ListsPath(o)) {
+		if tasksyntax.RenameRefs(p.regs[o], pinsRenamed(p.renameFor(o)), tk.TaskFiles.ListsPath(o)) > 0 {
 			changed = append(changed, o)
 		}
 	}

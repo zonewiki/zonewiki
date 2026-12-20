@@ -51,8 +51,8 @@ func TestReformatListTabsAndPinsRewritten(t *testing.T) {
 			Extra: map[string]json.RawMessage{"list_tabs": json.RawMessage(`{"dev/todo": {"tabs": 1}, "todo": {"tabs": 2}}`)}}
 	}
 	alices := reg()
-	if changed, _ := Registry(pl, taskmodel.UserOwner("alice"), alices, "test"); !changed {
-		t.Fatal("alice's registry: nothing renamed")
+	if renamed, _ := Registry(pl, taskmodel.UserOwner("alice"), alices, "test"); renamed != 3 {
+		t.Fatalf("alice's registry: %d renamed, want two pins and a key", renamed)
 	}
 	if want := []string{"tools/todo", "todo", "private/diary/x", "main/y", "private/z"}; !slices.Equal(alices.Pinned, want) {
 		t.Errorf("alice's pins %q, want %q", alices.Pinned, want)
@@ -67,7 +67,7 @@ func TestReformatListTabsAndPinsRewritten(t *testing.T) {
 		t.Errorf("the shared pins %q, want %q", shared.Pinned, want)
 	}
 	none := reg()
-	if changed, _ := Registry(reformatUploadsPlan(t, "", nil), taskmodel.UserOwner("alice"), none, "test"); changed || !slices.Equal(none.Pinned, reg().Pinned) {
+	if renamed, _ := Registry(reformatUploadsPlan(t, "", nil), taskmodel.UserOwner("alice"), none, "test"); renamed != 0 || !slices.Equal(none.Pinned, reg().Pinned) {
 		t.Errorf("no renames: %q", none.Pinned)
 	}
 }
@@ -127,9 +127,9 @@ func TestReformatPrivateListOfReaderKeptReported(t *testing.T) {
 		t.Errorf("alice's own page: %+v", rep)
 	}
 	shared := &taskfiles.Registry{Pinned: []string{"private/journal/x", "private/other/y"}}
-	if changed, left := Registry(pl, taskmodel.SharedOwner(), shared, "test"); changed || !slices.Equal(left, []string{"private/journal/x"}) ||
+	if renamed, left := Registry(pl, taskmodel.SharedOwner(), shared, "test"); renamed != 0 || !slices.Equal(left, []string{"private/journal/x"}) ||
 		!slices.Equal(shared.Pinned, []string{"private/journal/x", "private/other/y"}) {
-		t.Errorf("the shared registry: %v %q %q", changed, left, shared.Pinned)
+		t.Errorf("the shared registry: %d %q %q", renamed, left, shared.Pinned)
 	}
 	if _, left := Registry(pl, taskmodel.UserOwner("alice"), &taskfiles.Registry{Pinned: []string{"private/journal/x"}}, "test"); len(left) != 0 {
 		t.Errorf("alice's registry: %q", left)
@@ -138,10 +138,11 @@ func TestReformatPrivateListOfReaderKeptReported(t *testing.T) {
 
 // A task file's titles, notes and comments are rewritten from its owner's
 // space's top (TaskText), the owner read from the folder it is in (the
-// top's _tasks/ the shared owner's); a registry's pins through Registry,
-// its kept addresses reported. A file where nothing changes, one that
-// can't be read as a task list or a registry, and any other file are as
-// they were, byte for byte.
+// top's _tasks/ the shared owner's); a registry's pins and own tabs'
+// keys through Registry, each renamed counted, its kept addresses
+// reported. A file where nothing changes, one that can't be read as a
+// task list or a registry, and any other file are as they were, byte for
+// byte.
 func TestReformatTasksFileRewritten(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools", "~alice/journal": "diary"})
 	raw := `[{"id":"t1","title":"[[spaces/dev/idea]]","description":"![d](/spaces/dev/_assets/d.png)","comments":[{"id":"c","text":"[[spaces/dev/idea]]"}]}]`
@@ -154,9 +155,10 @@ func TestReformatTasksFileRewritten(t *testing.T) {
 	if out, _, _ := TasksFile(pl, "_tasks/lists/x/closed.json", []byte(`[{"id":"t2","description":"[[spaces/dev/idea]]"}]`)); !strings.Contains(string(out), `"[[/tools/idea]]"`) {
 		t.Errorf("a shared list's closed tasks: %s", out)
 	}
-	out, rep, err = TasksFile(pl, "_tasks/lists.json", []byte(`{"lists": [], "pinned": ["dev/todo", "private/journal/x"]}`))
+	out, rep, err = TasksFile(pl, "_tasks/lists.json", []byte(`{"lists": [], "pinned": ["dev/todo", "private/journal/x"], "list_tabs": {"dev/plan": {"tabs": 1}}}`))
 	reg, _ := taskfiles.ParseRegistry(out)
-	if err != nil || reg == nil || !slices.Equal(reg.Pinned, []string{"tools/todo", "private/journal/x"}) || !slices.Equal(rep.Left, []string{"private/journal/x"}) {
+	if err != nil || reg == nil || !slices.Equal(reg.Pinned, []string{"tools/todo", "private/journal/x"}) || !strings.Contains(string(reg.Raw("list_tabs")), `"tools/plan"`) ||
+		!slices.Equal(rep.Left, []string{"private/journal/x"}) || rep.Rewritten != 2 {
 		t.Errorf("the shared registry: %s %+v %v", out, rep, err)
 	}
 	for rel, raw := range map[string]string{

@@ -460,17 +460,18 @@ func NewListEntry(name string) *taskfiles.List {
 }
 
 // RenameRefs: a registry's pins and the keys of its own tabs of lists
-// (list_tabs, renameListTabs) with the refs rename changes renamed; true
-// when one was, of either: a registry whose tabs alone follow is written
-// too. where: the registry's file, for the log.
-func RenameRefs(reg *taskfiles.Registry, rename func(ref string) string, where string) bool {
-	changed := renameListTabs(reg, rename, where)
+// (list_tabs, renameListTabs) with the refs rename changes renamed; how
+// many were, of either (a registry whose tabs alone follow is written
+// too). where: the registry's file, for the log.
+func RenameRefs(reg *taskfiles.Registry, rename func(ref string) string, where string) int {
+	renamed := renameListTabs(reg, rename, where)
 	for i, ref := range reg.Pinned {
 		if n := rename(ref); n != ref {
-			reg.Pinned[i], changed = n, true
+			reg.Pinned[i] = n
+			renamed++
 		}
 	}
-	return changed
+	return renamed
 }
 
 // DropRefs: a registry's pins and own tabs of lists (list_tabs,

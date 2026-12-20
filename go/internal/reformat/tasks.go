@@ -43,14 +43,14 @@ func TaskText(pl *Plan, owner taskmodel.Owner, text string) (string, TextReport)
 // Registry: the registry of the lists of owner (its _tasks' file of
 // lists) with its pins and the keys of its own tabs of lists (list_tabs)
 // that name a list of a space the run renames renamed, through the
-// rename path of a list's rename (tasksyntax.RenameRefs); true where one
-// was, and the registry is to be written; left, the addresses kept that
-// no longer name for each reader what they named (listRename). where: its
-// file, for the log.
-func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where string) (changed bool, left []string) {
+// rename path of a list's rename (tasksyntax.RenameRefs); renamed, how
+// many were (the registry is to be written where any was); left, the
+// addresses kept that no longer name for each reader what they named
+// (listRename). where: its file, for the log.
+func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where string) (renamed int, left []string) {
 	user, _ := owner.User()
-	changed = tasksyntax.RenameRefs(reg, pl.listRename(textHome(user), func(ref string) { left = append(left, ref) }), where)
-	return changed, left
+	renamed = tasksyntax.RenameRefs(reg, pl.listRename(textHome(user), func(ref string) { left = append(left, ref) }), where)
+	return renamed, left
 }
 
 // TasksFile: the old head's file at oldRel (slash-separated, as Text's)
@@ -59,8 +59,9 @@ func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where st
 // old layout: each task's title, notes and comments through TaskText, a
 // registry through Registry, written anew only where one changed; raw as
 // it is where nothing did or it can't be read as one (the old wiki reads
-// it so too). rep: the links rewritten, and those left as written, a
-// registry's kept addresses too; raw as it is for any other file.
+// it so too). rep: the links rewritten (a registry's pins and keys
+// renamed), and those left as written, a registry's kept addresses too;
+// raw as it is for any other file.
 func TasksFile(pl *Plan, oldRel string, raw []byte) (out []byte, rep TextReport, err error) {
 	st := &taskfiles.Store{FolderOwner: oneStoreTaskFolderOwner}
 	if owner, isReg := st.ListsOwner(oldRel); isReg {
@@ -68,8 +69,8 @@ func TasksFile(pl *Plan, oldRel string, raw []byte) (out []byte, rep TextReport,
 		if !parsed {
 			return raw, rep, nil
 		}
-		changed, left := Registry(pl, owner, reg, oldRel)
-		if rep.Left = left; changed {
+		renamed, left := Registry(pl, owner, reg, oldRel)
+		if rep.Rewritten, rep.Left = renamed, left; renamed > 0 {
 			raw = []byte(reg.Encode())
 		}
 		return raw, rep, nil

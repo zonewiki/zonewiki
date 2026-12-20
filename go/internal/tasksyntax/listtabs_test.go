@@ -119,14 +119,14 @@ func TestSetOwnListTabsRefusesWhatItCantRead(t *testing.T) {
 func TestRenameRefsFollowsListTabsKeepingSiblings(t *testing.T) {
 	reg := tabsStoreRegistry(t, `{"list_tabs": {"shop": 7,  "todo":[ {"name":"A" ,"filter":"#a"}],
 	  "dev/x": {"not": ["tabs"]}, "weird": "`+"\\u00e9"+` x"}}`)
-	if !RenameRefs(reg, listTabsRename, "t") {
+	if RenameRefs(reg, listTabsRename, "t") == 0 {
 		t.Fatal("the rename of a key alone is no change")
 	}
 	want := "{\n    \"shop\": 7,\n    \"plan\": [ {\"name\":\"A\" ,\"filter\":\"#a\"}],\n    \"dev/x\": {\"not\": [\"tabs\"]},\n    \"weird\": \"\\u00e9 x\"\n  }"
 	if got := string(reg.Raw("list_tabs")); got != want {
 		t.Errorf("list_tabs:\n%s", got)
 	}
-	if RenameRefs(reg, listTabsRename, "t") {
+	if RenameRefs(reg, listTabsRename, "t") != 0 {
 		t.Error("nothing more to rename is a change")
 	}
 }
@@ -137,12 +137,12 @@ func TestRefsLeaveAListTabsThatIsNoObject(t *testing.T) {
 	for _, raw := range []string{`[]`, `"x"`, `{"todo": [}`} {
 		reg := &taskfiles.Registry{}
 		reg.SetRaw("list_tabs", []byte(raw))
-		if RenameRefs(reg, listTabsRename, "t") || DropRefs(reg, func(string) bool { return true }, "t") || string(reg.Raw("list_tabs")) != raw {
+		if RenameRefs(reg, listTabsRename, "t") != 0 || DropRefs(reg, func(string) bool { return true }, "t") || string(reg.Raw("list_tabs")) != raw {
 			t.Errorf("%s: now %s", raw, reg.Raw("list_tabs"))
 		}
 	}
 	reg := tabsStoreRegistry(t, `{"pinned": ["todo"], "list_tabs": []}`)
-	if !RenameRefs(reg, listTabsRename, "t") || !slices.Equal(reg.Pinned, []string{"plan"}) || string(reg.Raw("list_tabs")) != "[]" {
+	if RenameRefs(reg, listTabsRename, "t") == 0 || !slices.Equal(reg.Pinned, []string{"plan"}) || string(reg.Raw("list_tabs")) != "[]" {
 		t.Errorf("pins %v, list_tabs %s", reg.Pinned, reg.Raw("list_tabs"))
 	}
 }
@@ -191,13 +191,14 @@ func TestDropRefsDropsListTabs(t *testing.T) {
 }
 
 // A key whose rename was refused (another took its new name) is no stale
-// key: one renamed onto its old name leaves it as it is.
+// key: one renamed onto its old name leaves it as it is. The two renamed
+// are counted, not the refused one.
 func TestRenameRefsKeepsAKeyWhoseRenameWasRefused(t *testing.T) {
 	reg := tabsStoreRegistry(t, `{"list_tabs": {"a": [{"name": "A"}], "b": [{"name": "B"}], "c": [{"name": "C"}]}}`)
-	RenameRefs(reg, func(ref string) string { return map[string]string{"a": "x", "b": "x", "c": "b"}[ref] }, "t")
+	renamed := RenameRefs(reg, func(ref string) string { return map[string]string{"a": "x", "b": "x", "c": "b"}[ref] }, "t")
 	want := "{\n    \"x\": [{\"name\": \"A\"}],\n    \"b\": [{\"name\": \"B\"}],\n    \"b\": [{\"name\": \"C\"}]\n  }"
-	if got := string(reg.Raw("list_tabs")); got != want {
-		t.Errorf("list_tabs:\n%s", got)
+	if got := string(reg.Raw("list_tabs")); got != want || renamed != 2 {
+		t.Errorf("%d renamed, list_tabs:\n%s", renamed, got)
 	}
 }
 
@@ -217,7 +218,7 @@ func TestSetOwnListTabsClearsEveryKeyOfItsName(t *testing.T) {
 // leave it, and a save writes an object in its place.
 func TestListTabsNullIsNone(t *testing.T) {
 	reg := tabsStoreRegistry(t, `{"list_tabs": null}`)
-	if RenameRefs(reg, listTabsRename, "t") || DropRefs(reg, func(string) bool { return true }, "t") || len(OwnListTabs(reg, "todo", "t")) != 0 {
+	if RenameRefs(reg, listTabsRename, "t") != 0 || DropRefs(reg, func(string) bool { return true }, "t") || len(OwnListTabs(reg, "todo", "t")) != 0 {
 		t.Errorf("read: %s", reg.Raw("list_tabs"))
 	}
 	if err := SetOwnListTabs(reg, "todo", []TaskTab{{Name: "A"}}); err != nil || !slices.Equal(OwnListTabs(reg, "todo", "t"), []TaskTab{{Name: "A"}}) {
