@@ -18,15 +18,16 @@ import (
 	"zonewiki/internal/render"
 )
 
-// relUploadRef: a link in a page's text that may be a relative one to an
+// RelUploadRef: a link in a page's text that may be a relative one to an
 // upload: the bytes it is written in (start, end), the link they hold as
-// the render resolves it (a markdown destination as written, escapes and
-// all; an HTML attribute's value decoded), and whether it is in an HTML
-// attribute (a srcset's or not), where what replaces it is escaped.
-type relUploadRef struct {
+// the render resolves it (Link: a markdown destination as written,
+// escapes and all; an HTML attribute's value decoded), and whether it is
+// in an HTML attribute (HTML; a srcset's or not), where what replaces it
+// is escaped (attrHref).
+type RelUploadRef struct {
 	start, end   int
-	link         string
-	html, srcset bool
+	Link         string
+	HTML, Srcset bool
 }
 
 // relativeUploadRefs: every link in masked (a page's text, code masked)
@@ -40,8 +41,8 @@ type relUploadRef struct {
 // which the render encodes: EncodeUploadLinks) is its whole target, not
 // the destination up to its first space (place.SpacedUploadLinks: one
 // the text around it can't tell where exists says its file is there).
-func relativeUploadRefs(masked string, exists func(target string) bool) []relUploadRef {
-	var refs []relUploadRef
+func relativeUploadRefs(masked string, exists func(target string) bool) []RelUploadRef {
+	var refs []RelUploadRef
 	spaced := map[int][2]int{} // a "](" at the key: the spaced target's span
 	for _, l := range place.SpacedUploadLinks(masked, exists) {
 		if t := masked[l.Start:l.End]; !strings.HasPrefix(t, "/") && strings.Contains(t, " ") {
@@ -53,15 +54,15 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []relUpl
 			continue
 		}
 		if t, ok := spaced[i]; ok {
-			refs = append(refs, relUploadRef{start: t[0], end: t[1], link: masked[t[0]:t[1]]})
+			refs = append(refs, RelUploadRef{start: t[0], end: t[1], Link: masked[t[0]:t[1]]})
 		} else if start, end, ok := mdDestination(masked, i+2); ok {
-			refs = append(refs, relUploadRef{start: start, end: end, link: masked[start:end]})
+			refs = append(refs, RelUploadRef{start: start, end: end, Link: masked[start:end]})
 		}
 	}
 	for _, a := range render.AttrLinks([]byte(masked)) {
-		refs = append(refs, relUploadRef{a.Start, a.End, a.Link, true, a.Srcset})
+		refs = append(refs, RelUploadRef{a.Start, a.End, a.Link, true, a.Srcset})
 	}
-	slices.SortStableFunc(refs, func(a, b relUploadRef) int { return a.start - b.start })
+	slices.SortStableFunc(refs, func(a, b RelUploadRef) int { return a.start - b.start })
 	return refs
 }
 

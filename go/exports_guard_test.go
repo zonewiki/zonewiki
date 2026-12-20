@@ -130,9 +130,20 @@ var pagesNotUsedAbove = map[string]string{
 	"uploadCopy.There":             forWikiTests,
 	"UploadPlan":                   forWikiTests,
 	"UploadPlan.Copies":            forWikiTests,
-	"uploadRef.File":               forWikiTests,
-	"uploadRef.Folder":             forWikiTests,
+	"UploadRef":                    forTheFormatStep,
+	"UploadRef.Addr":               forTheFormatStep,
+	"UploadRef.File":               forWikiTests,
+	"UploadRef.Folder":             forWikiTests,
+	"UploadRef.Keep":               forTheFormatStep,
+	"UploadRef.Site":               forTheFormatStep,
 	"UploadRefs":                   forWikiTests,
+	"ErrUploadLinksOverlap":        forTheFormatStep,
+	"RelUploadRef":                 forTheFormatStep,
+	"RelUploadRef.HTML":            forTheFormatStep,
+	"RelUploadRef.Link":            forTheFormatStep,
+	"RelUploadRef.Srcset":          forTheFormatStep,
+	"WalkLinks":                    forTheFormatStep,
+	"WalkUploads":                  forTheFormatStep,
 }
 
 // TestEveryPagesExportIsUsedAbove: TestEveryContentExportIsUsedAbove's
@@ -250,6 +261,7 @@ const (
 	acrossTheLayers          = "used across content's layers (shared, pages, tasks, content), exported in place (X1) for the packages shared, pages and tasks, which V1–V3 move it into"
 	forMCPsTests             = "the tools' tests name it as tasks.X (a task's repetition), as the wiki forwarded it as wiki.X before it held its Tasks as a field"
 	sentAsJSON               = "a value the web hands encoding/json as an answer (the editor's poll's editing: Pages.EditingAt), which writes exported fields alone; the web never names it"
+	forTheFormatStep         = "a text walk (WalkLinks, WalkUploads) or what it hands its funcs, which the format step (design-6c, 6c2a) calls with place.Convert's sides"
 	throughKinds             = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
 )
 

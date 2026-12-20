@@ -266,7 +266,7 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) [
 		}
 	}
 	for _, r := range relativeUploadRefs(masked, there) {
-		name, ok := pagefiles.ResolveUploadIn(pg.Layout(), from, slug, r.link)
+		name, ok := pagefiles.ResolveUploadIn(pg.Layout(), from, slug, r.Link)
 		if folder, addressed := uploadsPlace(from).AddressFolder(); ok && addressed {
 			add(shownUpload{folder, uploadsPlace(from), name})
 		}
@@ -301,16 +301,16 @@ func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) f
 	}
 }
 
-// uploadRef: a link to an upload in a page's text (uploadRefs): where its
+// UploadRef: a link to an upload in a page's text (UploadRefs): where its
 // address is (start, end: the bytes it spans), the wiki's own address
-// before it as written ("" for a path alone), the space's folder
+// before it as written (Site; "" for a path alone), the space's folder
 // ("spaces/dev"; "" for the main space's), the file's name, and what
-// follows the name (a ?query, a #fragment), kept as it is.
-type uploadRef struct {
+// follows the name (Keep: a ?query, a #fragment), kept as it is.
+type UploadRef struct {
 	start, end         int
-	site, Folder, File string
-	keep               string
-	addr               bool // in the /uploads/… form (UploadsPrefix)
+	Site, Folder, File string
+	Keep               string
+	Addr               bool // in the /uploads/… form (UploadsPrefix)
 }
 
 // The forms of a link to an upload, beside OwnUploadRE and UploadPath
@@ -341,10 +341,10 @@ var (
 // nor a path that only ends in one ("?to=/_assets/a.png"). A name with
 // spaces the text around it can't tell is taken whole where exists says
 // its file is there (place.SpacedUploadLinks).
-func UploadRefs(masked, host string, exists func(target string) bool) []uploadRef {
-	var refs []uploadRef
+func UploadRefs(masked, host string, exists func(target string) bool) []UploadRef {
+	var refs []UploadRef
 	taken := func(start, end int) bool {
-		return slices.ContainsFunc(refs, func(r uploadRef) bool { return start < r.end && r.start < end })
+		return slices.ContainsFunc(refs, func(r UploadRef) bool { return start < r.end && r.start < end })
 	}
 	add := func(start, end int, target string) {
 		if r, ok := parseUploadRef(target, host); ok && !taken(start, end) {
@@ -374,7 +374,7 @@ func UploadRefs(masked, host string, exists func(target string) bool) []uploadRe
 			}
 		}
 	}
-	slices.SortFunc(refs, func(a, b uploadRef) int { return a.start - b.start })
+	slices.SortFunc(refs, func(a, b UploadRef) int { return a.start - b.start })
 	return refs
 }
 
@@ -417,26 +417,26 @@ func opensLink(masked string, i int) bool {
 // upload: the wiki's own address before it kept (host; another site's is
 // none), the space's folder, the file (percent-encoding read) and what
 // follows its name. ok false for anything else.
-func parseUploadRef(target, host string) (uploadRef, bool) {
-	var r uploadRef
+func parseUploadRef(target, host string) (UploadRef, bool) {
+	var r UploadRef
 	if i := strings.Index(target, "://"); i >= 0 {
 		scheme, rest := strings.ToLower(target[:i]), target[i+3:]
 		j := strings.IndexByte(rest, '/')
 		if host == "" || scheme != "http" && scheme != "https" || j < 0 || !strings.EqualFold(rest[:j], host) {
-			return uploadRef{}, false
+			return UploadRef{}, false
 		}
-		r.site, target = target[:i+3+j], rest[j:]
+		r.Site, target = target[:i+3+j], rest[j:]
 	}
 	folder, name, addr, ok := place.UploadPath(target)
 	if !ok {
-		return uploadRef{}, false
+		return UploadRef{}, false
 	}
-	r.Folder, r.addr = folder, addr
+	r.Folder, r.Addr = folder, addr
 	if k := strings.IndexAny(name, "?#"); k >= 0 {
-		name, r.keep = name[:k], name[k:]
+		name, r.Keep = name[:k], name[k:]
 	}
 	if strings.ContainsRune(name, '/') {
-		return uploadRef{}, false
+		return UploadRef{}, false
 	}
 	if plain, err := url.PathUnescape(name); err == nil {
 		name = plain // the name percent-encoded (UploadURL)
@@ -530,48 +530,81 @@ func (c uploadCopy) body(files storage.Files) func(w io.Writer) error {
 // upload as written, as is the rest, code too. err: a link it can't write
 // (no text it would write names another file).
 func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, seen bool, text string) (string, error) {
+	there := plan.takes(oldSlug, from)
+	if !takesUploads(plan.layout, from, to) && plan.there != nil {
+		there = plan.there(oldSlug, from) // no copies: a link left is read whole where its file is
+	}
+	out, err := WalkUploads(text, plan.host, there, func(r UploadRef) (string, bool) {
+		name, ok := plan.names[oldSlug][r.Folder+"/"+r.File]
+		if !ok {
+			return "", false
+		}
+		u := pagefiles.UploadURL(to, name)
+		if r.Addr {
+			u = pagefiles.UploadAddressURL(to, name)
+		}
+		return r.Site + u + r.Keep, true
+	}, func(r RelUploadRef) (string, bool, error) {
+		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.Link)
+		if !ok {
+			return "", false, nil
+		}
+		href, ok := movedUploadHref(plan.layout, plan.names[oldSlug], newSlug, from, to, seen, name, r.Link)
+		if ok && href == r.Link {
+			return "", false, nil
+		}
+		if ok && r.HTML {
+			href, ok = attrHref(href, r.Srcset)
+		}
+		if !ok {
+			return "", false, fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.Link, oldSlug, newSlug)
+		}
+		return href, true, nil
+	})
+	if errors.Is(err, ErrUploadLinksOverlap) {
+		return "", fmt.Errorf("%w on %s", err, oldSlug)
+	}
+	return out, err
+}
+
+// ErrUploadLinksOverlap: two links to uploads WalkUploads would rewrite
+// overlap, so no text it could write names only what each named.
+var ErrUploadLinksOverlap = errors.New("two links to uploads overlap")
+
+// WalkUploads: text with its links to uploads outside code re-pointed in
+// one pass, TakenText's walk with how a link is read and written left to
+// its funcs (the format step's, design-6c): each absolute one
+// (UploadRefs; host the wiki's own address, there SpacedUploadLinks's
+// exists) is replaced by what abs returns where ok, then each relative one
+// (relativeUploadRefs) by what rel returns where ok; rel's error stops the
+// walk, as does ErrUploadLinksOverlap. The rest stays as written.
+func WalkUploads(text, host string, there func(target string) bool, abs func(UploadRef) (string, bool), rel func(RelUploadRef) (string, bool, error)) (string, error) {
 	masked, stash := mdtext.MaskCode(text)
 	type edit struct {
 		start, end int
 		with       string
 	}
 	var edits []edit
-	there := plan.takes(oldSlug, from)
-	if !takesUploads(plan.layout, from, to) && plan.there != nil {
-		there = plan.there(oldSlug, from) // no copies: a link left is read whole where its file is
-	}
-	for _, r := range UploadRefs(masked, plan.host, there) {
-		if name, ok := plan.names[oldSlug][r.Folder+"/"+r.File]; ok {
-			u := pagefiles.UploadURL(to, name)
-			if r.addr {
-				u = pagefiles.UploadAddressURL(to, name)
-			}
-			edits = append(edits, edit{r.start, r.end, r.site + u + r.keep})
+	for _, r := range UploadRefs(masked, host, there) {
+		if with, ok := abs(r); ok {
+			edits = append(edits, edit{r.start, r.end, with})
 		}
 	}
 	for _, r := range relativeUploadRefs(masked, there) {
-		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.link)
-		if !ok {
-			continue
+		with, ok, err := rel(r)
+		if err != nil {
+			return "", err
 		}
-		href, ok := movedUploadHref(plan.layout, plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
-		if ok && href == r.link {
-			continue
+		if ok {
+			edits = append(edits, edit{r.start, r.end, with})
 		}
-		if ok && r.html {
-			href, ok = attrHref(href, r.srcset)
-		}
-		if !ok {
-			return "", fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.link, oldSlug, newSlug)
-		}
-		edits = append(edits, edit{r.start, r.end, href})
 	}
 	slices.SortStableFunc(edits, func(a, b edit) int { return a.start - b.start })
 	var b strings.Builder
 	at := 0
 	for _, e := range edits {
 		if e.start < at {
-			return "", fmt.Errorf("two links to uploads overlap on %s", oldSlug)
+			return "", ErrUploadLinksOverlap
 		}
 		b.WriteString(masked[at:e.start])
 		b.WriteString(e.with)

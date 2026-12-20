@@ -456,8 +456,7 @@ func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]st
 func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) string {
 	from, to := pg.LinksFrom(source), pg.LinksFrom(newSource)
 	readers := pg.PlaceOf(newSource)
-	text, stash := mdtext.MaskCode(text)
-	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
+	return WalkLinks(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
 		rel, ok := rebasedRel(from, to, page, moves)
@@ -476,10 +475,24 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 		l = pg.keepWords(s, l, m, readers) // judged by the rel, then written
 		l.Page = link
 		return l.String()
+	}, func(href string) (string, bool) {
+		return pg.rebasedHref(s, from, to, source, newSource, href, moves)
 	})
+}
+
+// WalkLinks: text with its links outside code re-pointed, the walk of
+// rebaseLinks with how a link is read and written left to its funcs (the
+// format step's, design-6c, read under one layout and write under
+// another): each wikilink, as written, is replaced by what link returns
+// for it (the wikilink itself to leave it); each markdown link's href (not
+// an image's; up to any #anchor, ?query or title) by what href returns
+// where ok, the link's words and the rest kept.
+func WalkLinks(text string, link func(wikilink string) string, href func(href string) (string, bool)) string {
+	text, stash := mdtext.MaskCode(text)
+	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, link)
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
-		if href, ok := pg.rebasedHref(s, from, to, source, newSource, m.href, moves); ok {
-			return m.prefix + href + m.rest
+		if h, ok := href(m.href); ok {
+			return m.prefix + h + m.rest
 		}
 		return text[m.start:m.end]
 	})
