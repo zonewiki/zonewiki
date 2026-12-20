@@ -377,3 +377,19 @@ func TestWalkFormatLinksOnlyRealLinks(t *testing.T) {
 		t.Errorf("handed %q, want %q", hrefs, w)
 	}
 }
+
+// A raw-HTML link the move's walk leaves out (a space in the value) is
+// handed to the format's walk all the same, decoded (review 2, N1).
+func TestWalkFormatLinksHandRefusedAttrLinks(t *testing.T) {
+	t.Parallel()
+	text := "<a href=\"/page/spaces/dev/Big Idea\">b</a> <a href=\"/page/a&amp;b c#h\">c</a>"
+	var hrefs []string
+	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return "/page/n", true }
+	want := "<a href=\"/page/n\">b</a> <a href=\"/page/n#h\">c</a>"
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href); got != want {
+		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	}
+	if w := []string{"/page/spaces/dev/Big Idea", "/page/a&b c"}; !slices.Equal(hrefs, w) {
+		t.Errorf("handed %q, want %q", hrefs, w)
+	}
+}

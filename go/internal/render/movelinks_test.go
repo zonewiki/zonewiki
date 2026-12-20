@@ -47,3 +47,24 @@ func TestAttrLinksFindsWhatTheRenderResolves(t *testing.T) {
 		}
 	}
 }
+
+// EveryAttrLink finds what AttrLinks does and also the links it leaves
+// out (a space, quote or backtick written in the value), decoded and
+// marked Refused, which the format step (design-6c) still checks.
+func TestEveryAttrLinkKeepsRefused(t *testing.T) {
+	t.Parallel()
+	text := "<a href=\"/page/Big Idea\">b</a> <a href='/page/x\"y'>q</a> <a href=/page/x`y>t</a> <img src=\"_assets/a.png\">"
+	var got []string
+	for _, a := range EveryAttrLink([]byte(text)) {
+		got = append(got, a.Link)
+		if text[a.Start:a.End] != a.Link || a.Refused != (a.Link != "_assets/a.png") {
+			t.Errorf("%q at %q, refused %v", a.Link, text[a.Start:a.End], a.Refused)
+		}
+	}
+	if w := []string{"/page/Big Idea", "/page/x\"y", "/page/x`y", "_assets/a.png"}; !slices.Equal(got, w) {
+		t.Errorf("%q, want %q", got, w)
+	}
+	if a := AttrLinks([]byte(text)); len(a) != 1 || a[0].Refused {
+		t.Errorf("AttrLinks: %+v, want the upload alone", a)
+	}
+}

@@ -49,7 +49,8 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []RelUpl
 
 // linkRefs: relativeUploadRefs' links, or, for the format (design-6c,
 // section 3), its own: a "](" or "]:" only where it opens a link's
-// destination (formatOpeners.opens), never more than the render takes.
+// destination (formatOpeners.opens), never more than the render takes,
+// and every raw-HTML link a browser opens (render.EveryAttrLink).
 func linkRefs(masked string, exists func(target string) bool, format bool) []RelUploadRef {
 	var refs []RelUploadRef
 	var opens formatOpeners
@@ -72,7 +73,11 @@ func linkRefs(masked string, exists func(target string) bool, format bool) []Rel
 			refs = append(refs, RelUploadRef{start: start, end: end, Link: masked[start:end]})
 		}
 	}
-	for _, a := range render.AttrLinks([]byte(masked)) {
+	attrLinks := render.AttrLinks
+	if format {
+		attrLinks = render.EveryAttrLink
+	}
+	for _, a := range attrLinks([]byte(masked)) {
 		refs = append(refs, RelUploadRef{a.Start, a.End, a.Link, true, a.Srcset})
 	}
 	slices.SortStableFunc(refs, func(a, b RelUploadRef) int { return a.start - b.start })

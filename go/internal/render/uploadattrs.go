@@ -286,11 +286,12 @@ func attrLink(val []byte, dec string, at []int, u [2]int) (string, bool) {
 
 // AttrLink: a link in a raw-HTML tag's src, href, poster or srcset value
 // (AttrLinks): the bytes it is written in (Start, End) and the link those
-// bytes decode to, in a srcset or not.
+// bytes decode to, in a srcset or not; Refused: one the render leaves as
+// written whatever it names (attrLink; EveryAttrLink alone has these).
 type AttrLink struct {
-	Start, End int
-	Link       string
-	Srcset     bool
+	Start, End      int
+	Link            string
+	Srcset, Refused bool
 }
 
 // AttrLinks: the links in text (a page's, code masked) that the render
@@ -302,6 +303,19 @@ type AttrLink struct {
 // less. Links the render leaves as written whatever they name are left
 // out (attrLink). A move re-points them (pages' moved upload links).
 func AttrLinks(text []byte) []AttrLink {
+	return attrLinks(text, false)
+}
+
+// EveryAttrLink: AttrLinks' links and those it leaves out, these decoded
+// as a browser reads the value and marked Refused: the format step
+// (design-6c) checks every link a browser opens, not only the ones the
+// render may resolve as uploads.
+func EveryAttrLink(text []byte) []AttrLink {
+	return attrLinks(text, true)
+}
+
+// attrLinks: AttrLinks' links, and the refused ones too where refused.
+func attrLinks(text []byte, refused bool) []AttrLink {
 	var out []AttrLink
 	seen := map[int]bool{}
 	for i := 0; i < len(text); i++ {
@@ -320,8 +334,12 @@ func AttrLinks(text []byte) []AttrLink {
 			val := text[v.start:v.end]
 			dec, at := decodeAttr(val)
 			for _, u := range attrURLs(dec, v.srcset) {
-				if link, ok := attrLink(val, dec, at, u); ok {
-					out = append(out, AttrLink{v.start + at[u[0]], v.start + at[u[1]], link, v.srcset})
+				link, ok := attrLink(val, dec, at, u)
+				if !ok && refused {
+					link = dec[u[0]:u[1]]
+				}
+				if ok || refused {
+					out = append(out, AttrLink{v.start + at[u[0]], v.start + at[u[1]], link, v.srcset, !ok})
 				}
 			}
 		}
