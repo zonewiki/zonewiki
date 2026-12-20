@@ -53,14 +53,19 @@ func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
 	return "", "", false
 }
 
+// StoreIgnoreFile: the file at a store's top that its history is set up
+// with (store's GitSetup makes it where it is missing), and that the
+// store keeps for itself (StoreKeeps).
+const StoreIgnoreFile = ".gitignore"
+
 // StoreKeeps: rel is a file the store holding it keeps for itself, no
 // content of the space whose store it is: under SpaceStores the
-// .gitignore at a store's top (made with its history: store's
+// StoreIgnoreFile at a store's top (made with its history: store's
 // GitSetup); under OneStore none, the wiki's top being no space's
 // folder that could end.
 func StoreKeeps(l StoreLayout, rel string) bool {
 	_, inner, ok := StoreOf(l, rel)
-	return ok && l == SpaceStores && inner == ".gitignore"
+	return ok && l == SpaceStores && inner == StoreIgnoreFile
 }
 
 // StoreFolder: the folder of the store key under the wiki's data folder

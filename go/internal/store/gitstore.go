@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -200,7 +201,7 @@ func (r *repo) gitSetup() (bool, error) {
 	if r.key == "" { // before the first add: .zone/ holds the session key
 		history.ExcludeState(dir)
 	}
-	gitignore := filepath.Join(dir, ".gitignore")
+	gitignore := filepath.Join(dir, place.StoreIgnoreFile) // the store keeps it: place.StoreKeeps
 	if _, err := os.Stat(gitignore); err != nil {
 		if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
 			oplog.Logf("could not create %s: %v", gitignore, err)

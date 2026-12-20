@@ -48,8 +48,9 @@ var pagesNotForDoors = []string{
 	// raw-HTML link is escaped, and the overlap they refuse; the walk that
 	// finds every link the format rewrites and which hrefs may name a page (6c2a).
 	"WalkLinks", "WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref",
-	// An error's detail for the log, the first of two errors.
-	"ErrLogDetail", "ErrOrElse",
+	// An error's detail for the log, the first of two errors, the old
+	// copies a move across stores kept.
+	"ErrLogDetail", "ErrOrElse", "OldCopiesKept",
 	// The bases an edit's merge keeps, their count and size.
 	"BaseBytes", "BaseCount",
 	// A deleted page as the list has it, a page as a listing has it.
@@ -76,7 +77,7 @@ var pagesForLayers = map[string][]string{
 		"MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameUnchanged", "MsgTagRenameWhich",
 		"MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
 		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage"},
-	"internal/spaces": {"ErrLogDetail", "ErrOrElse", "LinksLeft", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs",
+	"internal/spaces": {"ErrLogDetail", "ErrOrElse", "LinksLeft", "OldCopiesKept", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs",
 		"MsgFolderDeleteUnread", "MsgFolderMoveNotYours", "MsgFolderMoveUnread"},
 	"internal/reformat": {"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref"},
 	"internal/wiki":     {"Pages", "PageWrite", "PagesWrite", "WithLineAdded", "ImportInto", "BaseBytes", "BaseCount"},

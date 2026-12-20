@@ -169,3 +169,78 @@ func TestSpaceEndLeftCopyKeepsTheSpace(t *testing.T) {
 		t.Errorf("ending again with the copy removed: %v, ended %v", err, sp.Ended)
 	}
 }
+
+// An end whose gain in main is placed but not committed, and whose loss
+// is then refused as changed (dev/b edited by hand between the parts),
+// keeps the space and the changed copy all the same: the failed commit
+// doesn't hide the copy left. The answer names the copy; dev's store
+// keeps its own .gitignore.
+func TestSpaceEndUncommittedGainWithCopyLeftKeepsTheSpace(t *testing.T) {
+	d := twoRootsRefusedWiki(t)
+	b := filepath.Join(d.wk.Cfg.Data, "dev", "b.md")
+	d.wk.Content.Steps = func(step store.Step, l store.Landing) error {
+		switch {
+		case step == store.StepCommit && strings.HasPrefix(l.Message, commitwords.SpacePagesMovedIn.Say()):
+			return errors.New("stopped at commit")
+		case step == store.StepPart:
+			d.wk.Content.Steps = nil
+			return os.WriteFile(b, []byte("# B by hand\n"), 0o600)
+		}
+		return nil
+	}
+	err := spaceEndAcross(d)
+	if want := msgSpaceEndCopyLeft.With("dev/b").String(); err == nil || err.Error() != want {
+		t.Errorf("the end answers %v, want %q", err, want)
+	}
+	if got := d.text("dev/b"); got != "# B by hand\n" {
+		t.Errorf("dev/b holds %q, want the hand's text", got)
+	}
+	if d.text("main/old-dev/b") == "" {
+		t.Error("main/old-dev/b not there")
+	}
+	if sp, _ := d.wk.Spaces.spaceOf("dev"); sp.Ended {
+		t.Error("dev is ended though a copy was left in it")
+	}
+}
+
+// An end stopped between its parts leaves dev's loss pending, for the
+// next start, as a pending copy's end does (its words:
+// msgSpaceEndCopyPending, end it after that start). Ending the space
+// again before that start, by deleting, loses nothing (main holds b),
+// keeps dev's store's .gitignore, and the start then finds the copy
+// gone: b once, in main.
+func TestSpaceEndPendingCopyEndedBeforeTheStart(t *testing.T) {
+	d := twoRootsRefusedWiki(t)
+	d.wk.Content.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	if err := spaceEndAcross(d); err == nil {
+		t.Fatal("the stopped end answers no error")
+	}
+	d.wk.Content.Steps = nil
+	if sp, _ := d.wk.Spaces.spaceOf("dev"); sp.Ended {
+		t.Fatal("dev is ended though its copy is still to be taken away")
+	}
+	var err error
+	d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = twoRootsRefusedYes(t, func(yes string) error {
+			_, err := d.wk.Spaces.EndSpaceOp(ph, access.AsUser("alice"), "dev", SpacePagesDelete, "", "", yes, false)
+			return err
+		})
+	})
+	if sp, _ := d.wk.Spaces.spaceOf("dev"); err != nil || !sp.Ended {
+		t.Errorf("ending again by delete before the start: %v, ended %v", err, sp.Ended)
+	}
+	if _, err := os.Stat(filepath.Join(d.wk.Cfg.Data, "dev", ".gitignore")); err != nil {
+		t.Errorf("dev's store lost its .gitignore: %v", err)
+	}
+	if err := d.wk.Content.FinishSequences(context.Background()); err != nil {
+		t.Errorf("the start after: %v", err)
+	}
+	if !strings.Contains(d.text("main/old-dev/b"), "# B") || d.text("dev/b") != "" {
+		t.Errorf("after the start b is in main %q and dev %q, want main alone", d.text("main/old-dev/b"), d.text("dev/b"))
+	}
+}

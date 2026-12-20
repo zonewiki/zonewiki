@@ -450,17 +450,51 @@ func (e *LinksLeft) Error() string {
 // (oldPending) or it stays for the mover to remove (oldLeft); "" where
 // err kept none. The web doors say it in fixed words (oldCopyNote).
 func OldCopy(err error) (at string, pending bool) {
-	if l := (*LinksLeft)(nil); errors.As(err, &l) && l.OldCopyKept() {
+	if l := (*LinksLeft)(nil); errors.As(err, &l) && (l.oldLeft || l.oldPending) {
 		return l.oldAt, l.oldPending && !l.oldLeft
 	}
 	return "", false
 }
 
-// OldCopyKept: the move, across stores, kept an old copy at its old
-// name (left, as it changed meanwhile or a write beside failed, or
-// taken away at the next start), not only links: what goes on to
-// remove the old place (a space's end) stops there.
-func (e *LinksLeft) OldCopyKept() bool { return e.oldLeft || e.oldPending }
+// OldCopiesKept: whether the move err answered, across stores, kept an
+// old copy at its old name for good (left: it changed meanwhile, or a
+// write beside the new failed) or until the next start (pending), with
+// links left or with its own commit failed (madeKeepingOld) alike: what
+// goes on to remove the old place (a space's end) stops there.
+func OldCopiesKept(err error) (left, pending bool) {
+	var l *LinksLeft
+	if m := (*madeKeptOld)(nil); errors.As(err, &m) {
+		l = m.old
+	} else if !errors.As(err, &l) {
+		return false, false
+	}
+	return l.oldLeft, l.oldPending
+}
+
+// madeKeptOld: a move made but not committed (made: WrittenAnyway) that
+// kept an old copy too (old: oldCopiesKept). To every door it is made,
+// as made says and unwraps; only OldCopiesKept finds old, so no door
+// takes it for links left alone (Partly).
+type madeKeptOld struct {
+	made error
+	old  *LinksLeft
+}
+
+// Error: what made says, the move made and not committed.
+func (e *madeKeptOld) Error() string { return e.made.Error() }
+
+// Unwrap: made, for pagefiles.WrittenAnyway and errors.Is.
+func (e *madeKeptOld) Unwrap() error { return e.made }
+
+// madeKeepingOld: made, a move made but not committed, carrying old,
+// the old copies it kept (oldCopiesKept; nil: none, made as it is).
+func madeKeepingOld(made, old error) error {
+	var l *LinksLeft
+	if !errors.As(old, &l) {
+		return made
+	}
+	return &madeKeptOld{made: made, old: l}
+}
 
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log
 // (ErrLogDetail).

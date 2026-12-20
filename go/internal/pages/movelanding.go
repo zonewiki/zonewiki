@@ -58,7 +58,8 @@ import (
 // where user sees it), and an old name a move across stores left
 // (oldCopiesKept), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
-// the other places then left as they were.
+// the other places then left as they were, an old copy kept then
+// still told to OldCopiesKept (madeKeepingOld).
 func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
 	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
 		return nil, nil, err
@@ -87,7 +88,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
-			return mine, pg.linkErrors(user, errs), err
+			return mine, pg.linkErrors(user, errs), madeKeepingOld(err, old)
 		}
 		if pg.ChangedMeanwhile(err) {
 			oplog.Logf("a move by %s: %v", user.Name, err)

@@ -73,8 +73,8 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 			oplog.Logf("%s: %s", doing, pages.ErrLogDetail(err))
 		}
 		sps.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
-		if left, ok := uncommitted.(*pages.LinksLeft); ok && left.OldCopyKept() {
-			return nil, sps.copiesLeftRefusal(from) // the space keeps the copy, open
+		if left, pending := pages.OldCopiesKept(uncommitted); left || pending {
+			return nil, sps.copiesLeftRefusal(from, left) // the space keeps the copy, open
 		}
 	}
 	// What else is left is deleted with the folder, but for its task folder
@@ -91,13 +91,14 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 }
 
 // copiesLeftRefusal: the answer to an end whose move across stores kept
-// old copies in from (changed meanwhile, or taken away at the next
-// start: LinksLeft.OldCopyKept): the pages moved, the copies named as the
-// folder lists them now (from itself where it lists none), and nothing
-// after the move was done, so the space holds them, open, until it is
-// ended again. Who ends a space by moving its pages is in it, so sees
-// the names.
-func (sps *Spaces) copiesLeftRefusal(from string) error {
+// old copies in from (pages.OldCopiesKept, whatever else it answered):
+// the pages moved, the copies named as the folder lists them now (from
+// itself where it lists none), and nothing after the move was done, so
+// the space holds them, open, until it is ended again: once they are
+// checked where one is left (changed meanwhile), after the next start,
+// which takes them away, where none is. Who ends a space by moving its
+// pages is in it, so sees the names.
+func (sps *Spaces) copiesLeftRefusal(from string, left bool) error {
 	paths, _, _ := sps.FolderHolds(from)
 	var names []string
 	for _, p := range paths {
@@ -108,7 +109,10 @@ func (sps *Spaces) copiesLeftRefusal(from string) error {
 	if len(names) == 0 {
 		names = []string{from}
 	}
-	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyLeft, strings.Join(names, ", "))
+	if left {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyLeft, strings.Join(names, ", "))
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyPending, strings.Join(names, ", "))
 }
 
 // deletePlaceFolder deletes the pages of a place's folder (paths:
