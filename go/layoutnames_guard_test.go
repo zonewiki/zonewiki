@@ -246,7 +246,7 @@ func layoutNamesHasPrefix(s string, prefixes []string) bool {
 // any function so named) followed, anywhere in a chain of +, by a string
 // starting "/" with a name after it in the literal or in what is added
 // next; or handed to path.Join or filepath.Join with more after it, or to
-// fmt.Sprintf with a "/" between two verbs (userFolderJoins). A prefix
+// fmt.Sprintf with a "/" and more after a verb (userFolderJoins). A prefix
 // alone, UserFolder(…) + "/" as the last operand, is no join. Package place,
 // which spells the folders, and the fixtures that build today's folders
 // (layoutTodayFolders) are not read; nor are tests.
@@ -280,6 +280,10 @@ func TestUserFolderJoinGuardRefusesItsPlants(t *testing.T) {
 		{`path.Join(l.UserFolder(u), s)`, true},
 		{`filepath.Join(data, l.UserFolder(u), s)`, true},
 		{`fmt.Sprintf("%s/%s", l.UserFolder(u), s)`, true},
+		{`fmt.Sprintf("%s/journal", l.UserFolder(u))`, true},
+		{`strings.ToLower(l.UserFolder(u)+"/"+s) + ".md"`, true},
+		{`"x" + path.Join(l.UserFolder(u), s)`, true},
+		{`"x" + fmt.Sprintf("%s/%s", l.UserFolder(u), s)`, true},
 		{`filepath.Join(data, l.UserFolder(u))`, false},
 		{`fmt.Sprintf("%s/", l.UserFolder(u))`, false},
 		{`strings.CutPrefix(p, l.UserFolder(user)+"/")`, false},
@@ -299,7 +303,8 @@ func TestUserFolderJoinGuardRefusesItsPlants(t *testing.T) {
 // UserFolder(…) followed by a string starting "/" with a name after it
 // or more added; path.Join or filepath.Join with a UserFolder(…) and
 // anything after it; fmt.Sprintf with a UserFolder(…) argument and a
-// "%…/%" in its format.
+// verb followed by "/" and more in its format. Inside each part of a
+// chain, and in every call's arguments, the same is looked for.
 func userFolderJoins(file, src string) []string {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
@@ -310,7 +315,8 @@ func userFolderJoins(file, src string) []string {
 	refuse := func(n ast.Node) {
 		found = append(found, fset.Position(n.Pos()).String()+": a user's folder joined to a name: ask the layout's PrivateSpaceFolder (or PrivateStoresFolder)")
 	}
-	ast.Inspect(f, func(n ast.Node) bool {
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.BinaryExpr:
 			if x.Op != token.ADD {
@@ -323,14 +329,20 @@ func userFolderJoins(file, src string) []string {
 					break
 				}
 			}
-			return false // the chain's parts read whole
+			// The chain's parts read whole above; what is inside each
+			// part (a call's arguments, a nested chain) is read here.
+			for _, op := range ops {
+				ast.Inspect(op, visit)
+			}
+			return false
 		case *ast.CallExpr:
 			if userFolderJoinCall(x) {
 				refuse(x)
 			}
 		}
 		return true
-	})
+	}
+	ast.Inspect(f, visit)
 	return found
 }
 
@@ -345,7 +357,7 @@ func userFolderChain(e ast.Expr) []ast.Expr {
 
 // userFolderJoinCall: call is path.Join or filepath.Join with a
 // UserFolder(…) before its last argument, or fmt.Sprintf with one among
-// its arguments and a "/" between two verbs in its format.
+// its arguments and a verb followed by "/" and more in its format.
 func userFolderJoinCall(call *ast.CallExpr) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -363,7 +375,7 @@ func userFolderJoinCall(call *ast.CallExpr) bool {
 			return false
 		}
 		format, err := strconv.Unquote(lit.Value)
-		return err == nil && regexp.MustCompile(`%[a-z]/%`).MatchString(format) && slices.ContainsFunc(call.Args[1:], userFolderCall)
+		return err == nil && regexp.MustCompile(`%[a-z]/.`).MatchString(format) && slices.ContainsFunc(call.Args[1:], userFolderCall)
 	}
 	return false
 }
