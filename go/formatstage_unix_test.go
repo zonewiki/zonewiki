@@ -489,3 +489,36 @@ func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 		formatFrameSame(t, before, formatStageSnapshot(t, dir))
 	}
 }
+
+// A task file's texts and a registry's pins are staged as the new layout
+// reads them (reformat.TasksFile), each in its space's repository: a
+// task's notes link to its own space's page from that space's top, a pin
+// of a renamed space's list names it by its new name.
+func TestFormatStageRewritesTasksAndRegistries(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, "spaces/dev/_tasks/tasks.json", `[{"id":"t1","title":"T","description":"see [[spaces/dev/b]]"}]`)
+	formatFrameWrite(t, dir, "_tasks/lists.json", `{"lists": [], "pinned": ["dev/todo"]}`)
+	formatFrameCommit(t, dir)
+	staged := map[string]string{}
+	atStep := func(step string) error {
+		if step == "verified" {
+			for _, rel := range []string{"tools/_tasks/tasks.json", "main/_tasks/lists.json"} {
+				b, err := os.ReadFile(filepath.Join(dir, ".zone", "format", "new", filepath.FromSlash(rel)))
+				if err != nil {
+					t.Error(err)
+				}
+				staged[rel] = string(b)
+			}
+		}
+		return nil
+	}
+	if code, _, errs := formatStageRun(t, getenv, atStep, "--dry-run", "--rename", "dev=tools"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if got := staged["tools/_tasks/tasks.json"]; !strings.Contains(got, `"see [[b]]"`) {
+		t.Errorf("the staged task file: %s", got)
+	}
+	if got := staged["main/_tasks/lists.json"]; !strings.Contains(got, `"tools/todo"`) || strings.Contains(got, `"dev/todo"`) {
+		t.Errorf("the staged registry: %s", got)
+	}
+}

@@ -53,6 +53,69 @@ func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where st
 	return changed, left
 }
 
+// TasksFile: the old head's file at oldRel (slash-separated, as Text's)
+// with raw its bytes as the new layout needs it, where it is a task file
+// (taskfiles' FileOwner) or a registry (ListsOwner) of an owner under the
+// old layout: each task's title, notes and comments through TaskText, a
+// registry through Registry, written anew only where one changed; raw as
+// it is where nothing did or it can't be read as one (the old wiki reads
+// it so too). rep: the links rewritten, and those left as written, a
+// registry's kept addresses too; raw as it is for any other file.
+func TasksFile(pl *Plan, oldRel string, raw []byte) (out []byte, rep TextReport, err error) {
+	st := &taskfiles.Store{FolderOwner: oneStoreTaskFolderOwner}
+	if owner, isReg := st.ListsOwner(oldRel); isReg {
+		reg, parsed := taskfiles.ParseRegistry(raw)
+		if !parsed {
+			return raw, rep, nil
+		}
+		changed, left := Registry(pl, owner, reg, oldRel)
+		if rep.Left = left; changed {
+			raw = []byte(reg.Encode())
+		}
+		return raw, rep, nil
+	}
+	owner, isTasks := st.FileOwner(oldRel)
+	if !isTasks {
+		return raw, rep, nil
+	}
+	tasks, parsed := taskmodel.Parse(raw)
+	if !parsed {
+		return raw, rep, nil
+	}
+	changed := false
+	text := func(s *string) {
+		t, r := TaskText(pl, owner, *s)
+		changed = changed || t != *s
+		*s, rep.Rewritten, rep.Left = t, rep.Rewritten+r.Rewritten, append(rep.Left, r.Left...)
+	}
+	for _, t := range tasks {
+		text(&t.Title)
+		text(&t.Description)
+		for i := range t.Comments {
+			text(&t.Comments[i].Text)
+		}
+	}
+	if !changed {
+		return raw, rep, nil
+	}
+	enc, err := taskmodel.Encode(tasks)
+	return []byte(enc), rep, err
+}
+
+// IsTasksFile: the old head's file at oldRel is one TasksFile rewrites: a
+// task file or a registry of an owner under the old layout.
+func IsTasksFile(oldRel string) bool { return taskfiles.TaskRel(oldRel, oneStoreTaskFolderOwner) }
+
+// oneStoreTaskFolderOwner: whose task files a folder holds under the old
+// layout, as the task store read it there (access's taskFolderOwner):
+// the top's the shared owner's, any other place.OneStore's FolderOwner.
+func oneStoreTaskFolderOwner(folder string) (taskmodel.Owner, bool) {
+	if folder == place.OneStore.OwnerFolder(taskmodel.SharedOwner()) {
+		return taskmodel.SharedOwner(), true
+	}
+	return place.OneStore.FolderOwner(folder)
+}
+
 // textHome: whose a text's private/ addresses are: the user whose
 // personal or private space it is in, who alone reads it there; "" for
 // any other space's text, where private/ names each reader's own.

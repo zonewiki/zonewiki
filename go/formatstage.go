@@ -335,7 +335,8 @@ func formatStaysOut(rel string) bool { return rel == store.FormatFileName }
 
 // stageFiles: P3: each of files the plan places copied to its place in
 // the stage (new/<key>/<rest>), a page's links rewritten (reformat.Text),
-// a link copied as the link it is; an orphan's left to the archive.
+// a task file's texts and a registry's addresses (reformat.TasksFile), a
+// link copied as the link it is; an orphan's left to the archive.
 func (r *formatRun) stageFiles(files []string, staged *formatStaged) error {
 	for i, rel := range files {
 		to, ok := r.plan.Moved(rel)
@@ -373,19 +374,27 @@ func (r *formatRun) stageFile(rel, to string, staged *formatStaged) error {
 		}
 		return stageError(rel, err)
 	}
-	if !formatPage(rel) {
+	page, tasks := formatPage(rel), reformat.IsTasksFile(rel)
+	if !page && !tasks {
 		return stageError(rel, copyFormatFile(from, dst, st.Mode().Perm()))
 	}
 	b, err := os.ReadFile(from)
 	if err != nil {
 		return stageError(rel, err)
 	}
-	text, rep := reformat.Text(r.plan, rel, string(b))
+	var rep reformat.TextReport
+	if page {
+		var text string
+		text, rep = reformat.Text(r.plan, rel, string(b))
+		b = []byte(text)
+	} else if b, rep, err = reformat.TasksFile(r.plan, rel, b); err != nil {
+		return stageError(rel, err)
+	}
 	staged.linksRewritten += rep.Rewritten
 	for _, link := range rep.Left {
 		staged.linksLeft = append(staged.linksLeft, formatLinkLeft{rel, link})
 	}
-	return stageError(rel, createFormatFile(dst, []byte(text), st.Mode().Perm()))
+	return stageError(rel, createFormatFile(dst, b, st.Mode().Perm()))
 }
 
 // stageError: a stop for err, which staging rel met; nil for nil.

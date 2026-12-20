@@ -6,6 +6,7 @@ package reformat
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/taskfiles"
@@ -132,5 +133,45 @@ func TestReformatPrivateListOfReaderKeptReported(t *testing.T) {
 	}
 	if _, left := Registry(pl, taskmodel.UserOwner("alice"), &taskfiles.Registry{Pinned: []string{"private/journal/x"}}, "test"); len(left) != 0 {
 		t.Errorf("alice's registry: %q", left)
+	}
+}
+
+// A task file's titles, notes and comments are rewritten from its owner's
+// space's top (TaskText), the owner read from the folder it is in (the
+// top's _tasks/ the shared owner's); a registry's pins through Registry,
+// its kept addresses reported. A file where nothing changes, one that
+// can't be read as a task list or a registry, and any other file are as
+// they were, byte for byte.
+func TestReformatTasksFileRewritten(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools", "~alice/journal": "diary"})
+	raw := `[{"id":"t1","title":"[[spaces/dev/idea]]","description":"![d](/spaces/dev/_assets/d.png)","comments":[{"id":"c","text":"[[spaces/dev/idea]]"}]}]`
+	out, rep, err := TasksFile(pl, "spaces/dev/_tasks/tasks.json", []byte(raw))
+	tasks, _ := taskmodel.Parse(out)
+	if err != nil || len(tasks) != 1 || tasks[0].Title != "[[idea]]" || tasks[0].Description != "![d](/uploads/tools/d.png)" ||
+		len(tasks[0].Comments) != 1 || tasks[0].Comments[0].Text != "[[idea]]" || rep.Rewritten != 3 {
+		t.Errorf("dev's task file: %s %+v %v", out, rep, err)
+	}
+	if out, _, _ := TasksFile(pl, "_tasks/lists/x/closed.json", []byte(`[{"id":"t2","description":"[[spaces/dev/idea]]"}]`)); !strings.Contains(string(out), `"[[/tools/idea]]"`) {
+		t.Errorf("a shared list's closed tasks: %s", out)
+	}
+	out, rep, err = TasksFile(pl, "_tasks/lists.json", []byte(`{"lists": [], "pinned": ["dev/todo", "private/journal/x"]}`))
+	reg, _ := taskfiles.ParseRegistry(out)
+	if err != nil || reg == nil || !slices.Equal(reg.Pinned, []string{"tools/todo", "private/journal/x"}) || !slices.Equal(rep.Left, []string{"private/journal/x"}) {
+		t.Errorf("the shared registry: %s %+v %v", out, rep, err)
+	}
+	for rel, raw := range map[string]string{
+		"spaces/dev/_tasks/tasks.json":      `[ {"id": "t3", "title": "plain"} ]`,
+		"spaces/dev/_tasks/closed.json":     `not json`,
+		"spaces/dev/_tasks/lists.json":      `[1]`,
+		"_tasks/lists.json":                 `{"pinned": ["todo"]}`,
+		"spaces/dev/idea.md":                `[[spaces/dev/idea]]`,
+		"spaces/dev/_tasks/files/t1/a.json": `[{"id":"t4","title":"[[spaces/dev/idea]]"}]`,
+	} {
+		if out, rep, err := TasksFile(pl, rel, []byte(raw)); string(out) != raw || rep.Rewritten != 0 || len(rep.Left) != 0 || err != nil {
+			t.Errorf("%s: %s %+v %v", rel, out, rep, err)
+		}
+	}
+	if !IsTasksFile("spaces/dev/_tasks/tasks.json") || !IsTasksFile("_tasks/lists.json") || IsTasksFile("spaces/dev/_tasks/files/t1/a.json") || IsTasksFile("spaces/dev/idea.md") {
+		t.Error("IsTasksFile: a task file or registry not told from the rest")
 	}
 }
