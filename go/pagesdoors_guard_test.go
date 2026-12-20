@@ -20,6 +20,9 @@ var pagesForDoors = []string{
 	// (said in fixed words after the web's move).
 	"ConflictBlocks", "IsNoPage", "MdLinkMisses", "OldCopy", "Partly",
 	"PendingNote", "PendingPagesNote", "UndoRefusedNames", "UploadedMeanwhile",
+	// A refusal a door tells apart (errors.Is) to send its code, not its
+	// words, back to the dialog: a move changed meanwhile.
+	"ErrMoveChangedMeanwhile",
 }
 
 // pagesNotForDoors: the rest of package pages' exported top-level names,

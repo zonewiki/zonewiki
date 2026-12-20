@@ -408,6 +408,20 @@ func AfterSequenceGain(wk *wiki.Wiki, do func() error) {
 	}
 }
 
+// AtSequenceIntent: do, once, when the next sequence's intent is written,
+// before its first part lands (store.StepIntent): a hand edit between a
+// move's reads and its landing across stores, for the tests of what the
+// move then answers.
+func AtSequenceIntent(wk *wiki.Wiki, do func()) {
+	wk.Store.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepIntent {
+			wk.Store.Steps = nil
+			do()
+		}
+		return nil
+	}
+}
+
 // HeadSHA: the commit the wiki's repository is at.
 func HeadSHA(t *testing.T, wk *wiki.Wiki) string {
 	t.Helper()

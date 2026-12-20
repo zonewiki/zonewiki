@@ -18,7 +18,7 @@
     folder move does it. A move to other people asks first, saying who will
     and who no longer will see them; the form sent again carries the yes to
     that question (its folder and digest), as a page's Rename… does. */}}
-<dialog id="folder-move-dialog" class="modal promote-modal" data-params="move_to"{{if or .Error .Ask}} data-open{{end}}><p class="modal-label">Move folder</p><p class="modal-desc">Its pages and the folders in it move to the space you choose, and whoever is in it sees and changes them from then on. Links to them follow, and so do the files they show.</p><form method="post" action="{{url "move-folder" $.Folder}}">
+<dialog id="folder-move-dialog" class="modal promote-modal" data-params="move_to refused"{{if or .Error .Ask}} data-open{{end}}><p class="modal-label">Move folder</p><p class="modal-desc">Its pages and the folders in it move to the space you choose, and whoever is in it sees and changes them from then on. Links to them follow, and so do the files they show.</p><form method="post" action="{{url "move-folder" $.Folder}}">
 {{- if .Ask}}<input type="hidden" name="confirmed" value="{{.Confirm}}">{{end}}
 <label class="promote-field">Space<select name="space" id="folder-move-space">{{range .Targets}}<option value="{{.Folder}}"{{if eq .Folder $.Move.Space}} selected{{end}}>{{.Title}}</option>{{end}}</select></label>
 <label class="promote-field">Folder<input type="text" name="path" id="folder-move-path" value="{{.Path}}" autocomplete="off" spellcheck="false"></label>

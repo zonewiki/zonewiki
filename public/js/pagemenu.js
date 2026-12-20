@@ -253,6 +253,7 @@ function promotedSlug(folder, name, date) {
       openRename();
       const url = new URL(location.href);
       url.searchParams.delete('rename_name');
+      url.searchParams.delete('refused');
       history.replaceState(null, '', url);
     }
   }

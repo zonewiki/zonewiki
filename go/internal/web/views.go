@@ -1256,7 +1256,7 @@ func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pa
 // asked or refused before as q's rename_name says (renameAsk).
 func (sv *Server) menuRename(rq *shared.Req, slug string, q url.Values, m *pageMenuView) {
 	if m.Renamable = !sv.wk.Pages.IsProtected(slug) && sv.wk.Access.CanWrite(rq.Who(), slug) && rq.Who().Name != store.Visitor; m.Renamable {
-		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
+		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"), q.Get("refused"))
 	}
 }
 
@@ -1326,22 +1326,24 @@ func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 // question, the yes to it and refusal, sent back to it by renamePage with
 // the name alone (name, the request's rename_name): what a rename to that
 // name asks or refuses is put again from the names, so a link can't put
-// words of its own in the dialog. Asked, the name comes back as the slug
+// words of its own in the dialog; a refusal only the landing knew comes
+// back as its code (code, the request's refused: moveRefusedSaid), said
+// where the names refuse nothing now. Asked, the name comes back as the slug
 // the question is of, and the yes (shared.AskError.Confirm) carries the
 // question's digest: a question changed by the time it is sent asks again.
-func (sv *Server) renameAsk(user access.Asker, slug, name string) (shown, ask, confirm, refused string) {
+func (sv *Server) renameAsk(user access.Asker, slug, name, code string) (shown, ask, confirm, refused string) {
 	newSlug := sv.wk.Store.Layout().Slug(strings.TrimSpace(name))
 	if newSlug == "" || newSlug == slug {
 		return name, "", "", ""
 	}
 	_, _, err := sv.wk.Pages.CheckRename(user, slug, newSlug, "")
 	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return newSlug, a.Text(), a.Confirm(newSlug), ""
+		return newSlug, a.Text(), a.Confirm(newSlug), moveRefusedSaid(code)
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
 		return name, "", "", pe.Text()
 	}
-	return name, "", "", ""
+	return name, "", "", moveRefusedSaid(code)
 }
 
 // promoteAsk: Move to wiki's refusal, question and the yes to it, put again

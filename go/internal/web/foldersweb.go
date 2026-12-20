@@ -40,7 +40,8 @@ type folderView struct {
 // folderMove: the Move folder… dialog (folderMoveAsk): the spaces it
 // offers, the one chosen and the folder's path in it, and, put again of
 // the folder a move went back with (?move_to=), its refusal or its
-// question and the yes to it.
+// question and the yes to it; a refusal only the landing knew by its code
+// (?refused=, moveRefusedSaid).
 type folderMove struct {
 	Targets             []access.FolderTarget
 	Space, Path         string
@@ -89,7 +90,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		// Not in sharing mode: the question, the assistant's words, names
 		// the folder's first page A–Z, a noshare one the view hides too.
 		if !rq.Sharing {
-			v.Move = sv.folderMoveAsk(rq.Who(), folder, r.URL.Query()["move_to"])
+			v.Move = sv.folderMoveAsk(rq.Who(), folder, r.URL.Query()["move_to"], r.URL.Query().Get("refused"))
 		}
 	}
 	crumbs := sv.folderCrumbs(rq, folder)
@@ -154,7 +155,7 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 // dialog open with the space it lies in chosen; an empty one too (no folder
 // given: the operation's refusal). Without to, the folder's own space and
 // path.
-func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string) *folderMove {
+func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, refused string) *folderMove {
 	own, kept := sv.wk.Store.Layout().Folder(sv.wk.Access.PlaceOf(folder + "/x"))
 	if !kept {
 		return nil // no one's: no space it lies in, never the main space
@@ -179,6 +180,9 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string) 
 		m.Ask, m.Confirm = a.Text(), a.Confirm(to)
 	} else if pe, ok := refusal.RefusalOf(err); ok {
 		m.Error = pe.Text()
+	}
+	if m.Error == "" {
+		m.Error = moveRefusedSaid(refused)
 	}
 	return m
 }
@@ -219,7 +223,7 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, folderURL(folder), http.StatusFound)
 		default:
-			http.Redirect(w, r, back, http.StatusFound)
+			http.Redirect(w, r, back+moveRefusedArg(err), http.StatusFound)
 		}
 		return
 	}

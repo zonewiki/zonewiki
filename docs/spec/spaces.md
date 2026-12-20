@@ -431,7 +431,10 @@ Where the two spaces are kept in different repositories (a wiki kept in several 
 A move stopped between the two (a kill, a failed commit) is finished at Zonewiki's next start, which takes the old copy away (`FinishSequences`).
 Where the old copy changed meanwhile, or a write beside it failed, it stays at its old name and the move answers so ("its old copy is still at the old name"); where taking it away failed otherwise, the answer says the next start takes it away.
 The browser's Rename… and Move folder… say it too, a line above the moved page or folder in fixed words (`?old_copy=left|pending&old_at=`, `oldCopyNote`), the old name only to one who sees that place, not in sharing mode.
-Sharing a private space, making a space private, filing a note and ending a space into another's still move nothing across repositories: they are refused whole (Landings refused across stores in `docs/spec/testing.md`).
+A space ended with its pages moved into a space of another repository lands the same way: the space they go to gains them first ("Move pages in from another space"), then the ended space's repository loses them ("Remove the space dev: its pages moved to another space"), then what else is left there goes and the space is ended; an end stopped between the two has the pages in both, the space not ended, and the next start takes the old copies away, the space's end then made again.
+A space's name in its own repository's commits is spelled as that repository's (a private space's `~/alice/journal`), so it never reads as another's.
+A move refused at its landing because a file it writes changed meanwhile goes back to its dialog (rename, Move folder…), which says so ("Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."): the door sends a code from a fixed list (`refused=changed`), never words, and the dialog ignores any other.
+Sharing a private space, making a space private and filing a note still move nothing across repositories: they are refused whole (Landings refused across stores in `docs/spec/testing.md`).
 **A page's history doesn't cross spaces.**
 Its versions up to the move stay in the history of the space it left, under its old name, for that space's members;
 in the space it entered its history starts with the move, so nobody there reads what was written or removed before.

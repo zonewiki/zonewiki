@@ -118,12 +118,40 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 			http.Redirect(w, r, back, http.StatusFound)
 		default:
 			// The name alone here too: the dialog says the refusal again
-			// from it (renameAsk), so no words of a request are shown.
-			http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
+			// from it (renameAsk), so no words of a request are shown, or
+			// one the landing alone knows by its code (moveRefusedArg).
+			http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+moveRefusedArg(err), http.StatusFound)
 		}
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL(at, newSlug)+oldCopy, http.StatusFound)
+}
+
+// moveRefusals: the refusals of a rename or a folder's move that its
+// landing alone knows (the names can't tell them again: renameAsk,
+// folderMoveAsk), by the code the door sends back to the dialog
+// (refused=): a fixed list, said in fixed words, so a link puts no words
+// of its own in a dialog.
+var moveRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile}
+
+// moveRefusedArg: the query argument that sends err's code in
+// moveRefusals back to a dialog ("&refused=changed"); "" for any other.
+func moveRefusedArg(err error) string {
+	for code, refused := range moveRefusals {
+		if errors.Is(err, refused) {
+			return "&refused=" + code
+		}
+	}
+	return ""
+}
+
+// moveRefusedSaid: the words of the code in moveRefusals a dialog was sent
+// back with; "" for a code not on the list, or none.
+func moveRefusedSaid(code string) string {
+	if refused, ok := moveRefusals[code]; ok {
+		return refused.Error()
+	}
+	return ""
 }
 
 // quicknoteArg: the note a Move to wiki or Append route acts on
