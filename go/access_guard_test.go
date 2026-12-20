@@ -757,8 +757,6 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		"commands.go userCommand.remove":          1, // its message: the last user keeps spaces/
 		"internal/mcp/mcpargs.go notYoursWordsOf": 1, // a refusal, naming the folder
 		"internal/pages/merge.go placesScope":     1, // what lies uncommitted in the folder (OneStore)
-		"internal/pages/pages.go pageFolders":     1, // spaces/ itself, no folder for a page
-		"internal/pages/pages.go NoOnesFolder":    1, // a refusal, naming the folder
 		"internal/spaces/naming.go noshareAdded":  1, // noshare's private/ and groups/ said as the folder
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })

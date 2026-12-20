@@ -421,14 +421,18 @@ func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, er
 
 // NoOnesFolder: what is said of slug, a page or a folder no one may write
 // whoever asks, by its name alone (KeptNowhere): the name of spaces/
-// itself, where nothing is kept. It tells nothing of whether
-// anything lies there. ok false for any other slug, which is a user's or a
-// group's folder to the refusal.
+// itself, where nothing is kept, or under SpaceStores a path of no
+// space's store. It tells nothing of whether anything lies there. ok
+// false for any other slug, which is a user's or a group's folder to the
+// refusal.
 func (pg *Pages) NoOnesFolder(slug string) (why said, ok bool) {
 	if !pg.KeptNowhere(slug) {
 		return why, false
 	}
-	return msgFolderSpacesItself.With(place.SpacesFolder()), true
+	if spaces, kept := pg.Layout().SpacesFolderKept(); kept {
+		return msgFolderSpacesItself.With(spaces), true
+	}
+	return msgFolderOfNoSpace.With(), true
 }
 
 // NotYoursFolder: what is said of a folder a page can't go to because its
@@ -493,7 +497,9 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 		}
 	}
 	// spaces/ itself is no place for a page: what is put there no one sees.
-	delete(set, place.SpacesFolder())
+	if spaces, kept := pg.Layout().SpacesFolderKept(); kept {
+		delete(set, spaces)
+	}
 	return slices.Sorted(maps.Keys(set))
 }
 

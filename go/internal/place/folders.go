@@ -142,6 +142,16 @@ func (l StoreLayout) UsersFolder() (string, bool) {
 	return "", false
 }
 
+// SpacesFolderKept: the folder that holds the users' and the made spaces'
+// folders and nothing itself under l ("spaces"); false where no folder
+// does: under SpaceStores they lie at the wiki's top and in ~/.
+func (l StoreLayout) SpacesFolderKept() (string, bool) {
+	if l == OneStore {
+		return SpacesDir, true
+	}
+	return "", false
+}
+
 // spacedFolder: folder where it is a store's key under SpaceStores other
 // than main's (spaceKey): the folder of a made space, a user's personal
 // space or a private space; false for any other ("", "spaces", "Dev",

@@ -96,6 +96,9 @@ func foldersAnswer(t *testing.T, l place.StoreLayout, row foldersRow) (json.RawM
 	case "PrivateStoresFolder":
 		f, ok := l.PrivateStoresFolder(in(0))
 		out = []any{f, ok}
+	case "SpacesFolderKept":
+		f, ok := l.SpacesFolderKept()
+		out = []any{f, ok}
 	case "UsersFolder":
 		f, ok := l.UsersFolder()
 		out = []any{f, ok}
@@ -184,7 +187,7 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 	for _, fn := range []string{"MainFolder", "UploadFolderGlobs", "MainHolds", "InUserFolder",
 		"InSpaceFolder", "UserMarkPlaced", "NamesKeptDir", "QuicknoteRE", "UploadIn", "SpaceFolder", "UserFolder",
 		"AddressedFolder", "PrivateSpaceFolder", "Folder", "LinkedFolder", "Home", "Uploads", "Lists", "OwnerFolder",
-		"TaskFilesFolder", "FolderOwner", "PrivateStoresFolder", "UsersFolder"} {
+		"TaskFilesFolder", "FolderOwner", "PrivateStoresFolder", "UsersFolder", "SpacesFolderKept"} {
 		if probed[fn] == 0 {
 			t.Errorf("the table probes no %s", fn)
 		}
@@ -214,6 +217,9 @@ func TestFoldersOfAnUnknownLayoutAreNoOnes(t *testing.T) {
 	}
 	if f, ok := l.PrivateStoresFolder("alice"); ok || f != "" {
 		t.Errorf("PrivateStoresFolder: %q, %v", f, ok)
+	}
+	if f, ok := l.SpacesFolderKept(); ok || f != "" {
+		t.Errorf("SpacesFolderKept: %q, %v", f, ok)
 	}
 	if f, ok := l.UsersFolder(); ok || f != "" {
 		t.Errorf("UsersFolder: %q, %v", f, ok)

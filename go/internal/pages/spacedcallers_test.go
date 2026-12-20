@@ -347,3 +347,32 @@ func TestSpacedCallersPlacesScope(t *testing.T) {
 		}
 	}
 }
+
+// Under SpaceStores no folder is spaces/: what is kept nowhere ("notes"
+// at the top, "Dev/x", "~/alice", "spaces/x") is said without naming
+// spaces/, the slug read as spelled. Under OneStore spaces/ is named, in
+// any case, as before.
+func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
+	pg := spacedCallersPages(t, map[string]string{
+		"main/index": "# Home\n", "dev/roadmap": "# Roadmap\n", "~/alice/home/diary": "# Diary\n",
+	}, "main", "dev", "~/alice/home")
+	withGroups(t, pg, nil, "alice:dev")
+	for _, slug := range []string{"notes", "Dev/x", "~/alice", "main/a/../x", "spaces/x"} {
+		why, ok := pg.NoOnesFolder(slug)
+		if !ok || strings.Contains(why.String(), "spaces") {
+			t.Errorf("NoOnesFolder(%q) = %q, %v; want no one's, spaces/ not named", slug, why.String(), ok)
+		}
+	}
+	if got := pg.NotYoursFolder("dev/x").String(); got != "that folder is a space's you aren't in" {
+		t.Errorf("NotYoursFolder(dev/x) = %q", got)
+	}
+	pg.SplitStores(place.OneStore, []storage.StoreKey{""})
+	for _, slug := range []string{"spaces", "Spaces"} {
+		if why, ok := pg.NoOnesFolder(slug); !ok || !strings.HasPrefix(why.String(), "spaces/ holds only") {
+			t.Errorf("OneStore: NoOnesFolder(%q) = %q, %v", slug, why.String(), ok)
+		}
+	}
+	if got := pg.NotYoursFolder("Spaces/Dev/../dev/x").String(); got != "that folder is a space's you aren't in" {
+		t.Errorf("OneStore: NotYoursFolder = %q", got)
+	}
+}

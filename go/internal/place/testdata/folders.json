@@ -703,6 +703,7 @@
     {"fn": "PrivateStoresFolder", "in": ["Alice/.."], "one": ["spaces/~",true], "spaces": ["",false]},
     {"fn": "PrivateStoresFolder", "in": ["_visitor"], "one": ["spaces/~/_visitor",true], "spaces": ["",false]},
     {"fn": "UsersFolder", "in": [], "one": ["spaces/~",true], "spaces": ["~",true]},
+    {"fn": "SpacesFolderKept", "in": [], "one": ["spaces",true], "spaces": ["",false]},
     {"fn": "AddressedFolder", "in": ["."], "one": ["spaces/.",true], "spaces": ["",false]},
     {"fn": "AddressedFolder", "in": [".."], "one": ["spaces/..",true], "spaces": ["",false]},
     {"fn": "AddressedFolder", "in": ["~alice/.."], "one": ["spaces/~/alice/..",true], "spaces": ["",false]},
