@@ -356,6 +356,8 @@ func TestSequenceRefusedWholeNothingWritten(t *testing.T) {
 		"an Expect in no store":                  {Landing{Writes: l.Writes, Expect: []storage.Expect{{Rel: "nowhere/x.md"}}}, sequenceSays(SequenceMove)},
 		"a path of a store it writes nothing in": {Landing{Writes: l.Writes[:1], Paths: []string{filepath.Join(dev.dir(), "index.md")}}, sequenceSays(SequenceMove)},
 		"an Also of a store it writes nothing in": {Landing{Writes: l.Writes[:1], Also: []string{filepath.Join(dev.dir(), "index.md")}}, sequenceSays(SequenceMove)},
+		"a rel removed, then written again":       {Landing{Writes: []storage.Write{{Rel: "main/index.md"}, routedText("main/index.md", "x\n"), routedText("dev/b.md", "b\n")}}, sequenceSays(SequenceMove)},
+		"a rel removed, then moved from":          {Landing{Writes: []storage.Write{{Rel: "main/index.md"}, {Rel: "main/m.md", From: "main/index.md"}, routedText("dev/b.md", "b\n")}}, sequenceSays(SequenceMove)},
 	} {
 		if s, err := st.LandSequence(t.Context(), c.l, c.seq); err == nil || len(s.Parts) > 0 {
 			t.Errorf("%s: %+v, %v, want refused", name, s, err)
@@ -688,5 +690,38 @@ func TestSequenceGainsBehindARegistryGain(t *testing.T) {
 	}
 	if len(told) != 4 || told[1].Round != 1 || slices.ContainsFunc(told, SequencePart.Loses) {
 		t.Errorf("Say told %+v, want four parts, the gains in round 2, none losing", told)
+	}
+}
+
+// An upload's bytes are moved first only where they are all that a part
+// of a later round writes, and touch nothing an earlier round moves: a
+// rewrite beside them (main's file dropping t1, which dev gains in the
+// round before) or bytes put where an earlier round moves a file from
+// (dev's x.png, moved to y.png) would land before what they wait for,
+// so a stop after them loses t1 or x.png's bytes. Refused, nothing
+// written.
+func TestSequenceUploadFirstOnlyAlone(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	const mainRel, devRel = "main/_tasks/tasks.json", "dev/_tasks/tasks.json"
+	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add t1", Writes: []storage.Write{routedText(mainRel, `["t1"]`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add x", Writes: []storage.Write{routedText("dev/_uploads/x.png", "old")}}); err != nil {
+		t.Fatal(err)
+	}
+	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
+	for name, ws := range map[string][]storage.Write{
+		"beside a rewrite": {sequenceBarrier(routedText(devRel, `["t1"]`)), routedText(mainRel, `[]`), sequenceUpload("main/_uploads/p.png")},
+		"where a file moves from": {{Rel: "dev/_uploads/y.png", From: "dev/_uploads/x.png"}, sequenceBarrier(routedText("main/a.md", "a\n")),
+			sequenceUpload("dev/_uploads/x.png"), routedText("main/b.md", "b\n")},
+	} {
+		if _, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: ws}, sequenceSays(SequenceTasks)); err == nil || !strings.Contains(err.Error(), "upload") {
+			t.Errorf("%s: %v, want refused for the upload", name, err)
+		}
+	}
+	for i, r := range []*repo{main, dev} {
+		if after := routedRepoState(t, r); after != befores[i] {
+			t.Errorf("%s changed:\n%s\nwas\n%s", r.key, after, befores[i])
+		}
 	}
 }

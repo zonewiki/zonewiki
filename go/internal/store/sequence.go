@@ -425,10 +425,10 @@ func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqP
 // bodyFirst: parts with the one holding a Body (an upload's bytes, which
 // a stop after the first part can't record) moved first; refused where
 // two hold one, or the one is of a later round than the first and does
-// more than add: it moves a file, or writes a rel a part of an earlier
-// round writes (its writes wait for the round before). An upload's
-// bytes alone, carried in a later round, gain nothing a stop could
-// lose where they land first.
+// more than put bytes (bodyAlone): a write of it without a Body, a
+// rewrite that drops a task, would land before the gain it waits for.
+// An upload's bytes alone, carried in a later round, gain nothing a stop
+// could lose where they land first.
 func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	at := -1
 	for i, p := range parts {
@@ -443,14 +443,22 @@ func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	switch {
 	case at <= 0:
 		return parts, nil
-	case parts[at].Round > 0 && (parts[at].Moves || slices.ContainsFunc(partRels(parts[at].l.Writes), func(rel string) bool {
-		return slices.ContainsFunc(parts, func(p seqPart) bool {
-			return p.Round < parts[at].Round && slices.Contains(partRels(p.l.Writes), rel)
-		})
-	})):
+	case parts[at].Round > 0 && !bodyAlone(parts, at):
 		return nil, errors.New("an upload's bytes in a later round of a sequence, beside what waits for the round before: refused, nothing written")
 	}
 	return slices.Concat(parts[at:at+1], parts[:at], parts[at+1:]), nil
+}
+
+// bodyAlone: every write of parts[at] puts an upload's bytes (a Body,
+// moving nothing) at a rel no part of an earlier round writes or moves
+// a file from.
+func bodyAlone(parts []seqPart, at int) bool {
+	earlier := func(rel string) bool {
+		return slices.ContainsFunc(parts, func(p seqPart) bool {
+			return p.Round < parts[at].Round && slices.ContainsFunc(p.l.Writes, func(w storage.Write) bool { return w.Rel == rel || w.From == rel })
+		})
+	}
+	return !slices.ContainsFunc(parts[at].l.Writes, func(w storage.Write) bool { return w.Body == nil || w.From != "" || earlier(w.Rel) })
 }
 
 // partRels: the rels ws write, each once, in their order.
