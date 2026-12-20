@@ -1,0 +1,82 @@
+package mcp
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// historySpacedWiki: a wiki on two roots, main/a and dev/b kept in the
+// stores main and dev (each its own repository), alice in the group dev,
+// bob in none; dev/b then edited by alice. Its tools, and dev's newest
+// version, that edit. Skipped without git, or on another store.
+func historySpacedWiki(t *testing.T) (*wiki.Wiki, *Tools, string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
+	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	p := filepath.Join(wk.Store.Cfg.Data, "dev", "b.md")
+	if err := os.WriteFile(p, []byte("# B\n\nalice in dev\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := wikitest.LandFiles(wk, "alice", "Edit b", p); err != nil {
+		t.Fatal(err)
+	}
+	head, err := exec.Command("git", "-C", filepath.Join(wk.Store.Cfg.Data, "dev"), "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wk, toolsFor(wk), strings.TrimSpace(string(head))
+}
+
+// On two roots MCP's history shows alice dev's change, in the whole
+// wiki's rows by its hash and store (<hash>@dev) and in dev/b's by its
+// hash; undo_changes of <hash>@dev undoes it for her. Bob, who doesn't
+// see dev, is shown no row of it, dev/b's history is a page he hasn't,
+// and his undo_changes of it is answered word for word as of a change
+// dev never had.
+func TestHistorySpacedToolsNameDevsChangeForItsReadersOnly(t *testing.T) {
+	wk, tl, head := historySpacedWiki(t)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	short := head[:7]
+	wide, err := tl.history(storeReadsArgs(), "", alice)
+	if err != nil || !strings.Contains(wide, " | "+short+"@dev | ") {
+		t.Errorf("alice's history: no row of dev's %s@dev: %v\n%s", short, err, wide)
+	}
+	page, err := tl.history(storeReadsArgs("slug", "dev/b"), "", alice)
+	if err != nil || !strings.Contains(page, "\n"+short+" | ") {
+		t.Errorf("alice's history of dev/b: no row of %s: %v\n%s", short, err, page)
+	}
+	wide, err = tl.history(storeReadsArgs(), "", bob)
+	if err != nil || strings.Contains(wide, "@dev") || strings.Contains(wide, short) || strings.Contains(wide, "dev/b") {
+		t.Errorf("bob's history shows dev's change: %v\n%s", err, wide)
+	}
+	_, none := tl.history(storeReadsArgs("slug", "dev/nothere"), "", bob)
+	if page, err := tl.history(storeReadsArgs("slug", "dev/b"), "", bob); err == nil || none == nil ||
+		err.Error() != strings.ReplaceAll(none.Error(), "dev/nothere", "dev/b") {
+		t.Errorf("bob's history of dev/b: %q, %v; for a page dev hasn't: %v", page, err, none)
+	}
+	asked, madeUp := head+"@dev", strings.Repeat("e", len(head))+"@dev"
+	_, none = writeHeld(tl, (*Tools).undoChangesTool, storeReadsArgs("versions", madeUp), "", bob)
+	if out, err := writeHeld(tl, (*Tools).undoChangesTool, storeReadsArgs("versions", asked), "", bob); err == nil || none == nil ||
+		err.Error() != strings.ReplaceAll(none.Error(), madeUp, asked) {
+		t.Errorf("bob's undo_changes of %s: %q, %v; of no change: %v", asked, out, err, none)
+	}
+	if out, err := writeHeld(tl, (*Tools).undoChangesTool, storeReadsArgs("versions", asked), "", alice); err != nil {
+		t.Errorf("alice's undo_changes of %s: %v", asked, err)
+	} else if text, _ := os.ReadFile(filepath.Join(wk.Store.Cfg.Data, "dev", "b.md")); string(text) != "# B\n" {
+		t.Errorf("alice's undo_changes of %s: %q, dev/b holds %q", asked, out, text)
+	}
+}

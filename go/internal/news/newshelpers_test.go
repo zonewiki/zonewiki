@@ -19,7 +19,9 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
 )
@@ -55,8 +57,20 @@ type newsWiki struct {
 // waits for it.
 func testNews(t testing.TB, pages map[string]string) *newsWiki {
 	t.Helper()
+	return testNewsOn(t, pages, nil)
+}
+
+// testNewsOn: testNews, its wiki kept on the stores keys under
+// place.SpaceStores (the folders Data/<key>, each its own repository)
+// where keys are given, split before its history starts; skipped then
+// where the wiki is kept in another store, which is never split.
+func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) *newsWiki {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
+	}
+	if len(keys) > 0 && store.OpenerInUse() != nil {
+		t.Skip("the wiki kept in another store is never split")
 	}
 	var nw *News
 	var cn *content.Content
@@ -80,6 +94,14 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 	t.Cleanup(func() { settleNews(cn) })
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
+	}
+	for _, k := range keys {
+		if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, string(k)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(keys) > 0 {
+		cn.SplitStores(place.SpaceStores, keys)
 	}
 	if store.OpenerInUse() == nil { // another store keeps its own history
 		cn.Cfg.Caps.History = true
