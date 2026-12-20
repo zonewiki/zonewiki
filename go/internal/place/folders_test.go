@@ -286,3 +286,13 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 		t.Errorf("the no one's folder %q is a store's key", f)
 	}
 }
+
+// Only OneStore folds the case of a folder's names; SpaceStores reads them
+// as spelled, and a layout that is neither folds nothing.
+func TestFoldsCaseIsOneStoresAlone(t *testing.T) {
+	for l, want := range map[place.StoreLayout]bool{place.OneStore: true, place.SpaceStores: false, place.StoreLayout(99): false} {
+		if got := l.FoldsCase(); got != want {
+			t.Errorf("layout %d: %v, want %v", l, got, want)
+		}
+	}
+}

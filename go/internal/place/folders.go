@@ -28,6 +28,12 @@ func (l StoreLayout) MainFolder() string {
 	return NoOwnersFolder
 }
 
+// FoldsCase: l reads the names of a place's folder in any case, as
+// PlaceOf reads a path under OneStore (spaces/~/alice/Journal is alice's
+// journal there); false under SpaceStores, which reads them as spelled,
+// and for a layout that is neither.
+func (l StoreLayout) FoldsCase() bool { return l == OneStore }
+
 // MainHolds: rel is in the main space's folder under l, by its names
 // alone: under OneStore MainHolds; under SpaceStores its first name is
 // exactly main, more follows, and the rel is clean (spacedRel).

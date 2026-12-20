@@ -43,3 +43,20 @@ func TestSpacedGuidePulledPagesLeaveOutMainsTop(t *testing.T) {
 		t.Errorf("pulled pages there: %d, want 1 (main/notes): %v", n, w.WikiGuidePulls())
 	}
 }
+
+// Under SpaceStores the pages of a private space's folder are its store's
+// alone, as spelled: none of the personal space's folder of that name, and
+// a folder spelled otherwise (~/alice/Journal) has none, never journal's
+// folded to it (privateFolderPages).
+func TestSpacedPrivateFolderPagesAreTheFoldersAsSpelled(t *testing.T) {
+	w := spacesSpacedWiki(t, map[string]string{"~/alice/journal/day": "# Day\n", "~/alice/home/journal/z": "# Z\n", "main/x": "# X\n"})
+	pages, err := w.privateFolderPages("~/alice/journal")
+	if err != nil || len(pages) != 1 || pages[0].Slug != "~/alice/journal/day" {
+		t.Errorf("~/alice/journal: %v, %v; want ~/alice/journal/day alone", pages, err)
+	}
+	for _, folder := range []string{"~/alice/Journal", "~/Alice/journal", "~/alice/journal/../journal"} {
+		if pages, err := w.privateFolderPages(folder); len(pages) != 0 {
+			t.Errorf("%s: %v, %v; want none", folder, pages, err)
+		}
+	}
+}
