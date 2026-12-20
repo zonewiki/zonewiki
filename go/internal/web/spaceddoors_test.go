@@ -177,8 +177,12 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 
 	// The task doors, at the place's task (its id, or one no task has)
 	// and list (its space's address).
-	"GET /tasks":              spacedDoorsGet(func(a spacedDoorsAim) string { return "/tasks?list=" + url.QueryEscape(spacedDoorsList(a)) }),
-	"GET /api/tasks":          spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/tasks?list=" + url.QueryEscape(spacedDoorsList(a)) }),
+	"GET /tasks":         spacedDoorsGet(func(a spacedDoorsAim) string { return "/tasks?list=" + url.QueryEscape(spacedDoorsList(a)) }),
+	"GET /api/tasks":     spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/tasks?list=" + url.QueryEscape(spacedDoorsList(a)) }),
+	"GET /api/tasks#key": spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/tasks?list=" + url.QueryEscape(spacedDoorsListKey(a)) }),
+	"POST /api/tasks#key": spacedDoorsJSON("/api/tasks", func(a spacedDoorsAim) string {
+		return `{"title":"Sneaked","list":"` + spacedDoorsListKey(a) + `"}`
+	}),
 	"GET /api/tasks#all":      spacedDoorsGet(func(spacedDoorsAim) string { return "/api/tasks" }),
 	"GET /api/tasks/headless": spacedDoorsGet(func(spacedDoorsAim) string { return "/api/tasks/headless" }),
 	"GET /api/tasks/assignable": spacedDoorsGet(func(a spacedDoorsAim) string {
@@ -803,6 +807,57 @@ func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
 // to (wikitest.DoorsGarden), as the wiki of a spells it.
 func spacedDoorsGarden(a spacedDoorsAim) string {
 	return strings.TrimSuffix(a.Main, wikitest.DoorsPage) + "garden"
+}
+
+// spacedDoorsListKey: the address of a's list "general" by the store's
+// key of alice's spaces (~alice, ~/alice/journal), as SpaceStores names
+// them on disk; bob's ask by it is as of a list that isn't there
+// (TestSpacedListKeysTellNoList). Others' as spacedDoorsList.
+func spacedDoorsListKey(a spacedDoorsAim) string {
+	switch a.Addr {
+	case "~alice":
+		return "~alice/general"
+	case "~alice/journal":
+		return "~/alice/journal/general"
+	}
+	return spacedDoorsList(a)
+}
+
+// bob names alice's lists by her spaces' store keys (~alice/general,
+// ~/alice/journal/general) and is answered as for a list that doesn't
+// exist (no user nobody, no space nope of hers), by GET and POST
+// /api/tasks alike, its words but the names the same, none of her tasks'.
+func TestSpacedListKeysTellNoList(t *testing.T) {
+	spacedWk, _, _ := wikitest.DoorsTwins(t)
+	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
+	header := http.Header{"Cookie": {gateSession(t, spacedWk, "bob").String()}, "Content-Type": {"application/json"}}
+	ask := func(method, list string) *httptest.ResponseRecorder {
+		if method == "GET" {
+			return gatesDo(t, spaced.h, method, "localhost", "/api/tasks?list="+url.QueryEscape(list), header, nil)
+		}
+		r := httptest.NewRequest(method, "/api/tasks", strings.NewReader(`{"title":"Sneaked","list":"`+list+`"}`))
+		r.Host = "localhost"
+		r.Header = header.Clone()
+		w := httptest.NewRecorder()
+		spaced.h.ServeHTTP(w, r)
+		return w
+	}
+	files := wikitest.DoorsFiles(t, spacedWk)
+	aims := wikitest.DoorsAims(place.SpaceStores)
+	for _, c := range []struct{ there, gone, word, instead, held string }{
+		{"~alice/general", "~nobody/general", "alice", "nobody", aims["home"].Word},
+		{"~/alice/journal/general", "~/alice/nope/general", "journal", "nope", aims["journal"].Word},
+	} {
+		for _, method := range []string{"GET", "POST"} {
+			there, gone := ask(method, c.there), ask(method, c.gone)
+			if there.Code != gone.Code || strings.Contains(there.Body.String(), c.held) || strings.ReplaceAll(there.Body.String(), c.word, c.instead) != gone.Body.String() {
+				t.Errorf("bob's %s of %s: %d %.200q; of %s: %d %.200q", method, c.there, there.Code, there.Body.String(), c.gone, gone.Code, gone.Body.String())
+			}
+		}
+	}
+	if now := wikitest.DoorsFiles(t, spacedWk); !maps.Equal(files, now) {
+		t.Errorf("bob's asks changed the files")
+	}
 }
 
 // spacedDoorsList: the address of a's list "general" as alice names it
