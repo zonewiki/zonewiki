@@ -16,7 +16,8 @@ import (
 // there, the import is taken and its pages land in that store's folder,
 // none at the top or in main. A space spelled otherwise (Journal) or a
 // group's folder spelled otherwise (Dev) is no folder of hers: none, or
-// the group's as spelled, never folded to another's.
+// the group's as spelled, never folded to another's. One into the main
+// space goes into main's folder, never the wiki's top (no store there).
 func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
@@ -39,6 +40,11 @@ func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 	}
 	if got := wk.ImportFolder(alice, "group:dev", "", "x.zip"); got != "dev/x" {
 		t.Errorf("group:dev: folder %q, want dev/x", got)
+	}
+	for typed, want := range map[string]string{"": "main/x", "main/notes": "main/notes", "notes": "main/notes"} {
+		if got := wk.ImportFolder(alice, "", typed, "x.zip"); got != want {
+			t.Errorf("the main space, %q typed: folder %q, want %s", typed, got, want)
+		}
 	}
 	if _, err := wk.Pages.ImportOptions(alice, folder); err != nil {
 		t.Fatalf("the folder refused: %v", err)
