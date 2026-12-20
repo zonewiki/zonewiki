@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"zonewiki/internal/access"
@@ -144,7 +145,11 @@ func (pl *Plan) table(places []place.Place) Refused {
 	var refused Refused
 	byKey := map[string]Space{} // by the key, case folded
 	for _, p := range places {
-		old := place.OneStore.LinkedFolder(p) // "" for everyone's: the old layout's main folder
+		old := place.OneStore.LinkedFolder(p)        // "" for everyone's: the old layout's main folder
+		if old == "" && p.Kind != place.OfEveryone { // a kind SpacesKept doesn't yield today: never read as the main space's folder
+			refused = append(refused, Refusal{"space", "a space of kind " + strconv.Itoa(int(p.Kind)) + " (" + p.Name + ") has no folder of the old layout: the format can't tell what it holds"})
+			continue
+		}
 		if reserved(p) && pl.renames[renameKey(p)] == "" {
 			refused = append(refused, Refusal{"reserved", old + ": the new layout keeps its name; name a new one: --rename " + renameKey(p) + "=<name>"})
 			continue

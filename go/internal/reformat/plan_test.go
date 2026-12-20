@@ -356,3 +356,16 @@ func TestReformatHooksChangeNothingYet(t *testing.T) {
 		t.Errorf("State: %+v, %v; want every file copied as it is", out, err)
 	}
 }
+
+// A space of a kind with no folder of the old layout (a guide's, a task's:
+// SpacesKept yields neither today, so NewPlan can't hand one) refuses as
+// space, never read as the main space's old folder.
+func TestReformatTableRefusesAKindWithoutFolder(t *testing.T) {
+	for _, p := range []place.Place{{Kind: place.OfGuide}, place.PlaceOfTask("t1")} {
+		pl := &Plan{renames: map[string]string{}}
+		refused := pl.table([]place.Place{p})
+		if len(refused) != 1 || refused[0].Word != "space" || len(pl.Spaces) != 0 {
+			t.Errorf("%+v: refused %v, spaces %v; want one space refusal and no space", p, refused, pl.Spaces)
+		}
+	}
+}
