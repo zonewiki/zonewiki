@@ -124,3 +124,21 @@ func TestResolvedPathsStayInsideTheWiki(t *testing.T) {
 		t.Errorf("ResolvePath of a relative name: %q", got)
 	}
 }
+
+// A title with a line break in it (any of mdtext's, \u2028 too) is refused
+// as a bad request, since it would be a title and lines of its own; one
+// line is a title, spaces and all.
+func TestTitleRefused(t *testing.T) {
+	t.Parallel()
+	for _, title := range []string{"a\nb", "a\r\nb", "a\u2028b"} {
+		r, ok := refusal.RefusalOf(TitleRefused(title))
+		if !ok || r.Kind != refusal.RefusedInvalid || r.Text() != msgPageTitleLines.With().String() {
+			t.Errorf("TitleRefused(%q) = %v, want %q", title, r, msgPageTitleLines.With().String())
+		}
+	}
+	for _, title := range []string{"Soup", "Soup and bread  ", ""} {
+		if err := TitleRefused(title); err != nil {
+			t.Errorf("TitleRefused(%q) = %v, want nil", title, err)
+		}
+	}
+}
