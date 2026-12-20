@@ -329,46 +329,58 @@ func writeJSONDurable(path string, v any) error {
 // FinishSequences: the start's, for a wiki of several stores: each
 // intent an earlier run left in .zone/sequences finished forward
 // (finishSequence), in the order of their ids, each that can't be
-// logged and kept as it is. Called before anything else lands, under
-// the page writes' lock and then the task files' (the caller's: no
-// sequence lands meanwhile). Under OneStore it isn't called: no
-// sequence is ever written there. A folder that can't be listed
-// finishes nothing.
-func (st *Store) FinishSequences(ctx context.Context) {
+// logged and kept as it is (one line each: errLogged's are logged
+// already). Called before anything else lands, under the page writes'
+// lock and then the task files' (the caller's: no sequence lands
+// meanwhile). Under OneStore it isn't called: no sequence is ever
+// written there. An error, nothing finished, where the folder is there
+// and can't be listed: never read as "no intent", which would leave a
+// loss pending unsaid (the start stops on it).
+func (st *Store) FinishSequences(ctx context.Context) error {
 	top := st.StatePath(sequencesFolder)
 	es, err := os.ReadDir(top)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return
+		return nil
 	case err != nil:
-		oplog.Logf("The open sequences couldn't be listed, so none is finished: %v", err)
-		return
+		return fmt.Errorf("the open sequences in %s can't be listed, so none is finished: %w", top, err)
 	}
 	for _, e := range es {
-		if err := st.finishSequence(ctx, filepath.Join(top, e.Name())); err != nil {
+		if err := st.finishSequence(ctx, filepath.Join(top, e.Name())); err != nil && !errors.Is(err, errLogged) {
 			oplog.Logf("A sequence %s, kept as it is: %v", e.Name(), err)
 		}
 	}
+	return nil
 }
+
+// errLogged: finishSequence stopped where it logged why already (a gain
+// left): FinishSequences logs nothing more.
+var errLogged = errors.New("logged")
 
 // finishSequence: the intent in dir finished forward, its folder
 // removed once every part is in place; an error, the folder kept with
 // what was noted, where it can't be. A folder without intent.json is
-// removed (nothing landed). Each part in order: landed or written as
-// noted, or a loss left, logged with its store and files (kept for an
-// admin), or judged by its files (judgePart): in place, noted landed
-// with its commit (notePlaced); part 1 judged not in place, each of its
-// files judged, with every part pending (as read or half placed):
-// nothing taken away, the folder removed, the count placed logged; a
-// later part as its expects read: landed now as recorded (its user,
-// message and trailer), a loss only where every gain before it is in
-// place by its files now (replayLoss). Every part in place, the folder
-// is removed after a move's pairing is written (closeSequence), kept
-// for the next start where it can't be. Anything else stops the walk
-// with nothing after it landed: a part that can't be read or judged,
-// isn't as either, fails to land or names a rel outside its store,
-// part 1 with a later part not pending, a gain left, a store not the
-// wiki's. So a loss lands only after every gain before it is in place.
+// removed (nothing landed). Where the wiki's stores have no history
+// (Caps.History off) nothing is judged: "can't tell", the intent kept
+// as it is, nothing taken away (no part counts as in place without its
+// commit looked for). Each part in order: landed or written as noted,
+// or left (logged with its store and files, kept for an admin: toJudge),
+// or judged by its files (judgePart): in place, noted landed with its
+// commit (notePlaced; a git error there is "can't tell": the walk stops,
+// nothing after it lands); part 1 judged not in place, each of its files
+// judged, with every part pending (as read or half placed): nothing
+// taken away, the folder removed, the count placed logged; a later part
+// as its expects read: landed now as recorded (its user, message and
+// trailer), a loss only where every gain before it is in place by its
+// files now (replayLoss); one whose landing fails stays pending, tried
+// again at the next start. A part neither in place nor as read (a file
+// changed since), or whose store is no longer one of the wiki's, is
+// noted left (leave: never tried again, logged). Every part in place,
+// the folder is removed after a move's pairing is written
+// (closeSequence), kept for the next start where it can't be. Anything
+// else stops the walk with nothing after it landed: a part that can't be
+// read or judged, fails to land or names a rel outside its store, a gain
+// left. So a loss lands only after every gain before it is in place.
 func (st *Store) finishSequence(ctx context.Context, dir string) error {
 	in, files, err := readSequence(st.Cfg.Data, dir)
 	switch {
@@ -376,41 +388,71 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 		return in.remove()
 	case err != nil:
 		return err
+	case !st.Cfg.Caps.History:
+		return errors.New("the wiki's stores have no history, so what landed can't be told: nothing taken away")
 	}
 	pages, err := st.openPagesNow()
 	if err != nil {
 		return err
 	}
 	keys := st.storeKeys()
-	for i, p := range in.f.Parts {
-		f := files[i]
-		if judge, err := toJudge(in.f.ID, p, f, keys); !judge {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		placed, of, expect, err := judgePart(ctx, pages, f)
-		switch {
-		case err != nil:
-			return fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
-		case placed == of:
-			err = notePlaced(ctx, pages, in, i)
-		case i == 0 && !slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State != partPending }):
-			oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed): nothing taken away", in.f.ID, placed, of)
-			return in.remove()
-		case i == 0 || expect == nil:
-			return fmt.Errorf("its part in the store %q is neither as landed nor as read, or isn't the start's to land", p.Store)
-		case f.loses():
-			err = st.replayLoss(ctx, in, i, files, pages, expect)
-		default:
-			err = st.replayPart(ctx, in, i, f, expect)
-		}
-		if err != nil {
+	for i := range in.f.Parts {
+		if removed, err := st.finishPart(ctx, pages, in, i, files, keys); removed || err != nil {
 			return err
 		}
 	}
 	return st.closeSequence(in)
+}
+
+// finishPart: part i of in (files[i]) finished as finishSequence says,
+// keys the wiki's stores; true where the intent's folder was removed
+// (stopped before its first part), an error where the walk stops.
+func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) (bool, error) {
+	p, f := in.f.Parts[i], files[i]
+	if judge, err := toJudge(in.f.ID, p, f, keys); !judge {
+		return false, err
+	}
+	if !slices.Contains(keys, p.Store) {
+		return false, in.leave(i, files, keys)
+	}
+	placed, of, expect, err := judgePart(ctx, pages, f)
+	switch {
+	case err != nil:
+		return false, fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
+	case placed == of:
+		if err := notePlaced(ctx, pages, in, i); err != nil {
+			return false, fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", p.Store, err)
+		}
+		return false, nil
+	case i == 0 && !slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State != partPending }):
+		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed): nothing taken away", in.f.ID, placed, of)
+		return true, in.remove()
+	case i == 0 || expect == nil:
+		return false, in.leave(i, files, keys)
+	case f.loses():
+		return false, st.replayLoss(ctx, in, i, files, pages, expect)
+	}
+	return false, st.replayPart(ctx, in, i, f, expect)
+}
+
+// leave: part i of in (files[i]) noted left, never to be tried again,
+// and where it gains, the parts that lose after it with it, in one write
+// (as a live gain refused: no loss is pending behind a gain left); its
+// line logged (logLeft). nil for a loss (the walk goes on), errLogged for
+// a gain (nothing after it lands); the note's error where it fails.
+func (in *sequenceIntent) leave(i int, files []partFile, keys []storage.StoreKey) error {
+	var losses []int
+	if !files[i].loses() {
+		for j := i + 1; j < len(files); j++ {
+			if files[j].loses() && in.f.Parts[j].State == partPending {
+				losses = append(losses, j)
+			}
+		}
+	}
+	if err := in.note(i, partLeft, "", losses); err != nil {
+		return err
+	}
+	return logLeft(in.f.ID, in.f.Parts[i], files[i], keys)
 }
 
 // notePlaced: part i of in, judged in place by its files, noted landed
@@ -453,25 +495,38 @@ func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) err
 }
 
 // toJudge: whether part p (its file f) of the sequence id is to be
-// judged by its files: pending, in a store of keys; false with nil where
-// it is in place as noted or a loss left (logged with its store and
-// files, each once, kept for an admin; the walk goes on), with an error where the
-// walk stops (a gain left, a state not known, a store not the wiki's).
+// judged by its files: pending; false with nil where it is in place as
+// noted or a loss left, false with errLogged where it is a gain left
+// (each left one logged: logLeft), with an error where the walk stops (a
+// state not known, a part file of another store).
 func toJudge(id string, p intentPart, f partFile, keys []storage.StoreKey) (bool, error) {
 	switch {
 	case p.placed():
 		return false, nil
-	case p.State == partLeft && f.loses():
-		oplog.Logf("A sequence %s has its part in the store %q left (changed meanwhile, never tried again), kept for an admin: %s", id, p.Store, strings.Join(slices.Compact(slices.Sorted(slices.Values(f.rels()))), ", "))
-		return false, nil
 	case p.State == partLeft:
-		return false, fmt.Errorf("its gain in the store %q was left, so nothing after it lands", p.Store)
+		return false, logLeft(id, p, f, keys)
 	case p.State != partPending:
 		return false, fmt.Errorf("its part in the store %q is %q", p.Store, p.State)
-	case f.Store != p.Store || !slices.Contains(keys, p.Store):
-		return false, fmt.Errorf("its part's store %q isn't one of the wiki's", p.Store)
+	case f.Store != p.Store:
+		return false, fmt.Errorf("its part's file is of the store %q, not %q", f.Store, p.Store)
 	}
 	return true, nil
+}
+
+// logLeft: the line of part p (its file f) of the sequence id left, with
+// its store, why (its store no longer one of keys, else a file not as
+// recorded: changed meanwhile) and its files, each once; nil for a loss,
+// errLogged for a gain (nothing after it lands).
+func logLeft(id string, p intentPart, f partFile, keys []storage.StoreKey) error {
+	why := "changed meanwhile"
+	if !slices.Contains(keys, p.Store) {
+		why = "its store no longer the wiki's"
+	}
+	oplog.Logf("A sequence %s has its part in the store %q left (%s, never tried again), kept for an admin: %s", id, p.Store, why, strings.Join(slices.Compact(slices.Sorted(slices.Values(f.rels()))), ", "))
+	if f.loses() {
+		return nil
+	}
+	return errLogged
 }
 
 // replayLoss: the loss files[i] replayed (replayPart) only where every

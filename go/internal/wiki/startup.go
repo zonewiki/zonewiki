@@ -182,7 +182,11 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 		for _, w := range warnings {
 			oplog.Logf("%s", w)
 		}
-		wk.Shared.WithPagesLocked(wk.finishSequences)
+		var finished error
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { finished = wk.finishSequences(ph) })
+		if finished != nil {
+			Fatal(finished)
+		}
 		// A task file an earlier run left uncommitted, in Zonewiki's name,
 		// before the naming's and MendTaskFiles' landings could take it in.
 		wk.Tasks.CommitLeftTaskFiles()
@@ -222,14 +226,19 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 // the page writes' lock (held) and then the task files', as a sequence
 // lands; with one store none was ever written, and nothing is looked at.
 // The stores are asked of the page store (HistoryKeys), which opens it
-// for FinishSequences to read the parts' files through.
-func (wk *Wiki) finishSequences(shared.PagesHeld) {
+// for FinishSequences to read the parts' files through. An error where
+// the open sequences can't be listed: the start stops (a loss left
+// pending unsaid would keep a moved page at its old place).
+func (wk *Wiki) finishSequences(shared.PagesHeld) error {
 	if len(wk.Access.HistoryKeys()) < 2 {
-		return
+		return nil
 	}
 	wk.Access.TaskFiles.Lock()
 	defer wk.Access.TaskFiles.Unlock()
-	wk.Store.FinishSequences(context.Background())
+	if err := wk.Store.FinishSequences(context.Background()); err != nil {
+		return fmt.Errorf("%v: mend that and start again", err)
+	}
+	return nil
 }
 
 // stepToTabs: the step to format 3 (tasks.StepToTabs) at a start of a

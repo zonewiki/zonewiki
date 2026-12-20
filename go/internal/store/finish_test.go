@@ -52,6 +52,13 @@ func finishRestore(t *testing.T, st *Store, snap map[string][]byte) {
 			t.Fatal(err)
 		}
 	}
+	finishRestoreIntent(t, st, snap)
+}
+
+// finishRestoreIntent: the intent of snap written back into st's open
+// intents, nothing else touched.
+func finishRestoreIntent(t *testing.T, st *Store, snap map[string][]byte) {
+	t.Helper()
 	dir := st.StatePath(sequencesFolder, string(snap[""]))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -71,11 +78,14 @@ func finishMoveTrailers(r *repo) []string {
 	return regexp.MustCompile(`Zone-Move: [0-9a-f]+`).FindAllString(r.RunGit("log", "--format=%B").Stdout, -1)
 }
 
-// finishStart: the start's finish, the steps no longer stopped.
+// finishStart: the start's finish, the steps no longer stopped; it
+// lists the open sequences (no error).
 func finishStart(t *testing.T, st *Store) {
 	t.Helper()
 	st.Steps = nil
-	st.FinishSequences(t.Context())
+	if err := st.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // A move of main/index.md to dev/moved.md stopped after each step of
@@ -312,7 +322,8 @@ func TestFinishSequencesFailedGainsNoteFailedKeepsLoss(t *testing.T) {
 // ended's note failing (a later gain refused as changed, the note that
 // marks it and the loss after it left fails): both errors answered;
 // the intent as before the note, the start lands no loss, the gain's
-// file being neither as landed nor as read, and keeps the intent.
+// file being neither as landed nor as read: it notes the gain left with
+// the loss after it, and keeps the intent.
 func TestFinishSequencesEndedNoteFailedKeepsLoss(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	var before []byte
@@ -334,8 +345,8 @@ func TestFinishSequencesEndedNoteFailedKeepsLoss(t *testing.T) {
 	if sequenceFile(main, "main/index.md") != "# main\n" || sequenceFile(dev, "dev/moved.md") != "dev's\n" {
 		t.Error("the start landed past a gain not in place")
 	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending, partPending}) {
-		t.Errorf("intent %+v, want kept as it was", f.Parts)
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft, partLeft}) {
+		t.Errorf("intent %+v, want kept, dev's gain and main's loss left", f.Parts)
 	}
 }
 
@@ -398,8 +409,8 @@ func TestSequenceIntentSyncFailedWritesNothing(t *testing.T) {
 // part file it can't read, missing (an old build's part 1 too), with a
 // field it doesn't know or no writes, an intent of a format it doesn't
 // know, a part whose store isn't the wiki's or whose files aren't in
-// it any more, a state it doesn't know, a part's file that can't be
-// read, the intents' folder that can't be listed.
+// it any more (noted left), a state it doesn't know, a part's file
+// that can't be read.
 // Every case after the gain landed, main's loss pending.
 func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 	for name, spoil := range map[string]func(t *testing.T, st *Store, main *repo, dir string){
@@ -416,16 +427,6 @@ func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 		},
 		"state": func(t *testing.T, _ *Store, _ *repo, dir string) {
 			finishRewrite(t, dir, `"state": "pending"`, `"state": "odd"`)
-		},
-		"listing": func(t *testing.T, st *Store, _ *repo, _ string) {
-			top := st.StatePath(sequencesFolder)
-			if err := os.Rename(top, top+".aside"); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(top, []byte("x"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Remove(top); _ = os.Rename(top+".aside", top) })
 		},
 		"part file missing": func(t *testing.T, _ *Store, _ *repo, dir string) {
 			if err := os.Remove(filepath.Join(dir, "part-2.json")); err != nil {
@@ -516,7 +517,7 @@ func finishRewrite(t *testing.T, dir, old, new string) {
 // main's loss whose landing at the start fails (its context ended)
 // stays pending, nothing noted; the next start lands it, and a stop at
 // its commit there counts it written: the intent removed.
-func TestFinishSequencesFailedReplayTriedAgain(t *testing.T) {
+func TestFinishSequencesFailedLandingRetried(t *testing.T) {
 	st, main, _, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == StepPart {
@@ -528,7 +529,9 @@ func TestFinishSequencesFailedReplayTriedAgain(t *testing.T) {
 	st.Steps = nil
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	st.FinishSequences(ctx)
+	if err := st.FinishSequences(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending}) || sequenceFile(main, "main/index.md") != "# main\n" {
 		t.Fatalf("intent %+v after a failed start, want main pending, its page there", f.Parts)
 	}
@@ -538,7 +541,9 @@ func TestFinishSequencesFailedReplayTriedAgain(t *testing.T) {
 		}
 		return nil
 	}
-	st.FinishSequences(t.Context())
+	if err := st.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if sequenceFile(main, "main/index.md") != "" || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Error("the next start didn't finish the move")
 	}
