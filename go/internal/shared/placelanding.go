@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -549,16 +550,20 @@ func (sh *Shared) EveryTaskFile() ([]taskfiles.File, error) {
 // (taskFolderParents), so one folder that can't be read hides only its own.
 func (sh *Shared) closedPrivateOwners(every []access.Owner) []access.Owner {
 	var out []access.Owner
-	ctx, pages := context.Background(), sh.PageStore()
+	ctx, pages, l := context.Background(), sh.PageStore(), sh.Layout()
 	for _, u := range tasksyntax.SortedKeys(sh.Settings().Users) {
-		folders, err := pages.Folders(ctx, place.UserFolder(u))
+		top, named := privateSpacesTop(l, u)
+		if !named {
+			continue
+		}
+		folders, err := pages.Folders(ctx, top)
 		if err != nil {
-			oplog.Logf("the folders of %s can't all be listed: its closed task lists are looked for one by one: %v", place.UserFolder(u), err)
-			folders = sh.taskFolderParents(place.UserFolder(u))
+			oplog.Logf("the folders of %s can't all be listed: its closed task lists are looked for one by one: %v", top, err)
+			folders = sh.taskFolderParents(top)
 		}
 		slices.Sort(folders)
 		for _, f := range folders {
-			o, ok := place.FolderOwner(f)
+			o, ok := l.FolderOwner(f)
 			if !ok || slices.Contains(every, o) {
 				continue
 			}
@@ -576,6 +581,14 @@ func (sh *Shared) closedPrivateOwners(every []access.Owner) []access.Owner {
 		}
 	}
 	return out
+}
+
+// privateSpacesTop: the folder the user's private spaces' folders are
+// in under l, the parent of any of them (spaces/~/alice, ~/alice); false
+// for a name that has none (PrivateSpaceFolder).
+func privateSpacesTop(l place.StoreLayout, user string) (string, bool) {
+	folder, ok := l.PrivateSpaceFolder(user, "x")
+	return path.Dir(folder), ok
 }
 
 // taskFolderParents: the folders directly in the folder under that hold

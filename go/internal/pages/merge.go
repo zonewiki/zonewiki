@@ -144,6 +144,7 @@ func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in f
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
+	l := pg.Layout()
 	files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(place.SpacesFolder())})
 	if err != nil {
 		return shared.PendingUnknown(err)
@@ -157,7 +158,7 @@ func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in f
 			byOwner[owner] = append(byOwner[owner], f.Rel)
 		}
 		if p.ForMembers() && !pg.Sees(p, user) {
-			byGroup[p.LinkedFolder()] = append(byGroup[p.LinkedFolder()], f.Rel)
+			byGroup[l.LinkedFolder(p)] = append(byGroup[l.LinkedFolder(p)], f.Rel)
 		}
 	}
 	for _, folder := range slices.Sorted(maps.Keys(byGroup)) {
@@ -178,7 +179,7 @@ func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in f
 		files := byOwner[owner]
 		msg := history.CommitMessage(files[0])
 		if len(files) > 1 {
-			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), place.UserFolder(owner))
+			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), l.UserFolder(owner))
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
@@ -611,7 +612,7 @@ func (pg *Pages) LeftDraftsDir() string { return pg.StatePath("drafts") }
 // leftDraftPath: the file of user's draft of the page slug; ok false for
 // a name no page has ("" among them): no draft is kept under it.
 func (pg *Pages) leftDraftPath(user, slug string) (string, bool) {
-	clean, ok := access.SafeSlug(slug)
+	clean, ok := pg.SafeSlug(slug)
 	if !ok || slug == "" {
 		return "", false
 	}

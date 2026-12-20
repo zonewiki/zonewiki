@@ -55,7 +55,7 @@ func TestUnsafeRefusal(t *testing.T) {
 		{"aux", false, msgPageNameDevice.With("aux").String()},
 		{"a:b", true, msgPageNameColon.With("a:b").String()},
 	} {
-		err := UnsafeRefusal(c.name, c.quoted)
+		err := UnsafeRefusal(place.OneStore, c.name, c.quoted)
 		r, ok := refusal.RefusalOf(err)
 		if !ok || r.Kind != refusal.RefusedInvalid {
 			t.Errorf("UnsafeRefusal(%q) = %v, not a refusal of a bad request", c.name, err)

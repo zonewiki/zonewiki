@@ -66,6 +66,14 @@ func PagePart(name string) bool {
 // before spaces/~/) says where a personal space's pages are, not whether
 // there is such a user.
 func NameRefused(slug string) (why said.Said, ok bool) {
+	return NameRefusedIn(place.OneStore, slug)
+}
+
+// NameRefusedIn: NameRefused under the layout l, a "~" placed where l
+// keeps the users' folders (UserMarkPlaced). NameRefused is it under
+// OneStore, for the callers not yet handed the layout (R7g's; R7h
+// removes it).
+func NameRefusedIn(l place.StoreLayout, slug string) (why said.Said, ok bool) {
 	parts := strings.Split(slug, "/")
 	for i, part := range parts {
 		switch {
@@ -73,8 +81,8 @@ func NameRefused(slug string) (why said.Said, ok bool) {
 			return msgPageNameDevice.With(part), true
 		case strings.ContainsRune(part, ':'):
 			return msgPageNameColon.With(part), true
-		case strings.Contains(part, place.UserMark) && !(i == 1 && place.UserMarkPlaced(parts[0]+"/"+part)):
-			return msgPageNameTilde.With(slug, place.UserFolder("<name>")), true
+		case strings.Contains(part, place.UserMark) && !l.UserMarkPlaced(strings.Join(parts[:i+1], "/")):
+			return msgPageNameTilde.With(slug, l.UserFolder("<name>")), true
 		}
 	}
 	return why, false
@@ -84,9 +92,9 @@ func NameRefused(slug string) (why said.Said, ok bool) {
 // to move or import into), as a refusal: what NameRefused says of a name
 // a person may have typed, else that it is in a folder of Zonewiki's own
 // or a hidden one (msgPageHiddenFolder; quoted: with the name as Go
-// quotes it, msgPageHiddenFolderQuoted).
-func UnsafeRefusal(name string, quoted bool) error {
-	switch why, ok := NameRefused(name); {
+// quotes it, msgPageHiddenFolderQuoted); a "~" judged under the layout l.
+func UnsafeRefusal(l place.StoreLayout, name string, quoted bool) error {
+	switch why, ok := NameRefusedIn(l, name); {
 	case ok:
 		return refusal.RefuseSaid(refusal.RefusedInvalid, why)
 	case quoted:

@@ -179,7 +179,7 @@ func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group s
 	}
 	target = folder + "/" + slug
 	// A page that may be there (the store can't say) is no page to offer.
-	clean, _ := SafeSlug(target)
+	clean, _ := ac.SafeSlug(target)
 	if there, err := storage.Exists(context.Background(), ac.PageStore(), clean); !ac.PageNamed(target) || there || err != nil || !ac.CanWrite(user, target) {
 		return "", ""
 	}

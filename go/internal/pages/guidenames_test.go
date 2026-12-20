@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -71,10 +72,10 @@ func TestGuidesSkippedReadsAWrappedSkip(t *testing.T) {
 	t.Parallel()
 	notes := &storage.Skipped{Entries: []string{"notes: why"}, Pages: []string{"notes"}}
 	guide := &storage.Skipped{Entries: []string{"AGENTS: why"}, Pages: []string{"AGENTS"}}
-	if guidesSkipped("", fmt.Errorf("dev: %w", notes)) {
+	if guidesSkipped(place.OneStore, "", fmt.Errorf("dev: %w", notes)) {
 		t.Error("a wrapped skip of a page no guide can be: a guide missed")
 	}
-	if !guidesSkipped("", fmt.Errorf("dev: %w", guide)) {
+	if !guidesSkipped(place.OneStore, "", fmt.Errorf("dev: %w", guide)) {
 		t.Error("a wrapped skip of a guide: none missed")
 	}
 }

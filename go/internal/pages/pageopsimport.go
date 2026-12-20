@@ -68,8 +68,9 @@ func (pg *Pages) checkImportFolder(user access.Asker, folder string) (ImportInto
 	if !ok {
 		return ImportInto{}, refusal.RefuseAs(refusal.RefusedNotFound, msgPageFolderNotYours, folder, pg.NotYoursFolder(folder))
 	}
-	to := ImportInto{folder: folder, home: up.Home(), Up: up}
-	if upFolder, ok := up.Folder(); !ok || strings.EqualFold(folder, upFolder) {
+	l := pg.Layout()
+	to := ImportInto{folder: folder, home: l.Home(up), Up: up}
+	if upFolder, ok := l.Folder(up); !ok || strings.EqualFold(folder, upFolder) {
 		return ImportInto{}, refusal.Refuse(msgImportFolderIsPlace, folder)
 	}
 	// Only a folder the store holds nothing in is new: one it couldn't

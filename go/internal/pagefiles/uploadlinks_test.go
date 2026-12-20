@@ -46,7 +46,7 @@ func TestResolveUploadResolves(t *testing.T) {
 		if want == "" {
 			want = c.href
 		}
-		if href, ok := UploadHref(c.p, c.pageRel, c.name); !ok || href != want {
+		if href, ok := UploadHref(place.OneStore, c.p, c.pageRel, c.name); !ok || href != want {
 			t.Errorf("UploadHref(%v, %q, %q) = %q, %v; want %q", c.p, c.pageRel, c.name, href, ok, want)
 		}
 	}
@@ -139,7 +139,7 @@ func TestUploadHrefRefuses(t *testing.T) {
 		{place.PlaceOfTask("t1"), "_tasks/files/t1/x.md", "a.png"},
 		{place.Everyone(), "spaces/dev/x.md", "a.png"},
 	} {
-		if href, ok := UploadHref(c.p, c.pageRel, c.name); ok || href != "" {
+		if href, ok := UploadHref(place.OneStore, c.p, c.pageRel, c.name); ok || href != "" {
 			t.Errorf("UploadHref(%v, %q, %q) = %q, %v; want refused", c.p, c.pageRel, c.name, href, ok)
 		}
 	}
@@ -190,7 +190,7 @@ func FuzzResolveUpload(f *testing.F) {
 		if up.WikiGuide() {
 			up = place.Everyone()
 		}
-		rel := UploadRel(up, name)
+		rel := UploadRel(place.OneStore, up, name)
 		if !uploadLinkName(name) || strings.Contains(name, "/") || rel == "" {
 			t.Fatalf("ResolveUpload(%v, %q, %q) = %q: no upload's name", pg.p, pg.pageRel, href, name)
 		}
@@ -203,7 +203,7 @@ func FuzzResolveUpload(f *testing.F) {
 		if err != nil || path.Join(path.Dir(pg.pageRel), plain) != rel {
 			t.Fatalf("ResolveUpload(%v, %q, %q) = %q, not %q", pg.p, pg.pageRel, href, name, rel)
 		}
-		back, ok := UploadHref(pg.p, pg.pageRel, name)
+		back, ok := UploadHref(place.OneStore, pg.p, pg.pageRel, name)
 		if !ok {
 			t.Fatalf("UploadHref(%v, %q, %q) refused", pg.p, pg.pageRel, name)
 		}
@@ -224,7 +224,7 @@ func FuzzUploadHref(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, i uint8, name string) {
 		pg := uploadLinksPages[int(i)%len(uploadLinksPages)]
-		href, ok := UploadHref(pg.p, pg.pageRel, name)
+		href, ok := UploadHref(place.OneStore, pg.p, pg.pageRel, name)
 		_, keeps := pg.p.Uploads()
 		linkable := keeps && pg.p != place.PlaceOfTask("t1") || pg.p.WikiGuide()
 		if want := linkable && uploadLinkName(name); ok != want {

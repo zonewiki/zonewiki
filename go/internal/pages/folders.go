@@ -6,6 +6,7 @@ package pages
 
 import (
 	"context"
+	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -27,11 +28,11 @@ func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderA
 	if folder == "" {
 		prefix = ""
 	}
-	space := pg.PlaceOf(prefix + "x")
+	space, l := pg.PlaceOf(prefix+"x"), pg.Layout()
 	counts := map[string]int{}
 	for _, p := range rq.PageFiles(pg.Shared) {
 		rest, in := strings.CutPrefix(p.Slug, prefix)
-		if !in || !space.Lists(pg.PlaceOf(p.Slug)) || pg.HiddenPage(rq, p.Slug) {
+		if !in || !l.Lists(space, pg.PlaceOf(p.Slug)) || pg.HiddenPage(rq, p.Slug) {
 			continue
 		}
 		sub, _, deeper := strings.Cut(rest, "/")
@@ -60,10 +61,11 @@ func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderA
 // found. dir "" is the wiki's top: a page of the main space found anywhere,
 // its folder walked without spaces/ (WalkMainPages), where none is.
 func (pg *Pages) FoundFolder(rq *shared.Req, dir string) (found string, ok bool) {
+	l := pg.Layout()
 	for f := dir; f != "."; f = path.Dir(f) {
 		space := pg.PlaceOf(path.Join(f, "x"))
 		find := func(p pagefiles.PageFile) bool {
-			ok = space.Lists(pg.PlaceOf(p.Slug)) && !pg.HiddenPage(rq, p.Slug)
+			ok = l.Lists(space, pg.PlaceOf(p.Slug)) && !pg.HiddenPage(rq, p.Slug)
 			return !ok
 		}
 		if f == "" {
@@ -120,13 +122,18 @@ func (pg *Pages) folderSummary(ctx context.Context, slug string, e pagefiles.Pag
 // folder holding nothing is none); an error where it couldn't list them,
 // never "none held".
 func (pg *Pages) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
-	folders, err := pg.PageStore().Folders(ctx, place.UsersDir)
+	l := pg.Layout()
+	users, named := l.PrivateSpaceFolder("u", "x") // spaces/~/u/x, ~/u/x: the users' folders' parent is two up
+	if !named {
+		return nil, errors.New("this layout keeps no users' folders")
+	}
+	folders, err := pg.PageStore().Folders(ctx, path.Dir(path.Dir(users)))
 	if err != nil {
 		return nil, err
 	}
 	held := make(map[string]bool, len(folders))
 	for _, f := range folders {
-		held[f] = true
+		held[l.UserFolder(path.Base(f))] = true // under SpaceStores ~/alice holds for ~/alice/home, as spaces/~/alice its private spaces
 	}
 	return held, nil
 }

@@ -41,7 +41,8 @@ type UploadPlan struct {
 	Copies []uploadCopy
 	names  map[string]map[string]string
 	host   string
-	files  storage.Files // the store the copies are read from, and where they go looked at
+	files  storage.Files     // the store the copies are read from, and where they go looked at
+	layout place.StoreLayout // the wiki's, the pages' rels read under it
 	// there: SpacedUploadLinks's exists for a page moving where it takes
 	// no copies (spacedUploadThere), whose relative links TakenText still
 	// writes as the file's address
@@ -73,9 +74,9 @@ type copyKey struct {
 // of one user, whose files their user alone sees wherever they stay: Place.SamePeople),
 // both keeping uploads (no one's keeps none: its files stay, seen by no
 // more people than before).
-func takesUploads(from, to place.Place) bool {
-	_, fromKeeps := from.Uploads()
-	_, toKeeps := to.Uploads()
+func takesUploads(l place.StoreLayout, from, to place.Place) bool {
+	_, fromKeeps := l.Uploads(from)
+	_, toKeeps := l.Uploads(to)
 	return !from.SamePeople(to) && fromKeeps && toKeeps
 }
 
@@ -170,14 +171,14 @@ func (pg *Pages) ownHost() string {
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
 func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
-	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost(), files: pg.FileStore()}
+	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost(), files: pg.FileStore(), layout: pg.Layout()}
 	plan.there = func(slug string, from place.Place) func(string) bool {
 		return pg.spacedUploadThere(slug, from, plan.host)
 	}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range slices.Sorted(maps.Keys(moved)) {
 		from, to := pg.PlaceOf(slug), pg.PlaceOf(moved[slug])
-		if !takesUploads(from, to) {
+		if !takesUploads(plan.layout, from, to) {
 			continue
 		}
 		text, err := pg.ReadPage(context.Background(), slug)
@@ -265,7 +266,7 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) [
 		}
 	}
 	for _, r := range relativeUploadRefs(masked, there) {
-		name, ok := pagefiles.ResolveUpload(from, slug, r.link)
+		name, ok := pagefiles.ResolveUploadIn(pg.Layout(), from, slug, r.link)
 		if folder, addressed := uploadsPlace(from).AddressFolder(); ok && addressed {
 			add(shownUpload{folder, uploadsPlace(from), name})
 		}
@@ -286,7 +287,7 @@ func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) f
 		if r, ok := parseUploadRef(target, host); ok {
 			p, _ = pg.AddressedPlace(r.Folder)
 			name = r.File
-		} else if name, ok = pagefiles.ResolveUpload(from, slug, target); ok {
+		} else if name, ok = pagefiles.ResolveUploadIn(pg.Layout(), from, slug, target); ok {
 			p = uploadsPlace(from)
 		} else {
 			return false
@@ -479,7 +480,7 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 	// (a folder, nothing, a look that failed) leaves it to the look at
 	// each name below and to the landing, which expects each copy's name
 	// absent: never written past.
-	if folder, _ := to.Uploads(); folder != "" {
+	if folder, _ := pg.Layout().Uploads(to); folder != "" {
 		if _, err := files.Stat(context.Background(), folder); err == nil {
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, folder)
 		}
@@ -495,7 +496,7 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 		}
 		rel, ok := pg.UploadPath(to, name)
 		if !ok {
-			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, pagefiles.UploadRel(to, name))
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, pagefiles.UploadRel(pg.Layout(), to, name))
 		}
 		c := uploadCopy{page: slug, Src: src.Rel, Rel: rel, to: to, size: src.Size}
 		if claimed[rel] {
@@ -557,7 +558,7 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 	}
 	var edits []edit
 	there := plan.takes(oldSlug, from)
-	if !takesUploads(from, to) && plan.there != nil {
+	if !takesUploads(plan.layout, from, to) && plan.there != nil {
 		there = plan.there(oldSlug, from) // no copies: a link left is read whole where its file is
 	}
 	for _, r := range UploadRefs(masked, plan.host, there) {
@@ -570,11 +571,11 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 		}
 	}
 	for _, r := range relativeUploadRefs(masked, there) {
-		name, ok := pagefiles.ResolveUpload(from, oldSlug, r.link)
+		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.link)
 		if !ok {
 			continue
 		}
-		href, ok := movedUploadHref(plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
+		href, ok := movedUploadHref(plan.layout, plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
 		if ok && href == r.link {
 			continue
 		}
@@ -612,7 +613,7 @@ func (plan UploadPlan) takes(oldSlug string, from place.Place) func(target strin
 			_, ok = taken[r.Folder+"/"+r.File]
 			return ok
 		}
-		name, ok := pagefiles.ResolveUpload(from, oldSlug, target)
+		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, target)
 		key, keyed := uploadKey(from, name)
 		_, in := taken[key]
 		return ok && keyed && in
@@ -631,7 +632,7 @@ const StagingPrefix = ".moving-"
 // log; they were never served nor committed (the temp files of uploads'
 // writes a kill cut off: SweepAtStart).
 func (pg *Pages) DropStagedCopies() {
-	for _, glob := range place.UploadFolderGlobs() {
+	for _, glob := range pg.Layout().UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(pg.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
 			staged, _ := filepath.Glob(filepath.Join(dir, StagingPrefix+"*"))

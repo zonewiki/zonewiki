@@ -16,6 +16,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -27,8 +28,9 @@ import (
 // (guidesSkipped); none, and no error, for a folder not there.
 func (pg *Pages) GuidesIn(folder string) ([]string, error) {
 	var first, files []string
+	l := pg.Layout()
 	err := pg.PageStore().Names(context.Background(), storage.In(folder), func(slug string) bool {
-		switch guideKind(folder, slug) {
+		switch guideKind(l, folder, slug) {
 		case 1:
 			first = append(first, slug)
 		case 2:
@@ -36,7 +38,7 @@ func (pg *Pages) GuidesIn(folder string) ([]string, error) {
 		}
 		return true
 	})
-	if err != nil && guidesSkipped(folder, err) {
+	if err != nil && guidesSkipped(l, folder, err) {
 		return nil, err
 	}
 	slices.Sort(first)
@@ -45,14 +47,15 @@ func (pg *Pages) GuidesIn(folder string) ([]string, error) {
 }
 
 // guideKind: what the page slug in folder is of its guides (GuidesIn): 2
-// a folder's guide file, 1 the wiki's guide page at the top (the rest of
-// access.GuideAtTop), 0 none.
-func guideKind(folder, slug string) int {
+// a folder's guide file, 1 the wiki's guide page in the main space's
+// folder under the layout l (the rest of access.GuideAtTop: the top under
+// OneStore, main under SpaceStores), 0 none.
+func guideKind(l place.StoreLayout, folder, slug string) int {
 	name := path.Base(slug) + ".md"
 	switch {
 	case access.GuideFiles[strings.ToLower(name)]:
 		return 2
-	case folder == "" && access.GuideAtTop(name):
+	case folder == l.MainFolder() && access.GuideAtTop(name):
 		return 1
 	}
 	return 0
@@ -63,12 +66,12 @@ func guideKind(folder, slug string) int {
 // naming only pages, by their slugs, that can be none (guideKind); a
 // folder it couldn't go into, an entry it doesn't name, any other error
 // may hide one.
-func guidesSkipped(folder string, err error) bool {
+func guidesSkipped(l place.StoreLayout, folder string, err error) bool {
 	sk, ok := storage.SkippedOf(err)
 	if !ok || len(sk.Folders) > 0 || len(sk.Pages) != len(sk.Entries) {
 		return true
 	}
-	return slices.ContainsFunc(sk.Pages, func(slug string) bool { return guideKind(folder, slug) != 0 })
+	return slices.ContainsFunc(sk.Pages, func(slug string) bool { return guideKind(l, folder, slug) != 0 })
 }
 
 // GuidedFolders: the folders holding a guide of their own (GuidesIn), the
@@ -77,13 +80,13 @@ func guidesSkipped(folder string, err error) bool {
 // found where it is a storage.Skipped (a folder it couldn't read: a list
 // shown keeps what it was handed), none with any other.
 func (pg *Pages) GuidedFolders() ([]string, error) {
-	seen := map[string]bool{}
+	seen, l := map[string]bool{}, pg.Layout()
 	err := pg.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
 		folder, name := "", slug
 		if i := strings.LastIndex(slug, "/"); i >= 0 {
 			folder, name = slug[:i], slug[i+1:]
 		}
-		if guideKind(folder, name) != 0 {
+		if guideKind(l, folder, name) != 0 {
 			seen[folder] = true
 		}
 		return true

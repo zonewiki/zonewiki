@@ -59,7 +59,7 @@ func (sh *Shared) UploadPlace(user access.Asker, page string) (place.Place, bool
 	if p.WikiGuide() {
 		p = place.Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
 	}
-	if _, keeps := p.Uploads(); keeps && sh.Sees(p, user) {
+	if _, keeps := sh.Layout().Uploads(p); keeps && sh.Sees(p, user) {
 		return p, true
 	}
 	return place.Place{}, false
@@ -98,7 +98,7 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, 
 // with it, logged.
 func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, error) {
 	var writes []storage.Write
-	files := sh.FileStore()
+	files, l := sh.FileStore(), sh.Layout()
 	for _, m := range moved {
 		from := m.From
 		if by := sh.UnsavedBy(m.ID); m.New && by != "" {
@@ -106,8 +106,8 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, erro
 		} else if m.New {
 			continue
 		}
-		src, named := place.TaskFilesFolder(from, m.ID)
-		dest, _ := place.TaskFilesFolder(m.To, m.ID)
+		src, named := l.TaskFilesFolder(from, m.ID)
+		dest, _ := l.TaskFilesFolder(m.To, m.ID)
 		if !named {
 			// An id no folder is named (stored by hand, or a snapshot's): no files are
 			// kept for it (KeptFolder), and "../../x" names none of a task's.
@@ -119,7 +119,7 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, erro
 		}
 		var stays []string
 		err := files.Entries(context.Background(), storage.Under(src), func(e storage.Entry) bool {
-			if name, ok := place.UploadIn(e.Rel, pagefiles.UploadFolderPart); e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) {
+			if name, ok := l.UploadIn(e.Rel, pagefiles.UploadFolderPart); e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) {
 				stays = append(stays, e.Rel)
 			} else {
 				writes = append(writes, storage.Write{Rel: dest + strings.TrimPrefix(e.Rel, src), From: e.Rel, MayFail: true})
@@ -153,8 +153,8 @@ func (sh *Shared) KeptRel(p place.Place, file string) string {
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
 func (sh *Shared) UploadOf(rel string) (place.Place, string, bool) {
 	name := pagefiles.BaseName(rel)
-	p := sh.PlaceOf(rel)
-	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || pagefiles.UploadRel(p, name) != rel {
+	p, l := sh.PlaceOf(rel), sh.Layout()
+	if _, keeps := l.Uploads(p); !keeps || !pagefiles.UploadNamed(name) || pagefiles.UploadRel(l, p, name) != rel {
 		return place.Place{}, "", false
 	}
 	return p, name, true
@@ -191,10 +191,10 @@ func (sh *Shared) MayUndoUpload(user access.Asker, rel string) bool {
 // the wiki, is no upload; a writer lands the file as a Write, whose rel
 // the store refuses through a link.
 func (sh *Shared) UploadPath(p place.Place, name string) (string, bool) {
-	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || sh.Settings().TasksClosed(p) {
+	if !pagefiles.UploadNamed(name) || sh.Settings().TasksClosed(p) {
 		return "", false
 	}
-	rel := sh.KeptRel(p, name)
+	rel := sh.KeptRel(p, name) // "" for a place that keeps none (KeptFolder)
 	return rel, rel != ""
 }
 

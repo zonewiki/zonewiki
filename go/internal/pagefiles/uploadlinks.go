@@ -41,7 +41,15 @@ import (
 // string compared with pageRel, so a page's path in another case
 // ("Spaces/Dev/x.md", as PlaceOf folds it) resolves as its place's.
 func ResolveUpload(p place.Place, pageRel, href string) (name string, ok bool) {
-	inside, ok := pageInPlace(p, pageRel)
+	return ResolveUploadIn(place.OneStore, p, pageRel, href)
+}
+
+// ResolveUploadIn: ResolveUpload under the layout l, pageRel read as l
+// keeps it (under SpaceStores a main page's is main/…). ResolveUpload is
+// it under OneStore, for the callers not yet handed the layout (R7g's;
+// R7h removes it).
+func ResolveUploadIn(l place.StoreLayout, p place.Place, pageRel, href string) (name string, ok bool) {
+	inside, ok := pageInPlace(l, p, pageRel)
 	if !ok {
 		return "", false
 	}
@@ -65,7 +73,7 @@ func ResolveUpload(p place.Place, pageRel, href string) (name string, ok bool) {
 			at = append(at, part)
 		}
 	}
-	if len(at) != 2 || at[0] != "_assets" || !uploadLinkName(at[1]) || UploadRel(p, at[1]) == "" {
+	if len(at) != 2 || at[0] != "_assets" || !uploadLinkName(at[1]) {
 		return "", false
 	}
 	return at[1], true
@@ -103,8 +111,8 @@ func uploadLinkParts(href string) ([]string, bool) {
 // can have, a page not in p's folder, no one's place or a task's. A
 // personal p for a page of its user's private space isn't caught (see
 // ResolveUpload): the link it writes is one the right p refuses.
-func UploadHref(p place.Place, pageRel, name string) (string, bool) {
-	inside, ok := pageInPlace(p, pageRel)
+func UploadHref(l place.StoreLayout, p place.Place, pageRel, name string) (string, bool) {
+	inside, ok := pageInPlace(l, p, pageRel)
 	if !ok || !uploadLinkName(name) {
 		return "", false
 	}
@@ -112,37 +120,45 @@ func UploadHref(p place.Place, pageRel, name string) (string, bool) {
 }
 
 // pageInPlace: the folders of the page kept at pageRel below the top of
-// p's folder, the one its uploads' folder is in (the wiki's top for
-// everyone's and the guide's); ok false where pageRel is no page's clean
-// path, isn't in that folder, or p keeps no uploads a page may link to (no
-// one's; a task's, where no page is).
-func pageInPlace(p place.Place, pageRel string) ([]string, bool) {
+// p's folder under the layout l, the one its uploads' folder is in (the
+// wiki's top for everyone's and the guide's under OneStore, main under
+// SpaceStores); ok false where pageRel is no page's clean path, isn't in
+// that folder, or p keeps no uploads a page may link to (no one's; a
+// task's, where no page is).
+func pageInPlace(l place.StoreLayout, p place.Place, pageRel string) ([]string, bool) {
 	dirs, ok := pageDirs(pageRel)
 	switch {
 	case !ok:
 		return nil, false
-	case p.WikiGuide() || p.Shared():
-		// the guide's uploads are the main space's (UploadPlace); neither
-		// place has a page in spaces/ in any case (PlaceOf): a page below
-		// a first folder that, folded, makes a path in it a made space's
-		if len(dirs) > 0 && place.InSpaceFolder(place.FoldName(dirs[0])+"/x") {
+	case p.WikiGuide():
+		p = place.Everyone() // the guide's uploads are the main space's (UploadPlace)
+	case !p.Shared() && !p.Personal() && !p.ForMembers():
+		return nil, false // no one's, a task's: no page links to their uploads
+	}
+	uploads, ok := l.Uploads(p)
+	top, isFolder := strings.CutSuffix("/"+uploads, "/_assets")
+	top = strings.TrimPrefix(top, "/")
+	switch {
+	case !ok || !isFolder:
+		return nil, false
+	case top == "":
+		// the main space at the wiki's top (OneStore): no page of its is
+		// in spaces/ (PlaceOf): a page below a first folder that, folded,
+		// makes a path in it a made space's
+		if len(dirs) > 0 && l.InSpaceFolder(place.FoldName(dirs[0])+"/x") {
 			return nil, false
 		}
 		return dirs, true
-	case !p.Personal() && !p.ForMembers():
-		return nil, false // no one's, a task's: no page links to their uploads
-	}
-	uploads, ok := p.Uploads()
-	top, isFolder := strings.CutSuffix(uploads, "/_assets")
-	if !ok || !isFolder || top == "" {
-		return nil, false
 	}
 	topParts := strings.Split(top, "/")
 	if len(dirs) < len(topParts) {
 		return nil, false
 	}
 	for i, t := range topParts {
-		if !strings.EqualFold(dirs[i], t) { // t is a folded name: PlaceOf's fold
+		// t is a folded name under OneStore: PlaceOf's fold; under
+		// SpaceStores p is PlaceOf(pageRel), which folds nothing, so a
+		// rel in another case has no place here
+		if !strings.EqualFold(dirs[i], t) {
 			return nil, false
 		}
 	}

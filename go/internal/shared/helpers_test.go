@@ -86,7 +86,7 @@ func answersOf(cn *Shared, p place.Place, user access.Asker, dir string) placeAn
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
 		from: access.NewFrom(p), home: p.Home(), indexName: p.IndexName(), who: cn.PlaceWho(p).String(), opens: cn.WhoOpens(p),
 		name: access.PlaceName(p), icon: access.PlaceIcon(p), label: cn.FolderLabel(p, dir), homeText: access.HomeText(p),
-		uploadRel: pagefiles.UploadRel(p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
+		uploadRel: pagefiles.UploadRel(place.OneStore, p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
 	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder
 	}

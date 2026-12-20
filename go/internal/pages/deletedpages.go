@@ -93,14 +93,14 @@ func (pg *Pages) deletedHistory() (storage.History, bool) {
 // deletions' lock. False where the history couldn't give them, or a commit
 // landed meanwhile (head is no longer the newest): nothing kept then.
 func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head storage.Version) bool {
-	all, removals, err := deletedRemovals(ctx, h, pg.deletions.head)
+	all, removals, err := deletedRemovals(ctx, pg.Layout(), h, pg.deletions.head)
 	if err != nil {
 		return false
 	}
 	if now, err := h.Head(ctx); err != nil || now != head {
 		return false
 	}
-	newer := deletedPagesOf(removals, pg.FmtDate, pg.deletions.titles)
+	newer := deletedPagesOf(pg.Layout(), removals, pg.FmtDate, pg.deletions.titles)
 	if all { // the first look, or a history that was rewritten
 		pg.deletions.pages = nil
 	}
@@ -119,7 +119,7 @@ func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head stor
 // known (all with known "", and where known is no longer in the newest
 // commit's line: all true then), newest first, the pages' with their last
 // texts (deletedTexts). Only a failed walk is an error.
-func deletedRemovals(ctx context.Context, h storage.History, known string) (all bool, rs []storage.Removal, err error) {
+func deletedRemovals(ctx context.Context, l place.StoreLayout, h storage.History, known string) (all bool, rs []storage.Removal, err error) {
 	walk := func(after string) error {
 		rs = nil
 		return h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: storage.Version(after)}, func(rm storage.Removal) bool {
@@ -136,7 +136,7 @@ func deletedRemovals(ctx context.Context, h storage.History, known string) (all 
 	if err != nil {
 		return false, nil, err
 	}
-	deletedTexts(ctx, h, after, rs)
+	deletedTexts(ctx, l, h, after, rs)
 	return after == "", rs, nil
 }
 
@@ -146,10 +146,10 @@ func deletedRemovals(ctx context.Context, h storage.History, known string) (all 
 // a page's text is small, the uploads taken away may be gigabytes. Where
 // that walk fails, each keeps ErrDeletedTextUnread (its title is then
 // asked one by one, addDeletedTitles).
-func deletedTexts(ctx context.Context, h storage.History, after string, rs []storage.Removal) {
+func deletedTexts(ctx context.Context, l place.StoreLayout, h storage.History, after string, rs []storage.Removal) {
 	var dirs []string
 	for _, rm := range rs {
-		if slug, md := strings.CutSuffix(rm.Rel, ".md"); md && deletedPageName(slug) {
+		if slug, md := strings.CutSuffix(rm.Rel, ".md"); md && deletedPageName(l, slug) {
 			dirs = append(dirs, deletedFolderOf(rm.Rel))
 		}
 	}
@@ -194,7 +194,7 @@ var errDeletedTextUnread = errors.New("the last text was not read")
 // lists a slug's newest event that did. Each page's title, as its last
 // text read with the removal gives it, goes into titles (by parent and
 // slug; "" for none): not where that text couldn't be read.
-func deletedPagesOf(removals []storage.Removal, day func(time.Time) string, titles map[string]string) []DeletedPage {
+func deletedPagesOf(l place.StoreLayout, removals []storage.Removal, day func(time.Time) string, titles map[string]string) []DeletedPage {
 	deleted := map[string]bool{}
 	var out []DeletedPage
 	for _, rm := range removals {
@@ -202,7 +202,7 @@ func deletedPagesOf(removals []storage.Removal, day func(time.Time) string, titl
 			continue
 		}
 		slug := strings.TrimSuffix(rm.Rel, ".md")
-		if deleted[slug] || !deletedPageName(slug) {
+		if deleted[slug] || !deletedPageName(l, slug) {
 			continue
 		}
 		deleted[slug] = rm.To == ""
@@ -234,14 +234,14 @@ func deletedTitleOf(text string, err error, slug string) (string, bool) {
 // task's files' at the top and in every space), a user's mark only where
 // it may be. Anything else git holds as .md is no page Deleted Pages lists
 // or brings back.
-func deletedPageName(slug string) bool {
+func deletedPageName(l place.StoreLayout, slug string) bool {
 	parts := strings.Split(slug, "/")
 	for i, part := range parts {
 		if !pagefiles.PagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
 			return false
 		}
 	}
-	return place.UserMarkPlaced(slug)
+	return l.UserMarkPlaced(slug)
 }
 
 // addDeletedTitles gives each page its title as its last version has it,
@@ -278,7 +278,7 @@ func (pg *Pages) addDeletedTitles(ctx context.Context, h storage.History, pages 
 func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date string, ok bool) {
 	rel := slug + ".md"
 	h, has := pg.deletedHistory()
-	if !has || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !pg.CanSeeInHistory(user, rel) {
+	if !has || strings.ContainsAny(rel, "\n\r") || !deletedPageName(pg.Layout(), slug) || !pg.CanSeeInHistory(user, rel) {
 		return "", "", "", false
 	}
 	var found storage.Removal
@@ -306,7 +306,7 @@ func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date
 func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version storage.Version, text string, ok bool) {
 	rel := slug + ".md"
 	h, has := pg.deletedHistory()
-	if strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) {
+	if strings.ContainsAny(rel, "\n\r") || !deletedPageName(pg.Layout(), slug) {
 		return "", "", false
 	}
 	at, isVersion := pg.PageVersion(slug, sha)

@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -79,7 +78,7 @@ func (pg *Pages) ListQuicknote(rq *shared.Req) []pagefiles.Quicknote {
 	}
 	var notes []pagefiles.Quicknote
 	for _, slug := range slugs {
-		m := place.QuicknoteRE.FindStringSubmatch(slug)
+		m := pg.Layout().QuicknoteRE().FindStringSubmatch(slug)
 		if m == nil || !pg.InQuicknote(rq.User, slug) || pg.HiddenPage(rq, slug) {
 			continue
 		}
@@ -131,7 +130,7 @@ func (pg *Pages) noshareIn(pages storage.Pages, slug string) bool {
 		// opened): hidden (the store's Stat below takes a link on the way
 		// for no page). A store that keeps no file for any page (SQLite)
 		// is asked below.
-		_, named := access.SafeSlug(slug)
+		_, named := pg.SafeSlug(slug)
 		return named
 	}
 	ctx := context.Background()
@@ -440,7 +439,7 @@ func (pg *Pages) NotYoursFolder(slug string) said {
 	if why, ok := pg.NoOnesFolder(slug); ok {
 		return why
 	}
-	if place.InSpaceFolder(strings.ToLower(path.Clean(slug))) {
+	if pg.Layout().InSpaceFolder(strings.ToLower(path.Clean(slug))) {
 		return msgFolderGroupNotYours.With()
 	}
 	return msgFolderUserNotYours.With()
@@ -453,12 +452,13 @@ func (pg *Pages) NotYoursFolder(slug string) said {
 // path all the same.
 func (pg *Pages) FolderChoices(rq *shared.Req) []pagefiles.FolderChoice {
 	var own, wiki []pagefiles.FolderChoice
+	l := pg.Layout()
 	for _, f := range pg.pageFolders(rq) {
 		p := pg.PlaceOf(f + "/x")
-		_, kept := p.Folder()
+		_, kept := l.Folder(p)
 		switch {
 		case !pg.CanWrite(rq.Who(), f+"/x"):
-		case f == p.LinkedFolder() && (pg.Own(p, rq.Who()) || p.ForMembers()):
+		case f == l.LinkedFolder(p) && (pg.Own(p, rq.Who()) || p.ForMembers()):
 			own = append(own, pagefiles.FolderChoice{Path: f, Label: pg.FolderLabel(p, f)})
 		case p.Shared():
 			wiki = append(wiki, pagefiles.FolderChoice{Path: f})
@@ -489,7 +489,7 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 	// The folders of the user's groups are there before a page is.
 	if rq != nil && !rq.Sharing {
 		for _, p := range pg.SpacePlaces(rq.User) {
-			set[p.LinkedFolder()] = true
+			set[pg.Layout().LinkedFolder(p)] = true
 		}
 	}
 	// spaces/ itself is no place for a page: what is put there no one sees.

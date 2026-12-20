@@ -734,14 +734,14 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// names a private space's file by its user: privateSpaceFile,
 	// privateSpacesUser), place's and people's (the space book, which
 	// reads the private spaces' files) alone; and
-	// UserMark in package pagefiles's NameRefused, the wiki's own check that
+	// UserMark in package pagefiles's NameRefusedIn, the wiki's own check that
 	// a page's name has no "~" outside the users' folder, which builds no
 	// folder (UserMark there only, the other parts not).
 	named := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "UsersDir", "NoOwnersFolder")
 	})
 	for where, at := range s.outside(nil, func(n ast.Node) bool { return s.named(n, "UserMark") }) {
-		if where != "internal/pagefiles/pages.go NameRefused" {
+		if where != "internal/pagefiles/pages.go NameRefusedIn" {
 			named[where] = append(named[where], at...)
 		}
 	}

@@ -127,7 +127,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	uploads, _ := journal.Uploads()
 	folder, _ := journal.Folder()
 	address, _ := journal.AddressFolder()
-	got := []string{folder, journal.Home(), uploads, address, pagefiles.UploadRel(journal, "a b.png"),
+	got := []string{folder, journal.Home(), uploads, address, pagefiles.UploadRel(place.OneStore, journal, "a b.png"),
 		pagefiles.UploadURL(journal, "a b.png"), cn.UploadDir(journal), journal.User(), journal.Author(), journal.ListsOwner().String()}
 	want := []string{"spaces/~/alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", "spaces/~alice/journal",
 		"spaces/~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",

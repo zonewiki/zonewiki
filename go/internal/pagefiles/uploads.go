@@ -23,12 +23,14 @@ type UnsavedFile struct {
 // UnsavedKept: how long a folder stays its uploader's without a task.
 const UnsavedKept = 30 * 24 * time.Hour
 
-// UploadRel: file in a place's uploads, as its path in the wiki
-// ("spaces/dev/_assets/a.png"), and as its address: a task's files' at the
-// wiki's top whichever space keeps them (keptRel says where); "" for no
+// UploadRel: file in a place's uploads under the layout l, as its path
+// in the wiki ("spaces/dev/_assets/a.png", under SpaceStores
+// "dev/_assets/a.png"), and as its address: a task's files' at the wiki's
+// top whichever space keeps them (keptRel says where), under SpaceStores
+// none (its files' one rel is their owner's, KeptFolder); "" for no
 // one's, which keeps none.
-func UploadRel(p place.Place, file string) string {
-	folder, ok := p.Uploads()
+func UploadRel(l place.StoreLayout, p place.Place, file string) string {
+	folder, ok := l.Uploads(p)
 	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
@@ -44,8 +46,8 @@ func UploadRel(p place.Place, file string) string {
 // /uploads/ form (UploadAddressURL).
 func UploadURL(p place.Place, file string) string {
 	folder, ok := p.AddressFolder()
-	if !ok || UploadRel(p, file) == "" {
-		return "" // no one's: it keeps no uploads
+	if !ok || p.WikiGuide() {
+		return "" // no one's: it keeps no uploads; the guide's are the main space's (UploadPlace)
 	}
 	parts := []string{"_assets", file}
 	if folder != "" { // the main space's address: /_assets/…
@@ -62,7 +64,14 @@ func UploadURL(p place.Place, file string) string {
 // page UploadHref can't write a link from). Built from p and the name
 // alone, so it names no other place's file.
 func PageUploadURL(p place.Place, page, file string) string {
-	if href, ok := UploadHref(p, strings.Trim(page, "/"), file); ok {
+	return PageUploadURLIn(place.OneStore, p, page, file)
+}
+
+// PageUploadURLIn: PageUploadURL under the layout l, the page's rel read
+// as l keeps it. PageUploadURL is it under OneStore, for the callers not
+// yet handed the layout (R7g's; R7h removes it).
+func PageUploadURLIn(l place.StoreLayout, p place.Place, page, file string) string {
+	if href, ok := UploadHref(l, p, strings.Trim(page, "/"), file); ok {
 		return href
 	}
 	return UploadURL(p, file)
@@ -79,7 +88,7 @@ func UploadAddressURL(p place.Place, file string) string {
 		p = place.Everyone()
 	}
 	space, ok := p.UploadsSpace()
-	if !ok || UploadRel(p, file) == "" {
+	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
 	return strings.TrimSuffix(place.UploadsPrefix, "/") + mdtext.PathURL(append(strings.Split(space, "/"), file)...)

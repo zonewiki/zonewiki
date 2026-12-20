@@ -166,7 +166,7 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 	if err := pg.pathUnjudged(user, probe, name); err != nil {
 		return err
 	}
-	return pagefiles.UnsafeRefusal(name, quoted)
+	return pagefiles.UnsafeRefusal(pg.Layout(), name, quoted)
 }
 
 // pathUnjudged: where SafePath gave slug no file, the store's error for a
@@ -181,7 +181,7 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 // is told what they'd be told anyway, of nothing on the disk); nil
 // otherwise, and where the store says no page is there.
 func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
-	if _, named := access.SafeSlug(slug); !named || !pg.CanWrite(user, slug) {
+	if _, named := pg.SafeSlug(slug); !named || !pg.CanWrite(user, slug) {
 		return nil
 	}
 	_, err := pg.PageStore().Stat(context.Background(), path.Clean(slug))
@@ -590,7 +590,7 @@ func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, grou
 	}
 	// In on's own folder, where its readers are: never the user's own for
 	// a page of no space (the wiki's guide an admin writes).
-	if target, group = pg.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || p.LinkedFolder() == "" || target != p.LinkedFolder()+"/"+slug {
+	if target, group = pg.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || pg.Layout().LinkedFolder(p) == "" || target != pg.Layout().LinkedFolder(p)+"/"+slug {
 		return "", "", refusal.Refuse(msgPageNothingToMake)
 	}
 	if !pg.CanWrite(user, target) {
@@ -682,7 +682,7 @@ func (pg *Pages) pointIntoSpaceIn(l place.StoreLayout, slug, text string) (strin
 	if l != place.OneStore {
 		return text, nil
 	}
-	folder := pg.PlaceOf(slug).LinkedFolder()
+	folder := l.LinkedFolder(pg.PlaceOf(slug))
 	if folder == "" || pg.IsQuicknote(slug) || !strings.Contains(text, "[[") {
 		return text, nil
 	}

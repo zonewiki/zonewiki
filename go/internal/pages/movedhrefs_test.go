@@ -214,7 +214,7 @@ func TestAMovedUploadLinkThatCantBeWrittenAsItWasIsShortenedOrRefused(t *testing
 	if !ok {
 		t.Fatal("no key")
 	}
-	if h, ok := movedUploadHref(map[string]string{key: ".hidden"}, to, cn.PlaceOf("x"), cn.PlaceOf(to), true, "a.png", "_assets/a.png"); ok {
+	if h, ok := movedUploadHref(cn.Layout(), map[string]string{key: ".hidden"}, to, cn.PlaceOf("x"), cn.PlaceOf(to), true, "a.png", "_assets/a.png"); ok {
 		t.Errorf("a copy no link names written as %q", h)
 	}
 }
