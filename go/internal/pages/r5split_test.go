@@ -199,3 +199,49 @@ func TestR5SplitCommitsRenamesAskEachStore(t *testing.T) {
 		t.Errorf("commitsRenames of none: %v", got)
 	}
 }
+
+// A look at Deleted Pages that fails (dev's history can't say its head)
+// keeps what was read of dev as it was: the next look, the history back,
+// reads on from that head, not the whole history again.
+func TestR5SplitDeletedPagesKeepTheirReadOnAFailedLook(t *testing.T) {
+	pg := r5SplitPages(t)
+	alice := &shared.Req{User: access.AsUser("alice")}
+	r5SplitLand(t, pg, "alice", "dev/b.md", nil)
+	if got := pg.DeletedPagesFor(alice); len(got) != 1 {
+		t.Fatalf("alice's deleted pages: %+v", got)
+	}
+	pg.deletions.Lock()
+	devRead := pg.deletions.stores["dev"]
+	devHead := devRead.head
+	pg.deletions.Unlock()
+	objects := filepath.Join(pg.Cfg.Data, "dev", ".git", "objects")
+	if err := os.Rename(objects, objects+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(objects, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := pg.DeletedPagesFor(alice); len(got) != 0 {
+		t.Errorf("alice's deleted pages with dev unreadable: %+v", got)
+	}
+	pg.deletions.Lock()
+	if sd := pg.deletions.stores["dev"]; sd != devRead || sd.head != devHead {
+		t.Errorf("dev's read after a failed look: %+v, want %+v kept", sd, devRead)
+	}
+	pg.deletions.Unlock()
+	if err := os.Remove(objects); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(objects+".aside", objects); err != nil {
+		t.Fatal(err)
+	}
+	r5SplitLand(t, pg, "alice", "dev/d.md", nil)
+	if got := pg.DeletedPagesFor(alice); len(got) != 2 {
+		t.Errorf("alice's deleted pages after dev/d: %+v", got)
+	}
+	pg.deletions.Lock()
+	defer pg.deletions.Unlock()
+	if sd := pg.deletions.stores["dev"]; sd != devRead || sd.head == devHead || len(sd.pages) != 2 {
+		t.Errorf("dev's read after dev/d: %+v, want the kept one read on", sd)
+	}
+}

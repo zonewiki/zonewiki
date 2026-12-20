@@ -93,8 +93,8 @@ type storeDeletions struct {
 // storeDeletionsOf: the deleted pages of the store key, read on from its
 // head where it moved (readDeletions); a store with no version yet has
 // none, and is left out (ok false) only where no store has one. False
-// where its history couldn't say: nothing of it kept then. Under
-// deletions' lock.
+// where its history couldn't say: what was read of it is kept as it was
+// then, so the next look reads on from there. Under deletions' lock.
 func (pg *Pages) storeDeletionsOf(ctx context.Context, key storage.StoreKey) ([]DeletedPage, bool) {
 	h, err := pg.HistoryIn(key)
 	if err != nil {
@@ -102,7 +102,6 @@ func (pg *Pages) storeDeletionsOf(ctx context.Context, key storage.StoreKey) ([]
 	}
 	head, err := h.Head(ctx)
 	if err != nil {
-		delete(pg.deletions.stores, key)
 		return nil, false
 	}
 	if head == "" {
@@ -113,7 +112,6 @@ func (pg *Pages) storeDeletionsOf(ctx context.Context, key storage.StoreKey) ([]
 		sd = &storeDeletions{}
 	}
 	if string(head) != sd.head && !pg.readDeletions(ctx, h, head, sd) {
-		delete(pg.deletions.stores, key)
 		return nil, false
 	}
 	pg.deletions.stores[key] = sd
