@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -218,9 +219,11 @@ func layoutNamesHasPrefix(s string, prefixes []string) bool {
 // user's folder joined to a name: under SpaceStores the personal space's
 // folder is ~/alice/home, and a private space ~/alice/journal lies beside
 // it, not in it (design-R7, F6). A join is UserFolder(…) (a layout's, or
-// any function so named) followed by + and a string starting "/" with a
-// name after it in the literal or in what is added next. A prefix alone,
-// UserFolder(…) + "/" as the last operand, is no join. Package place,
+// any function so named) followed, anywhere in a chain of +, by a string
+// starting "/" with a name after it in the literal or in what is added
+// next; or handed to path.Join or filepath.Join with more after it, or to
+// fmt.Sprintf with a "/" between two verbs (userFolderJoins). A prefix
+// alone, UserFolder(…) + "/" as the last operand, is no join. Package place,
 // which spells the folders, and the fixtures that build today's folders
 // (layoutTodayFolders) are not read; nor are tests.
 func TestNoUserFolderIsJoinedToAName(t *testing.T) {
@@ -249,7 +252,14 @@ func TestUserFolderJoinGuardRefusesItsPlants(t *testing.T) {
 		{`l.UserFolder(user) + "/journal"`, true},
 		{`place.OneStore.UserFolder(u) + "/" + s + "/index"`, true},
 		{`(l.UserFolder(user) + "/") + space`, true},
+		{`"x" + l.UserFolder(u) + "/" + s`, true},
+		{`path.Join(l.UserFolder(u), s)`, true},
+		{`filepath.Join(data, l.UserFolder(u), s)`, true},
+		{`fmt.Sprintf("%s/%s", l.UserFolder(u), s)`, true},
+		{`filepath.Join(data, l.UserFolder(u))`, false},
+		{`fmt.Sprintf("%s/", l.UserFolder(u))`, false},
 		{`strings.CutPrefix(p, l.UserFolder(user)+"/")`, false},
+		{`"in " + l.UserFolder(user) + "/"`, false},
 		{`l.PrivateSpaceFolder(user, space)`, false},
 		{`l.SpaceFolder(name) + "/" + rest`, false},
 	} {
@@ -261,7 +271,11 @@ func TestUserFolderJoinGuardRefusesItsPlants(t *testing.T) {
 }
 
 // userFolderJoins: where src, the file file, joins a user's folder to a
-// name.
+// name: in a chain of + (parenthesized parts read as one chain), a
+// UserFolder(…) followed by a string starting "/" with a name after it
+// or more added; path.Join or filepath.Join with a UserFolder(…) and
+// anything after it; fmt.Sprintf with a UserFolder(…) argument and a
+// "%…/%" in its format.
 func userFolderJoins(file, src string) []string {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
@@ -269,23 +283,65 @@ func userFolderJoins(file, src string) []string {
 		return []string{err.Error()}
 	}
 	var found []string
+	refuse := func(n ast.Node) {
+		found = append(found, fset.Position(n.Pos()).String()+": a user's folder joined to a name: ask the layout's PrivateSpaceFolder (or PrivateStoresFolder)")
+	}
 	ast.Inspect(f, func(n ast.Node) bool {
-		outer, ok := n.(*ast.BinaryExpr)
-		if !ok || outer.Op != token.ADD {
-			return true
-		}
-		// outer is a + whose left operand, unparenthesized, may be
-		// UserFolder(…) + "/…" itself (a further name added) or the call.
-		if inner, ok := ast.Unparen(outer.X).(*ast.BinaryExpr); ok && inner.Op == token.ADD && userFolderCall(inner.X) && userFolderSlashLit(inner.Y) != "" {
-			found = append(found, fset.Position(outer.Pos()).String()+": a user's folder joined to a name: ask the layout's PrivateSpaceFolder (or PrivateStoresFolder)")
-			return false
-		}
-		if userFolderCall(outer.X) && len(userFolderSlashLit(outer.Y)) > 1 {
-			found = append(found, fset.Position(outer.Pos()).String()+": a user's folder joined to a name: ask the layout's PrivateSpaceFolder (or PrivateStoresFolder)")
+		switch x := n.(type) {
+		case *ast.BinaryExpr:
+			if x.Op != token.ADD {
+				return true
+			}
+			ops := userFolderChain(x)
+			for i := 0; i+1 < len(ops); i++ {
+				if lit := userFolderSlashLit(ops[i+1]); userFolderCall(ops[i]) && lit != "" && (len(lit) > 1 || i+2 < len(ops)) {
+					refuse(x)
+					break
+				}
+			}
+			return false // the chain's parts read whole
+		case *ast.CallExpr:
+			if userFolderJoinCall(x) {
+				refuse(x)
+			}
 		}
 		return true
 	})
 	return found
+}
+
+// userFolderChain: the operands of the chain of + at e, left to right,
+// parentheses looked through.
+func userFolderChain(e ast.Expr) []ast.Expr {
+	if b, ok := ast.Unparen(e).(*ast.BinaryExpr); ok && b.Op == token.ADD {
+		return append(userFolderChain(b.X), userFolderChain(b.Y)...)
+	}
+	return []ast.Expr{e}
+}
+
+// userFolderJoinCall: call is path.Join or filepath.Join with a
+// UserFolder(…) before its last argument, or fmt.Sprintf with one among
+// its arguments and a "/" between two verbs in its format.
+func userFolderJoinCall(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, _ := sel.X.(*ast.Ident)
+	switch {
+	case pkg == nil:
+		return false
+	case (pkg.Name == "path" || pkg.Name == "filepath") && sel.Sel.Name == "Join":
+		return slices.ContainsFunc(call.Args[:max(len(call.Args)-1, 0)], userFolderCall)
+	case pkg.Name == "fmt" && sel.Sel.Name == "Sprintf" && len(call.Args) > 1:
+		lit, ok := call.Args[0].(*ast.BasicLit)
+		if !ok {
+			return false
+		}
+		format, err := strconv.Unquote(lit.Value)
+		return err == nil && regexp.MustCompile(`%[a-z]/%`).MatchString(format) && slices.ContainsFunc(call.Args[1:], userFolderCall)
+	}
+	return false
 }
 
 // userFolderCall: e is a call of a function or method named UserFolder.
