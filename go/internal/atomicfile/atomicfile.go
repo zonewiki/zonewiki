@@ -61,7 +61,9 @@ func WriteFromSynced(path string, r io.Reader, mode os.FileMode) error {
 	return writeFrom(path, r, mode, syncFile)
 }
 
-// CreateFrom: a new file at path with r's bytes (0o666 less the umask),
+// CreateFrom: a new file at path with r's bytes, its mode perm less the
+// umask from the temp file's creation on (0o600: no moment readable by
+// others),
 // never written over one that is there: the bytes go to a temp file beside
 // it (TempGlob), synced to disk when synced, which is then linked under
 // path; a name already there is an error (os.ErrExist), as an O_EXCL
@@ -69,8 +71,8 @@ func WriteFromSynced(path string, r io.Reader, mode os.FileMode) error {
 // kill, a crash of the host, a full disk) leaves nothing under path, at
 // most a temp file (TempsIn). Returns how many bytes it wrote. Its folder
 // isn't synced: a write's Land syncs it.
-func CreateFrom(path string, r io.Reader, synced bool) (int64, error) {
-	s, err := stageNew(path, r, synced)
+func CreateFrom(path string, r io.Reader, perm os.FileMode, synced bool) (int64, error) {
+	s, err := stageNew(path, r, perm, synced)
 	if err == nil {
 		err = s.place(false)
 	}

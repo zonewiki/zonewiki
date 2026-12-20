@@ -58,22 +58,31 @@ type movePairings struct {
 }
 
 // MovePairingOf: the pairing of the move id whose part in the store key
-// is version: found where id is one (history.SequenceIDOf), its file
-// reads and parses, names id, and key and version are its From's or
-// its To's. False for anything else, never an error: a pairing that
-// can't be read is no pair for showing, never a pair.
+// is version (a commit whose mark names id: history.CommitMark.Move),
+// for either side of it, the old names' and the new: found where id is
+// one (history.SequenceIDOf), its file reads and parses, names id, and
+// key and version are its From's or its To's (holds). False for
+// anything else, never an error: a pairing that can't be read is no pair
+// for showing, never a pair. Nothing in it is a reader's to be told
+// as it is: who may read which side's names is the caller's to ask.
 func (st *Store) MovePairingOf(key storage.StoreKey, version storage.Version, id string) (MovePairing, bool) {
 	if id == "" || history.SequenceIDOf(id) != id || version == "" {
 		return MovePairing{}, false
 	}
 	p, ok := st.readMovePairing(st.StatePath(movesFolder, id+".json"))
-	switch {
-	case !ok || p.ID != id:
+	if !ok || p.ID != id || !p.From.holds(key, version) && !p.To.holds(key, version) {
 		return MovePairing{}, false
-	case p.From == MoveSide{Store: key, Version: version}, p.To == MoveSide{Store: key, Version: version}:
-		return p, true
 	}
-	return MovePairing{}, false
+	return p, true
+}
+
+// holds: the side's part is the version of the store key: its own, or
+// any of key's where the part was noted without one (in place before
+// its commit was known: storage.ErrNotCommitted, or the start finding
+// its files as recorded), whose commit carries the id all the same
+// where one does.
+func (s MoveSide) holds(key storage.StoreKey, version storage.Version) bool {
+	return s.Store == key && (s.Version == version || s.Version == "")
 }
 
 // readMovePairing: the pairing in the file path, from the cache or read
@@ -179,7 +188,7 @@ func (st *Store) writeMovePairing(p MovePairing) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	_, err = atomicfile.CreateFrom(path, bytes.NewReader(b), true)
+	_, err = atomicfile.CreateFrom(path, bytes.NewReader(b), 0o600, true)
 	if errors.Is(err, fs.ErrExist) {
 		if there, rerr := os.ReadFile(path); rerr != nil || !bytes.Equal(there, b) {
 			return fmt.Errorf("a move's pairing %s, another there: %w: written once", p.ID, err)
@@ -187,8 +196,9 @@ func (st *Store) writeMovePairing(p MovePairing) error {
 	} else if err != nil {
 		return err
 	}
-	// CreateFrom makes it 0666 less the umask: made 0600 here, again when
-	// written again (a chmod that failed before is mended).
+	// Made 0600 by CreateFrom from its first byte; made so again here
+	// where it was there (one an older Zonewiki linked in at 0666 less
+	// the umask, or a chmod that failed before).
 	if err := os.Chmod(path, 0o600); err != nil {
 		return err
 	}

@@ -324,3 +324,34 @@ func TestMovePairingCacheStartsAgainWhenFull(t *testing.T) {
 		t.Errorf("%d cached after the one past the most, want 1", n)
 	}
 }
+
+// A side noted without a version (its part in place before its commit
+// was known) is found for a version of its store all the same, from
+// either side: the commit there carries the id, and history pairs it
+// both ways; the other side is found by its own version alone, and no
+// version of a third store nor an empty one finds either.
+func TestMovePairingOfASideWithoutVersion(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	const id = "0123456789abcdef"
+	mainV := movePairingHead(main)
+	p := MovePairing{ID: id, User: "alice", From: MoveSide{Store: "main", Version: mainV}, To: MoveSide{Store: "dev"},
+		Pairs: [][2]string{{"main/a.md", "dev/a.md"}}}
+	if err := st.writeMovePairing(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		key     storage.StoreKey
+		version storage.Version
+		found   bool
+	}{
+		{"main", mainV, true},
+		{"dev", "1111111111111111111111111111111111111111", true},
+		{"main", "1111111111111111111111111111111111111111", false},
+		{"dev", "", false},
+		{"~/alice/home", mainV, false},
+	} {
+		if got, ok := st.MovePairingOf(c.key, c.version, id); ok != c.found || ok && got.To != p.To {
+			t.Errorf("MovePairingOf(%s, %s) = %+v, %v; want found %v", c.key, c.version, got, ok, c.found)
+		}
+	}
+}

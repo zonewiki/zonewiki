@@ -61,7 +61,7 @@ func StageNew(paths []string, open func(i int) (io.ReadCloser, error), synced bo
 			return nil, err
 		}
 		defer r.Close()
-		return stageNew(paths[i], r, synced)
+		return stageNew(paths[i], r, 0o666, synced)
 	})
 }
 
@@ -128,8 +128,8 @@ func stageBy(path string, mode os.FileMode, synced bool, write func(tmp *os.File
 
 // stageNew: r's bytes in a temp file beside path, made as a new file
 // (0o666 less the umask), synced when synced, for Place to link.
-func stageNew(path string, r io.Reader, synced bool) (*Staged, error) {
-	tmp, err := createTemp(path, 0o666)
+func stageNew(path string, r io.Reader, perm os.FileMode, synced bool) (*Staged, error) {
+	tmp, err := createTemp(path, perm)
 	if err != nil {
 		return nil, err
 	}

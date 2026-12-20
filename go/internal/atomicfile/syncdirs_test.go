@@ -211,19 +211,19 @@ func TestCreateFromNamesOnlyAWholeFile(t *testing.T) {
 		namedAtSync = namedAtSync || err == nil
 		return nil
 	})
-	if n, err := CreateFrom(p, &createFromCut{}, true); err == nil || n != 0 || len(*seen) != 0 {
+	if n, err := CreateFrom(p, &createFromCut{}, 0o666, true); err == nil || n != 0 || len(*seen) != 0 {
 		t.Errorf("cut off: %d, %v, synced %q", n, err, *seen)
 	}
 	if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a cut-off copy left its name: %v", err)
 	}
-	if n, err := CreateFrom(p, strings.NewReader("whole"), false); err != nil || n != 5 || len(*seen) != 0 {
+	if n, err := CreateFrom(p, strings.NewReader("whole"), 0o666, false); err != nil || n != 5 || len(*seen) != 0 {
 		t.Errorf("unsynced: %d, %v, synced %q", n, err, *seen)
 	}
-	if n, err := CreateFrom(q, strings.NewReader("bee"), true); err != nil || n != 3 || len(*seen) != 1 || namedAtSync {
+	if n, err := CreateFrom(q, strings.NewReader("bee"), 0o666, true); err != nil || n != 3 || len(*seen) != 1 || namedAtSync {
 		t.Errorf("synced: %d, %v, synced %q, named at its sync %v", n, err, *seen, namedAtSync)
 	}
-	if _, err := CreateFrom(p, strings.NewReader("other"), true); !errors.Is(err, os.ErrExist) {
+	if _, err := CreateFrom(p, strings.NewReader("other"), 0o666, true); !errors.Is(err, os.ErrExist) {
 		t.Errorf("a name there: %v", err)
 	}
 	if b, _ := os.ReadFile(p); string(b) != "whole" {

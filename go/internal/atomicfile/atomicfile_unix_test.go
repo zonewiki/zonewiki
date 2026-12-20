@@ -240,3 +240,25 @@ func TestOnlyTheDurableWriteSyncs(t *testing.T) {
 		t.Errorf("its mode: %o", st.Mode().Perm())
 	}
 }
+
+// CreateFrom: the file made with the mode it is given (less the umask)
+// from its first byte, so that one written owner-only is never readable
+// by others, not even between its link and a chmod after it; 0o666 for
+// a file anyone of the host may read.
+func TestCreateFromMode(t *testing.T) {
+	dir := t.TempDir()
+	old := syscall.Umask(0)
+	defer syscall.Umask(old)
+	for _, c := range []struct {
+		name string
+		perm os.FileMode
+	}{{"owner.json", 0o600}, {"any.json", 0o666}} {
+		p := filepath.Join(dir, c.name)
+		if _, err := CreateFrom(p, strings.NewReader("{}"), c.perm, true); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := os.Stat(p); err != nil || st.Mode().Perm() != c.perm {
+			t.Errorf("%s: %v, %v, want %o", c.name, st.Mode().Perm(), err, c.perm)
+		}
+	}
+}
