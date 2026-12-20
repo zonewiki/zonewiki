@@ -105,9 +105,9 @@ func TestRefusedLinksRawHTMLXlinkAndNoscript(t *testing.T) {
 // a <noscript>, <title> or <xmp> opened in one inline part or block
 // and closed inside a comment in the next makes that comment's link
 // live, so it is dropped; so is a link in a tag a block leaves open,
-// which the markup after it closes, and its last attribute where it is
-// unfinished (it may become an href). A link the browser reads as text
-// stays, and a closed chunk's state is not carried on.
+// which the markup after it closes, and an href where it is unfinished.
+// A refused link the browser reads as text (in a comment) goes too: hrefs
+// are looked for in no context, failing closed; a permitted one stays.
 func TestRefusedLinksRawHTMLSplitOverParts(t *testing.T) {
 	t.Parallel()
 	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
@@ -118,12 +118,12 @@ func TestRefusedLinksRawHTMLSplitOverParts(t *testing.T) {
 		"<div>\n<a title=t href=\"../../main/g\n\n<div>\n<a id=k href\n\n" +
 		"<b>h</b> <!-- <a href=\"../../main/e\"> --> <a href=\"../x\">i</a>\n"
 	html := render(t, src, Env{Refuses: refuses})
-	for _, gone := range []string{"main/a", "main/b", "main/c", "main/d", "main/g", "k href"} {
+	for _, gone := range []string{"main/a", "main/b", "main/c", "main/d", "main/g", "k href", "main/e"} {
 		if strings.Contains(html, gone) {
 			t.Errorf("a refused link rendered (%s):\n%s", gone, html)
 		}
 	}
-	for _, kept := range []string{`<!-- <a href="../../main/e"> -->`, `<a href="../x">i</a>`, `<a title=t `} {
+	for _, kept := range []string{`<!-- <a > -->`, `<a href="../x">i</a>`, `<a title=t `} {
 		expectIn(t, html, kept)
 	}
 }
@@ -154,68 +154,15 @@ func TestRefusedLinksInsideDefusedTags(t *testing.T) {
 	expectNot(t, html, "main/t1")
 }
 
-// What a block leaves open over many chunks after it (an element's text,
-// a comment) is carried as a short stand-in, not its bytes (each chunk is
-// read once more, not all before it): the carry stays short, and a link
-// that only the browser reading on from the block sees live, after a
-// comment's "</xmp>" thousands of chunks later, is still dropped.
+// A link only a browser reading on from a block sees live, after a
+// comment's "</xmp>" thousands of chunks later, is dropped: every chunk is
+// read for hrefs wherever they stand.
 func TestRefusedLinksLongOpenCarry(t *testing.T) {
 	t.Parallel()
 	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
 	src := "<xmp>\n\n" + strings.Repeat("<b>x</b> ", 20000) +
 		"<!-- </xmp><a href=\"../../main/out\">o</a> -->\n"
 	expectNot(t, render(t, src, Env{Refuses: refuses}), "main/out")
-	for _, open := range []string{"<!--", "<xmp>", "<div title='"} {
-		r := &zoneRenderer{env: &Env{Refuses: refuses}}
-		r.dropRefused([]byte(open))
-		for range 1000 {
-			r.dropRefused([]byte("<b>x</b>"))
-		}
-		for k, c := range r.htmlCarry {
-			if len(c) > carryShort {
-				t.Errorf("%s: carry %d is %d bytes: %q", open, k, len(c), c)
-			}
-		}
-	}
-}
-
-// carryOn's stand-in for what a long chunk left open is read on from as
-// the whole is: the same hrefs dropped from the next chunk, which leaves
-// the browser inside something or not alike, in every reading.
-func TestRefusedLinksCarryOnStandIn(t *testing.T) {
-	t.Parallel()
-	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
-	long := strings.Repeat("x y ", 30)
-	opens := []string{
-		"<!--" + long, "<!--" + long + "-", "<!--" + long + "--", "<!--" + long + "--!",
-		"<!x" + long, "<?" + long, "</ " + long, "</div title=\"" + long,
-		"<div title=\"" + long, "<div title='" + long, "<div title=" + strings.Repeat("x", 80),
-		"<div" + strings.Repeat(" a=b", 20) + " abc", "<div" + strings.Repeat(" a=b", 20) + " abc  ",
-		"<div" + strings.Repeat(" a=b", 20) + " abc = ", "<div" + strings.Repeat(" a=b", 20) + " / ",
-		"<title>" + long, "<title>" + long + "</tit", "<xmp>" + long + "<", "<noscript>" + long,
-		"<plaintext>" + long, "<" + strings.Repeat("a", 80),
-	}
-	nexts := []string{
-		`<a href="../../x">`, `le><a href="../../x">`, `"> <a href=../../x>`, `'> <a href=../../x>`,
-		`-> <a href=../../x>`, `> <a href=../../x>`, ` href=../../x>`, `=../../x> <a href=../../y>`,
-		`href=../../x>`, `<!-- x --> <a href=../../x>`, `</title> <a href=../../x>`,
-		`/xmp><a href=../../x>`, `</noscript><a href=../../x>`, `<b title="x">`,
-	}
-	for _, rd := range []htmlReading{{scripting: true, defused: true}, {defused: true}, {defused: true, markup: true}} {
-		for _, o := range opens {
-			carry := carryOn([]byte(o), rd)
-			if len(carry) > carryShort && carry[1] != 'a' { // a name going on stays
-				t.Fatalf("%v: carryOn(%q) = %q", rd, o, carry)
-			}
-			for _, n := range nexts {
-				whole := string(dropRefusedHrefsAs([]byte(o+n), len(o), nil, refuses, rd)[len(o):])
-				short := string(dropRefusedHrefsAs([]byte(string(carry)+n), len(carry), nil, refuses, rd)[len(carry):])
-				if whole != short || (carryOn([]byte(o+n), rd) == nil) != (carryOn([]byte(string(carry)+n), rd) == nil) {
-					t.Errorf("%v: %q then %q: whole %q, stand-in %q gives %q", rd, o, n, whole, carry, short)
-				}
-			}
-		}
-	}
 }
 
 // Inside <svg> or <math> the elements whose text holds no tags in HTML
@@ -239,6 +186,106 @@ func TestRefusedLinksInsideForeignContent(t *testing.T) {
 			if html := render(t, src+"\n", Env{Refuses: refuses, NoStyle: noStyle}); strings.Contains(html, "main/x") {
 				t.Errorf("NoStyle %v: %q rendered a refused href:\n%s", noStyle, src, html)
 			}
+		}
+	}
+}
+
+// Round 3's probes: a browser mixes contexts (HTML raw text, then foreign
+// content in <svg> or <math>, a <template>, a <noscript>), which no
+// reading of the whole chunk follows. Every href the browser may read is
+// checked wherever it stands, so the refused one goes, on a page and in a
+// note (NoStyle), in an HTML block and split over inline chunks.
+func TestRefusedLinksAnyContext(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../") }
+	probes := []string{
+		`<xmp><!--</xmp><svg><xmp><a href="../main/x"><text y="20">z</text></a></svg>`,
+		`<style><!--</style><svg><style><a href="../main/x">z</a></svg>`,
+		`<iframe><!--</iframe><math><mtext><svg><xmp><a href="../main/x">z</a></svg></math>`,
+		`<title><!--</title><svg><xmp><p><a href="../main/x">z</a>`,
+		`<template><xmp><!--</xmp><svg><xmp><a href="../main/x">z</a></template>`,
+		`<XMP><!--</XMP><SVG><XMP><A HREF="../main/x">z</A></SVG>`,
+		`<noscript><xmp><!--</xmp><svg><xmp><a href="../main/x">z</a></noscript>`,
+		`<svg><![CDATA[ x ]]><xmp><a href="../main/x">z</a></svg>`,
+		`<svg></svg><xmp><!--</xmp><svg><xmp><a href="../main/x">z</a></svg>`,
+		`<xmp><!--<b title="</xmp><svg><xmp><a href=../main/x>z</a></svg>`,
+		`<svg><a xlink:href="../main/x">z</a><a xLink:HREF = '../main/x'>z</a></svg>`,
+	}
+	for _, p := range probes {
+		for _, src := range []string{"<div>\n" + p + "\n</div>\n", "y " + p + "\n"} {
+			for _, env := range []Env{{Refuses: refuses}, {Refuses: refuses, NoStyle: true, LineBreaks: true}} {
+				if html := render(t, src, env); strings.Contains(html, "main/x") {
+					t.Errorf("NoStyle %v: %q rendered a refused href:\n%s", env.NoStyle, src, html)
+				}
+			}
+		}
+	}
+}
+
+// A value, a name or its "=" left open at a chunk's end may go on in the
+// next chunk (the browser reads on), where no href is to be seen: the
+// open attribute, or what may grow into one, is cut where the chunk ends,
+// so nothing of it goes on; an href the next chunk spells is read there.
+func TestRefusedLinksValueSplitOverChunks(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../") }
+	for _, c := range []struct {
+		open, next string
+		unwanted   []string
+	}{
+		{`<a href="../ma`, `in/x">z</a>`, []string{"href", "../ma"}},
+		{`<a href="x`, `">z</a>`, []string{"href"}},
+		{`<a href='`, `'>z</a>`, []string{"href"}},
+		{`<a href=`, `>z</a>`, []string{"href"}},
+		{`<a href =  `, `"x">z</a>`, []string{"href"}},
+		{`<a HREF`, `="x">z</a>`, []string{"HREF"}},
+		{`<a title="x href='`, `' href="../main/x">z</a>`, []string{"main/x"}},
+		{`<!-- <a href="`, `--> <a href=../main/x>z</a>`, []string{"main/x"}},
+	} {
+		src := "<div>\n" + c.open + "\n\n<div>" + c.next + "\n"
+		for _, noStyle := range []bool{false, true} {
+			expectNot(t, render(t, src, Env{Refuses: refuses, NoStyle: noStyle}), c.unwanted...)
+		}
+	}
+	// Read on with nothing between (a block's last line has no line
+	// break), what is left of two chunks holds no href to drop: a name
+	// cut where it may go on too.
+	for _, c := range [][2]string{
+		{`<a href="../ma`, `in/x">`}, {`<a href=`, `../main/x>`}, {`<a href `, `=../main/x>`},
+		{`<a hre`, `f="../main/x">`}, {`<a xlink:h`, `ref="../main/x">`}, {`<a h`, `ref=../main/x>`},
+		{`<a hhh`, `ref=../main/x>`}, {`<a hrehre`, `f=../main/x>`}, {`<a href="../main/x`, `">`},
+		{`<a title="href=`, `../main/x">`}, {`<a href="x href='`, `" ../main/x'>`},
+	} {
+		a, b := dropRefusedHrefs([]byte(c[0]), refuses), dropRefusedHrefs([]byte(c[1]), refuses)
+		if both := string(a) + string(b); string(dropRefusedHrefs([]byte(both), refuses)) != both {
+			t.Errorf("%q then %q: %q holds a refused href", c[0], c[1], both)
+		}
+	}
+}
+
+// What a dropped href leaves joins what was before it to what follows:
+// an href whose value ran into the dropped one, or a name or its "="
+// just before it, goes with it, so the join reads as no href.
+func TestRefusedLinksDropJoinsNoHref(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../") }
+	for _, src := range []string{
+		`<a href="href='../a"b'../main/z">z</a>`,
+		`<a href=href="../a b"../main/z>z</a>`,
+		`<a href= href='../a'../main/z>z</a>`,
+		`<a href href='../a'=../main/z>z</a>`,
+		`<a hre href='../a'f=../main/z>z</a>`,
+		`<a title="h" href='../a'ref=../main/z>z</a>`,
+		`<a href="x href='../a"b' href="../main/z">z</a>`,
+	} {
+		for _, wrap := range []string{"<div>\n" + src + "\n</div>\n", "y " + src + "\n"} {
+			if h := render(t, wrap, Env{Refuses: refuses}); string(dropRefusedHrefs([]byte(h), refuses)) != h {
+				t.Errorf("%q rendered a refused href:\n%s", wrap, h)
+			}
+		}
+		out := dropRefusedHrefs([]byte(src), refuses)
+		if again := dropRefusedHrefs(out, refuses); string(again) != string(out) {
+			t.Errorf("%q: %q holds a refused href", src, out)
 		}
 	}
 }

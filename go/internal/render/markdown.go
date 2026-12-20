@@ -125,7 +125,7 @@ func Markdown(src string, env *Env, inline bool) string {
 	}
 	m := pool.Get().(*mdRenderer)
 	defer pool.Put(m)
-	m.renderer.sections, m.renderer.htmlCarry = 0, [3][]byte{}
+	m.renderer.sections = 0
 	m.renderer.env, m.transformer.env = env, env
 	var buf bytes.Buffer
 	if err := m.md.Convert([]byte(src), &buf); err != nil && env.Logf != nil {
@@ -605,10 +605,6 @@ func uniqueSlug(slug string, seen map[string]bool) string {
 type zoneRenderer struct {
 	env      *Env
 	sections int
-	// htmlCarry: what the chunks of raw HTML this render wrote left a
-	// browser inside, in each of dropRefused's readings (carryOn); nil:
-	// nothing.
-	htmlCarry [3][]byte
 }
 
 func (r *zoneRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
