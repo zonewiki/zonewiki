@@ -44,12 +44,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -539,24 +541,51 @@ func mayBeMains(l place.StoreLayout, file string, p place.Place) bool {
 	return l != place.SpaceStores || !ok || p.Kind == place.OfNoOne || guidePullable(l, file)
 }
 
-// placeOfOneStore: placeOf under OneStore, its body before the layouts.
+// placeOfOneStore: placeOf under OneStore: the wiki's guide where the
+// rel is in the main space's folder and the guide (wikiGuide), else
+// OneStorePlaceOf's reading with the settings of the time.
 func (ac *Access) placeOfOneStore(rel string, pulls bool) place.Place {
 	s := ac.Settings()
-	if s == nil { // no settings yet: no one's, so nothing reads as the main space's before they load
+	clean := path.Clean(rel)
+	dir, found := oneStoreTop(clean)
+	if s != nil && place.OneStore.MainHolds(dir) && ac.wikiGuide(clean, dir, found, pulls) {
+		return place.Place{Kind: place.OfGuide}
+	}
+	return OneStorePlaceOf(s, rel)
+}
+
+// oneStoreTop: the first name of the cleaned rel clean, without .md where
+// it is all of it (the page of that name, as git names its file), and
+// whether more follows.
+func oneStoreTop(clean string) (dir string, found bool) {
+	dir, _, found = strings.Cut(clean, "/")
+	if !found {
+		dir = strings.TrimSuffix(dir, ".md")
+	}
+	return dir, found
+}
+
+// OneStorePlaceOf: the place of rel (slash-separated, relative to the
+// wiki) under OneStore as PlaceOf reads it with the settings s, but for
+// the wiki's guide, which it reads as the main space's (Everyone): cleaned
+// and its folders' names folded (PlaceOf), a user's folder theirs only
+// where s has the user, a private space's only where s's space book has
+// its file (PrivateIn), else that user's personal space. No one's for nil
+// settings, so nothing reads as the main space's before they load. Free of
+// an Access, so that the format (internal/reformat) reads a wiki's old
+// layout with the very reading of a running wiki.
+func OneStorePlaceOf(s *people.Settings, rel string) place.Place {
+	if s == nil {
 		return place.Place{Kind: place.OfNoOne}
 	}
-	dir, rest, found := strings.Cut(path.Clean(rel), "/")
-	if !found {
-		dir = strings.TrimSuffix(dir, ".md") // the page of that name, as git names its file
-	}
+	dir, found := oneStoreTop(path.Clean(rel))
 	switch {
-	case place.OneStore.MainHolds(dir) && ac.wikiGuide(path.Clean(rel), dir, found, pulls):
-		return place.Place{Kind: place.OfGuide}
 	case place.OneStore.MainHolds(dir):
 		return place.Everyone()
 	case !strings.EqualFold(dir, place.SpacesDir) || !found:
 		return place.Place{Kind: place.OfNoOne} // in no space's folder, or spaces itself
 	}
+	_, rest, _ := strings.Cut(path.Clean(rel), "/")
 	name, after, inside := strings.Cut(place.FoldName(rest), "/")
 	user, below, in := strings.Cut(after, "/")
 	switch {
@@ -568,6 +597,42 @@ func (ac *Access) placeOfOneStore(rel string, pulls bool) place.Place {
 		return SpacePlace(name)
 	}
 	return place.Place{Kind: place.OfNoOne}
+}
+
+// SpacesKept: the spaces the settings s keep, whatever lies on disk: the
+// main space, each user's personal space, each made space with a file
+// (one that can't be read too) and each private space of a user s has
+// whose file s's space book reads (PrivateNames); A–Z within each. A made
+// space's folder without a file is that space's too (SpacePlace), which
+// only the tree tells. None for nil settings.
+func SpacesKept(s *people.Settings) []place.Place {
+	if s == nil {
+		return nil
+	}
+	out := []place.Place{place.Everyone()}
+	users := slices.Sorted(maps.Keys(s.Users))
+	for _, u := range users {
+		out = append(out, place.Place{Kind: place.OfUser, Name: u})
+	}
+	for _, name := range s.Spaces().Names() {
+		out = append(out, SpacePlace(name))
+	}
+	for _, u := range users {
+		for _, name := range s.Spaces().PrivateNames(u) {
+			out = append(out, place.Place{Kind: place.OfUser, Name: u, Space: name})
+		}
+	}
+	return out
+}
+
+// SpaceFilesUnread: the spaces' files and folders s's space book holds as
+// there but couldn't read (relative to the wiki, A–Z), where a reader that
+// may not guess (the format) refuses, never reading such a space as none.
+func SpaceFilesUnread(s *people.Settings) []string {
+	if s == nil {
+		return nil
+	}
+	return s.Spaces().Unreadable()
 }
 
 // wikiGuide: the path clean (its path from the wiki: cleaned under

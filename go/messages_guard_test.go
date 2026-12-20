@@ -478,7 +478,7 @@ func fits(verb byte, typ types.Type) bool {
 // commit's reader is told of it) and the pages' files (pagefiles: a page is
 // written there, WriteText, and its path is checked, ResolvePath,
 // RelInside).
-var heldFolders = []string{".", "internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
+var heldFolders = []string{".", "internal/reformat", "internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
 	"internal/tasklogic", "internal/history", "internal/pagefiles"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the

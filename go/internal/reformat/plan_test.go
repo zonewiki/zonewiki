@@ -1,0 +1,325 @@
+package reformat
+
+// The format's plan (design-6c section 2, settled 1, 4, 5, 12, O3, O4,
+// O7): where each old path goes, read with the old layout's own reading
+// (access.OneStorePlaceOf), and what refuses a wiki before anything is
+// written.
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+)
+
+// reformatPlanSettings: the settings of a wiki folder of its own with the
+// users named and the spaces' files given (name in .zone/spaces/ → text),
+// read as the command reads them (store.SettingsIn).
+func reformatPlanSettings(t *testing.T, users []string, spaceFiles map[string]string) *people.Settings {
+	t.Helper()
+	dir := t.TempDir()
+	state := filepath.Join(dir, people.StateDirName)
+	var config strings.Builder
+	for _, u := range users {
+		config.WriteString("[user " + u + "]\npassword = " + people.HashPassword(u) + "\n")
+	}
+	files := map[string]string{"config": config.String()}
+	for name, text := range spaceFiles {
+		files[filepath.Join(people.SpaceFilesDir, name)] = text
+	}
+	for name, text := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(state, name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(state, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := store.SettingsIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// reformatPlanWiki: alice and bob, the made space dev, alice's private
+// space journal, all with their files.
+func reformatPlanWiki(t *testing.T) *people.Settings {
+	return reformatPlanSettings(t, []string{"alice", "bob"}, map[string]string{
+		"dev": "members = alice:owns\n", "~alice/journal": "title = Journal\n",
+	})
+}
+
+// reformatPlanOf: the plan of s with rels and renames, the test failed
+// where it refuses.
+func reformatPlanOf(t *testing.T, s *people.Settings, rels []string, renames map[string]string) *Plan {
+	t.Helper()
+	pl, err := NewPlan(s, rels, renames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pl
+}
+
+// reformatPlanRefused: the refusals of the plan of s with rels and
+// renames, the test failed where it doesn't refuse.
+func reformatPlanRefused(t *testing.T, s *people.Settings, rels []string, renames map[string]string) Refused {
+	t.Helper()
+	pl, err := NewPlan(s, rels, renames)
+	var refused Refused
+	if !errors.As(err, &refused) || pl != nil {
+		t.Fatalf("plan %+v, error %v: want refused", pl, err)
+	}
+	return refused
+}
+
+// reformatPlanWants: each old rel goes where want says ("" an orphan).
+func reformatPlanWants(t *testing.T, pl *Plan, want map[string]string) {
+	t.Helper()
+	for _, old := range slices.Sorted(maps.Keys(want)) {
+		got, ok := pl.Moved(old)
+		if !ok {
+			got = ""
+		}
+		if got != want[old] {
+			t.Errorf("Moved(%q) = %q, want %q", old, got, want[old])
+		}
+	}
+}
+
+// One rel for each row of section 2's table.
+func TestReformatMovedRows(t *testing.T) {
+	pl := reformatPlanOf(t, reformatPlanWiki(t), nil, nil)
+	reformatPlanWants(t, pl, map[string]string{
+		"notes/a.md":                  "main/notes/a.md",
+		"index.md":                    "main/index.md",
+		"_tasks/open.json":            "main/_tasks/open.json",
+		"_assets/x.png":               "main/_assets/x.png",
+		"spaces/dev/a.md":             "dev/a.md",
+		"spaces/dev/_tasks/open.json": "dev/_tasks/open.json",
+		"spaces/~/alice/a.md":         "~/alice/home/a.md",
+		"spaces/~/alice/journal/a.md": "~/alice/journal/a.md",
+		"spaces/~/bob/journal/a.md":   "~/bob/home/journal/a.md",
+		"spaces/~/ghost/a.md":         "",
+		"spaces/main/a.md":            "",
+		"spaces/x_y/a.md":             "",
+		"spaces/a.md":                 "",
+		"spaces/~/a.md":               "",
+		"spaces":                      "",
+		"spaces/dev":                  "",
+		".":                           "",
+		"../x.md":                     "",
+		"/etc/passwd":                 "",
+	})
+	var keys []string
+	for _, sp := range pl.Spaces {
+		keys = append(keys, sp.Old+" "+sp.Key)
+	}
+	want := []string{"spaces/dev dev", " main", "spaces/~/alice ~/alice/home", "spaces/~/alice/journal ~/alice/journal", "spaces/~/bob ~/bob/home"}
+	if !slices.Equal(keys, want) {
+		t.Errorf("spaces table %q, want %q", keys, want)
+	}
+}
+
+// A folder's name is read in any case, as the old layout reads it
+// (settled 1): never a literal prefix.
+func TestReformatMovedFoldsCase(t *testing.T) {
+	pl := reformatPlanOf(t, reformatPlanWiki(t), nil, nil)
+	reformatPlanWants(t, pl, map[string]string{
+		"Spaces/dev/x.md":             "dev/x.md",
+		"spaces/Dev/X.md":             "dev/X.md",
+		"ſpaces/dev/x.md":             "dev/x.md",
+		"spaces/~/Alice/x.md":         "~/alice/home/x.md",
+		"spaces/~/alice/Journal/x.md": "~/alice/journal/x.md",
+		"spaces/~/alice/../bob/x.md":  "~/bob/home/x.md",
+		"spaces/dev/../../x.md":       "main/x.md",
+		"spaces/lİft/x.md":            "",
+	})
+}
+
+// For every rel the plan lays out, the new rel is in the store of its
+// space's key as the new layout reads it (StoreOf), and that key is the
+// new layout's folder of the place the old layout reads the old rel in.
+func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
+	s := reformatPlanWiki(t)
+	rels := []string{"a.md", "private/alice/x.md", "spaces/dev/a/b.md", "spaces/Dev/c.md", "spaces/ops/x.md",
+		"spaces/~/alice/x.md", "spaces/~/Alice/y.md", "spaces/~/alice/journal/x.md", "spaces/~/alice/notes/x.md",
+		"spaces/~/bob/journal/x.md", "spaces/~/ghost/x.md", "spaces/x.md"}
+	pl, err := NewPlan(s, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range rels {
+		moved, ok := pl.Moved(old)
+		p := access.OneStorePlaceOf(s, old)
+		want, has := place.SpaceStores.Folder(p)
+		if ok != has {
+			t.Errorf("%s: laid out %v, its place %+v has a folder %v", old, ok, p, has)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if key, _, in := place.StoreOf(place.SpaceStores, moved); !in || key != want {
+			t.Errorf("%s → %s: in store %q (%v), want %q", old, moved, key, in, want)
+		}
+	}
+}
+
+// A made space's folder is that space's with or without its file
+// (settled 4): laid out, and a row of the table.
+func TestReformatMadeSpaceWithoutFileIsItsSpace(t *testing.T) {
+	pl := reformatPlanOf(t, reformatPlanWiki(t), []string{"spaces/ops/x.md", "spaces/ops/y.md"}, nil)
+	reformatPlanWants(t, pl, map[string]string{"spaces/ops/x.md": "ops/x.md"})
+	if !slices.ContainsFunc(pl.Spaces, func(sp Space) bool { return sp.Key == "ops" && sp.Old == "spaces/ops" }) {
+		t.Errorf("no row for ops: %+v", pl.Spaces)
+	}
+	if len(pl.Orphans) != 0 {
+		t.Errorf("orphans %q, want none", pl.Orphans)
+	}
+}
+
+// A private space's folder without its file is that user's personal
+// space's folder (settled 4), not an orphan.
+func TestReformatPrivateFolderWithoutFileIsHome(t *testing.T) {
+	rels := []string{"spaces/~/alice/notes/x.md", "spaces/~/bob/journal/x.md", "spaces/~/ghost/a.md", "spaces/stray.md"}
+	pl := reformatPlanOf(t, reformatPlanWiki(t), rels, nil)
+	reformatPlanWants(t, pl, map[string]string{"spaces/~/alice/notes/x.md": "~/alice/home/notes/x.md",
+		"spaces/~/bob/journal/x.md": "~/bob/home/journal/x.md"})
+	if want := []string{"spaces/stray.md", "spaces/~/ghost/a.md"}; !slices.Equal(pl.Orphans, want) {
+		t.Errorf("orphans %q, want %q", pl.Orphans, want)
+	}
+}
+
+// 0.7's private/ and groups/ at the top are the main space's folders as
+// any other (O3): laid out under main/, and named for the report.
+func TestReformatTopPrivateGroupsUnderMain(t *testing.T) {
+	rels := []string{"private/alice/x.md", "groups/dev/y.md", "groups.md", "notes/z.md"}
+	pl := reformatPlanOf(t, reformatPlanWiki(t), rels, nil)
+	reformatPlanWants(t, pl, map[string]string{"private/alice/x.md": "main/private/alice/x.md", "groups/dev/y.md": "main/groups/dev/y.md"})
+	if want := []string{"groups", "private"}; !slices.Equal(pl.Former, want) {
+		t.Errorf("former folders %q, want %q", pl.Former, want)
+	}
+}
+
+// A space named as the new layout's own folders (settled 12, O4) refuses
+// until the run names a new name: a made space's with a file or only a
+// folder, and a private space home.
+func TestReformatRefusesReservedWithoutRename(t *testing.T) {
+	s := reformatPlanSettings(t, []string{"alice"}, map[string]string{"groups": "members = alice:owns\n", "~alice/home": "title = Home\n"})
+	refused := reformatPlanRefused(t, s, []string{"spaces/spaces/x.md", "spaces/home/y.md"}, nil)
+	var got []string
+	for _, r := range refused {
+		got = append(got, r.Error())
+	}
+	want := []string{
+		"reserved: spaces/~/alice/home: the new layout keeps its name; name a new one: --rename ~alice/home=<name>",
+		"reserved: spaces/groups: the new layout keeps its name; name a new one: --rename groups=<name>",
+		"reserved: spaces/spaces: the new layout keeps its name; name a new one: --rename spaces=<name>",
+		"reserved: spaces/home: the new layout keeps its name; name a new one: --rename home=<name>",
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("refused\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !strings.Contains(refused.Error(), "\n") {
+		t.Errorf("Refused.Error() %q: want one reason a line", refused.Error())
+	}
+}
+
+// A rename maps the space's folder, its rows and every path in it to the
+// new name; a rename of no space, to a name no space may have, or onto
+// another space refuses.
+func TestReformatRenameMapsSpace(t *testing.T) {
+	s := reformatPlanSettings(t, []string{"alice"}, map[string]string{"groups": "members = alice:owns\n",
+		"dev": "members = alice:owns\n", "~alice/home": "title = Home\n"})
+	renames := map[string]string{"groups": "teams", "~alice/home": "diary"}
+	pl := reformatPlanOf(t, s, []string{"spaces/groups/a.md"}, renames)
+	reformatPlanWants(t, pl, map[string]string{"spaces/groups/a.md": "teams/a.md", "spaces/~/alice/home/b.md": "~/alice/diary/b.md",
+		"spaces/dev/c.md": "dev/c.md"})
+	if !slices.ContainsFunc(pl.Spaces, func(sp Space) bool {
+		return sp.Old == "spaces/groups" && sp.Key == "teams" && sp.Place == (place.Place{Kind: place.OfSpace, Name: "groups"})
+	}) {
+		t.Errorf("no row spaces/groups → teams: %+v", pl.Spaces)
+	}
+	for _, bad := range []struct {
+		renames map[string]string
+		word    string
+	}{
+		{map[string]string{"groups": "teams", "~alice/home": "diary", "ops": "x"}, "rename"},
+		{map[string]string{"groups": "Teams", "~alice/home": "diary"}, "rename"},
+		{map[string]string{"groups": "spaces", "~alice/home": "diary"}, "rename"},
+		{map[string]string{"groups": "dev", "~alice/home": "diary"}, "collision"},
+		{map[string]string{"groups": "teams", "~alice/home": "index"}, "rename"},
+	} {
+		refused := reformatPlanRefused(t, s, nil, bad.renames)
+		if len(refused) != 1 || refused[0].Word != bad.word {
+			t.Errorf("%v: refused %v, want one %s", bad.renames, refused, bad.word)
+		}
+	}
+}
+
+// Two spellings of one old folder (the old layout reads both as one, a
+// case-sensitive volume keeps both) refuse, both named.
+func TestReformatRefusesCaseCollision(t *testing.T) {
+	for _, rels := range [][]string{
+		{"spaces/Dev/a.md", "spaces/dev/b.md"},
+		{"spaces/~/Alice/a.md", "spaces/~/alice/b.md"},
+		{"spaces/~/alice/Journal/a.md", "spaces/~/alice/journal/b.md"},
+		{"Spaces/dev/a.md", "spaces/dev/b.md"},
+	} {
+		refused := reformatPlanRefused(t, reformatPlanWiki(t), append(rels, rels[0]), nil)
+		if len(refused) != 1 || refused[0].Word != "collision" || !strings.Contains(refused[0].Text, rels[0][:strings.LastIndex(rels[0], "/")]) ||
+			!strings.Contains(refused[0].Text, rels[1][:strings.LastIndex(rels[1], "/")]) {
+			t.Errorf("%q: refused %v, want one collision naming both folders", rels, refused)
+		}
+	}
+}
+
+// A space's file that can't be read refuses, named (settled 5): never
+// read as no space, so its folder never as the personal space's.
+func TestReformatRefusesUnreadableSpaceFile(t *testing.T) {
+	s := reformatPlanSettings(t, []string{"alice"}, map[string]string{"~alice/journal": "", "dev": "nonsense = 1\n", "main": ""})
+	refused := reformatPlanRefused(t, s, []string{"spaces/~/alice/journal/x.md"}, nil)
+	var got []string
+	for _, r := range refused {
+		if r.Word != "space" {
+			t.Errorf("refused %v, want space", r)
+		}
+		got = append(got, strings.Fields(r.Text)[0])
+	}
+	if want := []string{".zone/spaces/dev", ".zone/spaces/main", ".zone/spaces/~alice/journal"}; !slices.Equal(got, want) {
+		t.Errorf("refused %q, want %q", got, want)
+	}
+}
+
+// A wiki with no users refuses (O7, until 6e), and so do no settings.
+func TestReformatRefusesNoUsers(t *testing.T) {
+	for _, s := range []*people.Settings{reformatPlanSettings(t, nil, nil), nil} {
+		refused := reformatPlanRefused(t, s, []string{"a.md"}, nil)
+		if len(refused) != 1 || refused[0].Word != "no-users" {
+			t.Errorf("refused %v, want no-users", refused)
+		}
+	}
+}
+
+// The stage's hooks, until 6c2 and 6c4 fill them: a text as it is, no
+// state written.
+func TestReformatHooksChangeNothingYet(t *testing.T) {
+	pl := reformatPlanOf(t, reformatPlanWiki(t), nil, nil)
+	if text, report := Text(pl, "a.md", "[[b]]\n"); text != "[[b]]\n" || report.Rewritten != 0 || report.Left != nil {
+		t.Errorf("Text: %q, %+v", text, report)
+	}
+	if err := State(pl, map[string]string{"main": "abc"}); err != nil {
+		t.Error(err)
+	}
+}

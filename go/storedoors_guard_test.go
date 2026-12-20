@@ -20,6 +20,8 @@ var storeForDoors = []string{
 	// Pure functions, and the error a held folder lock is (a constant, told by errors.Is).
 	"Environ", "ErrFolderTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatFile",
 	"ServerZone", "StateDirIn", "TrimNewlines",
+	// A stopped wiki's settings read from its folder, no store opened: the format (internal/reformat, go/format.go).
+	"SettingsIn",
 	// Locks of a file and of the wiki's folder, which main and a transfer take.
 	"LockFile", "LockFolder",
 }

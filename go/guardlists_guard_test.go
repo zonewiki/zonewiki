@@ -70,6 +70,7 @@ var heldUnnamed = map[string]string{
 	"internal/tasksyntax": "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
 	"internal/tasklogic":  "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
 	"internal/history":    "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
+	"internal/reformat":   "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
 	"internal/pagefiles":  "its files are read (packageFiles); s.pagefiles holds it for pagefilesWikiOnly alone",
 }
 

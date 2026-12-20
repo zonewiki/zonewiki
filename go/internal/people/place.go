@@ -6,6 +6,8 @@
 package people
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"zonewiki/internal/place"
@@ -47,4 +49,39 @@ func (b *spaceBook) PrivateUnread(user, below string) (string, bool) {
 // tasks no one sees (SeesTasksAt). The book only denies here, never grants.
 func (s *Settings) SpaceGoneIn(p place.Place) bool {
 	return p.Kind == place.OfUser && p.Space != "" && !s.spaces.PrivateSpace(p.Name, p.Space)
+}
+
+// Unreadable: the spaces' files and folders b keeps as there but couldn't
+// read, relative to the wiki, A–Z: the spaces' folder itself where it
+// can't be listed, a user's folder of private spaces' files that can't
+// be (~<user>), and every file that can't be read as a space's (Broken:
+// the main space's, a made space's, a private space's). What a reader
+// that may not guess (the format) refuses, never reading such a space as
+// none; none for no book.
+func (b *spaceBook) Unreadable() []string {
+	if b == nil {
+		return nil
+	}
+	dir := StateDirName + "/" + SpaceFilesDir
+	var out []string
+	if b.unread.all {
+		out = append(out, dir)
+	}
+	for user := range b.unread.users {
+		out = append(out, dir+"/"+place.UserMark+user)
+	}
+	for _, k := range append(slices.Collect(maps.Values(b.kept)), b.main) {
+		if k != nil && k.Broken != "" {
+			out = append(out, SpaceFileName(k.Name))
+		}
+	}
+	for user, kept := range b.private {
+		for name, k := range kept {
+			if k.Broken != "" {
+				out = append(out, dir+"/"+place.UserMark+user+"/"+name)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }

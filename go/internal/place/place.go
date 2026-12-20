@@ -122,6 +122,20 @@ func SpaceName(name string) bool {
 // changed.
 var NoSpaceNames = []string{PrivateWord, MainSpaceName, EveryoneEntry, AdminsEntry, SharedWord}
 
+// ReservedSpaceNames: the names a made space may have today (SpaceName)
+// but not once each space is its own store (SpaceStores): spaces, the
+// old layout's folder; groups, 0.7's groups' folder (FormerGroupsFolder);
+// home, a user's personal space's name there. The format refuses a wiki
+// with such a space until the run names a new name for it. Not in
+// NoSpaceNames, which would make today's such space no one's. Read,
+// never changed.
+var ReservedSpaceNames = []string{SpacesDir, FormerGroupsFolder(), personalSpaceName}
+
+// ReservedPrivateSpaceNames: the names a private space may have today
+// (PrivateSpaceName) but not under SpaceStores, whose folder for it is
+// the personal space's (PrivateSpaceFolder): home. Read, never changed.
+var ReservedPrivateSpaceNames = []string{personalSpaceName}
+
 // SpaceOfPast: the space p's history belongs to (OnePast): the main
 // space's for the wiki's guide, p's own for any other.
 func (p Place) SpaceOfPast() Place {

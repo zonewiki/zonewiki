@@ -112,15 +112,26 @@ func (st *Store) LoadConfig(getenv func(string) string) (*Config, *Settings, err
 	if err != nil {
 		return nil, nil, err
 	}
-	f, err := people.ReadConfigFile(filepath.Join(StateDirIn(c.Data), "config"))
+	s, err := SettingsIn(c.Data)
 	if err != nil {
 		return nil, nil, err
+	}
+	return c, s, nil
+}
+
+// SettingsIn: the wiki's settings in the data folder data, from its
+// settings file and the spaces' files, or what is wrong with them; no
+// store asked, so the format reads a stopped wiki's as a start does.
+func SettingsIn(data string) (*Settings, error) {
+	f, err := people.ReadConfigFile(filepath.Join(StateDirIn(data), "config"))
+	if err != nil {
+		return nil, err
 	}
 	s, err := people.LoadSettings(f)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return c, s.WithSpaceBook(people.LoadSpaceBook(filepath.Join(StateDirIn(c.Data), people.SpaceFilesDir), nil)), nil
+	return s.WithSpaceBook(people.LoadSpaceBook(filepath.Join(StateDirIn(data), people.SpaceFilesDir), nil)), nil
 }
 
 // NeedsEmail: the user u is asked for a mail address before they use the

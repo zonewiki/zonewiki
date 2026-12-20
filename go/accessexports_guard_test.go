@@ -56,6 +56,8 @@ var accessExports = []string{
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
 	"Access.WritesIn", "Access.WriteSpaceFile",
+	// The old layout's reading free of an Access, for the format (internal/reformat, design-6c settled 13.17 D).
+	"OneStorePlaceOf", "SpacesKept", "SpaceFilesUnread",
 	// The spaces' files read for spaces' operations (spacefileread.go).
 	"Access.ReadSpace", "Access.ReadSpaceFile", "Access.SpaceFileNames", "Access.SpaceFileThere", "Access.SpacesLog", "Access.WithSpaceFiles",
 	// Operations listed for the doors once, which no door calls now:
@@ -259,7 +261,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 			if f, ok := obj.(*types.Func); ok {
 				obj = f.Origin()
 			}
-			if name, ok := denied[obj]; ok {
+			if name, ok := denied[obj]; ok && !(dir == "internal/reformat" && slices.Contains(accessForReformat, name)) {
 				at := im.s.fset.Position(id.Pos())
 				found[name] = append(found[name], fmt.Sprintf("%s:%d", at.Filename, at.Line))
 			}
@@ -293,6 +295,13 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 			"which its decisions read; read it only so (or list a new read-only form with why), and never change it.", name, strings.Join(named[name], ", "))
 	}
 }
+
+// accessForReformat: the names of accessExports the format's pure parts
+// (internal/reformat) use besides the wiki (design-6c settled 13.17 D):
+// the old layout's reading of a path and the spaces the settings keep,
+// free of an Access, so that the format reads a stopped wiki as a running
+// one does. They answer with no asker; the doors stay refused them.
+var accessForReformat = []string{"OneStorePlaceOf", "SpacesKept", "SpaceFilesUnread"}
 
 // accessMaker: the one layer of the wiki that names access.NewAccess
 // (shared.New makes the Access its Shared embeds, which the wiki holds as

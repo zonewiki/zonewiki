@@ -967,7 +967,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/shared/watchfile.go SignedIn":                2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	copiesToday := map[string]int{
-		"internal/store/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
+		"internal/store/config.go SettingsIn":              1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them (LoadConfig) or the format reads them
 		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
 		"internal/access/spacefileread.go WithSpaceFiles":  1, // WithSpaceBook: the spaces' files read with settings just read (reloadSettings), before BetweenRequests
 		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
@@ -1144,7 +1144,7 @@ var peopleWikiOnly = map[string][]string{
 	"PeopleOf":       {"In", "Writers", "Owners"},
 	"settingsPeople": {"Kept", "Listed", "Place"},
 	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames",
-		"PrivateIn", "PrivateUnread", "OfGroup", "MainKept", "ByName"},
+		"PrivateIn", "PrivateUnread", "Unreadable", "OfGroup", "MainKept", "ByName"},
 }
 
 // peopleForAnyone: the exported names of package people that any package

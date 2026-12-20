@@ -194,6 +194,8 @@ func layerImportRules() []layerImportRule {
 			sqliteTests: true, testsBelow: true,
 			listCheck: notIn(wikiImports, "which the wiki doesn't import itself: access imports only what is below the wiki"),
 			hint:      "What a write does above it, the wiki does after asking it."},
+		{dir: "internal/reformat", allowed: reformatImports, testAllowed: reformatTestImports, lists: "reformatImports, reformatTestImports",
+			hint: "The format's plan and rewrites are pure: what reads or writes the wiki's tree, git or the lock is the command's (go/format.go)."},
 		{dir: "internal/shared", zonefilesOK: true, allowed: sharedImports, testAllowed: sharedTestImports, lists: "sharedImports, sharedTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: func(_ *testing.T, path string, test bool) string {
@@ -467,6 +469,22 @@ var peopleImports = map[string]string{
 	"zonewiki/internal/place":        "what a place is, its kinds and the reserved names, whose member list is asked",
 	"zonewiki/internal/said":         "the types of the catalog's texts, which its parsers and name rules say (messages.go)",
 	"zonewiki/internal/settingsfile": "the settings file's and the spaces' files' format, read strictly",
+}
+
+// reformatImports: the packages of Zonewiki the format's pure parts
+// (go/internal/reformat, design-6c) import, each with why. It reads the
+// old layout with the wiki's own reading, so access is its (settled
+// 13.17 D), and no store, no tree, no git: the command hands it those.
+var reformatImports = map[string]string{
+	"zonewiki/internal/access": "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, SpacesKept, SpaceFilesUnread)",
+	"zonewiki/internal/people": "the settings the plan is made from",
+	"zonewiki/internal/place":  "both layouts' folders and keys, and the names the new one reserves",
+}
+
+// reformatTestImports: what the format's tests import besides: the
+// settings of a wiki's folder as a start reads them (store.SettingsIn).
+var reformatTestImports = map[string]string{
+	"zonewiki/internal/store": "a wiki's settings and spaces' files read from its folder (SettingsIn), as the command will",
 }
 
 // refusalImports: the packages of Zonewiki a refusal (go/internal/refusal)
