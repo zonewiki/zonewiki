@@ -1,7 +1,7 @@
 # Each package's own coverage: statements its own tests run / its statements
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
 . 950/1542 61.6%
-internal/access 1967/2343 84.0%
+internal/access 2103/2467 85.2%
 internal/asker 9/10 90.0%
 internal/atomicfile 175/189 92.6%
 internal/commitwords 33/44 75.0%
@@ -10,19 +10,19 @@ internal/embeds 34/34 100.0%
 internal/encoder 600/609 98.5%
 internal/gitrepo 192/209 91.9%
 internal/gitstore 1850/1969 94.0%
-internal/history 340/449 75.7%
+internal/history 342/451 75.8%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 25/25 100.0%
-internal/mcp 1252/2736 45.8%
+internal/mcp 1314/2736 48.0%
 internal/mdimport 1012/1034 97.9%
 internal/mdtext 514/558 92.1%
 internal/modetest 14/20 70.0%
 internal/news 512/728 70.3%
 internal/oplog 15/17 88.2%
 internal/pagefiles 194/292 66.4%
-internal/pages 3031/3472 87.3%
+internal/pages 3088/3528 87.5%
 internal/people 961/1025 93.8%
-internal/place 571/572 99.8%
+internal/place 573/574 99.8%
 internal/refusal 0/8 0.0%
 internal/render 940/983 95.6%
 internal/router 480/536 89.6%
@@ -31,16 +31,16 @@ internal/said 0/2 0.0%
 internal/search 836/997 83.9%
 internal/semantic 516/600 86.0%
 internal/settingsfile 151/158 95.6%
-internal/shared 519/1091 47.6%
+internal/shared 558/1116 50.0%
 internal/shared/sharedtest 42/43 97.7%
 internal/spaces 1971/2295 85.9%
-internal/storage 385/387 99.5%
+internal/storage 389/391 99.5%
 internal/storage/storagetest 0/1541 0.0%
 internal/store 1755/2027 86.6%
-internal/taskfiles 1438/1558 92.3%
-internal/tasklogic 424/595 71.3%
+internal/taskfiles 1440/1560 92.3%
+internal/tasklogic 427/598 71.4%
 internal/taskmodel 205/212 96.7%
-internal/tasks 2538/3275 77.5%
+internal/tasks 2565/3304 77.6%
 internal/tasksyntax 750/859 87.3%
 internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
