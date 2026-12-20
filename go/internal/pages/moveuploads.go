@@ -427,15 +427,11 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 		}
 		r.site, target = target[:i+3+j], rest[j:]
 	}
-	folder, name, ok := place.UploadPath(target)
-	if !ok {
-		folder, name, ok = uploadsAddress(target)
-		r.addr = true
-	}
+	folder, name, addr, ok := place.UploadPath(target)
 	if !ok {
 		return uploadRef{}, false
 	}
-	r.Folder = folder
+	r.Folder, r.addr = folder, addr
 	if k := strings.IndexAny(name, "?#"); k >= 0 {
 		name, r.keep = name[:k], name[k:]
 	}
@@ -447,23 +443,6 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 	}
 	r.File = name
 	return r, name != ""
-}
-
-// uploadsAddress: target, a path from the wiki's top, as an upload's
-// address under UploadsPrefix (place.ParseUploadPath): the space's folder
-// as an address names it ("" for the main space's, as UploadPath has it)
-// and what follows the space in it; ok false for a task's or any other.
-func uploadsAddress(target string) (folder, rest string, ok bool) {
-	p, _, _ := strings.Cut(target, "?")
-	p, _, _ = strings.Cut(p, "#")
-	at, ok := place.ParseUploadPath(p)
-	if !ok || !strings.HasPrefix(p, place.UploadsPrefix) || at.Task != "" {
-		return "", "", false
-	}
-	if !at.Main {
-		folder = place.OneStore.SpaceFolder(at.Space)
-	}
-	return folder, target[strings.LastIndex(p, "/")+1:], true
 }
 
 // uploadCopyOf: where the copy of file (src, as the store has it) of the

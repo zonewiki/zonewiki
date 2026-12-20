@@ -194,7 +194,7 @@ func FuzzResolveUpload(f *testing.F) {
 		if !uploadLinkName(name) || strings.Contains(name, "/") || rel == "" {
 			t.Fatalf("ResolveUpload(%v, %q, %q) = %q: no upload's name", pg.p, pg.pageRel, href, name)
 		}
-		if _, rest, ok := place.UploadPath(UploadURL(up, name)); !ok || rest != mdtext.PathURL(name)[1:] {
+		if _, rest, _, ok := place.UploadPath(UploadURL(up, name)); !ok || rest != mdtext.PathURL(name)[1:] {
 			t.Fatalf("%q: no upload's address", UploadURL(up, name))
 		}
 		target, _, _ := strings.Cut(href, "?")

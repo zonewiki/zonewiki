@@ -233,23 +233,33 @@ func TestSpaceNames(t *testing.T) {
 	}
 }
 
-// An upload's path taken apart: the space's folder as an address names it
-// and what follows _assets/; anything else is no upload's.
+// An upload's path taken apart, in the _assets/ form and under
+// UploadsPrefix: the space's folder as an address names it and what
+// follows its name there (the query and fragment kept); a task's file and
+// anything else is no upload's in a space.
 func TestUploadPath(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ target, folder, rest string }{
-		{"/_assets/a.png", "", "a.png"},
-		{"/spaces/dev/_assets/f.pdf", "spaces/dev", "f.pdf"},
-		{"/spaces/~alice/_assets/x", "spaces/~alice", "x"},
-		{"/spaces/~alice/journal/_assets/x/y", "spaces/~alice/journal", "x/y"},
+	for _, c := range []struct {
+		target, folder, rest string
+		addr                 bool
+	}{
+		{"/_assets/a.png", "", "a.png", false},
+		{"/spaces/dev/_assets/f.pdf", "spaces/dev", "f.pdf", false},
+		{"/spaces/~alice/_assets/x", "spaces/~alice", "x", false},
+		{"/spaces/~alice/journal/_assets/x/y", "spaces/~alice/journal", "x/y", false},
+		{"/uploads/main/a.png", "", "a.png", true},
+		{"/uploads/dev/f.pdf?x=1#p", "spaces/dev", "f.pdf?x=1#p", true},
+		{"/uploads/~alice/x", "spaces/~alice", "x", true},
+		{"/uploads/~alice/journal/x#a/b", "spaces/~alice/journal", "x#a/b", true},
 	} {
-		if folder, rest, ok := place.UploadPath(c.target); !ok || folder != c.folder || rest != c.rest {
-			t.Errorf("UploadPath(%q): %q %q %v", c.target, folder, rest, ok)
+		if folder, rest, addr, ok := place.UploadPath(c.target); !ok || folder != c.folder || rest != c.rest || addr != c.addr {
+			t.Errorf("UploadPath(%q): %q %q %v %v", c.target, folder, rest, addr, ok)
 		}
 	}
-	for _, target := range []string{"_assets/a.png", "/notes/_assets/x", "/spaces/Dev/_assets/x", "/spaces/~/alice/_assets/x", "/assets/x"} {
-		if folder, rest, ok := place.UploadPath(target); ok {
-			t.Errorf("UploadPath(%q): %q %q", target, folder, rest)
+	for _, target := range []string{"_assets/a.png", "/notes/_assets/x", "/spaces/Dev/_assets/x", "/spaces/~/alice/_assets/x", "/assets/x",
+		"/uploads/_tasks/t1/x", "/uploads/dev", "/uploads/dev/../x", "/_tasks/files/t1/_assets/x", "uploads/dev/x"} {
+		if folder, rest, addr, ok := place.UploadPath(target); ok {
+			t.Errorf("UploadPath(%q): %q %q %v", target, folder, rest, addr)
 		}
 	}
 }

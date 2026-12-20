@@ -477,14 +477,26 @@ func existingSpacedTarget(s string, start, from int, exists func(string) bool) (
 var uploadPathRE = regexp.MustCompile(`^/(?:(` + spaceAddress + `)/)?_assets/`)
 
 // UploadPath: target, a path from the wiki's top, taken apart as an
-// upload's in a space: the space's folder as an address names it ("" for
-// the main space's), and what follows its _assets/ (parseUploadRef).
-func UploadPath(target string) (folder, rest string, ok bool) {
-	m := uploadPathRE.FindStringSubmatch(target)
-	if m == nil {
-		return "", "", false
+// upload's in a space, in either form a page writes it: the space's
+// folder as an address names it ("spaces/dev", "spaces/~alice"; "" for
+// the main space's), what follows its name in the address (the file and
+// any query or fragment), and whether it is written under UploadsPrefix
+// (addr) rather than as its _assets/ (parseUploadRef). ok false for a
+// task's file and any other path.
+func UploadPath(target string) (folder, rest string, addr, ok bool) {
+	if m := uploadPathRE.FindStringSubmatch(target); m != nil {
+		return m[1], target[len(m[0]):], false, true
 	}
-	return m[1], target[len(m[0]):], true
+	p, _, _ := strings.Cut(target, "?")
+	p, _, _ = strings.Cut(p, "#")
+	at, ok := ParseUploadPath(p)
+	if !ok || !strings.HasPrefix(p, UploadsPrefix) || at.Task != "" {
+		return "", "", false, false
+	}
+	if !at.Main {
+		folder = SpacesDir + "/" + at.Space // the address's form (spaceAddress)
+	}
+	return folder, target[strings.LastIndex(p, "/")+1:], true, true
 }
 
 // uploadIn: UploadIn over the globs a layout keeps uploads in.

@@ -113,7 +113,6 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/history/gitstore.go", "NoDeltaForUploads"}:       "the uploads' globs of the one repository at Data/.git (design-R7 section 5, F11)",
 	{"internal/pagefiles/pages.go", "LinkTarget"}:               "6b's, until it is handed a From (design-R7, R7h's list)",
 	{"internal/pagefiles/pages.go", "RelHref"}:                  "6b's, until it is handed a From (design-R7, R7h's list)",
-	{"internal/pages/moveuploads.go", "uploadsAddress"}:         "an upload's address as UploadPath spells it today: links are 6b's",
 	{"internal/web/views.go", "funcs"}:                          "the templates' folder words: templates are 6e's (design-R7 section 5)",
 	{"internal/wiki/wikitest/wikitest.go", "OldLayout"}:         "the upgrade from 0.7's folders into today's, for the tests",
 	{"internal/wiki/wikitest/spacestores.go", "OnSpaceStores"}:  "the tests' split of a wiki among stores (store.Store.SplitStores)",
