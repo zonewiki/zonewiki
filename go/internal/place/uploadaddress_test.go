@@ -54,6 +54,8 @@ func TestUploadsPathsAreReadByTheirShapeAlone(t *testing.T) {
 		"/_assets/",
 		"/spaces/dev/x/_assets/a.png",
 		"/spaces/_assets/a.png",
+		"/spaces", // one segment: no name before it to read
+		"/_tasks",
 		"/spaces/~alice/journal/x/_assets/a.png",
 		"/_tasks/files/1/2/_assets/a.png",
 		"/_tasks/files/1/a.png",

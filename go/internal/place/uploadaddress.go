@@ -71,7 +71,7 @@ func olderUploadAt(seg []string) (UploadAt, bool) {
 	switch {
 	case n == 2 && seg[0] == assetsDir:
 		return UploadAt{Main: true, File: last}, true
-	case seg[0] == SpacesDir && seg[n-2] == assetsDir && (n == 4 || n == 5 && strings.HasPrefix(seg[1], UserMark)):
+	case n >= 4 && seg[0] == SpacesDir && seg[n-2] == assetsDir && (n == 4 || n == 5 && strings.HasPrefix(seg[1], UserMark)):
 		return UploadAt{Space: strings.Join(seg[1:n-2], "/"), File: last}, true
 	case n == 5 && path.Join(seg[0], seg[1]) == TaskFilesDir && seg[3] == assetsDir:
 		return UploadAt{Task: seg[2], File: last}, true
