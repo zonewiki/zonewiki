@@ -42,6 +42,17 @@ type LastChange struct {
 	Sha       string   `json:"sha"` // the old commit's, in the archive's history
 }
 
+// LastChangeTable: a store's last-change table: Root, the first commit
+// the format gave the store's repository, and Pages, the rows by each
+// page's rel inside the store. A row says who changed a page only where
+// the page's last commit is Root: a repository made again later (its
+// .git lost, a space deleted and made again under the same key) has
+// another first commit, and its pages name no one from the table.
+type LastChangeTable struct {
+	Root  string                `json:"root"`
+	Pages map[string]LastChange `json:"pages"`
+}
+
 // LastChangeOf: c as a row of the last-change table.
 func LastChangeOf(c LastCommit) LastChange {
 	return LastChange{Author: c.Author, Email: c.Email, Assistant: c.Assistant, With: c.With, At: c.At, Sha: c.Sha}

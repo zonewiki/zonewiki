@@ -82,11 +82,16 @@ func TestFormatLastChangeEqualsBefore(t *testing.T) {
 			if st, err := os.Stat(filepath.Join(dir, ".zone", "format", "state", history.LastChangeDir, filepath.FromSlash(key)+".json")); err != nil || st.Mode().Perm()&0o077 != 0 {
 				t.Errorf("%s: %v %v: names and addresses for Zonewiki's user alone", key, st, err)
 			}
-			var rows map[string]history.LastChange
-			if err := json.Unmarshal(b, &rows); err != nil {
+			var table history.LastChangeTable
+			if err := json.Unmarshal(b, &table); err != nil {
 				t.Errorf("%s: %v", key, err)
 			}
-			got[key] = rows
+			got[key] = table.Pages
+			// Bound to the first commit the stage gave the space's repository.
+			repo := filepath.Join(dir, ".zone", "format", "new", filepath.FromSlash(key))
+			if out, err := exec.Command("git", "-C", repo, "rev-list", "--max-parents=0", "HEAD").Output(); err != nil || table.Root == "" || strings.TrimSpace(string(out)) != table.Root {
+				t.Errorf("%s: the table's first commit %q, its repository's %q (%v)", key, table.Root, out, err)
+			}
 		}
 		return nil
 	}, "--dry-run")
@@ -105,7 +110,7 @@ func TestFormatLastChangeEqualsBefore(t *testing.T) {
 // under the archive's .zone/, for its owner alone.
 func TestExportCarriesLastChange(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
-	tables := map[string]string{"dev.json": `{"b.md":{"author":"bob","email":"bob@example.com","at":1,"sha":"x"}}` + "\n", "~/alice/home.json": "{}\n"}
+	tables := map[string]string{"dev.json": `{"root":"r","pages":{"b.md":{"author":"bob","email":"bob@example.com","at":1,"sha":"x"}}}` + "\n", "~/alice/home.json": "{}\n"}
 	for name, text := range tables {
 		formatFrameWrite(t, dir, ".zone/last-change/"+name, text)
 	}

@@ -219,7 +219,7 @@ func (r *formatRun) stage() (*formatStaged, error) {
 	if err := r.stageState(in, staged); err != nil {
 		return nil, err
 	}
-	if err := r.stageLastChange(files); err != nil {
+	if err := r.stageLastChange(files, staged.firstShas); err != nil {
 		return nil, err
 	}
 	if err := r.going("verify"); err != nil {
@@ -554,9 +554,10 @@ func (r *formatRun) copyState(out reformat.StateOut) error {
 // stageLastChange: the last-change table (reformat.LastChanges: who
 // changed each page of files last, from one pass over the old history,
 // whose head P1 left and the folder's lock keeps) written into the
-// stage's state/, a file a space; the pass ends at a stop (a signal,
+// stage's state/, a file a space, bound to the first commit the stage
+// gave its repository (firstShas by key); the pass ends at a stop (a signal,
 // --max-time), which stops the run.
-func (r *formatRun) stageLastChange(files []string) error {
+func (r *formatRun) stageLastChange(files []string, firstShas map[string]string) error {
 	if err := r.going("last-change"); err != nil {
 		return err
 	}
@@ -568,7 +569,7 @@ func (r *formatRun) stageLastChange(files []string) error {
 	}
 	var stopped error
 	n := 0
-	tables, err := reformat.LastChanges(r.plan, pages, func(see func(storage.Change) bool) error {
+	tables, err := reformat.LastChanges(r.plan, pages, firstShas, func(see func(storage.Change) bool) error {
 		return r.logOld(storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
 			if n++; n%1000 == 0 {
 				if stopped = r.going("last-change"); stopped != nil {

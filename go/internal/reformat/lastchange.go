@@ -18,13 +18,15 @@ import (
 // (the old head's pages, old rels) the plan lays out, its last commit in
 // the old history, a file a space (history.LastChangeDir/<key>.json, the
 // name as the stage's state/ and .zone hold it) keyed by the page's rel
-// inside its space's store; a space none of whose pages has one writes
+// inside its space's store, with the first commit the stage gave that
+// space's repository (firstShas by key: history.LastChangeTable's Root);
+// a space none of whose pages has one, or without a first commit, writes
 // no file. log calls see with the old history's versions newest first,
 // each with its files, until see says no more; its error is returned. A
 // merge is no page's last change, and a page whose last change in the
 // history removed it has none, as the pages' own scan reads them
 // (scanLastCommits).
-func LastChanges(pl *Plan, pages []string, log func(see func(storage.Change) bool) error) (map[string][]byte, error) {
+func LastChanges(pl *Plan, pages []string, firstShas map[string]string, log func(see func(storage.Change) bool) error) (map[string][]byte, error) {
 	type at struct{ key, inner string }
 	want := map[string]at{} // old rel -> its space's key and its rel there
 	for _, rel := range pages {
@@ -64,7 +66,11 @@ func LastChanges(pl *Plan, pages []string, log func(see func(storage.Change) boo
 	}
 	files := make(map[string][]byte, len(tables))
 	for key, rows := range tables {
-		b, err := json.Marshal(rows)
+		root := firstShas[key]
+		if root == "" {
+			continue // no repository of its own to bind the rows to
+		}
+		b, err := json.Marshal(history.LastChangeTable{Root: root, Pages: rows})
 		if err != nil {
 			return nil, err
 		}

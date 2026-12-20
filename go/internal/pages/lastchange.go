@@ -92,6 +92,9 @@ func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) strin
 	}
 	if before && first.root == c.Sha {
 		c = first.was // who changed it before the format, not Zonewiki's first commit
+		if mtime.Unix() > c.At {
+			return "" // written since its old commit, as before the format
+		}
 	}
 	name, with := pg.CommitAuthor(c.Author), c.With
 	if who.Name == store.Visitor {
@@ -478,7 +481,9 @@ type firstChange struct {
 // (.zone/last-change/<key>.json, design-6c 8: written by the format from
 // the old history) keeps of each by its rel inside the store; none for a
 // wiki kept whole (key "": its first commit is no format's), a page the
-// table doesn't name, or a table not there. A table that can't be read
+// table doesn't name, a table not there, or one whose Root isn't the
+// repository's first commit (made again since the format: its pages'
+// writers aren't the table's). A table that can't be read
 // gives none, logged: its pages name no one, as Zonewiki's commit does.
 func (pg *Pages) lastChangeRows(key storage.StoreKey, roots []string, pages map[string]history.LastCommit) map[string]firstChange {
 	if key == "" || len(roots) == 0 {
@@ -489,9 +494,9 @@ func (pg *Pages) lastChangeRows(key storage.StoreKey, roots []string, pages map[
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	var rows map[string]history.LastChange
+	var table history.LastChangeTable
 	if err == nil {
-		err = json.Unmarshal(b, &rows)
+		err = json.Unmarshal(b, &table)
 	}
 	if err != nil {
 		oplog.Logf("could not read who changed the pages of %s before the format (%v): search results name no one for them", key, err)
@@ -502,7 +507,7 @@ func (pg *Pages) lastChangeRows(key storage.StoreKey, roots []string, pages map[
 		// The store's folder is its key (router.folderOf): a page's rel
 		// inside it is the wiki's rel after it.
 		inner, ok := strings.CutPrefix(rel, string(key)+"/")
-		if row, named := rows[inner]; ok && named {
+		if row, named := table.Pages[inner]; ok && named && table.Root != "" && pages[rel].Sha == table.Root {
 			out[rel] = firstChange{root: pages[rel].Sha, was: row.Commit()}
 		}
 	}

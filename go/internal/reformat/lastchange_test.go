@@ -28,7 +28,8 @@ func reformatLastChangeLog(cs []storage.Change, n *int) func(func(storage.Change
 
 // The table keeps each page's last commit with its author's address and
 // its co-writers (which LastCommit never encodes), keyed by the rel inside
-// its space's store, a file a space; a merge is no page's last change, a
+// its space's store, a file a space bound to its repository's first
+// commit (none for a space without one); a merge is no page's last change, a
 // page removed last has none, and the pass ends once every page is seen.
 func TestReformatLastChangeKeepsEmailWith(t *testing.T) {
 	pl := reformatPlanOf(t, reformatPlanWiki(t), []string{"a.md", "spaces/dev/b.md", "spaces/~/alice/journal/c.md", "spaces/dev/gone.md"}, nil)
@@ -41,8 +42,11 @@ func TestReformatLastChangeKeepsEmailWith(t *testing.T) {
 		{ID: "c2", Author: "Bob", At: at.Add(2 * time.Second), Files: []storage.FileChange{{Rel: "spaces/dev/gone.md", How: storage.Removed}}},
 		{ID: "c1", Author: "Old", At: at.Add(1 * time.Second), Files: []storage.FileChange{file("a.md"), file("spaces/dev/b.md")}},
 	}
+	// dev's repository has no first commit: its rows are bound to none,
+	// and it writes no table.
+	firstShas := map[string]string{"main": "rootmain", "~/alice/journal": "rootjournal"}
 	var seen int
-	files, err := LastChanges(pl, []string{"a.md", "spaces/dev/b.md", "spaces/~/alice/journal/c.md", "spaces/dev/gone.md"}, reformatLastChangeLog(cs, &seen))
+	files, err := LastChanges(pl, []string{"a.md", "spaces/dev/b.md", "spaces/~/alice/journal/c.md", "spaces/dev/gone.md"}, firstShas, reformatLastChangeLog(cs, &seen))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,24 +58,23 @@ func TestReformatLastChangeKeepsEmailWith(t *testing.T) {
 		t.Fatalf("the commit's row %+v has no address or co-writer to keep", c4)
 	}
 	c3 := history.LastChangeOf(history.LastCommitOf(cs[2], map[string]string{}))
-	want := map[string]map[string]history.LastChange{
-		"last-change/main.json":            {"a.md": c4},
-		"last-change/dev.json":             {"b.md": c4},
-		"last-change/~/alice/journal.json": {"c.md": c3},
+	want := map[string]history.LastChangeTable{
+		"last-change/main.json":            {Root: "rootmain", Pages: map[string]history.LastChange{"a.md": c4}},
+		"last-change/~/alice/journal.json": {Root: "rootjournal", Pages: map[string]history.LastChange{"c.md": c3}},
 	}
-	got := map[string]map[string]history.LastChange{}
+	got := map[string]history.LastChangeTable{}
 	for name, b := range files {
-		var rows map[string]history.LastChange
-		if err := json.Unmarshal(b, &rows); err != nil {
+		var table history.LastChangeTable
+		if err := json.Unmarshal(b, &table); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		got[name] = rows
+		got[name] = table
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tables\n%+v\nwant\n%+v", got, want)
 	}
 	boom := errors.New("boom")
-	if _, err := LastChanges(pl, nil, func(func(storage.Change) bool) error { return boom }); !errors.Is(err, boom) {
+	if _, err := LastChanges(pl, nil, nil, func(func(storage.Change) bool) error { return boom }); !errors.Is(err, boom) {
 		t.Errorf("a failed log: %v", err)
 	}
 }
