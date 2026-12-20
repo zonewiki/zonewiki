@@ -353,41 +353,79 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 	return slug, err
 }
 
-// NotYours: the refusal of a page in spaces/ that isn't in user's own
-// folder, or in a made space's folder of a space they aren't in, or of one
-// outside spaces/ where the main space isn't theirs (a connection not given
-// it, a user not in it): each names the spaces that are theirs, and says
-// nothing of whether the page exists; or of what no one may write whoever
-// asks (wiki.NoOnesFolder: the name of spaces/ itself).
+// NotYours: the refusal of a page in a space's or a user's folder that
+// isn't in user's own folder, or in a made space's folder of a space they
+// aren't in, or of one in the main space where it isn't theirs (a
+// connection not given it, a user not in it): each names the spaces that
+// are theirs, and says nothing of whether the page exists; or of what no
+// one may write whoever asks (wiki.NoOnesFolder: the name of spaces/
+// itself, and under SpaceStores every rel no store keeps: Dev/x,
+// main/a/../x). Its folders are named as the layout keeps them
+// (notYoursWords); under one that reads names as spelled (SpaceStores)
+// slug is read as spelled.
 func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	if why, ok := tl.wk.Pages.NoOnesFolder(slug); ok {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
-	clean, spaces := strings.ToLower(path.Clean(slug)), place.SpacesFolder()
-	if !strings.HasPrefix(clean, spaces+"/") && !tl.wk.Access.Sees(place.Everyone(), user) {
+	l := tl.wk.Store.Layout()
+	w, rel := notYoursWordsOf(l), slug
+	if l.FoldsCase() {
+		rel = strings.ToLower(path.Clean(slug))
+	}
+	q := strconv.Quote(slug)
+	if w.inMain(l, rel) && !tl.wk.Access.Sees(place.Everyone(), user) {
 		if yours := tl.yourSpaces(user, true); len(yours) > 0 {
 			those := "those are "
 			if !allWrite(yours) {
 				those = "of those "
 			}
-			return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't among the spaces reached here; " + those + foldersSaid(yours)
+			return q + ": " + w.main + " is the main space, which isn't among the spaces reached here; " + those + foldersSaid(yours)
 		}
-		return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't reached here, nor is any other space: only the wiki's guide is read"
+		return q + ": " + w.main + " is the main space, which isn't reached here, nor is any other space: only the wiki's guide is read"
 	}
-	if tl.wk.Store.Layout().InSpaceFolder(clean) {
+	if l.InSpaceFolder(rel) {
 		if in := tl.yourSpaces(user, false); len(in) > 0 {
-			return strconv.Quote(slug) + ": of " + spaces + "/, only the folders of the spaces you are in are yours to read or write (" +
+			return q + ": of " + w.spaces + ", only the folders of the spaces you are in are yours to read or write (" +
 				foldersSaid(in) + ")"
 		}
-		return strconv.Quote(slug) + ": " + spaces + "/ holds the spaces' folders, which only a space's members see, and you are in no space"
+		return q + ": " + w.spaces + " holds the spaces' folders, which only a space's members see, and you are in no space"
 	}
 	if tl.wk.Access.LacksPrivate(user) {
-		return strconv.Quote(slug) + ": " + spaces + "/ holds the users' private folders, and this connection wasn't given yours"
+		return q + ": " + w.users + " holds the users' private folders, and this connection wasn't given yours"
 	}
 	if own := tl.wk.Access.PrivateFolder(user); own != "" {
-		return strconv.Quote(slug) + ": of " + spaces + "/, only your own folder " + own + "/ is yours to read or write"
+		return q + ": of " + w.users + ", only your own folder " + own + "/ is yours to read or write"
 	}
-	return strconv.Quote(slug) + ": " + spaces + "/ holds the users' private folders, which only their users see"
+	return q + ": " + w.users + " holds the users' private folders, which only their users see"
+}
+
+// notYoursWords: how NotYours names, under a layout, where the main
+// space's pages are (main), the folder the made spaces' folders are in
+// (spaces) and the one the users' are in (users).
+type notYoursWords struct{ main, spaces, users string }
+
+// notYoursWordsOf: NotYours' words under l: with the main space at the
+// wiki's top (OneStore) all outside spaces/ is the main space's and
+// spaces/ holds the others; with it in a folder of its own (SpaceStores)
+// that folder is, the made spaces' are at the wiki's top and the users'
+// in ~/.
+func notYoursWordsOf(l place.StoreLayout) notYoursWords {
+	if m := l.MainFolder(); m != "" {
+		users, _, _ := strings.Cut(l.UserFolder(""), "/") // the first name of every user's folder
+		return notYoursWords{main: m + "/", spaces: "the wiki's top", users: users + "/"}
+	}
+	s := place.SpacesFolder() + "/"
+	return notYoursWords{main: "outside " + s, spaces: s, users: s}
+}
+
+// inMain: rel, as NotYours reads it, is the main space's by its names:
+// outside spaces/ with the main space at the top, else in its folder
+// (MainHolds).
+func (w notYoursWords) inMain(l place.StoreLayout, rel string) bool {
+	if l.MainFolder() != "" {
+		return l.MainHolds(rel)
+	}
+	return !strings.HasPrefix(rel, w.spaces)
 }
 
 // yourSpaces: the spaces user reaches outside the main space, as a
