@@ -74,12 +74,14 @@ func CommitTrailers(via, source string) string {
 
 // WithTrailers: a commit message with these trailer lines added to the ones
 // it has (Zonewiki's messages are a first line and, for an assistant's, its
-// trailers: CommitTrailers), or after it.
+// trailers: CommitTrailers), or in a paragraph of their own after it,
+// where git reads no trailers in its last paragraph (TrailersOf: a first
+// line alone, or free text last).
 func WithTrailers(message string, lines []string) string {
 	if len(lines) == 0 {
 		return message
 	}
-	if strings.Contains(message, "\n\n") {
+	if len(TrailersOf(message)) > 0 {
 		return message + "\n" + strings.Join(lines, "\n")
 	}
 	return message + "\n\n" + strings.Join(lines, "\n")

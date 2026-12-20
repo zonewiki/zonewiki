@@ -167,7 +167,7 @@ func (st *Store) moveStores(pairs [][2]string) (from, to storage.StoreKey, err e
 // 0700), durably, never over a file there (atomicfile.CreateFrom: a
 // link, which the filesystem refuses over a name taken): a pairing is
 // written once. Where the file there holds p already (the start writing
-// the pairing of an intent kept after it), done; another pairing, or
+// the pairing of an intent kept after it), done, made 0600 again; another pairing, or
 // one that can't be read or parse, is refused (fs.ErrExist).
 func (st *Store) writeMovePairing(p MovePairing) error {
 	if p.ID == "" || history.SequenceIDOf(p.ID) != p.ID {
@@ -185,14 +185,14 @@ func (st *Store) writeMovePairing(p MovePairing) error {
 	}
 	_, err = atomicfile.CreateFrom(path, bytes.NewReader(b), true)
 	if errors.Is(err, fs.ErrExist) {
-		if there, rerr := os.ReadFile(path); rerr == nil && bytes.Equal(there, b) {
-			return nil
+		if there, rerr := os.ReadFile(path); rerr != nil || !bytes.Equal(there, b) {
+			return fmt.Errorf("a move's pairing %s, another there: %w: written once", p.ID, err)
 		}
-		return fmt.Errorf("a move's pairing %s, another there: %w: written once", p.ID, err)
-	}
-	if err != nil {
+	} else if err != nil {
 		return err
 	}
+	// CreateFrom makes it 0666 less the umask: made 0600 here, again when
+	// written again (a chmod that failed before is mended).
 	if err := os.Chmod(path, 0o600); err != nil {
 		return err
 	}

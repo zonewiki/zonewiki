@@ -125,7 +125,9 @@ func appendNew(to, rels []string) []string {
 // anything is written: an unknown kind, no Say or a part it says
 // nothing for, a draft, what cutSequence refuses, a landing the wiki
 // has no room for (CheckRoom of all its parts, unless it AsksNoRoom),
-// a part whose co-writers can't be named (coWriterLines), an Expect
+// a part whose message doesn't read back as marked with the id
+// (CommitMarkOfMessage: another mark in Say's words, the mark after a
+// cut line), a part whose co-writers can't be named (coWriterLines), an Expect
 // that doesn't hold or can't be read now and an intent that can't be
 // written (beginSequence: the intent in .zone/sequences, written before
 // the first part, noted after each, removed after the last). How a
@@ -160,6 +162,10 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 			lines = append(lines, history.TaskTrailers(seq.Tasks(partRels(parts[i].l.Writes)))...)
 		}
 		parts[i].l.Message = history.WithTrailers(say, lines)
+		m := history.CommitMarkOfMessage(parts[i].l.Message)
+		if read := map[string]string{history.MoveTrailerKey: m.Move, history.StepTrailerKey: m.Step}[key]; read != s.ID {
+			return SequenceLanded{}, fmt.Errorf("a sequence's part in the store %q whose message git wouldn't read as marked %s: refused, nothing written", parts[i].Key, s.ID)
+		}
 	}
 	if err := st.sequenceAsked(l, parts); err != nil {
 		return SequenceLanded{}, err

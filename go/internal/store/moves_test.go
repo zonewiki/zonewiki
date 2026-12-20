@@ -227,6 +227,26 @@ func TestMovePairingWriteRefusals(t *testing.T) {
 	}
 }
 
+// A pairing already there with the same bytes but readable by others
+// (a write whose chmod failed before) is made 0600 when written again.
+func TestMovePairingAgainMadePrivate(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	p := MovePairing{ID: "00000000000000cc", From: MoveSide{Store: "main", Version: "v"}}
+	if err := st.writeMovePairing(p); err != nil {
+		t.Fatal(err)
+	}
+	path := st.StatePath(movesFolder, p.ID+".json")
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.writeMovePairing(p); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("pairing %v, %v, want 0600", fi, err)
+	}
+}
+
 // A move whose pairs' old rels, or new ones, lie in different stores
 // names no two sides: no pairing is written, and the intent goes as
 // for any sequence landed.
@@ -234,8 +254,14 @@ func TestMovePairingPairsInTwoStoresNone(t *testing.T) {
 	st, _, _, _ := routedStore(t)
 	seq := sequenceIntentMoveSays()
 	seq.Pairs = append(seq.Pairs, [2]string{"dev/other.md", "dev/moved.md"})
-	if _, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), seq); err != nil {
+	var s SequenceLanded
+	var err error
+	logged := openStoreStderr(t, func() { s, err = st.LandSequence(t.Context(), sequenceIntentMove(t, st), seq) })
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(logged, "a move "+s.ID+" landed, no pairing written: ") || !strings.Contains(logged, errPairsApart.Error()) {
+		t.Errorf("logged %q, want the move %s and its pairs apart", logged, s.ID)
 	}
 	if _, err := os.Stat(st.StatePath(movesFolder)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("moves' folder: %v, want none", err)

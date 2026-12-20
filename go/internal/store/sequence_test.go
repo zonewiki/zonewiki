@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
 
@@ -410,6 +411,47 @@ func TestSequenceTrailerPerKind(t *testing.T) {
 			if got, want := sequenceLastMessage(r), string(r.key)+" gains\n\n"+c.key+": "+s.ID; got != want {
 				t.Errorf("%s: %s's message %q, want %q", c.kind, r.key, got, want)
 			}
+		}
+	}
+}
+
+// A part's words ending in a free-text paragraph still get the mark in a
+// trailer block of its own; words whose read-back mark isn't the
+// sequence's (another mark in them) are refused, nothing written.
+func TestSequenceMarkReadBack(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	noted := sequenceSays(SequenceMove)
+	noted.Say = func(p SequencePart) string { return string(p.Key) + " gains\n\nA note" }
+	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		routedText("main/a.md", "a"), routedText("dev/a.md", "a"),
+	}}, noted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []*repo{main, dev} {
+		if got, want := sequenceLastMessage(r), string(r.key)+" gains\n\nA note\n\nZone-Move: "+s.ID; got != want {
+			t.Errorf("%s's message %q, want %q", r.key, got, want)
+		}
+		if m := history.CommitMarkOfMessage(sequenceLastMessage(r)); m.Move != s.ID {
+			t.Errorf("%s's mark %+v, want move %s", r.key, m, s.ID)
+		}
+	}
+	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
+	for name, say := range map[string]string{
+		"another mark":     "x\n\nZone-Move: 00000000000000aa",
+		"after a cut line": "x\n\n# ------------------------ >8 ------------------------\nZone-Step: 00000000000000aa",
+	} {
+		marked := sequenceSays(SequenceMove)
+		marked.Say = func(SequencePart) string { return say }
+		if s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+			routedText("main/b.md", "b"), routedText("dev/b.md", "b"),
+		}}, marked); err == nil || len(s.Parts) > 0 {
+			t.Errorf("%s: %+v, %v, want refused", name, s, err)
+		}
+	}
+	for i, r := range []*repo{main, dev} {
+		if after := routedRepoState(t, r); after != befores[i] {
+			t.Errorf("%s changed:\n%s\nwas\n%s", r.key, after, befores[i])
 		}
 	}
 }

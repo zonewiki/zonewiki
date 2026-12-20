@@ -28,6 +28,9 @@ func TestCommitTrailers(t *testing.T) {
 	if got := WithTrailers("Update task (MCP)\n\nAssistant: Claude", []string{"Task: a", "Task: b"}); got != "Update task (MCP)\n\nAssistant: Claude\nTask: a\nTask: b" {
 		t.Errorf("after an assistant's: %q", got)
 	}
+	if got := WithTrailers("Move a\n\nA note", []string{"Zone-Move: x"}); got != "Move a\n\nA note\n\nZone-Move: x" {
+		t.Errorf("after a free-text paragraph: %q", got)
+	}
 	if got := WithTrailers("Update task", nil); got != "Update task" {
 		t.Errorf("none: %q", got)
 	}
