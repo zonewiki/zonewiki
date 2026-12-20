@@ -18,17 +18,15 @@ import (
 	"zonewiki/internal/render"
 )
 
-// RelUploadRef: a link in a page's text that may be a relative one to an
+// relUploadRef: a link in a page's text that may be a relative one to an
 // upload: the bytes it is written in (start, end), the link they hold as
-// the render resolves it (Link: a markdown destination as written,
+// the render resolves it (link: a markdown destination as written,
 // escapes and all; an HTML attribute's value decoded), and whether it is
 // in an HTML attribute (a srcset's or not), where what replaces it is
-// escaped (AttrHref). The format step leaves these links as written and
-// reads Link alone, to check each names the same file after (design-6c,
-// section 3).
-type RelUploadRef struct {
+// escaped (AttrHref).
+type relUploadRef struct {
 	start, end   int
-	Link         string
+	link         string
 	html, srcset bool
 }
 
@@ -43,7 +41,7 @@ type RelUploadRef struct {
 // which the render encodes: EncodeUploadLinks) is its whole target, not
 // the destination up to its first space (place.SpacedUploadLinks: one
 // the text around it can't tell where exists says its file is there).
-func relativeUploadRefs(masked string, exists func(target string) bool) []RelUploadRef {
+func relativeUploadRefs(masked string, exists func(target string) bool) []relUploadRef {
 	return linkRefs(masked, exists, false)
 }
 
@@ -53,8 +51,8 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []RelUpl
 // every raw-HTML link a browser opens (render.EveryAttrLink), each
 // autolink's URL and each bare URL the render links, not in a link's
 // text (render.LinkifiedURLs).
-func linkRefs(masked string, exists func(target string) bool, format bool) []RelUploadRef {
-	var refs []RelUploadRef
+func linkRefs(masked string, exists func(target string) bool, format bool) []relUploadRef {
+	var refs []relUploadRef
 	var opens formatOpeners
 	spaced := map[int][2]int{} // a "](" at the key: the spaced target's span
 	for _, l := range place.SpacedUploadLinks(masked, exists) {
@@ -70,7 +68,7 @@ func linkRefs(masked string, exists func(target string) bool, format bool) []Rel
 			continue
 		}
 		if t, ok := spaced[i]; ok {
-			refs = append(refs, RelUploadRef{start: t[0], end: t[1], Link: masked[t[0]:t[1]]})
+			refs = append(refs, relUploadRef{start: t[0], end: t[1], link: masked[t[0]:t[1]]})
 		} else if r, ok := destinationRef(masked, i, format); ok {
 			refs = append(refs, r)
 		}
@@ -80,12 +78,12 @@ func linkRefs(masked string, exists func(target string) bool, format bool) []Rel
 		attrLinks = render.EveryAttrLink
 	}
 	for _, a := range attrLinks([]byte(masked)) {
-		refs = append(refs, RelUploadRef{a.Start, a.End, a.Link, true, a.Srcset})
+		refs = append(refs, relUploadRef{a.Start, a.End, a.Link, true, a.Srcset})
 	}
 	if format {
 		refs = append(refs, urlRefs(masked, &opens)...)
 	}
-	slices.SortStableFunc(refs, func(a, b RelUploadRef) int { return a.start - b.start })
+	slices.SortStableFunc(refs, func(a, b relUploadRef) int { return a.start - b.start })
 	return refs
 }
 
@@ -105,11 +103,11 @@ func (o *formatOpeners) inLabel(i int) bool {
 
 // urlRefs: the format's refs to the URLs of masked's autolinks and of
 // the bare URLs the render links, but those in a link's text opens found.
-func urlRefs(masked string, opens *formatOpeners) []RelUploadRef {
-	var refs []RelUploadRef
+func urlRefs(masked string, opens *formatOpeners) []relUploadRef {
+	var refs []relUploadRef
 	for _, u := range append(autolinks(masked), render.LinkifiedURLs(masked)...) {
 		if !opens.inLabel(u[0]) {
-			refs = append(refs, RelUploadRef{start: u[0], end: u[1], Link: masked[u[0]:u[1]]})
+			refs = append(refs, relUploadRef{start: u[0], end: u[1], link: masked[u[0]:u[1]]})
 		}
 	}
 	return refs
@@ -217,12 +215,12 @@ func refDefLabel(s string, i int) bool {
 // destinationRef: the destination after the "](" or "]:" at i in masked
 // (mdDestination); for the format a definition's only where it ends as
 // one (defEnds).
-func destinationRef(masked string, i int, format bool) (RelUploadRef, bool) {
+func destinationRef(masked string, i int, format bool) (relUploadRef, bool) {
 	start, end, ok := mdDestination(masked, i+2)
 	if !ok || format && masked[i+1] == ':' && !defEnds(masked, end) {
-		return RelUploadRef{}, false
+		return relUploadRef{}, false
 	}
-	return RelUploadRef{start: start, end: end, Link: masked[start:end]}, true
+	return relUploadRef{start: start, end: end, link: masked[start:end]}, true
 }
 
 // defEnds: what follows a reference definition's destination ending at

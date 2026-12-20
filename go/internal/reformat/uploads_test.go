@@ -19,6 +19,7 @@ import (
 // alice's personal and private spaces and of an orphan (carol).
 var reformatUploadsRels = append(slices.Clone(reformatLinksRels),
 	"_assets/m.png", "spaces/dev/_assets/d.png", "spaces/dev/_assets/My Deck.pdf",
+	"spaces/dev/_assets/a&b.pdf",
 	"spaces/~/alice/_assets/a.png", "spaces/~/alice/journal/_assets/j.png", "spaces/~/carol/_assets/c.png")
 
 // reformatUploadsPlan: the plan of reformatPlanWiki over
@@ -144,18 +145,17 @@ func TestReformatUploadWithBaseURL(t *testing.T) {
 	}
 }
 
-// In raw HTML a link to an upload is rewritten in any attribute of a tag
-// (src, a srcset's each, href, data-src, title), escaped for it; a name
-// with a space written plainly there is left and reported.
+// In raw HTML a link to an upload is rewritten in a link's attribute
+// (src, a srcset's each, href), read as the browser decodes it and
+// escaped for it; a name with a space written plainly there too, as the
+// browser opens it.
 func TestReformatUploadInRawHTML(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", nil)
 	reformatUploadsRun(t, pl, []reformatUploadsCase{
 		{"idea.md", `<img src="/spaces/dev/_assets/d.png">`, `<img src="/uploads/dev/d.png">`},
 		{"idea.md", `<a href='/_assets/m.png'>m</a>`, `<a href='_assets/m.png'>m</a>`},
-		{"idea.md", `<img data-src="/spaces/dev/_assets/d.png">`, `<img data-src="/uploads/dev/d.png">`},
-		{"idea.md", `<img title="/spaces/dev/_assets/d.png">`, `<img title="/uploads/dev/d.png">`},
-		{"spaces/dev/idea.md", `<a href="/spaces/dev/_assets/My Deck.pdf">`, ""}, // the render leaves it, the browser opens it: reported
-		{"idea.md", `<img data-src="/_assets/x y.png">`, ""},
+		{"spaces/dev/idea.md", `<a href="/spaces/dev/_assets/My Deck.pdf">`, `<a href="_assets/My%20Deck.pdf">`}, // the render leaves it, the browser opens it
+		{"idea.md", `<a href="/spaces/dev/_assets/a&amp;b.pdf?x=1&amp;y=2">`, `<a href="/uploads/dev/a%26b.pdf?x=1&amp;y=2">`},
 	})
 	got, rep := Text(pl, "idea.md", `<img srcset="/spaces/dev/_assets/d.png 1x, /_assets/m.png 2x">`)
 	if want := `<img srcset="/uploads/dev/d.png 1x, _assets/m.png 2x">`; got != want || rep.Rewritten != 2 || len(rep.Left) != 0 {
@@ -208,5 +208,42 @@ func TestReformatRelativeUploadsUntouchedAndResolve(t *testing.T) {
 		if oldOK != newOK || oldName != newName {
 			t.Errorf("%s: %q opens %q (%v) before, %q (%v) after", c[0], c[1], oldName, oldOK, newName, newOK)
 		}
+	}
+}
+
+// An upload's old path where no link stands stays byte for byte, and
+// isn't reported: in words, in an attribute that is no link's (alt,
+// title, data-*), after a task box's words ("[x]: … done today" is no
+// reference definition). Where a link stands it is rewritten.
+func TestReformatUploadPathInWordsUntouched(t *testing.T) {
+	pl := reformatUploadsPlan(t, "https://wiki.example.org", map[string]string{"dev": "tools"})
+	for _, text := range []string{
+		"see /_assets/m.png now and /spaces/dev/_assets/d.png.",
+		`<img alt="/_assets/m.png" src="x.png">`,
+		`<div data-note="old /_assets/m.png path">x</div>`,
+		`<div title="see /spaces/dev/_assets/d.png here">x</div>`,
+		`<img data-src="/spaces/dev/_assets/d.png"> <img title="/uploads/dev/d.png">`,
+		"- [x]: /spaces/dev/_assets/d.png done today",
+		"see /uploads/dev/d.png, then https://other.org/_assets/m.png",
+	} {
+		if got, rep := Text(pl, "idea.md", text); got != text || rep.Rewritten != 0 || len(rep.Left) != 0 {
+			t.Errorf("Text(%q) = %q %+v, want it as written", text, got, rep)
+		}
+	}
+	reformatUploadsRun(t, pl, []reformatUploadsCase{
+		{"idea.md", "see https://wiki.example.org/spaces/dev/_assets/d.png now", "see https://wiki.example.org/uploads/tools/d.png now"},
+		{"idea.md", "- [d]: /spaces/dev/_assets/d.png\n\n![x][d]", "- [d]: /uploads/tools/d.png\n\n![x][d]"},
+		{"idea.md", "[deck](/spaces/dev/_assets/My Deck.pdf)", "[deck](/uploads/tools/My%20Deck.pdf)"},
+	})
+}
+
+// Two links to uploads that overlap (a link's destination in a raw-HTML
+// link's value) can't both be rewritten: the text stays as written and
+// is reported.
+func TestReformatUploadLinksOverlapKept(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", nil)
+	text := `<a href="/_assets/m.png?[y](/spaces/dev/_assets/d.png)">x</a>`
+	if got, rep := Text(pl, "spaces/dev/idea.md", text); got != text || !slices.Contains(rep.Left, "two links to uploads that overlap") {
+		t.Errorf("Text(%q) = %q %+v, want it as written and reported", text, got, rep)
 	}
 }

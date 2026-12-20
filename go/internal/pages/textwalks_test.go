@@ -1,7 +1,7 @@
 package pages
 
 // The text walks split from a move's (design-6c, piece 6c0): WalkLinks
-// and WalkUploads, called by rebaseLinks and TakenText with the same side
+// and walkUploads, called by rebaseLinks and TakenText with the same side
 // to read and to write, write what those wrote before the split, byte for
 // byte (textWalksRebaseBefore and textWalksTakenBefore: their bodies as
 // they were, frozen here).
@@ -56,7 +56,7 @@ func textWalksRebaseBefore(pg *Pages, s *people.Settings, text, source, newSourc
 }
 
 // textWalksTakenBefore: TakenText as it was before its edit list was
-// split out (WalkUploads).
+// split out (walkUploads).
 func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, seen bool, text string) (string, error) {
 	masked, stash := mdtext.MaskCode(text)
 	type edit struct {
@@ -78,19 +78,19 @@ func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to pla
 		}
 	}
 	for _, r := range relativeUploadRefs(masked, there) {
-		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.Link)
+		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.link)
 		if !ok {
 			continue
 		}
-		href, ok := movedUploadHref(plan.layout, plan.names[oldSlug], newSlug, from, to, seen, name, r.Link)
-		if ok && href == r.Link {
+		href, ok := movedUploadHref(plan.layout, plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
+		if ok && href == r.link {
 			continue
 		}
 		if ok && r.html {
 			href, ok = AttrHref(href, r.srcset)
 		}
 		if !ok {
-			return "", fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.Link, oldSlug, newSlug)
+			return "", fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.link, oldSlug, newSlug)
 		}
 		edits = append(edits, edit{r.start, r.end, href})
 	}
@@ -189,7 +189,7 @@ func TestWalkLinksOneStoreBothSidesSameAsRebase(t *testing.T) {
 	}
 }
 
-// TakenText through WalkUploads writes what its edit list wrote before,
+// TakenText through walkUploads writes what its edit list wrote before,
 // byte for byte, for every form of link to an upload, absolute (to a file
 // taken along or not, the wiki's address before it, another site's) and
 // relative (markdown, references, raw HTML, srcset, escapes, above the
@@ -299,7 +299,7 @@ func TestWalkLinksReadsOneSideWritesAnother(t *testing.T) {
 
 // UploadRefs tells a link in raw HTML (in any attribute of a tag: one the
 // render reads, a srcset's value, data-src, title) from a markdown one,
-// and a srcset= written outside a tag is text, so that a caller of WalkUploads
+// and a srcset= written outside a tag is text, so that a caller of walkUploads
 // escapes what it writes there (AttrHref), as TakenText does for
 // relative ones.
 func TestUploadRefsSayWhichAreInHTML(t *testing.T) {

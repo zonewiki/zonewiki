@@ -133,7 +133,6 @@ var pagesNotUsedAbove = map[string]string{
 	"UploadPlan":                   forWikiTests,
 	"UploadPlan.Copies":            forWikiTests,
 	"UploadRefs":                   forWikiTests,
-	"RelUploadRef.Link":            "the format step leaves relative upload links as written and reads Link to check each names the same file under SpaceStores (design-6c, section 3)",
 	"WalkLinks":                    forTheFormatStep,
 }
 
@@ -252,7 +251,7 @@ const (
 	acrossTheLayers          = "used across content's layers (shared, pages, tasks, content), exported in place (X1) for the packages shared, pages and tasks, which V1–V3 move it into"
 	forMCPsTests             = "the tools' tests name it as tasks.X (a task's repetition), as the wiki forwarded it as wiki.X before it held its Tasks as a field"
 	sentAsJSON               = "a value the web hands encoding/json as an answer (the editor's poll's editing: Pages.EditingAt), which writes exported fields alone; the web never names it"
-	forTheFormatStep         = "a text walk (WalkLinks, WalkUploads), what it hands its funcs, or how they escape a raw-HTML link (AttrHref), which the format step (design-6c, 6c2a) calls with place.Convert's sides"
+	forTheFormatStep         = "a text walk (WalkLinks, WalkFormatUploads), what it hands its funcs, or how they escape a raw-HTML link (AttrHref), which the format step (design-6c, 6c2a) calls with place.Convert's sides"
 	forTheMovesAcrossStores  = "a landing across stores (store.LandSequence) asked and answered: the operations that move across stores opt in with it (design-4 step 4, piece 4e1), none yet"
 	throughKinds             = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
 )

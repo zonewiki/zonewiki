@@ -542,7 +542,7 @@ func WalkFormatLinks(text string, link func(wikilink string) string, href func(h
 		if ref.start < last {
 			continue
 		}
-		dest := ref.Link
+		dest := ref.link
 		rest := ""
 		if i := strings.IndexAny(dest, "?#"); i >= 0 {
 			dest, rest = dest[:i], dest[i:]

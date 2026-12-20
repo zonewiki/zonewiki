@@ -21,16 +21,16 @@ import (
 )
 
 // uploads: text with its old absolute links to the uploads of spaces
-// rewritten (pages.WalkUploads, upload); text as it is, its links
-// reported, where two of them overlap.
+// rewritten (pages.WalkFormatUploads, upload: only where a link stands,
+// never an address in words or in an attribute that is no link's); text
+// as it is, reported, where two of them overlap.
 func (r *linkRewrite) uploads(text string) string {
 	host := r.pl.host()
 	there := func(target string) bool {
 		u, ok := pages.ParseUploadRef(target, host)
 		return ok && r.pl.OldFile(oldUploadRel(u))
 	}
-	keep := func(pages.RelUploadRef) (string, bool, error) { return "", false, nil }
-	out, err := pages.WalkUploads(text, host, there, r.upload, keep)
+	out, err := pages.WalkFormatUploads(text, host, there, r.upload)
 	if errors.Is(err, pages.ErrUploadLinksOverlap) {
 		r.left("two links to uploads that overlap")
 		return text
