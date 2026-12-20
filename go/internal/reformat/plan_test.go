@@ -149,9 +149,14 @@ func TestReformatMovedFoldsCase(t *testing.T) {
 
 // For every rel the plan lays out, the new rel is in the store of its
 // space's key as the new layout reads it (StoreOf), and that key is the
-// new layout's folder of the place the old layout reads the old rel in.
+// new layout's folder of the place the old layout reads the old rel in,
+// renamed as --rename says: a made and a private space with their files,
+// both renamed.
 func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
-	wk, config := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
+	wk, config := wikitest.ConfigWikiSpaces(t, "[user alice]\npassword = "+people.HashPassword("a")+"\n[user bob]\npassword = "+people.HashPassword("b")+"\n",
+		map[string]string{"dev": "members = alice:owns\n", "~alice/journal": "title = Journal\n"})
+	renames := map[string]string{"dev": "devs", "~alice/journal": "diary"}
+	renamedKey := map[string]string{"dev": "devs", "~/alice/journal": "~/alice/diary"}
 	s, err := store.SettingsIn(filepath.Dir(filepath.Dir(config)))
 	if err != nil {
 		t.Fatal(err)
@@ -159,8 +164,9 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 	rels := []string{"a.md", "wiki-guide.md", "private/alice/x.md", "spaces/dev/a/b.md", "spaces/ops/x.md",
 		"spaces/~/alice/x.md", "spaces/~/alice/journal/x.md", "spaces/~/bob/notes/x.md",
 		"spaces/~/ghost/x.md", "spaces/x.md", "spaces/main/x.md"}
-	pl := reformatPlanOf(t, s, rels, nil)
+	pl := reformatPlanOf(t, s, rels, renames)
 	var orphans []string
+	renamedSeen := map[string]bool{}
 	for _, old := range append(rels, "spaces/Dev/c.md", "Spaces/~/Alice/y.md") {
 		moved, ok := pl.Moved(old)
 		p := wk.Access.PlaceOf(old)
@@ -178,9 +184,15 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 			}
 			continue
 		}
+		if renamed, ok := renamedKey[want]; ok {
+			want, renamedSeen[renamed] = renamed, true
+		}
 		if key, _, in := place.StoreOf(place.SpaceStores, moved); !in || key != want {
 			t.Errorf("%s → %s: in store %q (%v), want %q", old, moved, key, in, want)
 		}
+	}
+	if len(renamedSeen) != len(renamedKey) {
+		t.Errorf("renamed keys met %v, want all of %v", renamedSeen, renamedKey)
 	}
 	slices.Sort(orphans)
 	if !slices.Equal(pl.Orphans, orphans) || len(orphans) != 3 {
@@ -338,7 +350,8 @@ func TestReformatHooksChangeNothingYet(t *testing.T) {
 		t.Errorf("Text: %q, %+v", text, report)
 	}
 	old := fstest.MapFS{"config": {Data: []byte("x")}, "watch/alice.json": {Data: []byte("{}")}}
-	if out, err := State(pl, old, map[string]string{"main": "abc"}, time.Now()); err != nil || out.Write != nil || out.Archive != nil || out.Report != (StateReport{}) {
+	in := StateIn{Plan: pl, Old: old, FirstShas: map[string]string{"main": "abc"}, Now: time.Now(), OldHead: "def"}
+	if out, err := State(in); err != nil || out.Write != nil || out.Archive != nil || out.Report != (StateReport{}) {
 		t.Errorf("State: %+v, %v; want every file copied as it is", out, err)
 	}
 }

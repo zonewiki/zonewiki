@@ -11,7 +11,12 @@ import (
 
 // StateOut: what State makes of the old .zone. Every file of it that
 // neither Write nor Archive names, the stage copies into the new .zone
-// byte for byte, so that a file the format doesn't know is kept.
+// byte for byte, so that a file the format doesn't know is kept. But
+// the stage itself skips, and never copies nor archives, what is its own
+// or rebuilt: format/ (the stage's own folder, which would copy into
+// itself), format.json, archive/, the lock files (*.lock) and index/
+// (removed and rebuilt after the switch, design-6c section 8 and P10).
+// State never names these.
 type StateOut struct {
 	// Write: the files of the new .zone that State makes (re-keyed,
 	// rewritten, new), by their names relative to .zone, slash-separated.
@@ -31,12 +36,30 @@ type StateReport struct {
 	WatchesDropped int // watch entries dropped: of a folder spanning spaces, or an orphan's
 }
 
-// State: the new .zone for the plan pl, from old (the old .zone, read
-// only; the stage hands it os.DirFS or a test fstest.MapFS),
-// firstShas (each space's repo's first commit, by its key: what seen
-// marks go to) and now (what a draft's age is told by). Pure: it reads
-// old alone and writes nothing; the stage writes StateOut. Until 6c4
-// fills it, nothing is rewritten: every file copied as it is.
-func State(pl *Plan, old fs.FS, firstShas map[string]string, now time.Time) (StateOut, error) {
+// StateIn: what State reads. A later input is a new field, so that
+// what the stage calls stays as it is.
+type StateIn struct {
+	Plan *Plan
+	// Old: the old .zone, read only; the stage hands it os.DirFS, a
+	// test fstest.MapFS.
+	Old fs.FS
+	// FirstShas: each space's repo's first commit, by its key: what
+	// seen marks and tasks-checked lines go to.
+	FirstShas map[string]string
+	// Now: what a draft's age is told by.
+	Now time.Time
+	// OldHead: the sha of the old repo's head the plan was made from:
+	// what the old tasks-checked mark must vouch for.
+	OldHead string
+	// LeftoversTouchedTasks: whether P1's leftover commit changed a task
+	// file; then no tasks-checked line is written (the first start
+	// checks them all).
+	LeftoversTouchedTasks bool
+}
+
+// State: the new .zone for in.Plan from in.Old. Pure: it reads Old
+// alone and writes nothing; the stage writes StateOut. Until 6c4 fills
+// it, nothing is rewritten: every file copied as it is.
+func State(in StateIn) (StateOut, error) {
 	return StateOut{}, nil
 }

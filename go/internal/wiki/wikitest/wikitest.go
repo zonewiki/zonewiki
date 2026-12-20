@@ -117,6 +117,24 @@ func ConfigWiki(t *testing.T, text string) (*wiki.Wiki, string) {
 	return wk, path
 }
 
+// ConfigWikiSpaces: ConfigWiki, and these spaces' files (name in
+// .zone/spaces/ → text) taken up as a start takes them up.
+func ConfigWikiSpaces(t *testing.T, text string, spaceFiles map[string]string) (*wiki.Wiki, string) {
+	t.Helper()
+	wk, path := ConfigWiki(t, text)
+	for name, text := range spaceFiles {
+		p := filepath.Join(filepath.Dir(path), people.SpaceFilesDir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wk.Store.StartSettings(wk.Store.Settings())
+	return wk, path
+}
+
 // Rewrite gives the file new text, and a new mtime and size (the reload
 // looks at both).
 func Rewrite(t *testing.T, path, text string) {
