@@ -105,7 +105,7 @@ func sequenceIntentMoveSays() Sequence {
 // The intent is in .zone/sequences/<id>/ (0700) before part 1 lands:
 // part-2.json (0600: main's loss, its text null, its expect's sha256 of
 // the bytes read) and intent.json (the kind, the pairing, each store's
-// head before, all pending), no part-1.json; after part 1 it is noted
+// head before, all pending), and part-1.json; after part 1 it is noted
 // landed with dev's version; after the last the folder is gone.
 func TestSequenceIntentBeforePartOneGoneAfter(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
@@ -119,13 +119,10 @@ func TestSequenceIntentBeforePartOneGoneAfter(t *testing.T) {
 			if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
 				t.Errorf("intent folder %v, %v, want 0700", fi, err)
 			}
-			for _, name := range []string{"intent.json", "part-2.json"} {
+			for _, name := range []string{"intent.json", "part-1.json", "part-2.json"} {
 				if fi, err := os.Stat(filepath.Join(dir, name)); err != nil || fi.Mode().Perm() != 0o600 {
 					t.Errorf("%s: %v, %v, want 0600", name, fi, err)
 				}
-			}
-			if _, err := os.Stat(filepath.Join(dir, "part-1.json")); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("part-1.json: %v, want none", err)
 			}
 			want := []intentPart{{Store: "dev", Before: heads[0], State: partPending}, {Store: "main", Before: heads[1], State: partPending}}
 			if f.Format != intentFormat || f.Kind != SequenceMove || f.User != "alice" || f.At == "" ||

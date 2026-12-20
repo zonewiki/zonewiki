@@ -446,6 +446,7 @@ var storageReadsToday = map[string]int{
 	"internal/wiki/startup.go folderError":                    1,
 	"internal/wiki/startup.go StartFromSettings":              2, // and the folder's lock (TakeFolderLock)
 	"internal/wiki/startup.go cutOffMove":                     1,
+	"internal/wiki/startup.go finishSequences":                1, // .zone/sequences, store's: the intents a stop left
 	"internal/wiki/startup.go startKind":                      3,
 	"internal/wiki/startup.go stepToTabs":                     2, // the format, read and noted
 	"internal/wiki/wiki.go NewWikiIn":                         1,
@@ -540,6 +541,7 @@ var storageReadsStay = map[string]string{
 	"internal/spaces/signup.go NoteRemoved":                   zoneOwnFile,
 	"internal/spaces/signup.go removedUsers":                  zoneOwnFile,
 	"internal/wiki/startup.go cutOffMove":                     zoneOwnFile,
+	"internal/wiki/startup.go finishSequences":                zoneOwnFile,
 	"internal/search/retrieval.go LogQuery":                   zoneLocal,
 	"internal/search/searchindex.go groupIndexDirs":           zoneLocal,
 	"internal/search/searchindex.go throughLink":              zoneLocal,

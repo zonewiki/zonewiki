@@ -183,8 +183,8 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 // landParts: parts landed in their order into s, each noted in the
 // intent in, then the step StepPart; the intent removed after the last
 // where every part is in place (sequenceIntent.done). Part 1 failing
-// ends it, the intent removed: nothing happened (part 1 isn't recorded
-// to be landed later). A later part that
+// ends it, the intent removed: nothing happened (the start never lands
+// part 1 itself). A later part that
 // gains, failing, ends it with its error, made in part (pending in the
 // intent, for the start). A part that loses, failing, is Left where
 // refused as changed, else Pending, and the parts after it go on: the

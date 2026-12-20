@@ -159,7 +159,8 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 
 // MakeReady: the wiki made ready to serve: the session key, the store's
 // own start (Upkeep's AtStart: the git store's repository, its excludes,
-// .zone/ out of git; then the task files an earlier run left uncommitted:
+// .zone/ out of git; then the sequences across stores an earlier run
+// left open: finishSequences; then the task files it left uncommitted:
 // CommitLeftTaskFiles), its users as StartFromSettings found them
 // (NameAtStart: the wiki named, or a new one noted as format 1), the home
 // page, what an earlier run left (drafts, imports, and where the store has
@@ -181,6 +182,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 		for _, w := range warnings {
 			oplog.Logf("%s", w)
 		}
+		wk.Shared.WithPagesLocked(wk.finishSequences)
 		// A task file an earlier run left uncommitted, in Zonewiki's name,
 		// before the naming's and MendTaskFiles' landings could take it in.
 		wk.Tasks.CommitLeftTaskFiles()
@@ -213,6 +215,21 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	if up != nil {
 		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
 	}
+}
+
+// finishSequences: where the wiki has several stores, the sequences an
+// earlier run left open finished forward (store.FinishSequences), under
+// the page writes' lock (held) and then the task files', as a sequence
+// lands; with one store none was ever written, and nothing is looked at.
+// The stores are asked of the page store (HistoryKeys), which opens it
+// for FinishSequences to read the parts' files through.
+func (wk *Wiki) finishSequences(shared.PagesHeld) {
+	if len(wk.Access.HistoryKeys()) < 2 {
+		return
+	}
+	wk.Access.TaskFiles.Lock()
+	defer wk.Access.TaskFiles.Unlock()
+	wk.Store.FinishSequences(context.Background())
 }
 
 // stepToTabs: the step to format 3 (tasks.StepToTabs) at a start of a
