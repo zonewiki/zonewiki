@@ -46,7 +46,7 @@ func historySpacedWiki(t *testing.T) (*wiki.Wiki, *Tools, string) {
 // hash; undo_changes of <hash>@dev undoes it for her. Bob, who doesn't
 // see dev, is shown no row of it, dev/b's history is a page he hasn't,
 // and his undo_changes of it is answered word for word as of a change
-// dev never had.
+// dev never had, and as of one in a store that isn't the wiki's.
 func TestHistorySpacedToolsNameDevsChangeForItsReadersOnly(t *testing.T) {
 	wk, tl, head := historySpacedWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
@@ -73,6 +73,11 @@ func TestHistorySpacedToolsNameDevsChangeForItsReadersOnly(t *testing.T) {
 	if out, err := writeHeld(tl, (*Tools).undoChangesTool, storeReadsArgs("versions", asked), "", bob); err == nil || none == nil ||
 		err.Error() != strings.ReplaceAll(none.Error(), madeUp, asked) {
 		t.Errorf("bob's undo_changes of %s: %q, %v; of no change: %v", asked, out, err, none)
+	}
+	nowhere := strings.Repeat("e", len(head)) + "@nosuch"
+	if _, err := writeHeld(tl, (*Tools).undoChangesTool, storeReadsArgs("versions", nowhere), "", bob); err == nil || none == nil ||
+		err.Error() != strings.ReplaceAll(none.Error(), madeUp, nowhere) {
+		t.Errorf("bob's undo_changes of %s, a store none of the wiki's: %v; of none in dev: %v", nowhere, err, none)
 	}
 	if out, err := writeHeld(tl, (*Tools).undoChangesTool, storeReadsArgs("versions", asked), "", alice); err != nil {
 		t.Errorf("alice's undo_changes of %s: %v", asked, err)

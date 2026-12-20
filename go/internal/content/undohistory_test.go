@@ -180,7 +180,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"p.md": "# P\n\ntwo\n"})
 		failingGit(t, "--date-order")
 		ph := sharedtest.HoldPages(t, cn)
-		if err := undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md"); err == nil || err.Error() != pages.MsgUndoTooOld.With(sha[:7], history.UndoWindow).String() {
+		if err := undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md"); err == nil || err.Error() != pages.MsgUndoTooOld.With(sha[:7], "the wiki's", history.UndoWindow).String() {
 			t.Errorf("not refused as too old: %v", err)
 		}
 	})

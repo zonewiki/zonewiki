@@ -280,7 +280,7 @@ func storesOf(entries []history.LogEntry) []storage.StoreKey {
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest history.RecentCommits, ct history.ChangedTasks) bool {
-	if cn.UndoRefusal(user, e.Sha.String(), e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(e.Sha)) != nil {
+	if cn.UndoRefusal(user, e.Sha.String(), e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), func() bool { return latest.Has(e.Sha) }) != nil {
 		return false
 	}
 	for _, id := range e.Tasks {
@@ -338,7 +338,9 @@ func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct h
 // changed one of their task files names none of their tasks, and names
 // every task it changed. A task file one of them changed without naming
 // every task it changed (by hand, more than history.TaskTrailersMost) is asked
-// as a page is: no later commit changed it.
+// as a page is: no later commit changed it. Asked of the run's store's
+// commits alone (a run is one store's, and its window too): a commit of
+// another store at the same rel is none of its file's.
 func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentCommits) bool {
 	touched := map[string]map[storage.VersionAt]bool{} // file → the run's commits that changed it
 	names := map[string]bool{}                         // the tasks the run names
@@ -356,11 +358,12 @@ func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentC
 		}
 	}
 	for f, ours := range touched {
-		if len(latest.Files[f]) < len(ours) {
+		since := ofOursStore(latest.Files[f], ours)
+		if len(since) < len(ours) {
 			return false
 		}
 		if _, isTasks := cn.TaskFiles.FileOwner(f); !isTasks || asPage[f] {
-			for _, sha := range latest.Files[f][:len(ours)] {
+			for _, sha := range since[:len(ours)] {
 				if !ours[sha] {
 					return false
 				}
@@ -370,7 +373,7 @@ func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentC
 		// A task file: other commits change other tasks in it. Those
 		// after the oldest of ours, newest first until it.
 		left := len(ours)
-		for _, sha := range latest.Files[f] {
+		for _, sha := range since {
 			if ours[sha] {
 				if left--; left == 0 {
 					break
@@ -387,6 +390,17 @@ func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentC
 		}
 	}
 	return true
+}
+
+// ofOursStore: of the versions all, those of the store of ours (a run's
+// versions, all of one store), in their order.
+func ofOursStore(all []storage.VersionAt, ours map[storage.VersionAt]bool) []storage.VersionAt {
+	var key storage.StoreKey
+	for v := range ours {
+		key = v.Store
+		break
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(v storage.VersionAt) bool { return v.Store != key })
 }
 
 // wholeEntry: the commit e with all its files, as the list of all changes has it

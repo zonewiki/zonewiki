@@ -97,7 +97,7 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	recent := history.RecentCommits{Tasks: map[storage.VersionAt]history.TaskMark{across[0]: {}, across[1]: {}}}
 	// alice in dev and main: since R7b a space the settings lack is no one's.
 	withGroups(t, pg, nil, "alice:dev,main")
-	if _, err := pg.undoAskedOf(access.AsUser("alice"), across, recent); !errors.Is(err, storage.ErrAcrossStores) {
+	if _, err := pg.undoAskedOf(access.AsUser("alice"), across, func(storage.StoreKey) history.RecentCommits { return recent }); !errors.Is(err, storage.ErrAcrossStores) {
 		t.Errorf("UndoAsked of a version in each store: %v; want ErrAcrossStores", err)
 	}
 	if _, _, err := pg.UndoLookups("ops", []string{devHead}, UndoBatch+1); err == nil {
@@ -155,5 +155,29 @@ func TestHistoryByRelAnswersNoOnesRelAsNoPage(t *testing.T) {
 	}
 	if last, err := pg.undoLastOf(nil, "top.md", 3); last != nil || err != nil {
 		t.Errorf("undoLastOf: %v, %v", last, err)
+	}
+}
+
+// An undo asked reads a store's window only for a change the asker sees:
+// bob's ask of dev's change, which he doesn't see, reads none (its time
+// would tell him dev is there); alice's reads dev's, once for the change
+// named twice.
+func TestHistoryByRelUndoReadsAWindowOnlyOfAChangeSeen(t *testing.T) {
+	pg, _, devHead := historyByRelPages(t)
+	withGroups(t, pg, nil, "alice:dev,main", "bob:main")
+	dev := storage.VersionAt{Store: "dev", ID: storage.Version(devHead)}
+	var read []storage.StoreKey
+	recentOf := func(key storage.StoreKey) history.RecentCommits {
+		read = append(read, key)
+		return pg.RecentCommits([]storage.StoreKey{key})
+	}
+	if _, err := pg.undoAskedOf(access.AsUser("bob"), []storage.VersionAt{dev}, recentOf); err == nil || len(read) != 0 {
+		t.Errorf("bob's undo of dev's change: %v, windows read %q; want refused, none read", err, read)
+	}
+	if _, err := pg.undoAskedOf(access.AsUser("alice"), []storage.VersionAt{dev}, recentOf); err != nil || !slices.Equal(read, []storage.StoreKey{"dev"}) {
+		t.Errorf("alice's undo of dev's change: %v, windows read %q; want dev's", err, read)
+	}
+	if _, err := pg.UndoAsked(access.AsUser("alice"), []storage.VersionAt{dev, dev}); err != nil {
+		t.Errorf("alice's undo of dev's change named twice: %v", err)
 	}
 }

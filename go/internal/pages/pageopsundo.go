@@ -118,19 +118,25 @@ func UndoRefusedNames(texts []string) []string {
 // the wiki's: as no change, never as a second space. A change named
 // twice counts once.
 func (pg *Pages) UndoAsked(user access.Asker, versions []storage.VersionAt) (*UndoAsk, error) {
-	stores := make([]storage.StoreKey, len(versions))
-	for i, v := range versions {
-		stores[i] = v.Store
-	}
-	return pg.undoAskedOf(user, versions, pg.RecentCommits(stores))
+	windows := map[storage.StoreKey]history.RecentCommits{}
+	return pg.undoAskedOf(user, versions, func(key storage.StoreKey) history.RecentCommits {
+		r, ok := windows[key]
+		if !ok {
+			r = pg.RecentCommits([]storage.StoreKey{key})
+			windows[key] = r
+		}
+		return r
+	})
 }
 
-// undoAskedOf: UndoAsked, recent the latest commits of the versions'
-// stores (RecentCommits).
-func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, recent history.RecentCommits) (*UndoAsk, error) {
+// undoAskedOf: UndoAsked, recentOf the latest commits of a store
+// (RecentCommits), asked of a version's store only once the version is
+// one user sees: a store's window read for a version they can't see
+// would tell by the time it takes that the store is there.
+func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, recentOf func(storage.StoreKey) history.RecentCommits) (*UndoAsk, error) {
 	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[storage.VersionAt][]history.FileChange{}}
 	for _, v := range versions {
-		if err := a.take(pg, user, v, recent); err != nil {
+		if err := a.take(pg, user, v, recentOf); err != nil {
 			return nil, err
 		}
 	}
@@ -143,17 +149,17 @@ func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, re
 }
 
 // take: the change the version v names, added to what is asked, or why
-// user can't undo it (UndoRefusal; recent: the latest history.UndoWindow
-// commits of each store asked of, RecentCommits: none of a store whose
-// history couldn't say, then every change of it is refused as too old).
-func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent history.RecentCommits) error {
+// user can't undo it (UndoRefusal; recentOf: the latest history.UndoWindow
+// commits of a store, RecentCommits: none of a store whose history
+// couldn't say, then every change of it is refused as too old).
+func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recentOf func(storage.StoreKey) history.RecentCommits) error {
 	full, subject, ok := pg.CommitOf(v)
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v.String())
 	}
 	sha := string(full.ID)
 	changes := pg.undoFilesOf(v.Store, sha)
-	if err := pg.UndoRefusal(user, v.String(), full, subject, changes, recent.Has(full)); err != nil {
+	if err := pg.UndoRefusal(user, v.String(), full, subject, changes, func() bool { return recentOf(full.Store).Has(full) }); err != nil {
 		return err
 	}
 	// Taken once, but only after it is judged: a hash two stores share
@@ -212,9 +218,20 @@ var SpacesLinksMessage = commitwords.FoldersRepointed.Say()
 // that can't be undone either, which loses nothing.
 func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMessage }
 
+// windowOf: whose latest commits the undo window of the store key is,
+// as MsgUndoTooOld says it: the wiki's for the store "" (the wiki kept
+// whole), its space's for a space's own store.
+func windowOf(key storage.StoreKey) string {
+	if key == "" {
+		return "the wiki's"
+	}
+	return "its space's"
+}
+
 // UndoRefusal: why user may not undo the commit sha (v: the version it was
 // asked by; subject: its first line; changes: every file it changed;
-// recent: it is among its store's latest history.UndoWindow commits), nil when they
+// recent: whether it is among its store's latest history.UndoWindow
+// commits, asked only once user sees the commit), nil when they
 // may. The one answer Changes' Undo (undoable) and an undo asked directly
 // (UndoAsk.take) both give, so the button shows where the ask gets past
 // it; the operation's task rules (MayUndoTask) may still refuse what the
@@ -237,7 +254,7 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 // not committed, a task not as the change left it, one user may not put
 // back where it was) is no part of it: the operation asks that exactly
 // (planUndo, TaskUndoLocked), the list from what it knows (undoneTogether).
-func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt, subject string, changes []history.FileChange, recent bool) error {
+func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt, subject string, changes []history.FileChange, recent func() bool) error {
 	none := refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	if len(changes) == 0 {
 		return none
@@ -252,8 +269,8 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 		return refusal.Refuse(msgUndoTaskGone, short)
 	case repointedAtUpgrade(subject):
 		return refusal.Refuse(msgUndoUpgrade, short)
-	case !recent:
-		return refusal.Refuse(MsgUndoTooOld, short, history.UndoWindow)
+	case !recent():
+		return refusal.Refuse(MsgUndoTooOld, short, windowOf(full.Store), history.UndoWindow)
 	}
 	kinds := ""
 	for _, c := range changes {

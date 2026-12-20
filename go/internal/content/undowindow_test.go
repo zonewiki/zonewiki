@@ -82,7 +82,7 @@ func TestUndoWindowIsEachStoresOwn(t *testing.T) {
 		t.Errorf("bob's undo of main's %v after dev got busy: %v", mainEdit, err)
 	}
 	old := storage.VersionAt{Store: "dev", ID: devEdit}
-	if err := cn.CheckUndo(alice, []storage.VersionAt{old}); err == nil || err.Error() != pages.MsgUndoTooOld.With(old.Short(), history.UndoWindow).String() {
+	if err := cn.CheckUndo(alice, []storage.VersionAt{old}); err == nil || err.Error() != pages.MsgUndoTooOld.With(old.Short(), "its space's", history.UndoWindow).String() {
 		t.Errorf("alice's undo of dev's %v, out of dev's window: %v; want too old", old, err)
 	}
 	if err := os.RemoveAll(filepath.Join(cn.Cfg.Data, "dev", ".git", "objects")); err != nil {
@@ -101,5 +101,66 @@ func TestUndoWindowIsEachStoresOwn(t *testing.T) {
 		t.Error("alice's undo of dev's change with dev's log unreadable: not refused")
 	} else if _, ok := refusal.RefusalOf(err); !ok {
 		t.Errorf("alice's undo of dev's change with dev's log unreadable: %v; want a refusal", err)
+	}
+}
+
+// Whether a run's files were changed again since is asked of its own
+// store's window alone: a later commit of the same rel in another store
+// (a wiki split after it had a history) takes no offer away.
+func TestUndoWindowChangedAgainIsAskedOfTheRunsStore(t *testing.T) {
+	cn := testContent(t, nil)
+	ours, other := storage.VersionAt{Store: "dev", ID: "d1"}, storage.VersionAt{Store: "main", ID: "m1"}
+	run := []history.LogEntry{{Sha: ours, Files: []string{"x.md"}}}
+	latest := history.RecentCommits{Files: map[string][]storage.VersionAt{"x.md": {other, ours}}, Tasks: map[storage.VersionAt]history.TaskMark{ours: {}, other: {}}}
+	if !cn.UndoneTogether(run, latest) {
+		t.Error("dev's run counted as changed again by main's commit of the same rel")
+	}
+	latest.Files["x.md"] = []storage.VersionAt{{Store: "dev", ID: "d2"}, ours}
+	if cn.UndoneTogether(run, latest) {
+		t.Error("dev's run not changed again, though dev changed its file since")
+	}
+}
+
+// undoWindowLogFails: git's log of the store key's repository fails (a
+// git on PATH failing --date-order there), every other git as it is. It
+// changes PATH: no t.Parallel().
+func undoWindowLogFails(t *testing.T, cn *Content, key string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := filepath.Join(cn.Cfg.Data, key)
+	script := "#!/bin/sh\nhere=0\ncase \"$PWD\" in '" + dir + "'*) here=1;; esac\n" +
+		"for a in \"$@\"; do case \"$a\" in '" + dir + "'*) here=1;; esac; done\n" +
+		"case \"$GIT_DIR\" in '" + dir + "'*) here=1;; esac\n" +
+		"if [ $here = 1 ]; then for a in \"$@\"; do [ \"$a\" = --date-order ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done; fi\n" +
+		"exec " + real + " \"$@\"\n"
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A change whose store can't give its log, though the change itself is
+// read, is refused as too old (its store's window is none), in its
+// space's words; another store's change is undone as before.
+func TestUndoWindowOfAnUnreadableLogRefusesAsTooOld(t *testing.T) {
+	cn, devEdit := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	alice := access.AsUser("alice")
+	r5SplitLand(t, cn, "alice", "main/a.md", "# A\n\nalice's\n")
+	mainEdit := storage.VersionAt{Store: "main", ID: versionsPrintedHead(t, cn, "main")}
+	undoWindowLogFails(t, cn, "dev")
+	dev := storage.VersionAt{Store: "dev", ID: devEdit}
+	if _, _, ok := cn.CommitOf(dev); !ok {
+		t.Fatalf("dev's %v can't be read with dev's log failing", dev)
+	}
+	if err := cn.CheckUndo(alice, []storage.VersionAt{dev}); err == nil || err.Error() != pages.MsgUndoTooOld.With(dev.Short(), "its space's", history.UndoWindow).String() {
+		t.Errorf("alice's undo of dev's %v, dev's log failing: %v; want too old", dev, err)
+	}
+	if err := cn.CheckUndo(alice, []storage.VersionAt{mainEdit}); err != nil {
+		t.Errorf("alice's undo of main's %v, dev's log failing: %v", mainEdit, err)
 	}
 }
