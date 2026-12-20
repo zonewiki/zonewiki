@@ -1254,6 +1254,24 @@ func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string) 
 	}
 }
 
+// HideSourceNames: the Source trailer of the commit v (where an
+// assistant said its text is from, history.CommitMark) as user may read
+// it, at every door that shows it (CommitSaid): under SpaceStores each
+// store's word in it hidden as in a message (hideStoreWords: a URL's own
+// words of no store hide nothing, "https://host/dev/plan" still names
+// dev); under OneStore as written, as before the stores (design-4
+// section 8); under a layout that is neither, all of it.
+func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string) string {
+	switch l := ac.Layout(); l {
+	case place.OneStore:
+		return source
+	case place.SpaceStores:
+		return ac.hideStoreWords(user, l, v, source)
+	default:
+		return hiddenAs(l, source)
+	}
+}
+
 // hideOneStoreNames: hidePrivateNames under the layout l, OneStore: each name in a
 // user's or group's folder, or of a task's files (privateNameRE), that
 // user doesn't see in the commit sha.
@@ -1284,8 +1302,8 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 // with the words its name goes on in, as hiddenAs says of it, and so is a
 // shown word that overlaps a hidden one ("main/dev/plan" holds
 // "dev/plan"), the overlapping words replaced as one (hiddenSpans). But a
-// hidden word of no store wholly inside a shown word hides nothing
-// (withoutNoStoreInsideShown).
+// hidden word of no store wholly inside a shown word or a URL hides
+// nothing (withoutNoStoreInsideShown).
 func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string) string {
 	found, folders := l.StoreWords(msg), ac.userFolderWords(user, msg)
 	if len(found) == 0 && len(folders) == 0 {
@@ -1297,10 +1315,10 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 	}
 	words := folders
 	for _, w := range found {
-		words = append(words, judgedWord{w, !ac.seesStoreWord(user, v, w, stores)})
+		words = append(words, judgedWord{word: w, hidden: !ac.seesStoreWord(user, v, w, stores)})
 	}
 	slices.SortStableFunc(words, func(a, b judgedWord) int { return a.word.At - b.word.At })
-	words = withoutNoStoreInsideShown(words, stores)
+	words = withoutNoStoreInsideShown(words, stores, urlSpans(msg))
 	var out strings.Builder
 	last := 0
 	for _, span := range hiddenSpans(l, msg, words) {
@@ -1315,6 +1333,7 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 type judgedWord struct {
 	word   place.StoreWord
 	hidden bool
+	folder bool // a user's folder named alone (userFolderWords), judged by its place
 }
 
 // userFolderWords: the users' folders msg names alone (userFoldersIn),
@@ -1323,7 +1342,7 @@ type judgedWord struct {
 func (ac *Access) userFolderWords(user Asker, msg string) []judgedWord {
 	var out []judgedWord
 	for _, f := range ac.userFoldersIn(msg) {
-		out = append(out, judgedWord{f.word, !f.known || !ac.Sees(f.of, user)})
+		out = append(out, judgedWord{f.word, !f.known || !ac.Sees(f.of, user), true})
 	}
 	return out
 }
@@ -1334,20 +1353,47 @@ func (ac *Access) userFolderWords(user Asker, msg string) []judgedWord {
 // "tasks/files/t1/x" in "main/_tasks/files/t1/x": the same text, proven
 // visible, read again from a later start, naming no store. A word of a
 // store there is ("dev/plan" in "main/dev/plan") stays wherever it
-// starts, and one of no store standing on its own ("ops/plan") too.
-func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]bool) []judgedWord {
+// starts, and one of no store standing on its own ("ops/plan") too. So
+// does a hidden word of no store wholly inside a URL (urls: "org/wiki/x"
+// of "https://en.wikipedia.org/wiki/x"), a text from outside whose host
+// and path are no rel. A user's folder hidden is judged by its place, and
+// stays wherever it lies ("main/x/~/bob", "https://host/~/bob").
+func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]bool, urls [][2]int) []judgedWord {
 	var kept []judgedWord
-	for _, w := range words {
-		inside := false
-		for _, o := range words {
-			inside = inside || w.hidden && !o.hidden && !stores[storage.StoreKey(w.word.Store)] &&
-				o.word.At < w.word.At && w.word.At+len(w.word.Word) <= o.word.At+len(o.word.Word)
+	for i, w := range words {
+		end := w.word.At + len(w.word.Word)
+		dropped := w.hidden && !w.folder && !stores[storage.StoreKey(w.word.Store)]
+		inside := slices.ContainsFunc(urls, func(u [2]int) bool { return u[0] <= w.word.At && end <= u[1] })
+		for j, o := range words {
+			// A shown user's folder covers the words read inside it from
+			// its own start too ("~/alice/" holds "~/alice/" and "alice/").
+			starts := o.word.At < w.word.At || o.folder && j != i && o.word.At == w.word.At
+			inside = inside || !o.hidden && starts && end <= o.word.At+len(o.word.Word)
 		}
-		if !inside {
+		if !dropped || !inside {
 			kept = append(kept, w)
 		}
 	}
 	return kept
+}
+
+// urlSpans: where each URL of msg lies after its "scheme://", to the
+// next space, in bytes.
+func urlSpans(msg string) [][2]int {
+	var spans [][2]int
+	for i := strings.Index(msg, "://"); i >= 0; i = nextIndex(msg, "://", i) {
+		scheme := len(msg[:i]) - len(strings.TrimRightFunc(msg[:i], func(r rune) bool { return r < utf8.RuneSelf && (unicode.IsLetter(r) || r == '+') }))
+		if scheme == 0 {
+			continue
+		}
+		from := i + len("://")
+		end := strings.IndexFunc(msg[from:], unicode.IsSpace)
+		if end < 0 {
+			end = len(msg) - from
+		}
+		spans = append(spans, [2]int{from, from + end})
+	}
+	return spans
 }
 
 // hiddenWithOverlaps: which of words are hidden, those hidden on their
@@ -1383,7 +1429,7 @@ type hiddenSpan struct {
 // part named as its first word is (hiddenAs). A part right after a user's
 // mark ("~/", "~", either after "spaces/") starts at the mark, and is a
 // user's path, named so: "~/alice/../bob/x" is "a private page", no "~/"
-// left of it.
+// left of it; so is one after "%" whose rel starts "7e/" ("%7E/alice/x").
 func hiddenSpans(l place.StoreLayout, msg string, words []judgedWord) []hiddenSpan {
 	all := hiddenWithOverlaps(words)
 	var spans []hiddenSpan
@@ -1399,6 +1445,9 @@ func hiddenSpans(l place.StoreLayout, msg string, words []judgedWord) []hiddenSp
 		span := hiddenSpan{w.word.At, w.word.At + len(w.word.Word), hiddenAs(l, w.word.Rel)}
 		if from, ok := userMarkBefore(msg, w.word.At); ok && (n == 0 || from >= spans[n-1].to) {
 			span.from, span.as = from, hiddenAs(l, place.UserMark+"/"+w.word.Rel)
+		} else if rel, ok := strings.CutPrefix(w.word.Rel, "7e/"); ok && w.word.At > 0 && msg[w.word.At-1] == '%' &&
+			(n == 0 || w.word.At-1 >= spans[n-1].to) {
+			span.from, span.as = w.word.At-1, hiddenAs(l, place.UserMark+"/"+rel) // "%7E/alice/x" is "~/alice/x"
 		}
 		spans = append(spans, span)
 	}

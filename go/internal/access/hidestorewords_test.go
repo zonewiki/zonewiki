@@ -173,3 +173,91 @@ func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A Source trailer is read per reader under SpaceStores as a message is
+// (HideSourceNames): a URL from outside, whose host and path are words of
+// no store, is shown whole; a store's word in a URL is judged as anywhere
+// ("https://host/dev/plan" shown to alice, in dev, hidden from bob, a
+// visitor and a connection narrowed to main), a user's folder in one too;
+// a word of no store standing alone still hides.
+func TestHideSourceNamesPerStoreReader(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	mainOnly := Less{Spaces: &[]string{"main"}}.Asker("alice")
+	for _, src := range []string{"https://en.wikipedia.org/wiki/Foo", "a mail from Bob", "http://example.com/a/b?c=d/e", "https://host/main/notes"} {
+		for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser(store.Visitor), mainOnly} {
+			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, src); got != src {
+				t.Errorf("%s: %q: %q", who.Name, src, got)
+			}
+		}
+	}
+	for src, want := range map[string]string{
+		"https://host/dev/plan":               "https://host/a group's page",
+		"https://host/spaces/dev/plan":        "https://host/a group's page",
+		"see https://host/~/alice/journal/x":  "see https://host/a private page",
+		"https://host/x/~/alice and dev/plan": "https://host/x/a private page and a group's page",
+		"ops/plan":                            "a group's page",
+	} {
+		if got := ac.HideSourceNames(AsUser("bob"), hidePrivateNamesCommit, src); got != want {
+			t.Errorf("bob: %q: %q, want %q", src, got, want)
+		}
+		if got := ac.HideSourceNames(AsUser(store.Visitor), hidePrivateNamesCommit, src); got != want {
+			t.Errorf("a visitor: %q: %q, want %q", src, got, want)
+		}
+	}
+	for src, want := range map[string]string{
+		"https://host/dev/plan":               "https://host/dev/plan",
+		"see https://host/~/alice/journal/x":  "see https://host/~/alice/journal/x",
+		"https://host/x/~/alice and dev/plan": "https://host/x/~/alice and dev/plan",
+	} {
+		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, src); got != want {
+			t.Errorf("alice: %q: %q, want %q", src, got, want)
+		}
+	}
+	if got := ac.HideSourceNames(mainOnly, hidePrivateNamesCommit, "https://host/dev/plan"); got != "https://host/a group's page" {
+		t.Errorf("alice narrowed to main: %q", got)
+	}
+}
+
+// Under OneStore a Source is shown as written, its names too (as before
+// the stores: design-4 section 8); a layout that is neither hides it all.
+func TestHideSourceNamesOneStoreUnchanged(t *testing.T) {
+	ac := spacesWiki(t)
+	v := storage.VersionAt{ID: hidePrivateNamesCommit.ID}
+	for _, src := range []string{"https://host/spaces/~/alice/x", "spaces/dev/plan", "https://en.wikipedia.org/wiki/Foo"} {
+		if got := ac.HideSourceNames(AsUser("bob"), v, src); got != src {
+			t.Errorf("%q: %q", src, got)
+		}
+	}
+	ac.SplitStores(place.StoreLayout(9), nil)
+	if got := ac.HideSourceNames(AsUser("alice"), v, "https://host/x"); got != "a private page" {
+		t.Errorf("a layout that is neither: %q", got)
+	}
+}
+
+// A user's folder named inside a shown word is judged by its place as
+// anywhere ("main/x/~/alice" hides from bob, "~/ghost" from all, as
+// spaces/~/ghost under OneStore), not taken for a word of no store; a
+// user's own folder written with its "/" ("~/alice/") is shown to her;
+// the old spelling "spaces/~/bob" and "%7E/alice/…" are hidden whole, as
+// "a private page".
+func TestHidePrivateNamesUserFoldersJudgedWhereverTheyLie(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	for _, c := range []struct{ who, msg, want string }{
+		{"bob", "Edit main/x/~/alice", "Edit a private page"},
+		{"bob", "Edit main/x~/alice", "Edit a private page"},
+		{"alice", "Edit main/x/~/alice", "Edit main/x/~/alice"},
+		{"alice", "Edit main/x/~/ghost", "Edit a private page"},
+		{"alice", "Edit ~/alice/", "Edit ~/alice/"},
+		{"alice", "Edit ~/alice/.", "Edit ~/alice/."},
+		{"bob", "Edit ~/alice/.x", "Edit a private page"},
+		{"bob", "Edit ~/alice/", "Edit a private page"},
+		{"alice", "Edit spaces/~/bob", "Edit a private page"},
+		{"bob", "Edit spaces/~/bob", "Edit spaces/~/bob"},
+		{"alice", "Edit Spaces/~/bob/", "Edit a private page"},
+		{"bob", "Edit main/x/%7E/alice/journal/s", "Edit main/x/a private page"},
+	} {
+		if got := ac.HideCommitNames(AsUser(c.who), hidePrivateNamesCommit, c.msg, nil); got != c.want {
+			t.Errorf("%s: %q: %q, want %q", c.who, c.msg, got, c.want)
+		}
+	}
+}

@@ -142,7 +142,8 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // says to whom in docs/spec/rendering.md). Who sees every file of it
 // reads it as written, the names in it they may not see taken out all
 // the same (HideNames: with them those of unlisted, the files a list of
-// the watched pages leaves out). Anyone else, and anyone of a commit
+// the watched pages leaves out; of its Source trailer, m.Source,
+// HideSourceNames). Anyone else, and anyone of a commit
 // whose files aren't known, reads Zonewiki's words alone, never its
 // committer's: no subject, body, source or assistant (m is cleared),
 // worked out from the files they see alone (partSaid; rn: what the
@@ -152,6 +153,7 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // (WikiChanges, PageLog).
 func (pg *Pages) CommitSaid(user access.Asker, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
 	if !split.Told() {
+		m.Source = pg.HideSourceNames(user, v, m.Source)
 		return pg.HideCommitNames(user, v, msg, unlisted)
 	}
 	*m = history.CommitMark{}

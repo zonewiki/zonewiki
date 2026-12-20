@@ -51,6 +51,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -1320,8 +1321,10 @@ type userFolderWord struct {
 	known bool
 }
 
-// userFoldersIn: the users' folders msg names alone ("~/bob", not
-// followed by a "/": a path below one is a store's word, or read as one).
+// userFoldersIn: the users' folders msg names alone ("~/bob", "~/bob/"
+// with nothing of a path after its "/": a path below one is a store's
+// word, or read as one), each from the "spaces/" before it where one is
+// ("spaces/~/bob", the old spelling).
 func (ac *Access) userFoldersIn(msg string) []userFolderWord {
 	var out []userFolderWord
 	mark := place.UserMark + "/"
@@ -1331,11 +1334,25 @@ func (ac *Access) userFoldersIn(msg string) []userFolderWord {
 		if n < 0 {
 			n = len(rest)
 		}
-		if name := rest[:n]; name != "" && !strings.HasPrefix(rest[n:], "/") {
-			s := ac.Settings()
-			w := place.StoreWord{Word: msg[i : i+len(mark)+n], At: i, Rel: mark + name}
-			out = append(out, userFolderWord{w, place.Place{Kind: place.OfUser, Name: name}, s != nil && s.Users[name] != nil})
+		name, end := rest[:n], i+len(mark)+n
+		if after, slash := strings.CutPrefix(rest[n:], "/"); slash {
+			// Its path goes on where a name's rune follows, past dots and
+			// dashes ("~/bob/.x"); a sentence's "." ends it ("~/bob/.").
+			if r, _ := utf8.DecodeRuneInString(strings.TrimLeft(after, "./-")); place.PathNameRune(r) || r == '~' || r == '\\' || r == '%' {
+				continue
+			}
+			end++
 		}
+		if name == "" {
+			continue
+		}
+		from := i
+		if strings.HasSuffix(place.ASCIILower(msg[:i]), place.SpacesDir+"/") {
+			from -= len(place.SpacesDir) + 1
+		}
+		s := ac.Settings()
+		w := place.StoreWord{Word: msg[from:end], At: from, Rel: mark + name}
+		out = append(out, userFolderWord{w, place.Place{Kind: place.OfUser, Name: name}, s != nil && s.Users[name] != nil})
 	}
 	return out
 }
