@@ -410,7 +410,8 @@ func TestSequenceIntentSyncFailedWritesNothing(t *testing.T) {
 // field it doesn't know or no writes, an intent of a format it doesn't
 // know, a part whose store isn't the wiki's or whose files aren't in
 // it any more (noted left), a state it doesn't know, a part's file
-// that can't be read.
+// that can't be read, a part file naming another store than its
+// intent's line.
 // Every case after the gain landed, main's loss pending.
 func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 	for name, spoil := range map[string]func(t *testing.T, st *Store, main *repo, dir string){
@@ -464,6 +465,9 @@ func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 		},
 		"no writes": func(t *testing.T, _ *Store, _ *repo, dir string) {
 			finishEditJSON(t, filepath.Join(dir, "part-2.json"), &partFile{}, func(v any) { v.(*partFile).Writes = nil })
+		},
+		"part file's store": func(t *testing.T, _ *Store, _ *repo, dir string) {
+			finishEditJSON(t, filepath.Join(dir, "part-2.json"), &partFile{}, func(v any) { v.(*partFile).Store = "dev" })
 		},
 		"store moved": func(t *testing.T, _ *Store, _ *repo, dir string) {
 			finishRewrite(t, dir, `"store": "main"`, `"store": "dev"`)

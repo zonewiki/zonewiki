@@ -250,3 +250,43 @@ func TestFinishSequencesPairingWrittenThenStopDone(t *testing.T) {
 		t.Errorf("pairing %q (%v), want as written once %q", now, err, written)
 	}
 }
+
+// A loss of main/index.md and main/b.md, killed after b.md was taken
+// away and before index.md (as a kill inside its landing leaves it):
+// b.md, already as the loss leaves it, counts as done, index.md as read
+// is landed; the intent closed, nothing left.
+func TestFinishSequencesHalfDoneLossFinished(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add b", Writes: []storage.Write{routedText("main/b.md", "b\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	_, _ = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "main/index.md"}, {Rel: "main/b.md"}, routedText("dev/moved.md", "# main\n"),
+	}, Expect: []storage.Expect{{Rel: "main/index.md", At: sequenceIntentStamp(t, st, "main/index.md")},
+		{Rel: "main/b.md", At: sequenceIntentStamp(t, st, "main/b.md")}, {Rel: "dev/moved.md"}}}, sequenceSays(SequenceMove))
+	if err := os.Remove(filepath.Join(main.dir(), "b.md")); err != nil {
+		t.Fatal(err)
+	}
+	if log := finishRefusedStart(t, st); strings.Contains(log, "A sequence") {
+		t.Errorf("log %q, want the sequence finished", log)
+	}
+	if sequenceFile(main, "main/index.md") != "" || sequenceFile(dev, "dev/moved.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Error("the half-done loss isn't finished")
+	}
+}
+
+// A loss whose files now lie in another store's folder (a layout
+// change: its rels routed to dev): noted left with its own reason, one
+// line each start, nothing landed.
+func TestFinishSequencesLeftWhenFilesMovedStore(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	dir := finishKilledAt(t, st, StepPart)
+	finishRewrite(t, dir, `"main/index.md"`, `"dev/index.md"`)
+	finishRefusedLeft(t, st, main, []string{partLanded, partLeft}, "main", "its files no longer in its store", "dev/index.md")
+}

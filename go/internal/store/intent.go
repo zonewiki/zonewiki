@@ -409,38 +409,53 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 // (stopped before its first part), an error where the walk stops.
 func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) (bool, error) {
 	p, f := in.f.Parts[i], files[i]
-	if judge, err := toJudge(in.f.ID, p, f, keys); !judge {
+	why := st.leftWhy(p, f, keys)
+	if judge, err := toJudge(in.f.ID, p, f, why); !judge {
 		return false, err
 	}
-	if !slices.Contains(keys, p.Store) {
-		return false, in.leave(i, files, keys)
+	if why != "" {
+		return false, in.leave(i, files, why)
 	}
-	placed, of, expect, err := judgePart(ctx, pages, f)
+	j, err := judgePart(ctx, pages, f)
 	switch {
 	case err != nil:
 		return false, fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
-	case placed == of:
+	case j.placed == j.of:
 		if err := notePlaced(ctx, pages, in, i); err != nil {
 			return false, fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", p.Store, err)
 		}
 		return false, nil
 	case i == 0 && !slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State != partPending }):
-		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed): nothing taken away", in.f.ID, placed, of)
+		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed): nothing taken away", in.f.ID, j.placed, j.of)
 		return true, in.remove()
-	case i == 0 || expect == nil:
-		return false, in.leave(i, files, keys)
+	case i == 0 || j.expect == nil:
+		return false, in.leave(i, files, "")
 	case f.loses():
-		return false, st.replayLoss(ctx, in, i, files, pages, expect)
+		return false, st.replayLoss(ctx, in, i, files, pages, j)
 	}
-	return false, st.replayPart(ctx, in, i, f, expect)
+	return false, st.replayPart(ctx, in, i, f, j)
+}
+
+// leftWhy: why part p (its file f) is to be left whatever its files
+// hold: its store no longer one of keys, or its files no longer all in
+// its store (storeFor: a layout changed since); "" where neither.
+func (st *Store) leftWhy(p intentPart, f partFile, keys []storage.StoreKey) string {
+	if !slices.Contains(keys, p.Store) {
+		return "its store no longer the wiki's"
+	}
+	if key, err := st.storeFor(storage.Landing{Also: f.rels()}); err != nil || key != p.Store {
+		return "its files no longer in its store"
+	}
+	return ""
 }
 
 // leave: part i of in (files[i]) noted left, never to be tried again,
 // and where it gains, the parts that lose after it with it, in one write
 // (as a live gain refused: no loss is pending behind a gain left); its
-// line logged (logLeft). nil for a loss (the walk goes on), errLogged for
-// a gain (nothing after it lands); the note's error where it fails.
-func (in *sequenceIntent) leave(i int, files []partFile, keys []storage.StoreKey) error {
+// line logged with why (logLeft). nil for a loss (the walk goes on),
+// errLogged for a gain (nothing after it lands); the note's error where
+// it fails.
+func (in *sequenceIntent) leave(i int, files []partFile, why string) error {
 	var losses []int
 	if !files[i].loses() {
 		for j := i + 1; j < len(files); j++ {
@@ -452,7 +467,7 @@ func (in *sequenceIntent) leave(i int, files []partFile, keys []storage.StoreKey
 	if err := in.note(i, partLeft, "", losses); err != nil {
 		return err
 	}
-	return logLeft(in.f.ID, in.f.Parts[i], files[i], keys)
+	return logLeft(in.f.ID, in.f.Parts[i], files[i], why)
 }
 
 // notePlaced: part i of in, judged in place by its files, noted landed
@@ -497,14 +512,14 @@ func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) err
 // toJudge: whether part p (its file f) of the sequence id is to be
 // judged by its files: pending; false with nil where it is in place as
 // noted or a loss left, false with errLogged where it is a gain left
-// (each left one logged: logLeft), with an error where the walk stops (a
-// state not known, a part file of another store).
-func toJudge(id string, p intentPart, f partFile, keys []storage.StoreKey) (bool, error) {
+// (each left one logged with why: logLeft), with an error where the
+// walk stops (a state not known, a part file of another store).
+func toJudge(id string, p intentPart, f partFile, why string) (bool, error) {
 	switch {
 	case p.placed():
 		return false, nil
 	case p.State == partLeft:
-		return false, logLeft(id, p, f, keys)
+		return false, logLeft(id, p, f, why)
 	case p.State != partPending:
 		return false, fmt.Errorf("its part in the store %q is %q", p.Store, p.State)
 	case f.Store != p.Store:
@@ -514,13 +529,12 @@ func toJudge(id string, p intentPart, f partFile, keys []storage.StoreKey) (bool
 }
 
 // logLeft: the line of part p (its file f) of the sequence id left, with
-// its store, why (its store no longer one of keys, else a file not as
-// recorded: changed meanwhile) and its files, each once; nil for a loss,
-// errLogged for a gain (nothing after it lands).
-func logLeft(id string, p intentPart, f partFile, keys []storage.StoreKey) error {
-	why := "changed meanwhile"
-	if !slices.Contains(keys, p.Store) {
-		why = "its store no longer the wiki's"
+// its store, why (leftWhy's; "": a file in neither the state the part
+// read nor the one it leaves, changed meanwhile) and its files, each
+// once; nil for a loss, errLogged for a gain (nothing after it lands).
+func logLeft(id string, p intentPart, f partFile, why string) error {
+	if why == "" {
+		why = "changed meanwhile"
 	}
 	oplog.Logf("A sequence %s has its part in the store %q left (%s, never tried again), kept for an admin: %s", id, p.Store, why, strings.Join(slices.Compact(slices.Sorted(slices.Values(f.rels()))), ", "))
 	if f.loses() {
@@ -533,32 +547,33 @@ func logLeft(id string, p intentPart, f partFile, keys []storage.StoreKey) error
 // gain before it is in place by its files now, one noted landed too: a
 // gain's file taken away while Zonewiki was stopped stops the walk, so
 // the page is never left in neither place.
-func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, expect []storage.Expect) error {
+func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, j judged) error {
 	for _, g := range files[:i] {
 		if g.loses() {
 			continue
 		}
-		placed, of, _, err := judgePart(ctx, pages, g)
+		gj, err := judgePart(ctx, pages, g)
 		switch {
 		case err != nil:
 			return fmt.Errorf("its gain in the store %q can't be judged: %w", g.Store, err)
-		case placed != of:
+		case gj.placed != gj.of:
 			return fmt.Errorf("its gain in the store %q isn't in place any more, so its loss doesn't land", g.Store)
 		}
 	}
-	return st.replayPart(ctx, in, i, files[i], expect)
+	return st.replayPart(ctx, in, i, files[i], j)
 }
 
-// replayPart: f, part i of in, landed now with expect, as it was
-// recorded, and noted; an error, nothing noted (still pending, tried at
-// the next start), where it fails or one of its writes did.
-func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f partFile, expect []storage.Expect) error {
-	if key, err := st.storeFor(storage.Landing{Also: f.rels()}); err != nil || key != f.Store {
-		return fmt.Errorf("its part's files aren't all in its store %q any more (%v)", f.Store, err)
-	}
-	l := Landing{User: f.User, Message: f.Message, Quiet: f.Quiet, Expect: expect, Also: f.Also}
+// replayPart: f, part i of in, landed now as it was recorded, but for
+// the writes whose files j judged done already, with j's expects, and
+// noted; an error, nothing noted (still pending, tried at the next
+// start), where it fails or one of its writes did.
+func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f partFile, j judged) error {
+	l := Landing{User: f.User, Message: f.Message, Quiet: f.Quiet, Expect: j.expect, Also: f.Also}
 	for _, w := range f.Writes {
-		if w.Upload != "" {
+		switch {
+		case j.done[w.Rel] && (w.From == "" || j.done[w.From]):
+			continue
+		case w.Upload != "":
 			return fmt.Errorf("its part in the store %q holds an upload's bytes, which can't be landed again", f.Store)
 		}
 		l.Writes = append(l.Writes, storage.Write{Rel: w.Rel, Text: w.Text, From: w.From, Durable: w.Durable, MayFail: w.MayFail})
@@ -675,13 +690,59 @@ func (e endFile) holds(n fileNow) bool {
 	return e.any || n.sum == e.sum
 }
 
+// judged: a part as judgePart found its files.
+type judged struct {
+	placed, of int              // how many of its rels hold what it leaves, of how many
+	expect     []storage.Expect // where not all: its expects still to hold, at the stamps read now; nil where a file is in neither state
+	done       map[string]bool  // the rels that hold what it leaves already
+}
+
 // judgePart: how many of f's rels hold what it leaves, of how many
 // (each rel's last write, a MayFail one too: a missing upload is no
-// gain in place; an upload by the sha256 recorded of its bytes); where
-// not all, its expects at the stamps read now where
-// every one holds the sha256 recorded, nil where one doesn't. An error
-// where a file can't be read.
-func judgePart(ctx context.Context, pages Pages, f partFile) (placed, of int, expect []storage.Expect, err error) {
+// gain in place; an upload by the sha256 recorded of its bytes), each
+// judged on its own: a part a kill cut off half way has some done
+// already. Where not all, the expects of the rels not done, at the
+// stamps read now, where every one holds the sha256 recorded (as read);
+// nil where one doesn't (changed meanwhile), or a move's one side is
+// done and the other not (it can't be landed again). An error where a
+// file can't be read.
+func judgePart(ctx context.Context, pages Pages, f partFile) (judged, error) {
+	end, rels := partEnds(f)
+	j := judged{of: len(rels), done: map[string]bool{}}
+	for _, rel := range rels {
+		now, err := sequenceRead(ctx, pages, rel)
+		if err != nil {
+			return judged{}, err
+		}
+		if end[rel].holds(now) {
+			j.placed++
+			j.done[rel] = true
+		}
+	}
+	if j.placed == j.of || slices.ContainsFunc(f.Writes, func(w partWrite) bool { return w.From != "" && j.done[w.Rel] != j.done[w.From] }) {
+		return j, nil
+	}
+	j.expect = []storage.Expect{}
+	for _, e := range f.Expect {
+		if j.done[e.Rel] {
+			continue
+		}
+		now, err := sequenceRead(ctx, pages, e.Rel)
+		switch {
+		case err != nil:
+			return judged{}, err
+		case now.sum != e.SHA256:
+			j.expect = nil
+			return j, nil
+		}
+		j.expect = append(j.expect, storage.Expect{Rel: e.Rel, At: now.at})
+	}
+	return j, nil
+}
+
+// partEnds: what f leaves at each rel it writes (each rel's last
+// write), and those rels in the order first written.
+func partEnds(f partFile) (map[string]endFile, []string) {
 	read := map[string]string{}
 	for _, e := range f.Expect {
 		read[e.Rel] = e.SHA256
@@ -712,28 +773,5 @@ func judgePart(ctx context.Context, pages Pages, f partFile) (placed, of int, ex
 			set(w.Rel, endFile{gone: true})
 		}
 	}
-	for _, rel := range rels {
-		now, err := sequenceRead(ctx, pages, rel)
-		if err != nil {
-			return 0, 0, nil, err
-		}
-		if end[rel].holds(now) {
-			placed++
-		}
-	}
-	if placed == len(rels) {
-		return placed, len(rels), nil, nil
-	}
-	expect = []storage.Expect{}
-	for _, e := range f.Expect {
-		now, err := sequenceRead(ctx, pages, e.Rel)
-		switch {
-		case err != nil:
-			return 0, 0, nil, err
-		case now.sum != e.SHA256:
-			return placed, len(rels), nil, nil
-		}
-		expect = append(expect, storage.Expect{Rel: e.Rel, At: now.at})
-	}
-	return placed, len(rels), expect, nil
+	return end, rels
 }
