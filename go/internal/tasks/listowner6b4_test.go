@@ -12,7 +12,7 @@ import (
 // "list" names it (applyList reads it so): the Inbox ("" too) the user's
 // own, a list they see its owner's, a space's general not made yet that
 // space's for a new task only; none for a list they don't see, one of no
-// name, and the Inbox of one who has none.
+// name, and the Inbox of one who has none or lacks it (inboxRefused).
 func TestListOwner6b4(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
@@ -38,6 +38,7 @@ func TestListOwner6b4(t *testing.T) {
 		{alice, secret, taskmodel.Owner{}, false, false},
 		{alice, "nolist", taskmodel.Owner{}, false, false},
 		{access.Asker{}, "", taskmodel.Owner{}, false, false},
+		{access.Asker{Name: "alice", NoPrivate: true}, "", taskmodel.Owner{}, false, false}, // without her private place, as Save refuses
 		{alice, board, taskmodel.SharedOwner(), true, true},
 		{alice, "dev/general", taskmodel.Owner{}, false, true},
 	} {
