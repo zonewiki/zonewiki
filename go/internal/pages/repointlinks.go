@@ -629,6 +629,25 @@ func keptRefused(from, to place.From, source, newSource, href string) (string, b
 	return out, place.RefusesHref(to, out)
 }
 
+// refusedAt: href, a relative href kept for a page moved to newSource
+// (to) where its target's space isn't seen by all who read it, written
+// with the fewest "../" before it that make it climb above to's space's
+// top, so that it names no page there as it named none to them before
+// (design-6b, 6b5 L1; keptRefused's way). False where it stays as
+// written: refused there already, or never refused (OneStore clamps).
+func refusedAt(to place.From, newSource, href string) (string, bool) {
+	inner, ok := place.InnerRel(to, newSource)
+	if !ok || place.RefusesHref(to, href) {
+		return "", false
+	}
+	for out, n := href, strings.Count(inner, "/")+1; n > 0; n-- {
+		if out = "../" + out; place.RefusesHref(to, out) {
+			return out, true
+		}
+	}
+	return "", false
+}
+
 // noteLinksFiled: section, the note's text as a section of the page
 // target, with its links pointed where it is filed: under OneStore each
 // bare wikilink to a page not there pointed into target's space, as
@@ -672,7 +691,9 @@ func rebasedRel(from, to place.From, page string, moves map[string]string) (stri
 // space), one refused from source kept refused (keptRefused); false where
 // it stays as written: no page's (ResolveHref), an
 // upload's (uploadHrefLeft), one that names the same, or one that would
-// name a space not all newSource's readers see (asked under s).
+// name a space not all newSource's readers see (asked under s), which is
+// written refused instead where as written it names a page from
+// newSource (refusedAt).
 func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, newSource, href string, moves map[string]string) (string, bool) {
 	target, form, ok := place.ResolveHref(from, href)
 	if !ok {
@@ -695,15 +716,17 @@ func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, ne
 	if newSource == source && !moved {
 		return "", false
 	}
-	if readers, to := pg.PlaceOf(newSource), pg.PlaceOf(newTarget); pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") &&
-		!to.Shared() && !to.WikiGuide() && !s.WithinIn(readers, to) {
+	if readers, there := pg.PlaceOf(newSource), pg.PlaceOf(newTarget); pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") &&
+		!there.Shared() && !there.WikiGuide() && !s.WithinIn(readers, there) {
 		// Moved to another place (not the upgrade's move to spaces/,
 		// which keeps a page in its place), re-based it would name a
 		// space not all its new readers see (../ops/sib): it keeps its
 		// words, a link to no page there. A main-space page's path
 		// (or the guide's) names no space: re-based, it leads there
-		// for who sees it, as a wikilink does.
-		return "", false
+		// for who sees it, as a wikilink does. Where as written it
+		// would name a page from the new folder (../plan.md, moved no
+		// higher), it is written refused there (refusedAt).
+		return refusedAt(to, newSource, href)
 	}
 	out := place.HrefFor(to, newTarget, form)
 	return out, out != ""

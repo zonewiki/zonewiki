@@ -1,0 +1,26 @@
+package pages
+
+import "testing"
+
+// A page moved into a space not all of whose readers see the space it
+// left keeps a relative href to its old space refused there, one "../"
+// more until it climbs above the new space's top, where as written it
+// would open another page (ops/plan, which is there): at the same depth
+// (../plan.md from ops/notes/p) and deeper (plan.md from ops/notes/p).
+// One already refused from its new folder stays as written (ops/p), and
+// where the readers all see the old space it becomes "/page/" as before.
+func TestRebasedHrefSameDepthIntoPartlyUnseenSpaceKeptRefused(t *testing.T) {
+	t.Parallel()
+	cn := linksReadersWiki(t)
+	writePages(t, cn, "dev/plan", "ops/plan")
+	for _, c := range []struct{ text, from, to, want string }{
+		{"[i](../plan.md) [j](../plan.md#s)", "dev/notes/p", "ops/notes/p", "[i](../../plan.md) [j](../../plan.md#s)"},
+		{"[i](plan.md) [j](./plan)", "dev/p", "ops/notes/p", "[i](../../plan.md) [j](../.././plan)"},
+		{"[i](../plan.md)", "dev/notes/p", "ops/p", "[i](../plan.md)"},
+		{"[i](../plan.md)", "dev/notes/p", "~/alice/home/notes/p", "[i](/page/dev/plan)"},
+	} {
+		if got := cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
+			t.Errorf("%s → %s:\n got %q\nwant %q", c.from, c.to, got, c.want)
+		}
+	}
+}
