@@ -113,8 +113,12 @@ func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, f place.Fro
 	}
 	// Made in the page's own space where the reader makes pages there
 	// (pageNotThere); else it would be shared: marked.
+	// The folder is the wiki's layout's, as source is read: under
+	// SpaceStores no bare link reaches a shared page from a space's, so
+	// only OneStore's spaces/dev/ is ever asked here today.
 	_, inner, _ := place.StoreOf(f.Layout(), slug)
-	if there := source.LinkedFolder() + "/" + inner; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.Access.CanWrite(rq.User, there) {
+	folder := sv.wk.Store.Layout().LinkedFolder(source)
+	if there := folder + "/" + inner; on == "" || folder == "" || slugs[there] || !sv.wk.Access.CanWrite(rq.User, there) {
 		css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
 	}
 	return css, query, title
