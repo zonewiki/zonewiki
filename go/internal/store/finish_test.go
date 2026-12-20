@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -200,8 +201,9 @@ func TestFinishSequencesStopAtEveryStep(t *testing.T) {
 }
 
 // main's loss placed but not committed when the run stopped, its
-// intent still pending: the start counts it landed by its files (no
-// git asked, nothing committed for it) and removes the intent.
+// intent still pending: the start counts it landed by its files, not
+// landed again, commits them with its message once and removes the
+// intent.
 func TestFinishSequencesPartPlacedNotCommittedCountsLanded(t *testing.T) {
 	st, main, _, _ := routedStore(t)
 	var snap map[string][]byte
@@ -221,8 +223,11 @@ func TestFinishSequencesPartPlacedNotCommittedCountsLanded(t *testing.T) {
 	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
 		t.Errorf("intents %v, want none", dirs)
 	}
-	if sequenceFile(main, "main/index.md") != "" || len(finishMoveTrailers(main)) != 0 {
-		t.Error("main's loss landed again or committed")
+	if sequenceFile(main, "main/index.md") != "" || len(finishMoveTrailers(main)) != 1 {
+		t.Error("main's loss not committed once")
+	}
+	if s := main.RunGit("status", "--porcelain").Stdout; s != "" {
+		t.Errorf("main's status %q, want clean", s)
 	}
 }
 
@@ -789,41 +794,55 @@ func finishLossUncommitted(t *testing.T, st *Store, more ...storage.Write) strin
 	return string(snap[""])
 }
 
-// finishPairingFromNone: that st's start removes the intent and writes
-// the move id's pairing with main's version "" (its loss placed without
-// a commit of its own), dev's its head.
-func finishPairingFromNone(t *testing.T, st *Store, dev *repo, id string) {
+// finishPairingTakesLoss: that st's start removes the intent and writes
+// the move id's pairing with main's version the commit the start made of
+// its loss's files (placed without a commit of its own), dev's its head.
+func finishPairingTakesLoss(t *testing.T, st *Store, main, dev *repo, id string) {
 	t.Helper()
 	finishStart(t, st)
 	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
 		t.Fatalf("intents %v, want none", dirs)
 	}
+	finishCommitted(t, main, id)
 	p, ok := st.MovePairingOf("dev", movePairingHead(dev), id)
-	if want := (MoveSide{Store: "main"}); !ok || p.From != want {
+	if want := (MoveSide{Store: "main", Version: movePairingHead(main)}); !ok || p.From != want {
 		t.Errorf("pairing %+v, %v; want from %+v", p, ok, want)
+	}
+}
+
+// finishCommitted: that r has nothing uncommitted and its HEAD marks
+// the sequence id (a part's files a kill left placed, taken into a
+// version by the start).
+func finishCommitted(t *testing.T, r *repo, id string) {
+	t.Helper()
+	if s := r.RunGit("status", "--porcelain").Stdout; s != "" {
+		t.Errorf("%s's status %q, want clean", r.key, s)
+	}
+	if m := history.CommitMarkOfMessage(r.RunGit("log", "-1", "--format=%B").Stdout); m.Move != id && m.Step != id {
+		t.Errorf("%s's HEAD marks %+v, want the sequence %s", r.key, m, id)
 	}
 }
 
 // A store with two parts of one move (main/a.md put, main/index.md
 // taken away), killed after the loss placed its files, before its
 // commit: main's head is then the put's commit, marked with the same
-// id, so the loss is noted without a version, never as the put's.
+// id, so the loss is never noted as the put's: the start commits it.
 func TestFinishSequencesTwoPartsOneStoreNoBorrowedCommit(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	id := finishLossUncommitted(t, st, routedText("main/a.md", "a\n"))
 	if _, f := sequenceIntentOf(t, st); len(f.Parts) != 3 || f.Parts[1].Store != "main" || f.Parts[1].Version == "" {
 		t.Fatalf("intent %+v, want main's put landed with a version as part 2", f.Parts)
 	}
-	finishPairingFromNone(t, st, dev, id)
+	finishPairingTakesLoss(t, st, main, dev, id)
 	if sequenceFile(main, "main/index.md") != "" || sequenceFile(main, "main/a.md") != "a\n" {
 		t.Error("main not as the move left it")
 	}
 }
 
 // A commit made by hand in main after its loss placed its files, before
-// the start: its message doesn't mark the move, so the loss is noted
-// without a version.
-func TestFinishSequencesHandCommitAfterPartNoVersion(t *testing.T) {
+// the start: its message doesn't mark the move, so the loss isn't
+// noted as it: the start commits the loss's files.
+func TestFinishSequencesHandCommitAfterPartCommitsLoss(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	id := finishLossUncommitted(t, st)
 	if err := os.WriteFile(filepath.Join(main.dir(), "hand.md"), []byte("hand\n"), 0o644); err != nil {
@@ -831,7 +850,7 @@ func TestFinishSequencesHandCommitAfterPartNoVersion(t *testing.T) {
 	}
 	main.RunGit("add", "hand.md")
 	main.RunGit("commit", "-q", "-m", "By hand", "--", "hand.md")
-	finishPairingFromNone(t, st, dev, id)
+	finishPairingTakesLoss(t, st, main, dev, id)
 }
 
 // main's head can't be told when its loss is judged in place (its HEAD
@@ -855,7 +874,7 @@ func TestFinishSequencesHeadUnreadKeepsIntent(t *testing.T) {
 	if err := os.WriteFile(ref, good, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	finishPairingFromNone(t, st, dev, id)
+	finishPairingTakesLoss(t, st, main, dev, id)
 }
 
 // finishStderr: what f writes on standard error, Zonewiki's log among

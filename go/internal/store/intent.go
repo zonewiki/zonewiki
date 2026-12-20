@@ -86,7 +86,7 @@ type partFile struct {
 	Quiet   bool             `json:"quiet"`
 	Writes  []partWrite      `json:"writes"`
 	Expect  []partExpect     `json:"expect"`
-	Also    []string         `json:"also"`
+	Also    []string         `json:"also"` // rels, the Landing's Paths and Also
 }
 
 // partWrite: a write of a part: its text (null with no From and no
@@ -186,11 +186,11 @@ func (st *Store) recordPart(ctx context.Context, pages Pages, p *seqPart, first 
 		}
 		f.Writes = append(f.Writes, pw)
 	}
-	also, err := st.pathRels(p.l.Message, p.l.Paths)
+	also, err := st.pathRels(p.l.Message, append(slices.Clip(p.l.Paths), p.l.Also...))
 	if err != nil {
 		return partFile{}, err
 	}
-	f.Also = append(also, p.l.Also...)
+	f.Also = also
 	return f, nil
 }
 
@@ -366,8 +366,9 @@ var errLogged = errors.New("logged")
 // commit looked for). Each part in order: landed or written as noted,
 // or left (logged with its store and files, kept for an admin: toJudge),
 // or judged by its files (judgePart): in place, noted landed with its
-// commit (notePlaced; a git error there is "can't tell": the walk stops,
-// nothing after it lands); part 1 judged not in place, each of its files
+// commit (placedVersion; a git error there is "can't tell": the walk
+// stops, nothing after it lands), or where it has none, with the one
+// its files are taken into now (replayPart); part 1 judged not in place, each of its files
 // judged, with every part pending (as read or half placed): nothing
 // taken away, the folder removed, the count placed logged; a later part
 // as its expects read: landed now as recorded (its user, message and
@@ -421,10 +422,14 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	case err != nil:
 		return false, fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
 	case j.placed == j.of:
-		if err := notePlaced(ctx, pages, in, i); err != nil {
+		v, err := placedVersion(ctx, pages, in, i)
+		switch {
+		case err != nil:
 			return false, fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", p.Store, err)
+		case v != "":
+			return false, in.note(i, partLanded, v, nil)
 		}
-		return false, nil
+		return false, st.replayPart(ctx, in, i, f, j) // its files committed, where a kill left them uncommitted
 	case i == 0 && !slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State != partPending }):
 		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed): nothing taken away", in.f.ID, j.placed, j.of)
 		return true, in.remove()
@@ -470,17 +475,17 @@ func (in *sequenceIntent) leave(i int, files []partFile, why string) error {
 	return logLeft(in.f.ID, in.f.Parts[i], files[i], why)
 }
 
-// notePlaced: part i of in, judged in place by its files, noted landed
-// with its version: its store's head where that has moved past the
-// store's last commit the intent knows of (the version noted by the
-// latest earlier part in the same store, Before where there is none)
-// and its message marks the sequence (Zone-Move or Zone-Step: the
-// part's own commit, as nothing of the sequence lands after it before
-// the start); "" where it doesn't (placed without a commit of its own,
-// the head still an earlier part's, or a commit made by hand since), so
-// a move's pairing names none there. An error where the head or its
-// message can't be read: the walk stops.
-func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) error {
+// placedVersion: the version of part i of in, judged in place by its
+// files: its store's head where that has moved past the store's last
+// commit the intent knows of (the version noted by the latest earlier
+// part in the same store, Before where there is none) and its message
+// marks the sequence (Zone-Move or Zone-Step: the part's own commit, as
+// nothing of the sequence lands after it before the start); "" where it
+// doesn't (placed without a commit of its own, the head still an
+// earlier part's, or a commit made by hand since: replayPart then takes
+// its files into a version). An error where the head or its message
+// can't be read: the walk stops.
+func placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) (storage.Version, error) {
 	p := in.f.Parts[i]
 	known := p.Before
 	for _, q := range in.f.Parts[:i] {
@@ -490,23 +495,23 @@ func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) err
 	}
 	h, err := pages.HistoryOf(p.Store)
 	if err != nil {
-		return err
+		return "", err
 	}
 	head, err := h.Head(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var v storage.Version
 	if head != "" && string(head) != known {
 		c, err := h.Change(ctx, head)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if m := history.CommitMarkOfMessage(c.Message); m.Move == in.f.ID || m.Step == in.f.ID {
 			v = head
 		}
 	}
-	return in.note(i, partLanded, v, nil)
+	return v, nil
 }
 
 // toJudge: whether part p (its file f) of the sequence id is to be
@@ -565,10 +570,23 @@ func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, file
 
 // replayPart: f, part i of in, landed now as it was recorded, but for
 // the writes whose files j judged done already, with j's expects, and
-// noted; an error, nothing noted (still pending, tried at the next
-// start), where it fails or one of its writes did.
+// noted; the files done taken into its version as they are (Also: a
+// kill left them placed, uncommitted; nothing where a commit has them).
+// An error, nothing noted (still pending, tried at the next start),
+// where it fails or one of its writes did.
 func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f partFile, j judged) error {
-	l := Landing{User: f.User, Message: f.Message, Quiet: f.Quiet, Expect: j.expect, Also: f.Also}
+	also := slices.Clone(f.Also)
+	for _, w := range f.Writes {
+		for _, rel := range []string{w.Rel, w.From} {
+			if j.done[rel] && !slices.Contains(also, rel) {
+				also = append(also, rel)
+			}
+		}
+	}
+	l := Landing{User: f.User, Message: f.Message, Quiet: f.Quiet, Expect: j.expect}
+	for _, rel := range also {
+		l.Also = append(l.Also, filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))) // Landing's Also: paths
+	}
 	for _, w := range f.Writes {
 		switch {
 		case j.done[w.Rel] && (w.From == "" || j.done[w.From]):

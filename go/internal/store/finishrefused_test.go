@@ -254,7 +254,8 @@ func TestFinishSequencesPairingWrittenThenStopDone(t *testing.T) {
 // A loss of main/index.md and main/b.md, killed after b.md was taken
 // away and before index.md (as a kill inside its landing leaves it):
 // b.md, already as the loss leaves it, counts as done, index.md as read
-// is landed; the intent closed, nothing left.
+// is landed, b.md's removal committed with it; the intent closed,
+// nothing left.
 func TestFinishSequencesHalfDoneLossFinished(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add b", Writes: []storage.Write{routedText("main/b.md", "b\n")}}); err != nil {
@@ -273,12 +274,14 @@ func TestFinishSequencesHalfDoneLossFinished(t *testing.T) {
 	if err := os.Remove(filepath.Join(main.dir(), "b.md")); err != nil {
 		t.Fatal(err)
 	}
+	_, f := sequenceIntentOf(t, st)
 	if log := finishRefusedStart(t, st); strings.Contains(log, "A sequence") {
 		t.Errorf("log %q, want the sequence finished", log)
 	}
 	if sequenceFile(main, "main/index.md") != "" || sequenceFile(dev, "dev/moved.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Error("the half-done loss isn't finished")
 	}
+	finishCommitted(t, main, f.ID)
 }
 
 // A loss whose files now lie in another store's folder (a layout
@@ -289,4 +292,33 @@ func TestFinishSequencesLeftWhenFilesMovedStore(t *testing.T) {
 	dir := finishKilledAt(t, st, StepPart)
 	finishRewrite(t, dir, `"main/index.md"`, `"dev/index.md"`)
 	finishRefusedLeft(t, st, main, []string{partLanded, partLeft}, "main", "its files no longer in its store", "dev/index.md")
+}
+
+// A move whose loss takes along main/extra.md (Also: written above the
+// store, uncommitted), killed before the loss: its part file records
+// extra.md as a rel like its writes, so the start lands the loss with
+// extra.md in its version, not left as a file of another store.
+func TestFinishSequencesLossWithAlsoFinished(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	extra := filepath.Join(main.dir(), "extra.md")
+	if err := os.WriteFile(extra, []byte("extra\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	l := sequenceIntentMove(t, st)
+	l.Also = []string{extra}
+	_, _ = st.LandSequence(t.Context(), l, sequenceIntentMoveSays())
+	_, f := sequenceIntentOf(t, st)
+	if log := finishRefusedStart(t, st); strings.Contains(log, "A sequence") {
+		t.Errorf("log %q, want the sequence finished", log)
+	}
+	if sequenceFile(main, "main/index.md") != "" || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Error("the loss isn't finished")
+	}
+	finishCommitted(t, main, f.ID)
 }
