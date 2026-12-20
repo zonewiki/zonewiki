@@ -118,15 +118,24 @@ func UndoRefusedNames(texts []string) []string {
 // the wiki's: as no change, never as a second space. A change named
 // twice counts once.
 func (pg *Pages) UndoAsked(user access.Asker, versions []storage.VersionAt) (*UndoAsk, error) {
+	return pg.undoAskedOf(user, versions, undoWindowsOnce(func(key storage.StoreKey) history.RecentCommits {
+		return pg.RecentCommits([]storage.StoreKey{key})
+	}))
+}
+
+// undoWindowsOnce: recentOf, each store's window read once however many
+// of its versions an ask names (a store's log read again for each would
+// cost as many reads of it as versions named).
+func undoWindowsOnce(recentOf func(storage.StoreKey) history.RecentCommits) func(storage.StoreKey) history.RecentCommits {
 	windows := map[storage.StoreKey]history.RecentCommits{}
-	return pg.undoAskedOf(user, versions, func(key storage.StoreKey) history.RecentCommits {
+	return func(key storage.StoreKey) history.RecentCommits {
 		r, ok := windows[key]
 		if !ok {
-			r = pg.RecentCommits([]storage.StoreKey{key})
+			r = recentOf(key)
 			windows[key] = r
 		}
 		return r
-	})
+	}
 }
 
 // undoAskedOf: UndoAsked, recentOf the latest commits of a store

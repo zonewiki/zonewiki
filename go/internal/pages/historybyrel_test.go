@@ -181,3 +181,51 @@ func TestHistoryByRelUndoReadsAWindowOnlyOfAChangeSeen(t *testing.T) {
 		t.Errorf("alice's undo of dev's change named twice: %v", err)
 	}
 }
+
+// An undo asked of several versions of one store reads that store's
+// window once (undoWindowsOnce), not once for each version named.
+func TestHistoryByRelUndoReadsAStoresWindowOnce(t *testing.T) {
+	pg, _, devHead := historyByRelPages(t)
+	withGroups(t, pg, nil, "alice:dev,main")
+	text := "- [ ] b\nmore\nagain\n"
+	if _, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit b again",
+		Writes: []storage.Write{{Rel: "dev/b.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	first := storage.VersionAt{Store: "dev", ID: storage.Version(devHead)}
+	second := storage.VersionAt{Store: "dev", ID: storage.Version(historyByRelHead(t, pg, "dev"))}
+	var read []storage.StoreKey
+	recentOf := undoWindowsOnce(func(key storage.StoreKey) history.RecentCommits {
+		read = append(read, key)
+		return pg.RecentCommits([]storage.StoreKey{key})
+	})
+	if _, err := pg.undoAskedOf(access.AsUser("alice"), []storage.VersionAt{first, second, first}, recentOf); err != nil || !slices.Equal(read, []storage.StoreKey{"dev"}) {
+		t.Errorf("alice's undo of two of dev's changes: %v, windows read %q; want dev's once", err, read)
+	}
+}
+
+// A change past its store's window is refused as too old, in words that
+// name whose window it is: a space's for a space's store, the wiki's for
+// the wiki kept whole (windowOf).
+func TestHistoryByRelUndoTooOldNamesItsWindow(t *testing.T) {
+	pg, _, devHead := historyByRelPages(t)
+	withGroups(t, pg, nil, "alice:dev,main")
+	dev := storage.VersionAt{Store: "dev", ID: storage.Version(devHead)}
+	full, subject, ok := pg.CommitOf(dev)
+	if !ok {
+		t.Fatalf("CommitOf %s: none", dev)
+	}
+	changes := pg.undoFilesOf("dev", devHead)
+	want := MsgUndoTooOld.With(full.Short(), "its space's", history.UndoWindow).String()
+	if err := pg.UndoRefusal(access.AsUser("alice"), dev.String(), full, subject, changes, func() bool { return false }); err == nil || err.Error() != want {
+		t.Errorf("dev's change past its window: %v; want %q", err, want)
+	}
+	if err := pg.UndoRefusal(access.AsUser("alice"), dev.String(), full, subject, changes, func() bool { return true }); err != nil {
+		t.Errorf("dev's change within its window: %v", err)
+	}
+	for key, want := range map[storage.StoreKey]string{"": "the wiki's", "dev": "its space's"} {
+		if got := windowOf(key); got != want {
+			t.Errorf("windowOf(%q) = %q, want %q", key, got, want)
+		}
+	}
+}
