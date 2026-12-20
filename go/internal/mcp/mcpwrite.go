@@ -267,7 +267,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	if keepDate {
 		date = tl.wk.Pages.NoteDate(slug)
 	}
-	to := mdtext.PromotedSlug(folder, name, date)
+	to := tl.wk.Store.Layout().PromotedSlug(folder, name, date)
 	yes, err := tl.confirmArg(args, to)
 	if err != nil {
 		return "", err

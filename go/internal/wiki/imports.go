@@ -254,7 +254,7 @@ const ImportForPrivate = "private:"
 // page there); "" for a private space For names that the user hasn't
 // (any more), which ImportOptions refuses.
 func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
-	folder := mdtext.ToSlug(typed)
+	folder := wk.Store.Layout().Slug(typed)
 	if folder == "" {
 		folder = mdtext.ToSlug(strings.TrimSuffix(pagefiles.BaseName(zip), filepath.Ext(zip)))
 	}

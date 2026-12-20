@@ -376,3 +376,20 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 		t.Errorf("OneStore: NotYoursFolder = %q", got)
 	}
 }
+
+// A note moved into a folder of alice's personal space under SpaceStores
+// lands there, the space's key kept as written ("~/alice/home/notes"),
+// as spaces/~/alice/notes does under OneStore (place.PromotedSlug).
+func TestSpacedCallersMoveQuicknoteIntoAPrivateFolder(t *testing.T) {
+	note := "~/alice/home/2026-01-02_10-00-00_idea"
+	pg := spacedCallersPages(t, map[string]string{"main/x": "# X\n", note: "# Idea\n"}, "main", "~/alice/home")
+	withUsers(t, pg, "alice")
+	var moved string
+	var err error
+	pg.WithPagesLocked(func(ph shared.PagesHeld) {
+		moved, _, err = pg.MoveQuicknote(ph, access.AsUser("alice"), note, "~/alice/home/Notes", "Idea", false, "", "")
+	})
+	if err != nil || moved != "~/alice/home/notes/idea" {
+		t.Errorf("moved to %q, %v; want ~/alice/home/notes/idea", moved, err)
+	}
+}

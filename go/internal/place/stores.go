@@ -59,15 +59,28 @@ func StoreFolder(key string) string { return key }
 // under OneStore its slug (mdtext.ToSlug); under SpaceStores the space's
 // key as written (StoreOf) followed by the rest slugged, so the "~" of a
 // private space's key stays (design-6b, Facts), and the whole slugged
-// where its names are no space's; "" where nothing is left.
+// where its names are no space's; a space's key alone (a folder) or
+// followed by nothing a slug keeps is the key.
 func (l StoreLayout) Slug(name string) string {
 	if l == SpaceStores {
-		if key, inner, ok := StoreOf(l, name); ok {
+		if key, inner, ok := StoreOf(l, strings.TrimRight(name, "/")+"/."); ok {
 			if s := mdtext.ToSlug(inner); s != "" {
 				return key + "/" + s
 			}
-			return ""
+			return key
 		}
 	}
 	return mdtext.ToSlug(name)
+}
+
+// PromotedSlug: where a note moved into the wiki goes under l, folder/name
+// with date_ before the name where the date is kept (mdtext.PromotedSlug,
+// its answer under OneStore); under SpaceStores the folder's space key
+// stays as written (Slug). "" where the name slugs to nothing.
+func (l StoreLayout) PromotedSlug(folder, name, date string) string {
+	inner := mdtext.PromotedSlug("", name, date)
+	if l != SpaceStores || inner == "" || strings.Trim(folder, " /") == "" {
+		return mdtext.PromotedSlug(folder, name, date)
+	}
+	return l.Slug(strings.TrimRight(folder, " /") + "/" + inner)
 }

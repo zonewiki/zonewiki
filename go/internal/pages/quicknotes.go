@@ -168,7 +168,7 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 	if keepDate {
 		date = pg.NoteDate(slug)
 	}
-	newSlug := mdtext.PromotedSlug(folder, name, date)
+	newSlug := pg.Layout().PromotedSlug(folder, name, date)
 	if err := pg.CheckQuicknoteMove(user, slug, newSlug, yes); err != nil {
 		return "", false, err
 	}
@@ -195,7 +195,7 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 }
 
 // CheckQuicknoteMove: why the note slug, which user may change (the door
-// asked: NotePath), can't move into the wiki as newSlug (mdtext.PromotedSlug
+// asked: NotePath), can't move into the wiki as newSlug (place.StoreLayout.PromotedSlug
 // of the dialog's folder and name; "" for no name), if not: no name, a name
 // that is still a note's, any reason a rename gives (CheckTarget, yes as
 // for CheckRename). The page view puts Move to wiki's refusal and question

@@ -566,7 +566,7 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 	if target, _, err = pg.LinkNewTarget(user, on, slug); err != nil {
 		return "", err
 	}
-	return target, pg.pointLinksOp(ph, user, mdtext.ToSlug(on), mdtext.ToSlug(slug), target)
+	return target, pg.pointLinksOp(ph, user, pg.Layout().Slug(on), pg.Layout().Slug(slug), target)
 }
 
 // LinkNewTarget: the page in the folder of the page on that a link there to
@@ -577,7 +577,7 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 // may make the page in its folder, on's own (SharedNewOffer). Refused for
 // anything else, a store that can't say whether on is there among it.
 func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, group string, err error) {
-	on, slug = mdtext.ToSlug(on), mdtext.ToSlug(slug)
+	on, slug = pg.Layout().Slug(on), pg.Layout().Slug(slug)
 	p := pg.PlaceOf(on)
 	if on == "" || slug == "" || !pg.CanSee(user, on) || p.Shared() {
 		return "", "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
@@ -608,7 +608,8 @@ func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target 
 	if err := pg.CheckHeld(ph, "RelinkOp"); err != nil {
 		return err
 	}
-	on, slug, target = mdtext.ToSlug(on), mdtext.ToSlug(slug), mdtext.ToSlug(target)
+	l := pg.Layout()
+	on, slug, target = l.Slug(on), l.Slug(slug), l.Slug(target)
 	if on == "" || slug == "" || !pg.CanSee(rq.User, on) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}

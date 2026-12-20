@@ -79,12 +79,37 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		"dev/x y":               "dev/x-y",
 		"Dev/X":                 "dev/x",
 		"~/Alice/home/x":        "alice/home/x",
-		"~/alice/home":          "alice/home",
+		"~/alice/home":          "~/alice/home",
+		"dev/":                  "dev",
+		"~/alice/home/..":       "~/alice/home",
 		"Tickets/BUG 1234":      "tickets/bug-1234",
 		"spaces/~/alice/home/x": "spaces/~/alice/home/x",
 	} {
 		if got := place.SpaceStores.Slug(name); got != want {
 			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Where a note moved into the wiki goes under each layout: under
+// OneStore mdtext.PromotedSlug's answer, unchanged; under SpaceStores the
+// folder's space key as written, the rest slugged.
+func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
+	t.Parallel()
+	for _, c := range [][3]string{{"Folder X", "My/Note", "2026-01-02"}, {"spaces/~/Alice/Notes", "n", ""}, {"", "n", ""}, {"a", "", ""}} {
+		if got, want := place.OneStore.PromotedSlug(c[0], c[1], c[2]), mdtext.PromotedSlug(c[0], c[1], c[2]); got != want {
+			t.Errorf("OneStore.PromotedSlug(%q) = %q, want mdtext's %q", c, got, want)
+		}
+	}
+	for _, c := range [][4]string{
+		{"~/alice/home", "My Note", "", "~/alice/home/my-note"},
+		{"~/alice/journal/Sub F", "My/Note", "2026-01-02", "~/alice/journal/sub-f/2026-01-02_my-note"},
+		{"dev", "N", "", "dev/n"},
+		{"", "N", "", "n"},
+		{"~/alice/home", "", "", ""},
+	} {
+		if got := place.SpaceStores.PromotedSlug(c[0], c[1], c[2]); got != c[3] {
+			t.Errorf("SpaceStores.PromotedSlug(%q, %q, %q) = %q, want %q", c[0], c[1], c[2], got, c[3])
 		}
 	}
 }

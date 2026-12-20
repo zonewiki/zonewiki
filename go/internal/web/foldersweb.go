@@ -136,7 +136,7 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 // page in it and finds it (ListFolder); "" for any other, which the form
 // then doesn't name.
 func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
-	if in == "" || mdtext.ToSlug(in) != in || path.Clean(in) != in || !sv.wk.Access.MayMakePageIn(rq.User, in) {
+	if in == "" || sv.wk.Store.Layout().Slug(in) != in || path.Clean(in) != in || !sv.wk.Access.MayMakePageIn(rq.User, in) {
 		return ""
 	}
 	if _, ok := sv.wk.Pages.ListFolder(rq, in, wiki.FolderAsk{}); !ok {

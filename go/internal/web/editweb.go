@@ -312,7 +312,7 @@ type newPageOffer struct {
 // makes, and the group whose it is (LinkNewTarget, which LinkNewOp points
 // the link by); "" for anything else: the shared page, as before.
 func (sv *Server) spaceNewOf(rq *shared.Req, slug, on string) (target, group string) {
-	if on == "" || on != mdtext.ToSlug(on) {
+	if on == "" || on != sv.wk.Store.Layout().Slug(on) {
 		return "", ""
 	}
 	target, group, _ = sv.wk.Pages.LinkNewTarget(rq.User, on, slug)
@@ -322,7 +322,7 @@ func (sv *Server) spaceNewOf(rq *shared.Req, slug, on string) (target, group str
 // sameNameOf: the pages of slug's name elsewhere, when the page on, which
 // the user may change, links to slug (Did you mean).
 func (sv *Server) sameNameOf(rq *shared.Req, slug, on string) []string {
-	if on == "" || on != mdtext.ToSlug(on) || !sv.wk.Access.CanWrite(rq.User, on) {
+	if on == "" || on != sv.wk.Store.Layout().Slug(on) || !sv.wk.Access.CanWrite(rq.User, on) {
 		return nil
 	}
 	if s, err := sv.wk.Pages.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, sv.wk.Pages.LinksFrom(on))[slug] {
@@ -461,7 +461,7 @@ func (sv *Server) relink(ph shared.PagesHeld, w http.ResponseWriter, r *http.Req
 		pageFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", mdtext.ToSlug(target)), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", sv.wk.Store.Layout().Slug(target)), http.StatusSeeOther)
 }
 
 func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {

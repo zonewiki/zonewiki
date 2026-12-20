@@ -44,11 +44,11 @@ func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		pageFailed(w, r, err)
 		return
 	}
-	slug := mdtext.ToSlug(raw)
+	slug := sv.wk.Store.Layout().Slug(raw)
 	who := r.PostFormValue("for")
 	// in: the folder named by New page here; the write asks who may write there.
 	if in := r.PostFormValue("in"); in != "" && slug != "" {
-		slug, who = mdtext.ToSlug(in+"/"+raw), ""
+		slug, who = sv.wk.Store.Layout().Slug(in+"/"+raw), ""
 	} else if own := sv.wk.Access.PrivateFolder(userOf(r)); own != "" && slug != "" && (r.PostFormValue("private") == "1" || who == "private") &&
 		!strings.HasPrefix(slug, own+"/") {
 		slug = own + "/" + slug
@@ -87,8 +87,8 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	if shareTo != "" {
 		raw, _ = shared.SplitConfirm(shareTo)
 	}
-	// mdtext.ToSlug keeps underscores, so note timestamps survive a rename.
-	newSlug := mdtext.ToSlug(strings.TrimSpace(raw))
+	// Slug (mdtext.ToSlug) keeps underscores, so note timestamps survive a rename.
+	newSlug := sv.wk.Store.Layout().Slug(strings.TrimSpace(raw))
 	if newSlug == "" {
 		newSlug = slug
 	}
@@ -149,7 +149,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	if keepDate {
 		date = sv.wk.Pages.NoteDate(slug)
 	}
-	to := mdtext.PromotedSlug(folder, name, date)
+	to := sv.wk.Store.Layout().PromotedSlug(folder, name, date)
 	// A refusal and a question both go back with the name alone (and the
 	// page to link from typed): the page view says them again from it
 	// (promoteAsk), so no words of a request are shown in the dialog.

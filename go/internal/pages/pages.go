@@ -518,7 +518,7 @@ func (pg *Pages) PageFromInput(raw string) string {
 			return raw
 		}
 	}
-	return mdtext.ToSlug(raw)
+	return pg.Layout().Slug(raw)
 }
 
 // FmtDate: the day of t in the wiki's timezone (Zone), as YYYY-MM-DD.

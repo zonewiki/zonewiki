@@ -263,7 +263,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 	if from := r.URL.Query().Get("from"); access.NewFromRE.MatchString(from) {
 		query = append(query, "from="+from)
 	}
-	if on := r.URL.Query().Get("on"); on != "" && on == mdtext.ToSlug(on) {
+	if on := r.URL.Query().Get("on"); on != "" && on == sv.wk.Store.Layout().Slug(on) {
 		query = append(query, "on="+url.QueryEscape(on))
 	}
 	to := mdtext.PathURL("edit", slug)

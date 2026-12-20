@@ -1284,7 +1284,7 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 	// The refusal and the question are put again here, of the name the
 	// redirect carries (a name as promotePage sends it, else none): no
 	// words of the request are shown.
-	if to := q.Get("promote_to"); q.Has("promote_to") && to == mdtext.ToSlug(to) {
+	if to := q.Get("promote_to"); q.Has("promote_to") && to == sv.wk.Store.Layout().Slug(to) {
 		m.PromoteError, m.PromoteAsk, m.PromoteConfirm = sv.promoteAsk(rq.Who(), slug, to, q.Get("promote_link"))
 	}
 	if m.PromoteError != "" || m.PromoteAsk != "" {
@@ -1330,7 +1330,7 @@ func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 // the question is of, and the yes (shared.AskError.Confirm) carries the
 // question's digest: a question changed by the time it is sent asks again.
 func (sv *Server) renameAsk(user access.Asker, slug, name string) (shown, ask, confirm, refused string) {
-	newSlug := mdtext.ToSlug(strings.TrimSpace(name))
+	newSlug := sv.wk.Store.Layout().Slug(strings.TrimSpace(name))
 	if newSlug == "" || newSlug == slug {
 		return name, "", "", ""
 	}
