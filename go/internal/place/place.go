@@ -166,14 +166,15 @@ func PlaceOfTask(id string) Place { return Place{Kind: OfTask, Name: id} }
 // (GroupNameRE), but none of the words that stand for a place or an entry
 // wherever a space is named (private, main, everyone, admins), nor shared,
 // which once named the main space's lists (SharedWord), so that no folder
-// of such a name is ever read as a made space's.
+// of such a name is ever read as a made space's (NoSpaceNames).
 func SpaceName(name string) bool {
-	switch name {
-	case PrivateWord, "main", EveryoneEntry, AdminsEntry, SharedWord:
-		return false
-	}
-	return GroupNameRE.MatchString(name)
+	return !slices.Contains(NoSpaceNames, name) && GroupNameRE.MatchString(name)
 }
+
+// NoSpaceNames: the words SpaceName refuses, in the order js/layout.js's
+// NO_SPACE_NAMES spells them (held to it by shared's test). Read, never
+// changed.
+var NoSpaceNames = []string{PrivateWord, MainSpaceName, EveryoneEntry, AdminsEntry, SharedWord}
 
 // SpaceOfPast: the space p's history belongs to (OnePast): the main
 // space's for the wiki's guide, p's own for any other.

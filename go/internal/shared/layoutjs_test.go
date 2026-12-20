@@ -34,7 +34,7 @@ func TestLayoutJSHoldsPlacesFolders(t *testing.T) {
 
 // js/layout.js spells the names place.StoreOf reads a store per space by
 // (js/mdtext.js storeOf): MAIN_SPACE, the words no space may be called
-// (SpaceName), and GroupNameRE's and UserNameRE's patterns, INDEX_PAGE;
+// (NoSpaceNames, SpaceName's), and GroupNameRE's and UserNameRE's patterns, INDEX_PAGE;
 // the test fails when they drift from package place's.
 func TestLayoutJSHoldsPlacesSpaceNames(t *testing.T) {
 	b, err := fs.ReadFile(BuiltInPublic, "js/layout.js")
@@ -42,10 +42,7 @@ func TestLayoutJSHoldsPlacesSpaceNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused := []string{}
-	for _, w := range []string{place.PrivateWord, place.MainSpaceName, place.EveryoneEntry, place.AdminsEntry, place.SharedWord} {
-		if place.SpaceName(w) {
-			t.Errorf("place.SpaceName(%q) is true: the list below drifted", w)
-		}
+	for _, w := range place.NoSpaceNames {
 		refused = append(refused, "'"+w+"'")
 	}
 	for line, want := range map[string]string{
