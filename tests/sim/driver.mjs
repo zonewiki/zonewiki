@@ -121,6 +121,8 @@ const textOf = lines => lines.map(l => `${l}\n`).join('');
 // A heading's id is after its #s (## S2 a4: S2).
 const idOf = line => line.replace(/^#+ /, '').split(' ', 1)[0];
 const isHeading = line => line.startsWith('#');
+// A line of git's conflict markers (<<<<<<< mine, =======, >>>>>>> theirs).
+const isMarker = line => /^(<{7}|={7}|>{7})( |$)/.test(line);
 // A section of the page's lines: from its heading (by id) to the next.
 export function sectionOf(lines, id) {
   const i = lines.findIndex(l => isHeading(l) && idOf(l) === id);
@@ -787,8 +789,10 @@ export class Sim {
       const at = c.pick(ready).who;
       return op === 'choose' ? { op, who: at, which: c.pick(['theirs', 'hand', 'mine']) } : { op, who: at };
     }
-    // Never on a heading: a section's place stays where it was.
-    const lines = linesOf(ed.surface.text).filter(l => !isHeading(l));
+    // Never on a heading: a section's place stays where it was; nor on
+    // Merge by hand's markers: a person merging edits the sides between
+    // them, and resolve finishes the merge by them.
+    const lines = linesOf(ed.surface.text).filter(l => !isHeading(l) && !isMarker(l));
     if (!lines.length) return { op: 'poll', who };
     // Mostly in the editor's own part of the page, as people mostly work
     // in different places; now and then anywhere.
