@@ -117,10 +117,12 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /new": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/new", form: url.Values{"slug": {a.Rel + "-new"}}}
 	},
-	"POST /new#in":   spacedDoorsForm("/new", func(a spacedDoorsAim) url.Values { return url.Values{"slug": {"sneaked"}, "in": {a.Folder}} }),
-	"POST /link-new": spacedDoorsForm("/link-new", func(a spacedDoorsAim) url.Values { return url.Values{"slug": {"garden"}, "on": {a.Rel}} }),
+	"POST /new#in": spacedDoorsForm("/new", func(a spacedDoorsAim) url.Values { return url.Values{"slug": {"sneaked"}, "in": {a.Folder}} }),
+	"POST /link-new": spacedDoorsForm("/link-new", func(a spacedDoorsAim) url.Values {
+		return url.Values{"slug": {spacedDoorsGarden(a)}, "on": {a.Rel}}
+	}),
 	"POST /relink": spacedDoorsForm("/relink", func(a spacedDoorsAim) url.Values {
-		return url.Values{"slug": {"garden"}, "on": {a.Rel}, "target": {"garden"}}
+		return url.Values{"slug": {spacedDoorsGarden(a)}, "on": {a.Rel}, "target": {spacedDoorsGarden(a)}}
 	}),
 	"POST /relink#target": spacedDoorsForm("/relink", func(a spacedDoorsAim) url.Values {
 		return url.Values{"slug": {wikitest.DoorsPage}, "on": {a.Main}, "target": {a.Rel}}
@@ -744,7 +746,12 @@ func TestSpacedUndoTellsNoVersion(t *testing.T) {
 
 // The doors' probe asks something: on both wikis alice reads every
 // place's page, task and draft, and has her private space journal, bob
-// reads the main space's, and alice's connection reads dev's upload.
+// reads the main space's, and alice's connection reads dev's upload;
+// alice's /link-new at dev makes the page its link to garden misses
+// there on OneStore, where a link names the main space's page bare;
+// SpaceStores names it from the top ([[/main/garden]]), a link that is to
+// that page on purpose and stays (pointLinksOp), and whose page offers no
+// /link-new (its href holds no on), so the same ask is refused there.
 func TestSpacedDoorsAskSomething(t *testing.T) {
 	spacedWk, twinWk, _ := wikitest.DoorsTwins(t)
 	for _, side := range []*spacedDoorsSide{spacedDoorsSideOf(t, spacedWk, place.SpaceStores), spacedDoorsSideOf(t, twinWk, place.OneStore)} {
@@ -754,12 +761,17 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 			{"GET /page/{slug...}", "alice", "journal"}, {"GET /private/{space}", "alice", "journal"}, {"GET /page/{slug...}", "bob", "main"},
 			{"GET /uploads/{path...}", "conn", "dev"}, {"GET /api/tasks#all", "alice", "dev"}, {"GET /api/tasks#all", "alice", "home"},
 			{"GET /api/tasks#all", "alice", "journal"}, {"GET /diff-uncommitted/{slug...}", "alice", "journal"},
-			{"GET /api/uncommitted", "alice", "dev"}, {"GET /search", "alice", "home"},
+			{"GET /api/uncommitted", "alice", "dev"}, {"GET /search", "alice", "home"}, {"POST /link-new", "alice", "dev"},
 		} {
 			w, _ := side.ask(t, c.route, c.who, aims[c.at])
 			if c.route == "GET /private/{space}" { // her space's home, made at the first visit
 				if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/"+aims[c.at].Folder+"/index" {
 					t.Errorf("%v: her private space journal: %d %q", side.l, w.Code, w.Header().Get("Location"))
+				}
+			} else if c.route == "POST /link-new" {
+				if side.l == place.SpaceStores && w.Code != http.StatusBadRequest ||
+					side.l == place.OneStore && (w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/edit/"+aims[c.at].Folder+"/garden") {
+					t.Errorf("%v: alice's /link-new at dev: %d %q %.300s", side.l, w.Code, w.Header().Get("Location"), w.Body.String())
 				}
 			} else if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), aims[c.at].Word) {
 				t.Errorf("%v: %s by %s at %s: %d %.300s", side.l, c.route, c.who, c.at, w.Code, w.Body.String())
@@ -785,6 +797,12 @@ func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
 	if body := gatesDo(t, spaced.h, "GET", "localhost", "/changes", header, nil).Body.String(); strings.Contains(body, journal) {
 		t.Errorf("/changes tells bob %s", journal)
 	}
+}
+
+// spacedDoorsGarden: the missing page of the main space a's page links
+// to (wikitest.DoorsGarden), as the wiki of a spells it.
+func spacedDoorsGarden(a spacedDoorsAim) string {
+	return strings.TrimSuffix(a.Main, wikitest.DoorsPage) + "garden"
 }
 
 // spacedDoorsList: the address of a's list "general" as alice names it

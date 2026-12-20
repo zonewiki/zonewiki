@@ -43,6 +43,21 @@ const DoorsNoOnesWord = "wraithlute"
 // DoorsPage: the name of each place's page, in no other word.
 const DoorsPage = "quillon"
 
+// DoorsGarden: the missing page of the main space every place's page
+// links to, as l spells it (garden, main/garden).
+func DoorsGarden(l place.StoreLayout) string {
+	return strings.TrimPrefix(l.MainFolder()+"/garden", "/")
+}
+
+// doorsGardenLink: the wikilink's page part naming DoorsGarden from any
+// place's page under l ("/"-led under SpaceStores, from another store).
+func doorsGardenLink(l place.StoreLayout) string {
+	if l == place.SpaceStores {
+		return "/" + DoorsGarden(l)
+	}
+	return DoorsGarden(l)
+}
+
 // DoorsAims: the probe's places under l by name: main, dev, home
 // (~/alice/home) and journal (~/alice/journal, her private space), and
 // under SpaceStores DoorsNoOnes's, each as l keeps it.
@@ -116,11 +131,13 @@ func doorsWiki(t *testing.T, spaced, noOnes bool) *wiki.Wiki {
 			if slices.Contains(DoorsNoOnes, name) != byHand || byHand && !noOnes || name == "dev/../main" || name == "main/" {
 				continue
 			}
-			file := a.Rel
+			file, text := a.Rel, "# X "+a.Word+"\n\n"+a.Word+"\n"
 			if path.Ext(file) == "" {
-				file += ".md"
+				// a link to the missing page garden, which /link-new and
+				// /relink take from the page it is on
+				file, text = file+".md", text+"\n[["+doorsGardenLink(wk.Store.Layout())+"]]\n"
 			}
-			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(file)), "# X "+a.Word+"\n\n"+a.Word+"\n")
+			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(file)), text)
 			if doorsTopFile(name) {
 				continue
 			}
