@@ -167,19 +167,50 @@ func (ac *Access) privateTop(folder string) bool {
 // task and are committed as theirs alone; else the main space's (a task
 // deleted for good there). ok false while a task file can't be read
 // (FindStrict's error): the task may be in it, so whose they are can't be
-// told, and they are no one's.
+// told, and they are no one's. Under a layout other than OneStore also
+// ok false while the task store keeps some owner's files elsewhere than
+// the layout's folder of that owner (taskStoreOnLayout): an absent task
+// there would read as a free id, its files main's.
 func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
+	if !ac.taskStoreOnLayout() {
+		return Owner{}, false
+	}
 	t, err := ac.TaskFiles.FindStrict(id)
 	switch {
 	case err != nil:
 		return Owner{}, false
 	case t != nil && t.ID == id:
-		return t.Owner, true
+		return ac.taskOwnerOnLayout(t.Owner)
 	}
 	if by := ac.UnsavedBy(id); by != "" {
-		return taskmodel.UserOwner(by), true
+		return ac.taskOwnerOnLayout(taskmodel.UserOwner(by))
 	}
 	return taskmodel.SharedOwner(), true
+}
+
+// taskStoreOnLayout: under OneStore true; else the task store's folder of
+// every owner it reads (EveryOwner) is the layout's (OwnerFolder), so a
+// task missing from its files is missing from the wiki.
+func (ac *Access) taskStoreOnLayout() bool {
+	l := ac.Layout()
+	if l == place.OneStore {
+		return true
+	}
+	for _, o := range ac.TaskFiles.EveryOwner() {
+		if ac.TaskFiles.Folder(o) != l.OwnerFolder(o) {
+			return false
+		}
+	}
+	return true
+}
+
+// taskOwnerOnLayout: owner, ok false where under a layout other than
+// OneStore the task store's folder of it is not the layout's.
+func (ac *Access) taskOwnerOnLayout(owner Owner) (Owner, bool) {
+	if l := ac.Layout(); l != place.OneStore && ac.TaskFiles.Folder(owner) != l.OwnerFolder(owner) {
+		return Owner{}, false
+	}
+	return owner, true
 }
 
 // KeptFolder: where the uploads of p are on disk, relative to the wiki:
@@ -196,13 +227,23 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 			return "", false
 		}
 		owner, ok := ac.taskFilesOwner(p.Name)
-		folder, named := l.TaskFilesFolder(owner, p.Name)
-		if l != place.OneStore && l.OwnerFolder(owner) == place.NoOwnersFolder {
-			return "", false // no store keeps them (place.OwnerSpace's refusal)
-		}
-		return folder + "/_assets", ok && named
+		folder, kept := taskFilesKept(l, owner, p.Name)
+		return folder, ok && kept
 	}
 	return l.Uploads(p)
+}
+
+// taskFilesKept: the folder of the uploads of the task id of owner under
+// l (TaskFilesFolder's _assets); ok false for an id that is no folder's
+// name, and under a layout other than OneStore for an owner no store
+// keeps (OwnerFolder's NoOwnersFolder: the visitor's, a private space
+// home's), which keeps none: never spaces/~/_tasks/files/<id>.
+func taskFilesKept(l place.StoreLayout, owner Owner, id string) (string, bool) {
+	folder, named := l.TaskFilesFolder(owner, id)
+	if l != place.OneStore && l.OwnerFolder(owner) == place.NoOwnersFolder {
+		return "", false
+	}
+	return folder + "/_assets", named
 }
 
 // TaskFolderAnywhere: some space's folder holds files of the task id's
@@ -853,25 +894,20 @@ func (ac *Access) StrayPrivate() ([]string, error) {
 }
 
 // spacedStrayPrivate: StrayPrivate under SpaceStores, as spelled, from
-// the stores' folders the router lists (never the disk): in ~ the folder
-// of a name that is no user's (~/ghost, ~/Alice), and in a user's folder
-// a space that is neither the personal one (home) nor a private space
-// the book has a file of (~/alice/trips). A listing's error is the
-// error, with what was read.
+// the stores' folders the router lists in ~ (never the disk): the folder
+// of a name that is no user's (~/ghost, ~/Alice), as OneStore lists only
+// folders of no user. A user's spaces are never listed, a private space's
+// store without its file neither: an admin is told no user's private
+// space names, and no read of the space book is asked (none can fail
+// into "nothing there"). A listing's error is the error, with what was
+// read.
 func (ac *Access) spacedStrayPrivate() ([]string, error) {
 	var stray []string
 	err := ac.spacedListFolders(place.UserMark, func(folder string) error {
-		user := path.Base(folder)
-		if !place.UserNameRE.MatchString(user) || ac.Settings().Users[user] == nil {
+		if user := path.Base(folder); !place.UserNameRE.MatchString(user) || ac.Settings().Users[user] == nil {
 			stray = append(stray, folder)
-			return nil
 		}
-		return ac.spacedListFolders(folder, func(space string) error {
-			if p, ok := ac.PlaceAt(space); !ok || p.Kind != place.OfUser || p.Name != user {
-				stray = append(stray, space)
-			}
-			return nil
-		})
+		return nil
 	})
 	return stray, err
 }

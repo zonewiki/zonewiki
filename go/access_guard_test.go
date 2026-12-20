@@ -359,6 +359,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/access/membership.go SeesTaskFiles":      1, // the task found is asked of user (CanSeeTask)
 		"internal/access/ownerholds.go OwnerHolds":         1, // counts only, for a space's move or end the wiki asked of user first (spaces: spaceend.go, spaceshare.go, spaceprivate.go, spacemakeprivate.go)
 		"internal/access/place.go taskFilesOwner":          1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
+		"internal/access/place.go taskStoreOnLayout":       1, // the owners only (EveryOwner), each folder compared with the layout's; no task is read
 		"internal/access/unsaved.go ClaimUnsaved":          1, // whether any task has the id, to refuse the claim; nothing of the task is handed on
 		"internal/tasks/listfollow.go FollowListOp":        1, // only ids already in user's own watches, dropped; nothing is shown
 		"internal/tasks/taskfilesmend.go taskFilesHomes":   1, // a start's mend of where a task's files lie; no reader
