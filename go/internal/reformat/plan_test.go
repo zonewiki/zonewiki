@@ -365,3 +365,13 @@ func TestReformatTableRefusesAKindWithoutFolder(t *testing.T) {
 		}
 	}
 }
+
+// A space's old folder itself is no page under it: it moves nowhere;
+// the top of the wiki holds the spaces' folders.
+func TestReformatPlanSpaceFolderItself(t *testing.T) {
+	pl := reformatPlanOf(t, reformatPlanWiki(t), reformatLinksRels, nil)
+	reformatPlanWants(t, pl, map[string]string{"spaces/dev": "", "spaces/~/alice": ""})
+	if !pl.holdsSpace("") {
+		t.Error("the top of a wiki with spaces holds none")
+	}
+}

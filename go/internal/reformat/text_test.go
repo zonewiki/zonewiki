@@ -293,3 +293,18 @@ func TestReformatLinksPercentDecoded(t *testing.T) {
 		}
 	}
 }
+
+// A link to Zonewiki's own folders and views is no page's: it stays as
+// written and is not reported. Under a base-url with a path, a link is
+// by the site's address only where its path starts with that path.
+func TestReformatLinksOwnViewsAndBasePath(t *testing.T) {
+	s := reformatPlanWiki(t)
+	s.BaseURL = "https://wiki.example.org/zone"
+	pl := reformatPlanOf(t, s, reformatLinksRels, nil)
+	text := "[t](_tasks) [s](HTTPS://WIKI.example.org/zone/page/spaces/dev/idea) [o](https://wiki.example.org/zonx/page/spaces/dev/idea)"
+	want := "[t](_tasks) [s](HTTPS://WIKI.example.org/zone/page/dev/idea) [o](https://wiki.example.org/zonx/page/spaces/dev/idea)"
+	out, report := Text(pl, "idea.md", text)
+	if out != want || report.Rewritten != 1 || len(report.Left) != 0 {
+		t.Errorf("got %q, %+v\nwant %q, 1 rewritten, none left", out, report, want)
+	}
+}
