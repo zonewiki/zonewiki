@@ -393,6 +393,10 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 	left := &LinksLeft{left: listErr != nil}
 	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
+		// The place's words by the store of its first file: one store
+		// for all of them only while a landing over two is refused
+		// (ErrAcrossStores, nothing written); where the sequences let
+		// one land in several (4e1), the words go per store's part.
 		message := repointedSaid(pg.Layout(), rels[p], to)
 		w, unread, err := pg.LandPlace(ph, places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)

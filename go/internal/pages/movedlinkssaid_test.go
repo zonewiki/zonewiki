@@ -3,6 +3,7 @@ package pages
 import (
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,26 +16,36 @@ import (
 )
 
 // movedLinksSaidStores: the stores of movedLinksSaidPages.
-var movedLinksSaidStores = []storage.StoreKey{"main", "dev", "~/alice/home"}
+var movedLinksSaidStores = []storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"}
 
-// movedLinksSaidPages: test pages on three roots, main, dev and alice's
-// home (each its own repository), with a page in each that links to a
-// page of another: dev/d and alice's n to main/a, n and main/c to dev/b;
+// movedLinksSaidPages: test pages on four roots, main, dev, alice's
+// home and journal (each its own repository), with a page in each of
+// the first three that links to a page of another: dev/d and alice's n to main/a, n and main/c to dev/b;
 // alice in dev, bob in main alone. Skipped without git, or where the wiki
 // is kept in another store.
 func movedLinksSaidPages(t *testing.T) *Pages {
 	t.Helper()
+	return movedLinksSaidWiki(t, map[string]string{"main/a": "# A\n", "main/c": "# C\n\n[[/dev/b]]\n",
+		"dev/b": "# B\n", "dev/d": "# D\n\n[[/main/a]]\n", "~/alice/home/n": "# N\n\n[[/main/a]] [[/dev/b]]\n",
+		"~/alice/journal/j": "# J\n"})
+}
+
+// movedLinksSaidWiki: pages on the roots of movedLinksSaidStores, alice
+// in dev, bob in main alone, alice's journal a space of hers
+// (movedLinksSaidPages).
+func movedLinksSaidWiki(t *testing.T, pages map[string]string) *Pages {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	pg := testPages(t, map[string]string{"main/a": "# A\n", "main/c": "# C\n\n[[/dev/b]]\n",
-		"dev/b": "# B\n", "dev/d": "# D\n\n[[/main/a]]\n", "~/alice/home/n": "# N\n\n[[/main/a]] [[/dev/b]]\n"})
+	pg := testPages(t, pages)
 	pg.SplitStores(place.SpaceStores, movedLinksSaidStores)
 	pg.Cfg.Caps.History = true
 	if err := pg.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	withGroups(t, pg, nil, "alice:dev", "bob")
+	writeSpace(t, pg, "~alice/journal", "title = Journal\n")
 	return pg
 }
 
@@ -68,17 +79,48 @@ func TestBacklinkInOtherStoreSaysNoName(t *testing.T) {
 			t.Errorf("%s holds %q, want %q in it", rel, got, want)
 		}
 	}
+	movedLinksSaidOwnNames(t, pg, "dev", "~/alice/home")
+}
+
+// movedLinksSaidOwnNames: no commit of any store of movedLinksSaidStores
+// names another store's rel (place.StoreWords; a word that is the end
+// of one of the store's own, "alice/home/x" of "~/alice/home/x", is that
+// word read from within), and each of pointed says MovedLinksPointed.
+func movedLinksSaidOwnNames(t *testing.T, pg *Pages, pointed ...storage.StoreKey) {
+	t.Helper()
 	for _, key := range movedLinksSaidStores {
 		log := movedLinksSaidLog(t, pg, key)
-		for _, w := range place.SpaceStores.StoreWords(log) {
-			if w.Store != string(key) {
+		words := place.SpaceStores.StoreWords(log)
+		for _, w := range words {
+			within := slices.ContainsFunc(words, func(o place.StoreWord) bool {
+				return o.Store == string(key) && len(o.Word) > len(w.Word) && strings.HasSuffix(o.Word, w.Word)
+			})
+			if w.Store != string(key) && !within {
 				t.Errorf("a commit of %s names %q, a rel of %s:\n%s", key, w.Word, w.Store, log)
 			}
 		}
-		if key != "main" && !strings.Contains(log, commitwords.MovedLinksPointed.Say()) {
+		if slices.Contains(pointed, key) && !strings.Contains(log, commitwords.MovedLinksPointed.Say()) {
 			t.Errorf("%s's commits say no %q:\n%s", key, commitwords.MovedLinksPointed.Say(), log)
 		}
 	}
+}
+
+// An append of alice's note to a page of her home re-points a link to the
+// note in her journal in Zonewiki's landing of the journal, which names
+// no rel of her home: "Re-point the links to a moved page", not the page
+// appended to; no commit of any store names another's.
+func TestAppendBacklinkInOtherStoreSaysNoName(t *testing.T) {
+	const note = "~/alice/home/2026-12-01_10-00-00_idea"
+	pg := movedLinksSaidWiki(t, map[string]string{note: "# Idea\n\nthought\n", "~/alice/home/p": "# P\n",
+		"~/alice/journal/j": "# J\n\n[[/" + note + "]]\n", "dev/d": "# D\n\n[[/" + note + "]]\n", "main/a": "# A\n"})
+	ph := sharedtest.HoldPages(t, pg)
+	if _, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), note, "~/alice/home/p", "Idea", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := storePage(pg, "~/alice/journal/j.md"); !strings.Contains(got, "~/alice/home/p#") {
+		t.Errorf("the journal's page holds %q: its link not pointed at the section", got)
+	}
+	movedLinksSaidOwnNames(t, pg, "~/alice/journal")
 }
 
 // Which words re-point links is asked of the stores of the links' file
