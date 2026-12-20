@@ -50,6 +50,9 @@ var storeNotForDoors = []string{
 	// a landing and its steps, the spool's bound, a line of a mail.
 	"DBFiles", "DBName", "FirstFormat", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
 	"Landing", "Step", "StepCommit", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
+	// A landing across stores and its kinds (LandSequence): a door that
+	// cut one itself would land a change in part.
+	"Sequence", "SequenceLanded", "SequenceMove", "SequenceTag", "SequenceTasks", "SequenceUndo",
 	// The history's and files' readers and what they hand the layers.
 	"ChangeTime", "FilesOf", "OwnFolder", "Commit", "CommitMark", "FileChange", "GitEntry",
 	"LogEntry", "Pages", "Settings", "SettingsLock", "UncommittedFile", "User",
