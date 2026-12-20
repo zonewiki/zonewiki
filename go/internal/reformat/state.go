@@ -227,21 +227,29 @@ func (pl *Plan) noshare(spec string) (string, []string) {
 // noshare folder entry. The users' folder (spaces/~/) and a user's
 // (spaces/~/alice/) to the one prefix the new layout keeps those private
 // trees under (~/, ~/alice/: usersPrefix), so a home or private space
-// made after the format is hidden as the old entry hid it; another
-// folder that holds spaces' folders (spaces/, the top) or is a space's
-// own to every store it holds today, a fixed list; any other to the
+// made after the format is hidden as the old entry hid it; a folder
+// that holds the users' (spaces/) to that prefix (~/) and every made
+// space it holds today; another that holds spaces' folders or is a
+// space's own to every store it holds today, a fixed list; any other to the
 // folder Moved gives; none for an orphan's. Names folded as the old
 // layout and noshare fold them (place.FoldName).
 func (pl *Plan) noshareFolders(folder string) []string {
 	clean := place.FoldName(path.Clean(folder))
-	if prefix, ok := usersPrefix(clean); ok {
-		return []string{prefix + "/"}
+	users, spans, ok := usersPrefix(clean)
+	if ok && !spans {
+		return []string{users + "/"}
 	}
 	var held []string
 	for _, sp := range pl.Spaces {
+		if spans && sp.Place.Personal() {
+			continue // under the users' prefix, added below
+		}
 		if old := place.FoldName(sp.Old); old == clean || strings.HasPrefix(old, clean+"/") {
 			held = append(held, place.StoreFolder(sp.Key)+"/")
 		}
+	}
+	if spans {
+		held = append(held, users+"/")
 	}
 	if len(held) > 0 {
 		return held
@@ -255,17 +263,24 @@ func (pl *Plan) noshareFolders(folder string) []string {
 // usersPrefix: the folder the new layout keeps the private trees under
 // that the old layout's folder (folded) holds: the users' (spaces/~ to ~)
 // or one user's (spaces/~/alice to ~/alice), whether or not that user is
-// there today; false for any other folder.
-func usersPrefix(folder string) (string, bool) {
+// there today, and as the old entry named them where a user's name is no
+// store's under the new layout (it hides no less); spans where the folder
+// holds the users' folder and more (spaces), whose made spaces are then
+// the caller's to add; false for any other folder.
+func usersPrefix(folder string) (prefix string, spans, ok bool) {
 	users, _ := place.OneStore.UsersFolder()
-	if folder == users {
-		return place.SpaceStores.UsersFolder()
+	newUsers, _ := place.SpaceStores.UsersFolder()
+	if folder == users || strings.HasPrefix(users, folder+"/") {
+		return newUsers, folder != users, true
 	}
 	user, ok := strings.CutPrefix(folder, users+"/")
 	if !ok || user == "" || strings.Contains(user, "/") {
-		return "", false
+		return "", false, false
 	}
-	return place.SpaceStores.PrivateStoresFolder(user)
+	if prefix, ok := place.SpaceStores.PrivateStoresFolder(user); ok {
+		return prefix, false, true
+	}
+	return newUsers + "/" + user, false, true
 }
 
 // draftsDir: the folder of the drafts users left, in .zone
@@ -325,7 +340,7 @@ func drafts(in StateIn, out *StateOut) error {
 
 // layDraft: lays the draft to (ok: draftRekeyed laid it out) under
 // newName in laid, the newer by its time where another took that name
-// first; the old name of the draft that goes to the archive alone, if any.
+// first (on a tie the first, in the walk's lexical order); the old name of the draft that goes to the archive alone, if any.
 func layDraft(laid map[string]draftMoved, newName string, to draftMoved, ok bool) (string, bool) {
 	other, taken := laid[newName]
 	switch {

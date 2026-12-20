@@ -42,17 +42,24 @@ func reformatStateConfig(t *testing.T, out StateOut) *people.Settings {
 	return s
 }
 
-// A noshare folder that spans spaces (spaces/, a user's folder holding
-// a private space) or is a space's own goes to every store it held, so
-// what it hid stays hidden; one inside a space to its new folder; tags
-// as written.
+// A noshare folder that spans spaces (spaces/) goes to every made space
+// it held and to the users' prefix (~/), so a home or private space made
+// after the format stays hidden as before; a space's own folder to its
+// store; one inside a space to its new folder; tags as written.
 func TestReformatNoshareSpanningExpanded(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
 		"config": "noshare = #private, spaces/, Spaces/~/Alice/, notes/, spaces/dev/sub/, spaces/dev/\n"})
 	s := reformatStateConfig(t, out)
-	want := []string{"devs/", "~/alice/home/", "~/alice/journal/", "~/bob/home/", "~/alice/", "main/notes/", "devs/sub/"}
+	want := []string{"devs/", "~/", "~/alice/", "main/notes/", "devs/sub/"}
 	if !slices.Equal(s.NoshareFolder, want) || !s.NoshareTags["private"] {
 		t.Errorf("noshare folders %v, tags %v; want %v and private", s.NoshareFolder, s.NoshareTags, want)
+	}
+	out = reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"config": "noshare = spaces/\n"})
+	s = reformatStateConfig(t, out)
+	for _, later := range []string{"~/carol/home/x", "~/alice/later/x", "devs/x"} {
+		if !slices.ContainsFunc(s.NoshareFolder, func(f string) bool { return strings.HasPrefix(later, f) }) {
+			t.Errorf("%s (a user or private space made after the format) is not hidden by %v", later, s.NoshareFolder)
+		}
 	}
 	if out.Report.NoshareDropped != nil {
 		t.Errorf("dropped %v, want none", out.Report.NoshareDropped)
@@ -76,6 +83,18 @@ func TestReformatNoshareUsersPrefixHidesLaterSpaces(t *testing.T) {
 	}
 	if alice := s.NoshareFolder[1]; !strings.HasPrefix("~/alice/later/x", alice) || strings.HasPrefix("~/bob/home/x", alice) {
 		t.Errorf("alice's entry %q should hide her later spaces and not bob's", alice)
+	}
+}
+
+// A noshare folder of a user whose name is no store's under the new
+// layout keeps the old entry's form under the users' prefix, never
+// dropped nor widened to a list: it hides no less than before.
+func TestReformatNoshareUserNoStoreKept(t *testing.T) {
+	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
+		"config": "noshare = spaces/~/a\\b/\n"})
+	s := reformatStateConfig(t, out)
+	if want := []string{"~/a\\b/"}; !slices.Equal(s.NoshareFolder, want) || out.Report.NoshareDropped != nil {
+		t.Errorf("noshare folders %v, dropped %v; want %v, none dropped", s.NoshareFolder, out.Report.NoshareDropped, want)
 	}
 }
 
@@ -202,6 +221,29 @@ func TestReformatOldDraftArchiveOnly(t *testing.T) {
 	}
 	if want := append(slices.Clone(archived), "drafts/_/spaces/~/alice/journal/a.json", "drafts/bob/spaces/dev/x.json", "drafts/carol/spaces/Dev/x.json"); !reflect.DeepEqual(out.Archive, slices.Sorted(slices.Values(want))) {
 		t.Errorf("archive %v, want %v", out.Archive, slices.Sorted(slices.Values(want)))
+	}
+}
+
+// Two drafts that take one new name with the same time: the first in
+// the walk's (lexical) order is laid out, the other archived and
+// reported, the same on every run; the archive's list is sorted.
+func TestReformatDraftSameTimeFirstKept(t *testing.T) {
+	now := time.Now()
+	for range 3 {
+		out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
+			"drafts/bob/spaces/dev/x.json": reformatStateDraft(t, "lower", "", now),
+			"drafts/bob/spaces/Dev/x.json": reformatStateDraft(t, "upper", "", now),
+		})
+		if want := []string{"drafts/bob/spaces/dev/x.json"}; !slices.Equal(out.Report.DraftsArchived, want) {
+			t.Errorf("archived drafts %v, want %v", out.Report.DraftsArchived, want)
+		}
+		var d pages.LeftDraft
+		if err := json.Unmarshal(out.Write["drafts/bob/devs/x.json"], &d); err != nil || d.Content != "upper" {
+			t.Errorf("laid %q (%v), want the first in walk order (upper)", d.Content, err)
+		}
+		if want := []string{"drafts/bob/spaces/Dev/x.json", "drafts/bob/spaces/dev/x.json"}; !slices.Equal(out.Archive, want) {
+			t.Errorf("archive %v, want %v", out.Archive, want)
+		}
 	}
 }
 
