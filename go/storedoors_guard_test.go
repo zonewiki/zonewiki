@@ -47,6 +47,10 @@ var storeNotForDoors = []string{
 	// access layer and the settings in effect (users, password hashes):
 	// the format's alone (storeForMain, storeForReformatTests).
 	"SettingsIn",
+	// A stopped wiki's folder checked with no Store (its owner, its file
+	// systems' room and devices) and the format the split leaves: the
+	// format's (storeForMain), which refuses what they say.
+	"FolderOwnerError", "FreeBytes", "SameDevice", "ReposFormat",
 	// The session key's file (access), the mail's credentials (privacy), a
 	// throttle's key.
 	"SecretKey", "LoadMail", "PairKey",
@@ -78,17 +82,25 @@ var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "Open
 // pickStore), as it did through wiki.UseStore; not the web's or the
 // tools' code. Their sqlitestore-tagged tests call UseStore too
 // (storeForSQLiteTests).
-// The format (go/format.go) reads a stopped wiki's settings by SettingsIn.
-var storeForMain = []string{"UseStore", "Opener", "SettingsIn"}
+// The format (go/format.go) reads a stopped wiki's settings by SettingsIn,
+// and checks its folder before it writes, with no Store of its own: which
+// store the build keeps (OpenerInUse), the owner (FolderOwnerError), .zone
+// on the root's file system (SameDevice), the room for the stage
+// (FreeBytes), and the formats it takes and leaves (TabsFormat,
+// ReposFormat).
+var storeForMain = []string{"UseStore", "Opener", "SettingsIn",
+	"OpenerInUse", "FolderOwnerError", "SameDevice", "FreeBytes", "TabsFormat", "ReposFormat"}
 
 // storeForReformatTests: what the format's tests (internal/reformat) may
 // name of store: a wiki folder's settings read as the command reads them
-// (SettingsIn). Its code may not: the command hands it the settings.
+// (SettingsIn). Its code may not: the command hands it the settings; it
+// names of store only a folder's format file (Status).
 var storeForReformatTests = []string{"SettingsIn"}
 
 // storeForMainTests: what main's tests may name of store beside
-// storeForMain: the opener in use, which usestore_test.go checks.
-var storeForMainTests = []string{"OpenerInUse"}
+// storeForMain: the opener in use, which usestore_test.go checks, and the
+// database's name, which the format's test plants to be refused.
+var storeForMainTests = []string{"OpenerInUse", "DBName"}
 
 // storeForSQLiteTests: what a door's test built only with the tag
 // sqlitestore (a *_sqlite_test.go of the web, the tools or main) may name

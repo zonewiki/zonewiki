@@ -44,11 +44,13 @@ func (rs Refused) Error() string {
 // the old layout as Zonewiki spells it ("" the main space's,
 // spaces/dev, spaces/~/alice, spaces/~/alice/journal), whose it is as
 // the old layout reads it (before any rename) and its store's key in
-// the new one (main, dev, ~/alice/home, ~/alice/journal).
+// the new one (main, dev, ~/alice/home, ~/alice/journal), and whether
+// the run renames it (its Key then the new name's).
 type Space struct {
-	Old   string
-	Place place.Place
-	Key   string
+	Old     string
+	Place   place.Place
+	Key     string
+	Renamed bool
 }
 
 // Plan: where each path of the wiki goes: the spaces table (by Key,
@@ -135,7 +137,11 @@ func (pl *Plan) table(places []place.Place) Refused {
 	var refused Refused
 	byKey := map[string]Space{}
 	for _, p := range places {
-		old, _ := place.OneStore.Folder(p)
+		old, ok := place.OneStore.Folder(p)
+		if !ok { // never for a space the settings or a folder name: refused rather than read as the main space
+			refused = append(refused, Refusal{"space", renameKey(p) + ": the old layout has no folder for it"})
+			continue
+		}
 		if reserved(p) && pl.renames[renameKey(p)] == "" {
 			refused = append(refused, Refusal{"reserved", old + ": the new layout keeps its name; name a new one: --rename " + renameKey(p) + "=<name>"})
 			continue
@@ -148,7 +154,7 @@ func (pl *Plan) table(places []place.Place) Refused {
 			refused = append(refused, Refusal{"collision", was.Old + " and " + old + " would both be " + key})
 			continue
 		}
-		byKey[key] = Space{Old: old, Place: p, Key: key}
+		byKey[key] = Space{Old: old, Place: p, Key: key, Renamed: pl.renames[renameKey(p)] != ""}
 	}
 	for _, key := range slices.Sorted(maps.Keys(byKey)) {
 		pl.Spaces = append(pl.Spaces, byKey[key])

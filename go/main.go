@@ -2,7 +2,8 @@
 // flags, the usage text, and the table of the commands zonewiki NAME runs:
 // zonewiki eval measures retrieval (eval.go); zonewiki user, group and
 // config edit and check the settings file (commands.go); zonewiki export
-// and import move a whole wiki (transfer.go); zonewiki manual writes the
+// and import move a whole wiki (transfer.go); zonewiki format makes a
+// wiki one repository per space (format.go); zonewiki manual writes the
 // docs as HTML (help.go). Here are the commands of their own: version,
 // health (whether a running Zonewiki answers, the container's healthcheck),
 // and licenses.
@@ -42,6 +43,7 @@ Commands:
   export [--output FILE]     write the whole wiki to one file, with its history and its users, to
                              move it to another Zonewiki
   import FILE                make the wiki from such a file, in an empty ZONE_DATA
+  format [--dry-run]         make the stopped wiki one git repository per space (format 4)
   eval [--k N] [--new] FILE  measure search_wiki's retrieval against the questions in FILE
   health [ADDR]              whether a Zonewiki running here answers (the container's healthcheck)
   manual DIR                 write the manual and the spec to DIR as HTML fragments, for a website
@@ -223,6 +225,9 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 	},
 	"import": func(wk *wiki.Wiki, args []string) int {
 		return importMain(wk, args, store.Environ, os.Stdin, os.Stdout, os.Stderr)
+	},
+	"format": func(wk *wiki.Wiki, args []string) int {
+		return formatMain(wk, args, store.Environ, os.Stdout, os.Stderr)
 	},
 }
 

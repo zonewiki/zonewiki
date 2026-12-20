@@ -474,12 +474,14 @@ var peopleImports = map[string]string{
 // reformatImports: the packages of Zonewiki the format's pure parts
 // (go/internal/reformat, design-6c) import, each with why. It reads the
 // old layout with the wiki's own reading, so access is its (settled
-// 13.17 D), and no store, no tree, no git: the command hands it those.
+// 13.17 D), and no tree, no git: the command hands it those. Of store
+// only a folder's format file and journal (Status).
 var reformatImports = map[string]string{
 	"zonewiki/internal/access":    "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, SpacesKept, SpaceFilesUnread)",
 	"zonewiki/internal/people":    "the settings the plan is made from",
 	"zonewiki/internal/place":     "both layouts' folders and keys, and the names the new one reserves",
 	"zonewiki/internal/shared":    "the watch file's types (SeenAt, PageMention, MarkReadUndo, SpaceAsk, Watched), which the watch files are re-keyed in",
+	"zonewiki/internal/store":     "the format file's reading and .zone's place, for how far a folder's format got (Status)",
 	"zonewiki/internal/taskmodel": "a followed list's owner read from its key (ParseOwner) and written renamed",
 }
 
@@ -1416,6 +1418,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/people":       "the settings' rules, roles and names, which the start and the user commands use",
 	"zonewiki/internal/place":        "a place's folders and the reserved names, which a command's arguments spell",
 	"zonewiki/internal/refusal":      "an operation's refusal, which a command tells apart from a failure",
+	"zonewiki/internal/reformat":     "the format's plan, its refusals and how far a folder's format got, which zonewiki format reads (format.go)",
 	"zonewiki/internal/search":       "a search's doc, which the eval ranks, as the wiki forwarded it as wiki.X before it held its Search as a field: only those on searchForDoors (TestOnlyTheWikiMakes/Search)",
 	"zonewiki/internal/semantic":     "the semantic index, which the eval makes and asks",
 	"zonewiki/internal/settingsfile": "the settings file a command edits a line at a time",

@@ -1,0 +1,553 @@
+// zonewiki format (design-6c): a stopped wiki in format 3, one git
+// repository at its root, made one repository per space (format 4,
+// store.ReposFormat). Here is the command's frame: its options, the
+// refusals it makes before it writes anything (6.1), --dry-run's report
+// from the plan (internal/reformat), --status and the exit codes (9). The
+// stage and the switch are the next steps' (6c3); until then a real run
+// stops after its checks.
+
+package main
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/place"
+	"zonewiki/internal/reformat"
+	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
+)
+
+const formatUsage = `Usage: zonewiki format [--dry-run] [--rename OLD=NEW]... [--max-time DURATION] [--json] [--unserved]
+       zonewiki format --status [--json]
+  make the stopped wiki in ZONE_DATA one git repository per space (format 4). Before it writes
+  anything it checks the wiki and refuses, exit 3, with every reason on a line of its own:
+  refused: WORD: what refuses. --dry-run checks and reports, and changes nothing.
+  Exit: 0 formatted, already format 4, or nothing refuses a dry run; 2 usage; 3 refused;
+  4 stopped before the switch (the wiki as it was); 5 stopped in the switch (run it again);
+  1 anything else`
+
+// The exit codes of zonewiki format (design-6c section 9): what a host's
+// script (6z) does next is told by them.
+const (
+	formatExitFailed  = 1 // anything else: --status tells which of 4 or 5 it is
+	formatExitUsage   = 2
+	formatExitRefused = 3 // refused before any write
+	formatExitStaged  = 4 // stopped before the switch: the wiki as it was
+	formatExitSwitch  = 5 // stopped in the switch: no release serves the folder
+)
+
+// formatShownMax: how many files of one kind of refusal (unreadable, a
+// link leaving the wiki) are named, each a line; the rest are counted.
+const formatShownMax = 20
+
+// formatRun: one run of zonewiki format: what its flags asked, where it
+// says things, and what its checks found. Made by formatOptions, it lives
+// as long as the command.
+type formatRun struct {
+	dryRun, json, status, unserved bool
+	renames                        map[string]string // --rename, a space's name (~user/name: a private one's) to its new one
+	maxTime                        time.Duration     // --max-time; 0: none (the stage's, 6c3)
+	stdout, stderr                 io.Writer
+	free                           func(dir string) (uint64, error)   // store.FreeBytes; a test's
+	lock                           func(dir string) (*os.File, error) // store.LockFolder; a test's
+
+	data    string
+	started time.Time
+	refused reformat.Refused
+	format  int
+	rels    []string         // the files the wiki's head will have once P1 commits what is left: tracked or untracked, not ignored, there
+	bytes   int64            // their size together
+	sizes   map[string]int64 // each one's
+	plan    *reformat.Plan
+}
+
+func formatMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	r, code := formatOptions(args, printableWriter{stdout}, printableWriter{stderr})
+	if r == nil {
+		return code
+	}
+	return r.main(wk, getenv)
+}
+
+// formatOptions: the run its flags ask for, or nil and the exit code when
+// the command ends here: its usage asked for (0), flags it doesn't take or
+// a real run without --unserved (2).
+func formatOptions(args []string, stdout, stderr io.Writer) (*formatRun, int) {
+	if store.IsHelp(firstOf(args)) {
+		fmt.Fprintln(stdout, formatUsage)
+		return nil, 0
+	}
+	r := &formatRun{renames: map[string]string{}, stdout: stdout, stderr: stderr, free: store.FreeBytes, lock: store.LockFolder}
+	fl := flag.NewFlagSet("zonewiki format", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	fl.BoolVar(&r.dryRun, "dry-run", false, "check and report what a run would do, and change nothing")
+	fl.BoolVar(&r.json, "json", false, "say the summary (or --status) as one JSON object")
+	fl.BoolVar(&r.status, "status", false, "say the wiki's format and how far a format got: exit 0, 4 (cut off before the switch) or 5 (in it)")
+	fl.BoolVar(&r.unserved, "unserved", false, "run though no released Zonewiki serves a wiki in format 4 yet")
+	fl.DurationVar(&r.maxTime, "max-time", 0, "stop before the switch (exit 4) where the run would take longer than `duration`")
+	fl.Func("rename", "give the space `OLD` (~user/name: a private space) the name NEW: OLD=NEW, once a space", func(v string) error {
+		old, to, ok := strings.Cut(v, "=")
+		if !ok || old == "" {
+			return errors.New("not OLD=NEW")
+		}
+		if _, twice := r.renames[old]; twice {
+			return fmt.Errorf("%s is renamed twice", old)
+		}
+		r.renames[old] = to
+		return nil
+	})
+	fl.Usage = func() { fmt.Fprintln(stderr, formatUsage); printFlags(fl) }
+	if err := fl.Parse(args); err != nil {
+		return nil, formatExitUsage
+	}
+	if fl.NArg() > 0 {
+		fl.Usage()
+		return nil, formatExitUsage
+	}
+	if why := r.usageError(); why != "" {
+		fmt.Fprintf(stderr, "zonewiki format: %s\n", why)
+		return nil, formatExitUsage
+	}
+	return r, 0
+}
+
+// usageError: what is wrong with the flags together, "" where nothing is.
+func (r *formatRun) usageError() string {
+	switch {
+	case r.status && (r.dryRun || r.unserved || r.maxTime != 0 || len(r.renames) > 0):
+		return "--status takes no other flag but --json"
+	case r.maxTime < 0:
+		return "--max-time is a time to run, not a negative one"
+	case !r.status && !r.dryRun && !r.unserved:
+		return "no released Zonewiki serves a wiki in format 4 yet: a real run needs --unserved; --dry-run shows what it would do"
+	}
+	return ""
+}
+
+// main: the run, once its flags are read: the wiki's folder from the
+// environment, then --status, or the checks and what follows them.
+func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
+	r.started = time.Now()
+	c, err := wk.Store.LoadWiki(getenv)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
+		return formatExitFailed
+	}
+	wk.Store.Cfg = c
+	r.data = c.Data
+	if r.status {
+		return r.sayStatus()
+	}
+	lock, err := r.lock(r.data)
+	if err == nil {
+		defer lock.Close()
+	}
+	if r.check(wk, err) {
+		r.summary(formatSummary{Result: "already"}, "the wiki is in format %d already: nothing to do", store.ReposFormat)
+		return 0
+	}
+	if len(r.refused) > 0 {
+		for _, line := range r.refused {
+			fmt.Fprintf(r.stderr, "refused: %s\n", line.Error())
+		}
+		r.summary(formatSummary{Result: "refused", Refused: formatRefusals(r.refused)}, "refused, for the %d reasons above; nothing was changed", len(r.refused))
+		return formatExitRefused
+	}
+	if r.dryRun {
+		r.sayDryRun()
+		return 0
+	}
+	fmt.Fprintln(r.stderr, "zonewiki format: nothing refuses, but this build doesn't stage a format yet (step 6c3): nothing was changed")
+	return formatExitFailed
+}
+
+// check: the refusals of design-6c 6.1, each found added to r.refused,
+// given what taking the folder's lock (LockFolder) returned. Every check
+// fails closed: what can't be looked at refuses, never reads as "nothing
+// there". True for a wiki in format 4 with no format's journal, where
+// nothing refuses: formatted already. No git runs on a folder of another
+// user's (as the start: its config could run their commands).
+func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
+	switch {
+	case errors.Is(lockErr, store.ErrFolderTaken):
+		r.refuse("running", "another Zonewiki holds %s (a server, an import or a format): stop it first", r.data)
+	case lockErr != nil:
+		r.refuse("running", "the folder's lock can't be had (%v): a format never runs where a Zonewiki could start beside it", lockErr)
+	}
+	if store.OpenerInUse() != nil {
+		r.refuse("store", "this build keeps the wiki in a database, which stays one store: the format is the git store's")
+		return false
+	}
+	if err := wk.Store.OtherStoreError(); err != nil {
+		r.refuse("store", "%v", err)
+		return false
+	}
+	if r.checkFormat() {
+		return len(r.refused) == 0
+	}
+	if err := store.FolderOwnerError(r.data); err != nil {
+		r.refuse("owner", "%v", err)
+		return false
+	}
+	r.checkGit(wk)
+	r.checkAside()
+	r.checkDevice()
+	r.checkFiles()
+	r.checkDisk()
+	r.makePlan()
+	return false
+}
+
+// refuse: one more reason the run refuses, its word (design-6c section 9)
+// and its text.
+func (r *formatRun) refuse(word, text string, args ...any) {
+	r.refused = append(r.refused, reformat.Refusal{Word: word, Text: fmt.Sprintf(text, args...)})
+}
+
+// checkFormat: the wiki's format and the format's journal: refused below
+// 3 or with 0.8's journal there (an older step unfinished), above 4, or
+// in 4 with a journal (a format cut off, which the switch's resume takes:
+// 6c3). True for format 4 with no journal: nothing to do.
+func (r *formatRun) checkFormat() bool {
+	p, err := reformat.Status(r.data)
+	if err != nil {
+		r.refuse("format", "%v", err)
+		return false
+	}
+	r.format = p.Format
+	moving := filepath.Join(store.StateDirIn(r.data), "spaces-move.json")
+	switch _, err := os.Lstat(moving); {
+	case err == nil:
+		r.refuse("format", "%s is there: an older step is unfinished; start Zonewiki once with the release that takes it", moving)
+	case !errors.Is(err, fs.ErrNotExist):
+		r.refuse("format", "%s can't be looked for (%v)", moving, err)
+	}
+	switch {
+	case p.Format == store.ReposFormat && p.Journal == reformat.JournalNone:
+		return true
+	case p.Format == store.ReposFormat:
+		r.refuse("format", "a format was cut off in its switch (its journal says %s): this build can't take it on", p.Journal)
+	case p.Format > store.ReposFormat:
+		r.refuse("format", "the wiki is in format %d, which a newer Zonewiki wrote", p.Format)
+	case p.Format < store.TabsFormat:
+		r.refuse("format", "the wiki is in format %d: start Zonewiki once on it, which takes it to format %d, then format it", p.Format, store.TabsFormat)
+	}
+	return false
+}
+
+// checkGit: the history P1 commits to and the archive keeps: git
+// installed, the wiki's .git there, no merge, rebase, cherry-pick or
+// revert under way, git status answering; and the files the head will
+// have (rels) from git ls-files.
+func (r *formatRun) checkGit(wk *wiki.Wiki) {
+	if !wk.Store.Cfg.Caps.Transfer {
+		r.refuse("git", "git isn't installed (not on PATH), and the format commits and keeps the wiki's history with it")
+		return
+	}
+	if _, err := os.Lstat(filepath.Join(r.data, ".git")); err != nil {
+		r.refuse("git", "the wiki's .git can't be had (%v): the format keeps the wiki's history, so it needs one", err)
+		return
+	}
+	repo := gitrepo.Repo{Dir: r.data}
+	res := transferGit(nil, repo, "rev-parse", "--absolute-git-dir")
+	if res.Code != 0 {
+		r.refuse("git", "git can't read the wiki's repository: %s", strings.TrimSpace(res.Stderr))
+		return
+	}
+	gitDir := strings.TrimSpace(res.Stdout)
+	for _, name := range []string{"MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD"} {
+		switch _, err := os.Lstat(filepath.Join(gitDir, name)); {
+		case err == nil:
+			r.refuse("git", "the wiki's repository is in the middle of a merge, a rebase, a cherry-pick or a revert (%s): finish it or abort it first", name)
+		case !errors.Is(err, fs.ErrNotExist):
+			r.refuse("git", "%s can't be looked for (%v)", name, err)
+		}
+	}
+	if res := transferGit(nil, repo, "status", "--porcelain", "-z"); res.Code != 0 {
+		r.refuse("git", "git status fails in the wiki: %s", strings.TrimSpace(res.Stderr))
+		return
+	}
+	res = transferGit(nil, repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if res.Code != 0 {
+		r.refuse("git", "git ls-files fails in the wiki: %s", strings.TrimSpace(res.Stderr))
+		return
+	}
+	rels := strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00")
+	slices.Sort(rels)
+	r.rels = slices.DeleteFunc(slices.Compact(rels), func(rel string) bool { return rel == "" })
+}
+
+// checkAside: the folders a failed take-back kept (.zone/aside/kept-<n>,
+// gitstore's): they may hold an old file's only copy, under an old path.
+func (r *formatRun) checkAside() {
+	dir := filepath.Join(store.StateDirIn(r.data), "aside")
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.refuse("aside", "%s can't be read (%v)", dir, err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "kept-") {
+			r.refuse("aside", "%s holds files a failed write couldn't put back: put them back or remove them by hand first", filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+// checkDevice: .zone on the root's file system: the switch renames
+// between the two, which fails across file systems (EXDEV).
+func (r *formatRun) checkDevice() {
+	zone := store.StateDirIn(r.data)
+	same, err := store.SameDevice(r.data, zone)
+	switch {
+	case err != nil:
+		r.refuse("disk", "whether %s is on the file system of %s can't be told (%v)", zone, r.data, err)
+	case !same:
+		r.refuse("disk", "%s is on another file system than %s: the format moves files between them by renames, which can't cross one", zone, r.data)
+	}
+}
+
+// checkFiles: each of rels looked at and opened, so the stage can read it
+// and copies nothing from outside: one that can't be refuses, and a link
+// that leaves the wiki (or leads nowhere) does. A file git lists that is
+// gone is one P1 commits as removed: left out of rels. Their sizes, for
+// checkDisk and the report.
+func (r *formatRun) checkFiles() {
+	root, err := filepath.EvalSymlinks(r.data)
+	if err != nil {
+		r.refuse("owner", "%s can't be looked at (%v)", r.data, err)
+		return
+	}
+	r.sizes = map[string]int64{}
+	var unread, leaving []string
+	kept := r.rels[:0]
+	for _, rel := range r.rels {
+		p := filepath.Join(r.data, filepath.FromSlash(rel))
+		st, err := os.Lstat(p)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			unread = append(unread, fmt.Sprintf("%s (%v)", rel, err))
+		case st.Mode()&fs.ModeSymlink != 0:
+			to, err := filepath.EvalSymlinks(p)
+			within, relErr := filepath.Rel(root, to)
+			if err != nil || relErr != nil || within == ".." || strings.HasPrefix(within, "../") {
+				leaving = append(leaving, rel)
+			}
+		case st.Mode().IsRegular():
+			f, err := os.Open(p)
+			if err != nil {
+				unread = append(unread, fmt.Sprintf("%s (%v)", rel, err))
+				break
+			}
+			f.Close()
+			r.sizes[rel] = st.Size()
+			r.bytes += st.Size()
+		}
+		kept = append(kept, rel)
+	}
+	r.rels = kept
+	r.refuseFiles("owner", "can't be read: give it to Zonewiki's user, or remove it", unread)
+	r.refuseFiles("owner", "is a link that leaves the wiki or leads nowhere: the format would copy what it reaches; make it a file, or remove it", leaving)
+}
+
+// refuseFiles: a refusal of word a file of names, the first
+// formatShownMax named, the rest counted.
+func (r *formatRun) refuseFiles(word, why string, names []string) {
+	for i, name := range names {
+		if i == formatShownMax {
+			r.refuse(word, "and %d more files that %s", len(names)-i, why)
+			return
+		}
+		r.refuse(word, "%s %s", name, why)
+	}
+}
+
+// checkDisk: room for the stage, a copy of the wiki's files: their size
+// and a tenth more.
+func (r *formatRun) checkDisk() {
+	need := uint64(r.bytes) + uint64(r.bytes)/10
+	free, err := r.free(r.data)
+	switch {
+	case err != nil:
+		r.refuse("disk", "the free space of %s can't be told (%v)", r.data, err)
+	case free < need:
+		r.refuse("disk", "the format copies the wiki's files first and needs %d bytes free, but %s has %d", need, r.data, free)
+	}
+}
+
+// makePlan: the plan (reformat.NewPlan) from the wiki's settings and
+// files, with its refusals; and, after a --rename, a space whose new
+// key is the name of a root entry.
+func (r *formatRun) makePlan() {
+	s, err := store.SettingsIn(r.data)
+	if err != nil {
+		r.refuse("settings", "the wiki's settings can't be read (%v): mend them first", err)
+		return
+	}
+	pl, err := reformat.NewPlan(s, r.rels, r.renames)
+	var refused reformat.Refused
+	switch {
+	case errors.As(err, &refused):
+		r.refused = append(r.refused, refused...)
+		return
+	case err != nil:
+		r.refuse("space", "%v", err)
+		return
+	}
+	r.plan = pl
+	entries, err := os.ReadDir(r.data)
+	if err != nil {
+		r.refuse("collision", "%s can't be listed (%v)", r.data, err)
+		return
+	}
+	for _, sp := range pl.Spaces {
+		if !sp.Renamed {
+			continue
+		}
+		top, _, _ := strings.Cut(sp.Key, "/")
+		for _, e := range entries {
+			if strings.EqualFold(e.Name(), top) {
+				r.refuse("collision", "%s, renamed %s, would be where the wiki's %s is: give it another name", sp.Old, sp.Key, e.Name())
+			}
+		}
+	}
+}
+
+// formatSummary: what the run says on stdout at its end, as --json
+// writes it (design-6c section 9). Later steps add their counts.
+type formatSummary struct {
+	Result  string            `json:"result"` // formatted, already, dry-run, refused, stopped
+	Refused []formatRefusal   `json:"refused,omitempty"`
+	Spaces  []formatSpace     `json:"spaces,omitempty"`
+	Pages   int               `json:"pages"`
+	Orphans []formatOrphan    `json:"orphans,omitempty"`
+	Former  []string          `json:"former,omitempty"`
+	Renamed map[string]string `json:"renamed,omitempty"`
+	Bytes   int64             `json:"bytes_staged"`
+	Seconds float64           `json:"seconds"`
+}
+
+// formatRefusal: a refusal as --json says it.
+type formatRefusal struct {
+	Word string `json:"word"`
+	Text string `json:"text"`
+}
+
+// formatSpace: a row of the spaces table as --json says it: its old
+// folder ("" the main space's) and its key.
+type formatSpace struct {
+	Old string `json:"old"`
+	Key string `json:"key"`
+}
+
+// formatOrphan: a file no space keeps, left in the archive alone.
+type formatOrphan struct {
+	Path  string `json:"path"`
+	Bytes int64  `json:"bytes"`
+}
+
+// summary: s on stdout: with
+// --json one object, else the line format and args say.
+func (r *formatRun) summary(s formatSummary, format string, args ...any) {
+	s.Seconds = time.Since(r.started).Seconds()
+	if r.json {
+		b, _ := json.Marshal(s)
+		fmt.Fprintf(r.stdout, "%s\n", b)
+		return
+	}
+	fmt.Fprintf(r.stdout, "format: "+format+"\n", args...)
+}
+
+// formatRefusals: rs as --json says them, each with its word and text.
+func formatRefusals(rs reformat.Refused) []formatRefusal {
+	out := make([]formatRefusal, len(rs))
+	for i, rf := range rs {
+		out[i] = formatRefusal{rf.Word, rf.Text}
+	}
+	return out
+}
+
+// sayDryRun: the dry run's report from the plan: its spaces, pages,
+// orphans and renames, and what the stage needs.
+func (r *formatRun) sayDryRun() {
+	s := formatSummary{Result: "dry-run", Former: r.plan.Former, Bytes: r.bytes}
+	for _, sp := range r.plan.Spaces {
+		s.Spaces = append(s.Spaces, formatSpace{sp.Old, sp.Key})
+		if sp.Renamed {
+			if s.Renamed == nil {
+				s.Renamed = map[string]string{}
+			}
+			s.Renamed[sp.Old] = sp.Key
+		}
+	}
+	var orphanBytes int64
+	for _, rel := range r.plan.Orphans {
+		s.Orphans = append(s.Orphans, formatOrphan{rel, r.sizes[rel]})
+		orphanBytes += r.sizes[rel]
+	}
+	for _, rel := range r.rels {
+		if _, ok := r.plan.Moved(rel); ok && formatPage(rel) {
+			s.Pages++
+		}
+	}
+	r.summary(s, "dry run: %d spaces, %d pages, %d files no space keeps (%d bytes, to the archive alone), %d renamed; %d bytes to stage: nothing refuses",
+		len(s.Spaces), s.Pages, len(s.Orphans), orphanBytes, len(s.Renamed), s.Bytes)
+	if r.json {
+		return
+	}
+	for _, sp := range s.Spaces {
+		fmt.Fprintf(r.stdout, "  %s -> %s\n", cmp.Or(sp.Old, "(the main space)"), sp.Key)
+	}
+	for _, top := range s.Former {
+		fmt.Fprintf(r.stdout, "  %s/ (0.7's folder) -> %s/%s/\n", top, place.MainSpaceName, top)
+	}
+}
+
+// formatPage: rel is a page: a .md file in no folder of Zonewiki's own
+// (_assets, .zone, .git: a name that begins with _ or .).
+func formatPage(rel string) bool {
+	if !strings.HasSuffix(rel, ".md") {
+		return false
+	}
+	for name := range strings.SplitSeq(rel, "/") {
+		if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
+			return false
+		}
+	}
+	return true
+}
+
+// sayStatus: --status: the wiki's format and its format's journal, exit
+// 0, or 4 (a stage cut off) or 5 (a switch cut off) to match; 1 where
+// they can't be read.
+func (r *formatRun) sayStatus() int {
+	p, err := reformat.Status(r.data)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
+		return formatExitFailed
+	}
+	if r.json {
+		b, _ := json.Marshal(p)
+		fmt.Fprintf(r.stdout, "%s\n", b)
+	} else {
+		fmt.Fprintf(r.stdout, "format %d, journal %s\n", p.Format, p.Journal)
+	}
+	switch p.Journal {
+	case reformat.JournalStage:
+		return formatExitStaged
+	case reformat.JournalSwitch:
+		return formatExitSwitch
+	}
+	return 0
+}

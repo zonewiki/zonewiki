@@ -245,7 +245,7 @@ func TestTheGuardsListsReasonsStillHold(t *testing.T) {
 // filelock_unix.go, ownfolder_unix.go) and holds no more than it.
 var unbuiltStandIns = map[string][]string{
 	"internal/access": {},
-	"internal/store":  {"ctime_other.go", "filelock_other.go", "ownfolder_other.go"},
+	"internal/store":  {"ctime_other.go", "diskfree_other.go", "filelock_other.go", "ownfolder_other.go"},
 	"internal/wiki":   {},
 }
 

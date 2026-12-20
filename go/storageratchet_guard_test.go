@@ -285,6 +285,18 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 // by function, with how many; ZONE_GUARD_LIST=1 go test -run
 // TestTheWikisFilesAreReadThroughTheStore -v prints what the source has.
 var storageReadsToday = map[string]int{
+	// zonewiki format's checks of a stopped wiki before it writes (design-6c
+	// 6.1), no Store opened: each fails closed.
+	"format.go formatOptions":                                 2, // the free space's reader (FreeBytes) and the folder's lock (LockFolder), handed to the run
+	"format.go formatRun.main":                                1, // the wiki's folder (LoadWiki)
+	"format.go formatRun.check":                               2, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start
+	"format.go formatRun.checkFormat":                         2, // the format and its journal (reformat.Status), 0.8's journal
+	"format.go formatRun.checkGit":                            2, // .git and git's own marks of a merge or a rebase
+	"format.go formatRun.checkAside":                          1,
+	"format.go formatRun.checkDevice":                         1,
+	"format.go formatRun.checkFiles":                          4, // each file to stage looked at and opened, a link followed
+	"format.go formatRun.makePlan":                            2, // the settings (SettingsIn) and the root's entries
+	"format.go formatRun.sayStatus":                           1,
 	"commands.go openConfig":                                  3, // OtherStoreError: the other store's files looked for, as the start does
 	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                          1,

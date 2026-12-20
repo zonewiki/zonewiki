@@ -38,3 +38,17 @@ func fileOwner(path string) (uid int, ok bool) {
 	}
 	return int(sys.Uid), true
 }
+
+// SameDevice: the paths a and b (what they link to counts) are on one
+// file system, so that a rename between them can't fail with EXDEV; an
+// error where either can't be looked at.
+func SameDevice(a, b string) (bool, error) {
+	var sa, sb syscall.Stat_t
+	if err := syscall.Stat(a, &sa); err != nil {
+		return false, &os.PathError{Op: "stat", Path: a, Err: err}
+	}
+	if err := syscall.Stat(b, &sb); err != nil {
+		return false, &os.PathError{Op: "stat", Path: b, Err: err}
+	}
+	return sa.Dev == sb.Dev, nil
+}

@@ -289,5 +289,6 @@ var gitArgsToday = map[string]int{
 	"transfer.go exportRun.cloneWiki":    2,
 	"transfer.go importRun.fetchHistory": 2,
 	"transfer.go notInGit":               1,
+	"format.go formatRun.checkGit":       3, // the format's checks of a stopped wiki before it writes: its git dir, status and files (transferGit)
 	"transfer.go transferGit":            1,
 }

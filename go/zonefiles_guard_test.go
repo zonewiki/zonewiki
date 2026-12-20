@@ -264,6 +264,10 @@ var zoneFileElsewhere = map[string]struct {
 	n   int
 	why string
 }{
+	"format.go formatRun.checkFormat":                  {1, "0.8's journal (spaces-move.json, wiki's) looked for in a stopped wiki, which the format refuses as the start does (cutOffMove), no Wiki made"},
+	"format.go formatRun.checkAside":                   {1, "gitstore's .zone/aside looked at in a stopped wiki for kept-<n>, as the start's sweep (sweepAsides)"},
+	"format.go formatRun.checkDevice":                  {1, ".zone itself, whether on the root's file system: no file of it"},
+	"internal/reformat/status.go Status":               {1, "the format's own journal (format.json), read by a free function of the folder: the command and a start (6e) ask it with no Store"},
 	"commands.go openConfig":                           {1, "the settings file read by a command (user, space) as the store's format, people.ReadConfigFile"},
 	"eval.go evalNewQueries":                           {1, "the eval command's input, the query log search writes: a command's own file"},
 	"internal/pages/cuttemps.go sweepAsides":           {1, "the start's sweep of what a stopped landing left in gitstore's .zone/aside, by its age"},

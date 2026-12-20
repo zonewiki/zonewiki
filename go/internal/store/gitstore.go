@@ -359,8 +359,14 @@ func (r *repo) folderError() error {
 func (st *Store) OwnerError() error { return st.repoOf("").ownerError() }
 
 // ownerError: OwnerError of the repository's folder.
-func (r *repo) ownerError() error {
-	data := r.dir()
+func (r *repo) ownerError() error { return FolderOwnerError(r.dir()) }
+
+// FolderOwnerError: OwnerError of the folder data, no Store asked: the
+// folder, its .git, and the repository a .git file names. The format
+// (go/format.go) asks it of a stopped wiki's folder; a path that can't be
+// read is left, as for the start, to the checks after it, which the
+// format makes fail closed.
+func FolderOwnerError(data string) error {
 	git := filepath.Join(data, ".git")
 	paths := []string{data, git}
 	if b, err := os.ReadFile(git); err == nil { // a .git file, not a folder

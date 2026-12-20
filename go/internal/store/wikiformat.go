@@ -41,6 +41,12 @@ const TabsFormat = 3
 // reload writes it, the step having run at the process's start.
 const WikiFormat = TabsFormat
 
+// ReposFormat: the format in which each space is its own repository at
+// the wiki's root under its key (place.SpaceStores), as zonewiki format
+// (go/format.go, design-6c) leaves a wiki. Not WikiFormat yet: no start
+// serves it until step 6e wires the format in.
+const ReposFormat = 4
+
 // FirstFormat: the format a wiki not named yet is noted as when it is new
 // (NoteFormat): no step has anything to do in it, and an older Zonewiki
 // reads it as this one does; the naming of its first users takes it on

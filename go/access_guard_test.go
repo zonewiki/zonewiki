@@ -258,7 +258,9 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 // name (the folder of all the users' or all the groups' folders, an asker's
 // groups by their names). kindFiles: the files that tell the kinds of place
 // apart, place.go, package place, membership.go and placewords.go (how a
-// place is said and shown), which the kind guard leaves out: access.go is
+// place is said and shown), and the format's plan (reformat/plan.go: each
+// old place's key under the new layout, by its kind), which the kind
+// guard leaves out: access.go is
 // held by it as any other file. Wherever place.go is left out, so is
 // package place, which holds what place.go held of a place alone; and
 // wherever place.go or membership.go is, so is package people's file of
@@ -272,7 +274,7 @@ var (
 	placeFile      = append([]string{"internal/access/place.go", "internal/people/place.go"}, placePackage...)
 	membershipFile = []string{"internal/access/membership.go", "internal/people/membership.go"}
 	accessFiles    = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/access.go"}, placePackage...)
-	kindFiles      = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/placewords.go"}, placePackage...)
+	kindFiles      = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/placewords.go", "internal/reformat/plan.go"}, placePackage...)
 )
 
 // placePackageFiles: package place's files but its tests, as they are on
@@ -733,7 +735,8 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// before package place had them are the wiki's (with spaces', which
 	// names a private space's file by its user: privateSpaceFile,
 	// privateSpacesUser), place's and people's (the space book, which
-	// reads the private spaces' files) alone; and
+	// reads the private spaces' files) alone, and the format's plan's
+	// (reformat: a private space's name in a --rename, ~alice/journal); and
 	// UserMark in package pagefiles's NameRefusedIn, the wiki's own check that
 	// a page's name has no "~" outside the users' folder, which builds no
 	// folder (UserMark there only, the other parts not).
@@ -747,7 +750,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	}
 	for where, at := range named {
 		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/spaces/") && !strings.HasPrefix(where, "internal/content/") && !strings.HasPrefix(where, "internal/shared/") && !strings.HasPrefix(where, "internal/pages/") && !strings.HasPrefix(where, "internal/tasks/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
-			!strings.HasPrefix(where, "internal/people/") {
+			!strings.HasPrefix(where, "internal/people/") && !strings.HasPrefix(where, "internal/reformat/") {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
 				"which alone puts one together", where, strings.Join(at, ", "))
 		}
