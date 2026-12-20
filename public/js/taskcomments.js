@@ -82,7 +82,7 @@ const commentList = document.getElementById('task-edit-comment-list' + app.sfx);
 // The field, as the markdown surface (js/surface-markdown.js) has it: the
 // page editor's markdown helpers, lists go on, [[ completes pages, a pasted
 // URL asks for its name, a pasted or dropped file is uploaded.
-const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask, opening: () => app.opening() });
+const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.taskTextPage(), task: app.uploadTask, opening: () => app.opening() });
 st.commentsTaskId = null;
 let editingCid = null;   // the comment the field edits; null: a new one
 const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;

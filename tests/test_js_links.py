@@ -217,3 +217,20 @@ def test_main_holds_and_in_user_folder_agree_with_place():
     want = [r[l][0] for r in rows for l in LAYOUTS]
     bad = [(r["fn"], l, r["in"][0]) for (r, l), g, w in zip([(r, l) for r in rows for l in LAYOUTS], got, want) if g != w]
     assert not bad
+
+
+def test_a_text_of_no_ones_page_under_a_store_per_space_writes_no_link():
+    # Its From is the zero one, which writes none: no page offered as a bare
+    # rel, no new page in a OneStore folder.
+    got = completion_fix1("spaces", ["main/i", "spaces/~/alice/i"], "out(C.newPageOffers('i', ['main/i'], { page: 'spaces/~/alice/task' }));")
+    assert got == []
+
+
+def test_a_tasks_text_completes_from_the_tasks_space():
+    tasks = "[[{space: '~/alice/journal'}, '%s', true], [{space: 'dev'}, '%s', false], [null, '%s', true], [null, '%s', false]]"
+    body = "out(%s.map(a => C.taskTextPage(...a)));"
+    assert completion_fix1("spaces", [], body % (tasks % (("~/alice/home",) * 4))) == ["~/alice/journal/task", "dev/task", "~/alice/home/task", ""]
+    assert completion_fix1("one", [], body % (tasks % (("spaces/~/alice",) * 4))) == ["spaces/~/alice/task", "", "spaces/~/alice/task", ""]
+    # A private space's task writes a page of the personal space with its space.
+    got = completion_fix1("spaces", ["~/alice/home/idea"], "out(C.newPageOffers('idea', ['~/alice/home/idea'], { page: C.taskTextPage({space: '~/alice/journal'}, '~/alice/home', true) }));")
+    assert {"value": "/~/alice/home/idea", "label": "~/alice/home/idea"} in got

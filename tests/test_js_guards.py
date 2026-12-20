@@ -269,7 +269,7 @@ SURFACE_FIELD_IDS_ALLOWED = {
     ("tasks.js", "const descTextarea = document.getElementById('task-edit-desc' + sfx);"),
     ("js/taskcomments.js",
      "const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), "
-     "{ tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', "
+     "{ tabIndents: false, page: () => app.taskTextPage(), "
      "task: app.uploadTask, opening: () => app.opening() });"),
 }
 # The field as a textarea, outside its owners: the variable that holds it

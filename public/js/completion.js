@@ -1,5 +1,5 @@
 import { sharingOn } from './actions.js';
-import { ONE_STORE, fromNowhere, fromPage, inUserFolder, layoutOf, linkFor, mainHolds, spaceFolderOf, toSlug } from './mdtext.js';
+import { ONE_STORE, fromNowhere, fromPage, inUserFolder, layoutOf, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
 import { MAIN_SPACE, SPACES, USER_MARK } from './layout.js';
 
 // The folders spaces/… as regexps, built from layout.js.
@@ -42,6 +42,17 @@ export const isWikiPage = rel => !!wikiPages?.includes(rel);
 export function linkFromPage(page) {
   const layout = layoutOf(document.body?.dataset);
   return page ? fromPage(layout, page) : fromNowhere(layout);
+}
+
+// The page a task's text (its notes, a comment) completes as if on: one
+// of the task's space (its "space") where that is a store's key under the
+// page's layout, so offers are written and chosen as from there, as the
+// server resolves its links; else, under one store and for a new task, one
+// of privateFolder (the user's) for a private task, '' (no page) for others.
+export function taskTextPage(task, privateFolder, isPrivate) {
+  const page = task?.space ? `${task.space}/task` : '';
+  if (page && storeOf(layoutOf(document.body?.dataset), page)?.key === task.space) return page;
+  return isPrivate && privateFolder ? `${privateFolder}/task` : '';
 }
 
 // Open tasks for `[[task:` completion, fetched when first needed and again
@@ -179,7 +190,7 @@ export function newPageOffers(q, found, where) {
 // rel; a page of no space's is left out. Under one store, as offered.
 function linkValues(items, where) {
   const f = linkFromPage(where.page);
-  if (f.layout === ONE_STORE) return items;
+  if (layoutOf(document.body?.dataset) === ONE_STORE) return items;   // not f's: the zero From's is ONE_STORE
   return items.flatMap(m => {
     if (typeof m !== 'string') return [m];
     const link = linkFor(f, '', m);
@@ -189,7 +200,7 @@ function linkValues(items, where) {
 
 function newPageRels(q, found, where) {
   const f = linkFromPage(where.page);
-  if (f.layout !== ONE_STORE) return newSpacePageRels(q, found, f);
+  if (layoutOf(document.body?.dataset) !== ONE_STORE) return newSpacePageRels(q, found, f);
   const folder = privateFolder(where), name = q.trim();
   if (!folder || !name || /[|#]/.test(name) || nameInSpacesRE.test(name)) return found;
   const exact = toSlug(name), slug = `${folder}/${exact}`;

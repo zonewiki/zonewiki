@@ -6,6 +6,7 @@ import { toggleCheckboxText } from './mdtext.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { highlightIn } from './tasktexts.js';
+import { taskTextPage } from './completion.js';
 
 export function initTaskNotes(app) {
 // The notes are edited as a page is (js/mdedit.js): the formatting bar
@@ -41,6 +42,11 @@ async function fetchNotesPreview() {
   } catch (_) { notesPreview.textContent = 'Could not render the preview'; }
 }
 const previewing = () => !!notesPreview && !notesPreview.hidden;
+// The page the edited task's texts (notes, comments) complete as if on.
+app.taskTextPage = () => {
+  const id = document.getElementById('task-edit-id' + app.sfx)?.value;
+  return taskTextPage(id ? app.st.tasks.find(t => t.id === id) : null, app.appEl?.dataset.privateFolder, app.editPrivate());
+};
 // Another list, another space its links resolve from: shown again.
 app.listSelect?.addEventListener('change', () => { if (previewing()) fetchNotesPreview(); });
 function setNotesPreview(show, focus = true) {
@@ -91,10 +97,10 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
 const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (newTaskId ||= uuid4());
 const withId = data => ({ ...data, id: uploadTask() });
 if (app.descTextarea) {
-  // page: what the link completion offers (a private task: private pages too).
-  const privateDir = app.appEl?.dataset.privateFolder;
+  // page: what the link completion offers and how it writes it (a private
+  // task: private pages too; from the task's space: taskTextPage).
   notesSurface = markdownSurface(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
-                                 tabIndents: false, page: () => app.editPrivate() ? privateDir + '/task' : '', task: uploadTask, opening: () => app.opening() });
+                                 tabIndents: false, page: () => app.taskTextPage(), task: uploadTask, opening: () => app.opening() });
   // Fitted before the completion places its list (as before the surface):
   // a capture listener on the field runs ahead of the ones mdedit added.
   notesSurface.element.addEventListener('input', fitNotes, { capture: true });
