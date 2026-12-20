@@ -44,6 +44,12 @@ func TestSpacedCallersTaskFilesTouched(t *testing.T) {
 		{"main/_tasks/tasks.json", false, true},
 		{"spaces/~/alice/_tasks/tasks.json", true, false},
 		{"~/alice/home/_tasks/tasks.json", false, true},
+		{"spaces/dev/_tasks/tasks.json", true, false},
+		{"spaces/dev/_tasks/files/t1/_assets/a.png", true, false},
+		{"dev/_tasks/tasks.json", false, true},
+		{"~/alice/journal/_tasks/tasks.json", false, true},
+		{"dev/notes/x.md", false, false},
+		{"spaces/dev/notes/x.md", false, false},
 		{"Main/_tasks/tasks.json", false, false},
 		{"main/x.md", false, false},
 	} {

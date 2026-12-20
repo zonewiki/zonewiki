@@ -273,11 +273,13 @@ var TaskMarkDelay = 3 * time.Second
 
 // taskFilesTouched: a task file is among the changed paths under the
 // layout l: in the shared tasks' folder (_tasks, under SpaceStores
-// main/_tasks) or in a _tasks folder in a user's folder.
+// main/_tasks) or in a _tasks folder in a user's folder or a made space's
+// (spaces/dev/_tasks, under SpaceStores dev/_tasks).
 func taskFilesTouched(l place.StoreLayout, changed []string) bool {
 	shared := path.Join(l.MainFolder(), taskfiles.DirName)
 	for _, f := range changed {
-		if f == shared || strings.HasPrefix(f, shared+"/") || l.InUserFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/") {
+		if f == shared || strings.HasPrefix(f, shared+"/") ||
+			(l.InUserFolder(f) || l.InSpaceFolder(f)) && strings.Contains(f, "/"+taskfiles.DirName+"/") {
 			return true
 		}
 	}
