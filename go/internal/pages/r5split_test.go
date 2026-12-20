@@ -85,6 +85,12 @@ func TestR5SplitLastCommitsAskOnlyTheStoreThatMoved(t *testing.T) {
 	if out, err := exec.Command("git", "-C", pg.Cfg.Data+"/dev", "reset", "-q", "--hard", "HEAD~1").CombinedOutput(); err != nil {
 		t.Fatalf("reset dev: %v, %s", err, out)
 	}
+	// The reset wrote dev/b.md anew: in a later second than bob's commit
+	// its mtime would say "changed since" (changedBy). Set it back.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(pg.Cfg.Data, "dev", "b.md"), old, old); err != nil {
+		t.Fatal(err)
+	}
 	before, scanned := pg.lastCommitGits.Load(), pg.scannedCommits.Load()
 	wantWho(t, "dev reset", whoFor(t, pg, alice, "main/a", "main/c", "dev/b"),
 		map[string]string{"main/a": "by bob", "main/c": "by alice", "dev/b": "by bob"})
