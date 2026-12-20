@@ -19,14 +19,14 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// sequenceSays: a Sequence of kind whose parts say "<key> gains" or
-// "<key> loses".
+// sequenceSays: a Sequence of kind whose parts say "<key> loses" or
+// "<key> gains" (SequencePart.Loses).
 func sequenceSays(kind string) Sequence {
-	return Sequence{Kind: kind, Say: func(key storage.StoreKey, gains bool) string {
-		if gains {
-			return string(key) + " gains"
+	return Sequence{Kind: kind, Say: func(p SequencePart) string {
+		if p.Loses() {
+			return string(p.Key) + " loses"
 		}
-		return string(key) + " loses"
+		return string(p.Key) + " gains"
 	}}
 }
 
@@ -50,7 +50,7 @@ func TestSequenceOneStoreIsLandWritesByteForByte(t *testing.T) {
 	if openStore != nil {
 		t.Skip("the wiki kept in another store")
 	}
-	noSay := Sequence{Kind: SequenceMove, Say: func(storage.StoreKey, bool) string { t.Error("Say called for one store"); return "x" }}
+	noSay := Sequence{Kind: SequenceMove, Say: func(SequencePart) string { t.Error("Say called for one store"); return "x" }}
 	landing := func(prefix string) Landing {
 		text := "# moved\n"
 		return Landing{User: "alice", Message: "Rename index to moved", Writes: []storage.Write{
@@ -152,8 +152,9 @@ func TestSequenceCutGainsBeforeLosses(t *testing.T) {
 func TestSequenceCutPutsExpectsAndAlsoInTheirParts(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	loose := filepath.Join(dev.dir(), "loose.md")
+	rewrite := "o\n"
 	l := Landing{Writes: []storage.Write{
-		routedText("main/a.md", "a\n"), {Rel: "dev/old.md", Durable: true}, routedText("main/b.md", "b\n"), routedText("dev/c.md", "c\n"),
+		routedText("main/a.md", "a\n"), {Rel: "dev/old.md", Text: &rewrite, Durable: true}, routedText("main/b.md", "b\n"), routedText("dev/c.md", "c\n"),
 	}, Expect: []storage.Expect{{Rel: "main/b.md"}, {Rel: "dev/index.md"}}, Also: []string{loose}, Paths: []string{filepath.Join(main.dir(), "index.md")}}
 	parts, err := st.cutSequence(l)
 	if err != nil {
@@ -165,7 +166,7 @@ func TestSequenceCutPutsExpectsAndAlsoInTheirParts(t *testing.T) {
 		for _, e := range p.l.Expect {
 			exp = append(exp, e.Rel)
 		}
-		got = append(got, string(p.key)+" "+strings.Join(partRels(p.l.Writes), ",")+" expect "+strings.Join(exp, ",")+
+		got = append(got, string(p.Key)+" "+strings.Join(partRels(p.l.Writes), ",")+" expect "+strings.Join(exp, ",")+
 			" also "+strings.Join(p.l.Also, ",")+" paths "+strings.Join(p.l.Paths, ","))
 	}
 	want := []string{
@@ -253,8 +254,8 @@ func TestSequenceCutTaskRoundsKeepBarriers(t *testing.T) {
 	if sequenceFile(main, mainRel) != `["t2"]` || sequenceFile(dev, devRel) != `["t1"]` {
 		t.Errorf("after: main %s, dev %s", sequenceFile(main, mainRel), sequenceFile(dev, devRel))
 	}
-	if got := main.RunGit("log", "--format=%s", "-2").Stdout; got != "main gains\nmain gains\n" {
-		t.Errorf("main's commits %q: a rewrite gains as it puts", got)
+	if got := main.RunGit("log", "--format=%s", "-2").Stdout; got != "main loses\nmain gains\n" {
+		t.Errorf("main's commits %q, want its gain then its loss", got)
 	}
 }
 
@@ -322,7 +323,7 @@ func TestSequenceRefusedWholeNothingWritten(t *testing.T) {
 	draft := l
 	draft.Draft = true
 	silent := sequenceSays(SequenceTag)
-	silent.Say = func(key storage.StoreKey, _ bool) string { return map[storage.StoreKey]string{"main": "main"}[key] }
+	silent.Say = func(p SequencePart) string { return map[storage.StoreKey]string{"main": "main"}[p.Key] }
 	for name, c := range map[string]struct {
 		l   Landing
 		seq Sequence
@@ -433,5 +434,122 @@ func TestSequenceTaskTrailersPerPart(t *testing.T) {
 		if got, want := sequenceLastMessage(r), string(r.key)+" gains\n\nZone-Move: "+s.ID+"\nTask: "+id; got != want {
 			t.Errorf("%s's message %q, want %q", r.key, got, want)
 		}
+	}
+}
+
+// A MayFail put that fails in a gaining part stops the sequence before
+// any part that loses: an upload moved from main to dev whose bytes
+// can't be written in dev stays in main (Stopped), nothing of it lost.
+func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
+	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
+		t.Fatal(err)
+	}
+	put := storage.Write{Rel: to, Size: 3, MayFail: true, Body: func(w io.Writer) error { _, err := w.Write([]byte("png!")); return err }}
+	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, put}}, sequenceSays(SequenceMove))
+	if err == nil || !s.Stopped || len(s.Parts) != 1 || len(s.Parts[0].Failed) != 1 {
+		t.Errorf("%+v, %v, want stopped after dev's failed put", s, err)
+	}
+	if sequenceFile(main, from) != "png" || sequenceFile(dev, to) != "" {
+		t.Errorf("main %q, dev %q: the upload must stay in main", sequenceFile(main, from), sequenceFile(dev, to))
+	}
+}
+
+// The room of the whole sequence is asked before its first part: two
+// parts that each fit but not together are refused whole.
+func TestSequenceRoomAskedForAllPartsFirst(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	freshUsage(t, st)
+	used, err := st.UsedBytes(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := *st.Settings()
+	s.StorageMax = used + 150
+	st.Current.Store(&s)
+	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
+	hundred := strings.Repeat("x", 100)
+	_, err = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{routedText("main/a.md", hundred), routedText("dev/a.md", hundred)},
+		Expect: []storage.Expect{{Rel: "main/a.md"}, {Rel: "dev/a.md"}}}, sequenceSays(SequenceTag))
+	if err == nil {
+		t.Error("200 bytes into 150 of room not refused")
+	}
+	for i, r := range []*repo{main, dev} {
+		if after := routedRepoState(t, r); after != befores[i] {
+			t.Errorf("%s changed:\n%s\nwas\n%s", r.key, after, befores[i])
+		}
+	}
+}
+
+// A removal ahead of a later round (a barrier after it) would land
+// before that round's gains: refused, nothing written.
+func TestSequenceRemovalBeforeALaterRoundRefused(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
+	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "main/index.md", Durable: true}, routedText("dev/b.md", "b\n"),
+	}}, sequenceSays(SequenceMove))
+	if err == nil {
+		t.Error("a removal before a later round's gain not refused")
+	}
+	for i, r := range []*repo{main, dev} {
+		if after := routedRepoState(t, r); after != befores[i] {
+			t.Errorf("%s changed:\n%s\nwas\n%s", r.key, after, befores[i])
+		}
+	}
+}
+
+// Merged names each rel once, though it landed in two rounds.
+func TestSequenceMergedNamesEachRelOnce(t *testing.T) {
+	at := func(rels ...string) storage.Landed { return storage.Landed{Changed: rels, Written: rels} }
+	m := SequenceLanded{Parts: []storage.Landed{at("main/t.json", "main/u.json"), at("dev/t.json"), at("main/t.json")}}.Merged()
+	want := []string{"main/t.json", "main/u.json", "dev/t.json"}
+	if !slices.Equal(m.Changed, want) || !slices.Equal(m.Written, want) {
+		t.Errorf("Merged changed %q, written %q, want %q", m.Changed, m.Written, want)
+	}
+}
+
+// The sequence's trailers come before the co-writers': bob's draft of
+// dev/index.md taken into dev's part names him after Zone-Move.
+func TestSequenceTrailerBeforeCoWriters(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	if _, err := st.LandWrites(t.Context(), Landing{User: "bob", Draft: true, Writes: []storage.Write{routedText("dev/index.md", "bob's\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		routedText("main/a.md", "a\n"), routedText("dev/index.md", "alice's\n"),
+	}}, sequenceSays(SequenceMove))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := sequenceLastMessage(dev), "dev gains\n\nZone-Move: "+s.ID+"\n"+storage.CoWriterTrailer("bob"); got != want {
+		t.Errorf("dev's message %q, want %q", got, want)
+	}
+	if got := sequenceLastMessage(main); strings.Contains(got, "bob") {
+		t.Errorf("main's message %q names dev's co-writer", got)
+	}
+}
+
+// A part that only moves a file within its store is told Moves alone
+// (it neither puts nor loses) and lands after the part that puts.
+func TestSequenceMoveOnlyPart(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	var told []SequencePart
+	seq := sequenceSays(SequenceMove)
+	say := seq.Say
+	seq.Say = func(p SequencePart) string { told = append(told, p); return say(p) }
+	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "main/moved.md", From: "main/index.md"}, routedText("dev/a.md", "a\n"),
+	}}, seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []SequencePart{{Key: "dev", Puts: true}, {Key: "main", Moves: true}}
+	if !slices.Equal(told, want) || told[1].Loses() {
+		t.Errorf("Say told %+v, want %+v", told, want)
+	}
+	if len(s.Parts) != 2 || sequenceFile(main, "main/moved.md") != "# main\n" || sequenceFile(dev, "dev/a.md") != "a\n" {
+		t.Errorf("%+v: files not as moved", s)
 	}
 }

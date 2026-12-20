@@ -40,25 +40,47 @@ const (
 // Sequence: how a landing across stores is said, part by part.
 type Sequence struct {
 	Kind string // one of the kinds above; another refuses the landing
-	// Say: the message of the part in the store key, gains whether it
-	// puts any file (else it only removes); it names only rels of key.
-	// Not called for a landing in one store.
-	Say func(key storage.StoreKey, gains bool) string
+	// Say: the message of part p; it names only rels of p.Key. Not
+	// called for a landing in one store.
+	Say func(p SequencePart) string
 	// Tasks: the ids of the tasks a part changes, of its writes' rels,
 	// named in its trailers (history.TaskTrailers); nil: none.
 	Tasks func(rels []string) []string
 }
 
+// SequencePart: a part of a sequence, as Say is told it: its store, its
+// round, and what its writes do (any of the three).
+type SequencePart struct {
+	Key storage.StoreKey
+	// Round: 0 for the first; a part of a later one lands after every
+	// write of the rounds before, in every store (a task landing's
+	// losses after its gains: sequenceRounds).
+	Round   int
+	Puts    bool // a write puts a text or bytes: a new file or a rewrite
+	Removes bool // a write takes a file away
+	Moves   bool // a write moves a file within the store (From)
+}
+
+// Loses: p takes something away that a part before it may hold: a
+// removal, or a rewrite in a round after the first (what a file held
+// before the barrier, gained by another file in the round before).
+func (p SequencePart) Loses() bool { return p.Removes || p.Round > 0 }
+
 // SequenceLanded: what LandSequence did: the sequence's id ("" where it
 // landed as one) and each part's storage.Landed in the order landed,
-// the one that failed last.
+// the one that failed last; Stopped where the parts after them were
+// not landed as a MayFail write of a part before failed (Landed.Failed)
+// and they lose (SequencePart.Loses): what it couldn't gain is kept
+// where it was.
 type SequenceLanded struct {
-	ID    string
-	Parts []storage.Landed
+	ID      string
+	Parts   []storage.Landed
+	Stopped bool
 }
 
 // Merged: the parts' Landed as one: the first part's Version and
-// Parent, every part's Changed, At, Written and Failed, Tells where any
+// Parent, every part's Changed and Written (each rel once, where it
+// first came), Failed and At (a rel's last stamp), Tells where any
 // tells; a single part's as it is.
 func (s SequenceLanded) Merged() storage.Landed {
 	switch len(s.Parts) {
@@ -69,13 +91,23 @@ func (s SequenceLanded) Merged() storage.Landed {
 	}
 	m := storage.Landed{Version: s.Parts[0].Version, Parent: s.Parts[0].Parent, At: map[string]storage.Stamp{}}
 	for _, d := range s.Parts {
-		m.Changed = append(m.Changed, d.Changed...)
-		m.Written = append(m.Written, d.Written...)
+		m.Changed = appendNew(m.Changed, d.Changed)
+		m.Written = appendNew(m.Written, d.Written)
 		m.Failed = append(m.Failed, d.Failed...)
 		m.Tells = m.Tells || d.Tells
 		maps.Copy(m.At, d.At)
 	}
 	return m
+}
+
+// appendNew: to with each of rels it doesn't hold yet added.
+func appendNew(to, rels []string) []string {
+	for _, rel := range rels {
+		if !slices.Contains(to, rel) {
+			to = append(to, rel)
+		}
+	}
+	return to
 }
 
 // LandSequence: l landed, where its rels lie in one store (always with
@@ -85,9 +117,13 @@ func (s SequenceLanded) Merged() storage.Landed {
 // Zone-Move or Zone-Step: <id> (a new id, 16 hex digits naming nothing)
 // and its tasks' (seq.Tasks), before its co-writers'. Refused before
 // anything is written: an unknown kind, no Say or a part it says
-// nothing for, a draft, and what cutSequence refuses. The first part
-// that fails ends it with its error; the parts before it stay landed
-// (an intent finishing them is a later piece's).
+// nothing for, a draft, what cutSequence refuses, a landing the wiki
+// has no room for (CheckRoom of all its parts, unless it AsksNoRoom)
+// and a part whose co-writers can't be named (coWriterLines). The first
+// part that fails ends it with its error; the parts before it stay
+// landed (an intent finishing them is a later piece's). After a part
+// whose MayFail write failed, no part that loses is landed: Stopped,
+// with an error.
 func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (SequenceLanded, error) {
 	if !st.acrossStores(l) {
 		d, err := st.LandWrites(ctx, l)
@@ -108,9 +144,9 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 	}
 	s := SequenceLanded{ID: newSequenceID()}
 	for i := range parts {
-		say := seq.Say(parts[i].key, parts[i].gains)
+		say := seq.Say(parts[i].SequencePart)
 		if strings.TrimSpace(say) == "" {
-			return SequenceLanded{}, fmt.Errorf("a sequence's part in the store %q without a message: refused, nothing written", parts[i].key)
+			return SequenceLanded{}, fmt.Errorf("a sequence's part in the store %q without a message: refused, nothing written", parts[i].Key)
 		}
 		lines := []string{key + ": " + s.ID}
 		if seq.Tasks != nil {
@@ -118,14 +154,40 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 		}
 		parts[i].l.Message = history.WithTrailers(say, lines)
 	}
+	if err := st.sequenceAsked(l, parts); err != nil {
+		return SequenceLanded{}, err
+	}
+	failed := false
 	for _, p := range parts {
+		if failed && p.Loses() {
+			s.Stopped = true
+			return s, fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
+		}
 		d, err := st.LandWrites(ctx, p.l)
 		s.Parts = append(s.Parts, d)
 		if err != nil {
 			return s, err
 		}
+		failed = failed || len(d.Failed) > 0
 	}
 	return s, nil
+}
+
+// sequenceAsked: nil where every part of l may land as far as can be
+// asked before the first does: room for all of l's adds (CheckRoom,
+// unless it AsksNoRoom), each part's co-writers named (coWriterLines).
+func (st *Store) sequenceAsked(l Landing, parts []seqPart) error {
+	if !l.AsksNoRoom {
+		if err := st.CheckRoom(addedBytes(l)); err != nil {
+			return err
+		}
+	}
+	for _, p := range parts {
+		if _, err := st.coWriterLines(p.l); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // acrossStores: l's rels (its Writes', Expects', Paths' and Also's) lie
@@ -163,20 +225,17 @@ func newSequenceID() string {
 	return hex.EncodeToString(b)
 }
 
-// seqPart: one landing of a sequence: its store, its round (of
-// sequenceRounds), whether it puts any file.
+// seqPart: one landing of a sequence, and what Say is told of it.
 type seqPart struct {
-	key   storage.StoreKey
-	round int
-	gains bool
-	l     Landing
+	SequencePart
+	l Landing
 }
 
 // cutSequence: l cut into its parts, in the order they land, by the
 // store of each rel (storeFor). The Writes are cut into rounds
 // (sequenceRounds), and each round into one part per store holding its
 // writes in their order, Durable flags kept: the parts that gain first,
-// in the order of their first write, then those that only remove. An
+// in the order of their first write, then the others (moves, removals). An
 // Expect goes to the first part of its store naming its rel (as a
 // write's Rel or From), else to its store's first; Paths and Also to
 // their store's first part. User, Quiet, AsksNoRoom and Placing go to
@@ -184,8 +243,9 @@ type seqPart struct {
 // never held across two). A part with a Body (an upload's bytes) is
 // moved first. Refused, nothing written: a write moved From another
 // store (ErrAcrossStores: the caller hands its text), Body in two parts
-// or in a part of a later round, an Expect, Path or Also of a store
-// with no write.
+// or in a part of a later round, a removal in a round before the last
+// (it would land before a later round's gains), an Expect, Path or
+// Also of a store with no write.
 func (st *Store) cutSequence(l Landing) ([]seqPart, error) {
 	keys, err := st.writeKeys(l.Writes)
 	if err != nil {
@@ -197,6 +257,10 @@ func (st *Store) cutSequence(l Landing) ([]seqPart, error) {
 	}
 	if parts, err = bodyFirst(parts); err != nil {
 		return nil, err
+	}
+	last := parts[len(parts)-1].Round
+	if slices.ContainsFunc(parts, func(p seqPart) bool { return p.Removes && p.Round < last }) {
+		return nil, errors.New("a sequence with a removal before a later round: refused, nothing written")
 	}
 	for _, e := range l.Expect {
 		p, err := st.partOf(parts, e.Rel, e.Rel)
@@ -272,7 +336,7 @@ func (st *Store) partOf(parts []seqPart, of, rel string) (*seqPart, error) {
 	var p *seqPart
 	for i := range parts {
 		switch {
-		case parts[i].key != key:
+		case parts[i].Key != key:
 		case slices.ContainsFunc(parts[i].l.Writes, names):
 			return &parts[i], nil
 		case p == nil:
@@ -314,25 +378,25 @@ func sequenceRounds(ws []storage.Write, keys []storage.StoreKey) [][2]int {
 }
 
 // roundParts: the parts of round r, l.Writes[round[0]:round[1]]: one
-// per store in the order of its first write, those that gain (a write
-// that Puts) before those that only remove.
+// per store in the order of its first write, those that put (a new
+// file, a rewrite) before the others.
 func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) []seqPart {
 	var parts []seqPart
 	for i := round[0]; i < round[1]; i++ {
-		at := slices.IndexFunc(parts, func(p seqPart) bool { return p.key == keys[i] })
+		at := slices.IndexFunc(parts, func(p seqPart) bool { return p.Key == keys[i] })
 		if at < 0 {
 			at = len(parts)
-			parts = append(parts, seqPart{key: keys[i], round: r, l: Landing{User: l.User, Quiet: l.Quiet, AsksNoRoom: l.AsksNoRoom, Placing: l.Placing}})
+			parts = append(parts, seqPart{SequencePart: SequencePart{Key: keys[i], Round: r}, l: Landing{User: l.User, Quiet: l.Quiet, AsksNoRoom: l.AsksNoRoom, Placing: l.Placing}})
 		}
-		w := l.Writes[i]
-		parts[at].l.Writes = append(parts[at].l.Writes, w)
-		parts[at].gains = parts[at].gains || w.Puts()
+		w, p := l.Writes[i], &parts[at]
+		p.l.Writes = append(p.l.Writes, w)
+		p.Puts, p.Removes, p.Moves = p.Puts || w.Puts(), p.Removes || w.Removes(), p.Moves || w.From != ""
 	}
 	slices.SortStableFunc(parts, func(a, b seqPart) int {
 		switch {
-		case a.gains == b.gains:
+		case a.Puts == b.Puts:
 			return 0
-		case a.gains:
+		case a.Puts:
 			return -1
 		}
 		return 1
@@ -358,7 +422,7 @@ func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	switch {
 	case at <= 0:
 		return parts, nil
-	case parts[at].round > 0:
+	case parts[at].Round > 0:
 		return nil, errors.New("an upload's bytes in a later round of a sequence: refused, nothing written")
 	}
 	return slices.Concat(parts[at:at+1], parts[:at], parts[at+1:]), nil
