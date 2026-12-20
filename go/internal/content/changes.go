@@ -423,22 +423,39 @@ func (cn *Content) commitNamed(sha string) (storage.VersionAt, string, bool) {
 	return full, what, ok && found
 }
 
-// UndoneSaid: what Changes says of the undo the commit sha made (UndoneSays
-// of what it put back and took away), read again from the commit, which
-// user sees all of and may undo in turn (undoAsked); "" for a commit that
-// is no undo, or that isn't so. An undo goes back to Changes with its sha
-// alone, so no words of a link are said there.
-func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
+// UndoneSaid: what Changes says of the undo the commits shas made (its
+// parts, of an undo in several stores), UndoneSays of what they put back
+// and took away, read again from each commit, which user sees all of and
+// may undo in turn (undoAsked), and of what became of its other parts
+// (rest, fixed words); "" where one of them is no undo, or isn't so. An
+// undo goes back to Changes with its shas alone, so no words of a link
+// are said there.
+func (cn *Content) UndoneSaid(user access.Asker, rest history.UndoRest, shas ...string) string {
+	u := &history.Undone{Rest: rest}
+	for _, sha := range shas {
+		if !cn.undoneIn(user, sha, u) {
+			return ""
+		}
+	}
+	if len(u.Pages())+len(u.FilesBack)+len(u.FilesGone)+len(u.TasksBack)+len(u.TasksGone)+len(u.TasksReturned) == 0 {
+		return ""
+	}
+	return history.UndoneSays(u)
+}
+
+// undoneIn: what the undo the commit sha made put back and took away,
+// added to u (UndoneSaid); false for a commit that is no undo, or that
+// user doesn't see all of or may not undo in turn.
+func (cn *Content) undoneIn(user access.Asker, sha string, u *history.Undone) bool {
 	v, what, ok := cn.commitNamed(sha)
 	if !ok || !commitwords.ChangeUndone.StartsLike(what) {
-		return ""
+		return false
 	}
 	full := string(v.ID)
 	a, err := cn.UndoAsked(user, []storage.VersionAt{v})
 	if err != nil {
-		return ""
+		return false
 	}
-	u := &history.Undone{}
 	for _, rel := range a.Files {
 		took := a.How[rel][full] == 'D' // what the undo took away its changes had made
 		if _, upload := a.Uploads[rel]; upload && took {
@@ -454,7 +471,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 	if files := a.Tasks[v]; files != nil {
 		changed, err := cn.TasksOfCommit(v, files)
 		if err != nil {
-			return ""
+			return false
 		}
 		for _, id := range tasksyntax.SortedKeys(changed) {
 			// As the undo's own plan had it: to what it put back, left
@@ -470,10 +487,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 			}
 		}
 	}
-	if len(u.Pages())+len(u.FilesBack)+len(u.FilesGone)+len(u.TasksBack)+len(u.TasksGone)+len(u.TasksReturned) == 0 {
-		return ""
-	}
-	return history.UndoneSays(u)
+	return true
 }
 
 // TasksOfChanges: the tasks the commits name, as user sees them. In

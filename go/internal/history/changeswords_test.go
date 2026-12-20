@@ -137,6 +137,12 @@ func TestUndoneSays(t *testing.T) {
 			"Undone: a as before; the files x.png, y.png as before; the file z.pdf deleted again."},
 		{Undone{TasksBack: []string{`"t1"`}, TasksGone: []string{`"t2"`, `"t3"`}, TasksReturned: []string{`"t4"`}},
 			`Undone: the task "t1" as before; the tasks "t2", "t3" deleted again; the task "t4" back.`},
+		{Undone{Back: []string{"dev/b"}, Rest: UndoRestLeft, Left: []string{"main/a", `the task "t1"`}},
+			`Undone: dev/b as before. Not undone, as a file in another space changed meanwhile: main/a, the task "t1".`},
+		{Undone{Back: []string{"dev/b"}, Rest: UndoRestLeft},
+			"Undone: dev/b as before. A change in another space was left as it was, as a file there changed meanwhile."},
+		{Undone{Back: []string{"dev/b"}, Rest: UndoRestUnfinished},
+			"Undone: dev/b as before. Its part in another space isn't finished yet: Zonewiki finishes it at its next start."},
 	} {
 		if got := UndoneSays(&c.u); got != c.want {
 			t.Errorf("UndoneSays(%+v) = %q, want %q", c.u, got, c.want)
@@ -231,5 +237,15 @@ func TestWriteGraph(t *testing.T) {
 	WriteGraph(none)
 	if none.HasGraph() {
 		t.Error("a graph where there is no repository")
+	}
+}
+
+// An address's undo_rest is taken only as one of the known rests.
+func TestUndoRestNamed(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]UndoRest{"left": UndoRestLeft, "unfinished": UndoRestUnfinished, "": "", "Left": "", "<b>": ""} {
+		if got := UndoRestNamed(in); got != want {
+			t.Errorf("UndoRestNamed(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

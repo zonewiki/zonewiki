@@ -1010,9 +1010,12 @@ func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Ta
 	return true
 }
 
-// TaskUndoPlan: what undoing the commits versions, all of one store
-// (files: each one's task files, by its id) does to tasks: each task they changed as it was before the first
-// of them that changed it, and as the last of them left it. Refused where
+// TaskUndoPlan: what undoing the commits versions, of one store or
+// several, each store's ordered by its own history (files: each one's
+// task files, by its id), does to tasks: each task they changed as it
+// was before the first of them that changed it, and as the last of them
+// left it; a task changed in two stores is refused, to be undone one
+// space at a time. Refused where
 // a commit that isn't among them changed one of the tasks in between:
 // what a later one found isn't what an earlier one left, and the undo
 // would take that along.

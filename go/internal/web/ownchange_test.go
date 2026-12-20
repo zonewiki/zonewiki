@@ -25,26 +25,26 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 	}
 	sv := web(wk)
 	rq := &shared.Req{User: access.AsUser("alice")}
-	top := func() (wiki.LogEntry, string) {
+	top := func() ([]wiki.LogEntry, string) {
 		t.Helper()
 		entries, err := wk.Content.WikiChanges(rq.User, wiki.ChangesOf{}, 1)
 		if err != nil || len(entries) == 0 {
 			t.Fatal(entries, err)
 		}
-		return entries[0], string(entries[0].Sha.ID)
+		return entries, string(entries[0].Sha.ID)
 	}
 	p := "# P\n"
 	wikitest.LandTexts(t, wk, "alice", "Add p", map[string]*string{"p.md": &p})
-	if e, sha := top(); !sv.undoneOnTop(rq, e, sha) {
+	if e, sha := top(); len(sv.undoneOnTop(rq, e, sha)) == 0 {
 		t.Errorf("alice's own commit through Zonewiki isn't hers: %+v", e)
 	}
 	ownChangeByHand(t, wk, "p.md", "# P\n\nby hand\n")
-	if e, sha := top(); sv.undoneOnTop(rq, e, sha) {
+	if e, sha := top(); len(sv.undoneOnTop(rq, e, sha)) > 0 {
 		t.Errorf("a commit by hand as alice <other@x> is alice's own: %+v", e)
 	}
 	q := "# P\n\nwith bob\n"
 	wikitest.LandTexts(t, wk, "alice", "Update p\n\n"+storage.CoWriterTrailer("bob"), map[string]*string{"p.md": &q})
-	if e, sha := top(); sv.undoneOnTop(rq, e, sha) {
+	if e, sha := top(); len(sv.undoneOnTop(rq, e, sha)) > 0 {
 		t.Errorf("a version bob co-wrote is alice's own: %+v", e)
 	}
 }

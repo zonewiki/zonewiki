@@ -132,8 +132,8 @@ func (sv *Server) changesWatchView(rq *shared.Req, of wiki.ChangesOf, v *changes
 // newest change shown: the sentence sends them to the top row's Undo,
 // which of an older undo, or someone else's, takes back another change.
 func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry, v *changesPageView) {
-	if sha := q.Get("undone"); sha != "" && len(entries) > 0 && sv.undoneOnTop(rq, entries[0], sha) {
-		v.Undone = sv.wk.Content.UndoneSaid(rq.User, sha)
+	if shas := sv.undoneOnTop(rq, entries, q.Get("undone")); len(shas) > 0 {
+		v.Undone = sv.wk.Content.UndoneSaid(rq.User, history.UndoRestNamed(q.Get("undo_rest")), shas...)
 	}
 	if shas := q["undo_refused"]; len(shas) > 0 {
 		versions, err := sv.wk.Pages.UndoVersions(shas)
@@ -146,14 +146,31 @@ func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry
 	}
 }
 
-// undoneOnTop: the commit sha names is top, the newest change Changes
-// shows, and it was made by the reader (Zonewiki wrote it in their name,
-// history.WrittenFor: by them, or by an assistant of theirs) alone: not
-// a version another co-wrote (CommitMark.OthersWith).
-func (sv *Server) undoneOnTop(rq *shared.Req, top wiki.LogEntry, sha string) bool {
+// undoneOnTop: the commits of the undo whose commit sha names, where one
+// of them is the newest change Changes shows (entries' top row): the
+// commit, or of an undo in several stores every part entries show (a
+// sequence's Zone-Step, wherever their times put them), sha among them;
+// each made by the reader (Zonewiki wrote it in their name,
+// history.WrittenFor: by them, or by an assistant of theirs) alone, not
+// a version another co-wrote (CommitMark.OthersWith). None otherwise.
+func (sv *Server) undoneOnTop(rq *shared.Req, entries []wiki.LogEntry, sha string) []string {
 	v, ok := sv.wk.Shared.Version(strings.ToLower(strings.TrimSpace(sha)))
 	full, _, found := sv.wk.Shared.CommitOf(v)
-	return ok && found && full == top.Sha && history.WrittenFor(rq.User.Name, top.Author, top.Email) && !top.OthersWith(rq.User.Name)
+	at := slices.IndexFunc(entries, func(e wiki.LogEntry) bool { return e.Sha == full })
+	if sha == "" || !ok || !found || at < 0 || entries[0].Sha != full && (entries[0].Step == "" || entries[0].Step != entries[at].Step) {
+		return nil
+	}
+	var shas []string
+	for i, e := range entries {
+		if i != at && (e.Step == "" || e.Step != entries[at].Step) {
+			continue
+		}
+		if !history.WrittenFor(rq.User.Name, e.Author, e.Email) || e.OthersWith(rq.User.Name) {
+			return nil
+		}
+		shas = append(shas, e.Sha.String())
+	}
+	return shas
 }
 
 // changesVias: the connections Changes offers to filter by, A–Z: user's
@@ -282,6 +299,9 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 		return
 	} else {
 		back.Set("undone", done.Sha.String())
+		if done.Rest != "" {
+			back.Set("undo_rest", string(done.Rest))
+		}
 	}
 	http.Redirect(w, r, "/changes?"+back.Encode(), http.StatusSeeOther)
 }

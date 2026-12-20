@@ -33,19 +33,19 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	undo := storeHead(t, cn)
-	said := cn.UndoneSaid(alice, undo)
+	said := cn.UndoneSaid(alice, "", undo)
 	if said == "" || !strings.Contains(said, "diary") {
 		t.Fatalf("alice reads %q", said)
 	}
-	if got := cn.UndoneSaid(alice, " "+strings.ToUpper(undo)+"\n"); got != said {
+	if got := cn.UndoneSaid(alice, "", " "+strings.ToUpper(undo)+"\n"); got != said {
 		t.Errorf("by its sha in capitals: %q", got)
 	}
 	for what, got := range map[string]string{
-		"bob, of alice's diary":   cn.UndoneSaid(access.AsUser("bob"), undo),
-		"a visitor":               cn.UndoneSaid(access.Asker{}, undo),
-		"alice, of no undo":       cn.UndoneSaid(alice, edit),
-		"alice, of no commit":     cn.UndoneSaid(alice, strings.Repeat("0", 40)),
-		"alice, of no sha at all": cn.UndoneSaid(alice, "--all"),
+		"bob, of alice's diary":   cn.UndoneSaid(access.AsUser("bob"), "", undo),
+		"a visitor":               cn.UndoneSaid(access.Asker{}, "", undo),
+		"alice, of no undo":       cn.UndoneSaid(alice, "", edit),
+		"alice, of no commit":     cn.UndoneSaid(alice, "", strings.Repeat("0", 40)),
+		"alice, of no sha at all": cn.UndoneSaid(alice, "", "--all"),
 	} {
 		if got != "" {
 			t.Errorf("%s: %q", what, got)

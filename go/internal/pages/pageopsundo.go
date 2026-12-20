@@ -519,6 +519,24 @@ func (p *UndoPlan) UploadsInOneStore() error {
 	return nil
 }
 
+// LeftOut: the pages and uploads the plan writes that left takes (by
+// its store and its rel: of a sequence's part that was left), by name,
+// taken out of what its Done says was undone.
+func (p *UndoPlan) LeftOut(left func(key storage.StoreKey, rel string) bool) []string {
+	var names []string
+	for _, s := range p.Steps {
+		if left(s.store, cmp.Or(s.Upload, s.Slug+".md")) {
+			names = append(names, s.Slug)
+		}
+	}
+	not := func(list []string) []string {
+		return slices.DeleteFunc(list, func(name string) bool { return slices.Contains(names, name) })
+	}
+	d := p.Done
+	d.Back, d.Gone, d.FilesBack, d.FilesGone = not(d.Back), not(d.Gone), not(d.FilesBack), not(d.FilesGone)
+	return names
+}
+
 // File: the page or upload rel in the plan: nothing but the changes asked
 // for changed it since the oldest of them, nothing in it is uncommitted,
 // and then what it was before that one (page, upload).

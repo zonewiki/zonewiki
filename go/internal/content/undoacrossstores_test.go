@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -310,8 +311,8 @@ func TestUndoAcrossStoresMadeInPartIsAnsweredDone(t *testing.T) {
 	if err != nil || done == nil || done.Sha.Store != "dev" || done.Sha.ID != versionsPrintedHead(t, cn, "dev") || done.Rest == "" {
 		t.Fatalf("a part-done undo: %+v, %v; want done in dev, the rest said", done, err)
 	}
-	if says := history.UndoneSays(done); !strings.Contains(says, done.Rest) {
-		t.Errorf("UndoneSays: %q; want the rest said", says)
+	if done.Rest != history.UndoRestUnfinished || len(done.Left) > 0 {
+		t.Errorf("a part-done undo's rest: %q, left %q; want unfinished, nothing left", done.Rest, done.Left)
 	}
 	if got := undoAcrossFile(cn, "dev/b.md"); got != "# B\n" {
 		t.Errorf("dev/b after the part-done undo: %q", got)
@@ -327,8 +328,9 @@ func TestUndoRestOfASequence(t *testing.T) {
 		seq  store.SequenceLanded
 		made string
 		err  error
-		want string
+		want history.UndoRest
 	}{
+		{store.SequenceLanded{ID: "s"}, "v", pagefiles.MadeInPart("a part made", storage.ErrChanged), history.UndoRestLeft},
 		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, "v", inPart, history.UndoRestLeft},
 		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, "v", inPart, history.UndoRestUnfinished},
 		{store.SequenceLanded{ID: "s"}, "v", nil, ""},
@@ -339,5 +341,31 @@ func TestUndoRestOfASequence(t *testing.T) {
 		if got := undoRest(c.seq, c.made, c.err); got != c.want {
 			t.Errorf("undoRest(%+v, %q, %v) = %q, want %q", c.seq, c.made, c.err, got, c.want)
 		}
+	}
+}
+
+// An undo whose part in main is left, as main/a changed after dev's part
+// landed and before main's, says main/a not undone, by name, and doesn't
+// list it as undone: the user sees which change is still to undo.
+func TestUndoAcrossStoresLeftPartNamedNotUndone(t *testing.T) {
+	cn, devHead := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepPart && strings.Contains(l.Message, "Edit b") {
+			return os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "a.md"), []byte("# A\n\nchanged meanwhile\n"), 0o644)
+		}
+		return nil
+	}
+	done, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit}, "", nil)
+	cn.Steps = nil
+	if err != nil || done == nil || done.Sha.Store != "dev" {
+		t.Fatalf("an undo whose main part is left: %+v, %v; want done in dev", done, err)
+	}
+	if done.Rest != history.UndoRestLeft || !slices.Equal(done.Left, []string{"main/a"}) || slices.Contains(done.Back, "main/a") {
+		t.Errorf("an undo whose main part is left: rest %q, left %q, back %q; want main/a left alone", done.Rest, done.Left, done.Back)
+	}
+	if says := history.UndoneSays(done); !strings.Contains(says, "meanwhile: main/a.") || strings.Contains(says, "main/a as before") {
+		t.Errorf("UndoneSays: %q; want main/a named as not undone", says)
 	}
 }
