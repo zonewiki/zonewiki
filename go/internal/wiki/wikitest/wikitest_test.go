@@ -2,10 +2,12 @@ package wikitest
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -91,5 +93,22 @@ func TestDoorsTwinsHoldEachPlacesPage(t *testing.T) {
 				t.Errorf("%v %s: there %v, %q", c.l, name, there, text)
 			}
 		}
+	}
+}
+
+// ConfigWikiSpaces writes the spaces' files given, in folders of their
+// own too, and the wiki's settings take them up: the made space and
+// alice's private space are there.
+func TestConfigWikiSpacesTakesUpTheSpacesFiles(t *testing.T) {
+	wk, config := ConfigWikiSpaces(t, "[user alice]\npassword = "+people.HashPassword("a")+"\n",
+		map[string]string{"dev": "members = alice:owns\n", "~alice/journal": "title = Journal\n"})
+	for _, name := range []string{"dev", "~alice/journal"} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(config), people.SpaceFilesDir, name)); err != nil {
+			t.Errorf("%s's file: %v", name, err)
+		}
+	}
+	b := wk.Store.Settings().Spaces()
+	if !slices.Contains(b.Names(), "dev") || !b.PrivateSpace("alice", "journal") {
+		t.Errorf("the settings' spaces: %q, alice's journal %v; want dev and alice's journal", b.Names(), b.PrivateSpace("alice", "journal"))
 	}
 }
