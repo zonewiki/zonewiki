@@ -871,6 +871,40 @@ func finishStderr(t *testing.T, f func()) string {
 	return <-done
 }
 
+// A sequence whose first loss was left and whose second is pending
+// ([landed, landed, left, pending], killed after the left loss's note):
+// the start logs the left one, lands the pending one and keeps the
+// intent for an admin; main's edited page stays.
+func TestFinishSequencesLeftLossThenPendingLands(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	st.Steps = func(step Step, l Landing) error {
+		switch {
+		case step == StepPart && strings.HasPrefix(l.Message, "main loses"):
+			return errors.New("killed")
+		case step == StepPart && strings.HasPrefix(l.Message, "dev gains"):
+			return os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644)
+		}
+		return nil
+	}
+	_, _ = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		routedText("main/a.md", "a\n"), routedText("dev/b.md", "b\n"), {Rel: "main/index.md"}, {Rel: "dev/index.md"},
+	}, Expect: []storage.Expect{{Rel: "main/index.md", At: sequenceIntentStamp(t, st, "main/index.md")},
+		{Rel: "dev/index.md", At: sequenceIntentStamp(t, st, "dev/index.md")}}}, sequenceSays(SequenceTag))
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded, partLeft, partPending}) {
+		t.Fatalf("intent %+v, want gains landed, main's loss left, dev's pending", f.Parts)
+	}
+	log := finishStderr(t, func() { finishStart(t, st) })
+	if !strings.Contains(log, `in the store "main" left`) {
+		t.Errorf("log %q, want main's loss named left", log)
+	}
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded, partLeft, partLanded}) {
+		t.Errorf("intent %+v, want kept, dev's loss landed", f.Parts)
+	}
+	if sequenceFile(dev, "dev/index.md") != "" || sequenceFile(main, "main/index.md") != "# edited meanwhile\n" {
+		t.Error("want dev's index.md taken away, main's edited one kept")
+	}
+}
+
 // A move whose loss was refused as changed ([landed, left]), the run
 // killed after the loss's note: each start keeps the intent for an
 // admin, writes no pairing (the move didn't complete) and logs the
