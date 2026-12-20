@@ -1,10 +1,15 @@
 package spaces
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -58,5 +63,60 @@ func TestSpacedPrivateFolderPagesAreTheFoldersAsSpelled(t *testing.T) {
 		if pages, err := w.privateFolderPages(folder); len(pages) != 0 {
 			t.Errorf("%s: %v, %v; want none", folder, pages, err)
 		}
+	}
+}
+
+// Under SpaceStores the pages a space holds are counted by its store's
+// folder (dev/...), the main space's by main/; none of a user's folder is
+// a made space's (spacePages).
+func TestSpacedSpacePagesCountEachStoresPages(t *testing.T) {
+	w := spacesSpacedWiki(t, map[string]string{"main/a": "# A\n", "main/b/c": "# C\n", "dev/x": "# X\n", "dev/y/z": "# Z\n",
+		"~/alice/home/p": "# P\n", "~/alice/journal/q": "# Q\n"})
+	got := w.spacePages(&shared.Req{User: access.AsUser("alice")})
+	if want := map[string]int{place.MainSpaceFile: 2, "dev": 2}; !maps.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}
+
+// Under SpaceStores a space's name is taken by its store's folder: dev
+// is, ops (no store, no file) isn't, and Dev, no store's key, is taken:
+// a folder the store can't answer for is never free (FolderLies).
+func TestSpacedSpaceNameTakenByTheFolderAsSpelled(t *testing.T) {
+	w := spacesSpacedWiki(t, map[string]string{"dev/x": "# X\n"})
+	for name, want := range map[string]bool{"dev": true, "Dev": true, "ops": false} {
+		if got := w.SpaceNameTaken(name); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+}
+
+// Under SpaceStores Move to space… of dev/notes offers the same path in
+// main's folder (main/notes) and in alice's personal space's
+// (~/alice/home/notes), never at the wiki's top (ShareTargets,
+// pathInPlace).
+func TestSpacedShareTargetsKeepThePathInEachFolder(t *testing.T) {
+	w := spacesSpacedWiki(t, map[string]string{"dev/notes": "# Notes\n", "main/x": "# X\n"})
+	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
+	spacesWriteSpace(t, w, "dev", "members = alice:owns\n")
+	w.TakeSpacesNow()
+	got := map[string]bool{}
+	for _, st := range w.ShareTargets(access.AsUser("alice"), "dev/notes") {
+		got[st.Slug] = true
+	}
+	if !got["main/notes"] || !got["~/alice/home/notes"] || got["notes"] || len(got) != 2 {
+		t.Errorf("targets %v, want main/notes and ~/alice/home/notes", got)
+	}
+	if rest, ok := pathInPlace(w.Layout(), access.SpacePlace("dev"), "dev/a/../notes"); ok && rest != "a/../notes" {
+		t.Errorf("an unclean slug: %q, cleaned", rest)
+	}
+}
+
+// Under SpaceStores Only me of home is refused by its name, never read as
+// the personal space's folder (keepPlainListsFind, privateFolderRefused).
+func TestSpacedOnlyMeOfHomeIsRefusedByItsName(t *testing.T) {
+	w := spacesSpacedWiki(t, map[string]string{"~/alice/home/day": "# Day\n"})
+	_, err := w.keepPlainListsFind(access.AsUser("alice"), "home", func(string) {})
+	if _, refused := refusal.RefusalOf(err); !refused {
+		t.Errorf("home: %v, want refused by its name", err)
 	}
 }
