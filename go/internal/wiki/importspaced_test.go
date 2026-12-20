@@ -49,10 +49,6 @@ func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 	if _, err := wk.Pages.ImportOptions(alice, folder); err != nil {
 		t.Fatalf("the folder refused: %v", err)
 	}
-	// The pages' landing asks the place's home of the layout, R7f's
-	// (pageopsimport.go checkImportFolder): until it is joined, the home
-	// is spaces/~/alice/journal/index, which no page under SpaceStores is.
-	t.Skip("R7f's checkImportFolder asks Place.Home: remove this skip at the R7f/R7g join")
 	plan := &mdimport.Plan{
 		Pages: []mdimport.Page{{Slug: folder + "/garden", Text: "# Garden\n"}},
 		Index: mdimport.Page{Slug: folder + "/index", Text: "# My Vault\n\n- [[" + folder + "/garden]]\n"},
