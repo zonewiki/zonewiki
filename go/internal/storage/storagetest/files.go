@@ -54,6 +54,7 @@ var filesWiki = map[string]string{
 	usersAssets + "/x.png":          "no one's uploads",
 	tildeAlice + "/_assets/old.png": "where a user's folder was",
 	place.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt": "a task's id with a leading _",
+	place.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt": "a task's id with a leading -",
 	place0 + "/_assets/q.png":                                   "a space's name with a ':'",
 }
 
@@ -72,7 +73,7 @@ var filesThere = []string{"index.md", "notes/x.pdf", "_assets/logo.png", place.S
 var filesRefused = []string{"", "..", "../index.md", "/index.md", "notes/../index.md", "notes//x.pdf", "./index.md", `notes\x.pdf`,
 	"_x/hand.pdf", ".x/y", ".zone/config", ".git/HEAD", "_assets/.up.png.tmp-1", "_tasks/open.json", "notes/_assets/z.png",
 	"lost+found/l.txt", usersAssets + "/x.png", tildeAlice + "/_assets/old.png", place.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt",
-	place0 + "/_assets/q.png", "_ASSETS/logo.png"}
+	place.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt", place0 + "/_assets/q.png", "_ASSETS/logo.png"}
 
 // filesKinds: the kind Entries hands out for each of filesWiki's rels it
 // hands out (all but CleanRel's own).
@@ -84,6 +85,7 @@ var filesKinds = map[string]storage.Kind{
 	"_assets/.up.png.tmp-1": storage.KindUpload, "_tasks/open.json": storage.KindTask, "notes/_assets/z.png": storage.KindUpload,
 	usersAssets + "/x.png": storage.KindUpload, tildeAlice + "/_assets/old.png": storage.KindUpload,
 	place.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt": storage.KindTask, place0 + "/_assets/q.png": storage.KindUpload,
+	place.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt": storage.KindTask,
 }
 
 // filesOpen: a new store of filesWiki, as a filesStore.

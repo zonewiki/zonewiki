@@ -295,3 +295,32 @@ func TestSpacedUploadLinksAskOnlyOfNamesAFileCanHave(t *testing.T) {
 		t.Errorf("a name of 1006 bytes: %v", got)
 	}
 }
+
+// One rule for a task's id: a task's files' folder in an uploads' glob
+// (UploadIn) is one TaskFolderRE takes, in both layouts, so the store
+// holds no files under an id no task's folder can have ("_t", "-t").
+func TestTaskIDRuleIsTheUploadFolders(t *testing.T) {
+	t.Parallel()
+	anyPart := func(string) bool { return true }
+	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores} {
+		top := l.MainFolder()
+		if top != "" {
+			top += "/"
+		}
+		for id, want := range map[string]bool{"t1": true, "0b6e-4f_x": true, "T": true, "_t": false, "-t": false, "": false} {
+			rel := top + place.TaskFilesDir + "/" + id + "/_assets/x.png"
+			if _, got := l.UploadIn(rel, anyPart); got != want {
+				t.Errorf("%v: UploadIn(%q) = %v, want %v", l, rel, got, want)
+			}
+			if got := place.TaskFolderRE.MatchString(id); got != want {
+				t.Errorf("TaskFolderRE(%q) = %v, want %v", id, got, want)
+			}
+		}
+		// A space's folder named like an id is no task's: the rule is the task folder's alone.
+		if l == place.OneStore {
+			if _, ok := l.UploadIn("spaces/-dev/_assets/x.png", anyPart); !ok {
+				t.Error("a space's folder held to a task id's rule")
+			}
+		}
+	}
+}

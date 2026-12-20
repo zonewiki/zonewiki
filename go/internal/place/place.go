@@ -639,10 +639,15 @@ func uploadIn(globs []string, rel string, starOK func(part string) bool) (name s
 }
 
 // partsMatch: each of parts is its glob's part, or one starOK takes where
-// that is "*" (UploadIn).
+// that is "*" (UploadIn); a "*" right after _tasks/files only a task's id
+// as TaskFolderRE takes it (no leading "_" or "-"), the one folder
+// TaskFilesFolder names: the store holds no task's files no task can have.
 func partsMatch(glob, parts []string, starOK func(string) bool) bool {
 	for i, g := range glob {
 		if g == "*" && (strings.Contains(parts[i], UserMark) || !starOK(parts[i])) || g != "*" && g != parts[i] {
+			return false
+		}
+		if g == "*" && i >= 2 && glob[i-2]+"/"+glob[i-1] == TaskFilesDir && !TaskFolderRE.MatchString(parts[i]) {
 			return false
 		}
 	}
@@ -650,7 +655,9 @@ func partsMatch(glob, parts []string, starOK func(string) bool) bool {
 }
 
 // TaskFolderRE: a task's id as a folder's name: a uuid as Zonewiki makes them,
-// or what an import brought, as long as it is one plain word.
+// or what an import brought, as long as it is one plain word, starting with
+// a letter or a digit. The one rule for a task's id: a snapshot's
+// (tasklogic.SnapshotIDRE) and the store's file rule (UploadIn) are it.
 var TaskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
 // NamesKeptDir: msg may name a path in a user's or a group's folder (in

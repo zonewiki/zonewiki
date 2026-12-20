@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 )
 
 // oldStatusMessage and oldMovedMessage: StatusMessage and MovedMessage
@@ -101,5 +102,24 @@ func TestRenamedTags(t *testing.T) {
 		if !slices.Equal(got, c.want) || changed != c.changed {
 			t.Errorf("%q: got %q %v", c.in, got, changed)
 		}
+	}
+}
+
+// A snapshot's task id is held to the one rule for a task's id
+// (place.TaskFolderRE): no leading "_" or "-"; a comment's id keeps its
+// own (commentIDRE).
+func TestTaskIDRuleIsTheSnapshots(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"t1", "0b6e4f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b", "a_b-c", "_t", "-t", "", "a/b", strings.Repeat("a", 65)} {
+		if got, want := SnapshotIDRE.MatchString(id), place.TaskFolderRE.MatchString(id); got != want {
+			t.Errorf("SnapshotIDRE(%q) = %v, TaskFolderRE %v", id, got, want)
+		}
+	}
+	if SnapshotIDRE.MatchString("_t") || SnapshotIDRE.MatchString("-t") {
+		t.Error("a leading _ or - taken")
+	}
+	cs := CleanComments([]byte(`[{"id": "_c1", "text": "hi", "at": "2026-01-01T10:00"}]`))
+	if len(cs) != 1 || cs[0].ID != "_c1" {
+		t.Errorf("a comment's id: %+v", cs)
 	}
 }

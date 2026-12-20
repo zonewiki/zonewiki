@@ -81,8 +81,10 @@ func TestR7kABadIDHasNoTaskFilesFolder(t *testing.T) {
 }
 
 // The undo of a delete puts back a task whose id a task file kept but no
-// folder is named by ("_note1", "-a": a snapshot's id, not a folder's):
-// it takes up no other space's files, so it isn't skipped. (R7k, review M1.)
+// folder is named by ("_note1", "-a", edited by hand): it isn't skipped,
+// and comes back under a new id, as a snapshot's id is a task's id only
+// where its files' folder could be named so (tasklogic.SnapshotIDRE is
+// place.TaskFolderRE: one rule). (R7k, review M1; R7d.)
 func TestR7kARestoreBringsBackATaskWhoseIDNamesNoFolder(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -90,8 +92,8 @@ func TestR7kARestoreBringsBackATaskWhoseIDNamesNoFolder(t *testing.T) {
 	for _, id := range []string{"_note1", "-a"} {
 		snap := []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
 		restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), snap)
-		if err != nil || len(restored) != 1 || restored[0].ID != id {
-			t.Errorf("the restore of %q: %v, %v; want it back", id, restored, err)
+		if err != nil || len(restored) != 1 || restored[0].Title != "Milk" || !place.TaskFolderRE.MatchString(restored[0].ID) {
+			t.Errorf("the restore of %q: %v, %v; want it back under an id a folder may have", id, restored, err)
 		}
 	}
 }

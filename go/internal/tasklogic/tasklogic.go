@@ -427,7 +427,7 @@ func CleanComments(raw json.RawMessage) []taskmodel.Comment {
 		}
 		id, _ := jsonobj.As[string](c["id"])
 		by, _ := jsonobj.As[string](c["by"])
-		if !SnapshotIDRE.MatchString(id) {
+		if !commentIDRE.MatchString(id) {
 			id = "" // a new one (CleanCommentList)
 		}
 		cs = append(cs, taskmodel.Comment{ID: id, At: at, By: byUser(by), Text: text})
@@ -522,12 +522,16 @@ func FindTaskBacklinks(open []*taskmodel.Task, slug string) []tasksyntax.TaskLin
 	return out
 }
 
-// What a snapshot's ids and times may be (tasks' sanitizeSnapshot): an id as Zonewiki
-// makes them (a UUID) or as a file written by hand may have it (letters,
-// digits, - and _), a time as Timestamp() writes it, or its day alone.
+// What a snapshot's ids and times may be (tasks' sanitizeSnapshot): a
+// task's id as its files' folder takes it (place.TaskFolderRE, the one
+// rule: a UUID as Zonewiki makes them, or a word of letters, digits, -
+// and _ as a file written by hand may have it, never starting with - or
+// _), a comment's id as a file written by hand may have it
+// (commentIDRE), a time as Timestamp() writes it, or its day alone.
 var (
-	SnapshotIDRE   = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
+	SnapshotIDRE   = place.TaskFolderRE
 	SnapshotTimeRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$`)
+	commentIDRE    = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 )
 
 // byUser: who a snapshot's history entry or comment says it is by, if that
