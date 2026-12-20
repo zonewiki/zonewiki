@@ -77,18 +77,12 @@ func TestVersionsPrintedOnTwoRootsCarryTheStore(t *testing.T) {
 		t.Fatalf("UndoVersions(%q): %v, %v", asked, vs, err)
 	}
 	// Undone, the latest changes being each store's (R5); undone again it
-	// is refused. (A refusal that names the change by its version: R5's
-	// hand-off, a move in dev undone.)
+	// is refused.
 	if _, err := cn.UndoChangesOp(ph, alice, vs, "", nil); err != nil {
 		t.Fatalf("alice's undo of dev's change: %v", err)
 	}
 	if _, err := cn.UndoChangesOp(ph, alice, vs, "", nil); err == nil {
 		t.Error("alice's second undo of dev's change: undone again")
-	}
-	if _, err := cn.UndoChangesOp(ph, bob, vs, "", nil); err == nil || strings.Contains(err.Error(), short) {
-		t.Errorf("bob's undo of dev's change, which he doesn't see: %v", err)
-	} else if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedNotFound {
-		t.Errorf("bob's undo of dev's change: %v; want as no change", err)
 	}
 	named := pages.UndoRefusedNames(asked)
 	if want := string(head[:12]) + "@dev"; len(named) != 1 || named[0] != want {
@@ -112,6 +106,26 @@ func TestVersionsPrintedOnTwoRootsCarryTheStore(t *testing.T) {
 		if id, ok := cn.PageVersion("dev/b", string(e.Sha.ID)); !ok || history.VersionIndex(log, id) < 0 {
 			t.Errorf("dev/b's version %s doesn't open by its bare hash: %q, %v", e.Sha.ID, id, ok)
 		}
+	}
+	// A refusal a person reads names dev's change with its store: a
+	// move in dev isn't undone.
+	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Rename b",
+		Writes: []storage.Write{{Rel: "dev/c.md", From: "dev/b.md"}}}); err != nil {
+		t.Fatal(err)
+	}
+	moved := storage.VersionAt{Store: "dev", ID: versionsPrintedHead(t, cn, "dev")}
+	if _, err := cn.UndoChangesOp(ph, alice, []storage.VersionAt{moved}, "", nil); err == nil || err.Error() != pages.MsgUndoMovedPage.With(moved.Short()).String() {
+		t.Errorf("alice's undo of dev's move: %v; want it named %s", err, moved.Short())
+	} else if !strings.HasSuffix(moved.Short(), "@dev") {
+		t.Errorf("dev's move printed %q, without its store", moved.Short())
+	}
+	if _, err := cn.UndoChangesOp(ph, bob, []storage.VersionAt{moved}, "", nil); err == nil || strings.Contains(err.Error(), moved.Short()) {
+		t.Errorf("bob's undo of dev's move, which he doesn't see: %v", err)
+	}
+	if _, err := cn.UndoChangesOp(ph, bob, vs, "", nil); err == nil || strings.Contains(err.Error(), short) {
+		t.Errorf("bob's undo of dev's change, which he doesn't see: %v", err)
+	} else if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedNotFound {
+		t.Errorf("bob's undo of dev's change: %v; want as no change", err)
 	}
 }
 

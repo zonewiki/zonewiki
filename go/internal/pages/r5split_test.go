@@ -1,0 +1,174 @@
+package pages
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// r5SplitPages: test pages on two roots, the stores main and dev
+// (Data/main, Data/dev under place.SpaceStores, each its own repository
+// holding its first commit) with two pages in each; alice in the groups
+// dev and main, bob in main alone. Skipped without git, or where the wiki
+// is kept in another store.
+func r5SplitPages(t *testing.T) *Pages {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+		t.Skip("no git, or the wiki kept in another store")
+	}
+	pg := testPages(t, map[string]string{"main/a": "# A\n", "main/c": "# C\n", "dev/b": "# B\n", "dev/d": "# D\n"})
+	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	pg.Cfg.Caps.History = true
+	if err := pg.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if keys := pg.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) {
+		t.Fatalf("HistoryKeys: %q", keys)
+	}
+	withGroups(t, pg, nil, "alice:dev,main", "bob:main")
+	return pg
+}
+
+// r5SplitLand: lands text at rel as user (nil: rel deleted), a commit of
+// rel's store.
+func r5SplitLand(t *testing.T, pg *Pages, user, rel string, text *string) {
+	t.Helper()
+	if _, err := pg.LandWrites(context.Background(), store.Landing{User: user, Message: "Change " + rel,
+		Writes: []storage.Write{{Rel: rel, Text: text}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// r5SplitText: a page's text, for r5SplitLand.
+func r5SplitText(s string) *string { return &s }
+
+// On two roots "last changed by" keeps a head per store: a commit in dev
+// asks nothing of main (main's stamp is the same: no git), a commit in
+// main nothing of dev, and a reset in dev scans dev again alone; a page's
+// last commit is its own store's whatever the other did, so who reads
+// main alone is told main's authors only.
+func TestR5SplitLastCommitsAskOnlyTheStoreThatMoved(t *testing.T) {
+	pg := r5SplitPages(t)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	r5SplitLand(t, pg, "bob", "main/a.md", r5SplitText("# A\n\nbob's\n"))
+	r5SplitLand(t, pg, "bob", "dev/b.md", r5SplitText("# B\n\nbob's\n"))
+	wantWho(t, "scanned", whoFor(t, pg, bob, "main/a"), map[string]string{"main/a": "by bob"})
+	asked := func(what string) {
+		t.Helper()
+		before, scanned := pg.lastCommitGits.Load(), pg.scannedCommits.Load()
+		if pg.WhoChanged(&shared.Req{User: alice}) == nil {
+			t.Fatalf("%s: not known", what)
+		}
+		if n := pg.lastCommitGits.Load() - before; n != 2 {
+			t.Errorf("%s: git asked %d times, want 2 (the store's head, its log since)", what, n)
+		}
+		if n := pg.scannedCommits.Load() - scanned; n != 0 {
+			t.Errorf("%s: %d commits scanned", what, n)
+		}
+	}
+	r5SplitLand(t, pg, "alice", "dev/b.md", r5SplitText("# B\n\nalice's\n"))
+	asked("a commit in dev")
+	wantWho(t, "dev moved", whoFor(t, pg, bob, "main/a"), map[string]string{"main/a": "by bob"})
+	wantWho(t, "dev moved", whoFor(t, pg, alice, "dev/b"), map[string]string{"dev/b": "by alice"})
+	r5SplitLand(t, pg, "alice", "main/c.md", r5SplitText("# C\n\nalice's\n"))
+	asked("a commit in main")
+	if out, err := exec.Command("git", "-C", pg.Cfg.Data+"/dev", "reset", "-q", "--hard", "HEAD~1").CombinedOutput(); err != nil {
+		t.Fatalf("reset dev: %v, %s", err, out)
+	}
+	before, scanned := pg.lastCommitGits.Load(), pg.scannedCommits.Load()
+	wantWho(t, "dev reset", whoFor(t, pg, alice, "main/a", "main/c", "dev/b"),
+		map[string]string{"main/a": "by bob", "main/c": "by alice", "dev/b": "by bob"})
+	// dev's head and log since (no longer in its line), then dev's scan
+	// (head, log): main isn't asked.
+	if n := pg.lastCommitGits.Load() - before; n != 4 {
+		t.Errorf("a reset in dev: git asked %d times, want 4", n)
+	}
+	if n := pg.scannedCommits.Load() - scanned; n < 1 || n > 2 {
+		t.Errorf("a reset in dev: %d commits scanned, want dev's alone (1 or 2)", n)
+	}
+}
+
+// On two roots Deleted Pages lists both stores' deletions, newest first
+// by when each was made; who reads main alone sees main's alone. A commit
+// in one store reads that store on and leaves the other's read as it was.
+func TestR5SplitDeletedPagesMergeTheStores(t *testing.T) {
+	pg := r5SplitPages(t)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	r5SplitLand(t, pg, "alice", "dev/b.md", nil)
+	r5SplitLand(t, pg, "alice", "main/a.md", nil)
+	slugs := func(user access.Asker) []string {
+		var out []string
+		for _, p := range pg.DeletedPagesFor(&shared.Req{User: user}) {
+			out = append(out, p.Slug)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := slugs(alice); !slices.Equal(got, []string{"dev/b", "main/a"}) {
+		t.Errorf("alice's deleted pages: %q", got)
+	}
+	if got := slugs(bob); !slices.Equal(got, []string{"main/a"}) {
+		t.Errorf("bob's deleted pages: %q", got)
+	}
+	pg.deletions.Lock()
+	mainRead := pg.deletions.stores["main"]
+	mainHead, devHead := mainRead.head, pg.deletions.stores["dev"].head
+	pg.deletions.Unlock()
+	r5SplitLand(t, pg, "alice", "dev/d.md", nil)
+	if got := slugs(alice); !slices.Equal(got, []string{"dev/b", "dev/d", "main/a"}) {
+		t.Errorf("alice's deleted pages after dev/d: %q", got)
+	}
+	pg.deletions.Lock()
+	defer pg.deletions.Unlock()
+	if sd := pg.deletions.stores["main"]; sd != mainRead || sd.head != mainHead {
+		t.Errorf("main's read was dropped by a commit in dev: %+v", sd)
+	}
+	if sd := pg.deletions.stores["dev"]; sd.head == devHead || len(sd.pages) != 2 {
+		t.Errorf("dev's read after a commit in dev: %+v", sd)
+	}
+}
+
+// mergeDeletions interleaves the stores' lists by when each deletion was
+// made, newest first, each list's own order kept, a tie to the list
+// given first.
+func TestR5SplitMergeDeletionsByTime(t *testing.T) {
+	at := func(s int) time.Time { return time.Unix(int64(1_800_000_000+s), 0) }
+	mainList := []DeletedPage{{Slug: "m3", at: at(3)}, {Slug: "m1", at: at(1)}}
+	devList := []DeletedPage{{Slug: "d4", at: at(4)}, {Slug: "d3", at: at(3)}, {Slug: "d0", at: at(0)}}
+	var got []string
+	for _, p := range mergeDeletions([][]DeletedPage{mainList, devList}) {
+		got = append(got, p.Slug)
+	}
+	if want := []string{"d4", "m3", "d3", "m1", "d0"}; !slices.Equal(got, want) {
+		t.Errorf("merged: %q, want %q", got, want)
+	}
+}
+
+// A store whose history can't be read leaves Deleted Pages empty for
+// every reader, one who doesn't see that store too: never a list of the
+// other stores' alone.
+func TestR5SplitDeletedPagesFailClosed(t *testing.T) {
+	pg := r5SplitPages(t)
+	r5SplitLand(t, pg, "alice", "main/a.md", nil)
+	objects := filepath.Join(pg.Cfg.Data, "dev", ".git", "objects")
+	if err := os.RemoveAll(objects); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(objects, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []string{"alice", "bob"} {
+		if got := pg.DeletedPagesFor(&shared.Req{User: access.AsUser(who)}); len(got) != 0 {
+			t.Errorf("%s's deleted pages with dev unreadable: %+v", who, got)
+		}
+	}
+}
