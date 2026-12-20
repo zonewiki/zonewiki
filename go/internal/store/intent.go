@@ -296,18 +296,22 @@ func (in *sequenceIntent) note(i int, state string, version storage.Version, lef
 // remove: the intent's folder taken away.
 func (in *sequenceIntent) remove() error { return os.RemoveAll(in.dir) }
 
-// done: the intent removed where every part is in place, logged where
-// that fails (all landed: the start removes it); kept where one is
-// pending or left, for the start or an admin.
-func (in *sequenceIntent) done() {
-	for _, p := range in.f.Parts {
-		if p.State != partLanded && p.State != partWritten {
-			return
-		}
+// placed: whether the part is in place: landed, or written without a
+// version.
+func (p intentPart) placed() bool { return p.State == partLanded || p.State == partWritten }
+
+// closeSequence: the intent removed where every part is in place
+// (placed) and, for a move, its pairing written (pairSequence); kept
+// where a part is pending or left, for the start or an admin, and where
+// the pairing or the removal fails (its error).
+func (st *Store) closeSequence(in *sequenceIntent) error {
+	if slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() }) {
+		return nil
 	}
-	if err := in.remove(); err != nil {
-		oplog.Logf("a sequence %s landed, its intent not removed: %v", in.f.ID, err)
+	if err := st.pairSequence(in.f); err != nil {
+		return fmt.Errorf("its move's pairing isn't written: %w", err)
 	}
+	return in.remove()
 }
 
 // writeJSONDurable: v as JSON in the file path (0600), durably.
@@ -408,7 +412,7 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 // stops (a gain left, a state not known, a store not the wiki's).
 func toJudge(p intentPart, f partFile, keys []storage.StoreKey) (bool, error) {
 	switch {
-	case p.State == partLanded || p.State == partWritten:
+	case p.placed():
 		return false, nil
 	case p.State == partLeft && f.loses():
 		return false, nil

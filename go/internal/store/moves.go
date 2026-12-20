@@ -100,7 +100,8 @@ func (st *Store) readMovePairing(path string) (MovePairing, bool) {
 }
 
 // pairSequence: the pairing of the sequence f, a move with pairs whose
-// parts are all in place, written (writeMovePairing); nothing for any
+// parts are all in place (closeSequence asks only then), written
+// (writeMovePairing); nothing for any
 // other, nor for one whose pairs' old rels, or new ones, lie in more
 // than one store (moveStores: no two sides to name; logged). From: the
 // store of the old rels and the version of its last part there (a
@@ -110,11 +111,6 @@ func (st *Store) readMovePairing(path string) (MovePairing, bool) {
 func (st *Store) pairSequence(f intentFile) error {
 	if len(f.Pairs) == 0 {
 		return nil
-	}
-	for _, p := range f.Parts {
-		if p.State != partLanded && p.State != partWritten {
-			return nil
-		}
 	}
 	from, to, err := st.moveStores(f.Pairs)
 	switch {

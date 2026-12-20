@@ -182,9 +182,9 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 
 // landParts: parts landed in their order into s, each noted in the
 // intent in, then the step StepPart; the intent removed after the last
-// where every part is in place (sequenceIntent.done) and, for a move,
-// its pairing written (pairSequence; where that fails the intent is
-// kept, for the start). Part 1 failing
+// where every part is in place and, for a move, its pairing written
+// (closeSequence; where either fails the intent is kept, for the
+// start). Part 1 failing
 // ends it, the intent removed: nothing happened (the start never lands
 // part 1 itself). A later part that
 // gains, failing, ends it with its error, made in part (pending in the
@@ -228,10 +228,8 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		}
 		failed = failed || len(d.Failed) > 0
 	}
-	if err := st.pairSequence(in.f); err != nil { // kept for the start, which writes the pairing
-		oplog.Logf("a sequence %s landed, its pairing not written: %v", in.f.ID, err)
-	} else {
-		in.done()
+	if err := st.closeSequence(in); err != nil { // kept for the start, which writes the pairing
+		oplog.Logf("a sequence %s landed, its intent kept: %v", in.f.ID, err)
 	}
 	switch {
 	case len(s.Left) > 0:
