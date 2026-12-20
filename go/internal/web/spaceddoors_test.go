@@ -1,7 +1,10 @@
 package web
 
 import (
+	"archive/zip"
+	"bytes"
 	"maps"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,54 +22,73 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// spacedDoorsProbe: what a door is asked of a place aimed at, its path and
-// form (nil for none) built from the place as one layout keeps it (a),
-// with the commit head of the store that keeps the place.
-type spacedDoorsProbe func(a wikitest.DoorsAim, head string) (path string, form url.Values)
+// spacedDoorsAim: a place of the doors' probe as one wiki keeps it, with
+// the commit head of the store that keeps it, bare (Head) and with its
+// store (At: <hash>@<key> on SpaceStores, the bare hash on OneStore), and
+// the main space's page as that wiki keeps it (Main).
+type spacedDoorsAim struct {
+	wikitest.DoorsAim
+	Head, At, Main string
+}
 
-// spacedDoorsFree: an id no task has, for the task files' door.
+// spacedDoorsReq: what a probe sends: its path (and query), and a body:
+// a form, a multipart form with a file (upload: its name and text), a
+// JSON body or raw text; none where all are empty.
+type spacedDoorsReq struct {
+	path      string
+	form      url.Values
+	upload    [2]string
+	json, raw string
+}
+
+// spacedDoorsProbe: what a door is asked of a place aimed at.
+type spacedDoorsProbe func(a spacedDoorsAim) spacedDoorsReq
+
+// spacedDoorsFree: an id no task has, for the task doors at a place
+// without a task.
 const spacedDoorsFree = "f4ee0000-0000-4000-8000-000000000001"
 
-// spacedDoorsRows: a probe of every door that takes a page, a folder, an
-// upload, a history version or a space's name in its path, by its route.
+// spacedDoorsRows: a probe of every route the package registers but the
+// exempt ones (spacedDoorsExempt), by the route, or the route, "#" and
+// what tells it from another probe of it: the page, folder, upload,
+// version, space, list or task it takes in its path, query or form aimed
+// at the place.
 var spacedDoorsRows = map[string]spacedDoorsProbe{
-	"GET /_assets/{path...}": func(a wikitest.DoorsAim, _ string) (string, url.Values) {
-		return "/_assets/" + a.Folder + "/_assets/x.png", nil
-	},
-	"GET /_tasks/files/{task}/_assets/{file}": func(wikitest.DoorsAim, string) (string, url.Values) {
-		return "/_tasks/files/" + spacedDoorsFree + "/_assets/x.png", nil
-	},
+	"GET /_assets/{path...}": spacedDoorsGet(func(a spacedDoorsAim) string { return "/_assets/" + a.Folder + "/_assets/x.png" }),
+	"GET /_tasks/files/{task}/_assets/{file}": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/_tasks/files/" + spacedDoorsTask(a) + "/_assets/x.png"
+	}),
 	"GET /api/page-preview/{slug...}":    spacedDoorsAt("/api/page-preview/", nil),
-	"GET /diff-uncommitted/{slug...}":    spacedDoorsAt("/diff-uncommitted/", nil),
+	"GET /diff-uncommitted/{slug...}":    spacedDoorsGet(func(a spacedDoorsAim) string { return "/diff-uncommitted/" + spacedDoorsDraft(a) }),
 	"GET /diff/{rest...}":                spacedDoorsVersion("/diff/"),
 	"GET /edit/{slug...}":                spacedDoorsAt("/edit/", nil),
-	"GET /folder/{path...}":              func(a wikitest.DoorsAim, _ string) (string, url.Values) { return "/folder/" + a.Folder, nil },
+	"GET /folder/{path...}":              spacedDoorsGet(func(a spacedDoorsAim) string { return "/folder/" + a.Folder }),
 	"GET /history/{slug...}":             spacedDoorsAt("/history/", nil),
 	"GET /page/{slug...}":                spacedDoorsAt("/page/", nil),
 	"GET /private/{space}":               spacedDoorsSpace("/private/", "", nil),
 	"GET /revision/{rest...}":            spacedDoorsVersion("/revision/"),
 	"GET /spaces/{space}/_assets/{file}": spacedDoorsSpace("/spaces/", "/_assets/x.png", nil),
-	"GET /spaces/{space}/{sub}/_assets/{file}": func(a wikitest.DoorsAim, _ string) (string, url.Values) {
+	"GET /spaces/{space}/{sub}/_assets/{file}": spacedDoorsGet(func(a spacedDoorsAim) string {
 		user, sub, ok := strings.Cut(a.Addr, "/")
 		if !ok {
 			sub = "trips"
 		}
-		return "/spaces/" + user + "/" + sub + "/_assets/x.png", nil
-	},
-	"GET /uploads/main/{file}":            func(wikitest.DoorsAim, string) (string, url.Values) { return "/uploads/main/x.png", nil },
-	"GET /uploads/{path...}":              func(a wikitest.DoorsAim, _ string) (string, url.Values) { return "/uploads/" + a.Addr + "/x.png", nil },
+		return "/spaces/" + user + "/" + sub + "/_assets/x.png"
+	}),
+	"GET /uploads/main/{file}":            spacedDoorsGet(func(spacedDoorsAim) string { return "/uploads/main/x.png" }),
+	"GET /uploads/{path...}":              spacedDoorsGet(func(a spacedDoorsAim) string { return "/uploads/" + a.Addr + "/x.png" }),
 	"POST /api/page-hash/{slug...}":       spacedDoorsAt("/api/page-hash/", url.Values{"hash": {"0"}}),
 	"POST /api/save/{slug...}":            spacedDoorsAt("/api/save/", url.Values{"content": {"# Sneaked\n"}}),
 	"POST /api/toggle-checkbox/{slug...}": spacedDoorsAt("/api/toggle-checkbox/", url.Values{"idx": {"0"}}),
 	"POST /append/{slug...}":              spacedDoorsAt("/append/", url.Values{"content": {"sneaked"}}),
 	"POST /delete/{slug...}":              spacedDoorsAt("/delete/", url.Values{}),
 	"POST /edit/{slug...}":                spacedDoorsAt("/edit/", url.Values{"content": {"# Sneaked\n"}}),
-	"POST /move-folder/{path...}": func(a wikitest.DoorsAim, _ string) (string, url.Values) {
-		return "/move-folder/" + a.Folder, url.Values{"path": {a.Folder + "-moved"}, "confirmed": {"1"}}
+	"POST /move-folder/{path...}": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/move-folder/" + a.Folder, form: url.Values{"path": {a.Folder + "-moved"}, "confirmed": {"1"}}}
 	},
 	"POST /promote/{slug...}": spacedDoorsAt("/promote/", url.Values{"name": {"promoted"}, "confirmed": {"1"}}),
-	"POST /rename/{slug...}": func(a wikitest.DoorsAim, _ string) (string, url.Values) {
-		return "/rename/" + a.Rel, url.Values{"new_name": {a.Rel + "-renamed"}, "confirmed": {"1"}}
+	"POST /rename/{slug...}": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/rename/" + a.Rel, form: url.Values{"new_name": {a.Rel + "-renamed"}, "confirmed": {"1"}}}
 	},
 	"POST /restore-deleted/{rest...}":     spacedDoorsVersion("/restore-deleted/"),
 	"POST /restore/{rest...}":             spacedDoorsVersion("/restore/"),
@@ -83,42 +105,326 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /spaces/{space}/restore":        spacedDoorsSpace("/spaces/", "/restore", url.Values{}),
 	"POST /spaces/{space}/title":          spacedDoorsSpace("/spaces/", "/title", url.Values{"title": {"Sneaked"}}),
 	"POST /tell/{slug...}":                spacedDoorsAt("/tell/", url.Values{"note": {"look"}}),
+	"GET /groups/{group}":                 spacedDoorsSpace("/groups/", "", nil),
+	"POST /groups/{group}/people":         spacedDoorsSpace("/groups/", "/people", url.Values{"people": {"bob"}, "owners": {"bob"}}),
+	"POST /groups/{group}/rename":         spacedDoorsSpace("/groups/", "/rename", url.Values{"name": {"stolen"}}),
+	"POST /groups/{group}/leave":          spacedDoorsSpace("/groups/", "/leave", url.Values{}),
+	"POST /groups/{group}/remove":         spacedDoorsSpace("/groups/", "/remove", url.Values{"pages": {"delete"}, "confirmed": {"1"}}),
+
+	// The doors that take a page, a folder, an upload or a version in
+	// their query or form.
+	"GET /new": spacedDoorsGet(func(a spacedDoorsAim) string { return "/new?in=" + url.QueryEscape(a.Folder) }),
+	"POST /new": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/new", form: url.Values{"slug": {a.Rel + "-new"}}}
+	},
+	"POST /new#in":   spacedDoorsForm("/new", func(a spacedDoorsAim) url.Values { return url.Values{"slug": {"sneaked"}, "in": {a.Folder}} }),
+	"POST /link-new": spacedDoorsForm("/link-new", func(a spacedDoorsAim) url.Values { return url.Values{"slug": {"garden"}, "on": {a.Rel}} }),
+	"POST /relink": spacedDoorsForm("/relink", func(a spacedDoorsAim) url.Values {
+		return url.Values{"slug": {"garden"}, "on": {a.Rel}, "target": {"garden"}}
+	}),
+	"POST /relink#target": spacedDoorsForm("/relink", func(a spacedDoorsAim) url.Values {
+		return url.Values{"slug": {wikitest.DoorsPage}, "on": {a.Main}, "target": {a.Rel}}
+	}),
+	"GET /import": spacedDoorsGet(func(a spacedDoorsAim) string { return "/import?for=" + url.QueryEscape(spacedDoorsFor(a)) }),
+	"POST /import": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/import", form: url.Values{"folder": {a.Folder + "/vault"}, "for": {spacedDoorsFor(a)}}, upload: [2]string{"vault.zip", spacedDoorsZip}}
+	},
+	"POST /import/apply":  spacedDoorsForm("/import/apply", func(spacedDoorsAim) url.Values { return url.Values{"id": {strings.Repeat("0", 32)}} }),
+	"POST /import/cancel": spacedDoorsForm("/import/cancel", func(spacedDoorsAim) url.Values { return url.Values{"id": {strings.Repeat("0", 32)}} }),
+	"POST /api/upload": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/api/upload", form: url.Values{"page": {a.Rel}}, upload: [2]string{"s.png", "sneaked"}}
+	},
+	"POST /api/upload#task": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/api/upload", form: url.Values{"task": {spacedDoorsTask(a)}}, upload: [2]string{"s.png", "sneaked"}}
+	},
+	"POST /changes/undo": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/changes/undo?sha=" + a.Head, form: url.Values{}}
+	},
+	"POST /changes/undo#at": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/changes/undo?sha=" + url.QueryEscape(a.At), form: url.Values{}}
+	},
+	"POST /api/commit-file": spacedDoorsJSON("/api/commit-file", func(a spacedDoorsAim) string {
+		return `{"filepath":"` + spacedDoorsDraft(a) + `.md"}`
+	}),
+	"POST /api/commit-all": spacedDoorsForm("/api/commit-all", func(spacedDoorsAim) url.Values { return url.Values{} }),
+	"GET /uncommitted":     spacedDoorsGet(func(spacedDoorsAim) string { return "/uncommitted" }),
+	"GET /api/uncommitted": spacedDoorsGet(func(spacedDoorsAim) string { return "/api/uncommitted" }),
+	"GET /search":          spacedDoorsGet(func(a spacedDoorsAim) string { return "/search?q=" + url.QueryEscape(a.Word) }),
+	"GET /api/search":      spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/search?q=" + url.QueryEscape(a.Word) }),
+	"GET /api/pages-list":  spacedDoorsGet(func(spacedDoorsAim) string { return "/api/pages-list" }),
+	"GET /api/pages":       spacedDoorsGet(func(spacedDoorsAim) string { return "/api/pages" }),
+	"GET /pages":           spacedDoorsGet(func(spacedDoorsAim) string { return "/pages" }),
+	"GET /notes":           spacedDoorsGet(func(spacedDoorsAim) string { return "/notes" }),
+	"GET /page/_deleted":   spacedDoorsGet(func(spacedDoorsAim) string { return "/page/_deleted" }),
+	"GET /changes":         spacedDoorsGet(func(a spacedDoorsAim) string { return "/changes?under=" + url.QueryEscape(a.Folder) }),
+	"GET /changes#all":     spacedDoorsGet(func(spacedDoorsAim) string { return "/changes?n=500" }),
+	"GET /api/mentionable": spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/mentionable?page=" + url.QueryEscape(a.Rel) }),
+	"POST /watch":          spacedDoorsForm("/watch", func(a spacedDoorsAim) url.Values { return url.Values{"page": {a.Rel}} }),
+	"POST /watch#folder":   spacedDoorsForm("/watch", func(a spacedDoorsAim) url.Values { return url.Values{"folder": {a.Folder}} }),
+	"POST /watch/read":     spacedDoorsForm("/watch/read", func(spacedDoorsAim) url.Values { return url.Values{} }),
+	"POST /api/preview": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/api/preview?page=" + url.QueryEscape(a.Rel), raw: "[[" + a.Rel + "]]"}
+	},
+	"POST /api/render-notes":  spacedDoorsJSON("/api/render-notes", func(a spacedDoorsAim) string { return `{"notes":["[[` + a.Rel + `]]"],"comments":[]}` }),
+	"GET /{$}":                spacedDoorsGet(func(spacedDoorsAim) string { return "/" }),
+	"GET /spaces":             spacedDoorsGet(func(spacedDoorsAim) string { return "/spaces" }),
+	"GET /groups":             spacedDoorsGet(func(spacedDoorsAim) string { return "/groups" }),
+	"GET /updates":            spacedDoorsGet(func(spacedDoorsAim) string { return "/updates" }),
+	"GET /assistant":          spacedDoorsGet(func(spacedDoorsAim) string { return "/assistant" }),
+	"GET /help/{name...}":     spacedDoorsGet(func(a spacedDoorsAim) string { return "/help/" + a.Rel }),
+	"GET /help":               spacedDoorsGet(func(a spacedDoorsAim) string { return "/help?q=" + url.QueryEscape(a.Word) }),
+	"POST /api/editor-choice": spacedDoorsForm("/api/editor-choice", func(a spacedDoorsAim) url.Values { return url.Values{"page": {a.Rel}} }),
+
+	// The task doors, at the place's task (its id, or one no task has)
+	// and list (its space's address).
+	"GET /tasks":              spacedDoorsGet(func(a spacedDoorsAim) string { return "/tasks?list=" + url.QueryEscape(spacedDoorsList(a)) }),
+	"GET /api/tasks":          spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/tasks?list=" + url.QueryEscape(spacedDoorsList(a)) }),
+	"GET /api/tasks#all":      spacedDoorsGet(func(spacedDoorsAim) string { return "/api/tasks" }),
+	"GET /api/tasks/headless": spacedDoorsGet(func(spacedDoorsAim) string { return "/api/tasks/headless" }),
+	"GET /api/tasks/assignable": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/api/tasks/assignable?list=" + url.QueryEscape(spacedDoorsList(a))
+	}),
+	"GET /api/tasks/closed": spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/tasks/closed?list=" + url.QueryEscape(spacedDoorsList(a)) }),
+	"GET /api/tasks/closed-years": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/api/tasks/closed-years?list=" + url.QueryEscape(spacedDoorsList(a))
+	}),
+	"GET /api/tasks/closed-count": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/api/tasks/closed-count?list=" + url.QueryEscape(spacedDoorsList(a))
+	}),
+	"GET /api/tasks/due-count":              spacedDoorsGet(func(spacedDoorsAim) string { return "/api/tasks/due-count?places=1" }),
+	"GET /api/tasks/export":                 spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/tasks/export?list=" + url.QueryEscape(spacedDoorsList(a)) }),
+	"POST /api/tasks/settings":              spacedDoorsJSON("/api/tasks/settings", func(a spacedDoorsAim) string { return `{"list":"` + spacedDoorsList(a) + `","set":{"keep":"1"}}` }),
+	"POST /api/tasks/lists":                 spacedDoorsJSON("/api/tasks/lists", func(a spacedDoorsAim) string { return `{"name":"sneaked","for":"` + spacedDoorsFor(a) + `"}` }),
+	"POST /api/tasks":                       spacedDoorsJSON("/api/tasks", func(a spacedDoorsAim) string { return `{"title":"Sneaked","list":"` + spacedDoorsList(a) + `"}` }),
+	"PUT /api/tasks/{id}":                   spacedDoorsTaskJSON("", `{"title":"Sneaked"}`),
+	"POST /api/tasks/{id}/toggle-check":     spacedDoorsTaskJSON("/toggle-check", `{"idx":0}`),
+	"POST /api/tasks/{id}/comments":         spacedDoorsTaskJSON("/comments", `{"text":"Sneaked"}`),
+	"PUT /api/tasks/{id}/comments/{cid}":    spacedDoorsTaskJSON("/comments/c0000000", `{"text":"Sneaked"}`),
+	"DELETE /api/tasks/{id}/comments/{cid}": spacedDoorsTaskJSON("/comments/c0000000", ""),
+	"DELETE /api/tasks/{id}":                spacedDoorsTaskJSON("", ""),
+	"POST /api/tasks/batch-delete":          spacedDoorsJSON("/api/tasks/batch-delete", func(a spacedDoorsAim) string { return `{"ids":["` + spacedDoorsTask(a) + `"]}` }),
+	"POST /api/tasks/batch-complete":        spacedDoorsJSON("/api/tasks/batch-complete", func(a spacedDoorsAim) string { return `{"ids":["` + spacedDoorsTask(a) + `"]}` }),
+	"POST /api/tasks/batch-tag": spacedDoorsJSON("/api/tasks/batch-tag", func(a spacedDoorsAim) string {
+		return `{"ids":["` + spacedDoorsTask(a) + `"],"add":["sneaked"]}`
+	}),
+	"POST /api/tasks/batch-update": spacedDoorsJSON("/api/tasks/batch-update", func(a spacedDoorsAim) string {
+		return `{"tasks":[{"id":"` + spacedDoorsTask(a) + `","title":"Sneaked"}]}`
+	}),
+	"POST /api/tasks/reorder": spacedDoorsJSON("/api/tasks/reorder", func(a spacedDoorsAim) string {
+		return `{"moves":[{"id":"` + spacedDoorsTask(a) + `","after":"","before":""}]}`
+	}),
+	"POST /api/tasks/restore": spacedDoorsJSON("/api/tasks/restore", func(a spacedDoorsAim) string {
+		return `{"tasks":[{"id":"` + spacedDoorsTask(a) + `","title":"Sneaked"}]}`
+	}),
+	"POST /api/tasks/import": spacedDoorsJSON("/api/tasks/import", func(a spacedDoorsAim) string {
+		return `{"file":{"tasks":[{"id":"` + spacedDoorsTask(a) + `","title":"Sneaked"}]},"list":"` + spacedDoorsList(a) + `"}`
+	}),
+	"POST /tasks/rename": spacedDoorsForm("/tasks/rename", func(a spacedDoorsAim) url.Values { return url.Values{"tag": {a.Word}, "new_name": {"stolen"}} }),
+	"POST /tasks/new-list": spacedDoorsForm("/tasks/new-list", func(a spacedDoorsAim) url.Values {
+		return url.Values{"name": {"sneaked"}, "for": {spacedDoorsFor(a)}}
+	}),
+	"POST /tasks/rename-list": spacedDoorsForm("/tasks/rename-list", func(a spacedDoorsAim) url.Values {
+		return url.Values{"list": {spacedDoorsList(a)}, "new_name": {"stolen"}}
+	}),
+	"POST /tasks/delete-list": spacedDoorsForm("/tasks/delete-list", func(a spacedDoorsAim) url.Values {
+		return url.Values{"list": {spacedDoorsList(a)}, "to": {""}, "confirm": {"general#0"}}
+	}),
+	"POST /tasks/share-list":  spacedDoorsForm("/tasks/share-list", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}} }),
+	"POST /tasks/list-for":    spacedDoorsForm("/tasks/list-for", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}, "for": {"bob"}} }),
+	"POST /tasks/pin-list":    spacedDoorsForm("/tasks/pin-list", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}, "pin": {"1"}} }),
+	"POST /tasks/pin-order":   spacedDoorsForm("/tasks/pin-order", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}} }),
+	"POST /tasks/follow-list": spacedDoorsForm("/tasks/follow-list", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}, "follow": {"1"}} }),
 }
 
-// spacedDoorsExempt: the routes with such a name in their path that take
-// nothing of the wiki's places, and why.
+// spacedDoorsExempt: the routes the probe doesn't ask, and why: none
+// takes a page, a folder, an upload, a version, a space, a list or a
+// task of the wiki's places, or its own tests ask it of them.
 var spacedDoorsExempt = map[string]string{
-	"GET /public/{path...}": "the program's own files",
+	"/mcp":                                      "its tools: spacedtools_test.go in internal/mcp",
+	"GET /public/{path...}":                     "the program's own files",
+	"GET /api/version":                          "the program's version",
+	"GET /api/health":                           "ok, or the settings file's error",
+	"GET /login":                                "the sign-in page",
+	"POST /login":                               "signs in: a name and a password",
+	"POST /logout":                              "signs out",
+	"GET /setup":                                "the first-run page, only before the wiki is named",
+	"POST /setup":                               "the first-run page, only before the wiki is named",
+	"GET /signup":                               "asks for an account by mail, signed out",
+	"POST /signup":                              "asks for an account by mail, signed out",
+	"GET /password":                             "the caller's own password",
+	"POST /password":                            "the caller's own password",
+	"GET /password/forgot":                      "asks for a reset link by mail, signed out",
+	"POST /password/forgot":                     "asks for a reset link by mail, signed out",
+	"GET /welcome/{token}":                      "a link's own page: sets one password",
+	"POST /welcome/{token}":                     "a link's own page: sets one password",
+	"GET /notifications":                        "the caller's own mail choices",
+	"POST /notifications":                       "the caller's own mail choices",
+	"POST /email":                               "the caller's own mail address",
+	"POST /email/resend":                        "the caller's own mail address",
+	"GET /email/confirm/{token}":                "the caller's own mail address",
+	"POST /email/confirm/{token}":               "the caller's own mail address",
+	"POST /updates/read":                        "the caller's own news, marked read",
+	"POST /updates/unread":                      "the caller's own news, marked unread",
+	"POST /api/notes":                           "makes the caller's own note",
+	"GET /private":                              "redirects to the caller's own private home, made at the first visit",
+	"POST /example-pages":                       "the shared example pages and the home page's line to them, nothing of a space's",
+	"POST /groups":                              "makes a group of the caller's, of no place yet",
+	"POST /groups/includes":                     "an admin's: what a group is made of, names only",
+	"POST /spaces":                              "makes a space of the caller's, of no place yet",
+	"GET /usage":                                "counts of the wiki's use, for admins: numbers and user names",
+	"POST /assistant/token":                     "the caller's own MCP token",
+	"POST /assistant/revoke":                    "the caller's own MCP token",
+	"POST /assistant/connections/{id}/revoke":   "the caller's own connections",
+	"POST /assistant/connections/{id}/change":   "the caller's own connections",
+	"GET /.well-known/oauth-protected-resource": "OAuth's own metadata",
+	"GET /.well-known/oauth-protected-resource/mcp": "OAuth's own metadata",
+	"GET /.well-known/oauth-authorization-server":   "OAuth's own metadata",
+	"POST /oauth/register":                          "OAuth: a client's own registration",
+	"GET /oauth/authorize":                          "OAuth: the caller's own consent",
+	"POST /oauth/authorize":                         "OAuth: the caller's own consent",
+	"POST /oauth/token":                             "OAuth: the caller's own tokens",
+	"POST /oauth/revoke":                            "OAuth: the caller's own tokens",
+	"GET /admin":                                    "admins only: names and roles, no page",
+	"GET /admin/users":                              "admins only: names and roles, no page",
+	"GET /admin/wiki":                               "admins only: the wiki's settings, no page",
+	"POST /admin/wiki/timezone":                     "admins only: the wiki's settings, no page",
+	"POST /admin/wiki/listed-spaces":                "admins only: the wiki's settings, no page",
+	"POST /admin/wiki/editor":                       "admins only: the wiki's settings, no page",
+	"POST /admin/users/invite":                      "admins only: a user's account",
+	"POST /admin/users/{name}/disable":              "admins only: a user's account",
+	"POST /admin/users/{name}/enable":               "admins only: a user's account",
+	"POST /admin/users/{name}/email":                "admins only: a user's account",
+	"POST /admin/users/{name}/groups":               "admins only: a user's account",
+	"POST /admin/users/{name}/remove":               "admins only: a user's account",
+	"POST /admin/users/{name}/reset":                "admins only: a user's account",
+	"POST /admin/users/{name}/revoke":               "admins only: a user's account",
+	"POST /admin/users/{name}/role":                 "admins only: a user's account",
+}
+
+// spacedDoorsGet: a GET of the path the place gives.
+func spacedDoorsGet(target func(a spacedDoorsAim) string) spacedDoorsProbe {
+	return func(a spacedDoorsAim) spacedDoorsReq { return spacedDoorsReq{path: target(a)} }
+}
+
+// spacedDoorsForm: a post to path of the form the place gives.
+func spacedDoorsForm(path string, form func(a spacedDoorsAim) url.Values) spacedDoorsProbe {
+	return func(a spacedDoorsAim) spacedDoorsReq { return spacedDoorsReq{path: path, form: form(a)} }
+}
+
+// spacedDoorsJSON: a request to path with the JSON body the place gives.
+func spacedDoorsJSON(path string, body func(a spacedDoorsAim) string) spacedDoorsProbe {
+	return func(a spacedDoorsAim) spacedDoorsReq { return spacedDoorsReq{path: path, json: body(a)} }
+}
+
+// spacedDoorsTaskJSON: a request to the place's task's door at suffix,
+// with the JSON body ("" none).
+func spacedDoorsTaskJSON(suffix, body string) spacedDoorsProbe {
+	return func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/api/tasks/" + spacedDoorsTask(a) + suffix, json: body}
+	}
 }
 
 // spacedDoorsAt: the door at prefix, aimed at the place's page.
 func spacedDoorsAt(prefix string, form url.Values) spacedDoorsProbe {
-	return func(a wikitest.DoorsAim, _ string) (string, url.Values) { return prefix + a.Rel, form }
+	return func(a spacedDoorsAim) spacedDoorsReq { return spacedDoorsReq{path: prefix + a.Rel, form: form} }
 }
 
 // spacedDoorsVersion: the door at prefix, aimed at the place's page at
 // its store's head.
 func spacedDoorsVersion(prefix string) spacedDoorsProbe {
-	return func(a wikitest.DoorsAim, head string) (string, url.Values) {
-		return prefix + a.Rel + "/" + head, url.Values{}
+	return func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: prefix + a.Rel + "/" + a.Head, form: url.Values{}}
 	}
 }
 
 // spacedDoorsSpace: the door at prefix+<space>+suffix, the space the one
 // its address names: a private space by its own name (journal).
 func spacedDoorsSpace(prefix, suffix string, form url.Values) spacedDoorsProbe {
-	return func(a wikitest.DoorsAim, _ string) (string, url.Values) {
+	return func(a spacedDoorsAim) spacedDoorsReq {
 		name := a.Addr
 		if _, own, ok := strings.Cut(a.Addr, "/"); ok && strings.HasPrefix(a.Addr, "~") {
 			name = own
 		}
-		return prefix + name + suffix, form
+		return spacedDoorsReq{path: prefix + name + suffix, form: form}
 	}
 }
 
-// spacedDoorsRoutes: every route the package registers whose path takes
-// a name (slug, path, rest, space, file, task), read from its source as
-// tests/test_places.py reads it.
+// spacedDoorsTask: the place's task's id, one no task has where it has
+// none.
+func spacedDoorsTask(a spacedDoorsAim) string {
+	if a.Task == "" {
+		return spacedDoorsFree
+	}
+	return a.Task
+}
+
+// spacedDoorsDraft: the place's page left uncommitted, its page where it
+// has none.
+func spacedDoorsDraft(a spacedDoorsAim) string {
+	if a.Draft == "" {
+		return a.Rel
+	}
+	return a.Draft
+}
+
+// spacedDoorsFor: the place a form's "for" names for the place's space:
+// the main space "", a private space of the asker's by its name, a
+// group's by its address; alice's home as no group's ~alice (no "for"
+// names another user's home).
+func spacedDoorsFor(a spacedDoorsAim) string {
+	switch {
+	case a.Addr == "main":
+		return ""
+	case strings.HasPrefix(a.Addr, "~alice/"):
+		return "private:" + strings.TrimPrefix(a.Addr, "~alice/")
+	}
+	return "group:" + a.Addr
+}
+
+// spacedDoorsZip: a zip of one note, for the import's door.
+var spacedDoorsZip = func() string {
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	f, _ := z.Create("note.md")
+	_, _ = f.Write([]byte("# Note\n\nsneaked\n"))
+	_ = z.Close()
+	return b.String()
+}()
+
+// body: the request's body and its type ("" none).
+func (r spacedDoorsReq) body(t *testing.T) (string, string) {
+	t.Helper()
+	switch {
+	case r.upload[0] != "":
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		for k, vs := range r.form {
+			for _, v := range vs {
+				if err := mw.WriteField(k, v); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		fw, err := mw.CreateFormFile("file", r.upload[0])
+		if err == nil {
+			_, err = fw.Write([]byte(r.upload[1]))
+		}
+		if err != nil || mw.Close() != nil {
+			t.Fatal(err)
+		}
+		return b.String(), mw.FormDataContentType()
+	case r.json != "":
+		return r.json, "application/json"
+	case r.raw != "":
+		return r.raw, "text/plain"
+	case r.form != nil:
+		return r.form.Encode(), "application/x-www-form-urlencoded"
+	}
+	return "", ""
+}
+
+// spacedDoorsRoutes: every route the package registers, read from its
+// source as tests/test_places.py reads it.
 func spacedDoorsRoutes(t *testing.T) []string {
 	t.Helper()
 	files, err := filepath.Glob("*.go")
@@ -126,7 +432,6 @@ func spacedDoorsRoutes(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	route := regexp.MustCompile(`HandleFunc\("([^"]+)"`)
-	named := regexp.MustCompile(`\{(slug|path|rest|space|file|task)(\.\.\.)?\}`)
 	var out []string
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
@@ -137,7 +442,7 @@ func spacedDoorsRoutes(t *testing.T) []string {
 			t.Fatal(err)
 		}
 		for _, m := range route.FindAllStringSubmatch(string(b), -1) {
-			if named.MatchString(m[1]) && !slices.Contains(out, m[1]) {
+			if !slices.Contains(out, m[1]) {
 				out = append(out, m[1])
 			}
 		}
@@ -146,19 +451,25 @@ func spacedDoorsRoutes(t *testing.T) []string {
 	return out
 }
 
-// Every route whose path takes a page, a folder, an upload, a version or
-// a space's name has a row in the doors' probe, or is exempt; no row is
-// of a route there isn't.
+// Every route the package registers has a row in the doors' probe, or is
+// exempt with its reason, so a new route fails here until it is put in
+// one; no row or exempt entry is of a route there isn't.
 func TestSpacedDoorsCoverEveryRoute(t *testing.T) {
 	routes := spacedDoorsRoutes(t)
-	for _, r := range routes {
-		if _, ok := spacedDoorsRows[r]; !ok && spacedDoorsExempt[r] == "" {
-			t.Errorf("route %s: no row in spacedDoorsRows, nor exempt", r)
+	rowed := map[string]bool{}
+	for key := range spacedDoorsRows {
+		route, _, _ := strings.Cut(key, "#")
+		rowed[route] = true
+		if !slices.Contains(routes, route) {
+			t.Errorf("row %s: no such route", key)
 		}
 	}
-	for r := range spacedDoorsRows {
-		if !slices.Contains(routes, r) {
-			t.Errorf("row of %s: no such route", r)
+	for _, r := range routes {
+		if !rowed[r] && spacedDoorsExempt[r] == "" {
+			t.Errorf("route %s: no row in spacedDoorsRows, nor exempt", r)
+		}
+		if rowed[r] && spacedDoorsExempt[r] != "" {
+			t.Errorf("route %s: both a row and exempt", r)
 		}
 	}
 	for r := range spacedDoorsExempt {
@@ -187,53 +498,68 @@ func spacedDoorsSideOf(t *testing.T, wk *wiki.Wiki, l place.StoreLayout) *spaced
 	return &spacedDoorsSide{wk: wk, l: l, h: web(wk).NewHandler(), bearer: tokens.Access}
 }
 
-// head: the commit head of the store that keeps the place a (main's for
-// a place no store keeps).
-func (s *spacedDoorsSide) head(t *testing.T, a wikitest.DoorsAim) string {
+// aim: the place a with the commit head of the store that keeps it
+// (main's for a place no store keeps).
+func (s *spacedDoorsSide) aim(t *testing.T, a wikitest.DoorsAim) spacedDoorsAim {
 	t.Helper()
-	dir := s.wk.Store.Cfg.Data
+	dir, key := s.wk.Store.Cfg.Data, ""
 	if s.l == place.SpaceStores {
-		key, _, ok := place.StoreOf(place.SpaceStores, a.Rel)
-		if !ok {
+		var ok bool
+		if key, _, ok = place.StoreOf(place.SpaceStores, a.Rel); !ok {
 			key = "main"
 		}
-		dir = filepath.Join(dir, filepath.FromSlash(string(key)))
+		dir = filepath.Join(dir, filepath.FromSlash(key))
 	}
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
 	if err != nil {
 		t.Fatalf("git rev-parse in %s: %v", dir, err)
 	}
-	return strings.TrimSpace(string(out))
+	head := strings.TrimSpace(string(out))
+	at := head // form D: <hash>@<store>, the bare hash in OneStore's one store ""
+	if key != "" {
+		at += "@" + key
+	}
+	return spacedDoorsAim{a, head, at, wikitest.DoorsAims(s.l)["main"].Rel}
 }
 
-// ask: the probe of route aimed at a, as who: a user's session, "" a
-// visitor, "conn" alice's connection given dev alone.
-func (s *spacedDoorsSide) ask(t *testing.T, route, who string, a wikitest.DoorsAim) *httptest.ResponseRecorder {
+// ask: the probe of key (a route, or a route and "#…") aimed at a, as
+// who: a user's session, "" a visitor, "conn" alice's connection given
+// dev alone; its answer, and what was asked (path and body).
+func (s *spacedDoorsSide) ask(t *testing.T, key, who string, a wikitest.DoorsAim) (*httptest.ResponseRecorder, string) {
 	t.Helper()
-	target, form := spacedDoorsRows[route](a, s.head(t, a))
+	req := spacedDoorsRows[key](s.aim(t, a))
+	route, _, _ := strings.Cut(key, "#")
 	method, _, _ := strings.Cut(route, " ")
-	header := http.Header{}
+	body, ctype := req.body(t)
+	r := httptest.NewRequest(method, req.path, strings.NewReader(body))
+	r.Host = "localhost"
+	if ctype != "" {
+		r.Header.Set("Content-Type", ctype)
+	}
 	switch who {
 	case "":
 	case "conn":
-		header.Set("Authorization", "Bearer "+s.bearer)
+		r.Header.Set("Authorization", "Bearer "+s.bearer)
 	default:
-		header.Set("Cookie", gateSession(t, s.wk, who).String())
+		r.Header.Set("Cookie", gateSession(t, s.wk, who).String())
 	}
-	return gatesDo(t, s.h, method, "localhost", target, header, form)
+	w := httptest.NewRecorder()
+	s.h.ServeHTTP(w, r)
+	return w, req.path + "\n" + body
 }
 
 // spacedDoorsAnswer: what of a door's answer may tell a place: its status,
 // whether it sends elsewhere and names the page there or in its text (as
 // the asker's layout spells it), and the words it holds of the places
-// the asker doesn't see.
+// the asker doesn't see (but not those it was asked, which a search
+// echoes).
 type spacedDoorsAnswer struct {
 	Code                     int
 	Sends, SendsThere, Names bool
 	Words                    []string
 }
 
-func spacedDoorsAnswerOf(w *httptest.ResponseRecorder, a wikitest.DoorsAim, unseen []string) spacedDoorsAnswer {
+func spacedDoorsAnswerOf(w *httptest.ResponseRecorder, asked string, a wikitest.DoorsAim, unseen []string) spacedDoorsAnswer {
 	body, loc := w.Body.String(), w.Header().Get("Location")
 	names := func(s string) bool {
 		return strings.Contains(s, a.Rel) || strings.Contains(s, url.PathEscape(a.Rel)) || strings.Contains(s, strings.ReplaceAll(a.Rel, "~", "%7E"))
@@ -241,7 +567,7 @@ func spacedDoorsAnswerOf(w *httptest.ResponseRecorder, a wikitest.DoorsAim, unse
 	locPath, _, _ := strings.Cut(loc, "?")
 	ans := spacedDoorsAnswer{Code: w.Code, Sends: loc != "", SendsThere: names(locPath), Names: names(body)}
 	for _, word := range unseen {
-		if strings.Contains(body, word) || strings.Contains(loc, word) {
+		if (strings.Contains(body, word) || strings.Contains(loc, word)) && !strings.Contains(asked, word) {
 			ans.Words = append(ans.Words, word)
 		}
 	}
@@ -263,22 +589,57 @@ var spacedDoorsAsks = []struct {
 	{"alice", wikitest.DoorsNoOnes, []string{"Dev"}},
 }
 
-// spacedDoorsUnlike: the answers that differ from their OneStore twin's
-// by the layout's own folders, alike whatever the place holds, and why.
+// spacedDoorsUnlike: the statuses that differ from their OneStore twin's
+// by the layout's own folders, alike whatever the place holds, and why;
+// the rest of the answer is held to the twin's still.
 var spacedDoorsUnlike = map[string]string{
 	// A private space's folder is a store's (SpaceTopByName, by its names
 	// alone): Move folder… refuses it as a space's own folder (400) for
-	// any ~/<user>/<name>, there or not, where OneStore's
-	// spaces/~/alice/journal is no space's top to who isn't alice (404).
+	// any ~/<user>/<name>, there or not (TestSpacedMoveFolderTellsNoSpace),
+	// where OneStore's spaces/~/alice/journal is no space's top to who
+	// isn't alice (404).
 	"POST /move-folder/{path...} bob journal": "a store's folder is a space's top",
+}
+
+// spacedDoorsOwnTest: the doors whose answer to who may not see a place
+// differs from their OneStore twin's by the layout's own commits, and
+// the test that holds it instead. A store's head commit under SpaceStores
+// changed its own place's files alone; OneStore's one head changed every
+// place's, some the asker sees (an undo of it is refused naming those).
+var spacedDoorsOwnTest = map[string]string{
+	"POST /changes/undo":    "TestSpacedUndoTellsNoVersion",
+	"POST /changes/undo#at": "TestSpacedUndoTellsNoVersion",
+}
+
+// spacedDoorsChanged: the files of now that aren't as in was (or gone),
+// by their path under data; and whether one of them held a word of unseen.
+func spacedDoorsChanged(data string, was, now map[string]string, unseen []string) (paths []string, touched bool) {
+	for p, text := range was {
+		if now[p] == text {
+			continue
+		}
+		rel, _ := filepath.Rel(data, p)
+		paths = append(paths, rel)
+		touched = touched || slices.ContainsFunc(unseen, func(w string) bool { return strings.Contains(text, w) })
+	}
+	for p := range now {
+		if _, ok := was[p]; !ok {
+			rel, _ := filepath.Rel(data, p)
+			paths = append(paths, rel)
+		}
+	}
+	slices.Sort(paths)
+	return paths, touched
 }
 
 // Under SpaceStores every door answers who may not see a place as its
 // OneStore twin answers the same probe of the same place (a no one's
 // place, which has none, as the same wiki without its files): its status,
 // whether it sends elsewhere and names the page; neither tells a word of
-// a place the asker doesn't see; a refused write leaves every wiki's
-// files as they were.
+// a place the asker doesn't see. A refused write leaves every wiki's
+// files as they were; what alice writes at no one's places changes the
+// same files of both wikis she is asked on, none of a place she doesn't
+// see.
 func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
 	spacedWk, twinWk, bareWk := wikitest.DoorsTwins(t)
 	spaced, twin := spacedDoorsSideOf(t, spacedWk, place.SpaceStores), spacedDoorsSideOf(t, twinWk, place.OneStore)
@@ -288,42 +649,102 @@ func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
 	for _, side := range []*spacedDoorsSide{spaced, twin, bare} {
 		before[side] = wikitest.DoorsFiles(t, side.wk)
 	}
-	for _, route := range spacedDoorsRoutes(t) {
-		if spacedDoorsRows[route] == nil {
-			continue
+	keys := slices.Sorted(maps.Keys(spacedDoorsRows))
+	for _, ask := range spacedDoorsAsks {
+		var unseen []string
+		for _, u := range ask.unseen {
+			unseen = append(unseen, spacedAims[u].Word)
 		}
-		for _, ask := range spacedDoorsAsks {
-			var unseen []string
-			for _, u := range ask.unseen {
-				unseen = append(unseen, spacedAims[u].Word)
-			}
+		for _, key := range keys {
 			for _, at := range ask.places {
 				other, otherAim := twin, twinAims[at]
 				if slices.Contains(wikitest.DoorsNoOnes, at) {
 					other, otherAim = bare, spacedAims[at]
 				}
-				got := spacedDoorsAnswerOf(spaced.ask(t, route, ask.who, spacedAims[at]), spacedAims[at], unseen)
-				want := spacedDoorsAnswerOf(other.ask(t, route, ask.who, otherAim), otherAim, unseen)
+				gotW, gotAsked := spaced.ask(t, key, ask.who, spacedAims[at])
+				wantW, wantAsked := other.ask(t, key, ask.who, otherAim)
+				got := spacedDoorsAnswerOf(gotW, gotAsked, spacedAims[at], unseen)
+				want := spacedDoorsAnswerOf(wantW, wantAsked, otherAim, unseen)
 				if len(got.Words) > 0 || len(want.Words) > 0 {
-					t.Errorf("%s by %q at %s tells %v (its twin %v)", route, ask.who, at, got.Words, want.Words)
+					t.Errorf("%s by %q at %s tells %v (its twin %v)", key, ask.who, at, got.Words, want.Words)
 				}
 				got.Words, want.Words = nil, nil
-				if !reflect.DeepEqual(got, want) && spacedDoorsUnlike[route+" "+ask.who+" "+at] == "" {
-					t.Errorf("%s by %q at %s: %+v, its twin %+v", route, ask.who, at, got, want)
+				if spacedDoorsUnlike[key+" "+ask.who+" "+at] != "" {
+					got.Code = want.Code
+				}
+				if !reflect.DeepEqual(got, want) && (spacedDoorsOwnTest[key] == "" || other == bare) {
+					t.Errorf("%s by %q at %s: %+v, its twin %+v", key, ask.who, at, got, want)
 				}
 			}
 		}
+		changed := map[*spacedDoorsSide][]string{}
+		for side, files := range before {
+			now := wikitest.DoorsFiles(t, side.wk)
+			paths, touched := spacedDoorsChanged(side.wk.Store.Cfg.Data, files, now, unseen)
+			if touched || ask.who != "alice" && len(paths) > 0 {
+				t.Errorf("%q's writes under %v changed %v", ask.who, side.l, paths)
+			}
+			changed[side], before[side] = paths, now
+		}
+		if !slices.Equal(changed[spaced], changed[bare]) {
+			t.Errorf("%q's writes changed %v spaced, %v bare", ask.who, changed[spaced], changed[bare])
+		}
 	}
-	for side, files := range before {
-		if now := wikitest.DoorsFiles(t, side.wk); !maps.Equal(now, files) {
-			t.Errorf("a refused write changed the files under %v", side.l)
+}
+
+// Move folder… tells bob nothing of alice's private spaces: a folder
+// ~/alice/<name> is refused alike whether she has that space (journal)
+// or not (nope).
+func TestSpacedMoveFolderTellsNoSpace(t *testing.T) {
+	spacedWk, _, _ := wikitest.DoorsTwins(t)
+	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
+	journal := wikitest.DoorsAims(place.SpaceStores)["journal"]
+	nope := wikitest.DoorsAim{Folder: "~/alice/nope"}
+	key := "POST /move-folder/{path...}"
+	there, _ := spaced.ask(t, key, "bob", journal)
+	gone := gatesDo(t, spaced.h, "POST", "localhost", "/move-folder/"+nope.Folder, http.Header{"Cookie": {gateSession(t, spacedWk, "bob").String()}},
+		url.Values{"path": {nope.Folder + "-moved"}, "confirmed": {"1"}})
+	if there.Code != gone.Code || there.Header().Get("Location") != "" || gone.Header().Get("Location") != "" ||
+		strings.ReplaceAll(there.Body.String(), "journal", "nope") != gone.Body.String() {
+		t.Errorf("bob's move of ~/alice/journal: %d %.200q; of ~/alice/nope: %d %.200q", there.Code, there.Body.String(), gone.Code, gone.Body.String())
+	}
+}
+
+// An undo tells who may not see a place nothing of its store's head
+// commit: it is answered as an undo of a commit no store has, by the
+// bare hash and by <hash>@<store> alike.
+func TestSpacedUndoTellsNoVersion(t *testing.T) {
+	spacedWk, _, _ := wikitest.DoorsTwins(t)
+	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
+	aims := wikitest.DoorsAims(place.SpaceStores)
+	for _, ask := range spacedDoorsAsks[:3] {
+		header := http.Header{}
+		switch ask.who {
+		case "":
+		case "conn":
+			header.Set("Authorization", "Bearer "+spaced.bearer)
+		default:
+			header.Set("Cookie", gateSession(t, spacedWk, ask.who).String())
+		}
+		for _, at := range ask.places {
+			a := spaced.aim(t, aims[at])
+			missing := strings.Repeat("0", len(a.Head))
+			for _, c := range [][2]string{{a.Head, missing}, {a.At, strings.Replace(a.At, a.Head, missing, 1)}} {
+				answer := func(sha string) spacedDoorsAnswer {
+					w := gatesDo(t, spaced.h, "POST", "localhost", "/changes/undo?sha="+url.QueryEscape(sha), header, url.Values{})
+					return spacedDoorsAnswerOf(w, "", a.DoorsAim, nil)
+				}
+				if got, want := answer(c[0]), answer(c[1]); !reflect.DeepEqual(got, want) {
+					t.Errorf("undo of %s by %q: %+v; of no store's commit %+v", c[0], ask.who, got, want)
+				}
+			}
 		}
 	}
 }
 
 // The doors' probe asks something: on both wikis alice reads every
-// place's page and has her private space journal, bob reads the main
-// space's, and alice's connection reads dev's upload.
+// place's page, task and draft, and has her private space journal, bob
+// reads the main space's, and alice's connection reads dev's upload.
 func TestSpacedDoorsAskSomething(t *testing.T) {
 	spacedWk, twinWk, _ := wikitest.DoorsTwins(t)
 	for _, side := range []*spacedDoorsSide{spacedDoorsSideOf(t, spacedWk, place.SpaceStores), spacedDoorsSideOf(t, twinWk, place.OneStore)} {
@@ -331,9 +752,11 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 		for _, c := range []struct{ route, who, at string }{
 			{"GET /page/{slug...}", "alice", "main"}, {"GET /page/{slug...}", "alice", "dev"}, {"GET /page/{slug...}", "alice", "home"},
 			{"GET /page/{slug...}", "alice", "journal"}, {"GET /private/{space}", "alice", "journal"}, {"GET /page/{slug...}", "bob", "main"},
-			{"GET /uploads/{path...}", "conn", "dev"},
+			{"GET /uploads/{path...}", "conn", "dev"}, {"GET /api/tasks#all", "alice", "dev"}, {"GET /api/tasks#all", "alice", "home"},
+			{"GET /api/tasks#all", "alice", "journal"}, {"GET /diff-uncommitted/{slug...}", "alice", "journal"},
+			{"GET /api/uncommitted", "alice", "dev"}, {"GET /search", "alice", "home"},
 		} {
-			w := side.ask(t, c.route, c.who, aims[c.at])
+			w, _ := side.ask(t, c.route, c.who, aims[c.at])
 			if c.route == "GET /private/{space}" { // her space's home, made at the first visit
 				if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/"+aims[c.at].Folder+"/index" {
 					t.Errorf("%v: her private space journal: %d %q", side.l, w.Code, w.Header().Get("Location"))
@@ -362,4 +785,19 @@ func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
 	if body := gatesDo(t, spaced.h, "GET", "localhost", "/changes", header, nil).Body.String(); strings.Contains(body, journal) {
 		t.Errorf("/changes tells bob %s", journal)
 	}
+}
+
+// spacedDoorsList: the address of a's list "general" as alice names it
+// (her own spaces' as private/...); bob's private/... is his own list, so
+// his asks of her lists are asks of his, on both wikis alike.
+func spacedDoorsList(a spacedDoorsAim) string {
+	switch a.Addr {
+	case "main":
+		return "general"
+	case "~alice":
+		return "private/general"
+	case "~alice/journal":
+		return "private/journal/general"
+	}
+	return a.Addr + "/general"
 }

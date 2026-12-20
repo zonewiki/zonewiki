@@ -21,10 +21,15 @@ import (
 // DoorsAim: a place of the doors' probe as one layout keeps it: Rel its
 // page (DoorsPage), Folder its folder (its upload _assets/x.png), Addr
 // its upload address's space (/uploads/<Addr>/x.png), Word the word only
-// its files hold.
+// its files hold, Task the id of the task in its Inbox, titled with its
+// word ("" for a place without one), Draft its page left uncommitted
+// (DoorsDraft in its folder; "" for a no one's place).
 type DoorsAim struct {
-	Rel, Folder, Addr, Word string
+	Rel, Folder, Addr, Word, Task, Draft string
 }
+
+// DoorsDraft: the name of each place's page left uncommitted.
+const DoorsDraft = "draftling"
 
 // DoorsNoOnes: the probe's places that are no one's under SpaceStores
 // (design-R7 section 6), as spelled there: a folded case of a store's
@@ -45,9 +50,9 @@ func DoorsAims(l place.StoreLayout) map[string]DoorsAim {
 	journal, _ := l.PrivateSpaceFolder("alice", "journal")
 	aims := map[string]DoorsAim{
 		"main":    {Folder: l.MainFolder(), Addr: "main", Word: "maizeword"},
-		"dev":     {Folder: l.SpaceFolder("dev"), Addr: "dev", Word: "devword"},
-		"home":    {Folder: l.UserFolder("alice"), Addr: "~alice", Word: "homeword"},
-		"journal": {Folder: journal, Addr: "~alice/journal", Word: "journalword"},
+		"dev":     {Folder: l.SpaceFolder("dev"), Addr: "dev", Word: "devword", Task: "d0000000-0000-4000-8000-00000000000d"},
+		"home":    {Folder: l.UserFolder("alice"), Addr: "~alice", Word: "homeword", Task: "d0000000-0000-4000-8000-00000000000e"},
+		"journal": {Folder: journal, Addr: "~alice/journal", Word: "journalword", Task: "d0000000-0000-4000-8000-00000000000f"},
 	}
 	for _, name := range DoorsNoOnes {
 		if l == place.SpaceStores {
@@ -63,6 +68,9 @@ func DoorsAims(l place.StoreLayout) map[string]DoorsAim {
 		default:
 			a.Rel = a.Folder + "/" + DoorsPage // as spelled: dev/../main/quillon, main//quillon
 		}
+		if !slices.Contains(DoorsNoOnes, name) {
+			a.Draft = strings.TrimPrefix(a.Folder+"/"+DoorsDraft, "/")
+		}
 		aims[name] = a
 	}
 	return aims
@@ -72,7 +80,8 @@ func DoorsAims(l place.StoreLayout) map[string]DoorsAim {
 // ~/alice/home and ~/alice/journal, twin under OneStore, and bare as
 // spaced but without the files of no one's places, all with git: in each
 // the page DoorsPage and the upload _assets/x.png of every place of
-// DoorsAims, holding its word, committed (no one's put there after, by
+// DoorsAims, holding its word, and its task (DoorsAim.Task), committed,
+// and its draft (DoorsAim.Draft) not (no one's put there after, by
 // hand: no store keeps them under SpaceStores); alice in the group dev
 // with her private space journal, bob in none. A no one's place has no
 // twin under OneStore, where its spelling is the main space's or a
@@ -114,8 +123,14 @@ func doorsWiki(t *testing.T, spaced, noOnes bool) *wiki.Wiki {
 				continue
 			}
 			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_assets", "x.png"))), a.Word)
+			if a.Task != "" {
+				doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_tasks", "tasks.json"))),
+					`[{"id":"`+a.Task+`","title":"X `+a.Word+`","created_by":"alice","comments":[{"id":"c0000000","at":"2026-01-01T00:00","by":"alice","text":"Y `+a.Word+`"}]}]`)
+			}
 		}
-		if !byHand {
+		if byHand {
+			doorsDrafts(t, wk, aims)
+		} else {
 			wk.Store.Cfg.Caps.History = true
 			if err := wk.Store.GitSetup(); err != nil {
 				t.Fatal(err)
@@ -123,6 +138,16 @@ func doorsWiki(t *testing.T, spaced, noOnes bool) *wiki.Wiki {
 		}
 	}
 	return wk
+}
+
+// doorsDrafts: each place's draft (DoorsAim.Draft) in wk, holding its word.
+func doorsDrafts(t *testing.T, wk *wiki.Wiki, aims map[string]DoorsAim) {
+	t.Helper()
+	for _, a := range aims {
+		if a.Draft != "" {
+			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(a.Draft+".md")), "# Draft "+a.Word+"\n")
+		}
+	}
 }
 
 // doorsTopFile: the no one's place of DoorsNoOnes that is a file at the
