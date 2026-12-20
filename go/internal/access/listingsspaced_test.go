@@ -1,7 +1,6 @@
 package access
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -78,18 +77,6 @@ func TestListingsSpacedFoldersOwnersAndStrays(t *testing.T) {
 	}
 }
 
-// listingsSpacedUsersSeen: the test skipped while the router sees nothing
-// in ~: the name rules the pages are opened on (pageRules) are still
-// OneStore's, which refuse every rel starting with "~" at the top, so the
-// users' stores hold nothing a listing can see. R7d makes them the
-// layout's; the join removes this skip once it lands.
-func listingsSpacedUsersSeen(t *testing.T, ac *Access) {
-	t.Helper()
-	if folders, err := ac.wikiPages().Folders(context.Background(), place.UserMark); err == nil && len(folders) == 0 {
-		t.Skip("the users' stores hold nothing the name rules let through: R7d's layout name rules")
-	}
-}
-
 // Under SpaceStores the users' stores are listed in ~ and in each user's
 // folder there: each a place's folder with its owner; the folder of no
 // user is stray (~/ghost), a private space's store never, with its file
@@ -97,7 +84,6 @@ func listingsSpacedUsersSeen(t *testing.T, ac *Access) {
 // names (round 1, M3).
 func TestListingsSpacedUsersStores(t *testing.T) {
 	ac := listingsSpacedAccess(t)
-	listingsSpacedUsersSeen(t, ac)
 	want := []string{"attic", "dev", "main", "~/alice/home", "~/alice/journal", "~/alice/trips", "~/ghost/home"}
 	if got, err := ac.foldersOnDisk(); err != nil || !slices.Equal(got, want) {
 		t.Errorf("foldersOnDisk = %q, %v, want %q", got, err, want)
@@ -176,18 +162,6 @@ func TestListingsSpacedPrivateSpaceWithoutItsFile(t *testing.T) {
 	}
 }
 
-// listingsSpacedTaskStoreOnLayout: the test skipped while the task
-// store keeps its files in OneStore's folders (TaskFiles.Folder is
-// place.OwnerFolder: spaces/dev for dev's), whose rels no store holds
-// under SpaceStores. R7d puts it on the layout; the join removes this
-// skip once it lands.
-func listingsSpacedTaskStoreOnLayout(t *testing.T, ac *Access) {
-	t.Helper()
-	if dev := taskmodel.SpaceOwner("dev"); ac.TaskFiles.Folder(dev) != ac.Layout().OwnerFolder(dev) {
-		t.Skip("the task store's folders are OneStore's: R7d's TaskFiles.Folder")
-	}
-}
-
 // While the task store's folders are not the layout's, whose a task's
 // files are can't be told (a task of dev would read as no task, its
 // files main's): no folder keeps any (design-R7 R7e round 1, M2).
@@ -200,13 +174,35 @@ func TestListingsSpacedTaskFilesNoOnesOffTheLayout(t *testing.T) {
 	}
 }
 
+// A claimed id's files are kept in no folder while the task store keeps
+// its claimant's files elsewhere than the layout's folder of them, even
+// with every owner the store reads on the layout (taskOwnerOnLayout's
+// refusal): the files would be committed where the task store never looks.
+func TestListingsSpacedClaimantOffTheLayoutKeptNowhere(t *testing.T) {
+	ac := listingsSpacedAccess(t)
+	const claimed = "0a1b2c3d-0000-4000-8000-00000000dddd"
+	if !ac.ClaimUnsaved(AsUser("alice"), claimed) {
+		t.Fatal("a free id isn't claimed")
+	}
+	users, folder := ac.TaskFiles.Users, ac.TaskFiles.Folder
+	ac.TaskFiles.Users = func() []string { return slices.DeleteFunc(users(), func(u string) bool { return u == "alice" }) }
+	ac.TaskFiles.Folder = func(o Owner) string {
+		if o == taskmodel.UserOwner("alice") {
+			return "elsewhere"
+		}
+		return folder(o)
+	}
+	if got, ok := ac.KeptFolder(place.PlaceOfTask(claimed)); ok {
+		t.Errorf("KeptFolder(claimed) = %q while the task store keeps alice's files elsewhere", got)
+	}
+}
+
 // A task's files are kept in its owner's store: an id no task has in
 // main's (main/_tasks/files/<id>), one a dialog of alice's claimed in her
 // personal space's, a task of dev in dev's (dev/_tasks/files/<id>); one
 // whose owner no store keeps (a task of the visitor's) in none.
 func TestListingsSpacedTaskOfDevKeptInDev(t *testing.T) {
 	ac := listingsSpacedAccess(t)
-	listingsSpacedTaskStoreOnLayout(t, ac)
 	const free, claimed = "0a1b2c3d-0000-4000-8000-00000000aaaa", "0a1b2c3d-0000-4000-8000-00000000bbbb"
 	if folder, ok := ac.KeptFolder(place.PlaceOfTask(free)); !ok || folder != "main/_tasks/files/"+free+"/_assets" {
 		t.Errorf("KeptFolder(free) = %q %v", folder, ok)
@@ -247,11 +243,13 @@ func TestListingsSpacedTaskOfNoStoresOwnerKeptNowhere(t *testing.T) {
 // M1), never taken for "no lists".
 func TestListingsSpacedDevListNameHidden(t *testing.T) {
 	ac := listingsSpacedAccess(t)
-	listingsSpacedTaskStoreOnLayout(t, ac)
 	putTestFile(t, ac, "dev/_tasks/lists.json", `{"lists":[{"name":"newplan"}]}`)
 	msg := "Rename #newplan to x"
 	if got := ac.HideNames(AsUser("bob"), msg, nil); got == msg {
 		t.Errorf("dev's list is named to bob: %q", got)
+	}
+	if got := ac.HideNames(AsUser("alice"), msg, nil); got != msg {
+		t.Errorf("dev's list is hidden from alice, in dev: %q", got)
 	}
 }
 
