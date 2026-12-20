@@ -443,7 +443,7 @@ The page doors are proven on two roots through the whole handler (`go/internal/w
 
 #### Landings refused across stores
 
-A landing whose files lie in two stores is refused whole (`storage.ErrAcrossStores`, "This change reaches two spaces, which are kept apart: nothing was written."), no file written anywhere in the wiki's folder; `TestTwoRootsRefusedAcrossStores` (`go/internal/web/tworootsrefused_test.go`) names each one a test reaches, the input of the step that splits them:
+A landing whose files lie in two stores is refused whole (`storage.ErrAcrossStores`, "This change reaches two spaces, which are kept apart: nothing was written."), no file written anywhere in the wiki's folder; `TestTwoRootsRefusedAcrossStores` (`go/internal/spaces/tworootsrefused_test.go`) names each one a test reaches, the input of the step that splits them:
 
 - a page moved between spaces kept in different stores (a rename to another space's name, `RenamePageOp`);
 - a folder moved so (`MoveFolderOp`);
