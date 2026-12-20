@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -17,7 +18,8 @@ import (
 // none at the top or in main. A space spelled otherwise (Journal) or a
 // group's folder spelled otherwise (Dev) is no folder of hers: none, or
 // the group's as spelled, never folded to another's. One into the main
-// space goes into main's folder, never the wiki's top (no store there).
+// space goes into main's folder and lands there, never at the wiki's top
+// (no store there).
 func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
@@ -46,8 +48,27 @@ func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 			t.Errorf("the main space, %q typed: folder %q, want %s", typed, got, want)
 		}
 	}
-	if _, err := wk.Pages.ImportOptions(alice, folder); err != nil {
-		t.Fatalf("the folder refused: %v", err)
+	importR7hLand(t, wk, alice, folder)
+	importR7hLand(t, wk, alice, wk.ImportFolder(alice, "", "", "x.zip"))
+	data := wk.Store.Cfg.Data
+	for _, rel := range []string{"~/alice/journal/my-vault/garden.md", "~/alice/journal/my-vault/index.md", "main/x/garden.md", "main/x/index.md"} {
+		if _, err := os.Stat(filepath.Join(data, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("%s: %v", rel, err)
+		}
+	}
+	for _, rel := range []string{"my-vault", "main/my-vault", "main/~", "~/alice/home/my-vault", "spaces", "x"} {
+		if _, err := os.Stat(filepath.Join(data, filepath.FromSlash(rel))); !os.IsNotExist(err) {
+			t.Errorf("%s: there (%v)", rel, err)
+		}
+	}
+}
+
+// importR7hLand: an import of a vault of two pages into folder, its
+// options taken and its pages landed as user.
+func importR7hLand(t *testing.T, wk *wiki.Wiki, user access.Asker, folder string) {
+	t.Helper()
+	if _, err := wk.Pages.ImportOptions(user, folder); err != nil {
+		t.Fatalf("the folder %s refused: %v", folder, err)
 	}
 	plan := &mdimport.Plan{
 		Pages: []mdimport.Page{{Slug: folder + "/garden", Text: "# Garden\n"}},
@@ -55,20 +76,9 @@ func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 	}
 	var err error
 	wk.Pages.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, err = wk.Pages.ImportOp(ph, alice, folder, plan, os.DirFS(t.TempDir()), "My Vault", "")
+		_, err = wk.Pages.ImportOp(ph, user, folder, plan, os.DirFS(t.TempDir()), "My Vault", "")
 	})
 	if err != nil {
-		t.Fatalf("the import: %v", err)
-	}
-	data := wk.Store.Cfg.Data
-	for _, rel := range []string{"~/alice/journal/my-vault/garden.md", "~/alice/journal/my-vault/index.md"} {
-		if _, err := os.Stat(filepath.Join(data, filepath.FromSlash(rel))); err != nil {
-			t.Errorf("%s: %v", rel, err)
-		}
-	}
-	for _, rel := range []string{"my-vault", "main/my-vault", "main/~", "~/alice/home/my-vault", "spaces"} {
-		if _, err := os.Stat(filepath.Join(data, filepath.FromSlash(rel))); !os.IsNotExist(err) {
-			t.Errorf("%s: there (%v)", rel, err)
-		}
+		t.Fatalf("the import into %s: %v", folder, err)
 	}
 }
