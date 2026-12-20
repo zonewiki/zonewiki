@@ -522,3 +522,45 @@ func TestFormatStageRewritesTasksAndRegistries(t *testing.T) {
 		t.Errorf("the staged registry: %s", got)
 	}
 }
+
+// Under umask 022, every file the stage writes or copies into the new
+// .zone (config, a space's file with its grants, a draft, secret_key, a
+// watch file State writes)
+// is owner-only, and so are their folders, as the live wiki keeps them.
+func TestFormatStageStateOwnerOnly(t *testing.T) {
+	defer syscall.Umask(syscall.Umask(0o022))
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, ".zone/drafts/alice/spaces/dev/b.json", `{"text":"unsaved"}`)
+	formatFrameWrite(t, dir, ".zone/secret_key", "key")
+	formatFrameWrite(t, dir, ".zone/watch/alice.json", `{"watch": {"spaces/dev/b": 1}}`)
+	state := filepath.Join(dir, ".zone", "format", "state")
+	modes := map[string]fs.FileMode{}
+	atStep := func(step string) error {
+		if step == "verified" {
+			for _, rel := range []string{".", "config", "spaces", "spaces/dev", "secret_key", "watch", "watch/alice.json", "drafts", "drafts/alice", "drafts/alice/spaces/dev", "drafts/alice/spaces/dev/b.json"} {
+				st, err := os.Stat(filepath.Join(state, filepath.FromSlash(rel)))
+				if err != nil {
+					t.Error(err)
+					continue
+				}
+				modes[rel] = st.Mode()
+			}
+		}
+		return nil
+	}
+	if code, _, errs := formatStageRun(t, getenv, atStep, "--dry-run"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	for rel, mode := range modes {
+		want := fs.FileMode(0o600)
+		if mode.IsDir() {
+			want = fs.ModeDir | 0o700
+		}
+		if mode != want {
+			t.Errorf("%s: %v, want %v", rel, mode, want)
+		}
+	}
+	if len(modes) != 11 {
+		t.Errorf("%d of 11 entries seen", len(modes))
+	}
+}

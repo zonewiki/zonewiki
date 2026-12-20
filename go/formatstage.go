@@ -496,7 +496,9 @@ func (r *formatRun) stageState(in reformat.StateIn, staged *formatStaged) error 
 		return formatStop("state", "the .zone files can't be copied into the stage (%v)", err)
 	}
 	for _, name := range slices.Sorted(maps.Keys(out.Write)) {
-		if err := r.writing(func() error { return writeFormatFile(r.stageDir("state", filepath.FromSlash(name)), out.Write[name]) }); err != nil {
+		if err := r.writing(func() error {
+			return writeStateFile(r.stageDir("state", filepath.FromSlash(name)), "", out.Write[name])
+		}); err != nil {
 			return formatStop("state", "%s can't be written into the stage (%v)", name, err)
 		}
 	}
@@ -531,22 +533,22 @@ func (r *formatRun) copyState(out reformat.StateOut) error {
 		if _, written := out.Write[name]; written {
 			return nil
 		}
-		return r.writing(func() error {
-			dst := r.stageDir("state", rel)
-			if err := os.MkdirAll(filepath.Dir(dst), 0o777); err != nil {
-				return err
-			}
-			return copyFormatFile(p, dst, 0o666)
-		})
+		return r.writing(func() error { return writeStateFile(r.stageDir("state", rel), p, nil) })
 	})
 }
 
-// writeFormatFile: b written to the new file p, its folder made.
-func writeFormatFile(p string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+// writeStateFile: the new file p of the stage's state/, its folders made:
+// from copied, or b written where from is "". Every one owner-only (0o600,
+// its folders 0o700), whatever the umask, as the live wiki keeps .zone's
+// secrets: config's and grants' hashes, drafts, secret_key.
+func writeStateFile(p, from string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(p, b, 0o666)
+	if from != "" {
+		return copyFormatFile(from, p, 0o600)
+	}
+	return createFormatFile(p, b, 0o600)
 }
 
 // formatArchived: name is, or is in, one of archive (State's).
