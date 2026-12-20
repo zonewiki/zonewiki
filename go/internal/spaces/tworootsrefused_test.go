@@ -101,11 +101,6 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 		setUp func(d *twoRootsRefused)
 		op    func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error
 	}{
-		{name: "a tag renamed on pages of both stores", pages: map[string]string{"main/a": "# A\n\n[[tasks: tag=plan]]\n", "dev/b": "# B\n\n[[tasks: tag=plan]]\n"},
-			op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
-				_, err := d.wk.Content.RenameTagOp(ph, alice, "plan", "goal", false, "")
-				return err
-			}},
 		{name: "an undo of changes in both stores",
 			setUp: func(d *twoRootsRefused) {
 				d.land("dev/b.md", "# B\n\nalice in dev\n")

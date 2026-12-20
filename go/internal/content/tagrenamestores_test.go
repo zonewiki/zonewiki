@@ -1,0 +1,200 @@
+package content
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
+	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+)
+
+// tagRenameStoresWiki: content on the stores main and dev (place.SpaceStores,
+// each its own repository holding its first commit), each with a page
+// showing the tag #old and a task of its space's tagged old (t-main,
+// t-dev); alice in dev. Skipped on another store, which is never
+// split.
+func tagRenameStoresWiki(t *testing.T) *Content {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+		t.Skip("no git, or the wiki kept in another store")
+	}
+	embed := "\n\n[[tasks: tag=old]]\n"
+	cn := testContent(t, map[string]string{"main/a": "# A" + embed, "dev/b": "# B" + embed})
+	for key, id := range map[string]string{"main": "t-main", "dev": "t-dev"} {
+		p := filepath.Join(cn.Cfg.Data, key, "_tasks", "tasks.json")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		task := &access.Task{ID: id, Title: "Do " + id, Tags: []string{"old"}, CreatedAt: "2026-01-02T10:00:00"}
+		if err := taskfiles.Write(p, []*access.Task{task}, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys := []storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"} // alice's own files are read too
+	for _, k := range keys[2:] {
+		if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, filepath.FromSlash(string(k))), 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cn.SplitStores(place.SpaceStores, keys)
+	cn.Cfg.Caps.History = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	withGroups(t, cn, nil, "alice:dev")
+	return cn
+}
+
+// tagRenameStoresHead: the newest change of the store key, its message.
+func tagRenameStoresHead(t *testing.T, cn *Content, key storage.StoreKey) string {
+	t.Helper()
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := h.Head(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := h.Change(context.Background(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.Author + "|" + c.Message
+}
+
+// tagRenameStoresRenamed: whether the page and the task file of the store
+// key hold the new tag, and no longer the old.
+func tagRenameStoresRenamed(t *testing.T, cn *Content, key, page string) bool {
+	t.Helper()
+	text := fileText(t, filepath.Join(cn.Cfg.Data, key, page+".md"))
+	tasks := fileText(t, filepath.Join(cn.Cfg.Data, key, "_tasks", "tasks.json"))
+	return strings.Contains(text, "tag=new") && !strings.Contains(text, "tag=old") &&
+		strings.Contains(tasks, `"new"`) && !strings.Contains(tasks, `"old"`)
+}
+
+// tagRenameStoresMarked: both stores' newest changes are alice's rename,
+// in its own words, marked Zone-Step with one id, each naming only its
+// own store's task (and no space's name); the sequence's folder gone.
+func tagRenameStoresMarked(t *testing.T, cn *Content) {
+	t.Helper()
+	ids := map[string]bool{}
+	for key, task := range map[storage.StoreKey][2]string{"main": {"t-main", "t-dev"}, "dev": {"t-dev", "t-main"}} {
+		got := tagRenameStoresHead(t, cn, key)
+		if !strings.HasPrefix(got, "alice|"+commitwords.TagRenamed.Say("old", "new")) ||
+			!strings.Contains(got, "Task: "+task[0]) || strings.Contains(got, task[1]) ||
+			strings.Contains(got, "main/") || strings.Contains(got, "dev/") {
+			t.Errorf("the change of %s:\n%s", key, got)
+		}
+		_, msg, _ := strings.Cut(got, "|")
+		m := history.CommitMarkOfMessage(msg)
+		if m.Step == "" || m.Move != "" {
+			t.Errorf("the change of %s isn't marked Zone-Step alone: %+v", key, m)
+		}
+		ids[m.Step] = true
+	}
+	if len(ids) != 1 {
+		t.Errorf("the parts are marked with ids %v, not one", ids)
+	}
+	if open := tagRenameStoresIntents(t, cn); open != 0 {
+		t.Errorf("%d intents still there", open)
+	}
+}
+
+// tagRenameStoresIntents: how many intents of sequences cn holds.
+func tagRenameStoresIntents(t *testing.T, cn *Content) int {
+	t.Helper()
+	es, err := os.ReadDir(cn.StatePath("sequences"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return len(es)
+}
+
+// A tag's rename over the main space and dev, each kept in a store of
+// its own, lands a sequence: one change in each store, both gaining (a
+// rewrite), in the rename's words, marked Zone-Step with one id, each
+// naming only its own store's tasks; what the user is told counts both.
+func TestTagRenameAcrossStores(t *testing.T) {
+	cn := tagRenameStoresWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	done, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.Tasks != 2 || len(done.Pages) != 2 {
+		t.Errorf("the rename says %+v", done)
+	}
+	for key, page := range map[string]string{"main": "a", "dev": "b"} {
+		if !tagRenameStoresRenamed(t, cn, key, page) {
+			t.Errorf("%s isn't renamed", key)
+		}
+	}
+	tagRenameStoresMarked(t, cn)
+}
+
+// A stop after the rename's first part leaves it made in that store
+// alone, its intent kept; the start (FinishSequences) lands the other
+// part as recorded, with the same words and mark, and removes the intent.
+func TestTagRenameStopBetweenPartsThenStart(t *testing.T) {
+	cn := tagRenameStoresWiki(t)
+	killed := errors.New("killed")
+	cn.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			return killed
+		}
+		return nil
+	}
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); !errors.Is(err, killed) {
+		t.Fatalf("the rename, stopped after its first part: %v", err)
+	}
+	main, dev := tagRenameStoresRenamed(t, cn, "main", "a"), tagRenameStoresRenamed(t, cn, "dev", "b")
+	if main == dev {
+		t.Fatalf("after the stop main is renamed: %v, dev: %v; one of them was to be", main, dev)
+	}
+	if open := tagRenameStoresIntents(t, cn); open != 1 {
+		t.Fatalf("%d intents kept, not the one", open)
+	}
+	cn.Steps = nil
+	if err := cn.FinishSequences(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for key, page := range map[string]string{"main": "a", "dev": "b"} {
+		if !tagRenameStoresRenamed(t, cn, key, page) {
+			t.Errorf("%s isn't renamed after the start", key)
+		}
+	}
+	tagRenameStoresMarked(t, cn)
+}
+
+// With one store (OneStore) a tag's rename is one landing as before: no
+// mark, no intent written.
+func TestTagRenameInOneStoreUnmarked(t *testing.T) {
+	t.Parallel()
+	cn, _, _ := tagUndoLandingWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := history.CommitMarkOfMessage(c.Message); m.Step != "" || m.Move != "" || !strings.HasPrefix(c.Message, commitwords.TagRenamed.Say("old", "new")) {
+		t.Errorf("the rename's message: %q", c.Message)
+	}
+	if _, err := os.Stat(cn.StatePath("sequences")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a sequence's folder with one store: %v", err)
+	}
+}

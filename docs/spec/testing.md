@@ -445,12 +445,12 @@ The page doors are proven on two roots through the whole handler (`go/internal/w
 
 A landing whose files lie in two stores is refused whole (`storage.ErrAcrossStores`, "This change reaches two spaces, which are kept apart: nothing was written."), no file written anywhere in the wiki's folder; `TestTwoRootsRefusedAcrossStores` (`go/internal/spaces/tworootsrefused_test.go`) names each one a test reaches, the input of the step that splits them:
 
-- a tag renamed on pages of both stores (`RenameTagOp`; its task files with them);
 - an undo of changes of both stores at once (`UndoChangesOp`, refused before it reads them: `pages/pageopsundo.go`);
 - a task list moved between owners whose files are in different stores (`MoveListTo`, a space's list to the shared tasks).
 
 A page or folder moved between spaces kept in different stores (`RenamePageOp`, `MoveFolderOp`) is none of these: it lands as a sequence, the gaining store's commit first, the losing store's after (Moving a page to another space in `docs/spec/spaces.md`; `TestMovePageAcrossStores`, `TestMoveFolderAcrossStores`, `TestMoveAcrossStoresStopBetweenPartsThenStart` in `go/internal/pages/moveacross_test.go`).
 A space ended with its pages moved into another store's space (`EndSpaceOp`, pages `move`) lands its move as such a sequence too, the space's commit of what's left and its end after it (`TestSpaceEndMovesPagesAcrossStores`, `TestSpaceEndStopBetweenPartsThenStart` in `go/internal/spaces/spaceendacross_test.go`).
+A tag renamed on pages of both stores (`RenameTagOp`; its task files with them) lands as a `Zone-Step` sequence, one commit per store (Renaming a tag in `docs/spec/tasks.md`; `TestTagRenameAcrossStores`, `TestTagRenameStopBetweenPartsThenStart` in `go/internal/content/tagrenamestores_test.go`).
 The moves that go on to other steps (sharing a private space, making a space private, filing a note) stay refused across stores (`MoveFolderPages`, `MoveQuicknote`).
 A rename whose links on another place's pages follow it is none of these: the links in another place land in a landing of that place's (`landTheirs`), so in their own store (`TestTwoRootsRenameRepointsALinkInTheOtherStore`).
 Nor are the start's landings of task files (the files a kill left uncommitted, `CommitLeftTaskFiles`; the filing by month, list and format, `ArchiveOldClosed` through `SetUpTasks`): each store's land in a landing of their own, one store's failure stopping no other's (`TestR6LeftTaskFilesOfBothStoresCommitted`, `TestR6SetUpFilesTheTasksOfBothStores` in `go/internal/tasks/r6tasks_test.go`).

@@ -2405,6 +2405,7 @@ A file's history is its folder's space's (above).
 ## Renaming a tag
 
 **Rename tag…** in the ⋯ menu of `/tasks?tag=<tag>` (`#tag-rename-dialog`; `POST /tasks/rename`; the MCP tool `rename_task_tag`; `RenameTagOp` in `go/internal/content/tagrename.go`) changes in one commit (one landing of yours, every file resting on the stamp of its read, Writes in How a page write is made in `docs/spec/rendering.md`) the tag on every task (open, closed, archived) and, on pages and in tasks' text, the `tag=` and `new=` of `[[tasks: …]]` embeds and the `?tag=` of links to `/tasks`.
+Where the files it changes are kept in several stores (`place.SpaceStores`: the main space's and a made space's, each its own repository), it is one commit per store, in the same words, each marked `Zone-Step: <id>` with one id and naming only its own store's tasks (`store.LandSequence` of the kind `tag`, every part a rewrite); a stop between two of them leaves the tag renamed in some stores, and the start finishes the rest as recorded (`TestTagRenameAcrossStores`, `TestTagRenameStopBetweenPartsThenStart` in `go/internal/content/tagrenamestores_test.go`). With one store, as in production today, it stays one commit, unmarked.
 A list is no tag: one of that name, its embeds and its links stay.
 Code stays as written, and so do a `#word` in prose and the `tags:` in pages' frontmatter, which sort pages rather than tasks.
 Case doesn't matter in matching: `Shop` and `shop` are one tag, and renaming a tag to its own name evens out how it is spelled.

@@ -1,6 +1,6 @@
 // A tag's rename, in pages and tasks alike: what it would change, asked of
 // each file's owner (CheckTagRename, tagPlan), then written in one commit
-// (RenameTagOp, landTagRename). The door every write goes through is
+// per store (RenameTagOp, landTagRename). The door every write goes through is
 // placelanding.go.
 
 package content
@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -268,13 +269,17 @@ type tagRename struct {
 // RenameTagOp renames a tag: on tasks (open, closed, archived), in
 // [[tasks: …]] embeds (tag=, new=) and in links to /tasks (?tag=), in one
 // landing of user's over the places they write in (tagPlan's owners and
-// pages): one commit, as the rename is one change of a name every one of
-// those places shares, all or none. Not a list, which is no tag
+// pages): one commit per store, as the rename is one change of a name
+// every one of those places shares, all or none in each store and, across
+// stores, finished forward at the start where a stop came between them
+// (landTagRename). Not a list, which is no tag
 // (RenameListOp). merge: go on when the new name is in use. Every tasks
 // file and page is read before anything is written, so one that can't be
 // read changes nothing; each write expects the stamp of the read its text
 // comes from, so a page or a task file changed after it refuses the
-// rename, nothing written (renameTagChanged), never written over; text
+// rename, nothing written (renameTagChanged), never written over (a
+// file changed between two stores' parts: the parts before it made, the
+// error says so, pagefiles.MadeInPart); text
 // not yet in git is committed first. Not the tags in pages' frontmatter:
 // those sort pages.
 func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, newName string, merge bool, suffix string) (*tagRename, error) {
@@ -295,7 +300,14 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 	if err != nil {
 		return nil, taskspkg.UnlistedTaskFiles(err)
 	}
-	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(all, func(_ access.Owner, t *access.Task) bool { return tagChange(t, plan.Old, plan.name) })
+	byOwner := map[access.Owner][]string{} // the tasks each owner's files change, for the trailers of its store's part
+	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(all, func(o access.Owner, t *access.Task) bool {
+		changed := tagChange(t, plan.Old, plan.name)
+		if changed {
+			byOwner[o] = append(byOwner[o], t.ID)
+		}
+		return changed
+	})
 	if err == nil && unread != nil {
 		err = taskspkg.UnlistedTaskFiles(unread) // never read as a file without the tag
 	}
@@ -305,18 +317,42 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 	if err := cn.CatchUpTaskFiles(tasks); err != nil {
 		return nil, err
 	}
-	err = cn.landTagRename(ph, user, plan, tasks, suffix)
+	err = cn.landTagRename(ph, user, plan, tasks, cn.tagTasksOfRels(all, byOwner, tasks.Touched), suffix)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
 	return done, err
 }
 
+// tagTasksOfRels: the tasks of touched (in its order) that the task files
+// of all among rels change (byOwner: the ids of each owner's), for the
+// trailers of a tag rename's part (store.Sequence's Tasks). An owner's
+// files all lie in one store, so a part naming any of them names all of
+// its tasks.
+func (cn *Content) tagTasksOfRels(all []taskfiles.File, byOwner map[access.Owner][]string, touched []string) func(rels []string) []string {
+	return func(rels []string) []string {
+		var ids []string
+		for _, f := range all {
+			if rel, ok := cn.WikiRel(f.Path); ok && slices.Contains(rels, filepath.ToSlash(rel)) {
+				ids = append(ids, byOwner[f.Owner]...)
+			}
+		}
+		return slices.DeleteFunc(slices.Clone(touched), func(id string) bool { return !slices.Contains(ids, id) })
+	}
+}
+
 // landTagRename: the landing of plan's pages, each expecting its read's
 // stamp, and its task files (tasks, planned under the task files' lock
 // the caller holds), by user, what the pages held uncommitted kept first;
 // the view of the tasks held while they are placed (tasks.Placing).
-func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, suffix string) error {
+// Where its files lie in several stores (the main space's and a made
+// space's) it lands as a sequence of the kind SequenceTag: one part per
+// store, each a rewrite (every part gains), each in the same words and
+// marked Zone-Step, naming the tasks of its own files (tasksOf), so a
+// stop between two parts leaves the tag renamed in some stores, finished
+// forward at the start; in one store (always with OneStore) as one
+// landing, as before.
+func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, tasksOf func([]string) []string, suffix string) error {
 	files := make([]sharedpkg.FileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
 	for i, p := range plan.pages {
@@ -330,7 +366,8 @@ func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan
 	if plan.merges {
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
-	_, landed, err := cn.LandFiles(ph, user, files, sharedpkg.FileWrites{First: keep, Tasks: tasks}, store.Landing{User: user.Name, Message: msg})
+	seq := &store.Sequence{Kind: store.SequenceTag, Say: func(store.SequencePart) string { return msg }, Tasks: tasksOf}
+	_, landed, err := cn.LandFiles(ph, user, files, sharedpkg.FileWrites{First: keep, Tasks: tasks, Sequence: seq}, store.Landing{User: user.Name, Message: msg})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
