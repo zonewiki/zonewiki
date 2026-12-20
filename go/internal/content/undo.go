@@ -127,14 +127,14 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 		}
 	}
 	if len(a.Tasks) > 0 {
-		var shas []string
+		var versions []storage.VersionAt
 		for _, c := range a.Commits {
-			if a.Tasks[c.Sha] != nil {
-				shas = append(shas, c.Sha)
+			if a.Tasks[string(c.Sha.ID)] != nil {
+				versions = append(versions, c.Sha)
 			}
 		}
 		var err error
-		if plan.Tasks, err = cn.TaskUndoPlan(a.Store, shas, a.Tasks); err != nil {
+		if plan.Tasks, err = cn.TaskUndoPlan(versions, a.Tasks); err != nil {
 			return nil, err
 		}
 	}

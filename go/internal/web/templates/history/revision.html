@@ -9,7 +9,7 @@
 </header>
 <div class="version-bar">
   <p class="version-where">
-  {{- if not .HasI}}Version <code>{{runePrefix .Sha 7}}</code>
+  {{- if not .HasI}}Version <code>{{.When}}</code>
   {{- else if and .Current (eq .I 0)}}The current version, saved {{.When}}
   {{- else if and (not .PageExists) (ne .RestoreSha .Sha)}}The last version before the page was deleted ({{.When}})
   {{- else}}The version of {{.When}}{{if and .PageExists .Back}} · {{.Back}} {{if eq .Back 1}}version{{else}}versions{{end}} back{{end}}

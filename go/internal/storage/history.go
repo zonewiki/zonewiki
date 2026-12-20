@@ -348,6 +348,9 @@ func heldBy(ctx context.Context, h History, head Version, rel string) (bool, err
 	}
 }
 
+// Short: v as a person is shown it (ShortVersion).
+func (v Version) Short() string { return ShortVersion(v) }
+
 // ShortVersion: v as a person is shown it and may type it back: a git
 // commit's id (40 or 64 hex digits) its first 7, any other as it is.
 func ShortVersion(v Version) string {

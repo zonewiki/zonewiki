@@ -381,7 +381,7 @@ func TestJoinsKeepPendingPagesGroupsTheSameWritersInAnyOrder(t *testing.T) {
 			if log[0].Author != "bob" || !strings.HasPrefix(log[0].Msg, "Save two") {
 				t.Errorf("%s's last version: %s: %s, want bob's Save two", rel, log[0].Author, log[0].Msg)
 			}
-			shas = append(shas, log[0].Sha)
+			shas = append(shas, string(log[0].Sha.ID))
 		}
 		if shas[0] != shas[1] {
 			t.Errorf("the same writers in another order made two versions: %q", shas)

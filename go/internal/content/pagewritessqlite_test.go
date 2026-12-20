@@ -65,7 +65,7 @@ func pageWritesText(t *testing.T, cn *Content, slug string) string {
 // On SQLite a change's page has its diff's link.
 func TestOnSQLiteAChangesPageLinksItsDiff(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
-	items := cn.ChangeItems(history.LogEntry{Sha: "abc1234", Files: []string{"notes.md"}}, history.ChangedTasks{})
+	items := cn.ChangeItems(history.LogEntry{Sha: storage.VersionAt{ID: "abc1234"}, Files: []string{"notes.md"}}, history.ChangedTasks{})
 	if len(items) != 1 || items[0].Href == "" {
 		t.Errorf("the change's items: %+v; want notes with its diff's link", items)
 	}

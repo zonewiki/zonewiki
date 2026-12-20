@@ -139,8 +139,8 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 // (NoteTaskCommit), and with Tells who its pages name anew, and its parent
 // didn't, is told (news's TellCommit).
 func (wk *Wiki) committed(c store.Commit) {
-	if c.Sha != "" {
-		wk.Tasks.NoteTaskCommit(c.Changed, c.Sha)
+	if c.Sha.ID != "" {
+		wk.Tasks.NoteTaskCommit(c.Changed, string(c.Sha.ID)) // one head (R5: one a store)
 	}
 	wk.News.TellCommit(c)
 }

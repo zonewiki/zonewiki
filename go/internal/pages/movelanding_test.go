@@ -143,7 +143,7 @@ func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 		if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 			t.Errorf("%s is told: %v", mover, err)
 		}
-		if e := movesLast(t, cn, "x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || e.Sha != storeHead(t, cn) {
+		if e := movesLast(t, cn, "x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || string(e.Sha.ID) != storeHead(t, cn) {
 			t.Errorf("%s's move isn't the last version: %s %q", mover, e.Author, e.Msg)
 		}
 		if store.OpenerInUse() == nil {

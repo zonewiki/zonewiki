@@ -91,7 +91,7 @@ func TestLandGoesThroughTheStepsInOrder(t *testing.T) {
 	if r.err != nil || r.sha == "" || !r.committed(t) || !slices.Equal(r.steps, []Step{StepSync, StepCommit, StepTell}) {
 		t.Errorf("Land: %q, %v, committed %v, steps %q", r.sha, r.err, r.committed(t), r.steps)
 	}
-	if len(r.hooked) != 1 || r.hooked[0].Sha != r.sha || r.hooked[0].User != "alice" || !r.hooked[0].Tells {
+	if len(r.hooked) != 1 || string(r.hooked[0].Sha.ID) != r.sha || r.hooked[0].User != "alice" || !r.hooked[0].Tells {
 		t.Errorf("the hook heard %+v, want alice's commit %s, telling", r.hooked, r.sha)
 	}
 }
@@ -200,7 +200,7 @@ func TestLandPlacesWritesUnderTheCommitLock(t *testing.T) {
 	if err != nil || len(d.Version) != 40 || !slices.Equal(*steps, []Step{StepSync, StepCommit, StepTell}) {
 		t.Fatalf("%+v, %v; steps %q", d, err, *steps)
 	}
-	if len(*hooked) != 1 || (*hooked)[0].Sha != string(d.Version) || (*hooked)[0].User != "alice" || !slices.Equal((*hooked)[0].Changed, []string{"d/p.md"}) {
+	if len(*hooked) != 1 || (*hooked)[0].Sha.ID != d.Version || (*hooked)[0].User != "alice" || !slices.Equal((*hooked)[0].Changed, []string{"d/p.md"}) {
 		t.Errorf("the hook heard %+v", *hooked)
 	}
 	if log := st.RunGit("log", "-1", "--format=%an %s"); strings.TrimSpace(log.Stdout) != "alice Add p" {

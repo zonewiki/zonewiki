@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // A commit by hand in those words of files hidden from everyone but
@@ -20,7 +21,7 @@ func TestUntrackStateLooksAlikeOutsideZoneIsLeftOut(t *testing.T) {
 	moveGitIn(t, cn, "commit", "-q", "-m", history.UntrackMessage)
 	sha := moveGitIn(t, cn, "rev-parse", "HEAD")
 	for _, e := range must(cn.WikiChanges(access.AsUser(""), history.ChangesOf{}, 10)) {
-		if e.Sha == sha {
+		if string(e.Sha.ID) == sha {
 			t.Errorf("listed: %+v", e)
 		}
 	}
@@ -43,14 +44,14 @@ func TestUntrackStateInChanges(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		for _, user := range []access.Asker{access.AsUser("alice"), access.AsUser("")} {
 			entries := must(cn.WikiChanges(user, history.ChangesOf{}, 10))
-			if len(entries) == 0 || entries[0].Sha != sha {
+			if len(entries) == 0 || string(entries[0].Sha.ID) != sha {
 				t.Fatalf("users %v, %v: not listed: %+v", users, user, entries)
 			}
 			e := entries[0]
 			if e.Msg != history.UntrackMessage || len(e.Files) != 0 || e.Author != "" || e.ByAssistant() {
 				t.Errorf("users %v, %v: told as %+v", users, user, e)
 			}
-			if _, offered := cn.UndoOffers(user, entries, history.ChangedTasks{})[sha]; offered {
+			if _, offered := cn.UndoOffers(user, entries, history.ChangedTasks{})[storage.VersionAt{ID: storage.Version(sha)}]; offered {
 				t.Errorf("users %v, %v: undo offered", users, user)
 			}
 			if _, err := cn.UndoChangesOp(ph, user, undoVersionsAt(t, sha), "", nil); err == nil || moveGitIn(t, cn, "ls-files", "--", ".zone/") != "" {
@@ -65,7 +66,7 @@ func TestUntrackStateInChanges(t *testing.T) {
 			}
 		}
 		for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{By: "alice"}, 10)) {
-			if e.Sha == sha {
+			if string(e.Sha.ID) == sha {
 				t.Errorf("listed as alice's")
 			}
 		}

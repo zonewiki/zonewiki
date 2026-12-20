@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
 )
 
 // Undo all of an assistant's run takes the commits Zonewiki wrote for its
@@ -34,10 +35,10 @@ func TestAnAssistantsRunTakesNoHandCommitInItsUsersName(t *testing.T) {
 		t.Fatal(err)
 	}
 	offers := cn.UndoOffers(alice, entries, cn.TasksOfChanges(alice, entries, false))
-	if got := offers[hand].Session; len(got) != 0 {
+	if got := offers[storage.VersionAt{ID: storage.Version(hand)}].Session; len(got) != 0 {
 		t.Errorf("the hand commit leads a run: %v", got)
 	}
-	if got := offers[second].Session; len(got) != 2 || got[0] != second || got[1] != first {
+	if got := offers[storage.VersionAt{ID: storage.Version(second)}].Session; len(got) != 2 || string(got[0].ID) != second || string(got[1].ID) != first {
 		t.Errorf("alice's assistant's run: %v, want %s, %s", got, second, first)
 	}
 }

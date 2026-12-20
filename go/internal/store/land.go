@@ -425,14 +425,15 @@ func (st *Store) landed(r *repo, l Landing, d storage.Landed) {
 		oplog.Logf("commit %q: %s stopped before its hook: %v", l.Message, d.Version, err)
 		return
 	}
-	parent, key := "", storage.StoreKey("")
-	if d.Tells {
-		parent = string(d.Parent)
-	}
+	key := storage.StoreKey("")
 	if r != nil {
 		key = r.key
 	}
-	st.Committed(Commit{User: l.User, Key: key, Sha: string(d.Version), Parent: parent, Changed: d.Changed, Tells: d.Tells})
+	c := Commit{User: l.User, Sha: storage.VersionAt{Store: key, ID: d.Version}, Parent: storage.VersionAt{Store: key}, Changed: d.Changed, Tells: d.Tells}
+	if d.Tells {
+		c.Parent.ID = d.Parent
+	}
+	st.Committed(c)
 }
 
 // landStep: what the fault point of a build for the fault matrix

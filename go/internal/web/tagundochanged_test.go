@@ -129,5 +129,5 @@ func tagUndoChangedTop(t *testing.T, wk *wiki.Wiki) string {
 	if err != nil || len(entries) == 0 {
 		t.Fatal(entries, err)
 	}
-	return entries[0].Sha
+	return string(entries[0].Sha.ID)
 }

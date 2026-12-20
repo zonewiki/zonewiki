@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/news"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
@@ -275,16 +274,14 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 			pageFailed(w, r, err)
 			return
 		}
-		// Each by a prefix that names it, at most one past what an undo
-		// takes (which says so): the address stays short.
-		for _, sha := range r.Form["sha"][:min(len(r.Form["sha"]), pages.UndoMost+1)] {
-			back.Add("undo_refused", mdtext.RunePrefix(strings.TrimSpace(sha), 12))
+		for _, named := range pages.UndoRefusedNames(r.Form["sha"]) {
+			back.Add("undo_refused", named)
 		}
 	} else if err != nil {
 		serverError(w, r, err)
 		return
 	} else {
-		back.Set("undone", done.Sha)
+		back.Set("undone", done.Sha.String())
 	}
 	http.Redirect(w, r, "/changes?"+back.Encode(), http.StatusSeeOther)
 }
@@ -306,7 +303,7 @@ func changesBack(r *http.Request) url.Values {
 // changeDays: commits, newest first, as the rows of their days, each with
 // what it offers to undo and the tasks it changed as ct has them; fresh
 // says whether a commit is news to its reader (nil: none is).
-func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[string]wiki.UndoOffer, ct wiki.ChangedTasks, fresh func(wiki.LogEntry) bool) []changeDay {
+func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[wiki.VersionAt]wiki.UndoOffer, ct wiki.ChangedTasks, fresh func(wiki.LogEntry) bool) []changeDay {
 	today, yesterday := now.Format("2006-01-02"), now.AddDate(0, 0, -1).Format("2006-01-02")
 	var days []changeDay
 	last := ""

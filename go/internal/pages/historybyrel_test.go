@@ -67,19 +67,19 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	ctx := context.Background()
 	b := filepath.Join(pg.Cfg.Data, "dev", "b.md")
 	log, err := pg.GitLog(b, 0)
-	if err != nil || len(log) != 2 || log[0].Sha != devHead || log[0].Path != "dev/b.md" {
+	if err != nil || len(log) != 2 || string(log[0].Sha.ID) != devHead || log[0].Path != "dev/b.md" {
 		t.Fatalf("GitLog of dev/b.md: %+v, %v; want dev's two versions, %s first", log, err, devHead)
 	}
-	if mainLog, err := pg.GitLog(filepath.Join(pg.Cfg.Data, "main", "a.md"), 0); err != nil || len(mainLog) != 1 || mainLog[0].Sha != mainHead {
+	if mainLog, err := pg.GitLog(filepath.Join(pg.Cfg.Data, "main", "a.md"), 0); err != nil || len(mainLog) != 1 || string(mainLog[0].Sha.ID) != mainHead {
 		t.Errorf("GitLog of main/a.md: %+v, %v; want main's one version %s", mainLog, err, mainHead)
 	}
-	if text, deleted, ok, err := pg.VersionText(ctx, b, log, log[1].Sha); text != "- [ ] b\n" || deleted || !ok || err != nil {
+	if text, deleted, ok, err := pg.VersionText(ctx, b, log, string(log[1].Sha.ID)); text != "- [ ] b\n" || deleted || !ok || err != nil {
 		t.Errorf("VersionText: %q %v %v %v; want b's first text", text, deleted, ok, err)
 	}
 	if d, ok := pg.VersionDiff(ctx, b, log, devHead); !ok || !strings.Contains(d, "+more") {
 		t.Errorf("VersionDiff: %q, %v; want the line added", d, ok)
 	}
-	if text, err := pg.TextBefore(log[1].Sha, "dev/b.md"); text != "- [ ] b\n" || err != nil {
+	if text, err := pg.TextBefore(string(log[1].Sha.ID), "dev/b.md"); text != "- [ ] b\n" || err != nil {
 		t.Errorf("TextBefore: %q, %v", text, err)
 	}
 	if files := pg.undoFilesOf("dev", devHead); len(files) != 1 || files[0].Path != "dev/b.md" {
@@ -103,14 +103,14 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if _, _, err := pg.UndoLookups("ops", []string{devHead}, UndoBatch+1); err == nil {
 		t.Error("UndoLookups in a store none of the wiki's: no error")
 	}
-	if last, err := pg.undoLastOf(nil, "dev/b.md", 5); err != nil || !slices.Equal(last, []string{log[0].Sha, log[1].Sha}) {
+	if last, err := pg.undoLastOf(nil, "dev/b.md", 5); err != nil || !slices.Equal(last, []string{string(log[0].Sha.ID), string(log[1].Sha.ID)}) {
 		t.Errorf("undoLastOf: %v, %v", last, err)
 	}
 	if _, _, err := pg.UndoLookups("", nil, UndoBatch+1); err != nil {
 		t.Errorf("UndoLookups of no change: %v; want file by file, no error", err)
 	}
 	plan := &UndoPlan{Store: "dev"}
-	if h, parent, err := plan.parentIn(pg, devHead); err != nil || parent != storage.Version(log[1].Sha) {
+	if h, parent, err := plan.parentIn(pg, devHead); err != nil || parent != log[1].Sha.ID {
 		t.Errorf("parentIn(dev's head): %q, %v; want %s", parent, err, log[1].Sha)
 	} else if text, err := h.TextAt(ctx, parent, "dev/b.md"); text != "- [ ] b\n" || err != nil {
 		t.Errorf("dev/b.md before dev's head: %q, %v", text, err)

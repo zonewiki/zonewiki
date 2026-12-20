@@ -82,7 +82,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 	ours := func(rel string, max int) []string {
 		var out []string
 		for _, e := range must(cn.GitLog(g.at(cn, rel), max)) {
-			out = append(out, fmt.Sprintf("%s %s +%d -%d", e.Sha[:8], e.Path, e.Added, e.Deleted))
+			out = append(out, fmt.Sprintf("%s %s +%d -%d", e.Sha.ID[:8], e.Path, e.Added, e.Deleted))
 		}
 		return out
 	}

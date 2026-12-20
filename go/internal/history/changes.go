@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -506,12 +507,13 @@ func commonFolder(slugs []string) string {
 }
 
 // UndoOffer: what a row of Changes offers to undo. Undo: the commit
-// itself (its sha), "" when it can't be. Session: the commits of the
+// itself (its version, printed whole: no page names its store), zero when
+// it can't be. Session: the commits of the
 // assistant's run of work this one is the latest of (itself among them),
 // when they can be undone together; SessionSays what that would do.
 type UndoOffer struct {
-	Undo        string
-	Session     []string
+	Undo        storage.VersionAt
+	Session     []storage.VersionAt
 	SessionSays string
 }
 
@@ -617,9 +619,9 @@ const NoClientName = "An MCP client"
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought
 // back, each by its title in quotes (tasklogic.TaskUndo.Title). Sha: the undo's
-// commit (Land's sha), "" where none was made.
+// commit (Land's sha) in its store, zero where none was made.
 type Undone struct {
-	Sha                                 string
+	Sha                                 storage.VersionAt
 	Back, Gone                          []string
 	FilesBack, FilesGone                []string
 	TasksBack, TasksGone, TasksReturned []string

@@ -165,7 +165,7 @@ func TestOnSQLiteRestorePagePutsAVersionBack(t *testing.T) {
 	if err != nil || len(log) != 2 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	out, err := writeHeld(tl, (*Tools).restorePage, storeReadsArgs("slug", "notes", "version", log[1].Sha), "", alice)
+	out, err := writeHeld(tl, (*Tools).restorePage, storeReadsArgs("slug", "notes", "version", string(log[1].Sha.ID)), "", alice)
 	if err != nil {
 		t.Fatalf("restore_page: %v (%.300q)", err, out)
 	}

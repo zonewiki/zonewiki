@@ -102,7 +102,7 @@ func TestRoutedLandingReachesItsStore(t *testing.T) {
 		if len(commits) != i+1 {
 			t.Fatalf("%s: the hook heard %d commits, want %d", c.rel, len(commits), i+1)
 		}
-		if got := commits[i]; got.Key != c.r.key || got.Sha != string(d.Version) || !slices.Equal(got.Changed, []string{c.rel}) {
+		if got := commits[i]; got.Sha != (storage.VersionAt{Store: c.r.key, ID: d.Version}) || !slices.Equal(got.Changed, []string{c.rel}) {
 			t.Errorf("%s: the hook's Commit %+v, want key %q, sha %s, changed the wiki's rel", c.rel, got, c.r.key, d.Version)
 		}
 	}
@@ -248,7 +248,7 @@ func TestRoutedFilesOnDiskLandInTheirStore(t *testing.T) {
 		if len(commits) != i+1 {
 			t.Fatalf("%d: the hook heard %d commits, want %d", i, len(commits), i+1)
 		}
-		if got := commits[i]; got.Key != "dev" || !slices.Equal(slices.Sorted(slices.Values(got.Changed)), c.wiki) {
+		if got := commits[i]; got.Sha.Store != "dev" || !slices.Equal(slices.Sorted(slices.Values(got.Changed)), c.wiki) {
 			t.Errorf("%d: the hook's Commit %+v, want key dev, changed %q", i, got, c.wiki)
 		}
 	}

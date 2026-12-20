@@ -64,7 +64,7 @@ func TestHistoryByRelSharedAsksTheRelsStore(t *testing.T) {
 		if !ok || at != (storage.VersionAt{Store: key, ID: storage.Version(v[:7])}) {
 			t.Errorf("Version(%s@%s): %+v, %v", v[:7], key, at, ok)
 		}
-		if sha, what, ok := sh.CommitOf(at); !ok || sha != v || what == "" {
+		if sha, what, ok := sh.CommitOf(at); !ok || string(sha.ID) != v || what == "" {
 			t.Errorf("CommitOf(%+v): %s, %q, %v", at, sha, what, ok)
 		}
 		if _, ok := sh.Version(v); ok {

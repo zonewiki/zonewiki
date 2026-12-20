@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -933,24 +932,24 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 
 // ---- undoing changes of tasks (Changes' Undo, undo_changes) ----
 
-// TasksOfCommit: the tasks the commit sha changed in its task files
+// TasksOfCommit: the tasks the commit v changed in its task files
 // (files: the commit's changes of them), each as it was before it and as
 // it left it, read from the history (TextAt of the commit and of its
 // first parent): only at undo time, never to list Changes. A task that
 // only went into another file unchanged (its month's archive) is none of
-// them. Read in the store key, the commit's as the caller has it.
-// Refused where a text can't be read, or the store can't be opened, never
-// read as no tasks.
-func (tk *Tasks) TasksOfCommit(key storage.StoreKey, sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
-	h, err := tk.HistoryIn(key)
+// them. Read in v's store, the commit's as the caller has it. Refused
+// where a text can't be read, or the store can't be opened, never read
+// as no tasks; the refusal names v as a list door shows it (Short).
+func (tk *Tasks) TasksOfCommit(v storage.VersionAt, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
+	h, err := tk.HistoryIn(v.Store)
 	if err != nil {
-		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, v.Short())
 	}
-	r := &taskUndoTexts{cn: tk, h: h, sha: storage.Version(sha)}
+	r := &taskUndoTexts{cn: tk, h: h, sha: v.ID}
 	before, after := map[string]*access.Task{}, map[string]*access.Task{}
 	for _, f := range files {
 		if f.Kind != 'A' && !r.read(true, f.Path, before) || f.Kind != 'D' && !r.read(false, f.Path, after) {
-			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
+			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, v.Short())
 		}
 	}
 	out := map[string]*tasklogic.TaskUndo{}
@@ -1013,21 +1012,21 @@ func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Ta
 	return true
 }
 
-// TaskUndoPlan: what undoing the commits shas of the store key (files:
-// each one's task files) does to tasks: each task they changed as it was before the first
+// TaskUndoPlan: what undoing the commits versions, all of one store
+// (files: each one's task files, by its id) does to tasks: each task they changed as it was before the first
 // of them that changed it, and as the last of them left it. Refused where
 // a commit that isn't among them changed one of the tasks in between:
 // what a later one found isn't what an earlier one left, and the undo
 // would take that along.
-func (tk *Tasks) TaskUndoPlan(key storage.StoreKey, shas []string, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
+func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
 	type step struct {
-		sha string
+		sha storage.VersionAt
 		u   *tasklogic.TaskUndo
 	}
 	byTask := map[string][]step{}
 	var ids []string
-	for _, sha := range shas {
-		changed, err := tk.TasksOfCommit(key, sha, files[sha])
+	for _, sha := range versions {
+		changed, err := tk.TasksOfCommit(sha, files[string(sha.ID)])
 		if err != nil {
 			return nil, err
 		}
@@ -1051,11 +1050,11 @@ func (tk *Tasks) TaskUndoPlan(key storage.StoreKey, shas []string, files map[str
 				}
 			}
 			for _, s := range steps {
-				if _, ok := at[s.sha]; !ok {
-					return nil, refusal.Refuse(msgUndoTaskTooFarBack, mdtext.RunePrefix(s.sha, 7))
+				if _, ok := at[string(s.sha.ID)]; !ok {
+					return nil, refusal.Refuse(msgUndoTaskTooFarBack, s.sha.Short())
 				}
 			}
-			slices.SortFunc(steps, func(a, b step) int { return cmp.Compare(at[b.sha], at[a.sha]) }) // oldest first
+			slices.SortFunc(steps, func(a, b step) int { return cmp.Compare(at[string(b.sha.ID)], at[string(a.sha.ID)]) }) // oldest first
 			for i := 1; i < len(steps); i++ {
 				if !tasklogic.SameTask(steps[i].u.To, steps[i-1].u.Left) {
 					return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedBetween, steps[i].u.Title())

@@ -230,7 +230,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 		if _, _, err := cn.RenamePageOp(ph, bob, slug, slug+"2", "", ""); err != nil {
 			t.Fatal(err)
 		}
-		said = append(said, undo(movesLast(t, cn, slug+"2.md").Sha))
+		said = append(said, undo(string(movesLast(t, cn, slug+"2.md").Sha.ID)))
 	}
 	if said[0] != said[1] {
 		t.Errorf("undo says %q where nothing hidden links, %q where alice's private page does", said[0], said[1])
@@ -247,7 +247,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 			t.Fatalf("the two commits:\n%s", got)
 		}
 	}
-	if got, none := undo(theirs.Sha), undo("0123456789abcdef"); !strings.HasPrefix(got, "No change") || !strings.HasPrefix(none, "No change") {
+	if got, none := undo(string(theirs.Sha.ID)), undo("0123456789abcdef"); !strings.HasPrefix(got, "No change") || !strings.HasPrefix(none, "No change") {
 		t.Errorf("an undo of Zonewiki's commit says %q, of one that isn't there %q", got, none)
 	}
 }
@@ -746,7 +746,7 @@ func movesCommitOf(t *testing.T, cn *Content, user string) (string, []string) {
 	}
 	for _, e := range must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 20)) {
 		if e.Author == user {
-			return e.Sha, slices.Sorted(slices.Values(e.Files))
+			return string(e.Sha.ID), slices.Sorted(slices.Values(e.Files))
 		}
 	}
 	t.Fatalf("no version of %s's", user)

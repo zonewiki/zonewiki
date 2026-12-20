@@ -48,9 +48,9 @@ func TestOnSQLiteAGuidesPulledPageIsAGuidePage(t *testing.T) {
 	bob := access.AsUser("bob")
 	for what, err := range map[string]error{
 		"create":         cn.CreatePageOp(ph, bob, layouttest.Space("garden", "new"), "# New\n", ""),
-		"restore":        pageWritesErr(cn.RestorePageOp(ph, bob, layouttest.Space("garden", "notes"), notes[1].Sha, "")),
+		"restore":        pageWritesErr(cn.RestorePageOp(ph, bob, layouttest.Space("garden", "notes"), string(notes[1].Sha.ID), "")),
 		"delete":         pageWritesErr(cn.DeletePageOp(ph, bob, layouttest.Space("garden", "notes"), "")),
-		"restore delete": pageWritesErr(cn.RestoreDeletedOp(ph, bob, layouttest.Space("garden", "gone"), gone[0].Sha, "")),
+		"restore delete": pageWritesErr(cn.RestoreDeletedOp(ph, bob, layouttest.Space("garden", "gone"), string(gone[0].Sha.ID), "")),
 	} {
 		if err == nil {
 			t.Errorf("bob's %s of a page the guide pulls in: not refused", what)
@@ -124,7 +124,7 @@ func TestOnSQLiteAPageIsRestored(t *testing.T) {
 	if err != nil || len(log) != 2 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	if _, _, err := cn.RestorePageOp(ph, alice, "notes", log[1].Sha, ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
+	if _, _, err := cn.RestorePageOp(ph, alice, "notes", string(log[1].Sha.ID), ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Errorf("restore: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
 	if _, err := cn.DeletePageOp(ph, alice, "notes", ""); err != nil {
@@ -134,7 +134,7 @@ func TestOnSQLiteAPageIsRestored(t *testing.T) {
 	if err != nil || len(log) != 1 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	if _, err := cn.RestoreDeletedOp(ph, alice, "notes", log[0].Sha, ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
+	if _, err := cn.RestoreDeletedOp(ph, alice, "notes", string(log[0].Sha.ID), ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Errorf("restore deleted: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
 }
@@ -154,7 +154,7 @@ func TestOnSQLiteARestoreCommitsThePendingTextFirst(t *testing.T) {
 	if err != nil || len(log) != 2 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	_, kept, err := cn.RestorePageOp(ph, access.AsUser("alice"), "notes", log[1].Sha, "")
+	_, kept, err := cn.RestorePageOp(ph, access.AsUser("alice"), "notes", string(log[1].Sha.ID), "")
 	if err != nil || !kept || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Fatalf("restore: %v, kept %v, %q", err, kept, pageWritesText(t, cn, "notes"))
 	}
@@ -162,7 +162,7 @@ func TestOnSQLiteARestoreCommitsThePendingTextFirst(t *testing.T) {
 	if err != nil || len(log) != 4 || log[1].Author != "bob" || log[0].Author != "alice" {
 		t.Fatalf("versions after the restore: %d (%v)", len(log), err)
 	}
-	if text, ok := pageWritesVersion(t, cn, path, log, log[1].Sha); !ok || text != "# Notes\n\nBob's, not yet in a version.\n" {
+	if text, ok := pageWritesVersion(t, cn, path, log, string(log[1].Sha.ID)); !ok || text != "# Notes\n\nBob's, not yet in a version.\n" {
 		t.Errorf("bob's text in its version: %q", text)
 	}
 }
@@ -243,7 +243,7 @@ func TestOnSQLiteAPageThatCantBeLookedAtIsNoWrite(t *testing.T) {
 			_, err := cn.makeHomeIn(ph, alice, "fresh", "# Fresh\n", cn.PageStore(), false)
 			return err
 		},
-		"a deleted page": func() error { _, err := cn.RestoreDeletedOp(ph, alice, "gone", log[0].Sha, ""); return err },
+		"a deleted page": func() error { _, err := cn.RestoreDeletedOp(ph, alice, "gone", string(log[0].Sha.ID), ""); return err },
 	} {
 		if err := op(); !errors.Is(err, errPageWritesFailing) {
 			t.Errorf("%s: %v; want the store's error", what, err)

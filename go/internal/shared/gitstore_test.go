@@ -22,7 +22,7 @@ func TestAVersionHandedInIsAskedOfTheStoresForm(t *testing.T) {
 	head := headSHA(t, cn)
 	for _, text := range []string{head, head[:7]} {
 		v, ok := cn.Version(text)
-		if sha, _, found := cn.CommitOf(v); !ok || v.String() != text || !found || sha != head {
+		if sha, _, found := cn.CommitOf(v); !ok || v.String() != text || !found || string(sha.ID) != head {
 			t.Errorf("%q: form %+v %v, commit %q %v", text, v, ok, sha, found)
 		}
 		// Store "": the page doors read today's bare hash as it is.
@@ -44,7 +44,7 @@ func TestAVersionHandedInIsAskedOfTheStoresForm(t *testing.T) {
 	if at, ok := cn.PageVersion("a", head+"@main"); !ok || at != head+"@main" {
 		t.Errorf("a token of a store the wiki hasn't, at a page: %q, %v; want the text, which no log has", at, ok)
 	}
-	if sha, _, ok := cn.CommitOf(storage.VersionAt{ID: "0000000"}); ok || sha != "" {
+	if sha, _, ok := cn.CommitOf(storage.VersionAt{ID: "0000000"}); ok || !sha.IsZero() {
 		t.Errorf("an id the store doesn't have: %q %v", sha, ok)
 	}
 }

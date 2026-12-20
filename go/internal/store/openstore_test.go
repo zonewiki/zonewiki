@@ -106,7 +106,7 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 	st.Committed = func(c Commit) { told = append(told, c) }
 	text := "# P\n"
 	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Edit p", Writes: []storage.Write{{Rel: "p.md", Text: &text}}})
-	if err != nil || d.Version != "7" || len(told) != 1 || told[0].User != "alice" || told[0].Sha != "7" || !told[0].Tells {
+	if err != nil || d.Version != "7" || len(told) != 1 || told[0].User != "alice" || told[0].Sha.ID != "7" || !told[0].Tells {
 		t.Errorf("landed %+v, %v; told %+v", d, err, told)
 	}
 	p := filepath.Join(st.Cfg.Data, "p.md")

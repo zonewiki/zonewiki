@@ -31,7 +31,7 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 		if err != nil || len(entries) == 0 {
 			t.Fatal(entries, err)
 		}
-		return entries[0], entries[0].Sha
+		return entries[0], string(entries[0].Sha.ID)
 	}
 	p := "# P\n"
 	wikitest.LandTexts(t, wk, "alice", "Add p", map[string]*string{"p.md": &p})

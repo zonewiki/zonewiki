@@ -66,8 +66,7 @@ var funcs = template.FuncMap{
 	"add": func(a, b int) int { return a + b },
 	// text escapes only what HTML needs: html/template also writes "+" as
 	// &#43;, which reads the same but isn't the text a test looks for.
-	"text":       func(s string) template.HTML { return template.HTML(html.EscapeString(s)) },
-	"runePrefix": mdtext.RunePrefix,
+	"text": func(s string) template.HTML { return template.HTML(html.EscapeString(s)) },
 	// initial: a name's first letter, upper case (the user button's face).
 	"initial": func(s string) string {
 		if s == "" {

@@ -15,9 +15,10 @@ var pagesForDoors = []string{
 	"MaxSameName", "UndoMost",
 	// Pure functions of a text, a name or an error: a note's heading and
 	// date, an edit's conflicts and links, a write done in part, a page
-	// that isn't there, an upload moved meanwhile, a note pending.
+	// that isn't there, an upload moved meanwhile, a note pending, the
+	// changes an undo refused named again in Changes' address.
 	"AppendHeading", "ConflictBlocks", "IsNoPage", "MdLinkMisses", "NoteDate", "Partly",
-	"PendingNote", "PendingPagesNote", "UploadedMeanwhile",
+	"PendingNote", "PendingPagesNote", "UndoRefusedNames", "UploadedMeanwhile",
 }
 
 // pagesNotForDoors: the rest of package pages' exported top-level names,

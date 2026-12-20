@@ -28,7 +28,7 @@ func webRowsSha(t *testing.T, sv *Server, slug string) string {
 	if err != nil || len(entries) == 0 {
 		t.Fatalf("the history of %s: %v, %v", slug, entries, err)
 	}
-	return entries[0].Sha
+	return string(entries[0].Sha.ID)
 }
 
 // webRowsOnBoth: check run on the wiki of pages on git and on the SQLite

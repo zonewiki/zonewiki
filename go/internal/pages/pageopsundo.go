@@ -33,7 +33,10 @@ import (
 const UndoMost = 50
 
 // undoCommit: a change an undo was asked to undo.
-type undoCommit struct{ Sha, subject string }
+type undoCommit struct {
+	Sha     storage.VersionAt // whole, in the plan's store
+	subject string
+}
 
 // UndoAsk: what an undo was asked for, read and checked (undoAsked): the
 // changes, the pages and uploads they changed with how each change changed
@@ -53,7 +56,7 @@ type UndoAsk struct {
 func (a *UndoAsk) Shas() []string {
 	shas := make([]string, len(a.Commits))
 	for i, c := range a.Commits {
-		shas[i] = c.Sha
+		shas[i] = string(c.Sha.ID)
 	}
 	return shas
 }
@@ -89,6 +92,24 @@ func (pg *Pages) UndoVersions(texts []string) ([]storage.VersionAt, error) {
 	return versions, nil
 }
 
+// UndoRefusedNames: the changes texts asked to undo, as an address that
+// says again why not names them (Changes' undo_refused): at most one past
+// what an undo takes (which says so), each by a prefix that names it with
+// its store (a list door's token: Changes reads it back with no page to
+// name the store), so the address stays short; a text that is no version
+// as it came, cut alike.
+func UndoRefusedNames(texts []string) []string {
+	var out []string
+	for _, text := range texts[:min(len(texts), UndoMost+1)] {
+		if v, ok := storage.ParseVersionAt(strings.ToLower(strings.TrimSpace(text))); ok {
+			out = append(out, v.Abbrev(12).String())
+		} else {
+			out = append(out, mdtext.RunePrefix(strings.TrimSpace(text), 12))
+		}
+	}
+	return out
+}
+
 // undoAsked: the changes versions name, as what user asks to undo: each a
 // change there is that user may undo (UndoRefusal), all in one store
 // (else refused as reaching two spaces, pagefiles.AcrossStores). Every
@@ -121,18 +142,19 @@ func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, re
 // commits, RecentCommits: none where the history couldn't say, then
 // every change is refused as too old).
 func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent history.RecentCommits) error {
-	sha, subject, ok := pg.CommitOf(v)
+	full, subject, ok := pg.CommitOf(v)
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v.String())
 	}
+	sha := string(full.ID)
 	changes := pg.undoFilesOf(v.Store, sha)
-	if err := pg.UndoRefusal(user, v.String(), sha, subject, changes, recent.Has(sha)); err != nil {
+	if err := pg.UndoRefusal(user, v.String(), full, subject, changes, recent.Has(sha)); err != nil {
 		return err
 	}
 	// Taken once, but only after it is judged: a hash two stores share
 	// must not skip the judging of the second (it would answer for a
 	// store the reader can't see).
-	if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { return c.Sha == sha }) {
+	if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { return c.Sha == full }) {
 		return nil
 	}
 	for _, c := range changes {
@@ -152,7 +174,7 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent
 		}
 		a.How[c.Path][sha] = c.Kind
 	}
-	a.Commits = append(a.Commits, undoCommit{sha, subject})
+	a.Commits = append(a.Commits, undoCommit{full, subject})
 	return nil
 }
 
@@ -210,16 +232,16 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 // not committed, a task not as the change left it, one user may not put
 // back where it was) is no part of it: the operation asks that exactly
 // (planUndo, TaskUndoLocked), the list from what it knows (undoneTogether).
-func (pg *Pages) UndoRefusal(user access.Asker, v, sha, subject string, changes []history.FileChange, recent bool) error {
+func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt, subject string, changes []history.FileChange, recent bool) error {
 	none := refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	if len(changes) == 0 {
 		return none
 	}
-	gone, seen := pg.undoSeen(user, sha, changes)
+	gone, seen := pg.undoSeen(user, string(full.ID), changes)
 	if !seen {
 		return none
 	}
-	short := mdtext.RunePrefix(sha, 7)
+	short := full.Short() // a list door's: the store with it, as Changes and history list it
 	switch {
 	case gone:
 		return refusal.Refuse(msgUndoTaskGone, short)
@@ -332,7 +354,7 @@ func (p *UndoPlan) parentOf(ctx context.Context, h storage.History, sha string) 
 		return "", err
 	}
 	if len(c.Parents) == 0 {
-		return "", errors.New(mdtext.RunePrefix(sha, 7) + " has no version before it")
+		return "", errors.New(c.ID.Short() + " has no version before it")
 	}
 	if p.parents == nil {
 		p.parents = map[string]storage.Version{}
@@ -368,19 +390,21 @@ func (p *UndoPlan) parentIn(pg *Pages, sha string) (storage.History, storage.Ver
 func (p *UndoPlan) shas() []string {
 	shas := make([]string, len(p.Commits))
 	for i, c := range p.Commits {
-		shas[i] = c.Sha
+		shas[i] = string(c.Sha.ID)
 	}
 	return shas
 }
 
-// message: the undo's commit message, without what the door adds to it.
+// Message: the undo's commit message, without what the door adds to it:
+// each change by its hash alone, which its store, the undo's, needs no
+// more of.
 func (p *UndoPlan) Message() string {
 	if len(p.Commits) == 1 {
-		return commitwords.ChangeUndone.Say(mdtext.RunePrefix(p.Commits[0].Sha, 7), p.Commits[0].subject)
+		return commitwords.ChangeUndone.Say(p.Commits[0].Sha.ID.Short(), p.Commits[0].subject)
 	}
-	shas := p.shas()
-	for i, sha := range shas {
-		shas[i] = mdtext.RunePrefix(sha, 7)
+	shas := make([]string, len(p.Commits))
+	for i, c := range p.Commits {
+		shas[i] = c.Sha.ID.Short() // the hash alone: a commit message names no store
 	}
 	return commitwords.ChangesUndone.Say(strconv.Itoa(len(p.Commits)), strings.Join(shas, " "))
 }
@@ -472,13 +496,13 @@ func (p *UndoPlan) upload(pg *Pages, rel, path, newest, oldest string, added boo
 		s.Size, err = h.SizeAt(context.Background(), parent, rel)
 	}
 	if err != nil {
-		oplog.Logf("an undo can't read %s before %s: %v", rel, mdtext.RunePrefix(oldest, 7), err)
+		oplog.Logf("an undo can't read %s before %s: %v", rel, history.ShortID(oldest), err)
 		return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoFileUnreadable, rel)
 	}
 	if now != nil {
 		same, err := h.SameAt(context.Background(), parent, rel)
 		if err != nil {
-			oplog.Logf("an undo can't compare %s with it before %s: %v", rel, mdtext.RunePrefix(oldest, 7), err)
+			oplog.Logf("an undo can't compare %s with it before %s: %v", rel, history.ShortID(oldest), err)
 			return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoFileUnreadable, rel)
 		}
 		if same {
@@ -539,7 +563,7 @@ func (p *UndoPlan) page(pg *Pages, rel, path, oldest string, made bool) error {
 	}
 	before, err := p.before(pg, oldest, rel)
 	if err != nil {
-		oplog.Logf("an undo can't read %s before %s: %v", rel, mdtext.RunePrefix(oldest, 7), err)
+		oplog.Logf("an undo can't read %s before %s: %v", rel, history.ShortID(oldest), err)
 		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTextUnreadable, slug)
 	}
 	if current != nil && *current == before {

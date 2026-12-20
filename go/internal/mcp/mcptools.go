@@ -429,7 +429,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	}
 	var rows []string
 	for _, e := range entries[:min(limit, len(entries))] {
-		rows = append(rows, fmt.Sprintf("%s | %s | +%d -%d | %s", mdtext.RunePrefix(e.Sha, 7), e.Time, e.Added, e.Deleted,
+		rows = append(rows, fmt.Sprintf("%s | %s | +%d -%d | %s", e.Sha.ID.Short(), e.Time, e.Added, e.Deleted,
 			history.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)))
 	}
 	shown := fmt.Sprintf("all %d", len(entries))
@@ -494,11 +494,11 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history lists them.")
 	}
 	e := entries[i]
-	diff, _ := tl.wk.Pages.VersionDiff(context.Background(), path, entries, e.Sha)
+	diff, _ := tl.wk.Pages.VersionDiff(context.Background(), path, entries, string(e.Sha.ID))
 	if diff == "" {
 		diff = "(no changes)"
 	}
-	return slug + ", version " + mdtext.RunePrefix(e.Sha, 7) + " of " + e.Time + ": " + e.Msg + "\n\n" + diff, nil
+	return slug + ", version " + e.Sha.ID.Short() + " of " + e.Time + ": " + e.Msg + "\n\n" + diff, nil
 }
 
 // pageLog: the versions of the page at path as user sees them (PageLog),
@@ -610,7 +610,7 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 		if fresh != nil && fresh(e) {
 			news, anyNews = " | new", true
 		}
-		rows = append(rows, e.Time+" | "+mdtext.RunePrefix(e.Sha, 7)+" | "+history.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)+" | "+
+		rows = append(rows, e.Time+" | "+e.Sha.Short()+" | "+history.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)+" | "+
 			strings.Join(labels, ", ")+news)
 	}
 	newSays := ""

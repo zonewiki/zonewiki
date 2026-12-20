@@ -30,7 +30,7 @@ func (pg *Pages) VersionText(ctx context.Context, path string, entries []history
 	if i < 0 {
 		return "", false, false, nil
 	}
-	v, rel := storage.Version(entries[i].Sha), entries[i].Path
+	v, rel := entries[i].Sha.ID, entries[i].Path
 	_, h, err := pg.HistoryOfRel(rel)
 	if errors.Is(err, storage.ErrNotExist) {
 		return "", false, false, nil // a file in no store: no version has it
@@ -85,7 +85,7 @@ func (pg *Pages) IsCurrent(ctx context.Context, slug string, entries []history.G
 	if err != nil {
 		return false
 	}
-	old, err := h.TextAt(ctx, storage.Version(entries[0].Sha), entries[0].Path)
+	old, err := h.TextAt(ctx, entries[0].Sha.ID, entries[0].Path)
 	return err == nil && old == text
 }
 
@@ -104,7 +104,7 @@ func (pg *Pages) VersionDiff(ctx context.Context, path string, entries []history
 	if i+1 < len(entries) {
 		from = filepath.Join(pg.Cfg.Data, filepath.FromSlash(entries[i+1].Path))
 	}
-	return pg.diffOf(ctx, storage.DiffAsk{To: storage.Version(entries[i].Sha)}, from, to)
+	return pg.diffOf(ctx, storage.DiffAsk{To: entries[i].Sha.ID}, from, to)
 }
 
 // DiffRange: what changed in a page from the commit from to the commit

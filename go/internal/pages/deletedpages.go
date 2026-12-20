@@ -303,7 +303,7 @@ func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date
 // the name now may still not read every version git holds there. ok
 // false when sha took no page of that name out of its place, for a
 // version user may not read, and where the history couldn't say.
-func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
+func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version storage.Version, text string, ok bool) {
 	rel := slug + ".md"
 	h, has := pg.deletedHistory()
 	if strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) {
@@ -316,10 +316,10 @@ func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version, t
 	}
 	ctx := context.Background()
 	to, version, ok := removedBy(ctx, h, v.ID, rel)
-	if !ok || !pg.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) || !pg.CanSeeInHistoryAt(user, rel, version) {
+	if !ok || !pg.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) || !pg.CanSeeInHistoryAt(user, rel, string(version)) {
 		return "", "", false
 	}
-	text, err := h.TextAt(ctx, storage.Version(version), rel)
+	text, err := h.TextAt(ctx, version, rel)
 	return version, text, err == nil
 }
 
@@ -329,7 +329,7 @@ func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version, t
 // first parent's line that changed rel). ok false otherwise, and where the
 // history couldn't say whether sha has rel (a failed read is no "absent"),
 // where it went or which version was its last.
-func removedBy(ctx context.Context, h storage.History, sha storage.Version, rel string) (to, version string, ok bool) {
+func removedBy(ctx context.Context, h storage.History, sha storage.Version, rel string) (to string, version storage.Version, ok bool) {
 	c, err := h.Change(ctx, sha)
 	if err != nil || len(c.Parents) == 0 {
 		return "", "", false
@@ -346,7 +346,7 @@ func removedBy(ctx context.Context, h storage.History, sha storage.Version, rel 
 		}
 	}
 	err = h.Log(ctx, storage.LogAsk{Rel: rel, Upto: c.Parents[0], Max: 1}, func(v storage.Change) bool {
-		version = string(v.ID)
+		version = v.ID
 		return false
 	})
 	return to, version, err == nil && version != ""

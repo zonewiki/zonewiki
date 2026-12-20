@@ -25,6 +25,18 @@ func (v VersionAt) String() string { return withStore(string(v.ID), v.Store) }
 // suffix as String.
 func (v VersionAt) Short() string { return withStore(ShortVersion(v.ID), v.Store) }
 
+// Abbrev: v named by the first n characters of its ID where the ID is a
+// git commit's whole id (40 or 64 hex digits, as ShortVersion cuts it),
+// which a store still resolves while no other commit starts so; any
+// other ID whole. The store kept: an address that hands v back (Changes'
+// undo_refused) stays short. For a person, Short.
+func (v VersionAt) Abbrev(n int) VersionAt {
+	if s := string(v.ID); n > 0 && n < len(s) && ShortVersion(v.ID) != s {
+		v.ID = Version(s[:n])
+	}
+	return v
+}
+
 // IsZero: no version.
 func (v VersionAt) IsZero() bool { return v == VersionAt{} }
 

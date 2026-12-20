@@ -48,7 +48,7 @@ func TestASQLiteLandingTellsItsCommit(t *testing.T) {
 	if err != nil || d.Version == "" {
 		t.Fatalf("landed %+v, %v", d, err)
 	}
-	if len(told) != 1 || told[0].User != "alice" || told[0].Sha != string(d.Version) || !told[0].Tells {
+	if len(told) != 1 || told[0].User != "alice" || told[0].Sha.ID != d.Version || !told[0].Tells {
 		t.Errorf("told %+v, want alice's version %s, telling", told, d.Version)
 	}
 	st.Packing.Lock()

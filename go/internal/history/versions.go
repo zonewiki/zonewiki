@@ -31,9 +31,16 @@ func VersionLabel(e GitEntry, entries []GitEntry) string {
 // store's id is only ever whole, so 1 is never taken for 12.
 func VersionIndex(entries []GitEntry, sha string) int {
 	for i, e := range entries {
-		if sha != "" && (e.Sha == sha || storage.ShortVersion(storage.Version(e.Sha)) != e.Sha && strings.HasPrefix(e.Sha, sha)) {
+		id := string(e.Sha.ID)
+		if sha != "" && (id == sha || e.Sha.ID.Short() != id && strings.HasPrefix(id, sha)) {
 			return i
 		}
 	}
 	return -1
 }
+
+// ShortID: a version's id still carried as a string (a page door's,
+// Shared.PageVersion; a page's last commit, LastCommit) as a person is
+// shown it (storage.ShortVersion): a git commit's whole id cut to 7, any
+// other as it is. Printing alone: the id is never handed on from here.
+func ShortID(id string) string { return storage.Version(id).Short() }

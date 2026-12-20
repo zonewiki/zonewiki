@@ -52,8 +52,8 @@ func TestOnSQLiteAVersionThatCantBeReadIsAnError(t *testing.T) {
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
 	gone := storeLand(t, cn, "", "Delete a", map[string]*string{"a.md": nil})
-	entries := []history.GitEntry{{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
-	withGone := append([]history.GitEntry{{Sha: gone, Path: "a.md"}}, entries...)
+	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
+	withGone := append([]history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "a.md"}}, entries...)
 	now := filepath.Join(cn.Cfg.Data, "a.md")
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, withGone, gone); err != nil || !ok || !deleted || text != "# A\ntwo\n" {
 		t.Fatalf("the deletion, all read: %q deleted %v ok %v %v", text, deleted, ok, err)

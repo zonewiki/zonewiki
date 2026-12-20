@@ -62,8 +62,8 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 	var tk *Tasks
 	st, err := store.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
 		func(c store.Commit) {
-			if c.Sha != "" {
-				tk.NoteTaskCommit(c.Changed, c.Sha)
+			if c.Sha.ID != "" {
+				tk.NoteTaskCommit(c.Changed, string(c.Sha.ID))
 			}
 		},
 		func() {},

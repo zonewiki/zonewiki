@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // versionsTestWrite writes rel's text and, with a message, commits it; the
@@ -45,8 +46,8 @@ func versionsTestPage(t *testing.T, cn *Pages) (entries []history.GitEntry, firs
 	moved = storeLand(t, cn, "", "Rename a.md", map[string]*string{"a.md": nil, "c.md": storeText("# A\ntwo\n")})
 	third = versionsTestWrite(t, cn, "c.md", "# A\nthree\n", "Update c")
 	gone = storeLand(t, cn, "", "Delete c", map[string]*string{"c.md": nil})
-	entries = []history.GitEntry{{Sha: gone, Path: "c.md"}, {Sha: third, Path: "c.md"}, {Sha: moved, Path: "c.md"},
-		{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
+	entries = []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "c.md"}, {Sha: storage.VersionAt{ID: storage.Version(third)}, Path: "c.md"}, {Sha: storage.VersionAt{ID: storage.Version(moved)}, Path: "c.md"},
+		{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
 	return entries, first, second, moved, third, gone
 }
 
@@ -86,7 +87,7 @@ func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
 	// The first version of a file in the wiki's first commit: no version
 	// before it to have deleted it from.
 	root := storeRoot(t, cn)
-	if text, deleted, ok, err := cn.VersionText(t.Context(), now, []history.GitEntry{{Sha: root, Path: "c.md"}}, root); ok || err != nil || deleted {
+	if text, deleted, ok, err := cn.VersionText(t.Context(), now, []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(root)}, Path: "c.md"}}, root); ok || err != nil || deleted {
 		t.Errorf("a version without the file and no parent: %q %v %v %v", text, deleted, ok, err)
 	}
 }
@@ -101,7 +102,7 @@ func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	entries := []history.GitEntry{{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
+	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
 	now := filepath.Join(cn.Cfg.Data, "a.md")
 	blob := strings.TrimSpace(cn.RunGit("rev-parse", second+":a.md").Stdout)
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "objects", blob[:2], blob[2:])); err != nil {
@@ -114,7 +115,7 @@ func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
 	// too, not "no text".
 	versionsTestGit(t, cn, "rm", "-q", "a.md")
 	gone := versionsTestGit(t, cn, "commit", "-q", "-m", "Delete a")
-	withGone := append([]history.GitEntry{{Sha: gone, Path: "a.md"}}, entries...)
+	withGone := append([]history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "a.md"}}, entries...)
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, withGone, gone); err == nil {
 		t.Errorf("the deletion of a damaged version read: %q deleted %v ok %v", text, deleted, ok)
 	}
@@ -137,7 +138,7 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	entries := []history.GitEntry{{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
+	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
 	if !cn.IsCurrent(t.Context(), "a", entries) {
 		t.Error("the page as committed isn't current")
 	}
@@ -147,7 +148,7 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 	if cn.IsCurrent(t.Context(), "a", nil) {
 		t.Error("no entries: current")
 	}
-	if cn.IsCurrent(t.Context(), "a", []history.GitEntry{{Sha: "0123456789abcdef0123456789abcdef01234567", Path: "a.md"}}) {
+	if cn.IsCurrent(t.Context(), "a", []history.GitEntry{{Sha: storage.VersionAt{ID: "0123456789abcdef0123456789abcdef01234567"}, Path: "a.md"}}) {
 		t.Error("a version the history can't give: current")
 	}
 	storeByHand(t, cn, "a.md", storeText("# A\ntwo, edited\n"))
@@ -222,7 +223,7 @@ func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
 			t.Errorf("%s, none of the page's versions: %q %v", sha, d, ok)
 		}
 	}
-	if d, ok := cn.VersionDiff(ctx, filepath.Join(t.TempDir(), "x.md"), []history.GitEntry{{Sha: second, Path: "../x.md"}}, second); ok {
+	if d, ok := cn.VersionDiff(ctx, filepath.Join(t.TempDir(), "x.md"), []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "../x.md"}}, second); ok {
 		t.Errorf("a path outside the wiki: %q", d)
 	}
 	a := filepath.Join(cn.Cfg.Data, "a.md")

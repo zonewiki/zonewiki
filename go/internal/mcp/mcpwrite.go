@@ -722,7 +722,7 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 		return "", err
 	}
 	sha := entries[i].Sha
-	old, kept, err := tl.wk.Pages.RestorePageOp(ph, user, slug, sha, suffix)
+	old, kept, err := tl.wk.Pages.RestorePageOp(ph, user, slug, string(sha.ID), suffix)
 	if err != nil {
 		return "", err
 	}
@@ -734,7 +734,7 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 	if err != nil { // restored all the same: only the note on its links is left out
 		oplog.Logf("restore_page: the restored %s couldn't be read: %v", slug, err)
 	}
-	return what + " " + slug + " as of version " + mdtext.RunePrefix(sha, 7) + " (" + entries[i].Time + ").\n" +
+	return what + " " + slug + " as of version " + sha.ID.Short() + " (" + entries[i].Time + ").\n" +
 		tl.pageInfo(slug, base) + pages.PendingNote(slug, kept) + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
 }
 

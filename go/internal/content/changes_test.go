@@ -79,10 +79,10 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	if len(versions) != 2 || !versions[1].ByAssistant() || history.VersionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
-	if _, what, ok := cn.CommitOf(storage.VersionAt{ID: storage.Version(entries[2].Sha)}); !ok || what != "Update p" {
+	if _, what, ok := cn.CommitOf(entries[2].Sha); !ok || what != "Update p" {
 		t.Errorf("CommitOf: %q %v", what, ok)
 	}
-	if _, what, ok := cn.CommitOf(storage.VersionAt{ID: storage.Version(entries[3].Sha)}); !ok || what != "Update notes (MCP)" {
+	if _, what, ok := cn.CommitOf(entries[3].Sha); !ok || what != "Update notes (MCP)" {
 		t.Errorf("CommitOf a person's: %q %v", what, ok)
 	}
 }
@@ -101,7 +101,7 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 		Tasks: map[string]history.TaskMark{"c4": {Tasks: []string{"b"}}, "c2": {Tasks: []string{"a"}}},
 	}
 	commit := func(sha, file string, named ...string) history.LogEntry {
-		return history.LogEntry{Sha: sha, Files: []string{file}, TaskMark: history.TaskMark{Tasks: named}}
+		return history.LogEntry{Sha: storage.VersionAt{ID: storage.Version(sha)}, Files: []string{file}, TaskMark: history.TaskMark{Tasks: named}}
 	}
 	for _, c := range []struct {
 		what   string

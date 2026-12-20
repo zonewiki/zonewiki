@@ -116,7 +116,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			out := strings.Join(x3Files(t, cn, sha), "\n")
 			seen := map[string]bool{}
 			for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 5)) {
-				if e.Sha == setup {
+				if string(e.Sha.ID) == setup {
 					break
 				}
 				for _, f := range e.Files {

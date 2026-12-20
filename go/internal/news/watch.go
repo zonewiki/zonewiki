@@ -104,7 +104,7 @@ func (nw *News) WatchedShown(rq *shared.Req) (out []ShownWatched, more int) {
 	w := nw.WatchesOf(user.Name)
 	for slug, c := range nw.WatchNews(rq) {
 		out = append(out, ShownWatched{nw: nw, Slug: slug, By: nw.commitChangedBy(c, user.Name), Changes: 1, Href: mdtext.PathURL("page", slug),
-			DiffHref: mdtext.PathURL("diff", slug) + "/" + mdtext.RunePrefix(c.Sha, 7), At: time.Unix(c.At, 0).In(nw.Zone())})
+			DiffHref: mdtext.PathURL("diff", slug) + "/" + history.ShortID(c.Sha), At: time.Unix(c.At, 0).In(nw.Zone())})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].At.Equal(out[j].At) {
@@ -122,7 +122,7 @@ func (nw *News) WatchedShown(rq *shared.Req) (out []ShownWatched, more int) {
 		if n > 1 {
 			s.Changes, s.By = n, by
 			if base != "" {
-				s.DiffHref += "?since=" + mdtext.RunePrefix(base, 7)
+				s.DiffHref += "?since=" + history.ShortID(base)
 			}
 		}
 	}
@@ -163,14 +163,14 @@ func changesSince(w shared.Watched, nw *News, user access.Asker, slug string) (n
 		oplog.Logf("what changed on %s since its watcher looked: %v", slug, err)
 	}
 	for _, e := range log {
-		if !nw.CanSeeInHistoryAt(user, e.Path, e.Sha) {
+		if !nw.CanSeeInHistoryAt(user, e.Path, string(e.Sha.ID)) {
 			break
 		}
 		// The commit seen, or one from before the watch (a log's time is
 		// to the minute: a change within the watch's minute is told).
 		at, err := time.ParseInLocation("2006-01-02 15:04", e.Time, nw.Zone())
-		if (seen.Sha != "" && e.Sha == seen.Sha) || (err == nil && at.Unix()+59 < max(since, seen.At)) {
-			base = e.Sha
+		if (seen.Sha != "" && string(e.Sha.ID) == seen.Sha) || (err == nil && at.Unix()+59 < max(since, seen.At)) {
+			base = string(e.Sha.ID)
 			break
 		}
 		if shared.OwnChange(user, e.Author, e.Email, e.CommitMark) {
@@ -234,7 +234,7 @@ func (nw *News) FreshFor(user access.Asker, news map[string]history.LastCommit) 
 	return func(e history.LogEntry) bool {
 		for _, f := range e.Files {
 			slug, isPage := strings.CutSuffix(f, ".md")
-			if _, has := news[slug]; isPage && has && w.Newer(user, slug, e.At, e.Sha, e.Author, e.Email, e.CommitMark) {
+			if _, has := news[slug]; isPage && has && w.Newer(user, slug, e.At, string(e.Sha.ID), e.Author, e.Email, e.CommitMark) {
 				return true
 			}
 		}

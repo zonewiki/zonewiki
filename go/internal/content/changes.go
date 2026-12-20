@@ -73,7 +73,7 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 		e := &entries[i]
 		hidden := changeHiddenPaths(past, e)
 		if !history.OwnStateCommit(*e) {
-			v := storage.VersionAt{ID: storage.Version(e.Sha)} // of the whole history (R5: the row's store)
+			v := e.Sha
 			e.Msg = cn.CommitSaid(user, v, e.Msg, &e.CommitMark, splits[i], hidden, rn)
 		}
 	}
@@ -125,8 +125,8 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bo
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = pages.SplitSeen(past, e.Sha, allChanges(e), known); splits[i].AsksRenames() {
-			asks = append(asks, e.Sha)
+		if splits[i] = pages.SplitSeen(past, string(e.Sha.ID), allChanges(e), known); splits[i].AsksRenames() {
+			asks = append(asks, string(e.Sha.ID))
 		}
 	}
 	return splits, asks
@@ -158,7 +158,7 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 	// other the files outside aren't asked about.
 	if history.MayNameHidden(e.Msg) {
 		for _, c := range e.Outside {
-			if !past.At(c.Path, e.Sha) {
+			if !past.At(c.Path, string(e.Sha.ID)) {
 				hidden = append(hidden, c.Path)
 			}
 		}
@@ -172,11 +172,11 @@ func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, pa
 	return func(e history.LogEntry) bool {
 		// Who made it through what, with whom and its source, as
 		// CommitSaid tells them: none of a commit they don't see all of.
-		if (of.Assistant || of.Via != "" || of.Outside || of.By != "") && !seesWhole(past, e.Sha, allChanges(e)) {
+		if (of.Assistant || of.Via != "" || of.Outside || of.By != "") && !seesWhole(past, string(e.Sha.ID), allChanges(e)) {
 			e.CommitMark = history.CommitMark{}
 		}
 		return of.Takes(e.Author, e.CommitMark) &&
-			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c history.FileChange) bool { return !shown(e.Sha, c.Path) })))
+			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c history.FileChange) bool { return !shown(string(e.Sha.ID), c.Path) })))
 	}
 }
 
@@ -211,8 +211,8 @@ func (cn *Content) UserNames() []string {
 // about with all its files (wholeEntry), whatever of them the list shows: a
 // list of the watched pages or of a folder offers what the list of all
 // changes offers.
-func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct history.ChangedTasks) map[string]history.UndoOffer {
-	offers := map[string]history.UndoOffer{}
+func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct history.ChangedTasks) map[storage.VersionAt]history.UndoOffer {
+	offers := map[storage.VersionAt]history.UndoOffer{}
 	if len(listed) == 0 || cn.ChangesNothing(user) || user.Name == store.Visitor {
 		return offers
 	}
@@ -266,7 +266,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest history.RecentCommits, ct history.ChangedTasks) bool {
-	if cn.UndoRefusal(user, e.Sha, e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(e.Sha)) != nil {
+	if cn.UndoRefusal(user, e.Sha.String(), e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(string(e.Sha.ID))) != nil {
 		return false
 	}
 	for _, id := range e.Tasks {
@@ -287,23 +287,23 @@ func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest histor
 // list asks. A history that can't be read offers nothing.
 func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct history.ChangedTasks) bool {
 	files := map[string][]history.FileChange{}
-	var shas []string
+	var versions []storage.VersionAt
 	places := map[place.Place]bool{}
 	for _, e := range run {
 		for _, c := range allChanges(e) {
 			if owner, isTasks := cn.TaskFiles.FileOwner(c.Path); isTasks {
 				places[cn.OwnerPlace(owner)] = true
-				files[e.Sha] = append(files[e.Sha], c)
+				files[string(e.Sha.ID)] = append(files[string(e.Sha.ID)], c)
 			}
 		}
-		if files[e.Sha] != nil {
-			shas = append(shas, e.Sha)
+		if files[string(e.Sha.ID)] != nil {
+			versions = append(versions, e.Sha)
 		}
 	}
 	if len(places) < 2 {
 		return true
 	}
-	plan, err := cn.TaskUndoPlan("", shas, files) // the list's store: the whole history (R5: the rows')
+	plan, err := cn.TaskUndoPlan(versions, files) // each in its row's store
 	if err != nil {
 		return false
 	}
@@ -334,7 +334,7 @@ func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentC
 			if touched[f] == nil {
 				touched[f] = map[string]bool{}
 			}
-			touched[f][e.Sha] = true
+			touched[f][string(e.Sha.ID)] = true
 			asPage[f] = asPage[f] || len(e.Tasks) == 0 || e.MoreTasks > 0
 		}
 		for _, id := range e.Tasks {
@@ -402,7 +402,7 @@ func (cn *Content) wholeEntry(e history.LogEntry, user access.Asker) history.Log
 func (cn *Content) commitNamed(sha string) (storage.VersionAt, string, bool) {
 	v, ok := cn.Version(strings.ToLower(strings.TrimSpace(sha)))
 	full, what, found := cn.CommitOf(v)
-	return storage.VersionAt{Store: v.Store, ID: storage.Version(full)}, what, ok && found
+	return full, what, ok && found
 }
 
 // UndoneSaid: what Changes says of the undo the commit sha made (UndoneSays
@@ -434,7 +434,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 		}
 	}
 	if files := a.Tasks[full]; files != nil {
-		changed, err := cn.TasksOfCommit(a.Store, full, files)
+		changed, err := cn.TasksOfCommit(v, files)
 		if err != nil {
 			return ""
 		}
@@ -509,7 +509,7 @@ func (cn *Content) ChangeItems(e history.LogEntry, ct history.ChangedTasks) []hi
 		}
 		item := history.ChangeItem{Label: f}
 		if slug, isPage := strings.CutSuffix(f, ".md"); isPage && cn.PageNamed(slug) {
-			item = history.ChangeItem{Label: slug, Href: mdtext.PathURL("diff", slug) + "/" + e.Sha}
+			item = history.ChangeItem{Label: slug, Href: mdtext.PathURL("diff", slug) + "/" + string(e.Sha.ID)}
 		}
 		add(item)
 	}

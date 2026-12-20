@@ -499,16 +499,16 @@ func (st *Store) GitCommit(user, message string, paths ...string) error {
 
 // Commit: a commit git made, as the hook Committed hears of it: by User
 // (as asked: Visitor for a public wiki's visitor), its Sha as git named
-// it ("" when its answer didn't say), its Changed paths, and Tells: who its
-// pages name anew is told; with Tells, Parent: HEAD before it, "" when
-// there was none (the first commit). Key: the store, the repository, it
-// was made in ("" the one of a wiki kept whole); its Changed are the
-// wiki's rels.
+// it in the store, the repository, it was made in (Sha.Store; "" the one
+// of a wiki kept whole), its ID "" when its answer didn't say; its
+// Changed paths, the wiki's rels; and Tells: who its pages name anew is
+// told; with Tells, Parent: HEAD before it in the same store, its ID ""
+// when there was none (the first commit).
 type Commit struct {
-	User, Sha, Parent string
-	Key               storage.StoreKey
-	Changed           []string
-	Tells             bool
+	User        string
+	Sha, Parent storage.VersionAt
+	Changed     []string
+	Tells       bool
 }
 
 // packSoon counts a commit in the repository and starts its pack when it

@@ -99,7 +99,6 @@ func (pg *Pages) RestorePageOp(ph shared.PagesHeld, user access.Asker, slug, sha
 	if path == "" {
 		return nil, false, pg.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
-	short := mdtext.RunePrefix(sha, 7)
 	log, err := pg.PageLog(user, path)
 	if err != nil {
 		return nil, false, err
@@ -108,10 +107,11 @@ func (pg *Pages) RestorePageOp(ph shared.PagesHeld, user access.Asker, slug, sha
 	if err != nil {
 		return nil, false, err
 	}
-	if !ok || deleted {
-		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, short, slug)
+	i := history.VersionIndex(log, sha)
+	if !ok || deleted || i < 0 {
+		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, history.ShortID(sha), slug)
 	}
-	return pg.restoreText(ph, user, path, slug, content, short, suffix, false)
+	return pg.restoreText(ph, user, path, slug, content, log[i].Sha.ID.Short(), suffix, false)
 }
 
 // RestoreDeletedOp brings back the page slug that the commit sha took out
@@ -143,9 +143,9 @@ func (pg *Pages) RestoreDeletedOp(ph shared.PagesHeld, user access.Asker, slug, 
 	}
 	version, content, ok := pg.DeletedVersion(user, slug, sha)
 	if !ok {
-		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, mdtext.RunePrefix(sha, 7), slug)
+		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, history.ShortID(sha), slug)
 	}
-	_, kept, err = pg.restoreText(ph, user, path, slug, content, mdtext.RunePrefix(version, 7), suffix, true)
+	_, kept, err = pg.restoreText(ph, user, path, slug, content, version.Short(), suffix, true)
 	return kept, err
 }
 

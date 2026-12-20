@@ -1,0 +1,130 @@
+package content
+
+import (
+	"context"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
+	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// versionsPrintedSplit: content on two roots, the stores main and dev
+// (Data/main, Data/dev under place.SpaceStores, each its own repository
+// holding its first commit), dev/b then edited by alice; dev's newest
+// version, that edit. Skipped without git, or on another store.
+func versionsPrintedSplit(t *testing.T) (cn *Content, head storage.Version) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+		t.Skip("no git, or the wiki kept in another store")
+	}
+	cn = testContent(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
+	cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	cn.Cfg.Caps.History = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if keys := cn.HistoryKeys(); len(keys) != 2 { // the pages opened: a landing asks them
+		t.Fatalf("HistoryKeys: %q", keys)
+	}
+	text := "# B\n\nmore\n"
+	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit b",
+		Writes: []storage.Write{{Rel: "dev/b.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	return cn, versionsPrintedHead(t, cn, "dev")
+}
+
+// versionsPrintedHead: the newest version of the store key.
+func versionsPrintedHead(t *testing.T, cn *Content, key storage.StoreKey) storage.Version {
+	t.Helper()
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := h.Head(context.Background())
+	if err != nil || v == "" {
+		t.Fatalf("the head of %q: %q, %v", key, v, err)
+	}
+	return v
+}
+
+// On two roots a change of dev's is named with its store wherever a
+// list door shows it to one who sees dev: the refusal a person reads
+// (its short form), and the address that names it again (Changes'
+// undo_refused), which reads back to the same change in the same store.
+// One who doesn't see dev is answered as for no change, and nothing
+// printed names dev's change by its short form. A page's log carries
+// the page's store in each entry, and each opens through the page door
+// by its bare hash.
+func TestVersionsPrintedOnTwoRootsCarryTheStore(t *testing.T) {
+	cn, head := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	ph := sharedtest.HoldPages(t, cn)
+	short := storage.ShortVersion(head) + "@dev"
+	asked := []string{string(head) + "@dev"}
+	vs, err := cn.UndoVersions(asked)
+	if err != nil || len(vs) != 1 || vs[0] != (storage.VersionAt{Store: "dev", ID: head}) {
+		t.Fatalf("UndoVersions(%q): %v, %v", asked, vs, err)
+	}
+	// Refused, as every change on two roots is until the wiki-wide
+	// latest changes are each store's (R5): its words name it with dev.
+	if _, err := cn.UndoChangesOp(ph, alice, vs, "", nil); err == nil || !strings.Contains(err.Error(), "Change "+short+" ") {
+		t.Errorf("alice's undo of dev's change: %v; want it named %s", err, short)
+	}
+	if _, err := cn.UndoChangesOp(ph, bob, vs, "", nil); err == nil || strings.Contains(err.Error(), short) {
+		t.Errorf("bob's undo of dev's change, which he doesn't see: %v", err)
+	} else if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedNotFound {
+		t.Errorf("bob's undo of dev's change: %v; want as no change", err)
+	}
+	named := pages.UndoRefusedNames(asked)
+	if want := string(head[:12]) + "@dev"; len(named) != 1 || named[0] != want {
+		t.Fatalf("undo_refused of %q: %q; want %q", asked, named, want)
+	}
+	back, err := cn.UndoVersions(named)
+	if err != nil || len(back) != 1 {
+		t.Fatalf("UndoVersions(%q): %v, %v", named, back, err)
+	}
+	if full, _, ok := cn.CommitOf(back[0]); !ok || full != vs[0] {
+		t.Errorf("undo_refused %q reads back as %v, %v; want %v", named, full, ok, vs[0])
+	}
+	log, err := cn.PageLog(alice, filepath.Join(cn.Cfg.Data, "dev", "b.md"))
+	if err != nil || len(log) != 2 {
+		t.Fatalf("dev/b's log: %+v, %v", log, err)
+	}
+	for _, e := range log {
+		if e.Sha.Store != "dev" {
+			t.Errorf("dev/b's version %s in store %q", e.Sha.ID, e.Sha.Store)
+		}
+		if id, ok := cn.PageVersion("dev/b", string(e.Sha.ID)); !ok || history.VersionIndex(log, id) < 0 {
+			t.Errorf("dev/b's version %s doesn't open by its bare hash: %q, %v", e.Sha.ID, id, ok)
+		}
+	}
+}
+
+// An undo's commit message names what it undid by its hash alone, cut as
+// a person is shown it (storage.ShortVersion): an undo lands in the
+// store of what it undoes, and a commit names no store.
+func TestVersionsPrintedUndoMessageHoldsTheHashAlone(t *testing.T) {
+	storeOnDiskOnly(t, "git commit ids")
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	pastContentCommitPage(t, cn, "p.md", "# P\n\nfirst\n", "Create p")
+	edit := pastContentCommitPage(t, cn, "p.md", "# P\n\nsecond\n", "Save p")
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, edit), "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if subject := moveGitIn(t, cn, "log", "-1", "--format=%s"); subject != commitwords.ChangeUndone.Say(edit[:7], "Save p") {
+		t.Errorf("the undo's subject: %q", subject)
+	}
+}

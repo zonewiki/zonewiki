@@ -46,3 +46,27 @@ func TestParseVersionAtRefuses(t *testing.T) {
 		t.Error("the longest hash and key refused")
 	}
 }
+
+// Abbrev cuts a git commit's whole id (40 or 64 hex digits) to its first
+// n and keeps the store; any other id (a SQLite store's number, a prefix
+// already) stays whole, as does an n out of range.
+func TestVersionAtAbbrevCutsAWholeGitIDAlone(t *testing.T) {
+	sha1, sha256 := strings.Repeat("3f2a9c1d", 5), strings.Repeat("ab", 32)
+	for _, c := range []struct {
+		in   VersionAt
+		n    int
+		want string
+	}{
+		{VersionAt{ID: Version(sha1)}, 12, sha1[:12]},
+		{VersionAt{Store: "dev", ID: Version(sha1)}, 12, sha1[:12] + "@dev"},
+		{VersionAt{Store: "~/alice/home", ID: Version(sha256)}, 12, sha256[:12] + "@~/alice/home"},
+		{VersionAt{Store: "dev", ID: "412"}, 2, "412@dev"},
+		{VersionAt{ID: Version(sha1[:20])}, 12, sha1[:20]},
+		{VersionAt{Store: "dev", ID: Version(sha1)}, 0, sha1 + "@dev"},
+		{VersionAt{Store: "dev", ID: Version(sha1)}, 40, sha1 + "@dev"},
+	} {
+		if got := c.in.Abbrev(c.n).String(); got != c.want {
+			t.Errorf("%v.Abbrev(%d): %q; want %q", c.in, c.n, got, c.want)
+		}
+	}
+}

@@ -14,10 +14,10 @@
     newest, when it is the page as it is now, is the page itself. */}}
 {{define "version_nav" -}}
 <nav class="version-nav" aria-label="Versions">
-{{- if lt (add .i 1) (len .entries)}}<a href="{{url .kind .slug}}/{{(index .entries (add .i 1)).Sha}}" class="btn">← Older</a>{{else}}<span class="btn" aria-disabled="true">← Older</span>{{end -}}
+{{- if lt (add .i 1) (len .entries)}}<a href="{{url .kind .slug}}/{{(index .entries (add .i 1)).Sha.ID}}" class="btn">← Older</a>{{else}}<span class="btn" aria-disabled="true">← Older</span>{{end -}}
 {{- if eq .i 0}}<span class="btn" aria-disabled="true">Newer →</span>
 {{- else if and (eq .i 1) .current (eq .kind "revision")}}<a href="{{url "page" .slug}}" class="btn">Current →</a>
-{{- else}}<a href="{{url .kind .slug}}/{{(index .entries (add .i -1)).Sha}}" class="btn">Newer →</a>{{end -}}
+{{- else}}<a href="{{url .kind .slug}}/{{(index .entries (add .i -1)).Sha.ID}}" class="btn">Newer →</a>{{end -}}
 </nav>
 {{- end}}
 

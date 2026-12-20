@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // fillerCommits: n commits after HEAD, each changing filler.md (one
@@ -119,7 +120,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		entries := must(cn.WikiChanges(user, history.ChangesOf{}, history.UndoWindow+50))
 		offers := cn.UndoOffers(user, entries, cn.TasksOfChanges(user, entries, false))
 		for row, sha := range rows {
-			offered, err := offers[sha].Undo != "", cn.CheckUndo(user, undoVersionsAt(t, sha))
+			offered, err := string(offers[storage.VersionAt{ID: storage.Version(sha)}].Undo.ID) != "", cn.CheckUndo(user, undoVersionsAt(t, sha))
 			if offered != (err == nil) {
 				t.Errorf("%s, %s: offered %v, asked directly: %v", row, name, offered, err)
 			}

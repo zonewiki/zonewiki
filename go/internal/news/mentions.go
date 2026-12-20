@@ -71,8 +71,8 @@ func (nw *News) TellCommit(c store.Commit) {
 	if !c.Tells {
 		return
 	}
-	if pages, before, tells := nw.mentionsBefore(c.User, c.Changed, c.Parent); tells {
-		nw.tellMentions(c.User, c.Sha, pages, before)
+	if pages, before, tells := nw.mentionsBefore(c.User, c.Changed, string(c.Parent.ID)); tells {
+		nw.tellMentions(c.User, string(c.Sha.ID), pages, before) // a page's mark: the bare id
 	}
 }
 

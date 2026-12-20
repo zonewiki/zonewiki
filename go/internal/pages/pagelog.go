@@ -34,7 +34,6 @@ type pageVersion struct {
 	renames map[string]string
 	from    string
 	away    bool
-	store   storage.StoreKey // the store whose log has it, the page's
 }
 
 // pageVersions: the versions of the file rel, newest first (a version
@@ -68,7 +67,7 @@ func pageVersions(ctx context.Context, h storage.History, before, rel string, ma
 // without -m showed it, and moved nothing (CommitsRenames); its files are
 // those against each parent, each once.
 func pageVersionOf(c storage.Change, rel string, now time.Time, zone *time.Location, author func(string) string) pageVersion {
-	v := pageVersion{GitEntry: history.GitEntry{Sha: string(c.ID), Date: c.AuthorAt.Format("2006-01-02"),
+	v := pageVersion{GitEntry: history.GitEntry{Sha: storage.VersionAt{ID: c.ID}, Date: c.AuthorAt.Format("2006-01-02"),
 		Rel: history.RelativeAge(c.AuthorAt, now), Time: c.AuthorAt.In(zone).Format("2006-01-02 15:04"),
 		Msg: history.Subject(c.Message), Author: author(c.Author), Email: c.Email,
 		CommitMark: history.CommitMarkOfMessage(c.Message), Path: rel}, files: pageFiles(c)}
@@ -256,7 +255,7 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 	}
 	var seen []pageVersion
 	for _, v := range log {
-		if past.At(v.Path, v.Sha) {
+		if past.At(v.Path, string(v.Sha.ID)) {
 			seen = append(seen, v)
 		}
 	}
@@ -265,14 +264,14 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 	splits := make([]history.CommitSplit, len(seen))
 	rn := &Renames{got: map[string]map[string]string{}}
 	for i, v := range seen {
-		if splits[i] = SplitSeen(past, v.Sha, v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
-			rn.got[v.Sha] = v.renames
+		if splits[i] = SplitSeen(past, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
+			rn.got[string(v.Sha.ID)] = v.renames
 		}
 	}
 	out := make([]history.GitEntry, len(seen))
 	for i := range seen {
 		e := &seen[i].GitEntry
-		e.Msg = pg.CommitSaid(user, storage.VersionAt{Store: seen[i].store, ID: storage.Version(e.Sha)}, e.Msg, &e.CommitMark, splits[i], nil, rn)
+		e.Msg = pg.CommitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
@@ -337,7 +336,7 @@ func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
 			return nil, err
 		}
 		for i := range got {
-			got[i].store = key
+			got[i].Sha.Store = key // the store whose log has it, the page's
 		}
 		cut, err := pg.renameCut(ctx, h, got, name)
 		if err != nil {
@@ -350,7 +349,7 @@ func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
 		if (max > 0 && len(log) >= max) || hops == history.FollowMost {
 			return log, nil
 		}
-		before, name = got[cut].Sha, got[cut].from
+		before, name = string(got[cut].Sha.ID), got[cut].from
 	}
 }
 
@@ -371,7 +370,7 @@ func (pg *Pages) renameCut(ctx context.Context, h storage.History, got []pageVer
 		case !v.away:
 			continue
 		}
-		if v.Added, v.Deleted, err = relLines(ctx, h, v.Sha, name); err != nil {
+		if v.Added, v.Deleted, err = relLines(ctx, h, string(v.Sha.ID), name); err != nil {
 			return -1, err
 		}
 	}

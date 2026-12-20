@@ -2,7 +2,10 @@
 
 package wiki
 
-import "zonewiki/internal/history"
+import (
+	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
+)
 
 type (
 	// ChangeFacts: what git says of a page for its view, package history's.
@@ -30,4 +33,6 @@ type (
 	UncommittedFile = history.UncommittedFile
 	// UndoOffer: what a row of Changes offers to undo, package history's.
 	UndoOffer = history.UndoOffer
+	// VersionAt: a version and the store that made it, package storage's.
+	VersionAt = storage.VersionAt
 )

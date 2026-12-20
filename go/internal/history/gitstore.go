@@ -275,12 +275,13 @@ func logRecordOf(record string) LogRecord {
 // deleted, and the file's path at that commit (relative to the wiki;
 // another before a rename).
 type GitEntry struct {
-	Sha, Date, Rel, Time, Msg, Author string
-	Email                             string `json:"-"` // the author's address, for WrittenFor alone
-	CommitMark                               // whether an assistant wrote it, which, and where its text is from
-	Added, Deleted                    int
-	Path                              string
-	Created                           bool // the commit made the file (GitLog asks whether by a rename)
+	Sha                          storage.VersionAt // shown bare at a page's doors (Sha.ID): the page names its store
+	Date, Rel, Time, Msg, Author string
+	Email                        string `json:"-"` // the author's address, for WrittenFor alone
+	CommitMark                          // whether an assistant wrote it, which, and where its text is from
+	Added, Deleted               int
+	Path                         string
+	Created                      bool // the commit made the file (GitLog asks whether by a rename)
 	// MovedFrom: the file's path in another place, which the commit moved it
 	// from (GitLog): where its history starts. Its reader may not see that
 	// place, so it is never encoded as JSON: only the wiki reads it, by name
@@ -300,15 +301,16 @@ const FollowMost = 100
 // are no part of Files or Hidden (for HideNames too, and for what is asked
 // of the whole commit: WikiChanges, UndoOffers).
 type LogEntry struct {
-	Sha, Time, Rel, Msg, Author string
-	Email                       string `json:"-"` // the author's address, for WrittenFor alone
-	At                          int64  // when it was committed (unix seconds)
-	CommitMark                         // whether an assistant wrote it, which, and where its text is from
-	TaskMark                           // which tasks it says it changed
-	Files                       []string
-	Kinds                       string
-	Hidden                      int
-	hidden, Outside             []FileChange
+	Sha                    storage.VersionAt // whole (String) where no page names its store
+	Time, Rel, Msg, Author string
+	Email                  string `json:"-"` // the author's address, for WrittenFor alone
+	At                     int64  // when it was committed (unix seconds)
+	CommitMark                    // whether an assistant wrote it, which, and where its text is from
+	TaskMark                      // which tasks it says it changed
+	Files                  []string
+	Kinds                  string
+	Hidden                 int
+	hidden, Outside        []FileChange
 }
 
 // HiddenChanges: the files of e's commit that the log's see didn't take,

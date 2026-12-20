@@ -181,7 +181,7 @@ func changesLogOracle(cn *Content, since string, paths []string, limit int, see 
 			if len(parts) != 12 {
 				continue
 			}
-			e := history.LogEntry{Sha: parts[0], Time: parts[1], Rel: parts[2], Author: cn.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[11],
+			e := history.LogEntry{Sha: storage.VersionAt{ID: storage.Version(parts[0])}, Time: parts[1], Rel: parts[2], Author: cn.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[11],
 				CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8]), TaskMark: history.TaskMarkOf(parts[9], parts[10])}
 			e.At, _ = strconv.ParseInt(parts[5], 10, 64)
 			for i := 0; i+1 < len(record.Fields); i += 2 {
@@ -190,7 +190,7 @@ func changesLogOracle(cn *Content, since string, paths []string, limit int, see 
 				case n == "" || kind == "":
 				case !asked.Takes(n):
 					e.Outside = append(e.Outside, history.FileChange{Path: n, Kind: kind[0]})
-				case see == nil || see(e.Sha, n):
+				case see == nil || see(string(e.Sha.ID), n):
 					e.Files = append(e.Files, n)
 					e.Kinds += kind[:1]
 				default:
@@ -251,7 +251,7 @@ func changesLogGit(t *testing.T, cn *Content, args ...string) string {
 func changesLogEntry(t *testing.T, cn *Content, user string, of history.ChangesOf, sha string) (history.LogEntry, bool) {
 	t.Helper()
 	for _, e := range must(cn.WikiChanges(access.AsUser(user), of, 50)) {
-		if e.Sha == sha {
+		if string(e.Sha.ID) == sha {
 			return e, true
 		}
 	}
@@ -330,7 +330,7 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	pastContentCommitPage(t, cn, "p.md", "# P\n\nfirst\n", "Create p")
 	edit := pastContentCommitPage(t, cn, "p.md", "# P\n\nsecond\n", "Save p")
 	listed := must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
-	if _, offered := cn.UndoOffers(alice, listed, history.ChangedTasks{})[edit]; !offered {
+	if _, offered := cn.UndoOffers(alice, listed, history.ChangedTasks{})[storage.VersionAt{ID: storage.Version(edit)}]; !offered {
 		t.Fatalf("no undo offered of %s: %+v", edit, listed)
 	}
 	ph := sharedtest.HoldPages(t, cn)
@@ -384,7 +384,7 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 	pastContentCommitPage(t, cn, "p.md", "# P\n", "Create p")
 	changesLogGit(t, cn, "commit", "-q", "--allow-empty", "-m", "Nothing")
 	empty := headSHA(t, cn)
-	if latest := cn.RecentCommits(); latest.Has(empty) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
+	if latest := cn.RecentCommits(); latest.Has(empty) || !latest.Has(string(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha.ID)) {
 		t.Errorf("the latest: %+v", latest)
 	}
 	ph := sharedtest.HoldPages(t, cn)

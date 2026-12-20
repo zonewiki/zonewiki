@@ -165,7 +165,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	current := pageExists && sv.wk.Pages.IsCurrent(r.Context(), slug, entries)
 	var rows []historyRow
 	for i, e := range entries {
-		href := mdtext.PathURL("revision", slug) + "/" + e.Sha
+		href := mdtext.PathURL("revision", slug) + "/" + string(e.Sha.ID)
 		if current && i == 0 {
 			href = mdtext.PathURL("page", slug)
 		}
@@ -276,13 +276,13 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	restoreSha := sha
 	if deleted && i+1 < len(entries) {
 		// A deletion commit: what it deleted is the version before it.
-		restoreSha = entries[i+1].Sha
+		restoreSha = string(entries[i+1].Sha.ID)
 	}
 	title := mdtext.PageTitle(content, slug)
 	current := pageExists && sv.wk.Pages.IsCurrent(r.Context(), slug, entries)
 	// The rel the text had at that version, which its relative upload
 	// links resolve from: a deleted page's read at its name (DeletedVersion).
-	when, rel := mdtext.RunePrefix(sha, 7), slug+".md"
+	when, rel := history.ShortID(sha), slug+".md"
 	if i >= 0 {
 		when, rel = entries[i].Time, entries[i].Path
 	}
@@ -323,7 +323,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	if id, ok := sv.wk.Shared.PageVersion(slug, r.URL.Query().Get("since")); ok && i >= 0 {
 		base := id
 		if j := history.VersionIndex(entries, base); j > i+1 {
-			if d, ok := sv.wk.Pages.DiffRange(r.Context(), entries[j].Sha, entries[i].Sha, sv.wk.Pages.VersionPath(path, entries, base), sv.wk.Pages.VersionPath(path, entries, sha)); ok {
+			if d, ok := sv.wk.Pages.DiffRange(r.Context(), string(entries[j].Sha.ID), string(entries[i].Sha.ID), sv.wk.Pages.VersionPath(path, entries, base), sv.wk.Pages.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
 			}
 		}
@@ -341,7 +341,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	if sv.wk.News.LastCommitIs(slug, sha) {
 		sv.wk.News.LookedAt(rq, slug)
 	}
-	when, what := mdtext.RunePrefix(sha, 7), ""
+	when, what := history.ShortID(sha), ""
 	if i >= 0 {
 		when, what = entries[i].Time, history.VersionLabel(entries[i], entries)
 	}

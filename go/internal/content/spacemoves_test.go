@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -29,7 +30,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	}
 	offered := func(sha string) bool {
 		entries := must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 50))
-		return cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[sha].Undo != ""
+		return string(cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[storage.VersionAt{ID: storage.Version(sha)}].Undo.ID) != ""
 	}
 	if offered(storeHead(t, cn)) {
 		t.Error("Changes offers to undo the move, which is refused")

@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // pageLogWiki: a wiki whose pages' histories have what a page's log must
@@ -149,7 +150,7 @@ func pageLogFileLog(t *testing.T, cn *Pages, before, rel string, n int) []histor
 		if len(parts) != 10 {
 			continue
 		}
-		e := history.GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5],
+		e := history.GitEntry{Sha: storage.VersionAt{ID: storage.Version(parts[0])}, Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5],
 			Msg: parts[9], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8]), Path: rel}
 		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
 		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
@@ -194,7 +195,7 @@ func pageLogOld(t *testing.T, cn *Pages, rel string, max int) []history.GitEntry
 			if !got[i].Created {
 				continue
 			}
-			added, deleted, src, err := cn.RenamedTo(got[i].Sha, name)
+			added, deleted, src, err := cn.RenamedTo(string(got[i].Sha.ID), name)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -216,7 +217,7 @@ func pageLogOld(t *testing.T, cn *Pages, rel string, max int) []history.GitEntry
 		if (max > 0 && len(entries) >= max) || hops == history.FollowMost {
 			return entries
 		}
-		before, name = got[cut].Sha, old
+		before, name = string(got[cut].Sha.ID), old
 	}
 }
 
@@ -265,15 +266,15 @@ func TestPageLogListsWhatFileLogListed(t *testing.T) {
 		log := must(cn.pageLog(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 0))
 		var shas []string
 		for _, v := range log {
-			shas = append(shas, v.Sha)
+			shas = append(shas, string(v.Sha.ID))
 		}
 		files, renames := cn.CommitsChanges(shas), cn.CommitsRenames(shas)
 		for _, v := range log {
-			if !reflect.DeepEqual(v.files, files[v.Sha]) {
-				t.Errorf("%s %s %q: files %+v, CommitsChanges %+v", rel, v.Sha, v.Msg, v.files, files[v.Sha])
+			if !reflect.DeepEqual(v.files, files[string(v.Sha.ID)]) {
+				t.Errorf("%s %s %q: files %+v, CommitsChanges %+v", rel, v.Sha.ID, v.Msg, v.files, files[string(v.Sha.ID)])
 			}
-			if !reflect.DeepEqual(v.renames, renames[v.Sha]) {
-				t.Errorf("%s %s %q: moves %+v, CommitsRenames %+v", rel, v.Sha, v.Msg, v.renames, renames[v.Sha])
+			if !reflect.DeepEqual(v.renames, renames[string(v.Sha.ID)]) {
+				t.Errorf("%s %s %q: moves %+v, CommitsRenames %+v", rel, v.Sha.ID, v.Msg, v.renames, renames[string(v.Sha.ID)])
 			}
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // Before alice writes, the drafts other writers left are committed in
@@ -57,7 +58,7 @@ func TestPageDiffsAreOfTheFilesOwnText(t *testing.T) {
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
 	path, ctx := filepath.Join(cn.Cfg.Data, "a.md"), t.Context()
-	entries := []history.GitEntry{{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
+	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
 	versionsTestWrite(t, cn, "a.md", "# A\nthree\n", "")
 	got := map[string]string{}
 	got["VersionDiff"], _ = cn.VersionDiff(ctx, path, entries, second)

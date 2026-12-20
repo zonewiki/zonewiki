@@ -78,7 +78,7 @@ func (cn *Content) changesRow(c storage.Change, now time.Time, asked interface{ 
 		case n == "" || kind == "":
 		case !asked.Takes(n):
 			e.Outside = append(e.Outside, history.FileChange{Path: n, Kind: kind[0]})
-		case see == nil || see(e.Sha, n):
+		case see == nil || see(string(e.Sha.ID), n):
 			e.Files = append(e.Files, n)
 			e.Kinds += kind[:1]
 		default:
@@ -96,8 +96,9 @@ func (cn *Content) changesRow(c storage.Change, now time.Time, asked interface{ 
 // before now (git's %ad and %ar), who (Zonewiki itself: no one), its
 // subject, when it was committed, and its trailers' marks.
 func (cn *Content) changesEntry(c storage.Change, now time.Time) history.LogEntry {
-	return history.LogEntry{Sha: string(c.ID), Time: c.AuthorAt.In(cn.Zone()).Format("2006-01-02 15:04"),
-		Rel: history.RelativeAge(c.AuthorAt, now), Author: cn.CommitAuthor(c.Author), Email: c.Email,
+	return history.LogEntry{Sha: storage.VersionAt{ID: c.ID}, // the store "": HistoryStore's (R5: each store's)
+		Time: c.AuthorAt.In(cn.Zone()).Format("2006-01-02 15:04"),
+		Rel:  history.RelativeAge(c.AuthorAt, now), Author: cn.CommitAuthor(c.Author), Email: c.Email,
 		Msg: history.Subject(c.Message), At: c.At.Unix(),
 		CommitMark: history.CommitMarkOfMessage(c.Message), TaskMark: history.TaskMarkOfMessage(c.Message)}
 }
