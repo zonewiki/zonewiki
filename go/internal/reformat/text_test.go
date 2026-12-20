@@ -232,7 +232,8 @@ func TestReformatLinkToPrivateSpaceFolder(t *testing.T) {
 
 // Every link the render takes is walked (review 1): a reference
 // definition, raw HTML, a destination in "<…>", the site's own address
-// (written as the path; another site's as written), an even run of
+// (scheme and host in any case, in a markdown link, an autolink or bare;
+// written by that address as written; another site's as written), an even run of
 // backslashes before a wikilink; a link to a page the old head hasn't is
 // left and reported, an escaped wikilink as written.
 func TestReformatLinksEveryFormWalked(t *testing.T) {
@@ -241,18 +242,20 @@ func TestReformatLinksEveryFormWalked(t *testing.T) {
 	pl := reformatPlanOf(t, s, reformatLinksRels, nil)
 	text := "[x][r]\n\n[r]: /page/spaces/dev/idea\n[q]: spaces/dev/idea.md \"T\"\n" +
 		"<a href=\"/page/spaces/dev/idea#h\">i</a> [a](<spaces/dev/Big Idea>) " +
-		"[s](https://wiki.example.org/page/spaces/dev/idea) [o](https://other.example.org/page/spaces/dev/idea) " +
+		"[s](https://wiki.example.org/page/spaces/dev/idea) [S](HTTPS://Wiki.Example.org/page/spaces/dev/idea) " +
+		"<https://wiki.example.org/page/spaces/dev/idea> https://wiki.example.org/page/spaces/dev/idea. [o](https://other.example.org/page/spaces/dev/idea) " +
 		"\\\\[[spaces/dev/idea]] \\[[spaces/dev/idea]] [[nothing yet]] [n](spaces/dev/none)"
 	want := "[x][r]\n\n[r]: /page/dev/idea\n[q]: /page/dev/idea \"T\"\n" +
 		"<a href=\"/page/dev/idea#h\">i</a> [a](</page/dev/Big Idea>) " +
-		"[s](/page/dev/idea) [o](https://other.example.org/page/spaces/dev/idea) " +
+		"[s](https://wiki.example.org/page/dev/idea) [S](HTTPS://Wiki.Example.org/page/dev/idea) " +
+		"<https://wiki.example.org/page/dev/idea> https://wiki.example.org/page/dev/idea. [o](https://other.example.org/page/spaces/dev/idea) " +
 		"\\\\[[/dev/idea]] \\[[spaces/dev/idea]] [[nothing yet]] [n](spaces/dev/none)"
 	out, report := Text(pl, "idea.md", text)
 	if out != want {
 		t.Errorf("got  %q\nwant %q", out, want)
 	}
-	if left := []string{"[[nothing yet]]", "spaces/dev/none"}; !slices.Equal(report.Left, left) || report.Rewritten != 6 {
-		t.Errorf("reported %+v, want left %q, 6 rewritten", report, left)
+	if left := []string{"[[nothing yet]]", "spaces/dev/none"}; !slices.Equal(report.Left, left) || report.Rewritten != 9 {
+		t.Errorf("reported %+v, want left %q, 9 rewritten", report, left)
 	}
 }
 

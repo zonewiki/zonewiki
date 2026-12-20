@@ -50,7 +50,9 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []RelUpl
 // linkRefs: relativeUploadRefs' links, or, for the format (design-6c,
 // section 3), its own: a "](" or "]:" only where it opens a link's
 // destination (formatOpeners.opens), never more than the render takes,
-// and every raw-HTML link a browser opens (render.EveryAttrLink).
+// every raw-HTML link a browser opens (render.EveryAttrLink), each
+// autolink's URL and each bare URL the render links, not in a link's
+// text (render.LinkifiedURLs).
 func linkRefs(masked string, exists func(target string) bool, format bool) []RelUploadRef {
 	var refs []RelUploadRef
 	var opens formatOpeners
@@ -80,14 +82,80 @@ func linkRefs(masked string, exists func(target string) bool, format bool) []Rel
 	for _, a := range attrLinks([]byte(masked)) {
 		refs = append(refs, RelUploadRef{a.Start, a.End, a.Link, true, a.Srcset})
 	}
+	if format {
+		refs = append(refs, urlRefs(masked, &opens)...)
+	}
 	slices.SortStableFunc(refs, func(a, b RelUploadRef) int { return a.start - b.start })
 	return refs
 }
 
 // formatOpeners: the format's reading of the "](" and "]:" in a text, in
 // order: inactive, where the last link (not an image) found opens; a "["
-// before it opens none (CommonMark: no link holds a link).
-type formatOpeners struct{ inactive int }
+// before it opens none (CommonMark: no link holds a link); labels, the
+// spans of the links' and images' texts found.
+type formatOpeners struct {
+	inactive int
+	labels   [][2]int
+}
+
+// inLabel: whether i is in a link's or image's text opens found.
+func (o *formatOpeners) inLabel(i int) bool {
+	return slices.ContainsFunc(o.labels, func(l [2]int) bool { return l[0] < i && i < l[1] })
+}
+
+// urlRefs: the format's refs to the URLs of masked's autolinks and of
+// the bare URLs the render links, but those in a link's text opens found.
+func urlRefs(masked string, opens *formatOpeners) []RelUploadRef {
+	var refs []RelUploadRef
+	for _, u := range append(autolinks(masked), render.LinkifiedURLs(masked)...) {
+		if !opens.inLabel(u[0]) {
+			refs = append(refs, RelUploadRef{start: u[0], end: u[1], Link: masked[u[0]:u[1]]})
+		}
+	}
+	return refs
+}
+
+// autolinks: the spans of the URLs in s's autolinks ("<scheme:…>", as
+// CommonMark reads one; the "<" not escaped).
+func autolinks(s string) [][2]int {
+	var out [][2]int
+	for i := 0; i < len(s); i++ {
+		if s[i] != '<' || escapedAt(s, i) {
+			continue
+		}
+		j := i + 1 + autolinkScheme(s[i+1:])
+		if j == i+1 || j >= len(s) || s[j] != ':' {
+			continue
+		}
+		k := j + 1
+		for k < len(s) && s[k] > ' ' && s[k] != '<' && s[k] != '>' && s[k] != 0x7f {
+			k++
+		}
+		if k < len(s) && s[k] == '>' {
+			out = append(out, [2]int{i + 1, k})
+			i = k
+		}
+	}
+	return out
+}
+
+// autolinkScheme: how long the scheme is that s starts with (a letter,
+// then letters, digits, "+", "." or "-", 2 to 32 in all); 0: none.
+func autolinkScheme(s string) int {
+	n := 0
+	for n < len(s) && n <= 32 && (asciiAlnum(s[n]) && (n > 0 || s[n] > '9') || n > 0 && strings.IndexByte("+.-", s[n]) >= 0) {
+		n++
+	}
+	if n < 2 || n > 32 {
+		return 0
+	}
+	return n
+}
+
+// asciiAlnum: an ASCII letter or digit.
+func asciiAlnum(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+}
 
 // opens: whether the "](" or "]:" at i in s (code masked; asked in order)
 // opens a destination the render takes: a "](" whose "]" closes a link's
@@ -109,6 +177,7 @@ func (o *formatOpeners) opens(s string, i int) bool {
 	if j == 0 || s[j-1] != '!' || escapedAt(s, j-1) {
 		o.inactive = j
 	}
+	o.labels = append(o.labels, [2]int{j, i})
 	return true
 }
 

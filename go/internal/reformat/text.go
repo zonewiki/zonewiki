@@ -101,7 +101,10 @@ func (r *linkRewrite) href(href string) (string, bool) {
 	raw, site := r.sitePath(href)
 	dest, encode := pathDecoded(raw)
 	out, ok := r.rewrite(href, raw, dest, site)
-	return encode(out), ok
+	if out = encode(out); ok && site && strings.HasPrefix(out, "/") {
+		out = href[:len(href)-len(raw)] + out // by the site's address as written: an autolink or a bare URL stays one
+	}
+	return out, ok
 }
 
 // pathDecoded: dest with its %XX escapes decoded, and what writes a path
@@ -165,12 +168,23 @@ func (r *linkRewrite) rewrite(href, raw, dest string, site bool) (string, bool) 
 }
 
 // sitePath: href as a path where it is by the site's own address (the
-// settings' base-url), and whether it was; else href as it is.
+// settings' base-url; its scheme and host in any case, as a browser
+// reads them), and whether it was; else href as it is.
 func (r *linkRewrite) sitePath(href string) (string, bool) {
-	if base := r.pl.settings.BaseURL; base != "" && strings.HasPrefix(href, base+"/") {
-		return strings.TrimPrefix(href, base), true
+	base := r.pl.settings.BaseURL
+	if base == "" || len(href) <= len(base) || href[len(base)] != '/' {
+		return href, false
 	}
-	return href, false
+	host := len(base) // the end of scheme and host: up to the path
+	if i := strings.Index(base, "://"); i >= 0 {
+		if j := strings.IndexByte(base[i+3:], '/'); j >= 0 {
+			host = i + 3 + j
+		}
+	}
+	if !strings.EqualFold(href[:host], base[:host]) || href[host:len(base)] != base[host:] {
+		return href, false
+	}
+	return href[len(base):], true
 }
 
 // folderDest: dest (a path, up to any ?query or #fragment) names a

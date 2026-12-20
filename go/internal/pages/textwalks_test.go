@@ -412,3 +412,22 @@ func TestWalkFormatLinksEncodeOrReportAttrHrefs(t *testing.T) {
 		t.Errorf("unwritten %q, want %q", unwritten, w)
 	}
 }
+
+// WalkFormatLinks hands an autolink's URL and a bare URL the render
+// links, whole (review 2: a link by the site's own address); not one in
+// a link's text, nor an escaped "<…>".
+func TestWalkFormatLinksHandAutolinksAndBareURLs(t *testing.T) {
+	t.Parallel()
+	text := "<https://w.org/page/a> see https://w.org/page/b. (https://w.org/page/c) [https://w.org/page/d](/page/e) " +
+		"x<https://w.org/page/f?q> \\<https://w.org/page/g> <mailto:x@w.org>"
+	var hrefs []string
+	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return strings.ToUpper(h), true }
+	want := "<HTTPS://W.ORG/PAGE/A> see HTTPS://W.ORG/PAGE/B. (HTTPS://W.ORG/PAGE/C) [https://w.org/page/d](/PAGE/E) " +
+		"x<HTTPS://W.ORG/PAGE/F?q> \\<https://w.org/page/g> <MAILTO:X@W.ORG>"
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
+		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	}
+	if w := []string{"https://w.org/page/a", "https://w.org/page/b", "https://w.org/page/c", "/page/e", "https://w.org/page/f", "mailto:x@w.org"}; !slices.Equal(hrefs, w) {
+		t.Errorf("handed %q, want %q", hrefs, w)
+	}
+}

@@ -260,6 +260,61 @@ func newMDRenderer(inline bool) *mdRenderer {
 // http://localhost:5080 or http://nas:5080 in a self-hosted wiki is a link.
 var urlRE = regexp.MustCompile(`^(?:http|https|ftp)://[-a-zA-Z0-9@:%._\+~#=]{1,256}(?:\.[a-z]+)?(?::\d+)?(?:[/#?][-a-zA-Z0-9@:%_+.~#$!?&/=\(\);,'">\^{}\[\]` + "`" + `]*)?`)
 
+// LinkifiedURLs: the spans of the bare URLs in text (a page's, code
+// masked) the render links (goldmark's linkify with urlRE): one with
+// "http:", "https:" or "ftp:" not after an ASCII letter or digit nor an
+// escaped byte (linkify
+// takes one after a space, "*", "_", "~" or "(", and after any inline
+// node, a typographer's quote too), ending where linkify ends it
+// (punctuation trimmed, an unmatched ")" and an entity's "&…;" left out).
+// More may be found (a URL in a link's text or in raw HTML, which the
+// render leaves), never less.
+func LinkifiedURLs(text string) [][2]int {
+	var out [][2]int
+	for i := 0; i < len(text); i++ {
+		if i > 0 && (asciiLetter(text[i-1]) || text[i-1] >= '0' && text[i-1] <= '9') ||
+			(i-1-len(strings.TrimRight(text[:max(i-1, 0)], `\`)))%2 == 1 {
+			continue // after a letter, a digit or an escaped byte: in a text run
+		}
+		line := text[i:]
+		if nl := strings.IndexByte(line, '\n'); nl >= 0 {
+			line = line[:nl]
+		}
+		if !strings.HasPrefix(line, "http:") && !strings.HasPrefix(line, "https:") && !strings.HasPrefix(line, "ftp:") {
+			continue
+		}
+		if m := urlRE.FindStringIndex(line); m != nil {
+			end := linkifyEnd(line, m[1])
+			out = append(out, [2]int{i, i + end})
+			i += end - 1
+		}
+	}
+	return out
+}
+
+// linkifyEnd: where linkify ends the URL urlRE matched in line up to m
+// (goldmark's linkifyParser.Parse).
+func linkifyEnd(line string, m int) int {
+	i := m - 1
+	for i > 0 && strings.IndexByte("?!.,:*_~", line[i]) >= 0 {
+		i--
+	}
+	i++
+	switch line[i-1] {
+	case ')':
+		i -= max(0, strings.Count(line[:i], ")")-strings.Count(line[:i], "("))
+	case ';':
+		j := i - 2
+		for j >= 0 && (asciiLetter(line[j]) || line[j] >= '0' && line[j] <= '9') {
+			j--
+		}
+		if j != i-2 && line[j] == '&' {
+			i = j
+		}
+	}
+	return i
+}
+
 // alertTransformer: a blockquote whose first line is [!NOTE], [!TIP],
 // [!IMPORTANT], [!WARNING] or [!CAUTION], alone on it, is a callout; the
 // marker line goes. It looks at the line before inlines are parsed

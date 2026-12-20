@@ -5,6 +5,7 @@ package render
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -79,5 +80,31 @@ func TestEncodeAttrSyntaxMakesItSafe(t *testing.T) {
 	}
 	if _, ok := SafeUploadURL(got, false); !ok {
 		t.Errorf("SafeUploadURL refuses %q", got)
+	}
+}
+
+// LinkifiedURLs finds the bare URLs the render links, each ending where
+// the render's link ends, and not one the render leaves as words.
+func TestLinkifiedURLsAsTheRenderLinks(t *testing.T) {
+	t.Parallel()
+	text := "see https://w.org/page/a. (https://w.org/page/b) *https://w.org/page/c?x=1&amp;* http://w/page/d, x" +
+		"https://w.org/page/e \"https://w.org/page/f\" https://w.org/page/(g)) HTTPS://w.org/page/h ftp://w.org/i! \\<https://w.org/page/j>\n"
+	var got []string
+	for _, s := range LinkifiedURLs(text) {
+		got = append(got, text[s[0]:s[1]])
+	}
+	want := []string{"https://w.org/page/a", "https://w.org/page/b", "https://w.org/page/c?x=1", "http://w/page/d",
+		"https://w.org/page/f\"", "https://w.org/page/(g)", "ftp://w.org/i"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q\nwant %q", got, want)
+	}
+	html := render(t, text, Env{})
+	for _, u := range want {
+		if !strings.Contains(html, ">"+strings.ReplaceAll(u, "\"", "&quot;")+"</a>") {
+			t.Errorf("the render doesn't link %q: %s", u, html)
+		}
+	}
+	if n := strings.Count(html, "</a>"); n != len(want) {
+		t.Errorf("the render links %d, LinkifiedURLs %d: %s", n, len(want), html)
 	}
 }
