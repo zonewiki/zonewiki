@@ -1,0 +1,300 @@
+package main
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The layouts by name (place.OneStore, place.SpaceStores) are handed only
+// where the layout is the subject: package place, which answers for each;
+// store, which keeps the wiki's; access, which reads it per call and
+// branches on it (design-R7 section 1); test-helper packages that build
+// today's folders (layoutTodayFolders); and the funcs of
+// layoutTodayFuncs, whose subject is today's layout on disk. Anywhere
+// else code asks the wiki's (Store.Layout()), so nothing outside these
+// answers for a layout the wiki isn't in: a name there is refused unless
+// it is compared with a layout read so (==, !=, a switch's case), which
+// hands it to nothing. Tests (_test.go) may name either. Not seen: a
+// layout spelled as place.StoreLayout(n), or through a variable of
+// package place's.
+func TestLayoutsAreNamedOnlyWhereTheyAreTheSubject(t *testing.T) {
+	read, seen := 0, map[layoutFunc]bool{}
+	for _, file := range layoutNamesFiles(t) {
+		src := layoutNamesRead(t, file)
+		read++
+		for _, found := range layoutNamesFound(file, src, seen) {
+			t.Error(found)
+		}
+	}
+	if read == 0 {
+		t.Fatal("no Go file read: the guard would pass whatever the source says")
+	}
+	for key, why := range layoutTodayFuncs {
+		if !seen[key] {
+			t.Errorf("layoutTodayFuncs lists %s in %s (%s), which names no layout there: remove the entry", key.fn, key.file, why)
+		}
+	}
+}
+
+// Each plant the guard is to refuse is refused, and what it allows passes.
+func TestLayoutNamesGuardRefusesItsPlants(t *testing.T) {
+	for _, c := range []struct {
+		body    string
+		refused bool
+	}{
+		{"f := place.FromPage(place.SpaceStores, rel)", true},
+		{"l := place.OneStore", true},
+		{"return place.OneStore.UserFolder(name)", true},
+		{"if l == place.SpaceStores { return }", false},
+		{"if place.OneStore != l { return }", false},
+		{"switch l { case place.OneStore, place.SpaceStores: }", false},
+		{"return l.UserFolder(name)", false},
+	} {
+		src := "package x\n\nfunc g() {\n" + c.body + "\n}\n"
+		found := layoutNamesFound("internal/web/x.go", src, map[layoutFunc]bool{})
+		if refused := len(found) > 0; refused != c.refused {
+			t.Errorf("%q: refused %v, want %v (%q)", c.body, refused, c.refused, found)
+		}
+		if found := layoutNamesFound("internal/access/x.go", src, map[layoutFunc]bool{}); len(found) > 0 {
+			t.Errorf("%q in access: refused %q", c.body, found)
+		}
+	}
+}
+
+// layoutFunc: a func of a file (relative to go/), "" outside one, a
+// method as Type.Method.
+type layoutFunc struct{ file, fn string }
+
+// layoutTodayPackages: the packages that may name a layout: the folders
+// whose files' subject is the layout, below go/.
+var layoutTodayPackages = []string{"internal/place/", "internal/store/", "internal/access/"}
+
+// layoutTodayFolders: the test-helper packages that build today's
+// folders by hand (design-R7, R7h's list).
+var layoutTodayFolders = []string{"internal/storage/storagetest/", "internal/layouttest/"}
+
+// layoutTodayFuncs: the funcs outside layoutTodayPackages that name a
+// layout as a value, each with why its subject is today's layout.
+var layoutTodayFuncs = map[layoutFunc]string{
+	{"transfer.go", "countPages"}:                              "an export's tree as today's layout keeps it on disk (design-R7, R7h's list)",
+	{"internal/history/gitstore.go", "NoDeltaForUploads"}:      "the uploads' globs of the one repository at Data/.git (design-R7 section 5, F11)",
+	{"internal/pagefiles/pages.go", "LinkTarget"}:              "6b's, until it is handed a From (design-R7, R7h's list)",
+	{"internal/pagefiles/pages.go", "RelHref"}:                 "6b's, until it is handed a From (design-R7, R7h's list)",
+	{"internal/pages/moveuploads.go", "uploadsAddress"}:        "an upload's address as UploadPath spells it today: links are 6b's",
+	{"internal/web/views.go", ""}:                              "the templates' folder words: templates are 6e's (design-R7 section 5)",
+	{"internal/wiki/wikitest/wikitest.go", "OldLayout"}:        "the upgrade from 0.7's folders into today's, for the tests",
+	{"internal/wiki/wikitest/spacestores.go", "OnSpaceStores"}: "the tests' split of a wiki among stores (store.Store.SplitStores)",
+}
+
+// layoutNamesFiles: every Go file go build takes, but tests, relative to
+// go/ and slash-separated.
+func layoutNamesFiles(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, dir := range goFolders(t) {
+		files, err := filepath.Glob(dir + "/*.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if !strings.HasSuffix(f, "_test.go") {
+				out = append(out, filepath.ToSlash(f))
+			}
+		}
+	}
+	return out
+}
+
+func layoutNamesRead(t *testing.T, file string) string {
+	t.Helper()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// layoutNamesFound: where src, the file file, names a layout where it may
+// not; the listed funcs it names one in marked in seen.
+func layoutNamesFound(file, src string, seen map[layoutFunc]bool) []string {
+	if layoutNamesHasPrefix(file, layoutTodayPackages) || layoutNamesHasPrefix(file, layoutTodayFolders) {
+		return nil
+	}
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	compared := map[ast.Expr]bool{}
+	var found []string
+	var check func(fn string, n ast.Node)
+	check = func(fn string, n ast.Node) {
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.BinaryExpr:
+				if x.Op == token.EQL || x.Op == token.NEQ {
+					compared[x.X], compared[x.Y] = true, true
+				}
+			case *ast.CaseClause:
+				for _, e := range x.List {
+					compared[e] = true
+				}
+			case *ast.SelectorExpr:
+				if !layoutName(x) || compared[x] {
+					return true
+				}
+				if key := (layoutFunc{file, fn}); layoutTodayFuncs[key] != "" {
+					seen[key] = true
+					return true
+				}
+				found = append(found, fset.Position(x.Pos()).String()+": place."+x.Sel.Name+
+					" handed outside the code whose subject is the layout: ask the wiki's (Store.Layout()), "+
+					"or, where the subject is today's layout on disk, list the func in layoutTodayFuncs with why")
+			}
+			return true
+		})
+	}
+	for _, d := range f.Decls {
+		fn := ""
+		if fd, ok := d.(*ast.FuncDecl); ok {
+			fn = fd.Name.Name
+			if fd.Recv != nil && len(fd.Recv.List) == 1 {
+				fn = layoutNamesRecv(fd.Recv.List[0].Type) + "." + fn
+			}
+		}
+		check(fn, d)
+	}
+	return found
+}
+
+// layoutName: sel is place.OneStore or place.SpaceStores.
+func layoutName(sel *ast.SelectorExpr) bool {
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == "place" && (sel.Sel.Name == "OneStore" || sel.Sel.Name == "SpaceStores")
+}
+
+func layoutNamesRecv(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.StarExpr:
+		return layoutNamesRecv(x.X)
+	case *ast.IndexExpr:
+		return layoutNamesRecv(x.X)
+	case *ast.Ident:
+		return x.Name
+	}
+	return ""
+}
+
+func layoutNamesHasPrefix(s string, prefixes []string) bool {
+	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(s, p) })
+}
+
+// A private space's folder is the layout's (PrivateSpaceFolder), never a
+// user's folder joined to a name: under SpaceStores the personal space's
+// folder is ~/alice/home, and a private space ~/alice/journal lies beside
+// it, not in it (design-R7, F6). A join is UserFolder(…) (a layout's, or
+// any function so named) followed by + and a string starting "/" with a
+// name after it in the literal or in what is added next. A prefix alone,
+// UserFolder(…) + "/" as the last operand, is no join. Package place,
+// which spells the folders, and the fixtures that build today's folders
+// (layoutTodayFolders) are not read; nor are tests.
+func TestNoUserFolderIsJoinedToAName(t *testing.T) {
+	read := 0
+	for _, file := range layoutNamesFiles(t) {
+		if strings.HasPrefix(file, "internal/place/") || layoutNamesHasPrefix(file, layoutTodayFolders) {
+			continue
+		}
+		read++
+		for _, found := range userFolderJoins(file, layoutNamesRead(t, file)) {
+			t.Error(found)
+		}
+	}
+	if read == 0 {
+		t.Fatal("no Go file read: the guard would pass whatever the source says")
+	}
+}
+
+// Each plant the join guard is to refuse is refused, and a prefix passes.
+func TestUserFolderJoinGuardRefusesItsPlants(t *testing.T) {
+	for _, c := range []struct {
+		expr    string
+		refused bool
+	}{
+		{`l.UserFolder(user) + "/" + space`, true},
+		{`l.UserFolder(user) + "/journal"`, true},
+		{`place.OneStore.UserFolder(u) + "/" + s + "/index"`, true},
+		{`(l.UserFolder(user) + "/") + space`, true},
+		{`strings.CutPrefix(p, l.UserFolder(user)+"/")`, false},
+		{`l.PrivateSpaceFolder(user, space)`, false},
+		{`l.SpaceFolder(name) + "/" + rest`, false},
+	} {
+		src := "package x\n\nvar v = " + c.expr + "\n"
+		if found := userFolderJoins("internal/web/x.go", src); (len(found) > 0) != c.refused {
+			t.Errorf("%s: refused %v, want %v (%q)", c.expr, len(found) > 0, c.refused, found)
+		}
+	}
+}
+
+// userFolderJoins: where src, the file file, joins a user's folder to a
+// name.
+func userFolderJoins(file, src string) []string {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var found []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		outer, ok := n.(*ast.BinaryExpr)
+		if !ok || outer.Op != token.ADD {
+			return true
+		}
+		// outer is a + whose left operand, unparenthesized, may be
+		// UserFolder(…) + "/…" itself (a further name added) or the call.
+		if inner, ok := ast.Unparen(outer.X).(*ast.BinaryExpr); ok && inner.Op == token.ADD && userFolderCall(inner.X) && userFolderSlashLit(inner.Y) != "" {
+			found = append(found, fset.Position(outer.Pos()).String()+": a user's folder joined to a name: ask the layout's PrivateSpaceFolder (or PrivateStoresFolder)")
+			return false
+		}
+		if userFolderCall(outer.X) && len(userFolderSlashLit(outer.Y)) > 1 {
+			found = append(found, fset.Position(outer.Pos()).String()+": a user's folder joined to a name: ask the layout's PrivateSpaceFolder (or PrivateStoresFolder)")
+		}
+		return true
+	})
+	return found
+}
+
+// userFolderCall: e is a call of a function or method named UserFolder.
+func userFolderCall(e ast.Expr) bool {
+	call, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	switch fun := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		return fun.Sel.Name == "UserFolder"
+	case *ast.Ident:
+		return fun.Name == "UserFolder"
+	}
+	return false
+}
+
+// userFolderSlashLit: e's value where it is a string literal starting with "/",
+// else "".
+func userFolderSlashLit(e ast.Expr) string {
+	lit, ok := ast.Unparen(e).(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return ""
+	}
+	v, err := strconv.Unquote(lit.Value)
+	if err != nil || !strings.HasPrefix(v, "/") {
+		return ""
+	}
+	return v
+}
