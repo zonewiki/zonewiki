@@ -2519,6 +2519,7 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.Clock":         true,
 	"internal/wiki/wikitest Store.ConfigPath":    true,
 	"internal/wiki/wikitest Store.GitSetup":      true,
+	"internal/wiki/wikitest Store.Layout":        true, // DoorsTwins: where the doors' probe puts each place's files, as the wiki's layout keeps them; no access given
 	"internal/wiki/wikitest Store.Land":          true,
 	"internal/wiki/wikitest Store.RunGit":        true,
 	"internal/wiki/wikitest Store.Settings":      true,
