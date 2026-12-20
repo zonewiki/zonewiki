@@ -58,8 +58,16 @@ type StateIn struct {
 }
 
 // State: the new .zone for in.Plan from in.Old. Pure: it reads Old
-// alone and writes nothing; the stage writes StateOut. Until 6c4 fills
-// it, nothing is rewritten: every file copied as it is.
+// alone and writes nothing; the stage writes StateOut. The watch files
+// are re-keyed (watchFiles); until 6c4b fills the rest, every other file
+// is copied as it is. An error names the file that can't be carried
+// over, and the run stops on it.
 func State(in StateIn) (StateOut, error) {
-	return StateOut{}, nil
+	var out StateOut
+	watches, dropped, err := watchFiles(in)
+	if err != nil {
+		return StateOut{}, err
+	}
+	out.Write, out.Report.WatchesDropped = watches, dropped
+	return out, nil
 }

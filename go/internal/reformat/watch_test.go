@@ -1,0 +1,244 @@
+package reformat
+
+// The watch files re-keyed by the format (design-6c section 8, piece
+// 6c4a). Every test runs on reformatWatchPlan: an orphan (the removed
+// user ghost's folder), a renamed space (dev to devs) and a private
+// space (alice's journal).
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"zonewiki/internal/shared"
+)
+
+// reformatWatchFirstShas: the first commit of each repo of
+// reformatWatchPlan.
+var reformatWatchFirstShas = map[string]string{
+	"main": "m1", "devs": "d1", "~/alice/home": "ah1", "~/alice/journal": "aj1", "~/bob/home": "bh1",
+}
+
+// reformatWatchPlan: alice and bob, the made space dev renamed devs,
+// alice's private space journal, and renames beyond (a private space's,
+// ~alice/journal=diary).
+func reformatWatchPlan(t *testing.T, renames map[string]string) *Plan {
+	t.Helper()
+	rels := []string{"a.md", "spaces/dev/a.md", "spaces/~/alice/x.md", "spaces/~/alice/journal/x.md",
+		"spaces/~/bob/x.md", "spaces/~/ghost/x.md"}
+	all := map[string]string{"dev": "devs"}
+	maps.Copy(all, renames)
+	return reformatPlanOf(t, reformatPlanWiki(t), rels, all)
+}
+
+// reformatWatchState: State of pl over the old .zone holding the files
+// given (name → text), the test failed on an error.
+func reformatWatchState(t *testing.T, pl *Plan, files map[string]string) StateOut {
+	t.Helper()
+	out, err := State(reformatWatchIn(pl, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// reformatWatchIn: what State reads for pl and the old .zone's files.
+func reformatWatchIn(pl *Plan, files map[string]string) StateIn {
+	old := fstest.MapFS{}
+	for name, text := range files {
+		old[name] = &fstest.MapFile{Data: []byte(text)}
+	}
+	return StateIn{Plan: pl, Old: old, FirstShas: reformatWatchFirstShas, Now: time.Now(), OldHead: "h"}
+}
+
+// reformatWatchOf: alice's watch file as out writes it, read as
+// Zonewiki reads it.
+func reformatWatchOf(t *testing.T, out StateOut) shared.Watched {
+	t.Helper()
+	text, ok := out.Write["watch/alice.json"]
+	if !ok {
+		t.Fatalf("watch/alice.json not written: %v", slices.Sorted(maps.Keys(out.Write)))
+	}
+	var w shared.Watched
+	if err := json.Unmarshal(text, &w); err != nil {
+		t.Fatalf("%s: %v", text, err)
+	}
+	return w
+}
+
+// Each watched page and folder goes where its path goes, the space's own
+// folder to its store's whole, an orphan's dropped and counted; of two
+// that become one, the earlier watch kept.
+func TestReformatWatchRekeyed(t *testing.T) {
+	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch": {
+		"a": 1, "spaces/dev/a": 2, "spaces/Dev/a": 9, "spaces/~/alice/journal/x": 3, "spaces/~/ghost/x": 4,
+		"Spaces/Dev/notes/": 5, "spaces/~/bob/": 6, "docs/": 7, "spaces/dev/": 8, "spaces/~/alice/journal/": 9}}`})
+	want := map[string]int64{"main/a": 1, "devs/a": 2, "~/alice/journal/x": 3, "devs/notes/": 5,
+		"~/bob/home/": 6, "main/docs/": 7, "devs/": 8, "~/alice/journal/": 9}
+	if w := reformatWatchOf(t, out); !maps.Equal(w.Watch, want) {
+		t.Errorf("watch %v, want %v", w.Watch, want)
+	}
+	if out.Report.WatchesDropped != 1 {
+		t.Errorf("dropped %d, want 1 (the orphan's)", out.Report.WatchesDropped)
+	}
+}
+
+// A folder no one folder of the new layout is (spaces/, spaces/~/, a
+// user's folder holding a private space, the top) is dropped, never put
+// in one of the spaces it spans.
+func TestReformatWatchSpanningFolderDropped(t *testing.T) {
+	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch":
+		{"spaces/": 1, "spaces/~/": 2, "spaces/~/alice/": 3, "/": 4, "spaces/~/ghost/": 5, "spaces/~/alice/x/": 6}}`})
+	if w := reformatWatchOf(t, out); !maps.Equal(w.Watch, map[string]int64{"~/alice/home/x/": 6}) {
+		t.Errorf("watch %v, want only the folder in alice's home", w.Watch)
+	}
+	if out.Report.WatchesDropped != 5 {
+		t.Errorf("dropped %d, want 5", out.Report.WatchesDropped)
+	}
+}
+
+// A page's seen commit goes to the first of its new repo, its time kept;
+// a repo with no first commit known stops the run.
+func TestReformatSeenResetToFirstSha(t *testing.T) {
+	pl := reformatWatchPlan(t, nil)
+	file := `{"watch": {}, "seen": {"a": {"at": 10, "sha": "o1"}, "spaces/dev/a": {"at": 11, "sha": "o2"},
+		"spaces/~/alice/journal/x": {"at": 12}, "spaces/~/ghost/x": {"at": 13, "sha": "o3"}}}`
+	w := reformatWatchOf(t, reformatWatchState(t, pl, map[string]string{"watch/alice.json": file}))
+	want := map[string]shared.SeenAt{"main/a": {At: 10, Sha: "m1"}, "devs/a": {At: 11, Sha: "d1"}, "~/alice/journal/x": {At: 12, Sha: "aj1"}}
+	if !maps.Equal(w.Seen, want) {
+		t.Errorf("seen %v, want %v", w.Seen, want)
+	}
+	in := reformatWatchIn(pl, map[string]string{"watch/alice.json": file})
+	in.FirstShas = map[string]string{"main": "m1"}
+	if out, err := State(in); err == nil || !strings.Contains(err.Error(), "devs") {
+		t.Errorf("State without devs' first commit: %+v, %v; want an error naming devs", out, err)
+	}
+}
+
+// A mention keeps its time, who and the rest, its commit cleared; an
+// orphan's is dropped and counted.
+func TestReformatMentionsShaCleared(t *testing.T) {
+	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch": {}, "mentions": {
+		"spaces/dev/a": {"at": 5, "by": "bob", "sha": "o1", "told": true, "note": "look"}, "spaces/~/ghost/x": {"at": 6, "by": "bob"}}}`})
+	want := map[string]shared.PageMention{"devs/a": {At: 5, By: "bob", Told: true, Note: "look"}}
+	if w := reformatWatchOf(t, out); !maps.Equal(w.Mentions, want) {
+		t.Errorf("mentions %v, want %v", w.Mentions, want)
+	}
+	if out.Report.WatchesDropped != 1 {
+		t.Errorf("dropped %d, want 1", out.Report.WatchesDropped)
+	}
+}
+
+// What Mark read took is re-keyed as the mentions and seen are.
+func TestReformatReadUndoRekeyed(t *testing.T) {
+	w := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch": {},
+		"read": {"at": 7, "mentions": {"a": {"at": 1, "by": "bob", "sha": "o1"}, "spaces/~/ghost/x": {"at": 2, "by": "bob"}},
+		"seen": {"spaces/~/alice/x": {"at": 3, "sha": "o2"}}}}`}))
+	want := &shared.MarkReadUndo{At: 7, Mentions: map[string]shared.PageMention{"main/a": {At: 1, By: "bob"}},
+		Seen: map[string]shared.SeenAt{"~/alice/home/x": {At: 3, Sha: "ah1"}}}
+	if !reflect.DeepEqual(w.Read, want) {
+		t.Errorf("read %+v, want %+v", w.Read, want)
+	}
+}
+
+// A followed list's key names its owner, which no layout spells: it
+// changes only where its space is renamed (D4 reads list addresses as
+// links; an owner's text holds no folder).
+func TestReformatListFollowKeysFollowD4(t *testing.T) {
+	file := map[string]string{"watch/alice.json": `{"watch": {}, "lists": {"#team": "t1", "alice#todo": "t2",
+		"@dev#x": "t3", "@ops#y": "t4", "alice/journal#j": "t5", "bob/journal#k": "t6"}}`}
+	w := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, nil), file))
+	want := map[string]string{"#team": "t1", "alice#todo": "t2", "@devs#x": "t3", "@ops#y": "t4", "alice/journal#j": "t5", "bob/journal#k": "t6"}
+	if !maps.Equal(w.Lists, want) {
+		t.Errorf("lists %v, want %v", w.Lists, want)
+	}
+	w = reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, map[string]string{"~alice/journal": "diary"}), file))
+	want["alice/diary#j"] = "t5"
+	delete(want, "alice/journal#j")
+	if !maps.Equal(w.Lists, want) {
+		t.Errorf("lists with journal renamed %v, want %v", w.Lists, want)
+	}
+}
+
+// An ask to join a renamed space follows it; another stays.
+func TestReformatAsksFollowRename(t *testing.T) {
+	w := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch": {},
+		"asks": {"dev/bob": {"at": 1, "members": "m"}, "ops/bob": {"at": 2, "members": "n", "read": true}}}`}))
+	want := map[string]shared.SpaceAsk{"devs/bob": {At: 1, Members: "m"}, "ops/bob": {At: 2, Members: "n", Read: true}}
+	if !maps.Equal(w.Asks, want) {
+		t.Errorf("asks %v, want %v", w.Asks, want)
+	}
+}
+
+// Keys the format doesn't rewrite, and those this version doesn't know,
+// are kept byte for byte; a file with nothing to re-key, and an empty
+// one, are left to be copied as they are.
+func TestReformatWatchUnknownKeysKept(t *testing.T) {
+	kept := map[string]string{"future": `{"a" :  [1,  2]}`, "mail": `[ "mentions" ]`, "editor": `"visual"`, "unfollowed": `["t1",
+		"t2"]`, "lists": `{"#team": "t"}`}
+	var file strings.Builder
+	file.WriteString(`{"watch": {"a": 1}`)
+	for _, k := range slices.Sorted(maps.Keys(kept)) {
+		file.WriteString(`, "` + k + `": ` + kept[k])
+	}
+	file.WriteString("}")
+	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": file.String(),
+		"watch/bob.json": `{"watch": {}, "mail": ["x"]}`, "watch/carol.json": "", "watch/notes.txt": "{"})
+	if names := slices.Sorted(maps.Keys(out.Write)); !slices.Equal(names, []string{"watch/alice.json"}) {
+		t.Errorf("written %v, want alice's alone", names)
+	}
+	text := string(out.Write["watch/alice.json"])
+	for _, k := range slices.Sorted(maps.Keys(kept)) {
+		if !strings.Contains(text, `"`+k+`": `+kept[k]) {
+			t.Errorf("%s: not kept as it was in\n%s", k, text)
+		}
+	}
+	w := reformatWatchOf(t, out)
+	if again, err := json.Marshal(w); err != nil || !strings.Contains(string(again), `"future":{"a":[1,2]}`) {
+		t.Errorf("read back: %s, %v; want future kept", again, err)
+	}
+	if !maps.Equal(w.Watch, map[string]int64{"main/a": 1}) || w.Editor != "visual" {
+		t.Errorf("read back %+v", w)
+	}
+}
+
+// reformatWatchBrokenFS: an fs whose file bad can't be read.
+type reformatWatchBrokenFS struct {
+	files fstest.MapFS
+	bad   string
+}
+
+// Open: the file name, or an error for bad.
+func (f reformatWatchBrokenFS) Open(name string) (fs.File, error) {
+	if name == f.bad {
+		return nil, fs.ErrPermission
+	}
+	return f.files.Open(name)
+}
+
+// A watch file that can't be read or parsed, or a watch folder that
+// can't be listed, stops the run naming it: never read as no watches.
+func TestReformatWatchUnreadableRefuses(t *testing.T) {
+	pl := reformatWatchPlan(t, nil)
+	for name, files := range map[string]map[string]string{
+		"watch/alice.json": {"watch/alice.json": `{"watch": {"a": 1}`},
+		"watch/bob.json":   {"watch/bob.json": `{"watch": "a"}`},
+		"watch":            {"watch": "a file"},
+	} {
+		if out, err := State(reformatWatchIn(pl, files)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%v: %+v, %v; want an error naming %s", files, out, err, name)
+		}
+	}
+	in := reformatWatchIn(pl, map[string]string{"watch/alice.json": `{"watch": {"a": 1}}`})
+	in.Old = reformatWatchBrokenFS{in.Old.(fstest.MapFS), "watch/alice.json"}
+	if out, err := State(in); !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), "watch/alice.json") {
+		t.Errorf("unreadable: %+v, %v; want the error naming the file", out, err)
+	}
+}

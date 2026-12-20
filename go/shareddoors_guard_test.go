@@ -65,11 +65,14 @@ var sharedNotForDoors = []string{
 // (content.New), reads the watch file and lands files; pages and tasks
 // are built on it (they embed the type) and land their writes through it;
 // spaces says the moves' questions and keeps the asks to join; news puts
-// back Updates' mark read; the wiki holds the Shared as its field.
+// back Updates' mark read; the wiki holds the Shared as its field; the
+// format re-keys the watch files, Updates' mark read and the asks in
+// them among (reformat's watch.go).
 var sharedForLayers = map[string][]string{
-	"internal/content": {"New", "Shared", "FileLand", "FileWrites", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted", "ReadWatched"},
-	"internal/news":    {"MarkReadUndo", "OwnChange"},
-	"internal/pages":   {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "SameUploadBytes", "TheirPlace"},
+	"internal/content":  {"New", "Shared", "FileLand", "FileWrites", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted", "ReadWatched"},
+	"internal/news":     {"MarkReadUndo", "OwnChange"},
+	"internal/reformat": {"MarkReadUndo", "SpaceAsk"},
+	"internal/pages":    {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "SameUploadBytes", "TheirPlace"},
 	"internal/spaces": {"MsgMoveAskGain", "MsgMoveAskKept", "MsgMoveAskKeptMany", "MsgMoveAskSame", "MsgMovePages",
 		"MsgPeopleCount", "PeopleNamed", "SpaceAsk"},
 	"internal/tasks": {"Shared", "FileLand", "FileWrites", "MsgListsNotSaved", "MsgNoList", "MsgRenamePageUnreadable",

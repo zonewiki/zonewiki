@@ -476,9 +476,11 @@ var peopleImports = map[string]string{
 // old layout with the wiki's own reading, so access is its (settled
 // 13.17 D), and no store, no tree, no git: the command hands it those.
 var reformatImports = map[string]string{
-	"zonewiki/internal/access": "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, SpacesKept, SpaceFilesUnread)",
-	"zonewiki/internal/people": "the settings the plan is made from",
-	"zonewiki/internal/place":  "both layouts' folders and keys, and the names the new one reserves",
+	"zonewiki/internal/access":    "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, SpacesKept, SpaceFilesUnread)",
+	"zonewiki/internal/people":    "the settings the plan is made from",
+	"zonewiki/internal/place":     "both layouts' folders and keys, and the names the new one reserves",
+	"zonewiki/internal/shared":    "the watch file's types (SeenAt, PageMention, MarkReadUndo, SpaceAsk, Watched), which the watch files are re-keyed in",
+	"zonewiki/internal/taskmodel": "a followed list's owner read from its key (ParseOwner) and written renamed",
 }
 
 // reformatTestImports: what the format's tests import besides: the
