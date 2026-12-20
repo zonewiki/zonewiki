@@ -373,7 +373,7 @@ def test_attach_uploads_and_inserts_a_link(page, wiki):
     editor = _edit(page, wiki, "File: ", 6)
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
-    editor.expect_text("# Fmt\n\nFile: [notes.txt](/_assets/notes.txt)")
+    editor.expect_text("# Fmt\n\nFile: [notes.txt](_assets/notes.txt)")
     assert (wiki.root / layout.uploads(layout.MAIN, "notes.txt")).read_bytes() == b"hello"
 
 
@@ -382,7 +382,7 @@ def test_an_uploaded_files_name_goes_in_as_text(page, wiki):
     editor = _edit(page, wiki, "File: ", 6)
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "r](https://evil.example/x) <b>[r.txt", "mimeType": "text/plain", "buffer": b"hello"})
-    editor.expect_text(re.compile(r"^# Fmt\n\nFile: \[r \(https://evil\.example/x\) &lt;b> r\.txt\]\(/_assets/[^()\s]+\)$"))
+    editor.expect_text(re.compile(r"^# Fmt\n\nFile: \[r \(https://evil\.example/x\) &lt;b> r\.txt\]\(_assets/[^()\s]+\)$"))
 
 
 def test_a_files_name_of_only_brackets_still_gives_a_visible_link(page, wiki):
@@ -390,7 +390,7 @@ def test_a_files_name_of_only_brackets_still_gives_a_visible_link(page, wiki):
     editor = _edit(page, wiki, "File: ", 6)
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "[]", "mimeType": "text/plain", "buffer": b"hello"})
-    editor.expect_text(re.compile(r"^# Fmt\n\nFile: \[file\]\(/_assets/[^()\s]+\)$"))
+    editor.expect_text(re.compile(r"^# Fmt\n\nFile: \[file\]\(_assets/[^()\s]+\)$"))
 
 
 def test_a_refused_upload_says_why(page, wiki, monkeypatch):
@@ -415,7 +415,7 @@ def test_attach_to_a_private_page_keeps_the_file_private(page, wiki, monkeypatch
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
     page_editor(page).expect_text(
-        "# Fmt\n\n[notes.txt](/spaces/~alice/_assets/notes.txt)")
+        "# Fmt\n\n[notes.txt](_assets/notes.txt)")
     assert (wiki.root / layout.uploads(layout.own("alice"), "notes.txt")).read_bytes() == b"hello"
 
 

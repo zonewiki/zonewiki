@@ -319,7 +319,7 @@ def run_cell(doing, surface, place, together, wiki):
         # waits on the server until the file is in, and lands with her save.
         save_elsewhere(bob, "plans", LANDS[place](wiki.read("plans")))
         upload.let_go()
-        editor.expect_text(re.compile(re.escape("word here.[notes.txt](/_assets/notes.txt)")))
+        editor.expect_text(re.compile(re.escape("word here.[notes.txt](_assets/notes.txt)")))
     # Typed (the dot says so): her auto-save went, held back, and merges;
     # else her editor takes the change live.
     typed = "unsaved" in alice.locator("#save-dot").get_attribute("class")
@@ -412,7 +412,7 @@ def run_cell(doing, surface, place, together, wiki):
     if doing == "upload":   # its link goes in its placeholder's place
         if surface != "visual":
             upload.let_go()
-        editor.expect_text(want.replace("[notes.txt]()", "[notes.txt](/_assets/notes.txt)"))
+        editor.expect_text(want.replace("[notes.txt]()", "[notes.txt](_assets/notes.txt)"))
         return
     # Undo takes back only her typing, on every surface: the change that
     # landed stays.

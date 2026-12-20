@@ -1483,7 +1483,7 @@ def test_a_file_pasted_in_the_visual_editor_stands_as_a_chip_until_linked(page, 
     held[0].continue_()
     expect(box.locator(".zv-uploading")).to_have_count(0)
     expect(box.locator("a", has_text="notes.txt")).to_have_count(1)
-    assert visual_uploads_text(page) == "# Files\n\nSee here [notes.txt](/_assets/notes.txt)\n"
+    assert visual_uploads_text(page) == "# Files\n\nSee here [notes.txt](_assets/notes.txt)\n"
     assert (wiki.root / layout.uploads(layout.MAIN, "notes.txt")).read_bytes() == b"hello"
 
 
@@ -1494,7 +1494,7 @@ def test_an_image_attached_or_a_file_dropped_in_the_visual_editor_goes_in(page, 
         page.evaluate("window.visualEditorActions.attach()")
     chooser.value.set_files({"name": "pic.png", "mimeType": "image/png", "buffer": b"\x89PNG\r\n\x1a\n"})
     expect(box.locator(".zv-raw-image")).to_have_count(1)
-    assert visual_uploads_text(page) == "# Files\n\nPicture![pic.png](/_assets/pic.png)\n"
+    assert visual_uploads_text(page) == "# Files\n\nPicture![pic.png](_assets/pic.png)\n"
     # Dropped at the heading's end: put where it falls.
     page.locator(".zv-host h1").evaluate("""h => {
       const dt = new DataTransfer();
@@ -1504,7 +1504,7 @@ def test_an_image_attached_or_a_file_dropped_in_the_visual_editor_goes_in(page, 
         clientY: r.top + r.height / 2, bubbles: true, cancelable: true}));
     }""")
     expect(box.locator("a", has_text="drop.txt")).to_have_count(1)
-    assert visual_uploads_text(page).startswith("# Files[drop.txt](/_assets/drop.txt)\n")
+    assert visual_uploads_text(page).startswith("# Files[drop.txt](_assets/drop.txt)\n")
 
 
 def test_a_files_name_goes_into_the_visual_editor_as_text(page, wiki):
@@ -1514,7 +1514,7 @@ def test_a_files_name_goes_into_the_visual_editor_as_text(page, wiki):
     page.evaluate(VISUAL_UPLOADS_PASTE, ["r](https://evil.example/x) <b>[r.txt", "text/plain"])
     expect(box.locator("a")).to_have_count(1)
     expect(box.locator("a")).to_have_text("r (https://evil.example/x) <b> r.txt")
-    assert re.fullmatch(r"# Files\n\nSee\[r \(https://evil\.example/x\) &lt;b> r\.txt\]\(/_assets/[^()\s]+\)\n",
+    assert re.fullmatch(r"# Files\n\nSee\[r \(https://evil\.example/x\) &lt;b> r\.txt\]\(_assets/[^()\s]+\)\n",
                         visual_uploads_text(page))
 
 
@@ -1529,14 +1529,14 @@ def test_a_name_clash_in_the_visual_editor_asks_for_another(page, wiki):
     page.locator("#upload-conflict-name").fill("notes2.txt")
     page.locator("#upload-conflict-confirm").click()
     expect(box.locator("a", has_text="notes2.txt")).to_have_count(1)
-    assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](/_assets/notes2.txt)\n"
+    assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](_assets/notes2.txt)\n"
     assert (wiki.root / layout.uploads(layout.MAIN, "notes.txt")).read_bytes() == b"old"
     # Cancelled: the chip goes, nothing is linked.
     page.evaluate(VISUAL_UPLOADS_PASTE, ["notes.txt", "text/plain"])
     expect(modal).to_be_visible()
     page.locator("#upload-conflict-cancel").click()
     expect(box.locator(".zv-uploading")).to_have_count(0)
-    assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](/_assets/notes2.txt)\n"
+    assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](_assets/notes2.txt)\n"
 
 
 def test_make_task_in_the_visual_editor_puts_its_reference_there(page, wiki):
@@ -1641,7 +1641,7 @@ def test_the_switch_to_markdown_waits_for_an_upload(page, wiki):
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     held[0].continue_()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    assert markdown_field(page).text() == "# Files\n\nSee here[notes.txt](/_assets/notes.txt)\n"
+    assert markdown_field(page).text() == "# Files\n\nSee here[notes.txt](_assets/notes.txt)\n"
     expect(page.locator("#editor-note")).to_be_hidden()
 
 
@@ -1663,7 +1663,7 @@ def test_a_save_merged_while_a_file_uploads_keeps_its_place(page, wiki):
     held[0].continue_()
     expect(box.locator("a", has_text="notes.txt")).to_have_count(1)
     assert visual_uploads_text(page) == \
-        "# Files\n\nSee here x[notes.txt](/_assets/notes.txt)\n\nOther changed elsewhere\n"
+        "# Files\n\nSee here x[notes.txt](_assets/notes.txt)\n\nOther changed elsewhere\n"
 
 
 def test_an_undo_after_a_slow_upload_leaves_no_chip(page, wiki):
@@ -1687,7 +1687,7 @@ def test_done_waits_for_an_upload_in_the_visual_editor(page, wiki):
     expect(page.locator("#editor-note")).to_have_text("Saving once the files are uploaded.")
     held[0].continue_()
     page.wait_for_url("**/page/files")
-    assert wiki.read("files") == "# Files\n\nSee here[notes.txt](/_assets/notes.txt)\n"
+    assert wiki.read("files") == "# Files\n\nSee here[notes.txt](_assets/notes.txt)\n"
 
 
 def test_enter_on_a_wikilink_with_a_text_that_cant_be_written_stays(page, wiki):

@@ -363,7 +363,7 @@ def test_an_upload_keeps_the_undo_history(page, wiki, how):
         page.evaluate(PASTE_FILE, "notes.txt")
     else:
         page.locator("#fmt-attach-input").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
-    editor.expect_text(typed + "[notes.txt](/_assets/notes.txt)")
+    editor.expect_text(typed + "[notes.txt](_assets/notes.txt)")
     expect(editor.locator).to_be_focused()
     assert undo_until(page, editor, typed)
     page.keyboard.press("Control+z")                 # the typing before it, too
@@ -382,7 +382,7 @@ def test_a_file_dropped_on_the_editor_is_uploaded_and_linked(page, wiki):
         return dt;
     }""")
     editor.locator.dispatch_event("drop", {"dataTransfer": files})
-    editor.expect_text(re.compile(r"\[notes\.txt\]\(/_assets/notes\.txt\)"))
+    editor.expect_text(re.compile(r"\[notes\.txt\]\(_assets/notes\.txt\)"))
     assert (wiki.root / layout.uploads(name="notes.txt")).read_text() == "hello"
 
 
