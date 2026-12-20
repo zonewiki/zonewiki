@@ -540,9 +540,12 @@ func SpacedUploadLinks(masked string, exists func(target string) bool) []SpacedL
 	if exists == nil {
 		return links
 	}
-	narrow := len(links)
+	narrow := map[int]bool{}
+	for _, l := range links {
+		narrow[l.Open] = true
+	}
 	for _, m := range spacedUploadOpenRE.FindAllStringIndex(masked, -1) {
-		if slices.ContainsFunc(links[:narrow], func(l SpacedLink) bool { return l.Open == m[0] }) {
+		if narrow[m[0]] {
 			continue
 		}
 		if end, ok := existingSpacedTarget(masked, m[0]+2, m[1], exists); ok {
@@ -553,24 +556,33 @@ func SpacedUploadLinks(masked string, exists func(target string) bool) []SpacedL
 	return links
 }
 
+// maxSpacedName: the most bytes of a file's name as a link writes it
+// that existingSpacedTarget reads: a file system's 255 of a name, some
+// of them percent-encoded, so a long line costs a bounded number of
+// looks (exists) and bytes read per link, never one per word of it.
+const maxSpacedName = 1024
+
 // existingSpacedTarget: the end of the shortest target from start that
 // SpacedUploadLinks takes past what SpacedUploadRE does (its upload's
 // folder ends at from); ok false: none.
 func existingSpacedTarget(s string, start, from int, exists func(string) bool) (int, bool) {
-	stop := len(s)
-	if i := strings.IndexAny(s[from:], "\n<>\""); i >= 0 {
+	stop := min(len(s), from+maxSpacedName+1)
+	if i := strings.IndexAny(s[from:stop], "\n<>\""); i >= 0 {
 		stop = from + i
 	}
 	if i := strings.Index(s[from:stop], "]("); i >= 0 {
 		stop = from + i
 	}
+	spaced := strings.Contains(s[start:from], " ")
 	for e := from; e < stop; e++ {
 		if s[e] != ')' && s[e] != ' ' {
 			continue
 		}
-		if t := s[start:e]; strings.Contains(t, " ") && uploadExtRE.MatchString(t) && exists(t) {
+		t := s[start:e]
+		if spaced && uploadExtRE.MatchString(t[max(0, len(t)-9):]) && exists(t) {
 			return e, true
 		}
+		spaced = spaced || s[e] == ' '
 	}
 	return 0, false
 }

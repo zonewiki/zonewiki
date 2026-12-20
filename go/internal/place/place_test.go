@@ -271,3 +271,24 @@ func TestSpacedUploadLinksTakeANameOnlyWhereItsFileIs(t *testing.T) {
 		}
 	}
 }
+
+// A long line after a "](" asks exists only of targets a file's name can
+// be, at most 1024 bytes past the folder, so a page of many words costs
+// a bounded number of looks per link, never one per word of the line
+// (review 6a4 round 3).
+func TestSpacedUploadLinksAskOnlyOfNamesAFileCanHave(t *testing.T) {
+	t.Parallel()
+	asked := 0
+	exists := func(string) bool { asked++; return false }
+	line := "[a](/_assets/" + strings.Repeat("x.pdf ", 20000) + ")"
+	if got := place.SpacedUploadLinks(line, exists); len(got) != 0 {
+		t.Errorf("links %v", got)
+	}
+	if asked > 1024/2 {
+		t.Errorf("exists asked %d times", asked)
+	}
+	long := "[a](/_assets/" + strings.Repeat("y", 1000) + " z.pdf)"
+	if got := place.SpacedUploadLinks(long, func(string) bool { return true }); len(got) != 1 {
+		t.Errorf("a name of 1006 bytes: %v", got)
+	}
+}
