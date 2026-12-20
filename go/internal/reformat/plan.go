@@ -195,7 +195,8 @@ func (pl *Plan) OldFile(rel string) bool { return pl.old[rel] }
 // it in (access.OneStorePlaceOf: cleaned, its folders' names folded,
 // renamed as the run says) and the rest of the rel as it is; false for
 // an orphan (no one's: in spaces/ in no space's folder, a removed
-// user's, spaces itself) and for a rel that leaves the wiki or is none.
+// user's, spaces itself, a space not in the table: one ended, with
+// neither its file nor a folder left) and for a rel that leaves the wiki or is none.
 // Any rel, there or not.
 func (pl *Plan) Moved(oldRel string) (string, bool) {
 	key, _, rest, ok := pl.moved(oldRel)
@@ -224,8 +225,8 @@ func (pl *Plan) moved(rel string) (key, folder, rest string, ok bool) {
 	case p.Kind != place.OfEveryone:
 		return "", "", "", false
 	}
-	if key, ok = pl.key(p); !ok {
-		return "", "", "", false
+	if key, ok = pl.key(p); !ok || !slices.ContainsFunc(pl.Spaces, func(s Space) bool { return s.Key == key }) {
+		return "", "", "", false // no store, or a space the table doesn't have (one ended, its file and folder gone)
 	}
 	names := strings.SplitN(clean, "/", depth+1)
 	if len(names) <= depth {

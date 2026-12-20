@@ -28,20 +28,20 @@ const watchDir = "watch"
 
 // watchFiles: the watch files of in.Old re-keyed for in.Plan: those that
 // change, by their names in .zone, and how many entries were dropped
-// (watchedRekeyed). A file that can't be read or isn't a watch file
+// (watchedRekeyed) by whose file they were in (nil: none). A file that can't be read or isn't a watch file
 // refuses the whole state, naming it: never read as no watches, which
 // would lose what the user watches. An empty one (0 bytes) is no
 // watches, as shared.ReadWatched reads it, and stays as it is.
-func watchFiles(in StateIn) (map[string][]byte, int, error) {
+func watchFiles(in StateIn) (map[string][]byte, map[string]int, error) {
 	entries, err := fs.ReadDir(in.Old, watchDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, 0, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, 0, fmt.Errorf("%s can't be listed, so what the users watch can't be carried over: %w", watchDir, err)
+		return nil, nil, fmt.Errorf("%s can't be listed, so what the users watch can't be carried over: %w", watchDir, err)
 	}
 	var written map[string][]byte
-	dropped := 0
+	var dropped map[string]int
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
@@ -57,9 +57,14 @@ func watchFiles(in StateIn) (map[string][]byte, int, error) {
 			out, n, err = in.Plan.watchedRekeyed(raw, in.FirstShas)
 		}
 		if err != nil {
-			return nil, 0, fmt.Errorf("%s can't be carried over: fix it by hand first, so that nothing it says is lost: %w", name, err)
+			return nil, nil, fmt.Errorf("%s can't be carried over: fix it by hand first, so that nothing it says is lost: %w", name, err)
 		}
-		dropped += n
+		if n > 0 {
+			if dropped == nil {
+				dropped = map[string]int{}
+			}
+			dropped[strings.TrimSuffix(e.Name(), ".json")] = n
+		}
 		if out != nil {
 			if written == nil {
 				written = map[string][]byte{}
@@ -275,7 +280,8 @@ func (pl *Plan) holdsSpaces(key string) bool {
 }
 
 // listKey: a followed list's key (shared.ListFollowKey: its owner's
-// text, "#", its name) as the run's renames make it. An owner's text
+// text, "#", its name) as the run's renames make it, its names folded
+// as the old layout folds a folder's. An owner's text
 // names no folder (taskmodel.Owner: "" everyone's, a user's name,
 // "@<space>", "<user>/<space>"), so it is the same under both layouts:
 // only a renamed space's lists change their key.
@@ -286,11 +292,12 @@ func (pl *Plan) listKey(key string) string {
 	}
 	owner := taskmodel.ParseOwner(text)
 	if g, ok := owner.Group(); ok {
-		if to := pl.renamed(place.Place{Kind: place.OfSpace, Name: g}); to.Name != g {
+		if to := pl.renamed(place.Place{Kind: place.OfSpace, Name: place.FoldName(g)}); to.Name != place.FoldName(g) {
 			return taskmodel.SpaceOwner(to.Name).String() + "#" + name
 		}
 	} else if space, ok := owner.Space(); ok {
 		user, _ := owner.User()
+		user, space = place.FoldName(user), place.FoldName(space)
 		if to := pl.renamed(place.Place{Kind: place.OfUser, Name: user, Space: space}); to.Space != space {
 			return taskmodel.PrivateSpaceOwner(user, to.Space).String() + "#" + name
 		}
@@ -299,11 +306,14 @@ func (pl *Plan) listKey(key string) string {
 }
 
 // askKey: an ask's key (spaces' askKey: the made space's name, "/", the
-// asker's) as the run's renames make it.
+// asker's) as the run's renames make it, the space's name folded.
 func (pl *Plan) askKey(key string) string {
 	space, asker, ok := strings.Cut(key, "/")
 	if !ok {
 		return key
 	}
-	return pl.renamed(place.Place{Kind: place.OfSpace, Name: space}).Name + "/" + asker
+	if to := pl.renamed(place.Place{Kind: place.OfSpace, Name: place.FoldName(space)}); to.Name != place.FoldName(space) {
+		return to.Name + "/" + asker
+	}
+	return key
 }

@@ -34,6 +34,9 @@ type StateOut struct {
 // StateReport: what State tells the run's summary (design-6c section 9).
 type StateReport struct {
 	WatchesDropped int // watch entries dropped: of a folder spanning spaces, or an orphan's
+	// WatchesDroppedBy: WatchesDropped by whose watch file they were in,
+	// so that an admin can tell whom; nil where none was dropped.
+	WatchesDroppedBy map[string]int
 }
 
 // StateIn: what State reads. A later input is a new field, so that
@@ -68,6 +71,9 @@ func State(in StateIn) (StateOut, error) {
 	if err != nil {
 		return StateOut{}, err
 	}
-	out.Write, out.Report.WatchesDropped = watches, dropped
+	out.Write, out.Report.WatchesDroppedBy = watches, dropped
+	for _, n := range dropped {
+		out.Report.WatchesDropped += n
+	}
 	return out, nil
 }

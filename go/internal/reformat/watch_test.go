@@ -23,7 +23,7 @@ import (
 // reformatWatchFirstShas: the first commit of each repo of
 // reformatWatchPlan.
 var reformatWatchFirstShas = map[string]string{
-	"main": "m1", "devs": "d1", "~/alice/home": "ah1", "~/alice/journal": "aj1", "~/bob/home": "bh1",
+	"main": "m1", "devs": "d1", "~/alice/home": "ah1", "~/alice/journal": "aj1", "~/bob/home": "bh1", "~/alice/diary": "ad1",
 }
 
 // reformatWatchPlan: alice and bob, the made space dev renamed devs,
@@ -90,6 +90,42 @@ func TestReformatWatchRekeyed(t *testing.T) {
 	}
 }
 
+// A space ended before the format (no file, no folder left) is no space
+// of the new layout: its pages' watches, seen marks and mentions are an
+// orphan's, dropped and counted, and stop nothing.
+func TestReformatWatchEndedSpaceIsOrphan(t *testing.T) {
+	pl := reformatWatchPlan(t, nil)
+	if moved, ok := pl.Moved("spaces/ops/x.md"); ok {
+		t.Errorf("Moved of an ended space's page: %q, want an orphan", moved)
+	}
+	out, err := State(reformatWatchIn(pl, map[string]string{"watch/alice.json": `{"watch": {"spaces/ops/x": 1, "spaces/ops/": 2, "a": 3},
+		"seen": {"spaces/ops/x": {"at": 4, "sha": "o1"}}, "mentions": {"spaces/ops/x": {"at": 5, "by": "bob"}}}`}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := reformatWatchOf(t, out)
+	if !maps.Equal(w.Watch, map[string]int64{"main/a": 3}) || len(w.Seen) != 0 || len(w.Mentions) != 0 {
+		t.Errorf("watch %v, seen %v, mentions %v; want main/a alone", w.Watch, w.Seen, w.Mentions)
+	}
+	if out.Report.WatchesDropped != 3 {
+		t.Errorf("dropped %d, want 3", out.Report.WatchesDropped)
+	}
+}
+
+// A renamed private space's pages and folder, in any case, go to its new
+// key, their seen marks to its repo's first commit.
+func TestReformatWatchPrivateSpaceRenamed(t *testing.T) {
+	w := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, map[string]string{"~alice/journal": "diary"}),
+		map[string]string{"watch/alice.json": `{"watch": {"spaces/~/Alice/Journal/": 1, "spaces/~/alice/journal/x": 2},
+		"seen": {"spaces/~/alice/journal/x": {"at": 3, "sha": "o1"}}}`}))
+	if want := map[string]int64{"~/alice/diary/": 1, "~/alice/diary/x": 2}; !maps.Equal(w.Watch, want) {
+		t.Errorf("watch %v, want %v", w.Watch, want)
+	}
+	if want := map[string]shared.SeenAt{"~/alice/diary/x": {At: 3, Sha: "ad1"}}; !maps.Equal(w.Seen, want) {
+		t.Errorf("seen %v, want %v", w.Seen, want)
+	}
+}
+
 // A folder no one folder of the new layout is (spaces/, spaces/~/, a
 // user's folder holding a private space, the top) is dropped, never put
 // in one of the spaces it spans.
@@ -99,8 +135,8 @@ func TestReformatWatchSpanningFolderDropped(t *testing.T) {
 	if w := reformatWatchOf(t, out); !maps.Equal(w.Watch, map[string]int64{"~/alice/home/x/": 6}) {
 		t.Errorf("watch %v, want only the folder in alice's home", w.Watch)
 	}
-	if out.Report.WatchesDropped != 5 {
-		t.Errorf("dropped %d, want 5", out.Report.WatchesDropped)
+	if out.Report.WatchesDropped != 5 || !maps.Equal(out.Report.WatchesDroppedBy, map[string]int{"alice": 5}) {
+		t.Errorf("dropped %d, by %v; want 5, all alice's", out.Report.WatchesDropped, out.Report.WatchesDroppedBy)
 	}
 }
 
@@ -153,9 +189,9 @@ func TestReformatReadUndoRekeyed(t *testing.T) {
 // links; an owner's text holds no folder).
 func TestReformatListFollowKeysFollowD4(t *testing.T) {
 	file := map[string]string{"watch/alice.json": `{"watch": {}, "lists": {"#team": "t1", "alice#todo": "t2",
-		"@dev#x": "t3", "@ops#y": "t4", "alice/journal#j": "t5", "bob/journal#k": "t6"}}`}
+		"@dev#x": "t3", "@Dev#z": "t7", "@ops#y": "t4", "alice/journal#j": "t5", "bob/journal#k": "t6"}}`}
 	w := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, nil), file))
-	want := map[string]string{"#team": "t1", "alice#todo": "t2", "@devs#x": "t3", "@ops#y": "t4", "alice/journal#j": "t5", "bob/journal#k": "t6"}
+	want := map[string]string{"#team": "t1", "alice#todo": "t2", "@devs#x": "t3", "@devs#z": "t7", "@ops#y": "t4", "alice/journal#j": "t5", "bob/journal#k": "t6"}
 	if !maps.Equal(w.Lists, want) {
 		t.Errorf("lists %v, want %v", w.Lists, want)
 	}
@@ -170,8 +206,8 @@ func TestReformatListFollowKeysFollowD4(t *testing.T) {
 // An ask to join a renamed space follows it; another stays.
 func TestReformatAsksFollowRename(t *testing.T) {
 	w := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch": {},
-		"asks": {"dev/bob": {"at": 1, "members": "m"}, "ops/bob": {"at": 2, "members": "n", "read": true}}}`}))
-	want := map[string]shared.SpaceAsk{"devs/bob": {At: 1, Members: "m"}, "ops/bob": {At: 2, Members: "n", Read: true}}
+		"asks": {"dev/bob": {"at": 1, "members": "m"}, "ops/bob": {"at": 2, "members": "n", "read": true}, "Dev/carol": {"at": 3}}}`}))
+	want := map[string]shared.SpaceAsk{"devs/bob": {At: 1, Members: "m"}, "ops/bob": {At: 2, Members: "n", Read: true}, "devs/carol": {At: 3}}
 	if !maps.Equal(w.Asks, want) {
 		t.Errorf("asks %v, want %v", w.Asks, want)
 	}
