@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -149,5 +150,24 @@ func TestASamePeopleMoveWritesABracketedNameWholeAsItsAddress(t *testing.T) {
 	plan, err = cn.PlanUploads(map[string]string{to: layouttest.Space("dev", "x")})
 	if err != nil || !slices.Equal(copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "Scan [2] j.png") + ":false"}) {
 		t.Errorf("on to dev: copies %q, %v", copiesSaid(plan), err)
+	}
+}
+
+// A link to a name with a "]" whose file the store can't look at (a
+// folder at its name) refuses the move to another space's people: never
+// read short as a name no file has, which would move the page and leave
+// the file behind (review 6a4 round 3).
+func TestAMoveRefusesABracketedNameItCantLookAt(t *testing.T) {
+	storeOnDiskOnly(t, "a folder at the file's name, made on disk")
+	t.Parallel()
+	cn := movesWiki(t)
+	dir := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "Scan [2] c.pdf"))
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	from := layouttest.Space("dev", "y")
+	movesPutFile(t, cn, from+".md", []byte("[a](/spaces/dev/_assets/Scan [2] c.pdf)\n"))
+	if plan, err := cn.PlanUploads(map[string]string{from: layouttest.Space("ops", "y")}); err == nil {
+		t.Errorf("planned, copies %q", copiesSaid(plan))
 	}
 }
