@@ -44,10 +44,13 @@ func TaskText(pl *Plan, owner taskmodel.Owner, text string) (string, TextReport)
 // lists) with its pins and the keys of its own tabs of lists (list_tabs)
 // that name a list of a space the run renames renamed, through the
 // rename path of a list's rename (tasksyntax.RenameRefs); true where one
-// was, and the registry is to be written. where: its file, for the log.
-func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where string) bool {
+// was, and the registry is to be written; left, the addresses kept that
+// no longer name for each reader what they named (listRename). where: its
+// file, for the log.
+func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where string) (changed bool, left []string) {
 	user, _ := owner.User()
-	return tasksyntax.RenameRefs(reg, pl.listRename(textHome(user)), where)
+	changed = tasksyntax.RenameRefs(reg, pl.listRename(textHome(user), func(ref string) { left = append(left, ref) }), where)
+	return changed, left
 }
 
 // textHome: whose a text's private/ addresses are: the user whose
@@ -65,12 +68,13 @@ func (pl *Plan) textHome(oldRel string) textHome {
 // listsRenamed: text with the addresses of lists its [[tasks: list=…]]
 // embeds and its /tasks?list= links name renamed where they name a space
 // the run renames (listRename; tasksyntax.RenameListInText, the path a
-// list's rename takes), the rest and code as written.
-func (pl *Plan) listsRenamed(text string, home textHome) string {
+// list's rename takes), the rest and code as written; each kept that
+// listRename gives left handed to it.
+func (pl *Plan) listsRenamed(text string, home textHome, left func(ref string)) string {
 	if len(pl.renames) == 0 {
 		return text
 	}
-	rename := pl.listRename(home)
+	rename := pl.listRename(home, left)
 	return tasksyntax.RenameListInText(text, taskmodel.SharedOwner(), func(ref string, _ taskmodel.Owner) string { return rename(ref) })
 }
 
@@ -78,13 +82,19 @@ func (pl *Plan) listsRenamed(text string, home textHome) string {
 // in a text of home: <space>/<name> of a renamed made space with its new
 // name, private/<space>/<name> of home's private space renamed so; any
 // other as it is (a plain name: its space's list, whatever its name;
-// main/, private/ of a reader not known).
-func (pl *Plan) listRename(home textHome) func(ref string) string {
+// main/, private/ of a reader not known). A private/<space>/ address read
+// where private/ is each reader's own (home ""), of a space some user's
+// private space of that name is that the run renames, is kept and given
+// to left: it can't be written for each reader, and after the run it
+// shows nothing to that user.
+func (pl *Plan) listRename(home textHome, left func(ref string)) func(ref string) string {
 	return func(ref string) string {
 		a := tasksyntax.ParseListAddress(ref)
 		space, private := strings.CutPrefix(a.Space, tasksyntax.AddressPrivate+"/")
 		to := ""
 		switch {
+		case private && home == "" && pl.privateRenamed(space):
+			left(ref)
 		case private && home != "":
 			if s, ok := pl.newOwner(taskmodel.PrivateSpaceOwner(string(home), space)).Space(); ok && s != space {
 				to = tasksyntax.AddressPrivate + "/" + s
@@ -99,6 +109,19 @@ func (pl *Plan) listRename(home textHome) func(ref string) string {
 		}
 		return tasksyntax.ListAddress{Space: to, Name: a.Name}.String()
 	}
+}
+
+// privateRenamed: some user's private space named space is one the run
+// renames.
+func (pl *Plan) privateRenamed(space string) bool {
+	for _, sp := range pl.Spaces {
+		if o, ok := sp.Place.TasksOwner(); ok && sp.Renamed {
+			if s, ok := o.Space(); ok && s == space {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // newOwner: the owner o of the old layout as the run renames its space:

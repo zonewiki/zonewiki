@@ -77,7 +77,8 @@ type linkRewrite struct {
 func (r *linkRewrite) all(text string, home textHome) (string, TextReport) {
 	out := pages.WalkFormatLinks(text, r.wikilink, r.href, r.unwritten)
 	out = r.uploads(out)
-	return r.pl.listsRenamed(out, home), r.report
+	out = r.pl.listsRenamed(out, home, func(ref string) { r.left(ref) })
+	return out, r.report
 }
 
 // wikilink: Text's answer for one wikilink m, as written.

@@ -50,7 +50,7 @@ func TestReformatListTabsAndPinsRewritten(t *testing.T) {
 			Extra: map[string]json.RawMessage{"list_tabs": json.RawMessage(`{"dev/todo": {"tabs": 1}, "todo": {"tabs": 2}}`)}}
 	}
 	alices := reg()
-	if !Registry(pl, taskmodel.UserOwner("alice"), alices, "test") {
+	if changed, _ := Registry(pl, taskmodel.UserOwner("alice"), alices, "test"); !changed {
 		t.Fatal("alice's registry: nothing renamed")
 	}
 	if want := []string{"tools/todo", "todo", "private/diary/x", "main/y", "private/z"}; !slices.Equal(alices.Pinned, want) {
@@ -61,12 +61,12 @@ func TestReformatListTabsAndPinsRewritten(t *testing.T) {
 		t.Errorf("alice's list_tabs %s (%v)", alices.Raw("list_tabs"), err)
 	}
 	shared := reg()
-	Registry(pl, taskmodel.SharedOwner(), shared, "test")
+	Registry(pl, taskmodel.SharedOwner(), shared, "test") //nolint:errcheck // the pins are checked
 	if want := []string{"tools/todo", "todo", "private/journal/x", "main/y", "private/z"}; !slices.Equal(shared.Pinned, want) {
 		t.Errorf("the shared pins %q, want %q", shared.Pinned, want)
 	}
 	none := reg()
-	if Registry(reformatUploadsPlan(t, "", nil), taskmodel.UserOwner("alice"), none, "test") || !slices.Equal(none.Pinned, reg().Pinned) {
+	if changed, _ := Registry(reformatUploadsPlan(t, "", nil), taskmodel.UserOwner("alice"), none, "test"); changed || !slices.Equal(none.Pinned, reg().Pinned) {
 		t.Errorf("no renames: %q", none.Pinned)
 	}
 }
@@ -108,5 +108,29 @@ func TestReformatEmbedsFollowMoves(t *testing.T) {
 	}
 	if got, _ := TaskText(pl, taskmodel.SpaceOwner("dev"), "[[task:abc123]] [[tasks: list=todo]]"); got != "[[task:abc123]] [[tasks: list=todo]]" {
 		t.Errorf("a task's: %q", got)
+	}
+}
+
+// A private/<space>/ address where private/ is each reader's own (a
+// shared page, the shared registry), of a space some user's private
+// space of that name is that the run renames, is kept and reported: it
+// can't be written for each reader. In its user's own text it is renamed,
+// and one of a space not renamed is neither.
+func TestReformatPrivateListOfReaderKeptReported(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", map[string]string{"~alice/journal": "diary"})
+	text := "[[tasks: list=private/journal/x]] [[tasks: list=private/other/y]]"
+	if got, rep := Text(pl, "idea.md", text); got != text || !slices.Equal(rep.Left, []string{"private/journal/x"}) {
+		t.Errorf("a shared page: %q %+v", got, rep)
+	}
+	if _, rep := Text(pl, "spaces/~/alice/todo.md", text); len(rep.Left) != 0 {
+		t.Errorf("alice's own page: %+v", rep)
+	}
+	shared := &taskfiles.Registry{Pinned: []string{"private/journal/x", "private/other/y"}}
+	if changed, left := Registry(pl, taskmodel.SharedOwner(), shared, "test"); changed || !slices.Equal(left, []string{"private/journal/x"}) ||
+		!slices.Equal(shared.Pinned, []string{"private/journal/x", "private/other/y"}) {
+		t.Errorf("the shared registry: %v %q %q", changed, left, shared.Pinned)
+	}
+	if _, left := Registry(pl, taskmodel.UserOwner("alice"), &taskfiles.Registry{Pinned: []string{"private/journal/x"}}, "test"); len(left) != 0 {
+		t.Errorf("alice's registry: %q", left)
 	}
 }
