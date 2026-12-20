@@ -134,9 +134,9 @@ func TestReformatWatchPrivateSpaceRenamed(t *testing.T) {
 func TestReformatWatchSpanningFolderDropped(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
 		"watch/alice.json": `{"watch": {"spaces/": 1, "spaces/~/": 2, "spaces/~/Alice/": 3, "/": 4, "spaces/~/ghost/": 5,
-			"spaces/~/alice/x/": 6, "spaces/~/alice/journal/": 1}}`,
+			"spaces/~/alice/x/": 6}}`,
 		"watch/bob.json": `{"watch": {"spaces/~/alice/": 1, "spaces/~/bob/": 2}}`})
-	want := map[string]int64{"~/alice/home/": 3, "~/alice/journal/": 1, "~/alice/home/x/": 6}
+	want := map[string]int64{"~/alice/home/": 3, "~/alice/journal/": 3, "~/alice/home/x/": 6}
 	if w := reformatWatchOf(t, out); !maps.Equal(w.Watch, want) {
 		t.Errorf("alice's watch %v, want %v", w.Watch, want)
 	}
@@ -146,6 +146,11 @@ func TestReformatWatchSpanningFolderDropped(t *testing.T) {
 	}
 	if out.Report.WatchesDropped != 5 || !maps.Equal(out.Report.WatchesDroppedBy, map[string]int{"alice": 4, "bob": 1}) {
 		t.Errorf("dropped %d, by %v; want alice 4, bob 1", out.Report.WatchesDropped, out.Report.WatchesDroppedBy)
+	}
+	renamed := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, map[string]string{"~alice/journal": "diary"}),
+		map[string]string{"watch/alice.json": `{"watch": {"spaces/~/alice/": 3}}`}))
+	if want := map[string]int64{"~/alice/home/": 3, "~/alice/diary/": 3}; !maps.Equal(renamed.Watch, want) {
+		t.Errorf("alice's watch with journal renamed %v, want %v", renamed.Watch, want)
 	}
 }
 

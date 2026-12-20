@@ -298,7 +298,10 @@ func (pl *Plan) watchKeys(user, key string) []string {
 // theirs, any other space alone.
 func (pl *Plan) heldSpaces(key string) []Space {
 	i := slices.IndexFunc(pl.Spaces, func(s Space) bool { return s.Key == key })
-	held := []Space{pl.Spaces[i]} // moved gives only keys of the table
+	if i < 0 { // moved gives only keys of the table; none would drop the watch
+		return nil
+	}
+	held := []Space{pl.Spaces[i]}
 	if p := held[0].Place; p.Kind == place.OfUser && p.Space == "" {
 		for _, s := range pl.Spaces {
 			if s.Place.Kind == place.OfUser && s.Place.Name == p.Name && s.Place.Space != "" {
