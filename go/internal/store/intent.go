@@ -411,14 +411,23 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 }
 
 // notePlaced: part i of in, judged in place by its files, noted landed
-// with its version: its store's head where that isn't the head the
-// intent read (Before) and its message marks the sequence (Zone-Move or
-// Zone-Step: the part's own commit, as nothing lands after it before
-// the start); "" where it doesn't (placed without a version, or a
-// commit made by hand since), so a move's pairing names none there. An
-// error where the head or its message can't be read: the walk stops.
+// with its version: its store's head where that has moved past the
+// store's last commit the intent knows of (the version noted by the
+// latest earlier part in the same store, Before where there is none)
+// and its message marks the sequence (Zone-Move or Zone-Step: the
+// part's own commit, as nothing of the sequence lands after it before
+// the start); "" where it doesn't (placed without a commit of its own,
+// the head still an earlier part's, or a commit made by hand since), so
+// a move's pairing names none there. An error where the head or its
+// message can't be read: the walk stops.
 func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) error {
 	p := in.f.Parts[i]
+	known := p.Before
+	for _, q := range in.f.Parts[:i] {
+		if q.Store == p.Store && q.Version != "" {
+			known = q.Version
+		}
+	}
 	h, err := pages.HistoryOf(p.Store)
 	if err != nil {
 		return err
@@ -428,7 +437,7 @@ func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) err
 		return err
 	}
 	var v storage.Version
-	if head != "" && string(head) != p.Before {
+	if head != "" && string(head) != known {
 		c, err := h.Change(ctx, head)
 		if err != nil {
 			return err

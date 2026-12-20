@@ -758,3 +758,92 @@ func TestFinishSequencesWritesMovePairing(t *testing.T) {
 		t.Errorf("pairing %+v, %v; want from %+v, to %+v", p, ok, from, to)
 	}
 }
+
+// finishLossUncommitted: a move of main/index.md to dev/moved.md, with
+// more writes, killed at main's loss's commit (its files placed), the
+// intent restored as the kill left it: the sequence's id.
+func finishLossUncommitted(t *testing.T, st *Store, more ...storage.Write) string {
+	t.Helper()
+	var snap map[string][]byte
+	st.Steps = func(step Step, l Landing) error {
+		if step == StepCommit && strings.HasPrefix(l.Message, "main loses") {
+			snap = finishSnapshot(t, st)
+			return errors.New("killed")
+		}
+		return nil
+	}
+	l := sequenceIntentMove(t, st)
+	l.Writes = append(l.Writes, more...)
+	_, _ = st.LandSequence(t.Context(), l, sequenceIntentMoveSays())
+	finishRestore(t, st, snap)
+	return string(snap[""])
+}
+
+// finishPairingFromNone: that st's start removes the intent and writes
+// the move id's pairing with main's version "" (its loss placed without
+// a commit of its own), dev's its head.
+func finishPairingFromNone(t *testing.T, st *Store, dev *repo, id string) {
+	t.Helper()
+	finishStart(t, st)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Fatalf("intents %v, want none", dirs)
+	}
+	p, ok := st.MovePairingOf("dev", movePairingHead(dev), id)
+	if want := (MoveSide{Store: "main"}); !ok || p.From != want {
+		t.Errorf("pairing %+v, %v; want from %+v", p, ok, want)
+	}
+}
+
+// A store with two parts of one move (main/a.md put, main/index.md
+// taken away), killed after the loss placed its files, before its
+// commit: main's head is then the put's commit, marked with the same
+// id, so the loss is noted without a version, never as the put's.
+func TestFinishSequencesTwoPartsOneStoreNoBorrowedCommit(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	id := finishLossUncommitted(t, st, routedText("main/a.md", "a\n"))
+	if _, f := sequenceIntentOf(t, st); len(f.Parts) != 3 || f.Parts[1].Store != "main" || f.Parts[1].Version == "" {
+		t.Fatalf("intent %+v, want main's put landed with a version as part 2", f.Parts)
+	}
+	finishPairingFromNone(t, st, dev, id)
+	if sequenceFile(main, "main/index.md") != "" || sequenceFile(main, "main/a.md") != "a\n" {
+		t.Error("main not as the move left it")
+	}
+}
+
+// A commit made by hand in main after its loss placed its files, before
+// the start: its message doesn't mark the move, so the loss is noted
+// without a version.
+func TestFinishSequencesHandCommitAfterPartNoVersion(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	id := finishLossUncommitted(t, st)
+	if err := os.WriteFile(filepath.Join(main.dir(), "hand.md"), []byte("hand\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	main.RunGit("add", "hand.md")
+	main.RunGit("commit", "-q", "-m", "By hand", "--", "hand.md")
+	finishPairingFromNone(t, st, dev, id)
+}
+
+// main's head can't be told when its loss is judged in place (its HEAD
+// file garbled): the walk stops, the intent kept as noted; a
+// start after the branch is mended finishes it.
+func TestFinishSequencesHeadUnreadKeepsIntent(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	id := finishLossUncommitted(t, st)
+	ref := strings.TrimSpace(main.RunGit("rev-parse", "--path-format=absolute", "--git-path", "HEAD").Stdout)
+	good, err := os.ReadFile(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ref, []byte("not a ref\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending}) {
+		t.Fatalf("intent %+v, want dev landed, main pending", f.Parts)
+	}
+	if err := os.WriteFile(ref, good, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	finishPairingFromNone(t, st, dev, id)
+}
