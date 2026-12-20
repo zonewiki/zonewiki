@@ -7,7 +7,7 @@
     {"rel": "spaces/dev/a/b", "one": "spaces/dev", "spaces": ""},
     {"rel": "spaces/dev", "one": "", "spaces": ""},
     {"rel": "spaces/~/alice/x", "one": "spaces/~/alice", "spaces": ""},
-    {"rel": "spaces/~/alice/journal/x", "one": "spaces/~/alice/journal", "spaces": "", "js_one": "spaces/~/alice", "why": "the browser can't tell a private space's folder from a folder of alice's"},
+    {"rel": "spaces/~/alice/journal/x", "one": "spaces/~/alice/journal", "spaces": "", "js_one": "spaces/~/alice", "why": "the browser can't tell a private space's folder from a folder of alice's: without the editor's data-folder (which names the journal) a new private page is offered in alice's personal space, not her journal; hers alone either way"},
     {"rel": "dev/x", "one": "", "spaces": "dev"},
     {"rel": "dev/a/b", "one": "", "spaces": "dev"},
     {"rel": "dev", "one": "", "spaces": ""},

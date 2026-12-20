@@ -8,6 +8,7 @@ package web
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -298,6 +299,87 @@ func TestLinksDoorsNotesResolveFromTheirTask(t *testing.T) {
 		}
 		if refused := strings.Contains(bob[1], "wikilink-refused") && !strings.Contains(bob[1], "href"); refused != (l == place.SpaceStores) {
 			t.Errorf("%v: alice's note to bob: %s", l, bob[1])
+		}
+	}
+}
+
+// A page moved to another space through the rename door, its question
+// answered as the dialog puts it (6b5 review L2): what the mover's
+// readers rule writes (FollowsInto, keepWords) at the doors under
+// OneStore; under SpaceStores the door refuses the move, so the rebase
+// across spaces is RebaseLinks' at pages level
+// (TestLinksReadersMoveRebasesByWhoSees) until moves across stores land.
+func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
+	confirmed := regexp.MustCompile(`name="confirmed" value="([^"]*)"`)
+	link := "[[{dev/c}]]\n"
+	for _, l := range linksDoorsLayouts {
+		d := linksDoorsWiki(t, l, map[string]string{"dev/c": "# C\n", "main/a": link, "ops/o": link, "dev/b": link})
+		form := url.Values{"new_name": {d.rel("ops", "c")}}
+		w := d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), form)
+		m := confirmed.FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
+		if w.Code != http.StatusFound || m == nil {
+			t.Fatalf("%v: the move asks nothing: %d %q", l, w.Code, w.Header().Get("Location"))
+		}
+		form.Set("confirmed", html.UnescapeString(m[1]))
+		w = d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), form)
+		// Under OneStore the page moves; the link follows in ops, whose
+		// readers all see the new place, and stays as written in main and
+		// dev. Under SpaceStores a move across stores is refused even with
+		// the yes (storage.ErrAcrossStores; the dialog asks again), and no
+		// page or link changes.
+		want := map[string]string{"main/a": d.expand(link), "ops/o": "[[spaces/ops/c]]\n", "dev/b": d.expand(link), "ops/c": "# C\n", "dev/c": ""}
+		where := d.rel("ops", "c")
+		if l == place.SpaceStores {
+			want = map[string]string{"main/a": d.expand(link), "ops/o": d.expand(link), "dev/b": d.expand(link), "ops/c": "", "dev/c": "# C\n"}
+			where = d.rel("dev", "c") + "?rename_name=" + d.rel("ops", "c")
+		}
+		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != "/page/"+where {
+			t.Errorf("%v: the confirmed move: %d %q, want /page/%s", l, w.Code, got, where)
+		}
+		for at, text := range want {
+			key, inner, _ := strings.Cut(at, "/")
+			if got := d.text(key, inner); got != text {
+				t.Errorf("%v: %s after the move: %q, want %q", l, at, got, text)
+			}
+		}
+	}
+}
+
+// Did you mean leaves out a page of the missing link's name in a space
+// the asker can't see (6b5 review L4), both layouts: carol (ops) is
+// offered no relink for ops/b's [[nope]] where only dev and alice's
+// personal space have a nope; alice, who sees dev, is offered dev's.
+func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSees(t *testing.T) {
+	for _, l := range linksDoorsLayouts {
+		d := linksDoorsWiki(t, l, map[string]string{"ops/b": "# B\n\n[[nope]]\n", "dev/nope": "# Nope\n", "~alice/nope": "# Mine\n"})
+		for _, c := range []struct {
+			user   string
+			offers bool
+		}{{"carol", false}, {"alice", true}} {
+			links := d.links(c.user, "ops", "b")
+			if len(links) != 1 || !strings.Contains(links[0], "on=") {
+				t.Fatalf("%v: %s's links on ops/b: %q", l, c.user, links)
+			}
+			_, href, _ := strings.Cut(links[0], `href="`)
+			href, _, _ = strings.Cut(href, `"`)
+			href = strings.ReplaceAll(href, "&amp;", "&")
+			var body string
+			for i := 0; i < 3; i++ {
+				w := d.do(c.user, "GET", href, nil)
+				if body = w.Body.String(); w.Code != http.StatusFound {
+					break
+				}
+				href = w.Header().Get("Location")
+			}
+			banner := strings.Contains(body, `id="same-name-banner"`)
+			if banner != c.offers || banner && !strings.Contains(body, `value="`+d.rel("dev", "nope")+`"`) {
+				t.Errorf("%v: %s offered a relink %v, want %v: %.1500s", l, c.user, banner, c.offers, body)
+			}
+			for _, hidden := range []string{d.rel("~alice", "nope"), d.rel("dev", "nope")} {
+				if !c.offers && strings.Contains(body, `value="`+hidden+`"`) {
+					t.Errorf("%v: %s is offered %s", l, c.user, hidden)
+				}
+			}
 		}
 	}
 }
