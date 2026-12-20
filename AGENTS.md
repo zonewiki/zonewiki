@@ -146,7 +146,7 @@ A new route or tool gets its probes: `tests/test_places.py` and `tests/test_narr
 
 ## Dependencies
 
-`go/go.mod` has `goldmark`, `golang.org/x/text` and the SQLite driver (tag `sqlitestore`); add a dependency only when it clearly pays for itself.
+`go/go.mod` has `goldmark`, `golang.org/x/text`, `golang.org/x/sys` and the SQLite driver (tag `sqlitestore`); add one only when it clearly pays for itself.
 Everything is pinned to an exact version (never a tag alone) and shipped code keeps its license notices (`tests/test_image.py` checks both); the browser's libraries are vendored as downloaded (Tiptap: bundled by `scripts/tiptap-bundle/build.sh`); no CDN or npm at run time; pages load nothing from other hosts.
 Before adding or updating a dependency, a vendored library, the model or a pin, read Pins and vendored libraries in `docs/spec/security.md`.
 A path, redirect or HTML check renamed or moved takes its row in `.github/codeql/extensions/zone-go/models.yml` along (Code scanning in `docs/spec/security.md`).

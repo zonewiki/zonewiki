@@ -60,13 +60,14 @@ type formatSystem struct {
 	free     func(dir string) (uint64, error)
 	device   func(a, b string) (bool, error)
 	canWrite func(path string) error
+	readDir  func(dir string) ([]os.DirEntry, error)
 	open     func(path string) (*os.File, error)
 	git      func(dir string, args ...string) store.GitResult
 }
 
 // formatOS: the system's own answers: the store's and git's.
 func formatOS() formatSystem {
-	return formatSystem{lock: store.LockFolder, free: store.FreeBytes, device: store.SameDevice, canWrite: store.CanWrite, open: os.Open,
+	return formatSystem{lock: store.LockFolder, free: store.FreeBytes, device: store.SameMount, canWrite: store.CanWrite, readDir: os.ReadDir, open: os.Open,
 		git: func(dir string, args ...string) store.GitResult {
 			return transferGit(nil, gitrepo.Repo{Dir: dir}, args...)
 		}}
@@ -327,39 +328,53 @@ func (r *formatRun) checkAside() {
 	}
 }
 
-// checkDevice: .zone on the root's file system, and each folder at the
-// root that the switch moves into .zone/archive on it too and one the
-// user may write in: the switch renames between them, which fails across
-// file systems (EXDEV, a folder mounted there) and for a folder whose
-// ".." the user can't change, after the switch began.
+// checkDevice: .zone and each entry at the root (a file, a link or a
+// folder: the switch moves each into .zone/archive) on the root's mount,
+// and each folder one the user may write in: the switch renames between
+// them, which fails across mounts (EXDEV: another file system, or a bind
+// mount of the same one), for a mount point (EBUSY) and for a folder whose
+// ".." the user can't change, after the switch began. The root and .zone
+// are what they link to, since the renames go there.
 func (r *formatRun) checkDevice() {
+	root, err := filepath.EvalSymlinks(r.data)
+	if err != nil {
+		r.refuse("disk", "%s can't be looked at (%v)", r.data, err)
+		return
+	}
 	zone := store.StateDirIn(r.data)
-	r.sameDevice(r.data, zone)
-	entries, err := os.ReadDir(r.data)
+	if real, err := filepath.EvalSymlinks(zone); err != nil {
+		r.refuse("disk", "%s can't be looked at (%v)", zone, err)
+	} else {
+		r.sameMount(real, root)
+	}
+	entries, err := r.sys.readDir(root)
 	if err != nil {
 		r.refuse("owner", "%s can't be listed (%v)", r.data, err)
 		return
 	}
 	for _, e := range entries {
-		if e.Name() == filepath.Base(zone) || !e.IsDir() {
-			continue // a file or a link is renamed as an entry of the root, on its file system
+		if e.Name() == filepath.Base(zone) {
+			continue
 		}
-		p := filepath.Join(r.data, e.Name())
-		r.sameDevice(p, zone)
+		p := filepath.Join(root, e.Name())
+		r.sameMount(p, root)
+		if !e.IsDir() {
+			continue // a file or a link is renamed as an entry of the root, which the root's own write allows
+		}
 		if err := r.sys.canWrite(p); err != nil {
 			r.refuse("owner", "%s can't be moved by Zonewiki's user, who can't write in it (%v): give it to Zonewiki's user first", p, err)
 		}
 	}
 }
 
-// sameDevice: p on the file system of .zone (zone), else refused.
-func (r *formatRun) sameDevice(p, zone string) {
-	same, err := r.sys.device(p, zone)
+// sameMount: the entry p on the root's mount, else refused.
+func (r *formatRun) sameMount(p, root string) {
+	same, err := r.sys.device(p, root)
 	switch {
 	case err != nil:
-		r.refuse("disk", "whether %s is on the file system of %s can't be told (%v)", p, zone, err)
+		r.refuse("disk", "whether %s is on the mount of %s can't be told (%v)", p, root, err)
 	case !same:
-		r.refuse("disk", "%s is on another file system than %s: the format moves files between them by renames, which can't cross one", zone, p)
+		r.refuse("disk", "%s is on another mount than %s (another file system, a bind mount or a mount point): the format moves files between them by renames, which can't cross one", p, root)
 	}
 }
 
@@ -417,7 +432,7 @@ func (r *formatRun) checkFiles() {
 // kept), so such an entry refuses rather than read as nothing there.
 func (r *formatRun) checkSpaceFiles() {
 	dir := filepath.Join(store.StateDirIn(r.data), people.SpaceFilesDir)
-	entries, err := os.ReadDir(dir)
+	entries, err := r.sys.readDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		r.refuse("space", "%s can't be listed (%v)", dir, err)
 	}
@@ -427,7 +442,7 @@ func (r *formatRun) checkSpaceFiles() {
 			r.spaceFile(p, e)
 			continue
 		}
-		inner, err := os.ReadDir(p)
+		inner, err := r.sys.readDir(p)
 		if err != nil {
 			r.refuse("space", "%s can't be listed (%v)", p, err)
 		}

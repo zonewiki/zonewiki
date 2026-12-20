@@ -29,8 +29,8 @@ import (
 // store's interface (storage.Pages), down to the readers that stay (the
 // commands, the settings, .zone's files). Not seen: the tests; a read
 // below reached through an interface of its own or a function held in a
-// variable (the call names no function that reads); x/sys/unix (no
-// package here imports it).
+// variable (the call names no function that reads); x/sys/unix (the
+// store's SameMount alone imports it, for statx, which reads no file).
 func TestTheWikisFilesAreReadThroughTheStore(t *testing.T) {
 	s := readTypedSource(t)
 	reads := storageReadNames(t, s)
@@ -287,16 +287,15 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 var storageReadsToday = map[string]int{
 	// zonewiki format's checks of a stopped wiki before it writes (design-6c
 	// 6.1), no Store opened: each fails closed.
-	"format.go formatOS":                                      5, // what a run asks the system (the lock, free space, devices, write, a file opened), a test's to answer
+	"format.go formatOS":                                      5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer
 	"format.go formatRun.main":                                1, // the wiki's folder (LoadWiki)
 	"format.go formatRun.check":                               2, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start
 	"format.go formatRun.checkFormat":                         2, // the format and its journal (reformat.Status), 0.8's journal
 	"format.go formatRun.checkGit":                            2, // .git and git's own marks of a merge or a rebase
 	"format.go formatRun.checkAside":                          1,
-	"format.go formatRun.checkDevice":                         1,
+	"format.go formatRun.checkDevice":                         2, // the root and .zone, what they link to (the listings: formatSystem.readDir)
 	"format.go formatRun.checkFiles":                          3, // each file to stage looked at and opened, a link followed
 	"format.go formatRun.makePlan":                            1, // the settings (SettingsIn)
-	"format.go formatRun.checkSpaceFiles":                     2, // .zone/spaces and a user's folder of it listed
 	"format.go formatRun.sayStatus":                           1,
 	"commands.go openConfig":                                  3, // OtherStoreError: the other store's files looked for, as the start does
 	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig

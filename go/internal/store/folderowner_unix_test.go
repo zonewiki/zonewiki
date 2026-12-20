@@ -64,25 +64,6 @@ func TestFolderCanWriteWithoutStore(t *testing.T) {
 	}
 }
 
-// Two folders of one file system are on one device; a path that isn't
-// there is an error, never "the same".
-func TestFolderSameDeviceWithoutStore(t *testing.T) {
-	dir := t.TempDir()
-	sub := filepath.Join(dir, "sub")
-	if err := os.Mkdir(sub, 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if same, err := SameDevice(dir, sub); err != nil || !same {
-		t.Errorf("one file system: %v %v", same, err)
-	}
-	if _, err := SameDevice(dir, filepath.Join(dir, "missing")); err == nil {
-		t.Error("a path not there: no error")
-	}
-	if _, err := SameDevice(filepath.Join(dir, "missing"), dir); err == nil {
-		t.Error("a first path not there: no error")
-	}
-}
-
 // The free space of a folder's file system is told; a folder not there
 // is an error.
 func TestFolderFreeBytesWithoutStore(t *testing.T) {

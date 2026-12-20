@@ -155,7 +155,42 @@ func TestFormatRefusesEachReason(t *testing.T) {
 				if formatFrameDenied(a, rel) != nil {
 					return false, nil
 				}
-				return store.SameDevice(a, b)
+				return store.SameMount(a, b)
+			}
+		}
+	}
+	mountUnknown := func(rel string) func(*formatSystem) {
+		return func(s *formatSystem) {
+			s.device = func(a, b string) (bool, error) {
+				if err := formatFrameDenied(a, rel); err != nil {
+					return false, err
+				}
+				return store.SameMount(a, b)
+			}
+		}
+	}
+	unlistableDir := func(rel string) func(*formatSystem) { // rel "": the wiki's root, the folder with .git
+		return func(s *formatSystem) {
+			s.readDir = func(p string) ([]os.DirEntry, error) {
+				if _, err := os.Lstat(filepath.Join(p, ".git")); rel == "" && err == nil {
+					return nil, &fs.PathError{Op: "open", Path: p, Err: fs.ErrPermission}
+				}
+				if err := formatFrameDenied(p, rel); rel != "" && err != nil {
+					return nil, err
+				}
+				return os.ReadDir(p)
+			}
+		}
+	}
+	spaceEntry := func(rel string, folder bool) func(t *testing.T, dir string) {
+		return func(t *testing.T, dir string) {
+			p := filepath.Join(dir, ".zone", "spaces", filepath.FromSlash(rel))
+			if !folder {
+				formatFrameWrite(t, dir, ".zone/spaces/"+rel, "title = X\n")
+				return
+			}
+			if err := os.MkdirAll(p, 0o777); err != nil {
+				t.Fatal(err)
 			}
 		}
 	}
@@ -244,6 +279,14 @@ func TestFormatRefusesEachReason(t *testing.T) {
 		{"a folder of untracked files unlistable", "owner", nil, nil, unlistable},
 		{"a root folder unwritable", "owner", nil, nil, unwritable("spaces")},
 		{"a root folder on another file system", "disk", nil, nil, elsewhere("spaces")},
+		{"a root file on another mount", "disk", nil, nil, elsewhere("a.md")},
+		{"a root entry's mount unknown", "disk", nil, nil, mountUnknown("a.md")},
+		{".zone's mount unknown", "disk", nil, nil, mountUnknown(".zone")},
+		{"the root unlistable", "owner", nil, nil, unlistableDir("")},
+		{".zone/spaces unlistable", "space", nil, nil, unlistableDir(".zone/spaces")},
+		{"a user's folder of space files unlistable", "space", spaceEntry("~alice/x", false), nil, unlistableDir(".zone/spaces/~alice")},
+		{"a folder of space files not a user's", "space", spaceEntry("other", true), nil, nil},
+		{"a folder in a user's folder of space files", "space", spaceEntry("~alice/sub", true), nil, nil},
 		{"a fifo where a page was", "special", func(t *testing.T, dir string) { // git lists it as the page's, tracked
 			if err := os.Remove(filepath.Join(dir, "a.md")); err != nil {
 				t.Fatal(err)
@@ -304,7 +347,7 @@ func TestFormatRefusesZoneOnOtherDevice(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	var other string
 	for _, c := range []string{"/dev/shm", "/var/tmp", os.TempDir(), fmt.Sprintf("/run/user/%d", os.Getuid())} {
-		if same, err := store.SameDevice(dir, c); err == nil && !same {
+		if same, err := store.SameMount(dir, c); err == nil && !same {
 			if d, err := os.MkdirTemp(c, "format-device-"); err == nil {
 				other = d
 				t.Cleanup(func() { _ = os.RemoveAll(d) })
@@ -316,7 +359,10 @@ func TestFormatRefusesZoneOnOtherDevice(t *testing.T) {
 	zone := filepath.Join(dir, ".zone")
 	if other == "" {
 		sys = func(s *formatSystem) {
-			s.device = func(a, b string) (bool, error) { return b != zone, nil }
+			s.device = func(a, b string) (bool, error) {
+				real, err := filepath.EvalSymlinks(other)
+				return a != real, err
+			}
 		}
 		other = t.TempDir()
 	}

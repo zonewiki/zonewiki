@@ -34,7 +34,7 @@ const (
 // file of go/ is parsed as it is (go/parser), whatever its build tags, as
 // TestOnlyTheMatrixBuildHasAFaultPoint does: the typed guards read only
 // what go build takes, testdata/ too. ./run.sh binaries checks the built binaries too
-// (go version -m names no module but goldmark and x/text).
+// (go version -m names no module but goldmark, x/text and x/sys).
 func TestOnlyTheTaggedBuildHasTheDriver(t *testing.T) {
 	fset, seen, mods := token.NewFileSet(), map[string]bool{}, sqliteDriverModules(t)
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {

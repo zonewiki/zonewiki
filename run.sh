@@ -800,7 +800,7 @@ case "${1:-up}" in
     # copy of public/ in the container's /tmp (scripts/pack-vendor.sh) and
     # swapped in by go build -overlay, which go:embed follows, so the
     # checkout stays as committed even if the build fails. Each binary links
-    # no module but goldmark and x/text (scripts/released-modules.sh: go
+    # no module but goldmark, x/text and x/sys (scripts/released-modules.sh: go
     # version -m), whatever else go.mod names for a tagged build.
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "Building the release binaries in the tools image, into dist/…"

@@ -1,6 +1,7 @@
 #!/bin/sh
-# The modules a released binary links are today's two, goldmark and
-# golang.org/x/text (and zonefiles, Zonewiki's own files), whatever else
+# The modules a released binary links are today's three, goldmark,
+# golang.org/x/text and golang.org/x/sys (Linux's build: the format's
+# statx) (and zonefiles, Zonewiki's own files), whatever else
 # go/go.mod names: the SQLite store's driver is there for the build with
 # the tag sqlitestore alone (Pins and vendored libraries in
 # docs/spec/security.md). go version -m reads what each binary was built
@@ -11,7 +12,7 @@
 # tests/test_image.py reads the list (ALLOWED) for the notices a release
 # carries.
 set -e
-ALLOWED="github.com/yuin/goldmark golang.org/x/text zonefiles"
+ALLOWED="github.com/yuin/goldmark golang.org/x/sys golang.org/x/text zonefiles"
 [ $# -gt 0 ] || { echo "released-modules.sh: no binary named" >&2; exit 1; }
 for bin in "$@"; do
   info=$(go version -m "$bin")
