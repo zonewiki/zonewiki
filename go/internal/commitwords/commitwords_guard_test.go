@@ -37,7 +37,7 @@ import (
 // is asked for directly (RunGit "commit": the first import's, the
 // untrack's, both said with entries today); a ChangePageOp's action,
 // which ChangePageOp's changePage puts before the page's name (subjectsLeft: its
-// callers pass words of their own, "Update", "Append to", "Link to … on").
+// callers pass words of their own, "Update", "Append to"; the relink's linkToSaid says entries).
 
 // subjectTakers: the functions that take a commit message, by name, and
 // which of their arguments it is (several for a function that takes more).
@@ -85,7 +85,7 @@ var subjectsLeft = []string{"ChangePageOp", "changePage", "LandSequence", "repla
 // those whose result is said when their argument at the index is (a
 // message with the trailers or the suffix put on).
 var (
-	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "Message", "arrivedOnTop", "repointedSaid"}
+	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "Message", "arrivedOnTop", "repointedSaid", "linkToSaid"}
 	subjectPassers = map[string]int{"WithTrailers": 0, "commitMsg": 0}
 	subjectFields  = []string{"message"}
 )
@@ -573,7 +573,7 @@ func (cn *Content) save(slug string, p undoPlan) {
 // name declared elsewhere doesn't stand in for it.
 var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
-	"PageCreatedMessage": ".", "Message": "../pages", "arrivedOnTop": "../web", "repointedSaid": "../pages",
+	"PageCreatedMessage": ".", "Message": "../pages", "arrivedOnTop": "../web", "repointedSaid": "../pages", "linkToSaid": "../pages",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
 	"GitCommit": "../store", "Landing": "../store", "Sequence": "../store", "PagesWrite": "../pages",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../tasks",

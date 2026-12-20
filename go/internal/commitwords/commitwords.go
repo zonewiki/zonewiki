@@ -289,7 +289,13 @@ var (
 	// store than the links' (or where the store can't be told), which
 	// names nothing there ("the": LinksRepointed would read "Re-point
 	// links to a moved page" as naming one).
-	MovedLinksPointed   = commitWords("Re-point the links to a moved page")
+	MovedLinksPointed = commitWords("Re-point the links to a moved page")
+	// LinkedTo, LinkedToOtherSpace: the action of the relink's ChangePageOp
+	// (pointLinksOp), which puts the page's name after it: LinkedTo names
+	// the page linked to where it lies in the page's store, else
+	// LinkedToOtherSpace names nothing.
+	LinkedTo            = commitWords("Link to %s on", aName)
+	LinkedToOtherSpace  = commitWords("Link to a page of another space on")
 	RenamedListPointed  = commitWords("Re-point links and pins to a renamed list")
 	MovedListPointed    = commitWords("Re-point links and pins to a moved list")
 	PrivateListsPointed = commitWords("Re-point embeds to your own lists before making the space %s", aName)
@@ -321,7 +327,7 @@ var saidWordings = []Word{
 	TaskCommentDeleted, TasksRestored, TasksImported, TasksReopened, TasksClosedWontDo,
 	TasksCompleted, TasksUpdated, TasksUncommittedSaved, TasksReordered, MyTasksReordered, AllSettingsChanged,
 	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, SpacePagesMovedOut, FileUploaded, TagRenamed, TagMerged,
-	LinksRepointed, MovedLinksPointed, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
+	LinksRepointed, MovedLinksPointed, LinkedTo, LinkedToOtherSpace, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
 	PagesReplaced, ExamplesAdded, FormatNoted, TaskFilesMended, MineTabsGiven, ViewsTabsGiven, OwnFilesUntracked,
 	FoldersMoved, FoldersRepointed, SavedBeforeMove,
 }

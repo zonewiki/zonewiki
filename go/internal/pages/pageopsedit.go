@@ -660,17 +660,17 @@ func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, 
 }
 
 // linkToSaid: the action pointLinksOp's commit says before the page on's
-// name: "Link to <target> on" where target lies in on's store (place.StoreOf
-// under l, always under OneStore); else "Link to a page of another space
-// on", which names nothing: a commit names only rels of the store it lands
-// in, and where either's store can't be told, nothing.
+// name: LinkedTo, which names target, where target lies in on's store
+// (place.StoreOf under l, always under OneStore); else LinkedToOtherSpace,
+// which names nothing: a commit names only rels of the store it lands in,
+// and where either's store can't be told, nothing.
 func linkToSaid(l place.StoreLayout, on, target string) string {
 	key, _, ok := place.StoreOf(l, on)
 	toKey, _, toOK := place.StoreOf(l, target)
 	if ok && toOK && key == toKey {
-		return "Link to " + target + " on"
+		return commitwords.LinkedTo.Say(target)
 	}
-	return "Link to a page of another space on"
+	return commitwords.LinkedToOtherSpace.Say()
 }
 
 // pointIntoSpace: text, the page slug's text as a write is to make it,

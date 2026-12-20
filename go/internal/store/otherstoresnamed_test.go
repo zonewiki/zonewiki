@@ -92,3 +92,32 @@ func TestLandWritesOneStoreNamesAnything(t *testing.T) {
 		t.Errorf("%v, logged %q", err, logged)
 	}
 }
+
+// A sequence whose later part names another store's rel is refused
+// whole before its first part lands, on a wiki a test split: neither
+// store changed, no intent left.
+func TestLandSequenceRefusesOtherStoresNameBeforeAnyPart(t *testing.T) {
+	st, main, dev := otherStoresNamedSplit(t)
+	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
+	seq := sequenceSays(SequenceMove)
+	seq.Say = func(p SequencePart) string { // dev's gain first, clean; main's loss names dev's
+		if p.Loses() {
+			return "Move main/index to dev/x"
+		}
+		return "Move dev/x in"
+	}
+	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+		routedText("dev/x.md", "x\n"), {Rel: "main/index.md"},
+	}}, seq)
+	if err == nil || !strings.Contains(err.Error(), "another store's name, nothing written") {
+		t.Errorf("%v, want refused", err)
+	}
+	for i, r := range []*repo{main, dev} {
+		if after := routedRepoState(t, r); after != befores[i] {
+			t.Errorf("%s changed:\n%s\nwas\n%s", r.key, after, befores[i])
+		}
+	}
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+}
