@@ -61,7 +61,10 @@ func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where st
 // it is where nothing did or it can't be read as one (the old wiki reads
 // it so too). rep: the links rewritten (a registry's pins and keys
 // renamed), and those left as written, a registry's kept addresses too;
-// raw as it is for any other file.
+// raw as it is for any other file. One written anew is re-encoded as any
+// edit of it in the wiki would (taskmodel.Encode, Registry.Encode: what
+// their lenient reads drop, such as a nameless or second list of a name,
+// goes, unreported), so the format changes no more than a wiki edit does.
 func TasksFile(pl *Plan, oldRel string, raw []byte) (out []byte, rep TextReport, err error) {
 	st := &taskfiles.Store{FolderOwner: access.OneStoreTaskFolderOwner}
 	if owner, isReg := st.ListsOwner(oldRel); isReg {
