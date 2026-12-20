@@ -1071,3 +1071,19 @@ func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
 		}
 	}
 }
+
+// StrayMarksLine names the users' folders as the wiki's layout keeps
+// them: in spaces/ under OneStore, none under SpaceStores, whose users'
+// folders lie in ~/ at the top.
+func TestR7hStrayMarksLineSaysTheLayoutsUsersFolder(t *testing.T) {
+	ac := testAccess(t, map[string]string{"index": "# Home\n"})
+	for l, want := range map[place.StoreLayout]string{
+		place.OneStore:    `where only a user's folder in spaces/ may start with one (spaces/~/<name>/)`,
+		place.SpaceStores: `where only a user's folder may start with one (~/<name>/home/)`,
+	} {
+		ac.SplitStores(l, nil)
+		if line := ac.StrayMarksLine([]string{"a~b.md"}); !strings.Contains(line, want) {
+			t.Errorf("layout %d: %s, want %q in it", l, line, want)
+		}
+	}
+}

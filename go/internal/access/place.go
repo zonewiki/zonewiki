@@ -1232,9 +1232,13 @@ func (ac *Access) StrayMarksLine(paths []string) string {
 	if format, err := ac.ReadWikiFormat(); err == nil && format < store.SpacesFormat {
 		todo += ", unless it is renamed in an earlier Zonewiki first, which re-points them"
 	}
-	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder in %s/ may start with one (%s/), so Zonewiki doesn't `+
+	l, in := ac.Layout(), ""
+	if spaces, ok := l.SpacesFolderKept(); ok {
+		in = " in " + spaces + "/"
+	}
+	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder%s may start with one (%s/), so Zonewiki doesn't `+
 		"list, open or search these pages, nor re-point the links on them when a page moves. %s.",
-		strings.Join(shown, ", "), place.SpacesDir, ac.Layout().UserFolder("<name>"), todo)
+		strings.Join(shown, ", "), in, l.UserFolder("<name>"), todo)
 }
 
 // folderNames: how many names the folder of the place a file (slash-
