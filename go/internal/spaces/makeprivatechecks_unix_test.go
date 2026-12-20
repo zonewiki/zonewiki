@@ -240,8 +240,9 @@ func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
 
 // Under SpaceStores the listing of ~/alice that skips a folder of another
 // of her stores (~/alice/other/deep, ~/alice/home/sub) still lists
-// journal's pages whole; one it skips in journal's own folder refuses
-// (privateFolderPages, privateSkipsElsewhere).
+// journal's pages whole; one it skips in journal's own folder refuses,
+// as does a page it skips in another store (a pipe at ~/alice/home/odd),
+// whose place isn't known (privateFolderPages, privateSkipsElsewhere).
 // The skip is a folder too deep to open (r7hTooDeep), so the test runs as
 // root too, where a folder's mode doesn't stop the listing.
 func TestR7hSpacedPrivateFolderPagesSkips(t *testing.T) {
@@ -256,6 +257,11 @@ func TestR7hSpacedPrivateFolderPagesSkips(t *testing.T) {
 		if !refused && (len(pages) != 1 || pages[0].Slug != "~/alice/journal/day") {
 			t.Errorf("%s skipped: %v, want ~/alice/journal/day alone", locked, pages)
 		}
+	}
+	w := spacesSpacedWikiOn(t, map[string]string{"~/alice/journal/day": "# Day\n"}, "main", "~/alice/home", "~/alice/journal")
+	spacesS3Skips["pipe"](t, w, "~/alice/home/odd.md")
+	if _, err := w.privateFolderPages("~/alice/journal"); !spacesRefusedWith(err, refusal.RefusedConflict) {
+		t.Errorf("a page skipped in ~/alice/home: %v, want refused", err)
 	}
 }
 
