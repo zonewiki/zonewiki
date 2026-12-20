@@ -1,6 +1,7 @@
 package web
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -283,9 +284,9 @@ func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
 	spaced, twin := spacedDoorsSideOf(t, spacedWk, place.SpaceStores), spacedDoorsSideOf(t, twinWk, place.OneStore)
 	bare := spacedDoorsSideOf(t, bareWk, place.SpaceStores)
 	spacedAims, twinAims := wikitest.DoorsAims(place.SpaceStores), wikitest.DoorsAims(place.OneStore)
-	before := map[*spacedDoorsSide]string{}
+	before := map[*spacedDoorsSide]map[string]string{}
 	for _, side := range []*spacedDoorsSide{spaced, twin, bare} {
-		before[side] = spacedDoorsFiles(t, side.wk)
+		before[side] = wikitest.DoorsFiles(t, side.wk)
 	}
 	for _, route := range spacedDoorsRoutes(t) {
 		if spacedDoorsRows[route] == nil {
@@ -314,37 +315,10 @@ func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
 		}
 	}
 	for side, files := range before {
-		if now := spacedDoorsFiles(t, side.wk); now != files {
+		if now := wikitest.DoorsFiles(t, side.wk); !maps.Equal(now, files) {
 			t.Errorf("a refused write changed the files under %v", side.l)
 		}
 	}
-}
-
-// spacedDoorsFiles: every file of the wiki's pages and uploads with its
-// text, git's own and Zonewiki's state aside.
-func spacedDoorsFiles(t *testing.T, wk *wiki.Wiki) string {
-	t.Helper()
-	var out strings.Builder
-	err := filepath.WalkDir(wk.Store.Cfg.Data, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == ".zone") {
-			return filepath.SkipDir
-		}
-		if ext := filepath.Ext(p); !d.IsDir() && (ext == ".md" || ext == ".png" || ext == ".json") {
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			out.WriteString(p + "\n" + string(b) + "\n")
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out.String()
 }
 
 // The doors' probe asks something: on both wikis alice reads every
@@ -368,5 +342,24 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 				t.Errorf("%v: %s by %s at %s: %d %.300s", side.l, c.route, c.who, c.at, w.Code, w.Body.String())
 			}
 		}
+	}
+}
+
+// A commit's message in a store bob sees that names a path in alice's
+// private space (a move out of it, say) tells him nothing of it in the
+// history: /changes hides the path as on OneStore. Step 4's (hiddenAs,
+// privateNameRE: design-R7 section 5), not this probe's.
+func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
+	t.Skip("step 4: a message naming another space's path is hidden by hiddenAs/privateNameRE, design-R7 section 5")
+	spacedWk, _, _ := wikitest.DoorsTwins(t)
+	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
+	journal := wikitest.DoorsAims(place.SpaceStores)["journal"].Rel
+	main := filepath.Join(spacedWk.Store.Cfg.Data, place.MainSpaceName)
+	if out, err := exec.Command("git", "-C", main, "commit", "--allow-empty", "-m", "move "+journal).CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v: %s", err, out)
+	}
+	header := http.Header{"Cookie": {gateSession(t, spacedWk, "bob").String()}}
+	if body := gatesDo(t, spaced.h, "GET", "localhost", "/changes", header, nil).Body.String(); strings.Contains(body, journal) {
+		t.Errorf("/changes tells bob %s", journal)
 	}
 }

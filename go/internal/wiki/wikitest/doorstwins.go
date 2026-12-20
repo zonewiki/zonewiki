@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -137,4 +138,32 @@ func doorsPut(t *testing.T, p, text string) {
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// DoorsFiles: every page, upload and task file of the wiki by its path
+// to its text, git's and Zonewiki's own aside: what a refused write
+// leaves as it was.
+func DoorsFiles(t *testing.T, wk *wiki.Wiki) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(wk.Store.Cfg.Data, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && strings.HasPrefix(d.Name(), ".") && p != wk.Store.Cfg.Data { // git's and Zonewiki's own
+			return filepath.SkipDir
+		}
+		if ext := filepath.Ext(p); !d.IsDir() && (ext == ".md" || ext == ".png" || ext == ".json") {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			out[p] = string(b)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
