@@ -1967,8 +1967,9 @@ and of the people who no longer sees the page and who sees it for the first time
 
 Each sentence ends with where the page's versions so far stay, as a page's history doesn't cross spaces ("Its earlier versions stay with dev."; of a folder's pages, "Their earlier versions …"), in the browser and in an assistant's refusal alike.
 
-After them it lists the files of the space the pages leave that the move copies to the uploads of the one they enter, by name, a copy under another name with both ("Linked files are copied along to where it goes: a.png, b.png as b-2.png."; `MoveAsk` in `go/internal/pages/moveuploads.go`); none that is there already with the same bytes, and nothing for a move within one space.
+After them it lists the files of the space the pages leave that the move copies to the uploads of the one they enter, by name, a copy under another name with both ("The files it shows are copied to ops: “a.png”, “b.png” as “b-2.png”.", of a folder's pages "The files they show …", a sentence for each space the copies go to; `MoveAsk` in `go/internal/pages/moveuploads.go`); none that is there already with the same bytes, and nothing for a move within one space.
 The yes is to that list too: a file uploaded between the question and the yes that the move would copy makes it another question, asked again with the file named, and nothing is copied before it is.
+Where the copies can't be worked out (something in the way of the uploads' folder there, a file that can't be read), Move to space… says why for that space in place of its question, and it can't be chosen (`ShareTarget.Refused`).
 
 A folder's move asks once for all its pages ("2 pages (notes/a …)"): one sentence for each space its pages leave and the one they enter, each with its own pages and people.
 A sentence of who no longer sees them names the space they leave as well ("…, moved out of the main space: in dev, …"), so pages leaving two spaces for one are told apart; a page the wiki's guide pulls in leaves the guide, said as what it is ("moved out of the wiki's guide, written by admins").

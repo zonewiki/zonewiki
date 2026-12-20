@@ -7,7 +7,9 @@ import (
 	"context"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
 
@@ -28,7 +30,11 @@ func pagesSaid(n int) said {
 type ShareTarget struct {
 	Slug  string // where the page goes ("spaces/dev/notes/x", "notes/x")
 	Title string // the space's title, a made one's with its name ("Dev (dev)", "the main space")
-	Ask   string // what the move asks: who will see it, who no longer will
+	Ask   string // what the move asks: who will see it, who no longer will, the files it copies
+	// Refused: why the move can't be made, where the files it would copy
+	// can't be worked out (UploadsRefused); "" otherwise. The dialog says
+	// it in place of the question, which it can't ask.
+	Refused string
 	// Confirm: the yes to that question (AskError.Confirm), which choosing it
 	// sends: a question changed since is asked again.
 	Confirm string
@@ -90,18 +96,30 @@ func pathInPlace(from place.Place, slug string) (string, bool) {
 }
 
 // shareTarget: Move to space… of slug to t in the place to, with the move's
-// question (MoveAsk: with the files it copies) and its yes; between two private spaces of one user it asks
+// question (MoveAsk: with the files it copies) and its yes, or why it
+// can't be made where its copies can't be worked out (Refused); between
+// two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
 func (sps *Spaces) shareTarget(slug, t string, to place.Place) ShareTarget {
-	target := ShareTarget{t, sps.OfferedTitle(to), "", t}
+	target := ShareTarget{Slug: t, Title: sps.OfferedTitle(to), Confirm: t}
 	ask, err := sps.MoveAsk(map[string]string{slug: t})
-	if err != nil { // its copies can't be planned: the move is refused for that (UploadsRefused), whatever the yes
-		ask = sps.MoveQuestion(map[string]string{slug: t}, nil)
-	}
-	if ask != nil {
+	if err != nil {
+		target.Refused = shareRefused(slug, t, err)
+	} else if ask != nil {
 		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)
 	}
 	return target
+}
+
+// shareRefused: what Move to space… says of the move of slug to t whose
+// copies can't be worked out (err, of MoveAsk): a refusal's text; for any
+// other cause that it can't be looked at, the cause logged.
+func shareRefused(slug, t string, err error) string {
+	if re, ok := refusal.RefusalOf(err); ok {
+		return re.Text()
+	}
+	oplog.Logf("Move to space… of %s to %s can't work out its copies: %v", slug, t, err)
+	return msgShareCopiesUnknown.With().String()
 }
 
 // pageThere: the store holds a page at slug, or couldn't say.

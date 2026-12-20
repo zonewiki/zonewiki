@@ -55,6 +55,7 @@ type UploadPlan struct {
 // the move's landing expects: a copy not there expects nothing there.
 type uploadCopy struct {
 	page, Src, Rel string
+	to             place.Place // the place the copy goes into
 	size           int64
 	There          bool
 	at             storage.Stamp
@@ -102,15 +103,20 @@ func (pg *Pages) MoveAsk(moves map[string]string) (*shared.AskError, error) {
 	return pg.MoveQuestion(moves, plan.copied()), nil
 }
 
-// copied: the files the plan's copies write, each copy's rel to the rel of
-// the file it is copied from; none that is there already with the same
-// bytes, which shows no one anything new (MoveAsk).
-func (plan UploadPlan) copied() map[string]string {
-	copied := map[string]string{}
+// copied: the files the plan's copies write, by the place each goes to,
+// each copy's rel to the rel of the file it is copied from; none that is
+// there already with the same bytes, which shows no one anything new
+// (MoveAsk).
+func (plan UploadPlan) copied() map[place.Place]map[string]string {
+	copied := map[place.Place]map[string]string{}
 	for _, c := range plan.Copies {
-		if !c.There {
-			copied[c.Rel] = c.Src
+		if c.There {
+			continue
 		}
+		if copied[c.to] == nil {
+			copied[c.to] = map[string]string{}
+		}
+		copied[c.to][c.Rel] = c.Src
 	}
 	return copied
 }
@@ -491,7 +497,7 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 		if !ok {
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, pagefiles.UploadRel(to, name))
 		}
-		c := uploadCopy{page: slug, Src: src.Rel, Rel: rel, size: src.Size}
+		c := uploadCopy{page: slug, Src: src.Rel, Rel: rel, to: to, size: src.Size}
 		if claimed[rel] {
 			continue
 		}

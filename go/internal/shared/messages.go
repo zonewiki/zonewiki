@@ -65,10 +65,12 @@ const (
 	MsgMoveAskKept     message = "%s Its earlier versions stay with %s."
 	MsgMoveAskKeptMany message = "%s Their earlier versions stay with %s."
 	// The files of the space a page leaves that its links show, copied into
-	// the uploads of the one it enters (Pages.MoveAsk), each by its name,
-	// a copy under another name with both.
-	msgMoveAskCopies message = "%s Linked files are copied along to where it goes: %s."
-	msgMoveCopyAs    message = "%s as %s"
+	// the uploads of the one it enters (Pages.MoveAsk, copiedSaid), by the
+	// space's title, each by its name quoted (one page's, several), a copy
+	// under another name with both.
+	msgMoveAskCopies     message = "%s The files it shows are copied to %s: %s."
+	msgMoveAskCopiesMany message = "%s The files they show are copied to %s: %s."
+	msgMoveCopyAs        message = "%s as %s"
 )
 
 // A task or a list moving to another space, asked first (spaceMoveQuestion),

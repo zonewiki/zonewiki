@@ -227,6 +227,12 @@ const (
 	msgMakePrivateResumeHers message = "Nothing was made private: pages in %s name your own task lists %s by their plain names, which in a private space name its own lists. Write each as private/ and its name on those pages (private/%s), or first make %s a private space with Only me under Make a space, which keeps them pointing at your lists; then Make private again carries the space's lists into it."
 )
 
+// Move to space… of a page whose copies can't be worked out (shareTarget)
+// for a cause that is no refusal: the dialog says so for that space.
+const (
+	msgShareCopiesUnknown message = "The files it shows can't be looked at to be copied there (Zonewiki's log says why)"
+)
+
 // How many pages (pagesSaid): one, more or none.
 const (
 	msgOnePage    message = "1 page"

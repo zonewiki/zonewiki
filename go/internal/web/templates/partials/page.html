@@ -159,8 +159,13 @@
 {{- /* Make shared…: a private page whose one other space is the main one.
     It shows the move's question, so the button is the yes (share_to). */}}
 <dialog id="page-privacy-dialog" class="modal"><p class="modal-label">Make shared</p>
+{{- if .Refused}}
+<p class="modal-desc share-refused" role="alert">{{.Refused}}</p>
+<div class="modal-actions"><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></dialog>
+{{- else}}
 <p class="modal-desc">{{.Ask}} It moves to <code>{{.Slug}}</code>, and links to it follow.</p>
 <form method="post" action="{{url "rename" $.Slug}}"><input type="hidden" name="from" value="page"><input type="hidden" name="share_to" value="{{.Confirm}}"><div class="modal-actions"><button type="submit" class="btn btn-primary">Make shared</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
+{{- end}}
 {{- end}}
 {{- if .ShareTargets}}
 {{- /* Move to space…: the spaces the asker writes in but the page's own (Who may
@@ -171,7 +176,7 @@
 <p class="modal-desc">“{{.Title}}” moves to the space you choose, and whoever is in it sees and changes it from then on. Links to it follow, and so do the files it shows.</p>
 <form method="post" action="{{url "rename" .Slug}}" class="share-form"><input type="hidden" name="from" value="page">
 {{- range $i, $t := .ShareTargets}}
-<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if eq $i 0}} checked{{end}}> <span><strong>{{$t.Title}}</strong> <code>{{$t.Slug}}</code>{{with $t.Ask}}<br>{{.}}{{end}}</span></label>
+<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if $t.Refused}} disabled{{else if eq $i 0}} checked{{end}}> <span><strong>{{$t.Title}}</strong> <code>{{$t.Slug}}</code>{{with $t.Refused}}<br><span class="share-refused">{{.}}</span>{{else}}{{with $t.Ask}}<br>{{.}}{{end}}{{end}}</span></label>
 {{- end}}
 <div class="modal-actions"><button type="submit" class="btn btn-primary">Move</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
 {{- end}}

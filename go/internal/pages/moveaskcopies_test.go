@@ -23,7 +23,7 @@ func TestMoveAskCopiesListsTheFilesItCopies(t *testing.T) {
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("ops"), "b.png"), []byte("other"))
 	from, to := layouttest.Space("dev", "y"), layouttest.Space("ops", "x2")
 	movesPutFile(t, cn, from+".md", []byte("![a](_assets/a.png) [b](_assets/b.png)\n"))
-	want := "Linked files are copied along to where it goes: a.png, b.png as b-2.png."
+	want := "The files it shows are copied to ops: “a.png”, “b.png” as “b-2.png”."
 	ask, err := cn.MoveAsk(map[string]string{from: to})
 	if err != nil || ask == nil || !strings.HasSuffix(ask.Text(), want) {
 		t.Fatalf("the question: %v, %v; want it to end %q", ask, err, want)
@@ -48,7 +48,7 @@ func TestMoveAskCopiesAFileUploadedSinceAsksAgain(t *testing.T) {
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "late.png"), []byte("late"))
 	_, _, err := cn.RenamePageOp(ph, alice, from, to, "", yes)
 	asked, ok := errors.AsType[*shared.AskError](err)
-	if !ok || !strings.Contains(asked.Text(), "copied along to where it goes: late.png.") {
+	if !ok || !strings.Contains(asked.Text(), "copied to ops: “late.png”.") {
 		t.Fatalf("the old yes: %v, want the question again, naming late.png", err)
 	}
 	if !x3PageThere(t, cn, from) || x3PageThere(t, cn, to) {
@@ -79,7 +79,7 @@ func TestMoveAskCopiesListsNoneWithinASpace(t *testing.T) {
 		t.Errorf("within dev: %v, %v", ask, err)
 	}
 	ask, err := cn.MoveAsk(map[string]string{from: layouttest.Space("ops", "x2")})
-	if err != nil || ask == nil || strings.Contains(ask.Text(), "copied along") {
+	if err != nil || ask == nil || strings.Contains(ask.Text(), "copied") {
 		t.Errorf("to ops, a.png there: %v, %v", ask, err)
 	}
 }

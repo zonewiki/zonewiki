@@ -209,10 +209,11 @@ func ConfirmedDigest(confirm, to string) string {
 // pages and people. Its words name a few where there are many (the first
 // page, "12 people", "10 entries") and no roles; its facts (moveFacts)
 // name them all, so its yes is to them. copied: the files the move copies
-// into the uploads of the spaces its pages enter, each copy's rel to the
-// rel of the file it is copied from (Pages.MoveAsk), which its words list
-// and its facts hold, so a file uploaded since is asked of again.
-func (sh *Shared) MoveQuestion(moves, copied map[string]string) *AskError {
+// into the uploads of each place its pages enter, each copy's rel to the
+// rel of the file it is copied from (Pages.MoveAsk): after the crossings,
+// a sentence for each place they go to names them (copiedSaid), and its
+// facts hold them, so a file uploaded since is asked of again.
+func (sh *Shared) MoveQuestion(moves map[string]string, copied map[place.Place]map[string]string) *AskError {
 	var all []*crossing
 	for _, o := range tasksyntax.SortedKeys(moves) {
 		from, to := sh.PlaceOf(o), sh.PlaceOf(moves[o])
@@ -233,36 +234,60 @@ func (sh *Shared) MoveQuestion(moves, copied map[string]string) *AskError {
 	for _, c := range all[1:] {
 		ask = msgMoveAskThen.With(ask, sh.crossingQuestion(c.from, c.to, c.pages))
 	}
-	if len(copied) > 0 {
-		ask = msgMoveAskCopies.With(ask, copiedNamed(copied))
-	}
+	ask = sh.copiedSaid(ask, all, copied)
 	return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied)}
 }
 
-// copiedNamed: the files a move copies (copied: each copy's rel to its
-// source's, MoveQuestion), by their names, the copies' A–Z, in a row: a
-// copy under another name than its source's with both ("a.png as a-2.png").
-func copiedNamed(copied map[string]string) string {
-	var names []string
-	for _, rel := range tasksyntax.SortedKeys(copied) {
-		src, name := path.Base(copied[rel]), path.Base(rel)
-		if src == name {
-			names = append(names, name)
+// copiedSaid: ask, a move's question of its crossings (all), with a
+// sentence after it for each place they enter, in their order, that the
+// move copies files into (copied, MoveQuestion): the files the page shows,
+// or the pages, are copied to the space by its title (SpaceWords), each
+// file by its name quoted, A–Z by the copy's, a copy under another name
+// than its source's with both (“a.png” as “a-2.png”).
+func (sh *Shared) copiedSaid(ask said, all []*crossing, copied map[place.Place]map[string]string) said {
+	var done []place.Place
+	for _, c := range all {
+		files := copied[c.to]
+		if len(files) == 0 || slices.Contains(done, c.to) {
+			continue
+		}
+		done = append(done, c.to)
+		pages := 0
+		for _, o := range all {
+			if o.to == c.to {
+				pages += len(o.pages)
+			}
+		}
+		var names []string
+		for _, rel := range tasksyntax.SortedKeys(files) {
+			src, name := tasklogic.MsgQuoted.With(path.Base(files[rel])), tasklogic.MsgQuoted.With(path.Base(rel))
+			if src.String() == name.String() {
+				names = append(names, name.String())
+			} else {
+				names = append(names, msgMoveCopyAs.With(src, name).String())
+			}
+		}
+		title, _, _ := sh.SpaceWords(c.to)
+		if pages > 1 {
+			ask = msgMoveAskCopiesMany.With(ask, title, strings.Join(names, ", "))
 		} else {
-			names = append(names, msgMoveCopyAs.With(src, name).String())
+			ask = msgMoveAskCopies.With(ask, title, strings.Join(names, ", "))
 		}
 	}
-	return strings.Join(names, ", ")
+	return ask
 }
 
-// copiedFacts: the files a move copies (copied, MoveQuestion), a line each,
-// the copies A–Z: of a move's facts.
-func copiedFacts(copied map[string]string) string {
-	var b strings.Builder
-	for _, rel := range tasksyntax.SortedKeys(copied) {
-		fmt.Fprintf(&b, "copy %q %q\n", copied[rel], rel)
+// copiedFacts: the files a move copies (copied, MoveQuestion), a line each
+// (the place, the source's rel, the copy's), A–Z: of a move's facts.
+func copiedFacts(copied map[place.Place]map[string]string) string {
+	var lines []string
+	for to, files := range copied {
+		for rel, src := range files {
+			lines = append(lines, fmt.Sprintf("copy %v %q %q\n", to, src, rel))
+		}
 	}
-	return b.String()
+	slices.Sort(lines)
+	return strings.Join(lines, "")
 }
 
 // crossing: the pages (A–Z) of a move that leave the place from for to.
