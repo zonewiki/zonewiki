@@ -137,7 +137,7 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 // is spaces/dev/a to every tool after, its links and its commit too.
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
-	for _, slug := range []string{raw, mdtext.ToSlug(raw)} {
+	for _, slug := range []string{raw, tl.wk.Store.Layout().Slug(raw)} {
 		if slug == "" || !tl.wk.Access.PageNamed(slug) || !tl.wk.Access.CanSee(user, slug) {
 			continue
 		}
@@ -222,7 +222,7 @@ func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (
 // there (content's UnsafeRefusal).
 func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
-	slug := mdtext.ToSlug(raw)
+	slug := tl.wk.Store.Layout().Slug(raw)
 	if slug == "" || slices.Contains(strings.Split(slug, "/"), "") {
 		return "", ToolErr(strconv.Quote(raw) + " is not a usable page name")
 	}

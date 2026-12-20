@@ -3,7 +3,10 @@
 
 package place
 
-import "strings"
+import (
+	"strings"
+	"zonewiki/internal/mdtext"
+)
 
 // StoreLayout: how a wiki's files are split among its stores.
 type StoreLayout int
@@ -51,3 +54,20 @@ func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
 // StoreFolder: the folder of the store key under the wiki's data folder
 // ("" for the one store ""): the prefix of every rel kept in it.
 func StoreFolder(key string) string { return key }
+
+// Slug: the rel a page's typed name says under l (a slug kept as it is):
+// under OneStore its slug (mdtext.ToSlug); under SpaceStores the space's
+// key as written (StoreOf) followed by the rest slugged, so the "~" of a
+// private space's key stays (design-6b, Facts), and the whole slugged
+// where its names are no space's; "" where nothing is left.
+func (l StoreLayout) Slug(name string) string {
+	if l == SpaceStores {
+		if key, inner, ok := StoreOf(l, name); ok {
+			if s := mdtext.ToSlug(inner); s != "" {
+				return key + "/" + s
+			}
+			return ""
+		}
+	}
+	return mdtext.ToSlug(name)
+}

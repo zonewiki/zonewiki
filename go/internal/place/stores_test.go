@@ -2,6 +2,7 @@ package place_test
 
 import (
 	"testing"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 )
 
@@ -55,6 +56,35 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 	for _, key := range []string{"", "dev", "~/alice/home"} {
 		if got := place.StoreFolder(key); got != key {
 			t.Errorf("StoreFolder(%q): %q", key, got)
+		}
+	}
+}
+
+// A typed name's rel under each layout: under OneStore its slug
+// (mdtext.ToSlug, unchanged); under SpaceStores the space's key as
+// written (StoreOf) and the rest slugged, the whole slugged where its
+// names are no space's (design-6b, Facts).
+func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"Tickets/BUG 1234", "spaces/~/Alice/Notes", "spaces/~Alice", "~/alice/home/My Page", "Main/X", ""} {
+		if got, want := place.OneStore.Slug(name), mdtext.ToSlug(name); got != want {
+			t.Errorf("OneStore.Slug(%q) = %q, want ToSlug's %q", name, got, want)
+		}
+	}
+	for name, want := range map[string]string{
+		"~/alice/home/My Page":  "~/alice/home/my-page",
+		"~/alice/journal/A/B c": "~/alice/journal/a/b-c",
+		"~/alice/home/../x":     "~/alice/home/x",
+		"main/Tickets/BUG 1234": "main/tickets/bug-1234",
+		"dev/x y":               "dev/x-y",
+		"Dev/X":                 "dev/x",
+		"~/Alice/home/x":        "alice/home/x",
+		"~/alice/home":          "alice/home",
+		"Tickets/BUG 1234":      "tickets/bug-1234",
+		"spaces/~/alice/home/x": "spaces/~/alice/home/x",
+	} {
+		if got := place.SpaceStores.Slug(name); got != want {
+			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
 		}
 	}
 }
