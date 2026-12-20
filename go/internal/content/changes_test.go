@@ -574,7 +574,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 			}
 		}
 		for _, page := range pages {
-			if got, want := pastContentNoRel(must(cn.PageLog(a, filepath.Join(cn.Cfg.Data, page)))), pastContentNoRel(must(cn.PageLogSeen(each, filepath.Join(cn.Cfg.Data, page)))); !reflect.DeepEqual(got, want) {
+			if got, want := pastContentNoRel(must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, page)))), pastContentNoRel(must(cn.PageLogSeen(each, false, filepath.Join(cn.Cfg.Data, page)))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, History of %s:\n%+v\nwant\n%+v", name, page, got, want)
 			}
 		}
@@ -649,7 +649,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 	}
 	cn.Settings().Users = nil
 	for _, a := range []access.Asker{{}, access.AsUser("bob")} {
-		log := must(cn.PageLog(a, filepath.Join(cn.Cfg.Data, "p.md")))
+		log := must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, "p.md")))
 		if len(log) == 0 {
 			t.Errorf("%q is told no history of p: the test asks nothing", a.Name)
 		}

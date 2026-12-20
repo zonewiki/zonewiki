@@ -48,7 +48,7 @@ func (cn *Content) WikiChanges(user access.Asker, of history.ChangesOf, limit in
 // changesSeen: WikiChanges, of the reader of past.
 func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limit int) ([]history.LogEntry, error) {
 	user := past.Seer
-	shown := cn.changesShown(past, of)
+	shown := cn.ShownAt(past, of.Sharing)
 	see, keep := shown, changesKept(past, of, shown)
 	var paths []string
 	if of.Under != "" {
@@ -74,26 +74,10 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 		hidden := changeHiddenPaths(past, e)
 		if !history.OwnStateCommit(*e) {
 			v := e.Sha
-			e.Msg = cn.CommitSaid(user, v, e.Msg, &e.CommitMark, splits[i], hidden, rn)
+			e.Msg = cn.CommitSaid(user, shown, v, e.Msg, &e.CommitMark, splits[i], hidden, rn)
 		}
 	}
 	return entries, nil
-}
-
-// changesShown: whether changesSeen shows the reader of past the file at
-// path in the commit sha, as of filters it (in sharing mode no page of a
-// page that isn't shared).
-func (cn *Content) changesShown(past *access.PastSeer, of history.ChangesOf) func(sha, path string) bool {
-	return func(sha, path string) bool {
-		if !past.At(path, sha) {
-			return false
-		}
-		slug, isPage := strings.CutSuffix(path, ".md")
-		if !of.Sharing || !isPage {
-			return true
-		}
-		return !cn.IsNoshare(slug)
-	}
 }
 
 // watchedSee: of the files shown, the watched pages (w) alone.

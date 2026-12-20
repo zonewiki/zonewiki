@@ -159,7 +159,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entries, ok := sv.historyOf(w, r, rq.User, path, pageExists)
+	entries, ok := sv.historyOf(w, r, rq, path, pageExists)
 	if !ok {
 		return
 	}
@@ -196,10 +196,11 @@ func (sv *Server) historyTitle(w http.ResponseWriter, r *http.Request, rq *share
 	return mdtext.PageTitle(text, slug), true, true
 }
 
-// historyOf: the page's versions as user sees them (PageLog); answered
-// (500 where git couldn't give them, 404 for none of a page not there).
-func (sv *Server) historyOf(w http.ResponseWriter, r *http.Request, user access.Asker, path string, pageExists bool) ([]wiki.GitEntry, bool) {
-	entries, err := sv.wk.Pages.PageLog(user, path)
+// historyOf: the page's versions as rq's user sees them, in its mode
+// (PageLog); answered (500 where git couldn't give them, 404 for none
+// of a page not there).
+func (sv *Server) historyOf(w http.ResponseWriter, r *http.Request, rq *shared.Req, path string, pageExists bool) ([]wiki.GitEntry, bool) {
+	entries, err := sv.wk.Pages.PageLog(rq.User, rq.Sharing, path)
 	switch {
 	case err != nil:
 		serverError(w, r, err)
@@ -235,7 +236,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *shared.
 			return "", "", "", nil, false
 		}
 		sha = id // as the page's log is looked in for it
-		entries, err := sv.wk.Pages.PageLog(rq.User, path)
+		entries, err := sv.wk.Pages.PageLog(rq.User, rq.Sharing, path)
 		if err == nil {
 			return slug, sha, path, entries, true
 		}

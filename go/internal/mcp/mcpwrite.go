@@ -706,7 +706,7 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 	if err != nil {
 		return "", err
 	}
-	entries, err := tl.wk.Pages.PageLog(user, tl.wk.Access.PagePathKey(slug))
+	entries, err := tl.wk.Pages.PageLog(user, false, tl.wk.Access.PagePathKey(slug))
 	if err != nil {
 		return "", historyErr(err)
 	}

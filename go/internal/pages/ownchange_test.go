@@ -64,7 +64,7 @@ func TestAVisitorIsToldOnlyTheVisitorsAuthor(t *testing.T) {
 		"v": "by anonymous", "a": "", "h": "",
 	})
 	for rel, want := range map[string]string{"v.md": "anonymous", "a.md": "", "h.md": ""} {
-		log, err := cn.PageLog(access.AsUser(store.Visitor), filepath.Join(cn.Cfg.Data, rel))
+		log, err := cn.PageLog(access.AsUser(store.Visitor), false, filepath.Join(cn.Cfg.Data, rel))
 		if err != nil || len(log) != 1 || log[0].Author != want {
 			t.Errorf("%s's history, to a visitor: %+v %v, want the author %q", rel, log, err, want)
 		}
@@ -95,7 +95,7 @@ func TestAVisitorIsToldNoCoWriter(t *testing.T) {
 		{"alice", "v.md", "anonymous", []string{"bob"}},
 		{"alice", "a.md", "alice", []string{"bob", "anonymous"}},
 	} {
-		log, err := cn.PageLog(access.AsUser(c.who), filepath.Join(cn.Cfg.Data, c.rel))
+		log, err := cn.PageLog(access.AsUser(c.who), false, filepath.Join(cn.Cfg.Data, c.rel))
 		if err != nil || len(log) != 1 || log[0].Author != c.author || !slices.Equal(log[0].With, c.with) {
 			t.Errorf("%s's history, to %q: %+v %v, want %q with %q", c.rel, c.who, log, err, c.author, c.with)
 		}

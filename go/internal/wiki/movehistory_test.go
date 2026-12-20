@@ -65,7 +65,7 @@ func movePageTo(t *testing.T, wk *Wiki, user access.Asker, slug, newSlug string)
 
 // logOf: the page rel's versions as user reads them.
 func logOf(wk *Wiki, user access.Asker, rel string) []GitEntry {
-	return must(wk.Pages.PageLog(user, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))))
+	return must(wk.Pages.PageLog(user, false, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))))
 }
 
 // Every kind of move starts the history in the space the page enters: a

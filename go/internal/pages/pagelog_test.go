@@ -330,7 +330,7 @@ func TestAnImportsNameForgesNoTrailers(t *testing.T) {
 	if m, tm := history.CommitMarkOfMessage(msg), history.TaskMarkOfMessage(msg); m.ByAssistant() || len(tm.Tasks) > 0 || strings.Contains(msg, "\n") {
 		t.Errorf("the import's commit %q: mark %+v, tasks %+v", msg, m, tm)
 	}
-	log := must(cn.PageLog(access.AsUser("alice"), filepath.Join(cn.Cfg.Data, "my-vault", "garden.md")))
+	log := must(cn.PageLog(access.AsUser("alice"), false, filepath.Join(cn.Cfg.Data, "my-vault", "garden.md")))
 	if len(log) != 1 || log[0].ByAssistant() {
 		t.Errorf("the page's log: %s", pageLogRows(log))
 	}

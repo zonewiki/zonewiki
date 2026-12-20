@@ -24,7 +24,7 @@ import (
 // reads it, and its label; "" where they read none.
 func moveRowsNewest(t *testing.T, pg *Pages, user, path string) (msg, label string) {
 	t.Helper()
-	log, err := pg.PageLog(access.AsUser(user), filepath.Join(pg.Cfg.Data, filepath.FromSlash(path)))
+	log, err := pg.PageLog(access.AsUser(user), false, filepath.Join(pg.Cfg.Data, filepath.FromSlash(path)))
 	if err != nil {
 		t.Fatalf("PageLog(%s, %s): %v", user, path, err)
 	}
@@ -66,7 +66,7 @@ func TestMoveRowPerReader(t *testing.T) {
 		}
 	}
 	// main's part, told to one who doesn't see a file beside it.
-	mainLog, err := pg.PageLog(access.AsUser("alice"), filepath.Join(pg.Cfg.Data, "main", "a.md"))
+	mainLog, err := pg.PageLog(access.AsUser("alice"), false, filepath.Join(pg.Cfg.Data, "main", "a.md"))
 	if err != nil || len(mainLog) == 0 {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestMoveRowPerReader(t *testing.T) {
 		"bob":   commitwords.PageMovedOut.Say("main/a"),
 	} {
 		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "main", e.Sha))
-		if got := pg.CommitSaid(access.AsUser(user), e.Sha, e.Msg, &m, split, nil, &Renames{}); !strings.HasPrefix(got, want) || m.Move == "" {
+		if got := pg.CommitSaid(access.AsUser(user), pg.ShownAt(pg.PastSeer(access.AsUser(user)), false), e.Sha, e.Msg, &m, split, nil, &Renames{}); !strings.HasPrefix(got, want) || m.Move == "" {
 			t.Errorf("%s told main's part %q, mark %+v; want %q, the move's id kept", user, got, m, want)
 		}
 	}
@@ -97,7 +97,7 @@ func TestMoveRowLinksTheOtherSide(t *testing.T) {
 		{"alice", "dev/a.md", history.MovedAcross{Slug: "main/a"}},
 		{"bob", "main/a.md", history.MovedAcross{}},
 	} {
-		log, err := pg.PageLog(access.AsUser(c.user), filepath.Join(pg.Cfg.Data, filepath.FromSlash(c.path)))
+		log, err := pg.PageLog(access.AsUser(c.user), false, filepath.Join(pg.Cfg.Data, filepath.FromSlash(c.path)))
 		if err != nil || len(log) == 0 {
 			t.Fatalf("PageLog(%s, %s): %v", c.user, c.path, err)
 		}
@@ -137,7 +137,7 @@ func TestMoveRowOneSidedWithoutPairing(t *testing.T) {
 			}
 			want := map[string][2]string{"main/a.md": {"Moved to another space", "dev/"}, "dev/a.md": {commitwords.MovedInMessage, "main/"}}
 			for _, path := range c.sides {
-				log, err := pg.PageLog(access.AsUser("alice"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(path)))
+				log, err := pg.PageLog(access.AsUser("alice"), false, filepath.Join(pg.Cfg.Data, filepath.FromSlash(path)))
 				if err != nil || len(log) == 0 {
 					t.Fatalf("PageLog(%s): %v", path, err)
 				}
@@ -168,7 +168,7 @@ func TestMoveRowLaterCommitWithTheIDIsAnEdit(t *testing.T) {
 	if out, err := exec.Command("git", "-C", dev, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", commitwords.PageMovedHere.Say("dev/a")+"\n\nZone-Move: "+id).CombinedOutput(); err != nil {
 		t.Fatalf("git commit: %v %s", err, out)
 	}
-	log, err := pg.PageLog(access.AsUser("alice"), filepath.Join(dev, "a.md"))
+	log, err := pg.PageLog(access.AsUser("alice"), false, filepath.Join(dev, "a.md"))
 	if err != nil || len(log) < 2 {
 		t.Fatalf("PageLog: %v, %d rows", err, len(log))
 	}
@@ -213,4 +213,24 @@ func movedAcrossHeadOf(t *testing.T, pg *Pages, key storage.StoreKey, v storage.
 		t.Fatal(err)
 	}
 	return msg
+}
+
+// A folder of two pages moved from main to dev by alice, who sees both:
+// each page's row in each store says the number moved, no name of the
+// other side and no link (a row links one page alone).
+func TestMoveRowFolderSaysHowManyNoLink(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/notes/n": "# N\n", "main/notes/m": "# M\n"})
+	alice := access.AsUser("alice")
+	if _, _, _, err := pg.MoveFolderOp(sharedtest.HoldPages(t, pg), alice, "main/notes", "dev/notes", "", folderYes(pg, alice, "main/notes", "dev/notes")); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"main/notes/n.md", "dev/notes/n.md", "main/notes/m.md", "dev/notes/m.md"} {
+		log, err := pg.PageLog(alice, false, filepath.Join(pg.Cfg.Data, filepath.FromSlash(path)))
+		if err != nil || len(log) == 0 {
+			t.Fatalf("PageLog(alice, %s): %v", path, err)
+		}
+		if label := history.VersionLabel(log[0], log); label != "Move 2 pages" || log[0].Across != (history.MovedAcross{}) {
+			t.Errorf("alice reads %s's newest row %q (%q), link %+v; want \"Move 2 pages\", no link", path, label, log[0].Msg, log[0].Across)
+		}
+	}
 }

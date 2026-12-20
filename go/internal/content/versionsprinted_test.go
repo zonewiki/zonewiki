@@ -96,7 +96,7 @@ func TestVersionsPrintedOnTwoRootsCarryTheStore(t *testing.T) {
 	if full, _, ok := cn.CommitOf(back[0]); !ok || full != vs[0] {
 		t.Errorf("undo_refused %q reads back as %v, %v; want %v", named, full, ok, vs[0])
 	}
-	log, err := cn.PageLog(alice, filepath.Join(cn.Cfg.Data, "dev", "b.md"))
+	log, err := cn.PageLog(alice, false, filepath.Join(cn.Cfg.Data, "dev", "b.md"))
 	if err != nil || len(log) != 3 {
 		t.Fatalf("dev/b's log: %+v, %v", log, err)
 	}

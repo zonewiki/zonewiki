@@ -99,7 +99,7 @@ func (pg *Pages) RestorePageOp(ph shared.PagesHeld, user access.Asker, slug, sha
 	if path == "" {
 		return nil, false, pg.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
-	log, err := pg.PageLog(user, path)
+	log, err := pg.PageLog(user, false, path)
 	if err != nil {
 		return nil, false, err
 	}

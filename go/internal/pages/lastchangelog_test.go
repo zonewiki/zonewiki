@@ -94,12 +94,12 @@ func TestPageLogFailIsAnError(t *testing.T) {
 	cn := pageLogWiki(t)
 	alice := access.AsUser("alice")
 	c2 := filepath.Join(cn.Cfg.Data, "c2.md")
-	if len(must(cn.PageLog(alice, c2))) == 0 {
+	if len(must(cn.PageLog(alice, false, c2))) == 0 {
 		t.Fatal("no versions of c2")
 	}
 	t.Run("git log fails", func(t *testing.T) {
 		failingGit(t, "log")
-		if log, err := cn.PageLog(alice, c2); err == nil {
+		if log, err := cn.PageLog(alice, false, c2); err == nil {
 			t.Errorf("no error: %+v", log)
 		}
 	})
@@ -121,7 +121,7 @@ func TestPageLogFailIsAnError(t *testing.T) {
 	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
 		t.Fatal(err)
 	}
-	if log, err := cn.PageLog(alice, c2); err == nil {
+	if log, err := cn.PageLog(alice, false, c2); err == nil {
 		t.Errorf(".git gone: no error: %+v", log)
 	}
 }

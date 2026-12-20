@@ -19,7 +19,7 @@ import (
 
 // logOf: the page rel's versions as user reads them.
 func logOf(cn *Pages, user access.Asker, rel string) []history.GitEntry {
-	return must(cn.PageLog(user, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))))
+	return must(cn.PageLog(user, false, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))))
 }
 
 // hasSha: whether one of entries is the commit sha.

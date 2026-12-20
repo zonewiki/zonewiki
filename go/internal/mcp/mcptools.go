@@ -505,7 +505,7 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 // at least one; a tool error where git couldn't give them or there are
 // none (raw: the page as the model named it).
 func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, error) {
-	entries, err := tl.wk.Pages.PageLog(user, path)
+	entries, err := tl.wk.Pages.PageLog(user, false, path)
 	switch {
 	case err != nil:
 		return nil, historyErr(err)

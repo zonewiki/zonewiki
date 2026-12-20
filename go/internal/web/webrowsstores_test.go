@@ -24,7 +24,7 @@ const webRowsNotes = "# Kept Title\n\nKept words.\n\n- [ ] a box\n"
 func webRowsSha(t *testing.T, sv *Server, slug string) string {
 	t.Helper()
 	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/history/"+slug, nil), "alice"))
-	entries, err := sv.wk.Pages.PageLog(rq.User, sv.wk.Access.PagePathKey(slug))
+	entries, err := sv.wk.Pages.PageLog(rq.User, false, sv.wk.Access.PagePathKey(slug))
 	if err != nil || len(entries) == 0 {
 		t.Fatalf("the history of %s: %v, %v", slug, entries, err)
 	}

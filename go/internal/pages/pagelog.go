@@ -153,7 +153,8 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
 // A part of a move across stores (its pairing: movePartOf) names the
-// other side's name only to a reader who sees it there: they read
+// other side's name only to a reader the door shows it to there (shown:
+// ShownAt, of the door's reader and mode): they read
 // "Moved to “dev/a”" in the row of the store the page left, "Moved from
 // “main/a”" in the one it came to, the mark's Across the link to the
 // other side; anyone else the part's own words, of their side alone (as
@@ -162,8 +163,8 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // What decides an undo of the commit (its mark's Move, Step and
 // SequenceUnreadable, read from its message) is kept whatever is
 // cleared for the reader.
-func (pg *Pages) CommitSaid(user access.Asker, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
-	mv := pg.movePartOf(user, v, *m)
+func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
+	mv := pg.movePartOf(shown, v, *m)
 	across := mv.acrossSeen(split.Seen)
 	rest, ownWords := commitwords.MovedAcrossRest(msg)
 	if !split.Told() && (!ownWords || len(across) == 0) {
@@ -192,9 +193,9 @@ type movePart struct {
 
 // movePartOf: the move whose part the commit v is, by its mark's id
 // (m.Move) and its pairing (store.MovePairingOf, for either side), with
-// the other side's names user sees in its store at its version
-// (CanSeeInHistoryAt); none where the other side has no version.
-func (pg *Pages) movePartOf(user access.Asker, v storage.VersionAt, m history.CommitMark) movePart {
+// the other side's names the door shows there at its version (shown:
+// ShownAt); none where the other side has no version.
+func (pg *Pages) movePartOf(shown func(sha, path string) bool, v storage.VersionAt, m history.CommitMark) movePart {
 	p, ok := pg.MovePairingOf(v.Store, v.ID, m.Move)
 	if !ok {
 		return movePart{}
@@ -204,14 +205,13 @@ func (pg *Pages) movePartOf(user access.Asker, v storage.VersionAt, m history.Co
 	if mv.away {
 		otherVersion = p.To.Version
 	}
-	past := pg.PastSeer(user)
 	for _, pair := range p.Pairs {
 		mv.moves[pair[0]] = pair[1]
 		otherRel := pair[0]
 		if mv.away {
 			otherRel = pair[1]
 		}
-		if otherVersion != "" && past.At(otherRel, string(otherVersion)) {
+		if otherVersion != "" && shown(string(otherVersion), otherRel) {
 			mv.other[otherRel] = true
 		}
 	}
@@ -309,6 +309,19 @@ func (mv movePart) joined(moves map[string]string, gone, added []string, across 
 		return moves, gone, added, []string{commitwords.PageMovedFrom.Say(history.OnOneLine(said[0], len(said[0])))}
 	}
 	return moves, gone, added, nil
+}
+
+// ShownAt: whether a door shows the reader of past the file at path in
+// the commit sha: one they see there (CanSeeInHistoryAt), in sharing mode
+// no page that isn't shared (IsNoshare, as the page is now).
+func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path string) bool {
+	return func(sha, path string) bool {
+		if !past.At(path, sha) {
+			return false
+		}
+		slug, isPage := strings.CutSuffix(path, ".md")
+		return !sharing || !isPage || !pg.IsNoshare(slug)
+	}
 }
 
 // SplitSeen: the commit sha's files (changes) as its reader sees them in the
@@ -443,12 +456,14 @@ func renamesOfChange(got map[storage.VersionAt]map[string]string, v storage.Vers
 // where they don't see all of its commit: a move's entry "Moved in from
 // another space", or out of this space at the old name). An error where
 // git couldn't give the log (GitLog).
-func (pg *Pages) PageLog(user access.Asker, path string) ([]history.GitEntry, error) {
-	return pg.PageLogSeen(pg.PastSeer(user), path)
+// In sharing mode (the browser's) a row names no page that isn't shared
+// (ShownAt).
+func (pg *Pages) PageLog(user access.Asker, sharing bool, path string) ([]history.GitEntry, error) {
+	return pg.PageLogSeen(pg.PastSeer(user), sharing, path)
 }
 
-// pageLogSeen: PageLog, of the reader of past.
-func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitEntry, error) {
+// PageLogSeen: PageLog, of the reader of past.
+func (pg *Pages) PageLogSeen(past *access.PastSeer, sharing bool, path string) ([]history.GitEntry, error) {
 	user := past.Seer
 	log, err := pg.pageLog(path, 0)
 	if err != nil {
@@ -470,9 +485,10 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 		}
 	}
 	out := make([]history.GitEntry, len(seen))
+	shown := pg.ShownAt(past, sharing)
 	for i := range seen {
 		e := &seen[i].GitEntry
-		e.Msg = pg.CommitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
+		e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
