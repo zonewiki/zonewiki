@@ -221,7 +221,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		entries[i] = cn.wholeEntry(e, user)
 	}
 	latest := cn.RecentCommits()
-	runs := map[string][]history.LogEntry{} // who (name and address) and through what → their run of work being read
+	runs := map[string][]history.LogEntry{} // who (name and address), through what and in which store → their run of work being read
 	finish := func(key string) {
 		if run := runs[key]; len(run) > 1 && cn.UndoneTogether(run, latest) && cn.putsTasksBack(user, run, ct) {
 			o := offers[run[0].Sha]
@@ -248,7 +248,9 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		if !e.ByAssistant() {
 			continue
 		}
-		key := e.Author + "\x00" + e.Email + "\x00" + e.Assistant
+		// A run is one store's: an undo takes back the versions of one store
+		// only (UndoChangesOp refuses two).
+		key := e.Author + "\x00" + e.Email + "\x00" + e.Assistant + "\x00" + string(e.Sha.Store)
 		if run := runs[key]; len(run) > 0 && history.CommitTime(run[len(run)-1]).Sub(history.CommitTime(e)) > history.SessionGap {
 			finish(key)
 		}

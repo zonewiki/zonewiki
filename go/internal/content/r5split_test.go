@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -120,6 +121,49 @@ func TestR5SplitChangesFailClosedNamingNoStore(t *testing.T) {
 		}
 		if msg := err.Error(); strings.Contains(msg, "dev") || strings.Contains(msg, cn.Cfg.Data) {
 			t.Errorf("%s's Changes: %q names the store", who, msg)
+		}
+	}
+}
+
+// An assistant's run of work is one store's: edits in main and in dev,
+// interleaved within SessionGap, are two runs, so no session undo offer
+// takes versions of both stores (which UndoChangesOp refuses), and each
+// offered run is undone whole.
+func TestR5SplitAnAssistantsRunIsOneStores(t *testing.T) {
+	cn, _ := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	alice := access.AsUser("alice")
+	trailers := history.CommitTrailers("Claude", "")
+	for i, rel := range []string{"main/a.md", "dev/b.md", "main/a.md", "dev/b.md"} {
+		text := "# X\n\n" + strings.Repeat("y", i+1) + "\n"
+		if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit " + rel + trailers,
+			Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := cn.WikiChanges(alice, history.ChangesOf{}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := map[storage.StoreKey][]storage.VersionAt{}
+	for v, o := range cn.UndoOffers(alice, all, history.ChangedTasks{}) {
+		if len(o.Session) == 0 {
+			continue
+		}
+		for _, s := range o.Session {
+			if s.Store != v.Store {
+				t.Errorf("the run offered at %v takes %v of another store: %v", v, s, o.Session)
+			}
+		}
+		runs[v.Store] = o.Session
+	}
+	if len(runs["main"]) != 2 || len(runs["dev"]) != 2 {
+		t.Fatalf("runs offered by store: %v; want main's 2 and dev's 2", runs)
+	}
+	ph := sharedtest.HoldPages(t, cn)
+	for key, run := range runs {
+		if _, err := cn.UndoChangesOp(ph, alice, run, "", nil); err != nil {
+			t.Errorf("undo of %s's run %v: %v", key, run, err)
 		}
 	}
 }
