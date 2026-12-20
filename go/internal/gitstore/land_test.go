@@ -698,7 +698,7 @@ func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
 
 // SizeOf counts the regular files under a wiki's folder reached by a
 // link (followed once), not its own folders at the top nor a link inside
-// it; a folder that isn't there, a folder it can't read and an ended
+// it; a folder that isn't there or is a file, a folder it can't read and an ended
 // context are errors, never 0 or fewer bytes.
 func TestSizeOfTheWikisFolder(t *testing.T) {
 	dir := t.TempDir()
@@ -725,6 +725,9 @@ func TestSizeOfTheWikisFolder(t *testing.T) {
 	}
 	if n, err := SizeOf(ctx, filepath.Join(dir, "none")); err == nil {
 		t.Errorf("a folder not there: %d, no error", n)
+	}
+	if n, err := SizeOf(ctx, filepath.Join(wiki, "index.md")); !errors.Is(err, syscall.ENOTDIR) {
+		t.Errorf("a folder that is a file: %d, %v; want ENOTDIR", n, err)
 	}
 	ended, cancel := context.WithCancel(ctx)
 	cancel()

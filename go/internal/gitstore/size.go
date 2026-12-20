@@ -43,7 +43,7 @@ func sizeOf(ctx context.Context, rules storage.NameRules, root string) (int64, e
 		case err != nil:
 			return err
 		case p == root:
-			return ctx.Err()
+			return errors.Join(rootFolder(root, d), ctx.Err())
 		case filepath.Dir(p) == root && !rules.CleanRel(d.Name()):
 			if d.IsDir() {
 				return filepath.SkipDir
