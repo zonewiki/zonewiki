@@ -43,8 +43,8 @@ func (pg *Pages) movedOut(p DeletedPage) bool {
 // first, the removals of each store merged by their time (each store's
 // own order kept); a page moved to another place is deleted in the one
 // it left (movedOut). Each store's list is read on from its own head
-// (readDeletions). None where a store's history couldn't say (and
-// nothing kept of that store then: the next look asks it again).
+// (readDeletions). None where a store's history couldn't say (what was
+// read of that store before is kept: the next look reads on from it).
 func (pg *Pages) ListDeletedPages() []DeletedPage {
 	if !pg.Cfg.Caps.History {
 		return nil
