@@ -27,7 +27,7 @@ func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
 	_, err := spacesEndIt(t, wk, alice, "garden", SpacePagesMove, "shed", "raw/beds")
 	var direct error
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, direct = wk.moveFolderInto(ph, alice, layouttest.Space("garden"), layouttest.Space("shed", "raw/beds"), nil, "moved", "left", "ending")
+		_, direct = wk.moveFolderInto(ph, alice, layouttest.Space("garden"), layouttest.Space("shed", "raw/beds"), nil, "moved", "out", "left", "ending")
 	})
 	if err == nil {
 		t.Error("the end went ahead")
@@ -59,7 +59,7 @@ func TestAnEndsMoveSaysTheRestIsLeftWhereItCantGoWhole(t *testing.T) {
 	spacesPutFile(t, wk, layouttest.Space("garden", "inner/.git/HEAD"), []byte("ref"))
 	spacesPutFile(t, wk, layouttest.Space("garden", "notes.txt"), []byte("notes"))
 	paths, _, _ := wk.FolderHolds(layouttest.Space("garden"))
-	uncommitted, err := wk.moveFolderInto(ph, alice, layouttest.Space("garden"), layouttest.Space("shed", "beds"), paths, "moved", "left", "ending")
+	uncommitted, err := wk.moveFolderInto(ph, alice, layouttest.Space("garden"), layouttest.Space("shed", "beds"), paths, "moved", "out", "left", "ending")
 	if err != nil || !strings.HasPrefix(fmt.Sprint(uncommitted), "The pages moved, but nothing else of spaces/garden was deleted") {
 		t.Errorf("the move: %v, %v", uncommitted, err)
 	}

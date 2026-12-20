@@ -91,7 +91,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 		}
 		if pg.ChangedMeanwhile(err) {
 			oplog.Logf("a move by %s: %v", user.Name, err)
-			return nil, nil, refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
+			return nil, nil, ErrMoveChangedMeanwhile
 		}
 		if _, ok := refusal.RefusalOf(err); ok || err == firstErr { // what first said, as it said it
 			return nil, nil, err
@@ -103,6 +103,12 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, repointTo)
 	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr, old), nil
 }
+
+// ErrMoveChangedMeanwhile: a move refused at its landing, nothing moved,
+// as a page or a file it writes was made or changed after its reads
+// (MoveWithLinks): a refusal its dialog can't put again from the names
+// alone, which a door tells apart with errors.Is.
+var ErrMoveChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
 
 // moveSequence: the sequence a move of pairs (its files, from, to) is
 // landed as where they lie in several stores, its parts said by across
@@ -129,23 +135,33 @@ func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Seq
 
 // movedAcross: the words of a move's parts where its old names and its
 // new lie in different stores (store.Sequence's Say): the part that
-// takes the old files away (in oldKey's store) says PageMovedAway of
-// old (a folder's: FolderMovedAway), the one that gains the new (in
-// newKey's) PageMovedHere of new (FolderMovedHere), each with suffix:
-// each names a name of its own store alone.
+// takes the old files away (in oldKey's store) says lossMessage, the
+// one that gains the new (in newKey's) gainMessage: each names a name of
+// its own store alone.
 type movedAcross struct {
-	folder           bool
-	old, new, suffix string
-	oldKey, newKey   storage.StoreKey
+	old                      string // the old name (a page's slug, a folder's)
+	lossMessage, gainMessage string
+	oldKey, newKey           storage.StoreKey
 }
 
 // movedAcross: the words of a move of old (a page's slug, or a folder's
-// where folder) to new, as movedAcross says them, its stores asked of
-// the wiki's layout.
+// where folder) to new: PageMovedAway of old and PageMovedHere of new
+// (a folder's: FolderMovedAway, FolderMovedHere), each with suffix.
 func (pg *Pages) movedAcross(folder bool, old, new, suffix string) *movedAcross {
+	away, here := commitwords.PageMovedAway.Say(old), commitwords.PageMovedHere.Say(new)
+	if folder {
+		away, here = commitwords.FolderMovedAway.Say(old), commitwords.FolderMovedHere.Say(new)
+	}
+	return pg.movedAcrossSaid(old, new, away+suffix, here+suffix)
+}
+
+// movedAcrossSaid: the words of a move of old (a page's slug, a
+// folder's) to new whose parts say away and here, its stores asked of
+// the wiki's layout.
+func (pg *Pages) movedAcrossSaid(old, new, away, here string) *movedAcross {
 	oldKey, _, _ := place.StoreOf(pg.Layout(), old+"/.")
 	newKey, _, _ := place.StoreOf(pg.Layout(), new+"/.")
-	return &movedAcross{folder: folder, old: old, new: new, suffix: suffix, oldKey: storage.StoreKey(oldKey), newKey: storage.StoreKey(newKey)}
+	return &movedAcross{old: old, lossMessage: away, gainMessage: here, oldKey: storage.StoreKey(oldKey), newKey: storage.StoreKey(newKey)}
 }
 
 // says: p is a part a's words are for: the one that only takes files
@@ -160,17 +176,12 @@ func (a *movedAcross) says(p store.SequencePart) bool {
 }
 
 // movedPartSaid: the message of the part p, one a says (says): the
-// loss's, of the old name, or the gain's, of the new.
+// loss's or the gain's.
 func (a *movedAcross) movedPartSaid(p store.SequencePart) string {
-	switch {
-	case p.Removes && a.folder:
-		return commitwords.FolderMovedAway.Say(a.old) + a.suffix
-	case p.Removes:
-		return commitwords.PageMovedAway.Say(a.old) + a.suffix
-	case a.folder:
-		return commitwords.FolderMovedHere.Say(a.new) + a.suffix
+	if p.Removes {
+		return a.lossMessage
 	}
-	return commitwords.PageMovedHere.Say(a.new) + a.suffix
+	return a.gainMessage
 }
 
 // oldName: the old name a's move leaves (a page's slug, a folder's),

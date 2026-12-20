@@ -119,12 +119,6 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 				_, err := d.wk.Content.UndoChangesOp(ph, alice, versions, "", nil)
 				return err
 			}},
-		{name: "dev ended, its pages moved into main", op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
-			return twoRootsRefusedYes(t, func(yes string) error {
-				_, err := d.wk.Spaces.EndSpaceOp(ph, alice, "dev", "move" /* spaces.SpacePagesMove, as its form sends it */, place.MainSpaceFile, "old-dev", yes, false)
-				return err
-			})
-		}},
 		{name: "a note of alice's (her own store) moved into dev",
 			setUp: func(d *twoRootsRefused) {
 				body := "# Idea\n"

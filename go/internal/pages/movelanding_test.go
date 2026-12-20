@@ -74,7 +74,7 @@ func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
 	putFile(t, cn, "a/b/x.md", []byte("# X\n"))
 	putFile(t, cn, "a/b/b/x.md", []byte("# BX\n"))
 	storeMirror(t, cn, "a/b/x.md", "a/b/b/x.md")
-	_, _, err := cn.MoveFolder(ph, access.AsUser("alice"), "a/b", "a", "Move", nil, nil)
+	_, _, err := cn.moveFolder(ph, access.AsUser("alice"), "a/b", "a", "Move", nil, nil)
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
 		t.Errorf("a chain: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
 		putFile(t, cn, "a/y.md", []byte("# Y\n"))
 		putFile(t, cn, "b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
 		storeMirror(t, cn, "a/x.md", "a/y.md", "b/x.md")
-		_, _, err := cn.MoveFolder(ph, access.AsUser("alice"), "a", "b", "Move", nil, nil)
+		_, _, err := cn.moveFolder(ph, access.AsUser("alice"), "a", "b", "Move", nil, nil)
 		if err == nil || moveLandingFile(cn, "b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "a/x.md") != text {
 			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "b/x.md"), moveLandingFile(cn, "a/x.md"))
 		}

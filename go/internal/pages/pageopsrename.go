@@ -59,18 +59,18 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 	if err := pg.UploadsRefused(map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
-	if err := pg.historyAcrossRefused(slug, newSlug); err != nil {
+	if err := pg.HistoryAcrossRefused(slug, newSlug); err != nil {
 		return err
 	}
 	return pg.checkReaders(map[string]string{slug: newSlug}, yes)
 }
 
-// historyAcrossRefused: the refusal of a move of old (a page's slug, a
+// HistoryAcrossRefused: the refusal of a move of old (a page's slug, a
 // folder's) to new where they lie in different stores and one of them
 // keeps no history (store.SequenceHistoryRefused): asked with the move's
 // other checks, before its question, so the dialog says it; nil within
 // one store.
-func (pg *Pages) historyAcrossRefused(old, new string) error {
+func (pg *Pages) HistoryAcrossRefused(old, new string) error {
 	a := pg.movedAcross(false, old, new, "")
 	if a.oldKey == a.newKey {
 		return nil
@@ -187,7 +187,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	if err := pg.UploadsRefused(moved); err != nil {
 		return nil, err
 	}
-	if err := pg.historyAcrossRefused(folder, newFolder); err != nil {
+	if err := pg.HistoryAcrossRefused(folder, newFolder); err != nil {
 		return nil, err
 	}
 	if err := pg.checkReaders(moved, yes); err != nil {
@@ -266,6 +266,6 @@ func (pg *Pages) moveFolderPages(ph shared.PagesHeld, user access.Asker, folder,
 		kept, err = pg.KeepPendingPages(ph, paths, folder+"/")
 		return err
 	}
-	moves, changed, err = pg.MoveFolder(ph, user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep, across)
+	moves, changed, err = pg.moveFolder(ph, user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep, across)
 	return moves, pg.SeenFiles(user, changed), kept, err
 }

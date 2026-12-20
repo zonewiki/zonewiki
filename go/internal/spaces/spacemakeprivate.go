@@ -554,7 +554,7 @@ func (sps *Spaces) endEmptyMadePrivate(ph shared.PagesHeld, user access.Asker, m
 	if end.held.Any() {
 		return madePrivateLeft(mk, end.held, stop), nil
 	}
-	swept, err := sps.deletePlaceFolder(ph, user, mk.from, end.paths, commitwords.SpacePagesDeleted.Say(mk.space.Name), false)
+	swept, err := sps.deletePlaceFolder(ph, user, mk.from, end.paths, commitwords.SpacePagesDeleted.Say(sps.spaceSaid(mk.space.Name)), false)
 	if err != nil {
 		return nil, err
 	}

@@ -67,7 +67,7 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := cn.MoveFolder(ph, access.AsUser(""), "a", "b", "Move a/ to b/", nil, nil); err == nil {
+	if _, _, err := cn.moveFolder(ph, access.AsUser(""), "a", "b", "Move a/ to b/", nil, nil); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {

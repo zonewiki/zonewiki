@@ -160,7 +160,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a folder's move, its checks skipped": func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.MoveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil, nil)
+			_, _, err := cn.moveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil, nil)
 			return err
 		},
 		"a note moved into the wiki": func(ph shared.PagesHeld, cn *Pages) error {
@@ -264,7 +264,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return err
 		},
 		"a folder's move, its checks skipped": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, _, err := cn.MoveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil, nil)
+			_, _, err := cn.moveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil, nil)
 			return err
 		},
 	} {

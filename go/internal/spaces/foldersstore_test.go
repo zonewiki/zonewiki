@@ -66,7 +66,7 @@ func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T)
 		spacesSQLiteLand(t, wk, "alice", layouttest.Own("alice", "shed/old.md"), &text)
 		var err error
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
-			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), layouttest.Space("shed"), layouttest.Own("alice", "shed"), []string{layouttest.Space("shed", "plan.md")}, "Move", "Left", "moving")
+			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), layouttest.Space("shed"), layouttest.Own("alice", "shed"), []string{layouttest.Space("shed", "plan.md")}, "Move", "Out", "Left", "moving")
 		})
 		if !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("into a folder of pages: %v, want refused as there", err)

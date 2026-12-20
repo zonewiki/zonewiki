@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 )
@@ -32,11 +33,14 @@ import (
 // place folder is in, and whether user may move the pages there, is the
 // caller's to have asked. moved is the message of the commit that brings
 // the pages in, which who is in the other place reads: it says nothing of
-// the place they came from. left is the message of the commit that
+// the place they came from. Where folder lies in another store than from,
+// that commit is the first part of a sequence (MoveFolderSaid), and out
+// the message of its second, which takes the pages from from's store and
+// names nothing of folder's. left is the message of the commit that
 // touches from alone, doing a log line's. Returns why nothing moved (err),
 // or that it moved but not all of it is committed, or the rest of from
 // is left there (uncommitted).
-func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
+func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, folder string, paths []string, moved, out, left, doing string) (uncommitted, err error) {
 	// The name judged without a file (PageNamed): what is in the folder
 	// the store says (FolderUse), on every store.
 	if !sps.PageNamed(folder + "/page") {
@@ -57,7 +61,7 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 			_, err := sps.KeepPendingPages(ph, paths, from+"/")
 			return err
 		}
-		if _, _, err := sps.MoveFolder(ph, user, from, folder, moved, keep, nil); err != nil {
+		if _, _, err := sps.MoveFolderSaid(ph, user, from, folder, moved, out, keep); err != nil {
 			if _, linksOnly := err.(*pages.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}
@@ -97,4 +101,18 @@ func (sps *Spaces) deletePlaceFolder(ph shared.PagesHeld, user access.Asker, fol
 		uncommitted = err
 	}
 	return uncommitted, nil
+}
+
+// spaceSaid: the space name as a commit of its end says it: as its
+// store's key is spelled where the wiki keeps a store a space
+// (place.SpaceStores: a private space's "~alice/journal" is
+// "~/alice/journal", which the store-words rule reads as its own store,
+// where "alice/journal" would be another's), else as named.
+func (sps *Spaces) spaceSaid(name string) string {
+	if l := sps.Layout(); l == place.SpaceStores {
+		if key, ok := l.AddressedFolder(name); ok {
+			return key
+		}
+	}
+	return name
 }

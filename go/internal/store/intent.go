@@ -182,7 +182,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 // stores (storeKeys), for which no repository is made.
 // A sequence needs it: its start tells what landed by the commits after
 // each store's head. Nil where it keeps one. Asked again by the checks of a
-// move across stores (pages' historyAcrossRefused), so its dialog says it.
+// move across stores (pages' HistoryAcrossRefused), so its dialog says it.
 func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 	if !slices.Contains(st.storeKeys(), key) {
 		oplog.Logf("a sequence refused: %q is none of the wiki's stores", key)

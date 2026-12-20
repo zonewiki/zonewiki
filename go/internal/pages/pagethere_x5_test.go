@@ -115,7 +115,7 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != MsgFolderMoveUnread.With("f").String() {
 		t.Errorf("the check of a folder that skipped one: %v", err)
 	}
-	if _, _, err := cn.MoveFolder(ph, alice, "f", "g", "Move f", func() error { return nil }, nil); err == nil {
+	if _, _, err := cn.moveFolder(ph, alice, "f", "g", "Move f", func() error { return nil }, nil); err == nil {
 		t.Error("a folder that skipped one moved")
 	}
 	if pageWritesText(t, cn, "f/a") != "# A\n" || pageWritesText(t, cn, "g/a") != "" {

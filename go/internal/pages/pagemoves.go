@@ -83,8 +83,8 @@ func (pg *Pages) writtenBy(files []string) func(rel string) bool {
 // folders the move left empty go (the store's landing). Nothing moves where the listing
 // of the folder's pages skipped one it couldn't read (folderPages). first, then the other users'
 // drafts, and across, as for MovePage.
-func (pg *Pages) MoveFolder(ph shared.PagesHeld, user access.Asker, folder, newFolder, message string, first func() error, across *movedAcross) ([][2]string, []string, error) {
-	if err := pg.CheckHeld(ph, "MoveFolder"); err != nil {
+func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newFolder, message string, first func() error, across *movedAcross) ([][2]string, []string, error) {
+	if err := pg.CheckHeld(ph, "moveFolder"); err != nil {
 		return nil, nil, err
 	}
 	var moves, pairs [][2]string
@@ -113,6 +113,18 @@ func (pg *Pages) MoveFolder(ph shared.PagesHeld, user access.Asker, folder, newF
 		return moves, changed, err
 	}
 	return moves, changed, linkErr
+}
+
+// MoveFolderSaid: MoveFolder of folder to newFolder (first as there)
+// whose landing says moved; where the two lie in different stores it
+// lands as a sequence, the part that gains the pages saying moved and
+// the one that takes them away away, each of which names only its own
+// store's names (a space's end: SpacePagesMovedIn, SpacePagesMovedOut).
+func (pg *Pages) MoveFolderSaid(ph shared.PagesHeld, user access.Asker, folder, newFolder, moved, away string, first func() error) ([][2]string, []string, error) {
+	if err := pg.CheckHeld(ph, "MoveFolderSaid"); err != nil {
+		return nil, nil, err
+	}
+	return pg.moveFolder(ph, user, folder, newFolder, moved, first, pg.movedAcrossSaid(folder, newFolder, away, moved))
 }
 
 // folderPages: the pages in folder and below, A–Z, each with its file, as

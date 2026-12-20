@@ -118,10 +118,10 @@ func (sps *Spaces) endSpace(ph shared.PagesHeld, user access.Asker, end spaceEnd
 	var err, uncommitted error
 	switch end.pages {
 	case SpacePagesDelete:
-		uncommitted, err = sps.deletePlaceFolder(ph, user, end.from, end.paths, commitwords.SpacePagesDeleted.Say(name), true)
+		uncommitted, err = sps.deletePlaceFolder(ph, user, end.from, end.paths, commitwords.SpacePagesDeleted.Say(sps.spaceSaid(name)), true)
 	case SpacePagesMove:
 		uncommitted, err = sps.moveFolderInto(ph, user, end.from, end.folder, end.paths, commitwords.SpacePagesMovedIn.Say(),
-			commitwords.SpaceLeftRemoved.Say(name), "removing the space "+name)
+			commitwords.SpacePagesMovedOut.Say(sps.spaceSaid(name)), commitwords.SpaceLeftRemoved.Say(sps.spaceSaid(name)), "removing the space "+name)
 	}
 	if err != nil {
 		return "", err
@@ -366,6 +366,9 @@ func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText st
 	}
 	if err := sps.FolderMoveRefused(user, end.from, folder); err != nil {
 		return err
+	}
+	if err := sps.HistoryAcrossRefused(end.from, folder); err != nil {
+		return err // asked before the question, as a folder's move asks it
 	}
 	moved, err := sps.folderMoves(end.from, folder)
 	if err != nil {
