@@ -221,7 +221,7 @@ func TestSequenceIntentWriteFailedNothingLanded(t *testing.T) {
 
 // main's index.md changed after dev's gain landed: main's loss is
 // refused as changed, Left, the page in both stores (main's as edited),
-// the intent kept with main's part left; the answer says the move is
+// the intent removed without a pairing; the answer says the move is
 // made (WrittenAnyway), ErrChanged to errors.Is.
 func TestSequenceLossChangedLeavesBothAndLeft(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
@@ -238,8 +238,11 @@ func TestSequenceLossChangedLeavesBothAndLeft(t *testing.T) {
 	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "# edited meanwhile\n" {
 		t.Error("the page must be in both stores, main's as edited")
 	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
-		t.Errorf("intent %+v, want dev landed, main left", f.Parts)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+	if p, ok := st.MovePairingOf("dev", movePairingHead(dev), s.ID); ok {
+		t.Errorf("pairing %+v written for a move that didn't complete", p)
 	}
 }
 

@@ -847,3 +847,34 @@ func TestFinishSequencesHeadUnreadKeepsIntent(t *testing.T) {
 	}
 	finishPairingFromNone(t, st, dev, id)
 }
+
+// A move whose loss was refused as changed ([landed, left]), the run
+// killed after the loss's note: the start removes the intent, and
+// writes no pairing (the move didn't complete).
+func TestFinishSequencesLeftLossRemovesIntent(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	st.Steps = func(step Step, l Landing) error {
+		switch {
+		case step == StepPart && strings.HasPrefix(l.Message, "main loses"):
+			return errors.New("killed")
+		case step == StepPart && sequenceFile(main, "main/index.md") == "# main\n":
+			return os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644)
+		}
+		return nil
+	}
+	_, _ = st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
+	dir, f := sequenceIntentOf(t, st)
+	if !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
+		t.Fatalf("intent %+v, want dev landed, main left", f.Parts)
+	}
+	finishStart(t, st)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+	if p, ok := st.MovePairingOf("dev", movePairingHead(dev), filepath.Base(dir)); ok {
+		t.Errorf("pairing %+v written for a move that didn't complete", p)
+	}
+	if sequenceFile(main, "main/index.md") != "# edited meanwhile\n" {
+		t.Error("main's edited page taken away")
+	}
+}

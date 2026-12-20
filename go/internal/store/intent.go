@@ -302,12 +302,18 @@ func (in *sequenceIntent) remove() error { return os.RemoveAll(in.dir) }
 func (p intentPart) placed() bool { return p.State == partLanded || p.State == partWritten }
 
 // closeSequence: the intent removed where every part is in place
-// (placed) and, for a move, its pairing written (pairSequence); kept
-// where a part is pending or left, for the start or an admin, and where
-// the pairing or the removal fails (its error).
+// (placed) and, for a move, its pairing written (pairSequence); where
+// every part is in place or left (only a loss reaches here left: a
+// gain left stops before), removed without a pairing (the move didn't
+// complete), logged; kept where a part is pending, for the start, and
+// where the pairing or the removal fails (its error).
 func (st *Store) closeSequence(in *sequenceIntent) error {
-	if slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() }) {
+	switch {
+	case slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() && p.State != partLeft }):
 		return nil
+	case slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State == partLeft }):
+		oplog.Logf("A sequence %s closed with an old copy left (changed meanwhile, or after a failed write): no move's pairing written", in.f.ID)
+		return in.remove()
 	}
 	if err := st.pairSequence(in.f); err != nil {
 		return fmt.Errorf("its move's pairing isn't written: %w", err)
