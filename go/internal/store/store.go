@@ -131,6 +131,11 @@ type Store struct {
 	LastLook    time.Time
 	LastStat    os.FileInfo // the file as last read; nil: there was none
 	settingsErr atomic.Pointer[string]
+	// SettingsHeld: what LockSettings and ShareSettings do once before
+	// they wait for another holder (nil: nothing): a settings command
+	// says "waiting for a running format" (commands.go). Set before the
+	// first take, never changed after.
+	SettingsHeld func()
 	// The wait for the requests running (BeginRequest, EndRequest,
 	// BetweenRequests: a change takes effect only when none is): FlightMu
 	// locks InFlight, the requests running, waiting and waits; flightDone,

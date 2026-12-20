@@ -25,27 +25,45 @@ func (st *Store) ConfigPath() string { return st.StatePath("config") }
 
 // SettingsLock: the settings file held for a change (LockSettings), so
 // the settings commands and Zonewiki's own changes of it run one at a time
-// and each writes only onto the file it read. Read and written through it
-// (Text, Write, Remove) until Unlock.
+// and each writes only onto the file it read; no space's file is written
+// meanwhile either (ShareSettings). Read and written through it (Text,
+// Write, Remove) until Unlock.
 type SettingsLock struct {
 	path   string
 	unlock func()
 }
 
 // LockSettings takes the settings file's lock, ConfigPath()+".lock" (a
-// flock, .zone made first): it waits while another holds it, in this
-// process or another. Taken once in a call chain: a second take waits on
-// the first.
+// flock, .zone made first), exclusively: it waits while another holds it
+// (SettingsHeld said first), in this process or another, a writer of a
+// space's file too (ShareSettings). Taken once in a call chain: a second
+// take waits on the first. A format holds it from its start to its end,
+// so no settings or space's file changes under it.
 func (st *Store) LockSettings() (*SettingsLock, error) {
 	path := st.ConfigPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		return nil, err
-	}
-	unlock, err := LockFile(path + ".lock")
+	unlock, err := st.takeSettingsLock(false)
 	if err != nil {
 		return nil, err
 	}
 	return &SettingsLock{path: path, unlock: unlock}, nil
+}
+
+// ShareSettings takes the settings file's lock shared, for a write of a
+// space's file (access's LockSpaceFile, which takes that file's own lock
+// under it): the spaces' writers run beside each other and wait only
+// while LockSettings is held (a change of the settings file, a format),
+// which waits for them. Never taken under LockSettings: that holder
+// writes the spaces' files it changes itself. Held until unlock.
+func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSettingsLock(true) }
+
+// takeSettingsLock: the settings file's lock, shared where shared, .zone
+// made first.
+func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
+	path := st.ConfigPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		return nil, err
+	}
+	return lockFileSaid(path+".lock", shared, st.SettingsHeld)
 }
 
 // Text: what the settings file says, and whether there is one; an error

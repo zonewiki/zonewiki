@@ -39,6 +39,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -150,8 +151,10 @@ func keptNameCome(before, after *people.Settings) error {
 // file is skipped: one that can't be read as a space is edited as lines,
 // and where even that can't be done (or the file can't be written) the
 // error names the file (file), stopping at the first when stop says so,
-// else going on to the other spaces and giving the first.
-func (sps *Spaces) rewriteEntries(by string, change map[string]string, stop bool) (file string, err error) {
+// else going on to the other spaces and giving the first. Under the
+// settings lock h holds (saveConfig), which keeps the spaces' other
+// writers out.
+func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[string]string, stop bool) (file string, err error) {
 	if len(change) == 0 {
 		return "", nil
 	}
@@ -161,7 +164,7 @@ func (sps *Spaces) rewriteEntries(by string, change map[string]string, stop bool
 	}
 	var first error
 	for _, name := range names {
-		err := sps.rewriteSpaceMembers(by, name, change)
+		err := sps.rewriteSpaceMembers(h, by, name, change)
 		if err != nil && first == nil {
 			file, first = people.SpaceFileName(name), err
 		}
@@ -172,20 +175,19 @@ func (sps *Spaces) rewriteEntries(by string, change map[string]string, stop bool
 	return file, first
 }
 
-// rewriteSpaceMembers: change made to the space name's file under its lock
-// (rewriteEntries), written whole with its line in the log if it changed.
+// rewriteSpaceMembers: change made to the space name's file under the
+// settings lock h holds (rewriteEntries, from saveConfig), written whole with its line in the log if it changed.
 // The file is edited as lines, whether or not it can be read as a space (a
 // key Zonewiki doesn't know, a yes or no that is neither, a section, a key
 // set twice): what a file says is in its lines, and a line left naming a
 // name would name it again once the file is mended. An error where a line
 // is no key = value, comment or section (rewrittenLines), where the file
 // can't be read or written.
-func (sps *Spaces) rewriteSpaceMembers(by, name string, change map[string]string) error {
-	path, unlock, err := sps.LockSpaceFile(name)
+func (sps *Spaces) rewriteSpaceMembers(h *store.SettingsLock, by, name string, change map[string]string) error {
+	path, err := sps.HeldSpaceFile(h, name)
 	if err != nil {
 		return err
 	}
-	defer unlock()
 	was, there, err := sps.ReadSpaceFile(name)
 	if err != nil || !there {
 		return err
@@ -335,12 +337,12 @@ func looseWho(word string) string {
 // takeOutEntries: every entry naming one of names ("member", "@ops") taken out
 // of every space's list (rewriteEntries), stopping at the first file that
 // can't be changed, which file names.
-func (sps *Spaces) takeOutEntries(by string, names []string) (file string, err error) {
+func (sps *Spaces) takeOutEntries(h *store.SettingsLock, by string, names []string) (file string, err error) {
 	change := map[string]string{}
 	for _, n := range names {
 		change[n] = ""
 	}
-	return sps.rewriteEntries(by, change, true)
+	return sps.rewriteEntries(h, by, change, true)
 }
 
 // entriesAfter: what a change of the settings does to the spaces' lists
@@ -349,7 +351,7 @@ func (sps *Spaces) takeOutEntries(by string, names []string) (file string, err e
 // group there is after) carried to its new name. What can't be written is
 // logged: such an entry names no one, so it counts for no one, and the next
 // user or group of that name has it taken out first.
-func (sps *Spaces) entriesAfter(by string, gone []string, renamed map[string]string, after *people.Settings) {
+func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, gone []string, renamed map[string]string, after *people.Settings) {
 	change := map[string]string{}
 	is := entryNames(after)
 	for _, n := range gone {
@@ -358,7 +360,7 @@ func (sps *Spaces) entriesAfter(by string, gone []string, renamed map[string]str
 			change[n] = "@" + renamed[g]
 		}
 	}
-	if file, err := sps.rewriteEntries(by, change, false); err != nil {
+	if file, err := sps.rewriteEntries(h, by, change, false); err != nil {
 		oplog.Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them names no one, and counts for no one; "+
 			"making that name again is refused until it can be taken out", file, err, strings.Join(gone, ", "))
 	}

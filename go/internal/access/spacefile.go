@@ -256,16 +256,45 @@ func writeHeldSpaceFile(path, file string, read func(path string) people.Space, 
 // LockSpaceFile: the path of the space's file (a made space's name, or
 // ~<user>/<name> for a private space's), locked against every other write
 // of it (WriteSpaceFile, rewriteSpaceMembers, RemovePrivateSpaceFile)
-// until unlock; its folder made where it isn't there.
+// until unlock; its folder made where it isn't there. Its own lock is
+// taken under the settings file's, shared (store's ShareSettings): the
+// spaces' files are written beside each other, one at a time each, and
+// never while the settings lock is held (a format, a change of the
+// settings file, which writes the files it changes under it:
+// HeldSpaceFile).
 func (ac *Access) LockSpaceFile(file string) (path string, unlock func(), err error) {
+	release, err := ac.ShareSettings()
+	if err != nil {
+		return "", nil, err
+	}
+	path, err = ac.spaceFilePath(file)
+	var unlockFile func()
+	if err == nil {
+		unlockFile, err = store.LockFile(filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".lock"))
+	}
+	if err != nil {
+		release()
+		return "", nil, err
+	}
+	return path, func() { unlockFile(); release() }, nil
+}
+
+// HeldSpaceFile: LockSpaceFile for the holder of the settings lock (_,
+// LockSettings), which keeps every other writer of the spaces' files
+// out: the space's own lock isn't needed then, and LockSpaceFile would
+// wait on that holder.
+func (ac *Access) HeldSpaceFile(_ *store.SettingsLock, file string) (path string, err error) {
+	return ac.spaceFilePath(file)
+}
+
+// spaceFilePath: the path of the space's file, its folder made where it
+// isn't there.
+func (ac *Access) spaceFilePath(file string) (string, error) {
 	dir := ac.StatePath(people.SpaceFilesDir, filepath.Dir(file))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", nil, err
+		return "", err
 	}
-	if unlock, err = store.LockFile(filepath.Join(dir, "."+filepath.Base(file)+".lock")); err != nil {
-		return "", nil, err
-	}
-	return filepath.Join(dir, filepath.Base(file)), unlock, nil
+	return filepath.Join(dir, filepath.Base(file)), nil
 }
 
 // AppendSpaceLog: line at the end of .zone/spaces.log, which only the

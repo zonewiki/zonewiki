@@ -13,12 +13,28 @@ import (
 
 // LockFile takes an exclusive lock on path (made if missing), held until
 // unlock: the settings commands, one at a time (commands.go).
-func LockFile(path string) (unlock func(), err error) {
+func LockFile(path string) (unlock func(), err error) { return lockFileSaid(path, false, nil) }
+
+// lockFileSaid: LockFile, shared where shared (beside other shared
+// holders, never beside an exclusive one); where another holds it so that
+// it must wait, held (nil: nothing) is called once before it waits.
+func lockFileSaid(path string, shared bool, held func()) (unlock func(), err error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	how := syscall.LOCK_EX
+	if shared {
+		how = syscall.LOCK_SH
+	}
+	err = syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		if held != nil {
+			held()
+		}
+		err = syscall.Flock(int(f.Fd()), how)
+	}
+	if err != nil {
 		f.Close()
 		return nil, err
 	}

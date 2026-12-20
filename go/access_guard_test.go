@@ -2473,6 +2473,7 @@ var layerMembersToday = map[string]bool{
 	". Store.Repositories":                       true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
 	". Store.NoRepository":                       true, // export refuses a store without its repository, by the store's own rule: a check, no access
 	". Store.StartKind":                          true,
+	". Store.SettingsHeld":                       true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,
 	". Store.StartSettings":                      true,

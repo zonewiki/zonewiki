@@ -34,8 +34,9 @@ func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 // naming's noshare write (noshareInFile) finds the file changed by move,
 // made while that write waits for the file's lock. The main space's file's
 // lock, which the naming takes between the two (WriteMainSpaceUntaken; its
-// file removed first, so it is written), holds do there until the settings
-// file's lock is held again. Returns
+// file removed first, so it is written), holds do there while the settings
+// file's lock is asked for again, which it has once do lets go of its
+// shared hold. Returns
 // once do returned.
 func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	t.Helper()
@@ -54,8 +55,20 @@ func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	setupWaitIn(t, "saveConfig", both, done)
 	unlockConfig()
 	setupWaitIn(t, "WriteMainSpaceUntaken", unlockMain, done)
-	unlockConfig = setupLock(t, wk.Store.ConfigPath()+".lock")
+	// The naming holds the settings lock shared there (ShareSettings,
+	// under the main space's file's lock): taken again once it lets go,
+	// before the naming comes to noshareInFile.
+	relocked := make(chan func())
+	go func() {
+		unlock, err := store.LockFile(wk.Store.ConfigPath() + ".lock")
+		if err != nil {
+			t.Error(err)
+			unlock = func() {}
+		}
+		relocked <- unlock
+	}()
 	unlockMain()
+	unlockConfig = <-relocked
 	setupWaitIn(t, "noshareInFile", unlockConfig, done)
 	move()
 	unlockConfig()
@@ -84,11 +97,12 @@ func setupWaitIn(t *testing.T, fn string, unlock func(), done chan struct{}) {
 	}
 }
 
-// waitsForALockIn: a goroutine waits for a file lock in fn.
+// waitsForALockIn: a goroutine waits for a file lock in fn (store.LockFile
+// and the settings lock both wait in lockFileSaid).
 func waitsForALockIn(fn string) bool {
 	buf := make([]byte, 1<<20)
 	for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
-		if strings.Contains(g, "store.LockFile") && strings.Contains(g, "."+fn+"(") {
+		if strings.Contains(g, "store.lockFileSaid") && strings.Contains(g, "."+fn+"(") {
 			return true
 		}
 	}

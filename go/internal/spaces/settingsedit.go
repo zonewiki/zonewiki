@@ -100,13 +100,13 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		return nil, false, fmt.Errorf("not changed: %w", err)
 	}
 	come, gone := namesChange(before, s)
-	if file, err := sps.takeOutEntries(by, come); err != nil {
+	if file, err := sps.takeOutEntries(h, by, come); err != nil {
 		return nil, false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
 	}
 	if st, err = h.Write(f.Text()); err != nil {
 		return nil, false, err
 	}
-	sps.entriesAfter(by, gone, renamed, s)
+	sps.entriesAfter(h, by, gone, renamed, s)
 	if known {
 		sps.logPeopleMoved(by, before, s, renamed)
 	}

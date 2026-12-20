@@ -14,6 +14,11 @@ import (
 // rely on their check that the file didn't change meanwhile alone.
 func LockFile(path string) (unlock func(), err error) { return func() {}, nil }
 
+// lockFileSaid: LockFile, none, never waiting.
+func lockFileSaid(path string, shared bool, held func()) (unlock func(), err error) {
+	return func() {}, nil
+}
+
 // LockFolder: no instance lock where there is no flock (an error, which
 // the start logs and goes on without it).
 func LockFolder(dir string) (*os.File, error) { return nil, errors.ErrUnsupported }

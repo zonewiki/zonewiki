@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -65,6 +66,16 @@ const configUsage = `Usage: zonewiki config COMMAND
   unset KEY        back to its default
 A password and an MCP token are a user's: zonewiki user add NAME, user passwd NAME, user token NAME`
 
+// sayFormatWait: the settings commands (user, group, space, config) run
+// beside a running Zonewiki, but wait while a format holds the settings
+// lock (store's LockSettings, held from its start to its end), and say so
+// to stderr once, the first time they find it held (SettingsHeld). Another
+// command or Zonewiki holds it only for a write, a moment.
+func sayFormatWait(wk *wiki.Wiki, stderr io.Writer) {
+	var once sync.Once
+	wk.Store.SettingsHeld = func() { once.Do(func() { fmt.Fprintln(stderr, "waiting for a running format") }) }
+}
+
 // openConfig: the wiki (cfg) and its settings file (empty if there is none),
 // the folder checked first, as the start checks it: the other store's
 // wiki there is refused (OtherStoreError), before anything reads or
@@ -102,6 +113,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 	if c.roleFlag && !slices.Contains(people.Roles, c.role) {
 		return c.fail("%q isn't a role. Use admin, editor or viewer.", c.role)
 	}
+	sayFormatWait(wk, stderr)
 	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return c.fail("%v", err)
@@ -494,6 +506,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, groupUsage)
 		return 2
 	}
+	sayFormatWait(wk, stderr)
 	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return fail("%v", err)
@@ -729,6 +742,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 		fmt.Fprintf(stderr, "zonewiki config: "+format+"\n", a...)
 		return 1
 	}
+	sayFormatWait(wk, stderr)
 	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return fail("%v", err)
@@ -849,6 +863,7 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, spaceUsage)
 		return 2
 	}
+	sayFormatWait(wk, stderr)
 	c, s, err := wk.Store.LoadConfig(getenv)
 	if err != nil {
 		return fail("%v", err)

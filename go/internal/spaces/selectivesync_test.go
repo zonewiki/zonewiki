@@ -71,7 +71,14 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 		{dev, func() error {
 			return wk.SetSpaceMembers("", "dev", []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}, {Who: "alice", Role: people.SpaceWrites}})
 		}},
-		{dev, func() error { return wk.rewriteSpaceMembers("", "dev", map[string]string{"bob": ""}) }},
+		{dev, func() error {
+			h, err := wk.LockSettings()
+			if err != nil {
+				return err
+			}
+			defer h.Unlock()
+			return wk.rewriteSpaceMembers(h, "", "dev", map[string]string{"bob": ""})
+		}},
 		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner()), func() error { spacesMustList(ph, t, wk, "alice", "shop", false); return nil }},
 		{wk.FormatPath(), func() error { _, err := wk.WriteWikiFormat(store.WikiFormat); return err }},
 		{wk.StatePath("unsaved-files.json"), writeUnsaved},

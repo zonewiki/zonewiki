@@ -307,7 +307,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/placefolders.go RemovePlaceFolder":       1,
 	"internal/access/spacefile.go AppendSpaceLog":             1,
 	"internal/access/spacefile.go EditHeldSpaceFile":          1,
-	"internal/access/spacefile.go LockSpaceFile":              1,
+	"internal/access/spacefile.go LockSpaceFile":              2, // its own lock under the settings lock, shared (ShareSettings)
 	"internal/access/spacefile.go MainSpaceFileThere":         1,
 	"internal/access/spacefile.go SpaceFileCutOff":            2,
 	"internal/access/spacefile.go TakeSpaces":                 1,
