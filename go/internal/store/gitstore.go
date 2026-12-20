@@ -227,28 +227,20 @@ func (r *repo) noteSetUp() {
 	r.setUp.dir = r.dir()
 }
 
-// NoRepository: the wiki's folder has no repository (.git), and GitSetup
-// set none up there in this process: a folder before its first start (a
-// command), or one whose git init failed, has no history to read. A
-// repository gone from under the running server is no proof of none:
-// false, and its history's reads fail (H2). An error where .git can't be
-// looked at. The repository ""'s (repo.noRepositoryIn).
-func (st *Store) NoRepository() (bool, error) {
-	r := st.repoOf("")
-	return r.noRepositoryIn(r.dir())
-}
-
-// HasRepository: the store key, one of the wiki's, has its repository:
-// GitSetup found or made it in this process, or its folder has a .git
-// (repo.noRepositoryIn, which a store's history asks too); false for a
-// key not among the wiki's stores, and where .git can't be looked at.
-func (st *Store) HasRepository(key storage.StoreKey) bool {
+// NoRepository: the store key, one of the wiki's, has no repository
+// (.git), and GitSetup set none up there in this process: a folder before
+// its first start (a command), or one whose git init failed, has no
+// history to read. A repository gone from under the running server is no
+// proof of none: false, and its history's reads fail (H2). A key not
+// among the wiki's stores has none. An error where .git can't be looked
+// at. The one rule for a live repository: a store's history (its Log),
+// the tasks' mark and zonewiki export ask it (repo.noRepositoryIn).
+func (st *Store) NoRepository(key storage.StoreKey) (bool, error) {
 	if !slices.Contains(st.storeKeys(), key) {
-		return false
+		return true, nil
 	}
 	r := st.repoOf(key)
-	none, err := r.noRepositoryIn(r.dir())
-	return !none && err == nil
+	return r.noRepositoryIn(r.dir())
 }
 
 // noRepositoryIn: NoRepository of the repository at the folder data,

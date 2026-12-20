@@ -35,10 +35,10 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
@@ -216,7 +216,9 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 		return err
 	}
 	for _, repo := range exportRepos(wk) {
-		if !pagefiles.IsDir(filepath.Join(repo.dir, ".git")) {
+		if none, err := wk.Store.NoRepository(repo.key); err != nil {
+			return err
+		} else if none {
 			return fmt.Errorf("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
 				"copy it, with Zonewiki stopped.", repo.dir)
 		}
@@ -273,10 +275,11 @@ func (r *exportRun) makeTmp(wk *wiki.Wiki) error {
 }
 
 // exportRepo: one git repository of the wiki an export writes: its folder
-// relative to ZONE_DATA ("": the top), as the archive names it, and the
-// folder it is in.
+// relative to ZONE_DATA ("": the top), as the archive names it, the
+// folder it is in, and its store's key.
 type exportRepo struct {
 	folder, dir string
+	key         storage.StoreKey
 }
 
 // exportRepos: the wiki's repositories (store.Repositories): the one at
@@ -284,7 +287,7 @@ type exportRepo struct {
 func exportRepos(wk *wiki.Wiki) []exportRepo {
 	var out []exportRepo
 	for _, r := range wk.Store.Repositories() {
-		out = append(out, exportRepo{folder: r.Folder, dir: r.Dir})
+		out = append(out, exportRepo{folder: r.Folder, dir: r.Dir, key: r.Key})
 	}
 	return out
 }

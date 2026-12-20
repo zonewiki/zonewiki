@@ -20,7 +20,8 @@ import (
 // in another folder than its list's there, and writes files in another
 // format (a hand-edited file) as Zonewiki writes them, so later commits show
 // only what changed; the files of owners (of EveryOwner: the caller leaves
-// out those nobody may write), as one landing (fileOwners). An unreadable
+// out those nobody may write; one store's: SetUpTasks groups them), as one
+// landing (fileOwners). An unreadable
 // file or lists folder is left alone (its owner's files are), and is the
 // error, so that a start doesn't take the files for filed. The commit says archived when closed tasks went into an archive,
 // rewritten when files were only written again (the caller's words).

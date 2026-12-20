@@ -4,12 +4,15 @@ import (
 	"context"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -43,7 +46,7 @@ func TestR6TasksUncheckedPerStore(t *testing.T) {
 	if err := os.WriteFile(tk.TasksCheckedPath(), full, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	// ops: a store whose folder has no repository (store.HasRepository).
+	// ops: a store whose folder has no repository (store.NoRepository).
 	if err := os.Mkdir(filepath.Join(tk.Cfg.Data, "ops"), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -80,5 +83,103 @@ func TestR6LeftTaskFilesCommittedInTheirStore(t *testing.T) {
 	left, err := h.Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil || len(left) != 0 {
 		t.Errorf("main after the start: %v left uncommitted, %v", left, err)
+	}
+}
+
+// r6DevSpaceSplit: r5MarkSplit with dev a space (alice its member), so
+// that its task folder, dev/_tasks, is one a start reads.
+func r6DevSpaceSplit(t *testing.T) *Tasks {
+	t.Helper()
+	tk := r5MarkSplit(t)
+	withUsers(t, tk, "alice")
+	tk.Settings().Users["alice"].Groups = []string{"dev"}
+	tk.Settings().JoinGroups()
+	if !slices.Contains(tk.TaskFiles.EveryOwner(), taskmodel.SpaceOwner("dev")) {
+		t.Fatalf("dev is no owner of task files: %v", tk.TaskFiles.EveryOwner())
+	}
+	return tk
+}
+
+// r6TasksLeftIn: what the store key's repository doesn't hold yet.
+func r6TasksLeftIn(t *testing.T, tk *Tasks, key storage.StoreKey) []storage.Unversioned {
+	t.Helper()
+	h, err := tk.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, err := h.Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return left
+}
+
+// On two roots task files an earlier run left uncommitted in both main
+// and dev are committed at the start, each in its own store's landing:
+// none is refused as a landing across stores.
+func TestR6LeftTaskFilesOfBothStoresCommitted(t *testing.T) {
+	tk := r6DevSpaceSplit(t)
+	for _, o := range []access.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
+		if err := taskfiles.Write(tk.TaskFiles.OpenPath(o), nil, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tk.CommitLeftTaskFiles()
+	for _, key := range []storage.StoreKey{"main", "dev"} {
+		if left := r6TasksLeftIn(t, tk, key); len(left) != 0 {
+			t.Errorf("%s after the start: %v left uncommitted", key, left)
+		}
+	}
+}
+
+// On two roots a start that rereads the task files of both stores (no
+// mark) files each store's in a landing of its own: hand-edited files in
+// main and dev are both written in Zonewiki's format and committed.
+func TestR6SetUpFilesTheTasksOfBothStores(t *testing.T) {
+	tk := r6DevSpaceSplit(t)
+	task := &access.Task{ID: foldersTaskID, Title: "Water"}
+	for _, o := range []access.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
+		if err := taskfiles.Write(tk.TaskFiles.OpenPath(o), []*access.Task{task}, false); err != nil {
+			t.Fatal(err)
+		}
+		text, err := os.ReadFile(tk.TaskFiles.OpenPath(o))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(tk.TaskFiles.OpenPath(o), append([]byte("\n\n"), text...), 0o666); err != nil { // by hand
+			t.Fatal(err)
+		}
+		rel, _ := tk.WikiRel(tk.TaskFiles.OpenPath(o))
+		key, _, err := tk.HistoryOfRel(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r6TasksGit(t, tk, key, "add", "-A")
+		r6TasksGit(t, tk, key, "commit", "-q", "-m", "By hand")
+	}
+	if err := os.Remove(tk.TasksCheckedPath()); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	tk.SetUpTasks()
+	for _, key := range []storage.StoreKey{"main", "dev"} {
+		if left := r6TasksLeftIn(t, tk, key); len(left) != 0 {
+			t.Errorf("%s after the start: %v left uncommitted", key, left)
+		}
+	}
+	for _, o := range []access.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
+		if text, _ := os.ReadFile(tk.TaskFiles.OpenPath(o)); strings.HasPrefix(string(text), "\n") {
+			t.Errorf("%v's file not written in Zonewiki's format: %.80q", o, text)
+		}
+	}
+	if !tk.TasksChecked() {
+		t.Error("the start's mark isn't taken")
+	}
+}
+
+// r6TasksGit: git run in the store key's repository.
+func r6TasksGit(t *testing.T, tk *Tasks, key storage.StoreKey, args ...string) {
+	t.Helper()
+	if out, err := exec.Command("git", append([]string{"-C", filepath.Join(tk.Cfg.Data, string(key))}, args...)...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v in %s: %v %s", args, key, err, out)
 	}
 }

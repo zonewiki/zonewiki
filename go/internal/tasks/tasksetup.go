@@ -44,8 +44,8 @@ func (tk *Tasks) SetUpTasks() {
 	if tk.TaskFiles.Unfiled(owners) {
 		reread = owners
 	}
-	if len(reread) > 0 {
-		if err := tk.TaskFiles.ArchiveOldClosed(reread, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say()); err != nil {
+	for _, group := range tk.ownersByStore(reread) { // a landing each: one store's
+		if err := tk.TaskFiles.ArchiveOldClosed(group, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say()); err != nil {
 			ok = false
 			oplog.Logf("Some task files couldn't be read to file them (the next start tries again): %v", err)
 		}
@@ -61,27 +61,38 @@ func (tk *Tasks) SetUpTasks() {
 
 // CommitLeftTaskFiles: the task files an earlier run left uncommitted (a
 // kill between a write and its commit) committed at the start, in one
-// commit in Zonewiki's name (LandTaskDrafts with ""): who wrote them was
-// in that run's memory only (the draft notes), and left for later the
-// next task write's commit would take them in under its own writer's
-// name. Pages, registries and a task's files stay as they are. Without
-// git it does nothing; where git can't say what is uncommitted it logs
-// that and commits nothing (the leftover then stays for the next task
-// write's commit, as before this step). Before the start's other landings of task
+// commit per store in Zonewiki's name (LandTaskDrafts with ""): who wrote
+// them was in that run's memory only (the draft notes), and left for
+// later the next task write's commit would take them in under its own
+// writer's name. Pages, registries and a task's files stay as they are.
+// Without git it does nothing; where git can't say what is uncommitted in
+// a store it logs that and commits nothing there (the leftover then stays
+// for the next task write's commit, as before this step); one store's
+// failure stops no other's. Before the start's other landings of task
 // files (MakeReady), so none takes a leftover into its own commit.
 func (tk *Tasks) CommitLeftTaskFiles() {
 	if !tk.Cfg.Caps.History {
 		return
 	}
-	dirs := slices.DeleteFunc(tk.taskDirs(), func(dir string) bool {
-		key, _, err := tk.HistoryOfRel(dir)
-		return err != nil || !tk.hasHistory(key)
-	})
-	if len(dirs) == 0 {
+	byStore := map[storage.StoreKey][]string{}
+	for _, dir := range tk.taskDirs() {
+		if key, _, err := tk.HistoryOfRel(dir); err == nil && tk.hasHistory(key) {
+			byStore[key] = append(byStore[key], dir)
+		}
+	}
+	if len(byStore) == 0 {
 		return
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
+	for _, key := range slices.Sorted(maps.Keys(byStore)) {
+		tk.commitLeftIn(byStore[key])
+	}
+}
+
+// commitLeftIn: CommitLeftTaskFiles in the task folders dirs, all of one
+// store, in one landing there; under TaskFiles' lock.
+func (tk *Tasks) commitLeftIn(dirs []string) {
 	files, err := tk.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(dirs...)})
 	if err != nil {
 		oplog.Logf("The task files not committed before couldn't be listed, so none is committed now: %v", err)
@@ -99,9 +110,13 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 }
 
 // hasHistory: the wiki keeps a history and the store key has its
-// repository yet (store.HasRepository).
+// repository yet (store.NoRepository; false where that can't be told).
 func (tk *Tasks) hasHistory(key storage.StoreKey) bool {
-	return tk.Cfg.Caps.History && tk.HasRepository(key)
+	if !tk.Cfg.Caps.History {
+		return false
+	}
+	none, err := tk.NoRepository(key)
+	return !none && err == nil
 }
 
 // ownersIn: those of owners whose task files lie in a store of unchecked,
@@ -112,13 +127,39 @@ func (tk *Tasks) ownersIn(owners []access.Owner, unchecked map[storage.StoreKey]
 	}
 	var out []access.Owner
 	for _, o := range owners {
-		rel, ok := tk.WikiRel(tk.TaskFiles.Dir(o))
-		key, _, err := tk.HistoryOfRel(rel)
-		if !ok || err != nil || unchecked[key] {
+		if key, ok := tk.ownerStore(o); !ok || unchecked[key] {
 			out = append(out, o)
 		}
 	}
 	return out
+}
+
+// ownersByStore: owners in groups, one per store their task files lie in
+// (ownerStore), by key, each in owners' order; those whose store can't be
+// told go with the key "" (the store of a wiki kept whole: one group, as
+// owners are, on one store).
+func (tk *Tasks) ownersByStore(owners []access.Owner) [][]access.Owner {
+	byStore := map[storage.StoreKey][]access.Owner{}
+	for _, o := range owners {
+		key, _ := tk.ownerStore(o)
+		byStore[key] = append(byStore[key], o)
+	}
+	var out [][]access.Owner
+	for _, key := range slices.Sorted(maps.Keys(byStore)) {
+		out = append(out, byStore[key])
+	}
+	return out
+}
+
+// ownerStore: the store owner's task folder lies in; false where that
+// can't be told.
+func (tk *Tasks) ownerStore(o access.Owner) (storage.StoreKey, bool) {
+	rel, ok := tk.WikiRel(tk.TaskFiles.Dir(o))
+	if !ok {
+		return "", false
+	}
+	key, _, err := tk.HistoryOfRel(rel)
+	return key, err == nil
 }
 
 // filedOwners: the owners whose task files a start files (EveryOwner):

@@ -2471,6 +2471,7 @@ var layerMembersToday = map[string]bool{
 	". Store.OtherStoreError":                    true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
 	". Store.Layout":                             true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
 	". Store.Repositories":                       true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
+	". Store.NoRepository":                       true, // export refuses a store without its repository, by the store's own rule: a check, no access
 	". Store.StartKind":                          true,
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,

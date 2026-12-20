@@ -106,14 +106,14 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 	}
 	st := testStore(t, nil)
 	st.Cfg.Caps.History = true
-	if none, err := st.NoRepository(); !none || err != nil {
+	if none, err := st.NoRepository(""); !none || err != nil {
 		t.Errorf("no .git, none set up: %v %v", none, err)
 	}
 	dotGit := filepath.Join(st.Cfg.Data, ".git")
 	if err := os.Symlink(".git", dotGit); err != nil {
 		t.Fatal(err)
 	}
-	if none, err := st.NoRepository(); none || err == nil {
+	if none, err := st.NoRepository(""); none || err == nil {
 		t.Errorf("a .git that can't be looked at: %v %v", none, err)
 	}
 	if err := os.Remove(dotGit); err != nil {
@@ -125,13 +125,13 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil {
 		t.Fatal(err)
 	}
-	if none, err := st.NoRepository(); none || err != nil {
+	if none, err := st.NoRepository(""); none || err != nil {
 		t.Errorf(".git gone after GitSetup: %v %v", none, err)
 	}
 	data := st.Cfg.Data
 	bound := st.repoOf("").noRepositoryOf(data)
 	st.Cfg.Data = t.TempDir()
-	if none, err := st.NoRepository(); !none || err != nil {
+	if none, err := st.NoRepository(""); !none || err != nil {
 		t.Errorf("another folder, none set up there: %v %v", none, err)
 	}
 	// The hook the git store is opened with stays bound to its own folder.

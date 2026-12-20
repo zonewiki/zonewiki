@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -62,7 +63,7 @@ func transferR6Export(t *testing.T, wk *wiki.Wiki) (wikiarchive.Found, string) {
 // the folder's repository, a file not committed named as git names it.
 func TestTransferR6OneStoreExportsTheTopRepository(t *testing.T) {
 	wk := transferR6Wiki(t, false)
-	if got := exportRepos(wk); !slices.Equal(got, []exportRepo{{folder: "", dir: wk.Store.Cfg.Data}}) {
+	if got := exportRepos(wk); !slices.Equal(got, []exportRepo{{folder: "", dir: wk.Store.Cfg.Data, key: ""}}) {
 		t.Errorf("exportRepos: %+v", got)
 	}
 	found, top := transferR6Export(t, wk)
@@ -83,12 +84,11 @@ func TestTransferR6OneStoreExportsTheTopRepository(t *testing.T) {
 // A wiki on the stores main and dev exports each store's repository at
 // its folder, never the wiki's folder as "the" repository (it has none):
 // the archive lists both and holds each one's history; a file not
-// committed in dev is named from the wiki's folder; a store without its
-// repository refuses the export as a wiki without history.
+// committed in dev is named from the wiki's folder.
 func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
 	wk := transferR6Wiki(t, true)
 	data := wk.Store.Cfg.Data
-	want := []exportRepo{{folder: "main", dir: filepath.Join(data, "main")}, {folder: "dev", dir: filepath.Join(data, "dev")}}
+	want := []exportRepo{{folder: "main", dir: filepath.Join(data, "main"), key: "main"}, {folder: "dev", dir: filepath.Join(data, "dev"), key: "dev"}}
 	if got := exportRepos(wk); !slices.Equal(got, want) {
 		t.Errorf("exportRepos: %+v, want %+v", got, want)
 	}
@@ -107,11 +107,24 @@ func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
 	if got := notInGit(wk); !slices.Equal(got, []string{"dev/c.md"}) {
 		t.Errorf("notInGit: %q", got)
 	}
-	if err := os.Rename(filepath.Join(data, "dev", ".git"), filepath.Join(data, "dev.git")); err != nil {
-		t.Fatal(err)
+}
+
+// A store without its repository (store.NoRepository: none made, none
+// set up in the command's process) refuses the export as a wiki without
+// history, though the other store has one.
+func TestTransferR6AStoreWithoutItsRepositoryRefusesTheExport(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
+	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	data := wk.Store.Cfg.Data
+	if out, err := exec.Command("git", "init", "-q", filepath.Join(data, "main")).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
 	}
 	r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, os.Stdout, os.Stderr)
-	if err := r.openWiki(wk, func(k string) string { return map[string]string{"ZONE_DATA": data}[k] }); err == nil {
-		t.Error("an export with dev's repository gone: no refusal")
+	err := r.openWiki(wk, func(k string) string { return map[string]string{"ZONE_DATA": data}[k] })
+	if err == nil || !strings.Contains(err.Error(), filepath.Join(data, "dev")+" keeps no history") {
+		t.Errorf("an export with dev's repository missing: %v; want dev named as keeping no history", err)
 	}
 }

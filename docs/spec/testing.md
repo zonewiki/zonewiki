@@ -453,6 +453,7 @@ A landing whose files lie in two stores is refused whole (`storage.ErrAcrossStor
 - a task list moved between owners whose files are in different stores (`MoveListTo`, a space's list to the shared tasks).
 
 A rename whose links on another place's pages follow it is none of these: the links in another place land in a landing of that place's (`landTheirs`), so in their own store (`TestTwoRootsRenameRepointsALinkInTheOtherStore`).
+Nor are the start's landings of task files (the files a kill left uncommitted, `CommitLeftTaskFiles`; the filing by month, list and format, `ArchiveOldClosed` through `SetUpTasks`): each store's land in a landing of their own, one store's failure stopping no other's (`TestR6LeftTaskFilesOfBothStoresCommitted`, `TestR6SetUpFilesTheTasksOfBothStores` in `go/internal/tasks/r6tasks_test.go`).
 
 ### The Go suites on SQLite
 
