@@ -477,7 +477,7 @@ var peopleImports = map[string]string{
 // 13.17 D), and no tree, no git: the command hands it those. Of store
 // only a folder's format file and journal (Status).
 var reformatImports = map[string]string{
-	"zonewiki/internal/access":     "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, SpacesKept, SpaceFilesUnread)",
+	"zonewiki/internal/access":     "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, OneStoreTaskFolderOwner, SpacesKept, SpaceFilesUnread)",
 	"zonewiki/internal/mdtext":     "a wikilink's parts and what is a task's embed, as the move's walk reads them",
 	"zonewiki/internal/pagefiles":  "an upload's address and its link relative to a page under the new layout (UploadAddressURL, UploadHref), as the wiki writes them",
 	"zonewiki/internal/pages":      "the walks that find a text's links (WalkFormatLinks, PageHref): the format writes no pattern of its own (design-6c section 11)",

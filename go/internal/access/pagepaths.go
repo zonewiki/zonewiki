@@ -174,6 +174,13 @@ func taskFolderOwner(l place.StoreLayout) func(folder string) (Owner, bool) {
 	}
 }
 
+// OneStoreTaskFolderOwner: taskFolderOwner under the old layout
+// (place.OneStore), free of an Access: whose task files a folder of an old
+// head holds, for the format (internal/reformat), as OneStorePlaceOf.
+func OneStoreTaskFolderOwner(folder string) (Owner, bool) {
+	return taskFolderOwner(place.OneStore)(folder)
+}
+
 // PageStore: the wiki's pages as its store keeps them (store.OpenPages),
 // held to the name rules SafePath holds a slug to (pageRules) on every
 // method: what content reads a page's text and lists the pages by.

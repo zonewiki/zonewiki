@@ -63,7 +63,7 @@ func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where st
 // renamed), and those left as written, a registry's kept addresses too;
 // raw as it is for any other file.
 func TasksFile(pl *Plan, oldRel string, raw []byte) (out []byte, rep TextReport, err error) {
-	st := &taskfiles.Store{FolderOwner: oneStoreTaskFolderOwner}
+	st := &taskfiles.Store{FolderOwner: access.OneStoreTaskFolderOwner}
 	if owner, isReg := st.ListsOwner(oldRel); isReg {
 		reg, parsed := taskfiles.ParseRegistry(raw)
 		if !parsed {
@@ -105,16 +105,8 @@ func TasksFile(pl *Plan, oldRel string, raw []byte) (out []byte, rep TextReport,
 
 // IsTasksFile: the old head's file at oldRel is one TasksFile rewrites: a
 // task file or a registry of an owner under the old layout.
-func IsTasksFile(oldRel string) bool { return taskfiles.TaskRel(oldRel, oneStoreTaskFolderOwner) }
-
-// oneStoreTaskFolderOwner: whose task files a folder holds under the old
-// layout, as the task store read it there (access's taskFolderOwner):
-// the top's the shared owner's, any other place.OneStore's FolderOwner.
-func oneStoreTaskFolderOwner(folder string) (taskmodel.Owner, bool) {
-	if folder == place.OneStore.OwnerFolder(taskmodel.SharedOwner()) {
-		return taskmodel.SharedOwner(), true
-	}
-	return place.OneStore.FolderOwner(folder)
+func IsTasksFile(oldRel string) bool {
+	return taskfiles.TaskRel(oldRel, access.OneStoreTaskFolderOwner)
 }
 
 // textHome: whose a text's private/ addresses are: the user whose
