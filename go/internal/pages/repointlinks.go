@@ -129,14 +129,6 @@ func namesNothing(p string) bool {
 	return true
 }
 
-// slashDir is posixpath.dirname ("a" → "").
-func slashDir(p string) string {
-	if i := strings.LastIndex(p, "/"); i >= 0 {
-		return strings.TrimRight(p[:i], "/")
-	}
-	return ""
-}
-
 // RewritePageLinks points every link to oldSlug in text at newSlug. With a
 // section (a heading's text), links without an #anchor of their own point
 // at that heading of newSlug (a note appended to a page is that
@@ -442,14 +434,19 @@ func Partly(err error) (note string, _ error) {
 
 // RebaseLinks re-points the links in text, written by page source, for a
 // page now at newSource and for pages that moved (moves: old → new slug).
-// Every relative link still reaches the same page or file from where the
-// page is now, but one of a moved page to a page or file of a space not
+// Links resolve from source and are written from newSource (LinksFrom:
+// place.ResolveHref, place.LinkCandidates; place.HrefFor, place.LinkFor).
+// Every link still reaches the same page or file from where the page is
+// now, but one of a moved page to a page or file of a space not
 // everyone who sees where it is now sees (its old space's; the main
 // space's path names none), which keeps the words
 // it had and leads to no page there, so its text names no space its
-// readers may not see; wikilinks name pages, so only their targets change.
-// Relative links to uploads stay as written: a moved page's are re-pointed
-// by TakenText in the same pass (uploadHrefLeft).
+// readers may not see; wikilinks name pages from their space's top, so
+// only their targets change, and under SpaceStores a bare one of a page
+// moved to another space names its old space ("/dev/x"), its words kept
+// where not every reader sees it (keepWords). Relative links to uploads
+// stay as written: a moved page's are re-pointed by TakenText in the same
+// pass (uploadHrefLeft).
 func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]string) string {
 	return pg.rebaseLinks(pg.Settings(), text, source, newSource, moves)
 }
@@ -457,50 +454,112 @@ func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]st
 // rebaseLinks: RebaseLinks, who sees which place asked under s (a move's:
 // its mover's, SettingsUnder).
 func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) string {
+	from, to := pg.LinksFrom(source), pg.LinksFrom(newSource)
+	readers := pg.PlaceOf(newSource)
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
-		key := strings.TrimSpace(l.Page)
-		old := key
-		if _, ok := moves[key]; !ok {
-			old = mdtext.ToSlug(key)
-		}
-		if _, ok := moves[old]; key == "" || !ok {
+		page := strings.TrimSpace(l.Page)
+		rel, ok := pg.rebasedRel(from, to, page, moves)
+		if !ok {
 			return m
 		}
-		l.Page = moves[old]
-		return pg.keepWords(s, l, m, pg.PlaceOf(newSource)).String()
+		written := page
+		if to.Layout() == place.OneStore {
+			written = strings.TrimPrefix(page, "/") // written bare, as before: from the top either way there
+		}
+		link := place.LinkFor(to, written, rel)
+		if link == "" {
+			return m
+		}
+		l.Page = rel
+		l = pg.keepWords(s, l, m, readers) // judged by the rel, then written
+		l.Page = link
+		return l.String()
 	})
-	sourceDir := slashDir(newSource)
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
-		if strings.HasPrefix(m.href, "/page/") {
-			if n, ok := moves[m.href[len("/page/"):]]; ok {
-				return m.prefix + "/page/" + n + m.rest
-			}
-			return text[m.start:m.end]
+		if href, ok := pg.rebasedHref(s, from, to, source, newSource, m.href, moves); ok {
+			return m.prefix + href + m.rest
 		}
-		target, isMd := pagefiles.LinkTarget(m.href, source)
-		if target == "" || uploadHrefLeft(pg.PlaceOf(source), source, m.href, target) {
-			return text[m.start:m.end] // an upload's: TakenText's, in the move's same pass
-		}
-		newTarget := target
-		if n, ok := moves[target]; ok {
-			newTarget = n
-		}
-		if newSource == source && newTarget == target {
-			return text[m.start:m.end]
-		}
-		if readers, to := pg.PlaceOf(newSource), pg.PlaceOf(newTarget); pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") &&
-			!to.Shared() && !to.WikiGuide() && !s.WithinIn(readers, to) {
-			// Moved to another place (not the upgrade's move to spaces/,
-			// which keeps a page in its place), re-based it would name a
-			// space not all its new readers see (../ops/sib): it keeps its
-			// words, a link to no page there. A main-space page's path
-			// (or the guide's) names no space: re-based, it leads there
-			// for who sees it, as a wikilink does.
-			return text[m.start:m.end]
-		}
-		return m.prefix + pagefiles.RelHref(newTarget, sourceDir, isMd) + m.rest
+		return text[m.start:m.end]
 	})
 	return mdtext.UnmaskCode(text, stash)
+}
+
+// noteLinksFiled: section, the note's text as a section of the page
+// target, with its links pointed where it is filed: under OneStore each
+// bare wikilink to a page not there pointed into target's space, as
+// before (pointIntoSpace); under SpaceStores, where a bare link is its
+// space's, rebased from the note's space to target's (rebaseLinks: no
+// page moves; who sees which place asked under user's settings).
+func (pg *Pages) noteLinksFiled(user access.Asker, note, target, section string) string {
+	if pg.Store.Layout() != place.SpaceStores {
+		section, _ = pg.pointIntoSpace(target, section)
+		return section
+	}
+	return pg.rebaseLinks(pg.SettingsUnder(user), section, note, target, nil)
+}
+
+// rebasedRel: the rel a wikilink's page part (trimmed), written in a text
+// whose links resolved from from, is to name from to: the new slug where
+// a rel it may name moved (place.LinkCandidates: the written name first,
+// as before), else the page it names from from (place.ResolveLink) where
+// to would read it as another; false where it names the same from to
+// (always under OneStore, where every link is from the top) or nothing.
+func (pg *Pages) rebasedRel(from, to place.From, page string, moves map[string]string) (string, bool) {
+	cands := place.LinkCandidates(from, page)
+	for _, c := range cands {
+		if n, ok := moves[c]; ok {
+			return n, true
+		}
+	}
+	if cands == nil || slices.Equal(cands, place.LinkCandidates(to, page)) {
+		return "", false
+	}
+	return place.ResolveLink(from, page, func(rel string) bool {
+		there, err := pg.PageInStore(context.Background(), rel)
+		return there || err != nil // can't say: the name as written, its writer's words
+	})
+}
+
+// rebasedHref: a markdown link's href, written in source's text (whose
+// links resolve from from), re-pointed for newSource (to) and the moves
+// in its form (place.HrefFor: under SpaceStores "/page/rel" into another
+// space); false where it stays as written: no page's (ResolveHref), an
+// upload's (uploadHrefLeft), one that names the same, or one that would
+// name a space not all newSource's readers see (asked under s).
+func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, newSource, href string, moves map[string]string) (string, bool) {
+	target, form, ok := place.ResolveHref(from, href)
+	if !ok {
+		return "", false
+	}
+	newTarget, moved := moves[target]
+	if form == place.Abs { // names its page from anywhere: only a move changes it
+		if !moved {
+			return "", false
+		}
+		out := place.HrefFor(to, newTarget, place.Abs)
+		return out, out != ""
+	}
+	if uploadHrefLeft(pg.PlaceOf(source), source, href, target) {
+		return "", false // an upload's: TakenText's, in the move's same pass
+	}
+	if !moved {
+		newTarget = target
+	}
+	if newSource == source && !moved {
+		return "", false
+	}
+	if readers, to := pg.PlaceOf(newSource), pg.PlaceOf(newTarget); pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") &&
+		!to.Shared() && !to.WikiGuide() && !s.WithinIn(readers, to) {
+		// Moved to another place (not the upgrade's move to spaces/,
+		// which keeps a page in its place), re-based it would name a
+		// space not all its new readers see (../ops/sib): it keeps its
+		// words, a link to no page there. A main-space page's path
+		// (or the guide's) names no space: re-based, it leads there
+		// for who sees it, as a wikilink does.
+		return "", false
+	}
+	out := place.HrefFor(to, newTarget, form)
+	return out, out != ""
 }

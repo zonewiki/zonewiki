@@ -264,9 +264,10 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading s
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
 	section = pg.Kinds.Rewrite(section, embeds.Move{Slug: slug, NewSlug: target}) // read where the page is, it shows the note's lists
-	// The note's links, filed into a space, pointed there; the page's own
-	// stay as its writer left them (a section starts a block of its own).
-	section, _ = pg.pointIntoSpace(target, section)
+	// The note's links, filed into a space, pointed there (noteLinksFiled);
+	// the page's own stay as its writer left them (a section starts a block
+	// of its own).
+	section = pg.noteLinksFiled(user, slug, target, section)
 	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
 	if err := pg.GuidePullRefused(user, targetPath, pageText); err != nil {
 		return appendPlan{}, err
