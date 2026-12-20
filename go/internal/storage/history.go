@@ -363,10 +363,10 @@ func ShortVersion(v Version) string {
 
 // LogAll: which versions of the whole wiki, kept in one store or several,
 // a merged log hands out (the router's LogAll): each store's Log asked
-// with In, Fold, Author, Since, Files, Moves (as LogAsk has them) and its
-// own After, the stores' versions merged newest first by Change.At, ties
-// by store key then id, each store's own order kept. No Rel, Upto or
-// Before: those name one store's versions.
+// with In, Fold, Author, Since, Files, Moves (as LogAsk has them), the
+// stores' versions merged newest first by Change.At, ties by store key
+// then id, each store's own order kept. No Rel, Upto, Before or After:
+// those name one store's versions.
 type LogAll struct {
 	In     Scope
 	Fold   bool
@@ -378,9 +378,6 @@ type LogAll struct {
 	// Cursor: go on after this version of the merged log (the last one a
 	// page of it showed); the zero Cursor: from the newest.
 	Cursor Cursor
-	// After: per store, only what landed after its version (a cache's
-	// catch-up), as LogAsk.After; a store not in it: all.
-	After map[StoreKey]Version
 }
 
 // Cursor: a place in a merged log, the version there and its time.

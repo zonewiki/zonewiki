@@ -7,6 +7,7 @@ package router
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strings"
 	"zonewiki/internal/storage"
 )
@@ -21,15 +22,18 @@ const logAllBatch = 64
 // kept (a version never before its children), from after ask.Cursor, at
 // most ask.Max, until see answers false. Where one store is reached and
 // the cursor is none or its, one Log of that store with the ask as is:
-// no batch, no merge. Facts only: who sees which version is judged by
-// the caller. A store that can't be opened or can't give its log fails
-// the whole call (failed: naming no store but ""), never "nothing there".
+// no batch, no merge. Over several, a store's batches are asked only
+// once the merge has reached its bound (logAllMerge): a store with
+// nothing newer than the rows handed out is never read past one version.
+// Facts only: who sees which version is judged by the caller. A store
+// that can't be opened or can't give its log fails the whole call
+// (failed: naming no store but ""), never "nothing there".
 func (r *Router) LogAll(ctx context.Context, ask storage.LogAll, see func(storage.VersionAt, storage.Change) bool) error {
 	keys := r.logAllKeys(ask)
 	if len(keys) == 1 && (ask.Cursor.Version.IsZero() || ask.Cursor.Version.Store == keys[0]) {
 		return r.logOne(ctx, keys[0], ask, see)
 	}
-	lines := make([]*logAllLine, 0, len(keys))
+	var m logAllMerge
 	for _, key := range keys {
 		h, err := r.HistoryOf(key)
 		if err != nil {
@@ -39,12 +43,18 @@ func (r *Router) LogAll(ctx context.Context, ask storage.LogAll, see func(storag
 		if !ask.Cursor.Version.IsZero() && ask.Cursor.Version.Store != key {
 			l.skip = &ask.Cursor
 		}
-		lines = append(lines, l)
+		m.add(ctx, l)
 	}
+	slices.SortFunc(m.waiting, func(a, b *logAllLine) int { // as logAllNewer: newer first, then by key
+		return cmp.Or(b.bound.At.Compare(a.bound.At), strings.Compare(string(a.key), string(b.key)))
+	})
 	for n := 0; ask.Max == 0 || n < ask.Max; n++ {
-		next, err := r.logAllNext(ctx, lines)
-		if err != nil || next == nil {
-			return err
+		next, err := m.next(ctx)
+		if err != nil {
+			return r.failed(next.key, err)
+		}
+		if next == nil {
+			return nil
 		}
 		c := next.buf[0]
 		next.buf = next.buf[1:]
@@ -69,17 +79,49 @@ func (r *Router) logOne(ctx context.Context, key Key, ask storage.LogAll, see fu
 	return nil
 }
 
-// logAllNext: the line whose next version comes first in the merge; nil
-// where all are done; an error where a store couldn't give its log.
-func (r *Router) logAllNext(ctx context.Context, lines []*logAllLine) (*logAllLine, error) {
+// logAllMerge: the lines of a merged log: those started (asked for a
+// batch, or whose bound couldn't be read), and those waiting, sorted by
+// their bound, newest first.
+type logAllMerge struct {
+	started, waiting []*logAllLine
+}
+
+// add: l to the merge, waiting where its bound could be read, started
+// where not (asked as without a bound: fails closed), left out where its
+// store's log hands out nothing it asks.
+func (m *logAllMerge) add(ctx context.Context, l *logAllLine) {
+	switch some, err := l.readBound(ctx); {
+	case err != nil:
+		m.started = append(m.started, l)
+	case some:
+		m.waiting = append(m.waiting, l)
+	}
+}
+
+// next: the line whose next version comes first in the merge, a waiting
+// line started only where its bound isn't after the started lines' next
+// version; nil where all are done; an error, with the line whose store
+// couldn't give its log.
+func (m *logAllMerge) next(ctx context.Context) (*logAllLine, error) {
 	var next *logAllLine
-	for _, l := range lines {
+	pick := func(l *logAllLine) error {
 		ok, err := l.fill(ctx)
-		if err != nil {
-			return nil, r.failed(l.key, err)
-		}
 		if ok && (next == nil || logAllNewer(l.at(), next.at())) {
 			next = l
+		}
+		return err
+	}
+	for _, l := range m.started {
+		if err := pick(l); err != nil {
+			return l, err
+		}
+	}
+	for len(m.waiting) > 0 && (next == nil || !logAllNewer(next.at(), m.waiting[0].bound)) {
+		l := m.waiting[0]
+		m.waiting = m.waiting[1:]
+		m.started = append(m.started, l)
+		if err := pick(l); err != nil {
+			return l, err
 		}
 	}
 	return next, nil
@@ -100,11 +142,11 @@ func (r *Router) logAllKeys(ask storage.LogAll) []Key {
 	return keys
 }
 
-// logAllAsk: what LogAll asks of the store key: ask's own words, its
-// After for key, and Before the cursor where it is key's version.
+// logAllAsk: what LogAll asks of the store key: ask's own words, and
+// Before the cursor where it is key's version.
 func logAllAsk(ask storage.LogAll, key Key) storage.LogAsk {
 	a := storage.LogAsk{In: ask.In, Fold: ask.Fold, Author: ask.Author, Since: ask.Since,
-		Files: ask.Files, Moves: ask.Moves, After: ask.After[key]}
+		Files: ask.Files, Moves: ask.Moves}
 	if ask.Cursor.Version.Store == key {
 		a.Before = ask.Cursor.Version.ID
 	}
@@ -124,6 +166,32 @@ type logAllLine struct {
 	// log had before it (those at or before it in the merge's order) are
 	// passed over, up to the first after it.
 	skip *storage.Cursor
+	// bound: no version the line hands out comes before it in the merge
+	// (readBound); nil where not read.
+	bound *storage.Cursor
+}
+
+// readBound: the line's bound, the time of the first version its ask
+// picks (one Log of one version, no files), with the line's key and no
+// id: what the line hands out first, after the versions skip passes
+// over too, is never newer. Exact, so safe where a version is dated
+// ahead of the store's other marks (a clock ahead, a fetch, a reset),
+// which a cheaper bound, the time .git/logs/HEAD was written, is not.
+// False where the log hands out none (the line is done); an error where
+// the store couldn't say, the line then asked as without a bound.
+func (l *logAllLine) readBound(ctx context.Context) (bool, error) {
+	a := l.ask
+	a.Max, a.Files, a.Moves = 1, false, false
+	var first *storage.Change
+	if err := l.h.Log(ctx, a, func(c storage.Change) bool { first = &c; return false }); err != nil {
+		return false, err
+	}
+	if first == nil {
+		l.done = true
+		return false, nil
+	}
+	l.bound = &storage.Cursor{At: first.At, Version: storage.VersionAt{Store: l.key}}
+	return true, nil
 }
 
 // fill: the line has a version to hand out (buf[0]); an error where its

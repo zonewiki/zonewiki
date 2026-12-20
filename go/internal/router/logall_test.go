@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -11,18 +12,28 @@ import (
 )
 
 // logAllStore: a store whose history is changes, newest first, its Log
-// taking Before, After, Since and Max; each ask noted in asks.
+// taking Before, After, Since and Max; each ask noted in asks; failing
+// with err, or with oneErr where asked for one version, batchErr where
+// for more.
 type logAllStore struct {
 	storage.Store
-	changes []storage.Change
-	asks    *[]storage.LogAsk
-	err     error
+	changes  []storage.Change
+	asks     *[]storage.LogAsk
+	err      error
+	oneErr   error
+	batchErr error
 }
 
 func (s logAllStore) Log(_ context.Context, ask storage.LogAsk, see func(storage.Change) bool) error {
 	*s.asks = append(*s.asks, ask)
 	if s.err != nil {
 		return s.err
+	}
+	if s.oneErr != nil && ask.Max == 1 {
+		return s.oneErr
+	}
+	if s.batchErr != nil && ask.Max != 1 {
+		return s.batchErr
 	}
 	from, to := 0, len(s.changes)
 	for i, c := range s.changes {
@@ -87,8 +98,8 @@ func logAllRead(r *Router, ask storage.LogAll) ([]string, error) {
 
 // LogAll on two stores merges by time, ties by key then id, each store's
 // own order kept even where its times run backwards; Max and Since hold
-// across both, After per store; a cursor goes on without a gap or a
-// repeat, a tie across stores too.
+// across both; a cursor goes on without a gap or a repeat, a tie across
+// stores too.
 func TestRouterLogAllMergesTheStores(t *testing.T) {
 	t.Parallel()
 	// dev's c is older than its child d by the clock: still after it.
@@ -109,10 +120,6 @@ func TestRouterLogAllMergesTheStores(t *testing.T) {
 	if got, _ := logAllRead(r, storage.LogAll{In: storage.Whole(), Since: since}); !slices.Equal(got, want[:4]) {
 		t.Errorf("Since: %q; want %q", got, want[:4])
 	}
-	after := map[storage.StoreKey]storage.Version{"main": "y"}
-	if got, _ := logAllRead(r, storage.LogAll{In: storage.Whole(), After: after}); !slices.Equal(got, []string{"a@dev", "x@main", "b@dev", "d@dev", "c@dev"}) {
-		t.Errorf("After main's y: %q", got)
-	}
 	for i := range want {
 		c := logs[Key(want[i][2:])]
 		var at time.Time
@@ -129,8 +136,9 @@ func TestRouterLogAllMergesTheStores(t *testing.T) {
 	}
 }
 
-// LogAll pulls each store's log in batches, the next asked before the
-// last one pulled, and stops asking where see stops.
+// LogAll reads each store's bound (a Log of one version, no files), then
+// pulls its log in batches, the next asked before the last one pulled,
+// and stops asking where see stops.
 func TestRouterLogAllPullsInBatches(t *testing.T) {
 	t.Parallel()
 	ids := make([]byte, 0, 2*logAllBatch)
@@ -149,31 +157,31 @@ func TestRouterLogAllPullsInBatches(t *testing.T) {
 		t.Fatalf("LogAll over batches: %d rows, %v", len(got), err)
 	}
 	m := *asks["main"]
-	if len(m) != 3 || m[0].Max != logAllBatch || m[1].Before != long[logAllBatch-1].ID || m[2].Before != long[2*logAllBatch-1].ID {
-		t.Errorf("main asked %+v; want three batches, each before the last", m)
+	if len(m) != 4 || m[0].Max != 1 || m[0].Files || m[1].Max != logAllBatch || m[2].Before != long[logAllBatch-1].ID || m[3].Before != long[2*logAllBatch-1].ID {
+		t.Errorf("main asked %+v; want its bound, then three batches, each before the last", m)
 	}
 	*asks["main"] = nil
 	n := 0
 	_ = r.LogAll(context.Background(), storage.LogAll{In: storage.Whole()}, func(storage.VersionAt, storage.Change) bool { n++; return n < 2 })
-	if len(*asks["main"]) != 1 || n != 2 {
-		t.Errorf("stopped after 2: main asked %d times, seen %d", len(*asks["main"]), n)
+	if len(*asks["main"]) != 2 || n != 2 {
+		t.Errorf("stopped after 2: main asked %d times, seen %d; want its bound and one batch", len(*asks["main"]), n)
 	}
 }
 
 // With one store LogAll is that store's one Log, the ask handed on as
-// it is (Max, Since, After, the cursor as Before); a scope that reaches
+// it is (Max, Since, the cursor as Before); a scope that reaches
 // one store of several asks it alone, the same way.
 func TestRouterLogAllOfOneStoreIsOneLog(t *testing.T) {
 	t.Parallel()
 	r, asks := logAllRouter([]Key{""}, map[Key][]storage.Change{"": logAllChanges("abc", 3, 2, 1)}, nil)
 	since := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	ask := storage.LogAll{In: storage.Whole(), Fold: true, Author: "alice", Since: since, Files: true, Moves: true, Max: 2,
-		After: map[storage.StoreKey]storage.Version{"": "c"}, Cursor: storage.Cursor{Version: storage.VersionAt{ID: "a"}}}
+		Cursor: storage.Cursor{Version: storage.VersionAt{ID: "a"}}}
 	got, err := logAllRead(r, ask)
-	if err != nil || !slices.Equal(got, []string{"b"}) {
+	if err != nil || !slices.Equal(got, []string{"b", "c"}) {
 		t.Errorf("LogAll on one store: %q, %v", got, err)
 	}
-	wantAsk := storage.LogAsk{In: storage.Whole(), Fold: true, Author: "alice", Since: since, Files: true, Moves: true, Max: 2, After: "c", Before: "a"}
+	wantAsk := storage.LogAsk{In: storage.Whole(), Fold: true, Author: "alice", Since: since, Files: true, Moves: true, Max: 2, Before: "a"}
 	if a := *asks[""]; len(a) != 1 || !reflect.DeepEqual(a[0], wantAsk) {
 		t.Errorf("the store was asked %+v; want once, %+v", a, wantAsk)
 	}
@@ -186,8 +194,9 @@ func TestRouterLogAllOfOneStoreIsOneLog(t *testing.T) {
 	}
 }
 
-// A store that can't be opened, or can't give its log, fails the whole
-// merged log, naming no store: never a log without it.
+// A store that can't be opened, or can't give its log (or gives its
+// bound but not its batch), fails the whole merged log, naming no store:
+// never a log without it.
 func TestRouterLogAllFailsClosed(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("the disk under dev is gone")
@@ -207,5 +216,79 @@ func TestRouterLogAllFailsClosed(t *testing.T) {
 	}, routerRules)
 	if got, err := logAllRead(unopened, storage.LogAll{In: storage.Whole()}); !errors.Is(err, ErrStore) || len(got) != 0 {
 		t.Errorf("LogAll, dev unopened: %q, %v; want ErrStore and no row", got, err)
+	}
+	noBatch := New(routerSpaces, func() []Key { return []Key{"main", "dev"} }, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+		s := logAllStore{changes: logs[key], asks: &[]storage.LogAsk{}}
+		if key == "dev" {
+			s.changes, s.batchErr = logAllChanges("a", 2), cause
+		}
+		return s, nil
+	}, routerRules)
+	if got, err := logAllRead(noBatch, storage.LogAll{In: storage.Whole()}); !errors.Is(err, ErrStore) || !errors.Is(err, cause) || len(got) != 0 {
+		t.Errorf("LogAll, dev's batch failing after its bound: %q, %v; want ErrStore and no row", got, err)
+	}
+}
+
+// Over many stores, Max stopping early, a store whose bound (its newest
+// version) is older than every row handed out is asked for that one
+// version alone, never for a batch; a store with a version newer than
+// the others' (a clock ahead) is still listed in its place, and one
+// with nothing asks nothing more.
+func TestRouterLogAllSkipsStoresWithNothingNewer(t *testing.T) {
+	t.Parallel()
+	keys := []Key{"main"}
+	logs := map[Key][]storage.Change{"main": logAllChanges("abcde", 100, 99, 98, 97, 96), "empty": nil}
+	for i := range 20 {
+		k := Key(fmt.Sprintf("s%02d", i))
+		keys = append(keys, k)
+		logs[k] = logAllChanges("q", i)
+	}
+	logs["s07"] = logAllChanges("pq", 975, 2) // dated ahead of the others
+	keys = append(keys, "empty")
+	r, asks := logAllRouter(keys, logs, nil)
+	got, err := logAllRead(r, storage.LogAll{In: storage.Whole(), Files: true, Max: 3})
+	if want := []string{"p@s07", "a@main", "b@main"}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("LogAll Max 3: %q, %v; want %q", got, err, want)
+	}
+	for _, k := range keys {
+		a := *asks[k]
+		batches := 0
+		for _, x := range a {
+			if x.Max == logAllBatch && x.Files {
+				batches++
+			}
+		}
+		if len(a) == 0 || a[0].Max != 1 || a[0].Files {
+			t.Errorf("%s first asked %+v; want its bound, one version without files", k, a)
+		}
+		if read := k == "main" || k == "s07"; (batches == 1) != read || len(a) != 1+batches {
+			t.Errorf("%s asked %d batches of %d asks; want one batch: %v", k, batches, len(a), read)
+		}
+	}
+	all, err := logAllRead(r, storage.LogAll{In: storage.Whole()})
+	if err != nil || len(all) != 26 || all[0] != "p@s07" || all[25] != "q@s00" {
+		t.Errorf("LogAll whole: %q, %v", all, err)
+	}
+}
+
+// A store whose bound can't be read is asked as without one, never
+// skipped as "nothing there": its versions listed in their place.
+func TestRouterLogAllAsksAStoreWithoutABound(t *testing.T) {
+	t.Parallel()
+	asks := map[Key]*[]storage.LogAsk{"main": {}, "dev": {}}
+	logs := map[Key][]storage.Change{"main": logAllChanges("xy", 50, 30), "dev": logAllChanges("a", 1)}
+	r := New(routerSpaces, func() []Key { return []Key{"main", "dev"} }, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+		s := logAllStore{changes: logs[key], asks: asks[key]}
+		if key == "dev" {
+			s.oneErr = errors.New("dev's bound unreadable")
+		}
+		return s, nil
+	}, routerRules)
+	got, err := logAllRead(r, storage.LogAll{In: storage.Whole()})
+	if want := []string{"x@main", "y@main", "a@dev"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("LogAll, dev's bound unreadable: %q, %v; want %q", got, err, want)
+	}
+	if d := *asks["dev"]; len(d) != 2 || d[1].Max != logAllBatch {
+		t.Errorf("dev asked %+v; want its bound, then a batch", d)
 	}
 }
