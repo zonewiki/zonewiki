@@ -326,3 +326,24 @@ func TestSpacedCallersNoteDate(t *testing.T) {
 		t.Errorf("OneStore: AppendHeading %q", got)
 	}
 }
+
+// Others' drafts are looked for outside main's folder under SpaceStores
+// (main's uncommitted files are no others'), in spaces/ under OneStore.
+func TestSpacedCallersPlacesScope(t *testing.T) {
+	for _, c := range []struct {
+		l    place.StoreLayout
+		rel  string
+		want bool
+	}{
+		{place.SpaceStores, "main/draft.md", false},
+		{place.SpaceStores, "main/notes/draft.md", false},
+		{place.SpaceStores, "dev/draft.md", true},
+		{place.SpaceStores, "~/alice/home/draft.md", true},
+		{place.OneStore, "draft.md", false},
+		{place.OneStore, "spaces/dev/draft.md", true},
+	} {
+		if got := placesScope(c.l).Covers(c.rel); got != c.want {
+			t.Errorf("placesScope(%v) covers %q: %v, want %v", c.l, c.rel, got, c.want)
+		}
+	}
+}
