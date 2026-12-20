@@ -1279,75 +1279,90 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 
 // hideStoreWords: hidePrivateNames under the layout l, SpaceStores. Each
 // word of msg that is a store's rel (StoreWords, read by spelling alone)
-// is shown only where seesStoreWord says so; any other is replaced, with
-// the words its name goes on in, as hiddenAs says of it, and so is a
+// is shown only where seesStoreWord says so, and a user's folder named
+// alone only to who sees it (userFolderWords); any other is replaced,
+// with the words its name goes on in, as hiddenAs says of it, and so is a
 // shown word that overlaps a hidden one ("main/dev/plan" holds
-// "dev/plan"), the overlapping words replaced as one (storeWordsHidden);
-// but a store's key read again from a later start, naming no store, hides
-// nothing (withoutKeysReadAgain).
+// "dev/plan"), the overlapping words replaced as one (hiddenSpans). But a
+// hidden word of no store wholly inside a shown word hides nothing
+// (withoutNoStoreInsideShown).
 func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string) string {
-	words := l.StoreWords(msg)
-	if len(words) == 0 {
+	found, folders := l.StoreWords(msg), ac.userFolderWords(user, msg)
+	if len(found) == 0 && len(folders) == 0 {
 		return msg
 	}
 	stores := map[storage.StoreKey]bool{}
 	for _, k := range ac.HistoryKeys() {
 		stores[k] = true
 	}
-	hidden := make([]bool, len(words))
-	for i, w := range words {
-		hidden[i] = !ac.seesStoreWord(user, v, w, stores)
+	words := folders
+	for _, w := range found {
+		words = append(words, judgedWord{w, !ac.seesStoreWord(user, v, w, stores)})
 	}
-	words, hidden = withoutKeysReadAgain(words, hidden, stores)
+	slices.SortStableFunc(words, func(a, b judgedWord) int { return a.word.At - b.word.At })
+	words = withoutNoStoreInsideShown(words, stores)
 	var out strings.Builder
 	last := 0
-	for _, span := range storeWordsHidden(l, words, hidden) {
+	for _, span := range hiddenSpans(l, msg, words) {
 		out.WriteString(msg[last:span.from] + span.as)
 		last = span.to
 	}
 	return out.String() + msg[last:]
 }
 
-// withoutKeysReadAgain: words and hidden without each hidden word of a
-// store that isn't one of the wiki's (stores) that starts inside the store
-// key of a word shown (keyReadAgain): "alice/journal/plan" and
-// "journal/plan" in "~/alice/journal/plan", shown to alice, are her key
-// read again from a later start, naming no store, and don't hide it. A
-// word of a store there is, or one that starts past the key ("dev/plan"
-// in "main/dev/plan"), stays and hides what it overlaps.
-func withoutKeysReadAgain(words []place.StoreWord, hidden []bool, stores map[storage.StoreKey]bool) ([]place.StoreWord, []bool) {
-	var keptWords []place.StoreWord
-	var keptHidden []bool
-	for i, w := range words {
-		again := false
-		for j, o := range words {
-			again = again || hidden[i] && !hidden[j] && !stores[storage.StoreKey(w.Store)] && keyReadAgain(o, w)
-		}
-		if !again {
-			keptWords, keptHidden = append(keptWords, w), append(keptHidden, hidden[i])
-		}
-	}
-	return keptWords, keptHidden
+// judgedWord: a word of a message, and whether it is hidden from the
+// reader on its own.
+type judgedWord struct {
+	word   place.StoreWord
+	hidden bool
 }
 
-// keyReadAgain: the word inner starts inside the store key of the word
-// outer and reads on to its end: its rel is the end of outer's, longer
-// than what follows outer's key.
-func keyReadAgain(outer, inner place.StoreWord) bool {
-	return outer.At < inner.At && inner.At < outer.At+len(outer.Word) && strings.HasSuffix(outer.Rel, inner.Rel) &&
-		len(inner.Rel) > len(outer.Rel)-len(outer.Store)-1
+// userFolderWords: the users' folders msg names alone (userFoldersIn),
+// each shown only where the settings have the user and user sees their
+// place, as OneStore shows spaces/~/bob; its store none.
+func (ac *Access) userFolderWords(user Asker, msg string) []judgedWord {
+	var out []judgedWord
+	for _, f := range ac.userFoldersIn(msg) {
+		out = append(out, judgedWord{f.word, !f.known || !ac.Sees(f.of, user)})
+	}
+	return out
+}
+
+// withoutNoStoreInsideShown: words without each hidden word whose store
+// isn't one of the wiki's (stores) that lies wholly inside a word shown,
+// as "a/b" in "main/a/b", "alice/journal/x" in "~/alice/journal/x" or
+// "tasks/files/t1/x" in "main/_tasks/files/t1/x": the same text, proven
+// visible, read again from a later start, naming no store. A word of a
+// store there is ("dev/plan" in "main/dev/plan") stays wherever it
+// starts, and one of no store standing on its own ("ops/plan") too.
+func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]bool) []judgedWord {
+	var kept []judgedWord
+	for _, w := range words {
+		inside := false
+		for _, o := range words {
+			inside = inside || w.hidden && !o.hidden && !stores[storage.StoreKey(w.word.Store)] &&
+				o.word.At < w.word.At && w.word.At+len(w.word.Word) <= o.word.At+len(o.word.Word)
+		}
+		if !inside {
+			kept = append(kept, w)
+		}
+	}
+	return kept
 }
 
 // hiddenWithOverlaps: which of words are hidden, those hidden on their
-// own (hidden) and every word that overlaps a hidden one, however far
-// that spreads.
-func hiddenWithOverlaps(words []place.StoreWord, hidden []bool) []bool {
-	all := slices.Clone(hidden)
+// own and every word that overlaps a hidden one, however far that
+// spreads.
+func hiddenWithOverlaps(words []judgedWord) []bool {
+	all := make([]bool, len(words))
+	for i, w := range words {
+		all[i] = w.hidden
+	}
 	for spread := true; spread; {
 		spread = false
 		for i, w := range words {
 			for j, h := range words {
-				if all[j] && !all[i] && w.At < h.At+len(h.Word) && h.At < w.At+len(w.Word) {
+				if all[j] && !all[i] && w.word.At < h.word.At+len(h.word.Word) && h.word.At < w.word.At+len(w.word.Word) {
 					all[i], spread = true, true
 				}
 			}
@@ -1363,22 +1378,29 @@ type hiddenSpan struct {
 	as       string
 }
 
-// storeWordsHidden: the parts of a message to hide, in order, of its
-// words (StoreWords under l) and which of them are hidden on their own:
-// each word hiddenWithOverlaps gives, overlapping ones joined into one
-// part named as its first word is (hiddenAs), the one it starts with.
-func storeWordsHidden(l place.StoreLayout, words []place.StoreWord, hidden []bool) []hiddenSpan {
-	all := hiddenWithOverlaps(words, hidden)
+// hiddenSpans: the parts of msg to hide, in order, of its words (under
+// l): each word hiddenWithOverlaps gives, overlapping ones joined into one
+// part named as its first word is (hiddenAs). A part right after a user's
+// mark ("~/", "~", either after "spaces/") starts at the mark, and is a
+// user's path, named so: "~/alice/../bob/x" is "a private page", no "~/"
+// left of it.
+func hiddenSpans(l place.StoreLayout, msg string, words []judgedWord) []hiddenSpan {
+	all := hiddenWithOverlaps(words)
 	var spans []hiddenSpan
 	for i, w := range words {
 		if !all[i] {
 			continue
 		}
-		if n := len(spans); n > 0 && w.At < spans[n-1].to {
-			spans[n-1].to = max(spans[n-1].to, w.At+len(w.Word))
+		n := len(spans)
+		if n > 0 && w.word.At < spans[n-1].to {
+			spans[n-1].to = max(spans[n-1].to, w.word.At+len(w.word.Word))
 			continue
 		}
-		spans = append(spans, hiddenSpan{w.At, w.At + len(w.Word), hiddenAs(l, w.Rel)})
+		span := hiddenSpan{w.word.At, w.word.At + len(w.word.Word), hiddenAs(l, w.word.Rel)}
+		if from, ok := userMarkBefore(msg, w.word.At); ok && (n == 0 || from >= spans[n-1].to) {
+			span.from, span.as = from, hiddenAs(l, place.UserMark+"/"+w.word.Rel)
+		}
+		spans = append(spans, span)
 	}
 	return spans
 }

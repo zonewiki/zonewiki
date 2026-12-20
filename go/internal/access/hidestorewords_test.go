@@ -1,6 +1,7 @@
 package access
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
@@ -15,10 +16,9 @@ var hidePrivateNamesCommit = storage.VersionAt{Store: "main", ID: "0123456789abc
 // A hand commit in main's store whose message names dev/plan, alice's
 // ~/alice/journal/plan, a task's file and a main page: each reader is shown
 // a name only where its store is the wiki's and they read that place now
-// (alice dev's and her own, bob and a visitor main's alone, a connection
-// narrowed to dev without private pages dev's alone), each other name
-// said as what it is; a task's file in main's _tasks/ is hidden from all,
-// as its "tasks/…" read from after the "_" is a word of no store.
+// (alice dev's and her own, bob and dana, an admin, main's alone, a
+// visitor main's but the task's file, a connection narrowed to dev
+// without private pages dev's alone), each other name said as what it is.
 func TestHidePrivateNamesPerStoreReader(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	msg := "Move dev/plan, ~/alice/journal/plan and main/_tasks/files/t1/scan.png to main/notes"
@@ -27,8 +27,9 @@ func TestHidePrivateNamesPerStoreReader(t *testing.T) {
 		who  Asker
 		want string
 	}{
-		{AsUser("alice"), "Move dev/plan, ~/alice/journal/plan and a task's file to main/notes"},
-		{AsUser("bob"), "Move a group's page, a private page and a task's file to main/notes"},
+		{AsUser("alice"), msg},
+		{AsUser("bob"), "Move a group's page, a private page and main/_tasks/files/t1/scan.png to main/notes"},
+		{AsUser("dana"), "Move a group's page, a private page and main/_tasks/files/t1/scan.png to main/notes"},
 		{AsUser(store.Visitor), "Move a group's page, a private page and a task's file to main/notes"},
 		{devOnly, "Move dev/plan, a private page and a task's file to a private page"},
 	} {
@@ -48,7 +49,7 @@ func TestHidePrivateNamesFailsClosedOnSpaceStores(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	for msg, want := range map[string]string{
 		"Edit ops/plan":                    "Edit a group's page",
-		"Edit spaces/~alice/journal/x now": "Edit spaces/~a group's page",
+		"Edit spaces/~alice/journal/x now": "Edit a private page",
 		"Edit dev/../main/x":               "Edit a group's page",
 		"Edit main/dev/plan":               "Edit main/dev/plan",
 		"Move dev/ away":                   "Move dev/ away",
@@ -59,11 +60,17 @@ func TestHidePrivateNamesFailsClosedOnSpaceStores(t *testing.T) {
 		}
 	}
 	for msg, want := range map[string]string{
-		"Edit main/dev/plan to x":  "Edit a private page to x",
-		"Move dev/ away":           "Move a group's page",
-		"Edit dev%2Fplan":          "Edit a group's page",
-		`Edit dev\plan`:            "Edit a group's page",
-		"Edit ~/alice/home/a b.md": "Edit a private page",
+		"Edit main/dev/plan to x":     "Edit a private page to x",
+		"Move dev/ away":              "Move a group's page",
+		"Edit dev%2Fplan":             "Edit a group's page",
+		`Edit dev\plan`:               "Edit a group's page",
+		"Edit ~/alice/home/a b.md":    "Edit a private page",
+		"Edit main/x/dev/plan":        "Edit a private page",
+		"Edit ~/alice/../bob/home/x":  "Edit a private page",
+		"Edit ~/alice and ~/bob":      "Edit a private page and ~/bob",
+		"Edit ~/alice/home/notes/x":   "Edit a private page",
+		"Move dev/a b/plan to main/x": "Move a group's page to main/x",
+		"Edit ~/alice/home/x\n\nWhy: dev/plan\nSource: ~/alice/journal/y": "Edit a private page\n\nWhy: a group's page\nSource: a private page",
 	} {
 		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, nil); got != want {
 			t.Errorf("bob: %q: %q, want %q", msg, got, want)
@@ -125,6 +132,44 @@ func TestHidePrivateNamesUnknownLayoutHidesAll(t *testing.T) {
 	ac := spacesWiki(t)
 	ac.SplitStores(place.StoreLayout(9), nil)
 	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Edit main/x", nil); got != "a private page" {
+		t.Errorf("%q", got)
+	}
+}
+
+// A path one folder deep or more is shown to who reads it: the words of no
+// store read again inside it ("a/b" in "main/a/b", "tasks/files/…" in
+// "main/_tasks/files/…", "b/plan" in "dev/a b/plan") hide nothing; and a
+// user's folder alone ("~/alice") is shown to its user, hidden from others
+// as spaces/~/alice is under OneStore.
+func TestHidePrivateNamesNestedPathsShownToTheirReader(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	for _, msg := range []string{
+		"Edit main/a/b", "Edit main/notes/sub/page", "Edit ~/alice/home/notes/x", "Move dev/a b/plan to main/x",
+		"Upload main/_tasks/files/t1/scan.png", "Edit ~/alice and ~/bob/",
+	} {
+		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg && msg != "Edit ~/alice and ~/bob/" {
+			t.Errorf("alice: %q: %q", msg, got)
+		}
+	}
+	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Edit ~/alice and ~/bob/", nil); got != "Edit ~/alice and a private page" {
+		t.Errorf("alice: her folder and bob's: %q", got)
+	}
+	if got := ac.HideCommitNames(AsUser(store.Visitor), hidePrivateNamesCommit, "Edit ~/alice", nil); got != "Edit a private page" {
+		t.Errorf("a visitor: %q", got)
+	}
+}
+
+// Where the wiki's list of stores names none of the spaces' (a wiki
+// whose stores aren't set reads as the one store "", as one whose store
+// can't be opened does), every word is hidden, from who reads every place
+// too.
+func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	ac.SplitStores(place.SpaceStores, nil)
+	if keys := ac.HistoryKeys(); slices.Contains(keys, "dev") {
+		t.Fatalf("the stores are listed: %q", keys)
+	}
+	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Move dev/plan to main/x", nil); got != "Move a group's page to a private page" {
 		t.Errorf("%q", got)
 	}
 }

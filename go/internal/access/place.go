@@ -1311,3 +1311,59 @@ func (ac *Access) StrayMarksLine(paths []string) string {
 		"list, open or search these pages, nor re-point the links on them when a page moves. %s.",
 		strings.Join(shown, ", "), in, l.UserFolder("<name>"), todo)
 }
+
+// userFolderWord: a user's folder a message names alone (Rel "~/bob"),
+// its place, and whether the settings have its user.
+type userFolderWord struct {
+	word  place.StoreWord
+	of    place.Place
+	known bool
+}
+
+// userFoldersIn: the users' folders msg names alone ("~/bob", not
+// followed by a "/": a path below one is a store's word, or read as one).
+func (ac *Access) userFoldersIn(msg string) []userFolderWord {
+	var out []userFolderWord
+	mark := place.UserMark + "/"
+	for i := strings.Index(msg, mark); i >= 0; i = nextIndex(msg, mark, i) {
+		rest := msg[i+len(mark):]
+		n := strings.IndexFunc(rest, func(r rune) bool { return !place.PathNameRune(r) && r != '-' })
+		if n < 0 {
+			n = len(rest)
+		}
+		if name := rest[:n]; name != "" && !strings.HasPrefix(rest[n:], "/") {
+			s := ac.Settings()
+			w := place.StoreWord{Word: msg[i : i+len(mark)+n], At: i, Rel: mark + name}
+			out = append(out, userFolderWord{w, place.Place{Kind: place.OfUser, Name: name}, s != nil && s.Users[name] != nil})
+		}
+	}
+	return out
+}
+
+// nextIndex: where sub is found in s after the one found at i, -1 for
+// none.
+func nextIndex(s, sub string, i int) int {
+	if j := strings.Index(s[i+1:], sub); j >= 0 {
+		return i + 1 + j
+	}
+	return -1
+}
+
+// userMarkBefore: where a user's mark that ends at at in msg starts: "~/"
+// or "~", with "spaces/" before it in any ASCII case; false where none
+// ends there.
+func userMarkBefore(msg string, at int) (int, bool) {
+	from := at
+	switch {
+	case strings.HasSuffix(msg[:at], place.UserMark+"/"):
+		from -= len(place.UserMark) + 1
+	case strings.HasSuffix(msg[:at], place.UserMark):
+		from -= len(place.UserMark)
+	default:
+		return at, false
+	}
+	if strings.HasSuffix(place.ASCIILower(msg[:from]), place.SpacesDir+"/") {
+		from -= len(place.SpacesDir) + 1
+	}
+	return from, true
+}
