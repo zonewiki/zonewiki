@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -91,8 +92,8 @@ func TestSpaceEndMovesPagesAcrossStores(t *testing.T) {
 // kill: the hook's error stands for the process ended), has the pages in
 // both stores and the space not ended: never told done. The next start
 // takes dev's copies away, paired with main's commit; the space, its
-// pages gone (what's left is its store's own .gitignore), is still open,
-// and its end goes through.
+// pages gone, is still open, and its end goes through as an end of a
+// space with nothing in it: its store's own .gitignore is no content.
 func TestSpaceEndStopBetweenPartsThenStart(t *testing.T) {
 	d := twoRootsRefusedWiki(t)
 	before := spaceEndAcrossHeads(d)
@@ -119,11 +120,52 @@ func TestSpaceEndStopBetweenPartsThenStart(t *testing.T) {
 	var err error
 	d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		err = twoRootsRefusedYes(t, func(yes string) error {
-			_, err := d.wk.Spaces.EndSpaceOp(ph, access.AsUser("alice"), "dev", SpacePagesDelete, "", "", yes, false)
+			_, err := d.wk.Spaces.EndSpaceOp(ph, access.AsUser("alice"), "dev", "", "", "", yes, false)
 			return err
 		})
 	})
 	if sp, _ := d.wk.Spaces.spaceOf("dev"); err != nil || !sp.Ended {
 		t.Errorf("the end of the space emptied of pages: %v, ended %v", err, sp.Ended)
+	}
+}
+
+// An end whose loss is refused as a page changed meanwhile (dev/b
+// edited by hand between main's gain and dev's loss) leaves the changed
+// copy and the space in place, ends nothing and says so in fixed words,
+// naming the copy; with the copy removed, ending again goes through.
+func TestSpaceEndLeftCopyKeepsTheSpace(t *testing.T) {
+	d := twoRootsRefusedWiki(t)
+	b := filepath.Join(d.wk.Cfg.Data, "dev", "b.md")
+	d.wk.Content.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			d.wk.Content.Steps = nil
+			return os.WriteFile(b, []byte("# B by hand\n"), 0o600)
+		}
+		return nil
+	}
+	err := spaceEndAcross(d)
+	if want := msgSpaceEndCopyLeft.With("dev/b").String(); err == nil || err.Error() != want {
+		t.Errorf("the end with a copy left answers %v, want %q", err, want)
+	}
+	if got := d.text("dev/b"); got != "# B by hand\n" {
+		t.Errorf("dev/b holds %q, want the hand's text", got)
+	}
+	if d.text("main/old-dev/b") == "" {
+		t.Error("main/old-dev/b not there")
+	}
+	if sp, _ := d.wk.Spaces.spaceOf("dev"); sp.Ended {
+		t.Error("dev is ended though a copy was left in it")
+	}
+	if err := os.Remove(b); err != nil {
+		t.Fatal(err)
+	}
+	d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = twoRootsRefusedYes(t, func(yes string) error {
+			_, err := d.wk.Spaces.EndSpaceOp(ph, access.AsUser("alice"), "dev", "", "", "", yes, false)
+			return err
+		})
+	})
+	if sp, _ := d.wk.Spaces.spaceOf("dev"); err != nil || !sp.Ended {
+		t.Errorf("ending again with the copy removed: %v, ended %v", err, sp.Ended)
 	}
 }

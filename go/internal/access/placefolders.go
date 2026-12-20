@@ -20,6 +20,7 @@ import (
 	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -135,8 +136,10 @@ func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
 // read all of (its Entries' error: a folder it can't list, a link on the
 // way, an inner repository's .git) holds something, so it is never taken
 // for empty, as does an _assets or _tasks that is no real folder (a file,
-// a link), and a page the index holds. Pages the store can't list all of
-// (folderPages) are none in paths, and the folder holds something.
+// a link), and a page the index holds; a file the place's store keeps
+// for itself (place.StoreKeeps: its .gitignore) is none of it. Pages the
+// store can't list all of (folderPages) are none in paths, and the
+// folder holds something.
 // others: what else the folder holds that RemovePlaceFolder takes, by
 // paths in the wiki, A–Z: every file that is no page listed in paths (in
 // a folder the listing never enters, _x or .x, too), and a part that
@@ -158,6 +161,9 @@ func (ac *Access) FolderHolds(from string) (paths []string, holds bool, others [
 	// a file or a link is seen.
 	in := storage.Under(from).But(kept...).And(storage.In(from))
 	err = ac.FileStore().Entries(context.Background(), in, func(e storage.Entry) bool {
+		if place.StoreKeeps(ac.Layout(), e.Rel) {
+			return true // the store's own, no content of the place's
+		}
 		holds = true
 		if !listed[filepath.Join(ac.Cfg.Data, filepath.FromSlash(e.Rel))] && !slices.Contains(kept, e.Rel) && e.Kind != storage.KindLink {
 			others = append(others, e.Rel)
@@ -258,7 +264,8 @@ func (ac *Access) RemovePlaceFolder(user Asker, folder, message string, keepUplo
 
 // placeRemoval: RemovePlaceFolder's one landing: a removal of every entry
 // the store lists in folder (a link taken away alone, never followed), but
-// its task folder and, where keepUploads, its uploads, each expected at
+// its task folder, a file its store keeps (place.StoreKeeps) and, where
+// keepUploads, its uploads, each expected at
 // the stamp it was listed with; refused, in words, where the store
 // couldn't list all of it (a folder it can't look at or list, a link on
 // the way, an inner repository's .git), never "nothing there".
@@ -269,6 +276,9 @@ func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads b
 		but = append(but, folder+"/_assets")
 	}
 	err := ac.FileStore().Entries(context.Background(), storage.Under(folder).But(but...), func(e storage.Entry) bool {
+		if place.StoreKeeps(ac.Layout(), e.Rel) {
+			return true // the store's own: it stays with the store
+		}
 		l.Writes = append(l.Writes, storage.Write{Rel: e.Rel})
 		l.Expect = append(l.Expect, storage.Expect{Rel: e.Rel, At: e.At})
 		return true

@@ -450,11 +450,17 @@ func (e *LinksLeft) Error() string {
 // (oldPending) or it stays for the mover to remove (oldLeft); "" where
 // err kept none. The web doors say it in fixed words (oldCopyNote).
 func OldCopy(err error) (at string, pending bool) {
-	if l := (*LinksLeft)(nil); errors.As(err, &l) && (l.oldLeft || l.oldPending) {
+	if l := (*LinksLeft)(nil); errors.As(err, &l) && l.OldCopyKept() {
 		return l.oldAt, l.oldPending && !l.oldLeft
 	}
 	return "", false
 }
+
+// OldCopyKept: the move, across stores, kept an old copy at its old
+// name (left, as it changed meanwhile or a write beside failed, or
+// taken away at the next start), not only links: what goes on to
+// remove the old place (a space's end) stops there.
+func (e *LinksLeft) OldCopyKept() bool { return e.oldLeft || e.oldPending }
 
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log
 // (ErrLogDetail).

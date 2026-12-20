@@ -248,6 +248,7 @@ const (
 const (
 	msgShareFolderExists message = "There is a folder %q in the wiki already: give the pages' folder another name."
 	msgShareFolderLeft   message = "The pages moved, but nothing else of %s was deleted"
+	msgSpaceEndCopyLeft  message = "The pages moved, except the old copy at %s, which changed meanwhile or is taken away at Zonewiki's next start, so the space was not ended: check it, and end the space again."
 )
 
 // Changing who is in a group (GroupPeopleOp).

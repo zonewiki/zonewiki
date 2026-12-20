@@ -53,6 +53,16 @@ func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
 	return "", "", false
 }
 
+// StoreKeeps: rel is a file the store holding it keeps for itself, no
+// content of the space whose store it is: under SpaceStores the
+// .gitignore at a store's top (made with its history: store's
+// GitSetup); under OneStore none, the wiki's top being no space's
+// folder that could end.
+func StoreKeeps(l StoreLayout, rel string) bool {
+	_, inner, ok := StoreOf(l, rel)
+	return ok && l == SpaceStores && inner == ".gitignore"
+}
+
 // StoreFolder: the folder of the store key under the wiki's data folder
 // ("" for the one store ""): the prefix of every rel kept in it.
 func StoreFolder(key string) string { return key }

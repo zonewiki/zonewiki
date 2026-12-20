@@ -10,6 +10,8 @@ package spaces
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -38,8 +40,10 @@ import (
 // the message of its second, which takes the pages from from's store and
 // names nothing of folder's. left is the message of the commit that
 // touches from alone, doing a log line's. Returns why nothing moved (err),
-// or that it moved but not all of it is committed, or the rest of from
-// is left there (uncommitted).
+// or that the pages moved but an old copy stayed in from (err too:
+// copiesLeftRefusal, nothing after the move done, so the space isn't
+// ended), or that it moved but not all of it is committed, or the rest
+// of from is left there (uncommitted).
 func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, folder string, paths []string, moved, out, left, doing string) (uncommitted, err error) {
 	// The name judged without a file (PageNamed): what is in the folder
 	// the store says (FolderUse), on every store.
@@ -69,6 +73,9 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 			oplog.Logf("%s: %s", doing, pages.ErrLogDetail(err))
 		}
 		sps.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
+		if left, ok := uncommitted.(*pages.LinksLeft); ok && left.OldCopyKept() {
+			return nil, sps.copiesLeftRefusal(from) // the space keeps the copy, open
+		}
 	}
 	// What else is left is deleted with the folder, but for its task folder
 	// and its uploads (RemovePlaceFolder): kept in git, as planSpaceEnd
@@ -81,6 +88,27 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 		uncommitted = pages.ErrOrElse(uncommitted, err)
 	}
 	return uncommitted, nil
+}
+
+// copiesLeftRefusal: the answer to an end whose move across stores kept
+// old copies in from (changed meanwhile, or taken away at the next
+// start: LinksLeft.OldCopyKept): the pages moved, the copies named as the
+// folder lists them now (from itself where it lists none), and nothing
+// after the move was done, so the space holds them, open, until it is
+// ended again. Who ends a space by moving its pages is in it, so sees
+// the names.
+func (sps *Spaces) copiesLeftRefusal(from string) error {
+	paths, _, _ := sps.FolderHolds(from)
+	var names []string
+	for _, p := range paths {
+		if rel, ok := sps.WikiRel(p); ok {
+			names = append(names, strings.TrimSuffix(filepath.ToSlash(rel), ".md"))
+		}
+	}
+	if len(names) == 0 {
+		names = []string{from}
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyLeft, strings.Join(names, ", "))
 }
 
 // deletePlaceFolder deletes the pages of a place's folder (paths:
