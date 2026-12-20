@@ -220,7 +220,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 	for i, e := range listed {
 		entries[i] = cn.wholeEntry(e, user)
 	}
-	latest := cn.RecentCommits()
+	latest := cn.RecentCommits(storesOf(listed))
 	runs := map[string][]history.LogEntry{} // who (name and address), through what and in which store → their run of work being read
 	finish := func(key string) {
 		if run := runs[key]; len(run) > 1 && cn.UndoneTogether(run, latest) && cn.putsTasksBack(user, run, ct) {
@@ -260,6 +260,18 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		finish(key)
 	}
 	return offers
+}
+
+// storesOf: the stores the entries' versions are of, each once, in the
+// order of their first: those whose undo windows Changes reads.
+func storesOf(entries []history.LogEntry) []storage.StoreKey {
+	var keys []storage.StoreKey
+	for _, e := range entries {
+		if !slices.Contains(keys, e.Sha.Store) {
+			keys = append(keys, e.Sha.Store)
+		}
+	}
+	return keys
 }
 
 // undoable: user may undo e, a commit as a list has it, by what an undo

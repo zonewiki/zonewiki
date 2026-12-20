@@ -19,7 +19,7 @@ func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	newTestTask(t, ph, cn, "alice", "first", false)
 	sha := headSHA(t, cn)
 	rel := undoHistoryTaskFile(t, cn, sha, "first")
-	if at, err := cn.undoOrder(); err != nil || len(at) == 0 || at[storage.VersionAt{ID: storage.Version(sha)}] != 0 {
+	if at, err := cn.undoOrder(""); err != nil || len(at) == 0 || at[storage.VersionAt{ID: storage.Version(sha)}] != 0 {
 		t.Fatalf("%v %v", at, err)
 	}
 	if text, ok := cn.taskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
@@ -30,7 +30,7 @@ func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	}
 	t.Run("log", func(t *testing.T) {
 		failingGit(t, "--date-order")
-		if at, err := cn.undoOrder(); err == nil {
+		if at, err := cn.undoOrder(""); err == nil {
 			t.Errorf("no error: %v", at)
 		}
 	})

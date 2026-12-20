@@ -118,10 +118,15 @@ func UndoRefusedNames(texts []string) []string {
 // the wiki's: as no change, never as a second space. A change named
 // twice counts once.
 func (pg *Pages) UndoAsked(user access.Asker, versions []storage.VersionAt) (*UndoAsk, error) {
-	return pg.undoAskedOf(user, versions, pg.RecentCommits())
+	stores := make([]storage.StoreKey, len(versions))
+	for i, v := range versions {
+		stores[i] = v.Store
+	}
+	return pg.undoAskedOf(user, versions, pg.RecentCommits(stores))
 }
 
-// undoAskedOf: UndoAsked, recent the wiki's latest commits (RecentCommits).
+// undoAskedOf: UndoAsked, recent the latest commits of the versions'
+// stores (RecentCommits).
 func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, recent history.RecentCommits) (*UndoAsk, error) {
 	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[storage.VersionAt][]history.FileChange{}}
 	for _, v := range versions {
@@ -138,9 +143,9 @@ func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, re
 }
 
 // take: the change the version v names, added to what is asked, or why
-// user can't undo it (UndoRefusal; recent: the wiki's latest history.UndoWindow
-// commits, RecentCommits: none where the history couldn't say, then
-// every change is refused as too old).
+// user can't undo it (UndoRefusal; recent: the latest history.UndoWindow
+// commits of each store asked of, RecentCommits: none of a store whose
+// history couldn't say, then every change of it is refused as too old).
 func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent history.RecentCommits) error {
 	full, subject, ok := pg.CommitOf(v)
 	if !ok {
@@ -209,7 +214,7 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 
 // UndoRefusal: why user may not undo the commit sha (v: the version it was
 // asked by; subject: its first line; changes: every file it changed;
-// recent: it is among the wiki's latest history.UndoWindow commits), nil when they
+// recent: it is among its store's latest history.UndoWindow commits), nil when they
 // may. The one answer Changes' Undo (undoable) and an undo asked directly
 // (UndoAsk.take) both give, so the button shows where the ask gets past
 // it; the operation's task rules (MayUndoTask) may still refuse what the

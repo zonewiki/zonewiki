@@ -38,7 +38,7 @@ import (
 //   - it moved no page (a rename is undone by renaming back, which asks
 //     who may: Pages.checkReaders), and isn't the upgrade's re-pointing of the
 //     links to the folders it moved into spaces/ (repointedAtUpgrade);
-//   - it is among the wiki's latest history.UndoWindow commits, as Changes offers
+//   - it is among its store's latest history.UndoWindow commits, as Changes offers
 //     it (UndoRefusal says these rules, for both);
 //   - no page or upload it changed was changed since by a commit that
 //     isn't among those undone, or holds what isn't committed yet: the undo

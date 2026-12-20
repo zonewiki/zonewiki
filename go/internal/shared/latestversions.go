@@ -1,4 +1,4 @@
-// The wiki's newest versions, as the history (storage.History) keeps
+// Each store's newest versions, as its history (storage.History) keeps
 // them: what the undo offers (UndoOffers' latest: RecentCommits) and the
 // task undo's order read of the latest ones (B6.4b1 and b2 move them onto
 // it); one commit by its id, for the undo and what Changes says of one
@@ -12,25 +12,29 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// latestVersion: one of the wiki's newest versions, with its store.
+// latestVersion: one of a store's newest versions, with its store.
 type latestVersion struct {
 	Version storage.VersionAt
 	storage.Change
 }
 
-// LatestVersions: the wiki's n newest versions, its stores' merged
-// (Access.LogOfStores), newest first (a version never before its children in
-// its store), each with its files (none for a version that changed no
-// file, as git lists one); none for n < 1. An error where a store's
-// history couldn't give them, or the wiki's store keeps none: never an
-// empty list for a failure.
-func (sh *Shared) LatestVersions(ctx context.Context, n int) ([]latestVersion, error) {
+// LatestVersions: the n newest versions of the wiki's store key, newest
+// first (a version never before its children), each with its files (none
+// for a version that changed no file, as git lists one); none for n < 1.
+// One store's alone: what another store keeps, however busy, pushes none
+// of them out. An error where the store isn't the wiki's, can't be opened
+// or its history couldn't give them: never an empty list for a failure.
+func (sh *Shared) LatestVersions(ctx context.Context, key storage.StoreKey, n int) ([]latestVersion, error) {
 	if n < 1 {
 		return nil, nil
 	}
+	h, err := sh.HistoryIn(key)
+	if err != nil {
+		return nil, err
+	}
 	var out []latestVersion
-	if err := sh.LogOfStores(ctx, storage.LogAll{In: storage.Whole(), Max: n, Files: true}, func(v storage.VersionAt, c storage.Change) bool {
-		out = append(out, latestVersion{v, c})
+	if err := h.Log(ctx, storage.LogAsk{In: storage.Whole(), Max: n, Files: true}, func(c storage.Change) bool {
+		out = append(out, latestVersion{storage.VersionAt{Store: key, ID: c.ID}, c})
 		return true
 	}); err != nil {
 		return nil, err
@@ -38,25 +42,37 @@ func (sh *Shared) LatestVersions(ctx context.Context, n int) ([]latestVersion, e
 	return out, nil
 }
 
-// RecentCommits: the wiki's latest history.UndoWindow commits as Changes
-// asks whether something was changed again (UndoOffers): of each that
-// changed files, which, and the tasks it names. A merge's files are none
-// of them, as git's log without -m listed none; a commit that changed no
-// file isn't among them, so no undo of it is offered. None where the
-// history couldn't give them: nothing is offered then.
-func (sh *Shared) RecentCommits() history.RecentCommits {
+// RecentCommits: the latest history.UndoWindow commits of each of the
+// stores (those of the versions asked or shown), as Changes asks whether
+// something was changed again (UndoOffers): of each that changed files,
+// which, and the tasks it names. A window per store, read only for these:
+// a busy store pushes no other's changes out of it, and what a reader is
+// offered doesn't change with what happens in a store they don't ask of
+// (a space they can't see). A merge's files are none of them, as git's
+// log without -m listed none; a commit that changed no file isn't among
+// them, so no undo of it is offered. None of a store whose history
+// couldn't give them: nothing of it is offered then, and its undo is
+// refused.
+func (sh *Shared) RecentCommits(stores []storage.StoreKey) history.RecentCommits {
 	out := history.RecentCommits{Files: map[string][]storage.VersionAt{}, Tasks: map[storage.VersionAt]history.TaskMark{}}
-	latest, err := sh.LatestVersions(context.Background(), history.UndoWindow)
-	if err != nil {
-		return out
-	}
-	for _, c := range latest {
-		if len(c.Parents) > 1 || len(c.Files) == 0 {
+	read := map[storage.StoreKey]bool{}
+	for _, key := range stores {
+		if read[key] {
 			continue
 		}
-		out.Tasks[c.Version] = history.TaskMarkOfMessage(c.Message)
-		for _, f := range c.Files {
-			out.Files[f.Rel] = append(out.Files[f.Rel], c.Version)
+		read[key] = true
+		latest, err := sh.LatestVersions(context.Background(), key, history.UndoWindow)
+		if err != nil {
+			continue
+		}
+		for _, c := range latest {
+			if len(c.Parents) > 1 || len(c.Files) == 0 {
+				continue
+			}
+			out.Tasks[c.Version] = history.TaskMarkOfMessage(c.Message)
+			for _, f := range c.Files {
+				out.Files[f.Rel] = append(out.Files[f.Rel], c.Version)
+			}
 		}
 	}
 	return out

@@ -1043,7 +1043,7 @@ func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[storage.Ve
 		if len(steps) > 1 {
 			if at == nil {
 				var err error
-				if at, err = tk.undoOrder(); err != nil {
+				if at, err = tk.undoOrder(versions[0].Store); err != nil {
 					return nil, err
 				}
 			}
@@ -1064,12 +1064,12 @@ func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[storage.Ve
 	return plan, nil
 }
 
-// undoOrder: where each of the wiki's latest history.UndoWindow versions
-// stands among them, newest first (LatestVersions' order: children before
-// their parents); an error where the history couldn't give them, never an
-// order of none.
-func (tk *Tasks) undoOrder() (map[storage.VersionAt]int, error) {
-	latest, err := tk.LatestVersions(context.Background(), history.UndoWindow)
+// undoOrder: where each of the latest history.UndoWindow versions of the
+// store key stands among them, newest first (LatestVersions' order:
+// children before their parents); an error where its history couldn't
+// give them, never an order of none.
+func (tk *Tasks) undoOrder(key storage.StoreKey) (map[storage.VersionAt]int, error) {
+	latest, err := tk.LatestVersions(context.Background(), key, history.UndoWindow)
 	if err != nil {
 		return nil, err
 	}

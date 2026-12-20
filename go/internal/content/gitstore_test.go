@@ -38,7 +38,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		if !slices.Contains(files, name) {
 			t.Errorf("changesLog: %q not in %q", name, files)
 		}
-		if cn.RecentCommits().Files[name] == nil {
+		if cn.RecentCommits(cn.HistoryKeys()).Files[name] == nil {
 			t.Errorf("RecentCommits: no %q", name)
 		}
 	}
