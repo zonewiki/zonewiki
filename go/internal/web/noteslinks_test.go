@@ -84,7 +84,7 @@ func TestNotes6b2cFromTheirTask(t *testing.T) {
 	if got, want := taskTexts(l, tasks, true), []noteText{{"c1", devFrom}, {"c2", devFrom}, {"c3", mineFrom}}; !slices.Equal(got, want) {
 		t.Errorf("comments: %v; want %v", got, want)
 	}
-	if got, want := notesOf(l, []string{"a", "b"}, []*access.Task{nil, dev}), []noteText{{"a", place.FromNowhere(l)}, {"b", devFrom}}; !slices.Equal(got, want) {
+	if got, want := notesOf(l, []string{"a", "b"}, []*access.Task{nil, dev}, nil), []noteText{{"a", place.FromNowhere(l)}, {"b", devFrom}}; !slices.Equal(got, want) {
 		t.Errorf("notesOf: %v; want %v", got, want)
 	}
 }

@@ -124,6 +124,25 @@ func (tk *Tasks) InboxOwner(user access.Asker) access.Owner {
 	return taskmodel.SharedOwner()
 }
 
+// ListOwner: whose a task user puts in the list ref would be, as a
+// write's "list" names it (applyList, writtenList: a space's general not
+// made yet too): the Inbox's ("" too) their own; false where ref names no
+// list they see, or the Inbox of one who has none. For what depends on
+// where its texts are kept (their links' space); whether user may put a
+// task there is the write's to ask.
+func (tk *Tasks) ListOwner(user access.Asker, ref string) (access.Owner, bool) {
+	ref = tasksyntax.CleanList(ref)
+	lists := tk.TaskLists(user)
+	if ref == "" || tasksyntax.IsInbox(ref, lists) {
+		return taskmodel.UserOwner(user.Name), tk.PrivateFolder(user) != ""
+	}
+	l, ok := tk.writtenList(user, ref, lists, true)
+	if !ok || !tk.CanSeeList(user, l) {
+		return access.Owner{}, false
+	}
+	return l.Owner, true
+}
+
 // inboxRefused: why user has no Inbox, pins nor My tasks of their own to
 // write, if not: one with no private folder (InboxOwner's shared owner,
 // whose Inbox, pins and settings are no one's), or one whose connection

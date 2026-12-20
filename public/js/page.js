@@ -210,7 +210,9 @@ function toggleCheckboxOnServer(idx) {
 // repeating task shows its next occurrence, a keep task its "✓ today".
 async function rerenderTaskRef(chip, id) {
   try {
-    const res = await fetch('/api/preview', {
+    // From the page the chip is on (its view, or the editor's), as every preview.
+    const on = (document.getElementById('editor-form')?.getAttribute('action') || location.pathname).match(/^\/(?:edit|page)\/(.+)$/)?.[1];
+    const res = await fetch(on ? `/api/preview?page=${encodeURIComponent(decodeURIComponent(on))}` : '/api/preview', {
       method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: `[[task:${id}]]`,
     });
     const fresh = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('.task-ref');

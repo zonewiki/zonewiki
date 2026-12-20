@@ -25,9 +25,11 @@ async function fetchNotesPreview() {
   if (!text) { putHtml(notesPreview, html`<p class="task-notes-empty">Nothing to preview</p>`); return; }
   try {
     const res = await fetch('/api/render-notes', {
-      // From the edited task's space (its id; a new task's: none yet).
+      // From the edited task's space (its id), or the space of the list it
+      // is going to (a new task's, one whose list was changed: listGoing).
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes: [text], note_tasks: [document.getElementById('task-edit-id' + app.sfx).value || ''] }),
+      body: JSON.stringify({ notes: [text], note_tasks: [document.getElementById('task-edit-id' + app.sfx).value || ''],
+        note_lists: [app.listGoing?.() ?? null] }),
     });
     if (res.ok && notesSurface.getText().trim() === text) {
       const got = await res.json();
@@ -39,6 +41,8 @@ async function fetchNotesPreview() {
   } catch (_) { notesPreview.textContent = 'Could not render the preview'; }
 }
 const previewing = () => !!notesPreview && !notesPreview.hidden;
+// Another list, another space its links resolve from: shown again.
+app.listSelect?.addEventListener('change', () => { if (previewing()) fetchNotesPreview(); });
 function setNotesPreview(show, focus = true) {
   if (!notesPreview) return;
   // No shorter than the field, so a short description moves nothing below.

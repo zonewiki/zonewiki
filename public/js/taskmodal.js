@@ -232,6 +232,7 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 const NEW_LIST = '/new';   // no list's ref: a name has no slash
 let listWas = '';          // the field's choice, to go back to from New list…
 let listTask = null;       // the task the field was filled for (null: a new one)
+let listAtOpen = '';       // the field's choice as filled: the task's list
 function fillLists(task, ref) {
   const sel = app.listSelect;
   if (!sel) return;
@@ -261,9 +262,18 @@ function fillLists(task, ref) {
   options.push(new Option('New list…', NEW_LIST));
   sel.replaceChildren(...options);
   sel.value = unknown || app.listSet.has(ref) ? ref : '';
-  listWas = sel.value;
+  listWas = listAtOpen = sel.value;
   app.showField('list', app.listChoices.length > 0 || unknown);
 }
+// The list the edited task is going to where that is not where it is: a
+// new task's (the Inbox, '', where the dialog has no list field), one the
+// field changed; null where it stays (the notes' preview resolves its
+// links from there: tasknotes.js).
+app.listGoing = () => {
+  const isNew = !document.getElementById('task-edit-id' + app.sfx).value;
+  if (!app.listSelect) return isNew ? '' : null;
+  return isNew || app.listSelect.value !== listAtOpen ? app.listSelect.value : null;
+};
 // Before the field's other listener: New list… is no list to sync to, so
 // the field goes back to what it said and the name is asked for.
 app.listSelect?.addEventListener('change', e => {

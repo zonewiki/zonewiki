@@ -713,6 +713,10 @@ func joinInts(ns []int) string {
 // "comment_tasks" ([id…], as long as their texts) name the task of each
 // text, whose owner's space its links resolve from (noteTasks); a text
 // of no task the user sees ("", or none given), from no space.
+// "note_lists" ([ref or null…], as long as the notes) names the list a
+// note's task is going to (a new task's, one whose list the dialog
+// changes): a note with a ref resolves from that list's owner's space
+// instead (noteLists).
 func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	data, err := jsonObject(r)
@@ -735,7 +739,14 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 			badRequestPage(w)
 			return
 		}
-		out[key] = sv.renderNotes(rq, notesOf(sv.wk.Store.Layout(), texts, tasks), key == "comments")
+		var lists []*place.From
+		if key == "notes" {
+			if lists, ok = sv.noteLists(rq, len(texts), data["note_lists"]); !ok {
+				badRequestPage(w)
+				return
+			}
+		}
+		out[key] = sv.renderNotes(rq, notesOf(sv.wk.Store.Layout(), texts, tasks, lists), key == "comments")
 		if key == "notes" {
 			// Where each one's boxes are in its text: the dialog ticks there.
 			marks := make([][]int, len(texts))
@@ -769,14 +780,46 @@ func (sv *Server) noteTasks(rq *shared.Req, n int, ids json.RawMessage) ([]*acce
 	return out, true
 }
 
-// notesOf: texts as renderNotes takes them, each from the owner's space
-// of its task under the layout l (place.FromOwner), from no space where
-// it has none (nil).
-func notesOf(l place.StoreLayout, texts []string, tasks []*access.Task) []noteText {
+// noteLists: where each of n texts' task is going that refs names (a
+// JSON list of n list refs or nulls, or null or nothing: none): for a
+// ref, the From of the owner a task put in that list by the user would
+// have (Tasks.ListOwner), from no space where it names no list they
+// see; nil for null. False where refs is not such a list.
+func (sv *Server) noteLists(rq *shared.Req, n int, refs json.RawMessage) ([]*place.From, bool) {
+	out := make([]*place.From, n)
+	if jsonobj.IsNull(refs) {
+		return out, true
+	}
+	given, ok := jsonobj.As[[]*string](refs)
+	if !ok || len(given) != n {
+		return nil, false
+	}
+	l := sv.wk.Store.Layout()
+	for i, ref := range given {
+		if ref == nil {
+			continue
+		}
+		f := place.FromNowhere(l)
+		if owner, ok := sv.wk.Tasks.ListOwner(rq.Who(), *ref); ok {
+			f = place.FromOwner(l, owner)
+		}
+		out[i] = &f
+	}
+	return out, true
+}
+
+// notesOf: texts as renderNotes takes them, each from the From its list
+// gives (lists, noteLists; nil or none: not given), else from the owner's
+// space of its task under the layout l (place.FromOwner), from no space
+// where it has none (nil).
+func notesOf(l place.StoreLayout, texts []string, tasks []*access.Task, lists []*place.From) []noteText {
 	out := make([]noteText, len(texts))
 	for i, text := range texts {
 		out[i] = noteText{text, place.FromNowhere(l)}
-		if tasks[i] != nil {
+		switch {
+		case i < len(lists) && lists[i] != nil:
+			out[i].From = *lists[i]
+		case tasks[i] != nil:
 			out[i].From = place.FromOwner(l, tasks[i].Owner)
 		}
 	}
