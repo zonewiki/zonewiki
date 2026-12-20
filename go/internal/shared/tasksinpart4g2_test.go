@@ -79,3 +79,38 @@ func TestLandFilesTasksMadeInPartNotSaved(t *testing.T) {
 		t.Errorf("dev's history %q, %v: want its part landed", out, gitErr)
 	}
 }
+
+// LandFiles with task files moved across stores whose every part landed
+// but dev's commit was refused (a pre-commit hook): the move is made
+// whole, so it is answered as one store answers it, written but not
+// committed, never ErrTasksMadeInPart.
+func TestLandFilesTasksAcrossStoresNotCommittedWrittenAnyway(t *testing.T) {
+	sh := tasksInPart4g2Shared(t)
+	hook := filepath.Join(sh.Cfg.Data, "dev", ".git", "hooks", "pre-commit")
+	if err := os.MkdirAll(filepath.Dir(hook), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sh.TaskFiles.Lock()
+	tl, err := sh.TaskFiles.PlanLocked(access.AsUser("alice"), []taskmodel.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")}, func(t *access.Task) bool {
+		if t.ID != "m1" {
+			return false
+		}
+		t.Owner = taskmodel.SpaceOwner("dev")
+		return true
+	})
+	if err == nil {
+		seq := &store.Sequence{Kind: store.SequenceTasks, Say: func(store.SequencePart) string { return "Move tasks to another space" }}
+		var landed filesLanded
+		sh.WithPagesLocked(func(ph PagesHeld) {
+			_, landed, err = sh.LandFiles(ph, access.AsUser("alice"), nil, FileWrites{Asked: true, Tasks: tl, Sequence: seq}, store.Landing{User: "alice", Message: "Move tasks to another space"})
+		})
+		tl.Settle(landed.D, landed.Err)
+	}
+	sh.TaskFiles.Unlock()
+	if errors.Is(err, ErrTasksMadeInPart) || !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) {
+		t.Fatalf("made whole, dev's commit refused, answered %v; want written, not committed", err)
+	}
+}

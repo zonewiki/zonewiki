@@ -84,6 +84,15 @@ type SequenceLanded struct {
 	Pending []storage.StoreKey
 }
 
+// InPart: err, LandSequence's answer with s, says the change is made
+// only in part: a loss left or pending, or a later part that ended the
+// sequence (pagefiles.MadeInPart); not where every part is in place,
+// some without a version (storage.ErrNotCommitted, as one store answers
+// it), nor where nothing landed.
+func (s SequenceLanded) InPart(err error) bool {
+	return s.ID != "" && pagefiles.WrittenAnyway(err) && (len(s.Left)+len(s.Pending) > 0 || !errors.Is(err, storage.ErrNotCommitted))
+}
+
 // Merged: the parts' Landed as one: the first part's Version and
 // Parent, every part's Changed and Written (each rel once, where it
 // first came), Failed and At (a rel's last stamp), Tells where any

@@ -40,6 +40,10 @@ const (
 	msgListRenameUnchanged message = "The list is already called #%s"
 	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
 	MsgListsChanged        message = "The lists have changed since. Reload and try again."
+	// msgListMoveInPart: a list's move across stores made in part
+	// (shared.ErrTasksMadeInPart): in its new place, not yet out of its
+	// old one; moved again, it would be refused until that is done.
+	msgListMoveInPart message = "The list is in its new place but not yet out of its old one: Zonewiki finishes the move at its next start (or an admin does, where the old place changed meanwhile). Don't move it again."
 )
 
 // Deleting a list (ListDeleteAsked, planListDelete, listDeleteTarget).

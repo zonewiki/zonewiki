@@ -1314,9 +1314,9 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 // that is placed, who followed it and sees it there follows it there
 // (listFollowsMoved), whatever the other places' landings do; so too
 // where a sequence's later part failed (shared.ErrTasksMadeInPart),
-// which is answered not saved all the same (MsgListsChanged): the list
-// is in both places until the start takes it from the old one, or an
-// admin where that part was left. check (a door's own) is asked as a
+// which is answered not saved all the same (msgListMoveInPart): the
+// list is in both places until the start takes it from the old one, or
+// an admin where that part was left. check (a door's own) is asked as a
 // rename asks it (RenameListOp).
 func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message, suffix string, made func(*taskfiles.List), check []func(pages []string) error) error {
 	if err := tk.CheckHeld(ph, "MoveListTo"); err != nil {
@@ -1359,6 +1359,9 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	}
 	err = tk.landListPlace(ph, user, plan, own, message, suffix, both)
 	inPart := errors.Is(err, shared.ErrTasksMadeInPart) // not saved, but in its new place: followed and pointed to there
+	if inPart {
+		err = refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart)
+	}
 	if err = listsLanded(err); err != nil && !pagefiles.WrittenAnyway(err) && !inPart {
 		return err
 	}

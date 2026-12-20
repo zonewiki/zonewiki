@@ -27,9 +27,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		{"Move list #board to the private space shed", alice, false},
 		{"Move list #board to the private space garden", shed, false},
 		{"Share list #board with the group dev", dev, true},
-		{"Move list #board in from another space", dev, true}, // the part in dev's store of a move across stores
-		{"Move list #board out to another space", shared, false},
-		{"Move list #boards in from another space", dev, false},
+		{"Move list #board out to another space", shared, false}, // the part a move across stores leaves
 		{"Share list #board", shared, true},
 		{"Share list #board", alice, false},
 		{"Share list #board", dev, false},

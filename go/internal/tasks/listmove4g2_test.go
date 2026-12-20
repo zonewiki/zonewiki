@@ -12,9 +12,11 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -94,7 +96,7 @@ func listMove4g2Intents(t *testing.T, tk *Tasks) []os.DirEntry {
 // intent left, both repositories clean.
 func listMove4g2Landed(t *testing.T, tk *Tasks, task string) {
 	t.Helper()
-	want := map[string]string{"main": "Move list #board out to another space\n", "dev": "Move list #board in from another space\n"}
+	want := map[string]string{"main": "Move list #board out to another space\n", "dev": "Move list #board to the space dev\n"}
 	var ids []string
 	for _, key := range []string{"main", "dev"} {
 		msg := listMove4g2Git(t, tk, key, "log", "-1", "--format=%B")
@@ -206,9 +208,12 @@ func TestListMoveMadeInPartNotSaved(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-	err := listMove4g2Move(t, tk, ph)
-	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged).Error() || pagefiles.WrittenAnyway(err) {
-		t.Fatalf("made in part, answered %v; want the lists changed, not saved", err)
+	var err error
+	if log := stderrOf(t, func() { err = listMove4g2Move(t, tk, ph) }); strings.Contains(log, "registry dev/_tasks/lists.json written, not landed") { // dev's registry, written, counted landed
+		t.Errorf("dev's registry written, dropped as not landed:\n%s", log)
+	}
+	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart).Error() || pagefiles.WrittenAnyway(err) {
+		t.Fatalf("made in part, answered %v; want made in part, finished at the start, not saved", err)
 	}
 	tk.Steps = nil
 	if err := os.Chmod(dir, 0o755); err != nil {
@@ -224,4 +229,36 @@ func TestListMoveMadeInPartNotSaved(t *testing.T) {
 		t.Errorf("after the start: board in %q, its task %q; want dev's alone", lists, owner)
 	}
 	listMove4g2Landed(t, tk, task.ID)
+}
+
+// A private list shared with the group dev across stores says so in
+// dev's store ("Share list #gifts with the group dev"), the group's own,
+// and in alice's home store only that it went to another space, naming
+// neither dev nor the group.
+func TestListShareAcrossStoresSaysShareWordsInTheGroupsStore(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+		t.Skip("no git, or the wiki kept in another store")
+	}
+	home := "~/alice/home"
+	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", home + "/c": "# C\n"})
+	tk.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", storage.StoreKey(home)})
+	tk.Cfg.Caps.History = true
+	if err := tk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	tk.HistoryKeys()
+	withGroups(t, tk, nil, "alice:dev")
+	ph := sharedtest.HoldPages(t, tk)
+	mustList(t, ph, tk, "alice", "gifts", true)
+	newTestTask(t, ph, tk, "alice", "Mine", false, "list", "private/gifts")
+	_, asked := tk.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "dev", "", "")
+	if _, err := tk.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "dev", askDigest(t, asked), ""); err != nil {
+		t.Fatalf("the share: %v", err)
+	}
+	if msg := listMove4g2Git(t, tk, "dev", "log", "-1", "--format=%s"); msg != "Share list #gifts with the group dev" {
+		t.Errorf("dev's commit says %q", msg)
+	}
+	if msg := listMove4g2Git(t, tk, home, "log", "-1", "--format=%B"); !strings.HasPrefix(msg, "Move list #gifts out to another space") || strings.Contains(msg, "dev") {
+		t.Errorf("alice's home's commit says %q", msg)
+	}
 }

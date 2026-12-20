@@ -102,7 +102,8 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 	}
 	defer func() { sh.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	paths := map[string]string{} // each file's path by its rel
-	writes, expect := slices.Clip(before.Tasks.Writes), append(slices.Clip(before.Tasks.Expect), l.Expect...)
+	var writes []storage.Write
+	expect := append(slices.Clip(before.Tasks.Expect), l.Expect...)
 	for _, f := range files {
 		w, err := sh.fileWrite(f, paths)
 		if err != nil {
@@ -113,7 +114,7 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 		}
 		writes, expect = append(writes, w), append(expect, storage.Expect{Rel: w.Rel, At: f.At})
 	}
-	l.Writes, l.Expect = writes, expect
+	l.Writes, l.Expect = tasksAndFiles(before, writes), expect
 	if len(before.Tasks.Touched) > 0 { // the tasks it changes named in its trailers, as a task write's
 		l.Message = history.WithTrailers(l.Message, history.TaskTrailers(before.Tasks.Touched.IDs()))
 	}
@@ -121,7 +122,7 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 		l.Placing = before.Tasks.Placing
 	}
 	sh.PageStore() // opened, as a write may be the first thing cn does
-	d, seq, err := sh.landFileWrites(l, before)
+	d, seq, err, stored := sh.landFileWrites(l, before)
 	path := func(rel string) string { // a rel of l's own Writes (a task file's) by the wiki's folder
 		if p, ok := paths[rel]; ok {
 			return p
@@ -131,7 +132,7 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 	for _, rel := range d.Written {
 		written = append(written, path(rel))
 	}
-	landed = filesLanded{At: map[string]storage.Stamp{}, Version: string(d.Version), D: d, Sequence: seq}
+	landed = filesLanded{At: map[string]storage.Stamp{}, Version: string(d.Version), D: d, Sequence: seq, Err: stored}
 	for rel, stamp := range d.At {
 		landed.At[path(rel)] = stamp
 	}
@@ -158,24 +159,38 @@ var ErrTasksMadeInPart = fmt.Errorf("%w: made in part", taskfiles.ErrChanged)
 // before.Sequence, as a sequence (LandSequence: as one where its rels lie
 // in one store), each part naming the tasks of its own files
 // (before.Tasks.Touched.In, unless the Sequence says its own), its parts
-// merged (SequenceLanded.Merged) and handed back. Made in part with
-// task files among its writes, it answers ErrTasksMadeInPart, the
-// store's error logged.
-func (sh *Shared) landFileWrites(l store.Landing, before FileWrites) (storage.Landed, store.SequenceLanded, error) {
+// merged (SequenceLanded.Merged) and handed back. Made in part
+// (SequenceLanded.InPart) with task files among its writes, it answers
+// ErrTasksMadeInPart, the store's error logged; stored: the store's own
+// answer, what a TaskLanding's Settle is given.
+func (sh *Shared) landFileWrites(l store.Landing, before FileWrites) (d storage.Landed, s store.SequenceLanded, err, stored error) {
 	if before.Sequence == nil {
 		d, err := sh.LandWrites(context.Background(), l)
-		return d, store.SequenceLanded{}, err
+		return d, store.SequenceLanded{}, err, err
 	}
 	seq := *before.Sequence
 	if seq.Tasks == nil && len(before.Tasks.Touched) > 0 {
 		seq.Tasks = before.Tasks.Touched.In
 	}
-	s, err := sh.LandSequence(context.Background(), l, seq)
-	if s.ID != "" && pagefiles.WrittenAnyway(err) && len(before.Tasks.Writes) > 0 {
-		oplog.Logf("%s: made in part, answered not saved: %v", l.Message, err)
+	s, stored = sh.LandSequence(context.Background(), l, seq)
+	err = stored
+	if s.InPart(stored) && len(before.Tasks.Writes) > 0 {
+		oplog.Logf("%s: made in part, answered not saved: %v", l.Message, stored)
 		err = ErrTasksMadeInPart
 	}
-	return s.Merged(), s, err
+	return s.Merged(), s, err, stored
+}
+
+// tasksAndFiles: a landing's writes in their order: before's task writes
+// (its registries first, on disk before the task files that name their
+// lists), then files' writes (files); with before.Sequence files' first,
+// as a sequence lands its parts in their writes' order, gains before
+// losses: the task writes end with their losses.
+func tasksAndFiles(before FileWrites, files []storage.Write) []storage.Write {
+	if before.Sequence != nil {
+		return slices.Concat(files, before.Tasks.Writes)
+	}
+	return slices.Concat(before.Tasks.Writes, files)
 }
 
 // fileWrite: f as the store's write (storage.Write), its rel's path
@@ -211,6 +226,10 @@ type filesLanded struct {
 	// Sequence: what LandSequence did, where FileWrites.Sequence asked for
 	// it (its Left and Pending: losses not made); else the zero value.
 	Sequence store.SequenceLanded
+	// Err: the store's own answer, where LandFiles' err says another
+	// (ErrTasksMadeInPart): what a TaskLanding's Settle is given, so a
+	// registry written is counted landed.
+	Err error
 }
 
 // beforeWrites: what LandFiles does before its first write: the guide's
