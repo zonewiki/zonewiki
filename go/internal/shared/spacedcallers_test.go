@@ -58,8 +58,9 @@ func TestSpacedCallersCarryTaskFiles(t *testing.T) {
 	writes, expect, err := sh.carryTaskFiles([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
 	from := "main/_tasks/files/t1/_assets/a.png"
 	if err != nil || len(writes) != 2 || writes[0].Rel != "dev/_tasks/files/t1/_assets/a.png" || writes[0].Body == nil || writes[0].Size != 5 ||
-		writes[1].Rel != from || !writes[1].Removes() || len(expect) != 1 || expect[0].Rel != from {
-		t.Errorf("main's t1 to dev: %+v, %+v, %v; want its upload copied into dev's folder, the old one removed as listed", writes, expect, err)
+		writes[1].Rel != from || !writes[1].Removes() || writes[0].MayFail || writes[1].MayFail ||
+		len(expect) != 2 || expect[0].Rel != writes[0].Rel || !expect[0].At.IsZero() || expect[1].Rel != from || expect[1].At.IsZero() {
+		t.Errorf("main's t1 to dev: %+v, %+v, %v; want its upload copied into dev's folder where none is, the old one removed as listed, neither MayFail", writes, expect, err)
 	}
 }
 

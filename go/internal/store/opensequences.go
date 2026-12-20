@@ -34,14 +34,18 @@ type OpenSequence struct {
 // many of them a reader's narrowing left out of Rels
 // (access.OpenSequencesSeen), 0 as listed here; Kept: pending, but
 // behind a gain left or a part of a state not known, where the start
-// stops its walk (toJudge): never tried, kept for an admin.
+// stops its walk (toJudge): never tried, kept for an admin. Message and
+// Texts: its message (trailers and all) and the texts its writes put,
+// as recorded (what it moved: access.openTaskMoves); never shown.
 type OpenPart struct {
-	Store  string
-	State  string
-	Rels   []string
-	Why    string
-	Unseen int
-	Kept   bool
+	Store   string
+	State   string
+	Rels    []string
+	Why     string
+	Unseen  int
+	Kept    bool
+	Message string
+	Texts   []string
 }
 
 // Stuck: whether o has a part the start won't land by itself: left, of
@@ -93,7 +97,7 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At}
 		stopped := false
 		for i, p := range in.f.Parts {
-			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Why: p.Why, Kept: stopped && p.State == partPending, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels())))})
+			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Why: p.Why, Kept: stopped && p.State == partPending, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels()))), Message: files[i].Message, Texts: files[i].texts()})
 			stopped = stopped || p.State == partLeft && !files[i].loses() || !knownState(p.State)
 		}
 		open = append(open, o)

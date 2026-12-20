@@ -126,6 +126,9 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 	var errs []error
 	for _, f := range files {
 		old, err := s.basisPeek(f.Path)
+		if err == nil {
+			old, err = s.withoutSuperseded(f.Path, old) // an old copy is no one's to rewrite
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
 			continue

@@ -24,10 +24,13 @@ type Tasks struct {
 	// New.
 	Hooks Hooks
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
-	// file, as of the task files' stamp key; under Mu.
+	// file, as of the task files' stamp key and the open moves (moves:
+	// Store.MovesWord, every file's made anew where they changed); under
+	// Mu.
 	TaskRecs struct {
 		Mu    sync.Mutex
 		key   string
+		moves string
 		All   []*TaskRecord
 		Files map[string]*taskDocFile // by the task file's path
 		Done  bool

@@ -769,6 +769,17 @@ func (f partFile) rels() []string {
 	return rels
 }
 
+// texts: the texts f's writes put, in their order.
+func (f partFile) texts() []string {
+	var out []string
+	for _, w := range f.Writes {
+		if w.Text != nil {
+			out = append(out, *w.Text)
+		}
+	}
+	return out
+}
+
 // loses: f takes files away (as SequencePart.Loses: a part that
 // removes never also puts).
 func (f partFile) loses() bool {

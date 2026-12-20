@@ -160,3 +160,82 @@ func TestTaskCarryingUploadsMovesAcrossStores(t *testing.T) {
 		t.Errorf("intents left after the start: %v", es)
 	}
 }
+
+// taskCarry4g3Unwritable: the folder rel of the wiki made unwritable
+// until the test ends (or restored by the func returned).
+func taskCarry4g3Unwritable(t *testing.T, sh *Shared, rel string) func() {
+	t.Helper()
+	dir := filepath.Join(sh.Cfg.Data, filepath.FromSlash(rel))
+	restore := func() { _ = os.Chmod(dir, 0o755) }
+	t.Cleanup(restore)
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	return restore
+}
+
+// A task carrying an upload moved across stores whose copy into its new
+// folder fails (dev's folder of task files unwritable) is refused whole:
+// the copy is in the first part with the task's gain and fails it, so
+// no task lands without its files; nothing written in either store, no
+// intent left, m1 still the shared one.
+func TestTaskCarryingUploadsCopyFailsRefused(t *testing.T) {
+	sh := taskSwap4g1Shared(t)
+	before := taskSwap4g1State(t, sh)
+	restore := taskCarry4g3Unwritable(t, sh, "dev/_tasks/files")
+	err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
+	restore()
+	if err == nil {
+		t.Error("the move answers saved, want it refused: its upload wasn't copied")
+	}
+	if now := taskSwap4g1State(t, sh); now != before {
+		t.Errorf("written:\n%s\nwas:\n%s", now, before)
+	}
+	if got := sh.TaskFiles.Find("m1"); got == nil || got.Owner != taskmodel.SharedOwner() {
+		t.Errorf("m1 is %+v after the refusal", got)
+	}
+	if es, err := os.ReadDir(sh.StatePath("sequences")); err == nil && len(es) > 0 {
+		t.Errorf("intents left after the refusal: %v", es)
+	}
+}
+
+// A task carrying an upload moved across stores whose old upload can't
+// be removed (main's folder of m1's files unwritable) is saved, dev's
+// copy read, but its loss in main stays pending, the intent open: the
+// old upload is never forgotten. The start lands the loss again: m1 out
+// of main's file, the old upload removed, no intent left.
+func TestTaskCarryingUploadsRemovalFailsPending(t *testing.T) {
+	sh := taskSwap4g1Shared(t)
+	restore := taskCarry4g3Unwritable(t, sh, "main/_tasks/files/m1/_assets")
+	err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
+	restore()
+	if err != nil {
+		t.Errorf("the move answers %v, want it saved: dev's copy is read", err)
+	}
+	data := sh.Cfg.Data
+	old := filepath.Join(data, "main/_tasks/files/m1/_assets/a.png")
+	if _, err := os.Stat(old); err != nil {
+		t.Errorf("the old upload %v; want it still there", err)
+	}
+	if es, err := os.ReadDir(sh.StatePath("sequences")); err != nil || len(es) != 1 {
+		t.Fatalf("intents %v, %v; want the move's kept, its loss for the start", es, err)
+	}
+	if got := sh.TaskFiles.Find("m1"); got == nil || got.Owner != taskmodel.SpaceOwner("dev") {
+		t.Errorf("m1 is %+v, want dev's copy", got)
+	}
+	sh.TaskFiles.Lock()
+	err = sh.FinishSequences(t.Context())
+	sh.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("after the start: the old upload %v; want it removed", err)
+	}
+	if main, _ := os.ReadFile(filepath.Join(data, "main/_tasks/tasks.json")); strings.Contains(string(main), "m1") {
+		t.Errorf("after the start main's file holds m1: %s", main)
+	}
+	if es, err := os.ReadDir(sh.StatePath("sequences")); err == nil && len(es) > 0 {
+		t.Errorf("intents left after the start: %v", es)
+	}
+}

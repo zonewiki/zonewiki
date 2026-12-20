@@ -88,8 +88,8 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, 
 // who sees the task sees them and no one else: each upload in it a move
 // (Write.From) in the write's landing (taskfiles.Store.Carry), MayFail,
 // with no Expect where it goes; into another store a copy and the old
-// file's removal, expected as listed (carriedUpload). What the folder it goes to has in the way
-// refuses the move before it is written (MayCarryTaskFiles); a file there
+// file's removal, expected as listed, neither MayFail (carriedUpload).
+// What the folder it goes to has in the way refuses the move before it is written (MayCarryTaskFiles); a file there
 // all the same (an upload since) fails that move alone: the file there
 // stays untouched, the carried one where it was, said in the log, and
 // MendTaskFiles takes it at the next start. A folder whose files can't
@@ -143,9 +143,13 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 // a move (Write.From) within its store; across stores, which no move
 // crosses, a copy of its bytes at to (a Body, its new store's part, the
 // first) and its removal after (its old store's part), expecting it as
-// listed (e.At), so a file changed since is left, never taken away. Both
-// MayFail: a copy that fails leaves the old file where it was (no loss
-// lands after a failed MayFail write: store.LandSequence).
+// listed (e.At), so a file changed since is left, never taken away, and
+// nothing at to (a file there since refuses the move, nothing written).
+// Neither MayFail: a copy that fails fails its part whole, the task's
+// gain with it, so the move is refused before anything is written (the
+// first part: store.LandSequence) and no task lands without its files;
+// a removal that fails leaves its part pending, the intent open, for the
+// start to land again (or left, for an admin, where the file changed).
 func carriedUpload(files storage.Files, l place.StoreLayout, e storage.Entry, to string) ([]storage.Write, []storage.Expect) {
 	from, _, _ := place.StoreOf(l, e.Rel)
 	if into, _, _ := place.StoreOf(l, to); from == into {
@@ -160,7 +164,7 @@ func carriedUpload(files storage.Files, l place.StoreLayout, e storage.Entry, to
 		_, err = io.Copy(w, in)
 		return err
 	}
-	return []storage.Write{{Rel: to, Body: body, Size: e.Size, MayFail: true}, {Rel: e.Rel, MayFail: true}}, []storage.Expect{{Rel: e.Rel, At: e.At}}
+	return []storage.Write{{Rel: to, Body: body, Size: e.Size}, {Rel: e.Rel}}, []storage.Expect{{Rel: to}, {Rel: e.Rel, At: e.At}}
 }
 
 // KeptRel: file in a place's uploads, as its path in the wiki where it is

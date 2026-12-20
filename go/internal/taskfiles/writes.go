@@ -307,7 +307,17 @@ func (tl *taskLanding) rels() []string {
 // text, the losses after the gains. A file made new
 // where the store doesn't sync (ZONE_SYNC) is a barrier of its own: one a
 // crash left empty is refused by every write after (peekFile).
+// Where a task goes into a file that holds its superseded old copy, it
+// is refused (refuseSuperseded).
 func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
+	if err := s.refuseSuperseded(files); err != nil {
+		return nil, err
+	}
+	return s.landingOf(files, tasks, reformat, durable)
+}
+
+// landingOf: writePlanned's landing of files, none refused.
+func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
 	tl := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
 	goes := plannedIDs(tasks)
 	var later []planned
@@ -696,7 +706,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 		oplog.Logf("%s: the task's file for %s stays where it was: %v", message, f.Rel, f.Err)
 	}
 	switch {
-	case madeInPart(err) && !errors.Is(err, storage.ErrNotCommitted): // not committed: in place, answered so
+	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || s.sequenceLeft(tl, err)): // only not committed: in place, answered so
 		return s.madeInPartAnswer(user, message, tl, regs, d, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, also) // refused, or taken back whole: also alone, as landOrAlso
@@ -725,19 +735,54 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 	}
 	if s.movedWhole(tl, d) {
 		oplog.Logf("%s: made, its old copies left or pending: %v", message, err)
+		if errors.Is(err, storage.ErrNotCommitted) { // a part in place without a version: said so
+			return string(d.Version), err
+		}
 		return string(d.Version), nil
 	}
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
 	return "", ErrChanged
 }
 
+// sequenceLeft: a landing that failed to commit (err) also left a task
+// file of tl's out of place: a loss left or pending beside a part not
+// committed, as the open moves now say (openLosses); not where a write
+// could not be taken back (storage.ErrTakeBack, no sequence's).
+func (s *Store) sequenceLeft(tl *taskLanding, err error) bool {
+	if errors.Is(err, storage.ErrTakeBack) {
+		return false
+	}
+	open, err := s.openLosses()
+	return err == nil && slices.ContainsFunc(tl.writes, func(w storage.Write) bool { return open[w.Rel] })
+}
+
+// openLosses: the rels of the files of the open moves' parts not in
+// place (OpenMove.Open, but those in place in the same move), asked
+// again (forgetMoves): what a sequence just landed left or keeps pending
+// as its intent says (a failed part's Landed may name rels it didn't
+// place).
+func (s *Store) openLosses() (map[string]bool, error) {
+	s.forgetMoves(false)
+	moves, err := s.moving()
+	if err != nil {
+		return nil, err
+	}
+	open := map[string]bool{}
+	for _, m := range moves {
+		for _, rel := range m.Open {
+			open[rel] = open[rel] || !slices.Contains(m.Placed, rel)
+		}
+	}
+	return open, nil
+}
+
 // movedWhole: tl's move is made for every reader and writer though a
 // loss isn't in place: every task file of tl that gains (its writes
 // before its first loss) is in place (d.Written) and isn't written again
 // after (a file that gains and loses), and in each file whose loss isn't
-// in place every task a gaining file holds too is superseded, as the
-// sequence's intent now says (asked again: forgetMoves). False where
-// every loss is in place: not a move made in part (a commit failed).
+// in place (openLosses) every task a gaining file holds too is
+// superseded, as the sequence's intent now says. Every task file in
+// place, what is left (an old upload's removal) is the start's: whole.
 func (s *Store) movedWhole(tl *taskLanding, d storage.Landed) bool {
 	gains := min(tl.gains, len(tl.writes))
 	gained := map[string]bool{}
@@ -747,16 +792,18 @@ func (s *Store) movedWhole(tl *taskLanding, d storage.Landed) bool {
 		}
 		gained[w.Rel] = true
 	}
-	moved, open := s.idsIn(slices.Collect(maps.Keys(gained))), false
-	s.forgetMoves()
+	losses, err := s.openLosses()
+	if err != nil {
+		return false
+	}
+	moved := s.idsIn(slices.Collect(maps.Keys(gained)))
 	for _, w := range tl.writes[gains:] {
 		if gained[w.Rel] {
 			return false
 		}
-		if slices.Contains(d.Written, w.Rel) {
+		if !losses[w.Rel] {
 			continue
 		}
-		open = true
 		gone, err := s.superseded(w.Rel)
 		if err != nil {
 			return false
@@ -767,7 +814,7 @@ func (s *Store) movedWhole(tl *taskLanding, d storage.Landed) bool {
 			}
 		}
 	}
-	return open
+	return true
 }
 
 // carry: what goes along with the tasks moved (Carry) in tl's landing,

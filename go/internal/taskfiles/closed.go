@@ -159,12 +159,14 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 
 // lookAt shows fn each task of the file at path, owner's, without copying
 // what the cache keeps: a look-alike of the task whose lists and texts are
-// the cache's own, so fn only reads it (and keeps none of it).
+// the cache's own, so fn only reads it (and keeps none of it). Without
+// the old copies an open move took to another file, as ReadLenient.
 func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
 	tasks, _, ok := s.peekFile(path)
 	if !ok {
 		return
 	}
+	tasks, _ = s.withoutSuperseded(path, tasks)
 	for _, t := range tasks {
 		shown := *t
 		shown.Owner = owner
@@ -250,6 +252,7 @@ func (s *Store) TaskIn(path, id string, owner Owner) *Task {
 	if !ok {
 		return nil
 	}
+	tasks, _ = s.withoutSuperseded(path, tasks)
 	for _, t := range tasks {
 		if t.ID == id {
 			c := t.Clone()

@@ -8,16 +8,19 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // OpenSequencesSeen: the store's open sequences (OpenSequences) for the
 // admin user, each part's files narrowed to those of a store whose home
 // user sees and that they see themselves, the rest counted (Unseen):
-// who doesn't read a space sees its key, never its page names. An error
+// who doesn't read a space sees its key, never its page names; never
+// a part's message or texts (the tasks it moved). An error
 // where user isn't an admin (AdminWrites) or the list can't be read:
 // never "none".
 func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
@@ -40,7 +43,7 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 					p.Unseen++
 				}
 			}
-			p.Rels = seen
+			p.Rels, p.Message, p.Texts = seen, "", nil // what it moved is no admin's to read
 		}
 	}
 	return open, nil
@@ -48,10 +51,12 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 
 // openTaskMoves: the task store's OpenMoves: each open sequence of task
 // landings (store.SequenceTasks, OpenSequences) in the order they were
-// made, the files of its parts in place and of the others; one whose
-// intent can't be read is logged and passed over (what it moved can't be
-// told: both copies are read, as before the move). An error where the
-// open sequences can't be listed.
+// made, the files of its parts in place and of the others, and the ids
+// it moved (movedIDs), as its intent recorded them: never from the
+// files as they are now, which a later write changes. One whose intent
+// can't be read is logged and passed over (what it moved can't be told:
+// both copies are read, as before the move). An error where the open
+// sequences can't be listed.
 func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 	open, err := ac.OpenSequences()
 	if err != nil {
@@ -74,7 +79,43 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 				m.Open = append(m.Open, p.Rels...)
 			}
 		}
+		m.Moved = movedIDs(o.Parts)
 		moves = append(moves, m)
 	}
 	return moves, nil
+}
+
+// movedIDs: the ids of the tasks the parts of a sequence moved: those
+// the texts of its parts in place hold (the task files they put; a
+// registry or anything else is no task list), narrowed to those the
+// parts not in place name in their trailers (the tasks they changed)
+// where these name every one (no More-Tasks), so a task the files that
+// lose kept is never taken for moved; sorted.
+func movedIDs(parts []store.OpenPart) []string {
+	held := map[string]bool{}
+	named, all := map[string]bool{}, true
+	for _, p := range parts {
+		if !p.Placed() {
+			mark := history.TaskMarkOfMessage(p.Message)
+			all = all && mark.MoreTasks == 0
+			for _, id := range mark.Tasks {
+				named[id] = true
+			}
+			continue
+		}
+		for _, text := range p.Texts {
+			tasks, _ := taskmodel.Parse([]byte(text))
+			for _, t := range tasks {
+				held[t.ID] = true
+			}
+		}
+	}
+	var ids []string
+	for id := range held {
+		if !all || named[id] {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }

@@ -165,16 +165,21 @@ type taskDocFile struct {
 // pointer, so search can tell what did (TaskSearchDocs). The open ones
 // first, in the order they were made (as the store reads them), then this
 // month's closed ones, then the archives'; one task in two files (a write
-// that stopped between them) is one record. A folder that can't be listed
+// that stopped between them) is one record, and an old copy an open move
+// took to another file none (Look; made anew where the open moves
+// change: MovesWord). A folder that can't be listed
 // is left out (Files; logged), as the views leave it. Only to read. Under its own
 // lock (TaskRecs.Mu), taken under search's TaskDocs.Mu, TaskFiles' lock and
 // seenWrite; it reads the files without the store's lock.
 func (tk *Tasks) TaskRecords() []*TaskRecord {
-	key := tk.TasksMtimes()
+	key, moves := tk.TasksMtimes(), tk.TaskFiles.MovesWord()
 	tk.TaskRecs.Mu.Lock()
 	defer tk.TaskRecs.Mu.Unlock()
-	if tk.TaskRecs.Done && tk.TaskRecs.key == key {
+	if tk.TaskRecs.Done && tk.TaskRecs.key == key && tk.TaskRecs.moves == moves {
 		return tk.TaskRecs.All
+	}
+	if tk.TaskRecs.moves != moves { // which old copies are no one's changed: each file's records anew
+		tk.TaskRecs.Files, tk.TaskRecs.moves = nil, moves
 	}
 	previous := map[string]*TaskRecord{}
 	for _, r := range tk.TaskRecs.All {

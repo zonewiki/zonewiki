@@ -106,7 +106,9 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 // (an upload since, which may be newer), that one stays and the leftover
 // goes beside it under a free name, unless it holds the same bytes, when
 // it just goes (taskFilesMend.add): no file leaves the disk without going
-// into that landing where it then lies. Only toward the task's own
+// into that landing where it then lies. A file whose folder is in another
+// store than its task's and which isn't there already stays, logged: no
+// move crosses stores, and one in the landing would refuse every mend. Only toward the task's own
 // space, or the uploader's: a folder of no task, and one that already is
 // where it belongs, stays; so do all of them while the task files can't
 // be read (T9 of the B6.3 design: never "no task"), and a folder whose
@@ -260,6 +262,9 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 		}
 		_, err := m.files.Stat(context.Background(), at)
 		if errors.Is(err, storage.ErrNotExist) {
+			if from, _, _ := place.StoreOf(m.layout, e.Rel); !sameStore(m.layout, from, at) {
+				return false // no move crosses stores: it stays, the other mends land
+			}
 			m.taken[at] = true
 			m.writes = append(m.writes, storage.Write{Rel: at, From: e.Rel, MayFail: true})
 			return true
@@ -277,6 +282,12 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 			return true
 		}
 	}
+}
+
+// sameStore: the rel at lies in the store from.
+func sameStore(l place.StoreLayout, from, at string) bool {
+	into, _, _ := place.StoreOf(l, at)
+	return into == from
 }
 
 // TaskFolderElsewhere: some space's folder other than owner's holds a

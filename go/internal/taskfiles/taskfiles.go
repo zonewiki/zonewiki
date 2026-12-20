@@ -120,8 +120,9 @@ type Store struct {
 	// landing places after the task files, each MayFail (one that fails
 	// stays where it was, logged: MendTaskFiles at the next start); into
 	// another store a copy of its bytes (Body), placed with the task
-	// files' gains, and its removal, after them, with the Expect it rests
-	// on (taskLanding.with). An error (what goes along can't be told)
+	// files' gains, and its removal, after them, with the Expects they
+	// rest on (taskLanding.with), neither MayFail (a copy that fails
+	// refuses the move; a removal that fails is the start's). An error (what goes along can't be told)
 	// refuses the write before anything moves; nil: nothing goes along.
 	Carry func(moved []Moved) ([]storage.Write, []storage.Expect, error)
 	// OpenMoves: the open moves of tasks between stores (OpenMove), the
@@ -233,12 +234,16 @@ type Moved struct {
 // Readers don't take it: they wait only while a write replaces its files
 // (view), not while it reads, decides or commits. So a section under Lock
 // calls none of the reading methods that aren't named …Locked.
-func (s *Store) Lock() { s.mu.Lock(); s.locked = true }
+func (s *Store) Lock() {
+	s.mu.Lock()
+	s.locked = true
+	s.keepMoves()
+}
 func (s *Store) Unlock() {
 	s.Release()
 	s.dropPending()
 	s.scope, s.locked, s.touched, s.basis = nil, false, touchedTasks{}, nil
-	s.forgetMoves()
+	s.forgetMoves(true)
 	s.mu.Unlock()
 }
 

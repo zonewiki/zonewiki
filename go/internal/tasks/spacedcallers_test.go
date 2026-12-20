@@ -104,8 +104,8 @@ func TestSpacedCallersMendAdd(t *testing.T) {
 	m.add(&taskFilesAt{id: "t1", here: "main/_tasks/files/t1", to: "dev/_tasks/files/t1", entries: []storage.Entry{
 		{Rel: "main/_tasks/files/t1/_assets/a.png", Kind: storage.KindTask},
 	}})
-	if len(m.writes) != 1 || m.writes[0].Rel != "dev/_tasks/files/t1/_assets/a.png" || m.writes[0].From != "main/_tasks/files/t1/_assets/a.png" {
-		t.Errorf("main's upload of t1: %+v; want it moved to dev", m.writes)
+	if len(m.writes) != 0 {
+		t.Errorf("main's upload of t1: %+v; want it to stay: no move crosses stores", m.writes)
 	}
 	m = taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), taken: map[string]bool{}}
 	m.add(&taskFilesAt{id: "t1", here: "Main/_tasks/files/t1", to: "dev/_tasks/files/t1", entries: []storage.Entry{
@@ -113,5 +113,24 @@ func TestSpacedCallersMendAdd(t *testing.T) {
 	}})
 	if len(m.writes) != 0 {
 		t.Errorf("an upload in Main, no store's: %+v; want it to stay", m.writes)
+	}
+}
+
+// MendTaskFiles with a folder of a task's files in another store than
+// its task's (dev's t1, its files in main's folder): an upload that dev's
+// folder holds with the same bytes goes from main's (a removal in main's
+// store), one it doesn't hold stays, logged (no move crosses stores);
+// the one doesn't refuse the other: the mend lands.
+func TestMendTaskFilesAcrossStoresLeavesWhatCantGo(t *testing.T) {
+	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "main/_tasks/files/t1/_assets/b.png", "dev/_tasks/files/t1/_assets/b.png")
+	withGroups(t, tk, nil, "alice:dev")
+	if err := os.WriteFile(filepath.Join(tk.Cfg.Data, "dev", "_tasks", "tasks.json"), []byte(`[{"id":"t1","title":"T"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tk.MendTaskFiles()
+	for rel, want := range map[string]bool{"main/_tasks/files/t1/_assets/a.png": true, "main/_tasks/files/t1/_assets/b.png": false, "dev/_tasks/files/t1/_assets/b.png": true, "dev/_tasks/files/t1/_assets/a.png": false} {
+		if _, err := os.Stat(filepath.Join(tk.Cfg.Data, filepath.FromSlash(rel))); (err == nil) != want {
+			t.Errorf("after the mend %s: %v, want there %v", rel, err, want)
+		}
 	}
 }
