@@ -2,8 +2,10 @@ package web
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
@@ -57,5 +59,57 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 	}
 	if task.List != "todo" {
 		t.Errorf("its file's list %q, want the name", task.List)
+	}
+}
+
+// Each list the task app offers says, under SpaceStores, the space its
+// tasks' texts resolve their links from (Store, as a task's "space"), so
+// a new or moved task's text completes from there (completion.js
+// taskTextPage): the main space's list main, dev's dev, alice's own her
+// personal space, a private space's its own; under OneStore none, the
+// choices' JSON as before.
+func TestListChoicesSayTheirStore(t *testing.T) {
+	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores} {
+		d := linksDoorsWiki(t, l, nil)
+		alice := access.AsUser("alice")
+		d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			wikitest.MustList(ph, t, d.wk, "alice", "todo", false)
+			wikitest.MustList(ph, t, d.wk, "alice", "jot", true)
+			if _, err := d.wk.Tasks.CreateListOp(ph, alice, "todo", false, false, "dev", ""); err != nil {
+				t.Fatal(err)
+			}
+		})
+		js := web(d.wk).listChoicesJSON(alice, d.wk.Tasks.TaskLists(alice))
+		var got []listChoice
+		if err := json.Unmarshal([]byte(js), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{"todo": "main", "dev/todo": "dev", "private/jot": "~/alice/home"}
+		n := 0
+		for _, c := range got {
+			w, ok := want[c.Ref]
+			if !ok {
+				continue
+			}
+			n++
+			if l == place.OneStore {
+				w = ""
+			}
+			if c.Store != w {
+				t.Errorf("%v %q: store %q, want %q", l, c.Ref, c.Store, w)
+			}
+		}
+		if n != len(want) {
+			t.Errorf("%v: choices %s, want %v", l, js, want)
+		}
+		if l == place.OneStore && strings.Contains(js, `"store"`) {
+			t.Errorf("OneStore choices name a store: %s", js)
+		}
+	}
+	if got := listStore(place.SpaceStores, taskmodel.PrivateSpaceOwner("alice", "journal")); got != "~/alice/journal" {
+		t.Errorf("a private space's list: store %q", got)
+	}
+	if got := listStore(place.OneStore, taskmodel.PrivateSpaceOwner("alice", "journal")); got != "" {
+		t.Errorf("OneStore: store %q", got)
 	}
 }

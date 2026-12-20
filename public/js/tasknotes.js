@@ -46,9 +46,11 @@ const previewing = () => !!notesPreview && !notesPreview.hidden;
 // following the List field as chosen.
 app.taskTextPage = () => {
   const id = document.getElementById('task-edit-id' + app.sfx)?.value;
-  // listGoing: null while the List field names the task's own list.
+  // listGoing: null while the List field names the task's own list; the
+  // list it names otherwise, whose space ("store") the text is from.
+  const going = app.listGoing?.() ?? null;
   return taskTextPage(id ? app.st.tasks.find(t => t.id === id) : null, app.appEl?.dataset.privateFolder, app.editPrivate(),
-    (app.listGoing?.() ?? null) !== null);
+    going !== null, app.listChoices?.find(l => l.ref === going)?.store);
 };
 // Another list, another space its links resolve from: shown again.
 app.listSelect?.addEventListener('change', () => { if (previewing()) fetchNotesPreview(); });

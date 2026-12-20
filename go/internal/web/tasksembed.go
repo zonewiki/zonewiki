@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -341,6 +342,11 @@ type listChoice struct {
 	// space's name), and what the screen calls that space (SpaceTitle).
 	Space      string `json:"space"`
 	SpaceTitle string `json:"space_title"`
+	// Store: under SpaceStores the key of the space its tasks' texts
+	// resolve their links from (place.OwnerSpace, as a task's "space":
+	// APITask), what a new task's text or one moved to the list completes
+	// from (js/completion.js taskTextPage); none under OneStore.
+	Store string `json:"store,omitempty"`
 	// A group's list: the group, and its members, who see it (who of them
 	// its tasks can be given to: WritersSaid, with the people).
 	Group   string   `json:"group,omitempty"`
@@ -376,7 +382,16 @@ func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following stri
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
 		SpaceTitle: sv.wk.Access.SpaceTitle(sv.wk.Access.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.Access.ListMembers(l), Following: following,
 		Owns:  !l.Private() && sv.wk.Access.OwnsTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)),
-		Reads: !sv.wk.Access.CanWriteList(user, l)}
+		Reads: !sv.wk.Access.CanWriteList(user, l), Store: listStore(sv.wk.Store.Layout(), l.Owner)}
+}
+
+// listStore: listChoice's Store of a list of owner under l.
+func listStore(l place.StoreLayout, owner taskmodel.Owner) string {
+	if l != place.SpaceStores {
+		return ""
+	}
+	key, _ := place.OwnerSpace(owner)
+	return key
 }
 
 // noListHTML: what stands in the place of an embed whose list=<ref> no

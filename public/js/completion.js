@@ -48,12 +48,16 @@ export function linkFromPage(page) {
 // of the task's space (its "space") where that is a store's key under the
 // page's layout and the dialog's List field still names the task's list
 // (not moved), so offers are written and chosen as from there, as the
-// server resolves its links; else (one store, a new task, one moved to
-// another list) one of privateFolder (the user's) where the list chosen
-// is private (isPrivate), '' (no page: the shared pages) for others.
-export function taskTextPage(task, privateFolder, isPrivate, moved = false) {
-  const page = task?.space && !moved ? `${task.space}/task` : '';
-  if (page && storeOf(layoutOf(document.body?.dataset), page)?.key === task.space) return page;
+// server resolves its links; for a new task or one moved to another list
+// one of that list's space (listStore: its choice's "store") where that
+// is a store's key; else (one store, a list without one) one of
+// privateFolder (the user's) where the list chosen is private
+// (isPrivate), '' (no page: the shared pages) for others.
+export function taskTextPage(task, privateFolder, isPrivate, moved = false, listStore = '') {
+  const layout = layoutOf(document.body?.dataset);
+  const space = moved || !task ? listStore : task.space;
+  const page = space ? `${space}/task` : '';
+  if (page && storeOf(layout, page)?.key === space) return page;
   return isPrivate && privateFolder ? `${privateFolder}/task` : '';
 }
 

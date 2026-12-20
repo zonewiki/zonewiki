@@ -173,7 +173,6 @@ def test_every_preview_names_the_page_it_renders_for():
     assert calls
     for name, line in calls:
         assert "/api/preview?page=" in line, f"{name}: {line.strip()}"
-    assert "note_lists: [app.listGoing" in (js / "tasknotes.js").read_text(encoding="utf-8")
 
 
 def completion_fix1(layout: str, pages: list, body: str):
@@ -243,5 +242,99 @@ def test_a_moved_tasks_text_completes_from_the_list_chosen():
     assert completion_fix1("spaces", [], body) == ["", "~/alice/home/task", "dev/task"]
     got = completion_fix1("spaces", ["~/alice/journal/je", "main/e"], "out(C.pageMatches('e', { page: C.taskTextPage({space: '~/alice/home'}, '~/alice/home', false, true) }));")
     assert got == ["main/e"]
-    # The dialog says moved by listGoing (null: the task's own list).
-    assert "app.editPrivate(),\n    (app.listGoing?.() ?? null) !== null);" in (REPO / "public" / "js" / "tasknotes.js").read_text(encoding="utf-8")
+
+
+def test_a_new_or_moved_tasks_text_completes_from_the_chosen_lists_space():
+    # The list's choice names its space's store (listChoice "store", under a
+    # store per space only): a private space's list completes from that
+    # space, not the personal one; a group's list from the group's, not only
+    # main. Without a store (one store, an older choice) as before.
+    body = ("out([C.taskTextPage(null, '~/alice/home', true, true, '~/alice/journal'),"
+            " C.taskTextPage({space: '~/alice/home'}, '~/alice/home', false, true, 'dev'),"
+            " C.taskTextPage({space: 'dev'}, '~/alice/home', false, false, 'ops'),"
+            " C.taskTextPage(null, '~/alice/home', false, true, undefined),"
+            " C.taskTextPage(null, '~/alice/home', true, true, 'spaces/x')]);")
+    assert completion_fix1("spaces", [], body) == ["~/alice/journal/task", "dev/task", "dev/task", "", "~/alice/home/task"]
+    assert completion_fix1("one", [], body.replace("~/alice/home", "spaces/~/alice")) == ["spaces/~/alice/task", "", "", "", "spaces/~/alice/task"]
+    got = completion_fix1("spaces", ["dev/de", "main/e", "ops/oe"], "out(C.pageMatches('e', { page: C.taskTextPage(null, '', false, true, 'dev') }));")
+    assert got == ["dev/de", "main/e"]
+
+
+@functools.cache
+def _tasknotes() -> Path:
+    # tasknotes.js as .mjs beside the completion copy; what reaches the DOM
+    # or the field's editor stubbed: the surface hands back what it is given.
+    work = _completion().parent
+    js = REPO / "public" / "js"
+    src = (js / "tasknotes.js").read_text(encoding="utf-8")
+    for name in ("surface-markdown", "mdtext", "figures", "html", "tasktexts", "completion"):
+        src = src.replace(f"./{name}.js", f"./{name}.mjs")
+    (work / "tasknotes.mjs").write_text(src, encoding="utf-8")
+    (work / "surface-markdown.mjs").write_text(
+        "export const markdownSurface = (el, opts) => (globalThis.surfaceOpts = opts, { getText: () => 'see [[x]]', focus() {}, fit() {},"
+        " element: { hidden: false, offsetHeight: 10, addEventListener() {} } });\n", encoding="utf-8")
+    (work / "figures.mjs").write_text("export const renderFigures = () => {};\n", encoding="utf-8")
+    (work / "html.mjs").write_text("export const html = () => ''; export const putHtml = () => {}; export const trusted = x => x;\n", encoding="utf-8")
+    (work / "tasktexts.mjs").write_text("export const highlightIn = () => {};\n", encoding="utf-8")
+    return work / "tasknotes.mjs"
+
+
+def tasknotes_6b5(layout: str, task_id: str, going, private: bool):
+    """What the task dialog's notes (tasknotes.js initTaskNotes) complete
+    as if on (the surface's page) and send the preview as note_lists, for
+    the task task_id ('' a new one) with the List field going to going
+    (null: the task's own list) and the list chosen private or not."""
+    script = (
+        f"globalThis.document = {{ body: {{ dataset: {json.dumps({'layout': layout} if layout == 'spaces' else {})} }},"
+        f" getElementById: id => ({{ 'task-edit-id': {{ value: {json.dumps(task_id)} }},"
+        " 'task-edit-preview': { hidden: true, style: {}, focus() {}, addEventListener() {} } })[id] ?? null };"
+        "let sent = null; globalThis.fetch = async (url, o) => { sent = JSON.parse(o.body); return { ok: false }; };"
+        f"const N = await import({json.dumps(_tasknotes().as_uri())});"
+        "const home = " + json.dumps("~/alice/home" if layout == "spaces" else "spaces/~/alice") + ";"
+        "const app = { sfx: '', modal: { querySelectorAll: () => [] }, descTextarea: {}, listSelect: { addEventListener() {} },"
+        f" listGoing: () => {json.dumps(going)}, editPrivate: () => {json.dumps(private)}, opening: () => {{}},"
+        " st: { tasks: [{ id: 't1', space: 'dev' }] }, appEl: { dataset: { privateFolder: home } },"
+        " listChoices: [{ ref: 'dev/todo', store: 'dev' }, { ref: 'private/journal/x', store: '~/alice/journal' }, { ref: 'todo', store: 'main' }] };"
+        "const notes = N.initTaskNotes(app); const page = globalThis.surfaceOpts.page();"
+        "notes.setNotesPreview(true, false); await new Promise(r => setTimeout(r, 0));"
+        "process.stdout.write(JSON.stringify([page, sent?.note_lists ?? null, sent?.note_tasks ?? null]));"
+    )
+    run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    return json.loads(run.stdout)
+
+
+@pytest.mark.parametrize("task_id, going, private, page, lists", [
+    # The task's own list: from its space; the preview names no list.
+    ("t1", None, False, "dev/task", [None]),
+    # Moved to a private space's list, to the shared one: from that list's space.
+    ("t1", "private/journal/x", True, "~/alice/journal/task", ["private/journal/x"]),
+    ("t1", "todo", False, "main/task", ["todo"]),
+    # A new task in the Inbox ('', no choice): the user's own pages.
+    ("", "", True, "~/alice/home/task", [""]),
+    # A new task in a group's list: that group's space.
+    ("", "dev/todo", False, "dev/task", ["dev/todo"]),
+])
+def test_the_task_dialogs_notes_complete_and_preview_from_the_list_going(task_id, going, private, page, lists):
+    got = tasknotes_6b5("spaces", task_id, going, private)
+    assert got == [page, lists, [task_id]]
+
+
+def test_the_task_dialogs_notes_under_one_store_complete_as_before():
+    # No store per space: the user's folder for a private list, else none.
+    assert tasknotes_6b5("one", "t1", "private/journal/x", True)[0] == "spaces/~/alice/task"
+    assert tasknotes_6b5("one", "", "dev/todo", False)[0] == ""
+    assert tasknotes_6b5("one", "t1", None, False)[0] == ""
+
+
+def test_space_folder_of_agrees_with_the_server_table():
+    # go/internal/access/testdata/spacefolders.json: LinkedFolder of the
+    # rel's place, which the Go side checks; the browser's answer the row's
+    # js_<layout> where it says the browser can't know better.
+    table = json.loads((REPO / "go" / "internal" / "access" / "testdata" / "spacefolders.json").read_text(encoding="utf-8"))
+    cases = [(r, l) for r in table["rows"] for l in LAYOUTS]
+    assert cases
+    got = run_js("out(%s.map(([l, rel]) => T.spaceFolderOf(l, rel)));" % json.dumps([[LAYOUTS[l], r["rel"]] for r, l in cases]))
+    bad = [(r["rel"], l, g, r.get("js_" + l, r[l])) for (r, l), g in zip(cases, got) if g != r.get("js_" + l, r[l])]
+    assert not bad
+    assert all("why" in r for r in table["rows"] if "js_one" in r or "js_spaces" in r)
