@@ -56,8 +56,9 @@ type StateReport struct {
 	// as written: no folder of the new layout holds what they hid.
 	NoshareDropped []string
 	// DraftsArchived: the drafts left in the archive alone (older than
-	// pages' 30 days, an orphan's page's, one that doesn't read), by their
-	// names relative to .zone.
+	// pages' 30 days, an orphan's page's, one that doesn't parse, the
+	// older of two that take one new name), by their names relative to
+	// .zone, sorted. A draft that can't be read refuses the run instead.
 	DraftsArchived []string
 }
 
@@ -223,13 +224,19 @@ func (pl *Plan) noshare(spec string) (string, []string) {
 
 // noshareFolders: where a noshare folder of the old layout (as people
 // reads it: lower case, no slashes around) goes, each written as a
-// noshare folder entry: one that holds spaces' folders (spaces/,
-// spaces/~/alice/ with her private spaces, the top) or is a space's own
-// to every store it holds, so what it hid stays hidden; any other to the
+// noshare folder entry. The users' folder (spaces/~/) and a user's
+// (spaces/~/alice/) to the one prefix the new layout keeps those private
+// trees under (~/, ~/alice/: usersPrefix), so a home or private space
+// made after the format is hidden as the old entry hid it; another
+// folder that holds spaces' folders (spaces/, the top) or is a space's
+// own to every store it holds today, a fixed list; any other to the
 // folder Moved gives; none for an orphan's. Names folded as the old
 // layout and noshare fold them (place.FoldName).
 func (pl *Plan) noshareFolders(folder string) []string {
 	clean := place.FoldName(path.Clean(folder))
+	if prefix, ok := usersPrefix(clean); ok {
+		return []string{prefix + "/"}
+	}
 	var held []string
 	for _, sp := range pl.Spaces {
 		if old := place.FoldName(sp.Old); old == clean || strings.HasPrefix(old, clean+"/") {
@@ -245,6 +252,22 @@ func (pl *Plan) noshareFolders(folder string) []string {
 	return nil
 }
 
+// usersPrefix: the folder the new layout keeps the private trees under
+// that the old layout's folder (folded) holds: the users' (spaces/~ to ~)
+// or one user's (spaces/~/alice to ~/alice), whether or not that user is
+// there today; false for any other folder.
+func usersPrefix(folder string) (string, bool) {
+	users, _ := place.OneStore.UsersFolder()
+	if folder == users {
+		return place.SpaceStores.UsersFolder()
+	}
+	user, ok := strings.CutPrefix(folder, users+"/")
+	if !ok || user == "" || strings.Contains(user, "/") {
+		return "", false
+	}
+	return place.SpaceStores.PrivateStoresFolder(user)
+}
+
 // draftsDir: the folder of the drafts users left, in .zone
 // (pages.LeftDraftsDir's).
 const draftsDir = "drafts"
@@ -254,11 +277,14 @@ const draftsDir = "drafts"
 // (Text, from the old rel): the base is then the rewritten page's text
 // where the draft was made from the page's text at the old head, so the
 // next edit merges against the rewritten page and a save drops it as
-// before. Older than pages keeps a draft, of a page that is an orphan's,
-// one that doesn't read, or one whose new name another draft took first:
-// left in the archive alone and reported, never laid out. A file not
-// named as a draft is copied as it is.
+// before. Where two drafts take one new name (spaces/Dev/x and
+// spaces/dev/x), the newer by its time is laid out. A draft that doesn't
+// parse, one older than pages keeps a draft, one of a page that is an
+// orphan's, and the older of two that take one name: left in the archive
+// alone and reported, never laid out. A file not named as a draft is
+// copied as it is; one that can't be read refuses the run.
 func drafts(in StateIn, out *StateOut) error {
+	laid := map[string]draftMoved{} // by new name
 	err := fs.WalkDir(in.Old, draftsDir, func(name string, e fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && name == draftsDir {
 			return fs.SkipDir
@@ -276,34 +302,57 @@ func drafts(in StateIn, out *StateOut) error {
 			return err
 		}
 		to, ok := in.Plan.draftRekeyed(slug, b, in.Now)
+		to.from = name
 		newName := path.Join(draftsDir, user, strings.TrimSuffix(to.rel, ".md")+".json")
-		if _, taken := out.Write[newName]; !ok || taken {
-			out.Archive = append(out.Archive, name)
-			out.Report.DraftsArchived = append(out.Report.DraftsArchived, name)
-			return nil
-		}
-		out.Write[newName] = to.text
-		if newName != name {
-			out.Archive = append(out.Archive, name)
+		if lost, any := layDraft(laid, newName, to, ok); any {
+			out.Archive = append(out.Archive, lost)
+			out.Report.DraftsArchived = append(out.Report.DraftsArchived, lost)
 		}
 		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("the drafts users left can't be read, so they can't be carried over: %w", err)
 	}
+	for newName, d := range laid {
+		out.Write[newName] = d.text
+		if newName != d.from {
+			out.Archive = append(out.Archive, d.from)
+		}
+	}
+	slices.Sort(out.Report.DraftsArchived)
 	return nil
 }
 
-// draftMoved: a draft as draftRekeyed makes it: its page's new rel, and
-// the file's text.
+// layDraft: lays the draft to (ok: draftRekeyed laid it out) under
+// newName in laid, the newer by its time where another took that name
+// first; the old name of the draft that goes to the archive alone, if any.
+func layDraft(laid map[string]draftMoved, newName string, to draftMoved, ok bool) (string, bool) {
+	other, taken := laid[newName]
+	switch {
+	case !ok:
+		return to.from, true
+	case !taken:
+		laid[newName] = to
+		return "", false
+	case to.at.After(other.at):
+		laid[newName] = to
+		return other.from, true
+	}
+	return to.from, true
+}
+
+// draftMoved: a draft as draftRekeyed makes it: its page's new rel, the
+// file's text, the draft's time, and the old file's name (drafts').
 type draftMoved struct {
 	rel  string
 	text []byte
+	at   time.Time
+	from string
 }
 
 // draftRekeyed: the draft of the page slug (the file's text b) moved and
 // rewritten for the new layout; false where it stays in the archive
-// alone: it doesn't read, is expired at now, or its page is an orphan's.
+// alone: it doesn't parse, is expired at now, or its page is an orphan's.
 func (pl *Plan) draftRekeyed(slug string, b []byte, now time.Time) (draftMoved, bool) {
 	var d pages.LeftDraft
 	if err := json.Unmarshal(b, &d); err != nil || d.ExpiredAt(now) {
@@ -319,7 +368,7 @@ func (pl *Plan) draftRekeyed(slug string, b []byte, now time.Time) (draftMoved, 
 		d.Base, _ = Text(pl, oldRel, d.Base)
 	}
 	text, err := json.Marshal(d)
-	return draftMoved{rel: newRel, text: text}, err == nil
+	return draftMoved{rel: newRel, text: text, at: d.At}, err == nil
 }
 
 // tasksCheckedName: the tasks-checked mark in .zone (tasks'

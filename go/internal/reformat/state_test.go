@@ -50,7 +50,7 @@ func TestReformatNoshareSpanningExpanded(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
 		"config": "noshare = #private, spaces/, Spaces/~/Alice/, notes/, spaces/dev/sub/, spaces/dev/\n"})
 	s := reformatStateConfig(t, out)
-	want := []string{"devs/", "~/alice/home/", "~/alice/journal/", "~/bob/home/", "main/notes/", "devs/sub/"}
+	want := []string{"devs/", "~/alice/home/", "~/alice/journal/", "~/bob/home/", "~/alice/", "main/notes/", "devs/sub/"}
 	if !slices.Equal(s.NoshareFolder, want) || !s.NoshareTags["private"] {
 		t.Errorf("noshare folders %v, tags %v; want %v and private", s.NoshareFolder, s.NoshareTags, want)
 	}
@@ -59,17 +59,38 @@ func TestReformatNoshareSpanningExpanded(t *testing.T) {
 	}
 }
 
-// A noshare folder of an orphan's is dropped and reported as written:
-// no folder of the new layout holds what it hid; one that names no
+// A noshare folder of the users' or of one user's names a prefix, not
+// today's spaces: a home or private space made after the format is still
+// hidden in sharing mode; a removed user's (ghost) keeps its prefix too.
+func TestReformatNoshareUsersPrefixHidesLaterSpaces(t *testing.T) {
+	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
+		"config": "noshare = spaces/~/, Spaces/~/Alice/, spaces/~/ghost/\n"})
+	s := reformatStateConfig(t, out)
+	if want := []string{"~/", "~/alice/", "~/ghost/"}; !slices.Equal(s.NoshareFolder, want) {
+		t.Fatalf("noshare folders %v, want %v", s.NoshareFolder, want)
+	}
+	for _, later := range []string{"~/carol/home/x", "~/alice/later/x"} {
+		if !slices.ContainsFunc(s.NoshareFolder, func(f string) bool { return strings.HasPrefix(later, f) }) {
+			t.Errorf("%s, made after the format, is not hidden by %v", later, s.NoshareFolder)
+		}
+	}
+	if alice := s.NoshareFolder[1]; !strings.HasPrefix("~/alice/later/x", alice) || strings.HasPrefix("~/bob/home/x", alice) {
+		t.Errorf("alice's entry %q should hide her later spaces and not bob's", alice)
+	}
+}
+
+// A noshare folder of an orphan's (an ended space's) is dropped and
+// reported as written: no folder of the new layout holds what it hid;
+// one that names no
 // folder ("/", which hides nothing) stays as written.
 func TestReformatNoshareOrphanDropped(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
-		"config": "noshare = #x, spaces/~/ghost/, /, spaces/dev/\n"})
+		"config": "noshare = #x, spaces/gone/, /, spaces/dev/\n"})
 	if got := string(out.Write["config"]); got != "noshare = #x, /, devs/\n" {
 		t.Errorf("config %q", got)
 	}
-	if !slices.Equal(out.Report.NoshareDropped, []string{"spaces/~/ghost/"}) {
-		t.Errorf("dropped %v, want spaces/~/ghost/", out.Report.NoshareDropped)
+	if !slices.Equal(out.Report.NoshareDropped, []string{"spaces/gone/"}) {
+		t.Errorf("dropped %v, want spaces/gone/", out.Report.NoshareDropped)
 	}
 }
 
@@ -148,8 +169,9 @@ func TestReformatDraftRekeyedAndRewritten(t *testing.T) {
 }
 
 // A draft older than pages keeps one, of an orphan's page, one that
-// doesn't read, and a second that would take another's new name stay in
-// the archive alone, reported; a file not named as a draft is copied.
+// doesn't parse, and the older of two that take one new name (whichever
+// the walk meets first) stay in the archive alone, reported; a file not
+// named as a draft is copied.
 func TestReformatOldDraftArchiveOnly(t *testing.T) {
 	now := time.Now()
 	fresh := reformatStateDraft(t, "x", "", now)
@@ -157,20 +179,28 @@ func TestReformatOldDraftArchiveOnly(t *testing.T) {
 		"drafts/alice/old.json":                  reformatStateDraft(t, "x", "", now.AddDate(0, 0, -31)),
 		"drafts/alice/spaces/~/ghost/x.json":     fresh,
 		"drafts/alice/broken.json":               "{",
-		"drafts/bob/spaces/Dev/x.json":           fresh,
-		"drafts/bob/spaces/dev/x.json":           fresh,
+		"drafts/bob/spaces/Dev/x.json":           reformatStateDraft(t, "older", "", now.Add(-time.Hour)),
+		"drafts/bob/spaces/dev/x.json":           reformatStateDraft(t, "newer", "", now),
+		"drafts/carol/spaces/Dev/x.json":         reformatStateDraft(t, "newer", "", now),
+		"drafts/carol/spaces/dev/x.json":         reformatStateDraft(t, "older", "", now.Add(-time.Hour)),
 		"drafts/bob/notes.txt":                   "kept",
 		"drafts/_/spaces/~/alice/journal/a.json": fresh,
 	})
-	archived := []string{"drafts/alice/broken.json", "drafts/alice/old.json", "drafts/alice/spaces/~/ghost/x.json", "drafts/bob/spaces/dev/x.json"}
+	archived := []string{"drafts/alice/broken.json", "drafts/alice/old.json", "drafts/alice/spaces/~/ghost/x.json", "drafts/bob/spaces/Dev/x.json", "drafts/carol/spaces/dev/x.json"}
 	if got := slices.Sorted(slices.Values(out.Report.DraftsArchived)); !slices.Equal(got, archived) {
 		t.Errorf("archived drafts %v, want %v", got, archived)
 	}
-	written := []string{"drafts/_/~/alice/journal/a.json", "drafts/bob/devs/x.json"}
+	written := []string{"drafts/_/~/alice/journal/a.json", "drafts/bob/devs/x.json", "drafts/carol/devs/x.json"}
 	if got := slices.Sorted(maps.Keys(out.Write)); !slices.Equal(got, written) {
 		t.Errorf("written %v, want %v", got, written)
 	}
-	if want := append(slices.Clone(archived), "drafts/_/spaces/~/alice/journal/a.json", "drafts/bob/spaces/Dev/x.json"); !reflect.DeepEqual(out.Archive, slices.Sorted(slices.Values(want))) {
+	for _, name := range written[1:] {
+		var d pages.LeftDraft
+		if err := json.Unmarshal(out.Write[name], &d); err != nil || d.Content != "newer" {
+			t.Errorf("%s has %q (%v), want the newer draft", name, d.Content, err)
+		}
+	}
+	if want := append(slices.Clone(archived), "drafts/_/spaces/~/alice/journal/a.json", "drafts/bob/spaces/dev/x.json", "drafts/carol/spaces/Dev/x.json"); !reflect.DeepEqual(out.Archive, slices.Sorted(slices.Values(want))) {
 		t.Errorf("archive %v, want %v", out.Archive, slices.Sorted(slices.Values(want)))
 	}
 }
