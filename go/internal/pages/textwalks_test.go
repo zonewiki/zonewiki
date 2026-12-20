@@ -86,8 +86,8 @@ func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to pla
 		if ok && href == r.Link {
 			continue
 		}
-		if ok && r.HTML {
-			href, ok = attrHref(href, r.Srcset)
+		if ok && r.html {
+			href, ok = AttrHref(href, r.srcset)
 		}
 		if !ok {
 			return "", fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.Link, oldSlug, newSlug)
@@ -244,5 +244,79 @@ func TestTakenTextEditsSameAsBefore(t *testing.T) {
 	}
 	if changed == 0 || refused == 0 {
 		t.Errorf("the table proves little: %d texts changed, %d refused", changed, refused)
+	}
+}
+
+// textWalksSpaceRel: a OneStore rel as SpaceStores names the same page
+// (the test's own mapping; the format step's is moved, design-6c).
+func textWalksSpaceRel(rel string) string {
+	if inner, ok := strings.CutPrefix(rel, "spaces/"); ok {
+		return inner
+	}
+	return "main/" + rel
+}
+
+// WalkLinks reads with the funcs' one side and writes with their other:
+// links of a page in dev read under OneStore (from the wiki's top) are
+// written under SpaceStores from the page's new rel (bare within dev,
+// "/main/…" into the main space), each in its form, the words, anchors
+// and titles kept; a link the funcs leave, an image and code stay.
+func TestWalkLinksReadsOneSideWritesAnother(t *testing.T) {
+	t.Parallel()
+	oldRel, newRel := "spaces/dev/notes/p", "dev/notes/p"
+	from, _ := place.FromPage(place.OneStore, oldRel)
+	to, _ := place.FromPage(place.SpaceStores, newRel)
+	link := func(m string) string {
+		l := mdtext.ParseWikilink(m)
+		cands := place.LinkCandidates(from, strings.TrimSpace(l.Page))
+		if cands == nil {
+			return m
+		}
+		rel := textWalksSpaceRel(cands[0])
+		if l.Page = place.LinkFor(to, rel[strings.LastIndex(rel, "/")+1:], rel); l.Page == "" {
+			return m
+		}
+		return l.String()
+	}
+	href := func(h string) (string, bool) {
+		rel, form, ok := place.ResolveHref(from, h)
+		if !ok {
+			return "", false
+		}
+		out := place.HrefFor(to, textWalksSpaceRel(rel), form)
+		return out, out != "" && out != h
+	}
+	text := "[[idea]] [[spaces/dev/plan|p]] [[spaces/dev/plan#h]] [[https://x]]\n" +
+		"[a](../plan.md#h \"T\") [b](/page/idea) [c](/page/spaces/dev/plan) [d](https://example.com/x) ![i](../plan.md)\n" +
+		"`[[idea]]` `[e](/page/idea)`\n"
+	want := "[[/main/idea]] [[plan|p]] [[plan#h]] [[https://x]]\n" +
+		"[a](../plan.md#h \"T\") [b](/page/main/idea) [c](/page/dev/plan) [d](https://example.com/x) ![i](../plan.md)\n" +
+		"`[[idea]]` `[e](/page/idea)`\n"
+	if got := WalkLinks(text, link, href); got != want {
+		t.Errorf("read under OneStore, written under SpaceStores:\n got %q\nwant %q", got, want)
+	}
+}
+
+// UploadRefs tells a link in raw HTML (an attribute the render reads, a
+// srcset's value) from a markdown one, so that a caller of WalkUploads
+// escapes what it writes there (AttrHref), as TakenText does for
+// relative ones.
+func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
+	t.Parallel()
+	text := "![m](/_assets/m.png) [x]: /_assets/r.png <img src=\"/_assets/h.png\" srcset=\"/_assets/s1.png 1x, /uploads/dev/s2.png 2x\">\n" +
+		"<a href=/_assets/u.png>u</a> <video poster='/_assets/p.png'></video> <https://wiki.example.org/_assets/auto.png> `<img src=\"/_assets/c.png\">`\n"
+	masked, _ := mdtext.MaskCode(text)
+	var got []string
+	for _, r := range UploadRefs(masked, "wiki.example.org", nil) {
+		got = append(got, fmt.Sprintf("%s html=%v srcset=%v", r.File, r.HTML, r.Srcset))
+	}
+	want := []string{"m.png html=false srcset=false", "r.png html=false srcset=false", "h.png html=true srcset=false",
+		"s1.png html=true srcset=true", "s2.png html=true srcset=true", "u.png html=true srcset=false",
+		"p.png html=true srcset=false", "auto.png html=false srcset=false"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the refs:\n got %q\nwant %q", got, want)
+	}
+	if esc, ok := AttrHref("../_assets/a&b.png?v=1,2", true); !ok || esc != "../_assets/a&amp;b.png" {
+		t.Errorf("a srcset's link escaped: %q, %v", esc, ok)
 	}
 }

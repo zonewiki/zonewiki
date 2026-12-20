@@ -22,12 +22,14 @@ import (
 // upload: the bytes it is written in (start, end), the link they hold as
 // the render resolves it (Link: a markdown destination as written,
 // escapes and all; an HTML attribute's value decoded), and whether it is
-// in an HTML attribute (HTML; a srcset's or not), where what replaces it
-// is escaped (attrHref).
+// in an HTML attribute (a srcset's or not), where what replaces it is
+// escaped (AttrHref). The format step leaves these links as written and
+// reads Link alone, to check each names the same file after (design-6c,
+// section 3).
 type RelUploadRef struct {
 	start, end   int
 	Link         string
-	HTML, Srcset bool
+	html, srcset bool
 }
 
 // relativeUploadRefs: every link in masked (a page's text, code masked)
@@ -190,13 +192,15 @@ func movedUploadHref(l place.StoreLayout, copies map[string]string, newSlug stri
 	return u + keep, u != ""
 }
 
-// attrHref: href escaped for an HTML attribute's value as the render
-// escapes what it writes there (render.SafeUploadURL); where that refuses it,
+// AttrHref: href, a link to an upload written into a raw-HTML attribute
+// (a srcset's or not: UploadRef.HTML, .Srcset), escaped for its value as
+// the render escapes what it writes there (render.SafeUploadURL); where
+// that refuses it,
 // the same address with what follows its name dropped, then with its
 // last byte percent-encoded (an end "-", "/id", "ping" or "srcdoc" the
 // render won't write; ResolveUpload and the routes decode it). ok false:
 // none of them can be written.
-func attrHref(href string, srcset bool) (string, bool) {
+func AttrHref(href string, srcset bool) (string, bool) {
 	if esc, ok := render.SafeUploadURL(href, srcset); ok {
 		return esc, true
 	}

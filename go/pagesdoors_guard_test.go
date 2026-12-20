@@ -40,9 +40,9 @@ var pagesNotForDoors = []string{
 	// references in a text, the staging folder's prefix.
 	"StagingPrefix", "TakenText", "UploadPlan", "UploadRefs",
 	// The text walks of a move's links and uploads, split by side for the
-	// format step (design-6c, 6c0), what they hand their funcs, and the
-	// overlap they refuse.
-	"WalkLinks", "WalkUploads", "UploadRef", "RelUploadRef", "ErrUploadLinksOverlap",
+	// format step (design-6c, 6c0), what they hand their funcs, how a
+	// raw-HTML link is escaped, and the overlap they refuse.
+	"WalkLinks", "WalkUploads", "UploadRef", "RelUploadRef", "AttrHref", "ErrUploadLinksOverlap",
 	// An error's detail for the log, the first of two errors.
 	"ErrLogDetail", "ErrOrElse",
 	// The bases an edit's merge keeps, their count and size.

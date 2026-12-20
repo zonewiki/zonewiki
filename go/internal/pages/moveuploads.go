@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -305,12 +306,16 @@ func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) f
 // address is (start, end: the bytes it spans), the wiki's own address
 // before it as written (Site; "" for a path alone), the space's folder
 // ("spaces/dev"; "" for the main space's), the file's name, and what
-// follows the name (Keep: a ?query, a #fragment), kept as it is.
+// follows the name (Keep: a ?query, a #fragment), kept as it is, and
+// whether it is in a raw-HTML tag's link attribute (HTML: one
+// render.AttrLinks reads, or a srcset's value; Srcset), where what
+// replaces it is to be escaped (AttrHref).
 type UploadRef struct {
 	start, end         int
 	Site, Folder, File string
 	Keep               string
 	Addr               bool // in the /uploads/… form (UploadsPrefix)
+	HTML, Srcset       bool
 }
 
 // The forms of a link to an upload, beside OwnUploadRE and UploadPath
@@ -374,8 +379,28 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 			}
 		}
 	}
+	markInHTML(masked, refs)
 	slices.SortFunc(refs, func(a, b UploadRef) int { return a.start - b.start })
 	return refs
+}
+
+// markInHTML: refs (in masked) that are in raw HTML marked so (HTML): in
+// a link attribute render.AttrLinks reads, or in a srcset's value
+// (Srcset too).
+func markInHTML(masked string, refs []UploadRef) {
+	mark := func(start, end int, srcset bool) {
+		for i, r := range refs {
+			if start <= r.start && r.end <= end {
+				refs[i].HTML, refs[i].Srcset = true, r.Srcset || srcset
+			}
+		}
+	}
+	for _, a := range render.AttrLinks([]byte(masked)) {
+		mark(a.Start, a.End, a.Srcset)
+	}
+	for _, m := range srcsetRE.FindAllStringSubmatchIndex(masked, -1) {
+		mark(m[0], m[1], true)
+	}
 }
 
 // srcsetRefs: each address in a srcset's value (masked[start:end]),
@@ -553,8 +578,8 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 		if ok && href == r.Link {
 			return "", false, nil
 		}
-		if ok && r.HTML {
-			href, ok = attrHref(href, r.Srcset)
+		if ok && r.html {
+			href, ok = AttrHref(href, r.srcset)
 		}
 		if !ok {
 			return "", false, fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.Link, oldSlug, newSlug)
