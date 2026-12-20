@@ -1106,22 +1106,6 @@ func (ac *Access) UnseenAtTop(user Asker) ([]string, error) {
 	return out, nil
 }
 
-// nameGoesOn: after a path privateNameRE found in a commit message, at a
-// space, the name goes on: an upload's name may hold spaces ("Upload
-// spaces/~/alice/_assets/Arztbrief März.pdf"), so the words after it are
-// its until one that goes on with Zonewiki's message (" to ", " (MCP)" …).
-func nameGoesOn(rest string) bool {
-	if !strings.HasPrefix(rest, " ") || len(rest) < 2 {
-		return false
-	}
-	for _, w := range []string{"to ", "into ", "as ", "and ", "in ", "from ", "("} {
-		if strings.HasPrefix(rest[1:], w) {
-			return false
-		}
-	}
-	return true
-}
-
 // sameLength: s in small letters, each letter in its place: one whose
 // small form takes another number of bytes stays as it is, so that a
 // place in the result is the same place in s.
@@ -1132,11 +1116,6 @@ func sameLength(s string) string {
 		}
 		return r
 	}, s)
-}
-
-// pathRune: r may be part of a path's name, as privateNameRE reads one.
-func pathRune(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || strings.ContainsRune("_./-", r)
 }
 
 // HideNames: a commit message for user, the paths in it user may not see
@@ -1152,7 +1131,7 @@ func pathRune(r rune) bool {
 // tells no more) or, in a commit made by hand, without it, each in
 // whatever case the message has it (ReplaceName); then any other path in a private or a group's folder, or
 // of a task's files (privateNameRE, its name going on past a space as
-// nameGoesOn says).
+// place.NameGoesOn says).
 //
 // To who isn't in the main space, the main space's paths among hidden
 // are taken out as well, with the folders they are in.
@@ -1272,25 +1251,12 @@ func (ac *Access) hidePrivateNames(user Asker, sha, msg string) string {
 		if ac.CanSeeInHistoryAt(user, strings.TrimSuffix(name, ".md"), sha) {
 			out.WriteString(name)
 		} else {
-			end = hiddenNameEnd(msg, end)
+			end = place.NameWordsEnd(msg, end)
 			out.WriteString(hiddenAs(name))
 		}
 		last = end
 	}
 	return out.String() + msg[last:]
-}
-
-// hiddenNameEnd: where a hidden name ending at end in msg ends with the
-// words it goes on in.
-func hiddenNameEnd(msg string, end int) int {
-	for nameGoesOn(msg[end:]) {
-		next := strings.IndexByte(msg[end+1:], ' ')
-		if next < 0 {
-			next = len(msg) - end - 1
-		}
-		end += 1 + next
-	}
-	return end
 }
 
 // nextSlash: the place of the next "/" in s after the one at i, -1 for
@@ -1344,7 +1310,7 @@ func ReplaceName(msg, name, as string) string {
 		}
 		before, _ := utf8.DecodeLastRuneInString(msg[:i])
 		after, _ := utf8.DecodeRuneInString(msg[i+len(name):])
-		if (i == 0 || !pathRune(before)) && (i+len(name) == len(msg) || !pathRune(after)) {
+		if (i == 0 || !place.PathRune(before)) && (i+len(name) == len(msg) || !place.PathRune(after)) {
 			out.WriteString(msg[:i] + as)
 		} else {
 			out.WriteString(msg[:i+len(name)])

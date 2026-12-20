@@ -1115,11 +1115,7 @@ func (ac *Access) madeSpacesOnDisk() ([]string, error) {
 // file's name). In any case:
 // PlaceOf judges a path in lower case, so "Spaces/~Alice/x" (a folder made
 // by hand) is alice's too, and is named to no one else either.
-var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + nameClass + `./~-])((?:` + place.SpacesDir + `|` + place.TaskFilesDir + `)/[` + nameClass + `./~-]*[` + nameClass + `/])`)
-
-// nameClass: the letters, digits and marks of a path's name in a commit
-// message (inside a regex's brackets), with "_".
-const nameClass = `\p{L}\p{N}\p{M}_`
+var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + place.PathNameClass + `./~-])((?:` + place.SpacesDir + `|` + place.TaskFilesDir + `)/[` + place.PathNameClass + `./~-]*[` + place.PathNameClass + `/])`)
 
 // taskFileIn: the id of the task whose file rel is under the wiki's
 // layout: under OneStore taskFileAt's; under SpaceStores

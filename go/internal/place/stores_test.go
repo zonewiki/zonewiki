@@ -125,10 +125,13 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 
 // The words of a text that are a store's rels (design-4 4.1): by
 // spelling, case folded, starting after any rune that cannot continue a
-// name (overlapping where one starts inside another), ended by white
-// space, quotes, brackets and trailing punctuation; a store's key alone
-// with its slash, the old spelling under spaces/, %2F and a backslash
-// count; a bare space name and a look-alike tilde do not.
+// name, at "~" or after "%2F" (overlapping where one starts inside
+// another), a path's runes read as privateNameRE reads them (any
+// script's letters), going on past a space as NameGoesOn says; a store's
+// key alone with its slash, the old spelling under spaces/, %2F and a
+// backslash count; a bare space name, "dev / plan" and a look-alike
+// tilde do not; spellings found only as words of stores that may not
+// exist are found as those.
 func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 	t.Parallel()
 	l := place.SpaceStores
@@ -144,22 +147,35 @@ func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 		{"~/\u212alaus/home/x", []w{{"~/\u212alaus/home/x", "~/klaus/home"}, {"\u212alaus/home/x", "klaus"}, {"home/x", "home"}}},
 		{`See "dev/plan", (main/x), [dev/y]; done!`, []w{{"dev/plan", "dev"}, {"main/x", "main"}, {"dev/y", "dev"}}},
 		{"‘dev/plan’: Dev/Plan?", []w{{"dev/plan", "dev"}, {"Dev/Plan", "dev"}}},
-		{"update read/write now", []w{{"read/write", "read"}}},
+		{"update read/write now", []w{{"read/write now", "read"}}},
 		{"[[/dev/plan]] [x](/main/y) ./dev/z", []w{{"dev/plan", "dev"}, {"main/y", "main"}, {"dev/z", "dev"}}},
-		{"[[x|dev/plan]] |main/a| [[dev/b|B]]", []w{{"dev/plan", "dev"}, {"main/a", "main"}, {"dev/b|B", "dev"}}},
-		{"**main/x** _dev/y_ -dev/z #dev/a @dev/b", []w{{"main/x", "main"}, {"dev/y", "dev"}, {"dev/z", "dev"}, {"dev/a", "dev"}, {"dev/b", "dev"}}},
-		{"key=dev/plan path:main/x https://wiki.example/dev/y", []w{{"dev/plan", "dev"}, {"main/x", "main"}, {"dev/y", "dev"}}},
-		{"—dev/plan \u200bmain/x", []w{{"dev/plan", "dev"}, {"main/x", "main"}}},
+		{"[[x|dev/plan]] |main/a| [[dev/b|B]]", []w{{"dev/plan", "dev"}, {"main/a", "main"}, {"dev/b", "dev"}}},
+		{"**main/x**, _dev/y_, -dev/z, #dev/a, @dev/b", []w{{"main/x", "main"}, {"dev/y_", "dev"}, {"dev/z", "dev"}, {"dev/a", "dev"}, {"dev/b", "dev"}}},
+		{"key=dev/plan, path:main/x, https://wiki.example/dev/y", []w{{"dev/plan", "dev"}, {"main/x", "main"}, {"example/dev/y", "example"}, {"dev/y", "dev"}}},
+		{"—dev/plan, \u200bmain/x", []w{{"dev/plan", "dev"}, {"main/x", "main"}}},
 		{"http://localhost/dev/plan", []w{{"localhost/dev/plan", "localhost"}, {"dev/plan", "dev"}}},
 		{"Remove the space ~/alice/secret", []w{{"~/alice/secret", "~/alice/secret"}, {"alice/secret", "alice"}}},
-		{"Move dev/ and main/ away", []w{{"dev/", "dev"}, {"main/", "main"}}},
+		{"Move dev/ and main/ away", []w{{"dev/", "dev"}, {"main/ away", "main"}}},
 		{"spaces/dev/x", []w{{"spaces/dev/x", "dev"}, {"dev/x", "dev"}}},
 		{"spaces/~/alice/journal/x", []w{
 			{"spaces/~/alice/journal/x", "~/alice/journal"}, {"~/alice/journal/x", "~/alice/journal"},
 			{"alice/journal/x", "alice"}, {"journal/x", "journal"}}},
-		{`dev%2Fplan dev%2fplan dev\plan`, []w{{"dev%2Fplan", "dev"}, {"dev%2fplan", "dev"}, {`dev\plan`, "dev"}}},
+		{`dev%2Fplan, dev%2fplan, dev\plan`, []w{{"dev%2Fplan", "dev"}, {"dev%2fplan", "dev"}, {`dev\plan`, "dev"}}},
 		{"～/alice/home/x", []w{{"alice/home/x", "alice"}, {"home/x", "home"}}},
-		{"no rel here: dev, main, ~/alice, spaces/, index.md", nil},
+		{"Moved...dev/secret, e.g.dev/x, foo.dev/plan", []w{{"dev/secret", "dev"}, {"dev/x", "dev"}, {"dev/plan", "dev"}}},
+		{"Done.~/alice/secret/x, foo~/alice/secret/y", []w{
+			{"~/alice/secret/x", "~/alice/secret"}, {"alice/secret/x", "alice"}, {"secret/x", "secret"},
+			{"~/alice/secret/y", "~/alice/secret"}, {"alice/secret/y", "alice"}, {"secret/y", "secret"}}},
+		{"[[Dev/Secret Plan]]", []w{{"Dev/Secret Plan]]", "dev"}}},
+		{"Add dev/計画書, dev/Gehälter", []w{{"dev/計画書", "dev"}, {"dev/Gehälter", "dev"}}},
+		{"Upload ~/alice/home/Arztbrief März.pdf to dev/x", []w{
+			{"~/alice/home/Arztbrief März.pdf", "~/alice/home"}, {"alice/home/Arztbrief März.pdf", "alice"},
+			{"home/Arztbrief März.pdf", "home"}, {"dev/x", "dev"}}},
+		{"~/alice/secret is gone", []w{{"~/alice/secret is gone", "~/alice/secret"}, {"alice/secret is gone", "alice"}}},
+		{"main%2Fdev%2Fplan", []w{{"main%2Fdev%2Fplan", "main"}, {"2Fdev%2Fplan", "2fdev"}, {"dev%2Fplan", "dev"}}},
+		{"spaces/~alice/journal/x, spaces/~/alice/plan.md", []w{
+			{"alice/journal/x", "alice"}, {"journal/x", "journal"}, {"alice/plan.md", "alice"}}},
+		{"no rel here: dev, main, ~/alice, spaces/, index.md, dev / plan", nil},
 		{"", nil},
 	} {
 		got := l.StoreWords(c.text)

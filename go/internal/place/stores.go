@@ -5,7 +5,7 @@ package place
 
 import (
 	"strings"
-	"unicode"
+	"unicode/utf8"
 	"zonewiki/internal/mdtext"
 )
 
@@ -95,30 +95,42 @@ func (l StoreLayout) PromotedSlug(folder, name, date string) string {
 
 // StoreWord: a word of a text that is a rel of a store, as it was spelt.
 type StoreWord struct {
-	Word  string // the word as written, without quotes, brackets or trailing punctuation
+	Word  string // the word as written, with the words its name goes on in (NameWordsEnd)
 	Store string // the key of the store it is a rel of (StoreOf), its case folded
 }
 
 // StoreWords: the words of text that are rels of a store of l, each with
-// its store key, in the order they start. A word may start at any rune
-// that follows one which cannot continue a name (anything but a letter
-// or digit as FoldName folds it, or a dot), or that follows "%2F", so
-// "**main/x**", "[[/dev/plan]]", "[[x|dev/plan]]", "key=dev/plan" and
-// "https://host/dev/plan" each name dev or main; it runs to white space,
-// a quote or a bracket and loses trailing runes other than letters,
-// digits and "/". Words may overlap: one that starts inside another is
-// found too ("main/dev/plan" gives "dev/plan" as well, "~/alice/home/x"
+// its store key, in the order they start. Read by spelling alone, so a
+// text over-names a store, never under; a caller that hides names must
+// be as safe: it shows a word only where its store exists and the reader
+// sees it, and hides every other word, one whose store does not exist
+// too ("spaces/~alice/journal/x" is found only as "alice/journal/x" of
+// the store "alice" and "journal/x" of "journal"; "～/alice/secret/x",
+// "%7E%2Falice%2Fsecret" and a former "spaces/~/alice/plan.md" likewise),
+// and a text it hides where any word it does not show overlaps it.
+//
+// A word may start at any rune that follows one which cannot continue
+// a name (anything but a letter or digit as FoldName folds it), at a
+// "~" anywhere, or after "%2F", so "**main/x**", "[[/dev/plan]]",
+// "[[x|dev/plan]]", "e.g.dev/plan", "key=dev/plan" and
+// "https://host/dev/plan" each name dev or main. Its path runs over the
+// runes of a path's name (PathRune, "~", a backslash, "%2F") to one that
+// ends a name (PathNameClass) or "/", and the word goes on past a space
+// as NameGoesOn says ("dev/Secret Plan]]"), the store read from the path.
+// Words may overlap: one that starts inside another is found too
+// ("main/dev/plan" gives "dev/plan" as well, "~/alice/home/x"
 // "alice/home/x"), since either reading may be the true one
-// ("http://localhost/dev/plan"). A word is read by its spelling alone,
-// its case folded, so a text over-names a store, never under:
-// "Dev/plan" is a rel of "dev", "read/write" one of the store "read"
-// (whether the word means a path is not asked). A store's key alone is
-// a word of it ("~/alice/secret", "dev/"), but a space's name without a
-// slash is not ("dev": that is any word). The old spelling under
-// "spaces/" names the same store ("spaces/dev/x", "spaces/~/alice/home");
-// "%2F" and a backslash are read as "/". Look-alike letters that fold to
-// no ASCII letter (a fullwidth "～" or "ｄ") are not read as one. Under
-// OneStore there are none: the one store "" is no word's.
+// ("http://localhost/dev/plan"). A word's case is folded: "Dev/plan" is
+// a rel of "dev", "read/write" one of the store "read" (whether the word
+// means a path is not asked). A store's key alone is a word of it
+// ("~/alice/secret", "dev/"), but a space's name without a slash is not
+// ("dev": that is any word), nor one with spaces around its slash
+// ("dev / plan", which privateNameRE doesn't read either). The old
+// spelling under "spaces/" names the same store ("spaces/dev/x",
+// "spaces/~/alice/home"); "%2F" and a backslash are read as "/".
+// Look-alikes are not read: letters that fold to no ASCII letter (a
+// fullwidth "～" or "ｄ"), other slashes ("／", "∕", "⁄"), "&#47;" and
+// "%252F". Under OneStore there are none: the one store "" is no word's.
 func (l StoreLayout) StoreWords(text string) []StoreWord {
 	if l != SpaceStores {
 		return nil
@@ -126,10 +138,9 @@ func (l StoreLayout) StoreWords(text string) []StoreWord {
 	var found []StoreWord
 	prev := ' '
 	for i, r := range text {
-		starts := !continuesName(prev) || i >= 3 && strings.EqualFold(text[i-3:i], "%2f")
-		if starts && !endsStoreWord(r) {
-			if w, key, ok := storeWordAt(text[i:]); ok {
-				found = append(found, StoreWord{Word: w, Store: key})
+		if r == '~' || !nameLetter(prev) || i >= 3 && strings.EqualFold(text[i-3:i], "%2f") {
+			if n, key, ok := storeWordAt(text[i:]); ok {
+				found = append(found, StoreWord{Word: text[i : i+n], Store: key})
 			}
 		}
 		prev = r
@@ -137,31 +148,33 @@ func (l StoreLayout) StoreWords(text string) []StoreWord {
 	return found
 }
 
-// storeWordAt: the word of StoreWords that text starts with, and the key
-// of its store under SpaceStores; false where it is no store's rel.
-func storeWordAt(text string) (word, key string, ok bool) {
-	if end := strings.IndexFunc(text, endsStoreWord); end >= 0 {
-		text = text[:end]
+// storeWordAt: the length of the word of StoreWords that text starts
+// with, and the key of its store under SpaceStores; false where it is no
+// store's rel.
+func storeWordAt(text string) (n int, key string, ok bool) {
+	end := 0
+	for end < len(text) {
+		if strings.HasPrefix(strings.ToLower(text[end:min(end+3, len(text))]), "%2f") {
+			end += 3
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(text[end:])
+		if !PathRune(r) && r != '~' && r != '\\' {
+			break
+		}
+		end += size
 	}
-	word = strings.TrimRightFunc(text, func(r rune) bool { return r != '/' && !nameLetter(r) })
-	rel := strings.NewReplacer("%2f", "/", `\`, "/").Replace(FoldName(word))
+	path := strings.TrimRightFunc(text[:end], func(r rune) bool { return r != '/' && r != '\\' && !PathNameRune(r) })
+	rel := strings.NewReplacer("%2f", "/", `\`, "/").Replace(FoldName(path))
 	if !strings.Contains(rel, "/") {
-		return "", "", false
+		return 0, "", false
 	}
 	rel = strings.TrimRight(strings.TrimPrefix(rel, SpacesDir+"/"), "/")
-	key, _, ok = StoreOf(SpaceStores, rel+"/.")
-	return word, key, ok
+	if key, _, ok = StoreOf(SpaceStores, rel+"/."); !ok {
+		return 0, "", false
+	}
+	return NameWordsEnd(text, len(path)), key, true
 }
-
-// endsStoreWord: whether r ends a word of StoreWords: white space, a
-// quote (plain or typographic) or a bracket.
-func endsStoreWord(r rune) bool {
-	return unicode.IsSpace(r) || strings.ContainsRune("\"'`“”‘’„«»()[]{}<>", r)
-}
-
-// continuesName: whether r continues a name before it, so no word of
-// StoreWords starts after it: a letter or digit (nameLetter) or a dot.
-func continuesName(r rune) bool { return r == '.' || nameLetter(r) }
 
 // nameLetter: whether r is, its case folded (FoldName), an ASCII letter
 // or digit.

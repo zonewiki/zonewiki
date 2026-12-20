@@ -100,3 +100,49 @@ const PrivateWord = "private"
 // main space's lists beside a user's own of the same name: a list's address
 // that holds it is no space's.
 const SharedWord = "shared"
+
+// PathNameClass: the letters, digits and marks of a path's name in free
+// text (a commit message), with "_" (inside a regex's brackets), as
+// PathNameRune reads them. It, PathRune and NameGoesOn are the one
+// reading of a path's name in text: access's privateNameRE (OneStore)
+// and StoreLayout.StoreWords (SpaceStores) read by them.
+const PathNameClass = `\p{L}\p{N}\p{M}_`
+
+// PathNameRune: r is of PathNameClass: a letter, digit or mark of any
+// script ("Gehälter", "計画"), or "_".
+func PathNameRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || r == '_'
+}
+
+// PathRune: r may be part of a path's name in free text: PathNameRune,
+// or one of "./-".
+func PathRune(r rune) bool { return PathNameRune(r) || strings.ContainsRune("./-", r) }
+
+// NameGoesOn: after a path found in free text, at a space, the name goes
+// on: an upload's name may hold spaces ("Upload
+// spaces/~/alice/_assets/Arztbrief März.pdf"), so the words after it are
+// its until one that goes on with Zonewiki's message (" to ", " (MCP)" …).
+func NameGoesOn(rest string) bool {
+	if !strings.HasPrefix(rest, " ") || len(rest) < 2 {
+		return false
+	}
+	for _, w := range []string{"to ", "into ", "as ", "and ", "in ", "from ", "("} {
+		if strings.HasPrefix(rest[1:], w) {
+			return false
+		}
+	}
+	return true
+}
+
+// NameWordsEnd: where a name ending at end in text ends with the words
+// it goes on in (NameGoesOn).
+func NameWordsEnd(text string, end int) int {
+	for NameGoesOn(text[end:]) {
+		next := strings.IndexByte(text[end+1:], ' ')
+		if next < 0 {
+			next = len(text) - end - 1
+		}
+		end += 1 + next
+	}
+	return end
+}
