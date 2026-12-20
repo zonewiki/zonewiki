@@ -84,6 +84,8 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		"~/alice/home /x":       "",
 		"~/zed":                 "",
 		"~":                     "",
+		"~alice/journal/x":      "",
+		"~Alice/home/x":         "",
 		" Dev/X":                "dev/x",
 		"~/alice/home":          "~/alice/home",
 		"dev/":                  "dev",

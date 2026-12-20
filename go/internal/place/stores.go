@@ -62,7 +62,7 @@ func StoreFolder(key string) string { return key }
 // where its names are no space's; a space's key alone (a folder) or
 // followed by nothing a slug keeps is the key. The name is trimmed of
 // spaces first; one led by "~" that is no private space's (~/Alice/x,
-// ~/alice/home /x) is "", refused, never slugged into another space's
+// ~/alice/home /x, ~alice/journal/x) is "", refused, never slugged into another space's
 // names (alice/home/x).
 func (l StoreLayout) Slug(name string) string {
 	if l == SpaceStores {
@@ -73,7 +73,7 @@ func (l StoreLayout) Slug(name string) string {
 			}
 			return key
 		}
-		if first, _, _ := strings.Cut(name, "/"); first == UserMark {
+		if strings.HasPrefix(name, UserMark) {
 			return ""
 		}
 	}
