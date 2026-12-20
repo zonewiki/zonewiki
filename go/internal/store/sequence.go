@@ -190,32 +190,35 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 // refused as changed, else Pending, and the parts after it go on: the
 // error says the change is made (pagefiles.MadeInPart). In place
 // without a version (storage.ErrNotCommitted) a part counts as made.
-// After a MayFail write failed, the parts that lose are noted left and
-// not landed (Stopped). A note that fails stops before the next part.
+// A gain that won't land (refused as changed) or whose MayFail write
+// failed is noted with the parts that lose after it left, in the one
+// write: no loss is pending in the intent unless every gain before it
+// is landed or still to be tried. After a failed MayFail write those
+// losses aren't landed (Stopped), the intent removed. A note that
+// fails stops before the next part.
 func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceIntent, parts []seqPart) error {
 	failed := false
 	var held []error // what the parts made with an error said: not committed, a loss left or pending
 	for i, p := range parts {
-		if failed && p.Loses() {
+		if failed && p.Loses() { // noted left with the failed gain
 			s.Stopped = true
 			err := fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
-			return errors.Join(err, in.stop(i))
+			return errors.Join(err, in.remove())
 		}
 		d, err := st.LandWrites(ctx, p.l)
 		s.Parts = append(s.Parts, d)
 		state, end := s.partState(i, p, err)
 		switch {
-		case end != nil && i == 0:
-			if rerr := in.remove(); rerr != nil {
-				oplog.Logf("a sequence %s, nothing landed, its intent not removed: %v", s.ID, rerr)
-			}
-			return end
 		case end != nil:
-			return end
+			return in.ended(parts, i, state, end)
 		case err != nil:
 			held = append(held, err)
 		}
-		if err := in.note(i, state, d.Version); err != nil {
+		var left []int // a MayFail write failed: no loss after it lands
+		if len(d.Failed) > 0 {
+			left = lossesAfter(parts, i)
+		}
+		if err := in.note(i, state, d.Version, left); err != nil {
 			return pagefiles.MadeInPart("a change across stores made in part", err)
 		}
 		if err := st.landStep(StepPart, p.l); err != nil {
@@ -235,7 +238,9 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 
 // partState: the state in the intent of parts[i], p, whose landing
 // answered err (Left and Pending noted in s), or the error that ends
-// the sequence: part 1's as it is, a later gain's made in part.
+// the sequence: part 1's as it is, a later gain's made in part, left
+// where refused as changed (it won't land: nor will the losses after
+// it), else pending, to be tried again.
 func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) {
 	switch {
 	case err == nil:
@@ -250,8 +255,37 @@ func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) 
 	case p.Loses():
 		s.Pending = append(s.Pending, p.Key)
 		return partPending, nil
+	case errors.Is(err, storage.ErrChanged):
+		return partLeft, pagefiles.MadeInPart("a change across stores made in part, a file it was to write changed meanwhile", err)
 	}
-	return "", pagefiles.MadeInPart("a change across stores made in part, the rest landed at the next start", err)
+	return partPending, pagefiles.MadeInPart("a change across stores made in part, the rest landed at the next start", err)
+}
+
+// ended: landParts' answer where parts[i] ended the sequence with end
+// (partState): part 1's, the intent removed (nothing landed); a gain
+// that won't land noted left with the losses after it; one to be tried
+// again as it is, pending.
+func (in *sequenceIntent) ended(parts []seqPart, i int, state string, end error) error {
+	switch {
+	case i == 0:
+		if err := in.remove(); err != nil {
+			oplog.Logf("a sequence %s, nothing landed, its intent not removed: %v", in.f.ID, err)
+		}
+	case state == partLeft:
+		return errors.Join(end, in.note(i, state, "", lossesAfter(parts, i)))
+	}
+	return end
+}
+
+// lossesAfter: the indexes of the parts after parts[i] that lose.
+func lossesAfter(parts []seqPart, i int) []int {
+	var at []int
+	for j := i + 1; j < len(parts); j++ {
+		if parts[j].Loses() {
+			at = append(at, j)
+		}
+	}
+	return at
 }
 
 // sequenceAsked: nil where every part of l may land as far as can be

@@ -103,8 +103,8 @@ type partExpect struct {
 
 // sequenceIntent: an intent written, to be noted and removed.
 type sequenceIntent struct {
-	dir string
-	f   intentFile
+	top, dir string // the wiki's folder, the intent's
+	f        intentFile
 }
 
 // beginSequence: the intent of the sequence id of parts (l cut, with
@@ -120,7 +120,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		return nil, err
 	}
 	files := make([]partFile, len(parts))
-	in := &sequenceIntent{dir: st.StatePath(sequencesFolder, id), f: intentFile{Format: intentFormat, ID: id, Kind: seq.Kind,
+	in := &sequenceIntent{top: st.Cfg.Data, dir: st.StatePath(sequencesFolder, id), f: intentFile{Format: intentFormat, ID: id, Kind: seq.Kind,
 		User: l.User, At: st.Now().UTC().Format(time.RFC3339), Pairs: seq.Pairs}}
 	for i, p := range parts {
 		if files[i], err = st.recordPart(ctx, pages, p, i == 0); err != nil {
@@ -216,10 +216,14 @@ func (st *Store) openPagesNow() (Pages, error) {
 	return st.pageStore.pages, nil
 }
 
-// write: the intent's folder made (0700), files as part-<n>.json for
+// write: the intent's folder made (0700) and synced up to the wiki's,
+// files as part-<n>.json for
 // n >= 2, then intent.json.
 func (in *sequenceIntent) write(files []partFile) error {
 	if err := os.MkdirAll(in.dir, 0o700); err != nil {
+		return err
+	}
+	if err := atomicfile.SyncDirs(in.top, in.dir); err != nil { // its name in .zone/sequences (and those made above) outlive a crash
 		return err
 	}
 	for i := 1; i < len(files); i++ {
@@ -230,25 +234,15 @@ func (in *sequenceIntent) write(files []partFile) error {
 	return writeJSONDurable(filepath.Join(in.dir, "intent.json"), in.f)
 }
 
-// note: part i's state and version written into intent.json.
-func (in *sequenceIntent) note(i int, state string, version storage.Version) error {
+// note: part i's state and version written into intent.json, and the
+// parts at left noted left (never to be landed) in the same write.
+func (in *sequenceIntent) note(i int, state string, version storage.Version, left []int) error {
 	in.f.Parts[i].State, in.f.Parts[i].Version = state, string(version)
-	if err := writeJSONDurable(filepath.Join(in.dir, "intent.json"), in.f); err != nil {
-		return fmt.Errorf("a sequence's intent, noting its part in the store %q: %w", in.f.Parts[i].Store, err)
-	}
-	return nil
-}
-
-// stop: the parts from i on noted left, never to be landed (a write
-// before them failed: what it couldn't gain stays where it was), then
-// the intent removed; where the removal fails they stay left.
-func (in *sequenceIntent) stop(i int) error {
-	for j := i; j < len(in.f.Parts); j++ {
+	for _, j := range left {
 		in.f.Parts[j].State = partLeft
 	}
-	err := writeJSONDurable(filepath.Join(in.dir, "intent.json"), in.f)
-	if rerr := in.remove(); rerr != nil {
-		return errors.Join(err, rerr)
+	if err := writeJSONDurable(filepath.Join(in.dir, "intent.json"), in.f); err != nil {
+		return fmt.Errorf("a sequence's intent, noting its part in the store %q: %w", in.f.Parts[i].Store, err)
 	}
 	return nil
 }
