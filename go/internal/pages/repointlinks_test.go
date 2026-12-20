@@ -24,3 +24,23 @@ func TestRebasedHrefSameDepthIntoPartlyUnseenSpaceKeptRefused(t *testing.T) {
 		}
 	}
 }
+
+// A move re-points a relative href to a page wherever the render reads
+// one under SpaceStores, not only in an inline link: in angle brackets
+// (kept around it), in a reference definition and in raw HTML; refused
+// where the new space's readers don't all see the old one (ops), "/page/"
+// where they do (alice's home).
+func TestRebasedHrefEveryDestinationUnderSpaceStores(t *testing.T) {
+	t.Parallel()
+	cn := linksReadersWiki(t)
+	writePages(t, cn, "dev/plan", "ops/plan")
+	const text = "[i](<../plan.md>) [r]\n\n[r]: ../plan.md\n\n<a href=\"../plan.md\">h</a>\n"
+	for _, c := range []struct{ to, want string }{
+		{"ops/notes/p", "[i](<../../plan.md>) [r]\n\n[r]: ../../plan.md\n\n<a href=\"../../plan.md\">h</a>\n"},
+		{"~/alice/home/notes/p", "[i](</page/dev/plan>) [r]\n\n[r]: /page/dev/plan\n\n<a href=\"/page/dev/plan\">h</a>\n"},
+	} {
+		if got := cn.RebaseLinks(text, "dev/notes/p", c.to, nil); got != c.want {
+			t.Errorf("dev/notes/p → %s:\n got %q\nwant %q", c.to, got, c.want)
+		}
+	}
+}

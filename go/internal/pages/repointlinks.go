@@ -500,11 +500,16 @@ func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]st
 }
 
 // rebaseLinks: RebaseLinks, who sees which place asked under s (a move's:
-// its mover's, SettingsUnder).
+// its mover's, SettingsUnder). Under SpaceStores every destination the
+// render reads is walked (WalkFormatLinks: one in angle brackets, a
+// reference definition's, a raw-HTML link's; an escaped wikilink, words
+// there, left), so none keeps a relative href that names another page
+// from the new folder; under OneStore only inline links, as before
+// (WalkLinks).
 func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) string {
 	from, to := pg.LinksFrom(source), pg.LinksFrom(newSource)
 	readers := pg.PlaceOf(newSource)
-	return WalkLinks(text, func(m string) string {
+	link := func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
 		rel, ok := rebasedRel(from, to, page, moves)
@@ -523,9 +528,16 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 		l = pg.keepWords(s, l, m, readers) // judged by the rel, then written
 		l.Page = link
 		return l.String()
-	}, func(href string) (string, bool) {
+	}
+	href := func(href string) (string, bool) {
 		return pg.rebasedHref(s, from, to, source, newSource, href, moves)
-	})
+	}
+	if to.Layout() != place.SpaceStores {
+		return WalkLinks(text, link, href)
+	}
+	// An HTML attribute's href AttrHref can't write stays as written: a
+	// page's path with "../" or "/page/" before it always can be.
+	return WalkFormatLinks(text, link, href, func(string) {})
 }
 
 // WalkLinks: text with its links outside code re-pointed, the walk of
