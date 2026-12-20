@@ -258,10 +258,14 @@ func TestListingsSpacedDevListNameHidden(t *testing.T) {
 // Where a store can't be opened (dev's folder a file), no listing reads
 // as "nothing there": the folders, the made spaces, the strays and the
 // owners are the error, a task's files are held anywhere (no id is free
-// to claim), and the spaces' list names are unknown (hidden).
+// to claim), and the spaces' list names are unknown (hidden). ghost's
+// only store is broken too: ~ is listed from each user's first store that
+// holds something (alice's from her home), so a broken private space
+// beside it changes no answer of StrayPrivate's and isn't asked; a user
+// folder no store of which can say is the error.
 func TestListingsSpacedFailedListingIsNeverNone(t *testing.T) {
 	ac := listingsSpacedAccess(t)
-	for _, folder := range []string{"dev", "~/alice/journal"} {
+	for _, folder := range []string{"dev", "~/alice/journal", "~/ghost/home"} {
 		mustDo(t, os.RemoveAll(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder))))
 		listingsSpacedWrite(t, ac, folder, "not a folder")
 	}
