@@ -9,10 +9,10 @@ import (
 )
 
 // ListOwner: the owner a task put in a list would have, as a write's
-// "list" names it: the Inbox ("" too) the user's own, a list they see
-// its owner's, a space's general not made yet that space's; none for a
-// list they don't see, one of no name, and the Inbox of one who has
-// none.
+// "list" names it (applyList reads it so): the Inbox ("" too) the user's
+// own, a list they see its owner's, a space's general not made yet that
+// space's for a new task only; none for a list they don't see, one of no
+// name, and the Inbox of one who has none.
 func TestListOwner6b4(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
@@ -27,18 +27,21 @@ func TestListOwner6b4(t *testing.T) {
 		ref  string
 		want taskmodel.Owner
 		ok   bool
+		old  bool // an existing task's (not fresh)
 	}{
-		{alice, "", taskmodel.UserOwner("alice"), true},
-		{alice, "inbox", taskmodel.UserOwner("alice"), true},
-		{alice, board, taskmodel.SharedOwner(), true},
-		{alice, mine, taskmodel.UserOwner("alice"), true},
-		{alice, "dev/general", taskmodel.SpaceOwner("dev"), true},
-		{bob, "dev/general", taskmodel.Owner{}, false},
-		{alice, secret, taskmodel.Owner{}, false},
-		{alice, "nolist", taskmodel.Owner{}, false},
-		{access.Asker{}, "", taskmodel.Owner{}, false},
+		{alice, "", taskmodel.UserOwner("alice"), true, false},
+		{alice, "inbox", taskmodel.UserOwner("alice"), true, false},
+		{alice, board, taskmodel.SharedOwner(), true, false},
+		{alice, mine, taskmodel.UserOwner("alice"), true, false},
+		{alice, "dev/general", taskmodel.SpaceOwner("dev"), true, false},
+		{bob, "dev/general", taskmodel.Owner{}, false, false},
+		{alice, secret, taskmodel.Owner{}, false, false},
+		{alice, "nolist", taskmodel.Owner{}, false, false},
+		{access.Asker{}, "", taskmodel.Owner{}, false, false},
+		{alice, board, taskmodel.SharedOwner(), true, true},
+		{alice, "dev/general", taskmodel.Owner{}, false, true},
 	} {
-		got, ok := cn.ListOwner(c.who, c.ref)
+		got, ok := cn.ListOwner(c.who, c.ref, !c.old)
 		if ok != c.ok || ok && got != c.want {
 			t.Errorf("ListOwner(%q, %q) = %q, %v; want %q, %v", c.who.Name, c.ref, got, ok, c.want, c.ok)
 		}

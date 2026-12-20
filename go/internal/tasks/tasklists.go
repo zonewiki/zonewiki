@@ -125,22 +125,35 @@ func (tk *Tasks) InboxOwner(user access.Asker) access.Owner {
 }
 
 // ListOwner: whose a task user puts in the list ref would be, as a
-// write's "list" names it (applyList, writtenList: a space's general not
-// made yet too): the Inbox's ("" too) their own; false where ref names no
-// list they see, or the Inbox of one who has none. For what depends on
-// where its texts are kept (their links' space); whether user may put a
-// task there is the write's to ask.
-func (tk *Tasks) ListOwner(user access.Asker, ref string) (access.Owner, bool) {
-	ref = tasksyntax.CleanList(ref)
-	lists := tk.TaskLists(user)
-	if ref == "" || tasksyntax.IsInbox(ref, lists) {
-		return taskmodel.UserOwner(user.Name), tk.PrivateFolder(user) != ""
-	}
-	l, ok := tk.writtenList(user, ref, lists, true)
-	if !ok || !tk.CanSeeList(user, l) {
+// write's "list" names it (listWritten, applyList's reading: for a new
+// task, fresh, a space's general not made yet too): the Inbox's ("" too)
+// their own; false where ref names no list they see, or the Inbox of one
+// who has none (inboxRefused). For what depends on where its texts are
+// kept (their links' space); whether user may put a task there is the
+// write's to ask.
+func (tk *Tasks) ListOwner(user access.Asker, ref string, fresh bool) (access.Owner, bool) {
+	l, ok := tk.listWritten(user, ref, fresh)
+	if !ok || l.Name == "" && tk.inboxRefused(user) != nil {
 		return access.Owner{}, false
 	}
 	return l.Owner, true
+}
+
+// listWritten: the list a write's list ref (cleaned here) puts a task of
+// user's in: for the Inbox ("" too) no name and their InboxOwner, else
+// the list writtenList names (fresh: a new task's), false where that is
+// none or one they don't see.
+func (tk *Tasks) listWritten(user access.Asker, ref string, fresh bool) (tasksyntax.ListInfo, bool) {
+	ref = tasksyntax.CleanList(ref)
+	lists := tk.TaskLists(user)
+	if ref == "" || tasksyntax.IsInbox(ref, lists) {
+		return tasksyntax.ListInfo{Owner: tk.InboxOwner(user)}, true
+	}
+	l, ok := tk.writtenList(user, ref, lists, fresh)
+	if !ok || !tk.CanSeeList(user, l) {
+		return tasksyntax.ListInfo{}, false
+	}
+	return l, true
 }
 
 // inboxRefused: why user has no Inbox, pins nor My tasks of their own to

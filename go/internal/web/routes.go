@@ -741,7 +741,7 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 		}
 		var lists []*place.From
 		if key == "notes" {
-			if lists, ok = sv.noteLists(rq, l, len(texts), data["note_lists"]); !ok {
+			if lists, ok = sv.noteLists(rq, l, tasks, data["note_lists"]); !ok {
 				badRequestPage(w)
 				return
 			}
@@ -780,18 +780,20 @@ func (sv *Server) noteTasks(rq *shared.Req, n int, ids json.RawMessage) ([]*acce
 	return out, true
 }
 
-// noteLists: where each of n texts' task is going that refs names (a
-// JSON list of n list refs or nulls, or null or nothing: none): for a
-// ref, the From of the owner a task put in that list by the user would
-// have (Tasks.ListOwner) under the layout l, from no space where it names
-// no list they see; nil for null. False where refs is not such a list.
-func (sv *Server) noteLists(rq *shared.Req, l place.StoreLayout, n int, refs json.RawMessage) ([]*place.From, bool) {
-	out := make([]*place.From, n)
+// noteLists: where each text's task (tasks, noteTasks: nil for a new
+// one) is going that refs names (a JSON list of a list ref or null per
+// text, or null or nothing: none): for a ref, the From of the owner the
+// task put in that list by the user would have (Tasks.ListOwner, as Save
+// reads it, a new task's general not made yet too) under the layout l,
+// from no space where it names no list they see; nil for null. False
+// where refs is not such a list.
+func (sv *Server) noteLists(rq *shared.Req, l place.StoreLayout, tasks []*access.Task, refs json.RawMessage) ([]*place.From, bool) {
+	out := make([]*place.From, len(tasks))
 	if jsonobj.IsNull(refs) {
 		return out, true
 	}
 	given, ok := jsonobj.As[[]*string](refs)
-	if !ok || len(given) != n {
+	if !ok || len(given) != len(tasks) {
 		return nil, false
 	}
 	for i, ref := range given {
@@ -799,7 +801,7 @@ func (sv *Server) noteLists(rq *shared.Req, l place.StoreLayout, n int, refs jso
 			continue
 		}
 		f := place.FromNowhere(l)
-		if owner, ok := sv.wk.Tasks.ListOwner(rq.Who(), *ref); ok {
+		if owner, ok := sv.wk.Tasks.ListOwner(rq.Who(), *ref, tasks[i] == nil); ok {
 			f = place.FromOwner(l, owner)
 		}
 		out[i] = &f

@@ -37,7 +37,7 @@ func TestNoteLists6b4(t *testing.T) {
 		t.Fatalf("SpaceStores Froms not told apart: %v %v %v", s, h, n)
 	}
 	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores} {
-		got, ok := sv.noteLists(alice, l, 5, rawJSON6b2c(t, []any{board, "", secret, "nolist", nil}))
+		got, ok := sv.noteLists(alice, l, make([]*access.Task, 5), rawJSON6b2c(t, []any{board, "", secret, "nolist", nil}))
 		if !ok || len(got) != 5 || got[4] != nil {
 			t.Fatalf("%v, noteLists: %v, %v", l, got, ok)
 		}
@@ -48,11 +48,11 @@ func TestNoteLists6b4(t *testing.T) {
 		}
 	}
 	l := wk.Store.Layout()
-	if got, ok := sv.noteLists(alice, l, 2, nil); !ok || !slices.Equal(got, []*place.From{nil, nil}) {
+	if got, ok := sv.noteLists(alice, l, make([]*access.Task, 2), nil); !ok || !slices.Equal(got, []*place.From{nil, nil}) {
 		t.Errorf("no lists: %v, %v", got, ok)
 	}
 	for _, bad := range []any{[]string{""}, "x", []int{1, 2}} {
-		if got, ok := sv.noteLists(alice, l, 2, rawJSON6b2c(t, bad)); ok {
+		if got, ok := sv.noteLists(alice, l, make([]*access.Task, 2), rawJSON6b2c(t, bad)); ok {
 			t.Errorf("noteLists(%v): %v, ok", bad, got)
 		}
 	}

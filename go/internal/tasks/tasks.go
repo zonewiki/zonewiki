@@ -263,18 +263,16 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 		}
 		ref = tasksyntax.CleanList(s)
 	}
-	lists := tk.TaskLists(user)
-	name, owner := "", tk.InboxOwner(user)
-	if ref != "" && !tasksyntax.IsInbox(ref, lists) {
-		l, ok := tk.writtenList(user, ref, lists, fresh)
-		if !ok || !tk.CanSeeList(user, l) {
-			return refusal.Refuse(shared.MsgNoList, ref)
-		}
+	l, ok := tk.listWritten(user, ref, fresh)
+	if !ok {
+		return refusal.Refuse(shared.MsgNoList, ref)
+	}
+	if l.Name != "" {
 		if err := tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner)); err != nil {
 			return err // said as who it refuses: a viewer, one who reads its space alone
 		}
-		name, owner = l.Name, l.Owner
 	}
+	name, owner := l.Name, l.Owner
 	if !fresh && name == t.List && owner == t.Owner {
 		return nil
 	}
