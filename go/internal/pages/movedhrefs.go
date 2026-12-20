@@ -225,8 +225,13 @@ func destinationRef(masked string, i int, format bool) (relUploadRef, bool) {
 
 // defEnds: what follows a reference definition's destination ending at
 // end in s ends it, as CommonMark reads one: the line's end, or a title
-// opening ("[x]: done today" is words).
+// opening ("[x]: done today" is words); past its ">" where it is in angle
+// brackets (mdDestination ends one before it: no plain destination ends
+// before a ">", which it takes along).
 func defEnds(s string, end int) bool {
+	if end < len(s) && s[end] == '>' {
+		end++
+	}
 	rest := strings.TrimLeft(s[end:], " \t")
 	return rest == "" || strings.IndexByte("\r\n\"'(", rest[0]) >= 0
 }

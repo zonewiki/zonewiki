@@ -211,23 +211,26 @@ func TestReformatRelativeUploadsUntouchedAndResolve(t *testing.T) {
 	}
 }
 
-// An upload's old path where no link stands stays byte for byte, and
-// isn't reported: in words, in an attribute that is no link's (alt,
-// title, data-*), after a task box's words ("[x]: … done today" is no
-// reference definition). Where a link stands it is rewritten.
+// An upload's old path where no link stands stays byte for byte, and is
+// reported (the move's wide reading, UploadRefs, takes it): in words, in
+// an attribute that is no link's (alt, title, data-*, an inline style's
+// url()), after a task box's words ("[x]: … done today" is no reference
+// definition). Where a link stands it is rewritten.
 func TestReformatUploadPathInWordsUntouched(t *testing.T) {
 	pl := reformatUploadsPlan(t, "https://wiki.example.org", map[string]string{"dev": "tools"})
-	for _, text := range []string{
-		"see /_assets/m.png now and /spaces/dev/_assets/d.png.",
-		`<img alt="/_assets/m.png" src="x.png">`,
-		`<div data-note="old /_assets/m.png path">x</div>`,
-		`<div title="see /spaces/dev/_assets/d.png here">x</div>`,
-		`<img data-src="/spaces/dev/_assets/d.png"> <img title="/uploads/dev/d.png">`,
-		"- [x]: /spaces/dev/_assets/d.png done today",
-		"see /uploads/dev/d.png, then https://other.org/_assets/m.png",
+	for text, left := range map[string]int{
+		"see /_assets/m.png now and /spaces/dev/_assets/d.png.":                       2,
+		`<img alt="/_assets/m.png" src="x.png">`:                                      1,
+		`<div data-note="old /_assets/m.png path">x</div>`:                            1,
+		`<div title="see /spaces/dev/_assets/d.png here">x</div>`:                     1,
+		`<img data-src="/spaces/dev/_assets/d.png"> <img title="/uploads/dev/d.png">`: 2,
+		"- [x]: /spaces/dev/_assets/d.png done today":                                 1,
+		"see /uploads/dev/d.png, then https://other.org/_assets/m.png":                1,
+		`<div style="background:url(/spaces/dev/_assets/d.png)">x</div>`:              1,
+		`<span style='background-image: url("/_assets/m.png")'>x</span>`:              1,
 	} {
-		if got, rep := Text(pl, "idea.md", text); got != text || rep.Rewritten != 0 || len(rep.Left) != 0 {
-			t.Errorf("Text(%q) = %q %+v, want it as written", text, got, rep)
+		if got, rep := Text(pl, "idea.md", text); got != text || rep.Rewritten != 0 || len(rep.Left) != left {
+			t.Errorf("Text(%q) = %q %+v, want it as written, %d reported", text, got, rep, left)
 		}
 	}
 	reformatUploadsRun(t, pl, []reformatUploadsCase{
@@ -246,4 +249,15 @@ func TestReformatUploadLinksOverlapKept(t *testing.T) {
 	if got, rep := Text(pl, "spaces/dev/idea.md", text); got != text || !slices.Contains(rep.Left, "two links to uploads that overlap") {
 		t.Errorf("Text(%q) = %q %+v, want it as written and reported", text, got, rep)
 	}
+}
+
+// A reference definition's destination in angle brackets is a link's
+// (CommonMark), for an upload and a page alike: rewritten.
+func TestReformatAngleRefDefRewritten(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools"})
+	reformatUploadsRun(t, pl, []reformatUploadsCase{
+		{"idea.md", "[a]: </spaces/dev/_assets/d.png>\n\n[x][a]", "[a]: </uploads/tools/d.png>\n\n[x][a]"},
+		{"idea.md", "[a]: </spaces/dev/_assets/d.png> 'title'\n\n[x][a]", "[a]: </uploads/tools/d.png> 'title'\n\n[x][a]"},
+		{"idea.md", "[a]: </page/spaces/dev/idea>\n\n[x][a]", "[a]: </page/tools/idea>\n\n[x][a]"},
+	})
 }

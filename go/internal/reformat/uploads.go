@@ -10,7 +10,6 @@
 package reformat
 
 import (
-	"errors"
 	"net/url"
 	"path"
 	"strings"
@@ -23,17 +22,23 @@ import (
 // uploads: text with its old absolute links to the uploads of spaces
 // rewritten (pages.WalkFormatUploads, upload: only where a link stands,
 // never an address in words or in an attribute that is no link's); text
-// as it is, reported, where two of them overlap.
+// as it is, reported, where two of them overlap. One where no link stands
+// (Unlinked) is reported and stays.
 func (r *linkRewrite) uploads(text string) string {
 	host := r.pl.host()
 	there := func(target string) bool {
 		u, ok := pages.ParseUploadRef(target, host)
 		return ok && r.pl.OldFile(oldUploadRel(u))
 	}
-	out, err := pages.WalkFormatUploads(text, host, there, r.upload)
-	if errors.Is(err, pages.ErrUploadLinksOverlap) {
+	abs := func(u pages.UploadRef) (string, bool) {
+		if u.Unlinked {
+			return r.left(writtenUpload(u))
+		}
+		return r.upload(u)
+	}
+	out, ok := pages.WalkFormatUploads(text, host, there, abs)
+	if !ok {
 		r.left("two links to uploads that overlap")
-		return text
 	}
 	return out
 }

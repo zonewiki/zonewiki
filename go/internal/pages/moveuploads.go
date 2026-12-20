@@ -309,13 +309,16 @@ func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) f
 // follows the name (Keep: a ?query, a #fragment), kept as it is, and
 // whether it is in a raw-HTML tag's link attribute (HTML: one
 // render.AttrLinks reads, or a srcset's value; Srcset), where what
-// replaces it is to be escaped (AttrHref).
+// replaces it is to be escaped (AttrHref). Unlinked: found by
+// UploadRefs' wide reading where the format reads no link
+// (WalkFormatUploads), to be reported, never rewritten.
 type UploadRef struct {
 	start, end         int
 	Site, Folder, File string
 	Keep               string
 	Addr               bool // in the /uploads/… form (UploadsPrefix)
 	HTML, Srcset       bool
+	Unlinked           bool
 }
 
 // The forms of a link to an upload, beside OwnUploadRE and UploadPath
@@ -581,22 +584,22 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 		}
 		return href, true, nil
 	})
-	if errors.Is(err, ErrUploadLinksOverlap) {
+	if errors.Is(err, errUploadLinksOverlap) {
 		return "", fmt.Errorf("%w on %s", err, oldSlug)
 	}
 	return out, err
 }
 
-// ErrUploadLinksOverlap: two links to uploads walkUploads would rewrite
+// errUploadLinksOverlap: two links to uploads walkUploads would rewrite
 // overlap, so no text it could write names only what each named.
-var ErrUploadLinksOverlap = errors.New("two links to uploads overlap")
+var errUploadLinksOverlap = errors.New("two links to uploads overlap")
 
 // walkUploads: text with its links to uploads outside code re-pointed in
 // one pass, TakenText's walk with how a link is read and written left to
 // its funcs: each absolute one (UploadRefs; host the wiki's own address,
 // there SpacedUploadLinks's exists) is replaced by what abs returns where
 // ok, then each relative one (relativeUploadRefs) by what rel returns
-// where ok; rel's error stops the walk, as does ErrUploadLinksOverlap.
+// where ok; rel's error stops the walk, as does errUploadLinksOverlap.
 // The rest stays as written.
 func walkUploads(text, host string, there func(target string) bool, abs func(UploadRef) (string, bool), rel func(relUploadRef) (string, bool, error)) (string, error) {
 	refs := func(masked string) []UploadRef { return UploadRefs(masked, host, there) }
@@ -605,12 +608,30 @@ func walkUploads(text, host string, there func(target string) bool, abs func(Upl
 
 // WalkFormatUploads: walkUploads for the format step (design-6c): only
 // the absolute links to uploads at a link's position (formatUploadRefs)
-// re-pointed by abs, relative ones as written; an address in words or
-// in an attribute that is no link's (alt, title, data-*) stays as
-// written. A move's walk (TakenText) keeps walkUploads' wider reading.
-func WalkFormatUploads(text, host string, there func(target string) bool, abs func(UploadRef) (string, bool)) (string, error) {
-	refs := func(masked string) []UploadRef { return formatUploadRefs(masked, host, there) }
-	return walkUploadRefs(text, refs, there, abs, nil)
+// re-pointed by abs, relative ones as written; what the move's wider
+// reading (UploadRefs) finds besides (an address in words, in an
+// attribute that is no link's: alt, title, data-*, an inline style's
+// url()) handed to abs too, marked Unlinked, for abs to report and
+// leave. ok false, the text as it is, where two links overlap; no other
+// failure is possible (no relative pass).
+func WalkFormatUploads(text, host string, there func(target string) bool, abs func(UploadRef) (string, bool)) (string, bool) {
+	refs := func(masked string) []UploadRef {
+		linked := formatUploadRefs(masked, host, there)
+		refs := slices.Clone(linked)
+		for _, w := range UploadRefs(masked, host, there) {
+			if !slices.ContainsFunc(linked, func(r UploadRef) bool { return w.start < r.end && r.start < w.end }) {
+				w.Unlinked = true
+				refs = append(refs, w)
+			}
+		}
+		slices.SortStableFunc(refs, func(a, b UploadRef) int { return a.start - b.start })
+		return refs
+	}
+	out, err := walkUploadRefs(text, refs, there, abs, nil)
+	if err != nil {
+		return text, false
+	}
+	return out, true
 }
 
 // formatUploadRefs: the absolute links to uploads in masked (a page's
@@ -673,7 +694,7 @@ func walkUploadRefs(text string, refs func(masked string) []UploadRef, there fun
 	at := 0
 	for _, e := range edits {
 		if e.start < at {
-			return "", ErrUploadLinksOverlap
+			return "", errUploadLinksOverlap
 		}
 		b.WriteString(masked[at:e.start])
 		b.WriteString(e.with)
