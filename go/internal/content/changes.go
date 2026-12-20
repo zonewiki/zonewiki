@@ -519,7 +519,9 @@ func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry,
 // reader sees (ct), each by its title now; "Tasks" for its task files when
 // it names none of them ("other tasks" beside those it names when it
 // changed more than it names, or one deleted for good since). A task the
-// reader doesn't see adds nothing.
+// reader doesn't see adds nothing. A part of a page's move across stores
+// whose both sides its reader sees adds the other side (its Across): the
+// new page, or the old name's history.
 func (cn *Content) ChangeItems(e history.LogEntry, ct history.ChangedTasks) []history.ChangeItem {
 	var items []history.ChangeItem
 	seen := map[string]bool{}
@@ -541,6 +543,9 @@ func (cn *Content) ChangeItems(e history.LogEntry, ct history.ChangedTasks) []hi
 		}
 		add(item)
 	}
+	if other := cn.AcrossItem(e.Across); other.Label != "" {
+		add(other)
+	}
 	if !tasks {
 		return items
 	}
@@ -561,6 +566,19 @@ func (cn *Content) ChangeItems(e history.LogEntry, ct history.ChangedTasks) []hi
 		add(history.ChangeItem{Label: label, Href: "/tasks"})
 	}
 	return items
+}
+
+// AcrossItem: the link of a row to the other side of a page's move
+// across stores (a): the new page, or the old name's history; none
+// (Label "") where a is zero.
+func (cn *Content) AcrossItem(a history.MovedAcross) history.ChangeItem {
+	switch {
+	case a.Slug == "":
+		return history.ChangeItem{}
+	case a.Away:
+		return history.ChangeItem{Label: a.Slug, Href: mdtext.PathURL("page", a.Slug)}
+	}
+	return history.ChangeItem{Label: a.Slug, Href: mdtext.PathURL("history", a.Slug)}
 }
 
 // UncommittedEntries: the uncommitted files, a page's with its slug and

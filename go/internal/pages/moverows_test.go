@@ -6,6 +6,9 @@ package pages
 // one side reads that side's words alone, no name of the other.
 
 import (
+	"encoding/json"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,12 +52,12 @@ func TestMoveRowPerReader(t *testing.T) {
 		user, path, label string
 		hidden            string // a name the row must not hold
 	}{
-		{"alice", "main/a.md", "Renamed to “dev/a”", ""},
-		{"alice", "dev/a.md", "Renamed from “main/a”", ""},
+		{"alice", "main/a.md", "Moved to “dev/a”", ""},
+		{"alice", "dev/a.md", "Moved from “main/a”", ""},
 		{"bob", "main/a.md", "Moved to another space", "dev/"},
 		{"bob", "dev/a.md", "", ""},
-		{"alice", "main/p.md", "Renamed from “~/alice/home/p”", ""},
-		{"alice", "~/alice/home/p.md", "Renamed to “main/p”", ""},
+		{"alice", "main/p.md", "Moved from “~/alice/home/p”", ""},
+		{"alice", "~/alice/home/p.md", "Moved to “main/p”", ""},
 		{"bob", "main/p.md", commitwords.MovedInMessage, "alice/home"},
 	} {
 		msg, label := moveRowsNewest(t, pg, c.user, c.path)
@@ -70,7 +73,7 @@ func TestMoveRowPerReader(t *testing.T) {
 	e := mainLog[0]
 	split := history.CommitSplit{Seen: []history.FileChange{{Path: "main/a.md", Kind: 'D'}}, Hidden: []history.FileChange{{Path: "main/hidden.md", Kind: 'M'}}}
 	for user, want := range map[string]string{
-		"alice": commitwords.PageRenamed.Say("main/a", "dev/a"),
+		"alice": commitwords.PageMovedTo.Say("dev/a"),
 		"bob":   commitwords.PageMovedOut.Say("main/a"),
 	} {
 		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "main", e.Sha))
@@ -78,6 +81,121 @@ func TestMoveRowPerReader(t *testing.T) {
 			t.Errorf("%s told main's part %q, mark %+v; want %q, the move's id kept", user, got, m, want)
 		}
 	}
+}
+
+// The row of each side links to the other where its reader sees both:
+// main's to the new page, dev's to the old name; bob, who
+// sees main alone, gets no link.
+func TestMoveRowLinksTheOtherSide(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
+	moveRowsMoveA(t, pg)
+	for _, c := range []struct {
+		user, path string
+		want       history.MovedAcross
+	}{
+		{"alice", "main/a.md", history.MovedAcross{Slug: "dev/a", Away: true}},
+		{"alice", "dev/a.md", history.MovedAcross{Slug: "main/a"}},
+		{"bob", "main/a.md", history.MovedAcross{}},
+	} {
+		log, err := pg.PageLog(access.AsUser(c.user), filepath.Join(pg.Cfg.Data, filepath.FromSlash(c.path)))
+		if err != nil || len(log) == 0 {
+			t.Fatalf("PageLog(%s, %s): %v", c.user, c.path, err)
+		}
+		if got := log[0].Across; got != c.want {
+			t.Errorf("%s's newest row of %s links %+v, want %+v", c.user, c.path, got, c.want)
+		}
+	}
+}
+
+// moveRowsMoveA: alice moves main/a to dev/a; the move's id.
+func moveRowsMoveA(t *testing.T, pg *Pages) string {
+	t.Helper()
+	alice := access.AsUser("alice")
+	if _, _, err := pg.RenamePageOp(sharedtest.HoldPages(t, pg), alice, "main/a", "dev/a", "", yesTo(pg, alice, "main/a", "dev/a")); err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimPrefix(movedAcrossTrailer(movedAcrossHead(t, pg, "dev")), "Zone-Move: ")
+}
+
+// A pairing missing, one that doesn't parse, and one whose other side
+// has no version: alice, who sees both sides, reads the side's own
+// words, no name of the other and no link (fail-closed).
+func TestMoveRowOneSidedWithoutPairing(t *testing.T) {
+	for name, c := range map[string]struct {
+		spoil func(path string) error
+		sides []string // the pages whose rows read one-sided
+	}{
+		"missing":                  {func(path string) error { return os.Remove(path) }, []string{"main/a.md", "dev/a.md"}},
+		"corrupt":                  {func(path string) error { return os.WriteFile(path, []byte("{\"id\":"), 0o600) }, []string{"main/a.md", "dev/a.md"}},
+		"no version of dev's side": {func(path string) error { return moveRowsPairingEdit(path, "to", "") }, []string{"main/a.md"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
+			id := moveRowsMoveA(t, pg)
+			if err := c.spoil(pg.StatePath("moves", id+".json")); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string][2]string{"main/a.md": {"Moved to another space", "dev/"}, "dev/a.md": {commitwords.MovedInMessage, "main/"}}
+			for _, path := range c.sides {
+				log, err := pg.PageLog(access.AsUser("alice"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(path)))
+				if err != nil || len(log) == 0 {
+					t.Fatalf("PageLog(%s): %v", path, err)
+				}
+				label := history.VersionLabel(log[0], log)
+				if label != want[path][0] || strings.Contains(log[0].Msg, want[path][1]) || log[0].Across != (history.MovedAcross{}) {
+					t.Errorf("alice reads %s's newest row %q (%q, link %+v), want %q without %q", path, label, log[0].Msg, log[0].Across, want[path][0], want[path][1])
+				}
+			}
+		})
+	}
+}
+
+// A side noted without a version (dev's) matches only the move's own
+// commit there: a later commit in dev carrying the move's id and words
+// (a later round's part) that edits dev/a is no part of the move to
+// alice: read as written, no rename from main/a, no link; the move's
+// row still as the move.
+func TestMoveRowLaterCommitWithTheIDIsAnEdit(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
+	id := moveRowsMoveA(t, pg)
+	if err := moveRowsPairingEdit(pg.StatePath("moves", id+".json"), "to", ""); err != nil {
+		t.Fatal(err)
+	}
+	dev := filepath.Join(pg.Cfg.Data, "dev")
+	if err := os.WriteFile(filepath.Join(dev, "a.md"), []byte("# A\n\nmore\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", dev, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", commitwords.PageMovedHere.Say("dev/a")+"\n\nZone-Move: "+id).CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v %s", err, out)
+	}
+	log, err := pg.PageLog(access.AsUser("alice"), filepath.Join(dev, "a.md"))
+	if err != nil || len(log) < 2 {
+		t.Fatalf("PageLog: %v, %d rows", err, len(log))
+	}
+	if got := history.VersionLabel(log[0], log); strings.Contains(got+log[0].Msg, "main/a") || log[0].Across != (history.MovedAcross{}) {
+		t.Errorf("the later commit reads %q (%q, link %+v), want no word of main/a", got, log[0].Msg, log[0].Across)
+	}
+	if got := history.VersionLabel(log[1], log); got != "Moved from “main/a”" {
+		t.Errorf("the move's row reads %q, want Moved from “main/a”", got)
+	}
+}
+
+// moveRowsPairingEdit: the pairing file path with its side's version
+// set to version.
+func moveRowsPairingEdit(path, side, version string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var p map[string]any
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	p[side].(map[string]any)["version"] = version
+	if b, err = json.Marshal(p); err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
 }
 
 // movedAcrossHeadOf: the whole message of the version v of the store key.

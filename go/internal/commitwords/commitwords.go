@@ -193,12 +193,18 @@ const MovedInMessage = "Moved in from another space"
 var (
 	PageMovedOut = commitWords("Moved “%s” out of this space", aPhrase)
 	PageMovedIn  = commitWords(MovedInMessage)
-	PagesMoved   = commitWords("Move %s", someMoves)
-	SomeDeleted  = commitWords("Delete %s %s", aCount, aKind)
-	SomeCreated  = commitWords("Create %s %s", aCount, aKind)
-	SomeUpdated  = commitWords("Update %s %s", aCount, aKind)
-	TasksChanged = commitWords("Change tasks")
-	NoneSeen     = commitWords("Change files you don't see")
+	// PageMovedTo, PageMovedFrom: a page's move across stores to a reader
+	// who sees both sides, in the row of the store it left (the new name)
+	// and of the one it came to (the old name); words made when read,
+	// from the move's pairing, that no commit holds.
+	PageMovedTo   = commitWords("Moved to “%s”", aName).labelled(itself("Moved to “%s”"))
+	PageMovedFrom = commitWords("Moved from “%s”", aName).labelled(itself("Moved from “%s”"))
+	PagesMoved    = commitWords("Move %s", someMoves)
+	SomeDeleted   = commitWords("Delete %s %s", aCount, aKind)
+	SomeCreated   = commitWords("Create %s %s", aCount, aKind)
+	SomeUpdated   = commitWords("Update %s %s", aCount, aKind)
+	TasksChanged  = commitWords("Change tasks")
+	NoneSeen      = commitWords("Change files you don't see")
 )
 
 // commitWordings: every entry, in the order a subject is read: the first
@@ -207,7 +213,7 @@ var commitWordings = []Word{
 	PageUpdated, PageSaved, FilesSaved, PageCreated, PageDeleted, InitialImport,
 	PageSetAside, PageReloaded, PagesImported, FolderMoved,
 	PageRenamed, NotePromoted, NoteAppended, PageRestored, ChangeUndone, ChangesUndone,
-	PageMovedAway, PageMovedHere, FolderMovedAway, FolderMovedHere, PageMovedOut, PageMovedIn, PagesMoved, SomeDeleted, SomeCreated, SomeUpdated,
+	PageMovedAway, PageMovedHere, FolderMovedAway, FolderMovedHere, PageMovedOut, PageMovedIn, PageMovedTo, PageMovedFrom, PagesMoved, SomeDeleted, SomeCreated, SomeUpdated,
 	TasksChanged, NoneSeen,
 }
 
@@ -371,6 +377,14 @@ func (w Word) StartsLike(subject string) bool {
 // says: a label that is these words whatever the slots.
 func says(label string) func([]string, string, func(string) (string, bool)) string {
 	return func([]string, string, func(string) (string, bool)) string { return label }
+}
+
+// itself: the label of a commit whose words, of one name (slot 0), are
+// its label too.
+func itself(label string) func([]string, string, func(string) (string, bool)) string {
+	return func(m []string, _ string, _ func(string) (string, bool)) string {
+		return strings.Replace(label, "%s", m[0], 1)
+	}
 }
 
 // moved: the label of a commit that took a page (slot 0) to another

@@ -81,6 +81,7 @@ type historyRow struct {
 	Label   string
 	Current bool
 	Href    string
+	Across  history.ChangeItem // the other side of a page's move across stores (Content.AcrossItem)
 }
 
 // revisionPageView: a page as it was at Sha (history/revision.html).
@@ -169,7 +170,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		if current && i == 0 {
 			href = mdtext.PathURL("page", slug)
 		}
-		rows = append(rows, historyRow{E: e, Label: history.VersionLabel(e, entries), Current: current && i == 0, Href: href})
+		rows = append(rows, historyRow{E: e, Label: history.VersionLabel(e, entries), Current: current && i == 0, Href: href, Across: sv.wk.Content.AcrossItem(e.Across)})
 	}
 	bc := sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "", access.Crumb{Label: title, Href: ""})
 	if pageExists {

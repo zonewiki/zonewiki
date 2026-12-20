@@ -36,9 +36,10 @@ func TestMoveRowAtDoorsNoNameForUnseenSide(t *testing.T) {
 		slug      string
 		has, hasn string
 	}{
-		{"alice", alice, "", "Rename main/a to dev/a", "another space"},
-		{"alice", alice, "main/a", "Rename main/a to dev/a", "another space"},
-		{"alice", alice, "dev/a", "Rename main/a to dev/a", "another space"},
+		{"alice", alice, "", "Moved to “dev/a”", "another space"},
+		{"alice", alice, "", "Moved from “main/a”", "Rename"},
+		{"alice", alice, "main/a", "Moved to “dev/a”", "another space"},
+		{"alice", alice, "dev/a", "Moved from “main/a”", "another space"},
 		{"bob", access.AsUser("bob"), "", "Move the page main/a to another space", "dev/"},
 		{"bob", access.AsUser("bob"), "main/a", "Move the page main/a to another space", "dev/"},
 		{"alice's connection given main", narrowed, "", "Move the page main/a to another space", "dev/"},

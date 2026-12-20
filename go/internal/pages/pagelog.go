@@ -153,26 +153,32 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
 // A part of a move across stores (its pairing: movePartOf) names the
-// other side's names only to a reader who sees them there: they read a
-// rename, from the old name to the new, in each store's row; anyone else
-// the part's own words, of their side alone (as written, or partSaid's
-// "Moved “a” out of this space", "Moved in from another space").
+// other side's name only to a reader who sees it there: they read
+// "Moved to “dev/a”" in the row of the store the page left, "Moved from
+// “main/a”" in the one it came to, the mark's Across the link to the
+// other side; anyone else the part's own words, of their side alone (as
+// written, or partSaid's "Moved “a” out of this space", "Moved in from
+// another space").
 // What decides an undo of the commit (its mark's Move, Step and
 // SequenceUnreadable, read from its message) is kept whatever is
 // cleared for the reader.
 func (pg *Pages) CommitSaid(user access.Asker, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
 	mv := pg.movePartOf(user, v, *m)
+	across := mv.acrossSeen(split.Seen)
 	rest, ownWords := commitwords.MovedAcrossRest(msg)
-	if !split.Told() && (!ownWords || !mv.named(split.Seen)) {
+	if !split.Told() && (!ownWords || len(across) == 0) {
 		m.Source = pg.HideSourceNames(user, v, m.Source)
 		return pg.HideCommitNames(user, v, msg, unlisted)
 	}
-	if !split.Told() { // sees all of it, and where it went or came from
+	said := pg.partSaid(v, split.Seen, rn, mv)
+	if split.Told() {
+		*m = history.CommitMark{Move: m.Move, Step: m.Step, SequenceUnreadable: m.SequenceUnreadable}
+	} else { // sees all of it, and where it went or came from
 		m.Source = pg.HideSourceNames(user, v, m.Source)
-		return pg.partSaid(v, split.Seen, rn, mv) + pg.HideCommitNames(user, v, rest, unlisted)
+		said += pg.HideCommitNames(user, v, rest, unlisted)
 	}
-	*m = history.CommitMark{Move: m.Move, Step: m.Step, SequenceUnreadable: m.SequenceUnreadable}
-	return pg.partSaid(v, split.Seen, rn, mv)
+	m.Across = mv.link(across)
+	return said
 }
 
 // movePart: what a commit that is a part of a move across stores moved,
@@ -212,15 +218,36 @@ func (pg *Pages) movePartOf(user access.Asker, v storage.VersionAt, m history.Co
 	return mv
 }
 
-// named: of the files seen, one is moved where the reader sees the other
-// side's name.
-func (mv movePart) named(seen []history.FileChange) bool {
+// acrossSeen: of the files seen, those the part moved, each as its kind
+// in the move (taken away where it took the old names away, else made:
+// a later commit carrying the move's id that edits a name is no part of
+// it), whose other side's name the reader sees there, own rel → other.
+func (mv movePart) acrossSeen(seen []history.FileChange) map[string]string {
+	kind := byte('A')
+	if mv.away {
+		kind = 'D'
+	}
+	across := map[string]string{}
 	for _, c := range seen {
-		if rel, ok := mv.otherOf(c.Path); ok && mv.other[rel] {
-			return true
+		if rel, ok := mv.otherOf(c.Path); ok && c.Kind == kind && mv.other[rel] {
+			across[c.Path] = rel
 		}
 	}
-	return false
+	return across
+}
+
+// link: the other side of a page's move (across: acrossSeen) the row
+// links to; none for none, nor for more than one name (a folder's).
+func (mv movePart) link(across map[string]string) history.MovedAcross {
+	if len(across) != 1 {
+		return history.MovedAcross{}
+	}
+	for _, other := range across {
+		if slug, isPage := strings.CutSuffix(other, ".md"); isPage {
+			return history.MovedAcross{Slug: slug, Away: mv.away}
+		}
+	}
+	return history.MovedAcross{}
 }
 
 // otherOf: the other side's name of rel, one of this side's names.
@@ -237,38 +264,51 @@ func (mv movePart) otherOf(rel string) (string, bool) {
 	return "", false
 }
 
-// joined: a commit's renames (moves, as its store found them), what it
-// took away (gone) and the files its reader sees (seen) with the move
-// mv's part in it: each of its seen names paired with the other side's
-// name, which reads as seen where the reader sees it there (and, of the
-// side that made the new names, as taken away by it), so that partSaid
-// tells a rename where they see both, a move out or in where they see
-// this side alone. moves and seen are copied, never changed.
-func (mv movePart) joined(moves map[string]string, gone []string, seen map[string]bool) (map[string]string, []string, map[string]bool) {
+// joined: a commit's renames (moves, as its store found them), taken
+// away (gone) and made (added) with the move mv's part in it, and the
+// phrases of the part's names whose other side the reader sees (across:
+// acrossSeen): "Moved to “dev/a”" from the side that took the old names
+// away, "Moved from “main/a”" from the one that made the new, more than
+// one a number ("Move 3 pages"); these are taken out of gone and added.
+// Each other seen name of the part is paired with the other side's,
+// which the reader doesn't see, so that partSaid tells a move out or in.
+// moves, gone and added are copied, never changed.
+func (mv movePart) joined(moves map[string]string, gone, added []string, across map[string]string) (map[string]string, []string, []string, []string) {
 	if len(mv.moves) == 0 {
-		return moves, gone, seen
+		return moves, gone, added, nil
 	}
-	moves, seen = maps.Clone(moves), maps.Clone(seen)
+	moves = maps.Clone(moves)
 	if moves == nil {
 		moves = map[string]string{}
 	}
 	for o, n := range mv.moves {
-		own, otherRel := o, n
-		if !mv.away {
-			own, otherRel = n, o
+		own := n
+		if mv.away {
+			own = o
 		}
-		if !seen[own] {
-			continue
-		}
-		moves[o] = n
-		if mv.other[otherRel] {
-			seen[otherRel] = true
-			if !mv.away {
-				gone = append(slices.Clip(gone), o)
-			}
+		if _, ok := across[own]; !ok {
+			moves[o] = n
 		}
 	}
-	return moves, gone, seen
+	unsaid := func(rel string) bool { _, ok := across[rel]; return ok }
+	gone, added = slices.DeleteFunc(slices.Clone(gone), unsaid), slices.DeleteFunc(slices.Clone(added), unsaid)
+	var said []string
+	pages := 0
+	for own, other := range across {
+		if strings.HasSuffix(own, ".md") {
+			pages++
+		}
+		said = append(said, strings.TrimSuffix(other, ".md"))
+	}
+	switch {
+	case len(said) > 1:
+		return moves, gone, added, []string{commitwords.PagesMoved.Say(history.MovedSaid(pages, len(said)-pages))}
+	case len(said) == 1 && mv.away:
+		return moves, gone, added, []string{commitwords.PageMovedTo.Say(history.OnOneLine(said[0], len(said[0])))}
+	case len(said) == 1:
+		return moves, gone, added, []string{commitwords.PageMovedFrom.Say(history.OnOneLine(said[0], len(said[0])))}
+	}
+	return moves, gone, added, nil
 }
 
 // SplitSeen: the commit sha's files (changes) as its reader sees them in the
@@ -319,9 +359,9 @@ func (pg *Pages) partSaid(v storage.VersionAt, seen []history.FileChange, rn *Re
 	if len(gone) > 0 || len(added) > 0 {
 		moves = rn.of(v)
 	}
-	moves, gone, seenPaths = mv.joined(moves, gone, seenPaths)
+	moves, gone, added, phrases := mv.joined(moves, gone, added, mv.acrossSeen(seen))
 	m := history.SortMoves(gone, added, moves, seenPaths)
-	phrases := m.Said()
+	phrases = append(phrases, m.Said()...)
 	phrases = append(phrases, history.SomeSaid(commitwords.PageDeleted, commitwords.SomeDeleted, m.Deleted)...)
 	phrases = append(phrases, history.SomeSaid(commitwords.PageCreated, commitwords.SomeCreated, m.Created)...)
 	phrases = append(phrases, history.SomeSaid(commitwords.PageUpdated, commitwords.SomeUpdated, changed)...)

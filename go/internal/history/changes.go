@@ -162,6 +162,18 @@ type CommitMark struct {
 	// names no one id (sequenceMarkOf): a part of a sequence that can't
 	// be told which, never a commit with no mark (an undo refuses it).
 	SequenceUnreadable bool `json:"-"`
+	// Across: where a page of a move across stores whose part it is went
+	// or came from, to a reader who sees both sides (pages.CommitSaid);
+	// zero for anything else. Never encoded as JSON, like Move.
+	Across MovedAcross `json:"-"`
+}
+
+// MovedAcross: the other side of a page's move across stores, its name
+// there (Slug): the new page, from the row of the store it left (Away),
+// else the old name, from the row of the one it came to.
+type MovedAcross struct {
+	Slug string
+	Away bool
 }
 
 // CommitMarkOf: the mark of a commit whose Assistant, Source,
