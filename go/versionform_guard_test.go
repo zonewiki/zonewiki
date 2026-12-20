@@ -152,13 +152,20 @@ func versionsType(s *source, e ast.Expr, name string) bool {
 // called runePrefix): a git id is cut to 7 by storage.ShortVersion (and
 // VersionAt.Short, history.ShortID), a SQLite id is never cut, and a
 // version's outward form (<hash>@<space>) cut by a prefix loses its
-// space. Seen by type (an argument that holds a storage.Version or
-// VersionAt) and, while some are still strings, by name (sha, version,
-// head, base, parent, oldest).
+// space. Nor is it sliced (string(v)[:7], sha[:12]): the cutters slice
+// their own copy (storage.ShortVersion, VersionAt.Abbrev). Seen by type (a text that holds a
+// storage.Version or VersionAt) and, while some are still strings, by
+// name (sha, version, head, base, parent, oldest). Not seen: a version
+// in a variable named otherwise (id, v, text), cut by fmt's precision
+// (%.7s), or by a template's slice; a slice by a name only where it says
+// a sha or a version (versionsSliceNamed).
 func TestVersionsAreNotCutByAPrefix(t *testing.T) {
 	s := readTypedSource(t)
 	for where, at := range s.outside(nil, func(n ast.Node) bool { return versionsCutByPrefix(s, n) }) {
 		t.Errorf("%s: a version cut by mdtext.RunePrefix (%s): print it with storage.ShortVersion, VersionAt.Short or history.ShortID", where, strings.Join(at, ", "))
+	}
+	for where, at := range s.outside(nil, func(n ast.Node) bool { return versionsSliced(s, n) }) {
+		t.Errorf("%s: a version sliced (%s): print it with storage.ShortVersion, VersionAt.Short or history.ShortID", where, strings.Join(at, ", "))
 	}
 	err := filepath.WalkDir(filepath.Join("internal", "web", "templates"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -190,8 +197,34 @@ func versionsCutByPrefix(s *source, n ast.Node) bool {
 	if !ok || fn.Name() != "RunePrefix" || fn.Pkg() == nil || fn.Pkg().Path() != "zonewiki/internal/mdtext" {
 		return false
 	}
+	return versionsHeld(s, call.Args[0], versionsNamed)
+}
+
+// versionsSliced: n slices a text that holds a version from its start
+// (x[:n], x[0:n]).
+func versionsSliced(s *source, n ast.Node) bool {
+	sl, ok := n.(*ast.SliceExpr)
+	if !ok || sl.High == nil || sl.Slice3 {
+		return false
+	}
+	if lit, ok := sl.Low.(*ast.BasicLit); sl.Low != nil && (!ok || lit.Value != "0") {
+		return false
+	}
+	return versionsHeld(s, sl.X, versionsSliceNamed)
+}
+
+// versionsSliceNamed: a name that says a version where a text is sliced:
+// a sha (not a sha1 or sha256 hash's) or a version; head and base are
+// as often a text's own parts there.
+func versionsSliceNamed(name string) bool {
+	l := strings.ToLower(name)
+	return strings.Contains(l, "version") || strings.Contains(l, "sha") && !strings.Contains(l, "sha1") && !strings.Contains(l, "sha2")
+}
+
+// versionsHeld: e holds a version, by type or by a name named says one.
+func versionsHeld(s *source, e ast.Expr, named func(string) bool) bool {
 	version := false
-	ast.Inspect(call.Args[0], func(n ast.Node) bool {
+	ast.Inspect(e, func(n ast.Node) bool {
 		e, ok := n.(ast.Expr)
 		if !ok {
 			return true
@@ -199,7 +232,7 @@ func versionsCutByPrefix(s *source, n ast.Node) bool {
 		if t := s.info.TypeOf(e); t != nil && (versionsTypeIs(t, "Version") || versionsTypeIs(t, "VersionAt")) {
 			version = true
 		}
-		if id, ok := e.(*ast.Ident); ok && versionsNamed(id.Name) {
+		if id, ok := e.(*ast.Ident); ok && named(id.Name) {
 			version = true
 		}
 		return !version

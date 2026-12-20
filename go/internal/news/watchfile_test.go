@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 )
 
 // brokenWatchFile writes user's watch file with text that doesn't read.
@@ -189,5 +190,55 @@ func TestAnEmptyWatchFileIsWrittenOver(t *testing.T) {
 		if written := strings.Contains(string(b), "roadmap"); watched != (text == "") || written != (text == "") {
 			t.Errorf("%q: watched %v, the file %q", text, watched, b)
 		}
+	}
+}
+
+// The watch file byte for byte on the one store: a watched page's last
+// change seen and a change that named the user, each by its whole id,
+// bare (no store), marked read: as the file was before R5, so the file a
+// running wiki has reads alike after it and is written alike.
+func TestTheWatchFileNamesChangesByTheirBareWholeID(t *testing.T) {
+	newsOnDiskOnly(t, "git's ids and commit times")
+	wk := newsHistory(t)
+	clock := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
+	newsSet(t, &wk.Clock, func() time.Time { return clock })
+	alice := access.AsUser("alice")
+	wk.SetWatch(alice, "p", true)
+	clock = clock.Add(time.Hour)
+	newsCommitText(t, wk, "bob", "p.md", "# P\n\nfirst\n", "Create p")
+	clock = clock.Add(time.Hour)
+	named := newsCommitText(t, wk, "bob", "p.md", "# P\n\n@alice look\n", "Name alice")
+	clock = clock.Add(time.Hour)
+	wk.ReadWatched(&shared.Req{User: alice})
+	at := strings.TrimSpace(wk.Store.RunGit("log", "-1", "--format=%ct", named).Stdout)
+	got, err := os.ReadFile(wk.WatchPath("alice"))
+	want := `{
+  "watch": {
+    "p": 1772442000
+  },
+  "seen": {
+    "p": {
+      "at": ` + at + `,
+      "sha": "` + named + `"
+    }
+  },
+  "mentions": {
+    "p": {
+      "at": 1772449200,
+      "by": "bob",
+      "sha": "` + named + `"
+    }
+  },
+  "read": {
+    "at": 1772452800,
+    "seen": {
+      "p": {
+        "at": 0
+      }
+    }
+  }
+}`
+	if err != nil || string(got) != want+"\n" || len(named) != 40 {
+		t.Errorf("alice's watch file (%v):\n%s\nwant:\n%s", err, got, want)
 	}
 }
