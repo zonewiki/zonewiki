@@ -20,8 +20,8 @@
 // another URL. A link it can't write so stays as written, as does every
 // link where Env.Uploads is nil or says it is no upload's. What it
 // resolves goes into Env.Links, as a markdown link's target does. The
-// hrefs Env.Refuses refuses are dropped after, from the bytes the
-// rewriter wrote, wherever a browser may read them (dropRefusedHrefs).
+// hrefs Env.Refuses refuses are dropped after, from the whole render,
+// wherever a browser may read them (dropRefusedHrefs).
 
 package render
 
@@ -34,38 +34,32 @@ import (
 )
 
 // uploadAttrs: raw, before it is defused, with its tags' relative upload
-// links resolved, then without the href attributes Env.Refuses refuses
-// (dropRefusedHrefs): a resolved link is the upload's own URL, which no
-// Refuses refuses, and one left relative is asked as written; raw itself
-// where the render has neither Env.Uploads nor Env.Refuses.
+// links resolved; raw itself where the render has no Env.Uploads. The
+// hrefs Env.Refuses refuses are dropped from the whole render after
+// (Markdown), so a resolved link is the upload's own URL by then.
 func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
-	if r.env == nil {
+	if r.env == nil || r.env.Uploads == nil {
 		return raw
 	}
-	if r.env.Uploads != nil {
-		raw = resolveUploadAttrs(raw, r.env.Uploads, r.env.Links)
-	}
-	if r.env.Refuses != nil {
-		raw = dropRefusedHrefs(raw, r.env.Refuses)
-	}
-	return raw
+	return resolveUploadAttrs(raw, r.env.Uploads, r.env.Links)
 }
 
-// dropRefusedHrefs: raw, a chunk of raw HTML (an inline tag, an HTML
-// block), without every href or xlink:href attribute a browser may read in
-// it whose link refuses refuses, wherever it stands: no context is read
-// (a browser mixes them: raw text, then foreign content in an <svg>, a
-// <template>, a <noscript> read with scripting on or off), so the name is
-// looked for at every position, in a tag, a comment, raw text or another
+// dropRefusedHrefs: raw, a whole render as the browser gets it, without
+// every href or xlink:href attribute a browser may read in it whose link
+// refuses refuses, wherever it stands: no context is read (a browser
+// mixes them: raw text, then foreign content in an <svg>, a <template>,
+// a <noscript> read with scripting on or off; a tag raw HTML leaves open
+// taking in the markdown text after it), so the name is looked for at
+// every position, in a tag, a comment, raw text, text or another
 // attribute's value alike, and its value read from there as the browser
 // would (hrefMatches). That drops an href that is only text too (a
 // comment's, a code sample's): the price of failing closed.
 //
 // What is dropped may join what was before it to what follows into an
-// href no one asked about, and what a chunk leaves open (a value, a name,
-// its "=") the next chunk goes on, as the browser reads on: so what goes
-// is widened (widenCut) until nothing before a cut, or before the chunk's
-// end, can read on past it. No state is carried from chunk to chunk.
+// href no one asked about: so what goes is widened (widenCut) until
+// nothing before a cut can read on past it. So is what runs on past
+// raw's end (a value, a name, its "=" left open), which the page raw is
+// put in would go on.
 func dropRefusedHrefs(raw []byte, refuses func(string) bool) []byte {
 	all, cuts := hrefMatches(raw, refuses)
 	cuts = append(cuts, [2]int{len(raw), len(raw)}) // what may read on past the end
@@ -101,8 +95,9 @@ func dropRefusedHrefs(raw []byte, refuses func(string) bool) []byte {
 // raw (hrefAttrAt), by start: from its name to past its value, to raw's
 // end where it runs on (the value, a name or its "=" unfinished); cuts:
 // those that go, those running on and those whose link refuses refuses.
-// Links are asked up to a budget, a few times raw's length (overlapping
-// values may hold far more): past it every href goes.
+// Links are asked up to a budget, a few times raw's length: overlapping
+// values may hold far more, each asked anew at a cost growing with its
+// length: past it every href goes.
 func hrefMatches(raw []byte, refuses func(string) bool) (all, cuts [][2]int) {
 	var stops [3]int // valueStop's
 	for k := range stops {

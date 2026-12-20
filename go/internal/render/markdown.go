@@ -117,7 +117,10 @@ var typographer = extension.NewTypographer(extension.WithTypographicSubstitution
 	extension.TypographicSubstitutions{extension.LeftAngleQuote: []byte("&lt;&lt;"), extension.RightAngleQuote: []byte("&gt;&gt;")}))
 
 // Markdown renders src; inline renders it as one paragraph's inline
-// content (no headings, lists, quotes …).
+// content (no headings, lists, quotes …). Where Env.Refuses is set, the
+// whole of what it renders, as the browser gets it, is read once for the
+// hrefs to drop (dropRefusedHrefs): a tag raw HTML leaves open may take
+// in the markdown text after it.
 func Markdown(src string, env *Env, inline bool) string {
 	pool := &blockRenderers
 	if inline {
@@ -136,6 +139,9 @@ func Markdown(src string, env *Env, inline bool) string {
 	out := taskDates(buf.String(), env.Reader)
 	if inline {
 		out = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(out), "<p>"), "</p>")
+	}
+	if env.Refuses != nil {
+		out = string(dropRefusedHrefs([]byte(out), env.Refuses))
 	}
 	return out
 }

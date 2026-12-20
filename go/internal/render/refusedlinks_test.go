@@ -31,8 +31,9 @@ func TestRefusedLinksAreTheirText(t *testing.T) {
 	if want := []string{"../x.md", "/uploads/dev/a.pdf", "../../i.png", "https://x.org/../../y"}; !slices.Equal(links, want) {
 		t.Errorf("Links = %q; want %q", links, want)
 	}
-	if want := []string{"../../main/x.md", "../x.md"}; !slices.Equal(asked, want) {
-		t.Errorf("asked %q; want the links Uploads left, %q", asked, want)
+	// The links Uploads left are asked, then the rendered hrefs.
+	if want := []string{"../../main/x.md", "../x.md", "../x.md", "/uploads/dev/a.pdf", "https://x.org/../../y"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %q; want %q", asked, want)
 	}
 	// Without Refuses every link stays.
 	expectIn(t, render(t, "[out](../../main/x.md)\n", Env{}), `<a href="../../main/x.md">out</a>`)
@@ -123,7 +124,7 @@ func TestRefusedLinksRawHTMLSplitOverParts(t *testing.T) {
 			t.Errorf("a refused link rendered (%s):\n%s", gone, html)
 		}
 	}
-	for _, kept := range []string{`<!-- <a > -->`, `<a href="../x">i</a>`, `<a title=t `} {
+	for _, kept := range []string{`<a href="../x">i</a>`, `<a title=t `} {
 		expectIn(t, html, kept)
 	}
 }
@@ -222,34 +223,37 @@ func TestRefusedLinksAnyContext(t *testing.T) {
 	}
 }
 
-// A value, a name or its "=" left open at a chunk's end may go on in the
-// next chunk (the browser reads on), where no href is to be seen: the
-// open attribute, or what may grow into one, is cut where the chunk ends,
-// so nothing of it goes on; an href the next chunk spells is read there.
+// A value, a name or its "=" a block leaves open goes on in what the
+// render writes after it, as the browser reads on: the whole render is
+// read, so a refused value split so goes, a permitted one stays, and an
+// href the next block spells is read there.
 func TestRefusedLinksValueSplitOverChunks(t *testing.T) {
 	t.Parallel()
 	refuses := func(href string) bool { return strings.HasPrefix(href, "../") }
 	for _, c := range []struct {
 		open, next string
-		unwanted   []string
+		kept       bool
 	}{
-		{`<a href="../ma`, `in/x">z</a>`, []string{"href", "../ma"}},
-		{`<a href="x`, `">z</a>`, []string{"href"}},
-		{`<a href='`, `'>z</a>`, []string{"href"}},
-		{`<a href=`, `>z</a>`, []string{"href"}},
-		{`<a href =  `, `"x">z</a>`, []string{"href"}},
-		{`<a HREF`, `="x">z</a>`, []string{"HREF"}},
-		{`<a title="x href='`, `' href="../main/x">z</a>`, []string{"main/x"}},
-		{`<!-- <a href="`, `--> <a href=../main/x>z</a>`, []string{"main/x"}},
+		{`<a href="../ma`, `in/x">z</a>`, false},
+		{`<a href="x`, `">z</a>`, true},
+		{`<a href='`, `'>z</a>`, true},
+		{`<a href=`, `>z</a>`, true},
+		{`<a href =  `, `"../main/x">z</a>`, true}, // the value is "<div>…": not refused
+		{`<a HREF`, `="x">z</a>`, true},
+		{`<a title="x href='`, `' href="../main/x">z</a>`, true}, // its first href is permitted
+		{`<!-- <a href="`, `--> <a href=../main/x>z</a>`, false},
 	} {
 		src := "<div>\n" + c.open + "\n\n<div>" + c.next + "\n"
 		for _, noStyle := range []bool{false, true} {
-			expectNot(t, render(t, src, Env{Refuses: refuses, NoStyle: noStyle}), c.unwanted...)
+			h := render(t, src, Env{Refuses: refuses, NoStyle: noStyle})
+			if string(dropRefusedHrefs([]byte(h), refuses)) != h || strings.Contains(strings.ToLower(h), "href") != c.kept {
+				t.Errorf("%q then %q: rendered\n%s", c.open, c.next, h)
+			}
 		}
 	}
-	// Read on with nothing between (a block's last line has no line
-	// break), what is left of two chunks holds no href to drop: a name
-	// cut where it may go on too.
+	// Read on with nothing between (a render ends in what the page puts
+	// after it), what is left of two renders holds no href to drop: what
+	// may go on past the end is cut, a name too.
 	for _, c := range [][2]string{
 		{`<a href="../ma`, `in/x">`}, {`<a href=`, `../main/x>`}, {`<a href `, `=../main/x>`},
 		{`<a hre`, `f="../main/x">`}, {`<a xlink:h`, `ref="../main/x">`}, {`<a h`, `ref=../main/x>`},
@@ -286,6 +290,27 @@ func TestRefusedLinksDropJoinsNoHref(t *testing.T) {
 		out := dropRefusedHrefs([]byte(src), refuses)
 		if again := dropRefusedHrefs(out, refuses); string(again) != string(out) {
 			t.Errorf("%q: %q holds a refused href", src, out)
+		}
+	}
+}
+
+// Markdown text a tag raw HTML left open takes in: a code span keeps its
+// quote, which ends a value the block left open, and the href after it
+// in the text is live; the whole render is read, so it goes.
+func TestRefusedLinksInMarkdownText(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../") }
+	for _, src := range []string{
+		"<div>\n<a title='\n\n`' href=../main/x z`\n",
+		"<div>\n<a title=\"\n\n`\" href=../main/x z`\n",
+		"<div>\n<a title='\n\n- y\n- `' href=../main/x z`\n",
+		"<div>\n<a title='\n\n> `' href=../main/x z`\n",
+	} {
+		for _, noStyle := range []bool{false, true} {
+			h := render(t, src, Env{Refuses: refuses, NoStyle: noStyle, LineBreaks: noStyle})
+			if string(dropRefusedHrefs([]byte(h), refuses)) != h || strings.Contains(h, "href") {
+				t.Errorf("NoStyle %v: %q rendered a refused href:\n%s", noStyle, src, h)
+			}
 		}
 	}
 }
