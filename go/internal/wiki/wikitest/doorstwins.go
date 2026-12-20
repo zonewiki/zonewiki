@@ -101,10 +101,12 @@ func DoorsTwins(t *testing.T) (spaced, twin, bare *wiki.Wiki) {
 func doorsWiki(t *testing.T, spaced, noOnes bool) *wiki.Wiki {
 	t.Helper()
 	wk := New(t, nil)
-	WithGroups(t, wk, nil, "alice:dev", "bob")
 	// alice's private space journal, by its file (as MakePrivateSpaceOp
-	// writes it), taken up at the wiki's next read of its spaces.
+	// writes it), written before the groups' spaces, whose writing takes
+	// up the spaces' files at once: a tool called outside a request (the
+	// MCP probe's) reads no later look.
 	doorsPut(t, filepath.Join(filepath.Dir(wk.Store.ConfigPath()), people.SpaceFilesDir, "~alice", "journal"), "title = Journal\n")
+	WithGroups(t, wk, nil, "alice:dev", "bob")
 	if spaced {
 		OnSpaceStores(t, wk, "main", "dev", "~/alice/home", "~/alice/journal")
 	}

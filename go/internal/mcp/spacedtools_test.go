@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -156,12 +157,46 @@ func spacedToolsCall(t *testing.T, wk *wiki.Wiki, tool string, args map[string]a
 
 // spacedToolsAnswer: what of a tool's answer may tell a place: whether it
 // failed, whether it names the page (as the asker's layout spells it),
-// whether it changed a file, the words it holds of the places the asker
-// doesn't see (but not those it was asked for, which a search echoes),
-// and those of the files it changed.
+// whether it changed a file, a refusal's words with the place as asked
+// spelled the same on both layouts (spacedToolsSaid), the words it holds
+// of the places the asker doesn't see (but not those it was asked for,
+// which a search echoes), and those of the files it changed.
 type spacedToolsAnswer struct {
 	Failed, Names, Wrote bool
+	Said                 string
 	Words, Touched       []string
+}
+
+// spacedToolsSaid: text with what l spells its own way (a's version with
+// its store, bare or short, a's rel, its folder and address as asked, the folders of the probe's
+// places and of bob's, NotYours' words for where the spaces' and users'
+// folders are) each put as a placeholder, longest first, so that two
+// layouts' refusals read the same where they refuse alike. SpaceStores'
+// refusal of a bare hash, which names no store, reads as no change, as
+// it is said of every hash (TestSpacedToolsAskSomething).
+func spacedToolsSaid(text string, a spacedToolsAim, l place.StoreLayout) string {
+	w := notYoursWordsOf(l)
+	subs := map[string]string{a.At: "<version>", a.Head: "<version>", a.Head[:7]: "<version>", a.Rel: "<rel>",
+		strconv.Quote(a.Folder): `"<place>"`, strconv.Quote(a.Addr): `"<place>"`, w.main: "<main>/", w.spaces: "<folders>", w.users: "<folders>",
+		l.UserFolder("bob") + "/": "<bob>/"}
+	for name, p := range wikitest.DoorsAims(l) {
+		if p.Folder != "" && !slices.Contains(wikitest.DoorsNoOnes, name) {
+			subs[p.Folder+"/"] = "<" + name + ">/"
+		}
+	}
+	olds := slices.Collect(maps.Keys(subs))
+	slices.SortFunc(olds, func(x, y string) int { return len(y) - len(x) })
+	for _, old := range olds {
+		if old != "" && old != "/" {
+			text = strings.ReplaceAll(text, old, subs[old])
+		}
+	}
+	return strings.ReplaceAll(text, spacedToolsNoStore("<version>"), `No change "<version>"; history lists them.`)
+}
+
+// spacedToolsNoStore: SpaceStores' refusal of the bare hash v.
+func spacedToolsNoStore(v string) string {
+	return `Change "` + v + `" names no space: add the space, as history lists it.`
 }
 
 // spacedToolsAsk: row's tool asked of wk by who at a, read as a
@@ -173,6 +208,9 @@ func spacedToolsAsk(t *testing.T, wk *wiki.Wiki, row spacedToolsRow, a spacedToo
 	asked, _ := json.Marshal(args)
 	text, failed := spacedToolsCall(t, wk, row.tool, args, who)
 	out := spacedToolsAnswer{Failed: failed, Names: strings.Contains(text, a.Rel)}
+	if failed {
+		out.Said = spacedToolsSaid(text, a, wk.Store.Layout())
+	}
 	now := wikitest.DoorsFiles(t, wk)
 	for _, w := range unseen {
 		if strings.Contains(text, w) && !strings.Contains(string(asked), w) {
@@ -236,7 +274,8 @@ func TestSpacedToolsAnswerAsTheirOneStoreTwin(t *testing.T) {
 			for _, at := range ask.places {
 				args := row.args(spacedAims[at])
 				if _, under := args["under"]; under && at == "main" {
-					continue // main's folder is the whole wiki under OneStore: no twin to ask
+					spacedToolsUnderMain(t, spacedWk, row, spacedAims[at], ask.who, unseen, files[spacedWk])
+					continue
 				}
 				other, otherAim := twinWk, twinAims[at]
 				if slices.Contains(wikitest.DoorsNoOnes, at) {
@@ -252,6 +291,47 @@ func TestSpacedToolsAnswerAsTheirOneStoreTwin(t *testing.T) {
 					t.Errorf("%s %v by %s at %s: %+v, its twin %+v", row.tool, args, ask.who.Name, at, got, want)
 				}
 			}
+		}
+	}
+}
+
+// spacedToolsUnderMain: row's ask under main's folder, which has no twin
+// (under OneStore it is the whole wiki), asked of the spaced wiki alone:
+// asked by who doesn't see main, it tells none of unseen's words and
+// changes no file.
+func spacedToolsUnderMain(t *testing.T, wk *wiki.Wiki, row spacedToolsRow, a spacedToolsAim, who asker.Asker, unseen []string, files map[string]string) {
+	t.Helper()
+	got := spacedToolsAsk(t, wk, row, a, who, unseen, files)
+	if len(got.Words)+len(got.Touched) > 0 || got.Wrote {
+		t.Errorf("%s under main by %s: %+v", row.tool, who.Name, got)
+	}
+}
+
+// Alice reads each of her places' page and its history on both layouts
+// alike: the probe's refusals are refusals of what she could read.
+func TestSpacedToolsAskSomething(t *testing.T) {
+	spacedWk, twinWk, _ := wikitest.DoorsTwins(t)
+	alice := access.AsUser("alice")
+	for _, wk := range []*wiki.Wiki{spacedWk, twinWk} {
+		for name, a := range spacedToolsAims(t, wk) {
+			if slices.Contains(wikitest.DoorsNoOnes, name) {
+				continue
+			}
+			page, failed := spacedToolsCall(t, wk, "read_page", map[string]any{"slug": a.Rel}, alice)
+			if failed || !strings.Contains(page, a.Word) {
+				t.Errorf("%v: alice reads %s as %q", wk.Store.Layout(), a.Rel, page)
+			}
+			hist, failed := spacedToolsCall(t, wk, "history", map[string]any{"slug": a.Rel}, alice)
+			if failed || !strings.Contains(hist, a.Head[:7]) {
+				t.Errorf("%v: alice reads %s's history as %q", wk.Store.Layout(), a.Rel, hist)
+			}
+		}
+	}
+	main := spacedToolsAims(t, spacedWk)["main"]
+	for _, v := range []string{main.Head, strings.Repeat("0", 40)} {
+		said, _ := spacedToolsCall(t, spacedWk, "undo_changes", map[string]any{"versions": []string{v}}, alice)
+		if said != spacedToolsNoStore(v) {
+			t.Errorf("alice undoes the bare hash %s: %q", v, said)
 		}
 	}
 }
