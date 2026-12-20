@@ -38,7 +38,7 @@ func TestResolveUploadResolves(t *testing.T) {
 		{uploadLinksJournal, "spaces/~/alice/journal/x.md", "_assets/a.png", "a.png", ""},
 		{uploadLinksJournal, "spaces/~/alice/journal/2026/x.md", "../_assets/%25.png", "%.png", ""},
 	} {
-		name, ok := ResolveUpload(c.p, c.pageRel, c.href)
+		name, ok := ResolveUploadIn(place.OneStore, c.p, c.pageRel, c.href)
 		if !ok || name != c.name {
 			t.Errorf("ResolveUpload(%v, %q, %q) = %q, %v; want %q", c.p, c.pageRel, c.href, name, ok, c.name)
 		}
@@ -117,7 +117,7 @@ func TestResolveUploadRefuses(t *testing.T) {
 		{"absolute page path", place.Everyone(), "/x.md", "_assets/a.png"},
 		{"empty page path", place.Everyone(), "", "_assets/a.png"},
 	} {
-		if name, ok := ResolveUpload(c.p, c.pageRel, c.href); ok || name != "" {
+		if name, ok := ResolveUploadIn(place.OneStore, c.p, c.pageRel, c.href); ok || name != "" {
 			t.Errorf("%s: ResolveUpload(%v, %q, %q) = %q, %v; want refused", c.why, c.p, c.pageRel, c.href, name, ok)
 		}
 	}
@@ -179,7 +179,7 @@ func FuzzResolveUpload(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, i uint8, href string) {
 		pg := uploadLinksPages[int(i)%len(uploadLinksPages)]
-		name, ok := ResolveUpload(pg.p, pg.pageRel, href)
+		name, ok := ResolveUploadIn(place.OneStore, pg.p, pg.pageRel, href)
 		if !ok {
 			if name != "" {
 				t.Fatalf("refused with a name %q", name)
@@ -207,7 +207,7 @@ func FuzzResolveUpload(f *testing.F) {
 		if !ok {
 			t.Fatalf("UploadHref(%v, %q, %q) refused", pg.p, pg.pageRel, name)
 		}
-		if again, ok := ResolveUpload(pg.p, pg.pageRel, back); !ok || again != name {
+		if again, ok := ResolveUploadIn(place.OneStore, pg.p, pg.pageRel, back); !ok || again != name {
 			t.Fatalf("UploadHref %q reads back as %q, %v; want %q", back, again, ok, name)
 		}
 	})
@@ -233,7 +233,7 @@ func FuzzUploadHref(f *testing.F) {
 		if !ok {
 			return
 		}
-		if again, ok := ResolveUpload(pg.p, pg.pageRel, href); !ok || again != name {
+		if again, ok := ResolveUploadIn(place.OneStore, pg.p, pg.pageRel, href); !ok || again != name {
 			t.Fatalf("UploadHref %q reads back as %q, %v; want %q", href, again, ok, name)
 		}
 	})

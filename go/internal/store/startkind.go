@@ -135,7 +135,7 @@ func (st *Store) lostUsers() error {
 	}
 	// Any folder in spaces/, not only a user's (spaces/~/): a made space's
 	// pages were its members' alone too.
-	spaces := path.Dir(path.Dir(place.UserFolder(""))) // spaces
+	spaces := path.Dir(path.Dir(place.OneStore.UserFolder(""))) // spaces
 	folder, err := st.oldFolder()
 	if err == nil && folder == "" {
 		folder, err = st.firstFolderOf(spaces)

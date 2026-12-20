@@ -22,7 +22,7 @@ func TestAPrivateSpacesTasksAreKeptInItsFolder(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	if got := place.OwnerFolder(journalOwner); got != "spaces/~/alice/journal" {
+	if got := place.OneStore.OwnerFolder(journalOwner); got != "spaces/~/alice/journal" {
 		t.Fatalf("OwnerFolder: %q", got)
 	}
 	want := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
@@ -65,7 +65,7 @@ func TestABadlySpelledPrivateSpaceOwnerHasNoFolder(t *testing.T) {
 		taskmodel.ParseOwner("alice/../x"), taskmodel.PrivateSpaceOwner("alice", ".."), taskmodel.PrivateSpaceOwner("alice", "_tasks"), taskmodel.PrivateSpaceOwner("alice", ".zone"), taskmodel.PrivateSpaceOwner("alice", "Journal"), taskmodel.ParseOwner("alice/a/b"), taskmodel.ParseOwner("../alice/j"),
 		taskmodel.PrivateSpaceOwner("alice", "index"), taskmodel.ParseOwner("alice/"), taskmodel.ParseOwner("alice/journal/"), taskmodel.ParseOwner("alice//journal"), taskmodel.PrivateSpaceOwner("Alice", "journal"), taskmodel.PrivateSpaceOwner("_visitor", "journal"),
 	} {
-		if got := place.OwnerFolder(o); got != place.NoOwnersFolder {
+		if got := place.OneStore.OwnerFolder(o); got != place.NoOwnersFolder {
 			t.Errorf("OwnerFolder(%q): %q", o, got)
 		}
 		if p := ac.OwnerPlace(o); p.Kind != place.OfNoOne {
@@ -78,11 +78,11 @@ func TestABadlySpelledPrivateSpaceOwnerHasNoFolder(t *testing.T) {
 	if p := ac.PlaceOf(place.NoOwnersFolder + "/_tasks/tasks.json"); p.Kind != place.OfNoOne {
 		t.Errorf("the no one's folder is seen: %+v", p)
 	}
-	if got, ok := place.FolderOwner(place.NoOwnersFolder); ok {
+	if got, ok := place.OneStore.FolderOwner(place.NoOwnersFolder); ok {
 		t.Errorf("FolderOwner of the no one's folder: %q", got)
 	}
 	for _, o := range []Owner{journalOwner, taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev")} {
-		if back, ok := place.FolderOwner(place.OwnerFolder(o)); back != o || !ok {
+		if back, ok := place.OneStore.FolderOwner(place.OneStore.OwnerFolder(o)); back != o || !ok {
 			t.Errorf("%q doesn't round-trip: %q %v", o, back, ok)
 		}
 	}

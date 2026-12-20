@@ -33,7 +33,7 @@ func Rules() storage.NameRules {
 			return false
 		}
 		clean := path.Clean(slug)
-		if !place.UserMarkPlaced(clean) {
+		if !place.OneStore.UserMarkPlaced(clean) {
 			return false
 		}
 		for rest := clean; ; { // part by part, allocating nothing: a walk asks it of every page
@@ -59,7 +59,7 @@ func rulesFile(page func(string) bool) func(string) bool {
 		if page(rel) {
 			return true
 		}
-		name, ok := place.UploadIn(rel, pagefiles.UploadFolderPart)
+		name, ok := place.OneStore.UploadIn(rel, pagefiles.UploadFolderPart)
 		return ok && pagefiles.UploadNamed(name)
 	}
 }
@@ -77,38 +77,38 @@ type Maker func(t *testing.T, rules storage.NameRules, files map[string]string) 
 
 // alice: a user's folder; tildeAlice: where it was before spaces/~/,
 // which the rules refuse.
-var alice, tildeAlice = place.UserFolder("alice"), place.SpacesDir + "/" + place.UserMark + "alice"
+var alice, tildeAlice = place.OneStore.UserFolder("alice"), place.SpacesDir + "/" + place.UserMark + "alice"
 
 // pagesWiki: the files every contract test's store holds: pages at the
 // top, in folders and in spaces, and what is no page (an upload, a task
 // file, a page in a folder or under a name the rules refuse, .zone's and
 // .git's files, a file that isn't markdown).
 var pagesWiki = map[string]string{
-	"index.md":                         "# Home\r\nline\r\n",
-	"empty.md":                         "",
-	"notes/a.md":                       "# A\n",
-	"notes/deep/b.md":                  "# B\n",
-	"notes-x/c.md":                     "# C\n",
-	place.SpaceFolder("dev") + "/d.md": "# D\n",
-	alice + "/e.md":                    "# E\n",
-	alice + "/_assets/up.md":           "upload",
-	"_tasks/tasks.md":                  "tasks",
-	"_x/page.md":                       "no page",
-	".zone/config.md":                  "secret",
-	".git/HEAD.md":                     "ref",
-	"notes/a.txt":                      "no page",
-	"notes/~x/f.md":                    "a ~ out of place",
-	"bad\x01name.md":                   "a refused rune",
-	`"quoted.md`:                       "a leading quote",
-	tildeAlice + "/g.md":               "a ~ out of place",
-	"notes/con.md":                     "a device's name",
-	"lost+found/lost.md":               "the file system's own folder",
-	"top-only/_assets/upload.pdf":      "an upload in a folder with no page",
-	place.UserFolder("bob") + "/_assets/scan.jpeg": "bob's upload",
+	"index.md":        "# Home\r\nline\r\n",
+	"empty.md":        "",
+	"notes/a.md":      "# A\n",
+	"notes/deep/b.md": "# B\n",
+	"notes-x/c.md":    "# C\n",
+	place.OneStore.SpaceFolder("dev") + "/d.md": "# D\n",
+	alice + "/e.md":               "# E\n",
+	alice + "/_assets/up.md":      "upload",
+	"_tasks/tasks.md":             "tasks",
+	"_x/page.md":                  "no page",
+	".zone/config.md":             "secret",
+	".git/HEAD.md":                "ref",
+	"notes/a.txt":                 "no page",
+	"notes/~x/f.md":               "a ~ out of place",
+	"bad\x01name.md":              "a refused rune",
+	`"quoted.md`:                  "a leading quote",
+	tildeAlice + "/g.md":          "a ~ out of place",
+	"notes/con.md":                "a device's name",
+	"lost+found/lost.md":          "the file system's own folder",
+	"top-only/_assets/upload.pdf": "an upload in a folder with no page",
+	place.OneStore.UserFolder("bob") + "/_assets/scan.jpeg": "bob's upload",
 }
 
 // pagesThere: the pages of pagesWiki.
-var pagesThere = []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b", place.SpaceFolder("dev") + "/d", alice + "/e"}
+var pagesThere = []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b", place.OneStore.SpaceFolder("dev") + "/d", alice + "/e"}
 
 // refusedNames: slugs no method may reach a file by: they leave the wiki,
 // name the store's own files, or the rules refuse them (each is a file of
@@ -167,7 +167,7 @@ func RunPages(t *testing.T, make Maker, unlistable Unlistable) {
 		// The refused ones in spaces/dev sort before its page d.md and
 		// after it: Folders("spaces") looks into spaces/dev and must not
 		// go into them.
-		for _, rel := range []string{"notes/long", "only/long", "lost+found", "_x", ".git", place.SpaceFolder("dev") + "/.git", place.SpaceFolder("dev") + "/_x", place.SpaceFolder("dev") + "/~x"} {
+		for _, rel := range []string{"notes/long", "only/long", "lost+found", "_x", ".git", place.OneStore.SpaceFolder("dev") + "/.git", place.OneStore.SpaceFolder("dev") + "/_x", place.OneStore.SpaceFolder("dev") + "/~x"} {
 			unlistable(t, st, rel)
 		}
 		contractFailedListing(t, ctx, st)
@@ -249,8 +249,8 @@ func contractListing(t *testing.T, ctx context.Context, st storage.Pages, list f
 		{`In("notes")`, storage.In("notes"), []string{"notes/a"}},
 		{"Under(alice)", storage.Under(alice), []string{alice + "/e"}},
 		{`Whole().But("spaces")`, storage.Whole().But(place.SpacesDir), []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/b"}},
-		{`Whole().But("notes/a", "index")`, storage.Whole().But("notes/a", "index"), []string{"empty", "notes-x/c", "notes/deep/b", place.SpaceFolder("dev") + "/d", alice + "/e"}},
-		{`In("").And(Under("spaces"))`, storage.In("").And(storage.Under(place.SpacesDir)), []string{"empty", "index", place.SpaceFolder("dev") + "/d", alice + "/e"}},
+		{`Whole().But("notes/a", "index")`, storage.Whole().But("notes/a", "index"), []string{"empty", "notes-x/c", "notes/deep/b", place.OneStore.SpaceFolder("dev") + "/d", alice + "/e"}},
+		{`In("").And(Under("spaces"))`, storage.In("").And(storage.Under(place.SpacesDir)), []string{"empty", "index", place.OneStore.SpaceFolder("dev") + "/d", alice + "/e"}},
 		{`Under("missing")`, storage.Under("missing"), nil},
 		{"zero", storage.Scope{}, nil},
 		{"Under()", storage.Under(), nil},
@@ -281,8 +281,8 @@ func contractFolders(t *testing.T, ctx context.Context, st storage.Pages) {
 	cases := map[string][]string{
 		"":              {"notes", "notes-x", place.SpacesDir, "top-only"},
 		"notes":         {"notes/deep"},
-		place.SpacesDir: {place.SpaceFolder("dev"), place.UsersDir},
-		place.UsersDir:  {alice, place.UserFolder("bob")},
+		place.SpacesDir: {place.OneStore.SpaceFolder("dev"), place.UsersDir},
+		place.UsersDir:  {alice, place.OneStore.UserFolder("bob")},
 		alice:           nil,
 		"missing":       nil,
 		"notes/a":       nil,

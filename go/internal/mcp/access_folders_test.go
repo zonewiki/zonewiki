@@ -31,14 +31,14 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{wk.Pages.NotYoursFolder("spaces/dev/x").String(), "that folder is a space's you aren't in"},
 		{wk.Pages.NotYoursFolder("SPACES/dev").String(), "that folder is a space's you aren't in"},
 		{wk.Pages.NotYoursFolder("spaces/~/carol/x").String(), "that folder is another user's"},
-		{access.GroupHomeSlug("dev"), "spaces/dev/index"},
+		{wk.Access.GroupHomeSlug("dev"), "spaces/dev/index"},
 		{note, "\n\nWhere a page is kept is who sees it: spaces/~/alice/ only this user, spaces/dev/, spaces/ops/"},
 		{For(wk).GroupsNote(access.AsUser("bob")), ""},
 		{For(wk).NotYours("spaces/~/carol/x", asker.Asker{Name: "bob", NoPrivate: true}), `"spaces/~/carol/x": spaces/ holds the users' private folders, and this connection wasn't given yours`},
 		{For(wk).NotYours("spaces/~/carol/x", access.AsUser("")), `"spaces/~/carol/x": spaces/ holds the users' private folders, which only their users see`},
 		{access.GroupHomeURL("dev"), "/groups/dev"},
-		{place.SpaceFolder("dev"), "spaces/dev"},
-		{place.UserFolder("carol"), "spaces/~/carol"},
+		{place.OneStore.SpaceFolder("dev"), "spaces/dev"},
+		{place.OneStore.UserFolder("carol"), "spaces/~/carol"},
 		{wk.Access.PrivateFolder(access.AsUser("carol")), "spaces/~/carol"},
 	} {
 		if c.got != c.want {

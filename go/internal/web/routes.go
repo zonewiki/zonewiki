@@ -111,9 +111,9 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 func badRequestPage(w http.ResponseWriter) { http.Error(w, "Bad Request", http.StatusBadRequest) }
 
 // badPageName: 400 for a slug SafePath refuses, with the reason where it
-// is a name a person may have typed (NameRefused).
-func badPageName(w http.ResponseWriter, slug string) {
-	why, _ := pagefiles.NameRefused(slug)
+// is a name a person may have typed (NameRefusedIn under the store's layout).
+func (sv *Server) badPageName(w http.ResponseWriter, slug string) {
+	why, _ := pagefiles.NameRefusedIn(sv.wk.Store.Layout(), slug)
 	http.Error(w, cmp.Or(why.String(), "Bad Request"), http.StatusBadRequest)
 }
 
@@ -121,10 +121,10 @@ func badPageName(w http.ResponseWriter, slug string) {
 // whose the page is is asked (the doors that read a page's past ask that
 // first): it depends on the name alone, so every door says it alike.
 // False: go ahead.
-func refuseName(w http.ResponseWriter, slug string) bool {
-	_, refused := pagefiles.NameRefused(slug)
+func (sv *Server) refuseName(w http.ResponseWriter, slug string) bool {
+	_, refused := pagefiles.NameRefusedIn(sv.wk.Store.Layout(), slug)
 	if refused {
-		badPageName(w, slug)
+		sv.badPageName(w, slug)
 	}
 	return refused
 }
@@ -214,7 +214,7 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := strings.TrimSuffix(r.PathValue("slug"), ".md")
 	if !sv.wk.Access.PageNamed(slug) {
-		badPageName(w, slug)
+		sv.badPageName(w, slug)
 		return
 	}
 	path := sv.wk.Access.PagePathKey(slug) // the history's name for it, a file or not

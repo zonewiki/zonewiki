@@ -167,7 +167,7 @@ func TestListingsSpacedPrivateSpaceWithoutItsFile(t *testing.T) {
 // files main's): no folder keeps any (design-R7 R7e round 1, M2).
 func TestListingsSpacedTaskFilesNoOnesOffTheLayout(t *testing.T) {
 	ac := listingsSpacedAccess(t)
-	ac.TaskFiles.Folder = place.OwnerFolder // OneStore's, as before R7d
+	ac.TaskFiles.Folder = place.OneStore.OwnerFolder // OneStore's, as before R7d
 	const free = "0a1b2c3d-0000-4000-8000-00000000aaaa"
 	if folder, ok := ac.KeptFolder(place.PlaceOfTask(free)); ok {
 		t.Errorf("KeptFolder(free) = %q while the task store reads OneStore's folders", folder)
@@ -333,7 +333,7 @@ func TestListingsSpacedOneStoreUnchanged(t *testing.T) {
 		{ac.PrivateFolder(alice), "spaces/~/alice"},
 		{ac.PrivateSpaceHome(alice, "journal"), "spaces/~/alice/journal/index"},
 		{ac.privateOffered(alice, "private:journal"), "spaces/~/alice/journal"},
-		{ac.GroupHomeSlug("dev"), GroupHomeSlug("dev")},
+		{ac.GroupHomeSlug("dev"), "spaces/dev/index"},
 	} {
 		if c.got != c.want {
 			t.Errorf("got %q, want %q", c.got, c.want)

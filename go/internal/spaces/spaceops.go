@@ -293,7 +293,7 @@ func (sps *Spaces) MakeGroupHomeOp(ph shared.PagesHeld, user access.Asker, group
 	if err := sps.CheckHeld(ph, "MakeGroupHomeOp"); err != nil {
 		return err
 	}
-	slug := access.GroupHomeSlug(group)
+	slug := sps.GroupHomeSlug(group)
 	// The name judged without a file (PageNamed), on every store.
 	if !sps.CanWrite(user, slug) || !sps.PageNamed(slug) {
 		return sps.RefuseNotWritable(user, slug, access.MsgNoPage.With(slug))

@@ -86,7 +86,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows["a task file changed by hand"] = commit("", "Update "+team, team, strings.Replace(string(b), `"Mow"`, `"Mow the lawn"`, 1))
 	rows["a page change"] = commit("alice", "Update garden", "garden.md", "# Garden\n")
 	rows["another user's change"] = commit("bob", "Update shed", "shed.md", "# Shed\n")
-	rows["a mixed-place commit"] = commit("alice", "Update two pages", "notes/m.md", "# M\n", place.UserFolder("alice")+"/m.md", "# Mine\n")
+	rows["a mixed-place commit"] = commit("alice", "Update two pages", "notes/m.md", "# M\n", place.OneStore.UserFolder("alice")+"/m.md", "# Mine\n")
 	rows["the upgrade's links (by its subject)"] = commit("", pages.SpacesLinksMessage, "notes/l.md", "# L\n")
 	rows["the upgrade's links, with an assistant's mark"] = commit("", pages.SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "notes/k.md", "# K\n")
 	moveGitIn(t, cn, "mv", "groups/dev/x.md", "notes/x.md")

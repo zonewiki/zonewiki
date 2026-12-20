@@ -18,9 +18,9 @@ import (
 // each folder whose only file lies deep in an _assets, _x or .x folder,
 // or in a .git folder of its own (a repository a person put there).
 func contractFoldersHeld(t *testing.T, ctx context.Context, make Maker) {
-	st := make(t, Rules(), map[string]string{place.SpaceFolder("up") + "/_assets/sub/a.png": "png", place.SpaceFolder("hand") + "/_x/h.pdf": "pdf", place.SpaceFolder("dot") + "/.x/y": "y",
-		place.SpaceFolder("repo") + "/.git/HEAD": "ref", place.UserFolder("carol") + "/_assets/scan.png": "png"})
-	for under, want := range map[string][]string{place.SpacesDir: {place.SpaceFolder("dot"), place.SpaceFolder("hand"), place.SpaceFolder("repo"), place.SpaceFolder("up"), place.UsersDir}, place.UsersDir: {place.UserFolder("carol")}} {
+	st := make(t, Rules(), map[string]string{place.OneStore.SpaceFolder("up") + "/_assets/sub/a.png": "png", place.OneStore.SpaceFolder("hand") + "/_x/h.pdf": "pdf", place.OneStore.SpaceFolder("dot") + "/.x/y": "y",
+		place.OneStore.SpaceFolder("repo") + "/.git/HEAD": "ref", place.OneStore.UserFolder("carol") + "/_assets/scan.png": "png"})
+	for under, want := range map[string][]string{place.SpacesDir: {place.OneStore.SpaceFolder("dot"), place.OneStore.SpaceFolder("hand"), place.OneStore.SpaceFolder("repo"), place.OneStore.SpaceFolder("up"), place.UsersDir}, place.UsersDir: {place.OneStore.UserFolder("carol")}} {
 		got, err := st.Folders(ctx, under)
 		slices.Sort(got)
 		if err != nil || !slices.Equal(got, want) {

@@ -65,7 +65,7 @@ func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:team")
 	sv := web(wk)
 	home := sv.wk.Access.PrivateSpaceHome(access.AsUser("alice"), "")
-	for _, slug := range []string{home, access.GroupHomeSlug("team")} {
+	for _, slug := range []string{home, sv.wk.Access.GroupHomeSlug("team")} {
 		if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(slug)+".md"), 0o777); err != nil {
 			t.Fatal(err)
 		}

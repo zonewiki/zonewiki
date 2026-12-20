@@ -570,7 +570,7 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			if got := accessOpens(ac, slug); got != opens {
 				t.Errorf("users %v: SafePath(%q) opens: %v", users, slug, got)
 			}
-			if place.UserMarkPlaced(pathpkg.Clean(slug)) != opens {
+			if place.OneStore.UserMarkPlaced(pathpkg.Clean(slug)) != opens {
 				t.Errorf("users %v: UserMarkPlaced(%q): %v", users, slug, !opens)
 			}
 		}
@@ -606,11 +606,11 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			t.Errorf("%q is a user's name", name)
 		}
 	}
-	if place.UserFolder("alice") == place.SpaceFolder("alice") || !place.InUserFolder(place.UserFolder("alice")) || place.InUserFolder(place.SpaceFolder("alice")) ||
-		!place.InSpaceFolder(place.SpaceFolder("alice")) || place.InSpaceFolder(place.UserFolder("alice")) {
-		t.Errorf("a user's folder %s and a group's %s of the same name", place.UserFolder("alice"), place.SpaceFolder("alice"))
+	if place.OneStore.UserFolder("alice") == place.OneStore.SpaceFolder("alice") || !place.OneStore.InUserFolder(place.OneStore.UserFolder("alice")) || place.OneStore.InUserFolder(place.OneStore.SpaceFolder("alice")) ||
+		!place.OneStore.InSpaceFolder(place.OneStore.SpaceFolder("alice")) || place.OneStore.InSpaceFolder(place.OneStore.UserFolder("alice")) {
+		t.Errorf("a user's folder %s and a group's %s of the same name", place.OneStore.UserFolder("alice"), place.OneStore.SpaceFolder("alice"))
 	}
-	if mdtext.ToSlug(place.UserFolder("alice")+"/My Notes") != place.UserFolder("alice")+"/my-notes" {
+	if mdtext.ToSlug(place.OneStore.UserFolder("alice")+"/My Notes") != place.OneStore.UserFolder("alice")+"/my-notes" {
 		t.Error("mdtext.ToSlug and UserFolder spell a user's folder apart")
 	}
 }
@@ -632,7 +632,7 @@ func TestATildeHidesNoRefusedName(t *testing.T) {
 		}
 		for _, slug := range []string{"spaces/~/_visitor/x", "spaces/~/_visitor", "spaces/~/.git/x", "spaces/~/.zone",
 			"spaces/~_visitor/x", "spaces/~.git/x", "Spaces/~/_x/y", "spaces/~/alice/../~_x/y", "spaces/~/alice/../_x/y"} {
-			if ac.SafePath(slug) != "" || place.UserMarkPlaced(pathpkg.Clean(slug)) {
+			if ac.SafePath(slug) != "" || place.OneStore.UserMarkPlaced(pathpkg.Clean(slug)) {
 				t.Errorf("users %v: %q opens", users, slug)
 			}
 		}
@@ -657,12 +657,12 @@ func TestATildeHidesNoRefusedName(t *testing.T) {
 	}
 	// Nor does the task store read such a folder as a user's.
 	for folder, ok := range map[string]bool{"spaces/~/alice": true, "spaces/~/_visitor": false, "spaces/~/.x": false, "spaces/~": false} {
-		if _, got := place.FolderOwner(folder); got != ok {
+		if _, got := place.OneStore.FolderOwner(folder); got != ok {
 			t.Errorf("FolderOwner(%q): %v", folder, got)
 		}
 	}
 	for _, name := range []string{"spaces/~/.x/y", "spaces/~/y", "spaces/~ /y", "spaces/~/-x/y"} {
-		if s := mdtext.ToSlug(name); !place.UserMarkPlaced(s) && !strings.Contains(s, "/_") {
+		if s := mdtext.ToSlug(name); !place.OneStore.UserMarkPlaced(s) && !strings.Contains(s, "/_") {
 			t.Errorf("mdtext.ToSlug(%q) = %q", name, s)
 		}
 	}
@@ -1043,19 +1043,19 @@ func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
 	}
 	for _, rel := range []string{"index", "docs/x", "private/alice/x", "groups/dev/x", "spacesx/y"} {
 		for how, p := range map[string]place.Place{"PlaceOf": ac.PlaceOf(rel), "HistoryPlaceOf": ac.HistoryPlaceOf(rel)} {
-			if f, ok := p.Folder(); p != place.Everyone() || !ok || f != place.MainFolder() {
+			if f, ok := p.Folder(); p != place.Everyone() || !ok || f != place.OneStore.MainFolder() {
 				t.Errorf("%s(%q) = %+v, folder %q %v: want the main space's", how, rel, p, f, ok)
 			}
 		}
 	}
 	// PlaceAt names a user's or a space's folder, never the main space's
 	// nor no one's.
-	for _, folder := range []string{place.MainFolder(), "spaces", "spaces/~", "spaces/~/ghost", "spaces/x_y", "docs"} {
+	for _, folder := range []string{place.OneStore.MainFolder(), "spaces", "spaces/~", "spaces/~/ghost", "spaces/x_y", "docs"} {
 		if p, ok := ac.PlaceAt(folder); ok || p != (place.Place{}) {
 			t.Errorf("PlaceAt(%q) = %+v, %v", folder, p, ok)
 		}
 	}
-	for folder, want := range map[string]bool{place.MainFolder(): true, "docs": false, "spaces": true, "spaces/dev": true, "spaces/~/alice": true, "spaces/dev/x": false} {
+	for folder, want := range map[string]bool{place.OneStore.MainFolder(): true, "docs": false, "spaces": true, "spaces/dev": true, "spaces/~/alice": true, "spaces/dev/x": false} {
 		if got := ac.SpaceTopByName(folder); got != want {
 			t.Errorf("SpaceTopByName(%q) = %v, want %v", folder, got, want)
 		}

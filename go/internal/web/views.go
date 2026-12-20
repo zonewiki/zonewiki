@@ -28,7 +28,6 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
@@ -50,10 +49,14 @@ type M = map[string]any
 var funcs = template.FuncMap{
 	"url": mdtext.PathURL,
 	// spaceFolder, userFolder, privateSpaceFolder: the wiki folders
-	// the pages name to the reader, as place spells them.
-	"spaceFolder":        place.SpaceFolder,
-	"userFolder":         place.UserFolder,
-	"privateSpaceFolder": place.PrivateSpaceFolder,
+	// the pages name to the reader, as place spells them under today's
+	// layout: the templates are 6e's to hand the wiki's (design-R7).
+	"spaceFolder": place.OneStore.SpaceFolder,
+	"userFolder":  place.OneStore.UserFolder,
+	"privateSpaceFolder": func(user, space string) string {
+		folder, _ := place.OneStore.PrivateSpaceFolder(user, space) // never false under OneStore
+		return folder
+	},
 	// public: the URL of a file of public/, under its stamp (publicURL).
 	"public": publicURL,
 	"dict": func(kv ...any) M {
@@ -1271,7 +1274,7 @@ func (sv *Server) menuWatches(rq *shared.Req, slug string, m *pageMenuView) {
 // Append to page…, back from a refusal or a question as q says.
 func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values, m *pageMenuView) {
 	writable := sv.notePages(rq)
-	m.Date = pages.NoteDate(slug)
+	m.Date = sv.wk.Pages.NoteDate(slug)
 	m.Folders = sv.wk.Pages.FolderChoices(rq)
 	// Append to page back from a refusal, with the page and the heading
 	// typed alone: the refusal is said again from them.
@@ -1293,7 +1296,7 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 			m.PromoteFolder = ""
 		}
 	}
-	m.AppendHeading = pages.AppendHeading(slug, title)
+	m.AppendHeading = sv.wk.Pages.AppendHeading(slug, title)
 	if m.AppendError != "" {
 		m.AppendHeading = q.Get("append_heading")
 	}

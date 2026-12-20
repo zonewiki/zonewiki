@@ -337,7 +337,7 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 	move("groups/dev/out.md", "notes/out.md", "Rename groups/dev/out to notes/out")
 	// The upgrade: the folders moved whole, in one commit.
 	var moved []string
-	for from, to := range map[string]string{"private/alice": place.UserFolder("alice"), "private/bob": place.UserFolder("bob"), "groups/dev": place.SpaceFolder("dev")} {
+	for from, to := range map[string]string{"private/alice": place.OneStore.UserFolder("alice"), "private/bob": place.OneStore.UserFolder("bob"), "groups/dev": place.OneStore.SpaceFolder("dev")} {
 		if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
 			t.Fatal(err)
 		}

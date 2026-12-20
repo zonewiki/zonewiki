@@ -147,7 +147,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	folder, name, keepDate := r.PostFormValue("folder"), r.PostFormValue("name"), r.PostFormValue("keep_date") != ""
 	date := ""
 	if keepDate {
-		date = pages.NoteDate(slug)
+		date = sv.wk.Pages.NoteDate(slug)
 	}
 	to := mdtext.PromotedSlug(folder, name, date)
 	// A refusal and a question both go back with the name alone (and the

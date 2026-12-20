@@ -90,11 +90,6 @@ func GroupHomeText(group string) string {
 		", and by no one else in this wiki.\n\n## Links\n\n"
 }
 
-// GroupHomeSlug: the home of a group's folder under OneStore
-// ("spaces/dev/index"), for the callers not yet asking the wiki's layout
-// (Access.GroupHomeSlug); goes with the old free functions (R7h).
-func GroupHomeSlug(group string) string { return place.IndexOf(place.SpaceFolder(group)) }
-
 // GroupHomeSlug: the home of a group's folder under the wiki's layout
 // ("spaces/dev/index", "dev/index").
 func (ac *Access) GroupHomeSlug(group string) string {

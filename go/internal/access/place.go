@@ -139,8 +139,8 @@ func (ac *Access) SpaceTopByName(folder string) bool {
 // the layouts.
 func spaceTopByNameOneStore(folder string) bool {
 	parts := strings.Split(folder, "/")
-	if place.MainHolds(folder) {
-		return folder == place.MainFolder()
+	if place.OneStore.MainHolds(folder) {
+		return folder == place.OneStore.MainFolder()
 	}
 	if !strings.EqualFold(parts[0], place.SpacesDir) {
 		return false
@@ -351,7 +351,7 @@ func (ac *Access) OwnersOnDisk() ([]Owner, error) {
 	}
 	var out []Owner
 	for _, folder := range folders {
-		owner, ok := place.FolderOwner(folder)
+		owner, ok := place.OneStore.FolderOwner(folder)
 		if !ok {
 			continue
 		}
@@ -364,7 +364,7 @@ func (ac *Access) OwnersOnDisk() ([]Owner, error) {
 			return nil, fmt.Errorf("%s/ can't be listed: %w", folder, err)
 		}
 		for _, f := range inner {
-			if o, ok := place.FolderOwner(f); ok {
+			if o, ok := place.OneStore.FolderOwner(f); ok {
 				out = append(out, o)
 			}
 		}
@@ -550,9 +550,9 @@ func (ac *Access) placeOfOneStore(rel string, pulls bool) place.Place {
 		dir = strings.TrimSuffix(dir, ".md") // the page of that name, as git names its file
 	}
 	switch {
-	case place.MainHolds(dir) && ac.wikiGuide(path.Clean(rel), dir, found, pulls):
+	case place.OneStore.MainHolds(dir) && ac.wikiGuide(path.Clean(rel), dir, found, pulls):
 		return place.Place{Kind: place.OfGuide}
-	case place.MainHolds(dir):
+	case place.OneStore.MainHolds(dir):
 		return place.Everyone()
 	case !strings.EqualFold(dir, place.SpacesDir) || !found:
 		return place.Place{Kind: place.OfNoOne} // in no space's folder, or spaces itself
@@ -589,7 +589,7 @@ func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
 // below a folder of Zonewiki's own (_…, .…). Where the wiki's guide may
 // pull a page in from (WikiGuidePulls), which can't ask PlaceOf.
 func inMainFolder(rel string) bool {
-	return place.MainHolds(rel) && pullableIn(rel)
+	return place.OneStore.MainHolds(rel) && pullableIn(rel)
 }
 
 // pullableIn: rel (slash-separated, relative to the main space's folder)
@@ -638,7 +638,7 @@ func (ac *Access) KeptNowhere(rel string) bool {
 		return true
 	}
 	dir, _, found := strings.Cut(path.Clean(rel), "/")
-	return !found && !place.MainHolds(strings.TrimSuffix(dir, ".md"))
+	return !found && !place.OneStore.MainHolds(strings.TrimSuffix(dir, ".md"))
 }
 
 // HistoryPlaceOf: the place whose people read what the history holds at
@@ -675,7 +675,7 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 		return SpacePlace(name)
 	case place.ASCIILower(dir) == place.SpacesDir, strings.EqualFold(dir, place.SpacesDir):
 		return place.Place{Kind: place.OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
-	case place.MainHolds(dir):
+	case place.OneStore.MainHolds(dir):
 		return ac.PlaceOf(rel)
 	}
 	return place.Place{Kind: place.OfNoOne}
@@ -819,7 +819,7 @@ func (ac *Access) ListsOwnerAt(path string) Owner {
 	if p.Kind != place.OfUser || p.Space != "" {
 		return p.ListsOwner()
 	}
-	below, _ := strings.CutPrefix(place.FoldName(foldTop(path)), place.UserFolder(p.Name)+"/")
+	below, _ := strings.CutPrefix(place.FoldName(foldTop(path)), place.OneStore.UserFolder(p.Name)+"/")
 	if space, unread := ac.Settings().Spaces().PrivateUnread(p.Name, below); unread {
 		return taskmodel.PrivateSpaceOwner(p.Name, space)
 	}
@@ -897,13 +897,13 @@ func (ac *Access) StrayPrivate() ([]string, error) {
 	}
 	for _, e := range entries {
 		if strings.HasPrefix(e.name, place.UserMark) && (e.name != place.UserMark || !e.folder) {
-			stray = append(stray, place.SpaceFolder(e.name))
+			stray = append(stray, place.OneStore.SpaceFolder(e.name))
 		}
 	}
 	entries, err = ac.strayEntries(place.UsersDir)
 	for _, e := range entries {
 		if !e.folder || ac.Settings().Users[place.FoldName(e.name)] == nil {
-			stray = append(stray, place.UserFolder(e.name))
+			stray = append(stray, place.OneStore.UserFolder(e.name))
 		}
 	}
 	return stray, err
@@ -1196,7 +1196,7 @@ func hiddenAs(name string) string {
 	switch low := strings.ToLower(foldTop(name)); {
 	case taskFile(name):
 		return "a task's file"
-	case place.InSpaceFolder(low):
+	case place.OneStore.InSpaceFolder(low):
 		return "a group's page"
 	}
 	return "a private page"
@@ -1234,7 +1234,7 @@ func (ac *Access) StrayMarksLine(paths []string) string {
 	}
 	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder in %s/ may start with one (%s/), so Zonewiki doesn't `+
 		"list, open or search these pages, nor re-point the links on them when a page moves. %s.",
-		strings.Join(shown, ", "), place.SpacesDir, place.UserFolder("<name>"), todo)
+		strings.Join(shown, ", "), place.SpacesDir, ac.Layout().UserFolder("<name>"), todo)
 }
 
 // folderNames: how many names the folder of the place a file (slash-

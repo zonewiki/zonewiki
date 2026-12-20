@@ -147,7 +147,7 @@ func TestGolden(t *testing.T) {
 		check("note_as_section", text, []any{section, tags}, c["note_as_section"])
 		check("promoted_slug", text, mdtext.PromotedSlug("Folder X", text, "2026-01-02"), c["promoted_slug"])
 		check("page_wikilink", text, mdtext.PageWikilink("s", text), c["page_wikilink"])
-		check("note_slug_shape", text, place.QuicknoteRE.MatchString(text), c["is_note"]) // recorded before users: the shape alone; IsQuicknote has its own tests
+		check("note_slug_shape", text, place.OneStore.QuicknoteRE().MatchString(text), c["is_note"]) // recorded before users: the shape alone; IsQuicknote has its own tests
 		check("clean_tags", text, taskmodel.CleanTags([]string{text, "#" + text}), c["clean_tags"])
 		check("clean_list", text, nilIfEmpty(tasksyntax.CleanList(text)), c["clean_list"])
 		check("parse_date_word", text, nilIfEmpty(wk.Tasks.ParseDateWord(text, day)), c["parse_date_word"])

@@ -261,9 +261,9 @@ func (sv *Server) uploadLinks(rel string) func(href string) (string, bool) {
 	if rel == "" {
 		return nil
 	}
-	p := sv.wk.Access.PlaceOf(rel)
+	p, l := sv.wk.Access.PlaceOf(rel), sv.wk.Store.Layout()
 	return func(href string) (string, bool) {
-		name, ok := pagefiles.ResolveUpload(p, rel, href)
+		name, ok := pagefiles.ResolveUploadIn(l, p, rel, href)
 		if !ok {
 			return "", false
 		}

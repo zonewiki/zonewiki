@@ -32,7 +32,7 @@ func TestPageUploadURLWritesTheRelativeFormForItsPage(t *testing.T) {
 		{place.PlaceOfTask("k3x9"), "k3x9", "a.png", "/_tasks/files/k3x9/_assets/a.png", false},
 		{place.Place{}, "x", "a.png", "", false},
 	} {
-		got := PageUploadURL(c.p, c.page, c.file)
+		got := PageUploadURLIn(place.OneStore, c.p, c.page, c.file)
 		if got != c.want {
 			t.Errorf("PageUploadURL(%v, %q, %q) = %q; want %q", c.p, c.page, c.file, got, c.want)
 		}
@@ -40,7 +40,7 @@ func TestPageUploadURLWritesTheRelativeFormForItsPage(t *testing.T) {
 			continue
 		}
 		rel := strings.Trim(c.page, "/")
-		if name, ok := ResolveUpload(c.p, rel, got); !ok || name != c.file {
+		if name, ok := ResolveUploadIn(place.OneStore, c.p, rel, got); !ok || name != c.file {
 			t.Errorf("ResolveUpload(%v, %q, %q) = %q, %v; want %q", c.p, rel, got, name, ok, c.file)
 		}
 	}

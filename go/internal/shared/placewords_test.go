@@ -135,7 +135,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("alice's journal:\n got %q\nwant %q", got, want)
 	}
-	if f := place.AddressedFolder("~alice/journal"); f != folder {
+	if f, ok := place.OneStore.AddressedFolder("~alice/journal"); !ok || f != folder {
 		t.Errorf("AddressedFolder(~alice/journal) = %q, want its folder", f)
 	}
 	if p, ok := cn.PlaceAt(folder); ok || p != (place.Place{}) || cn.PlaceOf(folder+"/x") != (place.Place{Kind: place.OfUser, Name: "alice"}) {

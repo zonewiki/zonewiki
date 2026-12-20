@@ -83,11 +83,11 @@ func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
 		}
 	}
 	for _, who := range []string{"dana", "erin"} {
-		_, _, err := cn.CheckRename(access.AsUser(who), "x", place.UserFolder(who)+"/x", "")
+		_, _, err := cn.CheckRename(access.AsUser(who), "x", place.OneStore.UserFolder(who)+"/x", "")
 		if q, ok := moveAsked(err); !ok || !strings.Contains(q, "will no longer see “x”") {
 			t.Errorf("%s: x → own: %v", who, err)
 		}
-		if _, _, err := cn.CheckRename(access.AsUser(who), "x", place.UserFolder(who)+"/x", yesTo(cn, access.AsUser(who), "x", place.UserFolder(who)+"/x")); err != nil {
+		if _, _, err := cn.CheckRename(access.AsUser(who), "x", place.OneStore.UserFolder(who)+"/x", yesTo(cn, access.AsUser(who), "x", place.OneStore.UserFolder(who)+"/x")); err != nil {
 			t.Errorf("%s: x → own, asked: %v", who, err)
 		}
 	}
@@ -601,7 +601,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 		for _, f := range []string{"ops", "far", "dev", ""} {
 			rel := "links.md"
 			if f != "" {
-				rel = place.AddressedFolder(f) + "/links.md"
+				rel = layouttest.Addressed(f) + "/links.md"
 			}
 			files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 			storeByHand(t, cn, storeRel(cn, files[f]), storeText(text))

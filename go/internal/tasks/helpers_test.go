@@ -139,9 +139,9 @@ func carryTaskWiki(t *testing.T) (cn *Tasks, id string, folder func(owner taskmo
 	cn.GitSetup()
 	cn.WithPagesLocked(func(ph shared.PagesHeld) { id = newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board").ID })
 	folder = func(owner taskmodel.Owner) string {
-		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OwnerFolder(owner), id)))
+		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OneStore.OwnerFolder(owner), id)))
 	}
-	put := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), id), "scan.png")))
+	put := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SharedOwner()), id), "scan.png")))
 	storeByHandAt(t, cn, put, "scan")
 	return cn, id, folder
 }
@@ -1481,7 +1481,7 @@ func x1LookAtTasks(t *testing.T, cn *Tasks, d taskDisk) {
 			}
 		}
 		for _, o := range owners {
-			prefix := strings.TrimPrefix(place.OwnerFolder(o)+"/"+place.TaskFilesDir+"/", "/")
+			prefix := strings.TrimPrefix(place.OneStore.OwnerFolder(o)+"/"+place.TaskFilesDir+"/", "/")
 			if id, ok := strings.CutPrefix(rel, prefix); ok {
 				id, _, _ = strings.Cut(id, "/")
 				if !slices.Contains(d.files[id], o) {

@@ -57,10 +57,10 @@ func TestASQLiteWikiKeepsANameWithAPastTaken(t *testing.T) {
 	}
 	text := "# Notes\n"
 	spacesSQLiteLand(t, wk, "carol", "ideas.md", &text)
-	spacesSQLiteLand(t, wk, "", place.UserFolder("dave")+"/plan.md", &text)
-	spacesSQLiteLand(t, wk, "", place.UserFolder("dave")+"/plan.md", nil)
-	spacesSQLiteLand(t, wk, "", place.SpaceFolder("garden")+"/plan.md", &text)
-	spacesSQLiteLand(t, wk, "", place.SpaceFolder("garden")+"/plan.md", nil)
+	spacesSQLiteLand(t, wk, "", place.OneStore.UserFolder("dave")+"/plan.md", &text)
+	spacesSQLiteLand(t, wk, "", place.OneStore.UserFolder("dave")+"/plan.md", nil)
+	spacesSQLiteLand(t, wk, "", place.OneStore.SpaceFolder("garden")+"/plan.md", &text)
+	spacesSQLiteLand(t, wk, "", place.OneStore.SpaceFolder("garden")+"/plan.md", nil)
 	if !wk.userNameHasHistory("carol") {
 		t.Error("carol's version: her name is free to sign up with")
 	}

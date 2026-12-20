@@ -238,7 +238,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		t.Fatal(err)
 	}
 	wikitest.WritePage(t, wk, layouttest.Space("garden", "notes.md"))
-	garden, ok := wk.Access.PlaceAt(place.SpaceFolder("garden"))
+	garden, ok := wk.Access.PlaceAt(place.OneStore.SpaceFolder("garden"))
 	if !ok {
 		t.Fatal("no place of the space garden")
 	}

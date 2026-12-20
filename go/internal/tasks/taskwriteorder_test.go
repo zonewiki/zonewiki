@@ -53,7 +53,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	}
 	a := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
 	b := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "garden/rows")
-	src := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), a.ID)))
+	src := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SharedOwner()), a.ID)))
 	if err := os.MkdirAll(src, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(src, "plan.txt")); err != nil {
 		t.Errorf("the task's file left its space: %v", err)
 	}
-	dest := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OwnerFolder(garden), a.ID)))
+	dest := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OneStore.OwnerFolder(garden), a.ID)))
 	if _, err := os.Stat(dest); err == nil {
 		t.Error("the task's files are in the space it didn't enter")
 	}

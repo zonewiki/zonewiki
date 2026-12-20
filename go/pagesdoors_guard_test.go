@@ -13,11 +13,11 @@ var pagesForDoors = []string{
 	"DeletedPageShown", "EditorSave", "MergeOutcome", "PageNewText",
 	// Limits a door keeps to: names alike in a folder, an undo's size.
 	"MaxSameName", "UndoMost",
-	// Pure functions of a text, a name or an error: a note's heading and
-	// date, an edit's conflicts and links, a write done in part, a page
-	// that isn't there, an upload moved meanwhile, a note pending, the
-	// changes an undo refused named again in Changes' address.
-	"AppendHeading", "ConflictBlocks", "IsNoPage", "MdLinkMisses", "NoteDate", "Partly",
+	// Pure functions of a text, a name or an error: an edit's conflicts
+	// and links, a write done in part, a page that isn't there, an upload
+	// moved meanwhile, a note pending, the changes an undo refused named
+	// again in Changes' address.
+	"ConflictBlocks", "IsNoPage", "MdLinkMisses", "Partly",
 	"PendingNote", "PendingPagesNote", "UndoRefusedNames", "UploadedMeanwhile",
 }
 

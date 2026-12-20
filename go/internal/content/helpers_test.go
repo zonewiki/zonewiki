@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -371,7 +372,7 @@ func placeLinks(t *testing.T, cn *Content, target string, places ...string) map[
 	for _, f := range places {
 		rel := "links.md"
 		if f != "" {
-			rel = place.AddressedFolder(f) + "/links.md"
+			rel = layouttest.Addressed(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		storeByHand(t, cn, rel, storeText("See [["+target+"]].\n"))
@@ -610,7 +611,7 @@ func oldLayout(t *testing.T) *Content {
 	move("groups/dev/out.md", "notes/out.md", "Rename groups/dev/out to notes/out")
 	// The upgrade: the folders moved whole, in one commit.
 	var moved []string
-	for from, to := range map[string]string{"private/alice": place.UserFolder("alice"), "private/bob": place.UserFolder("bob"), "groups/dev": place.SpaceFolder("dev")} {
+	for from, to := range map[string]string{"private/alice": place.OneStore.UserFolder("alice"), "private/bob": place.OneStore.UserFolder("bob"), "groups/dev": place.OneStore.SpaceFolder("dev")} {
 		if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
 			t.Fatal(err)
 		}

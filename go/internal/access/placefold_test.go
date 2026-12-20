@@ -26,10 +26,10 @@ func TestPlaceOfReadsAFolderAsTheNameTakenCountsIt(t *testing.T) {
 		withUsers(t, ac, placeFoldNames...)
 		space, user := ac.PlaceOf("spaces/"+f+"/p"), ac.PlaceOf("spaces/~/"+f+"/p")
 		for _, n := range placeFoldNames {
-			if read, taken := space == SpacePlace(n), ac.FolderLies(place.SpaceFolder(n)); read != taken {
+			if read, taken := space == SpacePlace(n), ac.FolderLies(place.OneStore.SpaceFolder(n)); read != taken {
 				t.Errorf("spaces/%s/p: read as space %s's %v (%+v), name taken %v", f, n, read, space, taken)
 			}
-			if read, taken := user == (place.Place{Kind: place.OfUser, Name: n}), ac.FolderLies(place.UserFolder(n)); read != taken {
+			if read, taken := user == (place.Place{Kind: place.OfUser, Name: n}), ac.FolderLies(place.OneStore.UserFolder(n)); read != taken {
 				t.Errorf("spaces/~/%s/p: read as user %s's %v (%+v), name taken %v", f, n, read, user, taken)
 			}
 		}

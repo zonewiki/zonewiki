@@ -29,7 +29,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	if got := place.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets", "spaces/*/_tasks/files/*/_assets",
+	if got := place.OneStore.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets", "spaces/*/_tasks/files/*/_assets",
 		"spaces/~/*/_assets", "spaces/~/*/_tasks/files/*/_assets", "spaces/~/*/*/_assets", "spaces/~/*/*/_tasks/files/*/_assets"}) {
 		t.Errorf("the uploads' folders: %q", got)
 	}
@@ -69,15 +69,15 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 		{"groups/dev/x", false, false},
 		{"_tasks/tasks.json", false, false},
 	} {
-		if got := place.InUserFolder(c.p); got != c.users {
+		if got := place.OneStore.InUserFolder(c.p); got != c.users {
 			t.Errorf("InUserFolder(%q): %v", c.p, got)
 		}
-		if got := place.InSpaceFolder(c.p); got != c.groups {
+		if got := place.OneStore.InSpaceFolder(c.p); got != c.groups {
 			t.Errorf("InSpaceFolder(%q): %v", c.p, got)
 		}
 		// NoteTaskCommit's test of a user's task file.
 		for _, f := range []string{c.p, c.p + "/_tasks/tasks.json"} {
-			if got, want := place.InUserFolder(f) && strings.Contains(f, "/_tasks/"), strings.HasPrefix(f, "spaces/~/") && !strings.HasPrefix(f, "spaces/~//") && strings.Contains(f, "/_tasks/"); got != want {
+			if got, want := place.OneStore.InUserFolder(f) && strings.Contains(f, "/_tasks/"), strings.HasPrefix(f, "spaces/~/") && !strings.HasPrefix(f, "spaces/~//") && strings.Contains(f, "/_tasks/"); got != want {
 				t.Errorf("a user's task file %q: %v, want %v", f, got, want)
 			}
 		}
@@ -89,14 +89,14 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 func TestTheTaskStoresFolders(t *testing.T) {
 	t.Parallel()
 	for owner, want := range map[string]string{"": "", "alice": "spaces/~/alice", "@dev": "spaces/dev", "@": "spaces/~/@", "@@dev": "spaces/@dev", "alice/journal": "spaces/~/alice/journal"} {
-		if got := place.OwnerFolder(taskmodel.ParseOwner(owner)); got != want {
+		if got := place.OneStore.OwnerFolder(taskmodel.ParseOwner(owner)); got != want {
 			t.Errorf("OwnerFolder(%q): %q, want %q", owner, got, want)
 		}
 	}
 	// The zero Owner (a field never set) is filed in no one's folder, never
 	// the wiki's top, the shared tasks' (seen failing before OwnerFolder
 	// asked Check).
-	if got := place.OwnerFolder(taskmodel.Owner{}); got != place.NoOwnersFolder {
+	if got := place.OneStore.OwnerFolder(taskmodel.Owner{}); got != place.NoOwnersFolder {
 		t.Errorf("OwnerFolder of the zero owner: %q, want %q", got, place.NoOwnersFolder)
 	}
 	for _, c := range []struct {
@@ -122,7 +122,7 @@ func TestTheTaskStoresFolders(t *testing.T) {
 		if c.ok {
 			want = taskmodel.ParseOwner(c.owner)
 		}
-		if owner, ok := place.FolderOwner(c.folder); owner != want || ok != c.ok {
+		if owner, ok := place.OneStore.FolderOwner(c.folder); owner != want || ok != c.ok {
 			t.Errorf("FolderOwner(%q): %q %v, want %q %v", c.folder, owner, ok, want, c.ok)
 		}
 	}
@@ -136,7 +136,7 @@ func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {
 		"spaces/~/alice/journal": taskmodel.PrivateSpaceOwner("alice", "journal"),
 		"spaces/~/bob/plans-2":   taskmodel.PrivateSpaceOwner("bob", "plans-2"),
 	} {
-		if got, ok := place.FolderOwner(folder); got != want || !ok {
+		if got, ok := place.OneStore.FolderOwner(folder); got != want || !ok {
 			t.Errorf("FolderOwner(%q): %q %v", folder, got, ok)
 		}
 	}
@@ -146,7 +146,7 @@ func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {
 		"spaces/~/alice/journal/", "spaces/~/alice/", "spaces/~/@dev/journal", "spaces/~/_visitor/journal",
 		"spaces/~/alice/_tasks", "spaces/~/alice/.zone", "spaces/~alice/journal", "spaces/dev/journal",
 	} {
-		if got, ok := place.FolderOwner(folder); ok {
+		if got, ok := place.OneStore.FolderOwner(folder); ok {
 			t.Errorf("FolderOwner(%q): %q", folder, got)
 		}
 	}
@@ -173,13 +173,13 @@ func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
 	for rel, name := range map[string]string{"_assets/x.png": "x.png", "spaces/dev/_assets/.tmp": ".tmp", "_tasks/files/t1/_assets/f": "f",
 		"spaces/dev/_tasks/files/t1/_assets/g": "g", "spaces/~/alice/_assets/a": "a", "spaces/~/alice/_tasks/files/t/_assets/b": "b",
 		"spaces/~/alice/notes/_assets/n": "n", "spaces/~/alice/journal/_tasks/files/t/_assets/c": "c"} {
-		if got, ok := place.UploadIn(rel, notTilde); !ok || got != name {
+		if got, ok := place.OneStore.UploadIn(rel, notTilde); !ok || got != name {
 			t.Errorf("%s: %q, %v; want %q", rel, got, ok, name)
 		}
 	}
 	for _, rel := range []string{"x.png", "_assets", "notes/_assets/x", "spaces/~/_assets/x", "_assets/sub/x", "spaces/dev/_tasks/files/_assets/x",
 		"spaces/~/alice/a/b/_assets/x", "_ASSETS/x", "spaces/~/~bob/_assets/x", "spaces/a~b/_assets/x"} {
-		if got, ok := place.UploadIn(rel, notTilde); ok {
+		if got, ok := place.OneStore.UploadIn(rel, notTilde); ok {
 			t.Errorf("%s: %q taken", rel, got)
 		}
 	}
@@ -191,12 +191,12 @@ func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
 func TestOnlyTheSharedOwnerIsFiledAtTheTop(t *testing.T) {
 	for _, o := range []taskmodel.Owner{{}, taskmodel.SpaceOwner(""), taskmodel.UserOwner("@"), taskmodel.ParseOwner("a/b/c"), taskmodel.ParseOwner("/x"),
 		taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev"), taskmodel.PrivateSpaceOwner("alice", "journal")} {
-		if place.OwnerFolder(o) == "" {
+		if place.OneStore.OwnerFolder(o) == "" {
 			t.Errorf("%q is filed with the shared tasks", o)
 		}
 	}
-	if place.OwnerFolder(taskmodel.SharedOwner()) != "" {
-		t.Errorf("the shared tasks are filed in %q", place.OwnerFolder(taskmodel.SharedOwner()))
+	if place.OneStore.OwnerFolder(taskmodel.SharedOwner()) != "" {
+		t.Errorf("the shared tasks are filed in %q", place.OneStore.OwnerFolder(taskmodel.SharedOwner()))
 	}
 }
 

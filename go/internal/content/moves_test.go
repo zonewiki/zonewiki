@@ -23,7 +23,6 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -454,15 +453,15 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				newTestTask(t, ph, cn, "bob", "See [[x]], [[f/p]] and [["+note+"]]", true)
 				var locked string
 				if where != "" {
-					dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.AddressedFolder(where)))
+					dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Addressed(where)))
 					switch kind {
 					case "page":
 						locked = filepath.Join(dir, "sub")
 						_ = os.MkdirAll(locked, 0o777)
 						storeByHand(t, cn, storeRel(cn, filepath.Join(locked, "links.md")), storeText("See [[x]], [[f/p]] and [["+note+"]].\n"))
 					case "task":
-						_ = os.MkdirAll(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Tasks(place.AddressedFolder(where)))), 0o777)
-						if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TasksFile(place.AddressedFolder(where)))), []byte("{not json"), 0o666); err != nil {
+						_ = os.MkdirAll(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Tasks(layouttest.Addressed(where)))), 0o777)
+						if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TasksFile(layouttest.Addressed(where)))), []byte("{not json"), 0o666); err != nil {
 							t.Fatal(err)
 						}
 					}

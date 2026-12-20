@@ -163,7 +163,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		}) {
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"url": pagefiles.PageUploadURL(owner, page, filename)})
+		writeJSON(w, http.StatusOK, map[string]string{"url": pagefiles.PageUploadURLIn(sv.wk.Store.Layout(), owner, page, filename)})
 		return
 	}
 	// The client may ask for a name (after the conflict dialog).
@@ -185,10 +185,10 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	// The link: relative from page's file where the file is kept with
 	// page (PageUploadURL), which the editors insert as it is; a task's
 	// file (owner a task's place) by its address.
-	answer := map[string]string{"url": pagefiles.PageUploadURL(owner, page, filename)}
+	answer := map[string]string{"url": pagefiles.PageUploadURLIn(sv.wk.Store.Layout(), owner, page, filename)}
 	if ticketed {
 		// The assistant links it next: the markdown, as upload_file answers.
-		answer["markdown"] = mcp.UploadMarkdown(owner, page, filename)
+		answer["markdown"] = mcp.UploadMarkdown(sv.wk.Store.Layout(), owner, page, filename)
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

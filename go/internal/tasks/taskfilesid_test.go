@@ -123,8 +123,8 @@ func TestR7kADialogsFilesHomeNeedsAFolderID(t *testing.T) {
 	if err := os.WriteFile(cn.StatePath("unsaved-files.json"), []byte(records), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	main := layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), "t-dialog")
-	if to, ok := cn.taskFilesHome("t-dialog", main, nil); !ok || to != layouttest.TaskFiles(place.OwnerFolder(taskmodel.UserOwner("alice")), "t-dialog") {
+	main := layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SharedOwner()), "t-dialog")
+	if to, ok := cn.taskFilesHome("t-dialog", main, nil); !ok || to != layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.UserOwner("alice")), "t-dialog") {
 		t.Errorf("the dialog's files: %q, %v; want alice's own folder", to, ok)
 	}
 	if to, ok := cn.taskFilesHome("../../x", "x", nil); ok || to != "" {

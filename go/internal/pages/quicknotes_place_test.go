@@ -61,7 +61,7 @@ func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 		cn.Access.IsQuicknote(layouttest.Own("alice", "x/2026-10-27_12-00-00_idea")) || cn.Access.IsQuicknote("notes/2026-10-27_12-00-00_idea") {
 		t.Error("with users: at the top of a user's folder")
 	}
-	if NoteDate(note) != "2026-10-27" || cn.Access.PrivateFolder(access.AsUser("alice")) != layouttest.Own("alice") || cn.Access.PrivateFolder(access.Asker{}) != "" {
+	if cn.NoteDate(note) != "2026-10-27" || cn.Access.PrivateFolder(access.AsUser("alice")) != layouttest.Own("alice") || cn.Access.PrivateFolder(access.Asker{}) != "" {
 		t.Error("NoteDate, PrivateFolder")
 	}
 }

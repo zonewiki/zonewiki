@@ -19,7 +19,6 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -29,10 +28,6 @@ import (
 // NoteDate: the day a note was created (YYYY-MM-DD), its slug read as
 // the wiki's layout files notes (StoreLayout.QuicknoteRE).
 func (pg *Pages) NoteDate(slug string) string { return noteDate(pg.Layout().QuicknoteRE(), slug) }
-
-// NoteDate: Pages.NoteDate as today's layout files notes, for the
-// callers above pages until they ask the wiki's (R7g; R7h removes it).
-func NoteDate(slug string) string { return noteDate(place.QuicknoteRE, slug) }
 
 // noteDate: the day in a note's slug as re reads it (its first group the
 // note's timestamp); "" for a slug no note's.
@@ -49,10 +44,6 @@ func noteDate(re *regexp.Regexp, slug string) string {
 func (pg *Pages) AppendHeading(slug, title string) string {
 	return title + " (" + pg.NoteDate(slug) + ")"
 }
-
-// AppendHeading: Pages.AppendHeading as today's layout files notes, for
-// the callers above pages until they ask the wiki's (R7g; R7h removes it).
-func AppendHeading(slug, title string) string { return title + " (" + NoteDate(slug) + ")" }
 
 // CreateQuicknote makes a note named after title (a / in it is a
 // hyphen), with content, or just `# title`; returns its slug. It goes in

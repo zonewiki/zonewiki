@@ -8,7 +8,6 @@ package web
 import (
 	"net/http"
 	"net/url"
-	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -69,7 +68,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 // the home takes the page lock, as a page write.
 func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
-	slug := access.GroupHomeSlug(group)
+	slug := sv.wk.Access.GroupHomeSlug(group)
 	if p, ok := sv.wk.Access.GroupPlace(group); !ok || !sv.wk.Access.Sees(p, user) {
 		// Just made (?made, after Make the space): a space's file is taken
 		// up between requests, so with another request still running the

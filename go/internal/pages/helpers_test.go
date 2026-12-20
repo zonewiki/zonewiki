@@ -644,7 +644,7 @@ func moveLinkContent(t *testing.T) (*Pages, map[string]string) {
 	for _, f := range []string{"dev", "ops", "far", "owned", "~alice", ""} {
 		rel := "links.md"
 		if f != "" {
-			rel = place.AddressedFolder(f) + "/links.md"
+			rel = layouttest.Addressed(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		storeByHand(t, cn, storeRel(cn, files[f]), storeText(moveLinkText))
@@ -1156,7 +1156,7 @@ func placeLinks(t *testing.T, cn *Pages, target string, places ...string) map[st
 	for _, f := range places {
 		rel := "links.md"
 		if f != "" {
-			rel = place.AddressedFolder(f) + "/links.md"
+			rel = layouttest.Addressed(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		storeByHand(t, cn, rel, storeText("See [["+target+"]].\n"))

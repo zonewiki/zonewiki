@@ -22,20 +22,20 @@ import (
 // top page named as a space's folder, in a binary page, and in what is
 // no page.
 var grepWiki = map[string]string{
-	"index.md":                         "# Home\nfind me\n",
-	"a.md":                             "find me\n",
-	"a-b.md":                           "find me\n",
-	"spaces.md":                        "find me at the top\n",
-	"bin.md":                           "find me\x00\n",
-	"notes/a.md":                       "find me\nfind you\n",
-	"notes/deep/b.md":                  "fiind me\n",
-	"notes-x/c.md":                     "no\nfind me",
-	place.SpaceFolder("dev") + "/d.md": "# D\nfind me\nnot this\nFIND ME too\n",
-	alice + "/e.md":                    "find me\n",
-	alice + "/_assets/u.md":            "find me\n",
-	"_x/page.md":                       "find me\n",
-	"notes/a.txt":                      "find me\n",
-	".git/HEAD.md":                     "find me\n",
+	"index.md":        "# Home\nfind me\n",
+	"a.md":            "find me\n",
+	"a-b.md":          "find me\n",
+	"spaces.md":       "find me at the top\n",
+	"bin.md":          "find me\x00\n",
+	"notes/a.md":      "find me\nfind you\n",
+	"notes/deep/b.md": "fiind me\n",
+	"notes-x/c.md":    "no\nfind me",
+	place.OneStore.SpaceFolder("dev") + "/d.md": "# D\nfind me\nnot this\nFIND ME too\n",
+	alice + "/e.md":         "find me\n",
+	alice + "/_assets/u.md": "find me\n",
+	"_x/page.md":            "find me\n",
+	"notes/a.txt":           "find me\n",
+	".git/HEAD.md":          "find me\n",
 }
 
 // grepContractStore: a store of grepWiki its Maker made, as a Grepper.
@@ -119,7 +119,7 @@ func grepContractBadScope(t *testing.T, ctx context.Context, g storage.Grepper) 
 func grepContractOrder(t *testing.T, ctx context.Context, g storage.Grepper) {
 	hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: "find (me|you)", In: storage.Whole()})
 	want := fmt.Sprint([]string{"a:1:find me", "a-b:1:find me", "index:2:find me", "notes-x/c:2:find me", "notes/a:1:find me",
-		"notes/a:2:find you", "spaces:1:find me at the top", place.SpaceFolder("dev") + "/d:2:find me", alice + "/e:1:find me"})
+		"notes/a:2:find you", "spaces:1:find me at the top", place.OneStore.SpaceFolder("dev") + "/d:2:find me", alice + "/e:1:find me"})
 	if got := fmt.Sprint(grepContractSlugs(hits)); err != nil || got != want {
 		t.Errorf("%s, %v; want %s", got, err, want)
 	}
@@ -136,10 +136,10 @@ func grepContractScope(t *testing.T, ctx context.Context, g storage.Grepper) {
 		`In("")`:               {storage.In(""), []string{"a:1:find me", "a-b:1:find me", "index:2:find me", "spaces:1:find me at the top"}},
 		`In("notes")`:          {storage.In("notes"), []string{"notes/a:1:find me"}},
 		`Under("notes")`:       {storage.Under("notes"), []string{"notes/a:1:find me"}},
-		`Under("spaces/dev")`:  {storage.Under(place.SpaceFolder("dev")), []string{place.SpaceFolder("dev") + "/d:2:find me"}},
+		`Under("spaces/dev")`:  {storage.Under(place.OneStore.SpaceFolder("dev")), []string{place.OneStore.SpaceFolder("dev") + "/d:2:find me"}},
 		`In("").But(spaces,a)`: {storage.In("").But(place.SpacesDir, "a"), []string{"a-b:1:find me", "index:2:find me"}},
 		`Under(spaces).And(In("").But(spaces))`: {storage.Under(place.SpacesDir).And(storage.In("").But(place.SpacesDir)),
-			[]string{"a:1:find me", "a-b:1:find me", "index:2:find me", place.SpaceFolder("dev") + "/d:2:find me", alice + "/e:1:find me"}},
+			[]string{"a:1:find me", "a-b:1:find me", "index:2:find me", place.OneStore.SpaceFolder("dev") + "/d:2:find me", alice + "/e:1:find me"}},
 	} {
 		hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: "find me", In: c.scope})
 		if got := fmt.Sprint(grepContractSlugs(hits)); err != nil || got != fmt.Sprint(c.hits) {
@@ -151,24 +151,24 @@ func grepContractScope(t *testing.T, ctx context.Context, g storage.Grepper) {
 // grepContractDialect: what extended regexes, PCRE and RE2 read alike,
 // each pattern with the hits it gives in spaces/dev and notes.
 func grepContractDialect(t *testing.T, ctx context.Context, g storage.Grepper) {
-	in := storage.Under(place.SpaceFolder("dev")).And(storage.Under("notes"))
+	in := storage.Under(place.OneStore.SpaceFolder("dev")).And(storage.Under("notes"))
 	for _, c := range []struct {
 		pattern string
 		fold    bool
 		want    []string
 	}{
-		{"find me", false, []string{"notes/a:1", place.SpaceFolder("dev") + "/d:2"}},
-		{"find me", true, []string{"notes/a:1", place.SpaceFolder("dev") + "/d:2", place.SpaceFolder("dev") + "/d:4"}},
-		{"FIND ME", false, []string{place.SpaceFolder("dev") + "/d:4"}},
-		{"^find me$", false, []string{"notes/a:1", place.SpaceFolder("dev") + "/d:2"}},
-		{"too$", false, []string{place.SpaceFolder("dev") + "/d:4"}},
-		{"^#", false, []string{place.SpaceFolder("dev") + "/d:1"}},
-		{"f.nd [a-m]e", false, []string{"notes/a:1", place.SpaceFolder("dev") + "/d:2"}},
+		{"find me", false, []string{"notes/a:1", place.OneStore.SpaceFolder("dev") + "/d:2"}},
+		{"find me", true, []string{"notes/a:1", place.OneStore.SpaceFolder("dev") + "/d:2", place.OneStore.SpaceFolder("dev") + "/d:4"}},
+		{"FIND ME", false, []string{place.OneStore.SpaceFolder("dev") + "/d:4"}},
+		{"^find me$", false, []string{"notes/a:1", place.OneStore.SpaceFolder("dev") + "/d:2"}},
+		{"too$", false, []string{place.OneStore.SpaceFolder("dev") + "/d:4"}},
+		{"^#", false, []string{place.OneStore.SpaceFolder("dev") + "/d:1"}},
+		{"f.nd [a-m]e", false, []string{"notes/a:1", place.OneStore.SpaceFolder("dev") + "/d:2"}},
 		{"find [^m]", false, []string{"notes/a:2"}},
-		{"fi+nd", false, []string{"notes/a:1", "notes/a:2", "notes/deep/b:1", place.SpaceFolder("dev") + "/d:2"}},
+		{"fi+nd", false, []string{"notes/a:1", "notes/a:2", "notes/deep/b:1", place.OneStore.SpaceFolder("dev") + "/d:2"}},
 		{"fi{2}nd", false, []string{"notes/deep/b:1"}},
 		{"fi?i?nd y", false, []string{"notes/a:2"}},
-		{"(not|you)", false, []string{"notes/a:2", place.SpaceFolder("dev") + "/d:3"}},
+		{"(not|you)", false, []string{"notes/a:2", place.OneStore.SpaceFolder("dev") + "/d:3"}},
 		{"x*y", false, []string{"notes/a:2"}},
 		{"nomatch|neither", false, nil},
 	} {

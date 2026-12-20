@@ -58,21 +58,13 @@ func PagePart(name string) bool {
 	return plainPart(name) && !strings.ContainsRune(name, ':')
 }
 
-// NameRefused says why PagePart refuses a part of slug that a person may
+// NameRefusedIn says why PagePart refuses a part of slug that a person may
 // well have typed (a ':' or a device's name), ok false when it is none of
 // those: what a page's routes and an assistant's tools answer in place of a
 // bare "Bad Request". It speaks only of the name asked for: a "~" where
-// UserMarkPlaced has none (spaces/~alice/x, where a user's folder was
-// before spaces/~/) says where a personal space's pages are, not whether
-// there is such a user.
-func NameRefused(slug string) (why said.Said, ok bool) {
-	return NameRefusedIn(place.OneStore, slug)
-}
-
-// NameRefusedIn: NameRefused under the layout l, a "~" placed where l
-// keeps the users' folders (UserMarkPlaced). NameRefused is it under
-// OneStore, for the callers not yet handed the layout (R7g's; R7h
-// removes it).
+// the layout l's UserMarkPlaced has none (spaces/~alice/x under OneStore,
+// where a user's folder was before spaces/~/) says where a personal
+// space's pages are, not whether there is such a user.
 func NameRefusedIn(l place.StoreLayout, slug string) (why said.Said, ok bool) {
 	parts := strings.Split(slug, "/")
 	for i, part := range parts {

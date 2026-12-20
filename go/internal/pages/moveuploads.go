@@ -461,7 +461,7 @@ func uploadsAddress(target string) (folder, rest string, ok bool) {
 		return "", "", false
 	}
 	if !at.Main {
-		folder = place.SpaceFolder(at.Space)
+		folder = place.OneStore.SpaceFolder(at.Space)
 	}
 	return folder, target[strings.LastIndex(p, "/")+1:], true
 }

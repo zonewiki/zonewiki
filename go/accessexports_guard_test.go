@@ -135,7 +135,7 @@ var accessForDoors = []string{
 	// A door reads the variables among them and never assigns one
 	// (TestOnlyTheWikiAsksTheAccessLayer).
 	"AccessLifetime", "AsUser", "Asker", "AuthCode", "Choice", "Crumb", "ErrGrantChanged", "ErrNoGrant", "FolderTarget",
-	"Grant", "GrantTokens", "GroupHomeSlug", "GroupHomeURL", "GroupNameTaken", "GroupTakenMsg", "GroupsNamed",
+	"Grant", "GrantTokens", "GroupHomeURL", "GroupNameTaken", "GroupTakenMsg", "GroupsNamed",
 	"GuideReading", "GuideSlug", "HomeURL", "ImportRE", "KnownGroups", "Less", "LinkMark",
 	"Mark", "MarkedAs", "MsgReadOnly", "MsgReadOnlyConnection", "NewFrom", "NewFromRE", "OneGroupName", "Owner",
 	"SameHash", "SpaceKey", "Task",

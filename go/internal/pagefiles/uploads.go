@@ -56,20 +56,13 @@ func UploadURL(p place.Place, file string) string {
 	return mdtext.PathURL(parts...)
 }
 
-// PageUploadURL: the link the text of page (a page's slug or rel, as
-// UploadHref takes it) is given to file in p's uploads, p being where
-// UploadPlace keeps page's uploads: relative from the page's file
-// (UploadHref) where page is one of p's, so the space's folder read as
-// files shows it too; else UploadURL's address (no page, a task's file, a
-// page UploadHref can't write a link from). Built from p and the name
-// alone, so it names no other place's file.
-func PageUploadURL(p place.Place, page, file string) string {
-	return PageUploadURLIn(place.OneStore, p, page, file)
-}
-
-// PageUploadURLIn: PageUploadURL under the layout l, the page's rel read
-// as l keeps it. PageUploadURL is it under OneStore, for the callers not
-// yet handed the layout (R7g's; R7h removes it).
+// PageUploadURLIn: the link the text of page (a page's slug or rel as the
+// layout l keeps it, as UploadHref takes it) is given to file in p's
+// uploads, p being where UploadPlace keeps page's uploads: relative from
+// the page's file (UploadHref) where page is one of p's, so the space's
+// folder read as files shows it too; else UploadURL's address (no page, a
+// task's file, a page UploadHref can't write a link from). Built from p
+// and the name alone, so it names no other place's file.
 func PageUploadURLIn(l place.StoreLayout, p place.Place, page, file string) string {
 	if href, ok := UploadHref(l, p, strings.Trim(page, "/"), file); ok {
 		return href

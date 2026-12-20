@@ -16,8 +16,9 @@ import (
 	"zonewiki/internal/place"
 )
 
-// ResolveUpload: the file of p's uploads that href, a link's target on the
-// page kept at pageRel (its path in the wiki, "spaces/dev/recipes/soup.md")
+// ResolveUploadIn: the file of p's uploads that href, a link's target on the
+// page kept at pageRel (its path in the wiki as the layout l keeps it,
+// "spaces/dev/recipes/soup.md"; under SpaceStores a main page's is main/…)
 // whose place is p, reaches: ok only where href, walked from the page's
 // folder, ends in p's own uploads' folder (UploadRel(p, name)) with name
 // one an upload can have (UploadNamed). The wiki's guide's links reach the
@@ -40,14 +41,6 @@ import (
 // and a task's place. The file's name comes from the walk, never from a
 // string compared with pageRel, so a page's path in another case
 // ("Spaces/Dev/x.md", as PlaceOf folds it) resolves as its place's.
-func ResolveUpload(p place.Place, pageRel, href string) (name string, ok bool) {
-	return ResolveUploadIn(place.OneStore, p, pageRel, href)
-}
-
-// ResolveUploadIn: ResolveUpload under the layout l, pageRel read as l
-// keeps it (under SpaceStores a main page's is main/…). ResolveUpload is
-// it under OneStore, for the callers not yet handed the layout (R7g's;
-// R7h removes it).
 func ResolveUploadIn(l place.StoreLayout, p place.Place, pageRel, href string) (name string, ok bool) {
 	inside, ok := pageInPlace(l, p, pageRel)
 	if !ok {

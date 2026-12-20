@@ -29,7 +29,7 @@ func TestAnImportIntoAFolderHoldingAPageIsRefusedOnEveryStore(t *testing.T) {
 // note nor a note in a folder below.
 func TestTheNotesAreListedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Pages) {
-		own := place.UserFolder("alice")
+		own := place.OneStore.UserFolder("alice")
 		storeByHand(t, cn, own+"/2026-12-01_10-00-00_idea.md", storeText("# Seed list\n"))
 		storeByHand(t, cn, own+"/diary.md", storeText("# Diary\n"))
 		storeByHand(t, cn, own+"/old/2026-11-01_10-00-00_gone.md", storeText("# Gone\n"))

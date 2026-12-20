@@ -322,7 +322,7 @@ func TestSpacedCallersNoteDate(t *testing.T) {
 	if got := pg.AppendHeading("~/alice/home/"+stamp, "Idea"); got != "Idea (2026-10-27)" {
 		t.Errorf("SpaceStores: AppendHeading %q", got)
 	}
-	if got := one.AppendHeading("spaces/~/alice/"+stamp, "Idea"); got != "Idea (2026-10-27)" || AppendHeading("spaces/~/alice/"+stamp, "Idea") != got {
+	if got := one.AppendHeading("spaces/~/alice/"+stamp, "Idea"); got != "Idea (2026-10-27)" {
 		t.Errorf("OneStore: AppendHeading %q", got)
 	}
 }

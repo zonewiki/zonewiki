@@ -54,13 +54,22 @@ func join(parts ...string) string {
 // Own: a personal space's folder, or a path in it: Own("alice", "diary") is
 // spaces/~/alice/diary.
 func Own(user string, rest ...string) string {
-	return join(append([]string{place.UserFolder(user)}, rest...)...)
+	return join(append([]string{place.OneStore.UserFolder(user)}, rest...)...)
+}
+
+// Addressed: the folder of the space an address names (place's
+// AddressedFolder under today's layout): Addressed("~alice") is
+// spaces/~/alice, Addressed("~alice/journal") spaces/~/alice/journal,
+// Addressed("dev") spaces/dev.
+func Addressed(name string) string {
+	folder, _ := place.OneStore.AddressedFolder(name) // never false under OneStore
+	return folder
 }
 
 // Space: a made space's folder, or a path in it: Space("dev", "plans") is
 // spaces/dev/plans.
 func Space(name string, rest ...string) string {
-	return join(append([]string{place.SpaceFolder(name)}, rest...)...)
+	return join(append([]string{place.OneStore.SpaceFolder(name)}, rest...)...)
 }
 
 // Uploads: a place's uploads' folder, or one of them (name).

@@ -28,7 +28,7 @@ func TestAMendThatCantReadTheTasksLeavesTheirFiles(t *testing.T) {
 	if err := taskfiles.Write(board, []*access.Task{{ID: id, Title: "Sow", List: "board", CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
-	scan := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), id), "scan.png")))
+	scan := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SharedOwner()), id), "scan.png")))
 	if err := os.MkdirAll(filepath.Dir(scan), 0o755); err != nil || os.WriteFile(scan, []byte("scan"), 0o644) != nil {
 		t.Fatal("can't write the task's file")
 	}
@@ -37,7 +37,7 @@ func TestAMendThatCantReadTheTasksLeavesTheirFiles(t *testing.T) {
 	if !pagefiles.Exists(scan) {
 		t.Error("the task's file left the main space's folder while its task couldn't be read")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OwnerFolder(taskmodel.UserOwner("alice")), id)))) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.UserOwner("alice")), id)))) {
 		t.Error("the main space's task's files went into alice's own space")
 	}
 }

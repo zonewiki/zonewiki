@@ -240,7 +240,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 			if err != nil {
 				return "", err
 			}
-			heading = pages.AppendHeading(slug, mdtext.PageTitle(text, slug))
+			heading = tl.wk.Pages.AppendHeading(slug, mdtext.PageTitle(text, slug))
 		}
 		if err := tl.checkGuides(args, []string{target}, user); err != nil {
 			return "", err
@@ -265,7 +265,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	}
 	date := ""
 	if keepDate {
-		date = pages.NoteDate(slug)
+		date = tl.wk.Pages.NoteDate(slug)
 	}
 	to := mdtext.PromotedSlug(folder, name, date)
 	yes, err := tl.confirmArg(args, to)

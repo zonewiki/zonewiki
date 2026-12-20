@@ -45,22 +45,6 @@ func FormerUsersFolder() string { return "private" }
 // FormerUsersFolder says the users'.
 func FormerGroupsFolder() string { return "groups" }
 
-// MainFolder: the main space's folder, relative to the wiki: "" today, the
-// wiki's top. Code that means the main space's folder says this (or asks
-// Place.Shared), never a literal "", which no one's place also had once.
-func MainFolder() string { return OneStore.MainFolder() }
-
-// MainHolds: the path rel (slash-separated, relative to the wiki) is in
-// the main space's folder, by its names alone: today every path whose
-// first name isn't spaces (SpacesFolder) in any case EqualFold folds
-// ("Spaces", "ſpaces"), the name spaces itself not either. The one rule
-// of "this is the main space's" by path; what it doesn't hold, and no
-// space holds, is no one's (PlaceOf). rel as the caller has it: a page's
-// name at the top without ".md".
-func MainHolds(rel string) bool {
-	return OneStore.MainHolds(rel)
-}
-
 // SpacesFolder: the folder that holds the users' and the groups' folders
 // (spaces), no place itself: what lies in it outside such a folder is no
 // one's (PlaceOf). For what takes that folder as a whole: lists it (what is
@@ -70,36 +54,6 @@ func MainHolds(rel string) bool {
 // is in one is InUserFolder or InSpaceFolder, never this compared with a
 // part of it.
 func SpacesFolder() string { return SpacesDir }
-
-// InUserFolder, InSpaceFolder: the path p (slash-separated, relative to the
-// wiki) is in a user's folder ("spaces/~/alice/x", "spaces/~/alice"), or in
-// a group's ("spaces/dev/x"): it starts with spaces/~/ and a name, as
-// spelled, or its first name is spaces and its second is there and doesn't
-// start with "~". Not whose it is (PlaceOf, which cleans the path, folds
-// its case and knows the users): what asks this cleans or folds p first
-// where it means to.
-func InUserFolder(p string) bool {
-	return OneStore.InUserFolder(p)
-}
-
-// InSpaceFolder: p is in a made space's folder, as InUserFolder says of a
-// user's.
-func InSpaceFolder(p string) bool {
-	return OneStore.InSpaceFolder(p)
-}
-
-// UserMarkPlaced: every "~" in the path p (slash-separated, cleaned) is
-// the users' folder, the whole of the second name under spaces/ (in any
-// case of spaces, as PlaceOf reads it): a page's or a folder's name holds
-// it nowhere else (SafePath, IterPages; mdtext.ToSlug makes no other),
-// named or not, so "spaces/~alice/x" is refused. And what is in
-// that folder is a user's name that would be opened without it: not empty
-// ("spaces/~//x" cleaned), nor starting with "_" ("spaces/~/_x"), as
-// Zonewiki's own folders do, which SafePath opens and IterPages lists
-// nothing in.
-func UserMarkPlaced(p string) bool {
-	return OneStore.UserMarkPlaced(p)
-}
 
 // Place: whose a page or a file is, which its path alone says (where
 // something is kept is who sees it): everyone's, one user's, a made
@@ -150,14 +104,6 @@ func Everyone() Place { return Place{Kind: OfEveryone} }
 // the file by the task (Wiki.KeptFolder), so no task's text names a space.
 const TaskFilesDir = taskfiles.DirName + "/files"
 
-// TaskFilesFolder: the folder the files of the task id of owner are kept
-// in, relative to the wiki: _tasks/files/<id> in owner's folder
-// (OwnerFolder: the main space's at the wiki's top); ok false for an id
-// that is no folder's name (StoreLayout.TaskFilesFolder).
-func TaskFilesFolder(owner taskmodel.Owner, id string) (string, bool) {
-	return OneStore.TaskFilesFolder(owner, id)
-}
-
 // PlaceOfTask: the place of the files of the task id.
 func PlaceOfTask(id string) Place { return Place{Kind: OfTask, Name: id} }
 
@@ -199,9 +145,9 @@ func FormerPathNow(rel string) (string, bool) {
 	switch {
 	case !inside:
 	case ASCIILower(dir) == FormerUsersFolder() && UserNameRE.MatchString(name):
-		return UserFolder(name) + "/" + after, true
+		return OneStore.UserFolder(name) + "/" + after, true
 	case ASCIILower(dir) == FormerGroupsFolder() && GroupNameRE.MatchString(name):
-		return SpaceFolder(name) + "/" + after, true
+		return OneStore.SpaceFolder(name) + "/" + after, true
 	}
 	return "", false
 }
@@ -377,42 +323,6 @@ func (p Place) spaceSuffix() string {
 	return "/" + p.Space
 }
 
-// PrivateSpaceFolder: the folder of the user name's private space space
-// ("spaces/~/alice/journal"), by the names alone, as UserFolder.
-func PrivateSpaceFolder(user, space string) string {
-	folder, _ := OneStore.PrivateSpaceFolder(user, space) // never false under OneStore
-	return folder
-}
-
-// UserFolder: the folder the user name's private pages are kept in
-// ("spaces/~/alice"), as SpaceFolder is a made space's ("spaces/dev"), by
-// the name alone: for where such a folder is (a user who was removed, a
-// group that is being renamed or ended, a page to be filed there), with
-// users or without, the name unchecked. A folder, not a place: whose what
-// is kept there is, and who sees it, is PlaceOf's to judge (no one's for a
-// folder no group can be named as, or of no user; everyone's without
-// users). PrivateFolder(user) is the asker's own, where they have one.
-func UserFolder(name string) string { return OneStore.UserFolder(name) }
-
-// SpaceFolder: the folder in spaces/ of a made space's name ("dev"), the
-// name unchecked (PlaceAt judges what it is): of "~alice" spaces/~alice,
-// which is no one's. A personal space's folder is UserFolder's, and the
-// folder of a space as an address names it ("~alice" too) AddressedFolder's.
-func SpaceFolder(name string) string { return OneStore.SpaceFolder(name) }
-
-// AddressedFolder: the folder of the space named name where an address
-// names a personal space as "~" and its user, beside the made spaces by
-// their names: the route of a space's uploads (/spaces/{space}/_assets/…),
-// a link to one (OwnUploadRE). "~alice" is UserFolder("alice") and
-// "~alice/journal" the folder of her private space journal in it, any
-// other name SpaceFolder's, the name unchecked (PlaceAt judges what it is:
-// "~", "~Alice", "~alice/x" where she has no private space x are no
-// place's folder).
-func AddressedFolder(name string) string {
-	folder, _ := OneStore.AddressedFolder(name) // never false under OneStore
-	return folder
-}
-
 // AddressFolder: the place's folder as an address names it (AddressedFolder
 // the other way): a user's by the personal space's name, "spaces/~alice",
 // a private space's by that and its own, "spaces/~alice/journal", a
@@ -424,7 +334,7 @@ func (p Place) AddressFolder() (string, bool) {
 	case OfEveryone, OfGuide:
 		return "", true
 	case OfUser:
-		return SpaceFolder(UserMark+p.Name) + p.spaceSuffix(), true
+		return OneStore.SpaceFolder(UserMark+p.Name) + p.spaceSuffix(), true
 	case OfSpace, OfTask:
 		return p.Folder()
 	}
@@ -435,32 +345,6 @@ func (p Place) AddressFolder() (string, bool) {
 // whose name FolderOwner wouldn't read back: spaces/~ itself, no one's
 // place, read as no one's tasks, so a mistake there is kept from everyone.
 const NoOwnersFolder = UsersDir
-
-// OwnerFolder: the folder the task store keeps owner's files in, relative
-// to the wiki (Store.Folder; its _tasks/ is Store.Dir): "" for the shared
-// ones (the wiki itself), a user's private folder for theirs, a private
-// space's folder for its (asked before the user's), a group's for a
-// group's. For any owner; one with a "/" (a private
-// space's, or so spelled) only where FolderOwner reads its folder back as
-// it (names that could be a user's and a space's), any other the no one's
-// folder (NoOwnersFolder: "alice/../x" is never spaces/~/x, nor "alice/"
-// alice's own), as is the zero Owner's (Check), never the shared ones'.
-// Who sees what is kept there is OwnerPlace's question.
-func OwnerFolder(owner taskmodel.Owner) string {
-	return OneStore.OwnerFolder(owner)
-}
-
-// FolderOwner: whose task files a folder (relative to the wiki:
-// "spaces/~/alice", "spaces/dev") holds, as OwnerFolder files them
-// (Store.FolderOwner): a user's folder that user's (of a name that reads
-// as a user's, Owner.Private: one starting with "@" no user's, nor one
-// UserMarkPlaced refuses, "spaces/~/_visitor"), a private space's folder
-// that space's (privateSpaceOwner), a group's that group's; false for any
-// other folder ("spaces/~alice" too). As spelled, not in any case: the
-// store reads back what it wrote.
-func FolderOwner(folder string) (taskmodel.Owner, bool) {
-	return OneStore.FolderOwner(folder)
-}
 
 // privateSpaceOwner: whose task files the folder spaces/~/<rel> holds, rel
 // "<user>/<space>": that private space's where the user's name could be a
@@ -603,27 +487,6 @@ func UploadPath(target string) (folder, rest string, ok bool) {
 	return m[1], target[len(m[0]):], true
 }
 
-// UploadFolderGlobs: where the uploads are kept, as globs of folders in the
-// wiki (what git is told to store whole, NoDeltaForUploads): the shared
-// ones, every user's and every group's in their folders, every task's in
-// its space's folder, and every private space's in its user's folder, its
-// tasks' too (a folder of a personal space that is none keeps no uploads
-// there, and is told no more than to store them whole).
-func UploadFolderGlobs() []string {
-	return OneStore.UploadFolderGlobs()
-}
-
-// UploadIn: the name of the file rel where rel lies directly in an
-// uploads' folder (UploadFolderGlobs: the folder matches one of them part
-// by part, each "*" a part starOK takes and with no UserMark, which only
-// the users' folder is), ok false where it lies in none.
-// The name itself is the caller's to judge, as are the parts starOK is
-// asked about: the wiki's file rule (access) and the stores' tests' copy
-// of it hold their rules to the one list of folders.
-func UploadIn(rel string, starOK func(part string) bool) (name string, ok bool) {
-	return OneStore.UploadIn(rel, starOK)
-}
-
 // uploadIn: UploadIn over the globs a layout keeps uploads in.
 func uploadIn(globs []string, rel string, starOK func(part string) bool) (name string, ok bool) {
 	i := strings.LastIndex(rel, "/")
@@ -660,13 +523,6 @@ func partsMatch(glob, parts []string, starOK func(string) bool) bool {
 // a letter or a digit. The one rule for a task's id: a snapshot's
 // (tasklogic.SnapshotIDRE) and the store's file rule (UploadIn) are it.
 var TaskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
-
-// NamesKeptDir: msg may name a path in a user's or a group's folder (in
-// spaces/), or a task's file, in any case as the wiki's PlaceOf
-// folds it (EqualFold's, which RE2's (?i) shares: "ſpaces/" and
-// "_tasKs/files/", with the Kelvin sign, are such paths, as strings.ToLower
-// doesn't say).
-func NamesKeptDir(msg string) bool { return OneStore.NamesKeptDir(msg) }
 
 // keptDirRE: spaces/ or the tasks' files, with its "/", in any case
 // (NamesKeptDir).

@@ -1519,17 +1519,17 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	pages("everyone's", "notes/")
 	task("everyone's", taskmodel.SharedOwner())
 	for _, user := range []string{"alice", "bob"} {
-		pages(user+"'s", place.UserFolder(user)+"/")
+		pages(user+"'s", place.OneStore.UserFolder(user)+"/")
 		task(user+"'s", taskmodel.UserOwner(user))
 	}
 	for _, group := range []string{"dev", "ops", "product"} {
-		pages(group+"'s", place.SpaceFolder(group)+"/")
+		pages(group+"'s", place.OneStore.SpaceFolder(group)+"/")
 		task(group+"'s", taskmodel.SpaceOwner(group))
 	}
 	// No one's: a group nobody is in, a user there isn't, spaces/ itself.
-	pages("no one's", place.SpaceFolder("nobody")+"/")
+	pages("no one's", place.OneStore.SpaceFolder("nobody")+"/")
 	task("no one's", taskmodel.SpaceOwner("nobody"))
-	pages("no one's", place.UserFolder("ghost")+"/")
+	pages("no one's", place.OneStore.UserFolder("ghost")+"/")
 	task("no one's", taskmodel.UserOwner("ghost"))
 	pages("no one's", place.SpacesFolder()+"/")
 	// Everyone's: private/ and groups/, where Zonewiki 0.7 kept a user's and
@@ -1538,7 +1538,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	pages("everyone's", "groups/dev/")
 	// Under the visitor's name: its folder is no user's, and its tasks'
 	// place is one that takes the visitor.
-	pages("no one's", place.UserFolder(store.Visitor)+"/")
+	pages("no one's", place.OneStore.UserFolder(store.Visitor)+"/")
 	task("the visitor's", taskmodel.UserOwner(store.Visitor))
 	pages("everyone's", place.TaskFilesDir+"/t1/") // a task's files: no doc is there, and were one, it is as its path says
 

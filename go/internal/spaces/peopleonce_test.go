@@ -252,7 +252,7 @@ func naiveTellables(wk *spacesTestWiki, user access.Asker, slug string) (names [
 		return nil, nil
 	}
 	for _, g := range wk.SpacesFor(user) {
-		p, _ := wk.PlaceAt(place.SpaceFolder(g))
+		p, _ := wk.PlaceAt(place.OneStore.SpaceFolder(g))
 		seers := naivePlaceSeers(wk, p)
 		var who []string
 		for _, name := range names {
