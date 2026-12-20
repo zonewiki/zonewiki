@@ -55,9 +55,11 @@ func TestSpacedCallersUploadOf(t *testing.T) {
 
 func TestSpacedCallersCarryTaskFiles(t *testing.T) {
 	sh := spacedCallersShared(t, "main/_tasks/files/t1/_assets/a.png")
-	writes, err := sh.carryTaskFiles([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
-	if err != nil || len(writes) != 1 || writes[0].Rel != "dev/_tasks/files/t1/_assets/a.png" || writes[0].From != "main/_tasks/files/t1/_assets/a.png" {
-		t.Errorf("main's t1 to dev: %+v, %v; want its upload moved to dev's folder", writes, err)
+	writes, expect, err := sh.carryTaskFiles([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
+	from := "main/_tasks/files/t1/_assets/a.png"
+	if err != nil || len(writes) != 2 || writes[0].Rel != "dev/_tasks/files/t1/_assets/a.png" || writes[0].Body == nil || writes[0].Size != 5 ||
+		writes[1].Rel != from || !writes[1].Removes() || len(expect) != 1 || expect[0].Rel != from {
+		t.Errorf("main's t1 to dev: %+v, %+v, %v; want its upload copied into dev's folder, the old one removed as listed", writes, expect, err)
 	}
 }
 

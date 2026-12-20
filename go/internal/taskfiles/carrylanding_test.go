@@ -18,7 +18,7 @@ func TestACarryThatCantSayWhatGoesRefusesTheWrite(t *testing.T) {
 	open, closed := partSeed()
 	f.write(t, "alice", open, closed, "Make")
 	unlisted := errors.New("the folder can't all be listed")
-	f.Carry = func([]Moved) ([]storage.Write, error) { return nil, unlisted }
+	f.Carry = func([]Moved) ([]storage.Write, []storage.Expect, error) { return nil, nil, unlisted }
 	before := f.look(t)
 	f.Lock()
 	active, closedNow, err := f.ReadForWriteLocked(asker.User("alice"))

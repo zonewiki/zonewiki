@@ -55,6 +55,9 @@ func knownState(state string) bool {
 	return slices.Contains([]string{partPending, partLanded, partWritten, partLeft}, state)
 }
 
+// Placed: whether p is in place (landed, or written without a version).
+func (p OpenPart) Placed() bool { return intentPart{State: p.State}.placed() }
+
 // Left: whether a part of o is left (never tried again, for an admin).
 func (o OpenSequence) Left() bool {
 	return slices.ContainsFunc(o.Parts, func(p OpenPart) bool { return p.State == partLeft })

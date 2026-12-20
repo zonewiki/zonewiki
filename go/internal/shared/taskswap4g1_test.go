@@ -76,46 +76,87 @@ func taskSwap4g1State(t *testing.T, sh *Shared) string {
 	return b.String()
 }
 
-// A task that carries its uploads moved across stores is refused whole,
-// nothing written in either store: its files go along as moves
-// (carryTaskFiles: Write.From), which no landing makes across stores
-// (storage.ErrAcrossStores). So is a swap carrying uploads both ways,
-// which would hold an upload's bytes in two stores' parts were they
-// copied (store.LandSequence refuses that too: bodyFirst).
-func TestTaskCarryingUploadsAcrossStoresRefused(t *testing.T) {
+// A swap of two tasks across stores, each carrying an upload, is refused
+// whole, nothing written in either store: each upload's bytes would go
+// in its new store's part, and only a sequence's first part may hold an
+// upload's bytes (store.LandSequence: bodyFirst), refused as a change
+// across stores (storage.ErrAcrossStores). Their files go along as
+// copies into the other store (carryTaskFiles: a Body there, the old
+// file's removal after).
+func TestTaskCarryingUploadsSwapRefused(t *testing.T) {
 	shared, dev := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
-	for _, c := range []struct {
-		name string
-		m, d taskmodel.Owner
-	}{
-		{"m1 to dev", dev, dev},
-		{"a swap, both ways", dev, shared},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			sh := taskSwap4g1Shared(t)
-			before := taskSwap4g1State(t, sh)
-			if err := taskSwap4g1Write(sh, c.m, c.d); !errors.Is(err, storage.ErrAcrossStores) {
-				t.Errorf("the move answers %v, want it refused across stores", err)
-			}
-			if now := taskSwap4g1State(t, sh); now != before {
-				t.Errorf("written:\n%s\nwas:\n%s", now, before)
-			}
-			if got := sh.TaskFiles.Find("m1"); got == nil || got.Owner != shared {
-				t.Errorf("m1 is %+v after the refusal", got)
-			}
-			moved := []taskfiles.Moved{{ID: "m1", From: shared, To: c.m}}
-			if c.d != dev {
-				moved = append(moved, taskfiles.Moved{ID: "d1", From: dev, To: c.d})
-			}
-			writes, err := sh.carryTaskFiles(moved)
-			if err != nil || len(writes) != len(moved) {
-				t.Fatalf("carried %+v, %v", writes, err)
-			}
-			for _, w := range writes {
-				if w.From == "" || strings.SplitN(w.From, "/", 2)[0] == strings.SplitN(w.Rel, "/", 2)[0] {
-					t.Errorf("carried %+v: want a move from the other store", w)
-				}
-			}
-		})
+	sh := taskSwap4g1Shared(t)
+	before := taskSwap4g1State(t, sh)
+	if err := taskSwap4g1Write(sh, dev, shared); !errors.Is(err, storage.ErrAcrossStores) {
+		t.Errorf("the swap answers %v, want it refused across stores", err)
+	}
+	if now := taskSwap4g1State(t, sh); now != before {
+		t.Errorf("written:\n%s\nwas:\n%s", now, before)
+	}
+	if got := sh.TaskFiles.Find("m1"); got == nil || got.Owner != shared {
+		t.Errorf("m1 is %+v after the refusal", got)
+	}
+	writes, _, err := sh.carryTaskFiles([]taskfiles.Moved{{ID: "m1", From: shared, To: dev}, {ID: "d1", From: dev, To: shared}})
+	if err != nil || len(writes) != 4 {
+		t.Fatalf("carried %+v, %v; want a copy and a removal each", writes, err)
+	}
+	for _, w := range writes {
+		if w.From != "" || w.Body == nil && !w.Removes() {
+			t.Errorf("carried %+v: want a copy's bytes or a removal, no move across stores", w)
+		}
+	}
+}
+
+// A task that carries an upload moved one way across stores (the shared
+// m1 to dev) lands as a sequence: dev's part first, m1 in its file and
+// the upload's bytes copied into its new folder, then main's, m1 out of
+// its file and the old upload removed. Stopped between the parts (a
+// kill), the start finishes it forward: m1 in dev's file alone, the
+// upload in dev's folder with its bytes, none left in main, both
+// repositories clean, no intent left.
+func TestTaskCarryingUploadsMovesAcrossStores(t *testing.T) {
+	sh := taskSwap4g1Shared(t)
+	killed := errors.New("killed")
+	sh.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			return killed
+		}
+		return nil
+	}
+	if err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev")); !errors.Is(err, killed) {
+		t.Fatalf("the move answers %v, want it stopped after its first part", err)
+	}
+	sh.Steps = nil
+	data := sh.Cfg.Data
+	moved, old := filepath.Join(data, "dev/_tasks/files/m1/_assets/a.png"), filepath.Join(data, "main/_tasks/files/m1/_assets/a.png")
+	if b, err := os.ReadFile(moved); err != nil || string(b) != "bytes" {
+		t.Errorf("stopped: the upload in dev %q, %v; want its bytes there, dev's part first", b, err)
+	}
+	sh.TaskFiles.Lock()
+	err := sh.FinishSequences(t.Context())
+	sh.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(moved); err != nil || string(b) != "bytes" {
+		t.Errorf("after the start: the upload in dev %q, %v", b, err)
+	}
+	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("after the start: the old upload in main %v; want it removed", err)
+	}
+	if got := sh.TaskFiles.Find("m1"); got == nil || got.Owner != taskmodel.SpaceOwner("dev") {
+		t.Errorf("after the start: m1 is %+v", got)
+	}
+	main, _ := os.ReadFile(filepath.Join(data, "main/_tasks/tasks.json"))
+	if strings.Contains(string(main), "m1") {
+		t.Errorf("after the start main's file holds m1: %s", main)
+	}
+	for _, key := range []string{"main", "dev"} {
+		if st, err := exec.Command("git", "-C", filepath.Join(data, key), "status", "--porcelain").Output(); err != nil || len(st) > 0 {
+			t.Errorf("%s not clean: %q, %v", key, st, err)
+		}
+	}
+	if es, err := os.ReadDir(sh.StatePath("sequences")); err == nil && len(es) > 0 {
+		t.Errorf("intents left after the start: %v", es)
 	}
 }

@@ -110,6 +110,7 @@ const pagesAndTasksInContent = "reaches pages and tasks both, nothing of content
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
 	"internal/spaces TestTwoRootsRefusedAcrossStores":                                "its last space row went with 4e2 (space end across stores, now spaceendacross_test.go); the rows left (tag rename, undo of several, list move) are content's and tasks', each taken out by 4g/4h, which change this file here: moves to content at their join, or goes with its last row",
+	"internal/shared TestTaskCarryingUploadsMovesAcrossStores":                       "shared's hook carryTaskFiles (the task store's Carry, installed by NewAccess), which the guard can't see: its copy into dev and removal of main's upload are what the sequence lands",
 	"internal/search TestTheGrepReadsTheStoreForWhoSeesIt":                           "content's grep, held here because search's suite is the lowest that runs on the SQLite store (searchstore_sqlite_test.go): moves to content when content's does (B6.8b3)",
 	"internal/wiki/wikitest TestByHandPutsAPageInTheWikisStore":                      "wikitest's own helpers ByHand and OnDiskOnly, which the guard counts as no package's code (a helper package): their test is wikitest's",
 	"internal/wiki/wikitest TestLandTextsLandsThroughTheWikisStore":                  "wikitest's own helper LandTexts, which the guard counts as no package's code (a helper package): its test is wikitest's",

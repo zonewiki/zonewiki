@@ -118,10 +118,16 @@ type Store struct {
 	// under another owner, or first filed at all (Moved): a task's files,
 	// kept in its owner's folder too, as moves (Write.From) the write's
 	// landing places after the task files, each MayFail (one that fails
-	// stays where it was, logged: MendTaskFiles at the next start). An
-	// error (what goes along can't be told) refuses the write before
-	// anything moves; nil: nothing goes along.
-	Carry func(moved []Moved) ([]storage.Write, error)
+	// stays where it was, logged: MendTaskFiles at the next start); into
+	// another store a copy of its bytes (Body), placed with the task
+	// files' gains, and its removal, after them, with the Expect it rests
+	// on (taskLanding.with). An error (what goes along can't be told)
+	// refuses the write before anything moves; nil: nothing goes along.
+	Carry func(moved []Moved) ([]storage.Write, []storage.Expect, error)
+	// OpenMoves: the open moves of tasks between stores (OpenMove), the
+	// oldest first; an error where they can't be told. nil: none (one
+	// store).
+	OpenMoves func() ([]OpenMove, error)
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
 	// Synced: a written file's bytes go to disk before its rename
@@ -156,6 +162,8 @@ type Store struct {
 	// before it is landed or written (landTasks, writeFile): an error
 	// fails it, the landing whole.
 	stops func(path string) error
+	// moves: OpenMoves' answer, until the write in progress ends.
+	moves openMoves
 	// looked: how many times a task file was looked at (peekFile), parsed
 	// or not: Looked.
 	looked atomic.Int64
@@ -230,6 +238,7 @@ func (s *Store) Unlock() {
 	s.Release()
 	s.dropPending()
 	s.scope, s.locked, s.touched, s.basis = nil, false, touchedTasks{}, nil
+	s.forgetMoves()
 	s.mu.Unlock()
 }
 

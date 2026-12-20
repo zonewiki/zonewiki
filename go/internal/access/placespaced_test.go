@@ -141,7 +141,7 @@ func TestPlaceSpacedRuleOnEveryProbe(t *testing.T) {
 func TestPlaceSpacedNoSettingsMakeEveryPathNoOnes(t *testing.T) {
 	t.Parallel()
 	ac := NewAccess(store.New(func(store.Commit) {}, func() {}, func(old, s *people.Settings) {}),
-		func([]string) error { return nil }, func([]taskfiles.Moved) ([]storage.Write, error) { return nil, nil })
+		func([]string) error { return nil }, func([]taskfiles.Moved) ([]storage.Write, []storage.Expect, error) { return nil, nil, nil })
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
 	for _, rel := range []string{"main/x", "main/wiki-guide", "dev/x", "~/alice/home/x"} {
 		if p := ac.PlaceOf(rel); p.Kind != place.OfNoOne {

@@ -18,7 +18,7 @@ func TestR7kATaskIDNoFolderIsNamedCarriesNoFiles(t *testing.T) {
 			{ID: id, From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("ops")},
 			{ID: id, From: taskmodel.SpaceOwner("ops"), To: taskmodel.SharedOwner()},
 		} {
-			writes, err := cn.carryTaskFiles([]taskfiles.Moved{m})
+			writes, _, err := cn.carryTaskFiles([]taskfiles.Moved{m})
 			if err != nil || len(writes) != 0 {
 				t.Errorf("carryTaskFiles(%+v): %v, %v; want no writes, no error", m, writes, err)
 			}

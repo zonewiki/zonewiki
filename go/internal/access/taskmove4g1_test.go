@@ -138,10 +138,11 @@ func TestTaskMovedAcrossStoresGainThenLoss(t *testing.T) {
 }
 
 // A task move across stores stopped after dev's gain landed (a kill
-// between the rounds) leaves m1 in both files, never in none: alice,
-// who sees both owners, lists it twice, once as each's; bob, who sees
-// main only, once, main's copy, as before the move. The start finishes
-// it forward: main's loss landed, m1 in dev's file alone.
+// between the rounds) leaves m1 in both files, never in none, and read
+// once, as moved: dev's copy wins while the intent is open (taskfiles'
+// superseded): alice, who sees both owners, lists it once, as dev's;
+// bob, who sees main only, no longer. The start finishes it forward:
+// main's loss landed, m1 in dev's file alone.
 func TestTaskMoveStopBetweenRoundsInBothNeverNone(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	killed := errors.New("killed")
@@ -158,11 +159,11 @@ func TestTaskMoveStopBetweenRoundsInBothNeverNone(t *testing.T) {
 		t.Errorf("stopped: dev's file holds %q, main's %q; want m1 in both", dev, main)
 	}
 	shared, dev := taskmodel.SharedOwner().String(), taskmodel.SpaceOwner("dev").String()
-	if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + shared, "m1 " + shared, "m1 " + dev}) {
-		t.Errorf("alice lists %q, want m1 as each owner's", got)
+	if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + shared, "m1 " + dev}) {
+		t.Errorf("alice lists %q, want m1 once, as dev's", got)
 	}
-	if got := taskMove4g1Lists(ac, "bob"); !slices.Equal(got, []string{"s1 " + shared, "m1 " + shared}) {
-		t.Errorf("bob lists %q, want main's copy", got)
+	if got := taskMove4g1Lists(ac, "bob"); !slices.Equal(got, []string{"s1 " + shared}) {
+		t.Errorf("bob lists %q, want s1 alone", got)
 	}
 	ac.Steps = nil
 	if es := taskMove4g1Intents(t, ac); len(es) != 1 {
@@ -177,102 +178,6 @@ func TestTaskMoveStopBetweenRoundsInBothNeverNone(t *testing.T) {
 	}
 	if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + shared, "m1 " + dev}) {
 		t.Errorf("after the start alice lists %q", got)
-	}
-}
-
-// A task move across stores whose old file changed between the rounds
-// (a hand edit of main's file after dev's gain landed) is made in part,
-// m1 in dev's file and main's as the edit left it, the intent kept for
-// an admin; it answers as not saved (taskfiles.ErrChanged, never
-// pagefiles.WrittenAnyway): which copy a later write keeps is not the
-// move's to say (main's, the first owner's, is the one a write reads),
-// so the move is made again, and lands: m1 in dev's file alone, as the
-// move titles it (review 1 M1).
-func TestTaskMoveLossChangedMeanwhileNotSaved(t *testing.T) {
-	ac := taskMove4g1Access(t)
-	edited := filepath.Join(ac.Cfg.Data, "main", "_tasks", "tasks.json")
-	ac.Steps = func(step store.Step, _ store.Landing) error {
-		if step == store.StepPart && taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json") == "m1" {
-			b, err := os.ReadFile(edited)
-			mustDo(t, err)
-			mustDo(t, os.WriteFile(edited, append(b, '\n'), 0o644))
-			ac.Steps = nil
-		}
-		return nil
-	}
-	err := taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moved and retitled")
-	if !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
-		t.Fatalf("the move answers %v, want it not saved", err)
-	}
-	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1 m1" {
-		t.Errorf("dev's file holds %q, main's %q; want m1 in both", dev, main)
-	}
-	if es := taskMove4g1Intents(t, ac); len(es) != 1 {
-		t.Errorf("intents %v, want the one left kept", es)
-	}
-	mustDo(t, taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moved and retitled"))
-	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1" {
-		t.Errorf("made again: dev's file holds %q, main's %q", dev, main)
-	}
-	if m1 := ac.TaskFiles.Find("m1"); m1 == nil || m1.Owner != taskmodel.SpaceOwner("dev") || m1.Title != "Moved and retitled" {
-		t.Errorf("made again: m1 read as %+v", m1)
-	}
-}
-
-// A task move across stores whose loss in main fails for another reason
-// than a change (main's folder unwritable after dev's gain landed:
-// nothing placed, pending for the start) answers as not saved
-// (taskfiles.ErrChanged, never pagefiles.WrittenAnyway): m1 sits in both
-// files until the start, and a write before it reads main's copy (review
-// 2 M2). The move made again, with s1 retitled beside it, lands: m1 in
-// dev's file alone, as the move titles it; the start after it lands
-// nothing over that write, no copy back in main, s1 as retitled (main's
-// part judged left: its file is no longer as the part read it).
-func TestTaskMoveLossPendingNotSavedThenMadeAgain(t *testing.T) {
-	ac := taskMove4g1Access(t)
-	dir := filepath.Join(ac.Cfg.Data, "main", "_tasks")
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-	ac.Steps = func(step store.Step, _ store.Landing) error {
-		if step == store.StepPart && taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json") == "m1" {
-			mustDo(t, os.Chmod(dir, 0o555))
-			ac.Steps = nil
-		}
-		return nil
-	}
-	err := taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moved and retitled")
-	mustDo(t, os.Chmod(dir, 0o755))
-	if !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
-		t.Fatalf("the move answers %v, want it not saved", err)
-	}
-	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1 m1" {
-		t.Errorf("dev's file holds %q, main's %q; want m1 in both", dev, main)
-	}
-	if es := taskMove4g1Intents(t, ac); len(es) != 1 {
-		t.Errorf("intents %v, want the pending one", es)
-	}
-	ac.TaskFiles.Lock()
-	err = ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
-		{ID: "s1", Title: "Stays, retitled", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moved and retitled", Owner: taskmodel.SpaceOwner("dev")},
-	}, "Move task to another space")
-	ac.TaskFiles.Unlock()
-	mustDo(t, err)
-	check := func(when string) {
-		t.Helper()
-		if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1" {
-			t.Errorf("%s: dev's file holds %q, main's %q", when, dev, main)
-		}
-		if m1 := ac.TaskFiles.Find("m1"); m1 == nil || m1.Owner != taskmodel.SpaceOwner("dev") || m1.Title != "Moved and retitled" {
-			t.Errorf("%s: m1 read as %+v", when, m1)
-		}
-		if s1 := ac.TaskFiles.Find("s1"); s1 == nil || s1.Title != "Stays, retitled" {
-			t.Errorf("%s: s1 read as %+v", when, s1)
-		}
-	}
-	check("made again")
-	mustDo(t, ac.FinishSequences(t.Context()))
-	check("after the start")
-	if es := taskMove4g1Intents(t, ac); len(es) != 1 {
-		t.Errorf("intents %v after the start, want main's part left (its file changed by the write made again), kept for an admin", es)
 	}
 }
 

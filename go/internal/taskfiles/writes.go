@@ -252,6 +252,22 @@ type taskLanding struct {
 	paths  map[string]string
 	last   map[string][]*Task
 	at     map[string]int // each rel's write in writes, its last
+	gains  int            // how many of writes gain (writePlanned): those before the first loss
+}
+
+// with: tl's writes and expects with what goes along with its tasks
+// (carried, resting on expect: Carry): a copy's bytes (a Body: into
+// another store) with the gains, before their barrier, so it lands in
+// the gaining store's part, which a sequence lands first; the rest (a
+// move within a store, a copy's old file removed) after every task file.
+func (tl *taskLanding) with(carried []storage.Write, expect []storage.Expect) ([]storage.Write, []storage.Expect) {
+	bodies := slices.DeleteFunc(slices.Clone(carried), func(w storage.Write) bool { return w.Body == nil })
+	rest := slices.DeleteFunc(slices.Clone(carried), func(w storage.Write) bool { return w.Body != nil })
+	at := min(tl.gains, len(tl.writes))
+	if at > 0 && tl.writes[at-1].Durable {
+		at-- // before the gains' barrier, which stays their last
+	}
+	return slices.Concat(tl.writes[:at], bodies, tl.writes[at:], rest), slices.Concat(tl.expect, expect)
 }
 
 // rels: the landing's rels, in the order of their first write.
@@ -320,6 +336,7 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 		}
 	}
 	gains := len(tl.writes)
+	tl.gains = gains
 	barrier := (durable || twice) && gains > 0 && len(later) > 0
 	if barrier {
 		tl.writes[gains-1].Durable = true
@@ -647,7 +664,8 @@ func sameTasks(raw []byte, text string) bool {
 // whole after placing began (a full disk) still commits also alone, as
 // landOrAlso does where the plan was refused: what was written above the
 // store is never left there uncommitted. A landing across stores made in
-// part (madeInPart) answers ErrChanged, not saved (madeInPartNotSaved).
+// part (madeInPart) answers saved where every gain is in place, else
+// ErrChanged (madeInPartAnswer).
 // sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
@@ -655,7 +673,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	if err := s.stopped(tl); err != nil {
 		return "", err // as a store's take-back leaves it: nothing
 	}
-	carried, err := s.carry(tl, moved)
+	carried, carriedExpect, err := s.carry(tl, moved)
 	if err != nil {
 		s.landAlso(user, message, also) // refused before anything moved: also alone, as landOrAlso
 		return "", err
@@ -669,16 +687,17 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	}
 	// The registries first, on disk before the task files that name
 	// their lists are placed (Durable).
+	writes, expect := tl.with(carried, carriedExpect)
 	d, err := s.Land(user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
-		Writes: slices.Concat(regWrites, tl.writes, carried), Expect: slices.Concat(regExpect, tl.expect), Also: rels, Placing: s.placing(tl)})
+		Writes: slices.Concat(regWrites, writes), Expect: slices.Concat(regExpect, expect), Also: rels, Placing: s.placing(tl)})
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, d, err)
 	for _, f := range d.Failed { // only a carried file may fail
 		oplog.Logf("%s: the task's file for %s stays where it was: %v", message, f.Rel, f.Err)
 	}
 	switch {
-	case madeInPart(err):
-		return "", s.madeInPartNotSaved(user, message, regs, err)
+	case madeInPart(err) && !errors.Is(err, storage.ErrNotCommitted): // not committed: in place, answered so
+		return s.madeInPartAnswer(user, message, tl, regs, d, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, also) // refused, or taken back whole: also alone, as landOrAlso
 	}
@@ -688,29 +707,75 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	return string(d.Version), err
 }
 
-// madeInPartNotSaved: landTasks' answer to a landing across stores made
-// in part (err): ErrChanged, not saved, whatever of it is left to do. A
-// moved task sits in its new file and its old one until that is done
-// (design 10.3), and a write before it keeps the copy it reads, the old
-// owner's: so the move is to be made again. A part refused as changed
-// (storage.ErrChanged: left, never landed again) has its registries
-// landed alone, as landOrAlso; a part pending, for the start, keeps them
-// in the intent, landed with its task files there (a registry landed
-// alone now would fail that part's Expect: the loss left).
-func (s *Store) madeInPartNotSaved(user asker.Asker, message string, regs []string, err error) error {
-	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
+// madeInPartAnswer: landTasks' answer to a landing across stores made
+// in part (d, err). Saved (d's version) where every file that gains a
+// task is in place and none of them also loses one (movedWhole): the
+// old copies, in files whose part is left or pending, are no one's
+// while its intent is open (superseded), and the next write of their
+// file drops them. Else ErrChanged, not saved: a gain is to land at the
+// start, or a file holds both copies of a task (it gained and loses),
+// and which a write keeps isn't the move's to say. A part refused as
+// changed (storage.ErrChanged: left, never landed again) has its
+// registries landed alone, as landOrAlso; a part pending, for the start,
+// keeps them in the intent, landed with its task files there (a registry
+// landed alone now would fail that part's Expect: the loss left).
+func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
 	if left := s.pendingPaths(regs); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
 		s.landAlso(user, message, left)
 	}
-	return ErrChanged
+	if s.movedWhole(tl, d) {
+		oplog.Logf("%s: made, its old copies left or pending: %v", message, err)
+		return string(d.Version), nil
+	}
+	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
+	return "", ErrChanged
+}
+
+// movedWhole: tl's move is made for every reader and writer though a
+// loss isn't in place: every task file of tl that gains (its writes
+// before its first loss) is in place (d.Written) and isn't written again
+// after (a file that gains and loses), and in each file whose loss isn't
+// in place every task a gaining file holds too is superseded, as the
+// sequence's intent now says (asked again: forgetMoves). False where
+// every loss is in place: not a move made in part (a commit failed).
+func (s *Store) movedWhole(tl *taskLanding, d storage.Landed) bool {
+	gains := min(tl.gains, len(tl.writes))
+	gained := map[string]bool{}
+	for _, w := range tl.writes[:gains] {
+		if !slices.Contains(d.Written, w.Rel) {
+			return false
+		}
+		gained[w.Rel] = true
+	}
+	moved, open := s.idsIn(slices.Collect(maps.Keys(gained))), false
+	s.forgetMoves()
+	for _, w := range tl.writes[gains:] {
+		if gained[w.Rel] {
+			return false
+		}
+		if slices.Contains(d.Written, w.Rel) {
+			continue
+		}
+		open = true
+		gone, err := s.superseded(w.Rel)
+		if err != nil {
+			return false
+		}
+		for id := range s.idsIn([]string{w.Rel}) {
+			if moved[id] && !gone[id] {
+				return false
+			}
+		}
+	}
+	return open
 }
 
 // carry: what goes along with the tasks moved (Carry) in tl's landing,
 // none where it lands no task file. An error refuses the write before
 // anything moved (landTasks lands also alone, as landOrAlso).
-func (s *Store) carry(tl *taskLanding, moved []Moved) ([]storage.Write, error) {
+func (s *Store) carry(tl *taskLanding, moved []Moved) ([]storage.Write, []storage.Expect, error) {
 	if len(moved) == 0 || s.Carry == nil || len(tl.writes) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	return s.Carry(moved)
 }

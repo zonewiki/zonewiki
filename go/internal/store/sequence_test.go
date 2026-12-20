@@ -382,7 +382,8 @@ func TestSequenceBodyPartFirst(t *testing.T) {
 		"two":           {up("main/_uploads/q.png"), up("dev/_uploads/q.png")},
 		"a later round": {routedText("dev/_uploads/r.png", "r"), sequenceBarrier(routedText("main/b.md", "b\n")), up("dev/_uploads/r.png"), routedText("main/d.md", "d\n")},
 	} {
-		if _, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: ws}, sequenceSays(SequenceMove)); err == nil || !strings.Contains(err.Error(), "upload") {
+		_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: ws}, sequenceSays(SequenceMove))
+		if name == "two" && !errors.Is(err, storage.ErrAcrossStores) || name != "two" && (err == nil || !strings.Contains(err.Error(), "upload")) {
 			t.Errorf("%s: %v, want refused for the upload", name, err)
 		}
 	}

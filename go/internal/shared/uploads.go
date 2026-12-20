@@ -87,7 +87,8 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, 
 // uploader's own space, where its files waited: ClaimUnsaved), so that
 // who sees the task sees them and no one else: each upload in it a move
 // (Write.From) in the write's landing (taskfiles.Store.Carry), MayFail,
-// with no Expect where it goes. What the folder it goes to has in the way
+// with no Expect where it goes; into another store a copy and the old
+// file's removal, expected as listed (carriedUpload). What the folder it goes to has in the way
 // refuses the move before it is written (MayCarryTaskFiles); a file there
 // all the same (an upload since) fails that move alone: the file there
 // stays untouched, the carried one where it was, said in the log, and
@@ -96,8 +97,9 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, 
 // names no upload (a link, a file beside _assets) stays, logged. A task
 // whose id is no folder's name (TaskFilesFolder) keeps no files: none go
 // with it, logged.
-func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, error) {
+func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []storage.Expect, error) {
 	var writes []storage.Write
+	var expect []storage.Expect
 	files, l := sh.FileStore(), sh.Layout()
 	for _, m := range moved {
 		from := m.From
@@ -122,18 +124,43 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, erro
 			if name, ok := l.UploadIn(e.Rel, pagefiles.UploadFolderPart); e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) {
 				stays = append(stays, e.Rel)
 			} else {
-				writes = append(writes, storage.Write{Rel: dest + strings.TrimPrefix(e.Rel, src), From: e.Rel, MayFail: true})
+				w, x := carriedUpload(files, l, e, dest+strings.TrimPrefix(e.Rel, src))
+				writes, expect = append(writes, w...), append(expect, x...)
 			}
 			return true
 		})
 		if err != nil {
-			return nil, fmt.Errorf("the files of the task %s can't all be listed to go with it: %w", m.ID, err)
+			return nil, nil, fmt.Errorf("the files of the task %s can't all be listed to go with it: %w", m.ID, err)
 		}
 		if len(stays) > 0 {
 			oplog.Logf("the files of the task %s that are no uploads stay in %s/: %v", m.ID, src, stays)
 		}
 	}
-	return writes, nil
+	return writes, expect, nil
+}
+
+// carriedUpload: what carries the upload e to the rel to (carryTaskFiles):
+// a move (Write.From) within its store; across stores, which no move
+// crosses, a copy of its bytes at to (a Body, its new store's part, the
+// first) and its removal after (its old store's part), expecting it as
+// listed (e.At), so a file changed since is left, never taken away. Both
+// MayFail: a copy that fails leaves the old file where it was (no loss
+// lands after a failed MayFail write: store.LandSequence).
+func carriedUpload(files storage.Files, l place.StoreLayout, e storage.Entry, to string) ([]storage.Write, []storage.Expect) {
+	from, _, _ := place.StoreOf(l, e.Rel)
+	if into, _, _ := place.StoreOf(l, to); from == into {
+		return []storage.Write{{Rel: to, From: e.Rel, MayFail: true}}, nil
+	}
+	body := func(w io.Writer) error {
+		in, err := files.Open(context.Background(), e.Rel)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = in.Close() }()
+		_, err = io.Copy(w, in)
+		return err
+	}
+	return []storage.Write{{Rel: to, Body: body, Size: e.Size, MayFail: true}, {Rel: e.Rel, MayFail: true}}, []storage.Expect{{Rel: e.Rel, At: e.At}}
 }
 
 // KeptRel: file in a place's uploads, as its path in the wiki where it is

@@ -278,7 +278,7 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 			return nil
 		}
 	}
-	f.Carry = func(moved []Moved) ([]storage.Write, error) {
+	f.Carry = func(moved []Moved) ([]storage.Write, []storage.Expect, error) {
 		var writes []storage.Write
 		for _, m := range moved {
 			src, dest := f.relIn(filepath.Join(f.filesOf(m.From, m.ID), "note.txt")), f.relIn(filepath.Join(f.filesOf(m.To, m.ID), "note.txt"))
@@ -288,7 +288,7 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 			writes = append(writes, storage.Write{Rel: dest, From: src, MayFail: true})
 			r.carried = append(r.carried, src, dest)
 		}
-		return writes, nil
+		return writes, nil, nil
 	}
 	lander := partLander{f: f, k: k, stop: stop, writes: &r.writes}
 	f.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {

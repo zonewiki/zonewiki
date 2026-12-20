@@ -561,7 +561,8 @@ func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqP
 
 // bodyFirst: parts with the one holding a Body (an upload's bytes, which
 // a stop after the first part can't record) moved first; refused where
-// two hold one, or the one is of a later round than the first and does
+// two hold one (the wiki's refusal across stores: ErrAcrossStores, as a
+// move from another store, a swap of tasks carrying uploads), or the one is of a later round than the first and does
 // more than put bytes (bodyAlone): a write of it without a Body, a
 // rewrite that drops a task, would land before the gain it waits for.
 // An upload's bytes alone, carried in a later round, gain nothing a stop
@@ -573,7 +574,7 @@ func bodyFirst(parts []seqPart) ([]seqPart, error) {
 			continue
 		}
 		if at >= 0 {
-			return nil, errors.New("an upload's bytes in two stores' parts of a sequence: refused, nothing written")
+			return nil, pagefiles.AcrossStores(fmt.Errorf("an upload's bytes in the parts of the stores %q and %q of a sequence: %w", parts[at].Key, p.Key, storage.ErrAcrossStores))
 		}
 		at = i
 	}

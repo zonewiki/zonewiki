@@ -158,7 +158,7 @@ func placeRemovalUnderFault(t *testing.T, dir string) {
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	ac := NewAccess(st, func([]string) error { return nil }, func([]taskfiles.Moved) ([]storage.Write, error) { return nil, nil })
+	ac := NewAccess(st, func([]string) error { return nil }, func([]taskfiles.Moved) ([]storage.Write, []storage.Expect, error) { return nil, nil, nil })
 	err = ac.RemovePlaceFolder(AsUser("alice"), "spaces/garden", "Remove", true)
 	if err == nil || pagefiles.WrittenAnyway(err) || !strings.HasPrefix(err.Error(), "Nothing was deleted") {
 		t.Errorf("the removal stopped part way: %v", err)

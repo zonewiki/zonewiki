@@ -114,7 +114,7 @@ type Access struct {
 // store's catch-up and carry (CatchUpTasks, carryTaskFiles: the tasks' and
 // the pages', which package taskfiles calls under its write lock). It
 // panics on a nil one, which taskfiles would read as nothing to do.
-func NewAccess(st *store.Store, catchUp func(paths []string) error, carry func(moved []taskfiles.Moved) ([]storage.Write, error)) *Access {
+func NewAccess(st *store.Store, catchUp func(paths []string) error, carry func(moved []taskfiles.Moved) ([]storage.Write, []storage.Expect, error)) *Access {
 	if catchUp == nil || carry == nil {
 		panic("NewAccess: a task store hook is nil")
 	}
@@ -126,7 +126,7 @@ func NewAccess(st *store.Store, catchUp func(paths []string) error, carry func(m
 
 // newTaskStore: a wiki's task store (Access.TaskFiles), handed what it needs
 // of Zonewiki: catchUp and carry from above (NewAccess).
-func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(moved []taskfiles.Moved) ([]storage.Write, error)) *taskfiles.Store {
+func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(moved []taskfiles.Moved) ([]storage.Write, []storage.Expect, error)) *taskfiles.Store {
 	return &taskfiles.Store{
 		Root:        func() string { return ac.Cfg.Data },
 		Storage:     func() storage.Files { return ac.wikiPages().Files() },
@@ -143,6 +143,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 		Land:        ac.commitTasks,
 		CatchUp:     catchUp,
 		Carry:       carry,
+		OpenMoves:   ac.openTaskMoves,
 		Now:         func() time.Time { return ac.Now() },
 		Synced:      func() bool { return ac.Cfg.Sync },
 	}

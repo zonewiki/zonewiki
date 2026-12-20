@@ -92,14 +92,15 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 		s.Touched()
 		return TaskLanding{}, err
 	}
-	carried, err := s.carry(tl, moved)
+	carried, carriedExpect, err := s.carry(tl, moved)
 	touched := s.Touched()
 	if err != nil {
 		return TaskLanding{}, err
 	}
+	writes, expect := tl.with(carried, carriedExpect)
 	return TaskLanding{
-		Writes:  append(tl.writes, carried...),
-		Expect:  tl.expect,
+		Writes:  writes,
+		Expect:  expect,
 		Placing: s.placing(tl),
 		Settle:  func(d storage.Landed, err error) { s.settle(tl, d, err) },
 		Touched: touched,
