@@ -668,10 +668,10 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	for _, f := range d.Failed { // only a carried file may fail
 		oplog.Logf("%s: the task's file for %s stays where it was: %v", message, f.Rel, f.Err)
 	}
-	if err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0 {
+	if err != nil && !errors.Is(err, storage.ErrNotCommitted) && !madeInPart(err) && len(tl.writes) > 0 {
 		s.landAlso(user, message, also) // refused, or taken back whole: also alone, as landOrAlso
 	}
-	if errors.Is(err, storage.ErrChanged) {
+	if errors.Is(err, storage.ErrChanged) && !madeInPart(err) {
 		return "", ErrChanged
 	}
 	return string(d.Version), err
@@ -702,7 +702,13 @@ func (s *Store) stopped(tl *taskLanding) error {
 }
 
 // placing: tl's Placing: the view held while the store places its files,
-// and given back after, each rel's change counted (Word).
+// and given back after, each rel's change counted (Word). A landing
+// across stores calls it once per part (store.LandSequence: each part
+// places under storage's contract), and each part counts every rel of
+// tl, its own and the other parts': a word may change before a later
+// part's file is placed, and changes again once it is, so a reader
+// loads once more than needed, never keeps what a part replaced.
+// Counting a part's own rels alone would need Placing told them.
 func (s *Store) placing(tl *taskLanding) func() func() {
 	return func() func() {
 		s.Hold()

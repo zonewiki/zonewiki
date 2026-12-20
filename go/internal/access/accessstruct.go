@@ -148,17 +148,34 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 	}
 }
 
-// commitTasks: the task store's landings (store.LandWrites), each naming
-// the tasks it changed in its trailers (history.TaskTrailers); l's Also
-// rels handed in as the wiki's paths; no room asked (AsksNoRoom: a task
-// write is an edit, never refused for room). Its errors as the store says them:
-// storage.ErrNotCommitted (pagefiles.WrittenAnyway) where the files are
-// in place, any other where nothing is.
+// commitTasks: the task store's landings, each naming the tasks it
+// changed in its trailers (history.TaskTrailers); l's Also rels handed
+// in as the wiki's paths; no room asked (AsksNoRoom: a task write is an
+// edit, never refused for room). Where l's files lie in one store
+// (always under OneStore) it lands as LandWrites lands it; where they
+// lie in several (a task moved between owners kept in two spaces'
+// stores) as a sequence of the kind store.SequenceTasks, cut at the
+// write's barriers into rounds (every store's gains before any loss),
+// each part said with message (a task's words name no rel) and naming
+// every task the write changed: a part may name one its files don't
+// hold, which makes an undo of a later change only more careful
+// (content's undo reads a commit's tasks as those it may have changed),
+// never less. Its Landed: the parts' merged. Its errors as the
+// store says them: storage.ErrNotCommitted (pagefiles.WrittenAnyway)
+// where the files are in place, a sequence's made in part
+// (pagefiles.WrittenAnyway: the task in its new file, its old copy left
+// or taken away at the next start), any other where nothing is.
 func (ac *Access) commitTasks(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
 	also := make([]string, len(l.Also))
 	for i, rel := range l.Also {
 		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 	}
-	return ac.LandWrites(context.Background(), store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks)),
-		Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing, AsksNoRoom: true})
+	landing := store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks)),
+		Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing, AsksNoRoom: true}
+	s, err := ac.LandSequence(context.Background(), landing, store.Sequence{
+		Kind:  store.SequenceTasks,
+		Say:   func(store.SequencePart) string { return message },
+		Tasks: func([]string) []string { return tasks },
+	})
+	return s.Merged(), err
 }

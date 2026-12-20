@@ -105,11 +105,11 @@ func (s *Store) alsoLanding(paths []string) (writes []storage.Write, expect []st
 }
 
 // landedRegistries: regs no longer pending where their landing placed
-// them (err nil, ErrNotCommitted, ErrTakeBack: what is on disk now is
-// read there), each change counted; kept where it was refused, for a
-// landing of them alone (landAlso) or the drop at Unlock.
+// them (placedSome: what is on disk now is read there), each change
+// counted; kept where it was refused, for a landing of them alone
+// (landAlso) or the drop at Unlock.
 func (s *Store) landedRegistries(regs []string, err error) {
-	if err != nil && !errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack) {
+	if !placedSome(err) {
 		return
 	}
 	s.pending.Lock()
@@ -163,4 +163,23 @@ func (s *Store) CommitFilesLocked(user asker.Asker, message string, quiet bool, 
 		Writes: writes, Expect: expect, Also: also, Placing: s.placing(&taskLanding{})})
 	s.landedRegistries(regs, err)
 	return err
+}
+
+// placedSome: a landing that answered err placed its files, or some of
+// them, which are read there now: none failed, in place but not
+// committed (storage.ErrNotCommitted), taken back in part
+// (storage.ErrTakeBack), or a landing across stores made in part
+// (madeInPart: its first part landed, a task in its new
+// file, its old copy left as it was or taken away at the next start);
+// false where nothing was placed.
+func placedSome(err error) bool {
+	return err == nil || errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrTakeBack) || madeInPart(err)
+}
+
+// madeInPart: err says a change that is made, with something left to do
+// about it (pagefiles.WrittenAnyway, which this package can't import: a
+// landing across stores whose first part landed, commitTasks').
+func madeInPart(err error) bool {
+	var w interface{ Written() bool }
+	return errors.As(err, &w) && w.Written()
 }

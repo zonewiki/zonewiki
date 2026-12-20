@@ -95,8 +95,12 @@ func (e *acrossStores) Unwrap() []error { return []error{e.refused, e.cause} }
 // that is made is not undone for its commit.
 func WrittenAnyway(err error) bool {
 	var we *WriteError
-	return errors.As(err, &we) && we.written
+	return errors.As(err, &we) && we.Written()
 }
+
+// Written: the change e says is made (WrittenAnyway), for a package
+// below this one (taskfiles), which asks it of an error it can't name.
+func (e *WriteError) Written() bool { return e.written }
 
 // RelPath is posixpath.relpath(target, start) for slugs.
 func RelPath(target, start string) string {
