@@ -38,7 +38,7 @@ func reformatLinksFound(text string) (wikilinks, hrefs []string) {
 	}, func(h string) (string, bool) {
 		hrefs = append(hrefs, h)
 		return "", false
-	})
+	}, func(string) {})
 	return wikilinks, hrefs
 }
 
@@ -253,5 +253,19 @@ func TestReformatLinksEveryFormWalked(t *testing.T) {
 	}
 	if left := []string{"[[nothing yet]]", "spaces/dev/none"}; !slices.Equal(report.Left, left) || report.Rewritten != 6 {
 		t.Errorf("reported %+v, want left %q, 6 rewritten", report, left)
+	}
+}
+
+// A raw-HTML link to a page whose name has a space is rewritten with
+// the space percent-encoded, written plainly or as a reference (review
+// 2, N1, N2); one the attribute can't take (a "," in a srcset) is left
+// as written, reported and not counted as rewritten.
+func TestReformatLinksAttrSpacesEncoded(t *testing.T) {
+	pl := reformatPlanOf(t, reformatPlanWiki(t), append(slices.Clone(reformatLinksRels), "spaces/dev/a,b.md"), nil)
+	text := "<a href=\"/page/spaces/dev/Big Idea\">b</a> <a href=\"/page/spaces/dev/Big&#32;Idea#h\">c</a> <img srcset=\"/page/spaces/dev/a,b 2x\">"
+	want := "<a href=\"/page/dev/Big%20Idea\">b</a> <a href=\"/page/dev/Big%20Idea#h\">c</a> <img srcset=\"/page/spaces/dev/a,b 2x\">"
+	out, report := Text(pl, "idea.md", text)
+	if out != want || report.Rewritten != 2 || !slices.Equal(report.Left, []string{"/page/spaces/dev/a,b"}) {
+		t.Errorf("got %q, %+v\nwant %q, 2 rewritten, a,b left", out, report, want)
 	}
 }

@@ -517,9 +517,11 @@ func WalkLinks(text string, link func(wikilink string) string, href func(href st
 // (relativeUploadRefs: a markdown link's or image's, in "<…>" or not, a
 // reference definition's, a raw-HTML link attribute's) replaced, up to
 // any ?query or #fragment, by what href returns where ok, the rest kept;
-// in raw HTML escaped for the attribute (AttrHref), left as written where
-// it can't be. A move's walk is WalkLinks, as before.
-func WalkFormatLinks(text string, link func(wikilink string) string, href func(href string) (string, bool)) string {
+// in raw HTML percent-encoded where the attribute's syntax needs it
+// (render.EncodeAttrSyntax) and escaped for it (AttrHref), left as written and
+// handed to unwritten, as href had it, where it can't be. A move's walk
+// is WalkLinks, as before.
+func WalkFormatLinks(text string, link func(wikilink string) string, href func(href string) (string, bool), unwritten func(href string)) string {
 	text, stash := mdtext.MaskCode(text)
 	var b strings.Builder
 	last := 0
@@ -549,12 +551,15 @@ func WalkFormatLinks(text string, link func(wikilink string) string, href func(h
 			continue // an anchor or a query alone: this page's
 		}
 		out, ok := href(dest)
-		if ok && ref.html {
-			out, ok = AttrHref(out+rest, ref.srcset)
-			rest = ""
-		}
 		if !ok {
 			continue
+		}
+		if ref.html {
+			if out, ok = AttrHref(render.EncodeAttrSyntax(out+rest), ref.srcset); !ok {
+				unwritten(dest)
+				continue
+			}
+			rest = ""
 		}
 		b.WriteString(text[last:ref.start])
 		b.WriteString(out + rest)

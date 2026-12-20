@@ -28,6 +28,7 @@ package render
 
 import (
 	"bytes"
+	"fmt"
 	gohtml "html"
 	"slices"
 	"strconv"
@@ -352,6 +353,21 @@ func attrLinks(text []byte, refused bool) []AttrLink {
 // attribute, the tag), or is a space or control character.
 func attrSyntaxByte(b byte) bool {
 	return b <= ' ' || b == 0x7f || strings.IndexByte("\"'<>`", b) >= 0
+}
+
+// EncodeAttrSyntax: url with each byte attrSyntaxByte names
+// percent-encoded (a space as %20), as a browser sends it: the address it
+// opens is the same, and the attribute can hold it (SafeUploadURL).
+func EncodeAttrSyntax(url string) string {
+	var b strings.Builder
+	for i := 0; i < len(url); i++ {
+		if attrSyntaxByte(url[i]) {
+			fmt.Fprintf(&b, "%%%02X", url[i])
+		} else {
+			b.WriteByte(url[i])
+		}
+	}
+	return b.String()
 }
 
 // SafeUploadURL: url escaped for an attribute's value, as the render

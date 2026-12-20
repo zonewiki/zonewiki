@@ -335,7 +335,7 @@ func TestWalkFormatLinksHandEveryLink(t *testing.T) {
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return strings.ToUpper(h), true }
 	want := "\\[[a]] \\\\[[B]] [x](/PAGE/C#h) [y](<D E> \"T\")\n[r]: /PAGE/F?q\n<a href=\"/PAGE/G\">g</a> `[[e]]` `[z](/page/z)`"
-	if got := WalkFormatLinks(text, link, href); got != want {
+	if got := WalkFormatLinks(text, link, href, func(string) {}); got != want {
 		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
 	}
 	if w := []string{"/page/c", "d e", "/page/f", "/page/g"}; !slices.Equal(hrefs, w) {
@@ -352,7 +352,7 @@ func TestWalkFormatLinksLeaveEscapedMdLinks(t *testing.T) {
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return strings.ToUpper(h), true }
 	want := "\\[a](/page/a) [b\\](/page/b) \\\\[c](/PAGE/C) [d \\[e](/PAGE/D) \\![f](/PAGE/F)"
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href); got != want {
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
 		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
 	}
 	if w := []string{"/page/c", "/page/d", "/page/f"}; !slices.Equal(hrefs, w) {
@@ -370,7 +370,7 @@ func TestWalkFormatLinksOnlyRealLinks(t *testing.T) {
 		"[r]: /page/r\n   [s]: /page/s\n> [t]: /page/t\n    [u]: /page/u\n[v\\]]: /page/v\nw [x]: /page/x\n"
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return h, true }
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href); got != text {
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
 		t.Errorf("WalkFormatLinks changed it: %q", got)
 	}
 	if w := []string{"/page/r", "/page/s", "/page/t", "/page/v"}; !slices.Equal(hrefs, w) {
@@ -386,10 +386,29 @@ func TestWalkFormatLinksHandRefusedAttrLinks(t *testing.T) {
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return "/page/n", true }
 	want := "<a href=\"/page/n\">b</a> <a href=\"/page/n#h\">c</a>"
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href); got != want {
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
 		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
 	}
 	if w := []string{"/page/spaces/dev/Big Idea", "/page/a&b c"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed %q, want %q", hrefs, w)
+	}
+}
+
+// In raw HTML, what href answers is written percent-encoded where it
+// holds a byte the attribute's syntax refuses (a space); one AttrHref
+// still can't write (a "," in a srcset) stays as written and goes to
+// unwritten, as written (review 2, N2).
+func TestWalkFormatLinksEncodeOrReportAttrHrefs(t *testing.T) {
+	t.Parallel()
+	text := "<a href=\"/page/a&#32;b?q=1\">a</a> <img srcset=\"/page/c 2x\"> [m](/page/m)"
+	answers := map[string]string{"/page/a b": "/page/n b", "/page/c": "/page/c,d", "/page/m": "/page/n m"}
+	href := func(h string) (string, bool) { return answers[h], true }
+	var unwritten []string
+	want := "<a href=\"/page/n%20b?q=1\">a</a> <img srcset=\"/page/c 2x\"> [m](/page/n m)"
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(h string) { unwritten = append(unwritten, h) }); got != want {
+		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	}
+	if w := []string{"/page/c"}; !slices.Equal(unwritten, w) {
+		t.Errorf("unwritten %q, want %q", unwritten, w)
 	}
 }

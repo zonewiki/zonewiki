@@ -68,3 +68,16 @@ func TestEveryAttrLinkKeepsRefused(t *testing.T) {
 		t.Errorf("AttrLinks: %+v, want the upload alone", a)
 	}
 }
+
+// EncodeAttrSyntax percent-encodes what SafeUploadURL refuses of the
+// attribute's syntax, so that it takes the address; the rest stays.
+func TestEncodeAttrSyntaxMakesItSafe(t *testing.T) {
+	t.Parallel()
+	got := EncodeAttrSyntax("/page/a b\"c'd<e>f`g\th%20&")
+	if want := "/page/a%20b%22c%27d%3Ce%3Ef%60g%09h%20&"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	if _, ok := SafeUploadURL(got, false); !ok {
+		t.Errorf("SafeUploadURL refuses %q", got)
+	}
+}

@@ -47,7 +47,7 @@ func Text(pl *Plan, oldRel, text string) (string, TextReport) {
 	from, _ := place.FromPage(place.OneStore, oldRel)
 	to, _ := place.FromPage(place.SpaceStores, newRel) // the zero From where it can't be: every link left
 	r := linkRewrite{pl: pl, from: from, to: to, convert: place.Convert(from, to, pl.Moved)}
-	out := pages.WalkFormatLinks(text, r.wikilink, r.href)
+	out := pages.WalkFormatLinks(text, r.wikilink, r.href, r.unwritten)
 	return out, r.report
 }
 
@@ -136,6 +136,13 @@ func (r *linkRewrite) sitePath(href string) (string, bool) {
 func folderDest(dest string) bool {
 	return strings.HasSuffix(dest, "/") && dest != "/page/" && !strings.Contains(dest, ":") && !strings.HasPrefix(dest, "//") &&
 		(!strings.HasPrefix(dest, "/") || strings.HasPrefix(dest, "/page/"))
+}
+
+// unwritten: href, which href rewrote, left as written all the same
+// (raw HTML can't take what href answered): reported, not counted.
+func (r *linkRewrite) unwritten(href string) {
+	r.report.Rewritten--
+	r.left(href)
 }
 
 // left: href left as written and reported.
