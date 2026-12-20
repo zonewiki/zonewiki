@@ -9,6 +9,7 @@ package pages
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -49,11 +50,16 @@ import (
 // "Re-point links to repointTo", or where repointTo lies in another
 // store than the place, words that name nothing (landTheirs,
 // repointedSaid): who reads a place learns nothing of another.
+// Where the move's files lie in several stores (its old names in one,
+// its new in another), across says each store's part (store.Sequence's
+// Say: movedAcross) and the mover's landing is a sequence (landMove);
+// across nil: refused across stores, nothing written, as before.
 // changed: every file whose links changed; linkErr: what failed of those (linkErrors, a place's landing that failed
-// where user sees it), the move made. err: a refusal or a failure with
+// where user sees it), and an old name a move across stores left
+// (oldCopiesKept), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were.
-func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error) (changed []string, linkErr, err error) {
+func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
 	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
 		return nil, nil, err
 	}
@@ -77,7 +83,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	}
 	defer func() { pg.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	others, firstErr := pg.othersFirst(ph, user, first, pg.writtenBy(written)), error(nil)
-	mine, failed, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr })
+	mine, failed, old, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across))
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
@@ -95,7 +101,76 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	}
 	repointed, theirErr := pg.landTheirs(ph, user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
 		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, repointTo)
-	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr), nil
+	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr, old), nil
+}
+
+// moveSequence: the sequence a move of pairs (its files, from, to) is
+// landed as where they lie in several stores, its parts said by across
+// (nil: none, the move refused across stores): a move's, its pairs the
+// files' rels. A part across doesn't say (movedAcross.says) is said
+// nothing, which refuses the move whole, nothing written (LandSequence).
+func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Sequence {
+	if across == nil {
+		return nil
+	}
+	seq := &store.Sequence{Kind: store.SequenceMove, Say: func(p store.SequencePart) string {
+		if !across.says(p) {
+			return ""
+		}
+		return across.movedPartSaid(p)
+	}}
+	for _, pr := range pairs {
+		from, _ := pg.WikiRel(pr[0])
+		to, _ := pg.WikiRel(pr[1])
+		seq.Pairs = append(seq.Pairs, [2]string{filepath.ToSlash(from), filepath.ToSlash(to)})
+	}
+	return seq
+}
+
+// movedAcross: the words of a move's parts where its old names and its
+// new lie in different stores (store.Sequence's Say): the part that
+// takes the old files away (in oldKey's store) says PageMovedAway of
+// old (a folder's: FolderMovedAway), the one that gains the new (in
+// newKey's) PageMovedHere of new (FolderMovedHere), each with suffix:
+// each names a name of its own store alone.
+type movedAcross struct {
+	folder           bool
+	old, new, suffix string
+	oldKey, newKey   storage.StoreKey
+}
+
+// movedAcross: the words of a move of old (a page's slug, or a folder's
+// where folder) to new, as movedAcross says them, its stores asked of
+// the wiki's layout.
+func (pg *Pages) movedAcross(folder bool, old, new, suffix string) *movedAcross {
+	oldKey, _, _ := place.StoreOf(pg.Layout(), old+"/.")
+	newKey, _, _ := place.StoreOf(pg.Layout(), new+"/.")
+	return &movedAcross{folder: folder, old: old, new: new, suffix: suffix, oldKey: storage.StoreKey(oldKey), newKey: storage.StoreKey(newKey)}
+}
+
+// says: p is a part a's words are for: the one that only takes files
+// away, in the old names' store, or the one that only gains, in the new
+// names'; not a part in a third store, nor one that moves a file
+// within its store.
+func (a *movedAcross) says(p store.SequencePart) bool {
+	if p.Moves || p.Puts == p.Removes {
+		return false
+	}
+	return p.Removes && p.Key == a.oldKey || p.Puts && p.Key == a.newKey
+}
+
+// movedPartSaid: the message of the part p, one a says (says): the
+// loss's, of the old name, or the gain's, of the new.
+func (a *movedAcross) movedPartSaid(p store.SequencePart) string {
+	switch {
+	case p.Removes && a.folder:
+		return commitwords.FolderMovedAway.Say(a.old) + a.suffix
+	case p.Removes:
+		return commitwords.PageMovedAway.Say(a.old) + a.suffix
+	case a.folder:
+		return commitwords.FolderMovedHere.Say(a.new) + a.suffix
+	}
+	return commitwords.PageMovedHere.Say(a.new) + a.suffix
 }
 
 // moveNotWritten: the failure of a move's landing with nothing moved,
@@ -233,35 +308,28 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // it: m's moves and texts, each with its Expect, the copies of plan not
 // there yet (Body; one there expected as it was found), the task files
 // the mover writes beside the moved pages (moverTasks, under the task
-// files' lock, their view held while placed). mine: the files whose
-// links it changed; failed: the MayFail texts that failed and the task
-// files that couldn't be planned (their links left).
-func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (mine []string, failed, err error) {
-	var files []shared.FileLand
-	for _, k := range m.kept {
-		files = append(files, shared.FileLand{Path: k[1], From: k[0], FromAt: m.at[k[0]]})
-	}
-	for _, f := range m.texts {
-		at := m.at[f.Path]
-		if m.dests[f.Path] {
-			at = storage.Stamp{} // a moved page's new file: expected absent
-		}
-		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: at, MayFail: f.MayFail})
-	}
-	l := store.Landing{User: user.Name, Message: message}
-	for _, c := range plan.Copies {
-		if c.There {
-			l.Expect = append(l.Expect, storage.Expect{Rel: c.Rel, At: c.at})
-			continue
-		}
-		files = append(files, shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), Body: c.body(plan.files), Size: c.size})
-	}
+// files' lock, their view held while placed). With seq, where its
+// files lie in several stores, landed as that sequence (FileWrites'
+// Sequence): a page kept as it is whose new name lies in another store
+// than its old is written there with its text as read and taken away
+// at its old name, expecting the stamp of that read (a move From
+// another store is refused). mine: the files whose links it changed;
+// failed: the MayFail texts that failed and the task files that
+// couldn't be planned (their links left); old: the old names it left
+// (oldCopiesKept), the move made.
+func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error, seq *store.Sequence) (mine []string, failed, old, err error) {
+	files, expect := pg.moveLands(m, plan, seq != nil)
+	l := store.Landing{User: user.Name, Message: message, Expect: expect}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	written, landed, err := pg.LandFiles(ph, user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks}, l)
+	written, landed, err := pg.LandFiles(ph, user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks, Sequence: seq}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
+	}
+	if old = oldCopiesKept(landed.Sequence); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
+		oplog.Logf("a move by %s, made: %v", user.Name, err)
+		err = nil
 	}
 	for _, f := range m.texts {
 		if f.Text != nil && slices.Contains(written, f.Path) {
@@ -273,7 +341,62 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 			mine = append(mine, p)
 		}
 	}
-	return mine, errors.Join(taskErr, landed.Failed), err
+	return mine, errors.Join(taskErr, landed.Failed), old, err
+}
+
+// moveLands: the files the mover's landing of m writes (landMove), and
+// the uploads' copies there already it expects as found: m's kept pages
+// moved as they are (each one written with its text as read at its new
+// name and taken away at its old, where across, it moves across stores,
+// and their stores differ), m's texts, each expecting its read's stamp
+// (a moved page's new file: absent), and the copies of plan not there
+// yet.
+func (pg *Pages) moveLands(m moveFiles, plan UploadPlan, across bool) (files []shared.FileLand, expect []storage.Expect) {
+	for _, k := range m.kept {
+		if across && pg.storeOfFile(k[0]) != pg.storeOfFile(k[1]) {
+			files = append(files, shared.FileLand{Path: k[1], Text: m.keptText[k[1]]}, shared.FileLand{Path: k[0], At: m.at[k[0]]})
+			continue
+		}
+		files = append(files, shared.FileLand{Path: k[1], From: k[0], FromAt: m.at[k[0]]})
+	}
+	for _, f := range m.texts {
+		at := m.at[f.Path]
+		if m.dests[f.Path] {
+			at = storage.Stamp{} // a moved page's new file: expected absent
+		}
+		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: at, MayFail: f.MayFail})
+	}
+	for _, c := range plan.Copies {
+		if c.There {
+			expect = append(expect, storage.Expect{Rel: c.Rel, At: c.at})
+			continue
+		}
+		files = append(files, shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), Body: c.body(plan.files), Size: c.size})
+	}
+	return files, expect
+}
+
+// storeOfFile: the store the file path lies in, under the wiki's
+// layout; "" where none can be told.
+func (pg *Pages) storeOfFile(path string) string {
+	rel, _ := pg.WikiRel(path)
+	key, _, _ := place.StoreOf(pg.Layout(), filepath.ToSlash(rel))
+	return key
+}
+
+// oldCopiesKept: what the move landed as s left at its old names, its
+// new ones in place: a LinksLeft saying an old copy was kept (one that
+// changed meanwhile, refused as such, or one not taken away as a write
+// beside the new ones failed: Stopped; either for good, left to the
+// mover) or is taken away at the next start (Pending); nil where every
+// old name is taken away, or the move wasn't landed as a sequence.
+func oldCopiesKept(s store.SequenceLanded) error {
+	left, pending := len(s.Left) > 0 || s.Stopped, len(s.Pending) > 0
+	if !left && !pending {
+		return nil
+	}
+	err := fmt.Errorf("a move %s kept old copies: left in %q (stopped %t), pending in %q", s.ID, s.Left, s.Stopped, s.Pending)
+	return &LinksLeft{err: err, oldLeft: left, oldPending: pending}
 }
 
 // moverWritesTasks: owner's task files are the mover's to re-point in
@@ -393,10 +516,11 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 	left := &LinksLeft{left: listErr != nil}
 	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
-		// The place's words by the store of its first file: one store
-		// for all of them only while a landing over two is refused
-		// (ErrAcrossStores, nothing written); where the sequences let
-		// one land in several (4e1), the words go per store's part.
+		// The place's words by the store of its first file, right for
+		// every file it lands: LandPlace lands no sequence, so a place
+		// whose files lie in two stores is refused whole
+		// (ErrAcrossStores, nothing written), never landed in the
+		// other store with words of the first's.
 		message := repointedSaid(pg.Layout(), rels[p], to)
 		w, unread, err := pg.LandPlace(ph, places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)

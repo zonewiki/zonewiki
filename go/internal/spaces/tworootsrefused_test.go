@@ -96,19 +96,6 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 		setUp func(d *twoRootsRefused)
 		op    func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error
 	}{
-		{name: "a page moved from main to dev", op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
-			return twoRootsRefusedYes(t, func(yes string) error {
-				_, _, err := d.wk.Content.Pages.RenamePageOp(ph, alice, "main/a", "dev/a", "", yes)
-				return err
-			})
-		}},
-		{name: "a folder moved from main to dev", pages: map[string]string{"main/notes/n": "# N\n"},
-			op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
-				return twoRootsRefusedYes(t, func(yes string) error {
-					_, _, _, err := d.wk.Content.Pages.MoveFolderOp(ph, alice, "main/notes", "dev/notes", "", yes)
-					return err
-				})
-			}},
 		{name: "a tag renamed on pages of both stores", pages: map[string]string{"main/a": "# A\n\n[[tasks: tag=plan]]\n", "dev/b": "# B\n\n[[tasks: tag=plan]]\n"},
 			op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
 				_, err := d.wk.Content.RenameTagOp(ph, alice, "plan", "goal", false, "")
@@ -184,7 +171,7 @@ func TestTwoRootsRefusedAcrossStores(t *testing.T) {
 					}
 				}
 			}
-			if strings.Contains(d.text("dev/a")+d.text("main/c")+d.text("dev/notes/n"), "#") {
+			if strings.Contains(d.text("main/c"), "#") {
 				t.Error("a page written at its new name")
 			}
 		})

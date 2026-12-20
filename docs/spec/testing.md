@@ -445,13 +445,13 @@ The page doors are proven on two roots through the whole handler (`go/internal/w
 
 A landing whose files lie in two stores is refused whole (`storage.ErrAcrossStores`, "This change reaches two spaces, which are kept apart: nothing was written."), no file written anywhere in the wiki's folder; `TestTwoRootsRefusedAcrossStores` (`go/internal/spaces/tworootsrefused_test.go`) names each one a test reaches, the input of the step that splits them:
 
-- a page moved between spaces kept in different stores (a rename to another space's name, `RenamePageOp`);
-- a folder moved so (`MoveFolderOp`);
 - a tag renamed on pages of both stores (`RenameTagOp`; its task files with them);
 - an undo of changes of both stores at once (`UndoChangesOp`, refused before it reads them: `pages/pageopsundo.go`);
 - a space ended with its pages moved into another store's space (`EndSpaceOp`, pages `move`);
 - a task list moved between owners whose files are in different stores (`MoveListTo`, a space's list to the shared tasks).
 
+A page or folder moved between spaces kept in different stores (`RenamePageOp`, `MoveFolderOp`) is none of these: it lands as a sequence, the gaining store's commit first, the losing store's after (Moving a page to another space in `docs/spec/spaces.md`; `TestMovePageAcrossStores`, `TestMoveFolderAcrossStores`, `TestMoveAcrossStoresStopBetweenPartsThenStart` in `go/internal/pages/moveacross_test.go`).
+The moves that go on to other steps (sharing a private space, making a space private, filing a note, ending a space) stay refused across stores (`MoveFolderPages`; `EndSpaceOp` above).
 A rename whose links on another place's pages follow it is none of these: the links in another place land in a landing of that place's (`landTheirs`), so in their own store (`TestTwoRootsRenameRepointsALinkInTheOtherStore`).
 Nor are the start's landings of task files (the files a kill left uncommitted, `CommitLeftTaskFiles`; the filing by month, list and format, `ArchiveOldClosed` through `SetUpTasks`): each store's land in a landing of their own, one store's failure stopping no other's (`TestR6LeftTaskFilesOfBothStoresCommitted`, `TestR6SetUpFilesTheTasksOfBothStores` in `go/internal/tasks/r6tasks_test.go`).
 Nor is the commit of others' unsaved text before a write to many pages (`KeepPendingPages` in `go/internal/shared/placelanding.go`): one commit per author per store, so a commit that fails in one store leaves another store's drafts as they were or committed whole (`TestKeepPendingPagesPerStoreOnTwoRoots`, `TestKeepPendingPagesFailedStoreLeavesOthersDrafts`; a failure in the first store commits no other store's drafts, `TestKeepPendingPagesFirstStoreFailsOthersUntouched`, in `go/internal/shared/keeppendingstores_test.go`; under one store as before, `TestKeepPendingPagesOneStoreUnchanged`).

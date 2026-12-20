@@ -57,7 +57,7 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 			_, err := sps.KeepPendingPages(ph, paths, from+"/")
 			return err
 		}
-		if _, _, err := sps.MoveFolder(ph, user, from, folder, moved, keep); err != nil {
+		if _, _, err := sps.MoveFolder(ph, user, from, folder, moved, keep, nil); err != nil {
 			if _, linksOnly := err.(*pages.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}

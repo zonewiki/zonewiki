@@ -85,7 +85,7 @@ var subjectsLeft = []string{"ChangePageOp", "changePage", "LandSequence", "repla
 // those whose result is said when their argument at the index is (a
 // message with the trailers or the suffix put on).
 var (
-	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "Message", "arrivedOnTop", "repointedSaid", "linkToSaid"}
+	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "Message", "arrivedOnTop", "repointedSaid", "linkToSaid", "movedPartSaid"}
 	subjectPassers = map[string]int{"WithTrailers": 0, "commitMsg": 0}
 	subjectFields  = []string{"message"}
 )
@@ -202,9 +202,9 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 	return false
 }
 
-// saysFunc: e is a func whose every return says a subject (a func
-// literal, its own returns read, not those of a func inside it), or a
-// function subjectSayers names.
+// saysFunc: e is a func whose every return says a subject or nothing
+// (saysNothing; a func literal, its own returns read, not those of a
+// func inside it), or a function subjectSayers names.
 func (c *subjectCheck) saysFunc(e ast.Expr) bool {
 	lit, ok := e.(*ast.FuncLit)
 	if !ok {
@@ -217,11 +217,19 @@ func (c *subjectCheck) saysFunc(e ast.Expr) bool {
 			return false
 		case *ast.ReturnStmt:
 			returns++
-			said = said && len(n.Results) > 0 && c.said(n.Results[0])
+			said = said && len(n.Results) > 0 && (c.said(n.Results[0]) || saysNothing(n.Results[0]))
 		}
 		return true
 	})
 	return said && returns > 0
+}
+
+// saysNothing: e is the empty text, which a Sequence's Say returns for
+// a part it has no words for: LandSequence refuses such a part, nothing
+// written, so it is never a commit's message.
+func saysNothing(e ast.Expr) bool {
+	lit, ok := e.(*ast.BasicLit)
+	return ok && lit.Kind == token.STRING && (lit.Value == `""` || lit.Value == "``")
 }
 
 // literalField: e reads the message field of a variable of a type
@@ -573,7 +581,7 @@ func (cn *Content) save(slug string, p undoPlan) {
 // name declared elsewhere doesn't stand in for it.
 var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
-	"PageCreatedMessage": ".", "Message": "../pages", "arrivedOnTop": "../web", "repointedSaid": "../pages", "linkToSaid": "../pages",
+	"PageCreatedMessage": ".", "Message": "../pages", "arrivedOnTop": "../web", "repointedSaid": "../pages", "linkToSaid": "../pages", "movedPartSaid": "../pages",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
 	"GitCommit": "../store", "Landing": "../store", "Sequence": "../store", "PagesWrite": "../pages",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../tasks",
@@ -662,7 +670,8 @@ func (cn *Content) save(slug string, paths []string) {
 // (store.LandSequence, which the guard leaves: subjectsLeft), is read
 // where the Sequence is made: a func that returns raw words, or a
 // literal without its fields' names, is refused, in a literal or set
-// after it; one that says every subject with the table is taken.
+// after it; one that says every subject with the table, or nothing ("",
+// which LandSequence refuses) for a part, is taken; " " is raw words.
 func TestCommitWordsGuardReadsASequencesSay(t *testing.T) {
 	src := `package content
 func (cn *Content) move(slug string, l store.Landing) {
@@ -677,6 +686,18 @@ func (cn *Content) move(slug string, l store.Landing) {
 		}
 		return commitwords.PageCreated.Say(slug)
 	}
+	s.Say = func(p store.SequencePart) string {
+		if p.Round > 0 {
+			return ""
+		}
+		return commitwords.PageCreated.Say(slug)
+	}
+	s.Say = func(p store.SequencePart) string {
+		if p.Round > 0 {
+			return " "
+		}
+		return commitwords.PageCreated.Say(slug)
+	}
 }`
 	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
 	if err != nil {
@@ -684,8 +705,8 @@ func (cn *Content) move(slug string, l store.Landing) {
 	}
 	files := guardedSources(t)
 	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
-	if len(bad) != 3 {
-		t.Errorf("the two raw Says and the unkeyed literal are to be refused, the said ones taken; the guard says %q", bad)
+	if len(bad) != 4 {
+		t.Errorf("the three raw Says and the unkeyed literal are to be refused, the said ones taken; the guard says %q", bad)
 	}
 }
 

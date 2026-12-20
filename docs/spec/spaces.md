@@ -427,6 +427,10 @@ The move is in its Changes ("Moved “plans” out of this space", in Zonewiki's
 A restore puts that version back at its old name, as a page of its own: the page that moved stays where it went, and the two go on apart.
 Where it went is named only to those who see that space: the line in Changes is Zonewiki's words, not the mover's, for anyone who doesn't see both spaces.
 It says "Moved … out of this space" (and "Moved in from another space" on the other side) only where git pairs the two names as a rename in the commit, which Zonewiki's own moves are; otherwise it reads as a delete and a create (What a commit says to whom in `docs/spec/rendering.md`).
+Where the two spaces are kept in different repositories (a wiki kept in several stores, `place.SpaceStores`), a move is two commits, one in each, both marked with one `Zone-Move` trailer that pairs the names: first the space it enters gains the page ("Move the page <new> in from another space", a folder's "Move the folder <new>/ in from another space"; its uploads copied along, the links beside it re-pointed), then the space it left loses it ("Move the page <old> to another space"); each names only its own repository's names, so neither tells where the page went.
+A move stopped between the two (a kill, a failed commit) is finished at Zonewiki's next start, which takes the old copy away (`FinishSequences`).
+Where the old copy changed meanwhile, or a write beside it failed, it stays at its old name and the move answers so ("its old copy is still at the old name"); where taking it away failed otherwise, the answer says the next start takes it away.
+Sharing a private space, making a space private, filing a note and ending a space into another's still move nothing across repositories: they are refused whole (Landings refused across stores in `docs/spec/testing.md`).
 **A page's history doesn't cross spaces.**
 Its versions up to the move stay in the history of the space it left, under its old name, for that space's members;
 in the space it entered its history starts with the move, so nobody there reads what was written or removed before.

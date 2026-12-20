@@ -28,7 +28,7 @@ func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 	if _, ok := refusal.RefusalOf(err); !ok || strings.Contains(err.Error(), "m.md") || !strings.Contains(said, "m.md") {
 		t.Errorf("the check of a folder that skipped one: told %v, logged %q", err, said)
 	}
-	if _, _, err := cn.MoveFolder(ph, alice, "f", "g", "Move f", func() error { return nil }); err == nil {
+	if _, _, err := cn.MoveFolder(ph, alice, "f", "g", "Move f", func() error { return nil }, nil); err == nil {
 		t.Error("a folder that skipped one moved")
 	}
 	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "f", "a.md")); err != nil {

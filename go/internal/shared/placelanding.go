@@ -118,7 +118,7 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 		l.Placing = before.Tasks.Placing
 	}
 	sh.PageStore() // opened, as a write may be the first thing cn does
-	d, seq, err := sh.landFileWrites(l, before.Sequence)
+	d, seq, err := sh.landFileWrites(l, sequenceTasks(before.Sequence, before.Tasks))
 	path := func(rel string) string { // a rel of l's own Writes (a task file's) by the wiki's folder
 		if p, ok := paths[rel]; ok {
 			return p
@@ -150,6 +150,27 @@ func (sh *Shared) landFileWrites(l store.Landing, seq *store.Sequence) (storage.
 	}
 	s, err := sh.LandSequence(context.Background(), l, *seq)
 	return s.Merged(), s, err
+}
+
+// sequenceTasks: seq, where it names no tasks of its own (Tasks) and
+// tasks changes some, naming them all in each part that writes a task
+// file of tasks' (a move's: one, where the pages went), as LandFiles
+// names them in a landing's trailers; seq as it is otherwise (nil:
+// none).
+func sequenceTasks(seq *store.Sequence, tasks taskfiles.TaskLanding) *store.Sequence {
+	if seq == nil || seq.Tasks != nil || len(tasks.Touched) == 0 {
+		return seq
+	}
+	with := *seq
+	with.Tasks = func(rels []string) []string {
+		for _, w := range tasks.Writes {
+			if slices.Contains(rels, w.Rel) {
+				return tasks.Touched
+			}
+		}
+		return nil
+	}
+	return &with
 }
 
 // fileWrite: f as the store's write (storage.Write), its rel's path

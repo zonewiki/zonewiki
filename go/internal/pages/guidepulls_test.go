@@ -152,7 +152,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.MovePage(ph, dana, cn.SafePath(layouttest.Space("ops", "p")), cn.SafePath("notes/x"), layouttest.Space("ops", "p"), "notes/x", "Rename", nil)
+			_, err := cn.MovePage(ph, dana, cn.SafePath(layouttest.Space("ops", "p")), cn.SafePath("notes/x"), layouttest.Space("ops", "p"), "notes/x", "Rename", nil, nil)
 			return err
 		},
 		"a folder's move": func(ph shared.PagesHeld, cn *Pages) error {
@@ -160,7 +160,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a folder's move, its checks skipped": func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.MoveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil)
+			_, _, err := cn.MoveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil, nil)
 			return err
 		},
 		"a note moved into the wiki": func(ph shared.PagesHeld, cn *Pages) error {
@@ -260,11 +260,11 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, err := cn.MovePage(ph, dana, cn.SafePath(layouttest.Space("ops", "q")), cn.SafePath("notes/x"), layouttest.Space("ops", "q"), "notes/x", "Rename", nil)
+			_, err := cn.MovePage(ph, dana, cn.SafePath(layouttest.Space("ops", "q")), cn.SafePath("notes/x"), layouttest.Space("ops", "q"), "notes/x", "Rename", nil, nil)
 			return err
 		},
 		"a folder's move, its checks skipped": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, _, err := cn.MoveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil)
+			_, _, err := cn.MoveFolder(ph, dana, layouttest.Space("ops", "f"), "notes/f", "Move", nil, nil)
 			return err
 		},
 	} {

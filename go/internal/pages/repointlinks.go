@@ -340,18 +340,26 @@ func (pg *Pages) placesOf(slugs ...string) []place.Place {
 	return out
 }
 
-// moreLinksLeft: linkErr (linkErrors, or nil) with more too (landTheirs':
-// the places whose landing failed), as one LinksLeft that says both.
-func moreLinksLeft(linkErr, more error) error {
-	m := (*LinksLeft)(nil)
-	if !errors.As(more, &m) {
-		return linkErr
+// moreLinksLeft: the LinksLeft among left (linkErrors', landTheirs':
+// the places whose landing failed, oldCopiesKept's; nil for none) as one
+// that says them all; nil where none is one.
+func moreLinksLeft(left ...error) error {
+	var m *LinksLeft
+	for _, err := range left {
+		l := (*LinksLeft)(nil)
+		switch {
+		case !errors.As(err, &l):
+		case m == nil:
+			m = l
+		default:
+			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted,
+				oldLeft: m.oldLeft || l.oldLeft, oldPending: m.oldPending || l.oldPending}
+		}
 	}
-	l := (*LinksLeft)(nil)
-	if !errors.As(linkErr, &l) {
-		return m
+	if m == nil {
+		return nil
 	}
-	return &LinksLeft{err: errors.Join(l.err, m.err), left: l.left || m.left, uncommitted: l.uncommitted || m.uncommitted}
+	return m
 }
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
@@ -396,26 +404,40 @@ func leafErrors(errs []error) []error {
 
 // LinksLeft: a move is done, but not every link to it could be re-pointed
 // (a page or a task file that can't be read or written, in a place its
-// reader sees: linkErrors). Not a failure: the routes go on as after a
-// move (it is logged), the MCP tools say so (partly). What it says names
-// no file: which it is, and why, is for Zonewiki's log alone (ErrLogDetail). As an error it says only that
-// links were left (left), or that links re-pointed in a place its reader
-// sees aren't committed yet (uncommitted: landTheirs), or both.
+// reader sees: linkErrors), or, of a move across stores, an old copy is
+// still at its old name (oldCopiesKept). Not a failure: the routes go on
+// as after a move (it is logged), the MCP tools say so (partly). What it
+// says names no file: which it is, and why, is for Zonewiki's log alone
+// (ErrLogDetail). As an error it says only that links were left (left),
+// that links re-pointed in a place its reader sees aren't committed yet
+// (uncommitted: landTheirs), that an old copy was kept, as it changed
+// meanwhile or a write beside the new failed (oldLeft), that an old copy
+// is taken away at the next start (oldPending), or several of these.
 type LinksLeft struct {
-	err               error
-	left, uncommitted bool
+	err                 error
+	left, uncommitted   bool
+	oldLeft, oldPending bool
 }
 
 func (e *LinksLeft) Error() string {
-	const left, uncommitted = "not every link to it could be re-pointed (check_links finds them)",
-		"links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"
-	switch {
-	case e.left && e.uncommitted:
-		return left + "; " + uncommitted
-	case e.uncommitted:
-		return uncommitted
+	var said []string
+	for _, w := range []struct {
+		on   bool
+		said string
+	}{
+		{e.left, "not every link to it could be re-pointed (check_links finds them)"},
+		{e.uncommitted, "links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"},
+		{e.oldLeft, "its old copy is still at the old name, as it changed meanwhile or a write beside it failed"},
+		{e.oldPending, "its old copy is taken away at Zonewiki's next start"},
+	} {
+		if w.on {
+			said = append(said, w.said)
+		}
 	}
-	return left
+	if len(said) == 0 {
+		return "not every link to it could be re-pointed (check_links finds them)"
+	}
+	return strings.Join(said, "; ")
 }
 
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log
@@ -512,10 +534,11 @@ func WalkLinks(text string, link func(wikilink string) string, href func(href st
 // WalkFormatLinks: text with its links outside code re-pointed, the
 // format step's walk (design-6c): each wikilink, as written, replaced by
 // what link returns for it, but one escaped by an odd run of backslashes
-// before it (\\[[x]], which the render shows as words) left as written
+// before it (\[[x]], which the render shows as words) left as written
 // and not handed; and every destination the render may take for a link
-// (relativeUploadRefs: a markdown link's or image's, in "<…>" or not, a
-// reference definition's, a raw-HTML link attribute's) replaced, up to
+// (linkRefs' walk for the format: a markdown link's or image's, in "<…>"
+// or not, a reference definition's, where it opens one, a raw-HTML link
+// attribute's, an autolink's and a bare URL's) replaced, up to
 // any ?query or #fragment, by what href returns where ok, the rest kept;
 // in raw HTML percent-encoded where the attribute's syntax needs it
 // (render.EncodeAttrSyntax) and escaped for it (AttrHref), left as written and

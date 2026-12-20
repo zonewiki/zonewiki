@@ -627,7 +627,7 @@ func moveLandingPage(ph shared.PagesHeld, cn *Pages, slug, newSlug string, then 
 func moveLandingPageAs(ph shared.PagesHeld, cn *Pages, user, slug, newSlug string, then func()) error {
 	from := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
 	to := filepath.Join(cn.Cfg.Data, filepath.FromSlash(newSlug+".md"))
-	_, err := cn.MovePage(ph, access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
+	_, err := cn.MovePage(ph, access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil }, nil)
 	return err
 }
 

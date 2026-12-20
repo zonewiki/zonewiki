@@ -47,7 +47,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	storeByHand(t, cn, taskfiles.DirName+"/tasks.json", storeText("{not json"))
 	from, to := filepath.Join(cn.Cfg.Data, "old-page.md"), filepath.Join(cn.Cfg.Data, "new-page.md")
-	got, linkErr, err := cn.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", "new-page", nil)
+	got, linkErr, err := cn.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", "new-page", nil, nil)
 	if err != nil || len(got) != 1 || storeFile(t, cn, to) == "" {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
@@ -67,7 +67,7 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := cn.MoveFolder(ph, access.AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
+	if _, _, err := cn.MoveFolder(ph, access.AsUser(""), "a", "b", "Move a/ to b/", nil, nil); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {
