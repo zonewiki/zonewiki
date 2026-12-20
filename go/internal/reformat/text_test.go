@@ -192,3 +192,35 @@ func TestReformatLinkAboveSpaceTopAbsolute(t *testing.T) {
 		}
 	}
 }
+
+// A link to a private space's bare folder path names a page there, as
+// the old wiki opens it (/page/<slug> with no file opens its editor): a
+// page in its user's folder, so in their home space. A link to the
+// folder itself ("/page/<folder>/") is laid out as a folder (6c4a's
+// watched folders alike): a space's own folder is its top; one the new
+// layout refuses from the page (another space's), or that holds another
+// space's folder (a user's, holding their private spaces), is left and
+// reported.
+func TestReformatLinkToPrivateSpaceFolder(t *testing.T) {
+	pl := reformatLinksPlan(t)
+	for _, c := range []struct {
+		src, text, want string
+		left            []string
+	}{
+		{"idea.md", "[[spaces/~/alice/journal]] [j](/page/spaces/~/alice/journal)",
+			"[[/~/alice/home/journal]] [j](/page/~/alice/home/journal)", nil},
+		{"spaces/~/alice/journal/day.md", "[f](/page/spaces/~/alice/journal/) [g](/page/Spaces/~/Alice/journal/x/)",
+			"[f](/page/~/alice/journal/) [g](/page/~/alice/journal/x/)", nil},
+		{"spaces/dev/idea.md", "[d](/page/spaces/dev/) [m](/page/projects/) [t](/page/_tasks/)",
+			"[d](/page/dev/) [m](/page/projects/) [t](/page/_tasks/)", []string{"/page/projects/"}},
+		{"spaces/~/alice/todo.md", "[f](/page/spaces/~/alice/journal/) [a](/page/spaces/~/alice/) [o](/page/spaces/~/carol/) [s](/page/spaces/)",
+			"[f](/page/spaces/~/alice/journal/) [a](/page/spaces/~/alice/) [o](/page/spaces/~/carol/) [s](/page/spaces/)",
+			[]string{"/page/spaces/~/alice/journal/", "/page/spaces/~/alice/", "/page/spaces/~/carol/", "/page/spaces/"}},
+		{"idea.md", "[m](/page/projects/)", "[m](/page/main/projects/)", nil},
+	} {
+		out, report := Text(pl, c.src, c.text)
+		if out != c.want || !slices.Equal(report.Left, c.left) {
+			t.Errorf("%s: %q\n got %q, left %q\nwant %q, left %q", c.src, c.text, out, report.Left, c.want, c.left)
+		}
+	}
+}

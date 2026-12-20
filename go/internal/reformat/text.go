@@ -5,6 +5,7 @@
 package reformat
 
 import (
+	"path"
 	"strings"
 
 	"zonewiki/internal/mdtext"
@@ -90,6 +91,9 @@ func (r *linkRewrite) href(href string) (string, bool) {
 	if !pages.PageHref(href) {
 		return "", false
 	}
+	if strings.HasSuffix(href, "/") {
+		return r.folderHref(href)
+	}
 	rel, _, ok := place.ResolveHref(r.from, href)
 	if ok && strings.HasPrefix(rel, "_") {
 		return "", false // Zonewiki's own folders and views (MdLinkMisses)
@@ -103,6 +107,34 @@ func (r *linkRewrite) href(href string) (string, bool) {
 	}
 	out, ok := r.convert.Href(href)
 	if !ok {
+		r.report.Left = append(r.report.Left, href)
+		return "", false
+	}
+	r.report.Rewritten++
+	return out, true
+}
+
+// folderHref: href's answer for "/page/<folder>/", a link to a folder:
+// the folder laid out as a folder, not as a page (a private space's bare
+// folder is that space's top, not a page in its user's home), written
+// "/page/<new folder>/". Left and reported where the folder is no one
+// folder of the new layout (an orphan's; one holding another space's
+// folder, as a user's holds their private spaces) or the new layout
+// refuses it from the page (another space's folder: place.RefusesHref).
+func (r *linkRewrite) folderHref(href string) (string, bool) {
+	folder := path.Clean(strings.TrimPrefix(href, "/page/"))
+	if strings.HasPrefix(folder, "_") {
+		return "", false // Zonewiki's own folders and views (MdLinkMisses)
+	}
+	newFolder, ok := r.pl.Moved(folder)
+	if key, old, _, own := r.pl.moved(folder + "/page"); own && old == folder {
+		newFolder, ok = key, true // a space's own folder: its store's whole
+	}
+	out := "/page/" + newFolder + "/"
+	switch {
+	case ok && out == href:
+		return "", false
+	case !ok || r.pl.holdsSpace(folder) || place.RefusesHref(r.to, out):
 		r.report.Left = append(r.report.Left, href)
 		return "", false
 	}

@@ -206,6 +206,18 @@ func (pl *Plan) layOut(rels []string) Refused {
 // resolved against (6c2) before it is rewritten.
 func (pl *Plan) OldFile(rel string) bool { return pl.old[rel] }
 
+// holdsSpace: the old folder (cleaned) holds another space's folder
+// below it (spaces/~/alice holds spaces/~/alice/journal), its names
+// folded as the old layout reads them: no one folder of the new layout.
+func (pl *Plan) holdsSpace(folder string) bool {
+	for _, sp := range pl.Spaces {
+		if sp.Old != "" && strings.HasPrefix(strings.ToLower(sp.Old), strings.ToLower(folder)+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // newFile: rel (as the new layout spells it) is where Moved lays out a
 // file of the old head: what a link's new side is resolved against.
 func (pl *Plan) newFile(rel string) bool { return pl.new[rel] }
