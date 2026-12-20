@@ -424,6 +424,7 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 				if d, err = sh.DraftHeld(ph, rel); err != nil {
 					return 0, PendingUnknown(err)
 				}
+				// A rel in no store is never pending, so its empty key joins no store's group.
 				store, _, _ = place.StoreOf(l, rel)
 			}
 			author := d.Writer()
