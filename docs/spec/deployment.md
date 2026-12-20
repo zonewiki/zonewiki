@@ -857,8 +857,10 @@ the folder itself opened and locked (`flock`, exclusive, without waiting; `store
 A second Zonewiki started on the folder stops there: "another Zonewiki is running on … (it holds the folder's lock)".
 `zonewiki import` takes the same lock and is refused beside a running Zonewiki (How an import is made, below).
 The settings commands (`zonewiki user …`, `group …`, `space …`, `config …`) don't take it: they run beside a running Zonewiki, one at a time under the settings file's own lock (`.zone/config.lock`, below; `TestUserCommandRunsBesideServer`).
-A format of the wiki's folder holds that lock from its start to its end (`LockSettings`), so neither the settings file nor a space's file changes under it:
-a settings command that finds it held says "waiting for a running format" once, on stderr, and waits (`sayFormatWait`, `TestSpaceCommandWaitsForSettingsLock`).
+A format of the wiki's folder holds that lock from its start to its end (`LockSettingsForFormat`), so neither the settings file nor a space's file changes under it;
+it holds `.zone/format.lock` too, by which a settings command that finds the lock held tells a format from another's write:
+for a format it says "waiting for a running format" once, on stderr, and waits (`sayFormatWait`, `TestSpaceCommandWaitsForSettingsLock`); for a write it waits without a word.
+`zonewiki import` moves its `.zone` into place under the settings lock too (`moveIntoPlace`: entry by entry beside the lock's file), so a settings command run beside it waits and then finds the imported file.
 Where the lock can't be had (a file system without locks; Windows, which has no `flock`), the start goes on without it and says so in its log.
 The lock's file is closed in every process Zonewiki starts, so a git left running after Zonewiki was killed holds none.
 Zonewikis from before this release take no lock and don't see one: stop an old Zonewiki before starting a new one on the same folder (`./run.sh update` and compose replace the container that way).
@@ -916,7 +918,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, and
 - `spaces/<name>` — a made space's member list and title, one file a space, whose folder is `spaces/<name>/` in the wiki (0600; A space's member list in `docs/spec/users.md`); `spaces/.<name>.lock`, the empty file a write of it locks
 - `spaces/main` — the main space's member list and title, everything outside `spaces/` (The main space's member list in `docs/spec/users.md`): written when a wiki is made with users, by its first user's `/setup` or `zonewiki user add`, when the first users come with a change of the settings, and at the start that names a wiki of format 0/1; without it the main space is no one's, and a start says so
 - `spaces.log` — a line for each change Zonewiki makes to a space's file: when, by whom, which space, the entries added, taken out and changed, the title it was given; and for a change of the settings, who came into a space and left it by way of a group its list names or of `admins` (one JSON object a line, 0600)
-- `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`LockFile`, flock), so two writers take turns;
+- `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`LockFile`, flock), so two writers take turns; `format.lock`, the empty file a format holds locked while it runs;
   `config.lock` is also taken shared by every write of a space's file, under that file's own lock (`ShareSettings`), so a holder of the settings lock (a change of the settings file, a format) keeps the spaces' files still too, while the spaces' writers run beside each other
 - `usage/counts.json`, `usage/users.json` — how much the wiki is used, as counts a day for 8 weeks, and the day each user was last active (Usage in `docs/spec/users.md`); `counts.json` holds no name and is the one file here a host may read
 - `seen/<user>.json` — what each user has seen of the tasks' news (What you have seen, under News on your tasks in `docs/spec/tasks.md`)

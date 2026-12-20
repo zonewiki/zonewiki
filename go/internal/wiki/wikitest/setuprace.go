@@ -34,10 +34,10 @@ func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 // naming's noshare write (noshareInFile) finds the file changed by move,
 // made while that write waits for the file's lock. The main space's file's
 // lock, which the naming takes between the two (WriteMainSpaceUntaken; its
-// file removed first, so it is written), holds do there while the settings
-// file's lock is asked for again, which it has once do lets go of its
-// shared hold. Returns
-// once do returned.
+// file removed first, so it is written), holds do there; then the task
+// files' lock, which its next step takes (FileInGeneral), holds it while
+// the settings file's lock is taken again, once do let go of its shared
+// hold. Returns once do returned.
 func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	t.Helper()
 	unlockConfig := setupLock(t, wk.Store.ConfigPath()+".lock")
@@ -56,19 +56,14 @@ func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	unlockConfig()
 	setupWaitIn(t, "WriteMainSpaceUntaken", unlockMain, done)
 	// The naming holds the settings lock shared there (ShareSettings,
-	// under the main space's file's lock): taken again once it lets go,
-	// before the naming comes to noshareInFile.
-	relocked := make(chan func())
-	go func() {
-		unlock, err := store.LockFile(wk.Store.ConfigPath() + ".lock")
-		if err != nil {
-			t.Error(err)
-			unlock = func() {}
-		}
-		relocked <- unlock
-	}()
+	// under the main space's file's lock). Its next step, FileInGeneral,
+	// takes the task files' lock: held here, it stops the naming after
+	// its shared hold ends and before noshareInFile, while the settings
+	// lock is taken again (which waits for that shared hold to end).
+	wk.Access.TaskFiles.Lock()
 	unlockMain()
-	unlockConfig = <-relocked
+	unlockConfig = setupLock(t, wk.Store.ConfigPath()+".lock")
+	wk.Access.TaskFiles.Unlock()
 	setupWaitIn(t, "noshareInFile", unlockConfig, done)
 	move()
 	unlockConfig()

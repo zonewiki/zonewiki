@@ -857,9 +857,19 @@ func (r *importRun) writeState() error {
 
 // moveIntoPlace: the wiki moved from the stage into its folder, the
 // repository last, and the stage after it, so a folder without the stage
-// holds the whole wiki.
+// holds the whole wiki. Under the settings lock (LockSettings, which makes
+// .zone/config.lock in the folder: its .zone is then moved in entry by
+// entry), as every writer of .zone/config and .zone/spaces/ takes it: a
+// settings command run beside the import waits, and then finds the
+// imported file, not the one it read. Taken once moving: a failure from
+// here keeps the stage, which the next import starts over from.
 func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 	r.moving = true
+	h, err := wk.Store.LockSettings()
+	if err != nil {
+		return fmt.Errorf("%v. Run the import again.", err)
+	}
+	defer h.Unlock()
 	moved, err := os.ReadDir(r.wiki)
 	if err != nil {
 		return err
@@ -871,7 +881,20 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 		}
 	}
 	for _, name := range append(names, ".git") {
-		if err := os.Rename(filepath.Join(r.wiki, name), filepath.Join(wk.Store.Cfg.Data, name)); err != nil {
+		from, to := filepath.Join(r.wiki, name), filepath.Join(wk.Store.Cfg.Data, name)
+		if name == people.StateDirName { // there already, the lock's file in it: its entries moved in
+			es, err := os.ReadDir(from)
+			if err != nil {
+				return fmt.Errorf("%v. Run the import again.", err)
+			}
+			for _, e := range es {
+				if err := os.Rename(filepath.Join(from, e.Name()), filepath.Join(to, e.Name())); err != nil {
+					return fmt.Errorf("%v. Run the import again.", err)
+				}
+			}
+			continue
+		}
+		if err := os.Rename(from, to); err != nil {
 			return fmt.Errorf("%v. Run the import again.", err)
 		}
 	}

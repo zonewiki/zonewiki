@@ -68,12 +68,13 @@ A password and an MCP token are a user's: zonewiki user add NAME, user passwd NA
 
 // sayFormatWait: the settings commands (user, group, space, config) run
 // beside a running Zonewiki, but wait while a format holds the settings
-// lock (store's LockSettings, held from its start to its end), and say so
-// to stderr once, the first time they find it held (SettingsHeld). Another
-// command or Zonewiki holds it only for a write, a moment.
+// lock (store's LockSettingsForFormat, held from its start to its end),
+// and say so to stderr once, the first time they find it held by one
+// (FormatHeld). Held by another command or Zonewiki, for a write, they
+// wait without a word.
 func sayFormatWait(wk *wiki.Wiki, stderr io.Writer) {
 	var once sync.Once
-	wk.Store.SettingsHeld = func() { once.Do(func() { fmt.Fprintln(stderr, "waiting for a running format") }) }
+	wk.Store.FormatHeld = func() { once.Do(func() { fmt.Fprintln(stderr, "waiting for a running format") }) }
 }
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none),

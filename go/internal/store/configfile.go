@@ -34,26 +34,69 @@ type SettingsLock struct {
 }
 
 // LockSettings takes the settings file's lock, ConfigPath()+".lock" (a
-// flock, .zone made first), exclusively: it waits while another holds it
-// (SettingsHeld said first), in this process or another, a writer of a
-// space's file too (ShareSettings). Taken once in a call chain: a second
-// take waits on the first. A format holds it from its start to its end,
-// so no settings or space's file changes under it.
+// flock, .zone made first), exclusively: it waits while another holds it,
+// in this process or another, a writer of a space's file too
+// (ShareSettings), and says so first where a format holds it
+// (FormatHeld). Taken once in a call chain: a second take waits on the
+// first.
 func (st *Store) LockSettings() (*SettingsLock, error) {
-	path := st.ConfigPath()
 	unlock, err := st.takeSettingsLock(false)
 	if err != nil {
 		return nil, err
 	}
-	return &SettingsLock{path: path, unlock: unlock}, nil
+	return &SettingsLock{path: st.ConfigPath(), unlock: unlock}, nil
+}
+
+// formatLockName: the file in Zonewiki's folder that a format holds
+// locked (LockSettingsForFormat) as long as it runs, by which a command
+// waiting for the settings lock tells a format from a moment's write.
+const formatLockName = "format.lock"
+
+// LockSettingsForFormat: LockSettings for a format, which holds it from
+// its start to its end, so no settings or space's file changes under it;
+// the format's own lock (formatLockName) taken first and let go with it,
+// so a command that waits meanwhile, also while the format waits for the
+// settings lock, says it waits for a format (FormatHeld).
+func (st *Store) LockSettingsForFormat() (*SettingsLock, error) {
+	if err := os.MkdirAll(filepath.Dir(st.ConfigPath()), 0o777); err != nil {
+		return nil, err
+	}
+	unformat, err := LockFile(st.StatePath(formatLockName))
+	if err != nil {
+		return nil, err
+	}
+	h, err := st.LockSettings()
+	if err != nil {
+		unformat()
+		return nil, err
+	}
+	unlock := h.unlock
+	h.unlock = func() { unlock(); unformat() }
+	return h, nil
 }
 
 // ShareSettings takes the settings file's lock shared, for a write of a
 // space's file (access's LockSpaceFile, which takes that file's own lock
 // under it): the spaces' writers run beside each other and wait only
 // while LockSettings is held (a change of the settings file, a format),
-// which waits for them. Never taken under LockSettings: that holder
-// writes the spaces' files it changes itself. Held until unlock.
+// which waits for them. Held until unlock.
+//
+// Two shared takes may nest in one goroutine (Make private holds the
+// space's file while it writes the private space's: moveIntoPrivate,
+// setPrivateTitle) because flock has no writer preference: a new shared
+// take is granted beside the shared holders even while an exclusive
+// take waits. A lock that held new readers back behind a waiting writer
+// would deadlock there; the price is that LockSettings waits as long as
+// shared holds overlap, which space writes, rare and each short or
+// ending, don't keep up.
+//
+// The order: ShareSettings is never taken under LockSettings (that
+// holder writes the spaces' files it changes itself: HeldSpaceFile), and
+// nothing takes ReloadMu under a shared hold but setPrivateTitle's
+// TakeSpacesNow under moveIntoPrivate's; the one taker of LockSettings
+// under ReloadMu, the reload's naming (nameAtReload), runs only while
+// the settings in effect have no users (loginTakenAway refuses a file
+// that takes them all away), when no user's Make private can run.
 func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSettingsLock(true) }
 
 // takeSettingsLock: the settings file's lock, shared where shared, .zone
@@ -63,7 +106,12 @@ func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		return nil, err
 	}
-	return lockFileSaid(path+".lock", shared, st.SettingsHeld)
+	held := func() {
+		if st.FormatHeld != nil && lockHeld(st.StatePath(formatLockName)) {
+			st.FormatHeld()
+		}
+	}
+	return lockFileSaid(path+".lock", shared, held)
 }
 
 // Text: what the settings file says, and whether there is one; an error

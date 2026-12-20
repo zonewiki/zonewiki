@@ -51,9 +51,9 @@ func formatWaitWiki(t *testing.T) (dir string, getenv func(string) string) {
 	return dir, getenv
 }
 
-// A settings command that finds the settings lock held, as a running
-// format holds it from its start to its end, says "waiting for a running
-// format" once and waits: nothing written until the lock is let go, then
+// A settings command that finds the settings lock held by a running
+// format (LockSettingsForFormat, from its start to its end), says
+// "waiting for a running format" once and waits: nothing written until the lock is let go, then
 // its change made. A space's file (zonewiki space) and the settings file
 // (zonewiki user) alike.
 func TestSpaceCommandWaitsForSettingsLock(t *testing.T) {
@@ -74,10 +74,7 @@ func TestSpaceCommandWaitsForSettingsLock(t *testing.T) {
 			return userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, strings.NewReader("password\npassword\n"), io.Discard, stderr)
 		}, filepath.Join(dir, ".zone", "config"), "[user bob]"},
 	} {
-		unlock, err := store.LockFile(filepath.Join(dir, ".zone", "config.lock"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		unlock := formatWaitHold(t, getenv)
 		var errs formatWaitBuffer
 		done := make(chan int)
 		go func() { done <- c.run(&errs) }()
@@ -105,6 +102,45 @@ func TestSpaceCommandWaitsForSettingsLock(t *testing.T) {
 		if b, _ := os.ReadFile(c.file); !strings.Contains(string(b), c.has) {
 			t.Errorf("%s: not written after the lock: %q", c.name, b)
 		}
+	}
+}
+
+// formatWaitHold: the settings lock held as a format holds it, until the
+// func returned is called.
+func formatWaitHold(t *testing.T, getenv func(string) string) func() {
+	t.Helper()
+	wk := wiki.NewWiki()
+	if _, err := openConfig(wk, getenv); err != nil {
+		t.Fatal(err)
+	}
+	h, err := wk.Store.LockSettingsForFormat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h.Unlock
+}
+
+// Held by another command for a write (LockSettings, no format), a
+// command waits for it without a word.
+func TestSettingsCommandWaitsUnsaidForAWrite(t *testing.T) {
+	dir, getenv := formatWaitWiki(t)
+	unlock, err := store.LockFile(filepath.Join(dir, ".zone", "config.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errs formatWaitBuffer
+	done := make(chan int)
+	go func() {
+		done <- userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, strings.NewReader("password\npassword\n"), io.Discard, &errs)
+	}()
+	select {
+	case code := <-done:
+		t.Fatalf("ran under another's lock: %d %q", code, errs.String())
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	if code := <-done; code != 0 || strings.Contains(errs.String(), "waiting") {
+		t.Errorf("user add after a write: %d %q", code, errs.String())
 	}
 }
 

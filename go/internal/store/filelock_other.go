@@ -19,6 +19,9 @@ func lockFileSaid(path string, shared bool, held func()) (unlock func(), err err
 	return func() {}, nil
 }
 
+// lockHeld: no lock is held where there is none.
+func lockHeld(path string) bool { return false }
+
 // LockFolder: no instance lock where there is no flock (an error, which
 // the start logs and goes on without it).
 func LockFolder(dir string) (*os.File, error) { return nil, errors.ErrUnsupported }

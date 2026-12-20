@@ -2321,7 +2321,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/gitstore/land.go landPlan.stageTexts": 1, // the git store's Land: its texts staged before its lock
 		"internal/search/retrieval.go LogQuery":         1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":       1, // a mail into the spool: no page
-		"transfer.go importRun.moveIntoPlace":           1, // zonewiki import on the host: a whole wiki put in place
+		"transfer.go importRun.moveIntoPlace":           2, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file
 		"transfer.go writeArchiveFile":                  1, // zonewiki export on the host: the archive, outside the wiki
 	}
 	s := readSource(t)
@@ -2473,7 +2473,9 @@ var layerMembersToday = map[string]bool{
 	". Store.Repositories":                       true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
 	". Store.NoRepository":                       true, // export refuses a store without its repository, by the store's own rule: a check, no access
 	". Store.StartKind":                          true,
-	". Store.SettingsHeld":                       true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
+	". Store.LockSettings":                       true, // zonewiki import moves .zone in under the settings lock, as every writer of the settings and spaces' files takes it: a lock, no access
+	". Store.LockSettingsForFormat":              true, // a format holds the settings lock from its start to its end (6c3a; the commands' test holds it so): a lock, no access
+	". Store.FormatHeld":                         true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,
 	". Store.StartSettings":                      true,

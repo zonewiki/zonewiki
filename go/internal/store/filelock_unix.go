@@ -41,6 +41,17 @@ func lockFileSaid(path string, shared bool, held func()) (unlock func(), err err
 	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
 }
 
+// lockHeld: another holds the lock of path exclusively (LockFile); false
+// where path isn't there or can't be looked at.
+func lockHeld(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	return errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
+}
+
 // LockFolder takes the instance lock of the wiki's folder dir: the folder
 // itself opened (read only, closed in every process started from here, so
 // a git left running after a kill holds none) and locked exclusively

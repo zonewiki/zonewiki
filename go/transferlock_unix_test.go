@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -50,5 +51,54 @@ func TestAnImportBesideARunningZonewikiIsRefused(t *testing.T) {
 	}
 	if _, err := os.Stat(page); err != nil {
 		t.Errorf("the page is gone: %v", err)
+	}
+}
+
+// An import moves its .zone into place under the settings lock, as every
+// writer of .zone/config takes it: held by another (a settings command),
+// the move waits, writing nothing, and then moves the files in beside
+// the lock's own file.
+func TestAnImportMovesInUnderTheSettingsLock(t *testing.T) {
+	wk := importFolder(t)
+	r := &importRun{stderr: &bytes.Buffer{}}
+	if err := r.makeStage(wk); err != nil {
+		t.Fatal(err)
+	}
+	r.wiki = filepath.Join(r.stage, "wiki")
+	for rel, text := range map[string]string{".zone/config": "locale = de-AT\n", ".zone/spaces/dev": "members = alice:owns\n", "page.md": "# Page\n", ".git/HEAD": "x\n"} {
+		p := filepath.Join(r.wiki, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, err := wk.Store.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() { done <- r.moveIntoPlace(wk) }()
+	select {
+	case err := <-done:
+		h.Unlock()
+		t.Fatalf("moved in under another's settings lock: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "page.md")); err == nil {
+		t.Error("a page moved in under another's settings lock")
+	}
+	h.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{".zone/config", ".zone/spaces/dev", ".zone/config.lock", "page.md", ".git/HEAD"} {
+		if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("%s after the move: %v", rel, err)
+		}
+	}
+	if _, err := os.Stat(r.stage); err == nil {
+		t.Error("the stage is left")
 	}
 }

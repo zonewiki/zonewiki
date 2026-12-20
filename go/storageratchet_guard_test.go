@@ -447,7 +447,7 @@ var storageReadsToday = map[string]int{
 	"transfer.go exportRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
 	"transfer.go exportRun.writeArchive":                      1,
 	"transfer.go importRun.makeStage":                         1,
-	"transfer.go importRun.moveIntoPlace":                     1,
+	"transfer.go importRun.moveIntoPlace":                     3, // and the settings lock, and the stage's .zone listed to move its entries in
 	"transfer.go importRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
 	"transfer.go importRun.readSettings":                      1,
 	"transfer.go importRun.unpack":                            1,

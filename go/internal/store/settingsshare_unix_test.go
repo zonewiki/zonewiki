@@ -10,12 +10,12 @@ import (
 
 // The spaces' writers share the settings lock (ShareSettings): two run
 // beside each other, and the exclusive holder (a change of the settings
-// file, a format: LockSettings) waits for both, saying so once
-// (SettingsHeld); a shared take waits for it in turn.
+// file: LockSettings) waits for both; a shared take waits for it in turn.
+// No format holds it, so none says it waits (FormatHeld).
 func TestShareSettingsWaitsOnlyForLockSettings(t *testing.T) {
 	st := testStore(t, nil)
 	var said atomic.Int32
-	st.SettingsHeld = func() { said.Add(1) }
+	st.FormatHeld = func() { said.Add(1) }
 	first, err := st.ShareSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -23,9 +23,6 @@ func TestShareSettingsWaitsOnlyForLockSettings(t *testing.T) {
 	second, err := st.ShareSettings()
 	if err != nil {
 		t.Fatal(err)
-	}
-	if said.Load() != 0 {
-		t.Fatalf("a shared take beside another said it waited: %d", said.Load())
 	}
 	took := make(chan *SettingsLock)
 	go func() {
@@ -35,7 +32,6 @@ func TestShareSettingsWaitsOnlyForLockSettings(t *testing.T) {
 		}
 		took <- h
 	}()
-	waitSettingsSaid(t, &said, 1)
 	first()
 	select {
 	case <-took:
@@ -44,8 +40,35 @@ func TestShareSettingsWaitsOnlyForLockSettings(t *testing.T) {
 	}
 	second()
 	h := <-took
-	if said.Load() != 1 {
-		t.Fatalf("said %d times, want once", said.Load())
+	shared := make(chan func())
+	go func() {
+		unlock, err := st.ShareSettings()
+		if err != nil {
+			t.Error(err)
+		}
+		shared <- unlock
+	}()
+	select {
+	case <-shared:
+		t.Fatal("ShareSettings taken under LockSettings")
+	case <-time.After(50 * time.Millisecond):
+	}
+	h.Unlock()
+	(<-shared)()
+	if said.Load() != 0 {
+		t.Errorf("said it waits for a format %d times, with no format", said.Load())
+	}
+}
+
+// A format's hold (LockSettingsForFormat) is told apart: a take that
+// waits for it says so once (FormatHeld), and it lets go of both locks.
+func TestFormatHeldSaidOnlyForAFormat(t *testing.T) {
+	st := testStore(t, nil)
+	var said atomic.Int32
+	st.FormatHeld = func() { said.Add(1) }
+	h, err := st.LockSettingsForFormat()
+	if err != nil {
+		t.Fatal(err)
 	}
 	shared := make(chan func())
 	go func() {
@@ -55,23 +78,18 @@ func TestShareSettingsWaitsOnlyForLockSettings(t *testing.T) {
 		}
 		shared <- unlock
 	}()
-	waitSettingsSaid(t, &said, 2)
-	select {
-	case <-shared:
-		t.Fatal("ShareSettings taken under LockSettings")
-	case <-time.After(50 * time.Millisecond):
+	for deadline := time.Now().Add(10 * time.Second); said.Load() < 1; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			h.Unlock()
+			t.Fatal("never said it waits for the format")
+		}
 	}
 	h.Unlock()
 	(<-shared)()
-}
-
-// waitSettingsSaid: until SettingsHeld was called n times, or a test's
-// patience is up.
-func waitSettingsSaid(t *testing.T, said *atomic.Int32, n int32) {
-	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); said.Load() < n; time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("SettingsHeld called %d times, want %d", said.Load(), n)
-		}
+	if said.Load() != 1 {
+		t.Errorf("said %d times, want once", said.Load())
+	}
+	if lockHeld(st.StatePath(formatLockName)) {
+		t.Error("the format's lock is held after Unlock")
 	}
 }
