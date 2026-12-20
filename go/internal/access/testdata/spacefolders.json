@@ -1,0 +1,30 @@
+{
+  "about": "The folder of the space a page rel is in, as the editor's data-folder names it: StoreLayout.LinkedFolder(Access.PlaceOf(rel)) under each layout (one: OneStore, spaces: SpaceStores) in a wiki with the space dev and alice's private space journal, on SpaceStores split into main, dev, ~/alice/home and ~/alice/journal (access/spacefolders_test.go). The browser's twin, mdtext.js spaceFolderOf, reads only the rel (tests/test_js_links.py): where it can't know what the wiki knows (which private spaces and stores there are), the row says what it answers instead (js_one, js_spaces) and why.",
+  "rows": [
+    {"rel": "x", "one": "", "spaces": ""},
+    {"rel": "main/x", "one": "", "spaces": ""},
+    {"rel": "spaces/dev/x", "one": "spaces/dev", "spaces": ""},
+    {"rel": "spaces/dev/a/b", "one": "spaces/dev", "spaces": ""},
+    {"rel": "spaces/dev", "one": "", "spaces": ""},
+    {"rel": "spaces/~/alice/x", "one": "spaces/~/alice", "spaces": ""},
+    {"rel": "spaces/~/alice/journal/x", "one": "spaces/~/alice/journal", "spaces": "", "js_one": "spaces/~/alice", "why": "the browser can't tell a private space's folder from a folder of alice's"},
+    {"rel": "dev/x", "one": "", "spaces": "dev"},
+    {"rel": "dev/a/b", "one": "", "spaces": "dev"},
+    {"rel": "dev", "one": "", "spaces": ""},
+    {"rel": "~/alice/home/x", "one": "", "spaces": "~/alice/home"},
+    {"rel": "~/alice/home/journal/x", "one": "", "spaces": "~/alice/home"},
+    {"rel": "~/alice/journal/x", "one": "", "spaces": "~/alice/journal"},
+    {"rel": "dev/../main/x", "one": "", "spaces": ""},
+    {"rel": "dev//x", "one": "", "spaces": ""},
+    {"rel": "dev/a%2eb", "one": "", "spaces": ""},
+    {"rel": "Dev/x", "one": "", "spaces": ""},
+    {"rel": "~/Alice/home/x", "one": "", "spaces": ""},
+    {"rel": "ops/x", "one": "", "spaces": "ops"},
+    {"rel": "spaces/ops/x", "one": "spaces/ops", "spaces": ""},
+    {"rel": "spaces/Dev/x", "one": "spaces/dev", "spaces": "", "js_one": "spaces/Dev", "why": "the server folds the folder names' case (EqualFold), the browser reads them as spelled: a page so spelled completes from fewer pages, never from more"},
+    {"rel": "Spaces/dev/x", "one": "spaces/dev", "spaces": "", "js_one": "", "why": "the server folds the folder names' case (EqualFold), the browser reads them as spelled: a page so spelled completes from fewer pages, never from more"},
+    {"rel": "spaces/~/bob/x", "one": "spaces/~/bob", "spaces": ""},
+    {"rel": "~/bob/home/x", "one": "", "spaces": "~/bob/home"},
+    {"rel": "~/alice/book/x", "one": "", "spaces": "", "js_spaces": "~/alice/book", "why": "the browser can't tell which private spaces there are: it names the store the rel spells, where the server keeps no page"}
+  ]
+}
