@@ -9,8 +9,11 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -205,8 +208,8 @@ func TestFinishSequencesPartPlacedNotCommittedCountsLanded(t *testing.T) {
 }
 
 // An upload moved to dev whose put (MayFail) failed, the run stopped
-// before its note: part 1 records the upload by its size, not as a
-// removal, so the start finds the gain not in place and main keeps
+// before its note: part 1 records the upload by the sha256 of its
+// bytes, not as a removal, so the start finds the gain not in place and main keeps
 // p.png; nothing having happened, the intent is removed.
 func TestFinishSequencesFailedUploadNeverLandsLoss(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
@@ -220,8 +223,8 @@ func TestFinishSequencesFailedUploadNeverLandsLoss(t *testing.T) {
 		}
 		return nil
 	})
-	if !strings.Contains(string(snap["part-1.json"]), `"upload": 3`) {
-		t.Errorf("part 1 %s, want the upload's size", snap["part-1.json"])
+	if sum := sha256.Sum256([]byte("png!")); !strings.Contains(string(snap["part-1.json"]), `"upload": "`+hex.EncodeToString(sum[:])+`"`) {
+		t.Errorf("part 1 %s, want the sha256 of the upload's bytes", snap["part-1.json"])
 	}
 	finishRestore(t, st, snap)
 	finishStart(t, st)
@@ -605,11 +608,12 @@ func TestFinishSequencesGainGoneKeepsLoss(t *testing.T) {
 	}
 }
 
-// An upload moved to dev, stopped after the intent; a file of the same
-// size but other bytes put at dev's rel: part 1 is judged by the bytes
-// recorded, not in place, and main keeps p.png.
-func TestFinishSequencesUploadJudgedByBytes(t *testing.T) {
-	st, main, dev, _ := routedStore(t)
+// finishUploadMoved: an upload moved from main/_uploads/p.png to
+// dev/_uploads/p.png ("png", in part 1), the move of main's p.png left
+// to part 2, killed at StepIntent; then dev's rel given bytes (none:
+// left absent) and the start run.
+func finishUploadMoved(t *testing.T, st *Store, dev *repo, bytes string) {
+	t.Helper()
 	const from = "main/_uploads/p.png"
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
 		t.Fatal(err)
@@ -624,11 +628,85 @@ func TestFinishSequencesUploadJudgedByBytes(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dev.dir(), "_uploads"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dev.dir(), "_uploads", "p.png"), []byte("xyz"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dev.dir(), "_uploads", "p.png"), []byte(bytes), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// An upload is judged by the sha256 of the bytes its write puts: at
+// dev's rel with those bytes, part 1 is in place and main's loss lands;
+// with other bytes of the same size it isn't, nothing is taken away and
+// main keeps p.png.
+func TestFinishSequencesUploadJudgedByBytes(t *testing.T) {
+	for bytes, moved := range map[string]bool{"png": true, "xyz": false} {
+		t.Run(bytes, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			finishUploadMoved(t, st, dev, bytes)
+			finishStart(t, st)
+			if got := sequenceFile(main, "main/_uploads/p.png"); (got == "") != moved {
+				t.Errorf("main's p.png %q, want it moved: %v", got, moved)
+			}
+			if len(sequenceIntentDirs(t, st)) != 0 {
+				t.Error("the intent kept")
+			}
+		})
+	}
+}
+
+// An upload write of part 1 without its sha256 (as an old build wrote
+// it, by its size) can't be judged: the start keeps the intent and
+// takes nothing away, though the file at dev's rel has the bytes.
+func TestFinishSequencesUnjudgedUploadKeepsIntent(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishUploadMoved(t, st, dev, "png")
+	dir, _ := sequenceIntentOf(t, st)
+	finishEditJSON(t, filepath.Join(dir, "part-1.json"), &map[string]any{}, func(v any) {
+		for _, w := range (*v.(*map[string]any))["writes"].([]any) {
+			if w := w.(map[string]any); w["upload"] != nil {
+				w["upload"] = 3
+			}
+		}
+	})
 	finishStart(t, st)
-	if sequenceFile(main, from) != "png" {
-		t.Error("main's upload taken away for a foreign file of its size")
+	if sequenceFile(main, "main/_uploads/p.png") != "png" || len(sequenceIntentDirs(t, st)) != 1 {
+		t.Error("main's p.png taken away, or the intent dropped")
+	}
+}
+
+// A page moved with an upload copied along (its source kept, as a page
+// move's uploads are), stopped after part 1 landed, before its note and
+// after it: the start finds the copy in place by its bytes, lands
+// main's loss and removes the intent.
+func TestFinishSequencesMoveWithUploadCopyFinished(t *testing.T) {
+	for _, noted := range []bool{false, true} {
+		t.Run(fmt.Sprint("noted ", noted), func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText("main/_uploads/p.png", "png")}}); err != nil {
+				t.Fatal(err)
+			}
+			var snap map[string][]byte
+			st.Steps = func(step Step, l Landing) error {
+				switch {
+				case step == StepTell && !noted && strings.HasPrefix(l.Message, "dev gains"):
+					snap = finishSnapshot(t, st)
+				case step == StepPart:
+					return errors.New("killed")
+				}
+				return nil
+			}
+			l := sequenceIntentMove(t, st)
+			l.Writes = append(l.Writes, sequenceUpload("dev/_uploads/p.png"))
+			_, _ = st.LandSequence(t.Context(), l, sequenceIntentMoveSays())
+			if snap != nil {
+				finishRestore(t, st, snap)
+			}
+			finishStart(t, st)
+			if sequenceFile(main, "main/index.md") != "" || sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(dev, "dev/_uploads/p.png") != "png" {
+				t.Error("the move not finished")
+			}
+			if sequenceFile(main, "main/_uploads/p.png") != "png" || len(sequenceIntentDirs(t, st)) != 0 {
+				t.Error("the upload's source taken away, or the intent kept")
+			}
+		})
 	}
 }

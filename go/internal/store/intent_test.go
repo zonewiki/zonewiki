@@ -379,10 +379,10 @@ func TestSequenceUploadAfterPartOneNotRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := seqPart{SequencePart: SequencePart{Key: "dev", Puts: true}, l: Landing{User: "alice", Writes: []storage.Write{sequenceUpload("dev/_uploads/p.png")}}}
-	if _, err := st.recordPart(t.Context(), pages, p, false); err == nil {
+	if _, err := st.recordPart(t.Context(), pages, &p, false); err == nil {
 		t.Error("an upload's bytes recorded after part 1")
 	}
-	if _, err := st.recordPart(t.Context(), pages, p, true); err != nil {
+	if _, err := st.recordPart(t.Context(), pages, &p, true); err != nil {
 		t.Errorf("part 1's upload: %v", err)
 	}
 }
@@ -529,5 +529,26 @@ func TestSequenceHeadUnreadableRefuses(t *testing.T) {
 	}
 	if routedRepoState(t, main) != before || sequenceFile(dev, "dev/moved.md") != "" {
 		t.Error("a refused sequence wrote something")
+	}
+}
+
+// An upload whose source changed between its record and its put (other
+// bytes of the same size): part 1 refuses it (the bytes put are the
+// bytes recorded), nothing moves and the intent is removed.
+func TestSequenceUploadChangedSinceRecordedRefused(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	reads := 0
+	put := storage.Write{Rel: "dev/_uploads/p.png", Size: 3, Body: func(w io.Writer) error {
+		reads++
+		_, err := w.Write([]byte([]string{"png", "pnh"}[min(reads-1, 1)]))
+		return err
+	}}
+	l := sequenceIntentMove(t, st)
+	l.Writes = append(l.Writes, put)
+	if _, err := st.LandSequence(t.Context(), l, sequenceIntentMoveSays()); !errors.Is(err, storage.ErrBodySize) {
+		t.Errorf("err %v, want ErrBodySize", err)
+	}
+	if sequenceFile(main, "main/index.md") != "# main\n" || len(finishMoveTrailers(dev)) != 0 || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Error("moved, or the intent kept")
 	}
 }

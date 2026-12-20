@@ -23,6 +23,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -89,14 +90,14 @@ type partFile struct {
 
 // partWrite: a write of a part: its text (null with no From and no
 // Upload: a removal), the file it moves From within the store, or an
-// upload's bytes (a Body, part 1's only), marked by their size: never
-// landed again (its bytes aren't kept), judged by the sha256 the
-// sequence's losses recorded of the bytes they take away (movedSums).
+// upload's bytes (a Body, part 1's only), marked by their sha256: never
+// landed again (its bytes aren't kept), judged in place where the file
+// at Rel has exactly that sha256.
 type partWrite struct {
 	Rel     string  `json:"rel"`
 	From    string  `json:"from,omitempty"`
 	Text    *string `json:"text"`
-	Upload  *int64  `json:"upload,omitempty"`
+	Upload  string  `json:"upload,omitempty"`
 	Durable bool    `json:"durable"`
 	MayFail bool    `json:"mayFail"`
 }
@@ -129,7 +130,8 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 	files := make([]partFile, len(parts))
 	in := &sequenceIntent{top: st.Cfg.Data, dir: st.StatePath(sequencesFolder, id), f: intentFile{Format: intentFormat, ID: id, Kind: seq.Kind,
 		User: l.User, At: st.Now().UTC().Format(time.RFC3339), Pairs: seq.Pairs}}
-	for i, p := range parts {
+	for i := range parts {
+		p := &parts[i]
 		if files[i], err = st.recordPart(ctx, pages, p, i == 0); err != nil {
 			return nil, err
 		}
@@ -154,8 +156,9 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 
 // recordPart: p as part-<n>.json records it, each Expect read now and
 // held to its stamp; first: p is the first part, whose writes may hold
-// an upload's bytes (it isn't recorded).
-func (st *Store) recordPart(ctx context.Context, pages Pages, p seqPart, first bool) (partFile, error) {
+// an upload's bytes, recorded by their sha256 (sumBody: p's write then
+// puts only those bytes).
+func (st *Store) recordPart(ctx context.Context, pages Pages, p *seqPart, first bool) (partFile, error) {
 	_, email := versionAuthor(p.l.User)
 	f := partFile{Store: p.Key, User: p.l.User, Email: email, Message: p.l.Message, Quiet: p.l.Quiet}
 	for _, e := range p.l.Expect {
@@ -168,13 +171,17 @@ func (st *Store) recordPart(ctx context.Context, pages Pages, p seqPart, first b
 		}
 		f.Expect = append(f.Expect, partExpect{Rel: e.Rel, SHA256: now.sum})
 	}
-	for _, w := range p.l.Writes {
+	p.l.Writes = slices.Clone(p.l.Writes)
+	for j, w := range p.l.Writes {
 		pw := partWrite{Rel: w.Rel, From: w.From, Text: w.Text, Durable: w.Durable, MayFail: w.MayFail}
 		if w.Body != nil {
 			if !first {
 				return partFile{}, fmt.Errorf("a sequence's upload %q after its first part can't be recorded: refused, nothing written", w.Rel)
 			}
-			pw.Upload = &w.Size
+			var err error
+			if p.l.Writes[j].Body, pw.Upload, err = sumBody(w); err != nil {
+				return partFile{}, fmt.Errorf("a sequence's upload %q can't be read: %w: refused, nothing written", w.Rel, err)
+			}
 		}
 		f.Writes = append(f.Writes, pw)
 	}
@@ -184,6 +191,28 @@ func (st *Store) recordPart(ctx context.Context, pages Pages, p seqPart, first b
 	}
 	f.Also = append(also, p.l.Also...)
 	return f, nil
+}
+
+// sumBody: the sha256 of the bytes w's Body writes, read once now, and
+// a Body that writes them again, failing where they aren't those bytes
+// (storage.ErrBodySize: the source changed since), so the bytes put are
+// the bytes recorded.
+func sumBody(w storage.Write) (func(io.Writer) error, string, error) {
+	h := sha256.New()
+	if err := w.Body(h); err != nil {
+		return nil, "", err
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+	return func(to io.Writer) error {
+		h := sha256.New()
+		if err := w.Body(io.MultiWriter(to, h)); err != nil {
+			return err
+		}
+		if hex.EncodeToString(h.Sum(nil)) != sum {
+			return fmt.Errorf("other bytes than were recorded: %w", storage.ErrBodySize)
+		}
+		return nil
+	}, sum, nil
 }
 
 // fileNow: a wiki file as sequenceRead reads it: the sha256 of its
@@ -320,9 +349,9 @@ func (st *Store) FinishSequences(ctx context.Context) {
 // what was noted, where it can't be. A folder without intent.json is
 // removed (nothing landed). Each part in order: landed or written as
 // noted, or judged by its files (judgePart): in place, noted landed;
-// part 1 not in place with every part pending (as read or half
-// placed): nothing taken away, the folder removed, the count placed
-// logged; a later part as its expects read: landed now as recorded (its
+// part 1 judged not in place, each of its files judged, with every
+// part pending (as read or half placed): nothing taken away, the folder
+// removed, the count placed logged; a later part as its expects read: landed now as recorded (its
 // user, message and trailer), a loss only where every gain before it is
 // in place by its files now (replayLoss). Anything else stops the walk
 // with nothing after it landed: a part that can't be read or judged,
@@ -341,7 +370,7 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	keys, moved := st.storeKeys(), movedSums(files)
+	keys := st.storeKeys()
 	for i, p := range in.f.Parts {
 		f := files[i]
 		if judge, err := toJudge(p, f, keys); !judge {
@@ -350,7 +379,7 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 			}
 			continue
 		}
-		placed, of, expect, err := judgePart(ctx, pages, f, moved)
+		placed, of, expect, err := judgePart(ctx, pages, f)
 		switch {
 		case err != nil:
 			return fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
@@ -362,7 +391,7 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 		case i == 0 || expect == nil:
 			return fmt.Errorf("its part in the store %q is neither as landed nor as read, or isn't the start's to land", p.Store)
 		case f.loses():
-			err = st.replayLoss(ctx, in, i, files, pages, moved, expect)
+			err = st.replayLoss(ctx, in, i, files, pages, expect)
 		default:
 			err = st.replayPart(ctx, in, i, f, expect)
 		}
@@ -397,12 +426,12 @@ func toJudge(p intentPart, f partFile, keys []storage.StoreKey) (bool, error) {
 // gain before it is in place by its files now, one noted landed too: a
 // gain's file taken away while Zonewiki was stopped stops the walk, so
 // the page is never left in neither place.
-func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, moved []string, expect []storage.Expect) error {
+func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, expect []storage.Expect) error {
 	for _, g := range files[:i] {
 		if g.loses() {
 			continue
 		}
-		placed, of, _, err := judgePart(ctx, pages, g, moved)
+		placed, of, _, err := judgePart(ctx, pages, g)
 		switch {
 		case err != nil:
 			return fmt.Errorf("its gain in the store %q can't be judged: %w", g.Store, err)
@@ -422,7 +451,7 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 	}
 	l := Landing{User: f.User, Message: f.Message, Quiet: f.Quiet, Expect: expect, Also: f.Also}
 	for _, w := range f.Writes {
-		if w.Upload != nil {
+		if w.Upload != "" {
 			return fmt.Errorf("its part in the store %q holds an upload's bytes, which can't be landed again", f.Store)
 		}
 		l.Writes = append(l.Writes, storage.Write{Rel: w.Rel, Text: w.Text, From: w.From, Durable: w.Durable, MayFail: w.MayFail})
@@ -444,11 +473,15 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 // before its intent was written: nothing landed).
 var errNoIntent = errors.New("no intent.json")
 
+// sha256Hex: a sha256 as part files record it.
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // readSequence: the intent in dir (of the wiki in top) and its part
 // files; errNoIntent only where intent.json isn't there; any other
 // error where it or a part file can't be read, isn't as written (a
-// field not known, a part with no writes) or is of a format not known:
-// a missing part file is no missing intent.
+// field not known, a part with no writes, an upload not marked by its
+// sha256: it can't be judged) or is of a format not known: a missing
+// part file is no missing intent.
 func readSequence(top, dir string) (*sequenceIntent, []partFile, error) {
 	in := &sequenceIntent{top: top, dir: dir}
 	switch err := readJSON(filepath.Join(dir, "intent.json"), &in.f); {
@@ -467,6 +500,11 @@ func readSequence(top, dir string) (*sequenceIntent, []partFile, error) {
 		}
 		if len(files[i].Writes) == 0 {
 			return in, nil, fmt.Errorf("its part %d has no writes", i+1)
+		}
+		for _, w := range files[i].Writes {
+			if w.Upload != "" && (w.Text != nil || w.From != "" || !sha256Hex.MatchString(w.Upload)) {
+				return in, nil, fmt.Errorf("its part %d's upload %q isn't marked by its sha256 alone", i+1, w.Rel)
+			}
 		}
 	}
 	return in, files, nil
@@ -509,15 +547,14 @@ func (f partFile) rels() []string {
 // loses: f takes files away (as SequencePart.Loses: a part that
 // removes never also puts).
 func (f partFile) loses() bool {
-	return slices.ContainsFunc(f.Writes, func(w partWrite) bool { return w.Text == nil && w.Upload == nil && w.From == "" })
+	return slices.ContainsFunc(f.Writes, func(w partWrite) bool { return w.Text == nil && w.Upload == "" && w.From == "" })
 }
 
 // endFile: what a part leaves at a rel: taken away, any file (a move's
-// from a file no expect read), or bytes of one of sums' sha256 (none:
-// can't be judged, never in place).
+// from a file no expect read), or bytes of the sha256 sum.
 type endFile struct {
 	gone, any bool
-	sums      []string
+	sum       string
 }
 
 // holds: n is as e.
@@ -528,34 +565,16 @@ func (e endFile) holds(n fileNow) bool {
 	case n.sum == "":
 		return false
 	}
-	return e.any || slices.Contains(e.sums, n.sum)
-}
-
-// movedSums: the sha256 recorded of each file the losses of files take
-// away: the bytes an upload of the sequence moves (its put records no
-// sha256: its bytes are streamed).
-func movedSums(files []partFile) []string {
-	var sums []string
-	for _, f := range files {
-		if !f.loses() {
-			continue
-		}
-		for _, e := range f.Expect {
-			if e.SHA256 != "" {
-				sums = append(sums, e.SHA256)
-			}
-		}
-	}
-	return sums
+	return e.any || n.sum == e.sum
 }
 
 // judgePart: how many of f's rels hold what it leaves, of how many
 // (each rel's last write, a MayFail one too: a missing upload is no
-// gain in place; an upload by moved, the bytes the sequence's losses
-// take away); where not all, its expects at the stamps read now where
+// gain in place; an upload by the sha256 recorded of its bytes); where
+// not all, its expects at the stamps read now where
 // every one holds the sha256 recorded, nil where one doesn't. An error
 // where a file can't be read.
-func judgePart(ctx context.Context, pages Pages, f partFile, moved []string) (placed, of int, expect []storage.Expect, err error) {
+func judgePart(ctx context.Context, pages Pages, f partFile) (placed, of int, expect []storage.Expect, err error) {
 	read := map[string]string{}
 	for _, e := range f.Expect {
 		read[e.Rel] = e.SHA256
@@ -570,15 +589,15 @@ func judgePart(ctx context.Context, pages Pages, f partFile, moved []string) (pl
 	}
 	for _, w := range f.Writes {
 		switch {
-		case w.Upload != nil:
-			set(w.Rel, endFile{sums: moved})
+		case w.Upload != "":
+			set(w.Rel, endFile{sum: w.Upload})
 		case w.Text != nil:
 			sum := sha256.Sum256([]byte(*w.Text))
-			set(w.Rel, endFile{sums: []string{hex.EncodeToString(sum[:])}})
+			set(w.Rel, endFile{sum: hex.EncodeToString(sum[:])})
 		case w.From != "":
 			from, ok := end[w.From]
 			if !ok {
-				from = endFile{any: read[w.From] == "", sums: []string{read[w.From]}}
+				from = endFile{any: read[w.From] == "", sum: read[w.From]}
 			}
 			set(w.Rel, from)
 			set(w.From, endFile{gone: true})
