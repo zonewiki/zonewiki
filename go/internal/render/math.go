@@ -20,7 +20,6 @@ import (
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
@@ -160,7 +159,7 @@ func (r *zoneRenderer) mathInline(w util.BufWriter, src []byte, node ast.Node, e
 			class = "math math-display"
 		}
 		w.WriteString(`<span class="` + class + `">`)
-		w.Write(util.EscapeHTML(n.TeX))
+		quoteWriter{}.RawWrite(w, n.TeX)
 		w.WriteString("</span>")
 	}
 	return ast.WalkSkipChildren, nil
@@ -172,7 +171,7 @@ func (r *zoneRenderer) mathBlock(w util.BufWriter, src []byte, node ast.Node, en
 		lines := node.Lines()
 		for i := 0; i < lines.Len(); i++ {
 			seg := lines.At(i)
-			html.DefaultWriter.RawWrite(w, seg.Value(src))
+			quoteWriter{}.RawWrite(w, seg.Value(src))
 		}
 		w.WriteString("</div>\n")
 	}

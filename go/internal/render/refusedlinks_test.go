@@ -314,3 +314,29 @@ func TestRefusedLinksInMarkdownText(t *testing.T) {
 		}
 	}
 }
+
+// SVG SMIL elements can set an href the scan never reads as one
+// (attributeName="href" to="…"): they are defused, their animation lost.
+func TestRefusedLinksSMILDefused(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
+	for _, el := range []string{"set", "animate", "animateMotion", "animateTransform", "SET"} {
+		src := "<div>\n<svg><a><" + el + ` attributeName="href" to="../../main/x" values="../../main/x"/><text>t</text></a></svg>` + "\n</div>\n"
+		html := render(t, src, Env{Refuses: refuses})
+		expectIn(t, html, "&lt;"+el+" ")
+		expectNot(t, html, "<"+el+" ")
+	}
+}
+
+// A quote the renderer writes in text, a code span or a code block is
+// &#39;, as goldmark writes a '"' as &quot;: an href='…' in the output
+// comes only from raw HTML, so a code span showing one opens no value
+// that runs to the end of the render and takes the rest with it.
+func TestRefusedLinksTextQuoteOpensNoValue(t *testing.T) {
+	t.Parallel()
+	refuses := func(href string) bool { return strings.HasPrefix(href, "../../") }
+	src := "Use `<a href='` here.\n\n```\n<a href='\n```\n\n    <a href='\n\nIt's 'x' \\' &apos; then [in](../x.md) and don't stop.\n"
+	html := render(t, src, Env{Refuses: refuses})
+	expectIn(t, html, `<code>&lt;a href=&#39;</code>`, `<a href="../x.md">in</a>`, "stop.</p>")
+	expectNot(t, html, "'")
+}

@@ -161,6 +161,64 @@ var (
 	inlineRenderers = sync.Pool{New: func() any { return newMDRenderer(true) }}
 )
 
+// quoteWriter: goldmark's writer (html.DefaultWriter), its "'" written
+// as &#39;, as it writes a '"' as &quot;: in text, code spans, code
+// blocks, titles and math. So an href=' … in the render is the writer's
+// raw HTML alone, never a quote the text shows, which would open a value
+// running to the render's end for the refused-href scan
+// (dropRefusedHrefs), taking the rest of the render with it.
+type quoteWriter struct{}
+
+func (quoteWriter) Write(w util.BufWriter, src []byte) {
+	html.DefaultWriter.Write(quoteEscaper{w}, src)
+}
+
+func (quoteWriter) RawWrite(w util.BufWriter, src []byte) {
+	html.DefaultWriter.RawWrite(quoteEscaper{w}, src)
+}
+
+func (quoteWriter) SecureWrite(w util.BufWriter, src []byte) {
+	html.DefaultWriter.SecureWrite(quoteEscaper{w}, src)
+}
+
+// quoteEscaper: w, with each "'" written to it as &#39;.
+type quoteEscaper struct{ util.BufWriter }
+
+func (q quoteEscaper) Write(b []byte) (int, error) {
+	n := len(b)
+	for len(b) > 0 {
+		i := bytes.IndexByte(b, '\'')
+		if i < 0 {
+			_, err := q.BufWriter.Write(b)
+			return n, err
+		}
+		if _, err := q.BufWriter.Write(b[:i]); err != nil {
+			return 0, err
+		}
+		if _, err := q.BufWriter.WriteString("&#39;"); err != nil {
+			return 0, err
+		}
+		b = b[i+1:]
+	}
+	return n, nil
+}
+
+func (q quoteEscaper) WriteString(s string) (int, error) {
+	if _, err := q.Write([]byte(s)); err != nil {
+		return 0, err
+	}
+	return len(s), nil
+}
+
+func (q quoteEscaper) WriteByte(c byte) error {
+	_, err := q.Write([]byte{c})
+	return err
+}
+
+func (q quoteEscaper) WriteRune(r rune) (int, error) {
+	return q.WriteString(string(r))
+}
+
 func newMDRenderer(inline bool) *mdRenderer {
 	m := &mdRenderer{transformer: &zoneTransformer{}, renderer: &zoneRenderer{}}
 	opts := []goldmark.Option{
@@ -175,7 +233,7 @@ func newMDRenderer(inline bool) *mdRenderer {
 			parser.WithASTTransformers(util.Prioritized(m.transformer, 1000)),
 		),
 		goldmark.WithRendererOptions(
-			html.WithUnsafe(), html.WithXHTML(),
+			html.WithUnsafe(), html.WithXHTML(), html.WithWriter(quoteWriter{}),
 			renderer.WithNodeRenderers(util.Prioritized(m.renderer, 100)),
 		),
 	}
@@ -746,9 +804,12 @@ func taskDates(s, reader string) string {
 // delete or overwrite the viewer's pages. And a <script>: none in a page
 // runs (script-src), but a <script type="application/json"> is data Zonewiki's
 // own scripts may read (the task lists' tasks, taskData), so a page makes
-// none, and a script element in a page is always Zonewiki's. Their "<" is
-// escaped, so they show as text.
-var defusedTagRE = regexp.MustCompile(`(?i)<(/?(?:form|input|button|select|textarea|option|optgroup|datalist|fieldset|keygen|isindex|meta|base|link|script)(?:[\s/>]|$))`)
+// none, and a script element in a page is always Zonewiki's. And SVG's
+// SMIL elements (<set>, <animate>, <animateMotion>, <animateTransform>):
+// they can set an href (attributeName="href" to="…") that no href
+// attribute spells, so the refused-href scan can't read it; their
+// animation is lost. Their "<" is escaped, so they show as text.
+var defusedTagRE = regexp.MustCompile(`(?i)<(/?(?:form|input|button|select|textarea|option|optgroup|datalist|fieldset|keygen|isindex|meta|base|link|script|set|animate|animatemotion|animatetransform)(?:[\s/>]|$))`)
 
 // htmlTagRE: a start tag, its quoted values whole (a ">" in one doesn't
 // end it), for wikilinksInHTML. srcdocRE: a srcdoc attribute with a value.

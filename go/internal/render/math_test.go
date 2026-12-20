@@ -11,7 +11,7 @@ func TestMath(t *testing.T) {
 	html := render(t, "Euler: $e^{i\\pi} + 1 = 0$ and $a_1 * b_2 -- c's$.\n\nShown: $$\\sum_{i=1}^n i$$ inline.\n", Env{})
 	expectIn(t, html,
 		`<span class="math math-inline">e^{i\pi} + 1 = 0</span>`,
-		`<span class="math math-inline">a_1 * b_2 -- c's</span>`,
+		`<span class="math math-inline">a_1 * b_2 -- c&#39;s</span>`,
 		`<span class="math math-display">\sum_{i=1}^n i</span>`)
 	expectIn(t, render(t, "$x < y & z$\n", Env{}), `<span class="math math-inline">x &lt; y &amp; z</span>`)
 }

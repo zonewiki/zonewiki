@@ -101,7 +101,7 @@ func TestWikilinks(t *testing.T) {
 		return `<a href="/` + page + `">`, label, "</a>"
 	}
 	got := render(t, EscapeWikilinkPipes("[[P|*em* label]] [[Q|a<b]] [[R|it's]] `[[S]]`\n\n| a | b |\n|---|---|\n| [[T|t]] | x |\n"), Env{Wikilink: link, Logf: noProblem(t)})
-	expectIn(t, got, `<a href="/P"><em>em</em> label</a>`, `<a href="/Q">a&lt;b</a>`, `<a href="/R">it's</a>`,
+	expectIn(t, got, `<a href="/P"><em>em</em> label</a>`, `<a href="/Q">a&lt;b</a>`, `<a href="/R">it&#39;s</a>`,
 		"<code>[[S]]</code>", `<td><a href="/T">t</a></td>`)
 	got = render(t, "[[P|label]]\n", Env{Logf: noProblem(t)})
 	expectIn(t, got, "[[P|label]]")

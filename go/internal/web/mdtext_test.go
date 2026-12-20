@@ -40,7 +40,7 @@ func TestWikilinks(t *testing.T) {
 		"[[#Section one]]":           `<a href="#section-one" class="wikilink">Section one</a>`,
 		"[[secret|words stay]]":      `<span class="wikilink-hidden">words stay</span>`,
 		"[[Odd Name]]":               `<a href="/page/Odd%20Name" class="wikilink">Odd Name</a>`,
-		"[[it's]]":                   `<a href="/page/it-s" class="wikilink wikilink-missing">it's</a>`,
+		"[[it's]]":                   `<a href="/page/it-s" class="wikilink wikilink-missing">it&#39;s</a>`,
 		"see ![[index]]":             `see !<a href="/page/index" class="wikilink">index</a>`,
 		"*[[index]]*":                `<em><a href="/page/index" class="wikilink">index</a></em>`,
 		// What isn't text keeps its [[…]]: code, math, an HTML attribute.
