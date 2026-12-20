@@ -20,7 +20,7 @@
 // another URL. A link it can't write so stays as written, as does every
 // link where Env.Uploads is nil or says it is no upload's. What it
 // resolves goes into Env.Links, as a markdown link's target does. The
-// hrefs Env.Refuses refuses are dropped after, from the whole render,
+// hrefs Env.Refuses refuses are replaced after, in the whole render,
 // wherever a browser may read them (dropRefusedHrefs).
 
 package render
@@ -53,16 +53,23 @@ func (r *zoneRenderer) uploadAttrs(raw []byte) []byte {
 // every position, in a tag, a comment, raw text, text or another
 // attribute's value alike, and its value read from there as the browser
 // would (hrefMatches). That drops an href that is only text too (a
-// comment's, a code sample's): the price of failing closed.
+// comment's, a code sample's): the price of failing closed. So does what
+// runs on past raw's end (a value, the name or its "=" left open), which
+// the page raw is put in would go on.
 //
-// What is dropped may join what was before it to what follows into an
-// href no one asked about: so what goes is widened (widenCut) until
-// nothing before a cut can read on past it. So is what runs on past
-// raw's end (a value, a name, its "=" left open), which the page raw is
-// put in would go on.
+// What goes is replaced by one space, never deleted: deleting would join
+// what was before it and what follows into a tag or a name defuse had
+// disarmed, or into an href no one asked about. A space ends a token on
+// its left; on its right, every space and "=" after what goes goes too,
+// so no name before it takes a value after it ("srcdoc href=… =x"). An
+// href whose name or value holds the start of what goes goes from its
+// own start (enclosingHrefStart): its value would read otherwise. Cuts
+// that meet are one.
 func dropRefusedHrefs(raw []byte, refuses func(string) bool) []byte {
 	all, cuts := hrefMatches(raw, refuses)
-	cuts = append(cuts, [2]int{len(raw), len(raw)}) // what may read on past the end
+	if len(cuts) == 0 {
+		return raw
+	}
 	maxEnd := make([]int, len(all))
 	for k, m := range all {
 		maxEnd[k] = m[1]
@@ -73,19 +80,25 @@ func dropRefusedHrefs(raw []byte, refuses func(string) bool) []byte {
 	var gone [][2]int // disjoint, right to left
 	for k := len(cuts) - 1; k >= 0; k-- {
 		s, e := cuts[k][0], cuts[k][1]
-		for n := len(gone); n > 0 && e >= gone[n-1][0]; n = len(gone) {
-			s, e = min(s, gone[n-1][0]), max(e, gone[n-1][1])
-			gone = gone[:n-1]
+		merge := func() {
+			for n := len(gone); n > 0 && e >= gone[n-1][0]; n = len(gone) {
+				s, e = min(s, gone[n-1][0]), max(e, gone[n-1][1])
+				gone = gone[:n-1]
+			}
 		}
-		gone = append(gone, [2]int{widenCut(raw, all, maxEnd, s), e})
-	}
-	if len(gone) == 1 && gone[0][0] == len(raw) {
-		return raw
+		// Merged first, the spaces after an end many cuts share (unquoted
+		// values to one space) are walked once.
+		merge()
+		for e < len(raw) && (attrSpace(raw[e]) || raw[e] == '=') {
+			e++
+		}
+		merge()
+		gone = append(gone, [2]int{enclosingHrefStart(all, maxEnd, s), e})
 	}
 	var out []byte
 	last := 0
 	for _, g := range slices.Backward(gone) {
-		out = append(out, raw[last:g[0]]...)
+		out = append(append(out, raw[last:g[0]]...), ' ')
 		last = g[1]
 	}
 	return append(out, raw[last:]...)
@@ -94,10 +107,13 @@ func dropRefusedHrefs(raw []byte, refuses func(string) bool) []byte {
 // hrefMatches: every href or xlink:href attribute a browser may read in
 // raw (hrefAttrAt), by start: from its name to past its value, to raw's
 // end where it runs on (the value, a name or its "=" unfinished); cuts:
-// those that go, those running on and those whose link refuses refuses.
-// Links are asked up to a budget, a few times raw's length: overlapping
-// values may hold far more, each asked anew at a cost growing with its
-// length: past it every href goes.
+// what goes of those running on (to raw's end) and of those whose link
+// refuses refuses: to past the value, an unquoted one only up to its
+// first quote, which may close another attribute's value (a title's)
+// that the browser read the href in. Links are asked up to a budget, a
+// few times raw's length: overlapping values may hold far more, each
+// asked anew at a cost growing with its length: past it every href goes
+// whole.
 func hrefMatches(raw []byte, refuses func(string) bool) (all, cuts [][2]int) {
 	var stops [3]int // valueStop's
 	for k := range stops {
@@ -113,15 +129,21 @@ func hrefMatches(raw []byte, refuses func(string) bool) (all, cuts [][2]int) {
 			continue
 		}
 		all = append(all, [2]int{start, end})
-		if ve < 0 {
+		switch {
+		case ve < 0:
 			cuts = append(cuts, [2]int{start, end})
-			continue
-		}
-		if ve == vs {
-			continue
-		}
-		if budget -= ve - vs; budget < 0 || refusedHref(raw[vs:ve], refuses) {
+		case ve == vs:
+		case budget-(ve-vs) < 0:
+			budget = -1
 			cuts = append(cuts, [2]int{start, end})
+		case refusedHref(raw[vs:ve], refuses):
+			budget -= ve - vs
+			if q := bytes.IndexAny(raw[vs:ve], `"'`); end == ve && q >= 0 {
+				end = vs + q
+			}
+			cuts = append(cuts, [2]int{start, end})
+		default:
+			budget -= ve - vs
 		}
 	}
 	return all, cuts
@@ -202,36 +224,17 @@ func refusedHref(val []byte, refuses func(string) bool) bool {
 	return refuses(link)
 }
 
-// widenCut: where a cut starting at s (raw's bytes from it go) starts so
-// that nothing before it reads on past it: back over every href whose
-// name and value (all, by start, maxEnd their running greatest end) start
-// before s and reach past it, an "href" and space just before it (an
-// "=" may follow), and an "h", "hr" or "hre" just before it (the rest of
-// the name may follow).
-func widenCut(raw []byte, all [][2]int, maxEnd []int, s int) int {
+// enclosingHrefStart: where what goes from s starts so that no href
+// before it reads otherwise: back over every href whose name and value
+// (all, by start, maxEnd their running greatest end) start before s and
+// reach past it.
+func enclosingHrefStart(all [][2]int, maxEnd []int, s int) int {
 	for {
-		t := s
-		if k, _ := slices.BinarySearch(maxEnd, s+1); k < len(all) && all[k][0] < s {
-			t = all[k][0]
-		}
-		q := s
-		for q > 0 && attrSpace(raw[q-1]) {
-			q--
-		}
-		if q >= 4 && asciiLower(raw[q-4:q]) == "href" {
-			t = min(t, q-4)
-		} else if q == s {
-			for n := 3; n >= 1; n-- {
-				if s >= n && asciiLower(raw[s-n:s]) == "href"[:n] {
-					t = min(t, s-n)
-					break
-				}
-			}
-		}
-		if t == s {
+		k, _ := slices.BinarySearch(maxEnd, s+1)
+		if k == len(all) || all[k][0] >= s {
 			return s
 		}
-		s = t
+		s = all[k][0]
 	}
 }
 

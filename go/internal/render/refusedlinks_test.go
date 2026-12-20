@@ -1,6 +1,8 @@
 package render
 
 import (
+	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -253,11 +255,11 @@ func TestRefusedLinksValueSplitOverChunks(t *testing.T) {
 	}
 	// Read on with nothing between (a render ends in what the page puts
 	// after it), what is left of two renders holds no href to drop: what
-	// may go on past the end is cut, a name too.
+	// may go on past the end is cut, a name too ("href" whole; a part of
+	// the name, "h" to "hre", stays as written).
 	for _, c := range [][2]string{
 		{`<a href="../ma`, `in/x">`}, {`<a href=`, `../main/x>`}, {`<a href `, `=../main/x>`},
-		{`<a hre`, `f="../main/x">`}, {`<a xlink:h`, `ref="../main/x">`}, {`<a h`, `ref=../main/x>`},
-		{`<a hhh`, `ref=../main/x>`}, {`<a hrehre`, `f=../main/x>`}, {`<a href="../main/x`, `">`},
+		{`<a href="../main/x`, `">`},
 		{`<a title="href=`, `../main/x">`}, {`<a href="x href='`, `" ../main/x'>`},
 	} {
 		a, b := dropRefusedHrefs([]byte(c[0]), refuses), dropRefusedHrefs([]byte(c[1]), refuses)
@@ -267,30 +269,30 @@ func TestRefusedLinksValueSplitOverChunks(t *testing.T) {
 	}
 }
 
-// What a dropped href leaves joins what was before it to what follows:
-// an href whose value ran into the dropped one, or a name or its "="
-// just before it, goes with it, so the join reads as no href.
+// What a dropped href leaves joins what was before it to what follows
+// into nothing: it is one space, an href whose value held it goes with
+// it, and so does an "=" after it, so no name before it takes the value
+// after it. An HTML block renders the same, with no live defused markup.
 func TestRefusedLinksDropJoinsNoHref(t *testing.T) {
 	t.Parallel()
 	refuses := func(href string) bool { return strings.HasPrefix(href, "../") }
-	for _, src := range []string{
-		`<a href="href='../a"b'../main/z">z</a>`,
-		`<a href=href="../a b"../main/z>z</a>`,
-		`<a href= href='../a'../main/z>z</a>`,
-		`<a href href='../a'=../main/z>z</a>`,
-		`<a hre href='../a'f=../main/z>z</a>`,
-		`<a title="h" href='../a'ref=../main/z>z</a>`,
-		`<a href="x href='../a"b' href="../main/z">z</a>`,
+	for _, c := range [][2]string{
+		{`<a href="href='../a"b'../main/z">z</a>`, `<a  ../main/z">z</a>`},
+		{`<a href=href="../a b"../main/z>z</a>`, `<a  ../main/z>z</a>`},
+		{`<a href= href='../a'../main/z>z</a>`, `<a  ../main/z>z</a>`},
+		{`<a href href='../a'=../main/z>z</a>`, `<a href  ../main/z>z</a>`},
+		{`<a hre href='../a'f=../main/z>z</a>`, `<a hre  f=../main/z>z</a>`},
+		{`<a title="h" href='../a'ref=../main/z>z</a>`, `<a title="h"  ref=../main/z>z</a>`},
+		{`<a href="x href='../a"b' href="../main/z">z</a>`, `<a  >z</a>`},
 	} {
-		for _, wrap := range []string{"<div>\n" + src + "\n</div>\n", "y " + src + "\n"} {
-			if h := render(t, wrap, Env{Refuses: refuses}); string(dropRefusedHrefs([]byte(h), refuses)) != h {
-				t.Errorf("%q rendered a refused href:\n%s", wrap, h)
-			}
+		if out := string(dropRefusedHrefs([]byte(c[0]), refuses)); out != c[1] {
+			t.Errorf("%q: %q; want %q", c[0], out, c[1])
 		}
-		out := dropRefusedHrefs([]byte(src), refuses)
-		if again := dropRefusedHrefs(out, refuses); string(again) != string(out) {
-			t.Errorf("%q: %q holds a refused href", src, out)
-		}
+		h := render(t, "<div>\n"+c[0]+"\n</div>\n", Env{Refuses: refuses})
+		expectIn(t, h, c[1])
+		expectNoLiveDefusedRPS(t, h)
+		// Inline, goldmark takes none of them for raw HTML: text.
+		expectNoLiveDefusedRPS(t, render(t, "y "+c[0]+"\n", Env{Refuses: refuses}))
 	}
 }
 
@@ -339,4 +341,110 @@ func TestRefusedLinksTextQuoteOpensNoValue(t *testing.T) {
 	html := render(t, src, Env{Refuses: refuses})
 	expectIn(t, html, `<code>&lt;a href=&#39;</code>`, `<a href="../x.md">in</a>`, "stop.</p>")
 	expectNot(t, html, "'")
+}
+
+// liveDefusedRPS: a tag defuse makes text, or an attribute it renames
+// (srcdoc, ping) or prefixes (id, for: user-content-), as a browser
+// would read it live; liveIDRPS's match holds its value's start.
+var (
+	liveDefusedRPS = regexp.MustCompile(`(?i)<(?:form|input|style|script|meta|base|link)[\t\n\f\r />]|[\t\n\f\r /"'](?:srcdoc|ping)[\t\n\f\r ]*=`)
+	liveIDRPS      = regexp.MustCompile(`(?i)[\t\n\f\r /"'](?:id|for)[\t\n\f\r ]*=[\t\n\f\r ]*["']?`)
+)
+
+// expectNoLiveDefusedRPS: html holds no liveDefusedRPS markup, and every
+// id or for value starts with user-content-. The inputs hold no such text
+// outside tags, so a match is one in tag position.
+func expectNoLiveDefusedRPS(t *testing.T, html string) {
+	t.Helper()
+	if m := liveDefusedRPS.FindString(html); m != "" {
+		t.Errorf("live defused markup %q in\n%s", m, html)
+	}
+	for _, m := range liveIDRPS.FindAllStringIndex(html, -1) {
+		if !strings.HasPrefix(html[m[1]:], "user-content-") {
+			t.Errorf("live id or for %q in\n%s", html[m[0]:m[1]], html)
+		}
+	}
+}
+
+// refusesOutsideDevRPS: a refuser for a page at spaces/dev/notes/p that
+// refuses a relative link leaving spaces/dev, as RefusesHref does.
+func refusesOutsideDevRPS(href string) bool {
+	if strings.Contains(href, ":") || strings.HasPrefix(href, "/") || strings.HasPrefix(href, "#") {
+		return false
+	}
+	return !strings.HasPrefix(path.Join("spaces/dev/notes", href)+"/", "spaces/dev/")
+}
+
+// What a refused href leaves is one space, which joins neither side into a
+// tag defuse made text, nor into an attribute it renamed: not across the
+// name ("fohref=…r=") and not across an "=" after it ("forhref=…=x"), which
+// goes too. Each case renders as given, in a note (NoStyle).
+func TestRefusedLinksCutRebuildsNoDefusedMarkup(t *testing.T) {
+	t.Parallel()
+	const y = `href="../../main/y"`
+	for _, c := range [][2]string{
+		{`<` + y + `form method=post action="/delete/dev/p"><` + y + `input type=submit value=Go>`,
+			`< form method=post action="/delete/dev/p">< input type=submit value=Go>`},
+		{`<` + y + `style>b{}`, `< style>b{}`},
+		{`<` + y + `script>x()`, `< script>x()`},
+		{`<` + y + `meta http-equiv=refresh content="0;url=/x">`, `< meta http-equiv=refresh`},
+		{`<` + y + `base href="/x/">`, `< base href="/x/">`},
+		{`<` + y + `link rel=stylesheet href="/x.css">`, `< link rel=stylesheet href="/x.css">`},
+		{`<label fo` + y + `r=task-add-btn>l</label>`, `<label fo r=task-add-btn>`},
+		{`<b i` + y + `d=x>b</b>`, `<b i d=x>`},
+		{`<iframe srcdoc` + y + `="<b>x</b>"></iframe>`, `<iframe srcdoc "<b>x</b>">`},
+		{`<a pi` + y + `ng=/x>a</a>`, `<a pi ng=/x>`},
+		{`<a hrefhref="../../q"=../../main/z>y</a>`, `<a href ../../main/z>y</a>`},
+		{`<iframe srcdochref="../../q"="<b>x</b>"></iframe>`, `<iframe srcdoc "<b>x</b>">`},
+		{`<iframe srcdoc href="../../q" ="<b>x</b>"></iframe>`, `<iframe srcdoc  "<b>x</b>">`},
+		{`<label forhref="../../q"=task-add-btn>l</label>`, `<label for task-add-btn>`},
+		{`<b idhref="../../q"=x>b</b>`, `<b id x>`},
+		{`<a pinghref="../../q"=/x>a</a>`, `<a ping /x>`},
+	} {
+		h := render(t, "<div>\n"+c[0]+"\n</div>\n", Env{Refuses: refusesOutsideDevRPS, NoStyle: true})
+		expectIn(t, h, c[1])
+		expectNoLiveDefusedRPS(t, h)
+		expectNot(t, h, "main/y", `"../../q"`)
+	}
+}
+
+// A replaced href inside a permitted href's value takes that href with it,
+// whole up to its own end: the value left would read otherwise ("../.. "
+// climbs, a quote taken reads on into the next). An unquoted value is
+// judged as the browser reads it, a quote in it its own, and goes up to
+// its first quote, so a title's closing quote stays.
+func TestRefusedLinksEnclosingHrefAndQuote(t *testing.T) {
+	t.Parallel()
+	for _, c := range [][2]string{
+		{`<a href="../..href=../../q">y</a>`, `<a  ">y</a>`},
+		{`<a href="../x/href='../../q"' ../../../../main/z">y</a>`, `<a  ../../../../main/z">y</a>`},
+		{`<a href=../ok'/../../../main/x>y</a>`, `<a  '/../../../main/x>y</a>`},
+	} {
+		expectIn(t, render(t, "<div>\n"+c[0]+"\n</div>\n", Env{Refuses: refusesOutsideDevRPS}), c[1])
+	}
+	h := render(t, "[t](../ok.md \"see href=../../main/y\") then [k](../ok2.md)\n", Env{Refuses: refusesOutsideDevRPS})
+	expectIn(t, h, `<a href="../ok.md" title="see  ">t</a> then <a href="../ok2.md">k</a>`)
+}
+
+// An inline render ends in no "</p>": its last word keeps its "h" or "hr"
+// (a part of an href's name, which nothing after it in the render can end).
+func TestRefusedLinksInlineEndKept(t *testing.T) {
+	t.Parallel()
+	for _, src := range []string{"John Smith", "a list of hr", "the hre"} {
+		if got := Markdown(src, &Env{Refuses: refusesOutsideDevRPS}, true); got != src {
+			t.Errorf("%q rendered %q", src, got)
+		}
+	}
+}
+
+// Past the budget for asking (overlapping values, long, many) every href
+// goes, a permitted one too: failing closed.
+func TestRefusedLinksBudgetFailsClosed(t *testing.T) {
+	t.Parallel()
+	never := func(string) bool { return false }
+	link := " and then [in](../x.md)\n"
+	expectIn(t, render(t, strings.Repeat("href=", 3)+link, Env{Refuses: never}), `<a href="../x.md">in</a>`)
+	h := render(t, strings.Repeat("href=", 3000)+link, Env{Refuses: never})
+	expectIn(t, h, ">in</a>")
+	expectNot(t, h, "x.md")
 }
