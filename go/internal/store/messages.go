@@ -19,3 +19,7 @@ const (
 // which keeps no history, which such a change needs
 // (SequenceHistoryRefused): nothing was written.
 const msgSequenceNoHistory said.Message = "This change reaches two spaces kept apart, and one of them keeps no history, which such a change needs: nothing was written."
+
+// msgSequenceNoStore: a change across stores reaching a place that is in
+// none of the wiki's stores (SequenceHistoryRefused): nothing was written.
+const msgSequenceNoStore said.Message = "This change reaches a place that none of the wiki's spaces keeps: nothing was written."

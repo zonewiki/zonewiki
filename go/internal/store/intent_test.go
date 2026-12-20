@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
 
@@ -552,5 +553,50 @@ func TestSequenceUploadChangedSinceRecordedRefused(t *testing.T) {
 	}
 	if sequenceFile(main, "main/index.md") != "# main\n" || len(finishMoveTrailers(dev)) != 0 || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Error("moved, or the intent kept")
+	}
+}
+
+// A sequence over a store that keeps no history is refused in
+// beginSequence (SequenceHistoryRefused, the backstop for a caller that
+// skips the move's checks), RefusedConflict in its words, before the
+// intent is written: dev's git init failed (the start noted no
+// repository for it), or the wiki keeps no history. Nothing is written.
+func TestSequenceNoHistoryRefusedNothingWritten(t *testing.T) {
+	for name, keepNone := range map[string]func(*Store, *repo){
+		"dev not set up": func(_ *Store, dev *repo) { dev.setUp.dir = "" },
+		"history off":    func(st *Store, _ *repo) { st.Cfg.Caps.History = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, heard := routedStore(t)
+			l := sequenceIntentMove(t, st)
+			befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
+			keepNone(st, dev)
+			s, err := st.LandSequence(t.Context(), l, sequenceIntentMoveSays())
+			if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || err.Error() != msgSequenceNoHistory.With().String() || len(s.Parts) != 0 {
+				t.Errorf("%+v, %v, want refused as keeping no history", s, err)
+			}
+			if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+				t.Errorf("intents %v, want none", dirs)
+			}
+			if routedRepoState(t, main) != befores[0] || routedRepoState(t, dev) != befores[1] || len(heard()) != 0 {
+				t.Error("a refused sequence wrote something")
+			}
+		})
+	}
+}
+
+// A key that is none of the wiki's stores is refused in words of its
+// own (not "keeps no history"), and no repository is made for it.
+func TestSequenceHistoryRefusedNoSuchStore(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	err := st.SequenceHistoryRefused("nowhere")
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != msgSequenceNoStore.With().String() {
+		t.Errorf("%v, want refused as no such store", err)
+	}
+	if _, made := st.repos.by["nowhere"]; made {
+		t.Error("a repository was made for a key that is no store")
+	}
+	if err := st.SequenceHistoryRefused("dev"); err != nil {
+		t.Errorf("dev: %v, want nil", err)
 	}
 }

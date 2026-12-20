@@ -17,6 +17,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -256,5 +257,29 @@ func TestMoveAcrossStoresOldCopyPendingTillStart(t *testing.T) {
 	}
 	if left := movedAcrossIntents(t, pg); len(left) != 0 {
 		t.Errorf("intents %q after the start, want none", left)
+	}
+}
+
+// A move across stores in a wiki that keeps no history is refused by
+// the move's checks (historyAcrossRefused, so its dialog says it):
+// a page's rename (CheckRename) and a folder's move (CheckFolderPages),
+// RefusedConflict, before any question is put; within one store
+// they still go ahead.
+func TestMoveAcrossStoresWithoutHistoryRefusedByChecks(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/notes/n": "# N\n", "main/c": "# C\n"})
+	pg.Cfg.Caps.History = false
+	alice := access.AsUser("alice")
+	_, _, pageErr := pg.CheckRename(alice, "main/c", "dev/c", "")
+	_, folderErr := pg.CheckFolderPages(alice, "main/notes", "dev/notes", "")
+	for name, err := range map[string]error{"page": pageErr, "folder": folderErr} {
+		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "keeps no history") {
+			t.Errorf("%s moved across stores: %v, want refused as keeping no history", name, err)
+		}
+	}
+	if _, _, err := pg.CheckRename(alice, "main/c", "main/d", yesTo(pg, alice, "main/c", "main/d")); err != nil {
+		t.Errorf("a page renamed within main: %v", err)
+	}
+	if _, err := pg.CheckFolderPages(alice, "main/notes", "main/kept", folderYes(pg, alice, "main/notes", "main/kept")); err != nil {
+		t.Errorf("a folder moved within main: %v", err)
 	}
 }
