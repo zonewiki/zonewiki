@@ -12,10 +12,12 @@ import (
 // fragRefs: raw with the fragment of every href's, xlink:href's and
 // url()'s link "#user-content-…", as the page's ids are (idRE), where
 // the link may name the page shown (refElsewhere): "#modal", but also
-// "page#modal" or "/spaces/x/page#modal" on the page "page", which the
-// browser reads as local; the renderer can't tell which page that is (a
-// render shows in several places). A link to another page's heading then
-// lands on #user-content-…, which js/util.js hashTarget resolves.
+// "page#modal", "/spaces/x/page#modal" or "https://<host>/spaces/x/page#modal"
+// on the page "page", which the browser reads as local; the renderer
+// can't tell which page or host that is (a render shows in several
+// places). A raw link to another page's heading then lands on
+// #user-content-…, which js/util.js hashTarget resolves; one to another
+// site's loses its anchor (a markdown link's keeps it).
 //
 // Like every rule of defuseHTML it reads no context (review6): each
 // "href" a browser may take for an attribute name, of any element, in a
@@ -155,17 +157,15 @@ func (f *fragScan) apply() []byte {
 }
 
 // refElsewhere: whether link, a link up to its fragment as written
-// (decoded), never names the page shown: another host's (scheme://, //),
-// or an upload's /uploads/ URL (as Env.Uploads resolves one, an author's
-// own alike) with no "." or ".." part, which the browser would walk out
-// of /uploads/. Read as the URL parser reads it: tabs and line breaks
-// dropped, spaces and control characters at its start stripped.
+// (decoded), never names the page shown: an upload's /uploads/ URL (as
+// Env.Uploads resolves one, an author's own alike) with no "." or ".."
+// part, which the browser would walk out of /uploads/. Any other may,
+// another host's too (scheme://, //: the page's own host is unknown
+// here). Read as the URL parser reads it: tabs and line breaks dropped,
+// spaces and control characters at its start stripped.
 func refElsewhere(link string) bool {
 	link = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(link)
 	link = strings.TrimLeftFunc(link, func(r rune) bool { return r <= ' ' })
-	if otherHostRE.MatchString(link) {
-		return true
-	}
 	path, _, _ := strings.Cut(link, "?")
 	if !uploadPathRE.MatchString(path) {
 		return false
@@ -178,7 +178,4 @@ func refElsewhere(link string) bool {
 	return true
 }
 
-var (
-	otherHostRE  = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*:)?//`)
-	uploadPathRE = regexp.MustCompile(`^/uploads/[A-Za-z0-9_.~%/-]+$`)
-)
+var uploadPathRE = regexp.MustCompile(`^/uploads/[A-Za-z0-9_.~%/-]+$`)

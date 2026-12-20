@@ -354,15 +354,17 @@ func TestHashRefsAfterSpaceOrControl(t *testing.T) {
 }
 
 // A link with a path may name the page shown (page#modal on the page
-// "page"): its fragment is the page's own too, unless the link is an
-// upload's or another host's, never the page shown (review7 R7-2).
+// "page", or https://<its host>/…#modal): its fragment is the page's own
+// too, unless the link is an upload's, never the page shown (review7
+// R7-2).
 func TestHashRefsAfterAPath(t *testing.T) {
 	for _, src := range []string{
 		`<use href="page#modal"/>`, `<use href="/spaces/x/page#modal"/>`, `<use href="?q#modal"/>`,
 		`<use href="https:page#modal"/>`, `<use href="\\host/page#modal"/>`, `<use href="pa&#9;ge#modal"/>`,
 		`<use href="/uploads/../spaces/x/page#modal"/>`, `<use href="/uploads/%2E%2e/page#modal"/>`,
 		`<use href="/uploads/&#46;&#46;/page#modal"/>`, `<use href="/uploads\..\page#modal"/>`,
-		`<use href="/uploads/a&#9;/../../page#modal"/>`,
+		`<use href="/uploads/a&#9;/../../page#modal"/>`, `<use href="https://wiki.example/spaces/x/page#modal"/>`,
+		`<use href="//wiki.example/spaces/x/page#modal"/>`, `<a href="https://example.org/x#modal">x</a>`,
 		`<path fill="url(page#modal)"/>`, `<path fill="url('/spaces/x/page#modal')"/>`, `<path fill="url(&quot;page#modal&quot;)"/>`,
 	} {
 		if h := render(t, "<div>\n<svg>"+src+"</svg>\n</div>\n", Env{}); hashRefsLive(h) || !strings.Contains(h, "#user-content-modal") {
@@ -371,7 +373,6 @@ func TestHashRefsAfterAPath(t *testing.T) {
 	}
 	for _, src := range []string{
 		`<use href="/uploads/main/s.svg#dot"/>`, `<use href="/uploads/~/ann/.s.svg?v=2#dot"/>`,
-		`<a href="https://example.org/x#sec">x</a>`, `<a href="//example.org/x#sec">x</a>`,
 		`<path fill="url(/uploads/main/s.svg#dot)"/>`,
 	} {
 		if h := render(t, "<div>\n<svg>"+src+"</svg>\n</div>\n", Env{}); !strings.Contains(h, src) {
