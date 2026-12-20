@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
@@ -352,12 +353,15 @@ func (st *Store) FinishSequences(ctx context.Context) {
 // removed once every part is in place; an error, the folder kept with
 // what was noted, where it can't be. A folder without intent.json is
 // removed (nothing landed). Each part in order: landed or written as
-// noted, or judged by its files (judgePart): in place, noted landed;
-// part 1 judged not in place, each of its files judged, with every
-// part pending (as read or half placed): nothing taken away, the folder
-// removed, the count placed logged; a later part as its expects read: landed now as recorded (its
-// user, message and trailer), a loss only where every gain before it is
-// in place by its files now (replayLoss). Anything else stops the walk
+// noted, or judged by its files (judgePart): in place, noted landed
+// with its commit (notePlaced); part 1 judged not in place, each of its
+// files judged, with every part pending (as read or half placed):
+// nothing taken away, the folder removed, the count placed logged; a
+// later part as its expects read: landed now as recorded (its user,
+// message and trailer), a loss only where every gain before it is in
+// place by its files now (replayLoss). Every part in place, the folder
+// is removed after a move's pairing is written (closeSequence), kept
+// for the next start where it can't be. Anything else stops the walk
 // with nothing after it landed: a part that can't be read or judged,
 // isn't as either, fails to land or names a rel outside its store,
 // part 1 with a later part not pending, a gain left, a store not the
@@ -388,7 +392,7 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 		case err != nil:
 			return fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
 		case placed == of:
-			err = in.note(i, partLanded, "", nil)
+			err = notePlaced(ctx, pages, in, i)
 		case i == 0 && !slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State != partPending }):
 			oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed): nothing taken away", in.f.ID, placed, of)
 			return in.remove()
@@ -403,7 +407,37 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 			return err
 		}
 	}
-	return in.remove()
+	return st.closeSequence(in)
+}
+
+// notePlaced: part i of in, judged in place by its files, noted landed
+// with its version: its store's head where that isn't the head the
+// intent read (Before) and its message marks the sequence (Zone-Move or
+// Zone-Step: the part's own commit, as nothing lands after it before
+// the start); "" where it doesn't (placed without a version, or a
+// commit made by hand since), so a move's pairing names none there. An
+// error where the head or its message can't be read: the walk stops.
+func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) error {
+	p := in.f.Parts[i]
+	h, err := pages.HistoryOf(p.Store)
+	if err != nil {
+		return err
+	}
+	head, err := h.Head(ctx)
+	if err != nil {
+		return err
+	}
+	var v storage.Version
+	if head != "" && string(head) != p.Before {
+		c, err := h.Change(ctx, head)
+		if err != nil {
+			return err
+		}
+		if m := history.CommitMarkOfMessage(c.Message); m.Move == in.f.ID || m.Step == in.f.ID {
+			v = head
+		}
+	}
+	return in.note(i, partLanded, v, nil)
 }
 
 // toJudge: whether part p (its file f) is to be judged by its files:

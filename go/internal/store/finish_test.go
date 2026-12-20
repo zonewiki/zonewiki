@@ -41,12 +41,15 @@ func finishSnapshot(t *testing.T, st *Store) map[string][]byte {
 	return snap
 }
 
-// finishRestore: st's open intents replaced by snap alone, as a kill
-// at the snapshot would have left them.
+// finishRestore: st's open intents replaced by snap alone, and no
+// move's pairing (written after the last part, past every snapshot), as
+// a kill at the snapshot would have left them.
 func finishRestore(t *testing.T, st *Store, snap map[string][]byte) {
 	t.Helper()
-	if err := os.RemoveAll(st.StatePath(sequencesFolder)); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{st.StatePath(sequencesFolder), st.StatePath(movesFolder)} {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
 	}
 	dir := st.StatePath(sequencesFolder, string(snap[""]))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -175,6 +178,11 @@ func TestFinishSequencesStopAtEveryStep(t *testing.T) {
 			}
 			if !strings.HasPrefix(sequenceLastMessage(main), "main loses\n") {
 				t.Errorf("main's message %q", sequenceLastMessage(main))
+			}
+			id := strings.TrimPrefix(devs[0], "Zone-Move: ")
+			from, to := MoveSide{Store: "main", Version: movePairingHead(main)}, MoveSide{Store: "dev", Version: movePairingHead(dev)}
+			if p, ok := st.MovePairingOf("main", from.Version, id); !ok || p.From != from || p.To != to {
+				t.Errorf("pairing %+v, %v; want from %+v, to %+v", p, ok, from, to)
 			}
 		})
 	}
@@ -718,5 +726,35 @@ func TestFinishSequencesMoveWithUploadCopyFinished(t *testing.T) {
 				t.Error("the upload's source taken away, or the intent kept")
 			}
 		})
+	}
+}
+
+// A move whose pairing wasn't written (its folder blocked by a file)
+// keeps its intent, every part landed: the start writes the pairing
+// from the intent before removing it, the versions the parts landed as;
+// where it still can't, the intent is kept for the next start.
+func TestFinishSequencesWritesMovePairing(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	if err := os.MkdirAll(st.StatePath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.StatePath(movesFolder), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := movePairingLand(t, st)
+	finishStart(t, st)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 1 || filepath.Base(dirs[0]) != id {
+		t.Fatalf("intents %v after a start that couldn't pair, want %s kept", dirs, id)
+	}
+	if err := os.Remove(st.StatePath(movesFolder)); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+	from, to := MoveSide{Store: "main", Version: movePairingHead(main)}, MoveSide{Store: "dev", Version: movePairingHead(dev)}
+	if p, ok := st.MovePairingOf("main", from.Version, id); !ok || p.From != from || p.To != to || p.User != "alice" {
+		t.Errorf("pairing %+v, %v; want from %+v, to %+v", p, ok, from, to)
 	}
 }
