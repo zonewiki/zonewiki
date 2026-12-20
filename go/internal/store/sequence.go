@@ -181,10 +181,10 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 }
 
 // landParts: parts landed in their order into s, each noted in the
-// intent in, then the step StepPart; the intent closed after the last
-// (closeSequence): removed where every part is in place and, for a
-// move, its pairing written (where either fails it is kept, for the
-// start), or where a loss was left, without a pairing. Part 1 failing
+// intent in, then the step StepPart; the intent removed after the last
+// where every part is in place and, for a move, its pairing written
+// (closeSequence; where either fails the intent is kept, for the
+// start; where a loss was left, kept for an admin, no pairing). Part 1 failing
 // ends it, the intent removed: nothing happened (the start never lands
 // part 1 itself). A later part that
 // gains, failing, ends it with its error, made in part (pending in the

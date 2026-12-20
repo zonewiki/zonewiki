@@ -302,18 +302,14 @@ func (in *sequenceIntent) remove() error { return os.RemoveAll(in.dir) }
 func (p intentPart) placed() bool { return p.State == partLanded || p.State == partWritten }
 
 // closeSequence: the intent removed where every part is in place
-// (placed) and, for a move, its pairing written (pairSequence); where
-// every part is in place or left (only a loss reaches here left: a
-// gain left stops before), removed without a pairing (the move didn't
-// complete), logged; kept where a part is pending, for the start, and
-// where the pairing or the removal fails (its error).
+// (placed) and, for a move, its pairing written (pairSequence); kept
+// where a part is pending, for the start, or left (a loss refused as
+// changed, never tried again), for an admin, with no pairing (the move
+// didn't complete): the start logs it each time (finishSequence); and
+// kept where the pairing or the removal fails (its error).
 func (st *Store) closeSequence(in *sequenceIntent) error {
-	switch {
-	case slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() && p.State != partLeft }):
+	if slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() }) {
 		return nil
-	case slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State == partLeft }):
-		oplog.Logf("A sequence %s closed with an old copy left (changed meanwhile, or after a failed write): no move's pairing written", in.f.ID)
-		return in.remove()
 	}
 	if err := st.pairSequence(in.f); err != nil {
 		return fmt.Errorf("its move's pairing isn't written: %w", err)
@@ -359,7 +355,8 @@ func (st *Store) FinishSequences(ctx context.Context) {
 // removed once every part is in place; an error, the folder kept with
 // what was noted, where it can't be. A folder without intent.json is
 // removed (nothing landed). Each part in order: landed or written as
-// noted, or judged by its files (judgePart): in place, noted landed
+// noted, or a loss left, logged with its store and files (kept for an
+// admin), or judged by its files (judgePart): in place, noted landed
 // with its commit (notePlaced); part 1 judged not in place, each of its
 // files judged, with every part pending (as read or half placed):
 // nothing taken away, the folder removed, the count placed logged; a
@@ -387,7 +384,7 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 	keys := st.storeKeys()
 	for i, p := range in.f.Parts {
 		f := files[i]
-		if judge, err := toJudge(p, f, keys); !judge {
+		if judge, err := toJudge(in.f.ID, p, f, keys); !judge {
 			if err != nil {
 				return err
 			}
@@ -455,15 +452,17 @@ func notePlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int) err
 	return in.note(i, partLanded, v, nil)
 }
 
-// toJudge: whether part p (its file f) is to be judged by its files:
-// pending, in a store of keys; false with nil where it is in place as
-// noted or a loss left (the walk goes on), with an error where the walk
-// stops (a gain left, a state not known, a store not the wiki's).
-func toJudge(p intentPart, f partFile, keys []storage.StoreKey) (bool, error) {
+// toJudge: whether part p (its file f) of the sequence id is to be
+// judged by its files: pending, in a store of keys; false with nil where
+// it is in place as noted or a loss left (logged with its store and
+// files, kept for an admin; the walk goes on), with an error where the
+// walk stops (a gain left, a state not known, a store not the wiki's).
+func toJudge(id string, p intentPart, f partFile, keys []storage.StoreKey) (bool, error) {
 	switch {
 	case p.placed():
 		return false, nil
 	case p.State == partLeft && f.loses():
+		oplog.Logf("A sequence %s has its part in the store %q left (changed meanwhile, never tried again), kept for an admin: %s", id, p.Store, strings.Join(f.rels(), ", "))
 		return false, nil
 	case p.State == partLeft:
 		return false, fmt.Errorf("its gain in the store %q was left, so nothing after it lands", p.Store)

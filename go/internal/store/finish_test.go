@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -848,10 +849,33 @@ func TestFinishSequencesHeadUnreadKeepsIntent(t *testing.T) {
 	finishPairingFromNone(t, st, dev, id)
 }
 
+// finishStderr: what f writes on standard error, Zonewiki's log among
+// it. It swaps os.Stderr, the process's: never from a test that runs in
+// parallel.
+func finishStderr(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stderr
+	os.Stderr = w
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	defer func() { os.Stderr = was }() // also where f stops the test
+	f()
+	w.Close()
+	return <-done
+}
+
 // A move whose loss was refused as changed ([landed, left]), the run
-// killed after the loss's note: the start removes the intent, and
-// writes no pairing (the move didn't complete).
-func TestFinishSequencesLeftLossRemovesIntent(t *testing.T) {
+// killed after the loss's note: each start keeps the intent for an
+// admin, writes no pairing (the move didn't complete) and logs the
+// sequence with the store and the files left.
+func TestFinishSequencesLeftLossKeepsIntent(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, l Landing) error {
 		switch {
@@ -867,11 +891,17 @@ func TestFinishSequencesLeftLossRemovesIntent(t *testing.T) {
 	if !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
 		t.Fatalf("intent %+v, want dev landed, main left", f.Parts)
 	}
-	finishStart(t, st)
-	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
-		t.Errorf("intents %v, want none", dirs)
+	id := filepath.Base(dir)
+	for range 2 {
+		log := finishStderr(t, func() { finishStart(t, st) })
+		if want := fmt.Sprintf(`A sequence %s has its part in the store "main" left`, id); !strings.Contains(log, want) || !strings.Contains(log, "main/index.md") {
+			t.Errorf("log %q, want %q and main/index.md", log, want)
+		}
+		if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
+			t.Errorf("intent %+v, want kept, dev landed, main left", f.Parts)
+		}
 	}
-	if p, ok := st.MovePairingOf("dev", movePairingHead(dev), filepath.Base(dir)); ok {
+	if p, ok := st.MovePairingOf("dev", movePairingHead(dev), id); ok {
 		t.Errorf("pairing %+v written for a move that didn't complete", p)
 	}
 	if sequenceFile(main, "main/index.md") != "# edited meanwhile\n" {
