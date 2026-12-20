@@ -342,3 +342,20 @@ func TestWalkFormatLinksHandEveryLink(t *testing.T) {
 		t.Errorf("handed %q, want %q", hrefs, w)
 	}
 }
+
+// An escaped markdown link is no link (\[a](x), [b\](x): the render shows
+// it as words): WalkFormatLinks doesn't hand its destination, nor
+// rewrite it; an even run of backslashes escapes nothing.
+func TestWalkFormatLinksLeaveEscapedMdLinks(t *testing.T) {
+	t.Parallel()
+	text := "\\[a](/page/a) [b\\](/page/b) \\\\[c](/page/c) [d \\[e](/page/d) \\![f](/page/f)"
+	var hrefs []string
+	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return strings.ToUpper(h), true }
+	want := "\\[a](/page/a) [b\\](/page/b) \\\\[c](/PAGE/C) [d \\[e](/PAGE/D) \\![f](/PAGE/F)"
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href); got != want {
+		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	}
+	if w := []string{"/page/c", "/page/d", "/page/f"}; !slices.Equal(hrefs, w) {
+		t.Errorf("handed %q, want %q", hrefs, w)
+	}
+}

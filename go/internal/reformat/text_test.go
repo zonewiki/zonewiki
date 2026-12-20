@@ -142,7 +142,8 @@ func TestReformatLinksInCodeUntouched(t *testing.T) {
 	pl := reformatLinksPlan(t)
 	text := "`[[idea]]` `[a](/page/idea)`\n```\n[[idea]] [b](/page/idea)\n```\n" +
 		"\\[[idea]] [[task:abcd1234]] [[Tasks: list=inbox]] [[#Top]] [[ ]]\n" +
-		"[d](https://example.com/idea) [e](#top) [f](pic.png) [g](/page/_tasks) [h](/uploads/dev/x.png) [i](notes/)\n"
+		"[d](https://example.com/idea) [e](#top) [f](pic.png) [g](/page/_tasks) [h](/uploads/dev/x.png) [i](notes/)\n" +
+		"\\[c](/page/idea)\n\n[b\\](spaces/dev/idea)\n\n\\[a](spaces/dev/idea)\n"
 	out, report := Text(pl, "spaces/dev/idea.md", text)
 	if out != text || report.Rewritten != 0 || report.Left != nil {
 		t.Errorf("got %q, %+v; want it as written, nothing reported", out, report)

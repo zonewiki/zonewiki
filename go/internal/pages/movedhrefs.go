@@ -44,7 +44,15 @@ type RelUploadRef struct {
 // the destination up to its first space (place.SpacedUploadLinks: one
 // the text around it can't tell where exists says its file is there).
 func relativeUploadRefs(masked string, exists func(target string) bool) []RelUploadRef {
+	return linkRefs(masked, exists, false)
+}
+
+// linkRefs: relativeUploadRefs' links, or, for the format (design-6c,
+// section 3), its own: a "](" or "]:" only where it opens a link's
+// destination (formatOpeners.opens), never more than the render takes.
+func linkRefs(masked string, exists func(target string) bool, format bool) []RelUploadRef {
 	var refs []RelUploadRef
+	var opens formatOpeners
 	spaced := map[int][2]int{} // a "](" at the key: the spaced target's span
 	for _, l := range place.SpacedUploadLinks(masked, exists) {
 		if t := masked[l.Start:l.End]; !strings.HasPrefix(t, "/") && strings.Contains(t, " ") {
@@ -53,6 +61,9 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []RelUpl
 	}
 	for i := 0; i+1 < len(masked); i++ {
 		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
+			continue
+		}
+		if format && !opens.opens(masked, i) {
 			continue
 		}
 		if t, ok := spaced[i]; ok {
@@ -66,6 +77,58 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []RelUpl
 	}
 	slices.SortStableFunc(refs, func(a, b RelUploadRef) int { return a.start - b.start })
 	return refs
+}
+
+// formatOpeners: the format's reading of the "](" and "]:" in a text, in
+// order: inactive, where the last link (not an image) found opens; a "["
+// before it opens none (CommonMark: no link holds a link).
+type formatOpeners struct{ inactive int }
+
+// opens: whether the "](" or "]:" at i in s (code masked; asked in order)
+// opens a destination the render takes: a "](" whose "]" closes a link's
+// or image's text, from the nearest "[" before it on its paragraph not
+// matched by a "]" (neither escaped by an odd run of backslashes: \[a](x)
+// and [b\](x) are words).
+func (o *formatOpeners) opens(s string, i int) bool {
+	if escapedAt(s, i) {
+		return false
+	}
+	if s[i+1] == ':' {
+		return true
+	}
+	j := linkOpener(s, i)
+	if j < 0 || j < o.inactive {
+		return false
+	}
+	if j == 0 || s[j-1] != '!' || escapedAt(s, j-1) {
+		o.inactive = j
+	}
+	return true
+}
+
+// linkOpener: where the "[" is that the "]" at i closes (as opens reads
+// it), searched back to the paragraph's start; -1: none.
+func linkOpener(s string, i int) int {
+	depth := 0
+	for j := i - 1; j >= 0; j-- {
+		switch c := s[j]; {
+		case c == '\n' && strings.TrimLeft(s[strings.LastIndexByte(s[:j], '\n')+1:j], " \t") == "":
+			return -1 // a blank line before j's line: another paragraph
+		case (c == ']' || c == '[') && escapedAt(s, j):
+		case c == ']':
+			depth++
+		case c == '[' && depth > 0:
+			depth--
+		case c == '[':
+			return j
+		}
+	}
+	return -1
+}
+
+// escapedAt: whether the byte at i in s follows an odd run of backslashes.
+func escapedAt(s string, i int) bool {
+	return (i-len(strings.TrimRight(s[:i], `\`)))%2 == 1
 }
 
 // mdDestination: the destination that follows p (just past a "](" or a

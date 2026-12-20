@@ -525,8 +525,7 @@ func WalkFormatLinks(text string, link func(wikilink string) string, href func(h
 	last := 0
 	for _, ix := range mdtext.WikilinkRE.FindAllStringIndex(text, -1) {
 		b.WriteString(text[last:ix[0]])
-		slashes := ix[0] - len(strings.TrimRight(text[:ix[0]], `\`))
-		if slashes%2 == 1 {
+		if escapedAt(text, ix[0]) {
 			b.WriteString(text[ix[0]:ix[1]])
 		} else {
 			b.WriteString(link(text[ix[0]:ix[1]]))
@@ -537,7 +536,7 @@ func WalkFormatLinks(text string, link func(wikilink string) string, href func(h
 	text = b.String()
 	b.Reset()
 	last = 0
-	for _, ref := range relativeUploadRefs(text, func(string) bool { return false }) {
+	for _, ref := range linkRefs(text, func(string) bool { return false }, true) {
 		if ref.start < last {
 			continue
 		}
