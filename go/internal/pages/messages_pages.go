@@ -157,6 +157,7 @@ const (
 	msgUndoWhatFiles      message = "files"
 	msgUndoWhatTaskFiles  message = "a list or a task's files"
 	MsgUndoMovedPage      message = "Change %s moved a page: rename it back instead."
+	msgUndoMovedFolder    message = "Change %s moved a folder: move it back instead."
 	msgUndoMovedList      message = "Change %s moved a list: move it back instead."
 	msgUndoMovedTask      message = "Change %s moved a task: move it back instead."
 	msgUndoMarkUnreadable message = "Change %s is one part of a change made in several places, and which one can't be read: Undo doesn't take it back alone."

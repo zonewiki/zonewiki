@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -26,9 +28,15 @@ func undoMovedPartAsked(t *testing.T, pg *Pages, user string, key storage.StoreK
 }
 
 // undoMovedPartCommit: rel (a wiki rel in the store key) written with
-// text and committed by hand in key's repository, its message the
-// subject and the trailer.
+// text and committed by hand in key's repository, its message "Update
+// <rel>" and the trailer.
 func undoMovedPartCommit(t *testing.T, pg *Pages, key storage.StoreKey, rel, text, trailer string) {
+	t.Helper()
+	undoMovedPartCommitSaying(t, pg, key, rel, text, "Update "+rel, trailer)
+}
+
+// undoMovedPartCommitSaying: undoMovedPartCommit with the subject.
+func undoMovedPartCommitSaying(t *testing.T, pg *Pages, key storage.StoreKey, rel, text, subject, trailer string) {
 	t.Helper()
 	path := filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -39,7 +47,7 @@ func undoMovedPartCommit(t *testing.T, pg *Pages, key storage.StoreKey, rel, tex
 	}
 	dir := filepath.FromSlash(string(key))
 	changesLogGit(t, pg, "-C", dir, "add", "-A")
-	changesLogGit(t, pg, "-C", dir, "commit", "-q", "-m", "Update "+rel, "-m", trailer)
+	changesLogGit(t, pg, "-C", dir, "commit", "-q", "-m", subject, "-m", trailer)
 }
 
 // A page moved from dev to main is two commits, each with the move's
@@ -104,5 +112,27 @@ func TestUndoZoneStepPartAllowed(t *testing.T) {
 	undoMovedPartCommit(t, pg, "dev", "dev/b.md", "# B\n\n#renamed\n", "Zone-Step: 0123456789abcdef")
 	if v, err := undoMovedPartAsked(t, pg, "alice", "dev"); err != nil {
 		t.Errorf("undo of %s, a Zone-Step part: %v", v, err)
+	}
+}
+
+// A folder moved from main to dev is refused in a folder's words, either
+// part, also a part that holds no page (its uploads alone): by the
+// part's subject, as the move wrote it.
+func TestUndoMovedFolderPartSaysFolder(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/notes/n": "# N\n", "main/notes/m": "# M\n"})
+	alice := access.AsUser("alice")
+	if _, _, _, err := pg.MoveFolderOp(sharedtest.HoldPages(t, pg), alice, "main/notes", "dev/notes", "", folderYes(pg, alice, "main/notes", "dev/notes")); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []storage.StoreKey{"dev", "main"} {
+		v, err := undoMovedPartAsked(t, pg, "alice", key)
+		if want := msgUndoMovedFolder.With(v.Short()).String(); err == nil || err.Error() != want {
+			t.Errorf("undo of %s's part of the folder's move: %v; want %q", key, err, want)
+		}
+	}
+	undoMovedPartCommitSaying(t, pg, "dev", "dev/_assets/p.png", "png", commitwords.FolderMovedHere.Say("dev/files"), "Zone-Move: 0123456789abcdef")
+	v, err := undoMovedPartAsked(t, pg, "alice", "dev")
+	if want := msgUndoMovedFolder.With(v.Short()).String(); err == nil || err.Error() != want {
+		t.Errorf("undo of a folder's part holding an upload alone: %v; want %q", err, want)
 	}
 }
