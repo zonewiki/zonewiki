@@ -482,9 +482,11 @@ var reformatImports = map[string]string{
 }
 
 // reformatTestImports: what the format's tests import besides: the
-// settings of a wiki's folder as a start reads them (store.SettingsIn).
+// settings of a wiki's folder as a start reads them (store.SettingsIn),
+// and a test wiki, whose PlaceOf Moved agrees with.
 var reformatTestImports = map[string]string{
-	"zonewiki/internal/store": "a wiki's settings and spaces' files read from its folder (SettingsIn), as the command will",
+	"zonewiki/internal/store":         "a wiki's settings and spaces' files read from its folder (SettingsIn), as the command will",
+	"zonewiki/internal/wiki/wikitest": "a running wiki whose PlaceOf the plan's Moved is checked against",
 }
 
 // refusalImports: the packages of Zonewiki a refusal (go/internal/refusal)

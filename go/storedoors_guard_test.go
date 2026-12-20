@@ -20,8 +20,6 @@ var storeForDoors = []string{
 	// Pure functions, and the error a held folder lock is (a constant, told by errors.Is).
 	"Environ", "ErrFolderTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatFile",
 	"ServerZone", "StateDirIn", "TrimNewlines",
-	// A stopped wiki's settings read from its folder, no store opened: the format (internal/reformat, go/format.go).
-	"SettingsIn",
 	// Locks of a file and of the wiki's folder, which main and a transfer take.
 	"LockFile", "LockFolder",
 }
@@ -45,6 +43,10 @@ var storeNotForDoors = []string{
 	// would flip the store under the open wiki (drafts, landings, the
 	// other store's checks): data loss.
 	"UseStore", "Opener",
+	// A stopped wiki's settings read straight from its folder, past the
+	// access layer and the settings in effect (users, password hashes):
+	// the format's alone (storeForMain, storeForReformatTests).
+	"SettingsIn",
 	// The session key's file (access), the mail's credentials (privacy), a
 	// throttle's key.
 	"SecretKey", "LoadMail", "PairKey",
@@ -76,7 +78,13 @@ var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "Open
 // pickStore), as it did through wiki.UseStore; not the web's or the
 // tools' code. Their sqlitestore-tagged tests call UseStore too
 // (storeForSQLiteTests).
-var storeForMain = []string{"UseStore", "Opener"}
+// The format (go/format.go) reads a stopped wiki's settings by SettingsIn.
+var storeForMain = []string{"UseStore", "Opener", "SettingsIn"}
+
+// storeForReformatTests: what the format's tests (internal/reformat) may
+// name of store: a wiki folder's settings read as the command reads them
+// (SettingsIn). Its code may not: the command hands it the settings.
+var storeForReformatTests = []string{"SettingsIn"}
 
 // storeForMainTests: what main's tests may name of store beside
 // storeForMain: the opener in use, which usestore_test.go checks.

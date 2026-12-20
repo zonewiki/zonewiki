@@ -59,6 +59,7 @@ type Plan struct {
 	Spaces   []Space
 	Orphans  []string
 	Former   []string
+	old      map[string]bool // the old head's files, as NewPlan was handed them (OldFile)
 	settings *people.Settings
 	renames  map[string]string
 }
@@ -77,10 +78,13 @@ func NewPlan(s *people.Settings, rels []string, renames map[string]string) (*Pla
 	if s == nil || len(s.Users) == 0 {
 		return nil, Refused{{"no-users", "the wiki has no users: it can't be formatted until it has one"}}
 	}
-	pl := &Plan{settings: s, renames: renames}
+	pl := &Plan{settings: s, renames: renames, old: map[string]bool{}}
+	for _, rel := range rels {
+		pl.old[rel] = true
+	}
 	var refused Refused
 	for _, file := range access.SpaceFilesUnread(s) {
-		refused = append(refused, Refusal{"space", file + " can't be read: make it readable (or remove it) first, so that no space is read as none"})
+		refused = append(refused, Refusal{"space", file + " can't be read: fix it by hand first, so that nothing it says is lost and no space is read as none"})
 	}
 	places := pl.spacesOf(rels)
 	refused = append(refused, pl.checkRenames(places)...)
@@ -114,6 +118,8 @@ func (pl *Plan) checkRenames(places []place.Place) Refused {
 	for _, old := range slices.Sorted(maps.Keys(pl.renames)) {
 		i := slices.IndexFunc(places, func(p place.Place) bool { return renameKey(p) == old })
 		switch {
+		case pl.renames[old] == "":
+			refused = append(refused, Refusal{"rename", "--rename " + old + "=: no new name"})
 		case i < 0:
 			refused = append(refused, Refusal{"rename", "--rename " + old + "=" + pl.renames[old] + ": the wiki has no such space"})
 		case reserved(pl.renamed(places[i])) || !nameable(pl.renamed(places[i])):
@@ -179,6 +185,11 @@ func (pl *Plan) layOut(rels []string) Refused {
 	return refused
 }
 
+// OldFile: rel (slash-separated, relative to the wiki, as spelled) is a
+// file of the old head the plan was made from: what a link's old side is
+// resolved against (6c2) before it is rewritten.
+func (pl *Plan) OldFile(rel string) bool { return pl.old[rel] }
+
 // Moved: where the old rel (slash-separated, relative to the wiki) goes
 // in the new layout: the store's key of the space the old layout reads
 // it in (access.OneStorePlaceOf: cleaned, its folders' names folded,
@@ -224,12 +235,15 @@ func (pl *Plan) moved(rel string) (key, folder, rest string, ok bool) {
 }
 
 // key: the store's key of the space p under the new layout, renamed as
-// the run says; false where it has none (a reserved name not renamed).
+// the run says; false where SpaceStores has no folder for it (a space
+// spaces, a private space home). Not what stops a reserved name: groups
+// and home have keys; table refuses those not renamed.
 func (pl *Plan) key(p place.Place) (string, bool) {
 	return place.SpaceStores.Folder(pl.renamed(p))
 }
 
-// renamed: p with the new name the run gives it, else as it is.
+// renamed: p with the new name the run gives it, else as it is (an
+// empty new name is none: checkRenames refuses it).
 func (pl *Plan) renamed(p place.Place) place.Place {
 	to := pl.renames[renameKey(p)]
 	switch {

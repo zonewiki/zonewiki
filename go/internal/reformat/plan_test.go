@@ -13,11 +13,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
+	"time"
 
-	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // reformatPlanSettings: the settings of a wiki folder of its own with the
@@ -149,28 +151,40 @@ func TestReformatMovedFoldsCase(t *testing.T) {
 // space's key as the new layout reads it (StoreOf), and that key is the
 // new layout's folder of the place the old layout reads the old rel in.
 func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
-	s := reformatPlanWiki(t)
-	rels := []string{"a.md", "private/alice/x.md", "spaces/dev/a/b.md", "spaces/Dev/c.md", "spaces/ops/x.md",
-		"spaces/~/alice/x.md", "spaces/~/Alice/y.md", "spaces/~/alice/journal/x.md", "spaces/~/alice/notes/x.md",
-		"spaces/~/bob/journal/x.md", "spaces/~/ghost/x.md", "spaces/x.md"}
-	pl, err := NewPlan(s, nil, nil)
+	wk, config := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
+	s, err := store.SettingsIn(filepath.Dir(filepath.Dir(config)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, old := range rels {
+	rels := []string{"a.md", "wiki-guide.md", "private/alice/x.md", "spaces/dev/a/b.md", "spaces/ops/x.md",
+		"spaces/~/alice/x.md", "spaces/~/alice/journal/x.md", "spaces/~/bob/notes/x.md",
+		"spaces/~/ghost/x.md", "spaces/x.md", "spaces/main/x.md"}
+	pl := reformatPlanOf(t, s, rels, nil)
+	var orphans []string
+	for _, old := range append(rels, "spaces/Dev/c.md", "Spaces/~/Alice/y.md") {
 		moved, ok := pl.Moved(old)
-		p := access.OneStorePlaceOf(s, old)
+		p := wk.Access.PlaceOf(old)
+		if p.Kind == place.OfGuide {
+			p = place.Everyone() // the guide lies in the main space's folder
+		}
 		want, has := place.SpaceStores.Folder(p)
 		if ok != has {
-			t.Errorf("%s: laid out %v, its place %+v has a folder %v", old, ok, p, has)
+			t.Errorf("%s: laid out %v, PlaceOf %+v has a folder %v", old, ok, p, has)
 			continue
 		}
 		if !ok {
+			if slices.Contains(rels, old) {
+				orphans = append(orphans, old)
+			}
 			continue
 		}
 		if key, _, in := place.StoreOf(place.SpaceStores, moved); !in || key != want {
 			t.Errorf("%s → %s: in store %q (%v), want %q", old, moved, key, in, want)
 		}
+	}
+	slices.Sort(orphans)
+	if !slices.Equal(pl.Orphans, orphans) || len(orphans) != 3 {
+		t.Errorf("orphans %q, want those PlaceOf reads as no one's: %q", pl.Orphans, orphans)
 	}
 }
 
@@ -205,6 +219,9 @@ func TestReformatTopPrivateGroupsUnderMain(t *testing.T) {
 	rels := []string{"private/alice/x.md", "groups/dev/y.md", "groups.md", "notes/z.md"}
 	pl := reformatPlanOf(t, reformatPlanWiki(t), rels, nil)
 	reformatPlanWants(t, pl, map[string]string{"private/alice/x.md": "main/private/alice/x.md", "groups/dev/y.md": "main/groups/dev/y.md"})
+	if !pl.OldFile("notes/z.md") || pl.OldFile("notes/y.md") {
+		t.Errorf("OldFile: notes/z.md %v, notes/y.md %v; want true, false", pl.OldFile("notes/z.md"), pl.OldFile("notes/y.md"))
+	}
 	if want := []string{"groups", "private"}; !slices.Equal(pl.Former, want) {
 		t.Errorf("former folders %q, want %q", pl.Former, want)
 	}
@@ -260,6 +277,7 @@ func TestReformatRenameMapsSpace(t *testing.T) {
 		{map[string]string{"groups": "spaces", "~alice/home": "diary"}, "rename"},
 		{map[string]string{"groups": "dev", "~alice/home": "diary"}, "collision"},
 		{map[string]string{"groups": "teams", "~alice/home": "index"}, "rename"},
+		{map[string]string{"groups": "teams", "~alice/home": "diary", "dev": ""}, "rename"},
 	} {
 		refused := reformatPlanRefused(t, s, nil, bad.renames)
 		if len(refused) != 1 || refused[0].Word != bad.word {
@@ -319,7 +337,8 @@ func TestReformatHooksChangeNothingYet(t *testing.T) {
 	if text, report := Text(pl, "a.md", "[[b]]\n"); text != "[[b]]\n" || report.Rewritten != 0 || report.Left != nil {
 		t.Errorf("Text: %q, %+v", text, report)
 	}
-	if err := State(pl, map[string]string{"main": "abc"}); err != nil {
-		t.Error(err)
+	old := fstest.MapFS{"config": {Data: []byte("x")}, "watch/alice.json": {Data: []byte("{}")}}
+	if out, err := State(pl, old, map[string]string{"main": "abc"}, time.Now()); err != nil || out.Write != nil || out.Archive != nil || out.Report != (StateReport{}) {
+		t.Errorf("State: %+v, %v; want every file copied as it is", out, err)
 	}
 }
