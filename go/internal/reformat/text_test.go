@@ -29,10 +29,10 @@ func reformatLinksPlan(t *testing.T) *Plan {
 	return reformatPlanOf(t, reformatPlanWiki(t), reformatLinksRels, nil)
 }
 
-// reformatLinksFound: every link of text as WalkUnescapedLinks finds it:
+// reformatLinksFound: every link of text as WalkFormatLinks finds it:
 // a wikilink whole, a markdown link by its href.
 func reformatLinksFound(text string) (wikilinks, hrefs []string) {
-	pages.WalkUnescapedLinks(text, func(m string) string {
+	pages.WalkFormatLinks(text, func(m string) string {
 		wikilinks = append(wikilinks, m)
 		return m
 	}, func(h string) (string, bool) {
@@ -96,13 +96,14 @@ func TestReformatLinksResolveToMoved(t *testing.T) {
 				newRel, _, newOK = place.ResolveHref(to, newH[0])
 			}
 			moved, laid := pl.Moved(oldRel)
+			there := oldIsPage(oldRel)
 			switch {
 			case len(report.Left) > 0:
-				if out != text || len(report.Left) != 1 || oldOK && laid {
+				if out != text || len(report.Left) != 1 || oldOK && laid && there {
 					t.Errorf("%s: %q left as %q, reported %q, though it resolves to %q, laid out as %q", src, text, out, report.Left, oldRel, moved)
 				}
-			case !oldOK || !laid:
-				t.Errorf("%s: %q (to %q, an orphan's or none) became %q, not reported", src, text, oldRel, out)
+			case !oldOK || !laid || !there:
+				t.Errorf("%s: %q (to %q, an orphan's, none or no page) became %q, not reported", src, text, oldRel, out)
 			case !newOK || newRel != moved:
 				t.Errorf("%s: %q opened %q, laid out as %q; written %q it opens %q (%v)", src, text, oldRel, moved, out, newRel, newOK)
 			case (out != text) != (report.Rewritten == 1):
@@ -119,7 +120,7 @@ func TestReformatLinksWrittenForTheirSpace(t *testing.T) {
 	pl := reformatLinksPlan(t)
 	for _, c := range []struct{ src, text, want string }{
 		{"spaces/dev/idea.md", "[[spaces/dev/Big Idea]] [[Meeting Notes]] [[meeting notes|M]] [[idea]]",
-			"[[Big Idea]] [[/main/Meeting Notes]] [[/main/meeting-notes|M]] [[/main/idea]]"},
+			"[[Big Idea]] [[/main/Meeting Notes]] [[meeting notes|M]] [[/main/idea]]"},
 		{"idea.md", "[[Meeting Notes]] [[/idea]] [[spaces/~/alice/journal/day#d]] | [[spaces/dev/idea\\|Dev]] |",
 			"[[Meeting Notes]] [[/main/idea]] [[/~/alice/journal/day#d]] | [[/dev/idea\\|Dev]] |"},
 		{"spaces/dev/notes/a.md", "[a](../idea.md) [b](/page/spaces/dev/idea) [c](/page/idea#x) [d](a)",
@@ -140,7 +141,7 @@ func TestReformatLinksWrittenForTheirSpace(t *testing.T) {
 func TestReformatLinksInCodeUntouched(t *testing.T) {
 	pl := reformatLinksPlan(t)
 	text := "`[[idea]]` `[a](/page/idea)`\n```\n[[idea]] [b](/page/idea)\n```\n" +
-		"\\[[idea]] \\[c](/page/idea) [[task:abcd1234]] [[Tasks: list=inbox]] [[#Top]] [[ ]]\n" +
+		"\\[[idea]] [[task:abcd1234]] [[Tasks: list=inbox]] [[#Top]] [[ ]]\n" +
 		"[d](https://example.com/idea) [e](#top) [f](pic.png) [g](/page/_tasks) [h](/uploads/dev/x.png) [i](notes/)\n"
 	out, report := Text(pl, "spaces/dev/idea.md", text)
 	if out != text || report.Rewritten != 0 || report.Left != nil {
@@ -194,8 +195,8 @@ func TestReformatLinkAboveSpaceTopAbsolute(t *testing.T) {
 }
 
 // A link to a private space's bare folder path names a page there, as
-// the old wiki opens it (/page/<slug> with no file opens its editor): a
-// page in its user's folder, so in their home space. A link to the
+// the old wiki opens it (/page/<slug> with no file opens its editor),
+// which the old head hasn't: left and reported (review 1, I1). A link to the
 // folder itself ("/page/<folder>/") is laid out as a folder (6c4a's
 // watched folders alike): a space's own folder is its top; one the new
 // layout refuses from the page (another space's), or that holds another
@@ -208,9 +209,12 @@ func TestReformatLinkToPrivateSpaceFolder(t *testing.T) {
 		left            []string
 	}{
 		{"idea.md", "[[spaces/~/alice/journal]] [j](/page/spaces/~/alice/journal)",
-			"[[/~/alice/home/journal]] [j](/page/~/alice/home/journal)", nil},
-		{"spaces/~/alice/journal/day.md", "[f](/page/spaces/~/alice/journal/) [g](/page/Spaces/~/Alice/journal/x/)",
-			"[f](/page/~/alice/journal/) [g](/page/~/alice/journal/x/)", nil},
+			"[[spaces/~/alice/journal]] [j](/page/spaces/~/alice/journal)", []string{"[[spaces/~/alice/journal]]", "/page/spaces/~/alice/journal"}},
+		{"spaces/~/alice/journal/day.md", "[f](/page/spaces/~/alice/journal/) [g](/page/Spaces/~/Alice/journal/x/) [h](../)",
+			"[f](/page/~/alice/journal/) [g](/page/Spaces/~/Alice/journal/x/) [h](../)", []string{"/page/Spaces/~/Alice/journal/x/", "../"}},
+		{"idea.md", "[a](spaces/dev/) [p](projects/)", "[a](spaces/dev/) [p](projects/)", []string{"spaces/dev/"}},
+		{"spaces/~/alice/todo.md", "[j](journal/)", "[j](journal/)", []string{"journal/"}},
+		{"spaces/dev/notes/a.md", "[u](../) [v](../notes/)", "[u](../) [v](../notes/)", nil},
 		{"spaces/dev/idea.md", "[d](/page/spaces/dev/) [m](/page/projects/) [t](/page/_tasks/)",
 			"[d](/page/dev/) [m](/page/projects/) [t](/page/_tasks/)", []string{"/page/projects/"}},
 		{"spaces/~/alice/todo.md", "[f](/page/spaces/~/alice/journal/) [a](/page/spaces/~/alice/) [o](/page/spaces/~/carol/) [s](/page/spaces/)",
@@ -222,5 +226,31 @@ func TestReformatLinkToPrivateSpaceFolder(t *testing.T) {
 		if out != c.want || !slices.Equal(report.Left, c.left) {
 			t.Errorf("%s: %q\n got %q, left %q\nwant %q, left %q", c.src, c.text, out, report.Left, c.want, c.left)
 		}
+	}
+}
+
+// Every link the render takes is walked (review 1): a reference
+// definition, raw HTML, a destination in "<…>", the site's own address
+// (written as the path; another site's as written), an even run of
+// backslashes before a wikilink; a link to a page the old head hasn't is
+// left and reported, an escaped wikilink as written.
+func TestReformatLinksEveryFormWalked(t *testing.T) {
+	s := reformatPlanWiki(t)
+	s.BaseURL = "https://wiki.example.org"
+	pl := reformatPlanOf(t, s, reformatLinksRels, nil)
+	text := "[x][r]\n\n[r]: /page/spaces/dev/idea\n[q]: spaces/dev/idea.md \"T\"\n" +
+		"<a href=\"/page/spaces/dev/idea#h\">i</a> [a](<spaces/dev/Big Idea>) " +
+		"[s](https://wiki.example.org/page/spaces/dev/idea) [o](https://other.example.org/page/spaces/dev/idea) " +
+		"\\\\[[spaces/dev/idea]] \\[[spaces/dev/idea]] [[nothing yet]] [n](spaces/dev/none)"
+	want := "[x][r]\n\n[r]: /page/dev/idea\n[q]: /page/dev/idea \"T\"\n" +
+		"<a href=\"/page/dev/idea#h\">i</a> [a](</page/dev/Big Idea>) " +
+		"[s](/page/dev/idea) [o](https://other.example.org/page/spaces/dev/idea) " +
+		"\\\\[[/dev/idea]] \\[[spaces/dev/idea]] [[nothing yet]] [n](spaces/dev/none)"
+	out, report := Text(pl, "idea.md", text)
+	if out != want {
+		t.Errorf("got  %q\nwant %q", out, want)
+	}
+	if left := []string{"[[nothing yet]]", "spaces/dev/none"}; !slices.Equal(report.Left, left) || report.Rewritten != 6 {
+		t.Errorf("reported %+v, want left %q, 6 rewritten", report, left)
 	}
 }

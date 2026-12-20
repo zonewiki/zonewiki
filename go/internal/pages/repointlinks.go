@@ -498,28 +498,35 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 // an image's; up to any #anchor, ?query or title) by what href returns
 // where ok, the link's words and the rest kept.
 func WalkLinks(text string, link func(wikilink string) string, href func(href string) (string, bool)) string {
-	return walkLinks(text, false, link, href)
-}
-
-// WalkUnescapedLinks: WalkLinks, but a link escaped by a backslash before
-// its "[" (\[[x]], \[a](x)), which the render shows as words and not
-// as a link, is not handed to link or href and stays as written (the
-// format step's: it rewrites only what is a link). A move's walk
-// (WalkLinks) still hands every one, as before.
-func WalkUnescapedLinks(text string, link func(wikilink string) string, href func(href string) (string, bool)) string {
-	return walkLinks(text, true, link, href)
-}
-
-// walkLinks: WalkLinks' walk; with unescaped, a link right after a
-// backslash is left as written (WalkUnescapedLinks).
-func walkLinks(text string, unescaped bool, link func(wikilink string) string, href func(href string) (string, bool)) string {
 	text, stash := mdtext.MaskCode(text)
-	escaped := func(start int) bool { return unescaped && start > 0 && text[start-1] == '\\' }
+	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, link)
+	text = replaceMdLinks(text, func(m mdLinkMatch) string {
+		if h, ok := href(m.href); ok {
+			return m.prefix + h + m.rest
+		}
+		return text[m.start:m.end]
+	})
+	return mdtext.UnmaskCode(text, stash)
+}
+
+// WalkFormatLinks: text with its links outside code re-pointed, the
+// format step's walk (design-6c): each wikilink, as written, replaced by
+// what link returns for it, but one escaped by an odd run of backslashes
+// before it (\\[[x]], which the render shows as words) left as written
+// and not handed; and every destination the render may take for a link
+// (relativeUploadRefs: a markdown link's or image's, in "<…>" or not, a
+// reference definition's, a raw-HTML link attribute's) replaced, up to
+// any ?query or #fragment, by what href returns where ok, the rest kept;
+// in raw HTML escaped for the attribute (AttrHref), left as written where
+// it can't be. A move's walk is WalkLinks, as before.
+func WalkFormatLinks(text string, link func(wikilink string) string, href func(href string) (string, bool)) string {
+	text, stash := mdtext.MaskCode(text)
 	var b strings.Builder
 	last := 0
 	for _, ix := range mdtext.WikilinkRE.FindAllStringIndex(text, -1) {
 		b.WriteString(text[last:ix[0]])
-		if escaped(ix[0]) {
+		slashes := ix[0] - len(strings.TrimRight(text[:ix[0]], `\`))
+		if slashes%2 == 1 {
 			b.WriteString(text[ix[0]:ix[1]])
 		} else {
 			b.WriteString(link(text[ix[0]:ix[1]]))
@@ -528,16 +535,34 @@ func walkLinks(text string, unescaped bool, link func(wikilink string) string, h
 	}
 	b.WriteString(text[last:])
 	text = b.String()
-	text = replaceMdLinks(text, func(m mdLinkMatch) string {
-		if escaped(m.start) {
-			return text[m.start:m.end]
+	b.Reset()
+	last = 0
+	for _, ref := range relativeUploadRefs(text, func(string) bool { return false }) {
+		if ref.start < last {
+			continue
 		}
-		if h, ok := href(m.href); ok {
-			return m.prefix + h + m.rest
+		dest := ref.Link
+		rest := ""
+		if i := strings.IndexAny(dest, "?#"); i >= 0 {
+			dest, rest = dest[:i], dest[i:]
 		}
-		return text[m.start:m.end]
-	})
-	return mdtext.UnmaskCode(text, stash)
+		if dest == "" {
+			continue // an anchor or a query alone: this page's
+		}
+		out, ok := href(dest)
+		if ok && ref.html {
+			out, ok = AttrHref(out+rest, ref.srcset)
+			rest = ""
+		}
+		if !ok {
+			continue
+		}
+		b.WriteString(text[last:ref.start])
+		b.WriteString(out + rest)
+		last = ref.end
+	}
+	b.WriteString(text[last:])
+	return mdtext.UnmaskCode(b.String(), stash)
 }
 
 // keptRefused: href, a relative href refused in source's text (from:

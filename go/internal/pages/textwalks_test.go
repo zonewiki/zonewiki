@@ -324,18 +324,21 @@ func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 	}
 }
 
-// WalkUnescapedLinks hands no link escaped by a backslash (the render
-// shows it as words) and leaves it as written; WalkLinks, a move's walk,
-// hands every one, as before.
-func TestWalkUnescapedLinksLeaveEscaped(t *testing.T) {
+// WalkFormatLinks hands every link the render may take: wikilinks but
+// one escaped by an odd run of backslashes, markdown destinations bare or
+// in "<…>", reference definitions and raw-HTML link attributes (escaped
+// for the attribute), each up to its ?query or #fragment; code stays.
+func TestWalkFormatLinksHandEveryLink(t *testing.T) {
 	t.Parallel()
-	text := "\\[[a]] [[b]] \\[x](/page/c) [y](/page/d) `[[e]]`"
+	text := "\\[[a]] \\\\[[b]] [x](/page/c#h) [y](<d e> \"T\")\n[r]: /page/f?q\n<a href=\"/page/g\">g</a> `[[e]]` `[z](/page/z)`"
 	link := func(m string) string { return "[[" + strings.ToUpper(m[2:len(m)-2]) + "]]" }
-	href := func(h string) (string, bool) { return strings.ToUpper(h), true }
-	if got, want := WalkUnescapedLinks(text, link, href), "\\[[a]] [[B]] \\[x](/page/c) [y](/PAGE/D) `[[e]]`"; got != want {
-		t.Errorf("WalkUnescapedLinks:\n got %q\nwant %q", got, want)
+	var hrefs []string
+	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return strings.ToUpper(h), true }
+	want := "\\[[a]] \\\\[[B]] [x](/PAGE/C#h) [y](<D E> \"T\")\n[r]: /PAGE/F?q\n<a href=\"/PAGE/G\">g</a> `[[e]]` `[z](/page/z)`"
+	if got := WalkFormatLinks(text, link, href); got != want {
+		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
 	}
-	if got, want := WalkLinks(text, link, href), "\\[[A]] [[B]] \\[x](/PAGE/C) [y](/PAGE/D) `[[e]]`"; got != want {
-		t.Errorf("WalkLinks:\n got %q\nwant %q", got, want)
+	if w := []string{"/page/c", "d e", "/page/f", "/page/g"}; !slices.Equal(hrefs, w) {
+		t.Errorf("handed %q, want %q", hrefs, w)
 	}
 }

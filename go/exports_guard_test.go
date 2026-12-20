@@ -146,7 +146,7 @@ var pagesNotUsedAbove = map[string]string{
 	"UploadRef.Srcset":             forTheFormatStep,
 	"AttrHref":                     forTheFormatStep,
 	"WalkLinks":                    forTheFormatStep,
-	"WalkUnescapedLinks":           forTheFormatStep,
+	"WalkFormatLinks":              forTheFormatStep,
 	"PageHref":                     "which markdown links may name a page, as MdLinkMisses checks them: the format step (design-6c, 6c2a) rewrites those alone",
 	"WalkUploads":                  forTheFormatStep,
 }

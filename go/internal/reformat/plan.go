@@ -64,6 +64,7 @@ type Plan struct {
 	Former   []string
 	old      map[string]bool // the old head's files, as NewPlan was handed them (OldFile)
 	new      map[string]bool // where Moved lays out each of them (newFile)
+	dirs     map[string]bool // the folders of the old head's files ("" the top; oldDir)
 	settings *people.Settings
 	renames  map[string]string
 }
@@ -82,9 +83,12 @@ func NewPlan(s *people.Settings, rels []string, renames map[string]string) (*Pla
 	if s == nil || len(s.Users) == 0 {
 		return nil, Refused{{"no-users", "the wiki has no users: it can't be formatted until it has one"}}
 	}
-	pl := &Plan{settings: s, renames: renames, old: map[string]bool{}, new: map[string]bool{}}
+	pl := &Plan{settings: s, renames: renames, old: map[string]bool{}, new: map[string]bool{}, dirs: map[string]bool{"": true}}
 	for _, rel := range rels {
 		pl.old[rel] = true
+		for dir := path.Dir(rel); dir != "." && !pl.dirs[dir]; dir = path.Dir(dir) {
+			pl.dirs[dir] = true
+		}
 	}
 	var refused Refused
 	for _, file := range access.SpaceFilesUnread(s) {
@@ -210,6 +214,9 @@ func (pl *Plan) OldFile(rel string) bool { return pl.old[rel] }
 // below it (spaces/~/alice holds spaces/~/alice/journal), its names
 // folded as the old layout reads them: no one folder of the new layout.
 func (pl *Plan) holdsSpace(folder string) bool {
+	if folder == "" {
+		return len(pl.Spaces) > 1 // the top holds spaces/
+	}
 	for _, sp := range pl.Spaces {
 		if sp.Old != "" && strings.HasPrefix(strings.ToLower(sp.Old), strings.ToLower(folder)+"/") {
 			return true
@@ -217,6 +224,10 @@ func (pl *Plan) holdsSpace(folder string) bool {
 	}
 	return false
 }
+
+// oldDir: folder (cleaned, "" the top) holds a file of the old head, as
+// spelled.
+func (pl *Plan) oldDir(folder string) bool { return pl.dirs[folder] }
 
 // newFile: rel (as the new layout spells it) is where Moved lays out a
 // file of the old head: what a link's new side is resolved against.

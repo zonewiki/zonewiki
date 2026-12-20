@@ -479,7 +479,7 @@ var peopleImports = map[string]string{
 var reformatImports = map[string]string{
 	"zonewiki/internal/access":    "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, SpacesKept, SpaceFilesUnread)",
 	"zonewiki/internal/mdtext":    "a wikilink's parts and what is a task's embed, as the move's walk reads them",
-	"zonewiki/internal/pages":     "the walks that find a text's links (WalkUnescapedLinks, PageHref): the format writes no pattern of its own (design-6c section 11)",
+	"zonewiki/internal/pages":     "the walks that find a text's links (WalkFormatLinks, PageHref): the format writes no pattern of its own (design-6c section 11)",
 	"zonewiki/internal/people":    "the settings the plan is made from",
 	"zonewiki/internal/place":     "both layouts' folders and keys, and the names the new one reserves",
 	"zonewiki/internal/shared":    "the watch file's types (SeenAt, PageMention, MarkReadUndo, SpaceAsk, Watched), which the watch files are re-keyed in",

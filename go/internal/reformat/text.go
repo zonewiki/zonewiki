@@ -22,20 +22,23 @@ type TextReport struct {
 
 // Text: the text of the page at oldRel (slash-separated, relative to the
 // wiki, as the old head names it) as the new layout needs it, its page
-// links rewritten by the plan pl: each wikilink and each markdown link
-// to a page ("/page/x", "x.md", "x"; pages.PageHref), outside code and
-// not escaped by a backslash (pages.WalkUnescapedLinks), is resolved as
-// the old layout reads it from oldRel (a wikilink's name first as
-// written where the old head has that file: OldFile), its rel laid out
-// by pl.Moved and written from where the page goes (place.Convert): a
-// link to a page of the same space inside it, one to another space's,
-// or above its space's top, from the top ([[/main/x]], "/page/main/x").
-// A link that already names that page from there stays as written. One
-// that resolves to nothing, to an orphan, or that the new layout can't
-// write is left as written and reported in Left (a wikilink whole, a
-// markdown link by its href), never changed. Task embeds, anchors alone,
-// external links, files and Zonewiki's own "_" pages are no page links:
-// as written, not reported. Uploads' links are 6c2b's.
+// links rewritten by the plan pl. Every link the render may take, outside
+// code (pages.WalkFormatLinks: wikilinks not escaped, markdown and
+// reference destinations, raw-HTML link attributes), that names a page
+// ("/page/x", "x.md", "x"; pages.PageHref) or a folder ("…/"), also by
+// the site's own address (the settings' base-url, written as the path),
+// is resolved as the old layout reads it from oldRel (a wikilink's name
+// first as written where the old head has that file), laid out by
+// pl.Moved (a folder as a folder) and written from where the page goes
+// (place.Convert): inside its space bare or relative, another space's or
+// above its space's top from the top ([[/main/x]], "/page/main/x"). A
+// link that already opens that page from there stays as written. One
+// that resolves to nothing or to a page or folder the old head hasn't,
+// to an orphan, or that the new layout can't write is left as written
+// and reported in Left (a wikilink whole, another link by its
+// destination), never changed. Task embeds, anchors alone, other sites,
+// files and Zonewiki's own "_" pages are no page links: as written, not
+// reported. Uploads' links are 6c2b's.
 func Text(pl *Plan, oldRel, text string) (string, TextReport) {
 	newRel, ok := pl.Moved(oldRel)
 	if !ok {
@@ -44,7 +47,7 @@ func Text(pl *Plan, oldRel, text string) (string, TextReport) {
 	from, _ := place.FromPage(place.OneStore, oldRel)
 	to, _ := place.FromPage(place.SpaceStores, newRel) // the zero From where it can't be: every link left
 	r := linkRewrite{pl: pl, from: from, to: to, convert: place.Convert(from, to, pl.Moved)}
-	out := pages.WalkUnescapedLinks(text, r.wikilink, r.href)
+	out := pages.WalkFormatLinks(text, r.wikilink, r.href)
 	return out, r.report
 }
 
@@ -68,16 +71,19 @@ func (r *linkRewrite) wikilink(m string) string {
 	}
 	oldIsPage := func(rel string) bool { return r.pl.OldFile(rel + ".md") }
 	newIsPage := func(rel string) bool { return r.pl.newFile(rel + ".md") }
-	if rel, ok := place.ResolveLink(r.from, page, oldIsPage); ok {
-		if newRel, ok := r.pl.Moved(rel); ok {
-			if same, ok := place.ResolveLink(r.to, page, newIsPage); ok && same == newRel {
-				return m
-			}
+	rel, ok := place.ResolveLink(r.from, page, oldIsPage)
+	if !ok || !oldIsPage(rel) {
+		r.left(m) // to nothing, or to a page the old head hasn't
+		return m
+	}
+	if newRel, ok := r.pl.Moved(rel); ok {
+		if same, ok := place.ResolveLink(r.to, page, newIsPage); ok && same == newRel {
+			return m
 		}
 	}
 	written, ok := r.convert.Link(page, oldIsPage)
 	if !ok {
-		r.report.Left = append(r.report.Left, m)
+		r.left(m)
 		return m
 	}
 	l.Page = written + escapes
@@ -85,58 +91,88 @@ func (r *linkRewrite) wikilink(m string) string {
 	return l.String()
 }
 
-// href: Text's answer for one markdown link's href, as written: the href
-// to write and true, or false where it stays as written.
+// href: Text's answer for one link's destination, as written: the
+// destination to write and true, or false where it stays as written.
 func (r *linkRewrite) href(href string) (string, bool) {
-	if !pages.PageHref(href) {
+	dest, site := r.sitePath(href)
+	switch {
+	case folderDest(dest):
+		return r.folderHref(href, dest, site)
+	case !pages.PageHref(dest):
 		return "", false
 	}
-	if strings.HasSuffix(href, "/") {
-		return r.folderHref(href)
-	}
-	rel, _, ok := place.ResolveHref(r.from, href)
+	rel, _, ok := place.ResolveHref(r.from, dest)
 	if ok && strings.HasPrefix(rel, "_") {
 		return "", false // Zonewiki's own folders and views (MdLinkMisses)
 	}
-	if ok {
-		if newRel, laid := r.pl.Moved(rel); laid {
-			if same, _, ok := place.ResolveHref(r.to, href); ok && same == newRel {
-				return "", false
-			}
+	if !ok || !r.pl.OldFile(rel+".md") {
+		return r.left(href)
+	}
+	if newRel, laid := r.pl.Moved(rel); laid && !site {
+		if same, _, ok := place.ResolveHref(r.to, dest); ok && same == newRel {
+			return "", false
 		}
 	}
-	out, ok := r.convert.Href(href)
+	out, ok := r.convert.Href(dest)
 	if !ok {
-		r.report.Left = append(r.report.Left, href)
-		return "", false
+		return r.left(href)
 	}
 	r.report.Rewritten++
 	return out, true
 }
 
-// folderHref: href's answer for "/page/<folder>/", a link to a folder:
-// the folder laid out as a folder, not as a page (a private space's bare
-// folder is that space's top, not a page in its user's home), written
-// "/page/<new folder>/". Left and reported where the folder is no one
-// folder of the new layout (an orphan's; one holding another space's
-// folder, as a user's holds their private spaces) or the new layout
-// refuses it from the page (another space's folder: place.RefusesHref).
-func (r *linkRewrite) folderHref(href string) (string, bool) {
-	folder := path.Clean(strings.TrimPrefix(href, "/page/"))
-	if strings.HasPrefix(folder, "_") {
+// sitePath: href as a path where it is by the site's own address (the
+// settings' base-url), and whether it was; else href as it is.
+func (r *linkRewrite) sitePath(href string) (string, bool) {
+	if base := r.pl.settings.BaseURL; base != "" && strings.HasPrefix(href, base+"/") {
+		return strings.TrimPrefix(href, base), true
+	}
+	return href, false
+}
+
+// folderDest: dest (a path, up to any ?query or #fragment) names a
+// folder of pages: "/page/<folder>/" or a relative path ending in "/";
+// not "/page/" alone, another site's, nor another path from the top.
+func folderDest(dest string) bool {
+	return strings.HasSuffix(dest, "/") && dest != "/page/" && !strings.Contains(dest, ":") && !strings.HasPrefix(dest, "//") &&
+		(!strings.HasPrefix(dest, "/") || strings.HasPrefix(dest, "/page/"))
+}
+
+// left: href left as written and reported.
+func (r *linkRewrite) left(href string) (string, bool) {
+	r.report.Left = append(r.report.Left, href)
+	return "", false
+}
+
+// folderHref: href's answer for dest, a link to a folder ("/page/<folder>/",
+// "notes/", "../"; by the site's address where site), resolved from the
+// page's old folder: the folder laid out as a folder, not as a page (a
+// private space's bare folder is that space's top, not a page in its
+// user's home), written "/page/<new folder>/" where it doesn't still open
+// as written. Left and reported where the old head has no such folder, it
+// is no one folder of the new layout (an orphan's; one holding another
+// space's folder, as a user's holds their private spaces, or the top) or
+// the new layout refuses it from the page (another space's:
+// place.RefusesHref).
+func (r *linkRewrite) folderHref(href, dest string, site bool) (string, bool) {
+	probe, _, ok := place.ResolveHref(r.from, dest+"page") // a name in the folder: the folder is its dir
+	folder := strings.TrimSuffix(path.Dir(probe), ".")
+	switch {
+	case ok && strings.HasPrefix(folder, "_"):
 		return "", false // Zonewiki's own folders and views (MdLinkMisses)
+	case !ok || !r.pl.oldDir(folder) || r.pl.holdsSpace(folder):
+		return r.left(href)
 	}
 	newFolder, ok := r.pl.Moved(folder)
-	if key, old, _, own := r.pl.moved(folder + "/page"); own && old == folder {
+	if key, old, _, own := r.pl.moved(path.Join(folder, "page")); own && old == folder {
 		newFolder, ok = key, true // a space's own folder: its store's whole
 	}
+	if same, _, sameOK := place.ResolveHref(r.to, dest+"page"); ok && !site && sameOK && path.Dir(same) == newFolder {
+		return "", false
+	}
 	out := "/page/" + newFolder + "/"
-	switch {
-	case ok && out == href:
-		return "", false
-	case !ok || r.pl.holdsSpace(folder) || place.RefusesHref(r.to, out):
-		r.report.Left = append(r.report.Left, href)
-		return "", false
+	if !ok || place.RefusesHref(r.to, out) {
+		return r.left(href)
 	}
 	r.report.Rewritten++
 	return out, true
