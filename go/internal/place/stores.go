@@ -5,6 +5,7 @@ package place
 
 import (
 	"strings"
+	"unicode"
 	"zonewiki/internal/mdtext"
 )
 
@@ -90,4 +91,38 @@ func (l StoreLayout) PromotedSlug(folder, name, date string) string {
 		return mdtext.PromotedSlug(folder, name, date)
 	}
 	return l.Slug(strings.TrimRight(folder, " /") + "/" + inner)
+}
+
+// StoreWord: a word of a text that is a rel of a store, as it was spelt.
+type StoreWord struct {
+	Word  string // the word as written, without quotes, brackets or trailing punctuation
+	Store string // the key of the store it is a rel of (StoreOf), its case folded
+}
+
+// StoreWords: the words of text that are rels of a store of l, in the
+// order they stand, each with its store key. A word ends at white space,
+// a quote, a bracket or a comma or semicolon, and loses trailing
+// punctuation; it is read by its spelling alone, its case folded
+// (FoldName), so a text over-names a store, never under: "Dev/plan" is a
+// rel of "dev", "read/write" one of the store "read" (whether the word
+// means a path is not asked). Under OneStore there are none: the one
+// store "" is no word's.
+func (l StoreLayout) StoreWords(text string) []StoreWord {
+	if l != SpaceStores {
+		return nil
+	}
+	var found []StoreWord
+	for _, w := range strings.FieldsFunc(text, endsStoreWord) {
+		w = strings.TrimRight(w, ".:!?")
+		if key, _, ok := StoreOf(l, FoldName(w)); ok {
+			found = append(found, StoreWord{Word: w, Store: key})
+		}
+	}
+	return found
+}
+
+// endsStoreWord: whether r ends a word of StoreWords: white space, a
+// quote (plain or typographic), a bracket, a comma or a semicolon.
+func endsStoreWord(r rune) bool {
+	return unicode.IsSpace(r) || strings.ContainsRune("\"'`“”‘’„«»()[]{}<>,;", r)
 }

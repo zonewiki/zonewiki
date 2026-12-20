@@ -122,3 +122,43 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		}
 	}
 }
+
+// The words of a text that are a store's rels (design-4 4.1): by
+// spelling, case folded, ended by white space, quotes, brackets and
+// trailing punctuation.
+func TestStoreWordsFindsEachStoresRels(t *testing.T) {
+	t.Parallel()
+	l := place.SpaceStores
+	type w = place.StoreWord
+	for _, c := range []struct {
+		text string
+		want []w
+	}{
+		{"Move main/a.md to dev/b.md", []w{{"main/a.md", "main"}, {"dev/b.md", "dev"}}},
+		{"Move ~/alice/home/x.md and ~/alice/journal/y.md.", []w{{"~/alice/home/x.md", "~/alice/home"}, {"~/alice/journal/y.md", "~/alice/journal"}}},
+		{`See "dev/plan", (main/x), [dev/y]; done!`, []w{{"dev/plan", "dev"}, {"main/x", "main"}, {"dev/y", "dev"}}},
+		{"‘dev/plan’: Dev/Plan?", []w{{"dev/plan", "dev"}, {"Dev/Plan", "dev"}}},
+		{"update read/write now", []w{{"read/write", "read"}}},
+		{"no rel here, main/ nor spaces/dev/x or ~/alice/x", nil},
+		{"", nil},
+	} {
+		got := l.StoreWords(c.text)
+		if len(got) != len(c.want) {
+			t.Errorf("%q: got %v, want %v", c.text, got, c.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("%q: word %d is %v, want %v", c.text, i, got[i], c.want[i])
+			}
+		}
+	}
+}
+
+// Under OneStore no word is a store's rel.
+func TestStoreWordsNoneUnderOneStore(t *testing.T) {
+	t.Parallel()
+	if got := place.OneStore.StoreWords("Move main/a.md to dev/b.md and ~/alice/home/x"); got != nil {
+		t.Errorf("OneStore found %v", got)
+	}
+}
