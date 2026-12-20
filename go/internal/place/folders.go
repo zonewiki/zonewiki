@@ -121,7 +121,10 @@ func (l StoreLayout) PrivateSpaceFolder(user, space string) (string, bool) {
 // them ("spaces/~/alice"; "~/alice", beside ~/alice/home and
 // ~/alice/journal), what names all of a user's private pages at once (a
 // removed user's) and holds their private spaces' folders. False where
-// PrivateSpaceFolder keeps no private space for the user.
+// PrivateSpaceFolder keeps no private space for the user. The user's
+// name is the caller's to check (a user's, UserNameRE): an empty one, or
+// one with a "/" (Alice/..), names a folder above every user's
+// ("spaces/~" under OneStore), so all of their private pages.
 func (l StoreLayout) PrivateStoresFolder(user string) (string, bool) {
 	folder, ok := l.PrivateSpaceFolder(user, "x")
 	if !ok {
