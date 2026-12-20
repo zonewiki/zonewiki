@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -378,16 +379,56 @@ func TestFormatLeftoversKeepStateOut(t *testing.T) {
 	}
 }
 
+// Where the exclude rules aren't written (.git a gitdir file, which
+// history.ExcludeState leaves alone, as root too) and .gitignore lacks
+// .zone, P1 stops before it commits: .zone's files left uncommitted are
+// never taken into the history, a dry run stops the same, and the head
+// is the one before.
+func TestFormatLeftoversStateRefused(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, ".gitignore", "")
+	gitdir := filepath.Join(t.TempDir(), "git")
+	if err := os.Rename(filepath.Join(dir, ".git"), gitdir); err != nil {
+		t.Fatal(err)
+	}
+	formatFrameWrite(t, dir, ".git", "gitdir: "+gitdir+"\n")
+	formatFrameWrite(t, gitdir, "info/exclude", "")
+	head := func() string {
+		out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	was := head()
+	for _, args := range [][]string{{"--unserved", "--dry-run"}, {"--unserved"}} {
+		code, _, errs := formatStageRun(t, getenv, nil, args...)
+		if code != formatExitStaged || !strings.Contains(errs, "stopped: state:") || !strings.Contains(errs, ".zone/") {
+			t.Errorf("%v: exit %d: %s", args, code, errs)
+		}
+		if now := head(); now != was {
+			t.Errorf("%v: the head moved: %s", args, now)
+		}
+	}
+}
+
 // formatStageSignalEnv: where the test binary, run again by
 // TestFormatSignalBeforeSwitchLeavesWikiAsWas, finds its wiki and step.
 const formatStageSignalEnv = "ZONE_FORMAT_SIGNAL_TEST"
 
 // A real SIGTERM or SIGHUP partway through the stage (the format the
 // test binary again, held at a step) removes the stage and the journal,
-// exits 4 and says so: the wiki byte for byte as it was.
+// exits 4 and says so: the wiki byte for byte as it was. A SIGHUP the
+// run was started with ignored (nohup) doesn't stop it.
 func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 	if env := os.Getenv(formatStageSignalEnv); env != "" {
 		dir, step, _ := strings.Cut(env, "\n")
+		step, nohup := strings.CutSuffix(step, "\nnohup")
+		hold := time.Minute
+		if nohup {
+			signal.Ignore(syscall.SIGHUP)
+			hold = time.Second // the SIGHUP's time to stop it, were it caught
+		}
 		getenv := func(k string) string {
 			if k == "ZONE_DATA" {
 				return dir
@@ -398,20 +439,25 @@ func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 		r.atStep = func(s string) error {
 			if s == step {
 				fmt.Println("at", s)
-				time.Sleep(time.Minute)
+				time.Sleep(hold)
 			}
 			return nil
 		}
 		t.Fatalf("not stopped: exit %d", r.main(wiki.NewWiki(), getenv))
 	}
 	for _, c := range []struct {
-		step string
-		sig  syscall.Signal
-	}{{"repos", syscall.SIGTERM}, {"state", syscall.SIGTERM}, {"verified", syscall.SIGHUP}} {
+		step  string
+		sig   syscall.Signal
+		nohup bool
+	}{{"repos", syscall.SIGTERM, false}, {"state", syscall.SIGTERM, false}, {"verified", syscall.SIGHUP, false}, {"verified", syscall.SIGHUP, true}} {
 		dir, _ := formatFrameWiki(t)
 		before := formatStageSnapshot(t, dir)
 		cmd := exec.Command(os.Args[0], "-test.run=^TestFormatSignalBeforeSwitchLeavesWikiAsWas$")
-		cmd.Env = append(os.Environ(), formatStageSignalEnv+"="+dir+"\n"+c.step)
+		env := formatStageSignalEnv + "=" + dir + "\n" + c.step
+		if c.nohup {
+			env += "\nnohup"
+		}
+		cmd.Env = append(os.Environ(), env)
 		var errs bytes.Buffer
 		cmd.Stderr = &errs
 		out, err := cmd.StdoutPipe()
@@ -431,6 +477,12 @@ func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 		}
 		_ = cmd.Process.Signal(c.sig)
 		err = cmd.Wait()
+		if c.nohup {
+			if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(errs.String(), "staged and verified, but this build doesn't switch yet") {
+				t.Errorf("nohup: ended %v: %s", err, errs.String())
+			}
+			continue
+		}
 		if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != formatExitStaged || !strings.Contains(errs.String(), "stopped: signal: the format was stopped before the switch: the stage is removed, the wiki is as it was") {
 			t.Errorf("%s: ended %v: %s", c.step, err, errs.String())
 		}

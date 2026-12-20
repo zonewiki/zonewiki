@@ -94,15 +94,17 @@ type transferStop struct {
 // writing into the folder cleanup removes. The returned function ends
 // that, once the command is done.
 func onInterrupt(cleanup func()) (*transferStop, func()) {
-	return onInterruptExit(130, cleanup, os.Interrupt, syscall.SIGTERM)
+	return onInterruptExit(130, nil, cleanup, os.Interrupt, syscall.SIGTERM)
 }
 
 // onInterruptExit: onInterrupt, its exit code code (the format's 4: the
-// wiki as it was), on the signals sigs (the format's SIGHUP too: an ssh
-// closed). A command that writes files of its own between its git
-// calls holds stop.running while it writes each (the format's stage), so
-// that cleanup never runs beside such a write.
-func onInterruptExit(code int, cleanup func(), sigs ...os.Signal) (*transferStop, func()) {
+// wiki as it was), on the signals sigs (the format's SIGHUP too, unless
+// ignored: an ssh closed). A command that writes files of its own
+// between its git calls holds stop.running while it writes each (the
+// format's stage), so that cleanup never runs beside such a write;
+// waiting, where not nil, says what the stop waits for before it takes
+// stop.running.
+func onInterruptExit(code int, waiting, cleanup func(), sigs ...os.Signal) (*transferStop, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	stop := &transferStop{ctx: ctx}
 	ch, done := make(chan os.Signal, 1), make(chan struct{})
@@ -111,6 +113,9 @@ func onInterruptExit(code int, cleanup func(), sigs ...os.Signal) (*transferStop
 		select {
 		case <-ch:
 			cancel() // gitrepo kills git's group
+			if waiting != nil {
+				waiting()
+			}
 			stop.running.Lock()
 			cleanup()
 			os.Exit(code)

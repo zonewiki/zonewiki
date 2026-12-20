@@ -289,8 +289,8 @@ var gitArgsToday = map[string]int{
 	"transfer.go exportRun.cloneWiki":          2,
 	"transfer.go importRun.fetchHistory":       2,
 	"transfer.go notInGit":                     1,
-	"formatstage.go formatRun.commitLeftovers": 1,
-	"formatstage.go formatRun.commitLeft":      1, // P1's add and commit, let finish (no stop context): never killed in the live repo // the format's stage (P1-P5): the old repo's leftovers committed, its head listed; each space's repo made and verified (transferGit)
+	"formatstage.go formatRun.commitLeftovers": 1, // the format's stage (P1-P5): the old repo's leftovers committed, its head listed; each space's repo made and verified (transferGit)
+	"formatstage.go formatRun.commitLeft":      1, // P1's add and commit, let finish (no stop context): never killed in the live repo
 	"formatstage.go formatRun.git":             1,
 	"formatstage.go formatRun.headFiles":       2,
 	"formatstage.go formatRun.stageRepos":      3,

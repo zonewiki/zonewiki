@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"slices"
@@ -29,6 +30,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
+	"zonewiki/internal/people"
 	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
@@ -92,10 +94,19 @@ func (r *formatRun) journalPath() string {
 // its exit code. A signal removes the stage and exits 4 (onInterruptExit);
 // a stop (stage's error) does the same here.
 func (r *formatRun) runStage() int {
-	stop, done := onInterruptExit(formatExitStaged, func() {
+	waiting := func() {
+		if r.committingLeft.Load() {
+			fmt.Fprintln(r.stderr, "stopping: waiting for the commit of the files left uncommitted…")
+		}
+	}
+	sigs := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) { // nohup's run goes on once the ssh closes
+		sigs = append(sigs, syscall.SIGHUP)
+	}
+	stop, done := onInterruptExit(formatExitStaged, waiting, func() {
 		r.unstage()
 		fmt.Fprintln(r.stderr, "stopped: signal: the format was stopped before the switch: the stage is removed, "+r.asWas())
-	}, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	}, sigs...)
 	defer done()
 	r.stop = stop
 	staged, err := r.stage()
@@ -235,6 +246,9 @@ func (r *formatRun) commitLeftovers() (tasks bool, err error) {
 			left = append(left, entry[3:])
 		}
 	}
+	if i := slices.IndexFunc(left, func(p string) bool { return strings.HasPrefix(p, people.StateDirName+"/") }); i >= 0 { // the exclude not written (history.ExcludeState says nothing of it): fail closed
+		return false, formatStop("state", "%s is left uncommitted and not ignored: .zone's files never go into the history (their exclude rule, which a start writes, is missing)", left[i])
+	}
 	tasks = slices.ContainsFunc(left, tasksyntax.IsTaskFile)
 	if len(left) == 0 || r.dryRun {
 		return tasks, nil
@@ -246,6 +260,8 @@ func (r *formatRun) commitLeftovers() (tasks bool, err error) {
 // finish (a signal waits for it, writing) rather than killed in the live
 // repository, where it would leave .git/index.lock behind.
 func (r *formatRun) commitLeft(n int) error {
+	r.committingLeft.Store(true)
+	defer r.committingLeft.Store(false)
 	repo := gitrepo.Repo{Dir: r.data, Env: zonewikiCommitter(time.Now().Unix()), Sync: r.sync}
 	for _, args := range [][]string{{"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "-m", commitwords.SavedBeforeFormat.Say(strconv.Itoa(n))}} {
 		if res := repo.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout}, args...); res.Code != 0 {
