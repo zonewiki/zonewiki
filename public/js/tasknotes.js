@@ -42,10 +42,13 @@ async function fetchNotesPreview() {
   } catch (_) { notesPreview.textContent = 'Could not render the preview'; }
 }
 const previewing = () => !!notesPreview && !notesPreview.hidden;
-// The page the edited task's texts (notes, comments) complete as if on.
+// The page the edited task's texts (notes, comments) complete as if on,
+// following the List field as chosen.
 app.taskTextPage = () => {
   const id = document.getElementById('task-edit-id' + app.sfx)?.value;
-  return taskTextPage(id ? app.st.tasks.find(t => t.id === id) : null, app.appEl?.dataset.privateFolder, app.editPrivate());
+  // listGoing: null while the List field names the task's own list.
+  return taskTextPage(id ? app.st.tasks.find(t => t.id === id) : null, app.appEl?.dataset.privateFolder, app.editPrivate(),
+    (app.listGoing?.() ?? null) !== null);
 };
 // Another list, another space its links resolve from: shown again.
 app.listSelect?.addEventListener('change', () => { if (previewing()) fetchNotesPreview(); });

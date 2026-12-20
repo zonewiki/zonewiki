@@ -46,11 +46,13 @@ export function linkFromPage(page) {
 
 // The page a task's text (its notes, a comment) completes as if on: one
 // of the task's space (its "space") where that is a store's key under the
-// page's layout, so offers are written and chosen as from there, as the
-// server resolves its links; else, under one store and for a new task, one
-// of privateFolder (the user's) for a private task, '' (no page) for others.
-export function taskTextPage(task, privateFolder, isPrivate) {
-  const page = task?.space ? `${task.space}/task` : '';
+// page's layout and the dialog's List field still names the task's list
+// (not moved), so offers are written and chosen as from there, as the
+// server resolves its links; else (one store, a new task, one moved to
+// another list) one of privateFolder (the user's) where the list chosen
+// is private (isPrivate), '' (no page: the shared pages) for others.
+export function taskTextPage(task, privateFolder, isPrivate, moved = false) {
+  const page = task?.space && !moved ? `${task.space}/task` : '';
   if (page && storeOf(layoutOf(document.body?.dataset), page)?.key === task.space) return page;
   return isPrivate && privateFolder ? `${privateFolder}/task` : '';
 }

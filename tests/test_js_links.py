@@ -234,3 +234,14 @@ def test_a_tasks_text_completes_from_the_tasks_space():
     # A private space's task writes a page of the personal space with its space.
     got = completion_fix1("spaces", ["~/alice/home/idea"], "out(C.newPageOffers('idea', ['~/alice/home/idea'], { page: C.taskTextPage({space: '~/alice/journal'}, '~/alice/home', true) }));")
     assert {"value": "/~/alice/home/idea", "label": "~/alice/home/idea"} in got
+
+
+def test_a_moved_tasks_text_completes_from_the_list_chosen():
+    # The dialog's List field names another list than the task's: its saved
+    # space no longer counts, the chosen list's privacy does (isPrivate).
+    body = "out([C.taskTextPage({space: '~/alice/home'}, '~/alice/home', false, true), C.taskTextPage({space: 'dev'}, '~/alice/home', true, true), C.taskTextPage({space: 'dev'}, '~/alice/home', false, false)]);"
+    assert completion_fix1("spaces", [], body) == ["", "~/alice/home/task", "dev/task"]
+    got = completion_fix1("spaces", ["~/alice/journal/je", "main/e"], "out(C.pageMatches('e', { page: C.taskTextPage({space: '~/alice/home'}, '~/alice/home', false, true) }));")
+    assert got == ["main/e"]
+    # The dialog says moved by listGoing (null: the task's own list).
+    assert "app.editPrivate(),\n    (app.listGoing?.() ?? null) !== null);" in (REPO / "public" / "js" / "tasknotes.js").read_text(encoding="utf-8")
