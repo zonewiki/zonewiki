@@ -18,3 +18,15 @@ func TestVersionIndexTakesOnlyAGitIDsStart(t *testing.T) {
 		}
 	}
 }
+
+// ShortID shows an id carried as a string as a person sees it: a git
+// commit's whole id its first 7, a SQLite store's number (or a prefix
+// already cut) as it is.
+func TestShortIDCutsOnlyAGitCommitsWholeID(t *testing.T) {
+	sha := "0123456789abcdef0123456789abcdef01234567"
+	for id, want := range map[string]string{sha: "0123456", "412": "412", sha[:12]: sha[:12], "": ""} {
+		if got := ShortID(id); got != want {
+			t.Errorf("ShortID(%q) = %q, want %q", id, got, want)
+		}
+	}
+}

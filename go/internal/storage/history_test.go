@@ -9,7 +9,7 @@ import (
 )
 
 // A version is shown short only where it is a git commit's whole id
-// (SHA-1 or SHA-256); any other as it is.
+// (SHA-1 or SHA-256); any other as it is, by ShortVersion and v.Short alike.
 func TestShortVersionCutsOnlyACommitsWholeID(t *testing.T) {
 	t.Parallel()
 	sha1, sha256 := "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -20,6 +20,9 @@ func TestShortVersionCutsOnlyACommitsWholeID(t *testing.T) {
 	} {
 		if got := ShortVersion(v); got != want {
 			t.Errorf("ShortVersion(%q) = %q, want %q", v, got, want)
+		}
+		if got := v.Short(); got != want {
+			t.Errorf("Version(%q).Short() = %q, want %q", v, got, want)
 		}
 	}
 }
