@@ -23,8 +23,8 @@ import (
 // DeletedPage is a page in git history but not on disk.
 type DeletedPage struct {
 	Slug, Title, Sha, Date string
-	parent                 string    // the commit before the deletion, which has the page's last text
-	at                     time.Time // when the deletion was made, which orders the stores' lists
+	parent                 storage.Version // the commit before the deletion (of the store the name lies in), which has the page's last text
+	at                     time.Time       // when the deletion was made, which orders the stores' lists
 	// to: the page the commit Sha renamed it to ("" for a delete): a move
 	// to another place is a delete in the place it left, a rename inside
 	// one place none (movedOut), and hides no older delete of the name.
@@ -262,9 +262,9 @@ func deletedPagesOf(l place.StoreLayout, removals []storage.Removal, day func(ti
 			continue
 		}
 		deleted[slug] = rm.To == ""
-		p := DeletedPage{Slug: slug, Sha: string(rm.Version), Date: day(rm.At), at: rm.At, parent: string(rm.Parent), to: strings.TrimSuffix(rm.To, ".md")}
+		p := DeletedPage{Slug: slug, Sha: string(rm.Version), Date: day(rm.At), at: rm.At, parent: rm.Parent, to: strings.TrimSuffix(rm.To, ".md")}
 		if title, ok := deletedTitleOf(rm.Text, rm.TextErr, slug); ok {
-			titles[p.parent+":"+slug] = title
+			titles[string(p.parent)+":"+slug] = title
 		}
 		out = append(out, p)
 	}
@@ -307,7 +307,7 @@ func deletedPageName(l place.StoreLayout, slug string) bool {
 // under deletions' lock.
 func (pg *Pages) addDeletedTitles(ctx context.Context, pages []DeletedPage) {
 	for i, p := range pages {
-		key := p.parent + ":" + p.Slug
+		key := string(p.parent) + ":" + p.Slug
 		title, ok := pg.deletions.titles[key]
 		if !ok {
 			text, err := pg.deletedTextAt(ctx, p)
@@ -339,7 +339,7 @@ func (pg *Pages) deletedTextAt(ctx context.Context, p DeletedPage) (string, erro
 	if err != nil {
 		return "", err
 	}
-	return h.TextAt(ctx, storage.Version(p.parent), p.Slug+".md")
+	return h.TextAt(ctx, p.parent, p.Slug+".md")
 }
 
 // LastDeletion: what Deleted Pages lists for the page slug: the newest
@@ -485,5 +485,5 @@ func (pg *Pages) NoRestoreWhy(user access.Asker, slug string) string {
 // as it was last (CanSeeInHistoryAt of its last version, whose title the
 // list shows): the list shows no other.
 func (pg *Pages) readsDeleted(user access.Asker, p DeletedPage) bool {
-	return pg.CanSeeInHistoryAt(user, p.Slug+".md", p.parent)
+	return pg.CanSeeInHistoryAt(user, p.Slug+".md", string(p.parent))
 }

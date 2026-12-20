@@ -256,16 +256,7 @@ func (pg *Pages) startScan(pages []pagefiles.PageFile, keys []storage.StoreKey) 
 	if whole {
 		keys = pg.HistoryKeys()
 	}
-	want := make(map[storage.StoreKey]map[string]bool, len(keys))
-	for _, key := range keys {
-		want[key] = map[string]bool{}
-	}
-	for _, p := range pages {
-		rel := p.Slug + ".md"
-		if key, _, err := pg.HistoryOfRel(rel); err == nil && want[key] != nil {
-			want[key][rel] = true
-		}
-	}
+	want := pg.scanWants(pages, keys)
 	lc.done, lc.deadline = done, time.Now().Add(history.LastCommitWait)
 	if whole {
 		lc.Pages, lc.at = nil, nil
@@ -299,6 +290,23 @@ func (pg *Pages) startScan(pages []pagefiles.PageFile, keys []storage.StoreKey) 
 		maps.Copy(lc.Pages, pages)
 		maps.Copy(lc.at, at)
 	}()
+}
+
+// scanWants: the pages' files a scan of the stores keys looks for, by
+// store: each in the store its rel lies in, none of a store not among
+// keys (every key has its set, empty too).
+func (pg *Pages) scanWants(pages []pagefiles.PageFile, keys []storage.StoreKey) map[storage.StoreKey]map[string]bool {
+	want := make(map[storage.StoreKey]map[string]bool, len(keys))
+	for _, key := range keys {
+		want[key] = map[string]bool{}
+	}
+	for _, p := range pages {
+		rel := p.Slug + ".md"
+		if key, _, err := pg.HistoryOfRel(rel); err == nil && want[key] != nil {
+			want[key][rel] = true
+		}
+	}
+	return want
 }
 
 // scanHistories: the history of each store of want, taken before the

@@ -84,7 +84,6 @@ var versionsMadeToday = map[string]int{
 	"internal/content/undo.go ApplyUndo":              1, // the undo's own commit, read back in the plan's store (plan.Store beside it)
 	"internal/history/versions.go ShortID":            1, // printing alone: a page door's id or a last commit's, as a person is shown it
 	"internal/pages/deletedpages.go DeletedTitle":     1, // a deleted page's parent, from the store's own removal, carried by the deleted page's view
-	"internal/pages/deletedpages.go addDeletedTitles": 1, // as DeletedTitle
 	"internal/pages/deletedpages.go deletedRemovals":  1, // the deletion scan's last head (a mark kept as text)
 	"internal/pages/deletedpages.go deletedTexts":     1, // as deletedRemovals
 	"internal/pages/lastchange.go lastCommitsSince":   2, // the last-change scan's heads (marks kept as text)
@@ -95,7 +94,6 @@ var versionsMadeToday = map[string]int{
 	"internal/pages/pageopsundo.go undoFilesOf":       1, // as parentOf, with its store's key beside it
 	"internal/pages/versions.go DiffRange":            2, // two entries of the page's log
 	"internal/pages/versions.go TextBefore":           1, // an entry of the page's log
-	"internal/tasks/tasksetup.go TasksChecked":        1, // the tasks' checked mark (one head until R5)
 }
 
 // Outside the store's own packages (storage, router, store, gitstore,

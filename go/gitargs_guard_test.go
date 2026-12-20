@@ -59,7 +59,9 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 }
 
 // gitArgsCallers: what runs git with an argument list: the store's and
-// gitrepo's functions, and each function declared above them that takes
+// gitrepo's functions, and each function declared above them (and above
+// the git store, whose History is the operation a layer asks: its Changes
+// takes a list of ids, not git's arguments) that takes
 // ...string or []string and hands it on to one of them in its arguments
 // (f(args...), f(append(own, args...)...), f(paths, …); and so on, until
 // none is new). Not one that makes its own list of what it is handed.
@@ -91,8 +93,8 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 	for grew := true; grew; {
 		grew = false
 		for name, f := range s.files {
-			if strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/gitrepo/") {
-				continue
+			if strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/gitstore/") || strings.HasPrefix(name, "internal/gitrepo/") {
+				continue // where git's lists are written: their operations (the git store's History) are what a layer above asks
 			}
 			for _, d := range f.Decls {
 				fd, ok := d.(*ast.FuncDecl)
@@ -255,11 +257,10 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // (frozen), import and export's (another repository than the wiki's),
 // and stty.
 var gitArgsToday = map[string]int{
-	"internal/router/renamed.go renamed.Changes": 1, // not git: a store's changes by id ([]storage.Version) handed on to the store's own Changes, renamed
-	"internal/people/users.go EchoOff":           1, // stty, not git: a password typed at the terminal isn't echoed
-	"transfer.go checkedOutSize":                 1, // import and export: another repository than the wiki's (transferGit)
-	"transfer.go exportRun.cloneWiki":            2,
-	"transfer.go importRun.fetchHistory":         2,
-	"transfer.go notInGit":                       1,
-	"transfer.go transferGit":                    1,
+	"internal/people/users.go EchoOff":   1, // stty, not git: a password typed at the terminal isn't echoed
+	"transfer.go checkedOutSize":         1, // import and export: another repository than the wiki's (transferGit)
+	"transfer.go exportRun.cloneWiki":    2,
+	"transfer.go importRun.fetchHistory": 2,
+	"transfer.go notInGit":               1,
+	"transfer.go transferGit":            1,
 }
