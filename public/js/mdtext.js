@@ -129,6 +129,36 @@ function cut(s, sep) {
   return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + sep.length)];
 }
 
+// StoreLayout.MainHolds: rel is in the main space's folder under layout,
+// by its names alone: under OneStore its first name is no "spaces" (case
+// folded, as Go's EqualFold), under SpaceStores its store is main's and it
+// is clean there.
+export function mainHolds(layout, rel) {
+  if (layout === ONE_STORE) return cut(rel, '/')[0].toUpperCase().toLowerCase() !== SPACES;
+  const s = layout === SPACE_STORES && storeOf(layout, rel);
+  return !!s && s.key === MAIN_SPACE && cleanRel(s.inner);
+}
+
+// StoreLayout.InUserFolder: p is in a user's folder under layout, as
+// spelled ("spaces/~/alice/…", "~/alice/…").
+export function inUserFolder(layout, p) {
+  const prefix = layout === ONE_STORE ? `${SPACES}/${USER_MARK}/` : layout === SPACE_STORES ? `${USER_MARK}/` : null;
+  return prefix !== null && p.startsWith(prefix) && p.length > prefix.length && p[prefix.length] !== '/';
+}
+
+// The folder of the space the page rel is in where that is a user's or a
+// group's, as the editor's data-folder names it (StoreLayout.LinkedFolder):
+// under OneStore by its first names ("spaces/~/alice", "spaces/dev"; a
+// private space's is no part of what the rel tells), under SpaceStores
+// its store's key ("~/alice/journal", "dev"); '' for the main space's and
+// no one's.
+const oneStoreFolderRE = new RegExp(`^${SPACES}/(?:${USER_MARK}/[^/]+|[^${USER_MARK}/][^/]*)(?=/)`);
+export function spaceFolderOf(layout, rel) {
+  if (layout === ONE_STORE) return oneStoreFolderRE.exec(rel)?.[0] || '';
+  const s = layout === SPACE_STORES && storeOf(layout, rel);
+  return s && s.key !== MAIN_SPACE && cleanRel(s.inner) ? s.key : '';
+}
+
 // place.spaceKey: key is a space's store key under SpaceStores.
 const spaceKey = key => storeOf(SPACE_STORES, key + '/x')?.key === key;
 

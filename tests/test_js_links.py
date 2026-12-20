@@ -174,3 +174,46 @@ def test_every_preview_names_the_page_it_renders_for():
     for name, line in calls:
         assert "/api/preview?page=" in line, f"{name}: {line.strip()}"
     assert "note_lists: [app.listGoing" in (js / "tasknotes.js").read_text(encoding="utf-8")
+
+
+def completion_fix1(layout: str, pages: list, body: str):
+    """What the JavaScript body (with C, completion.js, in scope, the body's
+    layout and /api/pages answering pages) writes as JSON with out(value)."""
+    script = (
+        f"globalThis.document = {{ body: {{ dataset: {json.dumps({'layout': layout} if layout == 'spaces' else {})} }} }};"
+        f"globalThis.fetch = async () => ({{ json: async () => {json.dumps(pages)} }});"
+        f"const C = await import({json.dumps(_completion().as_uri())});"
+        "C.loadWikiPages(); await new Promise(r => setTimeout(r, 0));"
+        "const out = v => process.stdout.write(JSON.stringify(v));" + body
+    )
+    run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    return json.loads(run.stdout)
+
+
+@pytest.mark.parametrize("layout, pages, shared, group, mine", [
+    ("one", ["xe", "spaces/~/alice/secret-e", "spaces/dev/plan-e"], "xe", "spaces/dev/x", "spaces/~/alice/y"),
+    ("spaces", ["main/xe", "~/alice/home/secret-e", "dev/plan-e"], "main/xe", "dev/x", "~/alice/home/y"),
+])
+def test_completion_offers_only_what_every_reader_of_the_text_sees(layout, pages, shared, group, mine):
+    # On a shared page no private page and no group's; on a group's page
+    # that group's (first) and the shared ones; on a private page all.
+    got = completion_fix1(layout, pages, "out([%s].map(p => C.pageMatches('e', { page: p })));"
+                          % ", ".join(json.dumps(p) for p in (shared, group, mine, None)))
+    assert got[0] == [pages[0]]
+    assert got[1] == [pages[2], pages[0]]
+    assert sorted(got[2]) == sorted(pages) and sorted(got[3]) == sorted(pages)
+
+
+def test_main_holds_and_in_user_folder_agree_with_place():
+    # Their twins in place/folders.go, by the rows testdata/folders.json
+    # records for both layouts.
+    table = json.loads((TABLE.parent / "folders.json").read_text(encoding="utf-8"))
+    rows = [r for r in table["rows"] if r["fn"] in ("MainHolds", "InUserFolder")]
+    assert rows
+    fns = {"MainHolds": "mainHolds", "InUserFolder": "inUserFolder"}
+    got = run_js("out(%s.map(([fn, l, p]) => T[fn](l, p)));" % json.dumps(
+        [[fns[r["fn"]], l, r["in"][0]] for r in rows for l in LAYOUTS]))
+    want = [r[l][0] for r in rows for l in LAYOUTS]
+    bad = [(r["fn"], l, r["in"][0]) for (r, l), g, w in zip([(r, l) for r in rows for l in LAYOUTS], got, want) if g != w]
+    assert not bad

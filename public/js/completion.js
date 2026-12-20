@@ -1,9 +1,8 @@
 import { sharingOn } from './actions.js';
-import { ONE_STORE, fromNowhere, fromPage, layoutOf, linkFor, toSlug } from './mdtext.js';
-import { MAIN_SPACE, SPACES, USER_MARK, USERS } from './layout.js';
+import { ONE_STORE, fromNowhere, fromPage, inUserFolder, layoutOf, linkFor, mainHolds, spaceFolderOf, toSlug } from './mdtext.js';
+import { MAIN_SPACE, SPACES, USER_MARK } from './layout.js';
 
 // The folders spaces/… as regexps, built from layout.js.
-const privateFolderRE = new RegExp(`^${SPACES}/(?:${USER_MARK}/[^/]+|[^${USER_MARK}/][^/]*)(?=/)`);
 const nameInSpacesRE = new RegExp(`^[/]|^${SPACES}/`, 'i');
 const groupPageRE = new RegExp(`^${SPACES}/[^${USER_MARK}/][^/]*/`);
 
@@ -141,26 +140,27 @@ function inCode(before) {
   return fences % 2 === 1 || (line.match(/`/g) || []).length % 2 === 1;
 }
 
-// Page slugs to offer: those every reader of the text sees. On a private
-// page all the user sees; on a group's page the shared ones and that
-// group's; on a shared page (or text on no page) the shared ones. where:
-// { page (the text's page: its slug, '' for none, null: not known),
+// Page slugs to offer: those every reader of the text sees, as the
+// page's layout places them (mdtext.js inUserFolder, mainHolds). On a
+// private page all the user sees; on a group's page the shared ones and
+// that group's; on a shared page (or text on no page) the shared ones.
+// where: { page (the text's page: its slug, '' for none, null: not known),
 // folder (the editor's data-folder, or undefined) }.
 function offered(where) {
-  const slug = where.page;
-  if (slug === null || slug.startsWith(`${USERS}/`)) return wikiPages;
+  const slug = where.page, layout = layoutOf(document.body?.dataset);
+  if (slug === null || inUserFolder(layout, slug)) return wikiPages;
   const own = privateFolder(where);   // a group's folder here, or ''
-  return wikiPages.filter(p => !p.startsWith(`${SPACES}/`) || own && p.startsWith(own + '/'));
+  return wikiPages.filter(p => mainHolds(layout, p) || own && p.startsWith(own + '/'));
 }
 
 // The folder of the private or the group's page being edited
-// ("spaces/~/alice", "spaces/dev"), or ''. The editor names its page's
-// (data-folder): a private space's ("spaces/~/alice/journal") is no part
-// of the path a slug alone tells.
+// ("spaces/~/alice", "spaces/dev"; under a store per space "~/alice/home",
+// "dev"), or '' (mdtext.js spaceFolderOf). The editor names its page's
+// (data-folder): under one store a private space's
+// ("spaces/~/alice/journal") is no part of the path a slug alone tells.
 function privateFolder(where) {
   if (where.folder !== undefined) return where.folder;
-  const m = privateFolderRE.exec(where.page || '');
-  return m ? m[0] : '';
+  return spaceFolderOf(layoutOf(document.body?.dataset), where.page || '');
 }
 
 // `[[idea` on a private page or a group's: a new page in its folder. It comes first (so
