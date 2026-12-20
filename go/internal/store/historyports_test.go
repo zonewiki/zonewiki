@@ -130,3 +130,56 @@ func portSince(st *Store, v string, folders ...string) ([]storage.Change, error)
 	}
 	return portChanges(st, storage.LogAsk{In: scope, After: storage.Version(v), Max: 1})
 }
+
+// portChangesOf: History's Changes of the versions ids, by id, moves
+// found or not (the reads CommitsChanges, CommitsRenames and RenamedTo
+// made before R5 removed them).
+func portChangesOf(st *Store, ids []string, moves bool) (map[string]storage.Change, error) {
+	h, ctx, cancel, err := st.history()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	vs := make([]storage.Version, 0, len(ids))
+	for _, id := range ids {
+		vs = append(vs, storage.Version(id))
+	}
+	out := map[string]storage.Change{}
+	err = h.Changes(ctx, vs, storage.ChangesAsk{Moves: moves}, func(c storage.Change) bool {
+		out[string(c.ID)] = c
+		return true
+	})
+	return out, err
+}
+
+// portMoves: what each of cs moved, old → new, by id (a merge's none).
+func portMoves(cs map[string]storage.Change) map[string]map[string]string {
+	got := map[string]map[string]string{}
+	for id, c := range cs {
+		for _, f := range c.Files {
+			if f.How == storage.Moved && len(c.Parents) < 2 {
+				if got[id] == nil {
+					got[id] = map[string]string{}
+				}
+				got[id][f.From] = f.Rel
+			}
+		}
+	}
+	return got
+}
+
+// portRenamedTo: the file version v moved to make rel ("": none) and the
+// lines the move added and deleted, as History's Log of rel up to v
+// gives them; an error where the history couldn't say.
+func portRenamedTo(st *Store, v, rel string) (added, deleted int, old string, err error) {
+	cs, err := portChanges(st, storage.LogAsk{Rel: rel, Upto: storage.Version(v), Max: 1, Files: true, Moves: true, Lines: true})
+	if err != nil || len(cs) == 0 || string(cs[0].ID) != v {
+		return 0, 0, "", err
+	}
+	for _, f := range cs[0].Files {
+		if f.Rel == rel && f.How == storage.Moved {
+			return max(f.Added, 0), max(f.Deleted, 0), f.From, nil
+		}
+	}
+	return 0, 0, "", nil
+}

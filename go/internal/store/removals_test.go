@@ -1,9 +1,9 @@
-// What the history says about files taken away: the commits that deleted
-// a file or renamed it, and the file's last text before (Deleted Pages,
-// docs/spec/navigation.md, reads its pages from them). Facts only: which
-// of them are pages, whose place they left and who may read them is
-// content's and access's. Each asks the git store's History
-// (storage.History's Deleted, Change, TextAt), within GitTimeout.
+// What the history says about files taken away, as the store's tests read
+// it of one history: the commits that deleted a file or renamed it, and
+// the file's last text before. The store's own RemovedTexts and Removed
+// came here with R5 (no code of Zonewiki called them, and they read one
+// history where a wiki kept in several stores has one per store); Deleted
+// Pages reads each store's history itself (pages/deletedpages.go).
 
 package store
 
@@ -27,8 +27,6 @@ type Removal struct{ Sha, Parent, Date, Path, To string }
 // (storage.History's Deleted). ok false where the history couldn't read
 // one, or has no such removal in HEAD's line (any longer): the others'
 // texts given.
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
 func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 	texts, ok = make([]string, len(rs)), true
 	asked := map[string][]int{} // each removal's indexes in rs
@@ -69,8 +67,6 @@ func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 // line that changed rel). ok false otherwise, for a sha that isn't a
 // commit id, and where the history couldn't say whether sha has rel (a
 // failed read is no "absent") or where it went.
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
 func (st *Store) Removed(sha, rel string) (to, version string, ok bool) {
 	if !history.ShaRE.MatchString(sha) {
 		return "", "", false

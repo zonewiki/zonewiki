@@ -1,6 +1,7 @@
 // The wiki's history as the layers of the store read it: the git store's
 // History (storage.History), each read within GitTimeout. What a version
-// holds and did is asked of it directly (versionreads.go, deletedhistory.go).
+// holds and did is asked of it directly (Access.HistoryIn, the history of
+// the version's store; versionreads.go lists a version's files).
 
 package store
 

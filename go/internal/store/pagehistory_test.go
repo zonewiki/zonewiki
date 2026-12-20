@@ -124,20 +124,20 @@ func TestFileLogSaysWhenGitCant(t *testing.T) {
 	}
 }
 
-// What commits renamed, old → new, from one git; a commit that renamed
-// nothing has none, and what isn't a commit's id isn't asked.
-func TestCommitsRenamesOfSeveralCommits(t *testing.T) {
+// What commits renamed, old → new, from one git's Changes; a commit that
+// renamed nothing has none, and none asked reads none.
+func TestChangesFindTheMovesOfSeveralCommits(t *testing.T) {
 	t.Parallel()
 	st := pageHistoryRepo(t)
 	created := pageHistoryWrite(t, st, "a.md", "# A\nsome text to find again\n", "Create a")
 	moved := pageHistoryRename(t, st, "a.md", "b/a.md")
-	got := st.CommitsRenames([]string{created, moved, "--all"})
+	cs, err := portChangesOf(st, []string{created, moved}, true)
 	want := map[string]map[string]string{moved: {"a.md": "b/a.md"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("%v, want %v", got, want)
+	if got := portMoves(cs); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%v %v, want %v", got, err, want)
 	}
-	if got := st.CommitsRenames(nil); len(got) != 0 {
-		t.Errorf("none asked: %v", got)
+	if got, err := portChangesOf(st, nil, true); err != nil || len(got) != 0 {
+		t.Errorf("none asked: %v %v", got, err)
 	}
 }
 
@@ -166,9 +166,10 @@ func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 		t.Fatalf("a's log: %+v %v", log, err)
 	}
 	got["Log"] = fmt.Sprintf("+%d -%d", log[1].Files[0].Added, log[1].Files[0].Deleted)
-	added, deleted, old, err := st.RenamedTo(renamed, "b.md")
+	added, deleted, old, err := portRenamedTo(st, renamed, "b.md")
 	got["RenamedTo"] = fmt.Sprintf("%s +%d -%d %v", old, added, deleted, err)
-	got["CommitsRenames"] = fmt.Sprint(st.CommitsRenames([]string{renamed}))
+	cs, err := portChangesOf(st, []string{renamed}, true)
+	got["CommitsRenames"] = fmt.Sprint(portMoves(cs), err)
 	return got
 }
 

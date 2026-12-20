@@ -41,11 +41,14 @@ func versionReadsNone(st *Store, wrote, changed, moved string) []string {
 	say("TextAt", err == nil)
 	_, err = portBlob(st, changed, "u.bin")
 	say("OpenAt", err == nil)
-	say("CommitsChanges", len(st.CommitsChanges([]string{moved})) != 0)
-	say("CommitsRenames", len(st.CommitsRenames([]string{moved})) != 0)
-	_, _, _, err = st.RenamedTo(moved, "b.md")
+	_, err = portChangesOf(st, []string{moved}, false)
+	say("Changes", err == nil)
+	_, err = portChangesOf(st, []string{moved}, true)
+	say("Changes with moves", err == nil)
+	_, _, _, err = portRenamedTo(st, moved, "b.md")
 	say("RenamedTo", err == nil)
-	say("HistoryOf", st.HistoryOf("b.md", 2) != nil)
+	_, err = portIDs(st, storage.LogAsk{Rel: "b.md", Max: 2})
+	say("Log of a file", err == nil)
 	_, err = portChanges(st, storage.LogAsk{In: storage.Whole(), After: storage.Version(wrote), Files: true})
 	say("Log after a version", err == nil)
 	_, err = portChanges(st, storage.LogAsk{In: storage.Whole(), Files: true})
@@ -93,13 +96,13 @@ func TestVersionReadsAnswer(t *testing.T) {
 	if got := FilesOf(versionReadsChange(t, st, moved)); len(got) != 2 || got[0].Path != "a.md" || got[0].Kind != 'D' || got[1].Path != "b.md" || got[1].Kind != 'A' {
 		t.Errorf("FilesOf the move: %+v", got)
 	}
-	if got := st.CommitsChanges([]string{changed, "--all"}); len(got) != 1 || len(got[changed]) != 1 || got[changed][0].Kind != 'M' {
-		t.Errorf("CommitsChanges: %+v", got)
+	if cs, err := portChangesOf(st, []string{changed}, false); err != nil || len(cs) != 1 || len(FilesOf(cs[changed])) != 1 || FilesOf(cs[changed])[0].Kind != 'M' {
+		t.Errorf("Changes: %+v %v", cs, err)
 	}
-	if added, deleted, old, err := st.RenamedTo(moved, "b.md"); old != "a.md" || added != 0 || deleted != 0 || err != nil {
+	if added, deleted, old, err := portRenamedTo(st, moved, "b.md"); old != "a.md" || added != 0 || deleted != 0 || err != nil {
 		t.Errorf("RenamedTo: %s +%d -%d %v", old, added, deleted, err)
 	}
-	if _, _, old, err := st.RenamedTo(changed, "b.md"); old != "" || err != nil {
+	if _, _, old, err := portRenamedTo(st, changed, "b.md"); old != "" || err != nil {
 		t.Errorf("RenamedTo of a commit that didn't touch b.md: %q %v", old, err)
 	}
 	if got, err := portIDs(st, storage.LogAsk{In: storage.Whole(), Max: 2}); err != nil || !slices.Equal(got, []string{moved, changed}) {
@@ -107,9 +110,6 @@ func TestVersionReadsAnswer(t *testing.T) {
 	}
 	if got, err := portIDs(st, storage.LogAsk{In: storage.Whole(), Max: 3}); err != nil || len(got) != 3 || got[0] != moved || got[1] != changed || slices.Contains(got, wrote) {
 		t.Errorf("the latest three, newest first: %v %v", got, err)
-	}
-	if st.HistoryOf("b.md", 0) != nil {
-		t.Error("none asked: some")
 	}
 }
 
@@ -144,7 +144,8 @@ func TestVersionReadsRefuseWhereTheHistoryCant(t *testing.T) {
 
 // Where the history can't give a version's own commit (its log fails),
 // Change says it couldn't, never a commit with no parent; where the count
-// of a move's lines fails, RenamedTo is an error, never "no rename".
+// of a move's lines fails, the log of the moved file is an error, never
+// "no rename".
 func TestVersionReadsRefuseWhereOnePartFails(t *testing.T) {
 	st, _, changed, moved := versionReadsRepo(t)
 	deletedHistoryFailingGit(t, "--no-walk")
@@ -156,20 +157,20 @@ func TestVersionReadsRefuseWhereOnePartFails(t *testing.T) {
 	} else {
 		cancel()
 	}
-	if got := st.HistoryOf("b.md", 3); !slices.Equal(got, []string{moved}) {
-		t.Errorf("HistoryOf b, its log readable: %v", got)
+	if got, err := portIDs(st, storage.LogAsk{Rel: "b.md", Max: 3}); err != nil || !slices.Equal(got, []string{moved}) {
+		t.Errorf("the log of b, readable: %v %v", got, err)
 	}
 
 	deletedHistoryFailingGit(t, "diff-tree")
-	if added, deleted, old, err := st.RenamedTo(moved, "b.md"); err == nil {
+	if added, deleted, old, err := portRenamedTo(st, moved, "b.md"); err == nil {
 		t.Errorf("RenamedTo: %s +%d -%d", old, added, deleted)
 	}
 }
 
 // A merge whose one parent sees a move of x.md to y.md and whose other
-// sees x.md removed lists x.md once in CommitsChanges, as git's list of
+// sees x.md removed lists x.md once in FilesOf, as git's list of
 // each parent's files, each file once, did.
-func TestCommitsChangesOfAMergeListsEachFileOnce(t *testing.T) {
+func TestFilesOfAMergeListEachFileOnce(t *testing.T) {
 	t.Parallel()
 	st := pageHistoryRepo(t)
 	text := "# X\nsome lines to keep it the same file\nand more of them\n"
@@ -188,7 +189,11 @@ func TestCommitsChangesOfAMergeListsEachFileOnce(t *testing.T) {
 	git("rm", "-q", "x.md")
 	git("commit", "-q", "-m", "Merge side, x gone")
 	merge := pageHistoryHead(t, st)
-	got := st.CommitsChanges([]string{merge})[merge]
+	cs, err := portChangesOf(st, []string{merge}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := FilesOf(cs[merge])
 	seen := map[string]int{}
 	for _, f := range got {
 		seen[f.Path]++
@@ -198,15 +203,15 @@ func TestCommitsChangesOfAMergeListsEachFileOnce(t *testing.T) {
 	}
 }
 
-// A page of 400 versions: CommitsChanges and CommitsRenames (a page
-// history's, every version of the page) cost about what one diff-tree
+// A page of 400 versions: the history's Changes of them all, moves found
+// or not (a page history's, every version of the page), cost about what one diff-tree
 // --stdin of them all costs, as before B6.4a2b (once a Change a version,
 // 5 s against 12 ms: owed point 8). The limit is 20 times that one
 // diff-tree, but never under a second: the Go side runs under -race and
 // beside pytest in ./run.sh test, which slows it and not git, so 20 times
 // a 12 ms diff-tree failed now and then (2026-12-13: 258.8 ms against
 // 253.6 ms); a second still catches the 5 s.
-func TestCommitsChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
+func TestChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
 	st := pageHistoryRepo(t)
 	n := 400
 	var b strings.Builder
@@ -226,17 +231,22 @@ func TestCommitsChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
 	}
 	one := time.Since(start)
 	start = time.Now()
-	got := st.CommitsChanges(shas)
+	got, err := portChangesOf(st, shas, false)
 	changes := time.Since(start)
+	if err != nil {
+		t.Fatal(err)
+	}
 	start = time.Now()
-	st.CommitsRenames(shas)
+	if _, err := portChangesOf(st, shas, true); err != nil {
+		t.Fatal(err)
+	}
 	renames := time.Since(start)
-	t.Logf("%d versions: one diff-tree %v, CommitsChanges %v, CommitsRenames %v", n, one, changes, renames)
+	t.Logf("%d versions: one diff-tree %v, Changes %v, with moves %v", n, one, changes, renames)
 	if len(got) != n {
 		t.Errorf("%d of %d versions answered", len(got), n)
 	}
 	if limit := max(20*one, time.Second); changes > limit || renames > limit {
-		t.Errorf("CommitsChanges %v, CommitsRenames %v of %d versions; one diff-tree %v", changes, renames, n, one)
+		t.Errorf("Changes %v, with moves %v of %d versions; one diff-tree %v", changes, renames, n, one)
 	}
 }
 
@@ -252,9 +262,9 @@ func versionReadsGit(t *testing.T, st *Store, args ...string) string {
 }
 
 // Where the history's read fails after it handed out some commits (git's
-// log gives them all, then fails), CommitsChanges and CommitsRenames have
-// none: never the commits read before the failure as all there is.
-func TestCommitsChangesFailingPartWayHaveNone(t *testing.T) {
+// log gives them all, then fails), Changes is an error, moves found or
+// not: never the commits read before the failure as all there is.
+func TestChangesFailingPartWayRefuse(t *testing.T) {
 	st, wrote, changed, moved := versionReadsRepo(t)
 	real, err := exec.LookPath("git")
 	if err != nil {
@@ -267,11 +277,10 @@ func TestCommitsChangesFailingPartWayHaveNone(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	shas := []string{wrote, changed, moved}
-	if got := st.CommitsChanges(shas); len(got) != 0 {
-		t.Errorf("CommitsChanges: %v, want none", got)
-	}
-	if got := st.CommitsRenames(shas); len(got) != 0 {
-		t.Errorf("CommitsRenames: %v, want none", got)
+	for _, moves := range []bool{false, true} {
+		if got, err := portChangesOf(st, shas, moves); err == nil {
+			t.Errorf("Changes (moves %v): %v, want an error", moves, got)
+		}
 	}
 }
 

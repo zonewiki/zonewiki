@@ -8,7 +8,7 @@ import (
 
 // A log of the whole wiki after the commit before b's, with the files
 // of each (History's Log): each file's commits from b's on, newest first,
-// as lastCommitsOf (HistoryOf without a history) gives them for one file.
+// as a log of the one file gives them.
 func TestLogSinceIsEachFilesCommitsFromTheOldest(t *testing.T) {
 	t.Parallel()
 	st := pageHistoryRepo(t)
@@ -29,11 +29,11 @@ func TestLogSinceIsEachFilesCommitsFromTheOldest(t *testing.T) {
 	if !slices.Equal(h["a.md"], []string{a3, a2}) || !slices.Equal(h["b.md"], []string{b1}) || len(h) != 2 {
 		t.Errorf("since b's commit: %v", h)
 	}
-	if got, want := h["a.md"][:1], st.HistoryOf("a.md", 1); !slices.Equal(got, want) || !slices.Equal(got, []string{a3}) {
-		t.Errorf("the newest of a: %v from the log, %v from lastCommitsOf", got, want)
+	if want, err := portIDs(st, storage.LogAsk{Rel: "a.md", Max: 1}); err != nil || !slices.Equal(h["a.md"][:1], want) || !slices.Equal(want, []string{a3}) {
+		t.Errorf("the newest of a: %v from the log, %v %v from a's log", h["a.md"][:1], want, err)
 	}
-	if got := st.HistoryOf("a.md", 5); len(got) != 3 || got[0] != a3 {
-		t.Errorf("the whole log of a: %v", got)
+	if got, err := portIDs(st, storage.LogAsk{Rel: "a.md", Max: 5}); err != nil || len(got) != 3 || got[0] != a3 {
+		t.Errorf("the whole log of a: %v %v", got, err)
 	}
 }
 

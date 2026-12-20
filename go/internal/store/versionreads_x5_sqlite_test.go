@@ -23,24 +23,29 @@ func x5Land(t *testing.T, st *Store, message string, writes ...storage.Write) st
 // On SQLite a version's moves and files are read as its history names
 // versions (a decimal number), not only for git's sha: a move is the
 // move, not a deletion and a creation apart; a version not in the
-// history's form is not asked.
+// history's form has nothing.
 func TestOnSQLiteAVersionsMovesAreReadByItsOwnID(t *testing.T) {
 	st := openStoreSQLite(t)
 	text := "# A\n"
 	wrote := x5Land(t, st, "Add a", storage.Write{Rel: "a.md", Text: &text})
 	moved := x5Land(t, st, "Move a", storage.Write{Rel: "b.md", From: "a.md"})
-	asked := []string{moved, "../" + moved, "-1", ""}
-	if got, want := st.CommitsRenames(asked), map[string]map[string]string{moved: {"a.md": "b.md"}}; !maps.EqualFunc(got, want, maps.Equal) {
-		t.Errorf("CommitsRenames: %v, want %v", got, want)
+	cs, err := portChangesOf(st, []string{moved}, true)
+	if got, want := portMoves(cs), map[string]map[string]string{moved: {"a.md": "b.md"}}; err != nil || !maps.EqualFunc(got, want, maps.Equal) {
+		t.Errorf("moves: %v %v, want %v", got, err, want)
 	}
-	got := st.CommitsChanges(asked)
-	if len(got) != 1 || len(got[moved]) != 2 || got[moved][0] != (FileChange{Path: "a.md", Kind: byte(storage.Removed)}) || got[moved][1] != (FileChange{Path: "b.md", Kind: byte(storage.Added)}) {
-		t.Errorf("CommitsChanges: %v, want a.md removed and b.md added by %s", got, moved)
+	cs, err = portChangesOf(st, []string{moved}, false)
+	if got := FilesOf(cs[moved]); err != nil || len(got) != 2 || got[0] != (FileChange{Path: "a.md", Kind: byte(storage.Removed)}) || got[1] != (FileChange{Path: "b.md", Kind: byte(storage.Added)}) {
+		t.Errorf("files: %v %v, want a.md removed and b.md added by %s", got, err, moved)
 	}
-	if added, deleted, old, err := st.RenamedTo(moved, "b.md"); err != nil || old != "a.md" || added != 0 || deleted != 0 {
+	for _, junk := range []string{"../" + moved, "-1"} {
+		if got, _ := portChangesOf(st, []string{junk}, true); len(got) != 0 {
+			t.Errorf("Changes of %q: %v, want none", junk, got)
+		}
+	}
+	if added, deleted, old, err := portRenamedTo(st, moved, "b.md"); err != nil || old != "a.md" || added != 0 || deleted != 0 {
 		t.Errorf("RenamedTo: %d %d %q %v, want a.md", added, deleted, old, err)
 	}
-	if _, _, old, err := st.RenamedTo("../"+moved, "b.md"); err == nil || old != "" {
+	if _, _, old, err := portRenamedTo(st, "../"+moved, "b.md"); err == nil || old != "" {
 		t.Errorf("RenamedTo of no version: %q %v, want refused", old, err)
 	}
 	after := func(v string) int {

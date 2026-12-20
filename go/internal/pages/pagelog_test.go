@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // pageLogWiki: a wiki whose pages' histories have what a page's log must
@@ -195,7 +196,7 @@ func pageLogOld(t *testing.T, cn *Pages, rel string, max int) []history.GitEntry
 			if !got[i].Created {
 				continue
 			}
-			added, deleted, src, err := cn.RenamedTo(string(got[i].Sha.ID), name)
+			added, deleted, src, err := cn.r5RenamedTo(string(got[i].Sha.ID), name)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -238,7 +239,8 @@ func pageLogUnclocked(entries []history.GitEntry) {
 // the file, the path at each version, a move from another space), across
 // a rename chain, a move in and one away and back, a page made again, a
 // merge, a binary file, whole and a few at a time; and each version's
-// files and moves are those CommitsChanges and CommitsRenames gave.
+// files and moves are those the history's Changes gives (as FilesOf lists
+// them, and its moves found).
 func TestPageLogListsWhatFileLogListed(t *testing.T) {
 	storeOnDiskOnly(t, "the page log against git's own log of the file (git log, RunGit), merges among it")
 	cn := pageLogWiki(t)
@@ -268,13 +270,17 @@ func TestPageLogListsWhatFileLogListed(t *testing.T) {
 		for _, v := range log {
 			shas = append(shas, string(v.Sha.ID))
 		}
-		files, renames := cn.CommitsChanges(shas), cn.CommitsRenames(shas)
+		files, moved := cn.r5ChangesOf(t, shas, false), cn.r5ChangesOf(t, shas, true)
+		renames := map[storage.VersionAt]map[string]string{}
+		for _, c := range moved {
+			renamesOfChange(renames, storage.VersionAt{ID: c.ID}, c)
+		}
 		for _, v := range log {
-			if !reflect.DeepEqual(v.files, files[string(v.Sha.ID)]) {
-				t.Errorf("%s %s %q: files %+v, CommitsChanges %+v", rel, v.Sha.ID, v.Msg, v.files, files[string(v.Sha.ID)])
+			if want := store.FilesOf(files[string(v.Sha.ID)]); !reflect.DeepEqual(v.files, want) && (len(v.files) > 0 || len(want) > 0) {
+				t.Errorf("%s %s %q: files %+v, Changes %+v", rel, v.Sha.ID, v.Msg, v.files, want)
 			}
-			if !reflect.DeepEqual(v.renames, renames[string(v.Sha.ID)]) {
-				t.Errorf("%s %s %q: moves %+v, CommitsRenames %+v", rel, v.Sha.ID, v.Msg, v.renames, renames[string(v.Sha.ID)])
+			if want := renames[storage.VersionAt{ID: v.Sha.ID}]; !reflect.DeepEqual(v.renames, want) {
+				t.Errorf("%s %s %q: moves %+v, Changes %+v", rel, v.Sha.ID, v.Msg, v.renames, want)
 			}
 		}
 	}

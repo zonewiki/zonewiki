@@ -52,7 +52,7 @@ var storeNotForDoors = []string{
 	"Landing", "Step", "StepCommit", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
 	// The history's and files' readers and what they hand the layers.
 	"ChangeTime", "FilesOf", "OwnFolder", "Commit", "CommitMark", "FileChange", "GitEntry",
-	"LogEntry", "Pages", "Removal", "Settings", "SettingsLock", "UncommittedFile", "User",
+	"LogEntry", "Pages", "Settings", "SettingsLock", "UncommittedFile", "User",
 }
 
 // storeForWikitest: what wikitest (go/internal/wiki/wikitest), which lands
