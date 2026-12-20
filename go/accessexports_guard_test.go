@@ -56,8 +56,9 @@ var accessExports = []string{
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
 	"Access.WritesIn", "Access.WriteSpaceFile",
-	// The old layout's reading free of an Access, for the format (internal/reformat, design-6c settled 13.17 D).
-	"OneStorePlaceOf", "OneStoreTaskFolderOwner", "SpacesKept", "SpaceFilesUnread",
+	// The old layout's reading free of an Access, for the format (internal/reformat, design-6c settled 13.17 D),
+	// and the connections' limits renamed by its --rename.
+	"OneStorePlaceOf", "OneStoreTaskFolderOwner", "SpacesKept", "SpaceFilesUnread", "GrantsRenamed",
 	// The spaces' files read for spaces' operations (spacefileread.go).
 	"Access.ReadSpace", "Access.ReadSpaceFile", "Access.SpaceFileNames", "Access.SpaceFileThere", "Access.SpacesLog", "Access.WithSpaceFiles",
 	// Operations listed for the doors once, which no door calls now:
@@ -304,8 +305,9 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 // (internal/reformat) use besides the wiki (design-6c settled 13.17 D):
 // the old layout's reading of a path and of a task folder, the spaces the settings keep,
 // free of an Access, so that the format reads a stopped wiki as a running
-// one does. They answer with no asker; the doors stay refused them.
-var accessForReformat = []string{"OneStorePlaceOf", "OneStoreTaskFolderOwner", "SpacesKept", "SpaceFilesUnread"}
+// one does, and the connections' limits a --rename renames. They answer
+// with no asker; the doors stay refused them.
+var accessForReformat = []string{"OneStorePlaceOf", "OneStoreTaskFolderOwner", "SpacesKept", "SpaceFilesUnread", "GrantsRenamed"}
 
 // accessMaker: the one layer of the wiki that names access.NewAccess
 // (shared.New makes the Access its Shared embeds, which the wiki holds as

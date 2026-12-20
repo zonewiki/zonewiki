@@ -300,6 +300,13 @@ func (pl *Plan) renamed(p place.Place) place.Place {
 	return p
 }
 
+// renamedNames: how a run's rename names the space sp, as its file's
+// name in .zone/spaces/ (renameKey), before the run and after; whether
+// it is a made space (a connection's limit names it).
+func (pl *Plan) renamedNames(sp Space) (from, to string, made bool) {
+	return renameKey(sp.Place), renameKey(pl.renamed(sp.Place)), sp.Place.Kind == place.OfSpace
+}
+
 // renameKey: how a run's rename names the space p, as its file's name
 // in .zone/spaces/ does: dev, ~alice/journal; "" for any other place.
 func renameKey(p place.Place) string {

@@ -617,6 +617,7 @@ type SpaceLogLine struct {
 	Restored bool     `json:"restored,omitempty"`
 	CameIn   []string `json:"came_in,omitempty"`
 	Left     []string `json:"left,omitempty"`
+	Renamed  string   `json:"renamed,omitempty"` // the name the space had before the format's --rename gave it Space
 }
 
 // Diff: what the list now, entries, changes of was's.

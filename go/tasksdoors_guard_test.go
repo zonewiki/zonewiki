@@ -34,6 +34,8 @@ var tasksNotForDoors = []string{
 	// The wiki's messages about lists and assignees.
 	"MsgListGeneralMoveNotOwner", "MsgListGeneralNotOwner", "MsgListPlaceTaken", "MsgListsChanged",
 	"MsgTaskAssigneeNotInGroup", "MsgTaskAssigneeReads", "MsgTaskNoInbox",
+	// The tasks-checked mark's lines, which the format writes per repo.
+	"TasksCheckedMark", "TasksMarkHeads",
 }
 
 // tasksForLayers: what search, news and spaces, which work on the same
@@ -46,6 +48,8 @@ var tasksForLayers = map[string][]string{
 	"internal/news": {"TaskWrite", "MentionedNames"},
 	// The message a space's change of lists says.
 	"internal/spaces": {"MsgListsChanged"},
+	// The tasks-checked mark read and written per repo (design-6c section 8).
+	"internal/reformat": {"TasksCheckedMark", "TasksMarkHeads"},
 }
 
 // tasksForLayerTests: what the tests of search, news and spaces may name

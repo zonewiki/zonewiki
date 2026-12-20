@@ -603,8 +603,9 @@ func (pg *Pages) OtherAuthor(path, user string) string {
 // not in git, kept by the page's name on any store; "_" for an asker of
 // no name), with the text it started from, and the user's next /edit of
 // the page offers the banner's choices. A save of the page by the user
-// takes it away; after LeftDraftDays it goes on its own.
-type leftDraft struct {
+// takes it away; after leftDraftDays it goes on its own. LeftDraft: the
+// file's text (the format reads and rewrites it, reformat.State).
+type LeftDraft struct {
 	Content string    `json:"content"` // the whole page as the user left it
 	Base    string    `json:"base"`    // the text the editor started from ("": not known)
 	At      time.Time `json:"at"`
@@ -664,7 +665,7 @@ func (pg *Pages) LeaveDraft(ph shared.PagesHeld, user, slug, content, base strin
 	}
 	content, err := pg.withEarlierDraft(user, slug, content, base)
 	if err == nil {
-		b, _ := json.Marshal(leftDraft{Content: content, Base: base, At: time.Now()})
+		b, _ := json.Marshal(LeftDraft{Content: content, Base: base, At: time.Now()})
 		if err = os.MkdirAll(filepath.Dir(p), 0o700); err == nil {
 			err = atomicfile.WriteOwnerOnly(p, string(b))
 		}
@@ -711,7 +712,7 @@ func (pg *Pages) withEarlierDraft(user, slug, content, base string) (string, err
 // parse isn't offered either, but stays and the log says so: the text it
 // holds may be saved by hand, until a new draft left for the page
 // replaces it or CleanLeftDrafts, by its file's age, takes it out.
-func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
+func (pg *Pages) DraftLeft(user, slug string) (*LeftDraft, bool) {
 	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)
 	}
@@ -723,7 +724,7 @@ func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 	if err != nil {
 		return nil, false
 	}
-	var d leftDraft
+	var d LeftDraft
 	if err := json.Unmarshal(b, &d); err != nil {
 		oplog.Logf("the draft left in %s doesn't parse, kept: %v", p, err)
 		return nil, false
@@ -736,7 +737,10 @@ func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 
 // expired: the draft is older than leftDraftDays; it isn't offered, and
 // goes at the next DropDraft or LeaveDraft of its page, or at start.
-func (d leftDraft) expired() bool { return time.Since(d.At) > leftDraftDays*24*time.Hour }
+func (d LeftDraft) expired() bool { return d.ExpiredAt(time.Now()) }
+
+// ExpiredAt: the draft is older than leftDraftDays at now (expired).
+func (d LeftDraft) ExpiredAt(now time.Time) bool { return now.Sub(d.At) > leftDraftDays*24*time.Hour }
 
 // DropDraft: user saved the page slug; their draft left is done where
 // the page now holds its text (held) or it is the draft their editor was
@@ -758,7 +762,7 @@ func (pg *Pages) DropDraft(ph shared.PagesHeld, user, slug, held, offered string
 	if !ok {
 		return
 	}
-	var d leftDraft
+	var d LeftDraft
 	b, err := os.ReadFile(p)
 	if err != nil || json.Unmarshal(b, &d) != nil {
 		return

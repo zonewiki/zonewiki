@@ -252,7 +252,7 @@ func TestAnExpiredDraftGoesOnlyUnderTheLock(t *testing.T) {
 	}
 	expired := func() {
 		t.Helper()
-		b := must(json.Marshal(leftDraft{Content: "old words", At: time.Now().AddDate(0, 0, -leftDraftDays-1)}))
+		b := must(json.Marshal(LeftDraft{Content: "old words", At: time.Now().AddDate(0, 0, -leftDraftDays-1)}))
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +299,7 @@ func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 	if d, ok := cn.DraftLeft("alice", path); !ok || d.Content != "# P\n\nshort\n" {
 		t.Errorf("the new draft: %+v %v", d, ok)
 	}
-	var old leftDraft
+	var old LeftDraft
 	if b, err := os.ReadFile(held); err != nil || json.Unmarshal(b, &old) != nil || old.Content != long {
 		t.Errorf("the old file was written over: %q %v", b, err)
 	}

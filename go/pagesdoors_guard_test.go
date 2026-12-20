@@ -49,6 +49,8 @@ var pagesNotForDoors = []string{
 	// raw-HTML link is escaped, and the overlap they refuse; the walk that
 	// finds every link the format rewrites and which hrefs may name a page (6c2a).
 	"WalkLinks", "WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref",
+	// A draft a user left, as its file holds it, which the format re-keys (6c4b).
+	"LeftDraft",
 	// An error's detail for the log, the first of two errors, the old
 	// copies a move across stores kept.
 	"ErrLogDetail", "ErrOrElse", "OldCopiesKept",
@@ -80,6 +82,6 @@ var pagesForLayers = map[string][]string{
 		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage"},
 	"internal/spaces": {"ErrLogDetail", "ErrOrElse", "LinksLeft", "OldCopiesKept", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs",
 		"MsgFolderDeleteUnread", "MsgFolderMoveNotYours", "MsgFolderMoveUnread"},
-	"internal/reformat": {"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref"},
+	"internal/reformat": {"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref", "LeftDraft"},
 	"internal/wiki":     {"Pages", "PageWrite", "PagesWrite", "WithLineAdded", "ImportInto", "BaseBytes", "BaseCount"},
 }

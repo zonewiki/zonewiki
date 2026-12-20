@@ -210,22 +210,48 @@ func (l Less) Beyond(had Less) bool {
 // ended, and go, so "only them" is no space (an empty list, never nil,
 // which would be every space). nil, every space, stays nil.
 func (l Less) respace(names []string, to string) Less {
+	return l.renamed(func(name string) string {
+		if slices.Contains(names, name) {
+			return to
+		}
+		return name
+	})
+}
+
+// renamed: l with each space of its Spaces called as to calls it ("":
+// gone), each once; nil, every space, stays nil.
+func (l Less) renamed(to func(name string) string) Less {
 	if l.Spaces == nil {
 		return l
 	}
 	out := []string{}
 	for _, name := range *l.Spaces {
-		if slices.Contains(names, name) {
-			if name = to; name == "" {
-				continue
-			}
-		}
-		if !slices.Contains(out, name) {
+		if name = to(name); name != "" && !slices.Contains(out, name) {
 			out = append(out, name)
 		}
 	}
 	l.Spaces = &out
 	return l
+}
+
+// GrantsRenamed: the connections' file b (.zone/grants, as ChangeGrants
+// writes it) with every space a limit names called as to calls it, in
+// one pass (two spaces may swap names), written as ChangeGrants writes
+// it, expired ones kept: the format's --rename of a made space. An error
+// where b doesn't read as the connections, never read as none.
+func GrantsRenamed(b []byte, to func(name string) string) ([]byte, error) {
+	var all []Grant
+	if err := json.Unmarshal(b, &all); err != nil {
+		return nil, err
+	}
+	if all == nil {
+		all = []Grant{}
+	}
+	for i := range all {
+		all[i].Less = all[i].Less.renamed(to)
+	}
+	out, err := json.MarshalIndent(all, "", "  ")
+	return append(out, '\n'), err
 }
 
 // RegroupGrants gives every stored limit that names one of the spaces

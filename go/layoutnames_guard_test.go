@@ -108,6 +108,7 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/reformat/plan.go", "Plan.table"}:                 "the format's spaces table: each space's folder in the old layout",
 	{"internal/reformat/plan.go", "Plan.key"}:                   "the format's plan: a space's store's key in the new layout",
 	{"internal/reformat/text.go", "Text"}:                       "the format's rewrite: a page's links read under the old layout, written under the new",
+	{"internal/reformat/state.go", "config"}:                    "the format's rewrite: the imprint's and privacy policy's links read under the old layout, written under the new",
 	{"internal/reformat/tasks.go", "TaskText"}:                  "the format's rewrite: a task's text read from its owner's top under the old layout, the new",
 	{"internal/reformat/uploads.go", "linkRewrite.upload"}:      "the format's rewrite: an upload link of a page's own space written relative under the new layout",
 	{"internal/reformat/uploads.go", "uploadsDir"}:              "the format's rewrite: the uploads' folder's name in the old layout",

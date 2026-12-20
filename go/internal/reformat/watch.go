@@ -234,7 +234,19 @@ func (pl *Plan) pageKey(slug string) (moved, key string, ok bool) {
 	if !ok {
 		return "", "", false
 	}
-	return key + "/" + rest, key, true
+	return path.Join(place.StoreFolder(key), rest), key, true
+}
+
+// spaceAt: the row of the spaces table whose old folder folder is
+// (cleaned, its names folded as the old layout folds them); false for
+// any other folder.
+func (pl *Plan) spaceAt(folder string) (Space, bool) {
+	clean := place.FoldName(path.Clean(folder))
+	i := slices.IndexFunc(pl.Spaces, func(s Space) bool { return place.FoldName(s.Old) == clean })
+	if i < 0 {
+		return Space{}, false
+	}
+	return pl.Spaces[i], true
 }
 
 // watchRekeyed: user's watches w, each entry where watchKeys puts it,
@@ -276,14 +288,14 @@ func (pl *Plan) watchKeys(user, key string) []string {
 		}
 		return nil
 	}
-	if k, old, _, ok := pl.moved(folder + "/page"); ok && old == path.Clean(folder) {
-		held := pl.heldSpaces(k)
+	if sp, ok := pl.spaceAt(folder); ok {
+		held := pl.heldSpaces(sp.Key)
 		if len(held) > 1 && place.FoldName(user) != held[0].Place.Name {
 			return nil
 		}
 		keys := make([]string, len(held))
 		for i, s := range held {
-			keys[i] = s.Key + "/"
+			keys[i] = place.StoreFolder(s.Key) + "/"
 		}
 		return keys
 	}

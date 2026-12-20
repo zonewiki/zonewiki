@@ -109,7 +109,7 @@ func TestR5MarkOfOneStoreIsTodaysFile(t *testing.T) {
 	if !tk.TasksChecked() {
 		t.Error("the mark just written isn't taken")
 	}
-	if got := tk.tasksCheckedMark(map[storage.StoreKey]storage.Version{"": ""}); got != "2 users=true head=\n" {
+	if got := TasksCheckedMark(map[storage.StoreKey]storage.Version{"": ""}); got != "2 users=true head=\n" {
 		t.Errorf("the mark of no commit: %q", got)
 	}
 }

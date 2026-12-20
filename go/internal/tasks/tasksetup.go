@@ -230,7 +230,7 @@ func (tk *Tasks) FileInGeneral() error {
 // Zonewiki leaves them, in Zonewiki's folder of the wiki (out of git).
 func (tk *Tasks) TasksCheckedPath() string { return tk.StatePath("tasks-checked") }
 
-// tasksCheckedMark: what the mark says: the layout a start leaves (2: each
+// TasksCheckedMark: what the mark says: the layout a start leaves (2: each
 // list's tasks in its folder), that a shared task is always in a list,
 // which a start sees to ("users=true": what it said when that was so only
 // in a wiki with users, so a mark left before the wiki had them doesn't
@@ -238,7 +238,7 @@ func (tk *Tasks) TasksCheckedPath() string { return tk.StatePath("tasks-checked"
 // each store, sorted by key, naming its version by the whole token
 // (version form D: a bare id for the store "", so a wiki kept whole has
 // today's one line).
-func (tk *Tasks) tasksCheckedMark(heads map[storage.StoreKey]storage.Version) string {
+func TasksCheckedMark(heads map[storage.StoreKey]storage.Version) string {
 	var b strings.Builder
 	for _, key := range slices.Sorted(maps.Keys(heads)) {
 		b.WriteString(tasksCheckedLine + storage.VersionAt{Store: key, ID: heads[key]}.String() + "\n")
@@ -250,9 +250,9 @@ func (tk *Tasks) tasksCheckedMark(heads map[storage.StoreKey]storage.Version) st
 // version.
 const tasksCheckedLine = "2 users=true head="
 
-// tasksMarkHeads: the commit each store's line of the mark names; a line
+// TasksMarkHeads: the commit each store's line of the mark names; a line
 // not of the mark's form names none.
-func tasksMarkHeads(mark string) map[storage.StoreKey]storage.Version {
+func TasksMarkHeads(mark string) map[storage.StoreKey]storage.Version {
 	heads := map[storage.StoreKey]storage.Version{}
 	for line := range strings.Lines(mark) {
 		token, found := strings.CutPrefix(strings.TrimSpace(line), strings.TrimSpace(tasksCheckedLine))
@@ -303,7 +303,7 @@ func (tk *Tasks) tasksUnchecked() map[storage.StoreKey]bool {
 	if err != nil || !tk.Cfg.Caps.History {
 		return all
 	}
-	heads := tasksMarkHeads(string(mark))
+	heads := TasksMarkHeads(string(mark))
 	dirs := map[storage.StoreKey][]string{}
 	for _, dir := range tk.taskDirs() {
 		key, _, err := tk.HistoryOfRel(dir)
@@ -434,8 +434,8 @@ func (tk *Tasks) markTasksChecked(ok bool) {
 	tk.writeTasksMark(heads)
 }
 
-// writeTasksMark: the mark written, naming heads (tasksCheckedMark).
+// writeTasksMark: the mark written, naming heads (TasksCheckedMark).
 func (tk *Tasks) writeTasksMark(heads map[storage.StoreKey]storage.Version) {
 	_ = os.MkdirAll(filepath.Dir(tk.TasksCheckedPath()), 0o777)
-	_ = os.WriteFile(tk.TasksCheckedPath(), []byte(tk.tasksCheckedMark(heads)), 0o666)
+	_ = os.WriteFile(tk.TasksCheckedPath(), []byte(TasksCheckedMark(heads)), 0o666)
 }
