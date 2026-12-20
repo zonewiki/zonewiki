@@ -79,3 +79,29 @@ func TestUserRemoveNamesThePrivateSpacesBeside(t *testing.T) {
 		t.Errorf("OneStore: %v, %v; want nothing listed, as its private spaces are in the personal space's folder", got, err)
 	}
 }
+
+// user remove on a wiki kept under SpaceStores names alice's personal
+// space's folder and each private space's beside it that holds a page,
+// as the store lists them (the glue around userSpacesBeside): none of
+// bob's.
+func TestR7hUserRemoveOnSpaceStoresNamesHerStoresFolders(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+
+		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home", "~/alice/journal", "~/bob/home", "~/bob/notes")
+	for _, slug := range []string{"~/alice/home/index", "~/alice/journal/day", "~/bob/notes/n"} {
+		wikitest.WritePageNow(t, wk, slug, "# P\n")
+	}
+	getenv := func(k string) string {
+		if k == "ZONE_DATA" {
+			return wk.Store.Cfg.Data
+		}
+		return ""
+	}
+	var out, errs bytes.Buffer
+	if code := userMain(wk, []string{"remove", "alice"}, getenv, strings.NewReader(""), &out, &errs); code != 0 || errs.Len() != 0 {
+		t.Fatalf("remove alice: %d, %q", code, errs.String())
+	}
+	if want := "Their files stay in the wiki, seen by no one: ~/alice/home/, ~/alice/journal/. Move or delete them there.\n"; !strings.HasSuffix(out.String(), want) {
+		t.Errorf("remove alice said %q, want it to end %q", out.String(), want)
+	}
+}
