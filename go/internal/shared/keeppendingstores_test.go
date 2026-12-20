@@ -168,3 +168,36 @@ func TestKeepPendingPagesFailedStoreLeavesOthersDrafts(t *testing.T) {
 		t.Errorf("main/a.md: %q, %v; want alice's draft as it was", got, err)
 	}
 }
+
+// A commit that fails in the store whose drafts come first stops the
+// write before the other stores: main's fails, dev's drafts are not
+// committed and stay their writers' drafts.
+func TestKeepPendingPagesFirstStoreFailsOthersUntouched(t *testing.T) {
+	sh := keepPendingStoresWiki(t, true, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", "dev/d": "# D\n"})
+	writersLand(t, sh, "alice", "main/a.md", "# A\nalice's\n", true)
+	writersLand(t, sh, "alice", "dev/b.md", "# B\nalice's\n", true)
+	writersLand(t, sh, "bob", "dev/d.md", "# D\nbob's\n", true)
+	before := map[string]storage.Version{}
+	for _, rel := range []string{"main/a.md", "dev/b.md", "dev/d.md"} {
+		_, c := keepPendingStoresLast(t, sh, rel)
+		before[rel] = c.ID
+	}
+	lock := filepath.Join(sh.Cfg.Data, "main", ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := keepPendingStoresKeep(sh, "main/a.md", "dev/b.md", "dev/d.md"); err == nil {
+		t.Fatal("main's commit, its index locked: no error")
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	for rel, author := range map[string]string{"main/a.md": "alice", "dev/b.md": "alice", "dev/d.md": "bob"} {
+		if _, c := keepPendingStoresLast(t, sh, rel); c.ID != before[rel] {
+			t.Errorf("%s committed (%s %q) though main's commit failed first", rel, c.Author, c.Message)
+		}
+		if ws := keepPendingStoresWriters(t, sh, rel); !slices.Equal(ws, []string{author}) {
+			t.Errorf("%s's draft: writers %q; want %s's still", rel, ws, author)
+		}
+	}
+}
