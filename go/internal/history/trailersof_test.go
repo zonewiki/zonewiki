@@ -66,6 +66,7 @@ func trailersOfCases() []string {
 		"Move a\n\nZone-Move: 0123456789abcdef\nTask: a\nCo-authored-by: bob <bob@zone>",
 		"Rename tag\n\nZone-Step: fedcba9876543210", "Move a\n\nzone-move: 0123456789abcdef\nZone-Move: 1123456789abcdef",
 		"Move a\n\nZone-Move: 0123456789ABCDEF", "Move a\n\nZone-Move:  0123456789abcdef \nZone-Step:",
+		"Move a\n\nZone-Move:", "Move a\n\nZone-Step:\nZone-Step:", "Move a\n\nZone-Move: 01234567\n 89abcdef\nTask: a",
 	}
 }
 
@@ -227,22 +228,38 @@ func TestMarksOfAMessageAreGitFormats(t *testing.T) {
 // A commit's Zone-Move and Zone-Step trailers give its mark the
 // sequence's id, read alike from git log's format (MarkFormat) and from
 // the message: one trailer of 16 lowercase hex digits, the key in any
-// case; anything else (two trailers, another length or case, the line
-// outside the trailer block, none) gives "": a made-up id says nothing.
+// case (as git matches it). One there that names no one id (two, a
+// Zone-Move beside a Zone-Step, another length or case, text after it,
+// an empty or folded value) is unreadable, never "no mark", and gives no
+// id; a line outside the trailer block (the subject, a middle paragraph,
+// a last one with free text) is no mark at all.
 func TestCommitMarkReadsZoneMoveAndZoneStep(t *testing.T) {
 	t.Parallel()
 	const id = "0123456789abcdef"
-	cases := []struct{ msg, move, step string }{
-		{WithTrailers("Move a", []string{MoveTrailerKey + ": " + id}), id, ""},
-		{WithTrailers("Rename tag"+CommitTrailers("Claude", ""), []string{StepTrailerKey + ": " + id}), "", id},
-		{"Move a\n\nzone-move: " + id + "\nTask: a", id, ""},
-		{"Move a\n\nZone-Move: " + id + "\nZone-Move: " + id, "", ""},
-		{"Move a\n\nZone-Move: 0123456789ABCDEF", "", ""},
-		{"Move a\n\nZone-Move: 0123456789abcde", "", ""},
-		{"Move a\n\nZone-Move: 0123456789abcdeg", "", ""},
-		{"Move a\n\nZone-Move: " + id + "\nfree text", "", ""},
-		{"Move a\n\nZone-Move: " + id + " x", "", ""},
-		{"Move a", "", ""},
+	type want struct {
+		move, step string
+		unreadable bool
+	}
+	cases := []struct {
+		msg string
+		want
+	}{
+		{WithTrailers("Move a", []string{MoveTrailerKey + ": " + id}), want{move: id}},
+		{WithTrailers("Rename tag"+CommitTrailers("Claude", ""), []string{StepTrailerKey + ": " + id}), want{step: id}},
+		{"Move a\n\nzone-move: " + id + "\nTask: a", want{move: id}},
+		{"Move a\n\nZone-Move: " + id + "\nZone-Move: " + id, want{unreadable: true}},
+		{"Move a\n\nZone-Move: " + id + "\nZone-Step: " + id, want{unreadable: true}},
+		{"Move a\n\nZone-Move: 0123456789ABCDEF", want{unreadable: true}},
+		{"Move a\n\nZone-Move: 0123456789abcde", want{unreadable: true}},
+		{"Move a\n\nZone-Move: 0123456789abcdeg", want{unreadable: true}},
+		{"Move a\n\nZone-Move: " + id + " x", want{unreadable: true}},
+		{"Move a\n\nZone-Move:", want{unreadable: true}},
+		{"Move a\n\nZone-Step:\nTask: a", want{unreadable: true}},
+		{"Move a\n\nZone-Move: 01234567\n 89abcdef", want{unreadable: true}},
+		{"Move a\n\nZone-Move: " + id + "\nfree text", want{}},
+		{"Zone-Move: " + id, want{}},
+		{"Move a\n\nZone-Move: " + id + "\n\nA last paragraph.", want{}},
+		{"Move a", want{}},
 	}
 	git := trailersOfRepo(t)
 	for _, c := range cases {
@@ -258,8 +275,8 @@ func TestCommitMarkReadsZoneMoveAndZoneStep(t *testing.T) {
 			t.Fatalf("record %q", records[i])
 		}
 		for how, m := range map[string]CommitMark{"git": CommitMarkOf(f[0], f[1], f[2], f[3], f[4]), "message": CommitMarkOfMessage(c.msg)} {
-			if m.Move != c.move || m.Step != c.step {
-				t.Errorf("%s of %q: move %q, step %q, want %q, %q", how, c.msg, m.Move, m.Step, c.move, c.step)
+			if got := (want{m.Move, m.Step, m.SequenceUnreadable}); got != c.want {
+				t.Errorf("%s of %q: %+v, want %+v", how, c.msg, got, c.want)
 			}
 		}
 	}

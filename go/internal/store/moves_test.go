@@ -6,8 +6,10 @@ package store
 // no pair.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -38,8 +40,9 @@ func movePairingLand(t *testing.T, st *Store) string {
 // written after the last part, the intent gone: the id, user, when, the
 // pairs, main's version that took the old name away and dev's that made
 // the new one, each commit marked with the id. It is read back for
-// either version; a second write for the id is refused, the file as it
-// was; a sequence without pairs writes none.
+// either version; the same pairing written again is done, another for
+// the id refused, the file as it was; a sequence without pairs writes
+// none.
 func TestMovePairingWrittenOnceAndRead(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	id := movePairingLand(t, st)
@@ -73,10 +76,13 @@ func TestMovePairingWrittenOnceAndRead(t *testing.T) {
 			t.Errorf("MovePairingOf(%+v) = %+v, %v", side, got, ok)
 		}
 	}
+	if err := st.writeMovePairing(p); err != nil {
+		t.Errorf("the same pairing written again (the start's): %v, want done", err)
+	}
 	again := p
 	again.User = "mallory"
 	if err := st.writeMovePairing(again); !errors.Is(err, fs.ErrExist) {
-		t.Errorf("second write: %v, want refused as there", err)
+		t.Errorf("another pairing for the id: %v, want refused as there", err)
 	}
 	if after, _ := os.ReadFile(path); string(after) != string(b) {
 		t.Errorf("pairing after a second write:\n%s\nwas\n%s", after, b)
@@ -176,5 +182,119 @@ func TestMovePairingNotWrittenKeepsIntent(t *testing.T) {
 	dir, f := sequenceIntentOf(t, st)
 	if filepath.Base(dir) != id || !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded}) {
 		t.Errorf("intent %s %+v, want %s all landed", dir, f.Parts, id)
+	}
+}
+
+// The pairing's write: refused for an id that isn't one, where its
+// folder can't be made, or a folder or a pairing that can't be read
+// stands at its name; nothing is left beside it.
+func TestMovePairingWriteRefusals(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	const id = "00000000000000aa"
+	p := MovePairing{ID: id, From: MoveSide{Store: "main", Version: "v"}}
+	if err := st.writeMovePairing(MovePairing{ID: "0123"}); err == nil {
+		t.Error("a pairing with a short id written")
+	}
+	if err := os.MkdirAll(st.StatePath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.StatePath(movesFolder), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.writeMovePairing(p); err == nil {
+		t.Error("written with a file where the moves' folder goes")
+	}
+	if err := os.Remove(st.StatePath(movesFolder)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(st.StatePath(movesFolder, id+".json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.writeMovePairing(p); err == nil {
+		t.Error("written over a folder at its name")
+	}
+	const torn = "00000000000000bb"
+	if err := os.WriteFile(st.StatePath(movesFolder, torn+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.ID = torn
+	if err := st.writeMovePairing(p); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("over a pairing that doesn't parse: %v, want refused as there", err)
+	}
+	es, err := os.ReadDir(st.StatePath(movesFolder))
+	if err != nil || len(es) != 2 {
+		t.Errorf("moves' folder %v, %v, want the two placed there alone", es, err)
+	}
+}
+
+// A move whose pairs' old rels, or new ones, lie in different stores
+// names no two sides: no pairing is written, and the intent goes as
+// for any sequence landed.
+func TestMovePairingPairsInTwoStoresNone(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	seq := sequenceIntentMoveSays()
+	seq.Pairs = append(seq.Pairs, [2]string{"dev/other.md", "dev/moved.md"})
+	if _, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), seq); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(st.StatePath(movesFolder)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("moves' folder: %v, want none", err)
+	}
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+}
+
+// A move whose loss was refused as changed (Left) or failed otherwise
+// (Pending) writes no pairing: the old copy is still there.
+func TestMovePairingNoneWithALossLeftOrPending(t *testing.T) {
+	for name, stop := range map[string]func(*testing.T, *Store, *repo) context.Context{
+		"left": func(t *testing.T, st *Store, main *repo) context.Context {
+			st.Steps = func(step Step, _ Landing) error {
+				if step == StepPart && sequenceFile(main, "main/index.md") == "# main\n" {
+					return os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited\n"), 0o644)
+				}
+				return nil
+			}
+			return t.Context()
+		},
+		"pending": func(t *testing.T, st *Store, _ *repo) context.Context {
+			return sequenceIntentCancelAt(t, st, StepPart, 1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, _, _ := routedStore(t)
+			s, _ := st.LandSequence(stop(t, st, main), sequenceIntentMove(t, st), sequenceIntentMoveSays())
+			if len(s.Left)+len(s.Pending) != 1 {
+				t.Fatalf("%+v, want main's loss left or pending", s)
+			}
+			if _, err := os.Stat(st.StatePath(movesFolder)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("moves' folder: %v, want none", err)
+			}
+		})
+	}
+}
+
+// The cache holds at most movePairingsMost pairings: the one read past
+// that starts it again, and every pairing is still found.
+func TestMovePairingCacheStartsAgainWhenFull(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	ids := make([]string, movePairingsMost+1)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%016x", i+1)
+		if err := st.writeMovePairing(MovePairing{ID: ids[i], To: MoveSide{Store: "dev", Version: "v"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, id := range ids {
+		if _, ok := st.MovePairingOf("dev", "v", id); !ok {
+			t.Fatalf("pairing %s not found", id)
+		}
+		if n := len(st.moves.by); n != min(i+1, movePairingsMost) && !(i == movePairingsMost && n == 1) {
+			t.Fatalf("after %d read, %d cached", i+1, n)
+		}
+	}
+	if n := len(st.moves.by); n != 1 {
+		t.Errorf("%d cached after the one past the most, want 1", n)
 	}
 }

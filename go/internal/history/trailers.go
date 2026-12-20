@@ -60,8 +60,8 @@ func TrailersOf(message string) []Trailer {
 func CommitMarkOfMessage(message string) CommitMark {
 	trailers := TrailersOf(message)
 	return CommitMarkOf(trailerValues(trailers, ViaTrailerKey, " "), trailerValues(trailers, sourceTrailerKey, " "),
-		trailerValues(trailers, CoWriterTrailerKey, coWriterSeparator), trailerValues(trailers, MoveTrailerKey, " "),
-		trailerValues(trailers, StepTrailerKey, " "))
+		trailerValues(trailers, CoWriterTrailerKey, coWriterSeparator), trailerLines(trailers, MoveTrailerKey),
+		trailerLines(trailers, StepTrailerKey))
 }
 
 // TaskMarkOfMessage: the task mark of a commit with this message: what
@@ -288,4 +288,17 @@ func trailerBlockLines(block string) []string {
 		i = next
 	}
 	return lines
+}
+
+// trailerLines: the trailers whose key is key (in any case), each as
+// "key: value", a \x1d (coWriterSeparator) between two, as
+// %(trailers:key=…,separator=%x1d) gives them: an empty value is seen.
+func trailerLines(trailers []Trailer, key string) string {
+	var lines []string
+	for _, t := range trailers {
+		if strings.EqualFold(t.Key, key) {
+			lines = append(lines, t.Key+": "+t.Value)
+		}
+	}
+	return strings.Join(lines, coWriterSeparator)
 }

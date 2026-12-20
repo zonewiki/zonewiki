@@ -11,6 +11,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"sync"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
 
@@ -99,10 +101,12 @@ func (st *Store) readMovePairing(path string) (MovePairing, bool) {
 
 // pairSequence: the pairing of the sequence f, a move with pairs whose
 // parts are all in place, written (writeMovePairing); nothing for any
-// other. From: the store of the first pair's old rel and the version of
-// its last part there (a move's loss lands last); To: the store of its
-// new rel and the version of its first part there (the gain, first).
-// Made of the intent alone, so that the start writes the same.
+// other, nor for one whose pairs' old rels, or new ones, lie in more
+// than one store (moveStores: no two sides to name; logged). From: the
+// store of the old rels and the version of its last part there (a
+// move's loss lands last); To: the store of the new rels and the version
+// of its first part there (the gain, first). Made of the intent alone,
+// so that the start writes the same.
 func (st *Store) pairSequence(f intentFile) error {
 	if len(f.Pairs) == 0 {
 		return nil
@@ -112,12 +116,12 @@ func (st *Store) pairSequence(f intentFile) error {
 			return nil
 		}
 	}
-	from, err := st.keyOf(f.Pairs[0][0])
-	if err != nil {
-		return err
-	}
-	to, err := st.keyOf(f.Pairs[0][1])
-	if err != nil {
+	from, to, err := st.moveStores(f.Pairs)
+	switch {
+	case errors.Is(err, errPairsApart):
+		oplog.Logf("a move %s landed, no pairing written: %v", f.ID, err)
+		return nil
+	case err != nil:
 		return err
 	}
 	p := MovePairing{ID: f.ID, At: f.At, User: f.User, From: MoveSide{Store: from}, To: MoveSide{Store: to}, Pairs: f.Pairs}
@@ -136,27 +140,61 @@ func (st *Store) pairSequence(f intentFile) error {
 	return st.writeMovePairing(p)
 }
 
+// errPairsApart: a move's old rels, or its new ones, lie in more than
+// one store.
+var errPairsApart = errors.New("the pairs lie in more than one store on a side")
+
+// moveStores: the one store of pairs' old rels and the one of their new
+// rels; errPairsApart where a side has two.
+func (st *Store) moveStores(pairs [][2]string) (from, to storage.StoreKey, err error) {
+	var keys [2]storage.StoreKey
+	for i, pair := range pairs {
+		for side, rel := range pair {
+			k, err := st.keyOf(rel)
+			switch {
+			case err != nil:
+				return "", "", err
+			case i > 0 && k != keys[side]:
+				return "", "", fmt.Errorf("%q of the store %q beside %q: %w", rel, k, keys[side], errPairsApart)
+			}
+			keys[side] = k
+		}
+	}
+	return keys[0], keys[1], nil
+}
+
 // writeMovePairing: p written as .zone/moves/<id>.json (0600, its folder
-// 0700), durably; refused (fs.ErrExist) where it is there already: a
-// pairing is written once. Its writers don't race (a sequence under the
-// pages' lock, the start before the doors open).
+// 0700), durably, never over a file there (atomicfile.CreateFrom: a
+// link, which the filesystem refuses over a name taken): a pairing is
+// written once. Where the file there holds p already (the start writing
+// the pairing of an intent kept after it), done; another pairing, or
+// one that can't be read or parse, is refused (fs.ErrExist).
 func (st *Store) writeMovePairing(p MovePairing) error {
-	if history.SequenceIDOf(p.ID) != p.ID || p.ID == "" {
+	if p.ID == "" || history.SequenceIDOf(p.ID) != p.ID {
 		return fmt.Errorf("a move's pairing with the id %q: refused", p.ID)
 	}
-	dir := st.StatePath(movesFolder)
-	path := filepath.Join(dir, p.ID+".json")
-	switch _, err := os.Lstat(path); {
-	case err == nil:
-		return fmt.Errorf("a move's pairing %s: %w: written once", p.ID, fs.ErrExist)
-	case !errors.Is(err, fs.ErrNotExist):
+	b, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
 		return err
 	}
+	b = append(b, '\n')
+	dir := st.StatePath(movesFolder)
+	path := filepath.Join(dir, p.ID+".json")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	if err := atomicfile.SyncDirs(st.Cfg.Data, dir); err != nil {
+	_, err = atomicfile.CreateFrom(path, bytes.NewReader(b), true)
+	if errors.Is(err, fs.ErrExist) {
+		if there, rerr := os.ReadFile(path); rerr == nil && bytes.Equal(there, b) {
+			return nil
+		}
+		return fmt.Errorf("a move's pairing %s, another there: %w: written once", p.ID, err)
+	}
+	if err != nil {
 		return err
 	}
-	return writeJSONDurable(path, p)
+	if err := os.Chmod(path, 0o600); err != nil {
+		return err
+	}
+	return atomicfile.SyncDirs(st.Cfg.Data, path)
 }

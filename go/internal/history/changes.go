@@ -96,15 +96,16 @@ func OnOneLine(s string, max int) string {
 
 // MarkFormat: a commit's Assistant, Source, Co-authored-by, Zone-Move
 // and Zone-Step trailers in a git log format, for CommitMarkOf: the
-// Assistant's, the Source's and the two sequence keys' values each
-// alone, on one line (should a commit have several, joined by a space),
-// the co-writers' values with a \x1d between them (coWriterSeparator), a
-// \x1f between the five.
+// Assistant's and the Source's values each alone, on one line (should a
+// commit have several, joined by a space), the co-writers' values with a
+// \x1d between them (coWriterSeparator), the two sequence keys' whole
+// trailers ("key: value", so that one with an empty value is seen) with
+// a \x1d between them; a \x1f between the five.
 const MarkFormat = "%(trailers:key=" + ViaTrailerKey + ",valueonly,separator=%x20)\x1f" +
 	"%(trailers:key=" + sourceTrailerKey + ",valueonly,separator=%x20)\x1f" +
 	"%(trailers:key=" + CoWriterTrailerKey + ",valueonly,separator=%x1d)\x1f" +
-	"%(trailers:key=" + MoveTrailerKey + ",valueonly,separator=%x20)\x1f" +
-	"%(trailers:key=" + StepTrailerKey + ",valueonly,separator=%x20)"
+	"%(trailers:key=" + MoveTrailerKey + ",separator=%x1d)\x1f" +
+	"%(trailers:key=" + StepTrailerKey + ",separator=%x1d)"
 
 // The trailers of a part of a sequence landed across stores
 // (store.LandSequence), naming its id: Zone-Move on a move's (of pages,
@@ -145,10 +146,15 @@ type CommitMark struct {
 	With []string `json:"-"`
 	// Move, Step: the id of the sequence whose part it is, as its
 	// Zone-Move or Zone-Step trailer names it (SequenceIDOf); "" for
-	// none. Never encoded as JSON: what a reader is told of a move comes
-	// from its pairing, read where the id is found in it.
+	// none, and where SequenceUnreadable. Never encoded as JSON: what a
+	// reader is told of a move comes from its pairing, read where the id
+	// is found in it.
 	Move string `json:"-"`
 	Step string `json:"-"`
+	// SequenceUnreadable: a Zone-Move or Zone-Step trailer is there but
+	// names no one id (sequenceMarkOf): a part of a sequence that can't
+	// be told which, never a commit with no mark (an undo refuses it).
+	SequenceUnreadable bool `json:"-"`
 }
 
 // CommitMarkOf: the mark of a commit whose Assistant, Source,
@@ -162,7 +168,8 @@ type CommitMark struct {
 // assistant's; one made by hand says what its author wrote, as its author
 // does.
 func CommitMarkOf(assistant, source, with, move, step string) CommitMark {
-	m := CommitMark{With: coWritersOf(with), Move: SequenceIDOf(move), Step: SequenceIDOf(step)}
+	m := CommitMark{With: coWritersOf(with)}
+	m.Move, m.Step, m.SequenceUnreadable = sequenceMarkOf(move, step)
 	if assistant = OnOneLine(assistant, ClientNameMost); assistant != "" {
 		m.Assistant, m.Source = assistant, OnOneLine(source, sourceMax)
 	}
@@ -199,6 +206,31 @@ func SequenceIDOf(value string) string {
 		return ""
 	}
 	return value
+}
+
+// sequenceMarkOf: the sequence ids a commit's Zone-Move and Zone-Step
+// trailers name (move, step: each trailer "key: value", a \x1d between
+// two, as MarkFormat gives them): none where neither is there; the one
+// id where exactly one trailer is there and its value is an id
+// (SequenceIDOf); else unreadable, no id (two trailers, both keys, a
+// value that is no id, an empty one).
+func sequenceMarkOf(move, step string) (moveID, stepID string, unreadable bool) {
+	switch {
+	case move == "" && step == "":
+		return "", "", false
+	case move != "" && step != "":
+		return "", "", true
+	}
+	trailer := move + step
+	_, value, _ := strings.Cut(trailer, ":")
+	id := SequenceIDOf(strings.TrimSpace(value))
+	switch {
+	case strings.Contains(trailer, coWriterSeparator) || id == "":
+		return "", "", true
+	case move != "":
+		return id, "", false
+	}
+	return "", id, false
 }
 
 // ByAssistant: an assistant wrote the commit.
