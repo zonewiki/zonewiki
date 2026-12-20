@@ -27,6 +27,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"html"
 	"maps"
 	"path"
 	"path/filepath"
@@ -1413,8 +1414,8 @@ func urlSpans(msg string) []urlSpan {
 
 // urlWords: a word over each URL of msg (urls) that holds an address of
 // the wiki user doesn't see, hidden, named as the first such address is.
-// The URL is read percent-decoded (as often as it holds an escape, "%257E"
-// too; one still holding an escape after percentDecoded's rounds is
+// The URL is read percent-decoded, its HTML character references too
+// (as often as it holds an escape, "%257E" and "&#126;" too; one still holding an escape after percentDecoded's rounds is
 // hidden whole), its case folded, and cut into segments (urlSegments):
 // a segment that is a store's key or a space the settings have ("dev",
 // "ops" with no store) is judged as a word of it anywhere, asked as its
@@ -1517,10 +1518,13 @@ func (ac *Access) storeOrSpace(key string, stores map[storage.StoreKey]bool) boo
 // no address the wiki serves is encoded more than twice.
 const percentDecodeRounds = 4
 
-// percentDecoded: s with each "%XX" escape decoded, again while the text
-// still changes ("%257E" is "~"), at most percentDecodeRounds times; false
-// where it still holds an escape then. A "%" without two hex digits after
-// it is kept as written (url.PathUnescape would refuse the whole text).
+// percentDecoded: s with each "%XX" escape decoded, and each HTML
+// character reference as markdown reads one in a link's address ("&#126;"
+// is "~": html.UnescapeString), again while the text still changes
+// ("%257E" and "%26%23126;" are "~"), at most percentDecodeRounds times;
+// false where it still holds an escape then. A "%" without two hex digits
+// after it is kept as written (url.PathUnescape would refuse the whole
+// text).
 func percentDecoded(s string) (string, bool) {
 	for range percentDecodeRounds + 1 {
 		var b strings.Builder
@@ -1532,10 +1536,11 @@ func percentDecoded(s string) (string, bool) {
 			}
 			b.WriteByte(s[i])
 		}
-		if b.String() == s {
+		next := html.UnescapeString(b.String())
+		if next == s {
 			return s, true
 		}
-		s = b.String()
+		s = next
 	}
 	return s, false
 }

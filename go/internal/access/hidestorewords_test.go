@@ -409,3 +409,28 @@ func TestHideSourceNamesURLEncodedTooOften(t *testing.T) {
 		t.Error("five times encoded read as decoded")
 	}
 }
+
+// A URL is read with its HTML character references decoded as its
+// percent escapes are, as markdown reads a link's address ("&#126;" is
+// "~"): alice's private space named so is hidden from bob and a visitor,
+// shown to alice; "&amp;" between a query's parts names nothing (review 3
+// of 4b2).
+func TestHideSourceNamesURLCharacterReferences(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	for _, c := range []struct{ src, want string }{
+		{"[x](https://h/&#126;alice/journal)", "[x](https://a private page"},
+		{"https://h/&#x7E;alice/journal/x", "https://a private page"},
+		{"https://h/&tilde;/alice/journal", "https://h/&tilde;/alice/journal"},
+		{"https://h/%26%23126;alice/journal", "https://a private page"},
+		{"https://h/x?a=1&amp;b=2", "https://h/x?a=1&amp;b=2"},
+	} {
+		for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor)} {
+			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, c.src); got != c.want {
+				t.Errorf("%s: %q: %q, want %q", who.Name, c.src, got, c.want)
+			}
+		}
+		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, c.src); got != c.src {
+			t.Errorf("alice: %q: %q", c.src, got)
+		}
+	}
+}
