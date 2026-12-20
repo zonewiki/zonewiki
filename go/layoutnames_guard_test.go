@@ -14,10 +14,11 @@ import (
 
 // The layouts by name (place.OneStore, place.SpaceStores) are handed only
 // where the layout is the subject: package place, which answers for each;
-// store, which keeps the wiki's; access, which reads it per call and
-// branches on it (design-R7 section 1); test-helper packages that build
-// today's folders (layoutTodayFolders); and the funcs of
-// layoutTodayFuncs, whose subject is today's layout on disk. Anywhere
+// store, which keeps the wiki's; test-helper packages that build today's
+// folders (layoutTodayFolders); and the funcs of layoutTodayFuncs: in
+// access those that branch on the wiki's layout or answer for one alone
+// (design-R7 section 1), elsewhere those whose subject is today's layout
+// on disk. Anywhere
 // else code asks the wiki's (Store.Layout()), so nothing outside these
 // answers for a layout the wiki isn't in: a name there is refused unless
 // it is compared with a layout read so (==, !=, a switch's case), which
@@ -62,8 +63,8 @@ func TestLayoutNamesGuardRefusesItsPlants(t *testing.T) {
 		if refused := len(found) > 0; refused != c.refused {
 			t.Errorf("%q: refused %v, want %v (%q)", c.body, refused, c.refused, found)
 		}
-		if found := layoutNamesFound("internal/access/x.go", src, map[layoutFunc]bool{}); len(found) > 0 {
-			t.Errorf("%q in access: refused %q", c.body, found)
+		if found := layoutNamesFound("internal/access/place.go", src, map[layoutFunc]bool{}); (len(found) > 0) != c.refused {
+			t.Errorf("%q in an unlisted func of access: refused %v, want %v (%q)", c.body, len(found) > 0, c.refused, found)
 		}
 	}
 }
@@ -74,23 +75,40 @@ type layoutFunc struct{ file, fn string }
 
 // layoutTodayPackages: the packages that may name a layout: the folders
 // whose files' subject is the layout, below go/.
-var layoutTodayPackages = []string{"internal/place/", "internal/store/", "internal/access/"}
+var layoutTodayPackages = []string{"internal/place/", "internal/store/"}
 
 // layoutTodayFolders: the test-helper packages that build today's
 // folders by hand (design-R7, R7h's list).
 var layoutTodayFolders = []string{"internal/storage/storagetest/", "internal/layouttest/"}
 
 // layoutTodayFuncs: the funcs outside layoutTodayPackages that name a
-// layout as a value, each with why its subject is today's layout.
+// layout as a value, each with why: in access, the layout is the
+// subject (a branch's arm, or a reading of one layout's paths alone);
+// elsewhere today's layout on disk.
 var layoutTodayFuncs = map[layoutFunc]string{
-	{"transfer.go", "countPages"}:                              "an export's tree as today's layout keeps it on disk (design-R7, R7h's list)",
-	{"internal/history/gitstore.go", "NoDeltaForUploads"}:      "the uploads' globs of the one repository at Data/.git (design-R7 section 5, F11)",
-	{"internal/pagefiles/pages.go", "LinkTarget"}:              "6b's, until it is handed a From (design-R7, R7h's list)",
-	{"internal/pagefiles/pages.go", "RelHref"}:                 "6b's, until it is handed a From (design-R7, R7h's list)",
-	{"internal/pages/moveuploads.go", "uploadsAddress"}:        "an upload's address as UploadPath spells it today: links are 6b's",
-	{"internal/web/views.go", ""}:                              "the templates' folder words: templates are 6e's (design-R7 section 5)",
-	{"internal/wiki/wikitest/wikitest.go", "OldLayout"}:        "the upgrade from 0.7's folders into today's, for the tests",
-	{"internal/wiki/wikitest/spacestores.go", "OnSpaceStores"}: "the tests' split of a wiki among stores (store.Store.SplitStores)",
+	{"internal/access/place.go", "Access.HistoryPlaceOf"}:       "branches on the wiki's layout",
+	{"internal/access/place.go", "Access.historyPlaceOfSpaced"}: "HistoryPlaceOf's SpaceStores arm",
+	{"internal/access/place.go", "Access.KeptNowhere"}:          "branches on the wiki's layout",
+	{"internal/access/place.go", "Access.ListsOwnerAt"}:         "branches on the wiki's layout",
+	{"internal/access/place.go", "Access.OwnersOnDisk"}:         "branches on the wiki's layout",
+	{"internal/access/place.go", "Access.SpaceTopByName"}:       "branches on the wiki's layout",
+	{"internal/access/place.go", "spaceTopByNameOneStore"}:      "SpaceTopByName's OneStore arm",
+	{"internal/access/place.go", "Access.StrayPrivate"}:         "branches on the wiki's layout",
+	{"internal/access/place.go", "Access.isMainTaskFile"}:       "branches on the wiki's layout",
+	{"internal/access/place.go", "Access.placeOfOneStore"}:      "PlaceOf's OneStore arm",
+	{"internal/access/place.go", "Access.placeOfSpaced"}:        "PlaceOf's SpaceStores arm",
+	{"internal/access/place.go", "appendStoreFolder"}:           "SpaceStores' store folders, called from its arms alone",
+	{"internal/access/place.go", "spacedStore"}:                 "the store of a rel under SpaceStores, called from its arms alone",
+	{"internal/access/place.go", "inMainFolder"}:                "OneStore's main folder, called from guidePullable's OneStore arm alone",
+	{"internal/access/place.go", "hiddenAs"}:                    "the words for a hidden name in history (hiddenNames, hidePrivateNames) by OneStore's group folders: under SpaceStores a group's page is called private, words only (open, R7h fix1)",
+	{"transfer.go", "countPages"}:                               "an export's tree as today's layout keeps it on disk (design-R7, R7h's list)",
+	{"internal/history/gitstore.go", "NoDeltaForUploads"}:       "the uploads' globs of the one repository at Data/.git (design-R7 section 5, F11)",
+	{"internal/pagefiles/pages.go", "LinkTarget"}:               "6b's, until it is handed a From (design-R7, R7h's list)",
+	{"internal/pagefiles/pages.go", "RelHref"}:                  "6b's, until it is handed a From (design-R7, R7h's list)",
+	{"internal/pages/moveuploads.go", "uploadsAddress"}:         "an upload's address as UploadPath spells it today: links are 6b's",
+	{"internal/web/views.go", ""}:                               "the templates' folder words: templates are 6e's (design-R7 section 5)",
+	{"internal/wiki/wikitest/wikitest.go", "OldLayout"}:         "the upgrade from 0.7's folders into today's, for the tests",
+	{"internal/wiki/wikitest/spacestores.go", "OnSpaceStores"}:  "the tests' split of a wiki among stores (store.Store.SplitStores)",
 }
 
 // layoutNamesFiles: every Go file go build takes, but tests, relative to
