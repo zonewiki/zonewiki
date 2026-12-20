@@ -541,7 +541,7 @@ func (ac *Access) GuidePullRefused(user Asker, path, text string) error {
 // MovePullsRefused: GuidePullsRefused of the pages moved (a slug and its
 // new one, as a rename or a folder's move takes them): each page's text at
 // its new path, none at its old. Asked by the moves' checks, so that such
-// a move is refused before its question is asked (CheckReaders) or the
+// a move is refused before its question is asked (Pages.checkReaders) or the
 // guides are; the move's write asks it again with the links it re-points
 // (MoveWithLinks).
 // A page that can't be read can't be asked: the move is refused for who

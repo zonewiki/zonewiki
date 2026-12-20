@@ -1,7 +1,7 @@
 // A move to another space, of a page, a task or a list (Who may move a
 // page to another space in docs/spec/users.md; A task or list in another
 // space in docs/spec/tasks.md): asked first. A page's move asks
-// MoveQuestion (CheckReaders): who will see it, who no longer will; a
+// MoveQuestion (Pages.checkReaders): who will see it, who no longer will; a
 // task's or a list's asks the same, in the page question's words and with
 // the same yes (ConfirmValue), or that the same people see it there. Who
 // may move it is asked by the doors' own checks before (CanWrite of both
@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -165,30 +166,9 @@ func tasksIn(tasks []*access.Task, l tasksyntax.ListInfo) []*access.Task {
 	return in
 }
 
-// CheckReaders: the moves (old → new slug) as far as they take pages to
-// another space (docs/spec/users.md, Who may move a page to another space):
-// a move inside one space asks nothing; one between two is made only once
-// the door has put the question (MoveQuestion) and been told yes to it:
-// yes, the digest of the question it put (AskError.Digest), "" for none.
-// A question that is no longer the one asked (a member list changed, a
-// role on it, a page put into the folder since) is asked again, even
-// where its words stay the same, so a yes moves nothing it wasn't asked.
-// Who may make it the door's own checks ask before, of both ends: whoever
-// writes in the space the page leaves and in the one it enters (CanWrite of
-// the old slug and of the new), with no further rule for a move to fewer
-// people, an admin's too. So the question names nothing the asker doesn't
-// see. One rule for a rename, a folder's move, Move to space…, a note's Move to wiki
-// and an assistant's rename_page and file_note.
-func (sh *Shared) CheckReaders(moves map[string]string, yes string) error {
-	if ask := sh.MoveQuestion(moves); ask != nil && yes != ask.Digest() {
-		return ask
-	}
-	return nil
-}
-
 // questionDigest: what a yes to a move's question carries of it: the first
 // 12 hex digits of the SHA-256 of its text, enough that a yes can't be
-// guessed, and one to another question is none (CheckReaders).
+// guessed, and one to another question is none (Pages.checkReaders).
 func questionDigest(question string) string {
 	sum := sha256.Sum256([]byte(question))
 	return hex.EncodeToString(sum[:6])
@@ -228,8 +208,11 @@ func ConfirmedDigest(confirm, to string) string {
 // its pages leave and enter (by its first page A–Z), each naming its own
 // pages and people. Its words name a few where there are many (the first
 // page, "12 people", "10 entries") and no roles; its facts (moveFacts)
-// name them all, so its yes is to them.
-func (sh *Shared) MoveQuestion(moves map[string]string) *AskError {
+// name them all, so its yes is to them. copied: the files the move copies
+// into the uploads of the spaces its pages enter, each copy's rel to the
+// rel of the file it is copied from (Pages.MoveAsk), which its words list
+// and its facts hold, so a file uploaded since is asked of again.
+func (sh *Shared) MoveQuestion(moves, copied map[string]string) *AskError {
 	var all []*crossing
 	for _, o := range tasksyntax.SortedKeys(moves) {
 		from, to := sh.PlaceOf(o), sh.PlaceOf(moves[o])
@@ -250,7 +233,36 @@ func (sh *Shared) MoveQuestion(moves map[string]string) *AskError {
 	for _, c := range all[1:] {
 		ask = msgMoveAskThen.With(ask, sh.crossingQuestion(c.from, c.to, c.pages))
 	}
-	return &AskError{Said: ask, Facts: sh.moveFacts(moves, all)}
+	if len(copied) > 0 {
+		ask = msgMoveAskCopies.With(ask, copiedNamed(copied))
+	}
+	return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied)}
+}
+
+// copiedNamed: the files a move copies (copied: each copy's rel to its
+// source's, MoveQuestion), by their names, the copies' A–Z, in a row: a
+// copy under another name than its source's with both ("a.png as a-2.png").
+func copiedNamed(copied map[string]string) string {
+	var names []string
+	for _, rel := range tasksyntax.SortedKeys(copied) {
+		src, name := path.Base(copied[rel]), path.Base(rel)
+		if src == name {
+			names = append(names, name)
+		} else {
+			names = append(names, msgMoveCopyAs.With(src, name).String())
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// copiedFacts: the files a move copies (copied, MoveQuestion), a line each,
+// the copies A–Z: of a move's facts.
+func copiedFacts(copied map[string]string) string {
+	var b strings.Builder
+	for _, rel := range tasksyntax.SortedKeys(copied) {
+		fmt.Fprintf(&b, "copy %q %q\n", copied[rel], rel)
+	}
+	return b.String()
 }
 
 // crossing: the pages (A–Z) of a move that leave the place from for to.

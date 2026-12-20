@@ -336,13 +336,13 @@ func (sps *Spaces) privateMoveYes(mk makePrivate) (string, error) {
 	return sps.moveYes(moved), nil
 }
 
-// moveYes: the yes to the folder move's own question (MoveQuestion) of
+// moveYes: the yes to the folder move's own question (MoveAsk) of
 // the pages moved, each to its new name; "" where it asks none.
 func (sps *Spaces) moveYes(moved map[string]string) string {
-	if ask := sps.MoveQuestion(moved); ask != nil {
+	if ask, err := sps.MoveAsk(moved); err == nil && ask != nil {
 		return ask.Digest()
 	}
-	return ""
+	return "" // none, or its copies can't be planned: refused for that (UploadsRefused)
 }
 
 // moveIntoPrivate moves mk's pages into their owner's Private

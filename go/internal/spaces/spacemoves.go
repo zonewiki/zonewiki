@@ -23,7 +23,7 @@ func pagesSaid(n int) said {
 
 // ShareTarget: a space a page can go to by Move to space…, as the page menu's
 // dialog offers it: the name it would have there, the space's title, and
-// the move's question (MoveQuestion), which the dialog shows beside it, so
+// the move's question (MoveAsk), which the dialog shows beside it, so
 // that choosing it is the yes.
 type ShareTarget struct {
 	Slug  string // where the page goes ("spaces/dev/notes/x", "notes/x")
@@ -90,11 +90,15 @@ func pathInPlace(from place.Place, slug string) (string, bool) {
 }
 
 // shareTarget: Move to space… of slug to t in the place to, with the move's
-// question and its yes; between two private spaces of one user it asks
+// question (MoveAsk: with the files it copies) and its yes; between two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
 func (sps *Spaces) shareTarget(slug, t string, to place.Place) ShareTarget {
 	target := ShareTarget{t, sps.OfferedTitle(to), "", t}
-	if ask := sps.MoveQuestion(map[string]string{slug: t}); ask != nil {
+	ask, err := sps.MoveAsk(map[string]string{slug: t})
+	if err != nil { // its copies can't be planned: the move is refused for that (UploadsRefused), whatever the yes
+		ask = sps.MoveQuestion(map[string]string{slug: t}, nil)
+	}
+	if ask != nil {
 		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)
 	}
 	return target

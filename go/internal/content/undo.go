@@ -36,7 +36,7 @@ import (
 //     empty commit or a merge), each page one they may write, each upload
 //     one they may upload there (MayUndoUpload);
 //   - it moved no page (a rename is undone by renaming back, which asks
-//     who may: CheckReaders), and isn't the upgrade's re-pointing of the
+//     who may: Pages.checkReaders), and isn't the upgrade's re-pointing of the
 //     links to the folders it moved into spaces/ (repointedAtUpgrade);
 //   - it is among the wiki's latest history.UndoWindow commits, as Changes offers
 //     it (UndoRefusal says these rules, for both);

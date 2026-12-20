@@ -88,6 +88,59 @@ func (pg *Pages) UploadsRefused(moved map[string]string) error {
 	return err
 }
 
+// MoveAsk: what the moves (old → new slug) ask before they are made
+// (shared.MoveQuestion; nil within one space), with the files they copy
+// into the spaces their pages enter (PlanUploads), so that a file
+// uploaded between the question and the yes is shown, and its yes is
+// another. err: the copies can't be planned (UploadsRefused), which
+// refuses the move too.
+func (pg *Pages) MoveAsk(moves map[string]string) (*shared.AskError, error) {
+	plan, err := pg.PlanUploads(moves)
+	if err != nil {
+		return nil, err
+	}
+	return pg.MoveQuestion(moves, plan.copied()), nil
+}
+
+// copied: the files the plan's copies write, each copy's rel to the rel of
+// the file it is copied from; none that is there already with the same
+// bytes, which shows no one anything new (MoveAsk).
+func (plan UploadPlan) copied() map[string]string {
+	copied := map[string]string{}
+	for _, c := range plan.Copies {
+		if !c.There {
+			copied[c.Rel] = c.Src
+		}
+	}
+	return copied
+}
+
+// checkReaders: the moves (old → new slug) as far as they take pages to
+// another space (docs/spec/users.md, Who may move a page to another space):
+// a move inside one space asks nothing; one between two is made only once
+// the door has put the question (MoveAsk) and been told yes to it:
+// yes, the digest of the question it put (AskError.Digest), "" for none.
+// A question that is no longer the one asked (a member list changed, a
+// role on it, a page put into the folder since, a file uploaded since that
+// the move would copy) is asked again, even where its words stay the same,
+// so a yes moves nothing it wasn't asked.
+// Who may make it the door's own checks ask before, of both ends: whoever
+// writes in the space the page leaves and in the one it enters (CanWrite of
+// the old slug and of the new), with no further rule for a move to fewer
+// people, an admin's too. So the question names nothing the asker doesn't
+// see. One rule for a rename, a folder's move, Move to space…, a note's Move to wiki
+// and an assistant's rename_page and file_note.
+func (pg *Pages) checkReaders(moves map[string]string, yes string) error {
+	ask, err := pg.MoveAsk(moves)
+	if err != nil {
+		return err
+	}
+	if ask != nil && yes != ask.Digest() {
+		return ask
+	}
+	return nil
+}
+
 // ownHost: the host of the wiki's address as its users' browsers know it
 // (base-url), lower case; "" when it isn't set.
 func (pg *Pages) ownHost() string {
