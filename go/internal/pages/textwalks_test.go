@@ -359,3 +359,21 @@ func TestWalkFormatLinksLeaveEscapedMdLinks(t *testing.T) {
 		t.Errorf("handed %q, want %q", hrefs, w)
 	}
 }
+
+// WalkFormatLinks hands a "]:" only where it ends a reference
+// definition's label at a line's start (up to 3 spaces, in a quote too)
+// and a "](" only after a link's own "[": not a wikilink's, a footnote's
+// ([^1]), a task box's in a list or a "](" no "[" opens (review 2, N3).
+func TestWalkFormatLinksOnlyRealLinks(t *testing.T) {
+	t.Parallel()
+	text := "[[idea]]: notes here\n[^1]: footnote text\n- [x]: done today\ntext ]( /page/a)\n[[idea]](/page/b) [^2](/page/c)\n\n" +
+		"[r]: /page/r\n   [s]: /page/s\n> [t]: /page/t\n    [u]: /page/u\n[v\\]]: /page/v\nw [x]: /page/x\n"
+	var hrefs []string
+	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return h, true }
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href); got != text {
+		t.Errorf("WalkFormatLinks changed it: %q", got)
+	}
+	if w := []string{"/page/r", "/page/s", "/page/t", "/page/v"}; !slices.Equal(hrefs, w) {
+		t.Errorf("handed %q, want %q", hrefs, w)
+	}
+}

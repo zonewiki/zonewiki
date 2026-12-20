@@ -88,20 +88,49 @@ type formatOpeners struct{ inactive int }
 // opens a destination the render takes: a "](" whose "]" closes a link's
 // or image's text, from the nearest "[" before it on its paragraph not
 // matched by a "]" (neither escaped by an odd run of backslashes: \[a](x)
-// and [b\](x) are words).
+// and [b\](x) are words), not a footnote's "[^" nor a wikilink's "[[";
+// a "]:" ending a reference definition's label (refDefLabel).
 func (o *formatOpeners) opens(s string, i int) bool {
 	if escapedAt(s, i) {
 		return false
 	}
 	if s[i+1] == ':' {
-		return true
+		return refDefLabel(s, i)
 	}
 	j := linkOpener(s, i)
-	if j < 0 || j < o.inactive {
-		return false
+	if j < 0 || j < o.inactive || s[j+1] == '^' || s[j+1] == '[' && s[i-1] == ']' {
+		return false // a footnote's [^1], a wikilink's [[x]]
 	}
 	if j == 0 || s[j-1] != '!' || escapedAt(s, j-1) {
 		o.inactive = j
+	}
+	return true
+}
+
+// refDefLabel: whether the "]" at i in s ends a reference definition's
+// label: "[" at its line's start, after up to 3 spaces (and a quote's
+// ">"s), the label not blank, no "[" or "]" in it unescaped, not a
+// footnote's ("[^"). A list item's line is left out: there "[x]:" is a
+// task box more often than a definition.
+func refDefLabel(s string, i int) bool {
+	line := s[strings.LastIndexByte(s[:i], '\n')+1 : i]
+	for {
+		t := strings.TrimLeft(line, " ")
+		if len(line)-len(t) > 3 {
+			return false
+		}
+		if line = t; !strings.HasPrefix(line, ">") {
+			break
+		}
+		line = line[1:]
+	}
+	if !strings.HasPrefix(line, "[") || strings.HasPrefix(line, "[^") || strings.TrimSpace(line[1:]) == "" {
+		return false
+	}
+	for k := 1; k < len(line); k++ {
+		if (line[k] == '[' || line[k] == ']') && !escapedAt(line, k) {
+			return false
+		}
 	}
 	return true
 }
