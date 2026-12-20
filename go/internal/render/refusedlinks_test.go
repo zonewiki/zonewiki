@@ -456,14 +456,15 @@ func TestRefusedLinksBlankRebuildsNoDefusedMarkup(t *testing.T) {
 }
 
 // A blanked href inside a CSS url( keeps its space, so a "#x" after it
-// stays a bad URL's, not a reference to Zonewiki's own element, which
-// defuse had not prefixed (review5 N2).
+// stays a bad URL's, not a reference to Zonewiki's own element (review5
+// N2); defuse prefixes it all the same, a link with a path before it
+// (review7 R7-2).
 func TestRefusedLinksBlankInURLRebuildsNoReference(t *testing.T) {
 	t.Parallel()
 	for _, c := range [][2]string{
-		{`<b style="clip-path:url(href=../../q #modal)">b</b>`, `url(____=__/__/_ #modal)`},
-		{`<b style="clip-path:url('href=../../q #modal')">b</b>`, `url('____=__/__/_ #modal')`},
-		{`<b style="clip-path:url(href=../../q =#modal)">b</b>`, `url(____=__/__/_ =#modal)`},
+		{`<b style="clip-path:url(href=../../q #modal)">b</b>`, `url(____=__/__/_ #user-content-modal)`},
+		{`<b style="clip-path:url('href=../../q #modal')">b</b>`, `url('____=__/__/_ #user-content-modal')`},
+		{`<b style="clip-path:url(href=../../q =#modal)">b</b>`, `url(____=__/__/_ =#user-content-modal)`},
 	} {
 		blankedRPS(t, c)
 	}
@@ -532,25 +533,18 @@ func TestRefusedLinksBudgetFailsClosed(t *testing.T) {
 	expectNot(t, h, "x.md")
 }
 
-// Every href or xlink:href to a "#" in raw HTML gets user-content-, of
-// any element, wherever it stands: a refused href blanking a tag's first
-// letter (<g → <_) or a comment's opener makes a quoted value markup, and
-// a comment or a CDATA section hides a <use> from any reading of tags
-// (review6 R6-1, R6-2). A link to a heading follows the same way
+// A refused href blanking a tag's first letter (<g → <_) or a comment's
+// opener makes a quoted value markup: its href to a "#" has user-content-
+// all the same, as every one in raw HTML has, wherever it stands (review6
+// R6-1; TestHashRefsContextFree). A link to a heading follows the same way
 // (js/util.js hashTarget finds the heading from #user-content-note).
 func TestRefusedLinksHashRefContextFree(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
-		src     string
-		refuses func(string) bool
-	}{
-		{`<svg>href=../../q<g title="<use href=#modal />"></g></svg>`, refusesOutsideDevRPS},
-		{`<svg>x href=../../q<!--<g title=">"<use href=#modal />--></svg>`, refusesOutsideDevRPS},
-		{`<svg><!--<g title="--><use href=#modal /><!--">--></svg>`, nil},
-		{`<svg><![CDATA[<g title="]]><use href=#modal /><g title=">"]]></svg>`, nil},
-		{`<svg><![CDATA[<g title="]]><use xlink:href='&#35;modal' /><g title=">"]]></svg>`, nil},
+	for _, src := range []string{
+		`<svg>href=../../q<g title="<use href=#modal />"></g></svg>`,
+		`<svg>x href=../../q<!--<g title=">"<use href=#modal />--></svg>`,
 	} {
-		h := render(t, "<div>\n"+c.src+"\n</div>\n", Env{Refuses: c.refuses, NoStyle: true})
+		h := render(t, "<div>\n"+src+"\n</div>\n", Env{Refuses: refusesOutsideDevRPS, NoStyle: true})
 		expectIn(t, h, "#user-content-modal")
 		expectNoLiveDefusedRPS(t, h)
 	}

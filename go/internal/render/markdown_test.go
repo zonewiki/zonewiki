@@ -2,6 +2,7 @@ package render
 
 import (
 	"fmt"
+	gohtml "html"
 	"maps"
 	"regexp"
 	"strings"
@@ -305,12 +306,120 @@ func TestSVGReferencesFindThePagesOwn(t *testing.T) {
 		`<svg><use href="&#35;dot"/><use href="&#x23;dot"/><use href="&num;dot"/></svg>`:                                             `<svg><use href="#user-content-dot"/><use href="#user-content-dot"/><use href="#user-content-dot"/></svg>`,
 		`<svg><linearGradient id="b" href="#a"/><textPath href="#p">t</textPath><set href="#modal" attributeName="x" to="1"/></svg>`: `<svg><linearGradient id="user-content-b" href="#user-content-a"/><textPath href="#user-content-p">t</textPath>&lt;set href="#user-content-modal" attributeName="x" to="1"/></svg>`,
 		`<svg><path marker-end="url(#m)" clip-path="url('#c')" mask="url(&#35;k)" filter="URL( #f)"/></svg>`:                         `<svg><path marker-end="url(#user-content-m)" clip-path="url('#user-content-c')" mask="url(#user-content-k)" filter="URL( #user-content-f)"/></svg>`,
-		`<svg><a href="#note"><text>x</text></a><use href="/x.svg#dot"/></svg> <a href="#note">n</a>`:                                `<svg><a href="#user-content-note"><text>x</text></a><use href="/x.svg#dot"/></svg> <a href="#user-content-note">n</a>`,
+		`<svg><a href="#note"><text>x</text></a><use href="/x.svg#dot"/></svg> <a href="#note">n</a>`:                                `<svg><a href="#user-content-note"><text>x</text></a><use href="/x.svg#user-content-dot"/></svg> <a href="#user-content-note">n</a>`,
 		`<svg><use data-href="#dot"/></svg>`:                                                                                         `<svg><use data-href="#dot"/></svg>`,
 	} {
 		if got := Markdown(src, &Env{}, false); !strings.Contains(got, want) {
 			t.Errorf("%s:\n%s", src, got)
 		}
+	}
+}
+
+// A fragment reference is the page's own wherever it stands (review6):
+// in a comment or a CDATA section that hides a <use> from any reading of
+// tags too.
+func TestHashRefsContextFree(t *testing.T) {
+	for _, src := range []string{
+		`<svg><!--<g title="--><use href=#modal /><!--">--></svg>`,
+		`<svg><![CDATA[<g title="]]><use href=#modal /><g title=">"]]></svg>`,
+		`<svg><![CDATA[<g title="]]><use xlink:href='&#35;modal' /><g title=">"]]></svg>`,
+	} {
+		h := render(t, "<div>\n"+src+"\n</div>\n", Env{NoStyle: true})
+		expectIn(t, h, "#user-content-modal")
+		expectNoLiveDefusedRPS(t, h)
+	}
+}
+
+// hashRefsLive: whether html, decoded, still holds the reference
+// "#modal" (review7: each case below must not).
+func hashRefsLive(html string) bool {
+	return strings.Contains(gohtml.UnescapeString(html), "#modal")
+}
+
+// Spaces and control characters before the "#", written raw or as a
+// character reference, are stripped by the URL parser: the reference is
+// the page's own all the same (review7 R7-1).
+func TestHashRefsAfterSpaceOrControl(t *testing.T) {
+	for _, lead := range []string{"&#32;", "&#9;", "&Tab;", "&NewLine;", "&#x0A;", "&#13;", "&#1;", "&#x20;", "\x0b", "\x01", " \t"} {
+		for _, src := range []string{
+			`<svg><use href="` + lead + `#modal"/></svg>`,
+			`<svg><use xlink:href='` + lead + `&#35;modal'/></svg>`,
+			`<svg><path fill="url(` + lead + `#modal)"/></svg>`,
+		} {
+			if h := render(t, "<div>\n"+src+"\n</div>\n", Env{}); hashRefsLive(h) || !strings.Contains(h, "#user-content-modal") {
+				t.Errorf("%q:\n%s", src, h)
+			}
+		}
+	}
+}
+
+// A link with a path may name the page shown (page#modal on the page
+// "page"): its fragment is the page's own too, unless the link is an
+// upload's or another host's, never the page shown (review7 R7-2).
+func TestHashRefsAfterAPath(t *testing.T) {
+	for _, src := range []string{
+		`<use href="page#modal"/>`, `<use href="/spaces/x/page#modal"/>`, `<use href="?q#modal"/>`,
+		`<use href="https:page#modal"/>`, `<use href="\\host/page#modal"/>`, `<use href="pa&#9;ge#modal"/>`,
+		`<use href="/uploads/../spaces/x/page#modal"/>`, `<use href="/uploads/%2E%2e/page#modal"/>`,
+		`<use href="/uploads/&#46;&#46;/page#modal"/>`, `<use href="/uploads\..\page#modal"/>`,
+		`<use href="/uploads/a&#9;/../../page#modal"/>`,
+		`<path fill="url(page#modal)"/>`, `<path fill="url('/spaces/x/page#modal')"/>`, `<path fill="url(&quot;page#modal&quot;)"/>`,
+	} {
+		if h := render(t, "<div>\n<svg>"+src+"</svg>\n</div>\n", Env{}); hashRefsLive(h) || !strings.Contains(h, "#user-content-modal") {
+			t.Errorf("%q:\n%s", src, h)
+		}
+	}
+	for _, src := range []string{
+		`<use href="/uploads/main/s.svg#dot"/>`, `<use href="/uploads/~/ann/.s.svg?v=2#dot"/>`,
+		`<a href="https://example.org/x#sec">x</a>`, `<a href="//example.org/x#sec">x</a>`,
+		`<path fill="url(/uploads/main/s.svg#dot)"/>`,
+	} {
+		if h := render(t, "<div>\n<svg>"+src+"</svg>\n</div>\n", Env{}); !strings.Contains(h, src) {
+			t.Errorf("%q changed:\n%s", src, h)
+		}
+	}
+}
+
+// An upload's sprite, its link resolved to the upload's URL, keeps its
+// fragment: the sprite file's ids are its own.
+func TestHashRefsKeepAnUploadsSprite(t *testing.T) {
+	uploads := func(h string) (string, bool) {
+		name, frag, _ := strings.Cut(h, "#")
+		if name != "_assets/s.svg" {
+			return "", false
+		}
+		return "/uploads/main/s.svg#" + frag, true
+	}
+	h := render(t, "<div>\n<svg><use href=\"_assets/s.svg#dot\"/></svg> <a href='_assets/s.svg#x'>s</a>\n</div>\n", Env{Uploads: uploads})
+	expectIn(t, h, `<use href="/uploads/main/s.svg#dot"/>`, `<a href='/uploads/main/s.svg#x'>s</a>`)
+}
+
+// An href whose name, "=" or value the raw HTML's end leaves open is
+// renamed: the markdown text after it may give it its value (review7
+// R7-3); so is a url( left open.
+func TestHashRefsHrefLeftOpen(t *testing.T) {
+	for _, src := range []string{
+		"- <pre></pre><svg><use href\n  = #modal x\n",
+		"- <pre></pre><svg><use href\n  =#modal x\n",
+		"- <pre></pre><svg><use href=\n  #modal x\n",
+		"- <pre></pre><svg><use xlink:href=\"\n  #modal x\n",
+		"- <pre></pre><svg style=\"fill:url(\n  #modal);\" x\n",
+	} {
+		h := strings.NewReplacer("data-defused-xlink:href", "", "data-defused-href", "", "data-defused-url(", "").Replace(render(t, src, Env{}))
+		if regexp.MustCompile(`(?i)href|url\(`).MatchString(h) {
+			t.Errorf("%q: an href or url( left open:\n%s", src, h)
+		}
+	}
+}
+
+// Values read anew from each "href" may overlap, each to the one ">" at
+// the end: past the budget an href is renamed, and the render stays fast.
+func TestHashRefsBudgetFailsClosed(t *testing.T) {
+	src := "<div>\n<svg><use href=" + strings.Repeat("/href=", 20000) + "#modal></svg>\n</div>\n"
+	start := time.Now()
+	h := render(t, src, Env{})
+	if hashRefsLive(h) || !strings.Contains(h, "data-defused-href") || time.Since(start) > 5*time.Second {
+		t.Errorf("%v, live %v, renamed %v", time.Since(start), hashRefsLive(h), strings.Contains(h, "data-defused-href"))
 	}
 }
 

@@ -889,33 +889,21 @@ var defusedTagRE = regexp.MustCompile(`(?i)<(/?(?:form|input|button|select|texta
 // ends, renamed (what is rendered next may start with its "=").
 //
 // What in a page names one of its elements by id follows it there, so it
-// finds the page's own and never one of Zonewiki's: a label's for (idRE
-// takes it with the ids: a <label for="task-add-btn"> laid over the page
-// clicked Zonewiki's button with the reader's every click), an SVG's url(#…)
-// (urlRefRE: fill, stroke, clip-path, mask, filter, marker-*, in an
-// attribute or a <style>), and every href or xlink:href to a "#"
-// (hashHrefRE: an SVG <use>, <textPath>, <mpath>, <feImage>, a gradient's
-// or pattern's template, an animation's target). Its "#" may be written
-// as a character reference (&#35;), which the browser reads as "#". Like
-// every rule here it reads no context: of any element, in a quoted value
-// or a comment alike, since what a browser takes for a tag no pattern
-// decides (a comment or a CDATA section can hide a <use> from one, and
-// the refused-href scan's blanking turns a tag into text: review6). So a
-// link's <a href="#note"> to a heading points at #user-content-note too,
-// and hashTarget finds the heading's raw id from it, in the rendered
-// text only.
+// finds the page's own and never one of Zonewiki's (fragRefs): a label's
+// for (idRE takes it with the ids: a <label for="task-add-btn"> laid over
+// the page clicked Zonewiki's button with the reader's every click), and
+// the fragment of every href, xlink:href and url() (an SVG <use>, a
+// gradient's template, fill, clip-path, marker-*, a link), read from
+// each of hrefNameRE's and urlRefRE's matches.
 var (
 	htmlTagRE  = regexp.MustCompile(`<[A-Za-z](?:[^>"']|"[^"]*"|'[^']*')*`)
 	srcdocRE   = regexp.MustCompile(`(?i)srcdoc([\t\n\f\r ]*(?:=|$))`)
 	pingRE     = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_-])(ping[\t\n\f\r ]*(?:=|$))`)
 	idRE       = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:id|name|for)[\t\n\f\r ]*=[\t\n\f\r ]*["']?)`)
 	idEndRE    = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:id|name|for)[\t\n\f\r ]*)$`)
-	urlRefRE   = regexp.MustCompile(`(?i)(url\([\t\n\f\r ]*["']?[\t\n\f\r ]*)` + hashRef)
-	hashHrefRE = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:xlink:)?href[\t\n\f\r ]*=[\t\n\f\r ]*["']?[\t\n\f\r ]*)` + hashRef)
+	urlRefRE   = regexp.MustCompile(`(?i)url\(`)
+	hrefNameRE = regexp.MustCompile(`(?i)(?:^|[\t\n\f\r /"'])((?:xlink:)?href)`)
 )
-
-// hashRef: a "#", or a character reference the browser reads as one.
-const hashRef = `(?:#|&#0*35;?|&#x0*23;?|&num;)`
 
 // styleTagRE: a <style>'s start or end, for Env.NoStyle.
 var styleTagRE = regexp.MustCompile(`(?i)<(/?style(?:[\s/>]|$))`)
@@ -937,8 +925,7 @@ func defuseHTML(raw []byte) []byte {
 	raw = pingRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
 	raw = idRE.ReplaceAll(raw, []byte("${1}${2}user-content-"))
 	raw = idEndRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
-	raw = urlRefRE.ReplaceAll(raw, []byte("${1}#user-content-"))
-	raw = hashHrefRE.ReplaceAll(raw, []byte("${1}${2}#user-content-"))
+	raw = fragRefs(raw)
 	return defusedTagRE.ReplaceAll(raw, []byte("&lt;$1"))
 }
 
