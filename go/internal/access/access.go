@@ -1363,10 +1363,12 @@ func (ac *Access) SpaceTop(user Asker, folder string) bool {
 	return ac.SpaceTopByName(folder) || ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
 }
 
-// IsQuicknote: slug is a note (QuicknoteRE) at the top of a user's
-// private folder.
+// IsQuicknote: slug is a note (the layout's QuicknoteRE) at the top of a
+// user's private folder, their personal space's (~/alice/home/… under
+// SpaceStores).
 func (ac *Access) IsQuicknote(slug string) bool {
-	return place.QuicknoteRE.MatchString(slug) && place.InUserFolder(slug) && ac.PlaceOf(slug).Personal()
+	l := ac.Layout()
+	return l.QuicknoteRE().MatchString(slug) && l.InUserFolder(slug) && ac.PlaceOf(slug).Personal()
 }
 
 // The task's types the access code names, package taskmodel's, under the

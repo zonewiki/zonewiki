@@ -104,7 +104,7 @@ var accessForDoors = []string{
 	"Access.AdminWrites", "Access.AuthCodes", "Access.CanFind", "Access.CanManageList", "Access.CanSee",
 	"Access.CanSeeList", "Access.CanSeePath", "Access.CanSeeTask",
 	"Access.CanWrite", "Access.CanWriteList", "Access.ChangesNothing",
-	"Access.EndGrantOf", "Access.FolderTargets", "Access.GrantOf", "Access.GroupKept",
+	"Access.EndGrantOf", "Access.FolderTargets", "Access.GrantOf", "Access.GroupHomeSlug", "Access.GroupKept",
 	"Access.GroupOffered", "Access.GroupPlace", "Access.GuideWhose",
 	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembers",
 	"Access.ListSeenBy", "Access.ListSpaceSaid", "Access.ListSpacesReached", "Access.MainLabel",

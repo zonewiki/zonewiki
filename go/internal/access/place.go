@@ -40,6 +40,7 @@
 package access
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -65,9 +66,20 @@ func SpacesFolderKey(key string) bool {
 }
 
 // mainPagesScope: the store's scope of the main space's pages
-// (WalkMainPages): the whole wiki but spaces/, which it doesn't go into
-// (one spelled in another case is left out by its pages, holdsFolders).
-func mainPagesScope() storage.Scope { return storage.Whole().But(place.SpacesDir) }
+// (WalkMainPages) under the wiki's layout: under OneStore the whole wiki
+// but spaces/, which it doesn't go into (one spelled in another case is
+// left out by its pages, holdsFolders); under SpaceStores main's folder
+// (MainFolder), nothing beside it. A layout that is neither: the zero
+// Scope, no page.
+func (ac *Access) mainPagesScope() storage.Scope {
+	switch l := ac.Layout(); l {
+	case place.OneStore:
+		return storage.Whole().But(place.SpacesDir)
+	case place.SpaceStores:
+		return storage.Under(l.MainFolder())
+	}
+	return storage.Scope{}
+}
 
 // holdsFolders: rel (slash-separated, cleaned) is a folder that holds
 // places' folders and is no place itself, where what is put straight in it
@@ -178,15 +190,19 @@ func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
 // folder, whose task files the file rule takes), and while whose a task's
 // files are can't be told (taskFilesOwner).
 func (ac *Access) KeptFolder(p place.Place) (string, bool) {
+	l := ac.Layout()
 	if p.Kind == place.OfTask {
 		if !place.TaskFolderRE.MatchString(p.Name) {
 			return "", false
 		}
 		owner, ok := ac.taskFilesOwner(p.Name)
-		folder, named := place.TaskFilesFolder(owner, p.Name)
+		folder, named := l.TaskFilesFolder(owner, p.Name)
+		if l != place.OneStore && l.OwnerFolder(owner) == place.NoOwnersFolder {
+			return "", false // no store keeps them (place.OwnerSpace's refusal)
+		}
 		return folder + "/_assets", ok && named
 	}
-	return p.Uploads()
+	return l.Uploads(p)
 }
 
 // TaskFolderAnywhere: some space's folder holds files of the task id's
@@ -221,14 +237,19 @@ func (ac *Access) TaskFolderAnywhere(id string) bool {
 	return false
 }
 
-// TaskFilesFolders: every space's folder of tasks' files there may be
-// (_tasks/files at the top, spaces/<name>/_tasks/files,
-// spaces/~/<user>/_tasks/files), relative to the wiki, as the file system
-// spells them: of each folder the store holds something in
-// (foldersOnDisk); with an error where those can't be listed (those found
-// so far then).
+// TaskFilesFolders: every space's folder of tasks' files there may be,
+// relative to the wiki, as the file system spells them: of each folder
+// the store holds something in (foldersOnDisk). Under OneStore
+// _tasks/files at the top, spaces/<name>/_tasks/files and
+// spaces/~/<user>/_tasks/files; under SpaceStores <key>/_tasks/files of
+// each store's folder (main, dev, ~/alice/home, ~/alice/journal), none at
+// the top. With an error where those can't be listed (those found so far
+// then).
 func (ac *Access) TaskFilesFolders() ([]string, error) {
-	out := []string{place.TaskFilesDir}
+	var out []string
+	if ac.Layout() == place.OneStore {
+		out = append(out, place.TaskFilesDir)
+	}
 	folders, err := ac.foldersOnDisk()
 	for _, folder := range folders {
 		out = append(out, folder+"/"+place.TaskFilesDir)
@@ -236,13 +257,22 @@ func (ac *Access) TaskFilesFolders() ([]string, error) {
 	return out, err
 }
 
-// foldersOnDisk: the folders in spaces/ and in spaces/~/ as the file
-// system spells them, relative to the wiki (spaces/dev, spaces/~/alice),
-// whoever's they are or not, that hold a file (the store's Folders: a
-// folder holding nothing holds no task's files): not spaces/~ itself. An
-// error where spaces/ or spaces/~/ is there and can't be listed: never
-// "none".
+// foldersOnDisk: the folders of places that hold a file (the store's
+// Folders: a folder holding nothing holds no task's files), relative to
+// the wiki, whoever's they are or not. Under OneStore those in spaces/
+// and in spaces/~/ as the file system spells them (spaces/dev,
+// spaces/~/alice), not spaces/~ itself; under SpaceStores the stores'
+// folders (spacedStoreFolders). An error where one of the folders listed
+// is there and can't be listed: never "none". A layout that is neither:
+// none, and the error.
 func (ac *Access) foldersOnDisk() ([]string, error) {
+	switch ac.Layout() {
+	case place.OneStore:
+	case place.SpaceStores:
+		return ac.spacedStoreFolders()
+	default:
+		return nil, errNoLayout
+	}
 	var out []string
 	for _, dir := range []string{place.SpacesDir, place.UsersDir} {
 		folders, err := ac.wikiPages().Folders(context.Background(), dir)
@@ -269,6 +299,15 @@ func (ac *Access) OwnersOnDisk() ([]Owner, error) {
 	if err != nil {
 		return nil, err
 	}
+	if l := ac.Layout(); l != place.OneStore {
+		var out []Owner
+		for _, folder := range folders {
+			if owner, ok := l.FolderOwner(folder); ok {
+				out = append(out, owner)
+			}
+		}
+		return out, nil
+	}
 	var out []Owner
 	for _, folder := range folders {
 		owner, ok := place.FolderOwner(folder)
@@ -290,6 +329,60 @@ func (ac *Access) OwnersOnDisk() ([]Owner, error) {
 		}
 	}
 	return out, nil
+}
+
+// errNoLayout: a listing of places' folders under a layout that is
+// neither OneStore nor SpaceStores, which knows none: never "none".
+var errNoLayout = errors.New("the wiki's layout of stores is none known: its folders can't be listed")
+
+// spacedStoreFolders: foldersOnDisk under SpaceStores: the folders of the
+// stores that hold something, through the router's Folders alone (never
+// the disk): main and the made spaces' at the top, and in ~ each user's
+// folder's spaces (~/alice/home, ~/alice/journal), A–Z, as spelled. A
+// name there that is no store's folder (StoreOf's key) is left out. Any
+// listing's error is the error, with what was found: never "none".
+func (ac *Access) spacedStoreFolders() ([]string, error) {
+	var out []string
+	err := ac.spacedListFolders("", func(folder string) error {
+		if folder != place.UserMark {
+			out = appendStoreFolder(out, folder)
+			return nil
+		}
+		return ac.spacedListFolders(folder, func(user string) error {
+			return ac.spacedListFolders(user, func(space string) error {
+				out = appendStoreFolder(out, space)
+				return nil
+			})
+		})
+	})
+	slices.Sort(out)
+	return out, err
+}
+
+// appendStoreFolder: out with folder where it is a store's folder under
+// SpaceStores (StoreOf reads it back as its key).
+func appendStoreFolder(out []string, folder string) []string {
+	if key, _, ok := place.StoreOf(place.SpaceStores, folder+"/x"); ok && key == folder {
+		return append(out, folder)
+	}
+	return out
+}
+
+// spacedListFolders: each folder the router's Folders lists directly in
+// under handed to each, A–Z; the listing's error, or the first each
+// returns, ends it and is the error (with "under/ can't be listed").
+func (ac *Access) spacedListFolders(under string, each func(string) error) error {
+	folders, err := ac.wikiPages().Folders(context.Background(), under)
+	if err != nil {
+		return fmt.Errorf("%s can't be listed: %w", cmp.Or(under, "the wiki's top"), err)
+	}
+	slices.Sort(folders)
+	for _, f := range folders {
+		if err := each(f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
@@ -730,8 +823,16 @@ func (ac *Access) OwnerPlace(owner Owner) place.Place {
 // spaces/~ itself as a file. What else lies in spaces/ that no one sees is
 // StraySpaces'. A wiki not named yet has no users: every folder in
 // spaces/~/ is listed. A folder that can't be listed (but isn't there) is
-// the error, with what was read.
+// the error, with what was read. Under SpaceStores (spacedStrayPrivate)
+// what the router's stores hold in ~ and in each user's folder there.
 func (ac *Access) StrayPrivate() ([]string, error) {
+	switch ac.Layout() {
+	case place.OneStore:
+	case place.SpaceStores:
+		return ac.spacedStrayPrivate()
+	default:
+		return nil, errNoLayout
+	}
 	var stray []string
 	entries, err := ac.strayEntries(place.SpacesDir)
 	if err != nil {
@@ -751,6 +852,30 @@ func (ac *Access) StrayPrivate() ([]string, error) {
 	return stray, err
 }
 
+// spacedStrayPrivate: StrayPrivate under SpaceStores, as spelled, from
+// the stores' folders the router lists (never the disk): in ~ the folder
+// of a name that is no user's (~/ghost, ~/Alice), and in a user's folder
+// a space that is neither the personal one (home) nor a private space
+// the book has a file of (~/alice/trips). A listing's error is the
+// error, with what was read.
+func (ac *Access) spacedStrayPrivate() ([]string, error) {
+	var stray []string
+	err := ac.spacedListFolders(place.UserMark, func(folder string) error {
+		user := path.Base(folder)
+		if !place.UserNameRE.MatchString(user) || ac.Settings().Users[user] == nil {
+			stray = append(stray, folder)
+			return nil
+		}
+		return ac.spacedListFolders(folder, func(space string) error {
+			if p, ok := ac.PlaceAt(space); !ok || p.Kind != place.OfUser || p.Name != user {
+				stray = append(stray, space)
+			}
+			return nil
+		})
+	})
+	return stray, err
+}
+
 // strayEntry: a name lying directly in a folder (strayEntries), and
 // whether it is a folder.
 type strayEntry struct {
@@ -767,10 +892,13 @@ type strayEntry struct {
 // (Files' Entries, whatever the rules say: a page as its file,
 // spaces/loose.md). A folder that isn't there is none; any other error,
 // a store that can't be opened among them, is the error (on disk with
-// what was read): never "none stray".
+// what was read): never "none stray". Under SpaceStores the folders the
+// router lists alone, whatever keeps the wiki: what lies outside every
+// store is no store's to list.
 func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	var out []strayEntry
-	if store.OpenerInUse() == nil {
+	spaced := ac.Layout() == place.SpaceStores
+	if store.OpenerInUse() == nil && !spaced {
 		entries, err := readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
 		for _, e := range entries {
 			out = append(out, strayEntry{e.Name(), e.IsDir()})
@@ -784,6 +912,10 @@ func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	}
 	for _, f := range folders {
 		out = append(out, strayEntry{path.Base(f), true})
+	}
+	if spaced {
+		slices.SortFunc(out, func(a, b strayEntry) int { return strings.Compare(a.name, b.name) })
+		return out, nil
 	}
 	err = ac.wikiPages().Files().Entries(ctx, storage.In(dir), func(e storage.Entry) bool {
 		out = append(out, strayEntry{path.Base(e.Rel), false})
@@ -813,17 +945,27 @@ func readDirThere(dir string) ([]os.DirEntry, error) {
 // (store.OpenerInUse()), those it holds something in (Folders), as no folder
 // is kept there but by what is in it. No spaces/ is none; one that can't
 // be listed, or a store that can't be opened, is the error, never none.
+// Under SpaceStores the made spaces' stores at the top that the router
+// lists (InSpaceFolder: not main, not ~), as spelled, whatever keeps the
+// wiki; a layout that is neither: the error.
 func (ac *Access) madeSpaces() ([]string, error) {
-	if store.OpenerInUse() == nil {
+	l := ac.Layout()
+	dir := place.SpacesDir
+	switch {
+	case l == place.SpaceStores:
+		dir = ""
+	case l != place.OneStore:
+		return nil, errNoLayout
+	case store.OpenerInUse() == nil:
 		return ac.madeSpacesOnDisk()
 	}
-	folders, err := ac.wikiPages().Folders(context.Background(), place.SpacesDir)
+	folders, err := ac.wikiPages().Folders(context.Background(), dir)
 	if err != nil {
 		return nil, err
 	}
 	var names []string
 	for _, f := range folders {
-		if name := path.Base(f); place.SpaceName(name) {
+		if name := path.Base(f); place.SpaceName(name) && (l == place.OneStore || l.InSpaceFolder(f)) {
 			names = append(names, name)
 		}
 	}
@@ -831,8 +973,8 @@ func (ac *Access) madeSpaces() ([]string, error) {
 	return names, nil
 }
 
-// madeSpacesOnDisk: madeSpaces where the wiki is kept as files: the
-// folders in spaces/ on disk.
+// madeSpacesOnDisk: madeSpaces where the wiki is kept as files under
+// OneStore: the folders in spaces/ on disk.
 func (ac *Access) madeSpacesOnDisk() ([]string, error) {
 	entries, err := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesDir))
 	if errors.Is(err, os.ErrNotExist) {

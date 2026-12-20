@@ -258,7 +258,7 @@ func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, ma
 // where PlaceOf says no page is the main space's. Not counted as a walk of
 // the whole wiki.
 func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
-	ac.walkStore(mainPagesScope(), func(p pagefiles.PageFile) bool {
+	ac.walkStore(ac.mainPagesScope(), func(p pagefiles.PageFile) bool {
 		top, _, _ := strings.Cut(p.Slug, "/")
 		return strings.Contains(p.Slug, "/") && ac.holdsFolders(top) || page(p)
 	})
