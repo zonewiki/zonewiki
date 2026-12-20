@@ -318,6 +318,8 @@ func TestSequenceLaterGainChangedNotesItLeftWithItsLosses(t *testing.T) {
 	}
 	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft, partLeft}) {
 		t.Errorf("intent %+v, want main's gain landed, dev's gain and main's loss left", f.Parts)
+	} else if f.Parts[2].Why != whyGainFailed || f.Parts[1].Why != "" {
+		t.Errorf("intent %+v, want main's loss noted as maybe the only copy", f.Parts)
 	}
 }
 

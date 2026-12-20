@@ -16,12 +16,13 @@ import (
 )
 
 // sequenceNotice: the notice's view; the zero value shows nothing.
-// Pending: of Rows, those neither left nor unreadable, each to be
-// finished by the start; NoHistory: the wiki's stores have no history,
+// Left: of Rows, those with a part the start won't land by itself
+// (store.OpenSequence.Stuck); Pending: the others not unreadable, each
+// to be finished by the start; NoHistory: the wiki's stores have no history,
 // so the start finishes none of them (it can't tell what landed).
 type sequenceNotice struct {
 	Unlistable bool          // the intents can't be listed: something can't be read
-	Left       int           // of Rows, those with a part left
+	Left       int           // of Rows, those for an admin (Stuck)
 	Pending    int           // of Rows, those the start is to finish
 	NoHistory  bool          // the start can't finish any (Caps.History off)
 	Rows       []sequenceRow // each open sequence, in the order of their ids
@@ -59,12 +60,15 @@ var sequenceStates = map[string]string{
 
 // sequenceStateWords: the words of part p's state (sequenceStates), with
 // the reason noted with it; a pending part's without the retry where
-// the start finishes nothing (noHistory).
-func sequenceStateWords(state, why string, noHistory bool) string {
+// the start never reaches it (kept: store.OpenPart.Kept) or finishes
+// nothing (noHistory).
+func sequenceStateWords(state, why string, kept, noHistory bool) string {
 	words, ok := sequenceStates[state]
 	switch {
 	case !ok:
-		return "not known (" + state + ")"
+		return "not known (" + state + "): never tried, kept for an admin"
+	case kept:
+		words = "not landed yet: a part before it stops the start, so it is kept for an admin"
 	case state == "pending" && noHistory:
 		words = "not landed yet: without history Zonewiki can't tell what landed, so it won't finish it by itself"
 	case why != "" && state == "left":
@@ -88,10 +92,10 @@ func (sv *Server) sequenceNotice(r *http.Request) sequenceNotice {
 	for _, o := range open {
 		row := sequenceRow{ID: o.ID, Kind: o.Kind, At: o.At, Unreadable: o.Unreadable, Left: o.Left()}
 		for _, p := range o.Parts {
-			row.Parts = append(row.Parts, sequencePartRow{Store: p.Store, Root: p.Store == "", State: sequenceStateWords(p.State, p.Why, n.NoHistory), Rels: p.Rels, Unnamed: p.Unseen})
+			row.Parts = append(row.Parts, sequencePartRow{Store: p.Store, Root: p.Store == "", State: sequenceStateWords(p.State, p.Why, p.Kept, n.NoHistory), Rels: p.Rels, Unnamed: p.Unseen})
 		}
 		switch {
-		case row.Left:
+		case o.Stuck():
 			n.Left++
 		case !row.Unreadable:
 			n.Pending++

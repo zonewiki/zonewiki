@@ -174,3 +174,34 @@ func TestAdminNoticeOfFailedUploadKeepsTheOnlyCopy(t *testing.T) {
 		t.Error("without history, a retry promised")
 	}
 }
+
+// A part pending behind a gain left, or behind a part of a state not
+// known, is never said to be tried again: the start stops before it, so
+// it is kept for an admin, and its sequence counted with those left.
+func TestAdminNoticeOfPartBehindAStopKeptForAnAdmin(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/index": "# Dev\n"})
+	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wikitest.WithUsers(t, wk, "dana")
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Store.Cfg.Caps.History = true
+	sv := web(wk)
+	top := wk.Store.StatePath("sequences")
+	for id, first := range map[string]string{"aaaaaaaaaaaaaaaa": "left", "bbbbbbbbbbbbbbbb": "weird"} {
+		adminSequencesFiles(t, filepath.Join(top, id), map[string]string{
+			"intent.json": `{"format": 1, "id": "` + id + `", "kind": "tag", "user": "bob", "at": "2026-12-20T10:00:00Z", "pairs": null,
+				"parts": [{"store": "dev", "before": "", "state": "` + first + `", "version": ""}, {"store": "main", "before": "", "state": "pending", "version": ""}]}`,
+			"part-1.json": `{"store": "dev", "user": "bob", "email": "", "message": "Tag", "quiet": false, "writes": [{"rel": "dev/a.md", "text": "a\n", "durable": false, "mayFail": false}], "expect": [], "also": null}`,
+			"part-2.json": `{"store": "main", "user": "bob", "email": "", "message": "Tag", "quiet": false, "writes": [{"rel": "main/b.md", "text": "b\n", "durable": false, "mayFail": false}], "expect": [], "also": null}`,
+		})
+	}
+	body := adminSequencesBody(t, sv, "/admin/users")
+	for _, want := range []string{"2 have a part Zonewiki won't try again", "in <code>dev</code>: not known (weird): never tried, kept for an admin",
+		"in <code>main</code>: not landed yet: a part before it stops the start, so it is kept for an admin"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "next start") || strings.Contains(body, "finished yet") {
+		t.Error("a retry promised for a part the start never reaches")
+	}
+}

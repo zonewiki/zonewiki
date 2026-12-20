@@ -63,3 +63,43 @@ func TestOpenSequencesListed(t *testing.T) {
 		t.Errorf("%v, %v, want the listing's error", open, err)
 	}
 }
+
+// openSequencesStuckParts: the part files of an intent of two parts,
+// dev's gain and main's gain, as part-1.json and part-2.json.
+var openSequencesStuckParts = map[string]string{
+	"part-1.json": `{"store": "dev", "user": "bob", "email": "", "message": "Tag", "quiet": false, "writes": [{"rel": "dev/a.md", "text": "a\n", "durable": false, "mayFail": false}], "expect": [], "also": null}`,
+	"part-2.json": `{"store": "main", "user": "bob", "email": "", "message": "Tag", "quiet": false, "writes": [{"rel": "main/b.md", "text": "b\n", "durable": false, "mayFail": false}], "expect": [], "also": null}`,
+}
+
+// A part pending behind a gain left, or behind a part of a state not
+// known, is Kept: the start stops its walk before it, so it waits for an
+// admin; such an intent is Stuck, one with a part pending alone isn't.
+func TestOpenSequencesKeptBehindAStop(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	top := st.StatePath(sequencesFolder)
+	for id, states := range map[string][2]string{"aaaaaaaaaaaaaaaa": {partLeft, partPending}, "bbbbbbbbbbbbbbbb": {"weird", partPending}, "cccccccccccccccc": {partLanded, partPending}} {
+		dir := filepath.Join(top, id)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{"intent.json": `{"format": 1, "id": "` + id + `", "kind": "tag", "user": "bob", "at": "2026-12-20T10:00:00Z", "pairs": null,
+			"parts": [{"store": "dev", "before": "", "state": "` + states[0] + `", "version": ""}, {"store": "main", "before": "", "state": "` + states[1] + `", "version": ""}]}`}
+		for name, text := range openSequencesStuckParts {
+			files[name] = text
+		}
+		for name, text := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	open, err := st.OpenSequences()
+	if err != nil || len(open) != 3 {
+		t.Fatalf("%+v, %v, want three", open, err)
+	}
+	for i, want := range []bool{true, true, false} {
+		if o := open[i]; o.Parts[1].Kept != want || o.Stuck() != want || o.Parts[0].Kept {
+			t.Errorf("%s: %+v, Stuck %v, want main Kept and Stuck %v", o.ID, o.Parts, o.Stuck(), want)
+		}
+	}
+}

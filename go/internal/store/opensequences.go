@@ -32,13 +32,27 @@ type OpenSequence struct {
 // the files it names (partFile.rels), each once, sorted; Why: the
 // reason noted with it (intentPart.Why), "" none; Unseen: how
 // many of them a reader's narrowing left out of Rels
-// (access.OpenSequencesSeen), 0 as listed here.
+// (access.OpenSequencesSeen), 0 as listed here; Kept: pending, but
+// behind a gain left or a part of a state not known, where the start
+// stops its walk (toJudge): never tried, kept for an admin.
 type OpenPart struct {
 	Store  string
 	State  string
 	Rels   []string
 	Why    string
 	Unseen int
+	Kept   bool
+}
+
+// Stuck: whether o has a part the start won't land by itself: left, of
+// a state not known, or Kept.
+func (o OpenSequence) Stuck() bool {
+	return slices.ContainsFunc(o.Parts, func(p OpenPart) bool { return p.Kept || p.State == partLeft || !knownState(p.State) })
+}
+
+// knownState: whether state is one a part of an intent can be in.
+func knownState(state string) bool {
+	return slices.Contains([]string{partPending, partLanded, partWritten, partLeft}, state)
 }
 
 // Left: whether a part of o is left (never tried again, for an admin).
@@ -74,8 +88,10 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 			continue
 		}
 		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At}
+		stopped := false
 		for i, p := range in.f.Parts {
-			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Why: p.Why, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels())))})
+			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Why: p.Why, Kept: stopped && p.State == partPending, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels())))})
+			stopped = stopped || p.State == partLeft && !files[i].loses() || !knownState(p.State)
 		}
 		open = append(open, o)
 	}

@@ -25,6 +25,11 @@ func finishRefusedStart(t *testing.T, st *Store) string {
 	return finishStderr(t, func() { finishStart(t, st) })
 }
 
+// finishRefusedNoWhy: the reason the start logs for a part left in a
+// store still the wiki's with no reason noted (an intent written before
+// reasons were, or a file not as recorded).
+const finishRefusedNoWhy = "no reason noted: a file not as recorded or a write that failed"
+
 // finishRefusedLeft: that two starts of st each note the intent's parts
 // as states, log the part in the store key left with why, naming rel
 // once, and leave r as it was.
@@ -37,7 +42,7 @@ func finishRefusedLeft(t *testing.T, st *Store, r *repo, states []string, key, w
 		if !slices.Equal(sequenceIntentStates(f), states) {
 			t.Errorf("intent %+v, want %v", f.Parts, states)
 		}
-		want := fmt.Sprintf("A sequence %s has its part in the store %q left (%s, never tried again), kept for an admin", filepath.Base(dir), key, why)
+		want := fmt.Sprintf("A sequence %s has its part in the store %q left (%s, never tried again), kept for an admin (check both stores before taking anything away)", filepath.Base(dir), key, why)
 		if strings.Count(log, want) != 1 || strings.Count(log, rel) != 1 {
 			t.Errorf("log %q, want %q once and %s once", log, want, rel)
 		}
@@ -56,7 +61,7 @@ func TestFinishSequencesLeftWhenFileChanged(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	finishRefusedLeft(t, st, main, []string{partLanded, partLeft}, "main", "changed meanwhile", "main/index.md")
+	finishRefusedLeft(t, st, main, []string{partLanded, partLeft}, "main", finishRefusedNoWhy, "main/index.md")
 	if sequenceFile(main, "main/index.md") != "# edited\n" {
 		t.Error("main's edited page taken away")
 	}
@@ -82,7 +87,10 @@ func TestFinishSequencesLeftGainLeavesItsLosses(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dev.dir(), "moved.md"), []byte("dev's\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	finishRefusedLeft(t, st, main, []string{partLanded, partLeft, partLeft}, "dev", "changed meanwhile", "dev/moved.md")
+	finishRefusedLeft(t, st, main, []string{partLanded, partLeft, partLeft}, "dev", finishRefusedNoWhy, "dev/moved.md")
+	if _, f := sequenceIntentOf(t, st); f.Parts[2].Why != whyGainFailed {
+		t.Errorf("intent %+v, want main's loss noted as maybe the only copy", f.Parts)
+	}
 	if sequenceFile(main, "main/index.md") != "# main\n" || sequenceFile(dev, "dev/moved.md") != "dev's\n" {
 		t.Error("main's page or dev's own file touched")
 	}

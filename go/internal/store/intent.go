@@ -554,14 +554,17 @@ func toJudge(id string, p intentPart, f partFile) (bool, error) {
 }
 
 // logLeft: the line of part p (its file f) of the sequence id left, with
-// its store, why (leftWhy's; "": a file in neither the state the part
-// read nor the one it leaves, changed meanwhile) and its files, each
-// once; nil for a loss, errLogged for a gain (nothing after it lands).
+// its store, why (leftWhy's; "": none noted, a file in neither the
+// state the part read nor the one it leaves, or, in an intent written
+// before reasons were, a write that failed) and its files, each once,
+// telling to check both stores before taking anything away (a part left
+// may hold the only copy); nil for a loss, errLogged for a gain (nothing
+// after it lands).
 func logLeft(id string, p intentPart, f partFile, why string) error {
 	if why == "" {
-		why = "changed meanwhile"
+		why = "no reason noted: a file not as recorded or a write that failed"
 	}
-	oplog.Logf("A sequence %s has its part in the store %q left (%s, never tried again), kept for an admin: %s", id, p.Store, why, strings.Join(slices.Compact(slices.Sorted(slices.Values(f.rels()))), ", "))
+	oplog.Logf("A sequence %s has its part in the store %q left (%s, never tried again), kept for an admin (check both stores before taking anything away): %s", id, p.Store, why, strings.Join(slices.Compact(slices.Sorted(slices.Values(f.rels()))), ", "))
 	if f.loses() {
 		return nil
 	}
