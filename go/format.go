@@ -1,10 +1,10 @@
 // zonewiki format (design-6c): a stopped wiki in format 3, one git
 // repository at its root, made one repository per space (format 4,
 // store.ReposFormat). Here is the command's frame: its options, the
-// refusals it makes before it writes anything (6.1), --dry-run's report
-// from the plan (internal/reformat), --status and the exit codes (9). The
-// stage and the switch are the next steps' (6c3); until then a real run
-// stops after its checks.
+// refusals it makes before it writes anything (6.1), --status and the
+// exit codes (9). The stage is formatstage.go's; --dry-run stages, reports
+// and removes the stage. The switch is the next step's (6c3b); until then
+// a real run removes the stage it verified.
 
 package main
 
@@ -79,7 +79,7 @@ func formatOS() formatSystem {
 type formatRun struct {
 	dryRun, json, status, unserved bool
 	renames                        map[string]string // --rename, a space's name (~user/name: a private one's) to its new one
-	maxTime                        time.Duration     // --max-time; 0: none (the stage's, 6c3)
+	maxTime                        time.Duration     // --max-time; 0: none (the stage stops, exit 4, once it is up)
 	stdout, stderr                 io.Writer
 	sys                            formatSystem
 
@@ -91,6 +91,10 @@ type formatRun struct {
 	bytes   int64            // their size together
 	sizes   map[string]int64 // each one's
 	plan    *reformat.Plan
+
+	stop   *transferStop           // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
+	sync   bool                    // the stage's git syncs what it writes (Config.Sync)
+	atStep func(step string) error // a test's: called at each step of the stage, a stop where it returns one
 }
 
 func formatMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -166,7 +170,7 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		return formatExitFailed
 	}
 	wk.Store.Cfg = c
-	r.data = c.Data
+	r.data, r.sync = c.Data, c.Sync
 	if r.status {
 		return r.sayStatus()
 	}
@@ -179,18 +183,18 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		return 0
 	}
 	if len(r.refused) > 0 {
-		for _, line := range r.refused {
-			fmt.Fprintf(r.stderr, "refused: %s\n", line.Error())
-		}
-		r.summary(formatSummary{Result: "refused", Refused: formatRefusals(r.refused)}, "refused, for the %d reasons above; nothing was changed", len(r.refused))
-		return formatExitRefused
+		return r.sayRefused()
 	}
-	if r.dryRun {
-		r.sayDryRun()
-		return 0
+	return r.stageMain(wk)
+}
+
+// sayRefused: the refusals, each a line on stderr, and the summary; exit 3.
+func (r *formatRun) sayRefused() int {
+	for _, line := range r.refused {
+		fmt.Fprintf(r.stderr, "refused: %s\n", line.Error())
 	}
-	fmt.Fprintln(r.stderr, "zonewiki format: nothing refuses, but this build doesn't stage a format yet (step 6c3): nothing was changed")
-	return formatExitFailed
+	r.summary(formatSummary{Result: "refused", Refused: formatRefusals(r.refused)}, "refused, for the %d reasons above; nothing was changed", len(r.refused))
+	return formatExitRefused
 }
 
 // check: the refusals of design-6c 6.1, each found added to r.refused,
@@ -515,8 +519,14 @@ type formatSummary struct {
 	Orphans []formatOrphan    `json:"orphans,omitempty"`
 	Former  []string          `json:"former,omitempty"`
 	Renamed map[string]string `json:"renamed,omitempty"`
-	Bytes   int64             `json:"bytes_staged"`
-	Seconds float64           `json:"seconds"`
+	// LinksRewritten, LinksLeft: the page links the stage rewrote, and
+	// left as written (LinksLeftNamed the first formatLinksShown).
+	LinksRewritten int              `json:"links_rewritten"`
+	LinksLeft      int              `json:"links_left"`
+	LinksLeftNamed []formatLinkLeft `json:"links_left_named,omitempty"`
+	WatchesDropped int              `json:"watches_dropped"`
+	Bytes          int64            `json:"bytes_staged"`
+	Seconds        float64          `json:"seconds"`
 }
 
 // formatRefusal: a refusal as --json says it.
@@ -561,8 +571,9 @@ func formatRefusals(rs reformat.Refused) []formatRefusal {
 
 // sayDryRun: the dry run's report from the plan: its spaces, pages,
 // orphans and renames, and what the stage needs.
-func (r *formatRun) sayDryRun() {
-	s := formatSummary{Result: "dry-run", Former: r.plan.Former, Bytes: r.bytes}
+func (r *formatRun) sayDryRun(staged *formatStaged) {
+	s := formatSummary{Result: "dry-run", Former: r.plan.Former, Bytes: r.bytes, LinksRewritten: staged.linksRewritten,
+		LinksLeft: len(staged.linksLeft), LinksLeftNamed: firstOfLinks(staged.linksLeft), WatchesDropped: staged.watchesDropped}
 	for _, sp := range r.plan.Spaces {
 		s.Spaces = append(s.Spaces, formatSpace{sp.Old, sp.Key})
 		if sp.Renamed {
@@ -593,6 +604,11 @@ func (r *formatRun) sayDryRun() {
 	for _, top := range s.Former {
 		fmt.Fprintf(r.stdout, "  %s/ (0.7's folder) -> %s/%s/\n", top, place.MainSpaceName, top)
 	}
+}
+
+// firstOfLinks: the first formatLinksShown of links.
+func firstOfLinks(links []formatLinkLeft) []formatLinkLeft {
+	return links[:min(len(links), formatLinksShown)]
 }
 
 // formatPage: rel is a page: a .md file in no folder of Zonewiki's own

@@ -1411,6 +1411,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/atomicfile":   "a file written whole or not at all: a transfer's state files",
 	"zonewiki/internal/shared":       "shared's PublicDir and DocsDir, the folders the flags set, and the watch file (Watched, SeenAt, PageMention) a transfer carries over, which the wiki forwarded as wiki.X before it held its Shared as a field: only those on sharedForDoors (TestOnlyTheWikiMakes/Shared)",
 	"zonewiki/internal/gitrepo":      "git run on a wiki's folder, which a transfer reads and writes",
+	"zonewiki/internal/commitwords":  "the words of the format's commits (its leftovers', each space's first), which it makes on a stopped wiki with no Store",
 	"zonewiki/internal/history":      "a sha's pattern, counted words and git's settings of a wiki, which a transfer checks and sets",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: the eval's cases",
 	"zonewiki/internal/mcp":          "the tools' pattern of a task id, which a transfer checks its state against",

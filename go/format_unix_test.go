@@ -438,7 +438,7 @@ func TestFormatRefusedRunChangesNothing(t *testing.T) {
 }
 
 // A dry run reports the plan (its spaces, pages, files no space keeps,
-// renames) and changes nothing in the folder.
+// renames) and changes nothing in the folder but its own locks.
 func TestFormatDryRunChangesNothing(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	formatFrameWrite(t, dir, "spaces/x.md", "# Nobody's\n")
@@ -448,12 +448,12 @@ func TestFormatDryRunChangesNothing(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "a.md")); err != nil { // a removal P1 commits
 		t.Fatal(err)
 	}
-	before := formatFrameSnapshot(t, dir)
+	before := formatStageSnapshot(t, dir)
 	code, out, errs := formatFrameRun(t, getenv, nil, "--dry-run", "--json", "--rename", "dev=garden")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	formatFrameSame(t, before, formatFrameSnapshot(t, dir))
+	formatFrameSame(t, before, formatStageSnapshot(t, dir))
 	var s formatSummary
 	if err := json.Unmarshal([]byte(out), &s); err != nil {
 		t.Fatalf("%v: %s", err, out)
@@ -513,8 +513,8 @@ func TestFormatAlreadyFourExitsZero(t *testing.T) {
 
 // The usage: help exit 0; flags it doesn't take, a --rename that isn't
 // OLD=NEW or names a space twice, --status with other flags and a real run
-// without --unserved exit 2. A real run that nothing refuses stops after
-// its checks, the stage not built yet: exit 1, nothing changed.
+// without --unserved exit 2. A real run that nothing refuses stages and,
+// with no switch yet, removes the stage: exit 1, nothing changed.
 func TestFormatUsage(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	for _, c := range []struct {
@@ -531,11 +531,11 @@ func TestFormatUsage(t *testing.T) {
 		{nil, formatExitUsage},
 		{[]string{"--unserved", "--max-time", "10m"}, formatExitFailed},
 	} {
-		before := formatFrameSnapshot(t, dir)
+		before := formatStageSnapshot(t, dir)
 		if code, out, errs := formatFrameRun(t, getenv, nil, c.args...); code != c.code {
 			t.Errorf("%v: exit %d, want %d: %s %s", c.args, code, c.code, out, errs)
 		}
-		formatFrameSame(t, before, formatFrameSnapshot(t, dir))
+		formatFrameSame(t, before, formatStageSnapshot(t, dir))
 	}
 	if code := formatMain(wiki.NewWiki(), []string{"--status"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Errorf("formatMain --status: exit %d", code)

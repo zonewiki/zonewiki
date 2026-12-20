@@ -3,6 +3,7 @@
 package store
 
 import (
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -62,6 +63,8 @@ func TestShareSettingsWaitsOnlyForLockSettings(t *testing.T) {
 
 // A format's hold (LockSettingsForFormat) is told apart: a take that
 // waits for it says so once (FormatHeld), and it lets go of both locks.
+// The take refuses once it has the lock (errFormatRan): what its command
+// checked before may be of the layout before the format.
 func TestFormatHeldSaidOnlyForAFormat(t *testing.T) {
 	st := testStore(t, nil)
 	var said atomic.Int32
@@ -70,13 +73,13 @@ func TestFormatHeldSaidOnlyForAFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared := make(chan func())
+	shared := make(chan error)
 	go func() {
 		unlock, err := st.ShareSettings()
-		if err != nil {
-			t.Error(err)
+		if err == nil {
+			unlock()
 		}
-		shared <- unlock
+		shared <- err
 	}()
 	for deadline := time.Now().Add(10 * time.Second); said.Load() < 1; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -85,11 +88,65 @@ func TestFormatHeldSaidOnlyForAFormat(t *testing.T) {
 		}
 	}
 	h.Unlock()
-	(<-shared)()
+	if err := <-shared; !errors.Is(err, errFormatRan) {
+		t.Errorf("the take that waited for a format: %v, want errFormatRan", err)
+	}
 	if said.Load() != 1 {
 		t.Errorf("said %d times, want once", said.Load())
 	}
 	if lockHeld(st.StatePath(formatLockName)) {
 		t.Error("the format's lock is held after Unlock")
+	}
+}
+
+// A settings command that waits behind another holder, while a format
+// begins, holds the lock and lets it go, refuses once it has the lock
+// (errFormatRan), though it never saw the format hold it: the format's
+// lock file's time tells it. One that waits with no format meanwhile
+// takes it.
+func TestSettingsLockRefusesAfterAFormatBegan(t *testing.T) {
+	st := testStore(t, nil)
+	st.FormatHeld = func() {}
+	other := &Store{Cfg: st.Cfg} // another process's hold: without FormatHeld
+	for _, format := range []bool{false, true} {
+		h, err := other.LockSettings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		took := make(chan error)
+		go func() {
+			h, err := st.LockSettings()
+			if err == nil {
+				h.Unlock()
+			}
+			took <- err
+		}()
+		time.Sleep(50 * time.Millisecond) // it waits behind other's hold
+		formatTook := make(chan *SettingsLock)
+		if format {
+			go func() {
+				f, err := other.LockSettingsForFormat()
+				if err != nil {
+					t.Error(err)
+				}
+				formatTook <- f
+			}()
+			for deadline := time.Now().Add(10 * time.Second); !lockHeld(st.StatePath(formatLockName)); time.Sleep(5 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the format never took its lock")
+				}
+			}
+		}
+		h.Unlock()
+		if format {
+			(<-formatTook).Unlock()
+		}
+		err = <-took
+		switch {
+		case format && !errors.Is(err, errFormatRan):
+			t.Errorf("after a format: %v, want errFormatRan", err)
+		case !format && err != nil:
+			t.Errorf("no format: %v", err)
+		}
 	}
 }

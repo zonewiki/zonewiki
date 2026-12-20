@@ -6,6 +6,8 @@ package reformat
 
 import (
 	"io/fs"
+	"path"
+	"strings"
 	"time"
 )
 
@@ -76,4 +78,24 @@ func State(in StateIn) (StateOut, error) {
 		out.Report.WatchesDropped += n
 	}
 	return out, nil
+}
+
+// StageDirName: the stage's own folder in .zone (format/), which
+// StateKept never keeps.
+const StageDirName = "format"
+
+// StateKept: the old .zone's entry name (relative to it, slash-separated;
+// a folder where dir) is one the stage carries over (copies, or State
+// writes or archives): not the stage's own or rebuilt ones of StateOut's
+// list: the stage's folder, the journal, archive/, index/ and the lock
+// files at the top of .zone.
+func StateKept(name string, dir bool) bool {
+	top, _, _ := strings.Cut(name, "/")
+	switch {
+	case top == StageDirName || top == "archive" || top == "index" || name == JournalName:
+		return false
+	case !dir && name == top && path.Ext(name) == ".lock":
+		return false
+	}
+	return true
 }

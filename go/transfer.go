@@ -93,7 +93,13 @@ type transferStop struct {
 // own (gitrepo), which the terminal's ^C doesn't reach, and went on
 // writing into the folder cleanup removes. The returned function ends
 // that, once the command is done.
-func onInterrupt(cleanup func()) (*transferStop, func()) {
+func onInterrupt(cleanup func()) (*transferStop, func()) { return onInterruptExit(130, cleanup) }
+
+// onInterruptExit: onInterrupt, its exit code code (the format's 4: the
+// wiki as it was). A command that writes files of its own between its git
+// calls holds stop.running while it writes each (the format's stage), so
+// that cleanup never runs beside such a write.
+func onInterruptExit(code int, cleanup func()) (*transferStop, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	stop := &transferStop{ctx: ctx}
 	ch, done := make(chan os.Signal, 1), make(chan struct{})
@@ -104,7 +110,7 @@ func onInterrupt(cleanup func()) (*transferStop, func()) {
 			cancel() // gitrepo kills git's group
 			stop.running.Lock()
 			cleanup()
-			os.Exit(130)
+			os.Exit(code)
 		case <-done:
 		}
 	}()

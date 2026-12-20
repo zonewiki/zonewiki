@@ -284,11 +284,16 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // (frozen), import and export's (another repository than the wiki's),
 // and stty.
 var gitArgsToday = map[string]int{
-	"internal/people/users.go EchoOff":   1, // stty, not git: a password typed at the terminal isn't echoed
-	"transfer.go checkedOutSize":         1, // import and export: another repository than the wiki's (transferGit)
-	"transfer.go exportRun.cloneWiki":    2,
-	"transfer.go importRun.fetchHistory": 2,
-	"transfer.go notInGit":               1,
-	"format.go formatOS":                 1, // the format's checks of a stopped wiki before it writes: its git dir, status and files (transferGit)
-	"transfer.go transferGit":            1,
+	"internal/people/users.go EchoOff":         1, // stty, not git: a password typed at the terminal isn't echoed
+	"transfer.go checkedOutSize":               1, // import and export: another repository than the wiki's (transferGit)
+	"transfer.go exportRun.cloneWiki":          2,
+	"transfer.go importRun.fetchHistory":       2,
+	"transfer.go notInGit":                     1,
+	"formatstage.go formatRun.commitLeftovers": 2, // the format's stage (P1-P5): the old repo's leftovers committed, its head listed; each space's repo made and verified (transferGit)
+	"formatstage.go formatRun.git":             1,
+	"formatstage.go formatRun.headFiles":       2,
+	"formatstage.go formatRun.stageRepos":      3,
+	"formatstage.go formatRun.verify":          1,
+	"format.go formatOS":                       1, // the format's checks of a stopped wiki before it writes: its git dir, status and files (transferGit)
+	"transfer.go transferGit":                  1,
 }

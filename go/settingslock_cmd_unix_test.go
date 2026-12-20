@@ -54,7 +54,8 @@ func formatWaitWiki(t *testing.T) (dir string, getenv func(string) string) {
 // A settings command that finds the settings lock held by a running
 // format (LockSettingsForFormat, from its start to its end), says
 // "waiting for a running format" once and waits: nothing written until the lock is let go, then
-// its change made. A space's file (zonewiki space) and the settings file
+// it refuses (store's errFormatRan: what it checked may be of the layout
+// before the format), and run again it makes its change. A space's file (zonewiki space) and the settings file
 // (zonewiki user) alike.
 func TestSpaceCommandWaitsForSettingsLock(t *testing.T) {
 	dir, getenv := formatWaitWiki(t)
@@ -93,14 +94,20 @@ func TestSpaceCommandWaitsForSettingsLock(t *testing.T) {
 			t.Errorf("%s: written under the format's lock", c.name)
 		}
 		unlock()
-		if code := <-done; code != 0 {
-			t.Fatalf("%s: %d %q", c.name, code, errs.String())
+		if code := <-done; code == 0 || !strings.Contains(errs.String(), "run it again") {
+			t.Fatalf("%s: ran on what it checked before the format: %d %q", c.name, code, errs.String())
 		}
 		if n := strings.Count(errs.String(), "waiting for a running format"); n != 1 {
 			t.Errorf("%s: said it waits %d times: %q", c.name, n, errs.String())
 		}
+		if b, _ := os.ReadFile(c.file); strings.Contains(string(b), c.has) {
+			t.Errorf("%s: written after a format ran: %q", c.name, b)
+		}
+		if code := c.run(io.Discard); code != 0 {
+			t.Fatalf("%s run again: %d", c.name, code)
+		}
 		if b, _ := os.ReadFile(c.file); !strings.Contains(string(b), c.has) {
-			t.Errorf("%s: not written after the lock: %q", c.name, b)
+			t.Errorf("%s: not written when run again: %q", c.name, b)
 		}
 	}
 }

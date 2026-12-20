@@ -65,6 +65,11 @@ func (st *Store) LockSettingsForFormat() (*SettingsLock, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
+	if err := os.Chtimes(st.StatePath(formatLockName), now, now); err != nil { // formatLockStamp: a command that waits from before tells it
+		unformat()
+		return nil, err
+	}
 	h, err := st.LockSettings()
 	if err != nil {
 		unformat()
@@ -100,18 +105,50 @@ func (st *Store) LockSettingsForFormat() (*SettingsLock, error) {
 func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSettingsLock(true) }
 
 // takeSettingsLock: the settings file's lock, shared where shared, .zone
-// made first.
+// made first. A settings command (FormatHeld set) that had to wait while
+// a format held it, or began one, gets errFormatRan once it has it, the
+// lock let go: what it checked before may be of the layout before.
 func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 	path := st.ConfigPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		return nil, err
 	}
+	formatLock := st.StatePath(formatLockName)
+	var waited, sawFormat bool
+	var before string
 	held := func() {
-		if st.FormatHeld != nil && lockHeld(st.StatePath(formatLockName)) {
+		if st.FormatHeld == nil {
+			return
+		}
+		waited, before = true, formatLockStamp(formatLock)
+		if lockHeld(formatLock) {
+			sawFormat = true
 			st.FormatHeld()
 		}
 	}
-	return lockFileSaid(path+".lock", shared, held)
+	unlock, err = lockFileSaid(path+".lock", shared, held)
+	if err == nil && waited && (sawFormat || formatLockStamp(formatLock) != before) {
+		unlock()
+		return nil, errFormatRan
+	}
+	return unlock, err
+}
+
+// errFormatRan: a settings command (FormatHeld set) waited for the
+// settings lock while a format ran, which may have changed the wiki's
+// layout under what the command checked before it waited: it refuses
+// rather than write on that.
+var errFormatRan = errors.New("a format of the wiki ran while this waited: run it again, on the wiki as it is now")
+
+// formatLockStamp: the format's lock file's time as LockSettingsForFormat
+// set it when it took it last, "" where there is none: a change while a
+// command waited tells it that a format began meanwhile.
+func formatLockStamp(path string) string {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	return fi.ModTime().String()
 }
 
 // Text: what the settings file says, and whether there is one; an error

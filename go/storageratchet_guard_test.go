@@ -297,6 +297,14 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.checkFiles":                          3, // each file to stage looked at and opened, a link followed
 	"format.go formatRun.makePlan":                            1, // the settings (SettingsIn)
 	"format.go formatRun.sayStatus":                           1,
+	"formatstage.go copyFormatFile":                           2, // the format's stage (P3): a file of a stopped wiki copied into it
+	"formatstage.go formatRun.copyState":                      1, // the old .zone walked, its files copied into the stage
+	"formatstage.go formatRun.stage":                          1, // the old .zone handed to reformat.State (os.DirFS)
+	"formatstage.go formatRun.stageFile":                      3, // a file looked at, a link read, a page read for its links
+	"formatstage.go formatRun.stageMain":                      1, // the settings lock held from the stage's start to its end (LockSettingsForFormat)
+	"formatstage.go formatRun.stageRepos":                     2, // each space's folder in the stage made, its .gitignore looked for
+	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
+	"formatstage.go formatRun.writeJournal":                   2, // the journal a cut-off stage left read for its at; a leftover stage removed
 	"commands.go openConfig":                                  3, // OtherStoreError: the other store's files looked for, as the start does
 	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                          1,
