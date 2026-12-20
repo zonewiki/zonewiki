@@ -280,3 +280,26 @@ func TestReformatUnlinkedUploadOfNoMovedFileQuiet(t *testing.T) {
 		}
 	}
 }
+
+// The rewrite's edges of an upload link: a name with a space written
+// plainly in a markdown destination is taken whole, a title after it
+// too (the plan's files tell where it ends); an address in words in the /uploads/ form of a
+// space the run renames is reported as written; a
+// base-url that can't be read is no host, so only the wiki's own paths
+// are its links.
+func TestReformatUploadEdges(t *testing.T) {
+	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools"})
+	if got, rep := Text(pl, "idea.md", "[d](/spaces/dev/_assets/My Deck.pdf)"); rep.Rewritten != 1 || !strings.Contains(got, "/uploads/tools/My") {
+		t.Errorf("a spaced name: %q %+v", got, rep)
+	}
+	if got, rep := Text(pl, "idea.md", "[d](/spaces/dev/_assets/My Deck.pdf (v1))"); rep.Rewritten != 1 || !strings.Contains(got, "/uploads/tools/My") {
+		t.Errorf("a spaced name a title follows: %q %+v", got, rep)
+	}
+	if got, rep := Text(pl, "idea.md", "see /uploads/dev/d.png in words"); got != "see /uploads/dev/d.png in words" || !slices.Contains(rep.Left, "/uploads/dev/d.png") {
+		t.Errorf("an /uploads/ address in words: %q %+v", got, rep)
+	}
+	bad := reformatUploadsPlan(t, "http://[::1", nil)
+	if got, rep := Text(bad, "idea.md", "![d](/spaces/dev/_assets/d.png)"); got != "![d](/uploads/dev/d.png)" || rep.Rewritten != 1 {
+		t.Errorf("an unreadable base-url: %q %+v", got, rep)
+	}
+}
