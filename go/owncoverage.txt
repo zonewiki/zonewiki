@@ -23,7 +23,7 @@ internal/pagefiles 218/295 73.9%
 internal/pages 3412/3857 88.5%
 internal/people 978/1042 93.9%
 internal/place 659/660 99.8%
-internal/reformat 413/417 99.0%
+internal/reformat 575/579 99.3%
 internal/refusal 0/8 0.0%
 internal/render 1160/1209 95.9%
 internal/router 586/645 90.9%
@@ -49,5 +49,5 @@ internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 5261/7212 72.9%
 internal/wiki 301/411 73.2%
-internal/wiki/wikitest 140/435 32.2%
+internal/wiki/wikitest 153/450 34.0%
 internal/wikiarchive 291/306 95.1%
