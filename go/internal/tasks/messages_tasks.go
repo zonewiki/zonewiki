@@ -49,6 +49,7 @@ const (
 const (
 	msgUndoTaskHistoryUnreadable message = "Change %s: its tasks can't be read from the history."
 	msgUndoTaskTooFarBack        message = "Change %s is too far back to undo together with later changes of its tasks: undo it on its own."
+	msgUndoTaskTwoSpaces         message = "The task %s was changed in two spaces by these changes: undo them one space at a time."
 	msgUndoTaskChangedBetween    message = "The task %s was changed between these changes: undoing them would take that along."
 	msgUndoTaskChangedSince      message = "The task %s was changed again since: undoing would take that along."
 	msgUndoTaskWouldDelete       message = "The change made the task %s, and undoing it would delete it: only who made a task, or its space's owners, delete it."

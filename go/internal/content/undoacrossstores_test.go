@@ -12,7 +12,9 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -211,5 +213,131 @@ func TestUndoChangesAcrossStoresNameEachPartsTasks(t *testing.T) {
 	}
 	if got := openByID(cn, "alice")[task.ID]; got == nil || got.Title != "Before" {
 		t.Errorf("the task after the undo: %+v; want its title back", got)
+	}
+}
+
+// undoAcrossDevTask: a task titled title in a dev list of alice's,
+// committed in dev; the list made first where list is "" (its ref
+// handed back, for the next).
+func undoAcrossDevTask(t *testing.T, ph shared.PagesHeld, cn *Content, list, title string) (*access.Task, string) {
+	t.Helper()
+	alice := access.AsUser("alice")
+	if list == "" {
+		var err error
+		if list, err = cn.CreateListOp(ph, alice, "devboard", false, false, "dev", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := jsonobj.Obj{}
+	data.Set("title", title)
+	data.Set("list", list)
+	task, err := cn.CreateTask(alice, data, "Create task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task, list
+}
+
+// undoAcrossRetitle: alice's edit of the task id's title; the head of
+// the store key after it.
+func undoAcrossRetitle(t *testing.T, cn *Content, id, title string, key storage.StoreKey) storage.VersionAt {
+	t.Helper()
+	data := jsonobj.Obj{}
+	data.Set("title", title)
+	if _, err := cn.UpdateTask(access.AsUser("alice"), id, data, ""); err != nil {
+		t.Fatal(err)
+	}
+	return storage.VersionAt{Store: key, ID: versionsPrintedHead(t, cn, key)}
+}
+
+// An undo that takes away a task alice made in dev and puts back her
+// edit of a main task names the dev task in dev's part alone: main's
+// history never names a task of dev's.
+func TestUndoAcrossStoresTaskGoneNamedInItsStoreAlone(t *testing.T) {
+	cn, _ := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	ph := sharedtest.HoldPages(t, cn)
+	secret, _ := undoAcrossDevTask(t, ph, cn, "", "Secret")
+	made := storage.VersionAt{Store: "dev", ID: versionsPrintedHead(t, cn, "dev")}
+	shared := newTestTask(t, ph, cn, "alice", "Shared", false)
+	edit := undoAcrossRetitle(t, cn, shared.ID, "Shared again", "main")
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []storage.VersionAt{made, edit}, "", nil); err != nil {
+		t.Fatalf("UndoChangesOp: %v", err)
+	}
+	if msg := undoAcrossLog(t, cn, "main"); strings.Contains(msg, secret.ID) || !strings.Contains(msg, "Task: "+shared.ID) {
+		t.Errorf("main's part: %q; want its own task named, never dev's %s", msg, secret.ID)
+	}
+	if msg := undoAcrossLog(t, cn, "dev"); !strings.Contains(msg, "Task: "+secret.ID) {
+		t.Errorf("dev's part: %q; want %s named", msg, secret.ID)
+	}
+}
+
+// An undo of a dev task's edit and two edits of a main task, the first
+// change asked being dev's, orders the main task's two by main's own
+// history: undone, both tasks as before.
+func TestUndoAcrossStoresTaskChangedTwiceInAnotherStore(t *testing.T) {
+	cn, _ := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	ph := sharedtest.HoldPages(t, cn)
+	x, _ := undoAcrossDevTask(t, ph, cn, "", "X")
+	y := newTestTask(t, ph, cn, "alice", "Y", false)
+	vs := []storage.VersionAt{undoAcrossRetitle(t, cn, x.ID, "X2", "dev"),
+		undoAcrossRetitle(t, cn, y.ID, "Y2", "main"), undoAcrossRetitle(t, cn, y.ID, "Y3", "main")}
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), vs, "", nil); err != nil {
+		t.Fatalf("UndoChangesOp: %v", err)
+	}
+	open := openByID(cn, "alice")
+	if open[x.ID] == nil || open[x.ID].Title != "X" || open[y.ID] == nil || open[y.ID].Title != "Y" {
+		t.Errorf("after the undo: %+v, %+v; want X and Y", open[x.ID], open[y.ID])
+	}
+}
+
+// An undo whose second part (main's) fails to land after dev's did is
+// answered as made, with dev's version, saying the rest is undone at
+// the next start: never as a failure, which would have it asked again.
+func TestUndoAcrossStoresMadeInPartIsAnsweredDone(t *testing.T) {
+	cn, devHead := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == storage.StepSync && strings.Contains(l.Message, "Edit a") {
+			return errors.New("the disk is full")
+		}
+		return nil
+	}
+	done, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit}, "", nil)
+	cn.Steps = nil
+	if err != nil || done == nil || done.Sha.Store != "dev" || done.Sha.ID != versionsPrintedHead(t, cn, "dev") || done.Rest == "" {
+		t.Fatalf("a part-done undo: %+v, %v; want done in dev, the rest said", done, err)
+	}
+	if says := history.UndoneSays(done); !strings.Contains(says, done.Rest) {
+		t.Errorf("UndoneSays: %q; want the rest said", says)
+	}
+	if got := undoAcrossFile(cn, "dev/b.md"); got != "# B\n" {
+		t.Errorf("dev/b after the part-done undo: %q", got)
+	}
+}
+
+// undoRest says of a sequence's parts not made what becomes of them: left
+// where a file there changed, else unfinished; nothing of a landing made
+// whole, of one not a sequence, or of one that made no version.
+func TestUndoRestOfASequence(t *testing.T) {
+	inPart := pagefiles.MadeInPart("a change across stores made in part", errors.New("killed"))
+	for _, c := range []struct {
+		seq  store.SequenceLanded
+		made string
+		err  error
+		want string
+	}{
+		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, "v", inPart, history.UndoRestLeft},
+		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, "v", inPart, history.UndoRestUnfinished},
+		{store.SequenceLanded{ID: "s"}, "v", nil, ""},
+		{store.SequenceLanded{ID: "s"}, "v", errors.New("refused"), ""},
+		{store.SequenceLanded{ID: "s"}, "", inPart, ""},
+		{store.SequenceLanded{}, "v", inPart, ""},
+	} {
+		if got := undoRest(c.seq, c.made, c.err); got != c.want {
+			t.Errorf("undoRest(%+v, %q, %v) = %q, want %q", c.seq, c.made, c.err, got, c.want)
+		}
 	}
 }

@@ -109,8 +109,8 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if _, _, err := pg.UndoLookups("", nil, UndoBatch+1); err != nil {
 		t.Errorf("UndoLookups of no change: %v; want file by file, no error", err)
 	}
-	plan := &UndoPlan{Commits: []undoCommit{{Sha: storage.VersionAt{Store: "dev", ID: storage.Version(devHead)}}}}
-	if h, parent, err := plan.parentIn(pg, devHead); err != nil || parent != log[1].Sha.ID {
+	plan := &UndoPlan{}
+	if h, parent, err := plan.parentIn(pg, "dev", devHead); err != nil || parent != log[1].Sha.ID {
 		t.Errorf("parentIn(dev's head): %q, %v; want %s", parent, err, log[1].Sha)
 	} else if text, err := h.TextAt(ctx, parent, "dev/b.md"); text != "- [ ] b\n" || err != nil {
 		t.Errorf("dev/b.md before dev's head: %q, %v", text, err)

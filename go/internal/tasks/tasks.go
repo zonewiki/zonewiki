@@ -1036,16 +1036,22 @@ func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[storage.Ve
 		}
 	}
 	slices.Sort(ids)
-	var at map[storage.VersionAt]int // newest first, read when a task was changed by several of them
+	orders := map[storage.StoreKey]map[storage.VersionAt]int{} // each store's, newest first, read when a task was changed by several of its versions
 	var plan []*tasklogic.TaskUndo
 	for _, id := range ids {
 		steps := byTask[id]
 		if len(steps) > 1 {
-			if at == nil {
+			key := steps[0].sha.Store
+			if slices.ContainsFunc(steps, func(s step) bool { return s.sha.Store != key }) {
+				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskTwoSpaces, steps[0].u.Title())
+			}
+			at, ok := orders[key]
+			if !ok {
 				var err error
-				if at, err = tk.undoOrder(versions[0].Store); err != nil {
+				if at, err = tk.undoOrder(key); err != nil {
 					return nil, err
 				}
+				orders[key] = at
 			}
 			for _, s := range steps {
 				if _, ok := at[s.sha]; !ok {

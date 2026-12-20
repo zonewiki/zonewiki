@@ -212,7 +212,7 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 	}
 	unread := pages.MsgUndoFileUnreadable.With(layouttest.Uploads(layouttest.Own("alice"), "x.bin")).String()
 	ph := sharedtest.HoldPages(t, cn)
-	if _, _, err := cn.landUndo(ph, alice, plan, nil, ""); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
+	if _, _, _, err := cn.landUndo(ph, alice, plan, nil, ""); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("a write failure answered %v", err)
 	}
 	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin")); got != "dos" {

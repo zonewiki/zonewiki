@@ -13,6 +13,7 @@ import (
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -21,6 +22,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/taskmodel"
 )
 
 // UndoChangesOp undoes changes of the wiki, commits by their versions:
@@ -126,7 +128,7 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 			return nil, err
 		}
 		for _, rel := range files {
-			if err := plan.File(cn.Pages, a, rel, history, dirty); err != nil {
+			if err := plan.File(cn.Pages, a, key, rel, history, dirty); err != nil {
 				return nil, err
 			}
 		}
@@ -190,7 +192,8 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 	}
 	// The undo's commit as git named it when it made it, under CommitMu:
 	// HEAD by now may be another's commit, made right after.
-	key, sha, err := cn.landUndo(ph, user, plan, tw, suffix)
+	key, sha, rest, err := cn.landUndo(ph, user, plan, tw, suffix)
+	done.Rest = rest
 	if err == nil && sha != "" {
 		done.Sha, _, _ = cn.CommitOf(storage.VersionAt{Store: key, ID: storage.Version(sha)})
 	}
@@ -208,8 +211,11 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 // (store.SequenceUndo): a part per store, each saying the changes made
 // there (MessageIn) and the tasks of its files (undoPartTasks); every
 // Expect read before the first. The version made: the first part's,
-// with its store.
-func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *tasklogic.TaskUndoWrite, suffix string) (storage.StoreKey, string, error) {
+// with its store. Where a later part wasn't made (pending for the start,
+// left as changed, or written and not committed) after the first was, the
+// undo is made: no error, and what becomes of the rest (Undone's Rest),
+// the error logged.
+func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *tasklogic.TaskUndoWrite, suffix string) (storage.StoreKey, string, string, error) {
 	files := make([]shared.FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
 		files[i] = shared.FileLand{Path: s.Path, Text: s.Text, Body: s.Body, Size: s.Size, At: s.At}
@@ -218,14 +224,14 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 	if tw != nil {
 		var err error
 		if tasks, err = cn.TaskFiles.PlanBothLocked(user, tw.Active, tw.Closed); err != nil {
-			return "", "", tasksChangedMeanwhile(err)
+			return "", "", "", tasksChangedMeanwhile(err)
 		}
 		if len(files)+len(tasks.Writes) == 0 {
-			return "", "", nil
+			return "", "", "", nil
 		}
 	}
 	seq := &store.Sequence{Kind: store.SequenceUndo, Say: func(p store.SequencePart) string { return plan.MessageIn(p.Key) + suffix },
-		Tasks: cn.undoPartTasks(tasks, tw)}
+		Tasks: cn.undoPartTasks(tasks, plan.Tasks)}
 	written, landed, err := cn.LandFiles(ph, user, files, shared.FileWrites{Tasks: tasks, Sequence: seq}, store.Landing{User: user.Name, Message: plan.Message() + suffix, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
@@ -234,45 +240,63 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 		cn.ForgetUsage()
 	}
 	if cn.ChangedMeanwhile(err) {
-		return "", "", cn.undoChangedRefusal(plan, tw)
+		return "", "", "", cn.undoChangedRefusal(plan, tw)
 	}
 	if err != nil && plan.Unread != "" && !pagefiles.WrittenAnyway(err) {
-		return "", "", refusal.RefuseAs(refusal.RefusedConflict, pages.MsgUndoFileUnreadable, plan.Unread) // logged by the landing
+		return "", "", "", refusal.RefuseAs(refusal.RefusedConflict, pages.MsgUndoFileUnreadable, plan.Unread) // logged by the landing
 	}
 	key := plan.Commits[0].Sha.Store // landed as one: in the changes' one store
 	if landed.Sequence.ID != "" && len(landed.D.Written) > 0 {
 		key, _, _ = cn.HistoryOfRel(landed.D.Written[0]) // the first part's first file
 	}
-	return key, landed.Version, err
+	if rest := undoRest(landed.Sequence, landed.Version, err); rest != "" { // a part made, its rest not (yet): done
+		oplog.Logf("an undo by %s made in part: %v", user.Name, err)
+		return key, landed.Version, rest, nil
+	}
+	return key, landed.Version, "", err
+}
+
+// undoRest: of an undo's sequence seq whose first part made the version
+// made, and whose landing answered err, what becomes of the parts not
+// made (Undone's Rest); "" where all were, or none.
+func undoRest(seq store.SequenceLanded, made string, err error) string {
+	switch {
+	case seq.ID == "" || made == "" || !pagefiles.WrittenAnyway(err):
+		return ""
+	case len(seq.Left) > 0:
+		return history.UndoRestLeft
+	}
+	return history.UndoRestUnfinished
 }
 
 // undoPartTasks: the tasks a sequence's part of an undo names in its
 // trailers (store.Sequence's Tasks), of those tasks touched: each where
-// the part writes its owner's task file (tw's tasks, by their Owner),
-// and one tw doesn't hold (taken away, returned) in every part that
-// writes a task file; nil where it puts back no task.
-func (cn *Content) undoPartTasks(tasks taskfiles.TaskLanding, tw *tasklogic.TaskUndoWrite) func(rels []string) []string {
-	if tw == nil || len(tasks.Touched) == 0 {
+// the part writes its owner's task file, as undo has it (the owner it
+// puts it back to, or that it takes it from: both, where they differ);
+// nil where it puts back no task.
+func (cn *Content) undoPartTasks(tasks taskfiles.TaskLanding, undo []*tasklogic.TaskUndo) func(rels []string) []string {
+	if len(tasks.Touched) == 0 {
 		return nil
 	}
-	owners := map[string]taskfiles.Owner{}
-	for _, t := range slices.Concat(tw.Active, tw.Closed) {
-		owners[t.ID] = t.Owner
-	}
-	return func(rels []string) []string {
-		var written []taskfiles.Owner
-		for _, rel := range rels {
-			if o, ok := cn.TaskFiles.FileOwner(rel); ok {
-				written = append(written, o)
+	owners := map[string][]taskfiles.Owner{}
+	for _, u := range undo {
+		for _, t := range []*taskmodel.Task{u.To, u.Left} {
+			if t != nil {
+				owners[u.ID] = append(owners[u.ID], t.Owner)
 			}
 		}
-		if len(written) == 0 {
-			return nil
-		}
+	}
+	return func(rels []string) []string {
 		var ids []string
-		for _, id := range tasks.Touched {
-			if o, ok := owners[id]; !ok || slices.Contains(written, o) {
-				ids = append(ids, id)
+		for _, rel := range rels {
+			o, ok := cn.TaskFiles.FileOwner(rel)
+			if !ok {
+				continue
+			}
+			for _, id := range tasks.Touched {
+				if slices.Contains(owners[id], o) && !slices.Contains(ids, id) {
+					ids = append(ids, id)
+				}
 			}
 		}
 		return ids

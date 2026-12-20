@@ -651,8 +651,20 @@ func UndoneSays(u *Undone) string {
 	named("task", u.TasksBack, "as before")
 	named("task", u.TasksGone, "deleted again")
 	named("task", u.TasksReturned, "back")
-	return "Undone: " + strings.Join(parts, "; ") + "."
+	said := "Undone: " + strings.Join(parts, "; ") + "."
+	if u.Rest != "" {
+		said += " " + u.Rest
+	}
+	return said
 }
+
+// What an undo in several stores says of its parts not made (Undone's
+// Rest): one left as a file there changed meanwhile, or one still to
+// be finished (pending for the start, or written and not committed).
+const (
+	UndoRestLeft       = "A file in another space changed meanwhile and was left as it was."
+	UndoRestUnfinished = "Its part in another space isn't finished yet (Zonewiki's log says why)."
+)
 
 // ChangeItem: something a commit changed: a page (Href: what the commit
 // changed on it), a task (Task: its id; Href: the task in its list), the
@@ -706,9 +718,13 @@ const NoClientName = "An MCP client"
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought
 // back, each by its title in quotes (tasklogic.TaskUndo.Title). Sha: the undo's
-// commit (Land's sha) in its store, zero where none was made.
+// commit (Land's sha) in its store, zero where none was made; of an undo
+// in several stores, its first part's. Rest: where its parts in other
+// stores weren't all made, what becomes of them (UndoRestAtStart,
+// UndoRestLeft); "" where all were.
 type Undone struct {
 	Sha                                 storage.VersionAt
+	Rest                                string
 	Back, Gone                          []string
 	FilesBack, FilesGone                []string
 	TasksBack, TasksGone, TasksReturned []string
