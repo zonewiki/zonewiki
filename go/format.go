@@ -3,8 +3,8 @@
 // store.ReposFormat). Here is the command's frame: its options, the
 // refusals it makes before it writes anything (6.1), --status and the
 // exit codes (9). The stage is formatstage.go's; --dry-run stages, reports
-// and removes the stage. The switch is the next step's (6c3b); until then
-// a real run removes the stage it verified.
+// and removes the stage. The switch, its resume and --abort are
+// formatswitch.go's.
 
 package main
 
@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -33,9 +34,11 @@ import (
 
 const formatUsage = `Usage: zonewiki format [--dry-run] [--rename OLD=NEW]... [--max-time DURATION] [--json] [--unserved]
        zonewiki format --status [--json]
+       zonewiki format --abort
   make the stopped wiki in ZONE_DATA one git repository per space (format 4). Before it writes
   anything it checks the wiki and refuses, exit 3, with every reason on a line of its own:
-  refused: WORD: what refuses. --dry-run checks and reports, and changes nothing.
+  refused: WORD: what refuses. --dry-run checks and reports, and changes nothing. A run cut off
+  in its switch is finished by the next; --abort removes a stage cut off before the switch.
   Exit: 0 formatted, already format 4, or nothing refuses a dry run; 2 usage; 3 refused;
   4 stopped before the switch (the wiki as it was); 5 stopped in the switch (run it again);
   1 anything else`
@@ -79,11 +82,11 @@ func formatOS() formatSystem {
 // says things, and what its checks found. Made by formatOptions, it lives
 // as long as the command.
 type formatRun struct {
-	dryRun, json, status, unserved bool
-	renames                        map[string]string // --rename, a space's name (~user/name: a private one's) to its new one
-	maxTime                        time.Duration     // --max-time; 0: none (the stage stops, exit 4, once it is up)
-	stdout, stderr                 io.Writer
-	sys                            formatSystem
+	dryRun, json, status, unserved, abort bool
+	renames                               map[string]string // --rename, a space's name (~user/name: a private one's) to its new one
+	maxTime                               time.Duration     // --max-time; 0: none (the stage stops, exit 4, once it is up)
+	stdout, stderr                        io.Writer
+	sys                                   formatSystem
 
 	data    string
 	started time.Time
@@ -100,6 +103,8 @@ type formatRun struct {
 	logOld         func(ask storage.LogAsk, see func(storage.Change) bool) error // the old history's Log (Store.LogKeptWhole), for the last-change table
 	committedLeft  bool                                                          // P1 committed the files left uncommitted
 	committingLeft atomic.Bool                                                   // P1's add and commit run, which a signal waits for (commitLeft)
+	switching      atomic.Bool                                                   // the tombstone is written: a signal lets the switch finish (onSignal)
+	resuming       bool                                                          // the wiki is in format 4 with a journal: the switch is taken on (resumeMain)
 }
 
 func formatMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -124,6 +129,7 @@ func formatOptions(args []string, stdout, stderr io.Writer) (*formatRun, int) {
 	fl.BoolVar(&r.dryRun, "dry-run", false, "check and report what a run would do, and change nothing")
 	fl.BoolVar(&r.json, "json", false, "say the summary (or --status) as one JSON object")
 	fl.BoolVar(&r.status, "status", false, "say the wiki's format and how far a format got: exit 0, 4 (cut off before the switch) or 5 (in it)")
+	fl.BoolVar(&r.abort, "abort", false, "remove a format cut off before its switch: its stage and journal")
 	fl.BoolVar(&r.unserved, "unserved", false, "run though no released Zonewiki serves a wiki in format 4 yet")
 	fl.DurationVar(&r.maxTime, "max-time", 0, "stop before the switch (exit 4) where the run would take longer than `duration`")
 	fl.Func("rename", "give the space `OLD` (~user/name: a private space) the name NEW: OLD=NEW, once a space", func(v string) error {
@@ -154,12 +160,15 @@ func formatOptions(args []string, stdout, stderr io.Writer) (*formatRun, int) {
 
 // usageError: what is wrong with the flags together, "" where nothing is.
 func (r *formatRun) usageError() string {
+	run := r.dryRun || r.unserved || r.maxTime != 0 || len(r.renames) > 0 // a run's flags
 	switch {
-	case r.status && (r.dryRun || r.unserved || r.maxTime != 0 || len(r.renames) > 0):
+	case r.status && (run || r.abort):
 		return "--status takes no other flag but --json"
+	case r.abort && (run || r.json):
+		return "--abort takes no other flag"
 	case r.maxTime < 0:
 		return "--max-time is a time to run, not a negative one"
-	case !r.status && !r.dryRun && !r.unserved:
+	case !r.status && !r.abort && !r.dryRun && !r.unserved:
 		return "no released Zonewiki serves a wiki in format 4 yet: a real run needs --unserved; --dry-run shows what it would do"
 	}
 	return ""
@@ -183,12 +192,18 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	if err == nil {
 		defer lock.Close()
 	}
+	if r.abort {
+		return r.abortMain(err)
+	}
 	if r.check(wk, err) {
 		r.summary(formatSummary{Result: "already"}, "the wiki is in format %d already: nothing to do", store.ReposFormat)
 		return 0
 	}
 	if len(r.refused) > 0 {
 		return r.sayRefused()
+	}
+	if r.resuming {
+		return r.resumeMain(wk)
 	}
 	return r.stageMain(wk)
 }
@@ -226,6 +241,9 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 	if r.checkFormat() {
 		return len(r.refused) == 0
 	}
+	if r.resuming {
+		return false
+	}
 	if err := store.FolderOwnerError(r.data); err != nil {
 		r.refuse("owner", "%v", err)
 		return false
@@ -247,9 +265,11 @@ func (r *formatRun) refuse(word, text string, args ...any) {
 }
 
 // checkFormat: the wiki's format and the format's journal: refused below
-// 3 or with 0.8's journal there (an older step unfinished), above 4, or
-// in 4 with a journal (a format cut off, which the switch's resume takes:
-// 6c3). True for format 4 with no journal: nothing to do.
+// 3 or with 0.8's journal there (an older step unfinished), above 4, in
+// 3 with a journal past the stage or an archive of an earlier format
+// (neither a format leaves), and a dry run in 4 with a journal. A real
+// run in 4 with a journal takes the switch on (resuming). True for
+// format 4 with no journal: nothing to do.
 func (r *formatRun) checkFormat() bool {
 	p, err := reformat.Status(r.data)
 	if err != nil {
@@ -267,14 +287,32 @@ func (r *formatRun) checkFormat() bool {
 	switch {
 	case p.Format == store.ReposFormat && p.Journal == reformat.JournalNone:
 		return true
+	case p.Format == store.ReposFormat && r.dryRun:
+		r.refuse("format", "a format was cut off in its switch (its journal says %s): run zonewiki format --unserved again to finish it", p.Journal)
 	case p.Format == store.ReposFormat:
-		r.refuse("format", "a format was cut off in its switch (its journal says %s): this build can't take it on", p.Journal)
+		r.resuming = true
 	case p.Format > store.ReposFormat:
 		r.refuse("format", "the wiki is in format %d, which a newer Zonewiki wrote", p.Format)
 	case p.Format < store.TabsFormat:
 		r.refuse("format", "the wiki is in format %d: start Zonewiki once on it, which takes it to format %d, then format it", p.Format, store.TabsFormat)
+	case p.Journal == reformat.JournalSwitch || p.Journal == reformat.JournalDone:
+		r.refuse("format", "the format's journal says %s, but the wiki is in format %d, which no format leaves: check the wiki, then remove %s by hand", p.Journal, p.Format, r.journalPath())
+	default:
+		r.checkArchive()
 	}
 	return false
+}
+
+// checkArchive: no archive of an earlier format where the switch puts
+// this one's (the format refuses rather than mix two).
+func (r *formatRun) checkArchive() {
+	archive := r.zonePath(formatArchiveDir)
+	switch there, err := formatThere(archive); {
+	case err != nil:
+		r.refuse("format", "%s can't be looked for (%v)", archive, err)
+	case there:
+		r.refuse("format", "%s is there, where the format keeps the wiki as it was: move it away first", archive)
+	}
 }
 
 // checkGit: the history P1 commits to and the archive keeps: git
@@ -515,7 +553,7 @@ func (r *formatRun) makePlan() {
 }
 
 // formatSummary: what the run says on stdout at its end, as --json
-// writes it (design-6c section 9). Later steps add their counts.
+// writes it (design-6c section 9).
 type formatSummary struct {
 	Result  string            `json:"result"` // formatted, already, dry-run, refused, stopped
 	Refused []formatRefusal   `json:"refused,omitempty"`
@@ -530,8 +568,15 @@ type formatSummary struct {
 	LinksLeft      int              `json:"links_left"`
 	LinksLeftNamed []formatLinkLeft `json:"links_left_named,omitempty"`
 	WatchesDropped int              `json:"watches_dropped"`
-	Bytes          int64            `json:"bytes_staged"`
-	Seconds        float64          `json:"seconds"`
+	// NoshareDropped: the noshare entries no folder of the new layout
+	// holds (an orphan's, a space never made or ended); NoshareMoved each
+	// one the format wrote as others (a spaces/ entry as each space's
+	// and ~/); DraftsArchived the drafts left in the archive alone.
+	NoshareDropped []string            `json:"noshare_dropped,omitempty"`
+	NoshareMoved   map[string][]string `json:"noshare_moved,omitempty"`
+	DraftsArchived []string            `json:"drafts_archived,omitempty"`
+	Bytes          int64               `json:"bytes_staged"`
+	Seconds        float64             `json:"seconds"`
 }
 
 // formatRefusal: a refusal as --json says it.
@@ -574,11 +619,13 @@ func formatRefusals(rs reformat.Refused) []formatRefusal {
 	return out
 }
 
-// sayDryRun: the dry run's report from the plan: its spaces, pages,
-// orphans and renames, and what the stage needs.
-func (r *formatRun) sayDryRun(staged *formatStaged) {
-	s := formatSummary{Result: "dry-run", Former: r.plan.Former, Bytes: r.bytes, LinksRewritten: staged.linksRewritten,
-		LinksLeft: len(staged.linksLeft), LinksLeftNamed: firstOfLinks(staged.linksLeft), WatchesDropped: staged.watchesDropped}
+// sayRun: the report of a dry run or a formatted wiki (result) from the
+// plan and the stage: its spaces, pages, orphans and renames, what the
+// stage needs, and what of .zone it dropped or left in the archive alone.
+func (r *formatRun) sayRun(result string, staged *formatStaged) {
+	s := formatSummary{Result: result, Former: r.plan.Former, Bytes: r.bytes, LinksRewritten: staged.linksRewritten,
+		LinksLeft: len(staged.linksLeft), LinksLeftNamed: firstOfLinks(staged.linksLeft), WatchesDropped: staged.watchesDropped,
+		NoshareDropped: staged.report.NoshareDropped, NoshareMoved: staged.report.NoshareMoved, DraftsArchived: staged.report.DraftsArchived}
 	for _, sp := range r.plan.Spaces {
 		s.Spaces = append(s.Spaces, formatSpace{sp.Old, sp.Key})
 		if sp.Renamed {
@@ -598,16 +645,34 @@ func (r *formatRun) sayDryRun(staged *formatStaged) {
 			s.Pages++
 		}
 	}
-	r.summary(s, "dry run: %d spaces, %d pages, %d files no space keeps (%d bytes, to the archive alone), %d renamed; %d bytes to stage: nothing refuses",
-		len(s.Spaces), s.Pages, len(s.Orphans), orphanBytes, len(s.Renamed), s.Bytes)
-	if r.json {
-		return
+	words := "dry run: %d spaces, %d pages, %d files no space keeps (%d bytes, to the archive alone), %d renamed; %d bytes to stage: nothing refuses"
+	if result != "dry-run" {
+		words = "formatted: %d spaces, %d pages, %d files no space keeps (%d bytes, in the archive alone), %d renamed; %d bytes staged; the old wiki is in " + zoneRel(formatArchiveDir)
 	}
+	r.summary(s, words, len(s.Spaces), s.Pages, len(s.Orphans), orphanBytes, len(s.Renamed), s.Bytes)
+	if !r.json {
+		r.sayLines(s)
+	}
+}
+
+// sayLines: the summary's lines below its first, as text: each space,
+// each of 0.7's folders, each noshare entry dropped or written anew, and
+// each draft left in the archive alone.
+func (r *formatRun) sayLines(s formatSummary) {
 	for _, sp := range s.Spaces {
 		fmt.Fprintf(r.stdout, "  %s -> %s\n", cmp.Or(sp.Old, "(the main space)"), sp.Key)
 	}
 	for _, top := range s.Former {
 		fmt.Fprintf(r.stdout, "  %s/ (0.7's folder) -> %s/%s/\n", top, place.MainSpaceName, top)
+	}
+	for _, entry := range s.NoshareDropped {
+		fmt.Fprintf(r.stdout, "  noshare %s dropped: no folder of the new layout holds it; add it again once its space is there\n", entry)
+	}
+	for _, entry := range slices.Sorted(maps.Keys(s.NoshareMoved)) {
+		fmt.Fprintf(r.stdout, "  noshare %s -> %s\n", entry, strings.Join(s.NoshareMoved[entry], ", "))
+	}
+	for _, name := range s.DraftsArchived {
+		fmt.Fprintf(r.stdout, "  draft %s left in the archive alone (expired, unreadable, an orphan's page's, or the older of two)\n", name)
 	}
 }
 
@@ -631,8 +696,8 @@ func formatPage(rel string) bool {
 }
 
 // sayStatus: --status: the wiki's format and its format's journal, exit
-// 0, or 4 (a stage cut off) or 5 (a switch cut off) to match; 1 where
-// they can't be read.
+// 0, or 4 (a stage cut off) or 5 (a switch cut off, or its tombstone
+// written) to match; 1 where they can't be read.
 func (r *formatRun) sayStatus() int {
 	p, err := reformat.Status(r.data)
 	if err != nil {
@@ -645,10 +710,12 @@ func (r *formatRun) sayStatus() int {
 	} else {
 		fmt.Fprintf(r.stdout, "format %d, journal %s\n", p.Format, p.Journal)
 	}
-	switch p.Journal {
-	case reformat.JournalStage:
+	switch {
+	case p.Journal == reformat.JournalStage && p.Format >= store.ReposFormat: // the tombstone written: the switch is next
+		return formatExitSwitch
+	case p.Journal == reformat.JournalStage:
 		return formatExitStaged
-	case reformat.JournalSwitch:
+	case p.Journal == reformat.JournalSwitch:
 		return formatExitSwitch
 	}
 	return 0

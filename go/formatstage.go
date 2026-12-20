@@ -58,17 +58,22 @@ type formatJournal struct {
 	At      int64  `json:"at"` // fixed at the first write: every first commit's date, so a second stage makes the same shas
 	Head    string `json:"head"`
 	Version string `json:"version"`
+	// Renames: the switch's renames (switchRenames), listed at P5
+	// before the tombstone, which the next run takes on.
+	Renames []formatRename `json:"renames,omitempty"`
 }
 
 // formatStaged: what the stage made and verified: each space's
 // repository's first commit by its key, the old .zone's files that go
 // to the archive alone, and what the summary says of it.
 type formatStaged struct {
+	journal        formatJournal
 	firstShas      map[string]string
 	archive        []string
 	linksRewritten int
 	linksLeft      []formatLinkLeft
 	watchesDropped int
+	report         reformat.StateReport
 }
 
 // formatLinkLeft: a link the rewrite left as written, as --json says it.
@@ -91,10 +96,31 @@ func (r *formatRun) journalPath() string {
 	return filepath.Join(store.StateDirIn(r.data), reformat.JournalName)
 }
 
-// runStage: the stage, once nothing refuses, under the settings lock;
-// its exit code. A signal removes the stage and exits 4 (onInterruptExit);
-// a stop (stage's error) does the same here.
+// runStage: the stage, once nothing refuses, under the settings lock,
+// then the switch; its exit code. A signal before the switch removes the
+// stage and exits 4, in it lets it finish (onSignal); a stop (stage's
+// error) before the switch removes the stage, exit 4.
 func (r *formatRun) runStage() int {
+	done := r.onSignal()
+	defer done()
+	staged, err := r.stage()
+	if err != nil {
+		return r.stopped(err)
+	}
+	if r.dryRun {
+		r.unstage()
+		r.sayRun("dry-run", staged)
+		return 0
+	}
+	return r.switchFromStage(staged, staged.journal)
+}
+
+// onSignal: SIGTERM, SIGINT and SIGHUP (where not ignored, as nohup does)
+// taken for the run (onInterruptExit; r.stop its stop): before the
+// switch they remove the stage and exit 4; once switching is set (under
+// the stage's write lock, with the tombstone) the switch is finished
+// first and the run ends as it would. What it returns ends the watch.
+func (r *formatRun) onSignal() func() {
 	waiting := func() {
 		if r.committingLeft.Load() {
 			fmt.Fprintln(r.stderr, "stopping: waiting for the commit of the files left uncommitted…")
@@ -105,28 +131,15 @@ func (r *formatRun) runStage() int {
 		sigs = append(sigs, syscall.SIGHUP)
 	}
 	stop, done := onInterruptExit(formatExitStaged, waiting, func() {
+		if r.switching.Load() {
+			fmt.Fprintln(r.stderr, "zonewiki format: a signal in the switch: finishing the switch first, which is renames alone…")
+			select {} // the run ends when the switch does
+		}
 		r.unstage()
 		fmt.Fprintln(r.stderr, "stopped: signal: the format was stopped before the switch: the stage is removed, "+r.asWas())
 	}, sigs...)
-	defer done()
 	r.stop = stop
-	staged, err := r.stage()
-	r.unstage() // until the switch (6c3b) takes it
-	if err != nil {
-		var stopped formatStopped
-		if !errors.As(err, &stopped) {
-			err = formatStop("error", "%v", err)
-		}
-		fmt.Fprintf(r.stderr, "stopped: %v\n", err)
-		r.summary(formatSummary{Result: "stopped"}, "stopped before the switch: the stage is removed, "+r.asWas())
-		return formatExitStaged
-	}
-	if r.dryRun {
-		r.sayDryRun(staged)
-		return 0
-	}
-	fmt.Fprintln(r.stderr, "zonewiki format: staged and verified, but this build doesn't switch yet (step 6c3b): the stage is removed, "+r.asWas())
-	return formatExitFailed
+	return done
 }
 
 // unstage: the stage and the journal removed, so the wiki is as it was
@@ -143,6 +156,9 @@ func (r *formatRun) unstage() {
 // going: nil where the run may take its next step; a stop where it was
 // stopped, its time (--max-time) is up, or a test stops it at step.
 func (r *formatRun) going(step string) error {
+	if err := atomicfile.Fault("format", step); err != nil {
+		return formatStop("fault", "%v", err)
+	}
 	switch {
 	case r.stop.ctx.Err() != nil:
 		return formatStop("signal", "stopped at %s", step)
@@ -202,7 +218,7 @@ func (r *formatRun) stage() (*formatStaged, error) {
 	if err := r.going("files"); err != nil {
 		return nil, err
 	}
-	staged := &formatStaged{}
+	staged := &formatStaged{journal: j}
 	if err := r.stageFiles(files, staged); err != nil {
 		return nil, err
 	}
@@ -389,7 +405,7 @@ func (r *formatRun) stageFile(rel, to string, staged *formatStaged) error {
 	}
 	page, tasks := formatPage(rel), reformat.IsTasksFile(rel)
 	if !page && !tasks {
-		return keepTime(copyFormatFile(from, dst, st.Mode().Perm()))
+		return keepTime(copyFormatFile(from, dst, st.Mode().Perm(), r.sync))
 	}
 	b, err := os.ReadFile(from)
 	if err != nil {
@@ -407,7 +423,7 @@ func (r *formatRun) stageFile(rel, to string, staged *formatStaged) error {
 	for _, link := range rep.Left {
 		staged.linksLeft = append(staged.linksLeft, formatLinkLeft{rel, link})
 	}
-	return keepTime(createFormatFile(dst, b, st.Mode().Perm()))
+	return keepTime(createFormatFile(dst, b, st.Mode().Perm(), r.sync))
 }
 
 // stageError: a stop for err, which staging rel met; nil for nil.
@@ -420,18 +436,29 @@ func stageError(rel string, err error) error {
 
 // createFormatFile: the new file to, b its content, made here (O_EXCL as
 // copyFormatFile): never one staged before, so that two old files the
-// plan lays out to one path stop the stage.
-func createFormatFile(to string, b []byte, perm fs.FileMode) error {
+// plan lays out to one path stop the stage. Synced to disk where sync
+// says (Config.Sync): the switch moves it into place by renames alone.
+func createFormatFile(to string, b []byte, perm fs.FileMode, sync bool) error {
 	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return err
 	}
 	_, err = out.Write(b)
-	return errors.Join(err, out.Close())
+	return closeFormatFile(out, err, sync)
 }
 
-// copyFormatFile: the file from copied to the new file to, mode perm.
-func copyFormatFile(from, to string, perm fs.FileMode) error {
+// closeFormatFile: the staged file f closed, synced first where sync
+// says and nothing failed before (err).
+func closeFormatFile(f *os.File, err error, sync bool) error {
+	if err == nil && sync {
+		err = atomicfile.SyncFile(f)
+	}
+	return errors.Join(err, f.Close())
+}
+
+// copyFormatFile: the file from copied to the new file to, mode perm,
+// synced as createFormatFile's.
+func copyFormatFile(from, to string, perm fs.FileMode, sync bool) error {
 	in, err := os.Open(from)
 	if err != nil {
 		return err
@@ -442,7 +469,7 @@ func copyFormatFile(from, to string, perm fs.FileMode) error {
 		return err
 	}
 	_, err = io.Copy(out, in)
-	return errors.Join(err, out.Close())
+	return closeFormatFile(out, err, sync)
 }
 
 // stageRepos: P4: each row of the spaces table a repository in the stage,
@@ -500,7 +527,7 @@ func (r *formatRun) stageState(in reformat.StateIn, staged *formatStaged) error 
 	if err != nil {
 		return formatStop("state", "the .zone files can't be carried into the stage (%v): mend that file first", err)
 	}
-	staged.archive, staged.watchesDropped = out.Archive, out.Report.WatchesDropped
+	staged.archive, staged.watchesDropped, staged.report = out.Archive, out.Report.WatchesDropped, out.Report
 	if err := r.copyState(out); err != nil {
 		var stopped formatStopped
 		if errors.As(err, &stopped) {
@@ -510,7 +537,7 @@ func (r *formatRun) stageState(in reformat.StateIn, staged *formatStaged) error 
 	}
 	for _, name := range slices.Sorted(maps.Keys(out.Write)) {
 		if err := r.writing(func() error {
-			return writeStateFile(r.stageDir("state", filepath.FromSlash(name)), out.Write[name])
+			return writeStateFile(r.stageDir("state", filepath.FromSlash(name)), out.Write[name], r.sync)
 		}); err != nil {
 			return formatStop("state", "%s can't be written into the stage (%v)", name, err)
 		}
@@ -547,7 +574,7 @@ func (r *formatRun) copyState(out reformat.StateOut) error {
 		if _, written := out.Write[name]; written {
 			return nil
 		}
-		return r.writing(func() error { return copyStateEntry(p, r.stageDir("state", rel), d) })
+		return r.writing(func() error { return copyStateEntry(p, r.stageDir("state", rel), d, r.sync) })
 	})
 }
 
@@ -600,7 +627,7 @@ func (r *formatRun) stageLastChange(files []string, firstShas map[string]string)
 // p's mode exactly, whatever the umask, as the live wiki left it (its
 // secrets owner-only, usage/counts.json one a host may read): a folder
 // made empty, its entries copied after it.
-func copyStateEntry(p, dst string, d fs.DirEntry) error {
+func copyStateEntry(p, dst string, d fs.DirEntry, sync bool) error {
 	info, err := d.Info()
 	if err != nil {
 		return err
@@ -609,7 +636,7 @@ func copyStateEntry(p, dst string, d fs.DirEntry) error {
 	if d.IsDir() {
 		err = os.Mkdir(dst, mode)
 	} else {
-		err = copyFormatFile(p, dst, mode)
+		err = copyFormatFile(p, dst, mode, sync)
 	}
 	if err != nil {
 		return err
@@ -621,11 +648,11 @@ func copyStateEntry(p, dst string, d fs.DirEntry) error {
 // (State's), its folders made where copyState made none. Owner-only
 // (0o600, new folders 0o700), whatever the umask, as the live wiki keeps
 // what State writes: config's and grants' hashes, drafts, watch files.
-func writeStateFile(p string, b []byte) error {
+func writeStateFile(p string, b []byte, sync bool) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	return createFormatFile(p, b, 0o600)
+	return createFormatFile(p, b, 0o600, sync)
 }
 
 // formatArchived: name is, or is in, one of archive (State's).

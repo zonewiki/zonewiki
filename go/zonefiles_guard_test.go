@@ -269,6 +269,7 @@ var zoneFileElsewhere = map[string]struct {
 	"format.go formatRun.checkDevice":                  {1, ".zone itself, whether on the root's mount: no file of it"},
 	"formatstage.go formatRun.stageDir":                {1, "the format's own stage (.zone/format), on a stopped wiki with no Wiki made"},
 	"formatstage.go formatRun.journalPath":             {1, "the format's own journal (format.json), as reformat.Status reads it"},
+	"formatswitch.go formatRun.zonePath":               {1, "the format's switch on a stopped wiki, no Wiki made: the old .zone listed, its entries moved to the archive, the staged ones into it"},
 	"formatstage.go formatRun.stage":                   {1, "the old .zone handed whole to reformat.State, which carries its files into the stage"},
 	"formatstage.go formatRun.copyState":               {1, "the old .zone's files the format keeps byte for byte, copied into the stage"},
 	"format.go formatRun.checkSpaceFiles":              {1, "the spaces' files (people's) listed in a stopped wiki, each a file, before the settings read them (SettingsIn), no Wiki made"},

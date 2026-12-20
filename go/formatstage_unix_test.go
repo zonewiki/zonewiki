@@ -288,11 +288,12 @@ func TestFormatStopBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 
 // A dry run stages the whole wiki (each space's repository, the new
 // .zone's files, a page's links rewritten), reports and removes the stage
-// and its journal: the wiki byte for byte as it was. A real run, with no
-// switch yet, does the same and says so, exit 1.
+// and its journal: the wiki byte for byte as it was. A real run formats
+// it: the same files in place (formatSwitchFormatted).
 func TestFormatDryRunStagesAndRemoves(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	formatFrameWrite(t, dir, "a.md", "# A\n\n[[spaces/dev/b]]\n")
+	formatFrameWrite(t, dir, ".zone/usage/counts.json", "{}")
 	formatFrameCommit(t, dir)
 	before := formatStageSnapshot(t, dir)
 	var staged map[string]string
@@ -317,11 +318,14 @@ func TestFormatDryRunStagesAndRemoves(t *testing.T) {
 		t.Errorf("staged %q", staged)
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
-	code, _, errs = formatStageRun(t, getenv, nil, "--unserved")
-	if code != formatExitFailed || !strings.Contains(errs, "doesn't switch yet") {
-		t.Errorf("real run: exit %d: %s", code, errs)
+	code, out, errs = formatStageRun(t, getenv, nil, "--unserved")
+	if code != 0 || !strings.Contains(out, "formatted:") {
+		t.Errorf("real run: exit %d: %s %s", code, out, errs)
 	}
-	formatFrameSame(t, before, formatStageSnapshot(t, dir))
+	formatSwitchFormatted(t, dir)
+	if b, _ := os.ReadFile(filepath.Join(dir, "main", "a.md")); string(b) != staged["new/main/a.md"] {
+		t.Errorf("main/a.md is %q, the stage had %q", b, staged["new/main/a.md"])
+	}
 }
 
 // Each repository's first commit is Zonewiki's, at the journal's at, and
@@ -364,16 +368,17 @@ func TestFormatTwoFilesToOnePathStop(t *testing.T) {
 
 // P1 writes the exclude rules before it commits what was left, as the
 // start does: .zone's files (the settings' password hashes) never go
-// into the history, its .gitignore line and the exclude both gone.
+// into the history (the archive's), its .gitignore line and the exclude
+// both gone.
 func TestFormatLeftoversKeepStateOut(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	formatFrameWrite(t, dir, ".gitignore", "")
 	formatFrameWrite(t, dir, ".git/info/exclude", "")
 	code, _, errs := formatStageRun(t, getenv, nil, "--unserved")
-	if code != formatExitFailed {
+	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	out, err := exec.Command("git", "-C", dir, "ls-tree", "-r", "--name-only", "HEAD").Output()
+	out, err := exec.Command("git", "--git-dir", filepath.Join(dir, ".zone", formatSwitchArchive[len(".zone/"):], "git"), "ls-tree", "-r", "--name-only", "HEAD").Output()
 	if err != nil || strings.Contains(string(out), ".zone/") || !strings.Contains(string(out), ".gitignore") {
 		t.Errorf("the head holds %q (%v)", out, err)
 	}
@@ -419,7 +424,7 @@ const formatStageSignalEnv = "ZONE_FORMAT_SIGNAL_TEST"
 // A real SIGTERM or SIGHUP partway through the stage (the format the
 // test binary again, held at a step) removes the stage and the journal,
 // exits 4 and says so: the wiki byte for byte as it was. A SIGHUP the
-// run was started with ignored (nohup) doesn't stop it.
+// run was started with ignored (nohup) doesn't stop it: it formats.
 func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 	if env := os.Getenv(formatStageSignalEnv); env != "" {
 		dir, step, _ := strings.Cut(env, "\n")
@@ -443,7 +448,10 @@ func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 			}
 			return nil
 		}
-		t.Fatalf("not stopped: exit %d", r.main(wiki.NewWiki(), getenv))
+		if code := r.main(wiki.NewWiki(), getenv); !nohup || code != 0 {
+			t.Fatalf("not stopped: exit %d", code)
+		}
+		return
 	}
 	for _, c := range []struct {
 		step  string
@@ -451,6 +459,7 @@ func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 		nohup bool
 	}{{"repos", syscall.SIGTERM, false}, {"state", syscall.SIGTERM, false}, {"verified", syscall.SIGHUP, false}, {"verified", syscall.SIGHUP, true}} {
 		dir, _ := formatFrameWiki(t)
+		formatFrameWrite(t, dir, ".zone/usage/counts.json", "{}")
 		before := formatStageSnapshot(t, dir)
 		cmd := exec.Command(os.Args[0], "-test.run=^TestFormatSignalBeforeSwitchLeavesWikiAsWas$")
 		env := formatStageSignalEnv + "=" + dir + "\n" + c.step
@@ -478,9 +487,10 @@ func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 		_ = cmd.Process.Signal(c.sig)
 		err = cmd.Wait()
 		if c.nohup {
-			if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(errs.String(), "staged and verified, but this build doesn't switch yet") {
+			if err != nil {
 				t.Errorf("nohup: ended %v: %s", err, errs.String())
 			}
+			formatSwitchFormatted(t, dir)
 			continue
 		}
 		if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != formatExitStaged || !strings.Contains(errs.String(), "stopped: signal: the format was stopped before the switch: the stage is removed, the wiki is as it was") {

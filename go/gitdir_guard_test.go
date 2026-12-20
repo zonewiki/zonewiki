@@ -28,6 +28,7 @@ var gitDirFolders = []string{"internal/gitstore/", "internal/gitrepo/", "interna
 var gitDirToday = map[string]int{
 	"transfer.go":                         4, // export and import: the archive is a repository by nature
 	"format.go":                           2, // the format: whether a stopped wiki has its history, and a merge or rebase under way in it, before it writes
+	"formatswitch.go":                     2, // the format's switch: the old .git moved whole to the archive, and left out of the tree's renames
 	"internal/pages/cuttemps.go":          1, // the start's sweep stops at a folder that is a repository of its own, and takes away the packs a stopped git left (cutPacks)
 	"internal/mdimport/convert.go":        1, // an import leaves a repository's folder out
 	"internal/wiki/imports.go":            1, // an import leaves a repository's folder out

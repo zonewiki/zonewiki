@@ -55,6 +55,10 @@ type StateReport struct {
 	// NoshareDropped: the config's noshare folders that are an orphan's,
 	// as written: no folder of the new layout holds what they hid.
 	NoshareDropped []string
+	// NoshareMoved: each noshare folder entry the format wrote as
+	// others (spaces/ as each made space's and ~/), as written, to what
+	// it wrote; nil where none.
+	NoshareMoved map[string][]string
 	// DraftsArchived: the drafts left in the archive alone (older than
 	// pages' 30 days, an orphan's page's, one that doesn't parse, the
 	// older of two that take one new name), by their names relative to
@@ -167,8 +171,8 @@ func config(in StateIn, out *StateOut) error {
 	}
 	changed := false
 	if v, set := f.Top["noshare"]; set {
-		value, dropped := in.Plan.noshare(v.Value)
-		out.Report.NoshareDropped = dropped
+		value, dropped, moved := in.Plan.noshare(v.Value)
+		out.Report.NoshareDropped, out.Report.NoshareMoved = dropped, moved
 		if value != v.Value {
 			f.Set("", "noshare", value)
 			changed = true
@@ -194,9 +198,11 @@ func config(in StateIn, out *StateOut) error {
 // noshare: the noshare value spec with each folder entry ("<folder>/")
 // replaced by where its folder goes (noshareFolders), every tag and each
 // entry that names no folder ("/") as written; and the folder entries
-// dropped as an orphan's, as written. spec itself where nothing changes.
-func (pl *Plan) noshare(spec string) (string, []string) {
+// dropped as an orphan's, as written, and those written as others (by
+// their old entry). spec itself where nothing changes.
+func (pl *Plan) noshare(spec string) (string, []string, map[string][]string) {
 	var items, dropped []string
+	var moved map[string][]string
 	changed := false
 	for _, item := range strings.Split(spec, ",") {
 		item = strings.TrimSpace(item)
@@ -208,6 +214,11 @@ func (pl *Plan) noshare(spec string) (string, []string) {
 		to := pl.noshareFolders(folder)
 		if len(to) == 0 {
 			dropped = append(dropped, item)
+		} else if !slices.Equal(to, []string{item}) {
+			if moved == nil {
+				moved = map[string][]string{}
+			}
+			moved[item] = to
 		}
 		changed = changed || !slices.Equal(to, []string{item})
 		for _, f := range to {
@@ -217,9 +228,9 @@ func (pl *Plan) noshare(spec string) (string, []string) {
 		}
 	}
 	if !changed {
-		return spec, dropped
+		return spec, dropped, moved
 	}
-	return strings.Join(slices.DeleteFunc(items, func(s string) bool { return s == "" }), ", "), dropped
+	return strings.Join(slices.DeleteFunc(items, func(s string) bool { return s == "" }), ", "), dropped, moved
 }
 
 // noshareFolders: where a noshare folder of the old layout (as people

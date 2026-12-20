@@ -102,6 +102,7 @@ func TestNoPathUnderSpacesIsALiteralOutsidePlace(t *testing.T) {
 var indexLiteralExceptions = map[indexLiteral]string{
 	{"internal/gitstore/history.go", "RepoStamp", "index"}:               ".git/index, git's own file",
 	{"internal/reformat/state.go", "StateKept", "index"}:                 "the state folder .zone/index/ of the index files, which the format doesn't carry over (rebuilt): no page",
+	{"formatswitch.go", "", "index"}:                                     "the state folder .zone/index/ of the index files, which the format's switch removes (rebuilt): no page",
 	{"internal/search/semantic.go", "Search.SemanticFromEnv", "index"}:   "the state folder .zone/index/ of the index files, no page",
 	{"internal/search/semantic.go", "Search.SemanticForTest", "index"}:   "the state folder .zone/index/ of the index files, no page",
 	{"internal/search/searchindex.go", "Search.groupIndexDirs", "index"}: "the state folder .zone/index/ of the index files, no page",

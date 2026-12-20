@@ -515,8 +515,9 @@ func TestFormatAlreadyFourExitsZero(t *testing.T) {
 
 // The usage: help exit 0; flags it doesn't take, a --rename that isn't
 // OLD=NEW or names a space twice, --status with other flags and a real run
-// without --unserved exit 2. A real run that nothing refuses stages and,
-// with no switch yet, removes the stage: exit 1, nothing changed.
+// without --unserved, --abort with another flag exit 2; none changes
+// anything. A real run that nothing refuses formats (exit 0), after which
+// --status says format 4, exit 0.
 func TestFormatUsage(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	for _, c := range []struct {
@@ -531,13 +532,16 @@ func TestFormatUsage(t *testing.T) {
 		{[]string{"--status", "--dry-run"}, formatExitUsage},
 		{[]string{"--dry-run", "--max-time", "-1m"}, formatExitUsage},
 		{nil, formatExitUsage},
-		{[]string{"--unserved", "--max-time", "10m"}, formatExitFailed},
+		{[]string{"--abort", "--unserved"}, formatExitUsage},
 	} {
 		before := formatStageSnapshot(t, dir)
 		if code, out, errs := formatFrameRun(t, getenv, nil, c.args...); code != c.code {
 			t.Errorf("%v: exit %d, want %d: %s %s", c.args, code, c.code, out, errs)
 		}
 		formatFrameSame(t, before, formatStageSnapshot(t, dir))
+	}
+	if code, out, errs := formatFrameRun(t, getenv, nil, "--unserved", "--max-time", "10m"); code != 0 || !strings.Contains(out, "formatted:") {
+		t.Errorf("--unserved --max-time 10m: exit %d, want 0: %s %s", code, out, errs)
 	}
 	if code := formatMain(wiki.NewWiki(), []string{"--status"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Errorf("formatMain --status: exit %d", code)

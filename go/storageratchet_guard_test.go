@@ -308,6 +308,15 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.stageRepos":                     2, // each space's folder in the stage made, its .gitignore looked for
 	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
 	"formatstage.go formatRun.writeJournal":                   2, // the journal a cut-off stage left read for its at; a leftover stage removed
+	"formatswitch.go formatRun.abortMain":                     1, // --abort: whether a stage is there to remove
+	"formatswitch.go formatRun.resumeMain":                    2, // a switch cut off: the settings lock held, the journal read
+	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed
+	"formatswitch.go formatRun.switchFromStage":               1, // the tombstone written (P6)
+	"formatswitch.go formatRun.switchRename":                  1, // a rename of the switch (P7 to P10), its target's folder made
+	"formatswitch.go formatRun.switchRenames":                 3, // the root, the old .zone and the staged state listed for the renames
+	"formatswitch.go formatRun.syncStage":                     2, // the stage's folders walked and synced before the tombstone
+	"formatswitch.go formatRun.writeJournalStep":              1, // the journal written, its step moved on
+	"formatswitch.go formatThere":                             1, // whether a rename's source or target is there (Lstat)
 	"commands.go openConfig":                                  3, // OtherStoreError: the other store's files looked for, as the start does
 	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                          1,
