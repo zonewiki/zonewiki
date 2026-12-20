@@ -96,9 +96,10 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	tasks := layouttest.TasksFile(layouttest.Main)
+	v := func(sha string) storage.VersionAt { return storage.VersionAt{ID: storage.Version(sha)} }
 	latest := history.RecentCommits{
-		Files: map[string][]string{"garden.md": {"c3", "c1"}, tasks: {"c4", "c2"}},
-		Tasks: map[string]history.TaskMark{"c4": {Tasks: []string{"b"}}, "c2": {Tasks: []string{"a"}}},
+		Files: map[string][]storage.VersionAt{"garden.md": {v("c3"), v("c1")}, tasks: {v("c4"), v("c2")}},
+		Tasks: map[storage.VersionAt]history.TaskMark{v("c4"): {Tasks: []string{"b"}}, v("c2"): {Tasks: []string{"a"}}},
 	}
 	commit := func(sha, file string, named ...string) history.LogEntry {
 		return history.LogEntry{Sha: storage.VersionAt{ID: storage.Version(sha)}, Files: []string{file}, TaskMark: history.TaskMark{Tasks: named}}
@@ -114,10 +115,11 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 		{"the page's latest change", []history.LogEntry{commit("c3", "garden.md")}, latest, true},
 		{"a task file changed since for another task", []history.LogEntry{commit("c2", tasks, "a")}, latest, true},
 		{"a task file changed since for the same task", []history.LogEntry{commit("c2", tasks, "a")},
-			history.RecentCommits{Files: latest.Files, Tasks: map[string]history.TaskMark{"c4": {Tasks: []string{"a"}}}}, false},
+			history.RecentCommits{Files: latest.Files, Tasks: map[storage.VersionAt]history.TaskMark{v("c4"): {Tasks: []string{"a"}}}}, false},
 		{"a task file changed since by a commit that names not all it changed", []history.LogEntry{commit("c2", tasks, "a")},
-			history.RecentCommits{Files: latest.Files, Tasks: map[string]history.TaskMark{"c4": {Tasks: []string{"b"}, MoreTasks: 3}}}, false},
+			history.RecentCommits{Files: latest.Files, Tasks: map[storage.VersionAt]history.TaskMark{v("c4"): {Tasks: []string{"b"}, MoreTasks: 3}}}, false},
 		{"a file the latest commits don't have", []history.LogEntry{commit("c0", "shed.md")}, latest, false},
+		{"the page's latest change's hash in another store", []history.LogEntry{{Sha: storage.VersionAt{Store: "dev", ID: "c3"}, Files: []string{"garden.md"}}}, latest, false},
 	} {
 		if got := cn.UndoneTogether(c.run, c.latest); got != c.want {
 			t.Errorf("%s: %v, want %v", c.what, got, c.want)

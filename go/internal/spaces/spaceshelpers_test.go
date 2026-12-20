@@ -79,7 +79,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
-				cn.Tasks.NoteTaskCommit(c.Changed, string(c.Sha.ID))
+				cn.Tasks.NoteTaskCommit(c.Changed, c.Sha)
 			}
 			nw.TellCommit(c)
 		},

@@ -76,10 +76,14 @@ func TestVersionsPrintedOnTwoRootsCarryTheStore(t *testing.T) {
 	if err != nil || len(vs) != 1 || vs[0] != (storage.VersionAt{Store: "dev", ID: head}) {
 		t.Fatalf("UndoVersions(%q): %v, %v", asked, vs, err)
 	}
-	// Refused, as every change on two roots is until the wiki-wide
-	// latest changes are each store's (R5): its words name it with dev.
-	if _, err := cn.UndoChangesOp(ph, alice, vs, "", nil); err == nil || !strings.Contains(err.Error(), "Change "+short+" ") {
-		t.Errorf("alice's undo of dev's change: %v; want it named %s", err, short)
+	// Undone, the latest changes being each store's (R5); undone again it
+	// is refused. (A refusal that names the change by its version: R5's
+	// hand-off, a move in dev undone.)
+	if _, err := cn.UndoChangesOp(ph, alice, vs, "", nil); err != nil {
+		t.Fatalf("alice's undo of dev's change: %v", err)
+	}
+	if _, err := cn.UndoChangesOp(ph, alice, vs, "", nil); err == nil {
+		t.Error("alice's second undo of dev's change: undone again")
 	}
 	if _, err := cn.UndoChangesOp(ph, bob, vs, "", nil); err == nil || strings.Contains(err.Error(), short) {
 		t.Errorf("bob's undo of dev's change, which he doesn't see: %v", err)
@@ -98,7 +102,7 @@ func TestVersionsPrintedOnTwoRootsCarryTheStore(t *testing.T) {
 		t.Errorf("undo_refused %q reads back as %v, %v; want %v", named, full, ok, vs[0])
 	}
 	log, err := cn.PageLog(alice, filepath.Join(cn.Cfg.Data, "dev", "b.md"))
-	if err != nil || len(log) != 2 {
+	if err != nil || len(log) != 3 {
 		t.Fatalf("dev/b's log: %+v, %v", log, err)
 	}
 	for _, e := range log {

@@ -63,7 +63,7 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
-				cn.NoteTaskCommit(c.Changed, string(c.Sha.ID))
+				cn.NoteTaskCommit(c.Changed, c.Sha)
 			}
 			nw.TellCommit(c)
 		},

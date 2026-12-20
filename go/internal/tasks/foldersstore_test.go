@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -69,7 +70,7 @@ func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(cn.tasksCheckedMark("0123456789abcdef0123456789abcdef01234567")), 0o666); err != nil {
+		if err := os.WriteFile(p, []byte(cn.tasksCheckedMark(map[storage.StoreKey]storage.Version{"": "0123456789abcdef0123456789abcdef01234567"})), 0o666); err != nil {
 			t.Fatal(err)
 		}
 		if cn.TasksChecked() {

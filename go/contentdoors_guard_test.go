@@ -59,7 +59,7 @@ var contentDoors = map[string]string{
 	"PlaceFiles": acrossTheSplit, "PlaceFiles.Files": acrossTheSplit, "PlaceFiles.Place": acrossTheSplit,
 	"PlaceLanding": acrossTheSplit, "PlaceLanding.At": acrossTheSplit, "PlaceLanding.Place": acrossTheSplit,
 	"PlaceLanding.TheirPlace": acrossTheSplit, "ReadWatched": acrossTheSplit, "Renames": acrossTheSplit,
-	"Renames.Cn": acrossTheSplit, "Renames.Shas": acrossTheSplit, "Req.Context": acrossTheSplit,
+	"Renames.Cn": acrossTheSplit, "Renames.Versions": acrossTheSplit, "Req.Context": acrossTheSplit,
 	"Req.Files": acrossTheSplit, "Req.OpenRead": acrossTheSplit, "Req.PageListing": acrossTheSplit,
 	"Req.PinnedDone": acrossTheSplit, "Req.RecentRead": acrossTheSplit, "SameUploadBytes": acrossTheSplit,
 	"Shared.CatchUpTaskFiles": acrossTheSplit,

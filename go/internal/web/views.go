@@ -1493,13 +1493,13 @@ func (sv *Server) changeOf(slug, path string, pi storage.PageInfo) wiki.ChangeFa
 
 // changeStamp: what a page's ChangeFacts depend on, as a string that differs
 // when any of it changed: the page's stamp from the store (PageInfo.At: a
-// hand edit moves nothing of git's), and the history's stamp (Content.HistoryStamp),
-// which every commit, checkout, pull, reset, add and rm moves, Zonewiki's
+// hand edit moves nothing of git's), and the stamp of the history the
+// page is kept in (Shared.HistoryStampAt), which every commit, checkout, pull, reset, add and rm moves, Zonewiki's
 // own and those made in a terminal. Where the history's stamp can't be told
 // (no reflog, or a .git that is a file) nothing is kept, and git is asked
 // at every view, as before.
 func (sv *Server) changeStamp(page storage.PageInfo) (string, bool) {
-	history, err := sv.wk.Shared.HistoryStamp(context.Background()) // a stat: nothing to cancel
+	history, err := sv.wk.Shared.HistoryStampAt(context.Background(), page.Slug+".md") // a stat: nothing to cancel
 	if err != nil {
 		return "", false
 	}

@@ -109,9 +109,9 @@ func watchedSee(w shared.Watched, shown func(sha, path string) bool) func(sha, p
 
 // changesSplits: each listed commit's files split by what the reader of
 // past sees, and the commits whose renames are asked (history.AsksRenames).
-func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bool) ([]history.CommitSplit, []string) {
+func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bool) ([]history.CommitSplit, []storage.VersionAt) {
 	splits := make([]history.CommitSplit, len(entries))
-	var asks []string
+	var asks []storage.VersionAt
 	for i, e := range entries {
 		// What the log asked already isn't asked again: a listed file is
 		// one user sees, and one the log's see didn't take is one they
@@ -126,7 +126,7 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bo
 			}
 		}
 		if splits[i] = pages.SplitSeen(past, string(e.Sha.ID), allChanges(e), known); splits[i].AsksRenames() {
-			asks = append(asks, string(e.Sha.ID))
+			asks = append(asks, e.Sha)
 		}
 	}
 	return splits, asks
@@ -189,8 +189,8 @@ func seesWhole(past *access.PastSeer, sha string, changes []history.FileChange) 
 
 // renamesOf: renames of the commits shas (those partSaid asks of:
 // history.AsksRenames).
-func (cn *Content) renamesOf(shas []string) *pages.Renames {
-	return &pages.Renames{Cn: cn.Pages, Shas: shas}
+func (cn *Content) renamesOf(vs []storage.VersionAt) *pages.Renames {
+	return &pages.Renames{Cn: cn.Pages, Versions: vs}
 }
 
 // UserNames: the wiki's users by name, sorted; none before the naming.
@@ -266,7 +266,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest history.RecentCommits, ct history.ChangedTasks) bool {
-	if cn.UndoRefusal(user, e.Sha.String(), e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(string(e.Sha.ID))) != nil {
+	if cn.UndoRefusal(user, e.Sha.String(), e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(e.Sha)) != nil {
 		return false
 	}
 	for _, id := range e.Tasks {
@@ -286,17 +286,17 @@ func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest histor
 // and within one place the general refusals (undoable) are what the
 // list asks. A history that can't be read offers nothing.
 func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct history.ChangedTasks) bool {
-	files := map[string][]history.FileChange{}
+	files := map[storage.VersionAt][]history.FileChange{}
 	var versions []storage.VersionAt
 	places := map[place.Place]bool{}
 	for _, e := range run {
 		for _, c := range allChanges(e) {
 			if owner, isTasks := cn.TaskFiles.FileOwner(c.Path); isTasks {
 				places[cn.OwnerPlace(owner)] = true
-				files[string(e.Sha.ID)] = append(files[string(e.Sha.ID)], c)
+				files[e.Sha] = append(files[e.Sha], c)
 			}
 		}
-		if files[string(e.Sha.ID)] != nil {
+		if files[e.Sha] != nil {
 			versions = append(versions, e.Sha)
 		}
 	}
@@ -326,15 +326,15 @@ func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct h
 // every task it changed (by hand, more than history.TaskTrailersMost) is asked
 // as a page is: no later commit changed it.
 func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentCommits) bool {
-	touched := map[string]map[string]bool{} // file → the run's commits that changed it
-	names := map[string]bool{}              // the tasks the run names
-	asPage := map[string]bool{}             // the task files a commit of run changed without naming all it changed
+	touched := map[string]map[storage.VersionAt]bool{} // file → the run's commits that changed it
+	names := map[string]bool{}                         // the tasks the run names
+	asPage := map[string]bool{}                        // the task files a commit of run changed without naming all it changed
 	for _, e := range run {
 		for _, f := range e.Files {
 			if touched[f] == nil {
-				touched[f] = map[string]bool{}
+				touched[f] = map[storage.VersionAt]bool{}
 			}
-			touched[f][string(e.Sha.ID)] = true
+			touched[f][e.Sha] = true
 			asPage[f] = asPage[f] || len(e.Tasks) == 0 || e.MoreTasks > 0
 		}
 		for _, id := range e.Tasks {
@@ -433,7 +433,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 			u.Back = append(u.Back, slug)
 		}
 	}
-	if files := a.Tasks[full]; files != nil {
+	if files := a.Tasks[v]; files != nil {
 		changed, err := cn.TasksOfCommit(v, files)
 		if err != nil {
 			return ""

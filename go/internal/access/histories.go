@@ -5,6 +5,7 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"zonewiki/internal/storage"
 )
@@ -40,6 +41,16 @@ func (ac *Access) HistoryOfVersion(text string) (storage.VersionAt, storage.Hist
 // but the one of a wiki kept whole.
 func (ac *Access) HistoriesIn(ask storage.LogAsk, each func(h storage.History) error) error {
 	return ac.wikiPages().EachHistory(ask, func(_ storage.StoreKey, h storage.History) error { return each(h) })
+}
+
+// LogOfStores: the whole wiki's log (storage.LogAll), each store's asked and
+// merged newest first, each version with its store (the router's
+// LogAll). Facts only: who sees which version and file is judged by the
+// caller, of each version before anything of it is counted or shown. A
+// store that can't be opened or read fails it, naming no store but the
+// one of a wiki kept whole: never "nothing there".
+func (ac *Access) LogOfStores(ctx context.Context, ask storage.LogAll, see func(storage.VersionAt, storage.Change) bool) error {
+	return ac.wikiPages().LogAll(ctx, ask, see)
 }
 
 // HistoryRels: rels (the wiki's) by the store each is kept in, each

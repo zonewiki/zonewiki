@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -132,7 +133,7 @@ func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "first", false)
 	sha, rel := storeHead(t, cn), x4TaskFileOf(t, cn, "first")
-	if at, err := cn.undoOrder(); err != nil || at[sha] != 0 {
+	if at, err := cn.undoOrder(); err != nil || len(at) == 0 || at[storage.VersionAt{ID: storage.Version(sha)}] != 0 {
 		t.Fatalf("%v %v", at, err)
 	}
 	if text, ok := cn.taskFileAtHead(rel); !ok || !strings.Contains(text, "first") {

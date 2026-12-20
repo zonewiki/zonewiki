@@ -155,7 +155,7 @@ func (pg *Pages) CommitSaid(user access.Asker, v storage.VersionAt, msg string, 
 		return pg.HideCommitNames(user, v, msg, unlisted)
 	}
 	*m = history.CommitMark{}
-	return pg.partSaid(string(v.ID), split.Seen, rn)
+	return pg.partSaid(v, split.Seen, rn)
 }
 
 // SplitSeen: the commit sha's files (changes) as its reader sees them in the
@@ -177,7 +177,7 @@ func SplitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, kn
 	return s
 }
 
-// partSaid: Zonewiki's words for the part of the commit sha its reader
+// partSaid: Zonewiki's words for the part of the commit v its reader
 // sees (seen), beside files they don't, a phrase for each kind
 // of change, "; " between them, as git pairs a deleted file with an added
 // one in the commit (a rename: rn, which Zonewiki's own moves are). A
@@ -195,7 +195,7 @@ func SplitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, kn
 // history; a rename's reader of one end alone is told
 // commitwords.PageMovedIn or commitwords.PageMovedOut),
 // each name on one line.
-func (pg *Pages) partSaid(sha string, seen []history.FileChange, rn *Renames) string {
+func (pg *Pages) partSaid(v storage.VersionAt, seen []history.FileChange, rn *Renames) string {
 	seenPaths := make(map[string]bool, len(seen))
 	for _, c := range seen {
 		seenPaths[c.Path] = true
@@ -203,7 +203,7 @@ func (pg *Pages) partSaid(sha string, seen []history.FileChange, rn *Renames) st
 	gone, added, changed, tasks := history.SortSeen(seen)
 	var moves map[string]string // old → new, as git finds them
 	if len(gone) > 0 || len(added) > 0 {
-		moves = rn.of(sha)
+		moves = rn.of(v)
 	}
 	m := history.SortMoves(gone, added, moves, seenPaths)
 	phrases := m.Said()
@@ -219,21 +219,67 @@ func (pg *Pages) partSaid(sha string, seen []history.FileChange, rn *Renames) st
 	return strings.Join(phrases, "; ")
 }
 
-// Renames: the files each of a list's commits renamed, old → new name
-// (CommitsRenames), asked of git once for all the commits shas, the first
-// time one is asked of (of).
+// Renames: the files each of a list's commits renamed, old → new name,
+// as each one's store's history finds moves (of a merge none), asked of
+// each store once for all its commits among Versions, the first time one
+// is asked of (of).
 type Renames struct {
-	Cn   *Pages
-	Shas []string
-	got  map[string]map[string]string
+	Cn       *Pages
+	Versions []storage.VersionAt
+	got      map[storage.VersionAt]map[string]string
 }
 
-// of: what the commit sha renamed (none for one renamesOf wasn't given).
-func (r *Renames) of(sha string) map[string]string {
+// of: what the commit v renamed: none for one Renames wasn't given, one
+// its store didn't answer for, and every one where a store couldn't say
+// (its moves read as a removal and an addition).
+func (r *Renames) of(v storage.VersionAt) map[string]string {
 	if r.got == nil {
-		r.got = r.Cn.CommitsRenames(r.Shas)
+		r.got = r.Cn.commitsRenames(r.Versions)
 	}
-	return r.got[sha]
+	return r.got[v]
+}
+
+// commitsRenames: what each of the commits vs renamed, by version, read
+// of each one's store together; none at all where a store couldn't say.
+func (pg *Pages) commitsRenames(vs []storage.VersionAt) map[storage.VersionAt]map[string]string {
+	got := map[storage.VersionAt]map[string]string{}
+	byStore := map[storage.StoreKey][]storage.Version{}
+	for _, v := range vs {
+		byStore[v.Store] = append(byStore[v.Store], v.ID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
+	defer cancel()
+	for key, ids := range byStore {
+		h, err := pg.HistoryIn(key)
+		if err != nil {
+			return map[storage.VersionAt]map[string]string{}
+		}
+		ids = slices.DeleteFunc(ids, func(id storage.Version) bool { return !storage.VersionForm(h, string(id)) })
+		err = h.Changes(ctx, ids, storage.ChangesAsk{Moves: true}, func(c storage.Change) bool {
+			renamesOfChange(got, storage.VersionAt{Store: key, ID: c.ID}, c)
+			return true
+		})
+		if err != nil {
+			return map[storage.VersionAt]map[string]string{}
+		}
+	}
+	return got
+}
+
+// renamesOfChange: c's moves (v's) put in got, old → new; a merge's none.
+func renamesOfChange(got map[storage.VersionAt]map[string]string, v storage.VersionAt, c storage.Change) {
+	if len(c.Parents) > 1 {
+		return
+	}
+	for _, f := range c.Files {
+		if f.How != storage.Moved {
+			continue
+		}
+		if got[v] == nil {
+			got[v] = map[string]string{}
+		}
+		got[v][f.From] = f.Rel
+	}
 }
 
 // PageLog: a page's versions (GitLog) user may see (CanSeeInHistoryAt):
@@ -262,10 +308,10 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 	// Every version's files and moves, from the log that listed it, for
 	// what each says to user.
 	splits := make([]history.CommitSplit, len(seen))
-	rn := &Renames{got: map[string]map[string]string{}}
+	rn := &Renames{got: map[storage.VersionAt]map[string]string{}}
 	for i, v := range seen {
 		if splits[i] = SplitSeen(past, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
-			rn.got[string(v.Sha.ID)] = v.renames
+			rn.got[v.Sha] = v.renames
 		}
 	}
 	out := make([]history.GitEntry, len(seen))

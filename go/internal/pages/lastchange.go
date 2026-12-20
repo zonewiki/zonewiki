@@ -11,6 +11,8 @@ package pages
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -46,7 +48,7 @@ func (pg *Pages) LastCommitsSoon(rq *shared.Req) {
 		// A listing that failed (the request ended) starts nothing: the
 		// scan's "no page has a last commit" would stay for every request.
 		if files, err := rq.PageListing(pg.Shared); err == nil {
-			pg.startScan(files)
+			pg.startScan(files, nil)
 		}
 	}
 }
@@ -107,11 +109,13 @@ func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) strin
 	return "by " + name
 }
 
-// LastCommitsNow brings LastCommits up to date with the repository: the
-// first time, a scan of the history (scanLastCommits, waited for until its
-// deadline); after that, when the reflog moved, the commits since head
-// (lastCommitsSince), or the scan again when head is no longer in the
-// history (a reset, a rewrite). False when they aren't known.
+// LastCommitsNow brings LastCommits up to date with the repositories:
+// the first time, a scan of each store's history (scanLastCommits,
+// waited for until its deadline); after that, each store whose stamp
+// moved has the commits since its head taken in (lastCommitsSince), or
+// is scanned again alone where its head is no longer in its history (a
+// reset, a rewrite); a store whose stamp is the same is not asked; a
+// store new or gone scans all again. False when they aren't known.
 func (pg *Pages) LastCommitsNow(rq *shared.Req) bool {
 	lc := &pg.LastCommits
 	lc.moves.Lock()
@@ -123,32 +127,71 @@ func (pg *Pages) LastCommitsNow(rq *shared.Req) bool {
 	if !pg.scanGave(done, deadline) {
 		return false
 	}
-	h := pg.HistoryStore()
-	stamp := ""
-	if at, err := h.Stamp(context.Background()); err == nil {
-		stamp = at.String() // where it failed: "", as StartScan keeps it, and moved
-	}
+	keys := pg.HistoryKeys()
 	lc.RLock()
-	head, moved := lc.head, stamp == "" || stamp != lc.stamp
+	was := maps.Clone(lc.at)
 	lc.RUnlock()
-	if !moved {
-		return true
+	if len(was) != len(keys) || slices.ContainsFunc(keys, func(k storage.StoreKey) bool { _, ok := was[k]; return !ok }) {
+		return pg.scanAgain(rq, nil)
 	}
-	now, ok := pg.headOf(h)
-	if !ok {
-		return false // asked again next time: nothing taken as seen
-	}
-	if rescan, known := pg.movedSince(h, head, now); !known {
-		return false
-	} else if rescan {
-		return pg.scanAgain(rq)
+	next := make(map[storage.StoreKey]lastAt, len(keys))
+	var rescan []storage.StoreKey
+	for _, key := range keys {
+		at, again, ok := pg.storeMoved(key, was[key])
+		switch {
+		case !ok:
+			return false // asked again next time: nothing taken as seen
+		case again:
+			rescan = append(rescan, key)
+		default:
+			next[key] = at
+		}
 	}
 	lc.Lock()
 	if lc.Wiki == pg.Cfg.Data {
-		lc.head, lc.stamp = now, stamp
+		maps.Copy(lc.at, next)
 	}
 	lc.Unlock()
+	if len(rescan) > 0 {
+		return pg.scanAgain(rq, rescan)
+	}
 	return true
+}
+
+// storeMoved: the store key's history brought from was (its head and
+// stamp when last asked) to now: was itself where its stamp is the same;
+// else the versions since its head taken in (movedSince) and its head
+// and stamp now; again where it must be scanned again; ok false where
+// it couldn't say.
+func (pg *Pages) storeMoved(key storage.StoreKey, was lastAt) (at lastAt, again, ok bool) {
+	h, err := pg.HistoryIn(key)
+	if err != nil {
+		return lastAt{}, false, false
+	}
+	stamp := stampOf(h)
+	if stamp != "" && stamp == was.stamp {
+		return was, false, true
+	}
+	now, ok := pg.headOf(h)
+	if !ok {
+		return lastAt{}, false, false
+	}
+	rescan, known := pg.movedSince(h, was.head, now)
+	return lastAt{head: now, stamp: stamp}, rescan, known
+}
+
+// lastAt: a store's head the pages' last commits are as of ("" for an
+// empty repository) and its history's stamp when it was asked
+// (storage.History.Stamp), written down.
+type lastAt struct{ head, stamp string }
+
+// stampOf: h's stamp written down; "" where it failed, which no stamp
+// read later equals (moved).
+func stampOf(h storage.History) string {
+	if at, err := h.Stamp(context.Background()); err == nil {
+		return at.String()
+	}
+	return ""
 }
 
 // movedSince: the versions after head up to now taken in
@@ -172,14 +215,15 @@ func (pg *Pages) movedSince(h storage.History, head, now string) (rescan, known 
 	return false, true
 }
 
-// scanAgain starts the scan of the history again, for rq's pages (none
-// where they couldn't be listed), and says whether it gave the pages'
-// last commits by its deadline (scanGave).
-func (pg *Pages) scanAgain(rq *shared.Req) bool {
+// scanAgain starts the scan of the history again, of the stores keys
+// (nil: every one), for rq's pages (none where they couldn't be listed),
+// and says whether it gave the pages' last commits by its deadline
+// (scanGave).
+func (pg *Pages) scanAgain(rq *shared.Req, keys []storage.StoreKey) bool {
 	lc := &pg.LastCommits
 	lc.Lock()
 	if files, err := rq.PageListing(pg.Shared); err == nil && lc.Wiki == pg.Cfg.Data && !lc.broken {
-		pg.startScan(files)
+		pg.startScan(files, keys)
 	}
 	done, deadline := lc.done, lc.deadline
 	lc.Unlock()
@@ -199,35 +243,49 @@ func (pg *Pages) scanGave(done chan struct{}, deadline time.Time) bool {
 	return lc.done == done && !lc.broken
 }
 
-// startScan starts a scan of the history in the background, for these
-// pages (the ones it looks for); under LastCommits' lock. Until it is done
-// the pages' last commits are not known.
-func (pg *Pages) startScan(pages []pagefiles.PageFile) {
+// startScan starts a scan of the history in the background, of the
+// stores keys (nil: every one, all pages' last commits read anew), for
+// these pages (the ones it looks for: each in its store); under
+// LastCommits' lock. Until it is done the pages' last commits are not
+// known; those of a store scanned again alone are dropped meanwhile.
+func (pg *Pages) startScan(pages []pagefiles.PageFile, keys []storage.StoreKey) {
 	lc := &pg.LastCommits
 	lc.gen++
 	gen, wiki, done := lc.gen, lc.Wiki, make(chan struct{})
-	lc.done, lc.deadline, lc.Pages = done, time.Now().Add(history.LastCommitWait), nil
-	want := make(map[string]bool, len(pages))
-	for _, p := range pages {
-		want[p.Slug+".md"] = true
+	whole := keys == nil
+	if whole {
+		keys = pg.HistoryKeys()
 	}
-	// The history is taken here, the store's of this wiki, before the
-	// scan starts.
-	h := pg.HistoryStore()
+	want := make(map[storage.StoreKey]map[string]bool, len(keys))
+	for _, key := range keys {
+		want[key] = map[string]bool{}
+	}
+	for _, p := range pages {
+		rel := p.Slug + ".md"
+		if key, _, err := pg.HistoryOfRel(rel); err == nil && want[key] != nil {
+			want[key][rel] = true
+		}
+	}
+	lc.done, lc.deadline = done, time.Now().Add(history.LastCommitWait)
+	if whole {
+		lc.Pages, lc.at = nil, nil
+	}
+	for rel := range lc.Pages {
+		if key, _, err := pg.HistoryOfRel(rel); err != nil || want[key] != nil {
+			delete(lc.Pages, rel)
+		}
+	}
+	hs, herr := pg.scanHistories(want) // taken here, the wiki's own (review 6.4-C2 L2)
 	go func() {
 		defer close(done)
-		stamp := ""
-		if at, err := h.Stamp(context.Background()); err == nil {
-			stamp = at.String() // where it failed: "", which no stamp read later equals
-		}
-		head, pages, err := pg.scanLastCommits(h, want)
+		at, pages, err := pg.scanStores(hs, want, herr)
 		lc.Lock()
 		defer lc.Unlock()
 		if lc.gen != gen || lc.Wiki != wiki {
 			return // another wiki's (a test's), or another scan's
 		}
 		if err == nil && pages == nil {
-			lc.done = nil // the head not known: the next ask starts the scan again
+			lc.done = nil // a head not known: the next ask starts the scan again
 			return
 		}
 		if err != nil {
@@ -235,8 +293,50 @@ func (pg *Pages) startScan(pages []pagefiles.PageFile) {
 			lc.broken = true
 			return
 		}
-		lc.head, lc.stamp, lc.Pages = head, stamp, pages
+		if lc.Pages == nil || lc.at == nil {
+			lc.Pages, lc.at = map[string]history.LastCommit{}, map[storage.StoreKey]lastAt{}
+		}
+		maps.Copy(lc.Pages, pages)
+		maps.Copy(lc.at, at)
 	}()
+}
+
+// scanHistories: the history of each store of want, taken before the
+// scan's goroutine runs, so that it reads the stores the wiki was in when
+// it started; an error where one can't be opened.
+func (pg *Pages) scanHistories(want map[storage.StoreKey]map[string]bool) (map[storage.StoreKey]storage.History, error) {
+	hs := make(map[storage.StoreKey]storage.History, len(want))
+	for key := range want {
+		h, err := pg.HistoryIn(key)
+		if err != nil {
+			return nil, err
+		}
+		hs[key] = h
+	}
+	return hs, nil
+}
+
+// scanStores: scanLastCommits of each store of want (its history in hs)
+// for its pages wanted, with each one's head and stamp; no pages and no
+// error where a head isn't known; an error where a store can't be opened
+// (herr) or read.
+func (pg *Pages) scanStores(hs map[storage.StoreKey]storage.History, want map[storage.StoreKey]map[string]bool, herr error) (map[storage.StoreKey]lastAt, map[string]history.LastCommit, error) {
+	if herr != nil {
+		return nil, nil, herr
+	}
+	at := make(map[storage.StoreKey]lastAt, len(want))
+	all := map[string]history.LastCommit{}
+	for key, w := range want {
+		h := hs[key]
+		stamp := stampOf(h)
+		head, pages, err := pg.scanLastCommits(h, w)
+		if err != nil || pages == nil {
+			return nil, nil, err
+		}
+		at[key] = lastAt{head: head, stamp: stamp}
+		maps.Copy(all, pages)
+	}
+	return at, all, nil
 }
 
 // scanLastCommits: the last commit of each of the pages wanted, from the

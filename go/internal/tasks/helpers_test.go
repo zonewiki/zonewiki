@@ -63,7 +63,7 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 	st, err := store.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
-				tk.NoteTaskCommit(c.Changed, string(c.Sha.ID))
+				tk.NoteTaskCommit(c.Changed, c.Sha)
 			}
 		},
 		func() {},
@@ -1027,7 +1027,7 @@ func storeHas(cn *Tasks, path string) bool {
 // storeHead: the version the wiki's history holds last.
 func storeHead(t testing.TB, cn *Tasks) string {
 	t.Helper()
-	v, err := cn.HistoryStore().Head(context.Background())
+	v, err := cn.r5History().Head(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1041,7 +1041,7 @@ func storeHeadFiles(t testing.TB, cn *Tasks, v string) []string {
 	if v == "" {
 		v = storeHead(t, cn)
 	}
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1133,7 +1133,7 @@ func storeOnDiskOnly(t testing.TB, why string) {
 // last: its parent is head.
 func storeOneAfter(t testing.TB, cn *Tasks, head string) bool {
 	t.Helper()
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1388,7 +1388,7 @@ func x1HeadCommit(t *testing.T, cn *Tasks) string {
 	if store.OpenerInUse() == nil {
 		return catchUpCommit(cn, "HEAD")
 	}
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1511,7 +1511,7 @@ func x1Pending(t *testing.T, cn *Tasks, rels ...string) string {
 	if store.OpenerInUse() == nil {
 		return cn.RunGit(append([]string{"status", "--porcelain", "--"}, rels...)...).Stdout
 	}
-	us, err := cn.HistoryStore().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	us, err := cn.r5History().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1564,7 +1564,7 @@ func x1SubjectsOf(t *testing.T, cn *Tasks, rel string) []string {
 		return strings.Split(strings.TrimSpace(cn.RunGit("log", "--format=%s", "--", rel).Stdout), "\n")
 	}
 	var out []string
-	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{Rel: rel}, func(c storage.Change) bool {
+	err := cn.r5History().Log(context.Background(), storage.LogAsk{Rel: rel}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out = append(out, subject)
 		return true
@@ -1650,7 +1650,7 @@ func x3Files(t testing.TB, cn *Tasks, v string) []string {
 func x3Subjects(t testing.TB, cn *Tasks) []string {
 	t.Helper()
 	var out []string
-	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+	err := cn.r5History().Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out = append(out, c.Author+" "+subject)
 		return true
@@ -1754,7 +1754,7 @@ func x5Show(t testing.TB, cn *Tasks, back int) string {
 		return cn.RunGit("show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
 	}
 	v := x5Back(t, cn, back)
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1954,7 +1954,7 @@ var writersSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules
 func x1Versions(t *testing.T, cn *Tasks, prefix string) []storage.Change {
 	t.Helper()
 	var out []storage.Change
-	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
+	err := cn.r5History().Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
 		if strings.HasPrefix(c.Message, prefix) {
 			out = append(out, c)
 		}
@@ -2024,7 +2024,7 @@ func (f x3Failing) Close() error { return f.Store.(interface{ Close() error }).C
 // x3Version: the version v of the wiki's history, read through its store.
 func x3Version(t testing.TB, cn *Tasks, v string) storage.Change {
 	t.Helper()
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2204,7 +2204,7 @@ func x5Unversioned(t testing.TB, cn *Tasks) string {
 		}
 		return strings.TrimSpace(r.Stdout)
 	}
-	got, err := cn.HistoryStore().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	got, err := cn.r5History().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2225,7 +2225,7 @@ func storeBack(t testing.TB, cn *Tasks, back int) string {
 	t.Helper()
 	v := storage.Version(storeHead(t, cn))
 	for n := 0; n != back; n++ {
-		c, err := cn.HistoryStore().Change(context.Background(), v)
+		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -60,7 +60,7 @@ func x2Log(t *testing.T, cn *Content) string {
 	}
 	var out strings.Builder
 	for v := storage.Version(storeHead(t, cn)); v != ""; {
-		c, err := cn.HistoryStore().Change(context.Background(), v)
+		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}

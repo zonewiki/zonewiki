@@ -168,7 +168,7 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	}
 	var out string
 	for v, n := storage.Version(storeHead(t, cn)), 0; v != "" && n < 3; n++ {
-		c, err := cn.HistoryStore().Change(context.Background(), v)
+		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}

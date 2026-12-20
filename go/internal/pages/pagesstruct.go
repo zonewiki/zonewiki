@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 )
 
 // Pages is a wiki's pages: what the process keeps of them beside the
@@ -38,9 +39,9 @@ type Pages struct {
 	// log of every path. Its own lock.
 	deletions struct {
 		sync.Mutex
-		wiki, head string
-		pages      []DeletedPage
-		titles     map[string]string
+		wiki   string
+		stores map[storage.StoreKey]*storeDeletions // each store's deleted pages, as of its head
+		titles map[string]string
 	}
 	// givenBases, writtenBases: the texts handed out and the texts saves
 	// wrote, by their hash, for a save from an older one to be merged from
@@ -67,13 +68,12 @@ type Pages struct {
 	metaFreed bool
 	freeOS    func()
 	// LastCommits: the pages' last commits by their paths in git, as of
-	// head.
+	// each store's head (at).
 	LastCommits struct {
 		sync.RWMutex
-		Wiki     string // the wiki they are of (cfg.Data then)
-		gen      int    // the scan filling them; a scan of an older one is dropped
-		head     string // the commit they are as of; "" for an empty repository
-		stamp    string // the history's stamp when head was asked (storage.History.Stamp), written down
+		Wiki     string                      // the wiki they are of (cfg.Data then)
+		gen      int                         // the scan filling them; a scan of an older one is dropped
+		at       map[storage.StoreKey]lastAt // each store's head and stamp they are as of
 		Pages    map[string]history.LastCommit
 		done     chan struct{} // closed when the scan of gen ended; nil before one started
 		deadline time.Time     // how long a search waits for that scan

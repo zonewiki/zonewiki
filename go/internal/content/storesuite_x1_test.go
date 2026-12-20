@@ -38,7 +38,7 @@ func x1Last(t *testing.T, cn *Content, rel string) string {
 		return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", rel).Stdout)
 	}
 	var got string
-	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {
+	err := cn.r5History().Log(context.Background(), storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		got = c.Author + ": " + subject
 		return false
@@ -87,7 +87,7 @@ func x1NothingAfter(t *testing.T, cn *Content, head string) bool {
 	t.Helper()
 	v := storage.Version(storeHead(t, cn))
 	for string(v) != head {
-		c, err := cn.HistoryStore().Change(context.Background(), v)
+		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +104,7 @@ func x1NothingAfter(t *testing.T, cn *Content, head string) bool {
 func x1Versions(t *testing.T, cn *Content, prefix string) []storage.Change {
 	t.Helper()
 	var out []storage.Change
-	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
+	err := cn.r5History().Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
 		if strings.HasPrefix(c.Message, prefix) {
 			out = append(out, c)
 		}

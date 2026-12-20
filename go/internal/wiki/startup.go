@@ -140,7 +140,7 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 // didn't, is told (news's TellCommit).
 func (wk *Wiki) committed(c store.Commit) {
 	if c.Sha.ID != "" {
-		wk.Tasks.NoteTaskCommit(c.Changed, string(c.Sha.ID)) // one head (R5: one a store)
+		wk.Tasks.NoteTaskCommit(c.Changed, c.Sha)
 	}
 	wk.News.TellCommit(c)
 }

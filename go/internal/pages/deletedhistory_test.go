@@ -85,7 +85,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	deletedB6Gone(t, cn, "v1/p.md", "# Dotted\n")
 	deletedB6Gone(t, cn, "top.md", "# Top\n")
 	deletedB6Gone(t, cn, "v1/_assets/a.bin", "binary")
-	h, _ := deletedB6History(cn)
+	h, _ := deletedB6History(cn, "top.md")
 	read := func() map[string]string {
 		_, rs, err := deletedRemovals(context.Background(), place.OneStore, h, "")
 		if err != nil {

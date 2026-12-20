@@ -46,10 +46,10 @@ type undoCommit struct {
 type UndoAsk struct {
 	Store   storage.StoreKey // the one store the changes were made in: an undo never spans stores
 	Commits []undoCommit
-	Files   []string                        // the pages and uploads the changes changed, as first found
-	How     map[string]map[string]byte      // file → commit → A, M or D
-	Uploads map[string]place.Place          // of files, the uploads, with their places
-	Tasks   map[string][]history.FileChange // commit → the task files it changed
+	Files   []string                                   // the pages and uploads the changes changed, as first found
+	How     map[string]map[string]byte                 // file → commit → A, M or D
+	Uploads map[string]place.Place                     // of files, the uploads, with their places
+	Tasks   map[storage.VersionAt][]history.FileChange // commit → the task files it changed
 }
 
 // Shas: the changes, by their commits.
@@ -123,7 +123,7 @@ func (pg *Pages) UndoAsked(user access.Asker, versions []storage.VersionAt) (*Un
 
 // undoAskedOf: UndoAsked, recent the wiki's latest commits (RecentCommits).
 func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, recent history.RecentCommits) (*UndoAsk, error) {
-	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[string][]history.FileChange{}}
+	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[storage.VersionAt][]history.FileChange{}}
 	for _, v := range versions {
 		if err := a.take(pg, user, v, recent); err != nil {
 			return nil, err
@@ -148,7 +148,7 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent
 	}
 	sha := string(full.ID)
 	changes := pg.undoFilesOf(v.Store, sha)
-	if err := pg.UndoRefusal(user, v.String(), full, subject, changes, recent.Has(sha)); err != nil {
+	if err := pg.UndoRefusal(user, v.String(), full, subject, changes, recent.Has(full)); err != nil {
 		return err
 	}
 	// Taken once, but only after it is judged: a hash two stores share
@@ -159,7 +159,7 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent
 	}
 	for _, c := range changes {
 		if _, isTasks := pg.TaskFiles.FileOwner(c.Path); isTasks {
-			a.Tasks[sha] = append(a.Tasks[sha], c)
+			a.Tasks[full] = append(a.Tasks[full], c)
 			continue
 		}
 		if pg.CarriedWith(user, c.Path, changes) {

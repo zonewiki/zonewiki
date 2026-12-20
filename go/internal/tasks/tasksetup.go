@@ -7,6 +7,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -165,8 +166,32 @@ func (tk *Tasks) TasksCheckedPath() string { return tk.StatePath("tasks-checked"
 // which a start sees to ("users=true": what it said when that was so only
 // in a wiki with users, so a mark left before the wiki had them doesn't
 // match), and the commit the repository was at.
-func (tk *Tasks) tasksCheckedMark(head string) string {
-	return "2 users=true head=" + head + "\n"
+// (a line for each store, its version's whole token: version form D, a
+// bare id for the store "", so a wiki kept whole has today's one line;
+// sorted by store key).
+func (tk *Tasks) tasksCheckedMark(heads map[storage.StoreKey]storage.Version) string {
+	var b strings.Builder
+	for _, key := range slices.Sorted(maps.Keys(heads)) {
+		b.WriteString(tasksCheckedLine + storage.VersionAt{Store: key, ID: heads[key]}.String() + "\n")
+	}
+	return b.String()
+}
+
+// tasksCheckedLine: the start of each line of the mark, before the
+// version.
+const tasksCheckedLine = "2 users=true head="
+
+// tasksMarkHeads: the commit each store's line of the mark names; a line
+// not of the mark's form names none.
+func tasksMarkHeads(mark string) map[storage.StoreKey]storage.Version {
+	heads := map[storage.StoreKey]storage.Version{}
+	for line := range strings.Lines(mark) {
+		token, found := strings.CutPrefix(strings.TrimSpace(line), strings.TrimSpace(tasksCheckedLine))
+		if v, ok := storage.ParseVersionAt(token); found && ok {
+			heads[v.Store] = v.ID
+		}
+	}
+	return heads
 }
 
 // taskDirs: the folders of the task files, as git names them: the wiki's
@@ -198,16 +223,32 @@ func (tk *Tasks) TasksChecked() bool {
 	if err != nil || !tk.hasHistory() {
 		return false
 	}
-	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(tk.tasksCheckedMark("")))
-	h := tk.HistoryStore()
-	if !found || !storage.VersionForm(h, head) {
+	heads := tasksMarkHeads(string(mark))
+	dirs := map[storage.StoreKey][]string{}
+	for _, dir := range tk.taskDirs() {
+		key, _, err := tk.HistoryOfRel(dir)
+		if err != nil {
+			return false
+		}
+		dirs[key] = append(dirs[key], dir)
+	}
+	for _, key := range tk.HistoryKeys() {
+		if !tk.storeTasksUnchanged(key, heads[key], dirs[key]) {
+			return false
+		}
+	}
+	return true
+}
+
+// storeTasksUnchanged: the task files' folders dirs of the store key are
+// as its commit head (its line of the mark; "" none: false) left them
+// (tasksUnchangedSince); false where its history can't be opened.
+func (tk *Tasks) storeTasksUnchanged(key storage.StoreKey, head storage.Version, dirs []string) bool {
+	h, err := tk.HistoryIn(key)
+	if err != nil || head == "" || !storage.VersionForm(h, string(head)) {
 		return false
 	}
-	dirs := tk.taskDirs()
-	if len(dirs) == 0 {
-		return true
-	}
-	return tasksUnchangedSince(context.Background(), h, storage.Version(head), storage.Under(dirs...))
+	return len(dirs) == 0 || tasksUnchangedSince(context.Background(), h, head, storage.Under(dirs...))
 }
 
 // tasksUnchangedSince: nothing in the task files' folders (in) differs
@@ -243,13 +284,13 @@ func taskFilesTouched(l place.StoreLayout, changed []string) bool {
 	return false
 }
 
-// NoteTaskCommit: Zonewiki made the commit sha of these files (as git names
+// NoteTaskCommit: Zonewiki made the commit v (of its store) of these files (as git names
 // them). When a task file is among them, the mark moves to that commit
 // soon, so that the next start still takes the task files for Zonewiki's own:
 // to Zonewiki's commit, not to wherever the repository is by then, so a commit
 // by someone else after it is still seen. A Zonewiki that stops before that
 // reads them all once at its next start.
-func (tk *Tasks) NoteTaskCommit(changed []string, sha string) {
+func (tk *Tasks) NoteTaskCommit(changed []string, v storage.VersionAt) {
 	if !taskFilesTouched(tk.Layout(), changed) {
 		return
 	}
@@ -259,7 +300,10 @@ func (tk *Tasks) NoteTaskCommit(changed []string, sha string) {
 	if tk.tasksSetUp.wiki != wiki {
 		return
 	}
-	tk.tasksSetUp.commit = sha
+	if tk.tasksSetUp.commits == nil {
+		tk.tasksSetUp.commits = map[storage.StoreKey]storage.Version{}
+	}
+	tk.tasksSetUp.commits[v.Store] = v.ID
 	if tk.tasksSetUp.timer == nil {
 		// The mark is written under the lock: once whoever ends the wiki
 		// (a test, when its folder goes) has taken the lock and said that
@@ -269,7 +313,7 @@ func (tk *Tasks) NoteTaskCommit(changed []string, sha string) {
 			defer tk.tasksSetUp.Unlock()
 			tk.tasksSetUp.timer = nil
 			if tk.tasksSetUp.wiki == wiki {
-				tk.writeTasksMark(tk.tasksSetUp.commit)
+				tk.writeTasksMark(tk.tasksSetUp.commits)
 			}
 		})
 	}
@@ -294,17 +338,21 @@ func (tk *Tasks) markTasksChecked(ok bool) {
 		_ = os.Remove(tk.TasksCheckedPath())
 		return
 	}
-	tk.tasksSetUp.Lock()
-	tk.tasksSetUp.wiki = tk.Cfg.Data
-	tk.tasksSetUp.Unlock()
-	var head storage.Version
-	if tk.Cfg.Caps.History {
-		head, _ = tk.HistoryStore().Head(context.Background()) // none, or not known: a mark no start takes
+	heads := map[storage.StoreKey]storage.Version{}
+	for _, key := range tk.HistoryKeys() {
+		heads[key] = "" // none, or not known: a line no start takes
+		if h, err := tk.HistoryIn(key); err == nil && tk.Cfg.Caps.History {
+			heads[key], _ = h.Head(context.Background())
+		}
 	}
-	tk.writeTasksMark(string(head))
+	tk.tasksSetUp.Lock()
+	tk.tasksSetUp.wiki, tk.tasksSetUp.commits = tk.Cfg.Data, maps.Clone(heads)
+	tk.tasksSetUp.Unlock()
+	tk.writeTasksMark(heads)
 }
 
-func (tk *Tasks) writeTasksMark(commit string) {
+// writeTasksMark: the mark written, naming heads (tasksCheckedMark).
+func (tk *Tasks) writeTasksMark(heads map[storage.StoreKey]storage.Version) {
 	_ = os.MkdirAll(filepath.Dir(tk.TasksCheckedPath()), 0o777)
-	_ = os.WriteFile(tk.TasksCheckedPath(), []byte(tk.tasksCheckedMark(commit)), 0o666)
+	_ = os.WriteFile(tk.TasksCheckedPath(), []byte(tk.tasksCheckedMark(heads)), 0o666)
 }

@@ -8,6 +8,7 @@ package pages
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -22,7 +23,8 @@ import (
 // DeletedPage is a page in git history but not on disk.
 type DeletedPage struct {
 	Slug, Title, Sha, Date string
-	parent                 string // the commit before the deletion, which has the page's last text
+	parent                 string    // the commit before the deletion, which has the page's last text
+	at                     time.Time // when the deletion was made, which orders the stores' lists
 	// to: the page the commit Sha renamed it to ("" for a delete): a move
 	// to another place is a delete in the place it left, a rename inside
 	// one place none (movedOut), and hides no older delete of the name.
@@ -38,34 +40,38 @@ func (pg *Pages) movedOut(p DeletedPage) bool {
 }
 
 // ListDeletedPages: the deleted pages (not on disk now), newest deletion
-// first; a page moved to another place is deleted in the one it left
-// (movedOut). None where the history couldn't say (and nothing kept then:
-// the next look asks again).
+// first, the removals of each store merged by their time (each store's
+// own order kept); a page moved to another place is deleted in the one
+// it left (movedOut). Each store's list is read on from its own head
+// (readDeletions). None where a store's history couldn't say (and
+// nothing kept of that store then: the next look asks it again).
 func (pg *Pages) ListDeletedPages() []DeletedPage {
-	h, ok := pg.deletedHistory()
-	if !ok {
+	if !pg.Cfg.Caps.History {
 		return nil
 	}
 	ctx := context.Background()
-	head, err := h.Head(ctx)
-	if err != nil || head == "" {
-		return nil
-	}
 	pg.deletions.Lock()
 	defer pg.deletions.Unlock()
-	if pg.deletions.wiki != pg.Cfg.Data {
-		pg.deletions.wiki, pg.deletions.head, pg.deletions.pages, pg.deletions.titles = pg.Cfg.Data, "", nil, nil
+	if pg.deletions.wiki != pg.Cfg.Data || pg.deletions.stores == nil {
+		pg.deletions.wiki, pg.deletions.stores, pg.deletions.titles = pg.Cfg.Data, map[storage.StoreKey]*storeDeletions{}, map[string]string{}
 	}
-	if pg.deletions.titles == nil {
-		pg.deletions.titles = map[string]string{}
+	keys := pg.HistoryKeys()
+	maps.DeleteFunc(pg.deletions.stores, func(k storage.StoreKey, _ *storeDeletions) bool { return !slices.Contains(keys, k) })
+	var lists [][]DeletedPage
+	for _, key := range keys {
+		pages, ok := pg.storeDeletionsOf(ctx, key)
+		if !ok {
+			return nil
+		}
+		lists = append(lists, pages)
 	}
-	if string(head) != pg.deletions.head && !pg.readDeletions(ctx, h, head) {
+	if len(lists) == 0 {
 		return nil
 	}
 	existing := pg.SlugSet()
 	var out []DeletedPage
 	listed := map[string]bool{}
-	for _, p := range pg.deletions.pages {
+	for _, p := range mergeDeletions(lists) {
 		// A name's newest event that took a page out of its place: a rename
 		// inside it hides nothing older than itself.
 		if !existing[p.Slug] && !listed[p.Slug] && pg.movedOut(p) {
@@ -73,27 +79,76 @@ func (pg *Pages) ListDeletedPages() []DeletedPage {
 			out = append(out, p)
 		}
 	}
-	pg.addDeletedTitles(ctx, h, out)
+	pg.addDeletedTitles(ctx, out)
 	return out
 }
 
-// deletedHistory: the wiki's history, as Deleted Pages reads it; false
-// without git.
-func (pg *Pages) deletedHistory() (storage.History, bool) {
-	if !pg.Cfg.Caps.History {
-		return nil, false
-	}
-	return pg.HistoryStore(), true
+// storeDeletions: what Deleted Pages keeps of one store: the deleted
+// pages it holds, newest first, as of its head.
+type storeDeletions struct {
+	head  string
+	pages []DeletedPage
 }
 
-// readDeletions: the removals since the commit the list was read up to
-// (all of them on the first look, or where the history was rewritten:
-// that commit is no longer in head's line) put in front of what is kept,
-// with the titles their last texts give, read in the same walk; under
-// deletions' lock. False where the history couldn't give them, or a commit
-// landed meanwhile (head is no longer the newest): nothing kept then.
-func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head storage.Version) bool {
-	all, removals, err := deletedRemovals(ctx, pg.Layout(), h, pg.deletions.head)
+// storeDeletionsOf: the deleted pages of the store key, read on from its
+// head where it moved (readDeletions); a store with no version yet has
+// none, and is left out (ok false) only where no store has one. False
+// where its history couldn't say: nothing of it kept then. Under
+// deletions' lock.
+func (pg *Pages) storeDeletionsOf(ctx context.Context, key storage.StoreKey) ([]DeletedPage, bool) {
+	h, err := pg.HistoryIn(key)
+	if err != nil {
+		return nil, false
+	}
+	head, err := h.Head(ctx)
+	if err != nil {
+		delete(pg.deletions.stores, key)
+		return nil, false
+	}
+	if head == "" {
+		return nil, len(pg.HistoryKeys()) > 1
+	}
+	sd := pg.deletions.stores[key]
+	if sd == nil {
+		sd = &storeDeletions{}
+	}
+	if string(head) != sd.head && !pg.readDeletions(ctx, h, head, sd) {
+		delete(pg.deletions.stores, key)
+		return nil, false
+	}
+	pg.deletions.stores[key] = sd
+	return sd.pages, true
+}
+
+// mergeDeletions: the stores' lists (each newest first) as one, newest
+// first by the removal's time, each list's own order kept; a tie goes to
+// the list first given.
+func mergeDeletions(lists [][]DeletedPage) []DeletedPage {
+	var out []DeletedPage
+	for {
+		next := -1
+		for i, l := range lists {
+			if len(l) > 0 && (next < 0 || l[0].at.After(lists[next][0].at)) {
+				next = i
+			}
+		}
+		if next < 0 {
+			return out
+		}
+		out = append(out, lists[next][0])
+		lists[next] = lists[next][1:]
+	}
+}
+
+// readDeletions: the removals of the store of h since the commit its
+// list sd was read up to (all of them on the first look, or where the
+// history was rewritten: that commit is no longer in head's line) put in
+// front of what sd keeps, with the titles their last texts give, read in
+// the same walk; under deletions' lock. False where the history couldn't
+// give them, or a commit landed in that store meanwhile (head is no
+// longer its newest): nothing of sd changed then.
+func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head storage.Version, sd *storeDeletions) bool {
+	all, removals, err := deletedRemovals(ctx, pg.Layout(), h, sd.head)
 	if err != nil {
 		return false
 	}
@@ -101,8 +156,9 @@ func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head stor
 		return false
 	}
 	newer := deletedPagesOf(pg.Layout(), removals, pg.FmtDate, pg.deletions.titles)
+	kept := sd.pages
 	if all { // the first look, or a history that was rewritten
-		pg.deletions.pages = nil
+		kept = nil
 	}
 	// A name deleted in what is new has nothing older to keep; one only
 	// renamed there keeps its older events behind the new.
@@ -110,8 +166,8 @@ func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head stor
 	for _, p := range newer {
 		taken[p.Slug] = taken[p.Slug] || p.to == ""
 	}
-	pg.deletions.pages = append(newer, slices.DeleteFunc(pg.deletions.pages, func(p DeletedPage) bool { return taken[p.Slug] })...)
-	pg.deletions.head = string(head)
+	sd.pages = append(newer, slices.DeleteFunc(slices.Clone(kept), func(p DeletedPage) bool { return taken[p.Slug] })...)
+	sd.head = string(head)
 	return true
 }
 
@@ -206,7 +262,7 @@ func deletedPagesOf(l place.StoreLayout, removals []storage.Removal, day func(ti
 			continue
 		}
 		deleted[slug] = rm.To == ""
-		p := DeletedPage{Slug: slug, Sha: string(rm.Version), Date: day(rm.At), parent: string(rm.Parent), to: strings.TrimSuffix(rm.To, ".md")}
+		p := DeletedPage{Slug: slug, Sha: string(rm.Version), Date: day(rm.At), at: rm.At, parent: string(rm.Parent), to: strings.TrimSuffix(rm.To, ".md")}
 		if title, ok := deletedTitleOf(rm.Text, rm.TextErr, slug); ok {
 			titles[p.parent+":"+slug] = title
 		}
@@ -246,14 +302,15 @@ func deletedPageName(l place.StoreLayout, slug string) bool {
 
 // addDeletedTitles gives each page its title as its last version has it,
 // those the walk didn't give (its texts couldn't be read) read one by one
-// and kept for the next look unless that read failed too: the slug's name
-// then, asked again next time; under deletions' lock.
-func (pg *Pages) addDeletedTitles(ctx context.Context, h storage.History, pages []DeletedPage) {
+// of the store the page's name lies in and kept for the next look unless
+// that read failed too: the slug's name then, asked again next time;
+// under deletions' lock.
+func (pg *Pages) addDeletedTitles(ctx context.Context, pages []DeletedPage) {
 	for i, p := range pages {
 		key := p.parent + ":" + p.Slug
 		title, ok := pg.deletions.titles[key]
 		if !ok {
-			text, err := h.TextAt(ctx, storage.Version(p.parent), p.Slug+".md")
+			text, err := pg.deletedTextAt(ctx, p)
 			if title, ok = deletedTitleOf(text, err, p.Slug); ok {
 				pg.deletions.titles[key] = title
 			}
@@ -262,6 +319,27 @@ func (pg *Pages) addDeletedTitles(ctx context.Context, h storage.History, pages 
 			pages[i].Title = mdtext.SlugDisplayName(p.Slug)
 		}
 	}
+}
+
+// deletedHistory: the history of the store rel lies in, as Deleted
+// Pages reads it; false without git, for a rel of no store, and where
+// that store can't be opened.
+func (pg *Pages) deletedHistory(rel string) (storage.History, bool) {
+	if !pg.Cfg.Caps.History {
+		return nil, false
+	}
+	_, h, err := pg.HistoryOfRel(rel)
+	return h, err == nil
+}
+
+// deletedTextAt: p's last text, of its parent in the store its name
+// lies in.
+func (pg *Pages) deletedTextAt(ctx context.Context, p DeletedPage) (string, error) {
+	_, h, err := pg.HistoryOfRel(p.Slug + ".md")
+	if err != nil {
+		return "", err
+	}
+	return h.TextAt(ctx, storage.Version(p.parent), p.Slug+".md")
 }
 
 // LastDeletion: what Deleted Pages lists for the page slug: the newest
@@ -277,12 +355,15 @@ func (pg *Pages) addDeletedTitles(ctx context.Context, h storage.History, pages 
 // newest first, until one left the place.
 func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date string, ok bool) {
 	rel := slug + ".md"
-	h, has := pg.deletedHistory()
-	if !has || strings.ContainsAny(rel, "\n\r") || !deletedPageName(pg.Layout(), slug) || !pg.CanSeeInHistory(user, rel) {
+	if !pg.Cfg.Caps.History || strings.ContainsAny(rel, "\n\r") || !deletedPageName(pg.Layout(), slug) || !pg.CanSeeInHistory(user, rel) {
+		return "", "", "", false
+	}
+	_, h, err := pg.HistoryOfRel(rel)
+	if err != nil {
 		return "", "", "", false
 	}
 	var found storage.Removal
-	err := h.Deleted(context.Background(), storage.DeletedAsk{Rel: rel}, func(rm storage.Removal) bool {
+	err = h.Deleted(context.Background(), storage.DeletedAsk{Rel: rel}, func(rm storage.Removal) bool {
 		found, ok = rm, pg.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(rm.To, ".md")})
 		return !ok
 	})
@@ -305,7 +386,7 @@ func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date
 // version user may not read, and where the history couldn't say.
 func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version storage.Version, text string, ok bool) {
 	rel := slug + ".md"
-	h, has := pg.deletedHistory()
+	h, has := pg.deletedHistory(rel)
 	if strings.ContainsAny(rel, "\n\r") || !deletedPageName(pg.Layout(), slug) {
 		return "", "", false
 	}
@@ -356,7 +437,7 @@ func removedBy(ctx context.Context, h storage.History, sha storage.Version, rel 
 // has it, read only where the history gives user that version
 // (CanSeeInHistoryAt); its name's otherwise, and where it couldn't be read.
 func (pg *Pages) DeletedTitle(user access.Asker, parent, slug string) string {
-	if h, ok := pg.deletedHistory(); ok && pg.CanSeeInHistoryAt(user, slug+".md", parent) {
+	if h, ok := pg.deletedHistory(slug + ".md"); ok && pg.CanSeeInHistoryAt(user, slug+".md", parent) {
 		if text, err := h.TextAt(context.Background(), storage.Version(parent), slug+".md"); err == nil {
 			return mdtext.PageTitle(text, slug)
 		}

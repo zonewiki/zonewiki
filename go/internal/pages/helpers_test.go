@@ -208,8 +208,8 @@ func deletedB6Gone(t *testing.T, cn *Pages, rel, text string) string {
 	return storeHead(t, cn)
 }
 
-// deletedB6History: the wiki's history, as Deleted Pages reads it.
-func deletedB6History(cn *Pages) (storage.History, bool) { return cn.deletedHistory() }
+// deletedB6History: the history of rel's store, as Deleted Pages reads it.
+func deletedB6History(cn *Pages, rel string) (storage.History, bool) { return cn.deletedHistory(rel) }
 
 // deletedB6Slugs: the slugs Deleted Pages lists.
 func deletedB6Slugs(cn *Pages) []string {
@@ -1375,7 +1375,7 @@ func storeHas(cn *Pages, path string) bool {
 // storeHead: the version the wiki's history holds last.
 func storeHead(t testing.TB, cn *Pages) string {
 	t.Helper()
-	v, err := cn.HistoryStore().Head(context.Background())
+	v, err := cn.r5History().Head(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1769,7 +1769,7 @@ func x2Log(t *testing.T, cn *Pages) string {
 	}
 	var out strings.Builder
 	for v := storage.Version(storeHead(t, cn)); v != ""; {
-		c, err := cn.HistoryStore().Change(context.Background(), v)
+		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1959,7 +1959,7 @@ func x3RefuseCommits(t *testing.T, cn *Pages, refuse func(store.Landing) bool) {
 func x3Subjects(t testing.TB, cn *Pages) []string {
 	t.Helper()
 	var out []string
-	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+	err := cn.r5History().Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out = append(out, c.Author+" "+subject)
 		return true
@@ -1973,7 +1973,7 @@ func x3Subjects(t testing.TB, cn *Pages) []string {
 // x3Version: the version v of the wiki's history, read through its store.
 func x3Version(t testing.TB, cn *Pages, v string) storage.Change {
 	t.Helper()
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2168,7 +2168,7 @@ func storeBack(t testing.TB, cn *Pages, back int) string {
 	t.Helper()
 	v := storage.Version(storeHead(t, cn))
 	for n := 0; n != back; n++ {
-		c, err := cn.HistoryStore().Change(context.Background(), v)
+		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}

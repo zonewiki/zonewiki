@@ -33,13 +33,12 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 	if !cn.Cfg.Caps.History || limit < 1 {
 		return nil, nil
 	}
-	h := cn.HistoryStore()
 	if len(paths) > 0 {
 		if paths = changesPaths(paths); len(paths) == 0 {
 			return nil, nil
 		}
 	}
-	ask := storage.LogAsk{In: changesScope(paths), Files: true}
+	ask := storage.LogAll{In: changesScope(paths), Files: true}
 	if since != "" {
 		day, ok := dayStart(since, cn.Zone())
 		if !ok {
@@ -49,8 +48,8 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 	}
 	asked, now := history.PathsOf(paths), time.Now()
 	var entries []history.LogEntry
-	err := h.Log(context.Background(), ask, func(c storage.Change) bool {
-		if e, listed := cn.changesRow(c, now, asked, see); listed && (keep == nil || keep(e)) {
+	err := cn.LogOfStores(context.Background(), ask, func(v storage.VersionAt, c storage.Change) bool {
+		if e, listed := cn.changesRow(v, c, now, asked, see); listed && (keep == nil || keep(e)) {
 			entries = append(entries, e)
 		}
 		return len(entries) < limit
@@ -61,17 +60,17 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 	return entries, nil
 }
 
-// changesRow: the version c as changesLog lists it (asked: its paths;
+// changesRow: the version c (v, with its store) as changesLog lists it (asked: its paths;
 // see: the files its reader sees), and whether it is listed: one with a
 // file see took, Zonewiki's own untrack commit (no author, no mark), or
 // any where see is nil. A merge has no files here, as git's log without
 // -m listed none.
-func (cn *Content) changesRow(c storage.Change, now time.Time, asked interface{ Takes(string) bool }, see func(sha, path string) bool) (history.LogEntry, bool) {
+func (cn *Content) changesRow(v storage.VersionAt, c storage.Change, now time.Time, asked interface{ Takes(string) bool }, see func(sha, path string) bool) (history.LogEntry, bool) {
 	files := c.Files
 	if len(c.Parents) > 1 {
 		files = nil // a merge: none, as git's log without -m listed
 	}
-	e := cn.changesEntry(c, now)
+	e := cn.changesEntry(v, c, now)
 	for _, f := range files {
 		n, kind := f.Rel, string(rune(f.How))
 		switch {
@@ -91,12 +90,12 @@ func (cn *Content) changesRow(c storage.Change, now time.Time, asked interface{ 
 	return e, see == nil || len(e.Files) > 0 || history.OwnStateCommit(e)
 }
 
-// changesEntry: the version c as a row of Changes has it, its files not
+// changesEntry: the version c (v, with its store) as a row of Changes has it, its files not
 // yet sorted: when its author wrote it in the wiki's zone and how long
 // before now (git's %ad and %ar), who (Zonewiki itself: no one), its
 // subject, when it was committed, and its trailers' marks.
-func (cn *Content) changesEntry(c storage.Change, now time.Time) history.LogEntry {
-	return history.LogEntry{Sha: storage.VersionAt{ID: c.ID}, // the store "": HistoryStore's (R5: each store's)
+func (cn *Content) changesEntry(v storage.VersionAt, c storage.Change, now time.Time) history.LogEntry {
+	return history.LogEntry{Sha: v,
 		Time: c.AuthorAt.In(cn.Zone()).Format("2006-01-02 15:04"),
 		Rel:  history.RelativeAge(c.AuthorAt, now), Author: cn.CommitAuthor(c.Author), Email: c.Email,
 		Msg: history.Subject(c.Message), At: c.At.Unix(),

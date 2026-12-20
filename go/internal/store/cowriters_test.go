@@ -92,7 +92,7 @@ func coWritersLanded(t *testing.T, fresh func(t *testing.T) *Store, cases []coWr
 				want += map[bool]string{true: "\n\n", false: "\n"}[i == 0] + "Co-authored-by: " + w
 			}
 			var got []string
-			if err := WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})).Log(ctx,
+			if err := r5WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})).Log(ctx,
 				storage.LogAsk{In: storage.Whole(), Max: 1}, func(c storage.Change) bool {
 					got = append(got, strings.TrimSpace(c.Message))
 					return true
@@ -117,7 +117,7 @@ func TestLandNamesTheDraftsCoWriters(t *testing.T) {
 func coWritersVersions(t *testing.T, st *Store) int {
 	t.Helper()
 	n := 0
-	if err := WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})).Log(context.Background(),
+	if err := r5WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})).Log(context.Background(),
 		storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true }); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestLandRefusesAnEmptyMessage(t *testing.T) {
 func TestLandRefusesWhereADraftIsAFolder(t *testing.T) {
 	ctx := context.Background()
 	st := gitStoreRepo(t)
-	h := WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }}))
+	h := r5WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }}))
 	text, draft := "# A\n", "# Draft\n"
 	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Add", Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
 		t.Fatal(err)

@@ -395,13 +395,13 @@ type FileHistory map[string][]string
 // changed, those of them that did, newest first; tasks, the tasks each
 // names (its TaskMark), by sha.
 type RecentCommits struct {
-	Files map[string][]string
-	Tasks map[string]TaskMark
+	Files map[string][]storage.VersionAt
+	Tasks map[storage.VersionAt]TaskMark
 }
 
-// Has: the commit sha is among them.
-func (r RecentCommits) Has(sha string) bool {
-	_, ok := r.Tasks[sha]
+// Has: the commit v (of its store) is among them.
+func (r RecentCommits) Has(v storage.VersionAt) bool {
+	_, ok := r.Tasks[v]
 	return ok
 }
 

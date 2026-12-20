@@ -45,7 +45,7 @@ func x5Show(t testing.TB, cn *Content, back int) string {
 		return cn.RunGit("show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
 	}
 	v := x5Back(t, cn, back)
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func x5Unversioned(t testing.TB, cn *Content) string {
 		}
 		return strings.TrimSpace(r.Stdout)
 	}
-	got, err := cn.HistoryStore().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	got, err := cn.r5History().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		t.Fatal(err)
 	}

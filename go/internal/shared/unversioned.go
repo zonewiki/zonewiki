@@ -142,11 +142,16 @@ func (sh *Shared) PageChange(rel, path string) (dirty bool, at time.Time, ok boo
 	return false, at, ok
 }
 
-// HistoryStamp: the history's stamp (storage.History's Stamp), for the
-// page view's cache of what the history says of a page, which also keys
-// by the page's own file; an error where it can't be told.
-func (sh *Shared) HistoryStamp(ctx context.Context) (storage.Stamp, error) {
-	h := sh.HistoryStore()
+// HistoryStampAt: the stamp of the history rel is kept in
+// (storage.History's Stamp), for the page view's cache of what the
+// history says of a page, which also keys by the page's own file: a
+// commit in another store leaves it be. An error where it can't be told
+// (rel no store's too).
+func (sh *Shared) HistoryStampAt(ctx context.Context, rel string) (storage.Stamp, error) {
+	_, h, err := sh.HistoryOfRel(rel)
+	if err != nil {
+		return storage.Stamp{}, err
+	}
 	return h.Stamp(ctx)
 }
 

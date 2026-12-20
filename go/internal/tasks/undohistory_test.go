@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // The task undo's order of the latest versions, and a task file as the
@@ -18,7 +19,7 @@ func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	newTestTask(t, ph, cn, "alice", "first", false)
 	sha := headSHA(t, cn)
 	rel := undoHistoryTaskFile(t, cn, sha, "first")
-	if at, err := cn.undoOrder(); err != nil || at[sha] != 0 {
+	if at, err := cn.undoOrder(); err != nil || len(at) == 0 || at[storage.VersionAt{ID: storage.Version(sha)}] != 0 {
 		t.Fatalf("%v %v", at, err)
 	}
 	if text, ok := cn.taskFileAtHead(rel); !ok || !strings.Contains(text, "first") {

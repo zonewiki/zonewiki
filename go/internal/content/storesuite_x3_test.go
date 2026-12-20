@@ -17,7 +17,7 @@ import (
 // x3Version: the version v of the wiki's history, read through its store.
 func x3Version(t testing.TB, cn *Content, v string) storage.Change {
 	t.Helper()
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}

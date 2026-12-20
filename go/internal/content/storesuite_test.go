@@ -118,7 +118,7 @@ func storeFile(t *testing.T, cn *Content, path string) string {
 // storeHead: the version the wiki's history holds last.
 func storeHead(t testing.TB, cn *Content) string {
 	t.Helper()
-	v, err := cn.HistoryStore().Head(context.Background())
+	v, err := cn.r5History().Head(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func storeHeadFiles(t testing.TB, cn *Content, v string) []string {
 	if v == "" {
 		v = storeHead(t, cn)
 	}
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func storeBack(t testing.TB, cn *Content, back int) string {
 	t.Helper()
 	v := storage.Version(storeHead(t, cn))
 	for n := 0; n != back; n++ {
-		c, err := cn.HistoryStore().Change(context.Background(), v)
+		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}

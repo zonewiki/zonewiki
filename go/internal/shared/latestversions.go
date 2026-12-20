@@ -12,19 +12,25 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// LatestVersions: the wiki's n newest versions, newest first (a version
-// never before its children), each with its files (none for a version
-// that changed no file, as git lists one); none for n < 1. An
-// error where the history couldn't give them, or the wiki's store keeps
-// none: never an empty list for a failure.
-func (sh *Shared) LatestVersions(ctx context.Context, n int) ([]storage.Change, error) {
+// latestVersion: one of the wiki's newest versions, with its store.
+type latestVersion struct {
+	Version storage.VersionAt
+	storage.Change
+}
+
+// LatestVersions: the wiki's n newest versions, its stores' merged
+// (Access.LogOfStores), newest first (a version never before its children in
+// its store), each with its files (none for a version that changed no
+// file, as git lists one); none for n < 1. An error where a store's
+// history couldn't give them, or the wiki's store keeps none: never an
+// empty list for a failure.
+func (sh *Shared) LatestVersions(ctx context.Context, n int) ([]latestVersion, error) {
 	if n < 1 {
 		return nil, nil
 	}
-	h := sh.HistoryStore()
-	var out []storage.Change
-	if err := h.Log(ctx, storage.LogAsk{In: storage.Whole(), Max: n, Files: true}, func(c storage.Change) bool {
-		out = append(out, c)
+	var out []latestVersion
+	if err := sh.LogOfStores(ctx, storage.LogAll{In: storage.Whole(), Max: n, Files: true}, func(v storage.VersionAt, c storage.Change) bool {
+		out = append(out, latestVersion{v, c})
 		return true
 	}); err != nil {
 		return nil, err
@@ -39,7 +45,7 @@ func (sh *Shared) LatestVersions(ctx context.Context, n int) ([]storage.Change, 
 // file isn't among them, so no undo of it is offered. None where the
 // history couldn't give them: nothing is offered then.
 func (sh *Shared) RecentCommits() history.RecentCommits {
-	out := history.RecentCommits{Files: map[string][]string{}, Tasks: map[string]history.TaskMark{}}
+	out := history.RecentCommits{Files: map[string][]storage.VersionAt{}, Tasks: map[storage.VersionAt]history.TaskMark{}}
 	latest, err := sh.LatestVersions(context.Background(), history.UndoWindow)
 	if err != nil {
 		return out
@@ -48,10 +54,9 @@ func (sh *Shared) RecentCommits() history.RecentCommits {
 		if len(c.Parents) > 1 || len(c.Files) == 0 {
 			continue
 		}
-		sha := string(c.ID)
-		out.Tasks[sha] = history.TaskMarkOfMessage(c.Message)
+		out.Tasks[c.Version] = history.TaskMarkOfMessage(c.Message)
 		for _, f := range c.Files {
-			out.Files[f.Rel] = append(out.Files[f.Rel], sha)
+			out.Files[f.Rel] = append(out.Files[f.Rel], c.Version)
 		}
 	}
 	return out

@@ -1018,7 +1018,7 @@ func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Ta
 // a commit that isn't among them changed one of the tasks in between:
 // what a later one found isn't what an earlier one left, and the undo
 // would take that along.
-func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
+func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[storage.VersionAt][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
 	type step struct {
 		sha storage.VersionAt
 		u   *tasklogic.TaskUndo
@@ -1026,7 +1026,7 @@ func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[string][]h
 	byTask := map[string][]step{}
 	var ids []string
 	for _, sha := range versions {
-		changed, err := tk.TasksOfCommit(sha, files[string(sha.ID)])
+		changed, err := tk.TasksOfCommit(sha, files[sha])
 		if err != nil {
 			return nil, err
 		}
@@ -1038,7 +1038,7 @@ func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[string][]h
 		}
 	}
 	slices.Sort(ids)
-	var at map[string]int // newest first, read when a task was changed by several of them
+	var at map[storage.VersionAt]int // newest first, read when a task was changed by several of them
 	var plan []*tasklogic.TaskUndo
 	for _, id := range ids {
 		steps := byTask[id]
@@ -1050,11 +1050,11 @@ func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[string][]h
 				}
 			}
 			for _, s := range steps {
-				if _, ok := at[string(s.sha.ID)]; !ok {
+				if _, ok := at[s.sha]; !ok {
 					return nil, refusal.Refuse(msgUndoTaskTooFarBack, s.sha.Short())
 				}
 			}
-			slices.SortFunc(steps, func(a, b step) int { return cmp.Compare(at[string(b.sha.ID)], at[string(a.sha.ID)]) }) // oldest first
+			slices.SortFunc(steps, func(a, b step) int { return cmp.Compare(at[b.sha], at[a.sha]) }) // oldest first
 			for i := 1; i < len(steps); i++ {
 				if !tasklogic.SameTask(steps[i].u.To, steps[i-1].u.Left) {
 					return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedBetween, steps[i].u.Title())
@@ -1070,14 +1070,14 @@ func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[string][]h
 // stands among them, newest first (LatestVersions' order: children before
 // their parents); an error where the history couldn't give them, never an
 // order of none.
-func (tk *Tasks) undoOrder() (map[string]int, error) {
+func (tk *Tasks) undoOrder() (map[storage.VersionAt]int, error) {
 	latest, err := tk.LatestVersions(context.Background(), history.UndoWindow)
 	if err != nil {
 		return nil, err
 	}
-	at := make(map[string]int, len(latest))
+	at := make(map[storage.VersionAt]int, len(latest))
 	for i, c := range latest {
-		at[string(c.ID)] = i
+		at[c.Version] = i
 	}
 	return at, nil
 }

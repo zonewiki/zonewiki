@@ -80,21 +80,14 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	if _, err := p.Folders(ctx, ""); err == nil {
 		t.Error("Folders: no error")
 	}
-	h := WholeHistory(p)
-	if _, hErr := p.HistoryOf(""); hErr == nil {
-		t.Error("HistoryOf: no error")
+	if h, err := p.HistoryOf(""); err == nil || h != nil || !strings.Contains(err.Error(), "couldn't be opened") {
+		t.Errorf("HistoryOf: %v, %v", h, err)
 	}
-	if _, err := h.Head(ctx); err == nil || !strings.Contains(err.Error(), "couldn't be opened") {
-		t.Errorf("Head: %v", err)
+	if err := p.LogAll(ctx, storage.LogAll{In: storage.Whole()}, func(storage.VersionAt, storage.Change) bool { return true }); err == nil || !strings.Contains(err.Error(), "couldn't be opened") {
+		t.Errorf("LogAll: %v", err)
 	}
-	if us, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()}); err == nil || us != nil {
-		t.Errorf("Unversioned: %v %v", us, err)
-	}
-	if _, err := h.TextAt(ctx, "abcdef0", "a.md"); err == nil || errors.Is(err, storage.ErrNotExist) {
-		t.Errorf("TextAt: %v", err)
-	}
-	if storage.VersionForm(h, "abcdef0") {
-		t.Error("VersionForm: a version handed to a store that couldn't be opened")
+	if _, _, ok := p.Version("abcdef0"); ok {
+		t.Error("Version: a version handed to a store that couldn't be opened")
 	}
 	files := p.Files()
 	if f, err := files.Open(ctx, layouttest.Uploads(layouttest.Main, "a.png")); err == nil || f != nil || errors.Is(err, storage.ErrNotExist) {
@@ -136,7 +129,7 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 	if ws, err := st.Writers(); err != nil || !maps.Equal(ws, map[string]string{"a.md": "alice", "b.md": "bob"}) {
 		t.Errorf("Writers: %v, %v", ws, err)
 	}
-	h := WholeHistory(st.OpenPages(pagestoreRules))
+	h := r5WholeHistory(st.OpenPages(pagestoreRules))
 	own, _, cancel, err := st.history()
 	if err != nil {
 		t.Fatal(err)

@@ -63,9 +63,13 @@ func joinedSkipsOn(t *testing.T, ac *Access, skipped *storage.Skipped) {
 	own := store.New(func(store.Commit) {}, func() {}, func(_, _ *store.Settings) {})
 	own.Cfg = ac.Cfg
 	held := own.OpenPages(ac.pageRules())
+	h, err := held.HistoryOf("")
+	if err != nil {
+		t.Fatal(err)
+	}
 	before := store.OpenerInUse()
 	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
-		return joinedSkipsStore{held, store.WholeHistory(held), skipped}, nil
+		return joinedSkipsStore{held, h, skipped}, nil
 	}})
 	t.Cleanup(func() { store.UseStore(before) })
 	ac.Cfg.Data += string(filepath.Separator) + "."

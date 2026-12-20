@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
 )
 
@@ -89,8 +90,9 @@ type Tasks struct {
 	// and the timer that moves it.
 	tasksSetUp struct {
 		sync.Mutex
-		wiki, commit string
-		timer        *time.Timer
+		wiki    string
+		commits map[storage.StoreKey]storage.Version // each store's commit the mark names
+		timer   *time.Timer
 	}
 }
 

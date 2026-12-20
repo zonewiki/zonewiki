@@ -65,7 +65,7 @@ func TestATagRenameIsOneLandingWithItsTasks(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := storeHead(t, cn)
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(sha))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(sha))
 	if err != nil {
 		t.Fatal(err)
 	}
