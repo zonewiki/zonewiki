@@ -754,13 +754,12 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	}
 
 	today := map[string]int{
-		"commands.go userCommand.remove":                 1, // its message: the last user keeps spaces/
-		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
-		"internal/pages/merge.go placesScope":            1, // what lies uncommitted in the folder (OneStore)
-		"internal/pages/pages.go pageFolders":            1, // spaces/ itself, no folder for a page
-		"internal/pages/pages.go NoOnesFolder":           1, // a refusal, naming the folder
-		"internal/spaces/naming.go noshareAdded":         1, // noshare's private/ and groups/ said as the folder
-		"internal/web/server.go Server.LogStartWarnings": 2, // the start's warnings
+		"commands.go userCommand.remove":         1, // its message: the last user keeps spaces/
+		"internal/mcp/mcpargs.go Tools.NotYours": 1, // a refusal, naming the folder
+		"internal/pages/merge.go placesScope":    1, // what lies uncommitted in the folder (OneStore)
+		"internal/pages/pages.go pageFolders":    1, // spaces/ itself, no folder for a page
+		"internal/pages/pages.go NoOnesFolder":   1, // a refusal, naming the folder
+		"internal/spaces/naming.go noshareAdded": 1, // noshare's private/ and groups/ said as the folder
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
 	holdTo(t, accessFiles, found, today, "SpacesFolder(), the name of the folder of them all",
@@ -2472,6 +2471,7 @@ var layerMembersToday = map[string]bool{
 	". Store.LoadWiki":                           true,
 	". Store.OwnerError":                         true, // export and import check the folder's owner as the start does (WikiFolderError)
 	". Store.OtherStoreError":                    true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
+	". Store.Layout":                             true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
 	". Store.StartKind":                          true,
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,
@@ -2481,7 +2481,7 @@ var layerMembersToday = map[string]bool{
 	"internal/mcp Store.Cfg":                     true,
 	"internal/mcp Store.CountUsage":              true,
 	"internal/mcp Store.GitSetup":                true,
-	"internal/mcp Store.Layout":                  true, // a task's links resolved from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
+	"internal/mcp Store.Layout":                  true, // the wiki's layout of stores, by which a refusal names a space's folder, the main space's folder holds the wiki's guide (design-R7) and a task's links resolve from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
 	"internal/mcp Store.Settings":                true,
 	"internal/mcp Store.UsageActive":             true,
 	"internal/mcp Store.Zone":                    true,
@@ -2522,6 +2522,7 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.Land":          true,
 	"internal/wiki/wikitest Store.RunGit":        true,
 	"internal/wiki/wikitest Store.Settings":      true,
+	"internal/wiki/wikitest Store.SplitStores":   true, // OnSpaceStores: a test's wiki on sibling stores, a door's test too; tests only (TestOnlyTestsSplitStores)
 	"internal/wiki/wikitest Store.StartSettings": true,
 	"internal/wiki/wikitest Store.Steps":         true, // AtCommitOf: a test's hand edit at a commit step, no access given
 }

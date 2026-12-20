@@ -147,8 +147,9 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 	parts := strings.Split(slug, "/")
 	parts = parts[:len(parts)-1]
 	// Each guide is read as the check reads it: the wiki's from all its
-	// files at the top at once, a space's from all the spaces' guides.
-	given := map[string]bool{}
+	// files at the top of the main space's folder at once (the wiki's top,
+	// main), a space's from all the spaces' guides.
+	given, main := map[string]bool{}, tl.wk.Store.Layout().MainFolder()
 	wikiReading := tl.wk.Access.WikiGuideReading()
 	var spacesReading *access.GuideReading
 	var found []guide
@@ -166,7 +167,7 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 				continue
 			}
 			r := wikiReading
-			if depth > 0 {
+			if folder != main {
 				if spacesReading == nil {
 					sr := tl.wk.Access.SpaceGuidesReading()
 					spacesReading = &sr

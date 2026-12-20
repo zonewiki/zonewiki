@@ -259,6 +259,11 @@ func guideRootOf(l place.StoreLayout, wiki string) (string, bool) {
 	return "", false
 }
 
+// GuideAtTopNow: guideAtTop under the layout of the time: the page slug
+// is one of the wiki's guide's own files at the top of the main space's
+// folder (wiki-guide, main/wiki-guide).
+func (ac *Access) GuideAtTopNow(slug string) bool { return guideAtTop(ac.Layout(), slug) }
+
 // guideAtTop: the page slug (its path from the wiki, without .md) is one
 // of the wiki's guide's own files (GuideAtTop) at the top of the main
 // space's folder under l: "wiki-guide" under OneStore, "main/wiki-guide"

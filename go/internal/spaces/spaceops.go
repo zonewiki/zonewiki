@@ -110,7 +110,8 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 	if there, _ := sps.SpaceFileThere(name); there {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
-	return sps.FolderLies(place.SpaceFolder(name)) || sps.FolderHasHistory(place.SpaceFolder(name)) ||
+	folder := sps.Layout().SpaceFolder(name)
+	return sps.FolderLies(folder) || sps.FolderHasHistory(folder) ||
 		sps.grantsName(name) || sps.watchesName(name)
 }
 
@@ -141,7 +142,7 @@ func (sps *Spaces) grantsName(name string) bool {
 // name would tell a stranger's news. content's WatchesUnder reads every
 // file from disk; one that can't be read names every name.
 func (sps *Spaces) watchesName(name string) bool {
-	return sps.WatchesUnder(place.SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#")
+	return sps.WatchesUnder(sps.Layout().SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#")
 }
 
 // CheckSpaceEntries: why the entries can't be a space's member list, nil
@@ -359,7 +360,7 @@ func (sps *Spaces) spaceToManage(user access.Asker, name string) (people.Space, 
 func (sps *Spaces) guidePulledPages() int {
 	n := 0
 	for slug := range sps.WikiGuidePulls() {
-		if !strings.Contains(slug, "/") && access.GuideAtTop(slug+".md") {
+		if sps.GuideAtTopNow(slug) {
 			continue
 		}
 		if there, err := storage.Exists(context.Background(), sps.PageStore(), slug); there || err != nil {
@@ -675,7 +676,7 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	}
 	switch {
 	case folderExists && !sps.spaceFolderHolds(name):
-		return "", refusal.Refuse(msgSpaceNoFolderToTake, place.SpaceFolder(name))
+		return "", refusal.Refuse(msgSpaceNoFolderToTake, sps.Layout().SpaceFolder(name))
 	case folderExists && !sps.FolderFreeToTake(name):
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 	case !folderExists && sps.SpaceNameTaken(name):
@@ -691,7 +692,7 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 // counts only where nothing the store lists lies at another case of its
 // path (spacePathOtherCase). One it couldn't see all of is none to take.
 func (sps *Spaces) spaceFolderHolds(name string) bool {
-	rel := place.SpaceFolder(name)
+	rel := sps.Layout().SpaceFolder(name)
 	held, notFolder, err := sps.FolderUse(rel)
 	if err != nil || notFolder {
 		return false

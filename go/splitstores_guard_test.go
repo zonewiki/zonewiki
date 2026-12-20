@@ -14,7 +14,8 @@ import (
 // no server may do until a wiki is kept so from its start. Every Go file
 // is read; a use is a selector named SplitStores, called or not (a method
 // value), of any receiver (an embedding's too: pg.SplitStores), in a file
-// not ending _test.go.
+// not ending _test.go but splitStoresHelper, the tests' helper
+// (wikitest.OnSpaceStores), which only tests import.
 func TestOnlyTestsSplitStores(t *testing.T) {
 	read := 0
 	for _, dir := range goFolders(t) {
@@ -23,7 +24,7 @@ func TestOnlyTestsSplitStores(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, file := range files {
-			if strings.HasSuffix(file, "_test.go") {
+			if strings.HasSuffix(file, "_test.go") || filepath.ToSlash(file) == splitStoresHelper {
 				continue
 			}
 			fset := token.NewFileSet()
@@ -44,3 +45,7 @@ func TestOnlyTestsSplitStores(t *testing.T) {
 		t.Fatal("no Go file read: the guard would pass whatever the source says")
 	}
 }
+
+// splitStoresHelper: the one file besides the tests that splits a wiki
+// among stores: wikitest's OnSpaceStores, for the tests of every package.
+const splitStoresHelper = "internal/wiki/wikitest/spacestores.go"

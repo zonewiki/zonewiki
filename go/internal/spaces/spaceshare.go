@@ -66,7 +66,7 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, sp.Name)
 	}
 	home := sps.PrivateSpaceHome(user, space)
-	folder, to := path.Dir(home), place.SpaceFolder(sp.Name)
+	folder, to := path.Dir(home), sps.Layout().SpaceFolder(sp.Name)
 	moves, err := sps.folderMoves(folder, to)
 	if err != nil {
 		return "", err

@@ -305,7 +305,7 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user acc
 		if len(names) == recentSpacesMost || slices.Contains(names, name) {
 			continue
 		}
-		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(name)); ok && sv.wk.Access.Sees(p, user) {
+		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok && sv.wk.Access.Sees(p, user) {
 			names = append(names, name)
 		}
 	}
@@ -364,7 +364,7 @@ const menuFindFrom = 10
 func (sv *Server) spaceLabels(names []string) map[string]string {
 	out := map[string]string{}
 	for _, name := range names {
-		p, _ := sv.wk.Access.PlaceAt(place.SpaceFolder(name))
+		p, _ := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name))
 		out[name] = sv.wk.Access.SpaceLabel(p)
 	}
 	return out
@@ -380,7 +380,7 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string) 
 		link.Tip = "Your spaces"
 	case len(spaces) == 1:
 		link.Href = access.GroupHomeURL(spaces[0])
-		p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(spaces[0]))
+		p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(spaces[0]))
 		if ok {
 			link.Tip = sv.wk.Access.SpaceLabel(p) + ": " + sv.wk.Access.WhoSees(p) + " its pages"
 		}

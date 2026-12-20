@@ -53,26 +53,30 @@ type ShareTarget struct {
 // start (SharedNewOffer).
 func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
 	s := sps.Settings()
-	from := sps.PlaceOf(slug)
+	l, from := sps.Layout(), sps.PlaceOf(slug)
 	if s.Users[user.Name] == nil || sps.IsProtected(slug) || sps.IsQuicknote(slug) || !sps.CanWrite(user, slug) {
 		return nil
 	}
-	rest, in := pathInPlace(from, slug)
+	rest, in := pathInPlace(l, from, slug)
 	if !in {
 		return nil
 	}
 	var folders []string
 	for _, p := range append(sps.SpacePlaces(user), sps.PrivatePlaces(user)...) {
-		folders = append(folders, p.LinkedFolder())
+		folders = append(folders, l.LinkedFolder(p))
+	}
+	top := rest // the main space's: the wiki's top under OneStore
+	if main := l.MainFolder(); main != "" {
+		top = main + "/" + rest
 	}
 	var out []ShareTarget
-	for _, t := range append(access.Prefixed(folders, rest), rest) {
+	for _, t := range append(access.Prefixed(folders, rest), top) {
 		to := sps.PlaceOf(t)
 		// Not onto a page that is there, nor where they may not write (a guide's
 		// name), nor into a space a page's path inside its folder names; the
 		// name judged without a file (PageNamed), on every store.
 		if to == from || !sps.PageNamed(t) || sps.pageThere(t) || !sps.CanWrite(user, t) ||
-			(t == rest) != to.Shared() {
+			(t == top) != to.Shared() {
 			continue
 		}
 		out = append(out, sps.shareTarget(slug, t, to))
@@ -80,11 +84,12 @@ func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
 	return out
 }
 
-// pathInPlace: slug's path inside its place from's folder (the whole slug
-// in the main space's at the wiki's top); ok false for no one's, which has
-// no folder, and for a slug that is the folder itself or outside it.
-func pathInPlace(from place.Place, slug string) (string, bool) {
-	f, kept := from.Folder()
+// pathInPlace: slug's path inside its place from's folder under l (the
+// whole slug in the main space's at the wiki's top, OneStore's); ok false
+// for no one's, which has no folder, and for a slug that is the folder
+// itself or outside it.
+func pathInPlace(l place.StoreLayout, from place.Place, slug string) (string, bool) {
+	f, kept := l.Folder(from)
 	if !kept {
 		return "", false
 	}

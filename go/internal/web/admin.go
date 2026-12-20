@@ -150,7 +150,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if r.URL.Query().Get("done") == "remove" && place.UserNameRE.MatchString(name) {
 		done = "Removed " + name + "."
-		if folder := place.UserFolder(name); sv.privateFolders(r)[folder] {
+		if folder := sv.wk.Store.Layout().UserFolder(name); sv.privateFolders(r)[folder] {
 			done += " Their private pages and tasks stay in the wiki, in " + folder + "/, seen by no one."
 		}
 	}
@@ -175,13 +175,13 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	var err error
 	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)
-	assigned, private := sv.wk.Tasks.AssignedOpen(), sv.privateFolders(r)
+	assigned, private, l := sv.wk.Tasks.AssignedOpen(), sv.privateFolders(r), sv.wk.Store.Layout()
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
-			Me: name == me.Name, Private: private[place.UserFolder(name)]}
+			Me: name == me.Name, Private: private[l.UserFolder(name)]}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}

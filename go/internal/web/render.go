@@ -114,7 +114,8 @@ func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, f place.Fro
 	// Made in the page's own space where the reader makes pages there
 	// (pageNotThere); else it would be shared: marked.
 	_, inner, _ := place.StoreOf(f.Layout(), slug)
-	if there := source.LinkedFolder() + "/" + inner; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.Access.CanWrite(rq.User, there) {
+	own := f.Layout().LinkedFolder(source)
+	if there := own + "/" + inner; on == "" || own == "" || slugs[there] || !sv.wk.Access.CanWrite(rq.User, there) {
 		css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
 	}
 	return css, query, title

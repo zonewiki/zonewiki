@@ -191,13 +191,13 @@ func (sps *Spaces) userNameHasHistory(name string) bool {
 	if sps.wasRemoved(name) || sps.leftStateFiles(name) || sps.namedInTasks(name) {
 		return true
 	}
-	if sps.FolderLies(place.UserFolder(name)) {
+	if sps.FolderLies(sps.Layout().UserFolder(name)) {
 		return true
 	}
 	if !sps.Cfg.Caps.History {
 		return false
 	}
-	return sps.FolderHasHistory(place.UserFolder(name)) || sps.authoredBy(name)
+	return sps.FolderHasHistory(sps.Layout().UserFolder(name)) || sps.authoredBy(name)
 }
 
 // leftStateFiles: Zonewiki keeps a draft name left, the tasks they had

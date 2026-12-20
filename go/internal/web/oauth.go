@@ -305,7 +305,7 @@ func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
 	}
 	for _, name := range sv.wk.Access.SpacesFor(user) {
 		title := name
-		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(name)); ok {
+		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok {
 			title = sv.wk.Access.SpaceLabel(p)
 		}
 		names, titles = append(names, name), append(titles, title)

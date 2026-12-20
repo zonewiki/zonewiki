@@ -116,9 +116,10 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 	first := 0
 	if p := sv.wk.Access.PlaceOf(path.Join(dir, "x")); p.Shared() && sv.wk.Access.Sees(p, rq.Who()) {
 		crumbs = append(crumbs, access.Crumb{Label: sv.wk.Access.MainLabel(rq.User), Href: folderURL("")})
-	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && p.LinkedFolder() != "" {
-		c.Href = folderURL(p.LinkedFolder())
-		crumbs, first = append(crumbs, c), strings.Count(p.LinkedFolder(), "/")+1 // the place's folder's names
+	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && sv.wk.Store.Layout().LinkedFolder(p) != "" {
+		folder := sv.wk.Store.Layout().LinkedFolder(p)
+		c.Href = folderURL(folder)
+		crumbs, first = append(crumbs, c), strings.Count(folder, "/")+1 // the place's folder's names
 	}
 	if dir == "" {
 		return crumbs
@@ -153,7 +154,7 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 // given: the operation's refusal). Without to, the folder's own space and
 // path.
 func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string) *folderMove {
-	own, kept := sv.wk.Access.PlaceOf(folder + "/x").Folder()
+	own, kept := sv.wk.Store.Layout().Folder(sv.wk.Access.PlaceOf(folder + "/x"))
 	if !kept {
 		return nil // no one's: no space it lies in, never the main space
 	}

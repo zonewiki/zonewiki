@@ -156,7 +156,10 @@ func (sps *Spaces) keepPlainLists(ph shared.PagesHeld, user access.Asker, name s
 // The caller holds the task files' lock.
 func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func(list string)) ([]pagespkg.PageWrite, error) {
 	mine, space := taskmodel.UserOwner(user.Name), taskmodel.PrivateSpaceOwner(user.Name, name)
-	folder := place.UserFolder(user.Name) + "/" + name
+	folder, ok := sps.Layout().PrivateSpaceFolder(user.Name, name)
+	if !ok {
+		return nil, privateFolderRefused(name)
+	}
 	var regs [2]*taskfiles.Registry
 	for i, o := range []access.Owner{mine, space} {
 		reg, err := sps.TaskFiles.StrictRegistry(o)

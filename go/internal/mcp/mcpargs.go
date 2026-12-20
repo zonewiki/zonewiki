@@ -374,7 +374,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		}
 		return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't reached here, nor is any other space: only the wiki's guide is read"
 	}
-	if place.InSpaceFolder(clean) {
+	if tl.wk.Store.Layout().InSpaceFolder(clean) {
 		if in := tl.yourSpaces(user, false); len(in) > 0 {
 			return strconv.Quote(slug) + ": of " + spaces + "/, only the folders of the spaces you are in are yours to read or write (" +
 				foldersSaid(in) + ")"
@@ -400,8 +400,9 @@ func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 		// Theirs alone, whose owner goes without saying.
 		out = append(out, reached{name: folder + "/", writes: tl.wk.Access.Writes(tl.wk.Access.PlaceOf(place.IndexOf(folder)), user)})
 	}
+	l := tl.wk.Store.Layout()
 	for _, p := range tl.wk.Access.SpacePlaces(user) {
-		out = append(out, tl.reachedAs(user, p, p.LinkedFolder()+"/"))
+		out = append(out, tl.reachedAs(user, p, l.LinkedFolder(p)+"/"))
 	}
 	return out
 }

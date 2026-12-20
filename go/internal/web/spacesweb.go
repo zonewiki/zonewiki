@@ -118,7 +118,7 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	}
 	name := q.Get("space")
 	sp, ok := sv.wk.Access.Space(name)
-	p, in := sv.wk.Access.PlaceAt(place.SpaceFolder(name))
+	p, in := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name))
 	if !ok || sp.Ended || !(in && sv.wk.Access.Sees(p, user)) && !sv.wk.Spaces.ManagesSpace(user, name) {
 		return ""
 	}
@@ -191,14 +191,14 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	for _, sp := range slices.Concat(mine, others, ended) {
 		names = append(names, sp.Name)
 	}
-	changes := sv.wk.Spaces.SpacesChanges(user, names...)
-	v.Spaces = spaceRows(mine, changes)
+	changes, l := sv.wk.Spaces.SpacesChanges(user, names...), sv.wk.Store.Layout()
+	v.Spaces = spaceRows(l, mine, changes)
 	// Where an ended space's pages may go: the made spaces the user writes
 	// in, then the main space where they write in it; never the space
 	// itself.
 	var targets []target
 	for _, sp := range mine {
-		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(sp.Name)); ok && !sp.Main && sv.wk.Access.Writes(p, user) {
+		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(sp.Name)); ok && !sp.Main && sv.wk.Access.Writes(p, user) {
 			targets = append(targets, target{sp.Name, sv.wk.Access.SpaceLabel(p)})
 		}
 	}
@@ -209,7 +209,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 		v.Spaces[i].EndTargets = slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return t.Name == v.Spaces[i].Name })
 		v.Spaces[i].MakePrivate = !rq.Sharing && sv.wk.Spaces.OffersMakePrivate(user, v.Spaces[i].Name)
 	}
-	v.Others, v.Ended = spaceRows(others, changes), spaceRows(ended, changes)
+	v.Others, v.Ended = spaceRows(l, others, changes), spaceRows(l, ended, changes)
 	v.Archived = slices.DeleteFunc(slices.Clone(v.Spaces), func(s spaceRow) bool { return !s.Archived })
 	v.Spaces = slices.DeleteFunc(v.Spaces, func(s spaceRow) bool { return s.Archived })
 	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
@@ -230,12 +230,13 @@ func (sv *Server) privateShown(rq *shared.Req, r *http.Request, mayMake bool) (m
 }
 
 // spaceRows: shown, the spaces as /spaces lists them, each with its changes from
-// changes (SpacesChanges, asked for the user they are shown to).
-func spaceRows(shown []spaces.SpaceShown, changes map[string][]spaces.SpaceChange) []spaceRow {
+// changes (SpacesChanges, asked for the user they are shown to), each
+// with its folder under l.
+func spaceRows(l place.StoreLayout, shown []spaces.SpaceShown, changes map[string][]spaces.SpaceChange) []spaceRow {
 	var out []spaceRow
 	for _, sp := range shown {
 		got := changes[sp.Name]
-		out = append(out, spaceRow{SpaceShown: sp, Folder: place.SpaceFolder(sp.Name), MembersText: spaces.SpaceEntriesText(sp.Entries),
+		out = append(out, spaceRow{SpaceShown: sp, Folder: l.SpaceFolder(sp.Name), MembersText: spaces.SpaceEntriesText(sp.Entries),
 			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil})
 	}
 	return out

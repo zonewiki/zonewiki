@@ -636,7 +636,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if _, err := wk.Spaces.RevokeLink(c.name); err != nil {
 		fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, err)
 	}
-	dir := place.UserFolder(c.name)
+	dir := wk.Store.Layout().UserFolder(c.name)
 	if !pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, dir)) {
 		return 0
 	}
@@ -883,7 +883,7 @@ func spaceAdd(wk *wiki.Wiki, name string, args []string) (made string, why error
 	if ref, ok := refusal.RefusalOf(err); ok && ref.Kind == refusal.RefusedExists && !existing {
 		if n, nerr := spaces.SpaceNameOf(name); nerr == nil && wk.Spaces.FolderFreeToTake(n) {
 			return "", fmt.Errorf("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
-				"give it one with zonewiki space add %s --existing-folder +ENTRY…", place.SpaceFolder(n), n)
+				"give it one with zonewiki space add %s --existing-folder +ENTRY…", wk.Store.Layout().SpaceFolder(n), n)
 		}
 	}
 	if err != nil {

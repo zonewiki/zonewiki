@@ -192,7 +192,7 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 	if err != nil {
 		return spaceEnd{}, err
 	}
-	end := spaceEnd{name: name, from: p.LinkedFolder(), space: sp, place: p, held: held, namesLists: sps.Sees(p, user)}
+	end := spaceEnd{name: name, from: sps.Layout().LinkedFolder(p), space: sp, place: p, held: held, namesLists: sps.Sees(p, user)}
 	end.alone, end.makePrivate = sps.endAlone(user, name, p)
 	end.paths, end.holds, end.others = sps.FolderHolds(end.from)
 	end.files = sps.UploadsKept(end.from)
@@ -352,7 +352,7 @@ func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText st
 	if folder == "" {
 		return refusal.Refuse(msgSpaceEndNoFolder)
 	}
-	base, kept := tp.Folder()
+	base, kept := sps.Layout().Folder(tp)
 	if !kept {
 		return refusal.Refuse(msgSpaceEndNoTarget, to)
 	}
@@ -554,7 +554,7 @@ func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskEr
 	case held.Any():
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, sps.Sees(p, user)))
 	}
-	if sps.UploadsKept(p.LinkedFolder()) {
+	if sps.UploadsKept(sps.Layout().LinkedFolder(p)) {
 		ask = msgSpaceRestoreFiles.With(ask)
 	}
 	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil

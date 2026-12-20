@@ -523,6 +523,22 @@ func spacedStore(rel string) (key, inner string, ok bool) {
 	return place.StoreOf(place.SpaceStores, rel)
 }
 
+// mayBeMains: the page file (slash-separated, from the wiki, with .md),
+// in its place p, may be one the wiki's guide pulls in, as far as a
+// failed reading of it refuses a write (writesUnread): where it may pull
+// one in (guidePullable); under any layout but OneStore also every file
+// not shown to lie in a someone's store: unclean (main/a/../notes.md,
+// main//notes.md), of no one's place (Main/notes.md, which a volume that
+// folds reads as main's), and any file under a layout that is neither. So it fails closed by itself, never
+// only because PlaceOf reads such a file as no one's.
+func mayBeMains(l place.StoreLayout, file string, p place.Place) bool {
+	if l == place.OneStore {
+		return guidePullable(l, file)
+	}
+	_, _, ok := spacedStore(file)
+	return l != place.SpaceStores || !ok || p.Kind == place.OfNoOne || guidePullable(l, file)
+}
+
 // placeOfOneStore: placeOf under OneStore, its body before the layouts.
 func (ac *Access) placeOfOneStore(rel string, pulls bool) place.Place {
 	s := ac.Settings()

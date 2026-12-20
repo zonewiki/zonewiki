@@ -296,7 +296,7 @@ func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 	spacesFailed := ac.imports.reading.unread(p)
 	ac.imports.Unlock()
 	switch {
-	case wikiFailed && guidePullable(l, file) && !ac.writesGuide(ac.PlaceOf(slashJoin(l.MainFolder(), GuideSlug)), user):
+	case wikiFailed && mayBeMains(l, file, p) && !ac.writesGuide(ac.PlaceOf(slashJoin(l.MainFolder(), GuideSlug)), user):
 		return false
 	case spacesFailed && othersFollow(p) && !ac.writesGuide(p, user):
 		return false

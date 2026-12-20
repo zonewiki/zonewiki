@@ -420,7 +420,7 @@ func (sps *Spaces) GroupSpacesSeen(user access.Asker, group string) []string {
 	var out []string
 	book := sps.Settings().Spaces()
 	for _, name := range book.OfGroup(group) {
-		if p, ok := sps.PlaceAt(place.SpaceFolder(name)); ok && sps.Sees(p, user) {
+		if p, ok := sps.PlaceAt(sps.Layout().SpaceFolder(name)); ok && sps.Sees(p, user) {
 			out = append(out, book.Space(name).Title)
 		}
 	}

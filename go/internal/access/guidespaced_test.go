@@ -269,3 +269,35 @@ func TestGuideSpacedNoLayoutForgetsAndRefuses(t *testing.T) {
 		t.Error("a guide's file under no layout is written past an unread reading")
 	}
 }
+
+// Under SpaceStores, where the wiki's guide's reading failed, writesUnread
+// itself refuses alice (a main writer who is no admin) every spelling of
+// a main page no store holds as spelled (unclean, another case, no one's)
+// and any page under a layout that is neither, not only because PlaceOf
+// reads it as no one's (asked with the place main's, as a PlaceOf that
+// folded would answer); dev's page and her own stay hers to write.
+func TestGuideSpacedUnreadRefusesUncleanSpellings(t *testing.T) {
+	t.Parallel()
+	c := guideSpacedLayouts[1]
+	ac := guideSpacedAccess(t, c.layout, c.main, c.out, c.guide)
+	guideSpacedUnread(t, ac, c.main, c.guide)
+	alice := AsUser("alice")
+	for _, slug := range []string{"main/a/../notes", "main//notes", "/main/notes", "main/./notes", "Main/notes", "MAIN/notes",
+		"dev/../main/notes", "~/Alice/home/../../main/notes"} {
+		if ac.writesUnread(slug, place.Everyone(), alice) {
+			t.Errorf("%s: written while the guide can't be read", slug)
+		}
+		if ac.writesUnread(slug, ac.PlaceOf(slug), alice) {
+			t.Errorf("%s at its PlaceOf (%v): written while the guide can't be read", slug, ac.PlaceOf(slug))
+		}
+	}
+	for _, slug := range []string{"dev/x", "~/alice/home/p"} {
+		if !ac.writesUnread(slug, ac.PlaceOf(slug), alice) {
+			t.Errorf("%s: refused, outside the main space's folder", slug)
+		}
+	}
+	ac.SplitStores(place.StoreLayout(99), nil)
+	if ac.writesUnread("dev/x", ac.PlaceOf("dev/x"), alice) {
+		t.Error("dev/x written under a layout that is neither, the guide's reading unread")
+	}
+}

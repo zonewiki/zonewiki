@@ -59,7 +59,7 @@ func (sps *Spaces) SpacesOf(rq *shared.Req) []SpaceShown {
 		}
 	}
 	for _, p := range sps.SpacePlaces(user) {
-		if sp, ok := sps.spaceShown(user, path.Base(p.LinkedFolder()), pages, named); ok {
+		if sp, ok := sps.spaceShown(user, path.Base(sps.Layout().LinkedFolder(p)), pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -82,7 +82,7 @@ func (sps *Spaces) EndedSpaces(rq *shared.Req) []SpaceShown {
 	var out []SpaceShown
 	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
 	for _, p := range sps.EndedPlaces(user) {
-		if sp, ok := sps.spaceShown(user, path.Base(p.LinkedFolder()), pages, named); ok {
+		if sp, ok := sps.spaceShown(user, path.Base(sps.Layout().LinkedFolder(p)), pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -200,15 +200,17 @@ func (sps *Spaces) spaceShown(user access.Asker, name string, pages map[string]i
 }
 
 // spacePages: how many pages each space holds, by its name: a made
-// space's folder, the main space (main) the pages outside spaces/; from
-// rq's list of the pages (PageFiles), walked once for the request.
+// space's folder under the layout (spaces/dev, dev), the main space
+// (main) the pages of the main space's place; from rq's list of the pages
+// (PageFiles), walked once for the request.
 func (sps *Spaces) spacePages(rq *shared.Req) map[string]int {
 	out := map[string]int{}
+	l := sps.Layout()
+	spaces := l.SpaceFolder("") // what a made space's folder starts with: "spaces/", nothing
 	for _, p := range rq.PageFiles(sps.Content.Shared) {
 		switch {
-		case place.InSpaceFolder(p.Slug) && !place.InUserFolder(p.Slug):
-			_, rest, _ := strings.Cut(p.Slug, "/")
-			name, _, _ := strings.Cut(rest, "/")
+		case l.InSpaceFolder(p.Slug) && !l.InUserFolder(p.Slug):
+			name, _, _ := strings.Cut(strings.TrimPrefix(p.Slug, spaces), "/")
 			out[name]++
 		case sps.PlaceOf(p.Slug).Shared():
 			out[place.MainSpaceFile]++

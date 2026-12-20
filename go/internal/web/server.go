@@ -170,15 +170,17 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	if err != nil {
 		oplog.Logf("what lies outside the users' folders that no one sees isn't known: %v", err)
 	}
+	users := sv.wk.Store.Layout().UserFolder("<name>")
+	top, _, _ := strings.Cut(users, "/") // what holds the users' folders: spaces/, ~/
 	for _, p := range stray {
 		if s.Users == nil {
 			oplog.Logf("%s lies in no user's folder, as this wiki is not named yet: no one sees it, nor after the naming, but "+
 				"a folder %s/ becomes the user's of that name once one is added. Move what is everyone's out before naming.",
-				p, place.UserFolder("<name>"))
+				p, users)
 			continue
 		}
 		oplog.Logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
-			"Move it to a user's folder (%s/) or out of %s/.", p, place.SpacesFolder(), place.UserFolder("<name>"), place.SpacesFolder())
+			"Move it to a user's folder (%s/) or out of %s/.", p, top, users, top)
 	}
 }
 
