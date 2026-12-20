@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -235,6 +236,19 @@ func (r *repo) noteSetUp() {
 func (st *Store) NoRepository() (bool, error) {
 	r := st.repoOf("")
 	return r.noRepositoryIn(r.dir())
+}
+
+// HasRepository: the store key, one of the wiki's, has its repository:
+// GitSetup found or made it in this process, or its folder has a .git
+// (repo.noRepositoryIn, which a store's history asks too); false for a
+// key not among the wiki's stores, and where .git can't be looked at.
+func (st *Store) HasRepository(key storage.StoreKey) bool {
+	if !slices.Contains(st.storeKeys(), key) {
+		return false
+	}
+	r := st.repoOf(key)
+	none, err := r.noRepositoryIn(r.dir())
+	return !none && err == nil
 }
 
 // noRepositoryIn: NoRepository of the repository at the folder data,

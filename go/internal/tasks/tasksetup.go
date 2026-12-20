@@ -33,17 +33,24 @@ import (
 // the mark unwritten, so the next start reads them all again. All of that reads and encodes every task
 // of the wiki's years, so it is done when something may need it, not at
 // every start: when the task files are as a start left them (TasksChecked)
-// only what a month's end leaves to file is done (TaskFiles.Unfiled).
+// only what a month's end leaves to file is done (TaskFiles.Unfiled). It
+// is told per store: the owners whose task files lie in a store a start
+// didn't leave them so are read, the others not.
 func (tk *Tasks) SetUpTasks() {
-	checked := tk.TasksChecked()
+	owners := tk.filedOwners()
+	unchecked := tk.tasksUnchecked()
+	reread := tk.ownersIn(owners, unchecked)
 	ok := true
-	if owners := tk.filedOwners(); !checked || tk.TaskFiles.Unfiled(owners) {
-		if err := tk.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say()); err != nil {
+	if tk.TaskFiles.Unfiled(owners) {
+		reread = owners
+	}
+	if len(reread) > 0 {
+		if err := tk.TaskFiles.ArchiveOldClosed(reread, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say()); err != nil {
 			ok = false
 			oplog.Logf("Some task files couldn't be read to file them (the next start tries again): %v", err)
 		}
 	}
-	if !checked {
+	if len(tk.ownersIn([]access.Owner{taskmodel.SharedOwner()}, unchecked)) > 0 {
 		if err := tk.FileInGeneral(); err != nil {
 			ok = false
 			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", tasksyntax.GeneralListName, err)
@@ -63,10 +70,13 @@ func (tk *Tasks) SetUpTasks() {
 // write's commit, as before this step). Before the start's other landings of task
 // files (MakeReady), so none takes a leftover into its own commit.
 func (tk *Tasks) CommitLeftTaskFiles() {
-	if !tk.hasHistory() {
+	if !tk.Cfg.Caps.History {
 		return
 	}
-	dirs := tk.taskDirs()
+	dirs := slices.DeleteFunc(tk.taskDirs(), func(dir string) bool {
+		key, _, err := tk.HistoryOfRel(dir)
+		return err != nil || !tk.hasHistory(key)
+	})
 	if len(dirs) == 0 {
 		return
 	}
@@ -88,9 +98,27 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 	}
 }
 
-// hasHistory: the wiki keeps a history and git's folder is there yet.
-func (tk *Tasks) hasHistory() bool {
-	return tk.Cfg.Caps.History && pagefiles.IsDir(filepath.Join(tk.Cfg.Data, ".git"))
+// hasHistory: the wiki keeps a history and the store key has its
+// repository yet (store.HasRepository).
+func (tk *Tasks) hasHistory(key storage.StoreKey) bool {
+	return tk.Cfg.Caps.History && tk.HasRepository(key)
+}
+
+// ownersIn: those of owners whose task files lie in a store of unchecked,
+// or in one that can't be told.
+func (tk *Tasks) ownersIn(owners []access.Owner, unchecked map[storage.StoreKey]bool) []access.Owner {
+	if len(unchecked) == 0 {
+		return nil
+	}
+	var out []access.Owner
+	for _, o := range owners {
+		rel, ok := tk.WikiRel(tk.TaskFiles.Dir(o))
+		key, _, err := tk.HistoryOfRel(rel)
+		if !ok || err != nil || unchecked[key] {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // filedOwners: the owners whose task files a start files (EveryOwner):
@@ -218,26 +246,38 @@ func (tk *Tasks) taskDirs() []string {
 // commit after the mark's touches one (a commit by hand, one pulled from
 // elsewhere). Without git, or without the mark, they are read. What a
 // month's end leaves to file is seen without that (TaskFiles.Unfiled).
-func (tk *Tasks) TasksChecked() bool {
+// True where every store's are (tasksUnchecked).
+func (tk *Tasks) TasksChecked() bool { return len(tk.tasksUnchecked()) == 0 }
+
+// tasksUnchecked: the stores whose task files are not as a start left
+// them (TasksChecked, told per store: the mark's line of each, its
+// repository and its folders); every store where the mark can't be read,
+// the wiki keeps no history, or a task folder's store can't be told.
+func (tk *Tasks) tasksUnchecked() map[storage.StoreKey]bool {
+	all := map[storage.StoreKey]bool{}
+	for _, key := range tk.HistoryKeys() {
+		all[key] = true
+	}
 	mark, err := os.ReadFile(tk.TasksCheckedPath())
-	if err != nil || !tk.hasHistory() {
-		return false
+	if err != nil || !tk.Cfg.Caps.History {
+		return all
 	}
 	heads := tasksMarkHeads(string(mark))
 	dirs := map[storage.StoreKey][]string{}
 	for _, dir := range tk.taskDirs() {
 		key, _, err := tk.HistoryOfRel(dir)
 		if err != nil {
-			return false
+			return all
 		}
 		dirs[key] = append(dirs[key], dir)
 	}
-	for _, key := range tk.HistoryKeys() {
-		if !tk.storeTasksUnchanged(key, heads[key], dirs[key]) {
-			return false
+	unchecked := map[storage.StoreKey]bool{}
+	for key := range all {
+		if !tk.hasHistory(key) || !tk.storeTasksUnchanged(key, heads[key], dirs[key]) {
+			unchecked[key] = true
 		}
 	}
-	return true
+	return unchecked
 }
 
 // storeTasksUnchanged: the task files' folders dirs of the store key are

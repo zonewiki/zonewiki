@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"testing"
 	"zonewiki/internal/history"
@@ -121,11 +120,6 @@ func TestR5MarkOfOneStoreIsTodaysFile(t *testing.T) {
 // one store's task files is seen against that store's line.
 func TestR5MarkHasALinePerStore(t *testing.T) {
 	tk := r5MarkSplit(t)
-	// hasHistory still asks for Data/.git, one root's (R6's "a live repo
-	// exists"): an empty folder stands in for it, no repository.
-	if err := os.Mkdir(filepath.Join(tk.Cfg.Data, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	tk.markTasksChecked(true)
 	dev, main := r5MarkHead(t, tk, "dev"), r5MarkHead(t, tk, "main")
 	want := "2 users=true head=" + string(dev) + "@dev\n2 users=true head=" + string(main) + "@main\n"
