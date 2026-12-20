@@ -78,6 +78,8 @@ func foldersAnswer(t *testing.T, l place.StoreLayout, row foldersRow) (json.RawM
 		out = []any{l.UserMarkPlaced(in(0))}
 	case "NamesKeptDir":
 		out = []any{l.NamesKeptDir(in(0))}
+	case "FolderNames":
+		out = []any{l.FolderNames(in(0))}
 	case "QuicknoteRE":
 		out = []any{l.QuicknoteRE().FindStringSubmatch(in(0))}
 	case "UploadIn":
@@ -187,7 +189,7 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 	for _, fn := range []string{"MainFolder", "UploadFolderGlobs", "MainHolds", "InUserFolder",
 		"InSpaceFolder", "UserMarkPlaced", "NamesKeptDir", "QuicknoteRE", "UploadIn", "SpaceFolder", "UserFolder",
 		"AddressedFolder", "PrivateSpaceFolder", "Folder", "LinkedFolder", "Home", "Uploads", "Lists", "OwnerFolder",
-		"TaskFilesFolder", "FolderOwner", "PrivateStoresFolder", "UsersFolder", "SpacesFolderKept"} {
+		"TaskFilesFolder", "FolderOwner", "PrivateStoresFolder", "UsersFolder", "SpacesFolderKept", "FolderNames"} {
 		if probed[fn] == 0 {
 			t.Errorf("the table probes no %s", fn)
 		}
@@ -240,6 +242,9 @@ func TestFoldersOfAnUnknownLayoutAreNoOnes(t *testing.T) {
 	}
 	if !l.NamesKeptDir("a plain message") {
 		t.Error("NamesKeptDir: false, which would show the message")
+	}
+	if n := l.FolderNames("dev/a/b.md"); n != 1 {
+		t.Errorf("FolderNames: %d, want 1, every folder inside", n)
 	}
 }
 

@@ -355,7 +355,7 @@ func TestHideNames(t *testing.T) {
 	if msg := "Move spaces/~/alice/how to quit/ to notes/x/"; ac.HideNames(AsUser("alice"), msg, []string{"spaces/~/alice/how to quit/photo.png"}) != msg {
 		t.Error("alice's own folder")
 	}
-	if got := FoldersWithin("spaces/~/alice/a b/c/d.md"); !slices.Equal(got, []string{"spaces/~/alice/a b/", "spaces/~/alice/a b/c/"}) || FoldersWithin("spaces/~/alice/d.md") != nil {
+	if got := FoldersWithin(place.OneStore, "spaces/~/alice/a b/c/d.md"); !slices.Equal(got, []string{"spaces/~/alice/a b/", "spaces/~/alice/a b/c/"}) || FoldersWithin(place.OneStore, "spaces/~/alice/d.md") != nil {
 		t.Errorf("FoldersWithin: %q", got)
 	}
 	// A path in private/ or groups/ is read as any main-space path: its name
@@ -371,7 +371,7 @@ func TestHideNames(t *testing.T) {
 	// One a reader outside the main space may not see (the commit's own
 	// files) is named as a main-space path is, groups/ too.
 	for _, rel := range []string{"groups/dev/plan.md", "Groups/Dev/plan.md", "notes/plan.md"} {
-		if got := hiddenAs(rel); got != "a private page" {
+		if got := hiddenAs(place.OneStore, rel); got != "a private page" {
 			t.Errorf("%s is said as %q", rel, got)
 		}
 	}

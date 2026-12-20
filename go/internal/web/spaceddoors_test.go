@@ -784,21 +784,28 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 	}
 }
 
-// A commit's message in a store bob sees that names a path in alice's
-// private space (a move out of it, say) tells him nothing of it in the
-// history: /changes hides the path as on OneStore (hiddenAs,
-// privateNameRE: design-R7 section 5).
+// A commit made by hand in main's store, on a page bob sees, whose message
+// names a path in alice's private space (a move out of it, say) tells him
+// nothing of it in the history: /changes shows the row with the path as
+// "a private page", as on OneStore (hideStoreWords: design-R7 section 5,
+// design-4 section 4.3).
 func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
 	spacedWk, _, _ := wikitest.DoorsTwins(t)
 	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
 	journal := wikitest.DoorsAims(place.SpaceStores)["journal"].Rel
 	main := filepath.Join(spacedWk.Store.Cfg.Data, place.MainSpaceName)
-	if out, err := exec.Command("git", "-C", main, "commit", "--allow-empty", "-m", "move "+journal).CombinedOutput(); err != nil {
-		t.Fatalf("git commit: %v: %s", err, out)
+	if err := os.WriteFile(filepath.Join(main, "by-hand.md"), []byte("# By hand\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "by-hand.md"}, {"commit", "-m", "move " + journal}} {
+		if out, err := exec.Command("git", append([]string{"-C", main}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v: %s", args[0], err, out)
+		}
 	}
 	header := http.Header{"Cookie": {gateSession(t, spacedWk, "bob").String()}}
-	if body := gatesDo(t, spaced.h, "GET", "localhost", "/changes", header, nil).Body.String(); strings.Contains(body, journal) {
-		t.Errorf("/changes tells bob %s", journal)
+	body := gatesDo(t, spaced.h, "GET", "localhost", "/changes", header, nil).Body.String()
+	if strings.Contains(body, journal) || !strings.Contains(body, "move a private page") {
+		t.Errorf("/changes tells bob %s, or shows no row of the commit: %.2000s", journal, body)
 	}
 }
 

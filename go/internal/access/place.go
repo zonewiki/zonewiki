@@ -1252,12 +1252,22 @@ func foldTop(p string) string {
 	return p
 }
 
-// hiddenAs: what a commit message says for a path user may not see.
-func hiddenAs(name string) string {
-	switch low := strings.ToLower(foldTop(name)); {
-	case taskFile(name):
-		return "a task's file"
-	case place.OneStore.InSpaceFolder(low):
+// hiddenAs: what a commit message says under l for a path user may not
+// see: "a task's file", one in a made space's folder "a group's page",
+// any other "a private page" (a layout that is neither: every path).
+func hiddenAs(l place.StoreLayout, name string) string {
+	switch l {
+	case place.OneStore:
+		if taskFile(name) {
+			return "a task's file"
+		}
+		name = strings.ToLower(foldTop(name))
+	case place.SpaceStores:
+		if _, _, ok := spacedTaskFile(name); ok {
+			return "a task's file"
+		}
+	}
+	if l.InSpaceFolder(name) {
 		return "a group's page"
 	}
 	return "a private page"
@@ -1300,15 +1310,4 @@ func (ac *Access) StrayMarksLine(paths []string) string {
 	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder%s may start with one (%s/), so Zonewiki doesn't `+
 		"list, open or search these pages, nor re-point the links on them when a page moves. %s.",
 		strings.Join(shown, ", "), in, l.UserFolder("<name>"), todo)
-}
-
-// folderNames: how many names the folder of the place a file (slash-
-// separated, relative to the wiki, in any case as a commit message may
-// write it) is kept in has: three in the users' folder (spaces/~/alice),
-// two anywhere else (spaces/dev, private/alice).
-func folderNames(file string) int {
-	if dir, rest, _ := strings.Cut(file, "/"); strings.EqualFold(dir, place.SpacesDir) && strings.HasPrefix(rest, place.UserMark+"/") {
-		return 3
-	}
-	return 2
 }

@@ -471,16 +471,40 @@ func (l StoreLayout) UploadIn(rel string, starOK func(part string) bool) (name s
 }
 
 // NamesKeptDir: msg may name a path that is not the main space's under l
-// (NamesKeptDir); under SpaceStores any message holding "/" or "~", as
-// every space's folder is at the top beside main's.
+// (NamesKeptDir); under SpaceStores any message holding "/", "~", a
+// backslash or "%2F" (in any case), as every space's folder is at the
+// top beside main's and StoreWords reads the last two as "/".
 func (l StoreLayout) NamesKeptDir(msg string) bool {
 	switch l {
 	case OneStore:
 		return keptDirRE.MatchString(msg)
 	case SpaceStores:
-		return strings.ContainsAny(msg, "/"+UserMark)
+		return strings.ContainsAny(msg, "/\\"+UserMark) || strings.Contains(strings.ToLower(msg), "%2f")
 	}
 	return true
+}
+
+// FolderNames: how many names the folder of the place a file (slash-
+// separated, relative to the wiki) is kept in has under l. OneStore, in
+// any case as a commit message may write it: three in the users' folder
+// (spaces/~/alice), two anywhere else (spaces/dev, private/alice).
+// SpaceStores, as spelled: its store's key's (StoreOf), three for
+// ~/alice/home and ~/alice/journal, one for dev and main; one for a
+// file of no store, and under a layout that is neither, so that every
+// folder below its first name counts as inside the place.
+func (l StoreLayout) FolderNames(file string) int {
+	switch l {
+	case OneStore:
+		if dir, rest, _ := strings.Cut(file, "/"); strings.EqualFold(dir, SpacesDir) && strings.HasPrefix(rest, UserMark+"/") {
+			return 3
+		}
+		return 2
+	case SpaceStores:
+		if key, _, ok := StoreOf(l, file); ok {
+			return strings.Count(key, "/") + 1
+		}
+	}
+	return 1
 }
 
 // oneStoreOwnerFolder: OwnerFolder under OneStore, its body before the

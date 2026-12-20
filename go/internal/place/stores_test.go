@@ -135,7 +135,7 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 	t.Parallel()
 	l := place.SpaceStores
-	type w = place.StoreWord
+	type w = [2]string // a word and its store's key
 	for _, c := range []struct {
 		text string
 		want []w
@@ -184,9 +184,33 @@ func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 			continue
 		}
 		for i := range got {
-			if got[i] != c.want[i] {
+			if (w{got[i].Word, got[i].Store}) != c.want[i] {
 				t.Errorf("%q: word %d is %v, want %v", c.text, i, got[i], c.want[i])
 			}
+		}
+	}
+}
+
+// A word says where it starts in the text and the rel it reads as, folded,
+// "%2F" and a backslash read as "/", without "spaces/" or its last "/".
+func TestStoreWordsSayWhereAndWhichRel(t *testing.T) {
+	t.Parallel()
+	got := place.SpaceStores.StoreWords(`Move Dev%2FPlan.md, spaces/main/x/ and ~/alice\home\y`)
+	want := []place.StoreWord{
+		{Word: "Dev%2FPlan.md", Store: "dev", At: 5, Rel: "dev/plan.md"},
+		{Word: "spaces/main/x/", Store: "main", At: 20, Rel: "main/x"},
+		{Word: "main/x/", Store: "main", At: 27, Rel: "main/x"},
+		{Word: "x/", Store: "x", At: 32, Rel: "x"},
+		{Word: `~/alice\home\y`, Store: "~/alice/home", At: 39, Rel: "~/alice/home/y"},
+		{Word: `alice\home\y`, Store: "alice", At: 41, Rel: "alice/home/y"},
+		{Word: `home\y`, Store: "home", At: 47, Rel: "home/y"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			t.Errorf("word %d: %+v, want %+v", i, got[i], want[i])
 		}
 	}
 }

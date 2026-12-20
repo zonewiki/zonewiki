@@ -97,6 +97,8 @@ func (l StoreLayout) PromotedSlug(folder, name, date string) string {
 type StoreWord struct {
 	Word  string // the word as written, with the words its name goes on in (NameWordsEnd)
 	Store string // the key of the store it is a rel of (StoreOf), its case folded
+	At    int    // where Word starts in the text, in bytes
+	Rel   string // the rel its path reads as: case folded, "%2F" and "\\" as "/", without "spaces/" or a last "/"
 }
 
 // StoreWords: the words of text that are rels of a store of l, each with
@@ -139,8 +141,8 @@ func (l StoreLayout) StoreWords(text string) []StoreWord {
 	prev := ' '
 	for i, r := range text {
 		if r == '~' || !nameLetter(prev) || i >= 3 && strings.EqualFold(text[i-3:i], "%2f") {
-			if n, key, ok := storeWordAt(text[i:]); ok {
-				found = append(found, StoreWord{Word: text[i : i+n], Store: key})
+			if n, key, rel, ok := storeWordAt(text[i:]); ok {
+				found = append(found, StoreWord{Word: text[i : i+n], Store: key, At: i, Rel: rel})
 			}
 		}
 		prev = r
@@ -149,9 +151,9 @@ func (l StoreLayout) StoreWords(text string) []StoreWord {
 }
 
 // storeWordAt: the length of the word of StoreWords that text starts
-// with, and the key of its store under SpaceStores; false where it is no
-// store's rel.
-func storeWordAt(text string) (n int, key string, ok bool) {
+// with, the key of its store under SpaceStores and the rel it reads as;
+// false where it is no store's rel.
+func storeWordAt(text string) (n int, key, rel string, ok bool) {
 	end := 0
 	for end < len(text) {
 		if strings.HasPrefix(strings.ToLower(text[end:min(end+3, len(text))]), "%2f") {
@@ -165,15 +167,15 @@ func storeWordAt(text string) (n int, key string, ok bool) {
 		end += size
 	}
 	path := strings.TrimRightFunc(text[:end], func(r rune) bool { return r != '/' && r != '\\' && !PathNameRune(r) })
-	rel := strings.NewReplacer("%2f", "/", `\`, "/").Replace(FoldName(path))
+	rel = strings.NewReplacer("%2f", "/", `\`, "/").Replace(FoldName(path))
 	if !strings.Contains(rel, "/") {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	rel = strings.TrimRight(strings.TrimPrefix(rel, SpacesDir+"/"), "/")
 	if key, _, ok = StoreOf(SpaceStores, rel+"/."); !ok {
-		return 0, "", false
+		return 0, "", "", false
 	}
-	return NameWordsEnd(text, len(path)), key, true
+	return NameWordsEnd(text, len(path)), key, rel, true
 }
 
 // nameLetter: whether r is, its case folded (FoldName), an ASCII letter

@@ -1168,7 +1168,7 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
-	return ac.hidePrivateNames(user, string(v.ID), msg)
+	return ac.hidePrivateNames(user, v, msg)
 }
 
 // NamesListUnseen: msg names a list of a space user sees none of, or
@@ -1193,6 +1193,7 @@ func (ac *Access) NamesListUnseen(user Asker, msg string) bool {
 // that name them, each with what stands for it (inMain: user is in the
 // main space).
 func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[string]string {
+	l := ac.Layout()
 	names := map[string]string{} // a name to hide, and what stands for it
 	for _, f := range hidden {
 		if p := ac.HistoryPlaceOf(f); p.Shared() && !ac.isTaskFile(f) {
@@ -1201,21 +1202,21 @@ func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[stri
 			}
 			// A path of the main space to who isn't in it: whole, and
 			// every folder it is in, with its "/" as Zonewiki writes one.
-			as := hiddenAs(f)
+			as := hiddenAs(l, f)
 			names[f], names[strings.TrimSuffix(f, ".md")] = as, as
 			for i := strings.IndexByte(f, '/'); i >= 0; i = nextSlash(f, i) {
 				names[f[:i+1]] = as
 			}
 			continue
 		}
-		as := hiddenAs(f)
+		as := hiddenAs(l, f)
 		names[f], names[strings.TrimSuffix(f, ".md")] = as, as
 		// The folders of a file kept in a user's or a group's folder, where
 		// user doesn't see that place (hidden may hold more than that: what
 		// a list of the watched pages doesn't list, and a file no one is
 		// shown, a dot file, in a place of the reader's own).
 		if !ac.isMainTaskFile(f) && !ac.Sees(ac.HistoryPlaceOf(f), user) {
-			for _, folder := range FoldersWithin(f) {
+			for _, folder := range FoldersWithin(l, f) {
 				// With its "/", as Zonewiki writes a folder, and without,
 				// as someone's own commit may ("moved spaces/~/alice/a b
 				// into notes").
@@ -1237,9 +1238,26 @@ func replaceNames(msg string, names map[string]string) string {
 	return msg
 }
 
-// hidePrivateNames: msg with each name in a user's or group's folder that
-// user doesn't see in the commit sha replaced, with the words it goes on in.
-func (ac *Access) hidePrivateNames(user Asker, sha, msg string) string {
+// hidePrivateNames: msg with each name user may not see in the commit v
+// replaced, with the words it goes on in, as the wiki's layout reads a
+// name: under OneStore a name in a user's or group's folder
+// (hideOneStoreNames), under SpaceStores every store's word
+// (hideStoreWords); under a layout that is neither, all of it.
+func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string) string {
+	switch l := ac.Layout(); l {
+	case place.OneStore:
+		return ac.hideOneStoreNames(user, l, string(v.ID), msg)
+	case place.SpaceStores:
+		return ac.hideStoreWords(user, l, v, msg)
+	default:
+		return hiddenAs(l, msg)
+	}
+}
+
+// hideOneStoreNames: hidePrivateNames under the layout l, OneStore: each name in a
+// user's or group's folder, or of a task's files (privateNameRE), that
+// user doesn't see in the commit sha.
+func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg string) string {
 	var out strings.Builder
 	last := 0
 	for _, m := range privateNameRE.FindAllStringSubmatchIndex(msg, -1) {
@@ -1252,11 +1270,140 @@ func (ac *Access) hidePrivateNames(user Asker, sha, msg string) string {
 			out.WriteString(name)
 		} else {
 			end = place.NameWordsEnd(msg, end)
-			out.WriteString(hiddenAs(name))
+			out.WriteString(hiddenAs(l, name))
 		}
 		last = end
 	}
 	return out.String() + msg[last:]
+}
+
+// hideStoreWords: hidePrivateNames under the layout l, SpaceStores. Each
+// word of msg that is a store's rel (StoreWords, read by spelling alone)
+// is shown only where seesStoreWord says so; any other is replaced, with
+// the words its name goes on in, as hiddenAs says of it, and so is a
+// shown word that overlaps a hidden one ("main/dev/plan" holds
+// "dev/plan"), the overlapping words replaced as one (storeWordsHidden);
+// but a store's key read again from a later start, naming no store, hides
+// nothing (withoutKeysReadAgain).
+func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string) string {
+	words := l.StoreWords(msg)
+	if len(words) == 0 {
+		return msg
+	}
+	stores := map[storage.StoreKey]bool{}
+	for _, k := range ac.HistoryKeys() {
+		stores[k] = true
+	}
+	hidden := make([]bool, len(words))
+	for i, w := range words {
+		hidden[i] = !ac.seesStoreWord(user, v, w, stores)
+	}
+	words, hidden = withoutKeysReadAgain(words, hidden, stores)
+	var out strings.Builder
+	last := 0
+	for _, span := range storeWordsHidden(l, words, hidden) {
+		out.WriteString(msg[last:span.from] + span.as)
+		last = span.to
+	}
+	return out.String() + msg[last:]
+}
+
+// withoutKeysReadAgain: words and hidden without each hidden word of a
+// store that isn't one of the wiki's (stores) that starts inside the store
+// key of a word shown (keyReadAgain): "alice/journal/plan" and
+// "journal/plan" in "~/alice/journal/plan", shown to alice, are her key
+// read again from a later start, naming no store, and don't hide it. A
+// word of a store there is, or one that starts past the key ("dev/plan"
+// in "main/dev/plan"), stays and hides what it overlaps.
+func withoutKeysReadAgain(words []place.StoreWord, hidden []bool, stores map[storage.StoreKey]bool) ([]place.StoreWord, []bool) {
+	var keptWords []place.StoreWord
+	var keptHidden []bool
+	for i, w := range words {
+		again := false
+		for j, o := range words {
+			again = again || hidden[i] && !hidden[j] && !stores[storage.StoreKey(w.Store)] && keyReadAgain(o, w)
+		}
+		if !again {
+			keptWords, keptHidden = append(keptWords, w), append(keptHidden, hidden[i])
+		}
+	}
+	return keptWords, keptHidden
+}
+
+// keyReadAgain: the word inner starts inside the store key of the word
+// outer and reads on to its end: its rel is the end of outer's, longer
+// than what follows outer's key.
+func keyReadAgain(outer, inner place.StoreWord) bool {
+	return outer.At < inner.At && inner.At < outer.At+len(outer.Word) && strings.HasSuffix(outer.Rel, inner.Rel) &&
+		len(inner.Rel) > len(outer.Rel)-len(outer.Store)-1
+}
+
+// hiddenWithOverlaps: which of words are hidden, those hidden on their
+// own (hidden) and every word that overlaps a hidden one, however far
+// that spreads.
+func hiddenWithOverlaps(words []place.StoreWord, hidden []bool) []bool {
+	all := slices.Clone(hidden)
+	for spread := true; spread; {
+		spread = false
+		for i, w := range words {
+			for j, h := range words {
+				if all[j] && !all[i] && w.At < h.At+len(h.Word) && h.At < w.At+len(w.Word) {
+					all[i], spread = true, true
+				}
+			}
+		}
+	}
+	return all
+}
+
+// hiddenSpan: a part of a message hidden, from and to in bytes, and what
+// stands for it.
+type hiddenSpan struct {
+	from, to int
+	as       string
+}
+
+// storeWordsHidden: the parts of a message to hide, in order, of its
+// words (StoreWords under l) and which of them are hidden on their own:
+// each word hiddenWithOverlaps gives, overlapping ones joined into one
+// part named as its first word is (hiddenAs), the one it starts with.
+func storeWordsHidden(l place.StoreLayout, words []place.StoreWord, hidden []bool) []hiddenSpan {
+	all := hiddenWithOverlaps(words, hidden)
+	var spans []hiddenSpan
+	for i, w := range words {
+		if !all[i] {
+			continue
+		}
+		if n := len(spans); n > 0 && w.At < spans[n-1].to {
+			spans[n-1].to = max(spans[n-1].to, w.At+len(w.Word))
+			continue
+		}
+		spans = append(spans, hiddenSpan{w.At, w.At + len(w.Word), hiddenAs(l, w.Rel)})
+	}
+	return spans
+}
+
+// seesStoreWord: user may be shown the word w of the message of the
+// commit v: its store is one of the wiki's now (stores), user reads its
+// place now (Sees, the main space's too: a visitor and a narrowed
+// connection are asked), and sees the file it names in the history
+// (CanSeeInHistoryAt, at v in v's own store, as now in another's, which
+// has no version v). A store's key alone ("dev/") is asked as its home.
+// Every failed step hides it: a store that isn't there, a rel of no
+// one's place, one that isn't clean.
+func (ac *Access) seesStoreWord(user Asker, v storage.VersionAt, w place.StoreWord, stores map[storage.StoreKey]bool) bool {
+	key := storage.StoreKey(w.Store)
+	if !stores[key] {
+		return false
+	}
+	rel, at := w.Rel, ""
+	if rel == w.Store {
+		rel = place.IndexOf(w.Store)
+	}
+	if key == v.Store {
+		at = string(v.ID)
+	}
+	return ac.Sees(ac.PlaceOf(rel), user) && ac.CanSeeInHistoryAt(user, strings.TrimSuffix(rel, ".md"), at)
 }
 
 // nextSlash: the place of the next "/" in s after the one at i, -1 for
@@ -1269,13 +1416,15 @@ func nextSlash(s string, i int) int {
 }
 
 // FoldersWithin: the folders a file kept in a user's or a group's folder
-// is in, below that folder (the place's own is its user's or group's name,
-// which privateNameRE takes whole), each with its "/" as a commit message
+// is in under l, below that folder (the place's own is its user's or
+// group's name, which privateNameRE takes whole; its store's key under
+// SpaceStores: l.FolderNames), each with its "/" as a commit message
 // writes a folder: of spaces/~/alice/a b/c/d.md, spaces/~/alice/a b/ and
-// spaces/~/alice/a b/c/.
-func FoldersWithin(file string) []string {
+// spaces/~/alice/a b/c/; under SpaceStores of ~/alice/home/a b/d.md,
+// ~/alice/home/a b/.
+func FoldersWithin(l place.StoreLayout, file string) []string {
 	var folders []string
-	depth, own := 0, folderNames(file)
+	depth, own := 0, l.FolderNames(file)
 	for i := 0; i < len(file); i++ {
 		if file[i] == '/' {
 			if depth++; depth > own {
