@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -190,5 +191,40 @@ func TestSpacedMakePrivateReadsThePrivateSpacesStore(t *testing.T) {
 	again, there, moves, err := w.makePrivateAgain(alice, mustSpace(t, w, "dev"), access.SpacePlace("dev"))
 	if err != nil || !again || there || len(moves) != 0 {
 		t.Errorf("dev empty: again %v, there %v, moves %v, %v; want again, nothing to move", again, there, moves, err)
+	}
+}
+
+// Under SpaceStores End of dev plans from dev's own store, every page of
+// it and none of main's; Make private of dev, emptied, plans from there
+// into alice's private store ~/alice/dev (with pages it is refused
+// there: ~/alice/dev isn't hers to write until her space is made, an
+// open point of R7h's report); Restore of dev ended asks without
+// refusing (planSpaceEnd, planMakePrivate, makePrivateFolders,
+// restoreAsk).
+func TestR7hSpacedPlansReadTheSpacesStore(t *testing.T) {
+	pages := map[string]string{"dev/x": "# X\n", "dev/sub/y": "# Y\n", "main/z": "# Z\n", "~/alice/home/h": "# H\n"}
+	w := spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home", "~/alice/dev")
+	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
+	spacesWriteSpace(t, w, "dev", "members = alice:owns\n")
+	alice := access.AsUser("alice")
+	data := w.Content.Cfg.Data
+	want := []string{filepath.Join(data, "dev", "sub", "y.md"), filepath.Join(data, "dev", "x.md")}
+	end, err := w.planSpaceEnd(alice, "dev", SpacePagesDelete, "", "")
+	if got := slices.Sorted(slices.Values(end.paths)); err != nil || end.from != "dev" || !end.holds || !slices.Equal(got, want) {
+		t.Errorf("End of dev: from %q, holds %v, paths %v, %v; want from dev, %v", end.from, end.holds, got, err, want)
+	}
+	spacesSpacedPagesStay(t, w, pages)
+	for _, f := range want {
+		if err := os.Remove(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk, err := w.planMakePrivate(alice, "dev", false)
+	if err != nil || mk.from != "dev" || mk.to != "~/alice/dev" || len(mk.paths) != 0 {
+		t.Errorf("Make private of dev: %q to %q, paths %v, %v; want dev to ~/alice/dev, none", mk.from, mk.to, mk.paths, err)
+	}
+	spacesWriteSpace(t, w, "dev", "members = alice:owns\nended = yes\n")
+	if _, err := w.restoreAsk(alice, mustSpace(t, w, "dev")); err != nil {
+		t.Errorf("Restore of dev: %v, want its question", err)
 	}
 }
