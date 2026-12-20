@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"zonewiki/internal/storage"
 )
 
@@ -28,8 +29,8 @@ import (
 // file, a page page couldn't look at) is skipped, the walk going on, and
 // named in the storage.Skipped it returns at its end: never fewer pages
 // unsaid. A file or folder that went away meanwhile is gone, not an
-// error. The top that can't be listed, and ctx's end, end the walk with
-// their error.
+// error. The top that can't be listed or is no folder (ENOTDIR), and
+// ctx's end, end the walk with their error.
 func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug string, d fs.DirEntry) (bool, error)) error {
 	if in.Empty() {
 		return nil
@@ -72,7 +73,7 @@ func (w *walker) visit(p string, d fs.DirEntry, err error) error {
 	case err != nil:
 		return err
 	case p == root:
-		return nil
+		return rootFolder(root, d)
 	}
 	if err := w.ctx.Err(); err != nil {
 		return err
@@ -86,6 +87,16 @@ func (w *walker) visit(p string, d fs.DirEntry, err error) error {
 		return filepath.SkipAll
 	}
 	return w.skip(slug, err)
+}
+
+// rootFolder: nil where the walk's top, root (its entry d), is a
+// folder; ENOTDIR where it became a file or a link since Open, which
+// WalkDir hands over alone: never read as a wiki with no pages.
+func rootFolder(root string, d fs.DirEntry) error {
+	if d.IsDir() {
+		return nil
+	}
+	return fmt.Errorf("gitstore: the wiki's folder %s is no folder: %w", root, syscall.ENOTDIR)
 }
 
 // skip: err, but for a skipEntry of the page slug, which is noted

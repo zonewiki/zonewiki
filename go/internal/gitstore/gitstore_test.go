@@ -253,6 +253,31 @@ func TestGitstoreReadsNothingForTheZeroScope(t *testing.T) {
 	}
 }
 
+// A wiki whose folder became a file after the store was opened lists as
+// an error (ENOTDIR), never as a wiki with no pages; each listing.
+func TestGitstoreListsNoPagesOfAFolderNowAFile(t *testing.T) {
+	t.Parallel()
+	st := gitstoreFails(t)
+	if err := os.Rename(st.root, st.root+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.root, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for name, list := range map[string]func() error{
+		"Names": func() error { return st.Names(ctx, storage.Whole(), func(string) bool { return true }) },
+		"List":  func() error { return st.List(ctx, storage.Whole(), func(storage.PageInfo) bool { return true }) },
+		"Texts": func() error {
+			return st.Texts(ctx, storage.Whole(), func(storage.PageInfo, string) bool { return true })
+		},
+	} {
+		if err := list(); !errors.Is(err, syscall.ENOTDIR) {
+			t.Errorf("%s: %v, want ENOTDIR", name, err)
+		}
+	}
+}
+
 // A context that has ended ends every method with its error.
 func TestGitstoreStopsAtTheContextsEnd(t *testing.T) {
 	t.Parallel()
