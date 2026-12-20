@@ -390,10 +390,13 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // uncommitted changes are committed first, one commit per author and
 // co-writers (the draft's Writers: its last the author, the rest, in any
 // order, the co-writers store.Store.LandWrites names, so no version names
-// one who wrote none of its pages), as "Save <what>". Returns how many were; a commit that
-// fails stops the write, and so does a git that can't say which are
-// pending or who wrote them: the write's own commit would take their text
-// as its author's.
+// one who wrote none of its pages), and per store (place.StoreOf: a
+// commit lands in one store), as "Save <what>". Returns how many were; a
+// commit that fails stops the write, and so does a git that can't say
+// which are pending or who wrote them: the write's own commit would take
+// their text as its author's. A commit lands in its store alone, so one
+// that fails leaves another store's drafts as they were, or committed
+// whole.
 func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (int, error) {
 	if err := sh.CheckHeld(ph, "KeepPendingPages"); err != nil {
 		return 0, err
@@ -406,22 +409,26 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 	for _, f := range files {
 		pending[filepath.Join(sh.Cfg.Data, f.Rel)] = true
 	}
-	// One commit per author and co-writers (the same writers in another
-	// order, the same last, make one), in the order they first come.
+	// One commit per store, author and co-writers (the same writers in
+	// another order, the same last, make one), in the order they first
+	// come.
+	l := sh.Layout()
 	var keys, authors []string
 	byKey := map[string][]string{}
 	n := 0
 	for _, p := range paths {
 		if pending[p] {
 			var d storage.Unversioned
+			var store string
 			if rel, ok := sh.WikiRel(p); ok {
 				if d, err = sh.DraftHeld(ph, rel); err != nil {
 					return 0, PendingUnknown(err)
 				}
+				store, _, _ = place.StoreOf(l, rel)
 			}
 			author := d.Writer()
 			others := slices.Sorted(slices.Values(d.Writers[:max(len(d.Writers)-1, 0)]))
-			key := strings.Join(append([]string{author}, others...), "\n") // a name holds no line break (place.UserNameRE)
+			key := strings.Join(append([]string{store, author}, others...), "\n") // neither a name nor a store's key holds a line break (place.UserNameRE)
 			if byKey[key] == nil {
 				keys, authors = append(keys, key), append(authors, author)
 			}
