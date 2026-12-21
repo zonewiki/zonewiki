@@ -2,6 +2,7 @@ package taskfiles
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,6 +98,44 @@ func TestOpenMovesAskedOncePerRead(t *testing.T) {
 		}
 		if asked != i {
 			t.Errorf("after %d reads the open moves were asked %d times, want %d", i, asked, i)
+		}
+	}
+}
+
+// Where the open moves can't be told from the first read on (nothing
+// told since the server started, or an intent that can't be read), no
+// reader reads a task twice (its copy in the file an open move took it
+// from and its copy in the file it went to): a read keeps one copy of
+// each id; a write's read is refused, an unreadable intent's with its
+// own words, never as "retry".
+func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
+	for _, fail := range []error{fmt.Errorf("the sequence s1: %w", ErrMoveUnreadable), errors.New("the sequences can't be listed")} {
+		f := newStore(t, "alice")
+		for rel, body := range map[string]string{"_tasks/tasks.json": `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, "spaces/~/alice/_tasks/tasks.json": `[{"id":"x","title":"X moved"}]`} {
+			path := filepath.Join(f.root, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.OpenMoves = func() ([]OpenMove, error) { return nil, fail }
+		n := 0
+		for _, tk := range f.Every() {
+			if tk.ID == "x" {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%v: x read %d times, want once", fail, n)
+		}
+		_, err := f.ReadStrict(filepath.Join(f.root, "_tasks", "tasks.json"))
+		if errors.Is(fail, ErrMoveUnreadable) != errors.Is(err, ErrMoveUnreadable) || err == nil {
+			t.Errorf("%v: a write's read answers %v", fail, err)
+		}
+		if errors.Is(fail, ErrMoveUnreadable) && strings.Contains(err.Error(), "retry") {
+			t.Errorf("a write's read says %q, want no retry", err)
 		}
 	}
 }

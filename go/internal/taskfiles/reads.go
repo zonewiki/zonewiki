@@ -31,13 +31,13 @@ func (s *Store) ReadOpenStrict(user asker.Asker) ([]*Task, error) {
 // readOpen: the open tasks user sees (shared and their own); not one whose
 // newer copy is in a closed file of its owner's (twice).
 func (s *Store) readOpen(user asker.Asker) []*Task {
-	return eachOwner(s.Owners(user), func(o Owner) []*Task {
+	return s.onceEach(eachOwner(s.Owners(user), func(o Owner) []*Task {
 		tasks := s.lenient(user, s.openOf)(o)
 		if two := s.twice(user, o); two != nil {
 			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { return two[t.ID] })
 		}
 		return tasks
-	})
+	}))
 }
 
 // readClosed: the closed tasks user sees that are in closed.json: this
@@ -93,7 +93,7 @@ func (s *Store) Open(user asker.Asker) []*Task {
 func (s *Store) All(user asker.Asker) []*Task {
 	s.readLock()
 	defer s.readUnlock()
-	return slices.Concat(s.readOpen(user), s.readClosed(user), s.readArchived(user, s.Owners(user)))
+	return s.onceEach(slices.Concat(s.readOpen(user), s.readClosed(user), s.readArchived(user, s.Owners(user))))
 }
 
 // Every: every task of every owner (Task.Owner says whose), for what keeps
@@ -106,8 +106,8 @@ func (s *Store) Every() []*Task {
 
 func (s *Store) EveryLocked() []*Task {
 	owners := s.EveryOwner()
-	return slices.Concat(eachOwner(owners, s.lenient(Everyone, s.openOf)), eachOwner(owners, s.lenient(Everyone, s.closedOf)),
-		s.readArchived(Everyone, owners))
+	return s.onceEach(slices.Concat(eachOwner(owners, s.lenient(Everyone, s.openOf)), eachOwner(owners, s.lenient(Everyone, s.closedOf)),
+		s.readArchived(Everyone, owners)))
 }
 
 // Find: the task id among every owner's (Task.Owner says whose; the caller

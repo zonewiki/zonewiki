@@ -218,8 +218,8 @@ func (s *Store) readAll(ctx context.Context, rel string) ([]byte, storage.Stamp,
 // ReadStrict reads a task list for a write: a file that is there but
 // unusable (empty, not JSON, not a list) is ErrCorrupt, never [];
 // without the copies of tasks an open move took to another file
-// (withoutSuperseded), and ErrCorrupt where the open moves can't be
-// told (never read as none: a write would keep an old copy).
+// (withoutSuperseded), and refused where the open moves can't be told
+// (untold: never read as none, a write would keep an old copy).
 func (s *Store) ReadStrict(path string) ([]*Task, error) {
 	tasks, exists, ok := s.readFile(path)
 	switch {
@@ -228,10 +228,11 @@ func (s *Store) ReadStrict(path string) ([]*Task, error) {
 	case !ok:
 		return nil, ErrCorrupt
 	}
-	if tasks, err := s.withoutSuperseded(path, tasks); err == nil {
-		return tasks, nil
+	tasks, err := s.withoutSuperseded(path, tasks)
+	if err != nil {
+		return nil, untold(err)
 	}
-	return nil, ErrCorrupt
+	return tasks, nil
 }
 
 // ReadLenient reads a task list for reading: missing or unreadable is

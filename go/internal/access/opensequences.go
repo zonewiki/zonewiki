@@ -6,6 +6,7 @@ package access
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"zonewiki/internal/history"
@@ -56,10 +57,11 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 // these those the start may still land (pending, not kept behind a gain
 // left), and the ids it moved (movedIDs), as its intent recorded them:
 // never from the files as they are now, which a later write changes;
-// but those a later write put back (store.OpenSequence.Back). One whose intent
-// can't be read is logged and passed over (what it moved can't be told:
-// both copies are read, as before the move). An error where the open
-// sequences can't be listed.
+// but those a later write put back (store.OpenSequence.Back). An error
+// where the open sequences can't be listed, and taskfiles.ErrMoveUnreadable
+// where one's intent can't be read (logged): what it moved can't be
+// told, so it fails closed (writes refused, each id read once), whatever
+// its kind.
 func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 	open, err := ac.OpenSequences()
 	if err != nil {
@@ -67,9 +69,11 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 	}
 	slices.SortStableFunc(open, func(a, b store.OpenSequence) int { return strings.Compare(a.At, b.At) })
 	var moves []taskfiles.OpenMove
+	var unreadable []string
 	for _, o := range open {
 		if o.Unreadable {
-			oplog.Logf("task files: the open sequence %s can't be read: what it moves is read in both its files", o.ID)
+			oplog.Logf("task files: the open sequence %s can't be read: what it moves can't be told, every write of the tasks is refused until an admin mends or removes it", o.ID)
+			unreadable = append(unreadable, o.ID)
 		}
 		if o.Kind != store.SequenceTasks {
 			continue
@@ -88,6 +92,9 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 		}
 		m.Moved = slices.DeleteFunc(movedIDs(o.Parts), func(id string) bool { return slices.Contains(o.Back, id) })
 		moves = append(moves, m)
+	}
+	if len(unreadable) > 0 {
+		return nil, fmt.Errorf("the open sequences %v can't be read: %w", unreadable, taskfiles.ErrMoveUnreadable)
 	}
 	return moves, nil
 }

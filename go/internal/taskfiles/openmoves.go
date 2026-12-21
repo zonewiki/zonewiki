@@ -162,7 +162,7 @@ func (m OpenMove) supersedes(rel string) bool {
 func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 	moves, err := s.moving()
 	if err != nil {
-		return nil, ErrCorrupt
+		return nil, untold(err)
 	}
 	var back map[string][]string
 	for _, f := range files {
@@ -195,6 +195,38 @@ func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 // task moved back into a file, or its upload to a place, whose earlier
 // move away the next start is to finish.
 var ErrMoveUnfinished = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnfinished)
+
+// ErrMoveUnreadable: an open move's intent can't be read (OpenMoves
+// wraps it): what it hides can't be told, so every write of the tasks
+// is refused with its words (givenBack, ReadStrict), until an admin
+// mends or removes it; a reader reads each id once (onceEach).
+var ErrMoveUnreadable = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnreadable)
+
+// untold: the refusal a write gets where the open moves can't be told
+// (err, from moving): ErrMoveUnreadable's where an intent can't be read,
+// ErrCorrupt's otherwise (the sequences can't be listed now).
+func untold(err error) error {
+	if errors.Is(err, ErrMoveUnreadable) {
+		return ErrMoveUnreadable
+	}
+	return ErrCorrupt
+}
+
+// onceEach: tasks with each id once, the first copy kept, where the open
+// moves can't be told now (moving): an old copy an open move hides can't
+// be told from its new one then, and no reader reads both; as they are
+// otherwise.
+func (s *Store) onceEach(tasks []*Task) []*Task {
+	if _, err := s.moving(); err == nil {
+		return tasks
+	}
+	seen := map[string]bool{}
+	return slices.DeleteFunc(slices.Clone(tasks), func(t *Task) bool {
+		dup := seen[t.ID]
+		seen[t.ID] = true
+		return dup
+	})
+}
 
 // OldCopyAt: whether the file rel is one an open move took the task's
 // copy from (a file of a part of it not in place: supersedes), and
