@@ -1088,7 +1088,8 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 // taken), never no folders: the grep would answer no hits. A store that
 // keeps the wiki whole (SQLite) has no such table: there the folders it
 // holds something in are walked down to the places' (seenPlacesIn), and
-// one that can't be listed is the error.
+// one that can't be listed is the error: a damaged row that is a folder's
+// first, in any place, refuses every asker's (closed; the log names it).
 func (ac *Access) seenStores(user Asker) ([]string, error) {
 	if store.OpenerInUse() != nil {
 		return ac.seenPlacesIn(user, "")

@@ -29,14 +29,26 @@ import (
 // on a line holding a word (PCRE's match limit, or the timeout) is an
 // error only where that word is, so a search over everything, its hits
 // filtered after, read other users' pages a guess at a time.
+//
+// A hit is kept where the store lists its page in that scope and user
+// finds it (CanFind), asked once the store has answered. The listing is
+// the scope's alone, never the wiki's: what can't be read in a place user
+// doesn't see takes none of their hits away. Its error is a refusal.
 func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]storage.GrepHit, error) {
-	slugs := pg.VisibleSlugs(user)
 	in, err := pg.SeenScope(user)
 	if err != nil {
 		oplog.Logf("the folders to grep couldn't be listed: %v", err)
 		return nil, refusal.Refuse(msgGrepUnlisted)
 	} else if in.Empty() { // no folder seen: nothing read, not even the pattern
 		return nil, nil
+	}
+	listed := map[string]bool{}
+	err = pg.PageStore().Names(context.Background(), in, func(slug string) bool { listed[slug] = true; return true })
+	if err != nil {
+		oplog.Logf("the pages to grep couldn't all be listed: %v", err)
+		if !storage.OnlySkipped(err) {
+			return nil, refusal.Refuse(msgGrepUnlisted)
+		}
 	}
 	found, err := pg.grepStore(storage.GrepAsk{Pattern: pattern, IgnoreCase: ignoreCase, In: in})
 	var e *storage.GrepError
@@ -59,7 +71,7 @@ func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) (
 	}
 	var hits []storage.GrepHit
 	for _, h := range found {
-		if slugs[h.Slug] {
+		if listed[h.Slug] && pg.CanFind(user, h.Slug) {
 			hits = append(hits, h)
 		}
 	}

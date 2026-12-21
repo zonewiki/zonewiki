@@ -15,7 +15,8 @@ import (
 )
 
 // seenStoresWiki: a SQLite wiki of alice, in dev, with a private space
-// journal, and bob, in no space but main: a page in each of their
+// journal and her spaces gone (ended), kept (ended by Make private) and
+// old (archived), and bob, in no space but main: a page in each of their
 // places, in attic and ~/alice/trips (no space's file), in ghost's folder
 // (no user's), and, by hand, in folders spelled as no space's is. Skipped
 // in the build without the tag sqlitestore.
@@ -25,9 +26,13 @@ func seenStoresWiki(t *testing.T) *Access {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
 	ac := testAccess(t, map[string]string{"main/a": "# A\n", "main/notes/b": "# B\n", "dev/a": "# A\n", "attic/a": "# A\n",
+		"gone/a": "# A\n", "kept/a": "# A\n", "old/a": "# A\n",
 		"~/alice/home/a": "# A\n", "~/alice/journal/a": "# A\n", "~/alice/trips/a": "# A\n", "~/bob/home/a": "# A\n", "~/ghost/home/a": "# A\n"})
 	withGroups(t, ac, nil, "alice:dev", "bob")
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	writeSpace(t, ac, "gone", "members = alice:owns\nended = yes\n")
+	writeSpace(t, ac, "kept", "members = alice:owns\nended = private\n")
+	writeSpace(t, ac, "old", "members = alice:owns\narchived = yes\n")
 	for _, rel := range []string{"Dev/x.md", "~/Alice/home/x.md", "loose.md"} {
 		writeTestPage(t, ac, rel)
 	}
@@ -59,9 +64,10 @@ func TestSQLiteSeenFoldersAreThoseOfTheAskersPlaces(t *testing.T) {
 		user Asker
 		want []string
 	}{
-		{"alice", AsUser("alice"), []string{"dev", "main", "~/alice/home", "~/alice/journal"}},
+		{"alice", AsUser("alice"), []string{"dev", "gone", "kept", "main", "old", "~/alice/home", "~/alice/journal"}},
 		{"bob", AsUser("bob"), []string{"main", "~/bob/home"}},
 		{"alice for main", mainOnly, []string{"main"}},
+		{"a visitor", AsUser(store.Visitor), []string{"main"}},
 		{"ghost, no user", AsUser("ghost"), []string{"main"}},
 	} {
 		got, err := ac.SeenFolders(c.user)
@@ -73,7 +79,7 @@ func TestSQLiteSeenFoldersAreThoseOfTheAskersPlaces(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, top := range []string{"main", "dev", "attic", "Dev", "~/alice/home", "~/alice/journal", "~/alice/trips", "~/Alice/home", "~/bob/home", "~/ghost/home"} {
+		for _, top := range []string{"main", "dev", "gone", "kept", "old", "attic", "Dev", "~/alice/home", "~/alice/journal", "~/alice/trips", "~/Alice/home", "~/bob/home", "~/ghost/home"} {
 			if in.Covers(top+"/a") != slices.Contains(c.want, top) {
 				t.Errorf("%s: %s/a covered: %v", c.who, top, !slices.Contains(c.want, top))
 			}
