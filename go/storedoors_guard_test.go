@@ -74,6 +74,10 @@ var storeNotForDoors = []string{
 	// systems' room and devices) and the format the split leaves: the
 	// format's (storeForMain), which refuses what they say.
 	"FolderOwnerError", "FreeBytes", "SameMount", "CanWrite", "ReposFormat",
+	// The stores' folders on disk, listed in the settings or not: the
+	// names of users' private spaces no one may see (privacy); access's
+	// strays alone.
+	"StoreFolderOnDisk",
 	// The session key's file (access), the mail's credentials (privacy), a
 	// throttle's key.
 	"SecretKey", "LoadMail", "PairKey",

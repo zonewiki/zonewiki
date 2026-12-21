@@ -1013,22 +1013,25 @@ func (ac *Access) StrayPrivate() ([]string, error) {
 }
 
 // spacedStrayPrivate: StrayPrivate under SpaceStores, as spelled, from
-// the stores' folders the router lists in ~ (never the disk): the folder
-// of a name that is no user's (~/ghost, ~/Alice), as OneStore lists only
-// folders of no user. A user's spaces are never listed, a private space's
-// store without its file neither: an admin is told no user's private
-// space names, and no read of the space book is asked (none can fail
-// into "nothing there"). A listing's error is the error, with what was
-// read.
+// the stores' folders on disk in ~ (strayEntries; never the router's
+// table, which a rescan leaves them out of): the folder of a name that is
+// no user's (~/ghost), as OneStore lists only folders of no user. A
+// user's spaces are never listed, a private space's store without its
+// file neither: an admin is told no user's private space names, and no
+// read of the space book is asked (none can fail into "nothing there").
+// A listing's error is the error, never "none stray".
 func (ac *Access) spacedStrayPrivate() ([]string, error) {
+	entries, err := ac.strayEntries(place.UserMark)
+	if err != nil {
+		return nil, err
+	}
 	var stray []string
-	err := ac.spacedListFolders(place.UserMark, func(folder string) error {
-		if user := path.Base(folder); !place.UserNameRE.MatchString(user) || ac.Settings().Users[user] == nil {
-			stray = append(stray, folder)
+	for _, e := range entries {
+		if !place.UserNameRE.MatchString(e.name) || ac.Settings().Users[e.name] == nil {
+			stray = append(stray, path.Join(place.UserMark, e.name))
 		}
-		return nil
-	})
-	return stray, err
+	}
+	return stray, nil
 }
 
 // strayEntry: a name lying directly in a folder (strayEntries), and
@@ -1047,13 +1050,16 @@ type strayEntry struct {
 // (Files' Entries, whatever the rules say: a page as its file,
 // spaces/loose.md). A folder that isn't there is none; any other error,
 // a store that can't be opened among them, is the error (on disk with
-// what was read): never "none stray". Under SpaceStores the folders the
-// router lists alone, whatever keeps the wiki: what lies outside every
-// store is no store's to list.
+// what was read): never "none stray". Under SpaceStores the stores'
+// folders on disk alone, listed in the settings or not, whatever keeps
+// the wiki (spacedStrayEntries): what lies outside every store's folder
+// is no store's to list.
 func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	var out []strayEntry
-	spaced := ac.Layout() == place.SpaceStores
-	if store.OpenerInUse() == nil && !spaced {
+	if ac.Layout() == place.SpaceStores {
+		return ac.spacedStrayEntries(dir)
+	}
+	if store.OpenerInUse() == nil {
 		entries, err := readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
 		for _, e := range entries {
 			out = append(out, strayEntry{e.Name(), e.IsDir()})
@@ -1068,10 +1074,6 @@ func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	for _, f := range folders {
 		out = append(out, strayEntry{path.Base(f), true})
 	}
-	if spaced {
-		slices.SortFunc(out, func(a, b strayEntry) int { return strings.Compare(a.name, b.name) })
-		return out, nil
-	}
 	err = ac.wikiPages().Files().Entries(ctx, storage.In(dir), func(e storage.Entry) bool {
 		out = append(out, strayEntry{path.Base(e.Rel), false})
 		return true
@@ -1081,6 +1083,29 @@ func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	}
 	slices.SortFunc(out, func(a, b strayEntry) int { return strings.Compare(a.name, b.name) })
 	return out, nil
+}
+
+// spacedStrayEntries: strayEntries under SpaceStores, from the stores'
+// folders on disk (store's StoreFoldersOnDisk, listed or not): the first
+// name below dir ("" the wiki's top, ~) of each, a folder where something
+// lies below it, once each. A listing that fails is the error.
+func (ac *Access) spacedStrayEntries(dir string) ([]strayEntry, error) {
+	found, err := ac.StoreFoldersOnDisk()
+	if err != nil {
+		return nil, err
+	}
+	var out []strayEntry
+	for _, f := range found {
+		rest, ok := f.Key, true
+		if dir != "" {
+			rest, ok = strings.CutPrefix(f.Key, dir+"/")
+		}
+		if name, below, _ := strings.Cut(rest, "/"); ok {
+			out = append(out, strayEntry{name, f.Folder || below != ""})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b strayEntry) int { return strings.Compare(a.name, b.name) })
+	return slices.CompactFunc(out, func(a, b strayEntry) bool { return a.name == b.name }), nil
 }
 
 // readDirThere: os.ReadDir of dir, a folder that isn't there none; any

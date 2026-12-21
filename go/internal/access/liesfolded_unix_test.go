@@ -51,3 +51,24 @@ func TestStrayFoldersCantBeListed(t *testing.T) {
 		t.Errorf("spaces/ unlisted reads as %v", got)
 	}
 }
+
+// Under SpaceStores the strays are read from the stores' folders on disk:
+// a user's folder there that can't be listed is the error of both, never
+// "none stray".
+func TestStrayFoldersSpacedCantBeListed(t *testing.T) {
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("root lists any folder")
+	}
+	ac := listingsSpacedAccess(t)
+	alice := filepath.Join(ac.Cfg.Data, "~", "alice")
+	if err := os.Chmod(alice, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(alice, 0o755) })
+	if got, err := ac.StrayPrivate(); err == nil {
+		t.Errorf("~/alice unlisted reads as %v", got)
+	}
+	if got, err := ac.StraySpaces(); err == nil {
+		t.Errorf("~/alice unlisted reads as %v", got)
+	}
+}

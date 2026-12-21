@@ -451,6 +451,37 @@ func storeFolders(data string) ([]storeFolder, error) {
 	return found, nil
 }
 
+// StoreFolderOnDisk: an entry a scan reads (storeFolders), whoever's
+// the settings say it is or not: its key (a user's folder itself where
+// it is no folder), whether it is a folder, and its user ("" at the
+// wiki's top).
+type StoreFolderOnDisk struct {
+	Key, User string
+	Folder    bool
+}
+
+// StoreFoldersOnDisk: the entries a scan of the folder st reads finds
+// under SpaceStores (storeFolders), listed or not: what no space or user
+// lists is told by them, never by the table, which leaves it out. An
+// error where any listing fails, or the layout is another: never none.
+func (st *Store) StoreFoldersOnDisk() ([]StoreFolderOnDisk, error) {
+	st.repos.Lock()
+	data, spaced := st.Cfg.Data, st.repos.layout == place.SpaceStores
+	st.repos.Unlock()
+	if !spaced {
+		return nil, errors.New("the stores' folders are read under SpaceStores alone")
+	}
+	found, err := storeFolders(data)
+	if err != nil {
+		return nil, fmt.Errorf("the stores' folders in %s can't all be listed: %w", data, err)
+	}
+	out := make([]StoreFolderOnDisk, 0, len(found))
+	for _, f := range found {
+		out = append(out, StoreFolderOnDisk{Key: f.key, User: f.user, Folder: f.dir})
+	}
+	return out, nil
+}
+
 // storeFoldersIn: those of entries, a listing of the folder ("" the
 // wiki's top, or the user's PrivateStoresFolder), whose names there are
 // a store's key.

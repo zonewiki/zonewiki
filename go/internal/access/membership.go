@@ -696,8 +696,9 @@ func (ac *Access) HasPrivate(user Asker) bool {
 // is in), a folder no space can be named as, a page put in spaces/ itself
 // (a user's folder of no user is StrayPrivate's). A spaces/ that can't be
 // listed (but isn't there) is the error. Under SpaceStores the made
-// spaces' stores the router lists at the top (strayEntries; main and ~
-// are no made space's); a layout that is neither: the error.
+// spaces' stores' folders on disk at the top, listed or not
+// (strayEntries; main and ~ are no made space's); a layout that is
+// neither: the error.
 func (ac *Access) StraySpaces() ([]string, error) {
 	l := ac.Layout()
 	dir := place.SpacesFolder()

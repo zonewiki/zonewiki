@@ -104,6 +104,9 @@ func TestListingsSpacedUsersStores(t *testing.T) {
 	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/ghost"}) {
 		t.Errorf("StrayPrivate = %q, %v: a private space's name told without its file", got, err)
 	}
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic"}) {
+		t.Errorf("StraySpaces = %q, %v: attic, no space's, left out once the stores are read again", got, err)
+	}
 }
 
 // Under SpaceStores a private space is listed and its home is in its own
@@ -280,11 +283,13 @@ func TestListingsSpacedFailedListingIsNeverNone(t *testing.T) {
 	if got, err := ac.madeSpaces(); err == nil {
 		t.Errorf("madeSpaces = %q, no error", got)
 	}
-	if got, err := ac.StraySpaces(); err == nil {
-		t.Errorf("StraySpaces = %q, no error", got)
+	// The strays are read from the folders on disk, which can be listed:
+	// a file where a store's folder would be lies there, stray.
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic", "dev"}) {
+		t.Errorf("StraySpaces = %q, %v", got, err)
 	}
-	if got, err := ac.StrayPrivate(); err == nil {
-		t.Errorf("StrayPrivate = %q, no error", got)
+	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/ghost"}) {
+		t.Errorf("StrayPrivate = %q, %v", got, err)
 	}
 	if !ac.TaskFolderAnywhere("0a1b2c3d-0000-4000-8000-00000000dddd") {
 		t.Error("TaskFolderAnywhere: a free id while the stores can't be listed")
