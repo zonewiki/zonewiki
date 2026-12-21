@@ -679,6 +679,14 @@ func (ac *Access) CanSeeInHistory(user Asker, rel string) bool {
 	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, "", nil)
 }
 
+// SeesOwnPast: rel's past is user's own though its place is no one's now
+// (leftPast): only that user, a connection only where it was given their
+// private pages (Own), and what the history gives them (CanSeeInHistory).
+func (ac *Access) SeesOwnPast(user Asker, rel string) bool {
+	past := ac.HistoryPlaceOf(rel)
+	return ac.Own(past, user) && ac.leftPast(past, rel) && ac.CanSeeInHistory(user, rel)
+}
+
 // CanSeeInHistoryAt: CanSeeInHistory of the version of rel the commit sha
 // left (a commit that changed it, as a log lists it; or a later one): the
 // same answer for every version.

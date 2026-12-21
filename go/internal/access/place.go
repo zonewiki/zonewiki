@@ -799,6 +799,33 @@ func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	return ac.PlaceOf(rel)
 }
 
+// leftPast: the past of rel, a file of the user's place past
+// (HistoryPlaceOf), stayed there though rel is no one's now: a private
+// space's that Share… moved away or its user removed, in a store that
+// keeps the wiki whole, where a space's past stays at its old name (where
+// each space is a store of its own it goes with the space, or its folder
+// is no store's any more: false). False too where rel is someone's or a
+// space's now, and where the private space's file is there but gives no
+// place (it can't be read) or can't be looked for: closed as its pages
+// are. The store is asked last, of a rel in past alone.
+func (ac *Access) leftPast(past place.Place, rel string) bool {
+	l := ac.Layout()
+	if l != place.SpaceStores || past.Kind != place.OfUser || ac.PlaceOf(rel).Kind != place.OfNoOne {
+		return false
+	}
+	key, _, _ := place.SpacedStore(rel)
+	owner, _ := l.FolderOwner(key)
+	space, private := owner.Space()
+	if !private {
+		return false
+	}
+	if there, _ := ac.SpaceFileThere(place.UserMark + past.Name + "/" + space); there {
+		return false
+	}
+	store, _, ok := ac.StoreOf(rel)
+	return ok && store == ""
+}
+
 // PlaceAt: the place whose folder (StoreLayout.LinkedFolder) is folder, exactly as it
 // is spelled: a user's ("spaces/~/alice", of a user there is) or a group's
 // ("spaces/dev", a name a group can have), as a route or a link names it.

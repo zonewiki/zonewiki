@@ -426,3 +426,39 @@ func TestSpaceMoveBesideAStoreMade(t *testing.T) {
 		t.Errorf("bob's task made no store: %v, before %v", after, before)
 	}
 }
+
+// On git no past is anyone's own at a place that is no one's: a private
+// space's went with its folder (Share…), or is closed with it (Remove),
+// as before (SeesOwnPast is for a wiki kept whole).
+func TestSpaceMoveLeavesNoPastOnGit(t *testing.T) {
+	alice := access.AsUser("alice")
+	for name, leave := range map[string]func(t *testing.T, wk *spacesTestWiki){
+		"shared": func(t *testing.T, wk *spacesTestWiki) {
+			if err := spaceMoveShare(t, wk, "garden"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"removed": func(t *testing.T, wk *spacesTestWiki) {
+			if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice", "garden")); err != nil {
+				t.Fatal(err)
+			}
+			wk.TakeSpacesNow()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := spaceMoveWiki(t)
+			if !wk.SeesPast(&shared.Req{User: alice}, "~/alice/garden/plan") {
+				t.Fatal("alice doesn't see her private page's past")
+			}
+			leave(t, wk)
+			if wk.SeesPast(&shared.Req{User: alice}, "~/alice/garden/plan") || wk.SeesOwnPast(alice, "~/alice/garden/plan.md") {
+				t.Error("a past shown on git at a place that is no one's")
+			}
+			for _, p := range wk.DeletedPagesFor(&shared.Req{User: alice}) {
+				if strings.HasPrefix(p.Slug, "~/alice/garden/") {
+					t.Errorf("Deleted Pages lists %s", p.Slug)
+				}
+			}
+		})
+	}
+}

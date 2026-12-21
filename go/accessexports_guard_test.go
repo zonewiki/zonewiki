@@ -66,7 +66,7 @@ var accessExports = []string{
 	// Operations listed for the doors once, which no door calls now:
 	// content, the wiki and their tests ask them (HideNames and PlaceWho
 	// only tests).
-	"Access.CanSeeInHistory", "Access.CanSeeInHistoryAt", "Access.ClaimUnsaved", "Access.EndedPlaces",
+	"Access.CanSeeInHistory", "Access.CanSeeInHistoryAt", "Access.SeesOwnPast", "Access.ClaimUnsaved", "Access.EndedPlaces",
 	"Access.HistoryPlaceOf", "Access.SpaceTopByName", "Access.OwnPrivateTop", "Access.MainSpace", "Access.HideNames", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
 	"Access.ChangeGrants", "Access.Closed", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
 	"Access.GuidePulls", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",

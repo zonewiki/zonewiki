@@ -210,9 +210,11 @@ func (pg *Pages) inNoshareFolder(slug string) bool {
 // they see the page now (CanSee) and this response shows it (HiddenPage).
 // Its past asks no more: for a page's name HistoryPlaceOf is PlaceOf's or
 // narrower, and CanSeeInHistory asks no more than CanSee (a task's file,
-// whose past is read apart, is never a page).
+// whose past is read apart, is never a page). Or it is their own past at a
+// place that is no one's now, in a wiki kept whole (SeesOwnPast); never in
+// sharing mode, where nothing tells whether it was for sharing.
 func (pg *Pages) SeesPast(rq *shared.Req, slug string) bool {
-	return pg.CanSee(rq.User, slug) && !pg.HiddenPage(rq, slug)
+	return pg.CanSee(rq.User, slug) && !pg.HiddenPage(rq, slug) || !rq.Sharing && pg.SeesOwnPast(rq.User, slug+".md")
 }
 
 // PageMetaEntryOf: the meta entry (title, link targets, embeds' refs, ForReaders)

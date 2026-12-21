@@ -15,6 +15,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -371,5 +372,71 @@ func TestSpaceMoveSQLiteNewKeyTaken(t *testing.T) {
 		if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, filepath.FromSlash(tc.file))); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s's space file: %v, want none", tc.file, err)
 		}
+	}
+}
+
+// spaceMoveSQLiteDeleted: the slugs Deleted Pages lists for asker.
+func spaceMoveSQLiteDeleted(wk *spacesTestWiki, asker access.Asker, sharing bool) (slugs []string) {
+	asker.Under = wk.LatestSettings()
+	for _, p := range wk.DeletedPagesFor(&shared.Req{User: asker, Sharing: sharing}) {
+		slugs = append(slugs, p.Slug)
+		if p.NoRestore == "" {
+			slugs = append(slugs, p.Slug+" restorable")
+		}
+	}
+	return slugs
+}
+
+// After Share… the past of the private space stays in alice's Deleted
+// Pages, without Restore, which is refused too; not in sharing mode, not
+// for a connection without her private pages, not for bob, now in the
+// space, or a visitor. While a file of the old name is there that can't
+// be read, whose the place is can't be told: closed.
+func TestSpaceMoveSQLiteThePastStaysTheSharersAlone(t *testing.T) {
+	wk := spaceMoveSQLiteWiki(t)
+	gone := "~/alice/garden/gone"
+	if err := spaceMoveShareWith(t, wk, "garden", []people.SpaceEntry{{Who: "bob", Role: people.SpaceReads}}); err != nil {
+		t.Fatal(err)
+	}
+	alice := access.AsUser("alice")
+	if got := spaceMoveSQLiteDeleted(wk, alice, false); !slices.Contains(got, gone) || slices.Contains(got, gone+" restorable") {
+		t.Errorf("alice's Deleted Pages: %q, want %s without Restore", got, gone)
+	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		for _, p := range wk.ListDeletedPages() {
+			if p.Slug != gone {
+				continue
+			}
+			if _, err := wk.RestoreDeletedOp(ph, alice, gone, p.Sha, ""); err == nil {
+				t.Error("restored into a place that is no one's")
+			}
+		}
+	})
+	limited := alice
+	limited.NoPrivate = true
+	for name, got := range map[string][]string{
+		"in sharing mode":                  spaceMoveSQLiteDeleted(wk, alice, true),
+		"to a connection without Private":  spaceMoveSQLiteDeleted(wk, limited, false),
+		"to bob":                           spaceMoveSQLiteDeleted(wk, access.AsUser("bob"), false),
+		"to a visitor":                     spaceMoveSQLiteDeleted(wk, access.AsUser(store.Visitor), false),
+		"to one with no name (Zonewiki's)": spaceMoveSQLiteDeleted(wk, access.Asker{}, false),
+	} {
+		for _, slug := range got {
+			if strings.HasPrefix(slug, "~/alice/") {
+				t.Errorf("%s: %q shown", name, slug)
+			}
+		}
+	}
+	for _, slug := range []string{"garden/gone", "~/bob/garden/gone", "~/alice/garden", "main/gone", "ghost/gone", "~/ghost/x/gone"} {
+		if wk.SeesOwnPast(alice, slug+".md") {
+			t.Errorf("%s's past is taken for alice's own", slug)
+		}
+	}
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "~alice", "garden"), []byte("no = \x00 such key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.TakeSpacesNow()
+	if wk.PlaceOf(gone).Kind == place.OfNoOne && wk.SeesPast(&shared.Req{User: alice}, gone) {
+		t.Error("the past shown while the private space's file can't be read")
 	}
 }
