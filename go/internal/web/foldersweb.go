@@ -204,11 +204,14 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		http.NotFound(w, r)
 		return
 	}
-	if sv.wk.Access.SpaceTop(userOf(r), folder) {
+	// A typed path with a climb the layout refuses (Climbs), as Slug does:
+	// never slugged into another folder (x/../g as x/g).
+	typed := strings.Trim(r.PostFormValue("path"), " /")
+	if sv.wk.Access.SpaceTop(userOf(r), folder) || sv.wk.Store.Layout().Climbs(typed) {
 		badRequestPage(w)
 		return
 	}
-	to := path.Join(r.PostFormValue("space"), mdtext.ToSlug(strings.Trim(r.PostFormValue("path"), " /")))
+	to := path.Join(r.PostFormValue("space"), mdtext.ToSlug(typed))
 	_, _, _, err := sv.wk.Pages.MoveFolderOp(ph, userOf(r), folder, to, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	back := folderURL(folder) + "?move_to=" + quote(to)
 	if errors.As(err, new(*shared.AskError)) {

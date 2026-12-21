@@ -87,3 +87,20 @@ func importR7hLand(t *testing.T, wk *wiki.Wiki, user access.Asker, folder string
 		t.Fatalf("the import into %s: %v", folder, err)
 	}
 }
+
+// Under SpaceStores a typed folder with a climb ("." or "..") is no
+// folder at all, which ImportOptions refuses: never the zip's folder
+// instead, nor the name slugged without the climb (main/dev/notes).
+func TestImportSpacedRefusesATypedClimb(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home")
+	alice := access.AsUser("alice")
+	for _, typed := range []string{"ops/../dev/notes", "main/./notes", " .. /notes"} {
+		for _, who := range []string{"", "private"} {
+			if got := wk.ImportFolder(alice, who, typed, "x.zip"); got != "" {
+				t.Errorf("%q typed, for %q: folder %q, want none", typed, who, got)
+			}
+		}
+	}
+}

@@ -107,7 +107,7 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 	for name, want := range map[string]string{
 		"~/alice/home/My Page":  "~/alice/home/my-page",
 		"~/alice/journal/A/B c": "~/alice/journal/a/b-c",
-		"~/alice/home/../x":     "~/alice/home/x",
+		"~/alice/home/../x":     "",
 		"main/Tickets/BUG 1234": "main/tickets/bug-1234",
 		"dev/x y":               "dev/x-y",
 		"Dev/X":                 "dev/x",
@@ -121,13 +121,45 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		" Dev/X":                "dev/x",
 		"~/alice/home":          "~/alice/home",
 		"dev/":                  "dev",
-		"~/alice/home/..":       "~/alice/home",
+		"~/alice/home/..":       "",
 		"Tickets/BUG 1234":      "tickets/bug-1234",
 		"spaces/~/alice/home/x": "spaces/~/alice/home/x",
 	} {
 		if got := place.SpaceStores.Slug(name); got != want {
 			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
 		}
+	}
+}
+
+// A typed name with a part that is "." or ".." (spaces trimmed) is
+// refused under SpaceStores (""), never slugged into another page's name
+// (ToSlug drops such a part: ops/../dev/diary would be ops/dev/diary);
+// dots inside a part are no climb. OneStore slugs as it always did.
+func TestSpaceStoresSlugRefusesAClimb(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"ops/../dev/diary", "main/./a", "~/bob/home/../../alice/home/diary", " .. /a", "..", ".", "dev/x/ . ", "main/a/../../~/bob/home/x"} {
+		if got := place.SpaceStores.Slug(name); got != "" {
+			t.Errorf("SpaceStores.Slug(%q) = %q, want \"\" (refused)", name, got)
+		}
+		if !place.SpaceStores.Climbs(name) || place.OneStore.Climbs(name) {
+			t.Errorf("Climbs(%q): SpaceStores %v, OneStore %v; want true, false", name, place.SpaceStores.Climbs(name), place.OneStore.Climbs(name))
+		}
+	}
+	for name, want := range map[string]string{"main/a..b": "main/a-b", "main/...": "main", "dev/.x": "dev/x", "dev/": "dev"} {
+		if got := place.SpaceStores.Slug(name); got != want {
+			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
+		}
+		if place.SpaceStores.Climbs(name) {
+			t.Errorf("SpaceStores.Climbs(%q): true, want false", name)
+		}
+	}
+	for _, name := range []string{"ops/../dev/diary", "main/./a", " .. /a"} {
+		if got, want := place.OneStore.Slug(name), mdtext.ToSlug(name); got != want {
+			t.Errorf("OneStore.Slug(%q) = %q, want ToSlug's %q", name, got, want)
+		}
+	}
+	if got := place.SpaceStores.PromotedSlug("ops/../dev", "N", ""); got != "" {
+		t.Errorf("SpaceStores.PromotedSlug(ops/../dev) = %q, want \"\" (refused)", got)
 	}
 }
 

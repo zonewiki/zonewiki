@@ -482,9 +482,13 @@ class Place:
 
     def unechoed(self, text, args):
         """A tool's answer without what was asked for (echoes), which it may
-        repeat."""
+        repeat, also without its last "/" (read_guides quotes a folder
+        so: "x_y" for x_y/)."""
         for arg in self.echoes:
-            text = text.replace(args.get(arg, "\0"), "")
+            said = args.get(arg, "\0")
+            text = text.replace(said, "")
+            if said.rstrip("/"):
+                text = text.replace(said.rstrip("/"), "")
         return text
 
 

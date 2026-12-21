@@ -251,11 +251,12 @@ const ImportForPrivate = "private:"
 
 // importFolderNamed: the folder an import's name says, before its
 // place: the one typed, as a slug, else one named after the zip, else
-// imported-notes; "" for a typed "~" name that is no private space's
-// (the layout's Slug refuses it), never the zip's folder instead.
+// imported-notes; "" for a typed "~" name that is no private space's,
+// or one with a climb (the layout's Slug refuses both: Climbs), never the
+// zip's folder instead.
 func (wk *Wiki) importFolderNamed(typed, zip string) string {
 	folder := wk.Store.Layout().Slug(typed)
-	if folder == "" && strings.HasPrefix(strings.TrimSpace(typed), place.UserMark) {
+	if folder == "" && (strings.HasPrefix(strings.TrimSpace(typed), place.UserMark) || wk.Store.Layout().Climbs(typed)) {
 		return ""
 	}
 	if folder == "" {
@@ -270,7 +271,7 @@ func (wk *Wiki) importFolderNamed(typed, zip string) string {
 // ImportFolder: the folder an import goes into: the one typed, else one
 // named after the zip, as a slug, in the place For says (as /new puts a
 // page there); "" for a private space For names that the user hasn't
-// (any more), or a typed "~" name the layout refuses (Slug), which
+// (any more), or a typed name the layout refuses (Slug), which
 // ImportOptions refuses.
 func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
 	folder := wk.importFolderNamed(typed, zip)
