@@ -324,21 +324,18 @@ func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
 	return ac.pagesStrictIn(storage.Whole())
 }
 
-// SeenPagesStrict: IterPagesStrict over what user sees alone: the pages
-// of SeenScope that user may read (CanSee), so that a store of a place
-// they don't see is never listed, and a listing of it that fails refuses
+// SeenPagesStrict: IterPagesStrict over what user sees alone (SeenScope,
+// which holds only pages they may read), so that a store of a place they
+// don't see is never listed, and a listing of it that fails refuses
 // nothing. A listing of SeenScope's folders, or of a seen place's pages,
-// that fails is the error, never fewer pages; no place seen, no page.
+// that fails is the error, never fewer pages; no place seen, no page (the
+// zero Scope lists none).
 func (ac *Access) SeenPagesStrict(user Asker) ([]pagefiles.PageFile, error) {
 	in, err := ac.SeenScope(user)
-	if err != nil || in.Empty() {
-		return nil, err
-	}
-	pages, err := ac.pagesStrictIn(in)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(pages, func(p pagefiles.PageFile) bool { return !ac.CanSee(user, p.Slug) }), nil
+	return ac.pagesStrictIn(in)
 }
 
 // pagesStrictIn: IterPagesStrict's listing of the pages in the scope in.

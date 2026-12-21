@@ -112,3 +112,40 @@ func TestTagRenameSeenNarrowedToDev(t *testing.T) {
 		t.Errorf("main changed by dev's rename:\n%s\nwas\n%s", got, main)
 	}
 }
+
+// A folder below a store's top that can't be listed (dev/sub) refuses the
+// rename of who sees dev (alice), never read as no page there naming the
+// tag: nothing written in any store. Who doesn't see dev (bob) never
+// lists it: his rename goes on, dev left as it was.
+func TestTagRenameSeenRefusesASeenFolderItCantList(t *testing.T) {
+	storeOnDiskOnly(t, "a folder its mode makes unlistable")
+	cn := tagRenameStoresWiki(t)
+	withGroups(t, cn, nil, "alice:dev", "bob")
+	sub := filepath.Join(cn.Cfg.Data, "dev", "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "c.md"), []byte("# C\n\n[[tasks: tag=old]]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(sub, 0o311); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(sub, 0o755) })
+	before := map[string]string{"main": tagRenameSeenFiles(t, cn, "main", "a"), "dev": tagRenameSeenFiles(t, cn, "dev", "b")}
+	ph := sharedtest.HoldPages(t, cn)
+	if done, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err == nil || !strings.Contains(err.Error(), "can't be listed") {
+		t.Errorf("alice's rename: %v, %+v", err, done)
+	}
+	for key, page := range map[string]string{"main": "a", "dev": "b"} {
+		if got := tagRenameSeenFiles(t, cn, key, page); got != before[key] {
+			t.Errorf("%s changed:\n%s\nwas\n%s", key, got, before[key])
+		}
+	}
+	if done, err := cn.RenameTagOp(ph, access.AsUser("bob"), "old", "new", false, ""); err != nil || len(done.Pages) != 1 {
+		t.Errorf("bob's rename: %v, %+v", err, done)
+	}
+	if got := tagRenameSeenFiles(t, cn, "dev", "b"); got != before["dev"] {
+		t.Errorf("dev changed by bob's rename:\n%s\nwas\n%s", got, before["dev"])
+	}
+}

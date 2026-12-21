@@ -226,9 +226,11 @@ func (cn *Content) tagSeenInPages(pages []pagefiles.PageFile, old string) (texts
 	return texts, seen, shared, nil
 }
 
-// TagOwners: whose tasks a rename of a tag user sees writes: never an
-// owner whose tasks user doesn't see (tagSeenOwners), so that what the
-// rename writes is read by the same test as what it reads.
+// TagOwners: whose tasks a rename of a tag user sees writes, among those
+// readTagFiles reads: OwnersWritten asks SeesTasksAt, a user's private
+// spaces are those their settings keep, and the shared owner alone is
+// for who has no private folder (Zonewiki itself; a visitor writes no
+// task, MayWriteTasks).
 func (cn *Content) TagOwners(user access.Asker, shared bool) []access.Owner {
 	owners := []access.Owner{taskmodel.SharedOwner()}
 	if cn.PrivateFolder(user) != "" {
@@ -242,7 +244,7 @@ func (cn *Content) TagOwners(user access.Asker, shared bool) []access.Owner {
 	if shared {
 		owners = cn.OwnersWritten(user)
 	}
-	return cn.tagSeenOwners(user, owners)
+	return owners
 }
 
 // tagPlanChanges: the plan's pages and its owners' tasks with the tag

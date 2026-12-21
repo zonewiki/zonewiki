@@ -1036,11 +1036,11 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 // SeenFolders: the folders whose pages user sees, for what opens the files
 // itself rather than through VisiblePages (grep_wiki's git grep, which is
 // told these and no other): "" for the wiki's top and each folder at the
-// top whose place they see (the main space's; under SpaceStores a
-// store's), and in a folder that holds places' folders (holdsFolders:
-// spaces/; under SpaceStores ~) the folders of the places user sees
-// (PlaceOf, which judges in lower case: a hand-made Spaces/~/Alice/ is
-// alice's, and only alice's).
+// top that is the main space's, where they are in it, and in spaces/ the
+// folders of the places user sees (PlaceOf, which judges in lower case: a
+// hand-made Spaces/~/Alice/ is alice's, and only alice's); under
+// SpaceStores the folders of the stores whose place they see
+// (seenStores).
 // Slash-separated, relative to the wiki, as they are on disk: the store's
 // folders that hold something (Pages.Folders). Zonewiki's own folders
 // (_…, .…) are none of them, and the caller leaves them out below these
@@ -1048,6 +1048,9 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 // rather than searched unasked. A folder that couldn't be listed is the
 // error, and none of them: what reads them refuses (the grep).
 func (ac *Access) SeenFolders(user Asker) ([]string, error) {
+	if ac.Layout() == place.SpaceStores {
+		return ac.seenStores(user), nil
+	}
 	var out []string
 	main := ac.PlaceOf("page") // the main space's, whose folder is the wiki's top
 	if ac.Sees(main, user) {
@@ -1058,14 +1061,14 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 		return nil, err
 	}
 	for _, name := range top {
-		if !ac.holdsFolders(name) {
-			if ac.Sees(ac.PlaceOf(name+"/page"), user) {
+		if p := ac.PlaceOf(name + "/page"); p.Shared() {
+			if ac.Sees(p, user) {
 				out = append(out, name)
 			}
 			continue
 		}
-		// spaces/ (under SpaceStores ~): its folders are places, each its
-		// own, and so are those in its users' folder.
+		// spaces/: its folders are places, each its own, and so are those
+		// in spaces/~.
 		in, err := ac.seenPlacesIn(user, name)
 		if err != nil {
 			return nil, err
@@ -1073,6 +1076,22 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 		out = append(out, in...)
 	}
 	return out, nil
+}
+
+// seenStores: SeenFolders under SpaceStores, the folder of each store the
+// wiki is kept in (HistoryKeys) whose place user sees, by its key alone:
+// no store is listed for it, so a store of a place they don't see, one
+// that can't be listed too, is never looked at (a tag's rename isn't
+// refused for it); a seen store that can't be listed is the error of
+// what then lists it.
+func (ac *Access) seenStores(user Asker) []string {
+	var out []string
+	for _, key := range ac.HistoryKeys() {
+		if key != "" && ac.Sees(ac.PlaceOf(string(key)+"/page"), user) {
+			out = append(out, string(key))
+		}
+	}
+	return out
 }
 
 // seenPlacesIn: the folders in dir (spaces/ as on disk) whose place user
@@ -1104,8 +1123,8 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 // read it as a whole (grep_wiki, a tag's rename): the folders of
 // SeenFolders, each with all below it, and where the wiki's top is one,
 // the pages there but those user doesn't see (UnseenAtTop: a page named
-// spaces is no one's), left out. No folder: the zero Scope, which reads nothing. A
-// listing that failed is the error, never fewer folders or fewer pages
+// spaces is no one's), left out. No folder: the zero Scope, which reads
+// nothing. A listing that failed is the error, never fewer folders or fewer pages
 // left out: what reads it refuses.
 func (ac *Access) SeenScope(user Asker) (storage.Scope, error) {
 	folders, err := ac.SeenFolders(user)
