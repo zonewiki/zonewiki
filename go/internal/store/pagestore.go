@@ -88,10 +88,15 @@ func (st *Store) newRouter(rules storage.NameRules) *router.Router {
 // Unversioned, whose Writers they name) and its answer to NoRepository;
 // or the store openStore names, whose pages have no files and whose
 // landings do what the git store's hooks do (diskless): the one store
-// "" alone (D5: SQLite keeps a wiki whole).
+// "" alone (D5: SQLite keeps a wiki whole). A store that can't be opened
+// (unopenableErr: listed, its folder without a repository) answers why,
+// before anything opens its folder.
 func (st *Store) openKept(key router.Key, prefix string, rules storage.NameRules) (storage.Store, error) {
 	if openStore != nil {
 		return st.openBare(key, prefix, rules)
+	}
+	if err := st.unopenableErr(key); err != nil {
+		return nil, err
 	}
 	r := st.repoOf(key)
 	return gitstore.Open(r.dir(), rules, gitstore.Options{Drafts: &r.drafts, NoRepository: r.noRepositoryOf(r.dir())})

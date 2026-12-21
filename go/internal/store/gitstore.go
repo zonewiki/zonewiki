@@ -234,7 +234,8 @@ func (r *repo) noteSetUp() {
 // history to read. A repository gone from under the running server is no
 // proof of none: false, and its history's reads fail (H2). A key not
 // among the wiki's stores has none. An error where .git can't be looked
-// at. The one rule for a live repository: a store's history (its Log),
+// at, and for a store that can't be opened (noRepositoryIn). The one
+// rule for a live repository: a store's history (its Log),
 // the tasks' mark and zonewiki export ask it (repo.noRepositoryIn).
 func (st *Store) NoRepository(key storage.StoreKey) (bool, error) {
 	if !slices.Contains(st.storeKeys(), key) {
@@ -249,8 +250,13 @@ func (st *Store) NoRepository(key storage.StoreKey) (bool, error) {
 // (gitstore.Options.NoRepository, bound to it at open: the folder read
 // then, not at each Log, which may run on another goroutine while a test
 // points the wiki elsewhere). Set up is this repository's own: another's
-// GitSetup is no answer for it.
+// GitSetup is no answer for it. A store that can't be opened
+// (unopenableErr) answers why: its folder without .git is no proof of no
+// history.
 func (r *repo) noRepositoryIn(data string) (bool, error) {
+	if err := r.st.unopenableErr(r.key); err != nil {
+		return false, err
+	}
 	r.setUp.Lock()
 	set := r.setUp.dir != "" && r.setUp.dir == data
 	r.setUp.Unlock()

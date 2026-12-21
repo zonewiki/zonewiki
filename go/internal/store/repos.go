@@ -105,8 +105,18 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 // than the one it lands in is refused from now on (otherStoresNamed), so
 // every test on such a wiki checks Zonewiki's words.
 func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) {
+	st.setLayout(layout, keys, true)
+}
+
+// setLayout: the wiki kept from now on in the stores keys under layout,
+// none of them unopenable, a message naming another store's rel refused
+// or not (namesRefused); the pages opened again at the next call
+// (OpenPages), the router before closed. SplitStores and TakeFolder
+// alone call it.
+func (st *Store) setLayout(layout place.StoreLayout, keys []storage.StoreKey, namesRefused bool) {
 	st.repos.Lock()
-	st.repos.layout, st.repos.keys, st.repos.namesRefused = layout, slices.Clone(keys), true
+	st.repos.layout, st.repos.keys, st.repos.namesRefused = layout, slices.Clone(keys), namesRefused
+	st.repos.unopenable = nil
 	st.repos.Unlock()
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
@@ -179,13 +189,15 @@ func (st *Store) Layout() place.StoreLayout {
 	return st.repos.layout
 }
 
-// storeKeys: the wiki's stores, a copy: those a test set (repos.keys),
-// or the one "" of a wiki kept whole. With layoutOf, the one source of
-// the repositories' table and the router's.
+// storeKeys: the wiki's stores, a copy: those a test set or the scan
+// found (repos.keys), or the one "" of a wiki kept whole; under
+// SpaceStores none before the scan, never "" (the wiki's top, which no
+// store's repository is). With layoutOf, the one source of the
+// repositories' table and the router's.
 func (st *Store) storeKeys() []storage.StoreKey {
 	st.repos.Lock()
 	defer st.repos.Unlock()
-	if len(st.repos.keys) == 0 {
+	if len(st.repos.keys) == 0 && st.repos.layout != place.SpaceStores {
 		return []storage.StoreKey{""}
 	}
 	return slices.Clone(st.repos.keys)

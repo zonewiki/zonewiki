@@ -46,13 +46,16 @@ type Store struct {
 	// time it is asked for (repoOf), and how the wiki is split among them:
 	// layout (place.StoreOf's), and keys, those a start sets up and packs
 	// (none: the one ""), and whether a message naming another store's
-	// rel is refused (namesRefused, a test's split wiki: otherStoresNamed).
+	// rel is refused (namesRefused, a test's split wiki: otherStoresNamed),
+	// and why each key that can't be opened can't (unopenable: listed,
+	// its folder without a repository; scanStores).
 	// Its own lock, held over the table alone.
 	repos struct {
 		sync.Mutex
 		layout       place.StoreLayout
 		keys         []storage.StoreKey
 		namesRefused bool
+		unopenable   map[storage.StoreKey]error
 		by           map[storage.StoreKey]*repo
 	}
 
