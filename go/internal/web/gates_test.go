@@ -881,11 +881,19 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Before the naming, /setup says nothing of git's error (a server path)
+// where the history can't be read: the old format's naming asks it
+// (HadUsersBefore); a wiki of a repository per space never does
+// (NamingRefused). On onestore-tests.md, left as it was.
+func TestSetupSaysNoGitErrorsDetail(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a .git git can't read")
-	wk, _ = wikitest.ConfigWiki(t, "")
+	var w *httptest.ResponseRecorder
+	wk, _ := wikitest.ConfigWiki(t, "")
 	wk.Store.Cfg.Caps.History = true
-	sv = web(wk)
-	git := filepath.Join(wk.Store.Cfg.Data, "main", ".git") // main's repository
+	sv := web(wk)
+	git := filepath.Join(wk.Store.Cfg.Data, ".git")
 	if err := os.RemoveAll(git); err != nil {
 		t.Fatal(err)
 	}

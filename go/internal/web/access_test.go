@@ -55,7 +55,6 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	wikitest.OnDiskOnly(t, "links on the way to an upload")
 	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice", "bob")
 	root := wk.Store.Cfg.Data
 	for _, dir := range []string{layouttest.Uploads(layouttest.Main), layouttest.Uploads(layouttest.Own("alice")), layouttest.Own("bob")} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {
@@ -75,6 +74,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	wikitest.WithUsers(t, wk, "alice", "bob") // the stores read again, their folders made above
 	shared, bob, alice := place.Everyone(), wiki.Place{Kind: place.OfUser, Name: "bob"}, wiki.Place{Kind: place.OfUser, Name: "alice"}
 	for _, c := range []struct {
 		p    wiki.Place
@@ -126,7 +126,6 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 // lies in private/ or groups/ at the wiki's top is served to no one.
 func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	for rel, text := range map[string]string{
 		layouttest.Uploads(layouttest.Own("alice"), "a b.png"): "hers", layouttest.Uploads(layouttest.Space("dev"), "d.png"): "the group's",
@@ -135,6 +134,7 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 	} {
 		wikitest.ByHand(t, wk, rel, &text)
 	}
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob") // the stores read again, their folders made above
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 	get := func(user, path string) (int, string) {
