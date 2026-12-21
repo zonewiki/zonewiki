@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -70,6 +71,36 @@ func trailersOfCases() []string {
 	}
 }
 
+// trailersOfURLLine: a line whose key runs straight into "://", which
+// git 2.56 reads as a URL and no trailer, and git 2.43 as a trailer.
+var trailersOfURLLine = regexp.MustCompile(`(?m)^[^\s:]+://`)
+
+// trailersOfCasesFor: trailersOfCases for the git under test. TrailersOf
+// reads as git 2.43 does, the git of Ubuntu's image Zonewiki runs in; a
+// newer git (the tools image's) no longer takes a URL line for a trailer,
+// so there the cases with one are left out, and
+// TestTrailersOfKeepsGit243sURLLine holds TrailersOf to 2.43's reading.
+func trailersOfCasesFor(t *testing.T, git func(input string, args ...string) string) []string {
+	t.Helper()
+	if git("S\n\nhttps://x.example\nTask: a\n", "interpret-trailers", "--parse", "--no-divider") != "" {
+		return trailersOfCases()
+	}
+	t.Log("this git reads a URL line as no trailer, unlike git 2.43: its cases left out")
+	return slices.DeleteFunc(trailersOfCases(), trailersOfURLLine.MatchString)
+}
+
+// TrailersOf reads a line whose key runs straight into "://" as a trailer,
+// as git 2.43 does, whatever git the tests run with.
+func TestTrailersOfKeepsGit243sURLLine(t *testing.T) {
+	got := TrailersOf("Update notes\n\nhttps://x.example/a: b\nTask: a")
+	if want := []Trailer{{"https", "//x.example/a: b"}, {"Task", "a"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("TrailersOf = %q, want %q", got, want)
+	}
+	if !slices.ContainsFunc(trailersOfCases(), trailersOfURLLine.MatchString) {
+		t.Error("no case has a URL line: trailersOfCasesFor leaves nothing out")
+	}
+}
+
 // trailersOfRepo: an empty git repository to run git in, as Zonewiki
 // does (gitrepo), with the trailer config Zonewiki's repositories have.
 func trailersOfRepo(t *testing.T) func(input string, args ...string) string {
@@ -123,7 +154,7 @@ func trailersOfUnfold(v string) string {
 func TestTrailersOfReadsAsGit(t *testing.T) {
 	t.Parallel()
 	git := trailersOfRepo(t)
-	for _, msg := range trailersOfCases() {
+	for _, msg := range trailersOfCasesFor(t, git) {
 		if msg != "" && blankLine(msg, 0) {
 			continue // git log skips a message's leading blank lines, interpret-trailers doesn't: TestMarksOfAMessageAreGitFormats has them
 		}
@@ -206,7 +237,8 @@ func trailersOfMarksRead(t *testing.T, out string, msgs []string) (assistants, t
 func TestMarksOfAMessageAreGitFormats(t *testing.T) {
 	t.Parallel()
 	git := trailersOfRepo(t)
-	msgs := append(trailersOfKinds(), trailersOfCases()...)
+	cases := trailersOfCasesFor(t, git)
+	msgs := append(trailersOfKinds(), cases...)
 	for _, msg := range msgs {
 		git("", "-c", "user.name=t", "-c", "user.email=t@zone", "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", msg)
 	}
@@ -219,10 +251,10 @@ func TestMarksOfAMessageAreGitFormats(t *testing.T) {
 		t.Errorf("only %d co-writers read: the cases weren't written", coWriters)
 	}
 	var ids strings.Builder
-	for _, msg := range trailersOfCases() {
+	for _, msg := range cases {
 		ids.WriteString(trailersOfCommitRaw(git, msg))
 	}
-	trailersOfMarksRead(t, git(ids.String(), "log", "--no-walk=unsorted", "--stdin", "--format=%x1e%x00"+formats), trailersOfCases())
+	trailersOfMarksRead(t, git(ids.String(), "log", "--no-walk=unsorted", "--stdin", "--format=%x1e%x00"+formats), cases)
 }
 
 // A commit's Zone-Move and Zone-Step trailers give its mark the
