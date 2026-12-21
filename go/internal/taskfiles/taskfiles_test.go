@@ -843,3 +843,48 @@ func TestTaskRelRefusesAnEmptyFolderPart(t *testing.T) {
 		}
 	}
 }
+
+// Touches.In: the tasks a file among rels held or holds, in their order;
+// none for no rels.
+func TestTouchesInNamesTheTasksOfThoseFiles(t *testing.T) {
+	ts := Touches{{ID: "a", Rels: []string{"r1"}}, {ID: "b", Rels: []string{"r2", "r3"}}, {ID: "c", Rels: []string{"r1", "r3"}}}
+	if got := ts.In([]string{"r3"}); !slices.Equal(got, []string{"b", "c"}) {
+		t.Errorf("In(r3): %v, want b c", got)
+	}
+	if got := ts.In([]string{"r1", "r2"}); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Errorf("In(r1 r2): %v, want a b c", got)
+	}
+	if got := ts.In(nil); got != nil {
+		t.Errorf("In(none): %v", got)
+	}
+}
+
+// A user's private spaces are their owners too (Owners), not Everyone's;
+// every owner (EveryOwner) has each user's private spaces.
+func TestPrivateSpacesAreOwners(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	f.Spaces = func(user asker.Asker) []string { return map[string][]string{"alice": {"notes", "plans"}}[user.Name] }
+	f.EverySpace = func(user string) []string { return map[string][]string{"bob": {"home"}}[user] }
+	notes, plans := taskmodel.PrivateSpaceOwner("alice", "notes"), taskmodel.PrivateSpaceOwner("alice", "plans")
+	if got := f.Owners(asker.User("alice")); !slices.Equal(got, []Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice"), notes, plans}) {
+		t.Errorf("alice's owners: %v", got)
+	}
+	if got := f.Owners(Everyone); slices.Contains(got, notes) {
+		t.Errorf("Everyone's owners: %v, want no private space", got)
+	}
+	if got := f.EveryOwner(); !slices.Contains(got, taskmodel.PrivateSpaceOwner("bob", "home")) {
+		t.Errorf("every owner: %v, want bob's space home", got)
+	}
+}
+
+// Parsed counts the task files parsed: a read of a file not kept parsed
+// parses it.
+func TestParsedCountsAFileParsed(t *testing.T) {
+	f := newStore(t, "alice")
+	f.putTasks(t, f.OpenPath(taskmodel.SharedOwner()), []*Task{task("s", taskmodel.SharedOwner(), "")})
+	f.ForgetParsed()
+	before := Parsed()
+	if f.Find("s") == nil || Parsed() <= before {
+		t.Errorf("parsed %d before a read, %d after; want more", before, Parsed())
+	}
+}

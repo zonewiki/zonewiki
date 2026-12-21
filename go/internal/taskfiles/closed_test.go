@@ -308,3 +308,31 @@ func TestIdleArchivesAreForgotten(t *testing.T) {
 		t.Errorf("read again: %v", got)
 	}
 }
+
+// An archive is an earlier month's closed file, not this month's nor an
+// open one.
+func TestIsArchiveIsAnEarlierMonthsClosedFile(t *testing.T) {
+	for path, want := range map[string]bool{
+		"_tasks/closed-2026-03.json":                true,
+		"spaces/~/alice/_tasks/closed-2025-12.json": true,
+		"_tasks/closed.json":                        false,
+		"_tasks/tasks.json":                         false,
+		"_tasks/closed-2026-03.json.tmp":            false,
+	} {
+		if got := IsArchive(path); got != want {
+			t.Errorf("IsArchive(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+// Unfiled: a closed task of an earlier month in an owner's closed.json
+// waits to be filed; this month's don't, nor one of an owner not asked.
+func TestUnfiledFindsAnEarlierMonthInClosedJSON(t *testing.T) {
+	f := newStore(t, "alice")
+	f.put(t, "_tasks/closed.json", `[{"id":"s","title":"S","closed_at":"2026-06-01T10:00:00Z"}]`)
+	f.put(t, "spaces/~/alice/_tasks/closed.json", `[{"id":"a","title":"A","closed_at":"2026-05-31T10:00:00Z"}]`)
+	shared, alice := []Owner{taskmodel.SharedOwner()}, []Owner{taskmodel.UserOwner("alice")}
+	if f.Unfiled(shared) || !f.Unfiled(alice) || !f.Unfiled(f.EveryOwner()) {
+		t.Errorf("unfiled: shared %v, alice %v, everyone %v; want alice's alone", f.Unfiled(shared), f.Unfiled(alice), f.Unfiled(f.EveryOwner()))
+	}
+}

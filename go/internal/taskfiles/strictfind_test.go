@@ -2,8 +2,10 @@ package taskfiles
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"zonewiki/internal/taskmodel"
 )
@@ -92,5 +94,42 @@ func TestFindEachStrictFindsEachIDInOneRead(t *testing.T) {
 	before = f.Looked()
 	if found, err := f.FindEachStrict(nil); err != nil || len(found) != 0 || f.Looked() != before {
 		t.Errorf("no ids: %v, %v, %d looked", found, err, f.Looked()-before)
+	}
+}
+
+// Where every file can be read, EveryStrict reads every owner's open
+// tasks, then their closed ones, and IDsLocked their ids in lower case,
+// so an id taken in another case is taken.
+func TestTheStrictReadsReadEveryOwnersTasks(t *testing.T) {
+	f := newStore(t, "alice")
+	f.putTasks(t, f.OpenPath(taskmodel.UserOwner("alice")), []*Task{task("a1", taskmodel.UserOwner("alice"), "")})
+	f.put(t, "spaces/~/alice/_tasks/closed.json", `[{"id":"C2","title":"C","closed_at":"2026-06-01T10:00:00Z"}]`)
+	f.putTasks(t, f.OpenPath(taskmodel.SharedOwner()), []*Task{task("S1", taskmodel.SharedOwner(), "")})
+	got, err := f.EveryStrict()
+	if err != nil || !slices.Equal(ids(got), []string{"S1", "a1", "C2"}) {
+		t.Errorf("EveryStrict: %v, %v; want S1 a1, then C2", ids(got), err)
+	}
+	taken, err := f.IDsLocked()
+	if err != nil || !maps.Equal(taken, map[string]bool{"s1": true, "a1": true, "c2": true}) {
+		t.Errorf("IDsLocked: %v, %v", taken, err)
+	}
+}
+
+// Find looks through the open files, this month's closed ones, then the
+// archives: an archived task is found; an id in another case finds the
+// task (one folder on a file system that ignores case), the exact id
+// first where both are there; an id no file holds is nil.
+func TestFindReachesTheArchivesAndAnotherCase(t *testing.T) {
+	f := newStore(t, "alice")
+	f.putTasks(t, f.OpenPath(taskmodel.SharedOwner()), []*Task{task("Ab", taskmodel.SharedOwner(), ""), task("ab", taskmodel.SharedOwner(), "")})
+	f.putTasks(t, f.ArchivePath(taskmodel.UserOwner("alice"), "2026-03"), []*Task{task("old", taskmodel.UserOwner("alice"), "2026-03-02T10:00:00Z")})
+	for id, want := range map[string]string{"ab": "ab", "Ab": "Ab", "AB": "Ab", "old": "old", "OLD": "old", "none": ""} {
+		got := ""
+		if tk := f.Find(id); tk != nil {
+			got = tk.ID
+		}
+		if got != want {
+			t.Errorf("Find(%q): %q, want %q", id, got, want)
+		}
 	}
 }

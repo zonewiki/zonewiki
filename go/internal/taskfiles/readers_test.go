@@ -158,3 +158,32 @@ func TestNoMayWriteRefuses(t *testing.T) {
 		}
 	}
 }
+
+// A task in its owner's open file and closed.json at once (a write that
+// stopped between them) is read once, its newer copy: the closed one
+// where nothing tells them apart, the open one where its history is
+// later; Open has it only where the open copy wins.
+func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
+	for _, openWins := range []bool{false, true} {
+		f := newStore(t, "alice")
+		open := `[{"id":"x","title":"X"}]`
+		if openWins {
+			open = `[{"id":"x","title":"X","history":[{"at":"2026-06-02T10:00:00Z","event":"edited"}]}]`
+		}
+		f.put(t, "spaces/~/alice/_tasks/tasks.json", open)
+		f.put(t, "spaces/~/alice/_tasks/closed.json", `[{"id":"x","title":"X","closed_at":"2026-06-01T10:00:00Z"}]`)
+		alice := asker.User("alice")
+		var copies []bool
+		for _, tk := range f.All(alice) {
+			if tk.ID == "x" {
+				copies = append(copies, tk.IsOpen())
+			}
+		}
+		if !slices.Equal(copies, []bool{openWins}) {
+			t.Errorf("open copy newer %v: All reads x as open %v, want once", openWins, copies)
+		}
+		if got := slices.ContainsFunc(f.Open(alice), func(tk *Task) bool { return tk.ID == "x" }); got != openWins {
+			t.Errorf("open copy newer %v: Open has x %v", openWins, got)
+		}
+	}
+}
