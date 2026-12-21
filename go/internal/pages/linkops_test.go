@@ -2,6 +2,7 @@ package pages
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -151,18 +152,19 @@ func TestLinkNewOpLeavesALinkItMayNotShare(t *testing.T) {
 	}
 }
 
-// A link to a new shared page, on one of alice's private pages or on a
-// page of a space she writes in, points at the page in that folder; whoever
-// doesn't see the page, reads its space alone, or asks for a page that
-// would be no shared one, or is there already, is refused and the page is
-// left as it was.
+// A link to a new shared page by its address (/page/main/plan: a bare
+// [[plan]] names a page of the linking page's own space), on one of
+// alice's private pages or on a page of a space she writes in, points at
+// the page in that folder; whoever doesn't see the page, reads its space
+// alone, or asks for a page that would be no shared one, or is there
+// already, is refused and the page is left as it was.
 func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, bob, vera := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("vera")
-	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "/main/plan")
-	dev := moveLinkPage(t, cn, layouttest.Space("dev", "notes"), "/main/plan")
+	own := linkOpsHrefPage(t, cn, layouttest.Own("alice", "notes"), "main/plan")
+	dev := linkOpsHrefPage(t, cn, layouttest.Space("dev", "notes"), "main/plan")
 	main := moveLinkPage(t, cn, "main/notes", "plan")
 	writeTestPage(t, cn, layouttest.Own("alice", "there.md"))
 	moveLinkPage(t, cn, layouttest.Own("alice", "other"), "there")
@@ -175,9 +177,9 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		file      string
 		whyRefuse string
 	}{
-		{bob, layouttest.Own("alice", "notes"), "plan", refusal.RefusedNotFound, own, "bob doesn't see alice's private page"},
-		{vera, layouttest.Space("dev", "notes"), "plan", 0, dev, "vera reads dev alone"},
-		{alice, "main/notes", "plan", refusal.RefusedNotFound, main, "the main space's page is a shared one"},
+		{bob, layouttest.Own("alice", "notes"), "main/plan", refusal.RefusedNotFound, own, "bob doesn't see alice's private page"},
+		{vera, layouttest.Space("dev", "notes"), "main/plan", 0, dev, "vera reads dev alone"},
+		{alice, "main/notes", "main/plan", refusal.RefusedNotFound, main, "the main space's page is a shared one"},
 		{alice, layouttest.Own("alice", "notes"), layouttest.Space("dev", "plan"), 0, own, "dev/plan is no shared page"},
 		{alice, layouttest.Own("alice", "other"), "there", 0, "", "~/alice/home/there is there already"},
 		{alice, layouttest.Own("alice", "missing"), "plan", refusal.RefusedNotFound, "", "no page on"},
@@ -191,33 +193,40 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		}
 	}
 
-	// A bare link names the page of its own space already: that page is the
-	// one to make, the link as it is; one from the top stays, refused.
-	bareOwn, bareDev := moveLinkPage(t, cn, layouttest.Own("alice", "bare"), "plan"), moveLinkPage(t, cn, layouttest.Space("dev", "bare"), "plan")
 	for _, c := range []struct {
-		who            access.Asker
-		on, bare, want string
-		file, bareFile string
+		who      access.Asker
+		on, want string
+		file     string
 	}{
-		{alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "bare"), layouttest.Own("alice", "plan"), own, bareOwn},
-		{alice, layouttest.Space("dev", "notes"), layouttest.Space("dev", "bare"), layouttest.Space("dev", "plan"), dev, bareDev},
+		{alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), own},
+		{alice, layouttest.Space("dev", "notes"), layouttest.Space("dev", "plan"), dev},
 	} {
-		if target, err := cn.LinkNewOp(ph, c.who, c.on, "main/plan"); err == nil || storeFile(t, cn, c.file) != before[c.file] {
-			t.Errorf("%s on %s, linked from the top: %q, %q; want refused, unchanged", c.who.Name, c.on, target, storeFile(t, cn, c.file))
+		// One from the top stays, refused; a bare link names the page of its
+		// own space already: that page is the one to make, the link as it is.
+		onTop, onBare := path.Dir(c.on)+"/ontop", path.Dir(c.on)+"/bare"
+		topFile, bareFile := moveLinkPage(t, cn, onTop, "/main/plan"), moveLinkPage(t, cn, onBare, "plan")
+		if target, err := cn.LinkNewOp(ph, c.who, onTop, "main/plan"); err == nil || storeFile(t, cn, topFile) != "# Notes\n\nSee [[/main/plan]].\n" {
+			t.Errorf("%s on %s, linked from the top: %q, %q; want refused, unchanged", c.who.Name, onTop, target, storeFile(t, cn, topFile))
 		}
-		target, err := cn.LinkNewOp(ph, c.who, c.bare, "main/plan")
+		if target, err := cn.LinkNewOp(ph, c.who, onBare, "main/plan"); err != nil || target != c.want {
+			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, onBare, target, err, c.want)
+		}
+		if got := storeFile(t, cn, bareFile); got != "# Notes\n\nSee [[plan]].\n" {
+			t.Errorf("%s: the link changed: %q", onBare, got)
+		}
+		target, err := cn.LinkNewOp(ph, c.who, c.on, "main/plan")
 		if err != nil || target != c.want {
-			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.bare, target, err, c.want)
+			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.on, target, err, c.want)
 		}
-		if got := storeFile(t, cn, c.bareFile); got != "# Notes\n\nSee [[plan]].\n" {
-			t.Errorf("%s: the link changed: %q", c.bare, got)
+		if got := storeFile(t, cn, c.file); got != "# Notes\n\nSee [plan](/page/"+c.want+").\n" {
+			t.Errorf("%s: the link isn't repointed: %q", c.on, got)
 		}
 		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))); err == nil || storeHas(cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))) {
 			t.Errorf("%s: the new page is made before its editor saves", c.want)
 		}
 	}
 	// A page with no link to the slug is refused, unwritten.
-	if _, err := cn.LinkNewOp(ph, alice, layouttest.Own("alice", "there"), "plan"); err == nil {
+	if _, err := cn.LinkNewOp(ph, alice, layouttest.Own("alice", "there"), "main/plan"); err == nil {
 		t.Error("a page without a link to plan: not refused")
 	}
 	// Nor is a page of no space of its own, every user's guide that dana
@@ -228,15 +237,9 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	}
 	// Nor is one whose only link is from the top, with code in its words:
 	// the page as it was, not a word of it masked (mdtext.MaskTopLinks).
-	top := moveLinkPage(t, cn, layouttest.Space("dev", "top"), "/plan|`p`")
-	if _, err := cn.LinkNewOp(ph, alice, layouttest.Space("dev", "top"), "plan"); err == nil || storeFile(t, cn, top) != "# Notes\n\nSee [[/plan|`p`]].\n" {
-		t.Errorf("a page linking [[/plan]] alone: %v, %q; want refused, unchanged", err, storeFile(t, cn, top))
-	}
-	// Nor one whose "[[plan|" is words before a link from the top, no link
-	// itself (mdtext.WikilinkRE takes the inner one): left as it was.
-	nest := moveLinkPage(t, cn, layouttest.Space("dev", "nest"), "plan|[[/x]]")
-	if _, err := cn.LinkNewOp(ph, alice, layouttest.Space("dev", "nest"), "plan"); err == nil || storeFile(t, cn, nest) != "# Notes\n\nSee [[plan|[[/x]]]].\n" {
-		t.Errorf("a page whose [[plan| is words: %v, %q; want refused, unchanged", err, storeFile(t, cn, nest))
+	top := moveLinkPage(t, cn, layouttest.Space("dev", "top"), "/main/plan|`p`")
+	if _, err := cn.LinkNewOp(ph, alice, layouttest.Space("dev", "top"), "main/plan"); err == nil || storeFile(t, cn, top) != "# Notes\n\nSee [[/main/plan|`p`]].\n" {
+		t.Errorf("a page linking [[/main/plan]] alone: %v, %q; want refused, unchanged", err, storeFile(t, cn, top))
 	}
 }
 
@@ -259,11 +262,11 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 		kind         refusal.Refusal
 		why          string
 	}{
-		{alice, layouttest.Own("alice", "notes"), "plan", layouttest.Space("far", "plan"), 0, "alice isn't in far"},
-		{alice, layouttest.Own("alice", "notes"), "plan", layouttest.Space("dev", "nothere"), 0, "no such page"},
-		{alice, layouttest.Own("alice", "notes"), "x", layouttest.Space("dev", "x"), 0, "x is there: no missing page"},
-		{&shared.Req{User: access.AsUser("bob")}, layouttest.Own("alice", "notes"), "plan", layouttest.Space("far", "plan"), refusal.RefusedNotFound, "bob doesn't see alice's page"},
-		{alice, layouttest.Own("alice", "gone"), "plan", layouttest.Space("dev", "plan"), refusal.RefusedNotFound, "no page on"},
+		{alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), layouttest.Space("far", "plan"), 0, "alice isn't in far"},
+		{alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), layouttest.Space("dev", "nothere"), 0, "no such page"},
+		{alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "x"), layouttest.Space("dev", "x"), 0, "x is there: no missing page"},
+		{&shared.Req{User: access.AsUser("bob")}, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), layouttest.Space("far", "plan"), refusal.RefusedNotFound, "bob doesn't see alice's page"},
+		{alice, layouttest.Own("alice", "gone"), layouttest.Own("alice", "plan"), layouttest.Space("dev", "plan"), refusal.RefusedNotFound, "no page on"},
 	} {
 		err := cn.RelinkOp(ph, c.rq, c.on, c.slug, c.to)
 		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
@@ -276,24 +279,30 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	// A page in a space alice isn't in is refused as a page that isn't
 	// there is, in words and in kind (its status): the answer doesn't tell
 	// her it's there.
-	far := cn.RelinkOp(ph, alice, layouttest.Own("alice", "notes"), "plan", layouttest.Space("far", "plan"))
-	none := cn.RelinkOp(ph, alice, layouttest.Own("alice", "notes"), "plan", layouttest.Space("dev", "nothere"))
+	far := cn.RelinkOp(ph, alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), layouttest.Space("far", "plan"))
+	none := cn.RelinkOp(ph, alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), layouttest.Space("dev", "nothere"))
 	farRf, farOk := refusal.RefusalOf(far)
 	noneRf, noneOk := refusal.RefusalOf(none)
 	if !farOk || !noneOk || farRf.Kind != noneRf.Kind || strings.ReplaceAll(far.Error(), layouttest.Space("far", "plan"), "T") != strings.ReplaceAll(none.Error(), layouttest.Space("dev", "nothere"), "T") {
 		t.Errorf("far's page: %v; a page that isn't there: %v", far, none)
 	}
+	// A page whose "[[plan|" is words before a link from the top, no link
+	// itself (mdtext.WikilinkRE takes the inner one), is left as it was.
+	nest := moveLinkPage(t, cn, layouttest.Own("alice", "nest"), "plan|[[/x]]")
+	if err := cn.RelinkOp(ph, alice, layouttest.Own("alice", "nest"), layouttest.Own("alice", "plan"), layouttest.Space("dev", "plan")); err == nil || storeFile(t, cn, nest) != "# Notes\n\nSee [[plan|[[/x]]]].\n" {
+		t.Errorf("a page whose [[plan| is words: %v, %q; want refused, unchanged", err, storeFile(t, cn, nest))
+	}
 	// Who reads the page's space alone doesn't point its links: refused
 	// as read-only at the write, not before it, and the page unwritten.
-	dev := moveLinkPage(t, cn, layouttest.Space("dev", "notes"), "plan")
+	dev := moveLinkPage(t, cn, layouttest.Space("dev", "notes"), "missing/plan")
 	devWas := storeFile(t, cn, dev)
-	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("vera")}, layouttest.Space("dev", "notes"), "plan", layouttest.Space("dev", "plan")); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
+	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("vera")}, layouttest.Space("dev", "notes"), layouttest.Space("dev", "missing", "plan"), layouttest.Space("dev", "plan")); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
 		t.Errorf("vera, who reads dev alone: %v, %q", err, storeFile(t, cn, dev))
 	}
-	if err := cn.RelinkOp(ph, alice, layouttest.Own("alice", "notes"), "plan", layouttest.Space("dev", "plan")); err != nil {
+	if err := cn.RelinkOp(ph, alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), layouttest.Space("dev", "plan")); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, own); !strings.Contains(got, "[[dev/plan|plan]]") {
+	if got := storeFile(t, cn, own); !strings.Contains(got, "[[/dev/plan|plan]]") {
 		t.Errorf("the link isn't repointed: %q", got)
 	}
 }
@@ -334,4 +343,12 @@ func TestRewritePageLinksKeepsALinkFromTheTop(t *testing.T) {
 	if got := cn.RewritePageLinks(text, "main/idea", "main/ideas/new", "main/notes", ""); got != want {
 		t.Errorf("rename %q, want %q", got, want)
 	}
+}
+
+// linkOpsHrefPage: moveLinkPage, its link a markdown one to the address
+// of the page target.
+func linkOpsHrefPage(t *testing.T, cn *Pages, slug, target string) string {
+	t.Helper()
+	storeByHand(t, cn, slug+".md", storeText("# Notes\n\nSee [plan](/page/"+target+").\n"))
+	return filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
 }

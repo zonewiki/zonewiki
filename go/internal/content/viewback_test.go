@@ -14,10 +14,13 @@ import (
 )
 
 // A tag's or a list's rename gives the task files' view back before its
-// commit, with every file of the rename written: a reader of tasks while
-// the rename's landing is stopped at its commit step (Store.Steps, under
-// the commit lock) doesn't wait for git, and sees the new name on every
-// task, in the list's file and in alice's own.
+// commit, with every file of the rename in that store written: a reader
+// of tasks while the rename's landing is stopped at its commit step
+// (Store.Steps, under the commit lock) doesn't wait for git, and sees the
+// new name on every task of a store written, the old one on every task of
+// a store whose part comes later (a tag's rename over the garden's and
+// alice's own is a commit in each: docs/spec/tasks.md, Renaming a tag),
+// never some of one store's.
 func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		t.Skip("the accepted pending-registry window (A list's registry lands with the write that changes it, docs/spec/tasks.md; accepted 2026-12-13): on SQLite the landing's commit step falls inside it, so a reader there sees the new list's name before the rename's task files land")
@@ -26,16 +29,17 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 	alice := access.AsUser("alice")
 	for _, c := range []struct {
 		name    string
+		parts   int // the stores its task files lie in: a commit each
 		rename  func(ph shared.PagesHeld, cn *Content, ref string) error
 		renamed func(task *access.Task, ref string) bool
 	}{
-		{"tag", func(ph shared.PagesHeld, cn *Content, _ string) error {
+		{"tag", 2, func(ph shared.PagesHeld, cn *Content, _ string) error {
 			_, err := cn.RenameTagOp(ph, alice, "foo", "zebra", false, "")
 			return err
 		}, func(task *access.Task, _ string) bool {
 			return slices.Equal(task.Tags, []string{"zebra"})
 		}},
-		{"list", func(ph shared.PagesHeld, cn *Content, ref string) error {
+		{"list", 1, func(ph shared.PagesHeld, cn *Content, ref string) error {
 			_, err := cn.RenameListOp(ph, alice, ref, "flowers", "")
 			return err
 		}, func(task *access.Task, ref string) bool {
@@ -50,43 +54,60 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			listed, own := jsonobj.Obj{}, jsonobj.Obj{}
+			listed, more, own := jsonobj.Obj{}, jsonobj.Obj{}, jsonobj.Obj{}
 			listed.Set("title", "Water")
 			listed.Set("tags", []string{"foo"})
 			listed.Set("list", ref)
+			more.Set("title", "Weed")
+			more.Set("tags", []string{"foo"})
+			more.Set("list", ref)
 			own.Set("title", "Sow")
 			own.Set("tags", []string{"foo"})
-			for _, data := range []jsonobj.Obj{listed, own} {
+			for _, data := range []jsonobj.Obj{listed, more, own} {
 				if _, err := cn.CreateTask(alice, data, "Create task"); err != nil {
 					t.Fatal(err)
 				}
 			}
-			reached, goOn := make(chan bool, 1), make(chan bool)
-			var once sync.Once
+			// Each part of the rename (one per store its files lie in) stops at
+			// its commit until goOn.
+			reached, goOn, over := make(chan store.Landing), make(chan bool), make(chan bool)
 			cn.Store.Steps = func(step store.Step, l store.Landing) error {
 				if step == store.StepCommit && viewBackOfTasks(l) {
-					once.Do(func() {
-						reached <- true
+					select {
+					case reached <- l:
 						<-goOn
-					})
+					case <-over:
+					}
 				}
 				return nil
 			}
-			goOnce := sync.OnceFunc(func() { close(goOn) })
-			defer goOnce()
+			endOnce := sync.OnceFunc(func() { close(over); close(goOn) })
+			defer endOnce()
 			renamed := make(chan error, 1)
 			go func() { renamed <- c.rename(ph, cn, ref) }()
-			viewBackWait(t, reached, "the rename's commit")
-			read := make(chan []*access.Task, 1)
-			go func() { read <- cn.TaskFiles.All(alice) }()
-			tasks := viewBackWait(t, read, "a task read during the rename's commit")
-			if len(tasks) != 2 {
-				t.Errorf("read %d tasks, want 2", len(tasks))
-			}
-			for _, task := range tasks {
-				if !c.renamed(task, ref) {
-					t.Errorf("%s during the commit: tags %v, list %q", task.Title, task.Tags, task.List)
+			placed := map[bool]bool{} // garden's store, alice's: its part's files are in place
+			for part := 1; part <= c.parts; part++ {
+				if part > 1 {
+					goOn <- true
 				}
+				l := viewBackWait(t, reached, "the rename's commit")
+				for _, w := range l.Writes {
+					placed[strings.HasPrefix(w.Rel, "garden/")] = true
+				}
+				read := make(chan []*access.Task, 1)
+				go func() { read <- cn.TaskFiles.All(alice) }()
+				tasks := viewBackWait(t, read, "a task read during the rename's commit")
+				if len(tasks) != 3 {
+					t.Errorf("read %d tasks, want 3", len(tasks))
+				}
+				for _, task := range tasks {
+					if want := c.parts == 1 || placed[task.List != ""]; c.renamed(task, ref) != want {
+						t.Errorf("%s during the commit of part %d: tags %v, list %q; want renamed %v", task.Title, part, task.Tags, task.List, want)
+					}
+				}
+			}
+			if c.parts > 1 && len(placed) != 2 {
+				t.Errorf("the parts wrote the stores %v, want garden's and alice's", placed)
 			}
 			if c.name == "list" { // the list's registry is written before the view goes back too
 				lists := make(chan map[string]tasksyntax.ListInfo, 1)
@@ -99,7 +120,7 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 					t.Error("the lists read during the commit don't name the renamed list")
 				}
 			}
-			goOnce()
+			endOnce()
 			if err := viewBackWait(t, renamed, "the rename"); err != nil {
 				t.Fatal(err)
 			}
