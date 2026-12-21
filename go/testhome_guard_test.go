@@ -23,9 +23,10 @@ import (
 // _test.go file (a helper, a test's table) or in wikitest is followed into
 // its declaration, and what that reaches counts. The fixtures
 // (testHomeFixtures), which make the wiki, store, access, content, search,
-// tools or web under test, and layouttest, which spells the test paths,
-// are neither counted nor followed: counted, every wiki test would name
-// the wiki. A test that reaches something of P
+// tools or web under test, layouttest, which spells the test paths, and
+// branchlocktest, which locks a branch against commits, are neither counted
+// nor followed: counted, every wiki test would name the wiki, and a test
+// locking a branch would seem to reach a folder its package doesn't import. A test that reaches something of P
 // belongs; one that reaches nothing of P and only packages P imports
 // fails, naming the one of them that imports the others. One that reaches nothing of
 // Zonewiki's (the standard library only) isn't flagged, nor one that reaches
@@ -128,6 +129,7 @@ var testHomeToday = map[string]string{
 	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                          "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
 	"internal/content TestTheMetaEntrySaysWhatItSaidOfTheEmbeds":                     "names pages' code only, and reads what the tasks' kinds find in a page, which content.New hands to the pages (testPages gives them none)",
 	"internal/content TestAMainSpaceRenameRepointsHerPrivateLink":                    pagesAndTasksInContent,
+	"internal/content TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover":        pagesAndTasksInContent,
 	"internal/content TestAMoveRepointsTheMoversOwnLinks":                            pagesAndTasksInContent,
 	"internal/content TestAMovedPageAndANoteKeepTheirListsThroughTheKinds":           pagesAndTasksInContent,
 	"internal/content TestAMovedPageKeepsItsLists":                                   pagesAndTasksInContent,
@@ -448,8 +450,8 @@ func (g *testHomeGraph) reach(n ast.Node, named map[string]bool, seen map[ast.No
 		}
 		file := g.shared.s.fset.Position(obj.Pos()).Filename
 		dir := filepath.ToSlash(filepath.Dir(file))
-		if testHomeFixtures[dir+" "+obj.Name()] || dir == "internal/layouttest" {
-			return true // layouttest only spells the layout's paths: it is no home
+		if testHomeFixtures[dir+" "+obj.Name()] || dir == "internal/layouttest" || dir == "internal/branchlocktest" {
+			return true // layouttest only spells the layout's paths, branchlocktest only locks a branch: neither is a home
 		}
 		if strings.HasSuffix(file, "_test.go") || testHomeHelpers[dir] {
 			d := g.decls[obj.Pos()]
