@@ -37,11 +37,11 @@ def test_only_me_makes_a_private_space_whose_home_says_it_is_hers_alone(client, 
     assert resp.status_code == 303 and resp.headers["Location"] == "/private/journal?made"
     assert (wiki / layout.member_list("~alice/journal")).read_text() == f"title = {TITLE}\n", "the members not read"
     assert not (wiki / ".zone/spaces.log").exists() or "journal" not in (wiki / ".zone/spaces.log").read_text()
-    assert until(lambda: client.get("/private/journal?made", headers=HOST).headers.get("Location") == f"/page/{layout.own('alice', 'journal', 'index')}")
-    page = body(client.get(f"/page/{layout.own('alice', 'journal', 'index')}", headers=HOST))
+    assert until(lambda: client.get("/private/journal?made", headers=HOST).headers.get("Location") == f"/page/{layout.private('alice', 'journal', 'index')}")
+    page = body(client.get(f"/page/{layout.private('alice', 'journal', 'index')}", headers=HOST))
     assert TITLE in page and "seen by you alone" in page
     sign_in(client, "bob")
-    assert client.get(f"/page/{layout.own('alice', 'journal', 'index')}", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.private('alice', 'journal', 'index')}", headers=HOST).status_code == 404
     assert client.get("/private/journal", headers=HOST).status_code == 404, "bob has no journal"
 
 
@@ -74,8 +74,8 @@ def test_only_you_lists_them_with_manage_and_an_admin_sees_none(client, wiki):
 
 
 def test_title_and_remove_are_hers_alone_and_remove_keeps_the_pages(client, wiki):
-    (wiki / layout.own("alice", "journal")).mkdir(parents=True)
-    (wiki / layout.own("alice", "journal", "day.md")).write_text("# Day\n\nWrote it down.\n")
+    (wiki / layout.private("alice", "journal")).mkdir(parents=True)
+    (wiki / layout.private("alice", "journal", "day.md")).write_text("# Day\n\nWrote it down.\n")
     sign_in(client, "alice")
     make(client, "journal", TITLE)
     until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
@@ -94,8 +94,8 @@ def test_title_and_remove_are_hers_alone_and_remove_keeps_the_pages(client, wiki
     yes = re.search(r'name="confirmed" value="([^"]+)"', body(asked)).group(1)
     done = client.post("/spaces/private/journal/remove", data={"confirmed": yes}, headers=HOST)
     assert done.status_code == 303 and not (wiki / layout.member_list("~alice/journal")).exists()
-    assert (wiki / layout.own("alice", "journal", "day.md")).exists()
-    assert "Wrote it down." in body(client.get(f"/page/{layout.own('alice', 'journal', 'day')}", headers=HOST))
+    assert (wiki / layout.private("alice", "journal", "day.md")).exists()
+    assert "Wrote it down." in body(client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST))
     for action, data in (("remove", {"confirmed": yes}), ("title", {"title": "Again"})):
         gone = client.post(f"/spaces/private/journal/{action}", data=data, headers=HOST)
         none = client.post(f"/spaces/private/notebook/{action}", data=data, headers=HOST)
@@ -104,14 +104,14 @@ def test_title_and_remove_are_hers_alone_and_remove_keeps_the_pages(client, wiki
 
 
 def test_a_folder_spelled_in_another_case_gets_its_home_and_no_second_folder(client, wiki):
-    (wiki / layout.own("alice", "Journal")).mkdir(parents=True)
-    (wiki / layout.own("alice", "Journal", "day.md")).write_text("# Day\n")
+    (wiki / layout.private("alice", "Journal")).mkdir(parents=True)
+    (wiki / layout.private("alice", "Journal", "day.md")).write_text("# Day\n")
     sign_in(client, "alice")
     make(client, "journal", TITLE)
     until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
     resp = client.get("/private/journal", headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.own('alice', 'Journal', 'index')}"
-    assert (wiki / layout.own("alice", "Journal", "index.md")).exists() and not (wiki / layout.own("alice", "journal")).exists()
+    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.private('alice', 'Journal', 'index')}"
+    assert (wiki / layout.private("alice", "Journal", "index.md")).exists() and not (wiki / layout.private("alice", "journal")).exists()
 
 
 def test_a_viewer_and_sharing_mode_make_none(client, wiki):
@@ -135,14 +135,14 @@ def test_only_me_keeps_what_a_folders_embeds_show(client, wiki):
     list stays."""
     from tests.conftest import make_list
     from tests.test_spaces_own import git
-    (wiki / layout.own("alice", "journal")).mkdir(parents=True)
-    (wiki / layout.own("alice", "journal", "day.md")).write_text("# Day\n\n[[tasks: list=todo]]\n\n[[tasks: list=nolist]]\n")
+    (wiki / layout.private("alice", "journal")).mkdir(parents=True)
+    (wiki / layout.private("alice", "journal", "day.md")).write_text("# Day\n\n[[tasks: list=todo]]\n\n[[tasks: list=nolist]]\n")
     sign_in(client, "alice")
     assert make_list(client, "todo", private=True, headers=HOST).status_code in (302, 303)
     assert client.post("/api/tasks", json={"title": "Buy stamps", "list": "private/todo"}, headers=HOST).status_code == 201
-    assert until(lambda: "Buy stamps" in body(client.get(f"/page/{layout.own('alice', 'journal', 'day')}", headers=HOST))), "before"
+    assert until(lambda: "Buy stamps" in body(client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST))), "before"
     assert make(client, "journal", TITLE).status_code == 303
-    text = (wiki / layout.own("alice", "journal", "day.md")).read_text()
+    text = (wiki / layout.private("alice", "journal", "day.md")).read_text()
     assert text == "# Day\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=nolist]]\n"
     assert git(wiki, "log", "-1", "--format=%an %s") == "alice Re-point embeds to your own lists before making the space journal"
-    assert until(lambda: "Buy stamps" in body(client.get(f"/page/{layout.own('alice', 'journal', 'day')}", headers=HOST))), "after"
+    assert until(lambda: "Buy stamps" in body(client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST))), "after"
