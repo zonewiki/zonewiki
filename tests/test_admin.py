@@ -13,7 +13,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", ""), "carol": ("carol-pw", "")}
 
@@ -58,7 +58,7 @@ class TestWhoSeesIt:
         assert '<a href="/admin/users" aria-current="page">Users</a>' in body
         assert 'class="breadcrumb"' in body   # the module switcher, as on every view
         assert not re.search(r'class="module-link"[^>]*aria-current', body)   # in no module
-        assert 'href="/admin"' in admin.get("/page/index", headers=HOST).data.decode()
+        assert 'href="/admin"' in admin.get("/page/main/index", headers=HOST).data.decode()
         resp = admin.get("/admin", headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"] == "/admin/users"
 
@@ -72,7 +72,7 @@ class TestWhoSeesIt:
         assert client.get("/admin", headers=HOST).status_code == 404
         assert post(client, path, role="admin").status_code == 404
         assert config(git_wiki_dir) == before
-        assert 'href="/admin"' not in client.get("/page/index", headers=HOST).data.decode()
+        assert 'href="/admin"' not in client.get("/page/main/index", headers=HOST).data.decode()
 
     def test_not_from_another_site(self, admin, git_wiki_dir):
         resp = admin.post("/admin/users/bob/disable", headers={**HOST, "Origin": "https://evil.example"})
@@ -206,12 +206,11 @@ class TestChanges:
         assert "role = viewer" in section(git_wiki_dir, "bob")
 
     def test_remove_says_their_files_stay(self, admin, git_wiki_dir):
-        (git_wiki_dir / layout.own("carol")).mkdir(parents=True, exist_ok=True)
-        (git_wiki_dir / layout.own("carol", "x.md")).write_text("# X\n")
+        write_page(git_wiki_dir, layout.page(layout.own("carol"), "x"), "# X\n")
         resp = post(admin, "/admin/users/carol/remove")
         assert resp.status_code == 303 and section(git_wiki_dir, "carol") is None
         body = admin.get(resp.headers["Location"], headers=HOST).data.decode()
-        assert "Removed carol." in body and "spaces/~/carol/" in body
+        assert "Removed carol." in body and "~/carol/home/" in body
         assert (git_wiki_dir / layout.own("carol", "x.md")).exists()
 
     def test_the_change_is_logged_with_the_admin_and_not_committed(self, admin, client, git_wiki_dir):
@@ -237,7 +236,7 @@ class TestEditor:
     def test_the_default_and_a_users_own_choice(self, admin, client, git_wiki_dir):
         def editor_of(name):
             login(client, name)
-            body = client.get("/edit/plans", headers=HOST).data.decode()
+            body = client.get("/edit/main/plans", headers=HOST).data.decode()
             return re.search(r'data-editor="(\w+)"', body).group(1)
 
         resp = post(admin, "/admin/wiki/editor", editor="visual")
@@ -426,7 +425,7 @@ class TestLinks:
         resp = post(client, link, password="dave-password", again="dave-password")
         assert resp.status_code == 303
         assert "role = viewer" in section(git_wiki_dir, "dave")
-        assert "Signed in as <strong>dave</strong>" in client.get("/page/index", headers=HOST).data.decode()
+        assert "Signed in as <strong>dave</strong>" in client.get("/page/main/index", headers=HOST).data.decode()
         # Once only.
         client.post("/logout", headers=HOST)
         assert client.get(link, headers=HOST).status_code == 404
@@ -451,15 +450,15 @@ class TestLinks:
     def test_a_reset_sets_a_new_password_and_ends_the_old_sessions(self, admin, client, git_wiki_dir):
         link = make_link(admin, "/admin/users/bob/reset")
         login(client, "bob")
-        assert client.get("/page/index", headers=HOST).status_code == 200
+        assert client.get("/page/main/index", headers=HOST).status_code == 200
         old_session = client.cookies["session"]
         before = section(git_wiki_dir, "bob")
         client.post("/logout", headers=HOST)
         resp = post(client, link, password="new-password", again="new-password")
         assert resp.status_code == 303 and section(git_wiki_dir, "bob") != before
-        assert "Signed in as <strong>bob</strong>" in client.get("/page/index", headers=HOST).data.decode()   # signed in by the link
+        assert "Signed in as <strong>bob</strong>" in client.get("/page/main/index", headers=HOST).data.decode()   # signed in by the link
         client.set_cookie("session", old_session)
-        assert client.get("/page/index", headers=HOST).status_code == 302   # the old session ended
+        assert client.get("/page/main/index", headers=HOST).status_code == 302   # the old session ended
 
     def test_invite_refuses_a_user_there_and_a_bad_name(self, admin):
         for data in [{"name": "bob", "role": "editor"}, {"name": "Bad Name", "role": "editor"},
@@ -486,7 +485,7 @@ class TestLinks:
         link = make_link(admin, "/admin/users/bob/reset")
         client.post("/logout", headers=HOST)
         post(client, link, password="the admin's own", again="the admin's own")
-        assert "Signed in as <strong>bob</strong>" in client.get("/page/index", headers=HOST).data.decode()
+        assert "Signed in as <strong>bob</strong>" in client.get("/page/main/index", headers=HOST).data.decode()
 
     def test_a_new_link_replaces_the_old(self, admin, client):
         old = make_link(admin, "/admin/users/bob/reset")

@@ -10,7 +10,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", ""), "carol": ("carol-pw", "")}
 TOKEN = re.compile(r'id="assistant-token">([0-9a-f]{64})<')
@@ -70,7 +70,7 @@ def mcp(client, token, tool=None, **args):
 class TestWithUsers:
 
     def test_the_menu_offers_it_and_the_page_says_where_to_connect(self, bob):
-        assert '<a href="/assistant" role="menuitem"' in bob.get("/page/index", headers=HOST).data.decode()
+        assert '<a href="/assistant" role="menuitem"' in bob.get("/page/main/index", headers=HOST).data.decode()
         resp = bob.get("/assistant", headers=HOST)
         body = resp.data.decode()
         assert resp.status_code == 200 and "<h1>Connect an assistant</h1>" in body
@@ -90,7 +90,7 @@ class TestWithUsers:
         assert [text for text, _ in lines][:2] == ["http://localhost:5000/mcp", token] and all(button for _, button in lines)
         # Kept as its hash, in bob's section; the assistant acts as bob.
         assert kept(token) in section(wiki_dir, "bob") and token not in config(wiki_dir)
-        status, text = mcp(bob, token, "write_page", note=True, slug="From the assistant", content="Hello\n")
+        status, text = mcp(bob, token, "write_page", note=True, slug="main/From the assistant", content="Hello\n")
         assert status == 200 and list((wiki_dir / layout.own("bob")).glob("*from-the-assistant*")), text
         # Shown once: the page says there is one, and how to end it.
         body = bob.get("/assistant", headers=HOST).data.decode()
@@ -138,8 +138,8 @@ class TestWithUsers:
         assert "You are a viewer" in carol.get("/assistant", headers=HOST).data.decode()
         resp, token = make(carol, "carol-pw")
         assert resp.status_code == 200 and kept(token) in section(wiki_dir, "carol")
-        assert mcp(carol, token, "read_page", slug="index")[0] == 200
-        _, text = mcp(carol, token, "write_page", slug="carols", content="Hers\n")
+        assert mcp(carol, token, "read_page", slug="main/index")[0] == 200
+        _, text = mcp(carol, token, "write_page", slug="main/carols", content="Hers\n")
         assert "you are a viewer" in text and not (wiki_dir / "carols.md").exists()
         assert carol.post("/assistant/revoke", headers=HOST).status_code == 303
         assert "mcp-token" not in section(wiki_dir, "carol")
@@ -175,7 +175,7 @@ class TestThePage:
         assert "<code>https://wiki.example.org/mcp</code>" in client.get("/assistant", headers=HOST).data.decode()
 
     def test_the_help_dialog_links_to_it(self, client):
-        assert '<a href="/assistant">Connect an AI assistant</a>' in client.get("/page/index", headers=HOST).data.decode()
+        assert '<a href="/assistant">Connect an AI assistant</a>' in client.get("/page/main/index", headers=HOST).data.decode()
 
 
 class TestASharedAccount:
@@ -245,8 +245,7 @@ class TestATokenThatOnlyReads:
         assert "Make a read-only token" in body and '<input type="hidden" name="kind" value="read">' in body
 
     def test_it_reads_as_its_user_and_changes_nothing(self, bob, wiki_dir):
-        (wiki_dir / layout.own("bob")).mkdir(parents=True, exist_ok=True)
-        (wiki_dir / layout.own("bob", "diary.md")).write_text("Bob's own\n")
+        write_page(wiki_dir, layout.page(layout.own("bob"), "diary"), "Bob's own\n")
         resp, token = make_read(bob, "bob-pw")
         assert resp.status_code == 200 and token and "Your new token that only reads" in resp.data.decode()
         assert kept_read(token) in section(wiki_dir, "bob") and "mcp-token" not in section(wiki_dir, "bob")
@@ -256,12 +255,12 @@ class TestATokenThatOnlyReads:
         names = tools(bob, token)
         assert "search_wiki" in names and "write_page" not in names and "create_task" not in names
         # A writing tool called all the same is refused, and nothing is written.
-        _, text = mcp(bob, token, "write_page", slug="from-the-reader", content="No\n")
-        assert "This connection only reads" in text and not (wiki_dir / "from-the-reader.md").exists()
+        _, text = mcp(bob, token, "write_page", slug="main/from-the-reader", content="No\n")
+        assert "This connection only reads" in text and not (wiki_dir / layout.MAIN / "from-the-reader.md").exists()
         _, text = mcp(bob, token, "create_task", title="No")
         assert "This connection only reads" in text
         # An upload with it is refused too.
-        resp = bob.post("/api/upload", data={"file": (io.BytesIO(b"x"), "x.txt")},
+        resp = bob.post("/api/upload", data={"file": (io.BytesIO(b"x"), "x.txt"), "page": "main/index"},
                         headers={**HOST, "Authorization": f"Bearer {token}"})
         assert resp.status_code == 403
         body = bob.get("/assistant", headers=HOST).data.decode()

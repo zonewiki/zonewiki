@@ -11,11 +11,12 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, content_hash
+from tests.conftest import HOST, content_hash, write_page
 
 USERS = {"alice": ("alice-pw", ""), "bob": ("bob-pw", ""), "carol": ("carol-pw", ""), "dave": ("dave-pw", "")}
 RULES = "# Rules\n\nintro\n\n## Setup\n\nbeds\n"   # lines 0-7; Setup is lines 4-6
-SLUG = layout.space("hand", "rules")
+SLUG = layout.page(layout.space("hand"), "rules")
+GARDEN = layout.page(layout.MAIN, "garden")
 
 
 def login(client, name):
@@ -42,9 +43,8 @@ def wiki(git_wiki_dir, monkeypatch):
     w = git_wiki_dir
     (w / layout.member_list("hand")).parent.mkdir(parents=True, exist_ok=True)
     (w / layout.member_list("hand")).write_text("members = alice:owns, bob:writes, carol:reads\n")
-    (w / layout.space("hand")).mkdir(parents=True)
-    (w / f"{SLUG}.md").write_text(RULES)
-    (w / "garden.md").write_text("# Garden\n\nBeds.\n")
+    write_page(w, SLUG, RULES)
+    write_page(w, GARDEN, "# Garden\n\nBeds.\n")
     return w
 
 
@@ -81,12 +81,12 @@ def test_a_visitor_is_told_no_place(client, wiki, monkeypatch):
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
     held = content_hash("# Garden\n\nBeds.\n")
     login(client, "alice")
-    assert others(client, "garden", hash=held, at="2") is None
+    assert others(client, GARDEN, hash=held, at="2") is None
     client.post("/logout", headers=HOST)
-    resp = poll(client, "garden", hash=held, at="0")
+    resp = poll(client, GARDEN, hash=held, at="0")
     assert resp.status_code == 200 and "editing" not in resp.get_json()
     login(client, "alice")
-    assert others(client, "garden", hash=held) is None   # the visitor isn't noted
+    assert others(client, GARDEN, hash=held) is None   # the visitor isn't noted
 
 
 def test_the_page_view_has_no_place(client, wiki):

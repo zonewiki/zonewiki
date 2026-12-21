@@ -103,7 +103,7 @@ class TestTheLink:
         assert section(wiki, "bob")["password"] != before
         login(client, "bob", "a-new-password")
         client.set_cookie("session", old_session)
-        assert client.get("/page/index", headers=HOST).status_code == 302   # the old session ended
+        assert client.get("/page/main/index", headers=HOST).status_code == 302   # the old session ended
         assert client.get(link, headers=HOST).status_code == 404   # once
 
     @pytest.mark.parametrize("who", ["nobody", "nobody@example.org", "dan", "dan@example.org", "eve", "pat",

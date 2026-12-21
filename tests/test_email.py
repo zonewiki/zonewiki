@@ -535,14 +535,14 @@ class TestSigningInByAddress:
     def test_a_confirmed_address_signs_its_user_in(self, client, by_address):
         for typed in ("alice@example.org", "  ALICE@Example.org "):
             assert sign_in(client, typed, "alice-pw").status_code == 302
-            assert "Signed in as <strong>alice</strong>" in client.get("/page/index", headers=HOST).data.decode()
+            assert "Signed in as <strong>alice</strong>" in client.get("/page/main/index", headers=HOST).data.decode()
 
     def test_a_waiting_unknown_or_wrong_one_is_the_usual_failure(self, client, by_address):
         for typed, password in [("bob@example.org", "bob-pw"), ("nobody@example.org", "alice-pw"),
                                 ("alice@example.org", "bob-pw"), ("@", "x")]:
             resp = sign_in(client, typed, password)
             assert resp.status_code == 200 and "Incorrect user name or password." in resp.data.decode()
-        assert client.get("/page/index", headers=HOST).status_code == 302
+        assert client.get("/page/main/index", headers=HOST).status_code == 302
 
     def test_a_disabled_or_waiting_account_by_address_as_by_name(self, client, by_address):
         for name in ("carol", "dan"):

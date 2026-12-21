@@ -56,7 +56,7 @@ def login(client, name, password):
 
 
 def signed_in(client):
-    return client.get("/page/index", headers=HOST).status_code == 200
+    return client.get("/page/main/index", headers=HOST).status_code == 200
 
 
 def mcp(client, token):
@@ -87,7 +87,7 @@ def test_removing_every_user_keeps_the_login_until_a_restart(client, config):
     assert until(lambda: client.get("/api/health", headers=HOST).status_code == 503)
     assert "names no user now" in client.get("/api/health", headers=HOST).get_json()["error"]
     client.post("/logout", headers=HOST)
-    assert client.get("/page/index", headers=HOST).status_code == 302
+    assert client.get("/page/main/index", headers=HOST).status_code == 302
     assert login(client, "alice", "alice-pw").status_code == 302
 
 
@@ -120,7 +120,7 @@ def test_a_broken_file_keeps_the_settings_and_fails_health(client, config):
     assert "line" in error and "keeps its settings from before" in error
     assert signed_in(client)                                      # alice stays in
     client.post("/logout", headers=HOST)
-    assert client.get("/page/index", headers=HOST).status_code == 302   # and no one else gets in
+    assert client.get("/page/main/index", headers=HOST).status_code == 302   # and no one else gets in
     assert login(client, "alice", "alice-pw").status_code == 302
     write(config, good + "\n")
     assert until(lambda: client.get("/api/health", headers=HOST).status_code == 200)
@@ -143,14 +143,14 @@ def test_health_tells_only_who_may_read_the_wiki_what_is_wrong(client, config):
 def test_settings_reload_too(client, config):
     write(config, "locale = de-AT\nhosts = wiki.example.org\n" + config.read_text())
     login(client, "alice", "alice-pw")
-    assert until(lambda: 'data-locale="de-AT"' in client.get("/page/index", headers=HOST).data.decode())
+    assert until(lambda: 'data-locale="de-AT"' in client.get("/page/main/index", headers=HOST).data.decode())
 
 
 def test_a_password_without_users(no_users, client, wiki_dir, monkeypatch):
     """The file's password is a hash, as an earlier Zonewiki's config passwd
     made it: it signs in, to name the wiki (/setup)."""
     monkeypatch.setattr(settings, "CONFIG_FILE", f"password = {password_hash('pw')}\n")
-    assert client.get("/page/index", headers=HOST).headers["Location"] == "/setup"
+    assert client.get("/page/main/index", headers=HOST).headers["Location"] == "/setup"
     assert client.get("/setup", headers=HOST).headers["Location"] == "/login?next=/setup"
     assert client.post("/login", data={"password": "nope"}, headers=HOST).status_code == 200
     assert client.post("/login", data={"password": "pw"}, headers=HOST).status_code == 302
@@ -169,15 +169,16 @@ def test_the_file_is_kept_out_of_git_and_never_shown(client, git_wiki_dir, monke
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     login(client, "alice", "alice-pw")
     config = git_wiki_dir / ".zone" / "config"
-    files = git(git_wiki_dir, "ls-files")
-    assert ".zone/" not in files and git(git_wiki_dir, "log", "--all", "--format=%H", "--", ".zone/config") == ""
+    main = git_wiki_dir / layout.MAIN   # a repository per space: .zone/ is the wiki's, no space's
+    files = git(main, "ls-files")
+    assert ".zone/" not in files and git(main, "log", "--all", "--format=%H", "--", ".zone/config") == ""
     write(config, config.read_text() + user("carol", "carol-pw", "carol-token"))
-    client.get("/page/index", headers=HOST)
+    client.get("/page/main/index", headers=HOST)
     assert until(lambda: "Change settings: add user carol" in client.live.log.read_text())
     assert "carol-pw" not in client.live.log.read_text() and "pbkdf2" not in client.live.log.read_text()
-    assert git(git_wiki_dir, "status", "--porcelain").strip() == ""
-    for path in ("/page/.zone/config", "/api/page-preview/.zone/config", "/edit/.zone/config",
-                 "/_assets/../.zone/config", "/page/.leaf/config", "/_assets/../.leaf/config"):
+    assert git(main, "status", "--porcelain").strip() == ""
+    for path in ("/page/main/.zone/config", "/api/page-preview/main/.zone/config", "/edit/main/.zone/config",
+                 "/_assets/../.zone/config", "/page/main/.leaf/config", "/_assets/../.leaf/config"):
         resp = client.get(path, headers=HOST)
         assert resp.status_code in (400, 404) and b"pbkdf2" not in resp.data, path
     for path in ("/uncommitted", "/api/uncommitted"):
@@ -195,16 +196,16 @@ def test_a_clone_without_its_users_doesnt_start_open(client, git_wiki_dir, monke
     client.post("/api/notes", data={"title": "Alices"}, headers=HOST)   # a commit by alice
     monkeypatch.setattr(settings, "USERS", {})   # no settings file at all
     with pytest.raises(RuntimeError, match="didn't start"):
-        client.get("/page/index", headers=HOST)
+        client.get("/page/main/index", headers=HOST)
     log = client.live.log.read_text()
-    assert "its settings name no user" in log and "zonewiki user add NAME" in log
+    assert "names no user" in log and "zonewiki user add NAME" in log
     assert "create an empty" not in log
     monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")
     with pytest.raises(RuntimeError, match="didn't start"):
-        client.get("/page/index", headers=HOST)
+        client.get("/page/main/index", headers=HOST)
     monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
     with pytest.raises(RuntimeError, match="didn't start"):
-        client.get("/page/index", headers=HOST)
+        client.get("/page/main/index", headers=HOST)
 
 
 def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_dir, monkeypatch):
@@ -217,9 +218,10 @@ def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_d
     for name in users:
         login(client, name, f"{name}-pw")
         resp = client.post("/api/notes", data={"title": "Vacation", "content": f"zanzibar{name}"}, headers=HOST)
-        assert resp.get_json()["slug"].startswith(f"spaces/~/{name}/"), resp.data   # committed as theirs
+        assert resp.get_json()["slug"].startswith(f"~/{name}/home/"), resp.data   # committed as theirs
         client.post("/logout", headers=HOST)
-    assert "alice" in git(git_wiki_dir, "log", "--format=%an") and "bob" in git(git_wiki_dir, "log", "--format=%an")
+    for name in users:
+        assert name in git(git_wiki_dir / layout.own(name), "log", "--format=%an")
     client.live.stop()
     (git_wiki_dir / ".zone" / "config").write_text("")   # 0 bytes, kept by the harness (it wrote other text)
     monkeypatch.setattr(settings, "USERS", {})
@@ -227,7 +229,7 @@ def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_d
         client.get("/search", query_string={"q": "zanzibaralice"}, headers=HOST)
     assert (git_wiki_dir / ".zone" / "config").read_text() == ""
     log = client.live.log.read_text()
-    assert "its settings name no user" in log and "restore .zone/config" in log
+    assert "names no user" in log and "Restore .zone/config" in log
 
 
 def test_an_old_no_login_line_is_said_at_start_and_goes_at_a_write(client, git_wiki_dir, monkeypatch):
@@ -236,7 +238,7 @@ def test_an_old_no_login_line_is_said_at_start_and_goes_at_a_write(client, git_w
     changed in the browser, drops it."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
-    assert client.get("/page/index", headers=HOST).status_code == 302   # a login all the same
+    assert client.get("/page/main/index", headers=HOST).status_code == 302   # a login all the same
     assert ".zone/config has a no-login line, which is ignored" in client.live.log.read_text()
     login(client, "alice", "alice-pw")
     client.get("/password", headers=HOST)
@@ -250,8 +252,8 @@ def test_an_old_no_login_line_is_said_at_start_and_goes_at_a_write(client, git_w
 def test_a_new_wikis_first_commit_has_no_secret_key(client, wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "GIT_ENABLED", True)
     monkeypatch.setattr(settings, "CONFIG_FILE", "locale = de-AT\n")
-    client.get("/page/index", headers=HOST)
-    files = git(wiki_dir, "ls-files")
+    client.get("/page/main/index", headers=HOST)
+    files = git(wiki_dir / layout.MAIN, "ls-files")
     assert "index.md" in files and ".zone/" not in files
 
 

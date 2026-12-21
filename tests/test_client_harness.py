@@ -34,20 +34,20 @@ def test_an_answer_that_never_comes_says_what_the_server_did(client):
 def test_the_client_is_tester_an_admin_signed_in(client):
     assert client.get("/admin/users", headers=HOST).status_code == 200
     resp = client.post("/api/notes", data={"title": "Mine"}, headers=HOST)
-    assert resp.get_json()["slug"].startswith("spaces/~/tester/"), resp.data
+    assert resp.get_json()["slug"].startswith("~/tester/home/"), resp.data
 
 
 def test_the_sign_in_outlasts_a_restart_and_a_sign_out_stays(client, monkeypatch):
-    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert client.get("/page/main/index", headers=HOST).status_code == 200
     monkeypatch.setattr(settings, "LOCALE", "de-AT")   # a restart
     assert client.get("/admin/users", headers=HOST).status_code == 200
     client.post("/logout", headers=HOST)
-    assert client.get("/page/index", headers=HOST).status_code == 302
+    assert client.get("/page/main/index", headers=HOST).status_code == 302
 
 
 def test_with_users_of_its_own_a_test_signs_in_itself(client, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "")})
-    assert client.get("/page/index", headers=HOST).status_code == 302
+    assert client.get("/page/main/index", headers=HOST).status_code == 302
     assert "[user tester]" not in config_text()
 
 
@@ -71,11 +71,11 @@ def test_a_sign_in_without_a_session_fails_loudly(client, monkeypatch):
     from tests.goserver import GoClient
     monkeypatch.setattr(GoClient, "post", lambda self, path, **kw: self.get("/", headers=HOST))
     with pytest.raises(AssertionError, match="sign-in"):
-        client.get("/page/index", headers=HOST)
+        client.get("/page/main/index", headers=HOST)
 
 
 def test_users_of_its_own_after_the_first_request_leave_tester_signed_out(client, monkeypatch):
     assert client.get("/admin/users", headers=HOST).status_code == 200
     monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {})
-    assert client.get("/page/index", headers=HOST).status_code == 302   # tester's session refused
+    assert client.get("/page/main/index", headers=HOST).status_code == 302   # tester's session refused
