@@ -284,9 +284,9 @@ It doesn't matter whether the file is missing (a clone of its git remote), empty
 Settings with users ask no git here.
 A copy made without its dot-files is refused before that, in the words of the check that stops it:
 with git, a space's repository or `~/` there says to write `4` into `.zone/format` rather than start the wiki as one store, and a folder holding files says the folder "holds files (…) but isn't a wiki yet", naming `--init` and Zonewiki 0.9 (`FormatRefusalIn`);
-on the SQLite store `wiki.db` alone passes the checks as a new wiki's file, and the start refuses it where the database holds anything but the main space's pages by Zonewiki: it "holds `~` (in `wiki.db`) but has no `.zone/format`, so it isn't a new wiki", put the format file back and the settings with it (`storeNewWikiError`).
+on the SQLite store `wiki.db` alone passes the checks as a new wiki's file, and the start refuses it where the database holds any folder (main's too) or a user's version: it "holds `~` (in `wiki.db`) but has no `.zone/format`, so it isn't a new wiki", put the format file back and the settings with it (`storeNewWikiError`).
 `StartKind` still answers formats 0 to 3 (a user's commit in the history, or without one a folder in `spaces/`, `private/`, `groups/` or at the top other than `main/`, `.zone/` and `_assets/`), a second guard a start doesn't reach.
-Every naming (the first-run page, a reload that brings the first users, `zonewiki user add` in format 0 or 1) is refused where the history has a user's commit, or `private/` or `groups/` hold a folder (`HadUsersBefore`).
+Every naming (the first-run page, a reload that brings the first users, `zonewiki user add`; in format 0 or 1 the start refuses the wiki before, and the refusal here is a second guard) is refused where the history has a user's commit, or `private/` or `groups/` hold a folder (`HadUsersBefore`).
 A history git can't read (an object lost, a git that can't start) refuses that naming too, with git's error: it can't say that no user made a commit.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
