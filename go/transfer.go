@@ -1085,8 +1085,11 @@ func (r *importRun) writeState() error {
 		return err
 	}
 	layout := place.OneStore
-	if r.perSpace() {
+	if r.perSpace() { // the start opens only the repositories on its list
 		layout = place.SpaceStores
+		if err := store.ListImported(r.wiki, r.found.Repos); err != nil {
+			return err
+		}
 	}
 	for _, folder := range r.found.Repos {
 		history.ExcludeState(r.repoDir(folder))

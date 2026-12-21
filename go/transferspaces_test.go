@@ -219,6 +219,40 @@ func TestImportThreeRepositoriesRoundTrip(t *testing.T) {
 	}
 }
 
+// An imported format-4 wiki opens its stores: the import lists every
+// repository the archive brought and the settings list on .zone/repos
+// (RepoByImport), and none else, so the wiki taken as a start takes it
+// has each space's store, a user's space's too.
+func TestImportFormat4OpensItsStores(t *testing.T) {
+	file := transferSpacesExport(t, transferSpacesWiki(t, nil))
+	to := filepath.Join(t.TempDir(), "w")
+	if err := transferSpacesImport(t, file, to); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	b, err := os.ReadFile(filepath.Join(to, ".zone", store.ReposListName))
+	for folder := range transferSpacesRepos {
+		if line := folder + "\t" + store.RepoByImport + "\t"; err != nil || !strings.Contains(string(b), line) {
+			t.Errorf(".zone/repos %q (%v), want the line of %s", b, err, folder)
+		}
+	}
+	wk := wiki.NewWiki()
+	r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
+	if err := r.openWiki(wk, transferSpacesEnv(to)); err != nil {
+		t.Fatalf("the imported wiki: %v", err)
+	}
+	repos, err := exportRepos(wk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var folders []string
+	for _, repo := range repos {
+		folders = append(folders, repo.folder)
+	}
+	if want := []string{"dev", "main", "~/alice/home"}; !slices.Equal(folders, want) {
+		t.Errorf("the imported wiki's stores %q, want %q", folders, want)
+	}
+}
+
 // The size an import may take (--max-size) counts the files of every
 // repository: three that fit each but not together are refused, and
 // nothing of the wiki is left in the folder.

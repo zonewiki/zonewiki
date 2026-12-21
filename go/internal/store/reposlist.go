@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // ReposListName: the list's file in .zone; its lock is the name with
@@ -34,6 +35,7 @@ const (
 	repoByStart  = "start"  // a new wiki's start made main's
 	repoByWrite  = "write"  // a store's first write made it
 	RepoByAdopt  = "adopt"  // zonewiki space adopt took a folder's history in
+	RepoByImport = "import" // the import brought it from the archive
 )
 
 // RepoMade: one line of the list: the store's key, how its repository
@@ -67,7 +69,7 @@ func readReposList(data string) (map[string]RepoMade, error) {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		if len(f) != 3 || !repoKeyOK(f[0]) || !slices.Contains([]string{RepoByFormat, repoByStart, repoByWrite, RepoByAdopt}, f[1]) {
+		if len(f) != 3 || !repoKeyOK(f[0]) || !slices.Contains([]string{RepoByFormat, repoByStart, repoByWrite, RepoByAdopt, RepoByImport}, f[1]) {
 			return nil, fmt.Errorf("%s/%s, line %d, is no line of the list (key, how, first commit; tabs between), so which "+
 				"repositories Zonewiki made can't be told: mend it", people.StateDirName, ReposListName, i+1)
 		}
@@ -94,6 +96,32 @@ func ListRepos(data string, whole bool, made ...RepoMade) error {
 			list[m.Key] = m
 		}
 	})
+}
+
+// ListImported: the list of the wiki at data, which an import put
+// together, made whole of the repositories it brought (keys: at their
+// folders) that the settings written there list (storeListed, as the
+// start judges them), by RepoByImport; one they don't list stays off.
+// Settings that can't be read, or can't judge the stores, refuse.
+func ListImported(data string, keys []string) error {
+	s, err := SettingsIn(data)
+	if err != nil {
+		return err
+	}
+	if err := registryError(s); err != nil {
+		return err
+	}
+	var made []RepoMade
+	for _, key := range keys {
+		listed, err := storeListed(s, keyFolder(storage.StoreKey(key)))
+		if err != nil {
+			return err
+		}
+		if listed {
+			made = append(made, RepoMade{Key: key, How: RepoByImport})
+		}
+	}
+	return ListRepos(data, true, made...)
 }
 
 // unlistRepo: key taken off the list of data (a first write that listed

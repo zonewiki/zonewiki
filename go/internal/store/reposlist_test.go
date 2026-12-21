@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
 
@@ -254,5 +255,32 @@ func TestReposListUnreadableRefuses(t *testing.T) {
 	}
 	if keys := takeFolderKeys(st); slices.Contains(keys, "dev") {
 		t.Errorf("keys %q with no list, want no dev", keys)
+	}
+}
+
+// The import's list holds what it brought that the settings list: a
+// repository at no space's folder stays off, so it opens no store;
+// settings that can't be read refuse.
+func TestReposImportListsOnlyListed(t *testing.T) {
+	data := t.TempDir()
+	for rel, text := range map[string]string{".zone/config": "\n", people.SpaceFileName("dev"): "title = Dev\n"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(data, rel)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(data, rel), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ListImported(data, []string{"main", "dev", "ops"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readReposList(data); err != nil || len(got) != 2 || got["dev"].How != RepoByImport || got["main"].How != RepoByImport {
+		t.Errorf("list %v (%v), want main and dev by import, no ops", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(data, ".zone/config"), []byte("[user alice\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ListImported(data, []string{"main"}); err == nil {
+		t.Error("an unreadable settings file listed")
 	}
 }
