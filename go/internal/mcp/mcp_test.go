@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -285,6 +287,21 @@ func TestAnswersIsWhatHandleMCPAnswers(t *testing.T) {
 		if notFound == Answers(method) {
 			t.Errorf("%s: method not found %v, Answers %v", method, notFound, Answers(method))
 		}
+	}
+}
+
+// A write that failed part way (a WriteError, here NotCommitted) tells
+// the assistant what it left, its Said, never what failed: git's or the
+// store's text, which may name a folder on the server.
+func TestHandleMCPWriteErrorSaysOnlySaid(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	failed := errors.New("git commit in /srv/zonewiki/data/spaces/team failed")
+	call := func(string, jsonobj.Obj) ([]ToolContent, error) { return nil, pagefiles.NotCommitted(failed) }
+	msg := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"zone_help","arguments":{}}}`
+	got := replyText(t, wk, msg, call)
+	if strings.Contains(got, "/srv/zonewiki") || !strings.Contains(got, "the change is written but not committed") ||
+		!strings.Contains(got, `"isError":true`) {
+		t.Errorf("reply: %s", got)
 	}
 }
 

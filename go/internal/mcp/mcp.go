@@ -13,6 +13,7 @@ import (
 	"slices"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -193,7 +194,8 @@ func Answers(method string) bool {
 
 // HandleMCP answers one JSON-RPC message. Notifications and responses (no
 // id, or no method) get nil: the transport answers those with 202 and no
-// body. callTool runs a tool, its error a toolError for the model; any
+// body. callTool runs a tool, its error a toolError for the model, or a
+// WriteError, whose Said the model is told (the whole error logged); any
 // other error (a failed write) is returned, for a 500.
 func (tl *Tools) HandleMCP(message json.RawMessage, user asker.Asker, callTool func(name string, args jsonobj.Obj) ([]ToolContent, error)) (*RPCResponse, error) {
 	msg, ok := jsonobj.Parse(message)
@@ -253,7 +255,11 @@ func (tl *Tools) HandleMCP(message json.RawMessage, user asker.Asker, callTool f
 			case errors.As(err, &te):
 				content = TextContent(te.msg)
 			case errors.As(err, &ce):
-				content = TextContent(ce.Error())
+				// What the write left, never what failed (git's or the
+				// store's text, which may name a folder on the server):
+				// that goes to the log.
+				oplog.Logf("MCP %s: %v", name, err)
+				content = TextContent(ce.Said())
 			default:
 				return nil, err
 			}
