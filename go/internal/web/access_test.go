@@ -27,9 +27,7 @@ import (
 // A visit to Private whose home is there doesn't wait for a page write.
 func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{layouttest.Own("alice", "index"): "# Alice\n"})
-	s := *wk.Store.Settings()
-	s.Users = map[string]*wiki.User{"alice": {Name: "alice"}}
-	wk.Store.Current.Store(&s)
+	wikitest.WithUsers(t, wk, "alice")
 	sharedtest.HoldPages(t, wk.Shared)
 	done := make(chan int)
 	go func() {
@@ -230,7 +228,7 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 			t.Errorf("GET %s: %d", path, code)
 		}
 	}
-	if _, err := wk.Access.PageStore().Stat(context.Background(), "spaces/~/alice/index"); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := wk.Access.PageStore().Stat(context.Background(), "~/alice/home/index"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a group's home written into alice's folder: %v", err)
 	}
 	if code := get("/groups/dev"); code != http.StatusFound {

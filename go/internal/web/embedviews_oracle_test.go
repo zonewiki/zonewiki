@@ -54,8 +54,10 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 	text, embeds := sv.processTasksEmbeds(rq, text, o.Page, o.EditSlug != "" && o.EditSlug == o.Page)
 	text, refs := oracleMaskTaskRefs(text)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
+	from := renderFrom(sv.wk.Store.Layout(), o) // where the wiki's own render resolves from: the page's space, or nowhere
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
-		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, place.FromNowhere(place.OneStore), o.Page), TOC: o.TOC, Links: o.Links, Uploads: sv.uploadLinks(o.Rel)}
+		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, from, o.Page), TOC: o.TOC, Links: o.Links, Uploads: sv.uploadLinks(o.Rel),
+		Refuses: hrefRefuser(from)}
 	if o.Page != "" {
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
@@ -67,7 +69,7 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 	if len(embeds) > 0 {
 		result = injectTasksEmbeds(result, embeds)
 	}
-	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env, place.FromNowhere(place.OneStore))
+	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, env, from)
 }
 
 func (sv *Server) oracleRenderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
@@ -109,7 +111,7 @@ func goldenTexts(t *testing.T) []string {
 }
 
 func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.Clock(t, wk, time.Date(2026, 3, 4, 10, 0, 0, 0, time.Local))
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	sv := web(wk)
@@ -158,7 +160,7 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 	compared, seen := 0, map[string]int{}
 	for name, rq := range reqs {
 		for _, text := range texts {
-			for oi, o := range []RenderOpts{{}, {Page: "notes/x"}, {Page: "notes/x", EditSlug: "notes/x", HeadingIDs: render.HeadingAsID},
+			for oi, o := range []RenderOpts{{}, {Page: "main/notes/x"}, {Page: "main/notes/x", EditSlug: "main/notes/x", HeadingIDs: render.HeadingAsID},
 				{Page: layouttest.Own("alice", "x"), EditSlug: layouttest.Own("alice", "x"), HeadingIDs: render.HeadingPID}} {
 				var toc1, toc2 []render.TOCEntry
 				o1, o2 := o, o

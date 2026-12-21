@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -27,10 +28,7 @@ func draftNoteWiki(t *testing.T, pages map[string]string) (*wiki.Wiki, *Server) 
 	}
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	var paths []string
 	for slug, text := range pages {
 		wikitest.WritePageNow(t, wk, slug, text)
@@ -78,10 +76,10 @@ func draftNoteRow(sv *Server, rq *shared.Req, slug string, commits bool) fileRow
 // row says "uncommitted" as before. Who is told is Pages.DraftWriters'
 // (TestDraftWriterIsToldWhoSeesThePage, on both stores).
 func TestDraftNoteSaysWhoseEdits(t *testing.T) {
-	wk, sv := draftNoteWiki(t, map[string]string{"p": "# P\n", "t": "# T\n\n- [ ] one\n", "h": "# H\n"})
-	draftNoteAutoSave(t, sv, "bob", "p", "# P\n\nbob typed\n")
-	draftNoteAutoSave(t, sv, "bob", "t", "# T\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
-	wikitest.WritePageNow(t, wk, "h", "# H\n\nby hand\n")
+	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n", "main/t": "# T\n\n- [ ] one\n", "main/h": "# H\n"})
+	draftNoteAutoSave(t, sv, "bob", "main/p", "# P\n\nbob typed\n")
+	draftNoteAutoSave(t, sv, "bob", "main/t", "# T\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
+	wikitest.WritePageNow(t, wk, "main/h", "# H\n\nby hand\n")
 	alice, bob := &shared.Req{User: asker.User("alice")}, &shared.Req{User: asker.User("bob")}
 	for _, c := range []struct {
 		name    string
@@ -90,13 +88,13 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 		commits bool
 		want    *draftView
 	}{
-		{"own", bob, "p", true, &draftView{Own: true, Words: "Your edits, not saved yet", Slug: "p", Edit: true}},
-		{"another's", alice, "p", true, &draftView{Words: "bob's edits, not saved yet", Slug: "p"}},
-		{"a visitor reading", &shared.Req{User: asker.User(store.Visitor)}, "p", true, nil},
-		{"sharing mode", &shared.Req{User: asker.User("alice"), Sharing: true}, "p", true, nil},
-		{"in the editor", alice, "p", false, nil},
-		{"ticks alone", alice, "t", true, nil},
-		{"no writer noted", alice, "h", true, nil},
+		{"own", bob, "main/p", true, &draftView{Own: true, Words: "Your edits, not saved yet", Slug: "main/p", Edit: true}},
+		{"another's", alice, "main/p", true, &draftView{Words: "bob's edits, not saved yet", Slug: "main/p"}},
+		{"a visitor reading", &shared.Req{User: asker.User(store.Visitor)}, "main/p", true, nil},
+		{"sharing mode", &shared.Req{User: asker.User("alice"), Sharing: true}, "main/p", true, nil},
+		{"in the editor", alice, "main/p", false, nil},
+		{"ticks alone", alice, "main/t", true, nil},
+		{"no writer noted", alice, "main/h", true, nil},
 	} {
 		row := draftNoteRow(sv, c.rq, c.slug, c.commits)
 		if (row.Draft == nil) != (c.want == nil) || row.Draft != nil && *row.Draft != *c.want {
@@ -106,16 +104,16 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 			t.Errorf("%s: no Commit for a page not committed", c.name)
 		}
 	}
-	other := html.UnescapeString(string(macro("file_row", draftNoteRow(sv, alice, "p", true))))
-	if !strings.Contains(other, "bob's edits, not saved yet") || !strings.Contains(other, `href="/diff-uncommitted/p"`) || strings.Contains(other, "uncommitted</") {
+	other := html.UnescapeString(string(macro("file_row", draftNoteRow(sv, alice, "main/p", true))))
+	if !strings.Contains(other, "bob's edits, not saved yet") || !strings.Contains(other, `href="/diff-uncommitted/main/p"`) || strings.Contains(other, "uncommitted</") {
 		t.Errorf("another's draft's row: %s", other)
 	}
-	own := string(macro("file_row", draftNoteRow(sv, bob, "p", true)))
-	if !strings.Contains(own, "Your edits, not saved yet") || !strings.Contains(own, `href="/edit/p"`) ||
+	own := string(macro("file_row", draftNoteRow(sv, bob, "main/p", true)))
+	if !strings.Contains(own, "Your edits, not saved yet") || !strings.Contains(own, `href="/edit/main/p"`) ||
 		!strings.Contains(own, ` data-version>`) || !strings.Contains(own, ">Save as a version</button>") {
 		t.Errorf("one's own draft's row: %s", own)
 	}
-	if hand := string(macro("file_row", draftNoteRow(sv, alice, "h", true))); !strings.Contains(hand, " — uncommitted") || strings.Contains(hand, "not saved yet") {
+	if hand := string(macro("file_row", draftNoteRow(sv, alice, "main/h", true))); !strings.Contains(hand, " — uncommitted") || strings.Contains(hand, "not saved yet") {
 		t.Errorf("a hand edit's row: %s", hand)
 	}
 }
@@ -168,21 +166,21 @@ func TestDraftNoteNamesEveryWriter(t *testing.T) {
 // Two users' auto-saves in turn on a page are one draft whose row names
 // both, to each of them as their own and to a third as others'.
 func TestDraftNoteOfTwoWritersSavingInTurn(t *testing.T) {
-	wk, sv := draftNoteWiki(t, map[string]string{"p": "# P\n"})
+	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
-	draftNoteAutoSave(t, sv, "alice", "p", "# P\n\nalice typed\n")
-	draftNoteAutoSave(t, sv, "bob", "p", "# P\n\nalice typed\n\nbob typed\n")
+	draftNoteAutoSave(t, sv, "alice", "main/p", "# P\n\nalice typed\n")
+	draftNoteAutoSave(t, sv, "bob", "main/p", "# P\n\nalice typed\n\nbob typed\n")
 	for user, want := range map[string]*draftView{
-		"alice": {Own: true, Words: "Your and bob's edits, not saved yet", Slug: "p", Edit: true},
-		"bob":   {Own: true, Words: "Your and alice's edits, not saved yet", Slug: "p", Edit: true},
-		"carol": {Words: "alice's and bob's edits, not saved yet", Slug: "p"},
+		"alice": {Own: true, Words: "Your and bob's edits, not saved yet", Slug: "main/p", Edit: true},
+		"bob":   {Own: true, Words: "Your and alice's edits, not saved yet", Slug: "main/p", Edit: true},
+		"carol": {Words: "alice's and bob's edits, not saved yet", Slug: "main/p"},
 	} {
-		if d := draftNoteRow(sv, &shared.Req{User: asker.User(user)}, "p", true).Draft; d == nil || *d != *want {
+		if d := draftNoteRow(sv, &shared.Req{User: asker.User(user)}, "main/p", true).Draft; d == nil || *d != *want {
 			t.Errorf("to %s: %+v, want %+v", user, d, want)
 		}
 	}
 	for _, rq := range []*shared.Req{{User: asker.User(store.Visitor)}, {User: asker.User("carol"), Sharing: true}} {
-		if d := draftNoteRow(sv, rq, "p", true).Draft; d != nil {
+		if d := draftNoteRow(sv, rq, "main/p", true).Draft; d != nil {
 			t.Errorf("to %+v: %+v", rq, d)
 		}
 	}

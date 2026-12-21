@@ -885,7 +885,7 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 	wk, _ = wikitest.ConfigWiki(t, "")
 	wk.Store.Cfg.Caps.History = true
 	sv = web(wk)
-	git := filepath.Join(wk.Store.Cfg.Data, ".git")
+	git := filepath.Join(wk.Store.Cfg.Data, "main", ".git") // main's repository
 	if err := os.RemoveAll(git); err != nil {
 		t.Fatal(err)
 	}

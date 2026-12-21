@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/place"
+	"zonewiki/internal/store/storetest"
 )
 
 // changesNoUndoHead: the last commit of the store key's repository, as
@@ -32,10 +33,7 @@ func changesNoUndoHead(t *testing.T, d *linksDoors, key string) string {
 // edit of a page in ops made after.
 func TestChangesNoUndoOnMoveRow(t *testing.T) {
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "ops/o": "# O\n"})
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, d.wk.Store)
 	if w := linksDoorsMoveConfirmed(d, "dev", "c", "ops"); w.Code != http.StatusFound || d.text("ops", "c") != "# C\n" {
 		t.Fatalf("the move: %d, ops/c %q", w.Code, d.text("ops", "c"))
 	}

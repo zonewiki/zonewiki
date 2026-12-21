@@ -16,7 +16,7 @@ import (
 // title in a [[task:…]]'s place; a signed-in reader of the same page gets
 // the list and the chip.
 func TestAVisitorsPageShowsNoList(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	var task *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {

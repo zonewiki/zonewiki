@@ -28,9 +28,9 @@ func editFrameChip(body string) string {
 // gets no editor and no frame.
 func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
-		"x":                               "# X\n\nShared.\n",
-		"y":                               "# Y\n\nSee [[x]].\n",
-		layouttest.Own("bob", "moonbeam"): "# Moonbeam plan\n\nSee [[x]].\n",
+		"main/x":                          "# X\n\nShared.\n",
+		"main/y":                          "# Y\n\nSee [[x]].\n",
+		layouttest.Own("bob", "moonbeam"): "# Moonbeam plan\n\nSee [[/main/x]].\n",
 		layouttest.Own("bob", "index"):    "# Bob\n",
 		layouttest.Own("alice", "index"):  "# Alice\n",
 		layouttest.Own("carol", "index"):  "# Carol\n",
@@ -41,12 +41,12 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 		who, chip string
 		sees      bool
 	}{{"alice", "1", false}, {"bob", "2", true}} {
-		view, edit := team15aGet(t, wk, c.who, "/page/x"), team15aGet(t, wk, c.who, "/edit/x")
+		view, edit := team15aGet(t, wk, c.who, "/page/main/x"), team15aGet(t, wk, c.who, "/edit/main/x")
 		if view.Code != http.StatusOK || edit.Code != http.StatusOK {
 			t.Fatalf("%s: view %d, edit %d", c.who, view.Code, edit.Code)
 		}
 		for name, body := range map[string]string{"view": view.Body.String(), "edit": edit.Body.String()} {
-			if !strings.Contains(body, `href="/page/y"`) {
+			if !strings.Contains(body, `href="/page/main/y"`) {
 				t.Errorf("%s's %s: no backlink from y", c.who, name)
 			}
 			if strings.Contains(body, "Moonbeam") != c.sees {
@@ -67,20 +67,20 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 				t.Errorf("%s's editor menu: no %s", c.who, want)
 			}
 		}
-		for _, not := range []string{`data-action="print"`, `href="/history/x"`, `id="present-btn"`, "menu-watch", `data-action="tell"`, `data-action="privacy"`, `value="page"`} {
+		for _, not := range []string{`data-action="print"`, `href="/history/main/x"`, `id="present-btn"`, "menu-watch", `data-action="tell"`, `data-action="privacy"`, `value="page"`} {
 			if strings.Contains(b, not) {
 				t.Errorf("%s's editor menu has the view's %s", c.who, not)
 			}
 		}
 	}
-	if v := team15aGet(t, wk, "carol", "/page/x"); v.Code != http.StatusOK {
+	if v := team15aGet(t, wk, "carol", "/page/main/x"); v.Code != http.StatusOK {
 		t.Fatalf("carol's view: %d", v.Code)
 	}
-	edit := team15aGet(t, wk, "carol", "/edit/x")
+	edit := team15aGet(t, wk, "carol", "/edit/main/x")
 	if edit.Code != http.StatusForbidden {
 		t.Errorf("carol's editor: %d", edit.Code)
 	}
-	if b := edit.Body.String(); strings.Contains(b, `href="/page/y"`) || strings.Contains(b, "bl-count") || strings.Contains(b, "editor-textarea") {
+	if b := edit.Body.String(); strings.Contains(b, `href="/page/main/y"`) || strings.Contains(b, "bl-count") || strings.Contains(b, "editor-textarea") {
 		t.Error("carol's refused editor shows a frame or the editor")
 	}
 }
@@ -107,12 +107,12 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 		target, tag string
 		inText      bool
 	}{
-		{"/edit/spaces/~/alice/titled", "", true},
-		{"/edit/spaces/~/alice/front", "shed", true},
-		{"/edit/spaces/~/alice/plain", "Short.", false},
-		{"/edit/spaces/~/alice/chat", "", false},
-		{"/edit/spaces/~/alice/titled?section=1", "", false},
-		{"/edit/spaces/~/alice/new-one", "", false},
+		{"/edit/~/alice/home/titled", "", true},
+		{"/edit/~/alice/home/front", "shed", true},
+		{"/edit/~/alice/home/plain", "Short.", false},
+		{"/edit/~/alice/home/chat", "", false},
+		{"/edit/~/alice/home/titled?section=1", "", false},
+		{"/edit/~/alice/home/new-one", "", false},
 	} {
 		w := team15aGet(t, wk, "alice", c.target)
 		if w.Code != http.StatusOK {

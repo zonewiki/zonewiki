@@ -163,7 +163,7 @@ func TestTheBrowserCodeGoesUnderItsStamp(t *testing.T) {
 		t.Fatalf("stamp %q", stamp)
 	}
 	const forGood = "public, max-age=31536000, immutable"
-	_, page := fetch(t, srv, "/page/index")
+	_, page := fetch(t, srv, "/page/main/index")
 	for _, ref := range []string{`src="/public/` + stamp + `/zonewiki.js"`, `href="/public/` + stamp + `/style.css"`,
 		`href="/public/` + stamp + `/manifest.json"`, `href="/public/` + stamp + `/vendor/highlight/github.min.css"`} {
 		if !strings.Contains(string(page), ref) {
@@ -211,7 +211,7 @@ func TestTheBrowserCodeGoesUnderItsStamp(t *testing.T) {
 
 	// From a folder: the page names /public/ unstamped, and no file is kept.
 	shared.PublicDir, _ = filepath.Abs(filepath.Join("..", "..", "..", "public"))
-	if _, page := fetch(t, srv, "/page/index"); !strings.Contains(string(page), `src="/public/zonewiki.js"`) {
+	if _, page := fetch(t, srv, "/page/main/index"); !strings.Contains(string(page), `src="/public/zonewiki.js"`) {
 		t.Error("from a folder: the page doesn't name /public/zonewiki.js")
 	}
 	for _, path := range []string{"/public/" + stamp + "/style.css", "/public/style.css"} {

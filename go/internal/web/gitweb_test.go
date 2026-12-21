@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -45,10 +46,7 @@ func gitDoorWiki(t *testing.T) *gitDoorSide {
 	}
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", "garden/c": "# C\n"})
 	wikitest.OnSpaceStores(t, wk, "main", "dev", "garden")
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol", "vera")
 	s := wk.Store.Settings()
 	s.Clone = true

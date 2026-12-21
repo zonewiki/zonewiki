@@ -9,6 +9,7 @@ import (
 
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // Two pages moved across stores by alice, dev/c to ops/c and ops/d to
@@ -23,10 +24,7 @@ import (
 // another space, no name of ops's (Changes isn't theirs).
 func TestMoveRowAtDoorsNoNameForUnseenSide(t *testing.T) {
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "ops/d": "# D\n", "main/e": "# E\n"})
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, d.wk.Store)
 	for _, m := range [][3]string{{"dev", "c", "ops"}, {"ops", "d", "dev"}, {"main", "e", "ops"}} {
 		if w := linksDoorsMoveConfirmed(d, m[0], m[1], m[2]); w.Code != http.StatusFound {
 			t.Fatalf("the move of %s/%s: %d", m[0], m[1], w.Code)
@@ -86,10 +84,7 @@ func TestMoveRowAtDoorsNoNameForUnseenSide(t *testing.T) {
 // it; at dev/r no name of dev/q, nor in Changes.
 func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n", "dev/r": "---\ntags: [noshare]\n---\n# R\n"})
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, d.wk.Store)
 	for _, m := range [][3]string{{"dev", "s", "ops"}, {"ops", "t", "dev"}} {
 		if w := linksDoorsMoveConfirmed(d, m[0], m[1], m[2]); w.Code != http.StatusFound {
 			t.Fatalf("the move of %s/%s: %d", m[0], m[1], w.Code)

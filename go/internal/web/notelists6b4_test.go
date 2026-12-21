@@ -71,18 +71,23 @@ func TestNoteLists6b4(t *testing.T) {
 		[]noteText{{"a", dev}, {"b", place.FromOwner(place.SpaceStores, task.Owner)}, {"c", none}}; !slices.Equal(got, want) {
 		t.Errorf("notesOf: %v; want %v", got, want)
 	}
-	for body, code := range map[string]int{
-		`{"notes": ["[[x]]"], "note_tasks": [""], "note_lists": ["` + board + `"]}`: 200,
-		`{"notes": ["[[x]]"], "note_tasks": [""], "note_lists": [null]}`:            200,
-		`{"notes": ["a"], "note_lists": ["x", "y"]}`:                                400,
-		`{"notes": ["a"], "note_lists": "x"}`:                                       400,
+	// A note of no task and no list resolves from no space: its bare
+	// wikilink refused; one of the board resolves from main.
+	for body, c := range map[string]struct {
+		code int
+		want string
+	}{
+		`{"notes": ["[[x]]"], "note_tasks": [""], "note_lists": ["` + board + `"]}`: {200, `/page/main/x`},
+		`{"notes": ["[[x]]"], "note_tasks": [""], "note_lists": [null]}`:            {200, `wikilink-refused\"\u003ex\u003c`},
+		`{"notes": ["a"], "note_lists": ["x", "y"]}`:                                {400, ""},
+		`{"notes": ["a"], "note_lists": "x"}`:                                       {400, ""},
 	} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/api/render-notes", strings.NewReader(body))
 		r.Host = "localhost"
 		sv.apiRenderNotes(w, r)
-		if w.Code != code || code == 200 && !strings.Contains(w.Body.String(), `/page/x`) {
-			t.Errorf("%s: %d %s; want %d", body, w.Code, w.Body.String(), code)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.want) {
+			t.Errorf("%s: %d %s; want %d %s", body, w.Code, w.Body.String(), c.code, c.want)
 		}
 	}
 }
@@ -90,8 +95,7 @@ func TestNoteLists6b4(t *testing.T) {
 // A preview names the page it renders for (?page=); a bare one, under a
 // store per space, resolves from no space: every bare wikilink and
 // relative link refused (fail closed; whether a link naming its space is
-// shown is an access answer, 6b5's). Under one store, from the top, as
-// before.
+// shown is an access answer, 6b5's).
 func TestABarePreviewResolvesFromNoSpace6b4(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	sv := web(wk)
@@ -102,8 +106,8 @@ func TestABarePreviewResolvesFromNoSpace6b4(t *testing.T) {
 		sv.apiPreview(w, r)
 		return w.Body.String()
 	}
-	if got := preview(); !strings.Contains(got, `href="/page/x"`) || !strings.Contains(got, `href="z"`) {
-		t.Errorf("OneStore, a bare preview:\n%s", got)
+	if got := preview(); !strings.Contains(got, `wikilink-refused">x<`) || strings.Contains(got, `href="z"`) || strings.Contains(got, `/page/x`) {
+		t.Errorf("a bare preview:\n%s", got)
 	}
 	// What apiPreview renders from with no ?page=, under SpaceStores.
 	f := renderFrom(place.SpaceStores, RenderOpts{})

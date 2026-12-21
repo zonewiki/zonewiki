@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -14,16 +15,13 @@ import (
 func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing")
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	wikitest.WritePage(t, wk, "p.md")
-	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "p.md"))
+	storetest.GitOn(t, wk.Store)
+	wikitest.WritePage(t, wk, "main/p.md")
+	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "main", "p.md"))
 	sha := wikitest.HeadSHA(t, wk, "main")
 	h := gateSignedIn(t, wk)
 	wikitest.FailingGit(t, "")
-	for _, path := range []string{"/history/p", "/revision/p/" + sha, "/diff/p/" + sha, "/changes"} {
+	for _, path := range []string{"/history/main/p", "/revision/main/p/" + sha, "/diff/main/p/" + sha, "/changes"} {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", path, nil)
 		req.Host = "localhost:5000"

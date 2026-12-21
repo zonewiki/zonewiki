@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -34,17 +35,16 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	wk.Store.GitSetup()
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	wikitest.WritePage(t, wk, "p.md")
+	storetest.GitOn(t, wk.Store)
+	path := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
+	wikitest.WritePage(t, wk, "main/p.md")
 	sv := web(wk) // what git said is kept by the server: one for every view
 	view := func() (changed *changedView, commit *commitView, asked int64) {
 		before := sv.changeLookups.Load()
-		changed, commit = sv.lastChanged("p", path, "P")
+		changed, commit = sv.lastChanged("main/p", path, "P")
 		return changed, commit, sv.changeLookups.Load() - before
 	}
-	if changed, commit, asked := view(); changed == nil || commit == nil || commit.Filepath != "p.md" || asked != 1 {
+	if changed, commit, asked := view(); changed == nil || commit == nil || commit.Filepath != "main/p.md" || asked != 1 {
 		t.Fatalf("a new page, not committed: %v %v, asked %d", changed, commit, asked)
 	}
 	if _, commit, asked := view(); commit == nil || asked != 0 {
@@ -68,10 +68,8 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 		t.Errorf("after a change on disk: %v, asked %d", commit, asked)
 	}
 	// A commit made in a terminal, not by Zonewiki.
-	byHand := exec.Command("git", "commit", "-q", "-m", "by hand", "--", "p.md")
-	byHand.Dir = wk.Store.Cfg.Data
-	if out, err := byHand.CombinedOutput(); err != nil {
-		t.Fatal(err, string(out))
+	if r := storetest.GitIn(t, wk.Store, "main", "commit", "-q", "-m", "by hand", "--", "p.md"); r.Code != 0 {
+		t.Fatal(r.Code, r.Stderr)
 	}
 	if _, commit, asked := view(); commit != nil || asked != 1 {
 		t.Errorf("after a commit by hand: %v, asked %d", commit, asked)
@@ -80,7 +78,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	if changed, commit, _ := view(); changed == nil || commit != nil {
 		t.Errorf("committed: %v %v", changed, commit)
 	}
-	if err := os.Remove(filepath.Join(wk.Store.Cfg.Data, ".git", "logs", "HEAD")); err != nil {
+	if err := os.Remove(filepath.Join(wk.Store.Cfg.Data, "main", ".git", "logs", "HEAD")); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -96,12 +94,9 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 func TestDiffUncommittedTakesNoLock(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's index and a file's mtime")
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	wikitest.WritePage(t, wk, "p.md")
+	storetest.GitOn(t, wk.Store)
+	path := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
+	wikitest.WritePage(t, wk, "main/p.md")
 	if err := wikitest.LandFiles(wk, "", "Add p", path); err != nil {
 		t.Fatal(err)
 	}
@@ -109,14 +104,14 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
-	index := filepath.Join(wk.Store.Cfg.Data, ".git", "index")
+	index := filepath.Join(wk.Store.Cfg.Data, "main", ".git", "index")
 	before, err := os.ReadFile(index)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
-	if resp, body := fetch(t, srv, "/diff-uncommitted/p"); resp.StatusCode != 200 || !strings.Contains(string(body), "(no changes)") {
+	if resp, body := fetch(t, srv, "/diff-uncommitted/main/p"); resp.StatusCode != 200 || !strings.Contains(string(body), "(no changes)") {
 		t.Fatalf("%d: %.300s", resp.StatusCode, body)
 	}
 	if after, _ := os.ReadFile(index); string(after) != string(before) {
@@ -132,25 +127,22 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
 	wikitest.OnDiskOnly(t, "changes left uncommitted on disk, git's commands failing")
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	wikitest.WritePage(t, wk, "p.md")
+	storetest.GitOn(t, wk.Store)
+	path := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
+	wikitest.WritePage(t, wk, "main/p.md")
 	if err := wikitest.LandFiles(wk, "", "Add p", path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("# P\n\nChanged.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wikitest.WritePage(t, wk, "q.md")
+	wikitest.WritePage(t, wk, "main/q.md")
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
-	if resp, body := fetch(t, srv, "/diff-uncommitted/q"); resp.StatusCode != 200 || strings.Contains(string(body), "(no changes)") {
+	if resp, body := fetch(t, srv, "/diff-uncommitted/main/q"); resp.StatusCode != 200 || strings.Contains(string(body), "(no changes)") {
 		t.Errorf("never committed: %d: %.300s", resp.StatusCode, body)
 	}
-	for _, failing := range []struct{ sub, page string }{{"diff-files", "p"}, {"status", "q"}, {"--no-index", "q"}} {
+	for _, failing := range []struct{ sub, page string }{{"diff-files", "main/p"}, {"status", "main/q"}, {"--no-index", "main/q"}} {
 		t.Run(failing.sub, func(t *testing.T) {
 			wikitest.FailingGit(t, failing.sub)
 			if resp, body := fetch(t, srv, "/diff-uncommitted/"+failing.page); resp.StatusCode != 500 {

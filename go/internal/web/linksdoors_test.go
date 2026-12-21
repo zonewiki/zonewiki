@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -314,10 +315,7 @@ func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
 	link := "[[{dev/c}]]\n"
 	for _, l := range linksDoorsLayouts {
 		d := linksDoorsWiki(t, l, map[string]string{"dev/c": "# C\n", "main/a": link, "ops/o": link, "dev/b": link})
-		d.wk.Store.Cfg.Caps.History = true
-		if err := d.wk.Store.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		storetest.GitOn(t, d.wk.Store)
 		w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
 		if got, want := w.Header().Get("Location"), "/page/"+d.rel("ops", "c"); w.Code != http.StatusFound || got != want {
 			t.Errorf("%v: the confirmed move: %d %q, want %s", l, w.Code, got, want)
@@ -422,10 +420,7 @@ func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSees(t *testing.T) {
 // its name. The folder view says a kept copy in the same fixed words.
 func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n"})
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, d.wk.Store)
 	aside := d.wk.Store.StatePath("aside")
 	wikitest.AfterSequenceGain(d.wk, func() error {
 		if err := os.RemoveAll(aside); err != nil {

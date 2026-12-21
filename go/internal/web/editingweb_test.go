@@ -27,44 +27,44 @@ func editingWebOthers(a map[string]any) []any {
 // (TestEditingNowIsToldWhoSeesThePage).
 func TestAnEditorsPollSaysWhoElseIsEditing(t *testing.T) {
 	p := "# P\n\none\n\n## Setup\n\ntwo\n"
-	wk, sv := draftNoteWiki(t, map[string]string{"p": p})
+	wk, sv := draftNoteWiki(t, map[string]string{"main/p": p})
 	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
-	if _, a := pageHashAsk(t, wk, "bob", "p", url.Values{"h": {"## Setup"}}); a["editing"] != nil || a["file_hash"] != mdtext.ContentHash(p) {
+	if _, a := pageHashAsk(t, wk, "bob", "main/p", url.Values{"h": {"## Setup"}}); a["editing"] != nil || a["file_hash"] != mdtext.ContentHash(p) {
 		t.Fatalf("bob alone: %v", a)
 	}
-	_, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {mdtext.ContentHash(p)}})
+	_, a := pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {mdtext.ContentHash(p)}})
 	if want := []any{map[string]any{"name": "bob", "section": "Setup"}}; !reflect.DeepEqual(editingWebOthers(a), want) {
 		t.Errorf("to alice: %v, want %v", a, want)
 	}
-	if _, a = pageHashAsk(t, wk, "bob", "p", nil); !reflect.DeepEqual(editingWebOthers(a), []any{map[string]any{"name": "alice"}}) {
+	if _, a = pageHashAsk(t, wk, "bob", "main/p", nil); !reflect.DeepEqual(editingWebOthers(a), []any{map[string]any{"name": "alice"}}) {
 		t.Errorf("to bob: %v", a)
 	}
 	mine := "# P\n\none, bob's\n\n## Setup\n\ntwo\n"
 	leave := url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(p)}, "leaving": {"1"}}
-	if w := saveChangedPost(wk, "bob", "/api/save/p", leave, underPagesLock(sv, sv.apiSave)); w.Code != 200 {
+	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/p", "main/p", leave); w.Code != 200 {
 		t.Fatalf("bob's save on leaving: %d %s", w.Code, w.Body)
 	}
-	if _, a = pageHashAsk(t, wk, "alice", "p", nil); a["editing"] != nil {
+	if _, a = pageHashAsk(t, wk, "alice", "main/p", nil); a["editing"] != nil {
 		t.Errorf("after bob's save on leaving: %v", a)
 	}
-	pageHashAsk(t, wk, "bob", "p", nil)
+	pageHashAsk(t, wk, "bob", "main/p", nil)
 	done := url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(mine)}}
-	if w := saveChangedPost(wk, "bob", "/edit/p", done, underPagesLock(sv, sv.savePage)); w.Code >= 400 {
+	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "bob", "/edit/main/p", "main/p", done); w.Code >= 400 {
 		t.Fatalf("bob's Done: %d %s", w.Code, w.Body)
 	}
-	if _, a = pageHashAsk(t, wk, "alice", "p", nil); a["editing"] != nil {
+	if _, a = pageHashAsk(t, wk, "alice", "main/p", nil); a["editing"] != nil {
 		t.Errorf("after bob's Done: %v", a)
 	}
-	pageHashAsk(t, wk, "bob", "p", nil)
-	if _, a = pageHashAsk(t, wk, "bob", "p", url.Values{"leaving": {"1"}}); a["file_hash"] == nil {
+	pageHashAsk(t, wk, "bob", "main/p", nil)
+	if _, a = pageHashAsk(t, wk, "bob", "main/p", url.Values{"leaving": {"1"}}); a["file_hash"] == nil {
 		t.Errorf("bob's poll on leaving: %v", a)
 	}
-	if _, a = pageHashAsk(t, wk, "alice", "p", nil); a["editing"] != nil {
+	if _, a = pageHashAsk(t, wk, "alice", "main/p", nil); a["editing"] != nil {
 		t.Errorf("after bob's poll on leaving: %v", a)
 	}
-	pageHashAsk(t, wk, "bob", "p", nil)
+	pageHashAsk(t, wk, "bob", "main/p", nil)
 	*at = at.Add(31 * time.Second)
-	if _, a = pageHashAsk(t, wk, "alice", "p", nil); a["editing"] != nil {
+	if _, a = pageHashAsk(t, wk, "alice", "main/p", nil); a["editing"] != nil {
 		t.Errorf("31 s after bob's last poll: %v", a)
 	}
 }
@@ -73,26 +73,26 @@ func TestAnEditorsPollSaysWhoElseIsEditing(t *testing.T) {
 // now" in place of "bob's edits, not saved yet", until 30 s after his
 // editor's last poll; never to the writer himself.
 func TestDraftNoteSaysWhoIsEditingNow(t *testing.T) {
-	wk, sv := draftNoteWiki(t, map[string]string{"p": "# P\n"})
+	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n"})
 	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
-	draftNoteAutoSave(t, sv, "bob", "p", "# P\n\nbob typed\n")
+	draftNoteAutoSave(t, sv, "bob", "main/p", "# P\n\nbob typed\n")
 	alice, bob := &shared.Req{User: asker.User("alice")}, &shared.Req{User: asker.User("bob")}
-	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Now != "" {
+	if d := draftNoteRow(sv, alice, "main/p", true).Draft; d == nil || d.Now != "" {
 		t.Fatalf("before bob's poll: %+v", d)
 	}
-	pageHashAsk(t, wk, "bob", "p", nil)
-	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Words != "bob is editing now" || d.Now != "" {
+	pageHashAsk(t, wk, "bob", "main/p", nil)
+	if d := draftNoteRow(sv, alice, "main/p", true).Draft; d == nil || d.Words != "bob is editing now" || d.Now != "" {
 		t.Errorf("while bob edits: %+v", d)
 	}
-	row := string(macro("file_row", draftNoteRow(sv, alice, "p", true)))
+	row := string(macro("file_row", draftNoteRow(sv, alice, "main/p", true)))
 	if !strings.Contains(row, "bob is editing now · <a") || strings.Contains(row, "not saved yet") {
 		t.Errorf("the row while bob edits: %s", row)
 	}
-	if d := draftNoteRow(sv, bob, "p", true).Draft; d == nil || d.Now != "" || !d.Own {
+	if d := draftNoteRow(sv, bob, "main/p", true).Draft; d == nil || d.Now != "" || !d.Own {
 		t.Errorf("to bob himself: %+v", d)
 	}
 	*at = at.Add(31 * time.Second)
-	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Now != "" || d.Words != "bob's edits, not saved yet" {
+	if d := draftNoteRow(sv, alice, "main/p", true).Draft; d == nil || d.Now != "" || d.Words != "bob's edits, not saved yet" {
 		t.Errorf("31 s on: %+v", d)
 	}
 }
@@ -102,11 +102,11 @@ func TestDraftNoteSaysWhoIsEditingNow(t *testing.T) {
 // up, or gone) tells the page alone.
 func TestAnEditorsSectionIsAHeadingOfThePage(t *testing.T) {
 	p := "# P\n\nSetup\n-----\n\nBeds.\n\n## **Plan** it\n\nx\n"
-	wk, _ := draftNoteWiki(t, map[string]string{"p": p})
+	wk, _ := draftNoteWiki(t, map[string]string{"main/p": p})
 	wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
 	for h, want := range map[string]any{"Setup": "Setup", "## **Plan** it": "Plan it", "# alice is deleting this page": nil} {
-		pageHashAsk(t, wk, "bob", "p", url.Values{"h": {h}})
-		others := editingWebOthers(pageHashAskAnswer(t, wk, "alice", "p"))
+		pageHashAsk(t, wk, "bob", "main/p", url.Values{"h": {h}})
+		others := editingWebOthers(pageHashAskAnswer(t, wk, "alice", "main/p"))
 		if len(others) != 1 || others[0].(map[string]any)["section"] != want {
 			t.Errorf("h %q: %v, want the section %v", h, others, want)
 		}
@@ -126,14 +126,14 @@ func pageHashAskAnswer(t *testing.T, wk *wiki.Wiki, user, slug string) map[strin
 // no line.
 func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.WritePage(t, wk, "p.md")
+	wikitest.WritePage(t, wk, "main/p.md")
 	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
 	h := gateSignedIn(t, wk)
 	wk.Store.Settings().Users["bob"] = &wiki.User{Name: "bob"}
 	bob := &shared.Req{User: asker.User("bob")}
 	query := "h=%23%20made%20up"
 	ask := func(method, origin string) int {
-		r := httptest.NewRequest(method, "http://localhost/api/page-hash/p?"+query, nil)
+		r := httptest.NewRequest(method, "http://localhost/api/page-hash/main/p?"+query, nil)
 		if origin != "" {
 			r.Header.Set("Origin", origin)
 		}
@@ -141,17 +141,17 @@ func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	if code := ask("GET", ""); wk.Pages.IsEditingNow(bob, "p", "alice", *at) {
+	if code := ask("GET", ""); wk.Pages.IsEditingNow(bob, "main/p", "alice", *at) {
 		t.Errorf("a link followed (GET, %d) noted alice", code)
 	}
-	if code := ask("POST", "https://elsewhere.test"); code != http.StatusForbidden || wk.Pages.IsEditingNow(bob, "p", "alice", *at) {
-		t.Errorf("a post from another site: %d, noted %v", code, wk.Pages.IsEditingNow(bob, "p", "alice", *at))
+	if code := ask("POST", "https://elsewhere.test"); code != http.StatusForbidden || wk.Pages.IsEditingNow(bob, "main/p", "alice", *at) {
+		t.Errorf("a post from another site: %d, noted %v", code, wk.Pages.IsEditingNow(bob, "main/p", "alice", *at))
 	}
-	if code := ask("POST", "http://localhost"); code != http.StatusOK || !wk.Pages.IsEditingNow(bob, "p", "alice", *at) {
+	if code := ask("POST", "http://localhost"); code != http.StatusOK || !wk.Pages.IsEditingNow(bob, "main/p", "alice", *at) {
 		t.Errorf("the editor's own poll: %d, not noted", code)
 	}
 	alicesLine := func() *int {
-		others := wk.Pages.EditingAt(bob, "p", "# P\n", "", false, *at)
+		others := wk.Pages.EditingAt(bob, "main/p", "# P\n", "", false, *at)
 		if len(others) != 1 {
 			t.Fatalf("alice not noted: %v", others)
 		}
@@ -175,10 +175,10 @@ func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
 // (TestAnEditorsPlaceIsALineOfThePage).
 func TestAnEditorsPlaceComesToTheOthers(t *testing.T) {
 	p := "# P\n\none\n\n## Setup\n\ntwo\n"
-	wk, _ := draftNoteWiki(t, map[string]string{"p": p})
+	wk, _ := draftNoteWiki(t, map[string]string{"main/p": p})
 	wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
 	held := mdtext.ContentHash(p)
-	pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}, "h": {"## Setup"}, "at": {"2"}})
+	pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {held}, "h": {"## Setup"}, "at": {"2"}})
 	for _, c := range []struct {
 		q    url.Values
 		want map[string]any
@@ -190,20 +190,20 @@ func TestAnEditorsPlaceComesToTheOthers(t *testing.T) {
 		{url.Values{"h": {""}, "hash": {held}}, map[string]any{"name": "alice", "section": "Setup"}}, // with its hash too
 		{url.Values{"hash": {mdtext.ContentHash("# P\n")}}, map[string]any{"name": "alice", "section": "Setup", "line": 6.0}},
 	} {
-		if _, a := pageHashAsk(t, wk, "bob", "p", c.q); !reflect.DeepEqual(editingWebOthers(a), []any{c.want}) {
+		if _, a := pageHashAsk(t, wk, "bob", "main/p", c.q); !reflect.DeepEqual(editingWebOthers(a), []any{c.want}) {
 			t.Errorf("bob asking %v: %v, want %v", c.q, a, c.want)
 		}
 	}
-	pageHashAsk(t, wk, "bob", "p", url.Values{"h": {""}, "hash": {held}, "at": {"0"}})
-	if _, a := pageHashAsk(t, wk, "alice", "p", nil); !reflect.DeepEqual(editingWebOthers(a), []any{map[string]any{"name": "bob"}}) {
+	pageHashAsk(t, wk, "bob", "main/p", url.Values{"h": {""}, "hash": {held}, "at": {"0"}})
+	if _, a := pageHashAsk(t, wk, "alice", "main/p", nil); !reflect.DeepEqual(editingWebOthers(a), []any{map[string]any{"name": "bob"}}) {
 		t.Errorf("bob's line with an empty h, noted as the page's: %v", a)
 	}
-	pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}, "at": {"0"}})
-	if _, a := pageHashAsk(t, wk, "bob", "p", nil); !reflect.DeepEqual(editingWebOthers(a), []any{map[string]any{"name": "alice", "line": 0.0}}) {
+	pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {held}, "at": {"0"}})
+	if _, a := pageHashAsk(t, wk, "bob", "main/p", nil); !reflect.DeepEqual(editingWebOthers(a), []any{map[string]any{"name": "alice", "line": 0.0}}) {
 		t.Errorf("alice on the first line: %v", a)
 	}
-	pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}, "at": {"0"}, "leaving": {"1"}})
-	if _, a := pageHashAsk(t, wk, "bob", "p", nil); a["editing"] != nil {
+	pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {held}, "at": {"0"}, "leaving": {"1"}})
+	if _, a := pageHashAsk(t, wk, "bob", "main/p", nil); a["editing"] != nil {
 		t.Errorf("after alice left: %v", a)
 	}
 }

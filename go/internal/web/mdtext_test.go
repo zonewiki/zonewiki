@@ -29,26 +29,26 @@ func web(wk *wiki.Wiki) *Server { return newServer(wk) }
 
 func TestWikilinks(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	slugs := map[string]bool{"index": true, "notes/my-page": true, "secret": true, "Odd Name": true}
+	slugs := map[string]bool{"main/index": true, "main/notes/my-page": true, "main/secret": true, "main/Odd Name": true}
 	cases := map[string]string{
-		"[[Notes/My Page]]":          `<a href="/page/notes/my-page" class="wikilink">Notes/My Page</a>`,
-		"[[notes/my-page|the page]]": `<a href="/page/notes/my-page" class="wikilink">the page</a>`,
-		"[[Missing <b>]]":            `<a href="/page/missing-b" class="wikilink wikilink-missing">Missing &lt;b&gt;</a>`,
+		"[[Notes/My Page]]":          `<a href="/page/main/notes/my-page" class="wikilink">Notes/My Page</a>`,
+		"[[notes/my-page|the page]]": `<a href="/page/main/notes/my-page" class="wikilink">the page</a>`,
+		"[[Missing <b>]]":            `<a href="/page/main/missing-b" class="wikilink wikilink-missing">Missing &lt;b&gt;</a>`,
 		// A label is a link's text: markdown in it renders.
-		"[[index#Über **all** `x`]]": `<a href="/page/index#über-all-x" class="wikilink">index › Über <strong>all</strong> <code>x</code></a>`,
-		"[[#Here [[x]]]]":            `[[#Here <a href="/page/x" class="wikilink wikilink-missing">x</a>]]`,
+		"[[index#Über **all** `x`]]": `<a href="/page/main/index#über-all-x" class="wikilink">index › Über <strong>all</strong> <code>x</code></a>`,
+		"[[#Here [[x]]]]":            `[[#Here <a href="/page/main/x" class="wikilink wikilink-missing">x</a>]]`,
 		"[[#Section one]]":           `<a href="#section-one" class="wikilink">Section one</a>`,
 		"[[secret|words stay]]":      `<span class="wikilink-hidden">words stay</span>`,
-		"[[Odd Name]]":               `<a href="/page/Odd%20Name" class="wikilink">Odd Name</a>`,
-		"[[it's]]":                   `<a href="/page/it-s" class="wikilink wikilink-missing">it&#39;s</a>`,
-		"see ![[index]]":             `see !<a href="/page/index" class="wikilink">index</a>`,
-		"*[[index]]*":                `<em><a href="/page/index" class="wikilink">index</a></em>`,
+		"[[Odd Name]]":               `<a href="/page/main/Odd%20Name" class="wikilink">Odd Name</a>`,
+		"[[it's]]":                   `<a href="/page/main/it-s" class="wikilink wikilink-missing">it&#39;s</a>`,
+		"see ![[index]]":             `see !<a href="/page/main/index" class="wikilink">index</a>`,
+		"*[[index]]*":                `<em><a href="/page/main/index" class="wikilink">index</a></em>`,
 		// What isn't text keeps its [[…]]: code, math, an HTML attribute.
 		"`[[index]]` $[[x]]$ <span title=\"[[index]]\">t</span>": `<code>[[index]]</code> <span class="math math-inline">[[x]]</span> <span title="[[index]]">t</span>`,
 		"[[a\nb]]": "[[a\nb]]",
 	}
 	for in, want := range cases {
-		got := web(wk).markdown(nil, render.EscapeWikilinkPipes(in), &render.Env{Wikilink: web(wk).wikilinker(sharing, slugs, place.FromNowhere(place.OneStore), "")}, true)
+		got := web(wk).markdown(nil, render.EscapeWikilinkPipes(in), &render.Env{Wikilink: web(wk).wikilinker(sharing, slugs, place.FromSpace(place.SpaceStores, "main"), "")}, true)
 		if got != want {
 			t.Errorf("%s:\n got %s\nwant %s", in, got, want)
 		}

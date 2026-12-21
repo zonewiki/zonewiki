@@ -13,7 +13,7 @@ import (
 // asker, a visitor, or sharing mode (alice alone: TestTeam15bDiscussIsATeams).
 func TestDiscussIsTheAskers(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
+	wk := wikitest.New(t, map[string]string{"main/p": "# P\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	sv := web(wk)
 	cases := map[string]struct {

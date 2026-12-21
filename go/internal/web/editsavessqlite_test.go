@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -29,14 +30,14 @@ func editSavesSQLitePost(sv *Server, h func(http.ResponseWriter, *http.Request),
 // (before: 500, the page having no file).
 func TestOnSQLiteTheEditorsAutoSaveWrites(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
+	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nAlice's words.\n"
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
 	if w.Code != http.StatusOK {
 		t.Errorf("auto-save: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != mine {
 		t.Errorf("notes after the auto-save: %q, %v", got, err)
 	}
 }
@@ -44,16 +45,16 @@ func TestOnSQLiteTheEditorsAutoSaveWrites(t *testing.T) {
 // On a SQLite wiki a section's auto-save goes into its page.
 func TestOnSQLiteASectionsAutoSaveWrites(t *testing.T) {
 	text := "# Notes\n\n## One\n\nfirst\n\n## Two\n\nsecond\n"
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
+	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	start := strings.Index(text, "## Two")
 	form := url.Values{"content": {"## Two\n\nchanged"}, "file_hash": {mdtext.ContentHash(text)},
 		"start_char": {strconv.Itoa(start)}, "end_char": {strconv.Itoa(len(text))}}
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/notes", "notes", form)
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", form)
 	if w.Code != http.StatusOK {
 		t.Errorf("section's auto-save: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || !strings.Contains(got, "changed") || !strings.Contains(got, "first") {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || !strings.Contains(got, "changed") || !strings.Contains(got, "first") {
 		t.Errorf("notes after the section's save: %q, %v", got, err)
 	}
 }
@@ -62,22 +63,22 @@ func TestOnSQLiteASectionsAutoSaveWrites(t *testing.T) {
 // makes it.
 func TestOnSQLiteDoneSavesAndMakesPages(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
+	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nDone words.\n"
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
-	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/notes" {
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/main/notes" {
 		t.Errorf("Done: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != mine {
 		t.Errorf("notes after Done: %q, %v", got, err)
 	}
 	fresh := "# Fresh\n\nNew words.\n"
-	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/fresh", "fresh", url.Values{"content": {fresh}, "new": {"1"}})
-	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/fresh" {
+	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/main/fresh", "main/fresh", url.Values{"content": {fresh}, "new": {"1"}})
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/main/fresh" {
 		t.Errorf("a new page's Done: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != fresh {
+	if got, err := wk.Pages.PageText(nil, "main/fresh"); err != nil || got != fresh {
 		t.Errorf("fresh after Done: %q, %v", got, err)
 	}
 }
@@ -87,23 +88,23 @@ func TestOnSQLiteDoneSavesAndMakesPages(t *testing.T) {
 // file), offered on their next edit; a save of the page takes it away.
 func TestOnSQLiteARefusedLeavingSaveKeepsItsDraft(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
+	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	bobs := "# Notes\n\nBob's words.\n"
-	editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/notes", "notes", url.Values{"content": {bobs}, "file_hash": {mdtext.ContentHash(text)}})
+	editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/notes", "main/notes", url.Values{"content": {bobs}, "file_hash": {mdtext.ContentHash(text)}})
 	mine := "# Notes\n\nAlice's left words.\n"
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/notes", "notes", url.Values{"content": {mine}, "file_hash": {"0000"}, "leaving": {"1"}})
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {mine}, "file_hash": {"0000"}, "leaving": {"1"}})
 	if w.Code != http.StatusConflict {
 		t.Errorf("the leaving save: %d %.300s", w.Code, w.Body.String())
 	}
-	if d, ok := wk.Pages.DraftLeft("alice", "notes"); !ok || d.Content != mine {
+	if d, ok := wk.Pages.DraftLeft("alice", "main/notes"); !ok || d.Content != mine {
 		t.Fatalf("alice's left draft: %v %+v", ok, d)
 	}
-	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(bobs)}})
-	if got, err := wk.Pages.PageText(nil, "notes"); w.Code != http.StatusFound || err != nil || got != mine {
+	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(bobs)}})
+	if got, err := wk.Pages.PageText(nil, "main/notes"); w.Code != http.StatusFound || err != nil || got != mine {
 		t.Errorf("alice's Done over bob's draft: %d, %q, %v", w.Code, got, err)
 	}
-	if _, ok := wk.Pages.DraftLeft("alice", "notes"); ok {
+	if _, ok := wk.Pages.DraftLeft("alice", "main/notes"); ok {
 		t.Error("alice's draft still kept after her save")
 	}
 }
@@ -126,7 +127,7 @@ func editSavesKeptNowhere(t *testing.T, wk *wiki.Wiki) {
 // on the next edit) nor 204 as if kept; the page as it was.
 func TestARefusedSaveWhoseDraftCantBeKeptIsAnError(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	editSavesKeptNowhere(t, wk)
 	for what, form := range map[string]url.Values{
@@ -138,11 +139,11 @@ func TestARefusedSaveWhoseDraftCantBeKeptIsAnError(t *testing.T) {
 		if what == "a new page Done" {
 			h = sv.savePage
 		}
-		if w := editSavesSQLitePost(sv, underPagesLock(sv, h), "alice", "/api/save/notes", "notes", form); w.Code != http.StatusInternalServerError {
+		if w := editSavesSQLitePost(sv, underPagesLock(sv, h), "alice", "/api/save/main/notes", "main/notes", form); w.Code != http.StatusInternalServerError {
 			t.Errorf("%s: %d %q", what, w.Code, w.Header().Get("Location"))
 		}
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != text {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != text {
 		t.Errorf("notes after the refused saves: %q, %v", got, err)
 	}
 }
@@ -156,18 +157,18 @@ func TestANewPagesSaveAfterItsOwnFirstAutoSaveIsNoConflict(t *testing.T) {
 	wk := editSavesOnSQLiteOrGit(t, nil)
 	sv := web(wk)
 	first := "# Fresh\n\nfirst\n"
-	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/fresh", "fresh", url.Values{"content": {first}, "new": {"1"}}); w.Code != http.StatusOK {
+	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/fresh", "main/fresh", url.Values{"content": {first}, "new": {"1"}}); w.Code != http.StatusOK {
 		t.Fatalf("the first auto-save: %d %.300s", w.Code, w.Body.String())
 	}
 	more := "# Fresh\n\nfirst and more\n"
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/fresh", "fresh", url.Values{"content": {more}, "new": {"1"}, "leaving": {"1"}})
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/fresh", "main/fresh", url.Values{"content": {more}, "new": {"1"}, "leaving": {"1"}})
 	if w.Code != http.StatusOK {
 		t.Errorf("the pagehide save after it: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != more {
+	if got, err := wk.Pages.PageText(nil, "main/fresh"); err != nil || got != more {
 		t.Errorf("fresh: %q, %v", got, err)
 	}
-	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/fresh", "fresh", url.Values{"content": {"# Fresh\n\nbob's\n"}, "new": {"1"}}); w.Code != http.StatusConflict {
+	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/fresh", "main/fresh", url.Values{"content": {"# Fresh\n\nbob's\n"}, "new": {"1"}}); w.Code != http.StatusConflict {
 		t.Errorf("bob's new page's save onto alice's: %d %.300s", w.Code, w.Body.String())
 	}
 }
@@ -181,10 +182,7 @@ func editSavesOnSQLiteOrGit(t *testing.T, pages map[string]string) *wiki.Wiki {
 		return pageReadsOnSQLite(t, pages)
 	}
 	wk := wikitest.New(t, pages)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	return wk
 }

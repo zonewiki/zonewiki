@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -35,7 +36,7 @@ func editNewStaleForm(body, name string) string {
 func editNewStalePost(form url.Values, h func(http.ResponseWriter, *http.Request), target string) *httptest.ResponseRecorder {
 	r := withUser(httptest.NewRequest("POST", target, strings.NewReader(form.Encode())), "alice")
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.SetPathValue("slug", "fresh")
+	r.SetPathValue("slug", "main/fresh")
 	w := httptest.NewRecorder()
 	h(w, r)
 	return w
@@ -47,14 +48,11 @@ func editNewStalePost(form url.Values, h func(http.ResponseWriter, *http.Request
 func editNewStaleWiki(t *testing.T) (*wiki.Wiki, *Server, url.Values, string) {
 	t.Helper()
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	sv := web(wk)
-	r := withUser(httptest.NewRequest("GET", "/edit/fresh", nil), "alice")
-	r.SetPathValue("slug", "fresh")
+	r := withUser(httptest.NewRequest("GET", "/edit/main/fresh", nil), "alice")
+	r.SetPathValue("slug", "main/fresh")
 	w := httptest.NewRecorder()
 	sv.editPage(w, r)
 	if w.Code != http.StatusOK {
@@ -66,7 +64,7 @@ func editNewStaleWiki(t *testing.T) (*wiki.Wiki, *Server, url.Values, string) {
 		form.Set("new", v)
 	}
 	bobs := "# Fresh\n\nBob's words.\n"
-	wikitest.LandTexts(t, wk, "bob", "Add fresh", map[string]*string{"fresh.md": &bobs})
+	wikitest.LandTexts(t, wk, "bob", "Add fresh", map[string]*string{"main/fresh.md": &bobs})
 	return wk, sv, form, bobs
 }
 
@@ -77,11 +75,11 @@ func editNewStaleWiki(t *testing.T) (*wiki.Wiki, *Server, url.Values, string) {
 func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, bobs := editNewStaleWiki(t)
-	w := editNewStalePost(form, underPagesLock(sv, sv.apiSave), "/api/save/fresh")
+	w := editNewStalePost(form, underPagesLock(sv, sv.apiSave), "/api/save/main/fresh")
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "file_changed") {
 		t.Errorf("the save: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != bobs {
+	if got, err := wk.Pages.PageText(nil, "main/fresh"); err != nil || got != bobs {
 		t.Errorf("fresh after the save: %q, %v", got, err)
 	}
 }
@@ -91,11 +89,11 @@ func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
 func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, bobs := editNewStaleWiki(t)
-	w := editNewStalePost(form, underPagesLock(sv, sv.savePage), "/edit/fresh")
+	w := editNewStalePost(form, underPagesLock(sv, sv.savePage), "/edit/main/fresh")
 	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "conflict=1") {
 		t.Errorf("Done: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != bobs {
+	if got, err := wk.Pages.PageText(nil, "main/fresh"); err != nil || got != bobs {
 		t.Errorf("fresh after Done: %q, %v", got, err)
 	}
 }
@@ -107,12 +105,12 @@ func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
 func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, _ := editNewStaleWiki(t)
-	editNewStalePost(form, underPagesLock(sv, sv.savePage), "/edit/fresh")
-	if d, ok := wk.Pages.DraftLeft("alice", "fresh"); !ok || d.Content != form.Get("content") {
+	editNewStalePost(form, underPagesLock(sv, sv.savePage), "/edit/main/fresh")
+	if d, ok := wk.Pages.DraftLeft("alice", "main/fresh"); !ok || d.Content != form.Get("content") {
 		t.Errorf("alice's left draft after Done: %v %+v", ok, d)
 	}
-	r := withUser(httptest.NewRequest("GET", "/edit/fresh?conflict=1", nil), "alice")
-	r.SetPathValue("slug", "fresh")
+	r := withUser(httptest.NewRequest("GET", "/edit/main/fresh?conflict=1", nil), "alice")
+	r.SetPathValue("slug", "main/fresh")
 	w := httptest.NewRecorder()
 	sv.editPage(w, r)
 	if body := w.Body.String(); !strings.Contains(body, `id="left-draft"`) || !strings.Contains(body, "Alice&#39;s words.") {
@@ -125,9 +123,9 @@ func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
 func TestAVisitorsUnplacedSectionLeftIsNoError(t *testing.T) {
 	t.Parallel()
 	_, sv, _, _ := editNewStaleWiki(t)
-	r := withUser(httptest.NewRequest("POST", "/api/save/fresh", nil), store.Visitor)
+	r := withUser(httptest.NewRequest("POST", "/api/save/main/fresh", nil), store.Visitor)
 	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := sv.keepLeftDraft(ph, r, &pages.EditorSave{Slug: "fresh", Section: true, Text: "## S\n\nx\n"}); err != nil {
+		if err := sv.keepLeftDraft(ph, r, &pages.EditorSave{Slug: "main/fresh", Section: true, Text: "## S\n\nx\n"}); err != nil {
 			t.Errorf("a visitor's section left: %v", err)
 		}
 	})

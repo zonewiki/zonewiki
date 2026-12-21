@@ -106,11 +106,11 @@ func TestEditorChoiceIsTheSessionUsersOwn(t *testing.T) {
 			t.Errorf("alice's file has no %s: %s", want, b)
 		}
 	}
-	page := editorChoiceDo(t, wk, h, "alice", "GET", "/edit/plans", nil, nil).Body.String()
+	page := editorChoiceDo(t, wk, h, "alice", "GET", "/edit/main/plans", nil, nil).Body.String()
 	if !strings.Contains(page, `data-editor="visual" data-editor-remember="1"`) || !strings.Contains(page, `data-embed-kinds="`) {
 		t.Errorf("alice's editor: %s", editorChoiceAttrs(page))
 	}
-	if page := editorChoiceDo(t, wk, h, "bob", "GET", "/edit/plans", nil, nil).Body.String(); !strings.Contains(page, `data-editor="markdown"`) {
+	if page := editorChoiceDo(t, wk, h, "bob", "GET", "/edit/main/plans", nil, nil).Body.String(); !strings.Contains(page, `data-editor="markdown"`) {
 		t.Errorf("bob's editor: %s", editorChoiceAttrs(page))
 	}
 	// Another value is refused, and nothing written.
@@ -156,7 +156,7 @@ func TestEditorChoiceIsRefusedToWhoKeepsNone(t *testing.T) {
 	editorChoiceSame(t, alice, editorChoiceWatches)
 	// A visitor edits in the wiki's default and keeps nothing.
 	wk.Store.Cfg.Public = store.PublicEdit
-	page := editorChoiceDo(t, wk, h, "", "GET", "/edit/plans", nil, nil).Body.String()
+	page := editorChoiceDo(t, wk, h, "", "GET", "/edit/main/plans", nil, nil).Body.String()
 	if !strings.Contains(page, `data-editor="markdown"`) || strings.Contains(page, "data-editor-remember") {
 		t.Errorf("the visitor's editor: %s", editorChoiceAttrs(page))
 	}
@@ -218,7 +218,7 @@ func TestEditorChoiceOverTheWikisDefault(t *testing.T) {
 	editorChoiceFile(t, wk, "bob", `{"editor": "markdown"}`)
 	alice := editorChoiceFile(t, wk, "alice", "{not json")
 	for user, want := range map[string]string{"alice": "visual", "bob": "markdown"} {
-		page := editorChoiceDo(t, wk, h, user, "GET", "/edit/plans", nil, nil).Body.String()
+		page := editorChoiceDo(t, wk, h, user, "GET", "/edit/main/plans", nil, nil).Body.String()
 		if !strings.Contains(page, `data-editor="`+want+`"`) {
 			t.Errorf("%s: %s, want %s", user, editorChoiceAttrs(page), want)
 		}

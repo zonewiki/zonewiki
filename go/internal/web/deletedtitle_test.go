@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -17,10 +18,7 @@ import (
 func TestADeletedPageTheHistoryGivesNoOneShowsNoTitle(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "carol:dev")
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	hushed := "# Hushedtitle\n\nKept from everyone.\n"
 	wikitest.LandTexts(t, wk, "alice", "Create a page", map[string]*string{"ſpaces/dev/p.md": &hushed})
