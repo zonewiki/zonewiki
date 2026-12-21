@@ -74,12 +74,11 @@ func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T)
 	})
 }
 
-// An empty folder spaces/<name> a disk keeps takes the name (the store's
-// Taken counts it), and so it is a folder to make the space on with
-// --existing-folder (docs/spec/users.md), not a dead end; one of another
-// case holding a page is none (its pages would join a space they never
-// were in).
-func TestAnEmptySpaceFolderTakesTheNameAndIsAFolderToTake(t *testing.T) {
+// An empty folder a disk keeps at a space's place takes the name, and is
+// no folder to make the space on with --existing-folder: no store keeps it
+// (a repository per space), so none can say what it holds. Nor is one of
+// another case holding a page (it would join a space it never was in).
+func TestAnEmptySpaceFolderTakesTheNameAndIsNoneToTake(t *testing.T) {
 	spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
 	wk := testSpaces(t, nil)
 	wk.PageStore()
@@ -87,19 +86,20 @@ func TestAnEmptySpaceFolderTakesTheNameAndIsAFolderToTake(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "barn"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !wk.SpaceNameTaken("barn") || !wk.FolderFreeToTake("barn") {
-		t.Fatalf("an empty folder: taken %v, free to take %v; want both", wk.SpaceNameTaken("barn"), wk.FolderFreeToTake("barn"))
+	if !wk.SpaceNameTaken("barn") || wk.FolderFreeToTake("barn") {
+		t.Errorf("an empty folder: taken %v, free to take %v; want taken alone", wk.SpaceNameTaken("barn"), wk.FolderFreeToTake("barn"))
 	}
-	if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), true); err != nil {
-		t.Errorf("--existing-folder on an empty folder: %v", err)
+	for _, existing := range []bool{true, false} {
+		if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), existing); err == nil {
+			t.Errorf("barn made over the empty folder (--existing-folder %v)", existing)
+		}
 	}
-	text := "# Hay\n"
-	spacesSQLiteLand(t, wk, "alice", layouttest.Space("Loft", "hay.md"), &text)
+	spacesPutTestFile(t, wk, layouttest.Space("Loft", "hay.md"), "# Hay\n")
 	if wk.FolderFreeToTake("loft") {
-		t.Error("spaces/Loft holding a page is free to take as loft")
+		t.Error("Loft/ holding a page is free to take as loft")
 	}
 	if _, err := wk.MakeSpaceOnHost("loft", entries(t, wk, "alice:owns"), true); err == nil {
-		t.Error("--existing-folder made loft on spaces/Loft's pages")
+		t.Error("--existing-folder made loft on Loft/'s pages")
 	}
 }
 

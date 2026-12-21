@@ -8,20 +8,19 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/place"
 )
 
-// A wiki whose .git went away under the running server (GitSetup found
-// it) can't say who wrote what in it: a stranger's sign-up doesn't take a
-// name its history may hold, nor a new space one, as it would a removed
-// user's private pages or a space's past. Once .git is back, a name no
+// A wiki whose main space's .git went away under the running server
+// (GitSetup found it) can't say who wrote what in it: a stranger's
+// sign-up doesn't take a name its history may hold. (A space's past lies
+// in its own repository alone, so main's says nothing of its name.) Once .git is back, a name no
 // commit holds is free again.
 func TestANameIsTakenWhileTheRepositoryIsGoneUnderTheServer(t *testing.T) {
 	spacesOnDiskOnly(t, "a .git taken away under the server")
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
-	if wk.userNameHasHistory("carol") || wk.FolderHasHistory(place.SpaceStores.SpaceFolder("garden")) {
-		t.Fatal("carol and garden have a past in a history that names neither")
+	if wk.userNameHasHistory("carol") {
+		t.Fatal("carol has a past in a history that doesn't name her")
 	}
 	dotGit := filepath.Join(wk.Cfg.Data, "main", ".git")
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil {
@@ -29,9 +28,6 @@ func TestANameIsTakenWhileTheRepositoryIsGoneUnderTheServer(t *testing.T) {
 	}
 	if !wk.userNameHasHistory("carol") {
 		t.Error(".git gone: carol's name is free to sign up with")
-	}
-	if !wk.FolderHasHistory(place.SpaceStores.SpaceFolder("garden")) {
-		t.Error(".git gone: garden's folder has no past")
 	}
 	if err := os.Rename(dotGit+"-away", dotGit); err != nil {
 		t.Fatal(err)
