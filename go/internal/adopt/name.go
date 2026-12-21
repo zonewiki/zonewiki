@@ -8,7 +8,6 @@ package adopt
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"zonewiki/internal/place"
 	"zonewiki/internal/reformat"
@@ -16,7 +15,7 @@ import (
 
 // The kinds of space a key is adopted as (KeyKind): a made space
 // (<name>), a private one (~/<user>/<name>), a user's personal space
-// (~/<user>/home).
+// (~/<user>/home), as place's FolderOwner reads the key's owner.
 const (
 	KindMade     = "made"
 	KindPrivate  = "private"
@@ -41,13 +40,14 @@ func KeyKind(key string) (string, error) {
 	case slices.Contains(place.ReservedSpaceNames, key):
 		return refuse("%s is a name no made space may have where each space is a repository of its own", key)
 	}
-	user, name, private := strings.Cut(strings.TrimPrefix(key, place.UserMark+"/"), "/")
+	owner, _ := place.SpaceStores.FolderOwner(key) // storeKey said it is one
+	space, private := owner.Space()
 	switch {
-	case !private && place.SpaceName(key):
+	case !owner.Personal(): // a group's: a made space
 		return KindMade, nil
-	case private && key == place.SpaceStores.UserFolder(user):
-		return KindPersonal, nil
-	case private && place.MakeablePrivateSpaceName(name):
+	case !private:
+		return KindPersonal, nil // ~/<user>/home, its folder the personal space's
+	case place.MakeablePrivateSpaceName(space):
 		return KindPrivate, nil
 	}
 	return refuse("%q is no space's folder as Zonewiki names one", key)

@@ -285,6 +285,14 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 // by function, with how many; ZONE_GUARD_LIST=1 go test -run
 // TestTheWikisFilesAreReadThroughTheStore -v prints what the source has.
 var storageReadsToday = map[string]int{
+	// zonewiki space adopt's checks before it writes (design-8 A0, A1), on
+	// a wiki a server may serve, no Store opened: each fails closed.
+	"adopt.go adoptRun.main":        1, // the wiki's folder (LoadWiki)
+	"adopt.go adoptRun.lock":        1, // adopt's lock (store.LockFileNow)
+	"adopt.go adoptRun.checkWiki":   4, // the other store's files, the format and its journal, a format cut off, adopt's journal
+	"adopt.go adoptRun.checkFolder": 1, // the folder's files (adopt.Check)
+	"adopt.go adoptRun.sayStatus":   1, // adopt's journal
+	"adopt.go adoptRun.abortMain":   1, // adopt's journal
 	// zonewiki format's checks of a stopped wiki before it writes (design-6c
 	// 6.1), no Store opened: each fails closed.
 	"format.go formatOS":                                      5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer

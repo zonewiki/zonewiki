@@ -1,0 +1,332 @@
+// zonewiki space adopt FOLDER (design-8): a folder of a wiki in format 4
+// holding a git repository Zonewiki didn't make becomes that space, its
+// history kept. Here is the command's frame: its options, the adopt
+// lock, the refusals of A0 (the wiki) and A1 (the name, the folder's
+// files: internal/adopt), --status and the exit codes, which are the
+// format's. Until the stage and the switch are built a run is a dry run
+// that ends after A1.
+
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"path/filepath"
+	"time"
+	"zonewiki/internal/adopt"
+	"zonewiki/internal/place"
+	"zonewiki/internal/reformat"
+	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
+)
+
+const adoptUsage = `Usage: zonewiki space adopt FOLDER [+ENTRY…] [--title TEXT] [--dry-run] [--json]
+       zonewiki space adopt --status [--json]
+       zonewiki space adopt --abort
+  make FOLDER of the wiki in ZONE_DATA (dev, ~/alice/journal, ~/alice/home), a folder holding a
+  git repository Zonewiki didn't make, that space with its history. Before it writes anything it
+  checks the wiki and the folder and refuses, exit 3, with every reason on a line of its own:
+  refused: WORD: what refuses; so does a run while another adopt runs. --dry-run checks and
+  reports, and changes nothing. A made space takes entries as space add does (+anna:owns); a
+  private or personal space takes none.
+  Exit: 0 adopted, or nothing refuses a dry run; 2 usage; 3 refused; 4 stopped before the switch
+  (the folder as it was); 5 stopped in the switch (run it again); 1 anything else`
+
+// adoptRun: one run of zonewiki space adopt: what its flags asked, where
+// it says things, and what its checks found. Made by adoptOptions, it
+// lives as long as the command.
+type adoptRun struct {
+	key, title                  string
+	kind                        string // adopt.KeyKind's, "" where the key's name refuses
+	entries                     []wiki.SpaceEntry
+	dryRun, json, status, abort bool
+	stdout, stderr              io.Writer
+
+	data    string
+	started time.Time
+	refused reformat.Refused
+	found   adopt.Found
+}
+
+// adoptSummary: what a run says on stdout at its end, as --json writes it.
+type adoptSummary struct {
+	Result  string          `json:"result"` // dry-run, refused
+	Key     string          `json:"key,omitempty"`
+	Branch  string          `json:"branch,omitempty"`
+	Head    string          `json:"head,omitempty"`
+	Refused []formatRefusal `json:"refused,omitempty"`
+	Seconds float64         `json:"seconds"`
+}
+
+func adoptMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	r, code := adoptOptions(args, printableWriter{stdout}, printableWriter{stderr})
+	if r == nil {
+		return code
+	}
+	return r.main(wk, getenv)
+}
+
+// adoptOptions: the run its arguments ask for, or nil and the exit code
+// when the command ends here: its usage asked for (0), flags or
+// arguments it doesn't take, or a real run before it is built (2). FOLDER
+// and the entries may stand among the flags.
+func adoptOptions(args []string, stdout, stderr io.Writer) (*adoptRun, int) {
+	if store.IsHelp(firstOf(args)) {
+		fmt.Fprintln(stdout, adoptUsage)
+		return nil, 0
+	}
+	r := &adoptRun{stdout: stdout, stderr: stderr}
+	fl := flag.NewFlagSet("zonewiki space adopt", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	fl.StringVar(&r.title, "title", "", "the space's title (empty: its name)")
+	fl.BoolVar(&r.dryRun, "dry-run", false, "check and report what a run would do, and change nothing")
+	fl.BoolVar(&r.json, "json", false, "say the summary (or --status) as one JSON object")
+	fl.BoolVar(&r.status, "status", false, "say whether an adopt was cut off: exit 0 (none), 4 (before its switch) or 5 (in it)")
+	fl.BoolVar(&r.abort, "abort", false, "remove an adopt cut off before its switch")
+	fl.Usage = func() { fmt.Fprintln(stderr, adoptUsage); printFlags(fl) }
+	var words []string
+	for {
+		if err := fl.Parse(args); err != nil {
+			return nil, formatExitUsage
+		}
+		if fl.NArg() == 0 {
+			break
+		}
+		words, args = append(words, fl.Arg(0)), fl.Args()[1:]
+	}
+	if why := r.takeWords(words); why != "" {
+		fmt.Fprintf(stderr, "zonewiki space adopt: %s\n", why)
+		return nil, formatExitUsage
+	}
+	return r, 0
+}
+
+// takeWords: FOLDER and the entries (words, the arguments that are no
+// flag) taken into r; what is wrong with them and the flags together, ""
+// where nothing is.
+func (r *adoptRun) takeWords(words []string) string {
+	if why, done := r.flagsError(len(words) > 0); done {
+		return why
+	}
+	r.key = words[0]
+	add, remove, err := spaceChanges(words[1:])
+	switch {
+	case err != nil:
+		return err.Error()
+	case len(remove) > 0:
+		return fmt.Sprintf("%q: an adopted space's entries are each +ENTRY", "-"+remove[0])
+	}
+	r.entries = add
+	r.kind, _ = adopt.KeyKind(r.key) // a name that refuses is said with the other refusals (A1)
+	if len(add) > 0 && r.kind != "" && r.kind != adopt.KindMade {
+		return fmt.Sprintf("%s is a %s space's folder, which takes no entries: its user's alone", r.key, r.kind)
+	}
+	if !r.dryRun {
+		return "the switch isn't built yet: a run needs --dry-run, which shows what it would do"
+	}
+	return ""
+}
+
+// flagsError: what is wrong with --status or --abort beside the rest
+// (words: FOLDER or entries given), or with FOLDER missing; done where
+// that is all there is to check.
+func (r *adoptRun) flagsError(words bool) (why string, done bool) {
+	given := words || r.title != "" || r.dryRun
+	switch {
+	case r.status && (given || r.abort):
+		return "--status takes no other flag but --json", true
+	case r.abort && (given || r.json):
+		return "--abort takes no other flag", true
+	case r.status || r.abort:
+		return "", true
+	case !words:
+		return "FOLDER is missing: the folder to adopt, as dev, ~/alice/journal or ~/alice/home", true
+	}
+	return "", false
+}
+
+// main: the run, once its arguments are read: the wiki's folder from the
+// environment, adopt's lock, then --status, --abort or the checks.
+func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
+	r.started = time.Now()
+	c, err := wk.Store.LoadWiki(getenv)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "zonewiki space adopt: %v\n", err)
+		return formatExitFailed
+	}
+	wk.Store.Cfg = c
+	r.data = c.Data
+	unlock, err := r.lock()
+	if err != nil {
+		return r.sayRefused()
+	}
+	defer unlock()
+	if r.status {
+		return r.sayStatus()
+	}
+	if r.abort {
+		return r.abortMain()
+	}
+	r.checkWiki(wk)
+	r.checkFolder()
+	if len(r.refused) > 0 {
+		return r.sayRefused()
+	}
+	r.summary(adoptSummary{Result: "dry-run", Key: r.key, Branch: r.found.Branch, Head: r.found.Head},
+		"nothing refuses adopting %s: its branch %s at %s; a run without --dry-run comes with a later release", r.key, r.found.Branch, r.found.Head)
+	return 0
+}
+
+// lock: adopt's lock (adopt.LockPath, check F1) taken, not waited for,
+// held from A0 to the run's end, --status and --abort too: one adopt at
+// a time, and only its holder writes the journal; where another holds it or it
+// can't be had, the running refusal (never a run unlocked).
+func (r *adoptRun) lock() (unlock func(), err error) {
+	path := adopt.LockPath(r.data)
+	unlock, err = store.LockFileNow(path)
+	switch {
+	case errors.Is(err, store.ErrLockTaken):
+		r.refuse("running", "another adopt runs (it holds %s): let it end, then run this one again", path)
+	case err != nil:
+		r.refuse("running", "adopt's lock %s can't be had (%v): adopt never runs without it", path, err)
+	}
+	return unlock, err
+}
+
+// refuse: one more reason the run refuses, its word and its text.
+func (r *adoptRun) refuse(word, text string, args ...any) {
+	r.refused = append(r.refused, reformat.Refusal{Word: word, Text: fmt.Sprintf(text, args...)})
+}
+
+// checkWiki: A0, the wiki's rows (design-8 4.1 store, format), each
+// found added to r.refused, failing closed: the git store's build, no
+// other store's wiki, format 4 with no format's journal and no format
+// cut off (store.FormatCutOffIn), and no other adopt's journal (one that
+// can't be read refuses too).
+func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
+	if store.OpenerInUse() != nil {
+		r.refuse("store", "this build keeps the wiki in a database, which stays one store: adopt is the git store's")
+		return
+	}
+	if err := wk.Store.OtherStoreError(); err != nil {
+		r.refuse("store", "%v", err)
+		return
+	}
+	p, err := store.ReadFormatProgress(r.data)
+	switch {
+	case err != nil:
+		r.refuse("format", "%v", err)
+	case p.Format != store.ReposFormat:
+		r.refuse("format", "the wiki is in format %d: adopt makes a space a repository of its own, which needs format %d (zonewiki format)", p.Format, store.ReposFormat)
+	case p.Journal != store.FormatJournalNone:
+		r.refuse("format", "a format's journal is there (it says %s): run zonewiki format --unserved again to finish it", p.Journal)
+	default:
+		if err := store.FormatCutOffIn(r.data); err != nil {
+			r.refuse("format", "%v", err)
+		}
+	}
+	switch j, there, err := adopt.ReadJournal(r.data); {
+	case err != nil:
+		r.refuse("format", "adopt's journal can't be read (%v): no adopt runs beside a journal Zonewiki can't read", err)
+	case there:
+		r.refuse("format", "an adopt of %s was cut off (its journal %s says %s): zonewiki space adopt --status says more", j.Key, adopt.JournalPath(r.data), j.Step)
+	}
+}
+
+// checkFolder: A1, the name's rows that need no registry (adopt.KeyKind)
+// and, for a name that passes, the rows that read the folder's files
+// (adopt.Check), each added to r.refused.
+func (r *adoptRun) checkFolder() {
+	if _, err := adopt.KeyKind(r.key); err != nil {
+		var name reformat.Refusal
+		if !errors.As(err, &name) {
+			name = reformat.Refusal{Word: "name", Text: err.Error()}
+		}
+		r.refused = append(r.refused, name)
+		return
+	}
+	found, refused := adopt.Check(r.data, filepath.Join(r.data, filepath.FromSlash(place.StoreFolder(r.key))))
+	r.refused = append(r.refused, refused...)
+	r.found = found
+}
+
+// sayRefused: the refusals, each a line on stderr, and the summary; exit 3.
+func (r *adoptRun) sayRefused() int {
+	for _, line := range r.refused {
+		fmt.Fprintf(r.stderr, "refused: %s\n", line.Error())
+	}
+	r.summary(adoptSummary{Result: "refused", Key: r.key, Refused: formatRefusals(r.refused)}, "refused, for the %d reasons above; nothing was changed", len(r.refused))
+	return formatExitRefused
+}
+
+// summary: s on stdout: with --json one object, else the line format and
+// args say.
+func (r *adoptRun) summary(s adoptSummary, format string, args ...any) {
+	s.Seconds = time.Since(r.started).Seconds()
+	if r.json {
+		b, _ := json.Marshal(s)
+		fmt.Fprintf(r.stdout, "%s\n", b)
+		return
+	}
+	fmt.Fprintf(r.stdout, "adopt: "+format+"\n", args...)
+}
+
+// adoptStatus: --status --json's object: the journal's step (none,
+// stage, switch) and the key it adopts.
+type adoptStatus struct {
+	Journal string `json:"journal"`
+	Key     string `json:"key"`
+}
+
+// sayStatus: --status: how far an adopt cut off got, by its journal:
+// exit 0 (none), 4 (in its stage: the folder as it was), 5 (in its
+// switch: run it again); 1 where the journal can't be read.
+func (r *adoptRun) sayStatus() int {
+	j, there, err := adopt.ReadJournal(r.data)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "zonewiki space adopt: adopt's journal can't be read: %v\n", err)
+		return formatExitFailed
+	}
+	s := adoptStatus{Journal: store.FormatJournalNone, Key: j.Key}
+	if there {
+		s.Journal = j.Step
+	}
+	if r.json {
+		b, _ := json.Marshal(s)
+		fmt.Fprintf(r.stdout, "%s\n", b)
+	} else if there {
+		fmt.Fprintf(r.stdout, "an adopt of %s was cut off in its %s\n", j.Key, j.Step)
+	} else {
+		fmt.Fprintln(r.stdout, "no adopt was cut off")
+	}
+	switch s.Journal {
+	case adopt.JournalStage:
+		return formatExitStaged
+	case adopt.JournalSwitch:
+		return formatExitSwitch
+	}
+	return 0
+}
+
+// abortMain: --abort: with no adopt cut off, nothing to do (exit 0);
+// one cut off in its switch is refused (run it again), as is a journal
+// that can't be read, and one cut off in its stage, which nothing of
+// this release removes.
+func (r *adoptRun) abortMain() int {
+	j, there, err := adopt.ReadJournal(r.data)
+	switch {
+	case err != nil:
+		r.refuse("format", "adopt's journal can't be read (%v): nothing is removed beside a journal Zonewiki can't read", err)
+	case !there:
+		fmt.Fprintln(r.stdout, "adopt: nothing to abort: no adopt was cut off")
+		return 0
+	case j.Step == adopt.JournalSwitch:
+		r.refuse("format", "the adopt of %s was cut off in its switch, from which the command has no way back: run zonewiki space adopt %s again to finish it", j.Key, j.Key)
+	default:
+		r.refuse("format", "the adopt of %s was cut off in its stage, which this release doesn't remove: abort it with the release that staged it", j.Key)
+	}
+	return r.sayRefused()
+}

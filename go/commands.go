@@ -890,12 +890,14 @@ const spaceUsage = `Usage: zonewiki space COMMAND
   members NAME [+ENTRY] [-WHO]   change its member list: +bob:reads adds or changes an entry, -anna
                                  takes one out (main: the main space)
   title NAME TEXT                change its title (empty: its name)
+  adopt FOLDER [+ENTRY…]         make a folder, a git repository Zonewiki didn't make, a space,
+                                 its history kept: zonewiki space adopt --help
 An entry is a user, @group, everyone or admins, with :reads, :writes (the default) or :owns;
 everyone never owns, and a space keeps an entry that owns.`
 
 // spaceMain: zonewiki space list, add, members and title (A space's member
 // list in docs/spec/users.md): the spaces' files, written by the host with the
-// rules of the Spaces page.
+// rules of the Spaces page; adopt is adoptMain's (adopt.go).
 func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	fail := func(format string, a ...any) int {
 		fmt.Fprintf(stderr, "zonewiki space: "+format+"\n", a...)
@@ -904,6 +906,9 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	if len(args) > 0 && store.IsHelp(args[0]) {
 		fmt.Fprintln(stdout, spaceUsage)
 		return 0
+	}
+	if firstOf(args) == "adopt" { // its own flags and words
+		return adoptMain(wk, args[1:], getenv, stdout, stderr)
 	}
 	if !spaceArgsOK(args) {
 		fmt.Fprintln(stderr, spaceUsage)

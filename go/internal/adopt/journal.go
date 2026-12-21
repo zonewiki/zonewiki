@@ -55,8 +55,20 @@ type Journal struct {
 	Version int      `json:"version"`
 }
 
+// lockName: adopt's lock in .zone.
+const lockName = "adopt.lock"
+
 // JournalPath: the journal of the wiki whose folder is data.
-func JournalPath(data string) string { return filepath.Join(store.StateDirIn(data), JournalName) }
+func JournalPath(data string) string { return stateFile(data, JournalName) }
+
+// LockPath: adopt's lock of the wiki whose folder is data, which the
+// command holds (store.LockFileNow) from its first check to its end, so
+// that one adopt runs at a time and only it writes the journal.
+func LockPath(data string) string { return stateFile(data, lockName) }
+
+// stateFile: adopt's file name in the .zone of the wiki whose folder is
+// data.
+func stateFile(data, name string) string { return filepath.Join(store.StateDirIn(data), name) }
 
 // ReadJournal: the journal of the wiki at data, and whether there is
 // one. Only a missing file is none; one that can't be read, isn't the

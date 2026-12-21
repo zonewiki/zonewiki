@@ -504,11 +504,12 @@ var reformatImports = map[string]string{
 var adoptImports = map[string]string{
 	"zonewiki/internal/atomicfile": "adopt's journal written whole (.zone/adopt.json), as the format's is",
 	"zonewiki/internal/people":     "the state folder's name (StateDirName), under which the journal names its archive",
-	"zonewiki/internal/place":      "the journal's key and folder checked as a store of format 4 (StoreOf, SpaceStores)",
+	"zonewiki/internal/place":      "the journal's key and folder checked as a store of format 4 (StoreOf, SpaceStores), and a key's owner and names (FolderOwner, SpaceName, the reserved names)",
 	"zonewiki/internal/reformat":   "a refusal's word and text, and all of a run's together (Refusal, Refused), as the format says them",
 	"zonewiki/internal/storage":    "the name a store keeps for itself at a folder's top (.zone in any spelling: CleanRel)",
 	"zonewiki/internal/store":      "the free room, the mount and whether Zonewiki's user may write (FreeBytes, SameMount, CanWrite), and the format file's name",
 	"zonewiki/internal/taskfiles":  "the tasks' folder's name (DirName), which no space's top may hold",
+	"zonewiki/internal/taskmodel":  "the owner a key names (place's FolderOwner), which says the kind of space adopted (KeyKind)",
 }
 
 // reformatTestImports: what the format's tests import besides: the
@@ -1438,6 +1439,7 @@ var webTestImports = map[string]string{
 var mainImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary, which the start checks",
 	"zonewiki/internal/atomicfile":   "a file written whole or not at all: a transfer's state files",
+	"zonewiki/internal/adopt":        "zonewiki space adopt's checks of a folder by its files and its name, its journal and its lock, which hold no Store",
 	"zonewiki/internal/shared":       "shared's PublicDir and DocsDir, the folders the flags set, and the watch file (Watched, SeenAt, PageMention) a transfer carries over, which the wiki forwarded as wiki.X before it held its Shared as a field: only those on sharedForDoors (TestOnlyTheWikiMakes/Shared)",
 	"zonewiki/internal/gitrepo":      "git run on a wiki's folder, which a transfer reads and writes",
 	"zonewiki/internal/commitwords":  "the words of the format's commits (its leftovers', each space's first), which it makes on a stopped wiki with no Store",

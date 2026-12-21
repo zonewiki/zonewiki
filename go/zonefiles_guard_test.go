@@ -264,6 +264,7 @@ var zoneFileElsewhere = map[string]struct {
 	n   int
 	why string
 }{
+	"internal/adopt/journal.go stateFile":              {1, "adopt's journal and lock in a wiki adopt runs beside, from a package that holds no Store (design-8: no git, no Store)"},
 	"format.go formatRun.checkOlderStep":               {1, "0.8's journal (spaces-move.json, wiki's) looked for in a stopped wiki, which the format refuses as the start does (cutOffMove), no Wiki made"},
 	"format.go formatRun.checkAside":                   {1, "gitstore's .zone/aside looked at in a stopped wiki for kept-<n>, as the start's sweep (sweepAsides)"},
 	"format.go formatRun.checkDevice":                  {1, ".zone itself, whether on the root's mount: no file of it"},
