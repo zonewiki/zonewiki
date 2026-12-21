@@ -13,7 +13,9 @@
 // no hook is called while it is held. A pack, a prune, a join or an
 // untrack takes the one CommitMu, freed after each repository, never
 // held across a loop over them: a landing in one repository waits for
-// another's prune, as it waits for a commit.
+// another's prune, as it waits for a commit. A store made on its first
+// write (makeStore) holds its repository's making lock, below CommitMu
+// and above OpenPages' table, over its git and the rename.
 
 package store
 
@@ -58,6 +60,9 @@ type repo struct {
 		sync.Mutex
 		dir string
 	}
+	// making: held while the store is made on its first write
+	// (makeStore), so one write makes it and the others find it made.
+	making sync.Mutex
 }
 
 // dir: the repository's folder, the wiki's folder (dataDir, as it is

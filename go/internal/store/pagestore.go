@@ -63,21 +63,33 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	if ps.pages != nil && ps.data == st.Cfg.Data {
 		return ps.pages
 	}
+	pages, err := st.openPagesLocked(rules)
+	if err != nil {
+		// Not wrapped but by the router: a folder not there would read as "no page" (ErrNotExist).
+		return unopened{err}
+	}
+	return pages
+}
+
+// openPagesLocked: the pages of the wiki's stores on rules opened (a
+// router of newRouter) and kept, the router before closed; pageStore's
+// lock held. OpenPages, and a store made on its first write (keyMade).
+func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
 	r, err := st.newRouter(rules)
 	if err != nil {
-		return unopened{err}
+		return nil, err
 	}
 	pages, err := routedPages(r)
 	if err != nil {
 		closeRouter(r)
-		// Not wrapped but by the router: a folder not there would read as "no page" (ErrNotExist).
-		return unopened{err}
+		return nil, err
 	}
+	ps := &st.pageStore
 	if ps.router != nil {
 		closeRouter(ps.router) // the folder's before: its handles not left open
 	}
 	ps.data, ps.pages, ps.router = st.Cfg.Data, pages, r
-	return pages
+	return pages, nil
 }
 
 // newRouter: the router of the wiki's stores on rules: where a rel is

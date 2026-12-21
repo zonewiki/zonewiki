@@ -140,6 +140,10 @@ func New(layout Layout, keys func() []Key, open Opener, rules storage.NameRules)
 // Keys: the stores the wiki is kept in, as keys names them now.
 func (r *Router) Keys() []Key { return r.keys() }
 
+// Rules: the name rules the router opens its stores on, for a router
+// opened again on the same (a store made on its first write).
+func (r *Router) Rules() storage.NameRules { return r.rules }
+
 // Store: the store of key, opened now if it wasn't; an error naming key
 // where it can't be, or isn't one of the wiki's; ErrClosed after Close.
 func (r *Router) Store(key Key) (Entry, error) {

@@ -1,0 +1,228 @@
+package store
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
+)
+
+// firstWriteStore: a wiki in format 4 taken and scanned (takeFolderStore,
+// takeFolderScan: dev, plans and alice's journal listed, the users alice
+// and carol), git on where history is (skipped without git), the folders
+// dirs made, its pages opened.
+func firstWriteStore(t *testing.T, history bool, dirs ...string) *Store {
+	t.Helper()
+	if _, err := exec.LookPath("git"); history && err != nil {
+		t.Skip("no git")
+	}
+	st := takeFolderStore(t, "4\n", history, dirs...)
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	return st
+}
+
+// firstWriteLand: rel written with text by alice (LandWrites).
+func firstWriteLand(t *testing.T, st *Store, rel, text string) (storage.Landed, error) {
+	t.Helper()
+	return st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write " + rel, AsksNoRoom: true,
+		Writes: []storage.Write{routedText(rel, text)}})
+}
+
+// firstWriteGit: git args in the store key's folder of st, its output.
+func firstWriteGit(t *testing.T, st *Store, key string, args ...string) string {
+	t.Helper()
+	return makeRepoGit(t, filepath.Join(st.Cfg.Data, filepath.FromSlash(key)), args...)
+}
+
+// firstWriteTmpEmpty: .zone/tmp of st holds nothing (or isn't there).
+func firstWriteTmpEmpty(t *testing.T, st *Store) {
+	t.Helper()
+	es, err := os.ReadDir(st.StatePath("tmp"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if len(es) > 0 {
+		t.Errorf(".zone/tmp holds %v, want nothing", es)
+	}
+}
+
+// A write to a listed store the table lacks makes its repository (the
+// space's first commit, its key in the trailer), puts the key in the
+// table and lands in it, the user's folder made on the way.
+func TestFirstWriteMakesRepoAndLands(t *testing.T) {
+	st := firstWriteStore(t, true)
+	d, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# p\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(takeFolderKeys(st), "~/alice/journal") {
+		t.Errorf("keys %q, want ~/alice/journal", takeFolderKeys(st))
+	}
+	if got := firstWriteGit(t, st, "~/alice/journal", "rev-parse", "HEAD"); got != string(d.Version) || got == "" {
+		t.Errorf("HEAD %q, landed %q", got, d.Version)
+	}
+	if got := firstWriteGit(t, st, "~/alice/journal", "log", "--format=%B", "HEAD~1"); !strings.Contains(got, history.SpaceTrailerKey+": ~/alice/journal") {
+		t.Errorf("first commit %q, want the space's trailer", got)
+	}
+	if got := firstWriteGit(t, st, "~/alice/journal", "ls-tree", "-r", "--name-only", "HEAD"); got != ".gitignore\np.md" {
+		t.Errorf("committed %q", got)
+	}
+	if none, err := st.NoRepository("~/alice/journal"); none || err != nil {
+		t.Errorf("NoRepository: %v, %v", none, err)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A write to a store the registry doesn't list is refused as before
+// (no repository keeps its rel), and nothing is made: no folder, no temp
+// folder, no key.
+func TestFirstWriteUnlistedRefusedNothingMade(t *testing.T) {
+	st := firstWriteStore(t, true)
+	for _, rel := range []string{"ops/p.md", "~/bob/home/p.md", "~/alice/notes/p.md"} {
+		_, err := firstWriteLand(t, st, rel, "x\n")
+		if err == nil || !strings.Contains(err.Error(), "no repository of the wiki keeps it") {
+			t.Errorf("%s: %v, want refused as no store's", rel, err)
+		}
+		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(filepath.Dir(rel)))); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: its folder is there: %v", rel, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "bob")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("bob's folder is there: %v", err)
+	}
+	firstWriteTmpEmpty(t, st)
+	if keys := takeFolderKeys(st); len(keys) != 0 {
+		t.Errorf("keys %q, want none", keys)
+	}
+}
+
+// A write stopped before the made repository is renamed into place
+// leaves no folder there and no key; the next write makes it.
+func TestFirstWriteStopBeforeRenameLeavesNoFolder(t *testing.T) {
+	st := firstWriteStore(t, true)
+	stop := errors.New("stopped")
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepMakeStore {
+			return stop
+		}
+		return nil
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); !errors.Is(err, stop) {
+		t.Fatalf("err %v, want the stop", err)
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("plans is there after the stop: %v", err)
+	}
+	if slices.Contains(takeFolderKeys(st), "plans") {
+		t.Error("plans is a key after the stop")
+	}
+	firstWriteTmpEmpty(t, st)
+	st.Steps = nil
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatalf("the next write: %v", err)
+	}
+}
+
+// Two writes at once to one store the table lacks make one repository:
+// both land in it, one after its first commit.
+func TestFirstWriteTwiceMakesOne(t *testing.T) {
+	st := firstWriteStore(t, true)
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Go(func() {
+			_, errs[i] = firstWriteLand(t, st, "dev/p"+string(rune('a'+i))+".md", "x\n")
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("write %d: %v", i, err)
+		}
+	}
+	if got := firstWriteGit(t, st, "dev", "rev-list", "--count", "HEAD"); got != "3" {
+		t.Errorf("%s commits, want the first and two writes", got)
+	}
+	if got := firstWriteGit(t, st, "dev", "log", "--format=%s", "--grep="+history.SpaceTrailerKey); got == "" || strings.Count(got, "\n") != 0 {
+		t.Errorf("first commits %q, want one", got)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A sequence across stores whose part lies in a listed store the table
+// lacks makes it before it is cut, and lands each part.
+func TestFirstWriteSequencePart(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := st.LandSequence(t.Context(), Landing{User: "alice", AsksNoRoom: true,
+		Writes: []storage.Write{{Rel: "dev/p.md"}, routedText("~/alice/journal/p.md", "# p\n")}}, sequenceSays(SequenceMove))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Parts) != 2 {
+		t.Errorf("%d parts, want 2", len(s.Parts))
+	}
+	if got := firstWriteGit(t, st, "~/alice/journal", "ls-tree", "-r", "--name-only", "HEAD"); got != ".gitignore\np.md" {
+		t.Errorf("journal holds %q", got)
+	}
+	if !slices.Contains(takeFolderKeys(st), "~/alice/journal") {
+		t.Errorf("keys %q", takeFolderKeys(st))
+	}
+}
+
+// Without git the first write makes the store's folder alone (its
+// .gitignore, no repository) and lands in it.
+func TestFirstWriteWithoutGitMakesFolder(t *testing.T) {
+	st := firstWriteStore(t, false)
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(st.Cfg.Data, "plans", "p.md")); err != nil || string(b) != "x\n" {
+		t.Errorf("p.md %q, %v", b, err)
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans", ".git")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf(".git: %v, want none", err)
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans", ".gitignore")); err != nil {
+		t.Errorf(".gitignore: %v", err)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A folder at a listed store's place that came after the scan is never
+// renamed over: judged as the scan judges it, a folder without a
+// repository is a store that can't be opened, the write refused with
+// why and the folder left as it was.
+func TestFirstWriteFolderThereNotRenamedOver(t *testing.T) {
+	st := firstWriteStore(t, true)
+	mine := filepath.Join(st.Cfg.Data, "plans", "mine.md")
+	if err := os.MkdirAll(filepath.Dir(mine), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mine, []byte("mine\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "has no repository in its folder") {
+		t.Errorf("err %v, want why plans can't be opened", err)
+	}
+	es, err := os.ReadDir(filepath.Dir(mine))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 1 || es[0].Name() != "mine.md" {
+		t.Errorf("plans holds %v, want mine.md alone", es)
+	}
+	firstWriteTmpEmpty(t, st)
+}

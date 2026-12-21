@@ -147,8 +147,12 @@ func appendNew(to, rels []string) []string {
 // the first part, noted after each, removed after the last). How a
 // part's failure is answered: landParts. While it lands, its id is
 // noted live, so OpenSequences doesn't list its intent. FinishSequences,
-// the start's, is never called here.
+// the start's, is never called here. A store its rels lie in that the
+// table lacks is made first where it is listed (firstWriteStores).
 func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (SequenceLanded, error) {
+	if err := st.firstWriteStores(l, false); err != nil {
+		return SequenceLanded{}, err
+	}
 	if !st.acrossStores(l) {
 		d, err := st.LandWrites(ctx, l)
 		return SequenceLanded{Parts: []storage.Landed{d}}, err
