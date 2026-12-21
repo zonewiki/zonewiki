@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -153,6 +154,30 @@ func TestListMoveAcrossStores(t *testing.T) {
 	listMove4g2Landed(t, tk, task.ID)
 	if log := listMove4g2Git(t, tk, "dev", "log", "-p", "-1"); strings.Contains(log, "main/") {
 		t.Errorf("dev's commit names main's paths:\n%s", log)
+	}
+}
+
+// A list's move across stores read between its parts (after dev's
+// part, before main's) shows its task once, dev's: the copy in the
+// gaining file wins while the sequence is live, though no open move
+// names it yet (taskfiles' live, P1 of 6e-crossread).
+func TestListMoveAcrossStoresReadBetweenPartsSeesTheTaskOnce(t *testing.T) {
+	tk := listMove4g2Tasks(t)
+	ph := sharedtest.HoldPages(t, tk)
+	task := listMove4g2Board(t, ph, tk)
+	var between []string
+	tk.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepPart && strings.HasPrefix(l.Writes[0].Rel, "dev/") {
+			_, owner := listMove4g2Where(tk, task.ID)
+			between = append(between, owner)
+		}
+		return nil
+	}
+	if err := listMove4g2Move(t, tk, ph); err != nil {
+		t.Fatalf("the move: %v", err)
+	}
+	if dev := taskmodel.SpaceOwner("dev").String(); len(between) == 0 || slices.ContainsFunc(between, func(o string) bool { return o != dev }) {
+		t.Errorf("read between the parts, the task is %q's; want dev's alone", between)
 	}
 }
 
