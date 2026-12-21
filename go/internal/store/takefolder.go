@@ -211,8 +211,7 @@ func (st *Store) storeOnDisk(s *Settings, f storeFolder, dir string, unopenable 
 	case err != nil:
 		return false, err
 	case listed && !git && st.Cfg.Caps.History:
-		unopenable[storage.StoreKey(f.key)] = fmt.Errorf("the store %q has no repository in its folder %s. "+
-			"Restore it from a backup, or move the folder away", f.key, dir)
+		unopenable[storage.StoreKey(f.key)] = noRepositoryErr(storage.StoreKey(f.key), dir)
 		oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
 	case !listed && git:
 		oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)
@@ -354,6 +353,13 @@ func registryError(s *Settings) error {
 		return fmt.Errorf("%s can't be listed, so which stores the wiki has can't be told: make it readable", dir)
 	}
 	return nil
+}
+
+// noRepositoryErr: why the store key, listed, can't be opened: its
+// folder dir has no repository.
+func noRepositoryErr(key storage.StoreKey, dir string) error {
+	return fmt.Errorf("the store %q has no repository in its folder %s. "+
+		"Restore it from a backup, or move the folder away", key, dir)
 }
 
 // unopenableErr: why the store key can't be opened (scanStores: listed,

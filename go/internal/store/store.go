@@ -54,7 +54,7 @@ type Store struct {
 	// set (gen: a scan begun before writes over no newer table), and
 	// whether its keys are read from the wiki's folders (found: set by
 	// TakeFolder; a test's table isn't), where GitSetup finds a store's
-	// repository and never makes one in place (initInPlace).
+	// repository and never makes one in place (unopenableInPlace).
 	// Its own lock, held over the table alone.
 	repos struct {
 		sync.Mutex

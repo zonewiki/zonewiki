@@ -45,9 +45,74 @@ func TestAtStartListedFolderWithoutGitNotInitialised(t *testing.T) {
 	if err := st.scanStores(); err != nil {
 		t.Fatal(err)
 	}
+	atStartStoresRefused(t, st, "plans", "after the start and a rescan")
+}
+
+// A listed space's folder whose .git went after the scan saw it (gone or
+// unmounted before the start): the start skips it and the store can't
+// be opened from then on, as a rescan would find, so its history isn't
+// read as empty and a write leaves no file there.
+func TestAtStartGitGoneAfterScanUnopenable(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := takeFolderStore(t, "4\n", true, "plans")
+	writePage(t, st, "plans/p.md")
+	plans := filepath.Join(st.Cfg.Data, "plans")
+	if out, err := exec.Command("git", "init", "-q", plans).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.unopenableErr("plans"); err != nil {
+		t.Fatalf("plans can't be opened before its .git went: %v", err)
+	}
 	p := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
-	if _, _, err := p.Read(context.Background(), "plans/p"); err == nil || errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("Read after the start and a rescan: %v, want why the store can't be opened", err)
+	if _, _, err := p.Read(context.Background(), "plans/p"); err != nil {
+		t.Fatalf("Read before its .git went: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Join(plans, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	atStartStores(t, st)
+	if _, err := os.Lstat(filepath.Join(plans, ".git")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the start made a repository in plans: %v", err)
+	}
+	atStartStoresRefused(t, st, "plans", "after the start, no rescan")
+}
+
+// atStartStoresRefused: a read and a write of the store key's page p.md
+// on st are refused with why it can't be opened, and its folder holds
+// p.md alone after them.
+func atStartStoresRefused(t *testing.T, st *Store, key, when string) {
+	t.Helper()
+	p := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	if _, _, err := p.Read(context.Background(), key+"/p"); err == nil || !strings.Contains(err.Error(), "no repository") {
+		t.Errorf("Read %s: %v, want why the store can't be opened", when, err)
+	}
+	for _, draft := range []bool{false, true} {
+		_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write", Draft: draft, AsksNoRoom: true,
+			Writes: []storage.Write{routedText(key+"/q.md", "x\n"), routedText(key+"/p.md", "y\n")}})
+		if err == nil || !strings.Contains(err.Error(), "no repository") {
+			t.Errorf("write %s, draft %v: %v, want why the store can't be opened", when, draft, err)
+		}
+	}
+	es, err := os.ReadDir(filepath.Join(st.Cfg.Data, key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range es {
+		if e.Name() != ".git" {
+			names = append(names, e.Name())
+		}
+	}
+	if strings.Join(names, " ") != "p.md" {
+		t.Errorf("%s's folder %s holds %v, want p.md alone", key, when, names)
+	}
+	if b, err := os.ReadFile(filepath.Join(st.Cfg.Data, key, "p.md")); err != nil || string(b) != "# P\n" {
+		t.Errorf("%s/p.md %s: %q, %v", key, when, b, err)
 	}
 }
 

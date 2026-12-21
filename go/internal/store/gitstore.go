@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -147,7 +148,7 @@ func (st *Store) WikiRel(path string) (string, bool) {
 // folder, for a wiki kept whole) a repository (its files as the first
 // commit), or gives an existing one a committer, then points origin at
 // the git-remote setting; a store the scan found makes none
-// (initInPlace). It says in the log which it did: made the
+// (unopenableInPlace). It says in the log which it did: made the
 // repository, found one, or found no git to keep a history with. The
 // error, the first repository's: its folder is inside another repository
 // that doesn't ignore it (outerRepo), or its .git is there but can't be
@@ -179,8 +180,8 @@ func (st *Store) GitSetup() error {
 // files as the first commit), or found there, its stale index lock
 // removed and a committer given where it has none; false where its git
 // init failed (logged), so it keeps no history, or where it is none and
-// none is made in place (initInPlace): left as it is, which the scan
-// already answers as a store that can't be opened.
+// none is made in place (unopenableInPlace): left as it is, a store
+// that can't be opened.
 func (r *repo) gitSetup() (bool, error) {
 	dir := r.dir()
 	there, err := history.HasGitDir(dir)
@@ -196,8 +197,8 @@ func (r *repo) gitSetup() (bool, error) {
 		}
 		return true, nil
 	}
-	if !r.st.initInPlace() {
-		oplog.Logf("%s has no git repository, and none is made in a store's folder: its files are left as they are, unread", dir)
+	if why := r.st.unopenableInPlace(r.key, dir); why != nil {
+		oplog.Logf("%v", why)
 		return false, nil
 	}
 	if err := r.folderError(); err != nil {
@@ -231,17 +232,34 @@ func (r *repo) gitSetup() (bool, error) {
 	return true, nil
 }
 
-// initInPlace: GitSetup makes a repository in a folder without one
-// (git init, its files as the first commit): in a wiki kept whole, and in
-// a test's split wiki (SplitStores, or its table set by hand), whose
-// stores' folders the test made. Never in a store of a folder taken in
-// a store per space (TakeFolder's SpaceStores, repos.found; F3): a
-// listed folder without .git is one that can't be opened (scanStores),
-// and files a stop left there are never committed, and so never served.
-func (st *Store) initInPlace() bool {
+// unopenableInPlace: why GitSetup makes no repository in the store
+// key's folder dir, which has none; nil where it makes one (git init,
+// its files as the first commit): in a wiki kept whole, and in a test's
+// split wiki (SplitStores, or its table set by hand), whose stores'
+// folders the test made. Never in a store of a folder taken in a store
+// per space (TakeFolder's SpaceStores, repos.found; F3): there the key
+// can't be opened from now on, as a scan finds it (noRepositoryErr),
+// even where its .git went after the scan saw it, so its history isn't
+// read as empty nor a write left uncommitted; the pages opened before
+// are dropped. Files a stop left there are never committed, and so
+// never served.
+func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
+	st.pageStore.Lock()
+	defer st.pageStore.Unlock()
 	st.repos.Lock()
-	defer st.repos.Unlock()
-	return st.repos.layout != place.SpaceStores || !st.repos.found
+	if st.repos.layout != place.SpaceStores || !st.repos.found {
+		st.repos.Unlock()
+		return nil
+	}
+	why := noRepositoryErr(key, dir)
+	st.repos.unopenable = maps.Clone(st.repos.unopenable)
+	if st.repos.unopenable == nil {
+		st.repos.unopenable = map[storage.StoreKey]error{}
+	}
+	st.repos.unopenable[key] = why
+	st.repos.Unlock()
+	st.dropPagesLocked()
+	return why
 }
 
 // noteSetUp: the repository's folder has its repository now (GitSetup
