@@ -1078,7 +1078,7 @@ def test_an_assistants_file_for_a_task_by_its_short_id_is_the_tasks(client, wiki
     short = own["id"][:8]
     said = mcp(client, "alice", "upload_file", filename="hers.txt", text="hers", page=short)
     assert f"(/_tasks/files/{own['id']}/_assets/hers.txt)" in said and "who sees the task" in said, said
-    said = mcp(client, "alice", "upload_file", filename="ref.txt", text="hers", page=f"main/[[task:{short}]]")
+    said = mcp(client, "alice", "upload_file", filename="ref.txt", text="hers", page=f"[[task:{short}]]")
     assert f"(/_tasks/files/{own['id']}/_assets/ref.txt)" in said, said
     said = mcp(client, "carol", "upload_file", filename="c.txt", text="c", page=IDS["open"][:8])  # a member's, of a list for some
     assert f"(/_tasks/files/{IDS['open']}/_assets/c.txt)" in said, said
@@ -1087,8 +1087,10 @@ def test_an_assistants_file_for_a_task_by_its_short_id_is_the_tasks(client, wiki
     assert "No task" in mcp(client, "bob", "upload_file", filename="x.txt", text="x", page=IDS["open"][:8])
     assert "No task" in mcp(client, "alice", "upload_file", filename="x.txt", text="x", page="00000000")
     assert not (wiki / layout.uploads()).exists() or not any((wiki / layout.uploads()).iterdir())
-    # A page that goes by such a name is still the page.
-    (wiki / "deadbeef.md").write_text("# Deadbeef\n")
+    # A page that goes by such a name is named with its space, so it is still the page;
+    # the name alone names no page on format 4 and is read as a task's id.
+    (wiki / layout.page(layout.MAIN, "deadbeef.md")).write_text("# Deadbeef\n")
+    assert "No task" in mcp(client, "alice", "upload_file", filename="d.txt", text="d", page="deadbeef")
     assert "[d.txt](_assets/d.txt)" in mcp(client, "alice", "upload_file", filename="d.txt", text="d", page="main/deadbeef")
 
 
