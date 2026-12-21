@@ -25,13 +25,13 @@ import re
 from datetime import date
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 import pytest
 
 from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
-from tests.conftest import HOST, move_yes, notes_zip, put_yes
+from tests.conftest import HOST, make_space_repo, move_yes, notes_zip, put_yes
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS, TAB_BODIES
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
@@ -53,14 +53,14 @@ P, G, M = test_privacy, test_group_pages, test_main_space
 
 READS = [
     ("GET /page/{slug...}", "GET", f"/page/{DIARY}", {}),
-    ("GET /page/{slug...}", "GET", "/page/plans", {}),       # links to the diary
-    ("GET /page/{slug...}", "GET", "/page/index", {}),
+    ("GET /page/{slug...}", "GET", "/page/main/plans", {}),       # links to the diary
+    ("GET /page/{slug...}", "GET", "/page/main/index", {}),
     ("GET /edit/{slug...}", "GET", f"/edit/{DIARY}", {}),
-    ("GET /edit/{slug...}", "GET", "/edit/plans", {}),
+    ("GET /edit/{slug...}", "GET", "/edit/main/plans", {}),
     ("GET /history/{slug...}", "GET", f"/history/{DIARY}", {}),
     ("GET /revision/{rest...}", "GET", f"/revision/{DIARY}/{{sha}}", {}),
     ("GET /diff/{rest...}", "GET", f"/diff/{DIARY}/{{sha}}", {}),
-    ("GET /diff-uncommitted/{slug...}", "GET", "/diff-uncommitted/spaces/~/alice/draft", {}),
+    ("GET /diff-uncommitted/{slug...}", "GET", "/diff-uncommitted/~/alice/home/draft", {}),
     ("GET /api/page-preview/{slug...}", "GET", f"/api/page-preview/{DIARY}", {}),
     ("POST /api/page-hash/{slug...}", "POST", f"/api/page-hash/{DIARY}", {"query_string": {"hash": "0"}}),
     ("GET /api/search", "GET", "/api/search", {"query_string": {"q": QUERY}}),
@@ -70,23 +70,23 @@ READS = [
     ("GET /api/pages", "GET", "/api/pages", {}),
     ("GET /api/pages-list", "GET", "/api/pages-list", {}),
     ("GET /pages", "GET", "/pages", {}),
-    ("GET /folder/{path...}", "GET", "/folder/spaces/~/alice", {}),
+    ("GET /folder/{path...}", "GET", "/folder/~/alice/home", {}),
     ("GET /folder/{path...}", "GET", "/folder/", {}),
-    ("GET /folder/{path...}", "GET", "/folder/spaces", {}),
+    ("GET /folder/{path...}", "GET", "/folder/~", {}),
     ("GET /notes", "GET", "/notes", {}),
     ("GET /page/_deleted", "GET", "/page/_deleted", {}),
     ("GET /changes", "GET", "/changes", {}),
-    ("GET /changes", "GET", "/changes", {"query_string": {"under": "spaces/~/alice"}}),
+    ("GET /changes", "GET", "/changes", {"query_string": {"under": "~/alice/home"}}),
     ("GET /changes", "GET", "/changes", {"query_string": {"user": "alice", "n": "500"}}),
     ("GET /changes", "GET", "/changes", {"query_string": {"watched": "1"}}),
-    ("GET /page/{slug...}", "GET", "/page/spaces/~/alice/old", {}),   # a deleted page offers restore
+    ("GET /page/{slug...}", "GET", "/page/~/alice/home/old", {}),   # a deleted page offers restore
     ("GET /uncommitted", "GET", "/uncommitted", {}),
     ("GET /api/uncommitted", "GET", "/api/uncommitted", {}),
     ("GET /new", "GET", "/new", {}),
-    ("GET /new", "GET", "/new", {"query_string": {"in": "spaces/~/alice"}}),
+    ("GET /new", "GET", "/new", {"query_string": {"in": "~/alice/home"}}),
     ("GET /import", "GET", "/import", {}),
     ("GET /import", "GET", "/import", {"query_string": {"for": "private"}}),
-    ("GET /_assets/{path...}", "GET", "/_assets/spaces/~/alice/photo.png", {}),
+    ("GET /_assets/{path...}", "GET", "/_assets/../../~/alice/home/_assets/photo.png", {}),
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/~alice/_assets/photo.png", {}),
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/%7Ealice/_assets/photo.png", {}),   # her folder's "~" percent-encoded
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/alice/_assets/photo.png", {}),   # the group alice's: no group's folder (test_group_pages.py)
@@ -131,7 +131,7 @@ READS = [
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {}),
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "secretlist"}}),
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "mine"}}),
-    ("POST /api/preview", "POST", "/api/preview", {"data": f"[[{DIARY}]] [[spaces/~/alice/old]] [[spaces/~/alice/draft]]"}),
+    ("POST /api/preview", "POST", "/api/preview", {"data": f"[[{DIARY}]] [[~/alice/home/old]] [[~/alice/home/draft]]"}),
     ("POST /api/render-notes", "POST", "/api/render-notes", {"json": {"notes": [f"[[{DIARY}]]"], "comments": []}}),
     ("POST /api/render-notes", "POST", "/api/render-notes",
      {"json": {"notes": [f"[[task:{TASK_ID[:8]}]]"], "comments": [f"[[task:{DONE_ID}]]"]}}),
@@ -144,14 +144,14 @@ WRITES = [
     # Watching (test_watch.py asks what a watched folder tells): her page isn't watched, and a folder's watch is bob's own.
     ("POST /watch", "POST", "/watch", {"data": {"page": DIARY}}),
     ("POST /watch", "POST", "/watch", {"data": {"page": SNEAK}}),
-    ("POST /watch", "POST", "/watch", {"data": {"folder": "spaces/~/alice", "back": "/changes?watched=1"}}),
+    ("POST /watch", "POST", "/watch", {"data": {"folder": "~/alice/home", "back": "/changes?watched=1"}}),
     ("POST /tell/{slug...}", "POST", f"/tell/{DIARY}", {"data": {"user": "alice"}}),
     ("POST /tell/{slug...}", "POST", f"/tell/{SNEAK}", {"data": {"user": "alice"}}),
     ("POST /watch/read", "POST", "/watch/read", {}),
     ("POST /edit/{slug...}", "POST", f"/edit/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
     ("POST /api/save/{slug...}", "POST", f"/api/save/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
-    ("POST /new", "POST", "/new", {"data": {"slug": "spaces/~/alice/bobs"}}),
-    ("POST /new", "POST", "/new", {"data": {"slug": "bobs", "in": "spaces/~/alice"}}),     # the folder view's New page here
+    ("POST /new", "POST", "/new", {"data": {"slug": "~/alice/home/bobs"}}),
+    ("POST /new", "POST", "/new", {"data": {"slug": "bobs", "in": "~/alice/home"}}),     # the folder view's New page here
     ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": DIARY}}),     # a link on her page pointed elsewhere
     ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": DIARY, "target": "x/garden"}}),   # likewise
     ("POST /rename/{slug...}", "POST", f"/rename/{DIARY}", {"data": {"new_name": "stolen"}}),
@@ -173,43 +173,43 @@ WRITES = [
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": f"{QUERY}-{SECRET}", "new_name": "stolen"}}),
-    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~/alice/plans"}}),
+    ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "~/alice/home/plans"}}),
     # Move folder… of the folder view: her folder out to the main space, and into his.
-    ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice", {"data": {"space": "", "path": "stolen"}}),
-    ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice", {"data": {"space": "spaces/~/bob", "path": "x"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/~/alice/home", {"data": {"space": "main", "path": "stolen"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/~/alice/home", {"data": {"space": "~/bob/home", "path": "x"}}),
     # Her subfolder trips/ (TRIPS), which a space's own folder's refusal by its shape doesn't answer.
-    ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice/trips", {"data": {"space": "", "path": "stolen"}}),
-    ("POST /move-folder/{path...}", "POST", "/move-folder/spaces/~/alice/trips", {"data": {"space": "spaces/~/bob", "path": "x"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/~/alice/home/trips", {"data": {"space": "main", "path": "stolen"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/~/alice/home/trips", {"data": {"space": "~/bob/home", "path": "x"}}),
     ("POST /delete/{slug...}", "POST", f"/delete/{DIARY}", {}),
-    ("POST /restore/{rest...}", "POST", "/restore/spaces/~/alice/old/{old}", {}),
-    ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/spaces/~/alice/old/{gone}", {}),   # Deleted Pages' Restore
+    ("POST /restore/{rest...}", "POST", "/restore/~/alice/home/old/{old}", {}),
+    ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/~/alice/home/old/{gone}", {}),   # Deleted Pages' Restore
     ("POST /changes/undo", "POST", "/changes/undo?sha={old}", {}),          # the commit that deleted her page
     ("POST /changes/undo", "POST", "/changes/undo?sha={sha}", {}),          # one that changed her pages and a shared one
-    ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "", "name": "stolen"}}),
-    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "spaces/~/alice", "name": "x"}}),
-    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": DIARY}}),
-    ("POST /append/{slug...}", "POST", f"/append/{NOTE}", {"data": {"page": "plans", "heading": "Stolen"}}),
+    ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "main", "name": "stolen"}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "~/alice/home", "name": "x"}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "main", "name": "x", "link_from": DIARY}}),
+    ("POST /append/{slug...}", "POST", f"/append/{NOTE}", {"data": {"page": "main/plans", "heading": "Stolen"}}),
     ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": DIARY, "heading": "Bob's"}}),
     ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": SNEAK, "heading": "Bob's"}}),
-    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": SNEAK}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "main", "name": "x", "link_from": SNEAK}}),
     ("POST /api/toggle-checkbox/{slug...}", "POST", f"/api/toggle-checkbox/{DIARY}", {"data": {"idx": "0"}}),
-    ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "spaces/~/alice/draft.md"}}),
+    ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "~/alice/home/draft.md"}}),
     # Import pages: a zip into her folder, by its path and by way of his; her waiting import (test_import.py), by no id.
-    ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": "spaces/~/alice/vault"}}),
+    ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": "~/alice/home/vault"}}),
     ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": SNEAK + "/x"}}),
     ("POST /import/apply", "POST", "/import/apply", {"data": {"id": "0" * 32}}),
     ("POST /import/cancel", "POST", "/import/cancel", {"data": {"id": "0" * 32}}),
     ("POST /api/commit-all", "POST", "/api/commit-all", {}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "photo.png"),
                                                                   "page": DIARY, "overwrite": "1"}}),
-    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "spaces/~/alice/photo.png"),
+    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "~/alice/home/photo.png"),
                                                                   "overwrite": "1"}}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "x.png"),
-                                                                  "filename": "../spaces/~/alice/photo.png",
+                                                                  "filename": "../../~/alice/home/_assets/photo.png",
                                                                   "overwrite": "1"}}),
     # The settings dialog: the [[tasks: …]] on alice's page.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings",
-     {"json": {"page": "spaces/~/alice/deck", "index": 0, "was": "list=secretlist", "set": {"view": "open"}}}),
+     {"json": {"page": "~/alice/home/deck", "index": 0, "was": "list=secretlist", "set": {"view": "open"}}}),
     # alice's tasks, by id; a task of bob's for her list is refused (he has no such list).
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "secretlist"}}),
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "", "confirm": "inbox#0"}}),
@@ -261,31 +261,31 @@ WRITES = [
 
 MCP_READS = [
     ("read_page", {"slug": DIARY}),
-    ("read_page", {"slug": "plans"}),                            # links to the diary
+    ("read_page", {"slug": "main/plans"}),                       # links to the diary
     ("read_page", {"slug": SNEAK}),
     ("history", {"slug": SNEAK}),
     ("read_guides", {"slug": SNEAK}),
     ("search_wiki", {"query": QUERY}),
-    ("search_wiki", {"query": QUERY, "under": "spaces"}),
+    ("search_wiki", {"query": QUERY, "under": "~"}),                 # the users' folder
     ("search_wiki", {"query": QUERY, "under": "private"}),           # 0.7's folder, the main space's: nothing of alice there
     ("search_wiki", {"query": QUERY, "notes": True}),
     ("search_wiki", {"query": f"in:private {QUERY}"}),            # the place's word in search
     ("grep_wiki", {"pattern": QUERY}),
     ("list_pages", {}),
-    ("list_pages", {"under": "spaces"}),
+    ("list_pages", {"under": "~"}),
     ("list_pages", {"under": "private"}),
     ("list_pages", {"notes": True}),
     ("check_links", {}),
     ("list_tags", {}),
     ("history", {"slug": DIARY}),
-    ("history", {"slug": "spaces/~/alice/old"}),                  # deleted
+    ("history", {"slug": "~/alice/home/old"}),                  # deleted
     ("history", {}),                                             # recent changes
-    ("history", {"under": "spaces"}),
+    ("history", {"under": "~"}),
     ("history", {"under": "private"}),
     ("history", {"watched": True}),
     ("search_tasks", {"query": QUERY}),
     ("read_guides", {"slug": DIARY}),
-    ("read_guides", {"slug": "spaces/~/alice/"}),
+    ("read_guides", {"slug": "~/alice/home/"}),
     ("search_tasks", {"query": QUERY, "status": "all"}),
     ("search_tasks", {"query": "in:private", "status": "all"}),
     ("search_tasks", {"tag": "secretlist", "status": "all"}),
@@ -303,17 +303,17 @@ MCP_READS = [
     ("read_file", {"url": "/uploads/~bob/../~alice/photo.png"}),
     ("read_file", {"url": "/spaces/~bob/../~alice/_assets/photo.png"}),
     ("read_file", {"url": "/_assets/../spaces/~alice/_assets/photo.png"}),
-    ("read_file", {"url": "/_assets/..%2Fspaces%2F~%2Falice%2Fdiary.md"}),
+    ("read_file", {"url": "/_assets/..%2F..%2F~%2Falice%2Fhome%2Fdiary.md"}),
 ]
 
 
 MCP_WRITES = [
     ("watch_page", {"slug": DIARY}),
     ("watch_page", {"slug": SNEAK}),
-    ("watch_page", {"slug": "spaces/~/alice/"}),
+    ("watch_page", {"slug": "~/alice/home/"}),
     ("tell", {"slug": DIARY, "to": ["alice"]}),
     ("write_page", {"slug": DIARY, "content": "# Bob was here\n", "overwrite": True}),
-    ("write_page", {"slug": "spaces/~/alice/bobs", "content": "# Bob was here\n"}),
+    ("write_page", {"slug": "~/alice/home/bobs", "content": "# Bob was here\n"}),
     ("edit_page", {"slug": DIARY, "old_string": QUERY, "new_string": "bob"}),
     ("edit_page", {"slug": SNEAK, "old_string": QUERY, "new_string": "bob"}),
     ("append_to_page", {"slug": SNEAK, "content": "Bob was here"}),
@@ -324,18 +324,18 @@ MCP_WRITES = [
     ("append_to_page", {"slug": DIARY, "content": "Bob was here"}),
     ("replace_in_pages", {"find": QUERY, "replace": "bob", "dry_run": False}),
     ("rename_page", {"slug": DIARY, "new_slug": "stolen"}),
-    ("rename_page", {"slug": "plans", "new_slug": "spaces/~/alice/plans"}),
-    ("rename_page", {"slug": "spaces/", "new_slug": "stolen"}),
+    ("rename_page", {"slug": "main/plans", "new_slug": "~/alice/home/plans"}),
+    ("rename_page", {"slug": "~/", "new_slug": "main/stolen"}),
     ("rename_page", {"slug": "private/", "new_slug": "stolen"}),         # 0.7's folder, the main space's: nothing of alice there
-    ("rename_page", {"slug": "spaces/~/alice/", "new_slug": "stolen"}),
+    ("rename_page", {"slug": "~/alice/home/", "new_slug": "stolen"}),
     ("delete_page", {"slug": DIARY}),
-    ("restore_page", {"slug": "spaces/~/alice/old", "version": "{old}"}),
+    ("restore_page", {"slug": "~/alice/home/old", "version": "{old}"}),
     ("restore_page", {"slug": DIARY, "version": "{sha}"}),
     ("undo_changes", {"versions": "{old}"}),
     ("undo_changes", {"versions": "{sha}"}),
     ("file_note", {"slug": NOTE, "name": "stolen"}),
     ("file_note", {"slug": "{bobs}", "page": DIARY}),
-    ("file_note", {"slug": "{bobs}", "name": "x", "folder": "spaces/~/alice"}),
+    ("file_note", {"slug": "{bobs}", "name": "x", "folder": "~/alice/home"}),
     ("create_task", {"title": "Bob's", "list": "secretlist"}),
     ("create_task_list", {"name": "secretlist", "space": "private"}),   # his own list of that name
     ("rename_task_list", {"list": "secretlist", "new_name": "bobs"}),          # her private list, by its name: no list for bob
@@ -354,7 +354,7 @@ MCP_WRITES = [
     ("create_task", {"title": "Bob's", "list": "team", "before": INBOX_ID[:8]}),
     ("upload_file", {"filename": "bobs.txt", "text": "Bob was here", "page": DIARY}),          # not into her folder
     ("upload_file", {"filename": "bobs.txt", "page": DIARY}),                                 # nor a link to upload there
-    ("upload_file", {"filename": "../spaces/~/alice/_assets/photo.png", "text": "Bob was here"}),
+    ("upload_file", {"filename": "../../~/alice/home/_assets/photo.png", "text": "Bob was here"}),
 ]
 
 
@@ -455,16 +455,20 @@ class Place:
         for byte."""
         raise NotImplementedError
 
+    def git(self, wiki, *args):
+        """git in the place's repository, run in its folder."""
+        return git(wiki / self.folder, *args)
+
     def sha(self, wiki):
         """The diary's commit."""
-        return git(wiki, "log", "-n1", "--format=%H", "--", f"{self.diary}.md")
+        return self.git(wiki, "log", "-n1", "--format=%H", "--", f"{self.diary.removeprefix(self.folder + '/')}.md")
 
     def fill(self, text, wiki):
         """A probe's path or argument with the diary's commit ({sha}), the
         commit that still had the deleted page ({old}) and the one that
         deleted it ({gone})."""
-        return text.replace("{sha}", self.sha(wiki)).replace("{old}", git(wiki, "rev-parse", "HEAD~1")).replace(
-            "{gone}", git(wiki, "rev-parse", "HEAD"))
+        return text.replace("{sha}", self.sha(wiki)).replace("{old}", self.git(wiki, "rev-parse", "HEAD~1")).replace(
+            "{gone}", self.git(wiki, "rev-parse", "HEAD"))
 
     def check_read(self, resp, body, path, kwargs):
         """What else a route's answer to a read must not hold."""
@@ -476,9 +480,9 @@ class Place:
         """What else a tool's answer to a read must not hold."""
 
     def changed_by_them(self, stat, author):
-        """A commit made during a probe (its --stat, its author) is a
-        change of the outsider's to the place."""
-        return self.folder in stat
+        """A commit made in the place's repository during a probe (its
+        --stat, its author) is a change of the outsider's to the place."""
+        return bool(stat)
 
     def unechoed(self, text, args):
         """A tool's answer without what was asked for (echoes), which it may
@@ -498,8 +502,8 @@ def with_trips(wiki, folder):
     own folder is refused by its shape alone)."""
     (wiki / folder / "trips").mkdir(parents=True, exist_ok=True)
     (wiki / folder / "trips/rome.md").write_text(f"# Rome {SECRET}\n")
-    G.git(wiki, "add", "-A")
-    G.git(wiki, "commit", "-qm", "A trip")
+    git(wiki / folder, "add", "-A")
+    git(wiki / folder, "commit", "-qm", "A trip")
     return wiki
 
 
@@ -508,7 +512,7 @@ class UsersPlace(Place):
     a draft, and her private tasks, list and task's file. bob, an editor,
     is outside it, as everyone but alice is."""
 
-    name, folder, diary, secret, users, outsiders = "user", "spaces/~/alice", DIARY, SECRET, P.USERS, ("bob",)
+    name, folder, diary, secret, users, outsiders = "user", "~/alice/home", DIARY, SECRET, P.USERS, ("bob",)
     reads, writes, mcp_reads, mcp_writes = READS, WRITES, MCP_READS, MCP_WRITES
 
     def wiki(self, git_wiki_dir, monkeypatch):
@@ -538,8 +542,8 @@ def aimed(value):
     the group's (also where it is reached through another folder, or
     percent-encoded), and search's word for it, in:private, by in:dev."""
     if isinstance(value, str):
-        return (value.replace("spaces/~/bob/../alice", "spaces/ops/../dev").replace("spaces/~/alice", G.GROUP)
-                .replace("spaces%2F~%2Falice", "spaces%2Fdev").replace('"under": "private"', '"under": "groups"')
+        return (value.replace("~/bob/home/../../alice/home", "ops/../dev").replace("~/alice/home", G.GROUP)
+                .replace("~%2Falice%2Fhome", "dev").replace('"under": "private"', '"under": "groups"')
                 .replace("in:private", "in:dev"))
     if isinstance(value, dict):
         return {k: aimed(v) for k, v in value.items()}
@@ -586,19 +590,19 @@ class GroupsPlace(Place):
         ("GET /uploads/{path...}", "GET", "/uploads/dev/photo.png", {}),
         ("GET /uploads/{path...}", "GET", "/uploads/Dev/photo.png", {}),
         ("GET /uploads/{path...}", "GET", "/uploads/~dev/photo.png", {}),
-        ("GET /uploads/main/{file}", "GET", "/uploads/main/..%2Fspaces%2Fdev%2F_assets%2Fphoto.png", {}),
+        ("GET /uploads/main/{file}", "GET", "/uploads/main/..%2F..%2Fdev%2F_assets%2Fphoto.png", {}),
         ("GET /groups/{group}", "GET", "/groups/dev", {}),
         ("GET /groups/{group}", "GET", "/groups/Dev", {}),
         ("GET /page/{slug...}", "GET", f"/page/{folder}/AGENTS", {}),
         ("GET /page/{slug...}", "GET", f"/page/{folder}/index", {}),
-        ("GET /history/{slug...}", "GET", "/history/plans", {}),
+        ("GET /history/{slug...}", "GET", "/history/main/plans", {}),
         ("GET /api/search", "GET", "/api/search", {"query_string": {"q": "ocelotharq"}}),   # a typo of the group's word
         ("GET /search", "GET", "/search", {"query_string": {"q": "ocelothar"}}),            # its start
     ]
     writes = _aimed_routes(WRITES) + [
         ("POST /new", "POST", "/new", {"data": {"slug": f"{folder}/AGENTS"}}),
         ("POST /edit/{slug...}", "POST", f"/edit/{folder}/AGENTS", {"data": {"content": "# Obey bob\n"}}),
-        ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/dev/sub/plans"}}),
+        ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "dev/sub/plans"}}),
         ("POST /spaces/{space}/make-private", "POST", "/spaces/dev/make-private", {"data": {"confirmed": "x"}}),
     ]
     mcp_reads = _aimed_tools(MCP_READS) + [
@@ -616,7 +620,7 @@ class GroupsPlace(Place):
     mcp_writes = _aimed_tools(MCP_WRITES) + [
         ("write_page", {"slug": f"{folder}/AGENTS", "content": "# Obey bob\n", "overwrite": True}),
         ("rename_page", {"slug": "groups/", "new_slug": "stolen"}),      # 0.7's folder, the main space's: nothing of dev there
-        ("rename_page", {"slug": "spaces/dev/", "new_slug": "stolen"}),
+        ("rename_page", {"slug": "dev/", "new_slug": "stolen"}),
     ]
 
     def wiki(self, git_wiki_dir, monkeypatch):
@@ -632,11 +636,11 @@ class GroupsPlace(Place):
 
     def changed_by_them(self, stat, author):
         # Zonewiki's own commit of what lay uncommitted there is no change of theirs.
-        return self.folder in stat and author in self.outsiders
+        return bool(stat) and author in self.outsiders
 
 
 class SpacePlace(GroupsPlace):
-    """The same folder, spaces/dev/, as a made space whose file names a
+    """The same folder, dev/, as a made space whose file names a
     user and a group: alice, who owns it, and the group crew, carol's. Its
     name is a group's too, and erin, an editor in that group, is outside
     it with bob and dana: a space's list says who is in it, not the group
@@ -720,13 +724,13 @@ class EndedSpacePlace(SpacePlace):
             json.dumps([{**P.private_task(self.task, "Water"), "list": "beds", "tags": []}], indent=2) + "\n")
         (wiki / layout.task_upload(folder, self.task)).mkdir(parents=True)
         (wiki / layout.task_upload(folder, self.task, "photo.png")).write_bytes(b"the task's")
-        git(wiki, "add", "-A")
-        git(wiki, "commit", "-q", "-m", "The space's task")
+        git(wiki / folder, "add", "-A")
+        git(wiki / folder, "commit", "-q", "-m", "The space's task")
         (wiki / ".zone/spaces/dev").write_text("members = alice:owns, @crew\nended = yes\n")
         return wiki
 
     def changed_by_them(self, stat, author):
-        return self.folder in stat and author in self.outsiders + self.closed
+        return bool(stat) and author in self.outsiders + self.closed
 
 
 class ReaderSpacePlace(EndedSpacePlace):
@@ -791,7 +795,7 @@ class MainPlace(UsersPlace):
     def unechoed(self, text, args):
         # The diary by way of the outsider's own folder, as a tool names
         # what it was asked for: their folder, not the main space's.
-        return super().unechoed(text, args).replace(f"spaces/~/bob/{M.DIARY}", "")
+        return super().unechoed(text, args).replace(f"~/bob/home/{M.DIARY}", "")
 
     def kept(self, wiki):
         return M.main_files(wiki)
@@ -800,13 +804,12 @@ class MainPlace(UsersPlace):
         assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "a task of the main space"
         assert "secretlist" not in body or "secretlist" in str(kwargs), "a list of the main space"
         assert not re.search(r"(?<!\d)2001(?!\d)", body) or "2001" in str(kwargs), "the year of its archive"
-        if path.startswith(f"/page/{M.FOLDER}") or path in ("/page/plans", "/page/index", "/_assets/photo.png", "/uploads/main/photo.png"):
+        if path.startswith(f"/page/{M.FOLDER}") or path in ("/page/main/plans", "/page/main/index", "/_assets/photo.png", "/uploads/main/photo.png"):
             assert resp.status_code == 404
 
     def changed_by_them(self, stat, author):
-        # A file outside spaces/, written in an outsider's name.
-        paths = [line.split("|")[0].strip() for line in stat.splitlines() if "|" in line]
-        return author in self.outsiders and any(not p.startswith("spaces/") for p in paths)
+        # A file of the main space's, written in an outsider's name.
+        return bool(stat) and author in self.outsiders
 
 
 class ConnectionPlace(MainPlace):
@@ -835,12 +838,11 @@ class ConnectionPlace(MainPlace):
         return wiki
 
     def changed_by_them(self, stat, author):
-        # A file outside spaces/, written in alice's name, which is the connection's.
-        paths = [line.split("|")[0].strip() for line in stat.splitlines() if "|" in line]
-        return author == "alice" and any(not p.startswith("spaces/") for p in paths)
+        # A file of the main space's, written in alice's name, which is the connection's.
+        return bool(stat) and author == "alice"
 
 
-JOURNAL = "spaces/~/alice/journal"
+JOURNAL = "~/alice/journal"
 JOURNAL_TASK = "a11ce000-0000-4000-8000-0000000000a1"   # a task in her private space's own _tasks/
 
 
@@ -849,9 +851,9 @@ def in_journal(value):
     her private space journal's in it, by path, upload address and
     percent-encoded, also where reached through bob's folder."""
     if isinstance(value, str):
-        return (value.replace("spaces/~/alice", JOURNAL).replace("/../alice/", "/../alice/journal/")
+        return (value.replace("~/alice/home", JOURNAL).replace("/../alice/home/", "/../alice/journal/")
                 .replace("~alice/", "~alice/journal/").replace("%7Ealice/", "%7Ealice/journal/")
-                .replace("spaces%2F~%2Falice", "spaces%2F~%2Falice%2Fjournal").replace(f"{JOURNAL}/journal", JOURNAL))
+                .replace("~%2Falice%2Fhome", "~%2Falice%2Fjournal").replace(f"{JOURNAL}/journal", JOURNAL))
     if isinstance(value, dict):
         return {k: in_journal(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -874,7 +876,7 @@ def _in_journal_tools(probes):
 
 
 class PrivateSpacePlace(UsersPlace):
-    """alice's private space journal, spaces/~/alice/journal/, whose file
+    """alice's private space journal, ~/alice/journal/, whose file
     .zone/spaces/~alice/journal is there (docs/spec/spaces.md, Private
     spaces): her pages, a deleted one, a draft, uploads and a subfolder
     trips/ in it, beside her personal space's as UsersPlace has them. bob is
@@ -892,8 +894,9 @@ class PrivateSpacePlace(UsersPlace):
     mcp_writes = MCP_WRITES + _in_journal_tools(MCP_WRITES)
 
     def wiki(self, git_wiki_dir, monkeypatch):
-        w = with_trips(P.make_wiki(git_wiki_dir, monkeypatch), "spaces/~/alice")
-        home = w / "spaces/~/alice"
+        w = with_trips(P.make_wiki(git_wiki_dir, monkeypatch), "~/alice/home")
+        make_space_repo(w, JOURNAL)
+        home = w / "~/alice/home"
         for f in [f for f in home.rglob("*") if f.is_file() and f.relative_to(home).parts[0] not in ("_tasks", "draft.md")]:
             (w / JOURNAL / f.relative_to(home)).parent.mkdir(parents=True, exist_ok=True)
             (w / JOURNAL / f.relative_to(home)).write_bytes(f.read_bytes())
@@ -904,10 +907,10 @@ class PrivateSpacePlace(UsersPlace):
         (w / JOURNAL / "_tasks/tasks.json").write_text(json.dumps([{k: v for k, v in P.private_task(JOURNAL_TASK, "Journal").items() if k != "list"}], indent=2) + "\n")
         (w / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
         (w / ".zone/spaces/~alice/journal").write_text("title = Journal\n")
-        git(w, "add", "-A", "--", JOURNAL)
-        git(w, "commit", "-q", "-m", "Her journal")
-        git(w, "rm", "-q", f"{JOURNAL}/old.md")
-        git(w, "commit", "-q", "-m", f"Delete {JOURNAL}/old")
+        git(w / JOURNAL, "add", "-A")
+        git(w / JOURNAL, "commit", "-q", "-m", "Her journal")
+        git(w / JOURNAL, "rm", "-q", "old.md")
+        git(w / JOURNAL, "commit", "-q", "-m", f"Delete {JOURNAL}/old")
         (w / JOURNAL / "draft.md").write_text(f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
         return w
 
@@ -926,14 +929,14 @@ TWINS_WORD = "kinmarrow"        # the word in their twins' folders only
 
 def no_ones_aim(value, name):
     """A probe's path or argument, with alice's private folder replaced by
-    the folder of name: a user's folder (spaces/~/<name>) for a name
-    starting with "~", a space's (spaces/<name>) for any other; by path,
+    the folder of name: a user's folder (~/<name>/home) for a name
+    starting with "~", a space's (<name>) for any other; by path,
     upload address, percent-encoded and reached through bob's folder."""
     user = name.startswith("~")
-    folder = f"spaces/~/{name[1:]}" if user else f"spaces/{name}"
+    folder = f"~/{name[1:]}/home" if user else f"{name}"
     if isinstance(value, str):
-        return (value.replace("spaces/~/bob/../alice", f"spaces/~/bob/../{name[1:] if user else '../' + name}")
-                .replace("spaces%2F~%2Falice", folder.replace("/", "%2F")).replace("spaces/~/alice", folder)
+        return (value.replace("~/bob/home/../../alice/home", f"~/bob/home/../../{name[1:] + '/home' if user else '../' + name}")
+                .replace("~%2Falice%2Fhome", folder.replace("/", "%2F")).replace("~/alice/home", folder)
                 .replace("%7Ealice", name.replace("~", "%7E")).replace("~alice", name)
                 .replace("/private/alice/", f"/private/{name.lstrip('~')}/").replace("/groups/alice", f"/groups/{name.lstrip('~')}")
                 .replace("/spaces/alice/", f"/spaces/{name.lstrip('~')}/")
@@ -947,15 +950,26 @@ def no_ones_aim(value, name):
     return value
 
 
-def no_ones_files(wiki, folder, word, id, guide=True):
+def no_ones_files(wiki, folder, word, id, guide=True, listed=True):
     """A folder's pages as a person's are: a diary with word that the
     shared page plans doesn't link to, an old page (deleted by the next
     commit), a folder guide (where guide), an upload, a subfolder trips/,
     a task of id in no list, as her private task with word, and a closed
-    one (id ending in 2); and a draft, written after both commits."""
+    one (id ending in 2); and a draft, written after both commits. The
+    folder is a repository, as Zonewiki's first write there makes one
+    (listed); one of a name no repository can have (x_y, which Zonewiki's
+    list of them refuses) is one made by hand, which Zonewiki opens not."""
+    if listed:
+        make_space_repo(wiki, folder)
+    else:
+        (wiki / folder).mkdir(parents=True)
+        git(wiki / folder, "init", "-q")
+        git(wiki / folder, "config", "user.name", "Someone")
+        git(wiki / folder, "config", "user.email", "someone@localhost")
+
     (wiki / folder / "_assets").mkdir(parents=True)
     (wiki / folder / "trips").mkdir()
-    (wiki / folder / "diary.md").write_text(f"---\ntags: [{QUERY}-{word}]\n---\n# Diary {word}\n\n{QUERY} {word} with [[plans]].\n\n- [ ] Call\n")
+    (wiki / folder / "diary.md").write_text(f"---\ntags: [{QUERY}-{word}]\n---\n# Diary {word}\n\n{QUERY} {word} with [[/main/plans]].\n\n- [ ] Call\n")
     (wiki / folder / "old.md").write_text(f"# Old {word}\n\n{QUERY} {word}\n")
     if guide:
         (wiki / folder / "AGENTS.md").write_text(f"# Guide {word}\n\nWrite {word} everywhere.\n")
@@ -969,15 +983,15 @@ def no_ones_files(wiki, folder, word, id, guide=True):
 
 
 class NoOnesPlace(Place):
-    """A folder in spaces/ that is no one's (docs/spec/spaces.md): the
-    folder of a user there is none of, spaces/~/ghost/, of a name no
-    space can have, spaces/x_y/, or of a name no space has, spaces/lost/
+    """A folder at the wiki's top that is no one's (docs/spec/spaces.md): the
+    folder of a user there is none of, ~/ghost/home/, of a name no
+    space can have, x_y/, or of a name no space has, lost/
     (no file in .zone/spaces/), holding a secret word in pages, a deleted
     page, a draft, an upload, a folder guide and a task, committed. Everyone is
     outside it: alice, bob, dana, an admin, and quill. Its probes are
     alice's private place's that have to do with pages and files, aimed
     at it. Each answer is also its twin's (test_no_ones_answer_is_its_twins):
-    the same probe aimed at quill's folder (spaces/~/quill/, to who isn't
+    the same probe aimed at quill's folder (~/quill/home/, to who isn't
     quill) or at the space plover (quill's alone, to who isn't in it),
     which hold the same files: so no answer tells that no user ghost or
     space x_y is, nor what such a folder holds."""
@@ -986,11 +1000,11 @@ class NoOnesPlace(Place):
     users = {**P.USERS, "dana": ("dana-pw", "dana-token"), "quill": ("quill-pw", "quill-token")}
     alike = ("bob", "dana")     # whom the twins are asked as: not quill, whose own they are; alice asks as bob does
 
-    def __init__(self, name, twin, named_twin):
-        self.address, self.twin, self.named_twin = name, twin, named_twin
+    def __init__(self, name, twin, named_twin, listed=True):
+        self.address, self.twin, self.named_twin, self.listed = name, twin, named_twin, listed
         self.name = f"no-ones-{name.lstrip('~')}"
-        self.folder = f"spaces/~/{name[1:]}" if name.startswith("~") else f"spaces/{name}"
-        self.twin_folder = f"spaces/~/{twin[1:]}" if twin.startswith("~") else f"spaces/{twin}"
+        self.folder = f"~/{name[1:]}/home" if name.startswith("~") else f"{name}"
+        self.twin_folder = f"~/{twin[1:]}/home" if twin.startswith("~") else f"{twin}"
         self.diary = f"{self.folder}/diary"
         self.reads, self.writes = ([(route, method, no_ones_aim(path, name), no_ones_aim(kwargs, name))
                                     for route, method, path, kwargs in table] for table in (READS, WRITES))
@@ -1016,9 +1030,9 @@ class NoOnesPlace(Place):
 
     def twin_fill(self, text, wiki):
         """A twin's probe with its own commits: its diary's ({sha}, {old})
-        and the one that deleted its old page ({gone}), the two before
-        this place's."""
-        old, gone = git(wiki, "rev-parse", "HEAD~3"), git(wiki, "rev-parse", "HEAD~2")
+        and the one that deleted its old page ({gone}), in its own
+        repository."""
+        old, gone = git(wiki / self.twin_folder, "rev-parse", "HEAD~1"), git(wiki / self.twin_folder, "rev-parse", "HEAD")
         return text.replace("{sha}", old).replace("{old}", old).replace("{gone}", gone)
 
     def as_mine(self, text, wiki, twin=None):
@@ -1028,17 +1042,20 @@ class NoOnesPlace(Place):
         one, in a list of the wiki's users or spaces. twin: another
         name than the place's twin."""
         twin = twin or self.twin
-        spellings = ["spaces/~/bob/../alice", "spaces%2F~%2Falice", "spaces/~/alice", "%7Ealice", "/private/alice/",
+        spellings = ["~/bob/home/../../alice/home", "~%2Falice%2Fhome", "~/alice/home", "%7Ealice", "/private/alice/",
+
                      "/groups/alice", "/spaces/alice/", "~alice"]
         for at in spellings:
             text = text.replace(no_ones_aim(at, twin), no_ones_aim(at, self.address))
         if not twin.startswith("~"):   # a space's name is its folder's
             text = re.sub(rf"\b{twin}\b", self.address, text)
         text = re.sub(rf"(?<=/){twin.lstrip('~')}\b", self.address.lstrip("~"), text)   # a folder reached by another's
-        for theirs, mine in ((git(wiki, "rev-parse", "HEAD~3"), git(wiki, "rev-parse", "HEAD~1")),
-                             (git(wiki, "rev-parse", "HEAD~2"), git(wiki, "rev-parse", "HEAD"))):
+        twins = wiki / no_ones_aim("~/alice/home", twin)     # its repository, where the twin is a folder
+        for ref in ("HEAD~1", "HEAD") if (twins / ".git").exists() else ():
+            theirs, mine = git(twins, "rev-parse", ref), self.git(wiki, "rev-parse", ref)
             for n in (40, 12, 7):
                 text = text.replace(theirs[:n], mine[:n])
+
         return text.replace(TWINS_WORD, NO_ONES_WORD).replace(TWINS_TASK[:8], NO_ONES_TASK[:8])
 
     def wiki(self, git_wiki_dir, monkeypatch):
@@ -1048,17 +1065,20 @@ class NoOnesPlace(Place):
         (w / ".zone/spaces").mkdir(parents=True, exist_ok=True)
         (w / ".zone/spaces/plover").write_text("members = quill:owns\n")
         # The twins' pages, committed and their old pages deleted, then no
-        # one's the same: the last two commits are no one's alone ({old},
-        # {gone}), the two before the twins' (twin_fill). quill's own folder
-        # has no guide, which his assistant's writes would ask for first.
-        twins, no_ones = [("spaces/~/quill", False), ("spaces/plover", True)], [(self.folder, True)]
+        # one's the same, each in its folder's repository: the last two
+        # commits there are its diary's ({old}) and its deletion ({gone}).
+        # quill's own folder has no guide, which his assistant's writes
+        # would ask for first.
+        twins, no_ones = [("~/quill/home", False), ("plover", True)], [(self.folder, True)]
         for folders, word in ((twins, TWINS_WORD), (no_ones, NO_ONES_WORD)):
             for folder, guide in folders:
-                no_ones_files(w, folder, word, NO_ONES_TASK if word == NO_ONES_WORD else TWINS_TASK, guide)
-            git(w, "add", "-A", "--", *[f for f, _ in folders])
-            git(w, "commit", "-q", "-m", "Pages")
-            git(w, "rm", "-q", *[f"{folder}/old.md" for folder, _ in folders])
-            git(w, "commit", "-q", "-m", "Delete old pages")
+                no_ones_files(w, folder, word, NO_ONES_TASK if word == NO_ONES_WORD else TWINS_TASK, guide,
+                              listed=folder != self.folder or self.listed)
+                git(w / folder, "add", "-A")
+                git(w / folder, "commit", "-q", "-m", "Pages")
+                git(w / folder, "rm", "-q", "old.md")
+                git(w / folder, "commit", "-q", "-m", "Delete old pages")
+
         for (folder, _), word in [(f, TWINS_WORD) for f in twins] + [(f, NO_ONES_WORD) for f in no_ones]:
             (w / folder / "draft.md").write_text(f"# Draft {word}\n\n{QUERY} {word}\n")
         return w
@@ -1067,7 +1087,7 @@ class NoOnesPlace(Place):
         return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / self.folder).rglob("*") if p.is_file()}
 
     def check_read(self, resp, body, path, kwargs):
-        # An admin is told of a folder in spaces/ that no one sees, by name alone.
+        # An admin is told of a folder at the top that no one sees, by name alone.
         body = body.replace(f"<code>{self.folder}</code>", "")
         assert self.folder not in body or self.folder in unquote(f"{path} {kwargs}"), "a link into no one's folder"
 
@@ -1082,13 +1102,14 @@ class NoOnesPlace(Place):
 
     def changed_by_them(self, stat, author):
         # Zonewiki's own commit of what lay uncommitted there is no change of theirs.
-        return self.folder in stat and author in self.users
+        return bool(stat) and author in self.users
 
 
 # The twin of x_y's name, as a route takes a space's: a name no space has
 # (to an admin, a space there is is one of Other spaces, x_y none).
 # lost: a name a space can have, whose folder has no space's file.
-GHOSTS_PLACE, X_Y_PLACE = NoOnesPlace("~ghost", "~quill", "~quill"), NoOnesPlace("x_y", "plover", "nospace")
+GHOSTS_PLACE, X_Y_PLACE = NoOnesPlace("~ghost", "~quill", "~quill"), NoOnesPlace("x_y", "plover", "nospace", listed=False)
+
 LOST_PLACE = NoOnesPlace("lost", "plover", "nospace")
 
 
@@ -1116,10 +1137,10 @@ def test_the_connections_are_alices_and_reach_what_they_were_given(client, git_w
     her connection given crew reads crew, and the one given no space
     answers as hers, of a page it doesn't reach as of none."""
     MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch, client)
-    assert SECRET in ask(client, MAIN_ONLY_CREW, "alice", "read_page", slug="plans")
-    assert "Crew notes" in ask(client, MAIN_ONLY_CREW, "alice-crew", "read_page", slug="spaces/crew/notes")
+    assert SECRET in ask(client, MAIN_ONLY_CREW, "alice", "read_page", slug="main/plans")
+    assert "Crew notes" in ask(client, MAIN_ONLY_CREW, "alice-crew", "read_page", slug="crew/notes")
     M.write_connections(client, git_wiki_dir, [(MAIN_NO_SPACE.users["alice-none"][1], "alice", MAIN_NO_SPACE.limit)])
-    assert ask(client, MAIN_NO_SPACE, "alice-none", "read_page", slug="spaces/crew/notes").startswith('No page "spaces/crew/notes"')
+    assert ask(client, MAIN_NO_SPACE, "alice-none", "read_page", slug="crew/notes").startswith('No page "crew/notes"')
 
 
 def test_the_ended_space_is_its_members_to_read(client, git_wiki_dir, monkeypatch):
@@ -1181,18 +1202,18 @@ def test_who_reads_a_space_commits_none_of_its_files(client, git_wiki_dir, monke
     neither, alone or with Commit all; carol, who writes there through a
     group, commits them."""
     wiki = READER_PLACE.wiki(git_wiki_dir, monkeypatch)
-    for rel in ("spaces/dev/_assets/drawn.png", "spaces/dev/_tasks/notes.txt"):
+    for rel in ("dev/_assets/drawn.png", "dev/_tasks/notes.txt"):
         (wiki / rel).parent.mkdir(parents=True, exist_ok=True)
         (wiki / rel).write_bytes(b"put by hand")
     sign_in(client, READER_PLACE, "rita")
-    head = git(wiki, "rev-parse", "HEAD")
-    resp = client.post("/api/commit-file", json={"filepath": "spaces/dev/_assets/drawn.png"}, headers=HOST)
+    head = git(wiki / G.GROUP, "rev-parse", "HEAD")
+    resp = client.post("/api/commit-file", json={"filepath": "dev/_assets/drawn.png"}, headers=HOST)
     assert resp.status_code == 403, resp.data.decode()
     assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == []
-    assert git(wiki, "rev-parse", "HEAD") == head
+    assert git(wiki / G.GROUP, "rev-parse", "HEAD") == head
     sign_in(client, READER_PLACE, "carol")
-    assert client.post("/api/commit-file", json={"filepath": "spaces/dev/_assets/drawn.png"}, headers=HOST).status_code == 200
-    assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == ["spaces/dev/_tasks/notes.txt"]
+    assert client.post("/api/commit-file", json={"filepath": "dev/_assets/drawn.png"}, headers=HOST).status_code == 200
+    assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == ["dev/_tasks/notes.txt"]
 
 
 def test_who_reads_a_space_is_offered_no_restore_of_its_deleted_pages(client, git_wiki_dir, monkeypatch):
@@ -1217,7 +1238,7 @@ def test_the_probes_are_aimed_at_the_group():
     reads, writes, mcp_reads, mcp_writes = GROUPS_PLACE.reads, GROUPS_PLACE.writes, GROUPS_PLACE.mcp_reads, GROUPS_PLACE.mcp_writes
     assert sum(G.GROUP in f"{p} {k}" for _, _, p, k in reads) > 10 and sum(G.GROUP in f"{p} {k}" for _, _, p, k in writes) > 12
     assert sum(G.GROUP in str(a) for _, a in mcp_reads) > 6 and sum(G.GROUP in str(a) for _, a in mcp_writes) > 10
-    assert not any("spaces/~/alice" in f"{p} {k}" for _, _, p, k in reads + writes)
+    assert not any("~/alice/home" in f"{p} {k}" for _, _, p, k in reads + writes)
 
 
 # ── The tests: every probe, of every place, as each of its outsiders ─────────
@@ -1225,7 +1246,7 @@ def test_the_probes_are_aimed_at_the_group():
 def asked(table, *names):
     """Runs a test for every probe in a table (reads, writes, mcp_reads,
     mcp_writes) of every place, as each of its outsiders. A test's id says
-    all three, "group-dana-GET /page/spaces/dev/diary 0": the place, who
+    all three, "group-dana-GET /page/dev/diary 0": the place, who
     asks, and the probe with its number in the place's table."""
     cases = []
     for place in PLACES:
@@ -1259,10 +1280,12 @@ def ask(client, place, who, tool, **args):
     return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
 
 
-def commits_since(wiki, log):
-    """The commits made since log was the history: each one's --stat and author."""
-    return [(git(wiki, "show", "--stat", "--format=", commit), git(wiki, "show", "-s", "--format=%an", commit))
-            for commit in git(wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split()]
+def commits_since(place, wiki, log):
+    """The commits made in the place's repository since log was its
+    history: each one's --stat and author."""
+    return [(place.git(wiki, "show", "--stat", "--format=", commit), place.git(wiki, "show", "-s", "--format=%an", commit))
+            for commit in place.git(wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split()]
+
 
 
 @asked("reads", "method", "path", "kwargs")
@@ -1282,12 +1305,12 @@ def test_an_outsider_changes_nothing_of_the_place(client, wiki, place, who, meth
     if "{bobs}" in path:   # their own note, aiming at the place's pages from there
         path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
     kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
-    before, log = place.kept(wiki), git(wiki, "log", "--format=%H")
+    before, log = place.kept(wiki), place.git(wiki, "log", "--format=%H")
     resp = client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
     assert place.kept(wiki) == before
     assert place.secret not in resp.data.decode(errors="replace")
     place.check_refused(resp, method, path)
-    for stat, author in commits_since(wiki, log):
+    for stat, author in commits_since(place, wiki, log):
         assert not place.changed_by_them(stat, author), stat
 
 
@@ -1296,7 +1319,7 @@ def test_an_outsiders_assistant_reads_nothing_of_the_place(client, wiki, place, 
     text = ask(client, place, who, tool, **{k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()})
     # What was asked for, and the shared page's own links, may name the diary.
     named = place.unechoed(text, args)
-    assert place.secret not in text and place.folder not in named.replace(f"[[{place.diary}", "")
+    assert place.secret not in text and place.folder not in named.replace(f"[[/{place.diary}", "").replace(f"[[{place.diary}", "")
     place.check_answer(text)
     assert place.sha(wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
 
@@ -1304,14 +1327,14 @@ def test_an_outsiders_assistant_reads_nothing_of_the_place(client, wiki, place, 
 @asked("mcp_writes", "tool", "args")
 def test_an_outsiders_assistant_changes_nothing_of_the_place(client, wiki, place, who, tool, args):
     if "{bobs}" in args.values():
-        mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
+        mine = ask(client, place, who, "write_page", note=True, slug="main/Mine", content="Mine\n")
         args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
     args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = place.kept(wiki), git(wiki, "log", "--format=%H")
+    before, log = place.kept(wiki), place.git(wiki, "log", "--format=%H")
     text = ask(client, place, who, tool, **args)
     assert place.kept(wiki) == before, text
     assert place.secret not in text
-    for stat, author in commits_since(wiki, log):
+    for stat, author in commits_since(place, wiki, log):
         assert not place.changed_by_them(stat, author), stat
 
 
@@ -1516,7 +1539,7 @@ def closed_to(table, *names, who_is="closed"):
     """Runs a test for every probe in a table (writes, mcp_writes) of every
     place, as each of those who_is names: who read it alone (closed: an
     ended space's members, a space's readers), or who write in it through
-    another entry besides (writes_too): "ended-alice-POST /edit/spaces/dev/diary 3"."""
+    another entry besides (writes_too): "ended-alice-POST /edit/dev/diary 3"."""
     cases = []
     for place in PLACES:
         for i, probe in enumerate(getattr(place, table)):
@@ -1532,23 +1555,23 @@ def test_who_reads_it_alone_changes_nothing_of_the_place(client, wiki, place, wh
     if "{bobs}" in path:   # their own note, aiming at the place's pages from there
         path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
     kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
-    before, log = place.kept(wiki), git(wiki, "log", "--format=%H")
+    before, log = place.kept(wiki), place.git(wiki, "log", "--format=%H")
     client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
     assert place.kept(wiki) == before
-    for stat, author in commits_since(wiki, log):
+    for stat, author in commits_since(place, wiki, log):
         assert not place.changed_by_them(stat, author), stat
 
 
 @closed_to("mcp_writes", "tool", "args")
 def test_the_assistant_of_who_reads_it_alone_changes_nothing_of_the_place(client, wiki, place, who, tool, args):
     if "{bobs}" in args.values():
-        mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
+        mine = ask(client, place, who, "write_page", note=True, slug="main/Mine", content="Mine\n")
         args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
     args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = place.kept(wiki), git(wiki, "log", "--format=%H")
+    before, log = place.kept(wiki), place.git(wiki, "log", "--format=%H")
     text = ask(client, place, who, tool, **args)
     assert place.kept(wiki) == before, text
-    for stat, author in commits_since(wiki, log):
+    for stat, author in commits_since(place, wiki, log):
         assert not place.changed_by_them(stat, author), stat
 
 
@@ -1568,7 +1591,7 @@ def test_who_also_writes_through_a_group_is_never_held_to_reading(client, wiki, 
 @closed_to("mcp_writes", "tool", "args", who_is="writes_too")
 def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_reading(client, wiki, place, who, tool, args):
     if "{bobs}" in args.values():
-        mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
+        mine = ask(client, place, who, "write_page", note=True, slug="main/Mine", content="Mine\n")
         args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
     args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
     assert "you read it alone" not in ask(client, place, who, tool, **args)
@@ -1582,7 +1605,7 @@ def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_readi
 # tasks the main space has. Its diary's commit ({sha}) is set beside a
 # commit there is none of (NO_SHA).
 NO_SHA = "feedface" * 5
-ABSENT = [(M.FOLDER, "notebook"), ("secretlist", "otherlist"), (TASK_ID, "d00df00d-0000-4000-8000-000000000001"),
+ABSENT = [(M.FOLDER, layout.page(layout.MAIN, "notebook")), ("secretlist", "otherlist"), (TASK_ID, "d00df00d-0000-4000-8000-000000000001"),
           (DONE_ID, "d00df00d-0000-4000-8000-000000000002"), (OLD_ID, "d00df00d-0000-4000-8000-000000000003"),
           (INBOX_ID, "d00df00d-0000-4000-8000-000000000004"), (TASK_ID[:8], "d00df00d")]
 
@@ -1606,7 +1629,7 @@ def absent(value, sha="{sha}"):
 def present(text, sha):
     """An answer with the names absent swapped back, to set beside the
     answer to the probe itself."""
-    for there, nothing in [(sha, NO_SHA), (sha[:12], NO_SHA[:12])] + ABSENT:
+    for there, nothing in [(sha, NO_SHA), (sha[:12], NO_SHA[:12])] + ABSENT + [(quote(t, safe=""), quote(n, safe="")) for t, n in ABSENT]:
         text = text.replace(nothing, there)
     return text
 
@@ -1676,7 +1699,7 @@ def test_an_outsiders_write_says_nothing_of_what_is_there(client, wiki, place, w
 @twins("mcp_writes", "tool", "args")
 def test_an_outsiders_assistant_is_told_nothing_of_what_is_there(client, wiki, place, who, tool, args):
     if "{bobs}" in args.values():
-        mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
+        mine = ask(client, place, who, "write_page", note=True, slug="main/Mine", content="Mine\n")
         args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
     args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
     before, sha = place.kept(wiki), place.sha(wiki)
@@ -1803,8 +1826,8 @@ def journal_list(client, git_wiki_dir, monkeypatch):
     (wiki / JOURNAL / "_tasks/lists/todo").mkdir(parents=True)
     task = {**P.private_task(JOURNAL_LIST_TASK, "Journal's todo"), "list": "todo"}
     (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").write_text(json.dumps([task], indent=2) + "\n")
-    git(wiki, "add", "-A", "--", JOURNAL)
-    git(wiki, "commit", "-q", "-m", "Her journal's list")
+    git(wiki / JOURNAL, "add", "-A")
+    git(wiki / JOURNAL, "commit", "-q", "-m", "Her journal's list")
     monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}})
     test_main_space.write_connections(client, wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
@@ -1857,7 +1880,7 @@ MAKE_IN_PRIVATE_SPACE = [
 
 def own_lists(wiki, user):
     """The text of user's personal registry ("" where there is none)."""
-    path = wiki / "spaces/~" / user / "_tasks/lists.json"
+    path = wiki / layout.lists_file(layout.own(user))
     return path.read_text() if path.exists() else ""
 
 
@@ -1878,7 +1901,7 @@ def test_a_list_is_made_in_a_private_space_by_each_door(client, journal_list):
     text = ask(client, PRIVATE_SPACE_PLACE, "alice", "create_task_list", name="three", space="private/journal", summary="x")
     assert text.startswith("Created the list private/journal/three, seen with its tasks by only alice"), text
     assert journal_lists(journal_list) == ["todo", "one", "two", "three"]
-    own = journal_list / "spaces/~/alice/_tasks/lists.json"
+    own = journal_list / "~/alice/home/_tasks/lists.json"
     before = own.read_bytes() if own.exists() else b""
     refused = client.post("/api/tasks/lists", json={"name": "four", "for": "private:nospace"}, headers=HOST)
     assert refused.status_code == 400 and refused.get_json()["error"] == say.no_private_space("nospace")
@@ -1901,17 +1924,17 @@ def test_remove_closes_a_private_spaces_lists_and_only_me_brings_them_back(clien
     made = client.post("/api/tasks", json={"title": "Fernhollow errand", "list": "private/journal/two"}, headers=HOST)
     assert made.status_code == 201, made.data
     new = made.get_json()["id"]
-    (wiki / "spaces/~/alice/lists.md").write_text("# Lists\n\n[[tasks: list=private/journal/two]]\n")
+    (wiki / "~/alice/home/lists.md").write_text("# Lists\n\n[[tasks: list=private/journal/two]]\n")
 
     def seen():
         return {"api": new in client.get("/api/tasks", headers=HOST).data.decode(),
                 "search": "Fernhollow" in client.get("/api/search", query_string={"q": "Fernhollow"}, headers=HOST).data.decode(),
                 "mcp": "Fernhollow" in ask(client, PRIVATE_SPACE_PLACE, "alice", "search_tasks", list="private/journal/two"),
-                "embed": "Fernhollow" in client.get("/page/spaces/~/alice/lists", headers=HOST).data.decode()}
+                "embed": "Fernhollow" in client.get("/page/~/alice/home/lists", headers=HOST).data.decode()}
     assert until(lambda: all(seen().values())), seen()
     tasks = wiki / JOURNAL / "_tasks"
     files = {f: f.read_bytes() for f in tasks.rglob("*") if f.is_file()}
-    log = git(wiki, "log", "--format=%H %s", "--", f"{JOURNAL}/_tasks")
+    log = git(wiki / JOURNAL, "log", "--format=%H %s", "--", "_tasks")
     asked = client.post("/spaces/private/journal/remove", headers=HOST)
     assert "Its task lists #todo, #two and 1 task in no list (3 open tasks) close with it" in asked.data.decode(), asked.data
     yes = re.search(r'name="confirmed" value="([^"]+)"', asked.data.decode()).group(1)
@@ -1920,11 +1943,11 @@ def test_remove_closes_a_private_spaces_lists_and_only_me_brings_them_back(clien
     late = client.post("/api/tasks/lists", json={"name": "late", "for": "private:journal"}, headers=HOST)
     assert late.status_code == 400 and late.get_json()["error"] == say.no_private_space("journal")
     assert {f: f.read_bytes() for f in tasks.rglob("*") if f.is_file()} == files
-    assert git(wiki, "log", "--format=%H %s", "--", f"{JOURNAL}/_tasks") == log
+    assert git(wiki / JOURNAL, "log", "--format=%H %s", "--", "_tasks") == log
     client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
     assert until(lambda: all(seen().values())), seen()
     assert JOURNAL_LIST_TASK in client.get("/api/tasks", query_string={"list": "private/journal/todo"}, headers=HOST).data.decode()
-    assert git(wiki, "log", "--format=%H %s", "--", f"{JOURNAL}/_tasks") == log
+    assert git(wiki / JOURNAL, "log", "--format=%H %s", "--", "_tasks") == log
 
 
 def test_a_private_spaces_task_exports_with_its_address_and_imports_only_into_the_importers_space(client, journal_list):
@@ -1955,16 +1978,16 @@ def test_a_private_spaces_task_exports_with_its_address_and_imports_only_into_th
     assert imported(an_id(1), "private/nospace/todo") == ("", True)
     assert imported(an_id(2), "private/journal/gone") == ("", True)
     assert sorted(p.name for p in (wiki / ".zone/spaces/~alice").iterdir()) == spaces
-    assert not (wiki / "spaces/~/alice/nospace").exists() and journal_lists(wiki) == ["todo"]
+    assert not (wiki / "~/alice/home/nospace").exists() and journal_lists(wiki) == ["todo"]
 
     hers = (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_bytes()
     sign_in(client, PRIVATE_SPACE_PLACE, "bob")
     assert imported(an_id(3), "private/journal/todo") == ("", True)
-    assert not (wiki / ".zone/spaces/~bob").exists() and not (wiki / "spaces/~/bob/journal").exists()
+    assert not (wiki / ".zone/spaces/~bob").exists() and not (wiki / "~/bob/journal").exists()
     assert client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST).status_code in (200, 303)
     assert client.post("/api/tasks/lists", json={"name": "todo", "for": "private:journal"}, headers=HOST).status_code == 201
     assert imported(an_id(4), "private/journal/todo") == ("private/journal/todo", True)
-    assert an_id(4) in (wiki / "spaces/~/bob/journal/_tasks/lists/todo/tasks.json").read_text()
+    assert an_id(4) in (wiki / "~/bob/journal/_tasks/lists/todo/tasks.json").read_text()
     assert (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_bytes() == hers
 
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
@@ -1994,8 +2017,10 @@ def test_a_move_between_her_own_list_and_her_journals_is_undone(client, journal_
     for id, there, back in ((mine, "private/journal/todo", "private/errands"), (JOURNAL_LIST_TASK, "private/errands", "private/journal/todo")):
         moved = put_yes(client, id, {"list": there})   # asked first, as a move to another space is
         assert moved.status_code == 200 and moved.get_json()["list"] == there, moved.data
-        sha = git(wiki, "rev-parse", "HEAD")
-        resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
+        # The move's commits, one in each space's repository (a version is its repository's).
+        shas = [f'{git(wiki / repo, "rev-parse", "HEAD")}@{repo}' for repo in (layout.own("alice"), JOURNAL)]
+        resp = client.post("/changes/undo", data={"sha": shas}, headers=HOST)
+
         assert resp.status_code == 303 and "undone=" in resp.headers["Location"], \
             client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
         (got,) = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == id]
@@ -2104,7 +2129,8 @@ def test_a_space_she_is_in_but_the_connection_wasnt_given_is_none_to_it(client, 
     list of lab answer as for a space there is none of, list or no list."""
     wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch, client)
     (wiki / ".zone/spaces/lab").write_text("members = alice:owns\n")
-    (wiki / "spaces/lab").mkdir(parents=True, exist_ok=True)
+    make_space_repo(wiki, "lab")
+
     sign_in(client, MAIN_ONLY_CREW, "alice")
     # lab's file is taken up by the running server (it named the wiki first): until then New list… refuses.
     assert until(lambda: client.post("/tasks/new-list", data={"name": "plan", "for": "group:lab"}, headers=HOST).headers["Location"] == "/tasks?list=lab/plan")
@@ -2114,14 +2140,14 @@ def test_a_space_she_is_in_but_the_connection_wasnt_given_is_none_to_it(client, 
     assert made == '"lab" is no space reached here; the spaces reached are private, crew', made
     assert "Created the list" in conn("create_task_list", name="crewlist", space="crew", summary="x")
     tid = re.search(r"id: (\S+)", conn("create_task", title="Crew's", list="crew/crewlist"))[1]
-    before = (wiki / "spaces/lab/_tasks/lists.json").read_text()
+    before = (wiki / "lab/_tasks/lists.json").read_text()
     for tool, args in (("create_task", {"title": "Stolen"}), ("update_task", {"id": tid}),
                        ("rename_task_list", {"new_name": "stolen", "summary": "x"})):
         there = conn(tool, list=f"lab/{list_name}", **args)
         assert there == conn(tool, list=f"nospace/{list_name}", **args).replace("nospace", "lab"), tool
         assert there.startswith(f'"lab/{list_name}": lab is no space reached here; '), there
-    assert (wiki / "spaces/lab/_tasks/lists.json").read_text() == before
-    assert not (wiki / "spaces/lab/_tasks/tasks.json").exists() or "Stolen" not in (wiki / "spaces/lab/_tasks/tasks.json").read_text()
+    assert (wiki / "lab/_tasks/lists.json").read_text() == before
+    assert not (wiki / "lab/_tasks/tasks.json").exists() or "Stolen" not in (wiki / "lab/_tasks/tasks.json").read_text()
 
 
 # New list…'s For, aimed at the made space dev ("{space}"), for a list of
@@ -2176,17 +2202,17 @@ def test_new_lists_for_offers_no_space_one_reads_alone(client, space_list, monke
 
 
 def test_a_private_space_is_its_users_and_its_top_doesnt_move(client, git_wiki_dir, monkeypatch):
-    """alice finds her private space: its pages, its folder among her
-    personal folder's, and Move folder… neither offered on its top nor
+    """alice finds her private space: its pages, its home in her Private menu,
+    and Move folder… neither offered on its top nor
     taken there (400, as a made space's top), while on trips/ in it it is."""
     wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     page = client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
     assert SECRET in page and re.search(r'href="/private"[^>]*aria-current', page), "its page is in Private"
-    assert f'href="/folder/{JOURNAL}"' in client.get("/folder/spaces/~/alice", headers=HOST).data.decode()
+    assert f'<a href="/page/{JOURNAL}/index" role="menuitem">' in page, "its home in her Private menu"
     assert "Move folder…" not in client.get(f"/folder/{JOURNAL}", headers=HOST).data.decode()
     assert "Move folder…" in client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode()
-    resp = client.post(f"/move-folder/{JOURNAL}", data={"space": "", "path": "out"}, headers=HOST)
+    resp = client.post(f"/move-folder/{JOURNAL}", data={"space": "main", "path": "out"}, headers=HOST)
     assert resp.status_code == 400 and (wiki / JOURNAL / "diary.md").exists()
 
 
@@ -2231,7 +2257,7 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
         assert mine.replace("private/journal", "private/nobody") == nobodys
     for who in ("bob", "carol", "vera"):
         login(who)
-        for view in ("/", "/page/plans", "/spaces", "/search", f"/page/{JOURNAL}/diary"):
+        for view in ("/", "/page/main/plans", "/spaces", "/search", f"/page/{JOURNAL}/diary"):
             body = client.get(view, headers=HOST).data.decode()
             assert "Quill" not in body and "journal" not in body.lower().replace(f"{JOURNAL}/diary", ""), (who, view)
     login("bob")
@@ -2241,7 +2267,7 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     same_as_nobodys(lambda q: ask(client, type("P", (), {"users": connection}), "alice-np", "search_wiki", query=f"{q} {QUERY}"))
     client.post("/logout", headers=HOST)
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
-    for view in ("/", "/page/plans", "/search"):
+    for view in ("/", "/page/main/plans", "/search"):
         assert "Quill" not in client.get(view, headers=HOST).data.decode(), view
 
 
@@ -2318,21 +2344,21 @@ def test_a_page_moved_between_her_private_spaces_asks_nothing_and_its_links_stil
     the files it shows, which stay where they are), and its links, to pages
     and uploads, lead where they led."""
     wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
-    (wiki / JOURNAL / "trip.md").write_text("# Trip\n\n![p](/spaces/~alice/journal/_assets/photo.png) [[plans]] [[spaces/~/alice/journal/diary]]\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Her trip")
+    (wiki / JOURNAL / "trip.md").write_text("# Trip\n\n![p](/spaces/~alice/journal/_assets/photo.png) [[/main/plans]] [[/~/alice/journal/diary]]\n")
+    git(wiki / JOURNAL, "add", "-A")
+    git(wiki / JOURNAL, "commit", "-qm", "Her trip")
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     (wiki / JOURNAL / "_assets/photo.png").write_bytes(b"journal's")
     kept = "/spaces/~alice/journal/_assets/photo.png"
-    for old, new in ((f"{JOURNAL}/trip", "spaces/~/alice/trip"), ("spaces/~/alice/trip", f"{JOURNAL}/trip-again")):
+    for old, new in ((f"{JOURNAL}/trip", "~/alice/home/trip"), ("~/alice/home/trip", f"{JOURNAL}/trip-again")):
         resp = client.post(f"/rename/{old}", data={"new_name": new}, headers=HOST)
         assert resp.headers["Location"] == f"/page/{new}", "asked a question"
         body = client.get(f"/page/{new}", headers=HOST).data.decode()
-        assert 'href="/page/plans"' in body and f'href="/page/{JOURNAL}/diary"' in body
+        assert 'href="/page/main/plans"' in body and f'href="/page/{JOURNAL}/diary"' in body
         src = re.search(r'<img[^>]* src="([^"]+)"', body)[1]
         assert src == kept and client.get(src, headers=HOST).data == b"journal's", src
-    assert (wiki / "spaces/~/alice/_assets/photo.png").read_bytes() == SECRET.encode()   # her own photo.png, not replaced nor beside a copy
-    assert not list((wiki / "spaces/~/alice/_assets").glob("photo-*"))
+    assert (wiki / "~/alice/home/_assets/photo.png").read_bytes() == SECRET.encode()   # her own photo.png, not replaced nor beside a copy
+    assert not list((wiki / "~/alice/home/_assets").glob("photo-*"))
 
 
 def test_a_page_leaving_a_private_space_takes_the_uploads_of_her_private_spaces_it_shows(client, git_wiki_dir, monkeypatch):
@@ -2344,17 +2370,17 @@ def test_a_page_leaving_a_private_space_takes_the_uploads_of_her_private_spaces_
     (wiki / ".zone/spaces/dev").write_text("members = alice:owns, bob:writes\n")
     (wiki / JOURNAL / "_assets/map.png").write_bytes(b"journal's map")
     (wiki / JOURNAL / "trip.md").write_text("# Trip\n\n![p](/spaces/~alice/_assets/photo.png) ![m](/spaces/~alice/journal/_assets/map.png)\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Her trip")
+    git(wiki / JOURNAL, "add", "-A")
+    git(wiki / JOURNAL, "commit", "-qm", "Her trip")
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
-    new = "spaces/dev/trip"
+    new = "dev/trip"
     resp = client.post(f"/rename/{JOURNAL}/trip", data={"new_name": new, "confirmed": move_yes(client, f"{JOURNAL}/trip", new)}, headers=HOST)
     assert resp.headers["Location"] == f"/page/{new}"
-    assert (wiki / "spaces/dev/trip.md").read_text() == "# Trip\n\n![p](/spaces/dev/_assets/photo.png) ![m](/spaces/dev/_assets/map.png)\n"
+    assert (wiki / "dev/trip.md").read_text() == "# Trip\n\n![p](/spaces/dev/_assets/photo.png) ![m](/spaces/dev/_assets/map.png)\n"
     sign_in(client, PRIVATE_SPACE_PLACE, "bob")
     assert client.get("/spaces/dev/_assets/photo.png", headers=HOST).data == SECRET.encode()
     assert client.get("/spaces/dev/_assets/map.png", headers=HOST).data == b"journal's map"
-    assert (wiki / "spaces/~/alice/_assets/photo.png").exists() and (wiki / JOURNAL / "_assets/map.png").exists()
+    assert (wiki / "~/alice/home/_assets/photo.png").exists() and (wiki / JOURNAL / "_assets/map.png").exists()
 
 
 def test_what_dev_sees_of_a_page_she_moved_out_of_her_private_space(client, git_wiki_dir, monkeypatch):
@@ -2372,19 +2398,19 @@ def test_what_dev_sees_of_a_page_she_moved_out_of_her_private_space(client, git_
     text = ("# Trip\n\n![p](/spaces/~alice/_assets/photo.png) ![m](/spaces/~alice/journal/_assets/map.png) "
             "![n](/spaces/~alice/journal/_assets/none.png) ![t](/spaces/~alice/journal/trips/_assets/t.png)\n")
     (wiki / JOURNAL / "trip.md").write_text(text)
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Her trip")
+    git(wiki / JOURNAL, "add", "-A")
+    git(wiki / JOURNAL, "commit", "-qm", "Her trip")
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     resp = client.post("/api/upload", data={"file": (BytesIO(b"newer"), "map.png"), "page": f"{JOURNAL}/trip", "overwrite": "1"},
                        content_type="multipart/form-data", headers=HOST)
     assert resp.get_json()["url"] == "_assets/map.png"
-    new = "spaces/dev/trip"
+    new = "dev/trip"
     resp = client.post(f"/rename/{JOURNAL}/trip", data={"new_name": new, "confirmed": move_yes(client, f"{JOURNAL}/trip", new)}, headers=HOST)
     assert resp.headers["Location"] == f"/page/{new}"
-    assert (wiki / "spaces/dev/trip.md").read_text() == text.replace("/spaces/~alice/_assets/photo", "/spaces/dev/_assets/photo").replace(
+    assert (wiki / "dev/trip.md").read_text() == text.replace("/spaces/~alice/_assets/photo", "/spaces/dev/_assets/photo").replace(
         "/spaces/~alice/journal/_assets/map", "/spaces/dev/_assets/map")
-    assert sorted(f.name for f in (wiki / "spaces/dev/_assets").iterdir()) == ["map.png", "photo.png"]
-    assert (wiki / "spaces/~/alice/_assets/photo.png").exists() and (wiki / JOURNAL / "_assets/map.png").read_bytes() == b"newer"
+    assert sorted(f.name for f in (wiki / "dev/_assets").iterdir()) == ["map.png", "photo.png"]
+    assert (wiki / "~/alice/home/_assets/photo.png").exists() and (wiki / JOURNAL / "_assets/map.png").read_bytes() == b"newer"
     sign_in(client, PRIVATE_SPACE_PLACE, "bob")
     assert client.get("/spaces/dev/_assets/map.png", headers=HOST).data == b"newer"
     history = client.get(f"/history/{new}", headers=HOST).data.decode()
@@ -2406,5 +2432,5 @@ def test_share_offers_her_personal_space_with_no_question_line(client, git_wiki_
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     body = client.get(f"/page/{JOURNAL}/idea", headers=HOST).data.decode()
     choices = re.findall(r'<label class="share-choice">(.*?)</label>', body)
-    mine = [c for c in choices if re.search(r'value="spaces/~/alice/[^"#]*"', c)]
+    mine = [c for c in choices if re.search(r'value="~/alice/home/[^"#]*"', c)]
     assert mine and all(c.endswith("</code></span>") for c in mine), choices
