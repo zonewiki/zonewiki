@@ -89,18 +89,18 @@ func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		spacesPutFile(t, wk, layouttest.Own("alice", "journal/day.md"), []byte("# Day\n"))
-		skip(t, wk, layouttest.Own("alice", "journal/deep/odd.md"))
+		spacesPutFile(t, wk, layouttest.Private("alice", "journal", "day.md"), []byte("# Day\n"))
+		skip(t, wk, layouttest.Private("alice", "journal", "deep/odd.md"))
 		var err error
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			_, err = wk.SharePrivateOp(ph, alice, "journal", "journal", "", nil, "")
 		})
 		spacesS3Refused(t, "Share…", err)
-		want := pages.MsgFolderMoveUnread.With(layouttest.Own("alice", "journal")).String()
+		want := pages.MsgFolderMoveUnread.With(layouttest.Private("alice", "journal")).String()
 		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != want {
 			t.Errorf("Share…: told %v, not the refusal %q", err, want)
 		}
-		spacesS3Still(t, wk, layouttest.Own("alice", "journal/day.md"))
+		spacesS3Still(t, wk, layouttest.Private("alice", "journal", "day.md"))
 	})
 }
 
@@ -130,7 +130,7 @@ func TestMakePrivateAgainStopsWhereThePagesLeftCantBeListed(t *testing.T) {
 		wk := spacesSpacesWiki(t)
 		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 		skip(t, wk, layouttest.Space("shed", "deep/odd.md"))
-		spacesPutFile(t, wk, layouttest.Own("alice", "shed/beds.md"), []byte("# Beds\n"))
+		spacesPutFile(t, wk, layouttest.Private("alice", "shed", "beds.md"), []byte("# Beds\n"))
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			spacesS3Refused(t, "Make private again", wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""))
 		})
@@ -144,7 +144,7 @@ func TestMakePrivateFindsAFolderInTheWayWhereItCantBeListed(t *testing.T) {
 	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := makePrivateWiki(t)
-		skip(t, wk, layouttest.Own("alice", "shed/deep/odd.md"))
+		skip(t, wk, layouttest.Private("alice", "shed", "deep/odd.md"))
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			spacesS3Refused(t, "Make private", wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""))
 		})
@@ -163,7 +163,7 @@ func TestAnEndStopsWhereAPageCantBeListed(t *testing.T) {
 			wk := spacesOpsWiki(t)
 			spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 			if alone {
-				if err := os.Remove(filepath.Join(wk.Cfg.Data, "spaces", "garden", "beds.md")); err != nil {
+				if err := os.Remove(filepath.Join(wk.Cfg.Data, "garden", "beds.md")); err != nil {
 					t.Fatal(err)
 				}
 			}

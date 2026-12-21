@@ -16,7 +16,8 @@ import (
 // every store, but not where a page is there already.
 func TestShareTargetsAreOfferedOnEveryStore(t *testing.T) {
 	wk := spacesOpsWiki(t)
-	spacesByHand(t, wk, layouttest.Space("garden", "beds.md"), "# P\n") // spacesOpsWiki's, in the store that keeps the wiki
+	spacesByHand(t, wk, layouttest.Space("garden", "beds.md"), "# P\n")   // spacesOpsWiki's, in the store that keeps the wiki
+	spacesByHand(t, wk, layouttest.Own("alice", "plans.md"), "# Plans\n") // her personal store made
 	alice := access.AsUser("alice")
 	offered := func() []string {
 		var slugs []string
@@ -26,7 +27,7 @@ func TestShareTargetsAreOfferedOnEveryStore(t *testing.T) {
 		return slugs
 	}
 	if got := offered(); !slices.Contains(got, layouttest.Own("alice", "beds")) {
-		t.Fatalf("Move to space… of spaces/garden/beds offers %v, not her Private", got)
+		t.Fatalf("Move to space… of garden/beds offers %v, not her Private", got)
 	}
 	spacesByHand(t, wk, layouttest.Own("alice", "beds.md"), "# Mine\n")
 	if got := offered(); slices.Contains(got, layouttest.Own("alice", "beds")) {

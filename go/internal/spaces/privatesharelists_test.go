@@ -47,9 +47,9 @@ func journalToShare(t *testing.T) *spacesTestWiki {
 		spacesTasksByHand(t, wk, filepath.Join(dir, file), tasks...)
 	}
 	writeFiles(t, wk, map[string]string{
-		layouttest.Own("alice", "journal/_tasks/files/j1/_assets/a.txt"): "attached",
-		layouttest.Own("alice", "journal/day.md"):                        "# Day\n\n[[tasks: list=todo]]\n",
-		layouttest.Own("alice", "plans.md"):                              "# Plans\n\n[[spaces/~/alice/journal/day]]\n\n[[tasks: list=private/journal/todo]]\n",
+		layouttest.Private("alice", "journal", "_tasks/files/j1/_assets/a.txt"): "attached",
+		layouttest.Private("alice", "journal", "day.md"):                        "# Day\n\n[[tasks: list=todo]]\n",
+		layouttest.Own("alice", "plans.md"):                                     "# Plans\n\n[[~/alice/journal/day]]\n\n[[tasks: list=private/journal/todo]]\n",
 	})
 	return wk
 }
@@ -125,7 +125,7 @@ func TestSharePrivateCarriesItsListsWithTheirTasks(t *testing.T) {
 			t.Errorf("not in the made space: %s", f)
 		}
 	}
-	if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Own("alice", "journal/_tasks/files/j1"))) {
+	if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "journal", "_tasks/files/j1"))) {
 		t.Error("the task's file is left behind")
 	}
 	j1 := spaceTask(t, wk, space, "j1")
@@ -192,7 +192,7 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 		"her own task file unreadable": func(t *testing.T, wk *spacesTestWiki) string {
 			spacesOnDiskOnly(t, "a file or folder whose mode keeps it from being read")
 			writeFiles(t, wk, map[string]string{layouttest.TasksFile(layouttest.Own("alice")): "{"})
-			return "Nothing was done to Journal: spaces/~/alice/_tasks/ can't be read"
+			return "Nothing was done to Journal: ~/alice/home/_tasks/ can't be read"
 		},
 		"its lists folder a link": func(t *testing.T, wk *spacesTestWiki) string {
 			spacesOnDiskOnly(t, "a link in a task folder")
@@ -227,7 +227,7 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 			if err == nil || errors.As(err, new(*shared.AskError)) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("not refused with %q: %v", want, err)
 			}
-			if wk.SpaceNameTaken("journal") || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Own("alice", "journal/day.md"))) {
+			if wk.SpaceNameTaken("journal") || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "journal", "day.md"))) {
 				t.Error("something written")
 			}
 		})
@@ -327,8 +327,8 @@ func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFiles(t, wk, map[string]string{layouttest.Own("alice", "journal/day.md"): "# Day\n"})
-	if err := spacesCommitAs(t, wk, "alice", "Add day", filepath.Join(wk.Cfg.Data, layouttest.Own("alice", "journal/day.md"))); err != nil {
+	writeFiles(t, wk, map[string]string{layouttest.Private("alice", "journal", "day.md"): "# Day\n"})
+	if err := spacesCommitAs(t, wk, "alice", "Add day", filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "journal", "day.md"))); err != nil {
 		t.Fatal(err)
 	}
 	var ask *shared.AskError
@@ -449,10 +449,10 @@ func TestSharePrivateSaysThePagesMovedWhenItsTasksCantBeReadAfter(t *testing.T) 
 		ask = askShare(t, ph, wk)
 	})
 	stopBeforeLists(t, func() {
-		writeFiles(t, wk, map[string]string{layouttest.Own("alice", "journal/_tasks/lists.json"): "{"})
+		writeFiles(t, wk, map[string]string{layouttest.Private("alice", "journal", "_tasks/lists.json"): "{"})
 	})
 	err := shareYes(wk, ask.Digest())
-	if err == nil || !strings.Contains(err.Error(), "The pages are in Journal, but spaces/~/alice/journal/_tasks/lists.json can't be read") {
+	if err == nil || !strings.Contains(err.Error(), "The pages are in Journal, but ~/alice/journal/_tasks/lists.json can't be read") {
 		t.Fatalf("the stop: %v", err)
 	}
 	if wk.PrivateSpaceTitle(access.AsUser("alice"), "journal") == "" {

@@ -119,7 +119,6 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			t.Fatal(err)
 		}
 	}
-	storetest.GitOn(t, cn.Store)
 	return &spacesTestWiki{Content: cn, News: nw, Spaces: sps}
 }
 
@@ -332,10 +331,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 			t.Skip("no git")
 		}
 		wk, _ := spacesConfig(t, user("alice", "")+user("bob", ""))
-		wk.Cfg.Caps.History = true
-		if err := wk.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		storetest.GitOn(t, wk.Store)
 		wk.WithPagesLocked(func(ph shared.PagesHeld) { spacesNewTestTask(ph, t, wk, "alice", "Milk", false) })
 		wk.SetUpTasks() // the mark, at the commit the repository is at
 		if !wk.TasksChecked() {
@@ -348,14 +344,14 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		if !wk.TasksChecked() {
 			t.Error("the mark didn't follow Zonewiki's own commit of a task file")
 		}
-		page := filepath.Join(wk.Cfg.Data, "plan.md")
+		page := filepath.Join(wk.Cfg.Data, "main/plan.md")
 		if err := os.WriteFile(page, []byte("# Plan\n\nAsk @alice.\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}
 		if err := spacesCommitAs(t, wk, "bob", "Save plan", page); err != nil {
 			t.Fatal(err)
 		}
-		if m := wk.WatchesOf("alice").Mentions; m["plan"].By != "bob" {
+		if m := wk.WatchesOf("alice").Mentions; m["main/plan"].By != "bob" {
 			t.Errorf("alice, named on plan by bob, wasn't told: %+v", m)
 		}
 		// A commit of task files git named no commit of (no Sha) leaves the
@@ -372,14 +368,14 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 	})
 	t.Run("settings", func(t *testing.T) {
 		wk, _ := spacesConfig(t, user("alice", "role = admin\n")+user("bob", "")+user("carol", "role = admin\n"))
-		spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "p.md"), "---\ntags: [noshare]\n---\n# P\n", 0o666)
+		spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "main/p.md"), "---\ntags: [noshare]\n---\n# P\n", 0o666)
 		if _, _, err := wk.NewGrant("bob", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := wk.MakeLink(wk.Settings(), "invite", "dave", people.RoleEditor, "alice"); err != nil {
 			t.Fatal(err)
 		}
-		if !wk.IsNoshare("p") {
+		if !wk.IsNoshare("main/p") {
 			t.Fatal("p, tagged noshare, is for sharing")
 		}
 		wk.Kicked() // a kick from before, if any
@@ -394,7 +390,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		if grants, err := wk.ReadGrants(); err != nil || len(grants) != 0 {
 			t.Errorf("bob, gone, keeps his connections: %+v (%v)", grants, err)
 		}
-		if wk.IsNoshare("p") {
+		if wk.IsNoshare("main/p") {
 			t.Error("p is still not for sharing, by a tag the settings no longer name")
 		}
 		if links, err := wk.ReadLinks(); err != nil || len(links) != 0 {
@@ -483,6 +479,9 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	key := name // a private space's file, "~alice/journal", is the store "~/alice/journal"
 	if user, space, private := strings.Cut(strings.TrimPrefix(name, "~"), "/"); private && strings.HasPrefix(name, "~") {
 		key = "~/" + user + "/" + space
+	}
+	if _, _, ok := place.StoreOf(place.SpaceStores, key+"/x"); !ok {
+		return // a name no store's folder is (spaces): the file alone
 	}
 	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key), ".git")); err == nil || store.OpenerInUse() != nil {
 		return // a space already made, or the wiki kept whole in SQLite: its file changed alone, as a test changes it while a request is held

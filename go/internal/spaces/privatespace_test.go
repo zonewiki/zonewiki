@@ -17,21 +17,21 @@ import (
 // there.
 func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	spacesWritePages(t, wk, layouttest.Own("alice", "note"), layouttest.Own("alice", "journal/index"), layouttest.Own("alice", "journal/day"))
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
+	spacesWritePages(t, wk, layouttest.Own("alice", "note"), layouttest.Private("alice", "journal", "index"), layouttest.Private("alice", "journal", "day"))
 	alice, bob := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("bob")}
 	l, ok := wk.ListFolder(alice, layouttest.Own("alice"), pagefiles.FolderAsk{})
-	if !ok || len(l.Folders) != 1 || l.Folders[0].Name != "journal" || l.Folders[0].Pages != 2 || len(l.Pages) != 1 {
+	if !ok || len(l.Folders) != 0 || len(l.Pages) != 1 { // the space's folder is no subfolder of home now (rule 6)
 		t.Errorf("the personal folder: %+v", l)
 	}
-	if l, ok := wk.ListFolder(alice, layouttest.Own("alice", "journal"), pagefiles.FolderAsk{}); !ok || len(l.Pages) != 2 {
+	if l, ok := wk.ListFolder(alice, layouttest.Private("alice", "journal"), pagefiles.FolderAsk{}); !ok || len(l.Pages) != 2 {
 		t.Errorf("the space's folder: %+v", l)
 	}
-	if l, ok := wk.ListFolder(bob, layouttest.Own("alice", "journal"), pagefiles.FolderAsk{}); ok {
+	if l, ok := wk.ListFolder(bob, layouttest.Private("alice", "journal"), pagefiles.FolderAsk{}); ok {
 		t.Errorf("bob: %+v", l)
 	}
-	if !wk.IsProtected(layouttest.Own("alice", "journal/index")) || wk.IsProtected(layouttest.Own("alice", "journal/day")) {
-		t.Error("its home")
+	if !wk.IsProtected(layouttest.Private("alice", "journal", "index")) || wk.IsProtected(layouttest.Private("alice", "journal", "day")) {
+		t.Errorf("its home: %+v, %v", wk.PlaceOf(layouttest.Private("alice", "journal", "index")), wk.IsPrivateHome(layouttest.Private("alice", "journal", "index")))
 	}
 }
 
@@ -43,7 +43,7 @@ func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
 func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
-	p, ok := wk.UploadPlace(access.AsUser("alice"), layouttest.Own("alice", "journal/x"))
+	p, ok := wk.UploadPlace(access.AsUser("alice"), layouttest.Private("alice", "journal", "x"))
 	if want := (place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}); !ok || p != want {
 		t.Fatalf("UploadPlace %+v %v", p, ok)
 	}
@@ -51,7 +51,7 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	if url != "/spaces/~alice/journal/_assets/a%20b.png" {
 		t.Fatalf("UploadURL %q", url)
 	}
-	refs := pages.UploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/spaces/dev/x/_assets/c.png)", "", nil)
+	refs := pages.UploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/dev/x/_assets/c.png)", "", nil)
 	if len(refs) != 2 || refs[0].Folder != "spaces/~alice/journal" || refs[0].File != "a b.png" || refs[1].Folder != "spaces/~alice" {
 		t.Errorf("uploadRefs %+v", refs)
 	}
@@ -60,7 +60,7 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 			t.Errorf("UploadAt(%s): %+v %q %v", addr, got, file, ok)
 		}
 	}
-	for _, addr := range []string{"/spaces/dev/x/_assets/a.png", "/uploads/dev/x/a.png"} {
+	for _, addr := range []string{"/dev/x/_assets/a.png", "/uploads/dev/x/a.png"} {
 		if _, ok := place.ParseUploadPath(addr); ok {
 			t.Errorf("%s: a made space's subfolder is no upload's address", addr)
 		}

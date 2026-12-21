@@ -187,7 +187,7 @@ func TestRemoveRefusesWhereItsListsCantBeRead(t *testing.T) {
 				err = wk.RemovePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "")
 			})
 			var ask *shared.AskError
-			if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), layouttest.Own("alice", "journal/_tasks")) {
+			if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), layouttest.Private("alice", "journal", "_tasks")) {
 				t.Errorf("Remove: %v", err)
 			}
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -350,33 +350,33 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	wk := spacesGitOpsWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
-	spacesPutTestFile(t, wk, "notes.md", "# Notes\n")
-	mustDo(t, spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "notes.md")))
+	spacesPutTestFile(t, wk, "main/notes.md", "# Notes\n")
+	mustDo(t, spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "main/notes.md")))
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	if _, err := wk.CreateListOp(ph, alice, "errands", true, false, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
-	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j1", Title: "Read [[notes]]", List: "errands", Owner: journalOwner})
+	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j1", Title: "Read [[main/notes]]", List: "errands", Owner: journalOwner})
 	if err := removeAsked(t, ph, wk); err != nil {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
 	dir := wk.TaskFiles.Dir(journalOwner)
 	broken := filepath.Join(dir, "closed.json")
-	spacesPathByHand(t, wk, broken, `[{"id":"j2","title":"[[notes]]"`, 0o600)
-	if _, _, err := wk.RenamePageOp(ph, alice, "notes", "notes2", "", spacesYesTo(wk, alice, "notes", "notes2")); err != nil {
+	spacesPathByHand(t, wk, broken, `[{"id":"j2","title":"[[main/notes]]"`, 0o600)
+	if _, _, err := wk.RenamePageOp(ph, alice, "main/notes", "main/notes2", "", spacesYesTo(wk, alice, "main/notes", "main/notes2")); err != nil {
 		t.Logf("the rename: %v", err) // the broken file is told as a link left
 	}
-	if text, _ := spacesReadFile(t, wk, filepath.Join(dir, "tasks.json")); !strings.Contains(string(text), "[[notes2]]") {
+	if text, _ := spacesReadFile(t, wk, filepath.Join(dir, "tasks.json")); !strings.Contains(string(text), "[[main/notes2]]") {
 		t.Errorf("the removed space's task link isn't re-pointed:\n%s", text)
 	}
-	if text, _ := spacesReadFile(t, wk, broken); string(text) != `[{"id":"j2","title":"[[notes]]"` {
+	if text, _ := spacesReadFile(t, wk, broken); string(text) != `[{"id":"j2","title":"[[main/notes]]"` {
 		t.Errorf("the file that can't be read was written:\n%s", text)
 	}
-	if mine := spacesGitIn(t, wk, "main", "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
+	if mine := spacesGitIn(t, wk, "~/alice/journal", "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, "_tasks") {
 		t.Errorf("the renamer's commit holds the removed space's task file:\n%s", mine)
 	}
-	if st := spacesGitIn(t, wk, "main", "status", "--porcelain"); strings.Contains(st, "journal/_tasks/tasks.json") {
+	if st := spacesGitIn(t, wk, "~/alice/journal", "status", "--porcelain"); strings.Contains(st, "_tasks/tasks.json") {
 		t.Errorf("the re-pointed task file isn't committed:\n%s", st)
 	}
 	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {

@@ -20,7 +20,9 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -123,7 +125,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 		"the history under spaces/, in another case": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "SPACES/Garden2/old.md") },
 		"the history under spaces/, where git can't read it": func(t *testing.T, wk *spacesTestWiki) {
 			committedAndGone(t, wk, layouttest.Space("garden2", "old.md"))
-			corruptHead(t, wk)
+			corruptHeadOf(t, wk, "garden2")
 		},
 		"a connection's limit": func(t *testing.T, wk *spacesTestWiki) {
 			if err := wk.ChangeGrants(func(g []access.Grant) ([]access.Grant, error) {
@@ -153,10 +155,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 	for what, setUp := range cases {
 		t.Run(what, func(t *testing.T) {
 			wk := spacesOpsWiki(t)
-			wk.Cfg.Caps.History = true
-			if err := wk.GitSetup(); err != nil {
-				t.Fatal(err)
-			}
+			storetest.GitOn(t, wk.Store)
 			name := "garden2"
 			if what == "a space has it" {
 				name = "garden"
@@ -182,10 +181,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 	for what, setUp := range free {
 		t.Run(what, func(t *testing.T) {
 			wk := spacesOpsWiki(t)
-			wk.Cfg.Caps.History = true
-			if err := wk.GitSetup(); err != nil {
-				t.Fatal(err)
-			}
+			storetest.GitOn(t, wk.Store)
 			setUp(t, wk)
 			if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "garden2", "", nil); err != nil {
 				t.Errorf("taken: %v", err)
@@ -194,25 +190,31 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 	}
 }
 
-// corruptHead: the wiki's latest commit made unreadable (its object's
-// bytes replaced), so that a git log fails while HEAD still names it.
+// corruptHead: main's latest commit made unreadable (its object's
+// bytes replaced), so that a git log fails while HEAD still names it;
+// corruptHeadOf: the same of the store key's repository.
 func corruptHead(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
-	corruptObject(t, wk, "HEAD")
-	if r := wk.RunGit("log", "-1"); r.Code == 0 {
+	corruptHeadOf(t, wk, "main")
+}
+
+func corruptHeadOf(t *testing.T, wk *spacesTestWiki, key string) {
+	t.Helper()
+	corruptObject(t, wk, key, "HEAD")
+	if r := storetest.GitIn(t, wk.Store, key, "log", "-1"); r.Code == 0 {
 		t.Fatal("git still reads the log")
 	}
 }
 
-// corruptObject: the object rev names (a commit, a tree: "HEAD^{tree}",
-// "HEAD:private/alice") made unreadable, its bytes replaced.
-func corruptObject(t *testing.T, wk *spacesTestWiki, rev string) {
+// corruptObject: the object rev names (a commit, a tree: "HEAD^{tree}")
+// in the store key's repository made unreadable, its bytes replaced.
+func corruptObject(t *testing.T, wk *spacesTestWiki, key, rev string) {
 	t.Helper()
-	sha := strings.TrimSpace(wk.RunGit("rev-parse", rev).Stdout)
+	sha := strings.TrimSpace(storetest.GitIn(t, wk.Store, key, "rev-parse", rev).Stdout)
 	if len(sha) < 3 {
 		t.Fatalf("no object %s", rev)
 	}
-	obj := filepath.Join(wk.Cfg.Data, ".git", "objects", sha[:2], sha[2:])
+	obj := filepath.Join(wk.Cfg.Data, filepath.FromSlash(key), ".git", "objects", sha[:2], sha[2:])
 	_ = os.Chmod(obj, 0o644)
 	if err := os.WriteFile(obj, []byte("junk"), 0o644); err != nil {
 		t.Fatal(err)
@@ -228,18 +230,23 @@ func TestASpacesNameIsFreeInAHistoryWithNoCommitYet(t *testing.T) {
 	}
 	wk := spacesOpsWiki(t)
 	wk.Cfg.Caps.History = true
-	if r := wk.RunGit("init", "-q"); r.Code != 0 {
-		t.Fatal(r.Stderr)
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "garden2"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", filepath.Join(wk.Cfg.Data, "garden2"), "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
 	}
 	if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "garden2", "", nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// committedAndGone: a page at rel committed, then its folder removed from
-// disk (and that committed): only the history holds it.
+// committedAndGone: a page at rel committed in the repository of its
+// top folder (made a listed repository first), then the page removed
+// from disk (and that committed): only the history holds it.
 func committedAndGone(t *testing.T, wk *spacesTestWiki, rel string) {
 	t.Helper()
+	storetest.GitOn(t, wk.Store, storage.StoreKey(strings.SplitN(rel, "/", 2)[0]))
 	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 	_ = os.MkdirAll(filepath.Dir(p), 0o777)
 	if err := os.WriteFile(p, []byte("# Old\n\nonlythem\n"), 0o666); err != nil {
@@ -248,11 +255,10 @@ func committedAndGone(t *testing.T, wk *spacesTestWiki, rel string) {
 	if err := spacesCommitAs(t, wk, "", "Save", p); err != nil {
 		t.Fatal(err)
 	}
-	top := filepath.Join(wk.Cfg.Data, strings.SplitN(rel, "/", 2)[0])
-	if err := os.RemoveAll(top); err != nil {
+	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
-	if err := spacesCommitAs(t, wk, "", "Gone", top); err != nil {
+	if err := spacesCommitAs(t, wk, "", "Gone", p); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -268,10 +274,7 @@ func TestANewSpaceOnAnOldNameReadsNoStrangersPast(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := spacesOpsWiki(t)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	committedAndGone(t, wk, "groups/attic/diary.md")
 	committedAndGone(t, wk, "private/frank/diary.md")
 	if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "attic", "", nil); err != nil {
@@ -816,10 +819,7 @@ func spacesGitOpsWiki(t *testing.T) *spacesTestWiki {
 		t.Skip("no git")
 	}
 	wk := spacesOpsWiki(t)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	if err := spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
@@ -835,7 +835,7 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 	wk := spacesGitOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 	spacesWriteSpace(t, wk, "cellar", "members = bob:owns\n")
-	const text = "# Notes\n\nSee [[spaces/garden/beds]] and [beds](/page/spaces/garden/beds).\n"
+	const text = "# Notes\n\nSee [[garden/beds]] and [beds](/page/garden/beds).\n"
 	notes, tools := filepath.Join(wk.Cfg.Data, layouttest.Space("cellar", "notes.md")), filepath.Join(wk.Cfg.Data, layouttest.Space("shed", "tools.md"))
 	for _, f := range []string{notes, tools} {
 		_ = os.MkdirAll(filepath.Dir(f), 0o777)
@@ -856,7 +856,7 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 	if out, _ := exec.Command("git", "-C", wk.Cfg.Data, "log", "-1", "--format=%an", "--", layouttest.Space("cellar", "notes.md")).Output(); store.OpenerInUse() == nil && strings.TrimSpace(string(out)) != "bob" { // git's author: only git has it
 		t.Errorf("committed into cellar by %s", out)
 	}
-	if got, _ := spacesReadFile(t, wk, tools); !strings.Contains(string(got), "[[spaces/shed/old-garden/beds]]") || !strings.Contains(string(got), "/page/spaces/shed/old-garden/beds") {
+	if got, _ := spacesReadFile(t, wk, tools); !strings.Contains(string(got), "[[shed/old-garden/beds]]") || !strings.Contains(string(got), "/page/shed/old-garden/beds") {
 		t.Errorf("shed's page didn't follow:\n%s", got)
 	}
 }
@@ -906,7 +906,7 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", layouttest.Own("bob", "mine.md")} {
+	for _, rel := range []string{"main/index.md", "main/notes/a.md", "main/notes/b.md", layouttest.Own("bob", "mine.md")} {
 		spacesWriteTestPage(t, wk, rel)
 	}
 	var ask *shared.AskError
@@ -922,7 +922,7 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	// One page is said singular, taking out alone and beside letting in.
 	one := spacesOpsWiki(t)
 	spacesWriteSpace(t, one, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	spacesWriteTestPage(t, one, "index.md")
+	spacesWriteTestPage(t, one, "main/index.md")
 	for _, list := range []string{"admins:owns", "admins:owns, frank, alice"} {
 		err = one.SpaceMembersOp(access.AsUser("dana"), place.MainSpaceFile, entries(t, one, list), "")
 		if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 1 page,") {
@@ -944,11 +944,11 @@ func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "notes/style.md", "notes/terms.md"} {
+	for _, rel := range []string{"main/index.md", "main/notes/a.md", "main/notes/b.md", "main/notes/style.md", "main/notes/terms.md"} {
 		spacesWriteTestPage(t, wk, rel)
 	}
-	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "wiki-guide.md"), "# Guide\n\n@notes/style.md\n@notes/terms.md\n@notes/none.md\n", 0o666)
-	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "AGENTS.md"), "@wiki-guide.md\n", 0o666)
+	spacesByHand(t, wk, "main/wiki-guide.md", "# Guide\n\n@notes/style.md\n@notes/terms.md\n@notes/none.md\n")
+	spacesByHand(t, wk, "main/AGENTS.md", "@wiki-guide.md\n")
 	var ask *shared.AskError
 	keeps := "The wiki's guide pulls in 2 more of its pages, which every user still reads."
 	err := wk.SpaceMembersOp(access.AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns"), "")
@@ -1170,8 +1170,8 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	t.Parallel()
 	wk := spacesGitOpsWiki(t)
 	alice := access.AsUser("alice")
-	spacesPutTestFile(t, wk, "notes.md", "# Notes\n")
-	mustDo(t, spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "notes.md")))
+	spacesPutTestFile(t, wk, "main/notes.md", "# Notes\n")
+	mustDo(t, spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "main", "notes.md")))
 	var ref string
 	var err error
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -1181,7 +1181,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := jsonobj.Obj{}
-	data.Set("title", "Rake [[notes]]")
+	data.Set("title", "Rake [[main/notes]]")
 	data.Set("list", ref)
 	task, err := wk.CreateTask(alice, data, "Create task")
 	if err != nil {
@@ -1193,7 +1193,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	file := filepath.Join(wk.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json")
 	var changed []string
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		changed, _, err = wk.RenamePageOp(ph, alice, "notes", "notes2", "", spacesYesTo(wk, alice, "notes", "notes2"))
+		changed, _, err = wk.RenamePageOp(ph, alice, "main/notes", "main/notes2", "", spacesYesTo(wk, alice, "main/notes", "main/notes2"))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1201,7 +1201,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	if slices.Contains(changed, file) {
 		t.Errorf("the renamer is told of the closed task file: %v", changed)
 	}
-	if text, _ := spacesReadFile(t, wk, file); !strings.Contains(string(text), "[[notes2]]") {
+	if text, _ := spacesReadFile(t, wk, file); !strings.Contains(string(text), "[[main/notes2]]") {
 		t.Errorf("the closed task's link isn't re-pointed:\n%s", text)
 	}
 	if mine := spacesGitIn(t, wk, "main", "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
@@ -1211,7 +1211,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
-	if got := wk.FindTasks(alice, task.ID); len(got) != 1 || got[0].Title != "Rake [[notes2]]" {
+	if got := wk.FindTasks(alice, task.ID); len(got) != 1 || got[0].Title != "Rake [[main/notes2]]" {
 		t.Errorf("restored: %+v", got)
 	}
 }

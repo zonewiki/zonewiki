@@ -15,10 +15,7 @@ import (
 // wiki's lock would show as a new head.
 func privateHeldGit(t *testing.T, wk *spacesTestWiki) *spacesTestWiki {
 	t.Helper()
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	return wk
 }
 
@@ -28,9 +25,9 @@ func privateHeldGit(t *testing.T, wk *spacesTestWiki) *spacesTestWiki {
 func TestMakePrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	wk, other := privateHeldGit(t, spacesSpacesWiki(t)), spacesSpacesWiki(t)
-	spacesWritePages(t, wk, layouttest.Own("alice", "shed/index"), layouttest.Own("alice", "shed/beds"))
+	spacesWritePages(t, wk, layouttest.Private("alice", "shed", "index"), layouttest.Private("alice", "shed", "beds"))
 	alice := access.AsUser("alice")
-	head := storetest.HeadSHA(t, wk.Store, "~/alice/home")
+	head := storetest.HeadSHA(t, wk.Store, "~/alice/shed")
 	_, err := wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, other), alice, "shed", "The shed")
 	if err == nil || !strings.HasPrefix(err.Error(), "MakePrivateSpaceOp: ") {
 		t.Errorf("made under another wiki's lock, or not refused by its own first check: %v", err)
@@ -38,7 +35,7 @@ func TestMakePrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 	if wk.PrivateSpaceTitle(alice, "shed") != "" || spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, "~alice", "shed")) {
 		t.Error("the private space's file written under another wiki's lock")
 	}
-	if now := storetest.HeadSHA(t, wk.Store, "~/alice/home"); now != head {
+	if now := storetest.HeadSHA(t, wk.Store, "~/alice/shed"); now != head {
 		t.Errorf("committed under another wiki's lock: %s, was %s", now, head)
 	}
 }
@@ -49,7 +46,7 @@ func TestMakePrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 // line in .zone/spaces.log, the private space as it was, no commit.
 func TestSharePrivateRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
-	for name, pages := range map[string][]string{"no pages": nil, "pages": {layouttest.Own("alice", "shed/index"), layouttest.Own("alice", "shed/beds")}} {
+	for name, pages := range map[string][]string{"no pages": nil, "pages": {layouttest.Private("alice", "shed", "index"), layouttest.Private("alice", "shed", "beds")}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			wk, other := privateHeldGit(t, spacesSpacesWiki(t)), spacesSpacesWiki(t)
@@ -64,7 +61,7 @@ func TestSharePrivateRefusesAnotherWikisLock(t *testing.T) {
 				_, err := wk.SharePrivateOp(ph, alice, "shed", "barn", "", entries, "")
 				yes = spacesAskDigest(t, err)
 			})
-			log, head := spacesFileText(t, wk, wk.StatePath(people.SpacesLogName)), storetest.HeadSHA(t, wk.Store, "~/alice/home")
+			log, head := spacesFileText(t, wk, wk.StatePath(people.SpacesLogName)), privateHeldHeads(t, wk, len(pages) > 0)
 			_, err := wk.SharePrivateOp(sharedtest.HoldPages(t, other), alice, "shed", "barn", "", entries, yes)
 			if err == nil || !strings.HasPrefix(err.Error(), "SharePrivateOp: ") {
 				t.Errorf("shared under another wiki's lock, or not refused by its own first check: %v", err)
@@ -79,9 +76,20 @@ func TestSharePrivateRefusesAnotherWikisLock(t *testing.T) {
 			if wk.PrivateSpaceTitle(alice, "shed") != "The shed" {
 				t.Error("the private space changed under another wiki's lock")
 			}
-			if now := storetest.HeadSHA(t, wk.Store, "~/alice/home"); now != head {
+			if now := privateHeldHeads(t, wk, len(pages) > 0); now != head {
 				t.Errorf("committed under another wiki's lock: %s, was %s", now, head)
 			}
 		})
 	}
+}
+
+// privateHeldHeads: the newest commit of main's repository and, where the private
+// space shed holds pages, of shed's.
+func privateHeldHeads(t *testing.T, wk *spacesTestWiki, shed bool) string {
+	t.Helper()
+	heads := storetest.HeadSHA(t, wk.Store, "main")
+	if shed {
+		heads += storetest.HeadSHA(t, wk.Store, "~/alice/shed")
+	}
+	return heads
 }
