@@ -67,9 +67,10 @@ func (st *Store) rootRepoError() error {
 // format file written last (ReposFormat, durable) and the folder taken
 // again, a store per space now (TakeFolder); a wiki in ReposFormat
 // without main/ refused (mainMissing); on a store that keeps a wiki
-// whole (openStore: SQLite) no repository, a new wiki's format file
-// written alone; s put in effect and the stores
-// read (StartStores), each root entry no store's said in the log
+// whole (openStore: SQLite) no repository, a new wiki's database made
+// and then its format file (storeNewWiki), and one in ReposFormat
+// without its database refused (storeMissing); s put in effect and the
+// stores read (StartStores), each root entry no store's said in the log
 // (logNoOnes). A stop before the file leaves no format file and main/
 // as made (newWikiMainLeft), or none, still a new wiki
 // that the next start finishes; never the file without main/. Its error
@@ -105,6 +106,10 @@ func (st *Store) StartFolder(s *Settings) error {
 		if err := st.mainMissing(); err != nil {
 			return err
 		}
+	case n == ReposFormat:
+		if err := st.storeMissing(); err != nil {
+			return err
+		}
 	}
 	noOnes, err := st.StartStores(s)
 	if err != nil {
@@ -117,11 +122,18 @@ func (st *Store) StartFolder(s *Settings) error {
 // (openStore: SQLite): no repository to make; the format file written,
 // saying the new paths, as TakeFolder took it already, where the store
 // holds nothing (storeNewWikiError): written before StartKind, it must
-// not make a wiki that had users one in format 4 never named.
+// not make a wiki that had users one in format 4 never named. The
+// database made first (opened and closed), so that the format file is
+// never there without it (storeMissing), as git's is never without main/.
 func (st *Store) storeNewWiki() error {
 	if err := st.storeNewWikiError(); err != nil {
 		return err
 	}
+	s, err := openStore.Open(filepath.Join(st.Cfg.Data, DBName), readRules, st.Cfg.Sync)
+	if err != nil {
+		return fmt.Errorf("%s can't be made in %s (%v): mend that (the folder, its owner, the disk) and start again", DBName, st.Cfg.Data, err)
+	}
+	closeStore(s)
 	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again", FormatFileName, err)
 	}
@@ -242,6 +254,21 @@ func (st *Store) mainMissing() error {
 			"take main/ back from a backup or where it was moved, then start again", st.Cfg.Data, ReposFormat)
 	case err != nil:
 		return fmt.Errorf("%s can't be looked at (%v): make it readable and start again", main, err)
+	}
+	return nil
+}
+
+// storeMissing: mainMissing on a store that keeps a wiki whole
+// (openStore: SQLite): a wiki in ReposFormat without its database
+// refused, never started on an empty one made in its place.
+func (st *Store) storeMissing() error {
+	db := filepath.Join(st.Cfg.Data, DBName)
+	switch _, err := os.Lstat(db); {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%s is missing in %s, a wiki in format %d, which always has its database there: "+
+			"take %s back from a backup or where it was moved, then start again", DBName, st.Cfg.Data, ReposFormat, DBName)
+	case err != nil:
+		return fmt.Errorf("%s can't be looked at (%v): make it readable and start again", db, err)
 	}
 	return nil
 }
