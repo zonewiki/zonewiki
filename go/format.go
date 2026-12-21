@@ -760,8 +760,10 @@ func formatPage(rel string) bool {
 }
 
 // sayStatus: --status: the wiki's format and its format's journal, exit
-// 0, or 4 (a stage cut off) or 5 (a switch cut off, or its tombstone
-// written) to match; 1 where they can't be read.
+// 0, or 4 (a stage cut off) or 5 (what a start refuses as a switch cut
+// off, store.FormatCutOffIn: the tombstone written, a journal past the
+// stage, "done" too; its words, what to run, on stderr) to match; 1
+// where they can't be read.
 func (r *formatRun) sayStatus() int {
 	p, err := store.ReadFormatProgress(r.data)
 	if err != nil {
@@ -774,12 +776,11 @@ func (r *formatRun) sayStatus() int {
 	} else {
 		fmt.Fprintf(r.stdout, "format %d, journal %s\n", p.Format, p.Journal)
 	}
-	switch {
-	case p.Journal == store.FormatJournalStage && p.Format >= store.ReposFormat: // the tombstone written: the switch is next
-		return formatExitSwitch
-	case p.Journal == store.FormatJournalStage:
+	if p.Journal == store.FormatJournalStage && p.Format < store.ReposFormat {
 		return formatExitStaged
-	case p.Journal == store.FormatJournalSwitch:
+	}
+	if err := store.FormatCutOffIn(r.data); err != nil { // what a start refuses: the tombstone beside a journal, a journal past the stage, ...
+		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
 		return formatExitSwitch
 	}
 	return 0

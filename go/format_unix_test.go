@@ -509,7 +509,8 @@ func TestFormatDryRunChangesNothing(t *testing.T) {
 }
 
 // --status says the format and how far a format got, exit 0, 4 or 5 to
-// match; 1 where the journal can't be read.
+// match (5, with what to run, for every state a start refuses as a switch
+// cut off, a journal "done" too); 1 where the journal can't be read.
 func TestFormatStatusJSON(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	for _, c := range []struct {
@@ -519,7 +520,7 @@ func TestFormatStatusJSON(t *testing.T) {
 		{"", `{"format":3,"journal":"none"}`, 0},
 		{`{"step":"stage"}`, `{"format":3,"journal":"stage"}`, formatExitStaged},
 		{`{"step":"switch"}`, `{"format":3,"journal":"switch"}`, formatExitSwitch},
-		{`{"step":"done"}`, `{"format":3,"journal":"done"}`, 0},
+		{`{"step":"done"}`, `{"format":3,"journal":"done"}`, formatExitSwitch},
 		{`{"step":"halfway"}`, "", formatExitFailed},
 	} {
 		journal := filepath.Join(dir, ".zone", "format.json")
@@ -534,6 +535,10 @@ func TestFormatStatusJSON(t *testing.T) {
 	}
 	if code, out, _ := formatFrameRun(t, getenv, nil, "--status"); code != formatExitFailed || out != "" {
 		t.Errorf("unknown step as text: exit %d, %q", code, out)
+	}
+	formatFrameWrite(t, dir, ".zone/format.json", `{"step":"done"}`)
+	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format --unserved again") {
+		t.Errorf("done as text: exit %d, want 5 saying what to run: %s", code, errs)
 	}
 }
 
