@@ -20,6 +20,8 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // spaceMoveWiki: a wiki of format 4 with git, alice and bob, the made
@@ -44,6 +46,7 @@ func spaceMoveWiki(t *testing.T) *spacesTestWiki {
 	}
 	spacesWriteSpace(t, wk, "dev", "title = Dev\nmembers = alice:owns\n")
 	spacesWriteSpace(t, wk, "~alice/garden", "title = Garden\n")
+	spacesWriteSpace(t, wk, "~alice/notes", "title = Notes\n")
 	if err := wk.TakeFolder(wk.Cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +63,96 @@ func spaceMoveWiki(t *testing.T) *spacesTestWiki {
 			t.Fatalf("%s: %v", rel, err)
 		}
 	}
+	elsewhere := "# N\n\n[[/dev/plan]] [[/~/alice/garden/plan]]\n"
+	for _, rel := range []string{"~/alice/notes/n.md", "main/n.md"} {
+		if _, err := wk.Land(store.Landing{User: "alice", Message: "Write " + rel, Writes: []storage.Write{{Rel: rel, Text: &elsewhere}}}); err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+	}
+	spaceMoveTasks(t, wk, taskmodel.SpaceOwner("dev"), "board", []string{"alice"}, &access.Task{ID: "d1", Title: "see [[/dev/plan]]", List: "board", Assignee: "alice", Followers: []string{"alice"}, CreatedAt: "2026-01-01T10:00:00"})
+	spaceMoveTasks(t, wk, taskmodel.PrivateSpaceOwner("alice", "garden"), "todo", nil, &access.Task{ID: "g1", Title: "see [[/~/alice/garden/plan]]", List: "todo", CreatedAt: "2026-01-01T10:00:00"})
+	if !wk.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Watch = map[string]int64{"dev/plan": 1, "~/alice/garden/plan": 1}
+		w.Lists = map[string]string{shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "board"): "2026-01-01T10:00:00"}
+		return true
+	}) {
+		t.Fatal("alice's watches")
+	}
 	return wk
+}
+
+// spaceMoveTasks: owner's list name (owned by owners) holding tasks,
+// committed.
+func spaceMoveTasks(t *testing.T, wk *spacesTestWiki, owner access.Owner, name string, owners []string, tasks ...*access.Task) {
+	t.Helper()
+	l := &taskfiles.List{Name: name, Owner: owner}
+	if owners != nil {
+		l.SetOwners(owners)
+	}
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	paths, err := wk.TaskFiles.WriteListsOf(owner, &taskfiles.Registry{Lists: []*taskfiles.List{l}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(wk.TaskFiles.Dir(owner), "lists", name, "tasks.json")
+	if err := os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
+		err = taskfiles.Write(file, tasks, false)
+	}
+	if err == nil {
+		err = wk.TaskFiles.CommitFilesLocked(access.Asker{}, "Set up "+name, false, append(paths, file)...)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// spaceMoveElsewhereAt: after the move old → new: the link to old's page
+// in alice's other private space n re-pointed to new, main's kept, the
+// space's own page's link to itself re-pointed; alice's watch of the
+// page carried.
+func spaceMoveElsewhereAt(t *testing.T, wk *spacesTestWiki, old, new string) {
+	t.Helper()
+	read := func(slug string) string {
+		text, _, err := wk.PageStore().Read(context.Background(), slug)
+		if err != nil {
+			t.Errorf("%s: %v", slug, err)
+		}
+		return text
+	}
+	if got := read("~/alice/notes/n"); !strings.Contains(got, "[[/"+new+"/plan]]") || strings.Contains(got, "[[/"+old+"/plan]]") {
+		t.Errorf("alice's notes: %q", got)
+	}
+	if got := read("main/n"); !strings.Contains(got, "[[/"+old+"/plan]]") {
+		t.Errorf("main's page re-pointed: %q", got)
+	}
+	if got := read(new + "/plan"); got != "# Plan\n\n[[/"+new+"/plan]]\n" {
+		t.Errorf("the space's own page: %q", got)
+	}
+	w := wk.WatchesOf("alice")
+	if _, ok := w.Watch[new+"/plan"]; !ok {
+		t.Errorf("alice's watches: %v", w.Watch)
+	}
+	if _, ok := w.Watch[old+"/plan"]; ok {
+		t.Errorf("alice's watches keep %s: %v", old, w.Watch)
+	}
+}
+
+// spaceMoveListAt: owner's list name has owners, its one task assignee
+// with followers, and the task's title says new's page.
+func spaceMoveListAt(t *testing.T, wk *spacesTestWiki, owner access.Owner, name string, owners []string, assignee string, followers []string, new string) {
+	t.Helper()
+	reg, err := wk.TaskFiles.ReadListsStrict(owner)
+	if err != nil || len(reg.Lists) != 1 || reg.Lists[0].Name != name || !slices.Equal(reg.Lists[0].Owners(), owners) {
+		t.Errorf("%s's lists: %+v, %v", owner, reg, err)
+	}
+	open, _, err := wk.TaskFiles.OwnerTasksStrict(owner)
+	if err != nil || len(open) != 1 {
+		t.Fatalf("%s's tasks: %v, %v", owner, open, err)
+	}
+	if tk := open[0]; tk.Assignee != assignee || !slices.Equal(tk.Followers, followers) || tk.Title != "see [[/"+new+"/plan]]" {
+		t.Errorf("%s's task: %+v", owner, tk)
+	}
 }
 
 // spaceMoveGit: git args in the store key's folder of wk.
@@ -158,6 +250,11 @@ func TestSpaceMoveMakePrivate(t *testing.T) {
 	if text, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "dev")); err != nil || !strings.Contains(string(text), people.EndedPrivate) {
 		t.Errorf("dev's file: %q, %v", text, err)
 	}
+	spaceMoveElsewhereAt(t, wk, "dev", "~/alice/dev")
+	spaceMoveListAt(t, wk, taskmodel.PrivateSpaceOwner("alice", "dev"), "board", nil, "", nil, "~/alice/dev")
+	if w := wk.WatchesOf("alice"); len(w.Lists) != 1 || w.Lists[shared.ListFollowKey(taskmodel.PrivateSpaceOwner("alice", "dev"), "board")] == "" {
+		t.Errorf("alice's follows: %v", w.Lists)
+	}
 	if err := spaceMoveShare(t, wk, "dev"); err == nil {
 		t.Error("Share… of a name ended private was let through")
 	}
@@ -181,6 +278,24 @@ func TestSpaceMoveShare(t *testing.T) {
 	}
 	if _, err := os.Stat(wk.StatePath(people.SpaceFilesDir, "garden")); err != nil {
 		t.Errorf("the made file: %v", err)
+	}
+	spaceMoveElsewhereAt(t, wk, "~/alice/garden", "garden")
+	spaceMoveListAt(t, wk, taskmodel.SpaceOwner("garden"), "todo", []string{"alice"}, "alice", nil, "garden")
+	// A private space of the old name is made anew, its repository fresh.
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "garden", "Garden again"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	text := "# Again\n"
+	if _, err := wk.Land(store.Landing{User: "alice", Message: "Write again", Writes: []storage.Write{{Rel: "~/alice/garden/again.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := spaceMoveGit(t, wk, "~/alice/garden", "log", "--format=%s"); strings.Contains(got, "plan.md") {
+		t.Errorf("the new private garden's history holds the shared one's: %s", got)
+	}
+	if keys := spaceMoveListed(t, wk); !slices.Contains(keys, "~/alice/garden") || !slices.Contains(keys, "garden") {
+		t.Errorf("repositories after the new private garden: %v", keys)
 	}
 }
 
