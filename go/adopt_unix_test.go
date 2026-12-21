@@ -5,6 +5,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/adopt"
@@ -210,6 +214,71 @@ func TestAdoptStatusNone(t *testing.T) {
 		}
 		if code, _, errs := adoptFrameRun(getenv, "--abort"); code != 3 || !strings.Contains(errs, "refused: format: the adopt of garden was cut off in its "+step) {
 			t.Errorf("adopt --abort in the %s: %d %q", step, code, errs)
+		}
+	}
+}
+
+// TestAdoptWikiRefusedBeforeLock: on a wiki adopt can't run in (no
+// format file, format 3) a dry run, --status and --abort are refused
+// with the word format alone (exit 3), --status --json writing the
+// refused summary, before adopt's lock: no .zone/adopt.lock is made.
+func TestAdoptWikiRefusedBeforeLock(t *testing.T) {
+	for name, format := range map[string]string{"no format file": "", "format 3": "3\n"} {
+		t.Run(name, func(t *testing.T) {
+			dir, getenv := adoptFrameWiki(t)
+			if format == "" {
+				if err := os.Remove(filepath.Join(dir, store.FormatFileName)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				formatFrameWrite(t, dir, store.FormatFileName, format)
+			}
+			for _, args := range [][]string{{"dev", "--dry-run"}, {"--status"}, {"--abort"}} {
+				if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" {
+					t.Errorf("adopt %q: %d %q, want format refused alone", args, code, errs)
+				}
+			}
+			code, out, _ := adoptFrameRun(getenv, "--status", "--json")
+			var s adoptSummary
+			if code != 3 || json.Unmarshal([]byte(out), &s) != nil || s.Result != "refused" || len(s.Refused) != 1 || s.Refused[0].Word != "format" {
+				t.Errorf("adopt --status --json: %d %q, want the refused summary", code, out)
+			}
+			if _, err := os.Lstat(adopt.LockPath(dir)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("adopt's lock is there (%v), want none made", err)
+			}
+		})
+	}
+}
+
+// TestAdoptLockRefusedJSON: with --json, a dry run and --status refused
+// for another adopt's lock write the refused summary, its word running.
+func TestAdoptLockRefusedJSON(t *testing.T) {
+	dir, getenv := adoptFrameWiki(t)
+	unlock, err := store.LockFile(adopt.LockPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	for _, args := range [][]string{{"dev", "--dry-run", "--json"}, {"--status", "--json"}} {
+		code, out, _ := adoptFrameRun(getenv, args...)
+		var s adoptSummary
+		if code != 3 || json.Unmarshal([]byte(out), &s) != nil || s.Result != "refused" || len(s.Refused) != 1 || s.Refused[0].Word != "running" {
+			t.Errorf("adopt %q while another runs: %d %q, want the refused summary", args, code, out)
+		}
+	}
+}
+
+// TestAdoptLockUnhadRefuses: a lock that can't be taken for another
+// reason than its holder (a folder in the lock file's place) refuses
+// with the word running, never runs unlocked.
+func TestAdoptLockUnhadRefuses(t *testing.T) {
+	dir, getenv := adoptFrameWiki(t)
+	if err := os.Mkdir(adopt.LockPath(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"dev", "--dry-run"}, {"--status"}, {"--abort"}} {
+		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: adopt's lock") || !strings.Contains(errs, "can't be had") {
+			t.Errorf("adopt %q with a folder for its lock: %d %q", args, code, errs)
 		}
 	}
 }

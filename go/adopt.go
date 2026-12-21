@@ -32,6 +32,9 @@ const adoptUsage = `Usage: zonewiki space adopt FOLDER [+ENTRY…] [--title TEXT
   refused: WORD: what refuses; so does a run while another adopt runs. --dry-run checks and
   reports, and changes nothing. A made space takes entries as space add does (+anna:owns); a
   private or personal space takes none.
+  --status says whether an adopt was cut off: exit 0 (none), 4 (before its switch), 5 (in it), or
+  3 refused (another adopt runs, or the wiki is no git store in format 4), --json then writing the
+  refused summary ({"result":"refused","refused":[{"word","text"}],...}) instead of {"journal","key"}.
   Exit: 0 adopted, or nothing refuses a dry run; 2 usage; 3 refused; 4 stopped before the switch
   (the folder as it was); 5 stopped in the switch (run it again); 1 anything else`
 
@@ -84,7 +87,7 @@ func adoptOptions(args []string, stdout, stderr io.Writer) (*adoptRun, int) {
 	fl.StringVar(&r.title, "title", "", "the space's title (empty: its name)")
 	fl.BoolVar(&r.dryRun, "dry-run", false, "check and report what a run would do, and change nothing")
 	fl.BoolVar(&r.json, "json", false, "say the summary (or --status) as one JSON object")
-	fl.BoolVar(&r.status, "status", false, "say whether an adopt was cut off: exit 0 (none), 4 (before its switch) or 5 (in it)")
+	fl.BoolVar(&r.status, "status", false, "say whether an adopt was cut off: exit 0 (none), 4 (before its switch) or 5 (in it); 3 refused (another adopt runs, or no git store in format 4)")
 	fl.BoolVar(&r.abort, "abort", false, "remove an adopt cut off before its switch")
 	fl.Usage = func() { fmt.Fprintln(stderr, adoptUsage); printFlags(fl) }
 	var words []string
@@ -149,7 +152,10 @@ func (r *adoptRun) flagsError(words bool) (why string, done bool) {
 }
 
 // main: the run, once its arguments are read: the wiki's folder from the
-// environment, adopt's lock, then --status, --abort or the checks.
+// environment, A0's store and format rows (which write nothing, so a
+// wiki adopt can't run in is refused before the lock makes its file,
+// --status and --abort too), adopt's lock, then --status, --abort or the
+// rest of the checks.
 func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	r.started = time.Now()
 	c, err := wk.Store.LoadWiki(getenv)
@@ -159,6 +165,9 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	}
 	wk.Store.Cfg = c
 	r.data = c.Data
+	if r.checkWiki(wk); len(r.refused) > 0 {
+		return r.sayRefused()
+	}
 	unlock, err := r.lock()
 	if err != nil {
 		return r.sayRefused()
@@ -170,7 +179,7 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	if r.abort {
 		return r.abortMain()
 	}
-	r.checkWiki(wk)
+	r.checkJournal()
 	r.checkFolder()
 	if len(r.refused) > 0 {
 		return r.sayRefused()
@@ -181,7 +190,7 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 }
 
 // lock: adopt's lock (adopt.LockPath, check F1) taken, not waited for,
-// held from A0 to the run's end, --status and --abort too: one adopt at
+// held from A0's journal row to the run's end, --status and --abort too: one adopt at
 // a time, and only its holder writes the journal; where another holds it or it
 // can't be had, the running refusal (never a run unlocked).
 func (r *adoptRun) lock() (unlock func(), err error) {
@@ -201,11 +210,11 @@ func (r *adoptRun) refuse(word, text string, args ...any) {
 	r.refused = append(r.refused, reformat.Refusal{Word: word, Text: fmt.Sprintf(text, args...)})
 }
 
-// checkWiki: A0, the wiki's rows (design-8 4.1 store, format), each
-// found added to r.refused, failing closed: the git store's build, no
-// other store's wiki, format 4 with no format's journal and no format
-// cut off (store.FormatCutOffIn), and no other adopt's journal (one that
-// can't be read refuses too).
+// checkWiki: A0's store and format rows (design-8 4.1), each found
+// added to r.refused, failing closed: the git store's build, no other
+// store's wiki, format 4 with no format's journal and no format cut off
+// (store.FormatCutOffIn). They read the wiki and write nothing, so they
+// run before adopt's lock.
 func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 	if store.OpenerInUse() != nil {
 		r.refuse("store", "this build keeps the wiki in a database, which stays one store: adopt is the git store's")
@@ -228,6 +237,11 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 			r.refuse("format", "%v", err)
 		}
 	}
+}
+
+// checkJournal: A0's last row, under adopt's lock: no other adopt's
+// journal (one that can't be read refuses too), added to r.refused.
+func (r *adoptRun) checkJournal() {
 	switch j, there, err := adopt.ReadJournal(r.data); {
 	case err != nil:
 		r.refuse("format", "adopt's journal can't be read (%v): no adopt runs beside a journal Zonewiki can't read", err)
@@ -275,7 +289,8 @@ func (r *adoptRun) summary(s adoptSummary, format string, args ...any) {
 }
 
 // adoptStatus: --status --json's object: the journal's step (none,
-// stage, switch) and the key it adopts.
+// stage, switch) and the key it adopts. A --status refused (exit 3)
+// writes adoptSummary instead, its result refused.
 type adoptStatus struct {
 	Journal string `json:"journal"`
 	Key     string `json:"key"`
