@@ -1,0 +1,158 @@
+//go:build unix
+
+package wiki
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"zonewiki/internal/store"
+)
+
+// startFlipFolder: a folder holding files (wiki rels and their text;
+// a rel ending in / a folder, one ending in .git a repository made by
+// git init), for a start in a child process (startKindChildRun).
+func startFlipFolder(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for rel, text := range files {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		switch {
+		case strings.HasSuffix(rel, ".git"):
+			if out, err := exec.Command("git", "init", "-q", filepath.Dir(p)).CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v %s", err, out)
+			}
+		case strings.HasSuffix(rel, "/"):
+			if err := os.MkdirAll(p, 0o777); err != nil {
+				t.Fatal(err)
+			}
+		default:
+			if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return dir
+}
+
+// startFlipSkipNoGit: the test skipped where git isn't installed.
+func startFlipSkipNoGit(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+}
+
+// A start on a folder whose lock is held (a Zonewiki or a zonewiki
+// format running there) is refused before it writes or drops anything:
+// the cut-off temp file of .zone-format stays, no uploads' folder is
+// made. With the lock free, the same start drops the temp file.
+func TestStartWritesNothingBeforeLock(t *testing.T) {
+	startFlipSkipNoGit(t)
+	temp := "..zone-format.tmp-1"
+	dir := startFlipFolder(t, map[string]string{store.FormatFileName: "4\n", temp: "4", "main/.git": ""})
+	lock, err := store.LockFolder(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := startKindChildRun(dir)
+	if err == nil || !strings.Contains(out, "another Zonewiki is running") {
+		t.Errorf("start under a held lock: %v\n%s", err, out)
+	}
+	for _, rel := range []string{temp, store.FormatFileName} {
+		if _, err := os.Lstat(filepath.Join(dir, rel)); err != nil {
+			t.Errorf("%s after the refused start: %v", rel, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "_assets")); err == nil {
+		t.Error("the refused start made _assets")
+	}
+	lock.Close()
+	if out, err := startKindChildRun(dir); err != nil {
+		t.Fatalf("start with the lock free: %v\n%s", err, out)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, temp)); err == nil {
+		t.Error("the start didn't drop the cut-off temp file")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "_assets")); err == nil {
+		t.Error("the start made _assets")
+	}
+}
+
+// The start refuses what it doesn't serve, through the format's one
+// check (FormatRefusalIn), saying what to do, and writes nothing: format
+// 3 names zonewiki format; formats 1 and 2, a wiki served before the
+// format file and one imported from an archive of before it name 0.9;
+// a folder with repositories and no format file says the file is
+// missing; a root .git under format 4 is refused once, for the root.
+func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
+	startFlipSkipNoGit(t)
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"format 3", map[string]string{store.FormatFileName: "3\n", ".git": ""}, "zonewiki format"},
+		{"format 1", map[string]string{store.FormatFileName: "1\n"}, "0.9"},
+		{"format 2", map[string]string{store.FormatFileName: "2\n", ".git": ""}, "0.9"},
+		{"served before the file", map[string]string{".zone/secret_key": "k"}, "0.9"},
+		{"imported before the file", map[string]string{".zone/" + store.ImportedName: ""}, "0.9"},
+		{"repositories, no format file", map[string]string{"main/.git": "", "dev/.git": ""}, "has no " + store.FormatFileName},
+		{"root repository in format 4", map[string]string{store.FormatFileName: "4\n", ".git": "", "main/.git": ""}, "no repository holds another"},
+	} {
+		dir := startFlipFolder(t, c.files)
+		before := startFlipTree(t, dir)
+		out, err := startKindChildRun(dir)
+		if err == nil || !strings.Contains(out, c.want) {
+			t.Errorf("%s: %v, want refused saying %q\n%s", c.name, err, c.want, out)
+		}
+		if after := startFlipTree(t, dir); !slices.Equal(before, after) {
+			t.Errorf("%s: the refused start changed the folder: %v, was %v", c.name, after, before)
+		}
+	}
+}
+
+// A start on an empty folder makes a new wiki: its format file says 4,
+// and main/ is a repository.
+func TestStartNewWikiFileThenMainThroughStart(t *testing.T) {
+	startFlipSkipNoGit(t)
+	dir := t.TempDir()
+	if out, err := startKindChildRun(dir); err != nil {
+		t.Fatalf("start: %v\n%s", err, out)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName)); err != nil || string(b) != "4\n" {
+		t.Errorf("format file %q, %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "main", ".git", "HEAD")); err != nil {
+		t.Errorf("main's repository: %v", err)
+	}
+}
+
+// startFlipTree: every path in dir (wiki rels, A–Z) outside .git
+// folders.
+func startFlipTree(t *testing.T, dir string) []string {
+	t.Helper()
+	var rels []string
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		rel, _ := filepath.Rel(dir, p)
+		rels = append(rels, rel)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rels
+}

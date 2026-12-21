@@ -11,10 +11,13 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // ErrFolderTaken: the wiki folder's lock is held by another (LockFolder):
@@ -35,21 +38,39 @@ func (e storeError) Error() string { return string(e) }
 
 // TakeFolderLock: the start takes the wiki folder's lock (LockFolder) and
 // keeps it on the store for the life of the process, before anything of
-// the start mends or writes (StartKind's mendPackIndex): ErrFolderTaken
-// stops the start. Another error where the lock can't be had (no flock, a
-// file system without locks): the start goes on without it, and what only
-// a lone Zonewiki may do is not done. Taken again by a store that holds
-// it, it keeps the one it has.
+// the start mends or writes: ErrFolderTaken stops the start, and so does
+// any other lock that can't be had (folderLockErr), but on a system or a
+// file system without file locks, where the start goes on without it,
+// logged, and what only a lone Zonewiki may do is not done. Taken again
+// by a store that holds it, it keeps the one it has.
 func (st *Store) TakeFolderLock() error {
 	if st.folderLock != nil {
 		return nil
 	}
 	f, err := LockFolder(st.Cfg.Data)
 	if err != nil {
-		return err
+		return folderLockErr(err)
 	}
 	st.folderLock = f
 	return nil
+}
+
+// folderLockErr: what the start does with err, why LockFolder failed
+// (F14): nil, logged, where locking is unsupported (errors.ErrUnsupported:
+// no flock, ENOTSUP, ENOSYS); ErrFolderTaken as it is; any other error
+// refuses, since zonewiki format and a second Zonewiki on the folder rely
+// on the lock.
+func folderLockErr(err error) error {
+	switch {
+	case errors.Is(err, errors.ErrUnsupported):
+		oplog.Logf("the wiki folder's lock can't be had: this system or file system has no file locks (%v); starting without it", err)
+		return nil
+	case errors.Is(err, ErrFolderTaken):
+		return err
+	}
+	return fmt.Errorf("the wiki folder's lock can't be had (%v): zonewiki format and a second Zonewiki on the folder rely "+
+		"on it, so the start doesn't go on without it. Mend that (the folder, its owner and mode, a file system that "+
+		"locks) and start again", err)
 }
 
 // StartKind: what a start does with the wiki's users (Store.StartKind).
@@ -87,6 +108,8 @@ func (st *Store) StartKind() (StartKind, error) {
 	}
 	s := st.Settings()
 	switch {
+	case format == ReposFormat && s.Users == nil:
+		return NotNamed, st.reposLostUsers()
 	case format >= SpacesFormat && s.Users != nil:
 		return Named, nil
 	case format >= SpacesFormat:
@@ -96,6 +119,34 @@ func (st *Store) StartKind() (StartKind, error) {
 		return NameNow, st.HadUsersBefore()
 	}
 	return NotNamed, st.lostUsers()
+}
+
+// reposLostUsers: why a wiki in ReposFormat whose settings name no user
+// lost its users' file: the users' folder (~/) is there, or a made
+// space's folder (a store the table keys but main, or a repository no
+// one's at the root); nil with main alone, or nothing: a wiki not named
+// yet (NotNamed). An error where a folder can't be looked at.
+func (st *Store) reposLostUsers() error {
+	at, err := storeRepoIn(st.Cfg.Data, string(mainStore))
+	if err != nil {
+		return fmt.Errorf("%s in %s can't be looked at (%v), to see whether the wiki had users: make it readable", at, st.Cfg.Data, err)
+	}
+	if at == "" {
+		keys, err := st.storeKeys()
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(keys, func(k storage.StoreKey) bool { return k != mainStore }); i >= 0 {
+			at = string(keys[i])
+		}
+	}
+	if at == "" {
+		return nil
+	}
+	return fmt.Errorf("the wiki's files are in format %d (%s), and its settings file %s names no user, but %s is there, "+
+		"as a wiki with users keeps its users' spaces (~/) and its made spaces: the users' file is lost. "+
+		"Restore %s from a backup, or add a user (zonewiki user add NAME)",
+		ReposFormat, FormatFileName, people.ConfigName(), at, people.ConfigName())
 }
 
 // HadUsersBefore: why a wiki in format 0 or 1 whose settings name users

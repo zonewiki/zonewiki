@@ -1,11 +1,17 @@
 package store
 
 import (
+	"errors"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 )
 
 // A space removed while a first write to another space makes its store:
@@ -40,5 +46,252 @@ func TestRescanRetriesAfterFirstWriteMadeStore(t *testing.T) {
 	keys := takeFolderKeys(st)
 	if slices.Contains(keys, "dev") || !slices.Contains(keys, "plans") || !made {
 		t.Errorf("keys %v (first write made: %v), want plans and not dev", keys, made)
+	}
+}
+
+// startFolderStore: a store of its own on a folder holding the space dev
+// listed in its file, the format file saying format where it isn't ""
+// and the entries (wiki rels: one ending in .git or / a folder, else a
+// file), git on where git is installed; taken (TakeFolder), its error.
+func startFolderStore(t *testing.T, format string, entries ...string) (*Store, error) {
+	t.Helper()
+	st := testStore(t, nil)
+	_, err := exec.LookPath("git")
+	st.Cfg.Caps.History = err == nil
+	files := map[string]string{people.SpaceFileName("dev"): "title = Dev\n"}
+	if format != "" {
+		files[FormatFileName] = format
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e, ".git") && st.Cfg.Caps.History {
+			startFolderGitInit(t, filepath.Join(st.Cfg.Data, filepath.FromSlash(strings.TrimSuffix(e, ".git"))))
+			continue
+		}
+		if strings.HasSuffix(e, ".git") || strings.HasSuffix(e, "/") {
+			if err := os.MkdirAll(filepath.Join(st.Cfg.Data, filepath.FromSlash(e)), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		files[e] = "x\n"
+	}
+	for rel, text := range files {
+		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st, st.TakeFolder(st.Cfg)
+}
+
+// startFolderGitInit: an empty repository made in dir (git init).
+func startFolderGitInit(t *testing.T, dir string) {
+	t.Helper()
+	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init %s: %v %s", dir, err, out)
+	}
+}
+
+// startFolderRoot: the entries at the root of st's folder, A–Z.
+func startFolderRoot(t *testing.T, st *Store) []string {
+	t.Helper()
+	es, err := os.ReadDir(st.Cfg.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range es {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// A .git at the root of a wiki in format 4, or of a new one (which the
+// start makes format 4), refuses the start once, for the root: no
+// repository holds another. Nothing is written.
+func TestStartRefusesRootGitFormat4(t *testing.T) {
+	for _, format := range []string{"4\n", ""} {
+		st, err := startFolderStore(t, format, ".git", "main/.git")
+		if err != nil && format == "" {
+			continue // a folder without the file, with main/.git: TakeFolder's refusal (splitWikiError)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := startFolderRoot(t, st)
+		if err := st.StartFolderError(); err == nil || !strings.Contains(err.Error(), "no repository holds another") {
+			t.Errorf("format %q: %v, want the root's .git refused", format, err)
+		}
+		if after := startFolderRoot(t, st); !slices.Equal(before, after) {
+			t.Errorf("format %q: root %v, was %v", format, after, before)
+		}
+	}
+	st, err := startFolderStore(t, "", ".git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.StartFolderError(); err == nil || !strings.Contains(err.Error(), "no repository holds another") {
+		t.Errorf("a new wiki with a root .git: %v, want refused", err)
+	}
+}
+
+// A wiki in format 4 whose settings name no user is refused where it
+// shows it had users: the users' folder (~/), a made space's folder (a
+// listed one, or a repository no one's); with main alone, or nothing,
+// it is a wiki not named yet (NotNamed).
+func TestStartLostUsersFormat4(t *testing.T) {
+	for _, c := range []struct {
+		entries []string
+		lost    bool
+	}{
+		{[]string{"main/.git"}, false},
+		{nil, false},
+		{[]string{"main/.git", "~/alice/home/.git"}, true},
+		{[]string{"main/.git", "dev/.git"}, true},
+		{[]string{"main/.git", "dev/"}, true},
+		{[]string{"main/.git", "old/.git"}, true},
+	} {
+		st, err := startFolderStore(t, "4\n", c.entries...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.StartFolder(st.Settings()); err != nil {
+			t.Fatalf("%v: StartFolder: %v", c.entries, err)
+		}
+		kind, err := st.StartKind()
+		switch {
+		case c.lost && (err == nil || !strings.Contains(err.Error(), "names no user")):
+			t.Errorf("%v: %v, %v; want the users' file said lost", c.entries, kind, err)
+		case !c.lost && (err != nil || kind != NotNamed):
+			t.Errorf("%v: %v, %v; want NotNamed", c.entries, kind, err)
+		}
+	}
+}
+
+// A new wiki (an empty folder) gets its format file first, then main's
+// repository as a first write makes a store: a stop between the two
+// (here at the store's making) leaves the file and no main/, and the
+// next start, finding nothing but .zone and the file, completes it.
+func TestStartNewWikiFileThenMain(t *testing.T) {
+	st, err := startFolderStore(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Steps = func(step Step, l Landing) error {
+		if step == stepMakeStore {
+			return errors.New("stop")
+		}
+		return nil
+	}
+	if err := st.StartFolder(st.Settings()); err == nil {
+		t.Fatal("StartFolder went on past the stop")
+	}
+	if n, err := st.ReadWikiFormat(); n != ReposFormat || err != nil {
+		t.Errorf("format %d, %v; want %d written before main", n, err, ReposFormat)
+	}
+	if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", FormatFileName}) {
+		t.Errorf("root %v after the stop, want the format file and .zone", got)
+	}
+	st.Steps = nil
+	startNewWikiCompletes(t, st)
+}
+
+// startNewWikiCompletes: the start of st (StartFolder, StartKind)
+// leaves main/ a repository, a key of SpaceStores, a wiki not named, and
+// .zone/tmp empty.
+func startNewWikiCompletes(t *testing.T, st *Store) {
+	t.Helper()
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	if st.Layout() != place.SpaceStores || !slices.Contains(takeFolderKeys(st), "main") {
+		t.Errorf("layout %v, keys %v; want SpaceStores with main", st.Layout(), takeFolderKeys(st))
+	}
+	if git, err := history.HasGitDir(filepath.Join(st.Cfg.Data, "main")); st.Cfg.Caps.History && (!git || err != nil) {
+		t.Errorf("main/.git: %v, %v", git, err)
+	}
+	if kind, err := st.StartKind(); kind != NotNamed || err != nil {
+		t.Errorf("StartKind %v, %v; want NotNamed", kind, err)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A wiki in format 4 with nothing but .zone and its format file (a start
+// stopped after it wrote the file) is a new wiki the start completes.
+func TestStartOnlyFormatFileIsNewWiki(t *testing.T) {
+	st, err := startFolderStore(t, "4\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	startNewWikiCompletes(t, st)
+	if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", FormatFileName, "main"}) {
+		t.Errorf("root %v", got)
+	}
+}
+
+// A start without users makes main only where nothing else is: a format
+// 4 wiki with another entry and no main/ gets none made (a main lost is
+// not covered over by an empty one).
+func TestStartFormat4WithEntriesMakesNoMain(t *testing.T) {
+	st, err := startFolderStore(t, "4\n", "notes.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "main")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("main/ made: %v", err)
+	}
+}
+
+// Each entry at the root of a format 4 wiki that is no store's place (a
+// file, a folder of no space listed) is said once in the log at the
+// start; a repository of no one's is said by the scan, once.
+func TestStartNoOnesEntryLogged(t *testing.T) {
+	st, err := startFolderStore(t, "4\n", "main/.git", "notes.txt", "stuff/", "old/.git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withUsers(t, st, "alice")
+	var started error
+	log := finishStderr(t, func() { started = st.StartFolder(st.Settings()) })
+	if started != nil {
+		t.Fatal(started)
+	}
+	for _, name := range []string{"notes.txt", "stuff", "old"} {
+		if n := strings.Count(log, filepath.Join(st.Cfg.Data, name)+" "); n != 1 {
+			t.Errorf("%s said %d times in %q, want once", name, n, log)
+		}
+	}
+	for _, name := range []string{"main", ".zone", FormatFileName} {
+		if strings.Contains(log, filepath.Join(st.Cfg.Data, name)+" ") {
+			t.Errorf("%s said in %q", name, log)
+		}
+	}
+}
+
+// The start clears the temp folders of stores a stop cut off on their
+// first write (.zone/tmp/store-*), and nothing else there.
+func TestStartClearsStoreTemps(t *testing.T) {
+	st, err := startFolderStore(t, "4\n", "main/.git", ".zone/tmp/store-123/store/.git", ".zone/tmp/other/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withUsers(t, st, "alice")
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(st.StatePath("tmp/store-123")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("store-123: %v, want cleared", err)
+	}
+	if _, err := os.Lstat(st.StatePath("tmp/other")); err != nil {
+		t.Errorf("other: %v, want kept", err)
 	}
 }

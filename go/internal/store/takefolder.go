@@ -110,7 +110,7 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 // store, its spaces would read as not there and a start would make one
 // repository of them all. An error too where a folder can't be looked at.
 func (st *Store) splitWikiError() error {
-	if at, err := storeRepoIn(st.Cfg.Data); at != "" || err != nil {
+	if at, err := storeRepoIn(st.Cfg.Data, ""); at != "" || err != nil {
 		return formatMissing(st.Cfg.Data, at, err)
 	}
 	return nil
@@ -119,9 +119,10 @@ func (st *Store) splitWikiError() error {
 // storeRepoIn: the first entry of the folder data that says it keeps a
 // store per space: the users' folder of SpaceStores (~/), or a store's
 // folder at its top with its own repository (main/.git, a space's); ""
-// where none does. An error, with the entry, where one can't be looked
-// at: never read as none.
-func storeRepoIn(data string) (string, error) {
+// where none does; the store except's folder ("": none) is not looked
+// at. An error, with the entry, where one can't be looked at: never read
+// as none.
+func storeRepoIn(data, except string) (string, error) {
 	users, _ := place.SpaceStores.UsersFolder()
 	if _, err := os.Lstat(filepath.Join(data, filepath.FromSlash(users))); !errors.Is(err, fs.ErrNotExist) {
 		return users, err
@@ -131,6 +132,9 @@ func storeRepoIn(data string) (string, error) {
 		return ".", err
 	}
 	for _, f := range storeFoldersIn(top, "", "") {
+		if f.key == except {
+			continue
+		}
 		if git, err := history.HasGitDir(filepath.Join(data, filepath.FromSlash(f.key))); git || err != nil {
 			return f.key, err
 		}

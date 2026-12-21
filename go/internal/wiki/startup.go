@@ -24,35 +24,57 @@ import (
 	"zonewiki/internal/store"
 )
 
-// OpenFolder: the settings (the environment's and the wiki's settings file),
-// then the wiki's folder checked before Zonewiki writes anything in it, and
-// the uploads' folder made; it returns the settings file.
+// OpenFolder: the settings (the environment's and the wiki's settings
+// file), then the folder taken (TakeFolder, which only reads) and its
+// lock (lockFolder) before anything is said of it or written there, then
+// the folder checked (folderError); it returns the settings file.
 func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	c, s, err := wk.Store.LoadConfig(store.Environ)
 	if err != nil {
 		Fatal(err)
 	}
 	c.Init = c.Init || initWiki
-	if err := wk.Store.TakeFolder(c); err != nil {
-		Fatal(err)
+	taken := wk.Store.TakeFolder(c) // sets Cfg, which names the folder the lock is of
+	wk.lockFolder()
+	if taken != nil {
+		Fatal(taken)
 	}
 	if err := wk.folderError(); err != nil {
 		Fatal(err)
 	}
-	_ = os.Mkdir(wk.Store.Cfg.Uploads, 0o777)
 	return s
 }
 
-// folderError: why Zonewiki doesn't use the wiki's folder, asked before it
-// writes anything there (.zone/, _assets/), so a folder it won't use is
-// left as it was: first a format cut off in its switch
-// (store.FormatCutOffIn: only zonewiki format may open it, and the
-// checks after it would speak of the .git it moved away), then the
-// store's own check (storesCheck; under SpaceStores once its stores are
-// read, StartFromSettings), then the start's (StartFolderError: the
-// other store's wiki there, an import cut off, a new wiki's files).
+// lockFolder: the folder's lock (TakeFolderLock), first of all: a second
+// Zonewiki on the folder, or a zonewiki format running there, stops the
+// start here, before it mends or writes anything beside it; so does a
+// lock that can't be had, but on a system without file locks, where the
+// start goes on without it, logged (F14).
+func (wk *Wiki) lockFolder() {
+	switch err := wk.Store.TakeFolderLock(); {
+	case errors.Is(err, store.ErrFolderTaken):
+		Fatal(fmt.Errorf("another Zonewiki is running on %s (it holds the folder's lock): one Zonewiki per folder, stop that one first", wk.Store.Cfg.Data))
+	case err != nil:
+		Fatal(err)
+	}
+}
+
+// folderError: why Zonewiki doesn't use the wiki's folder, asked under
+// its lock before it writes anything there but the cut-off temp files of
+// .zone-format it drops (design-6e section 2, S3 and S4): a move into
+// spaces/ cut off (cutOffMove), then the format (store.FormatRefusalIn:
+// only format 4, or none for a new wiki, goes on), then for a new wiki,
+// one store until its start makes it format 4, the store's own check
+// (storesCheck; under SpaceStores once its stores are read,
+// StartFromSettings), then the start's (StartFolderError: the other
+// store's wiki there, a .git at the root, an import cut off, a new
+// wiki's files).
 func (wk *Wiki) folderError() error {
-	if err := store.FormatCutOffIn(wk.Store.Cfg.Data); err != nil {
+	wk.Store.DropFormatTemps()
+	if err := wk.cutOffMove(); err != nil {
+		return err
+	}
+	if err := store.FormatRefusalIn(wk.Store.Cfg.Data); err != nil {
 		return err
 	}
 	if wk.Store.Layout() != place.SpaceStores {
@@ -74,28 +96,18 @@ func (wk *Wiki) storesCheck() error {
 	return up.Check(context.Background())
 }
 
-// StartFromSettings: the settings file taken and the wiki's stores read
-// from its folders by them (StartStores: a scan that fails stops the
-// start), the wiki's format checked
-// (a newer one stops the start) and what the start does with its users
-// (startKind: a wiki whose users were lost, or that had users in a layout
-// only Zonewiki 0.8 takes on, stops it), before git is set up; and the
-// links of admins demoted and the connections of users removed while
-// Zonewiki was down ended where it has users (where it is named now,
-// every user's, and a sweep that fails stops the start). It returns the format the
-// wiki was in and what MakeReady does with its users.
-//
-// First of all the folder's lock (TakeFolderLock): a second Zonewiki on the
-// folder stops here, before it mends or writes anything beside the running
-// one; where the lock can't be had, the start goes on without it, logged.
+// StartFromSettings: the wiki's stores read from its folders by the
+// settings, a new wiki made format 4 with its main store first
+// (StartFolder: a scan that fails stops the start), the wiki's format and
+// what the start does with its users (startKind: a wiki whose users were
+// lost stops it), before git is set up; and the links of admins demoted
+// and the connections of users removed while Zonewiki was down ended
+// where it has users (where it is named now, every user's, and a sweep
+// that fails stops the start). It returns the format the wiki is in and
+// what MakeReady does with its users. OpenFolder took the folder's lock
+// and checked it before.
 func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
-	switch err := wk.Store.TakeFolderLock(); {
-	case errors.Is(err, store.ErrFolderTaken):
-		Fatal(fmt.Errorf("another Zonewiki is running on %s (it holds the folder's lock): one Zonewiki per folder, stop that one first", wk.Store.Cfg.Data))
-	case err != nil:
-		oplog.Logf("the wiki folder's lock can't be had (%v): starting without it", err)
-	}
-	if _, err := wk.Store.StartStores(s); err != nil { // the folders no one's: the scan logs them, left as they are
+	if err := wk.Store.StartFolder(s); err != nil { // the folders no one's: logged, left as they are
 		Fatal(err)
 	}
 	wk.Store.WarnNoLoginIgnored(nil, s)
@@ -351,15 +363,10 @@ func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
 	}
 }
 
-// startKind: what StartFromSettings asks of the wiki before git is set up:
-// the temp files of a cut-off write of .zone-format dropped, a move into
-// spaces/ cut off (cutOffMove), its format (CheckWikiFormat) and what the
-// start is to do with its users (StartKind); an error stops the start.
+// startKind: what StartFromSettings asks of the wiki before git is set
+// up: its format (CheckWikiFormat) and what the start is to do with its
+// users (StartKind); an error stops the start.
 func (wk *Wiki) startKind() (int, store.StartKind, error) {
-	wk.Store.DropFormatTemps()
-	if err := wk.cutOffMove(); err != nil {
-		return 0, store.NotNamed, err
-	}
 	format, err := wk.Store.CheckWikiFormat()
 	if err != nil {
 		return format, store.NotNamed, err

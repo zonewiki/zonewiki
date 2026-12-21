@@ -38,14 +38,16 @@ const TabsFormat = 3
 // older format refuses the wiki instead of misreading it (CheckWikiFormat).
 // Format 1 is the first; 2 (SpacesFormat): with users, a user's and a
 // group's pages are in spaces/, not in private/ and groups/ (Zonewiki 0.8
-// moved them); 3 (TabsFormat): the views' tabs are data. The naming at a
-// reload writes it, the step having run at the process's start.
-const WikiFormat = TabsFormat
+// moved them); 3 (TabsFormat): the views' tabs are data; 4 (ReposFormat):
+// each space is a repository of its own. A start serves format 4 alone
+// and refuses the others (FormatRefusalIn); zonewiki format takes a wiki
+// in format 3 there.
+const WikiFormat = ReposFormat
 
 // ReposFormat: the format in which each space is its own repository at
 // the wiki's root under its key (place.SpaceStores), as zonewiki format
-// (go/format.go, design-6c) leaves a wiki. Not WikiFormat yet: no start
-// serves it until step 6e wires the format in.
+// (go/format.go, design-6c) leaves a wiki and a new wiki's start writes
+// it (StartFolder).
 const ReposFormat = 4
 
 // FirstFormat: the format a wiki not named yet is noted as when it is new

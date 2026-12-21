@@ -256,7 +256,7 @@ func (r *repo) spacesReposError() error {
 		return nil
 	}
 	data := r.dir()
-	at, err := storeRepoIn(data)
+	at, err := storeRepoIn(data, "")
 	switch {
 	case err != nil:
 		return fmt.Errorf("%s in %s can't be looked at (%v), so whether the wiki keeps a repository per space can't "+

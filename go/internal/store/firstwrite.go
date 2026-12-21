@@ -221,7 +221,7 @@ func (st *Store) storeMadeIn(key storage.StoreKey, l Landing) (tmp, made string,
 	if err := os.MkdirAll(root, 0o777); err != nil {
 		return "", "", err
 	}
-	if tmp, err = os.MkdirTemp(root, "store-"); err != nil {
+	if tmp, err = os.MkdirTemp(root, storeTempPrefix+"*"); err != nil {
 		return "", "", err
 	}
 	made = filepath.Join(tmp, "store")
