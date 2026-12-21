@@ -39,8 +39,8 @@ def test_space_links_top_a_link_to_the_top_stays_the_main_spaces(client, wiki):
     """[[/main/idea]] on dev's page, a link from the wiki's top, means the
     main space's idea on purpose (from dev a bare [[idea]] names dev's): its
     link opens main/idea's editor, not one of dev's, and neither that page's
-    save nor a save posted as dev/idea's first, with the link named, points
-    the link into dev."""
+    save nor a save posted as dev/idea's first, with the link named, nor a
+    relink to dev/idea points the link into dev."""
     sign_in(client, "alice")
     href = link_href(client, STANDUP, "idea")
     assert href.startswith("/page/main/idea") and "on=" not in href, href
@@ -51,11 +51,15 @@ def test_space_links_top_a_link_to_the_top_stays_the_main_spaces(client, wiki):
     resp = client.post("/api/save/main/idea", data={"content": "# Idea\n"}, headers=HOST)
     assert resp.status_code == 200 and (wiki / layout.page(layout.MAIN, "idea.md")).exists()
     assert "[[/main/idea|idea]]" in standup(wiki)
-    # An editor of dev/idea opened by hand, its first save naming the link: the link stays.
+    # An editor of dev/idea opened by hand, its first save naming the link (main/idea, what it
+    # carries), and a relink to dev/idea, there now: the link stays (mdtext.MaskTopLinks).
     (wiki / layout.page(layout.MAIN, "idea.md")).unlink()
-    resp = client.post(f"/api/save/{layout.space('dev', 'idea')}", data={"content": "# Idea\n", "link_on": STANDUP, "link_slug": "idea"}, headers=HOST)
-    assert resp.status_code == 200
-    assert "[[/main/idea|idea]]" in standup(wiki) and "dev/idea" not in standup(wiki)
+    resp = client.post(f"/api/save/{layout.space('dev', 'idea')}", data={"content": "# Idea\n", "link_on": STANDUP, "link_slug": "main/idea"}, headers=HOST)
+    assert resp.status_code == 200 and (wiki / layout.space("dev", "idea.md")).exists()
+    assert "[[/main/idea|idea]]" in standup(wiki) and "dev/idea" not in standup(wiki), standup(wiki)
+    resp = client.post("/relink", data={"slug": "main/idea", "on": STANDUP, "target": layout.space("dev", "idea")}, headers=HOST)
+    assert resp.status_code != 303, resp.headers.get("Location")
+    assert "[[/main/idea|idea]]" in standup(wiki) and "dev/idea" not in standup(wiki), standup(wiki)
 
 
 def test_space_links_top_did_you_mean_points_the_link_at_the_page_elsewhere(client, wiki):

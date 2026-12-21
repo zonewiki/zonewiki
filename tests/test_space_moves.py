@@ -1048,6 +1048,8 @@ def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki
     (wiki / layout.page(layout.MAIN, "plans.md")).write_text("# Plans\n\nThe second version.\n")
     commit_all(wiki, f"Tidy up: move {ops}/run to {dev}/run, and main/plans")
     tool = mcp(client, "erin", "history")
+    web = review_changes(client, "erin")
+    assert f"| Move {ops}/run to {dev}/run |" not in tool and f"Move {ops}/run to {dev}/run" not in changes_what(web), tool
     row = next(line for line in tool.splitlines() if "plans" in line and "|" in line)
     assert f" | Tidy up: move {ops}/run to {dev}/run, and main/plans | main/plans" in row, row
     assert f"@{ops}" not in tool and f"@{dev}" not in tool, tool
@@ -1073,9 +1075,11 @@ def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
     tool = mcp(client, "carol", "history")
     web = review_changes(client, "carol")
     hist = review_history(client, "carol", "main/plans")
+    own = f"Edit {ops}/{name}"            # ops' second commit, as written
+    assert own not in changes_what(web) and f" | {own} | " not in tool and "Odd" not in tool + web, (changes_what(web)[:3], tool)
     said = f"Edit {ops}/{name} and main/plans"
     assert said in changes_what(web) and f" | {said} | main/plans" in tool, (changes_what(web)[:2], tool)
-    assert "main/plans" in hist and f"@{ops}" not in tool and "Odd" not in tool + web, tool
+    assert "main/plans" in hist and f"@{ops}" not in tool, tool
 
 
 def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):

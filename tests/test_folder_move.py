@@ -169,13 +169,14 @@ def test_an_empty_folder_name_is_refused_in_the_operations_words(client, wiki):
 def test_a_top_folder_spelt_as_the_wiki_folds_it_is_no_space(client, wiki):
     """A space's top is told by its name's exact bytes on format 4
     (place.StoreOf): opſ (ops as EqualFold folds it, ſ as s) names no
-    space, so its move, and that of a folder in it, answers the 404 of a
-    folder that isn't there, as it would with no ops at all; nothing of ops
-    moves, and its view offers no Move folder…"""
+    space, so its move, and that of a folder in it, answers 404 as zzqſ's
+    (whose fold names no space) does, telling nothing of ops; nothing of
+    ops moves, and its view offers no Move folder…"""
     commit(wiki, {layout.space("ops", "x.md"): "# X\n", layout.space("ops", "sub/y.md"): "# Y\n"})
     for folder in ("opſ", "opſ/sub"):
-        resp = move(client, folder, layout.MAIN, "elsewhere")
+        resp, none = move(client, folder, layout.MAIN, "elsewhere"), move(client, folder.replace("op", "zzq"), layout.MAIN, "elsewhere")
         assert resp.status_code == 404, (folder, resp.status_code, resp.headers.get("Location"))
+        assert resp.get_data() == none.get_data(), folder
     assert (wiki / layout.space("ops", "x.md")).exists() and (wiki / layout.space("ops", "sub/y.md")).exists()
     assert not (wiki / "main/elsewhere").exists()
     assert "Move folder…" not in client.get("/folder/opſ", headers=HOST).get_data(as_text=True)

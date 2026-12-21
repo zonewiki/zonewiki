@@ -729,6 +729,11 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     assert html.count('class="wikilink-hidden"') == 4, html
     for target in ("/page/dev", "/page/~/alice", "/page/product", "/page/ops"):
         assert f'href="{target}' not in html, target
+    # Rule 7, a production red (owner W2-E, wave2.txt): opened from dev/standup, whose link to it is
+    # from the top, the editor offers no "Make it a page of @dev" (/link-new leaves a top link be).
+    sign_in(client, "alice")
+    body = client.get("/edit/main/brand-new?from=group:dev&on=dev/standup", headers=HOST).get_data(as_text=True)
+    assert 'action="/link-new"' not in body and "Make it a page of @dev" not in body
 
 
 def test_new_page_asks_whom_it_is_for(client, wiki):
