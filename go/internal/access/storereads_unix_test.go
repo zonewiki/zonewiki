@@ -19,7 +19,7 @@ func TestUnseenAtTopRefusesPastASkippedPage(t *testing.T) {
 	if _, err := ac.UnseenAtTop(AsUser("alice")); err != nil {
 		t.Fatalf("listed whole: %v", err)
 	}
-	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "pipe.md"), 0o600); err != nil {
+	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "main", "pipe.md"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := ac.UnseenAtTop(AsUser("alice")); err == nil {

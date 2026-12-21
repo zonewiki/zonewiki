@@ -27,9 +27,7 @@ func movedGitAccess(t *testing.T) *Access {
 		t.Skip("no git")
 	}
 	ac, _ := configAccess(t, entriesUser("alice", "groups = dev\n")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	putTestFile(t, ac, "main/index.md", "# Home\n\nWelcome.\n")
 	storetest.GitOn(t, ac.Store)
 	return ac
 }
@@ -81,8 +79,8 @@ func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 	rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
 	msg := "Change list #secretboard"
 	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr("not json")})
-	sha := movedHeadSHA(t, ac)
-	if got, hidden := ac.HideCommitNames(AsUser("bob"), storage.VersionAt{ID: storage.Version(sha)}, msg, []string{rel}), MsgListChangedHidden.With().String(); got != hidden {
+	sha := storetest.HeadSHA(t, ac.Store, "dev")
+	if got, hidden := ac.HideCommitNames(AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, []string{rel}), MsgListChangedHidden.With().String(); got != hidden {
 		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
 	}
 	// In a wiki of its own (a registry before that didn't parse hides too),
@@ -90,7 +88,7 @@ func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 	// so the one above was hidden for the registry, not for the version.
 	ac = movedGitAccess(t)
 	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr(`{"lists":[{"name":"board"}]}`)})
-	if got := ac.HideCommitNames(AsUser("bob"), storage.VersionAt{ID: storage.Version(movedHeadSHA(t, ac))}, msg, []string{rel}); got != msg {
+	if got := ac.HideCommitNames(AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(storetest.HeadSHA(t, ac.Store, "dev"))}, msg, []string{rel}); got != msg {
 		t.Errorf("bob, a registry without the name: %q, want %q", got, msg)
 	}
 }
@@ -110,9 +108,9 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"lists":[{"name":"secretboard"}]}`), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	storetest.GitOn(t, ac.Store)
-	sha := movedHeadSHA(t, ac)
-	if p := strings.TrimSpace(ac.RunGit("log", "-1", "--format=%P", sha).Stdout); p != "" {
+	storetest.GitOn(t, ac.Store, "dev") // dev's folder, made by hand after the stores were read
+	sha := storetest.HeadSHA(t, ac.Store, "dev")
+	if p := strings.TrimSpace(storetest.GitIn(t, ac.Store, "dev", "log", "-1", "--format=%P", sha).Stdout); p != "" {
 		t.Fatalf("HEAD has parents %q, want a first commit", p)
 	}
 	rel, _ := ac.WikiRel(path)
@@ -125,7 +123,7 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 			if user == "alice" {
 				want = c.msg
 			}
-			if got := ac.HideCommitNames(AsUser(user), storage.VersionAt{ID: storage.Version(sha)}, c.msg, []string{rel}); got != want {
+			if got := ac.HideCommitNames(AsUser(user), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, c.msg, []string{rel}); got != want {
 				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
 			}
 		}
@@ -141,7 +139,7 @@ func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
 	ac := movedGitAccess(t)
 	rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
 	accessLandTexts(t, ac, "alice", "Add list #secretboard", map[string]*string{rel: ptr(`{"lists":[{"name":"secretboard"}]}`)})
-	sha := movedHeadSHA(t, ac)
+	sha := storetest.HeadSHA(t, ac.Store, "dev")
 	for _, c := range []struct{ msg, want string }{
 		{"Add list #board", "Add list #board"},
 		{"Add list #secretboard", MsgListChangedHidden.With().String()},
@@ -151,7 +149,7 @@ func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
 			if user == "alice" {
 				want = c.msg
 			}
-			if got := ac.HideCommitNames(AsUser(user), storage.VersionAt{ID: storage.Version(sha)}, c.msg, []string{rel}); got != want {
+			if got := ac.HideCommitNames(AsUser(user), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, c.msg, []string{rel}); got != want {
 				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
 			}
 		}
@@ -181,8 +179,8 @@ func TestTheHistorysPlaceIsTheLiveOne(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	withGroups(t, ac, nil, "alice:dev", "bob")
-	for _, rel := range []string{"index", "notes/x.md", "~/alice/home/x", "~/bob/home/x", "dev/x", "x_y/z", "~/ghost/home/x",
-		"spaces", "Spaces/~/Alice/x", "_tasks/tasks.json", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
+	for _, rel := range []string{"main/index", "main/notes/x.md", "~/alice/home/x", "~/bob/home/x", "dev/x", "x_y/z", "~/ghost/home/x",
+		"main/spaces", "~/Alice/Home/x", "main/_tasks/tasks.json", ".zone/config", "main/privately/alice/x", "main/groupsx/dev/x"} {
 		if ac.HistoryPlaceOf(rel) != ac.PlaceOf(rel) {
 			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
 		}
@@ -193,7 +191,7 @@ func TestTheHistorysPlaceIsTheLiveOne(t *testing.T) {
 		}
 	}
 	plain := testAccess(t, nil)
-	for _, rel := range []string{"private/alice/x", "groups/dev/x", "private"} {
+	for _, rel := range []string{"main/private/alice/x", "main/groups/dev/x", "main/private"} {
 		if !plain.HistoryPlaceOf(rel).Shared() || !plain.CanSeeInHistory(Asker{}, rel+".md") {
 			t.Errorf("without users %s isn't everyone's", rel)
 		}
@@ -210,10 +208,10 @@ func TestThePastInTheOldFoldersIsNoUsersNorSpaces(t *testing.T) {
 	ac := testAccess(t, nil)
 	withGroups(t, ac, nil, "alice:dev", "bob")
 	for rel, was := range map[string]place.Place{
-		"private/alice/x.md": {Kind: place.OfUser, Name: "alice"}, "Private/Alice/x.md": {Kind: place.OfUser, Name: "alice"},
-		"private/bob/../alice/x.md": {Kind: place.OfUser, Name: "alice"},
-		"groups/dev/x.md":           {Kind: place.OfSpace, Name: "dev"}, "Groups/DEV/x.md": {Kind: place.OfSpace, Name: "dev"},
-		"groups/dev/_tasks/files/abc/a.png": {Kind: place.OfSpace, Name: "dev"},
+		"main/private/alice/x.md": {Kind: place.OfUser, Name: "alice"}, "main/Private/Alice/x.md": {Kind: place.OfUser, Name: "alice"},
+		"main/private/bob/../alice/x.md": {Kind: place.OfUser, Name: "alice"},
+		"main/groups/dev/x.md":           {Kind: place.OfSpace, Name: "dev"}, "main/Groups/DEV/x.md": {Kind: place.OfSpace, Name: "dev"},
+		"main/groups/dev/_tasks/files/abc/a.png": {Kind: place.OfSpace, Name: "dev"},
 	} {
 		if got := ac.HistoryPlaceOf(rel); got == was || got != ac.PlaceOf(rel) {
 			t.Errorf("HistoryPlaceOf(%q) = %+v, want PlaceOf's %+v, not the old place's", rel, got, ac.PlaceOf(rel))
@@ -234,7 +232,8 @@ func TestThePastInTheOldFoldersIsNoUsersNorSpaces(t *testing.T) {
 func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	storetest.GitOn(t, ac.Store)
+	ac.Cfg.Caps.History = true
+	ac.GitSetup()
 	withGroups(t, ac, nil, "alice:kit", "bob")
 	rels := []string{"ſpaces/kit/x.md", "spaces/Kit/y.md", "ſpaces/~bob/z.md"}
 	for _, rel := range rels {
@@ -263,7 +262,7 @@ func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 			}
 		}
 	}
-	if !ac.CanSeeInHistory(AsUser("bob"), "kit/w.md") || !ac.CanSeeInHistory(AsUser("bob"), "Spaces/Kit/w.md") {
+	if !ac.CanSeeInHistory(AsUser("bob"), "spaces/kit/w.md") || !ac.CanSeeInHistory(AsUser("bob"), "Spaces/Kit/w.md") {
 		t.Error("an ASCII spelling of the group's folder isn't the group's")
 	}
 }

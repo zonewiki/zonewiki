@@ -71,21 +71,22 @@ func TestSafePathOpensNothingItCantJudge(t *testing.T) {
 func TestFolderMoveRefusedWhereThePagesCantBeListed(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"dev/a": "# A\n"})
-	if err := ac.FolderMoveRefused(AsUser("alice"), "dev", "ops"); err != nil {
+	ac := testAccess(t, map[string]string{"dev/notes/a": "# A\n"})
+	withGroups(t, ac, nil, "alice:dev")
+	if err := ac.FolderMoveRefused(AsUser("alice"), "dev/notes", "dev/later"); err != nil {
 		t.Fatalf("a folder listed whole: %v", err)
 	}
-	accessUnlistable(t, ac.Cfg.Data, "dev/z")
-	if err := ac.FolderMoveRefused(AsUser("alice"), "dev", "ops"); err == nil {
+	accessUnlistable(t, ac.Cfg.Data, "dev/notes/z")
+	if err := ac.FolderMoveRefused(AsUser("alice"), "dev/notes", "dev/later"); err == nil {
 		t.Error("a folder listed in part moves")
 	}
-	if paths, holds, _ := ac.FolderHolds("dev"); !holds {
+	if paths, holds, _ := ac.FolderHolds("dev/notes"); !holds {
 		t.Errorf("a folder listed in part holds nothing: %q", paths)
 	}
 }
 
 // unreadGuideFile: rel of the wiki in ac's folder written to hold text,
-// its folders made.
+// its folders made, and the stores read again (storeReadsStores).
 func unreadGuideFile(t *testing.T, ac *Access, rel, text string) {
 	t.Helper()
 	p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
@@ -93,6 +94,17 @@ func unreadGuideFile(t *testing.T, ac *Access, rel, text string) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	storeReadsStores(t, ac)
+}
+
+// storeReadsStores: ac's stores read again, so a space's or a user's
+// folder made by hand after they were read is a store, and what is put in
+// it is judged as its store reads it.
+func storeReadsStores(t *testing.T, ac *Access) {
+	t.Helper()
+	if _, err := ac.StartStores(ac.Settings()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -202,6 +214,7 @@ func TestAFolderTheGuidesCantListGuardsOnlyThePlacesThere(t *testing.T) {
 	carol := AsUser("carol")
 	unreadGuideFile(t, ac, "shed/a.md", "# A\n")
 	accessUnlistable(t, ac.Cfg.Data, "garden/deep")
+	storeReadsStores(t, ac)
 	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "garden/AGENTS.md")})
 	if !ac.GuideRefused(carol, "garden/z") {
 		t.Error("a member writes a page of a place whose guides can't all be listed")
@@ -267,11 +280,12 @@ func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	alice := AsUser("alice")
-	if target, _ := ac.SharedNewOffer(alice, "ideas", "private"); target != "~/alice/home/ideas" {
+	unreadGuideFile(t, ac, "~/alice/home/index.md", "# Mine\n") // alice's store, made with her first page
+	if target, _ := ac.SharedNewOffer(alice, "main/ideas", "private"); target != "~/alice/home/ideas" {
 		t.Fatalf("offered %q", target)
 	}
 	unreadGuideFile(t, ac, "~/alice/home/ideas.md/x.md", "# X\n")
-	if target, _ := ac.SharedNewOffer(alice, "ideas", "private"); target != "" {
+	if target, _ := ac.SharedNewOffer(alice, "main/ideas", "private"); target != "" {
 		t.Errorf("offered %q where the store can't tell", target)
 	}
 }
@@ -281,10 +295,11 @@ func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
 func TestFolderHoldsWhatTheStoreWontList(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"dev/a": "# A\n"})
-	if _, holds, _ := ac.FolderHolds("ops"); holds {
+	withGroups(t, ac, nil, "alice:dev")
+	if _, holds, _ := ac.FolderHolds("main/ops"); holds {
 		t.Fatal("a folder not there holds something")
 	}
-	if _, holds, _ := ac.FolderHolds("ops/.git"); !holds {
+	if _, holds, _ := ac.FolderHolds("main/ops/.git"); !holds {
 		t.Error("a folder the store won't list is taken for empty")
 	}
 }
@@ -294,8 +309,10 @@ func TestFolderHoldsWhatTheStoreWontList(t *testing.T) {
 func TestSeenFoldersRefusesPastAnUnlistedPlace(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
 	t.Parallel()
-	for _, under := range []string{"main/zz", "~/zz/home"} {
+	for _, under := range []string{"main/zz", "~/alice/home/zz"} {
 		ac := testAccess(t, map[string]string{"main/notes/a": "# A\n", "~/alice/home/a": "# A\n", "dev/a": "# A\n"})
+		withGroups(t, ac, nil, "alice:dev")
+		storeReadsStores(t, ac) // dev's and alice's folders, made with their pages before the stores
 		if _, err := ac.SeenFolders(AsUser("alice")); err != nil {
 			t.Fatalf("listed whole: %v", err)
 		}
