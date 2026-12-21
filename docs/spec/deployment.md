@@ -939,6 +939,8 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, and
 - `tasks-checked` — the mark that a start has checked the task files, so later starts skip it while git says they haven't changed (Storage in `docs/spec/tasks.md`)
 - `imported` — a line `zonewiki import` leaves, with its date and version: the folder is a wiki that was moved here (Moving a wiki, below)
 - `spaces-move.json` — the journal Zonewiki 0.8 kept of a move into `spaces/` it began; a start that finds it is refused, sent to 0.8, which finishes the move (`cutOffMove`, The move into spaces/, below)
+- `format/`, `format.json` — `zonewiki format`'s stage (`new/<key>/`, each space's repository as it will be; `state/`, the `.zone` it will have) and its journal (its step, `stage`, `switch` or `done`, the old head and the switch's renames), there only while a format runs or after one was cut off (The switch to format 4, below)
+- `archive/format-3/` — the wiki as it was before `zonewiki format`: `git/` its repository, `tree/` its other root entries, `state/` the `.zone` entries it had (all but `index/` and the lock files), `about.json` what went where (owner-only, as the archive's folders); never removed by Zonewiki (The switch to format 4, below)
 
 ### The SQLite store
 
@@ -971,6 +973,7 @@ A wiki without it is taken for a new one: Zonewiki takes nothing over from an ol
 | 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming moves nothing and writes 3: at a reload (/setup) itself, the step to format 3 (below) having run at the start; at a start through that step, the naming writing 2 |
 | 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki in format 1 that had users (The move into spaces/, below) |
 | 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1` (The step to format 3, below) |
+| 4 | Each space its own repository, in a folder at the root named by its key (`main/`, `dev/`, `~/alice/home/`), and none at the root, whose `.zone-format` is no longer in git; made by `zonewiki format` (The switch to format 4, below); no release serves it yet (`ReposFormat`; this release's `WikiFormat` is still 3) |
 
 **Why it is refused**: a newer Zonewiki changed files in ways this one would misread and then write over (an image rolled back after an upgrade).
 Start the newer Zonewiki again, or go back: revert, newest first, the commits that raised the number (`git log -- .zone-format`), and with them the steps they wrote.
@@ -1028,6 +1031,57 @@ An older Zonewiki refuses a wiki in format 3 (`CheckWikiFormat`), so it never mi
 `zonewiki format --unserved` (`go/format.go`, `go/formatstage.go`, `go/formatswitch.go`) builds the new layout in a stage (`.zone/format/`) beside the wiki, checks it (its first commits hold the old head's files; each staged state file, the settings, the connections, the links, the removed users' names and every `.json`, parses as its reader reads it, else a stop, exit 4), then **switches it into place by renames alone**: the renames go into its journal (`.zone/format.json`, still `stage`), the root `.zone-format` is written as 4 (the tombstone: no release before serves the folder from here), the journal says `switch`, and each rename runs in order: the old `.git` and every other root entry into `.zone/archive/format-3/` (`git/`, `tree/`), each staged repository to its space's key, each entry of the old `.zone` into the archive's `state/` and each staged one into `.zone`; the search index is removed (a start rebuilds it), `about.json` (owner-only) says what went where, the journal says `done`, the stage and the journal go. Nothing of the old wiki is deleted but the index.
 **A kill anywhere is finished by the next run**: in format 4 with a journal, `zonewiki format --unserved` takes the switch on from the journal (`resumeMain`), each rename as it finds it (the source gone and the target there is done; both there only where a later rename refilled the source or made folders above its target; anything else stops it, exit 5, naming both). A journal that can't be read or names a path outside the wiki's folder stops the resume (exit 5); a lost tombstone beside a journal, or a lost journal in format 4 with the stage still there, is refused (exit 3) with what to do, never read as an older format or as formatted already, and so is a format below 4 beside `.zone/archive/format-3/` (a tombstone lost with no journal: write 4 into `.zone-format`; a start there would make the root a repository over the spaces' own), or beside an archive that can't be looked for; a start refuses all of these too (`store.FormatCutOffIn`).
 **From the tombstone on there is no way back in the command**: a signal lets the switch finish, `--abort` is refused, and the settings commands (`user`, `group`, `space`, `config`; `user invite`, `reset` and `remove` hold it shared for the links, the removed users' names and the grants) refuse once they hold the settings lock (`formatCutOff`), which the format holds throughout and takes again to resume. Before it, `zonewiki format --abort` removes a stage cut off and its journal (exit 1 where either can't be removed), and a stop removes the stage itself (exit 4).
+
+**The command** (`zonewiki format --help`), on the wiki `ZONE_DATA` names, with no Zonewiki running there:
+
+```
+zonewiki format [--dry-run] [--rename OLD=NEW]... [--max-time DURATION] [--json] [--unserved]
+zonewiki format --status [--json]
+zonewiki format --abort
+```
+
+- `--unserved`: a real run needs it while no release serves format 4 (`usageError`, exit 2 without it); `--dry-run` checks, stages, reports and removes the stage, and changes nothing else.
+- `--rename OLD=NEW`: gives a space another name, once a space (`--rename ops=operations`; a private one as `~alice/diary=journal`); a space called `spaces`, `groups` or `home` (a private one `home`) is refused without one, as is a key another's is in another case.
+- `--max-time DURATION`: stops before the switch (exit 4) once the run has taken longer, and never begins the switch with less than a minute of it left.
+- `--json`: the summary as one object: `result` (`formatted`, `already`, `dry-run`, `refused`, `stopped`), `refused` (each `word` and `text`), `spaces` (each `old` folder and `key`), `pages`, `orphans`, `former` (0.7's top folders, laid out under `main/`), `renamed`, `links_rewritten`, `links_left` and the first of them, `watches_dropped`, `noshare_dropped`, `noshare_moved`, `drafts_archived`, `bytes_staged`, `seconds`; without it a line and a line each of these (`formatSummary`).
+- `--status`: `format N, journal STEP`, with `--json` `{"format": N, "journal": "none"|"stage"|"switch"|"done"}`; exit 0, 4 (cut off before the switch) or 5 (in it) to match.
+- Progress goes to stderr, a line every 1,000 files staged (`format: stage: 3000 of 10500 files`).
+
+| Exit | Means |
+|------|-------|
+| 0 | Formatted, in format 4 already, a dry run that nothing refuses, or nothing to abort |
+| 2 | Usage |
+| 3 | Refused before anything was written, every reason a line on stderr, `refused: <word>: <text>`, the word one of `running`, `store`, `format`, `git`, `aside`, `reserved`, `collision`, `no-users`, `space`, `owner`, `rename`, `disk`, `settings`, `special` |
+| 4 | Stopped before the switch (an error, a signal, `--max-time`): the stage removed, the wiki as it was |
+| 5 | Stopped in the switch: no release serves the folder; run it again, which takes it on |
+| 1 | Anything else (`--status` tells 4 from 5) |
+
+**What it checks first** (exit 3, nothing written; `check` in `go/format.go`): the folder's lock, which a server holds (any error taking it refuses), the git store (no `wiki.db`), the format (3; refused below 3 or above 4, with 0.8's `spaces-move.json`, or with `.zone/archive/format-3/` there already), git and the history (no merge, rebase, cherry-pick or revert under way, `git status` answering), no `aside/kept-*`, `.zone` and every root entry on the root's file system and the root writable (the switch renames them), every file readable, no pipe, socket or device, no link leaving the wiki, the spaces' files readable, the settings naming users, and free space for the stage (the files' size and a tenth).
+**What it lays out** (`reformat.NewPlan`): each space's files under its key, the main space's in `main/` (0.7's `private/` and `groups/` among them), a made space's in its name, a user's personal space's in `~/<user>/home/`, their others' in `~/<user>/<name>/`; a file no space keeps (an orphan) stays in the archive alone, named in the summary.
+Each page's links and uploads' addresses are rewritten to where their targets go (`reformat.Text`), the task files and registries as their lists move (`reformat.TasksFile`), `.zone`'s files re-keyed (`reformat.State`: the watch files, the settings' `noshare`, `imprint` and `privacy`, the drafts, the `tasks-checked` mark, a renamed space's file); what a start clears (`aside/<n>/`, `tmp/`, `imports/`), an orphan's draft and one past 30 days go to the archive alone.
+First it commits what is left uncommitted in the old repository ("Save N files before the format into one repository per space"), then gives each space a repository with one commit of its files, by Zonewiki, its key in a trailer so that no two share a sha ("Start this space's history"); the last change before it of each page goes into `.zone/last-change/` (What is in .zone/, above). The stage is checked against `git ls-files` of the old head before the switch begins: a file missing or one more stops the run (exit 4).
+
+**The archive** (`.zone/archive/format-3/`, owner-only): `git/` is the old `.git`, a plain repository that git reads without Zonewiki (`git --git-dir .zone/archive/format-3/git log`), `tree/` the old root's other entries as they were, `state/` the old `.zone`'s entries but `index/` and the lock files, and `about.json` the run's facts (`from`, `to`, `at`, the old `head`, the `version` that ran it) and every rename of the switch, `from` and `to`.
+Nothing of it is deleted by Zonewiki: who runs the host removes `tree/` (the worktree's size again) once the formatted wiki serves, `git/` too once its history is not wanted.
+
+**Going back** to format 3: restore the snapshot of the folder taken before the run (a host of many wikis takes one first); without one, by hand, with Zonewiki stopped: undo the renames of `about.json` last first (each `to` back to its `from`), write `3` into `.zone-format` (`git checkout -- .zone-format`, the old head's copy), and remove `.zone/format/`, where the undone renames put the spaces' repositories and the new `.zone`: what was written in the formatted wiki since is only there, so take it over by hand before. The search index is rebuilt at the next start.
+
+**The root `.zone-format` lost after the switch** reads as 0, "no file" (`ReadFormatFile`): no release refuses the folder then, and a start takes it for a wiki never named whose settings name users, and names it, making a repository at the root over the spaces' own (The data format, above). In format 4 it is in no repository, so nothing takes it back: write `4` into it again before anything starts there. With a format's journal still there, the format refuses and says so; without one it says "format 0", whose advice (start Zonewiki once on it) is wrong for such a folder: look for `.zone/archive/format-3/` first.
+
+**Time and disk, measured** (`scripts/formattiming.py`, 2026-12-21, on an NVMe disk with Btrfs, in the tools image): a wiki of 10,000 pages in 7 spaces (3 private; 9 repositories with two users' empty personal spaces), 300 tasks, 360 commits and 426 uploads of 2 GiB (random bytes, as photos don't compress); 10,438 files, 2.19 GB in the worktree, 4.4 GB in `.git`.
+
+| | Measured |
+|---|---|
+| The stage (the run's start to the tombstone) | 241 s: the files 100 s (about 10 ms a file, each written synced), then the repositories, the last-change table, `.zone` and the check 140 s |
+| The switch (the tombstone to the end) | 1.2 s |
+| The whole run | 242 s; a first run, beside a `git gc` the script's own commits had started, took 345 s |
+| The stage at its largest (`du`, each file's blocks counted) | 4.38 GB: the files (2.19 GB) and the repositories' objects (2.19 GB: blobs compress no further) |
+| The archive (`du`) | 6.6 GB: `git/` 4.4 GB, `tree/` 2.19 GB |
+
+On Btrfs the staged copy of a file shares its extents with the original (Go's `io.Copy` between two files is `copy_file_range`, which Btrfs makes a reflink): every one of 40 uploads looked at (`filefrag -v`) had, staged and in `tree/`, the same physical extents, flagged shared; what the stage costs there is about its objects alone, the worktree's size once more, and `tree/` costs next to nothing until a file is changed.
+On a file system without reflinks (ext4) the files are copied: the stage takes the worktree's size twice, more than the free space the format asks for (the files' size and a tenth), so a run there can fill the disk and stop (exit 4, the stage removed).
+Not measured: what a Btrfs qgroup quota counts (no `btrfs` tool and no root here); the free space the file system reported moved by other work on the same disk too, and isn't used.
+**The limit to plan for**: the stage grows with the files' number and size (here about 10 ms a file, and 140 s for the repositories of 2.2 GB); 30 minutes a tenant, `--max-time` two minutes below it, covers this wiki's run about seven times, and on a disk three times slower (a NAS) twice.
 
 ### Which writes are synced
 

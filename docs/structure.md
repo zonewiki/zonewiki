@@ -25,7 +25,7 @@ short (TestReadFirstDocsStaySmall).
 ├── Containerfile.tools     # Tools image: Go with gcc (race detector), Playwright + Chromium, the tests' Python packages, Node, ESLint and TypeScript, gitleaks, git, pngquant, gopls and ast-grep
 ├── compose.yaml            # Runs the prebuilt ghcr.io image, no checkout or build (docs/spec/deployment.md); compose.build.yaml builds from the checkout; compose.podman.yaml: rootless podman's userns keep-id (run.sh adds it)
 ├── run.sh                  # The helper: up/down/logs/update, user/config, build, test/e2e/bench/retrieval/binaries/leaks (CI runs these too), ask; bash 3.2-compatible (macOS)
-├── scripts/pack-vendor.sh  # Gzips the vendored bundles over 100 KB in a copy of public/ for release builds; scripts/tiptap-bundle/ builds Tiptap's
+├── scripts/pack-vendor.sh  # Gzips the vendored bundles over 100 KB in a copy of public/ for release builds; scripts/tiptap-bundle/ builds Tiptap's; formattiming.py times zonewiki format
 ├── .githooks/              # pre-commit refuses a secret (gitleaks; on with core.hooksPath .githooks); pre-push, post-commit, post-rewrite run the clone's own .git/hooks/ of the same name
 ├── .gitleaks.toml, .gitattributes  # gitleaks' rules (the generic key rule skips public/vendor/); LF endings for *.sh and .githooks/*
 ├── .env.example, .env      # Every setting, commented; your copy (gitignored)
@@ -48,6 +48,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   and the table of commands (main.go); each command in its file:
   user, group, config (commands.go, editing the settings file as
   settingsedit.go does), export and import (transfer.go, transferstate.go),
+  format (format*.go; its plan and rewrites: internal/reformat),
   eval (eval.go, `./run.sh eval`); version, health and licenses in
   main.go; the rest where main.go's table points (zonewiki
   manual: internal/web/help.go). Its tests are go/*_test.go, among them the guards
@@ -199,15 +200,14 @@ What each concern is built with (Tech Stack in `AGENTS.md` is the short form).
 | HTML views          | Go `html/template` in `go/internal/web/templates`, auto-escaped (Templates in `docs/spec/rendering.md`) |
 | Syntax highlight    | `highlight.js` (vendored in `public/vendor/`, no CDN) |
 | Math, diagrams      | KaTeX and Mermaid, vendored in `public/vendor/`, loaded by a page that has math or a diagram |
-| Fonts               | The system's sans for text; Source Serif 4 for headings, vendored in `public/vendor/source-serif/` (variable weight, Latin and Latin Extended) |
-| Styling             | Custom CSS (classless, semantic HTML); the look (warm paper and ink, a deep green accent, serif headings) is shared with zonewiki.com and Zonewiki CP's pages: its tokens are the `:root` variables at the top of `public/style.css` |
+| Fonts               | The system's sans for text; Source Serif 4 for headings, vendored in `public/vendor/source-serif/` |
+| Styling             | Custom CSS (classless, semantic HTML); the look (warm paper and ink, a deep green accent, serif headings) is shared with zonewiki.com and Zonewiki CP's pages (its tokens: public/ below) |
 | In-browser editor   | A `<textarea>` with live preview, or the visual editor on Tiptap |
 | Search              | BM25 in `go/internal/textsearch`, optionally fused with semantic search (`go/internal/semantic`; its model run in Go, `go/internal/encoder`); search modal (Ctrl+P) and `/search` |
 | Storage             | Plain `.md` files in `$ZONE_DATA` (tasks in `_tasks/*.json`) |
 | Container           | Compose with Podman or Docker (Ubuntu 26.04 LTS base image) |
 | Tests               | `go test` for the server's internals; pytest over HTTP against the server, Playwright in a browser |
 
-No build step for the browser code (no bundler: the server serves `public/` as it is).
 The binary carries `public/` and the docs too (`go:embed` in `zonefiles.go` at the root, a module `go/go.mod` takes from `../`), but a checkout's folders win, so an edit there needs no rebuild (What the binary holds in `docs/spec/deployment.md`).
 No database.
 Auth is optional (a password, or users; see Key Constraints).

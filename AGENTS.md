@@ -104,7 +104,7 @@ The test commands but `quick` run one at a time on a machine: a second one waits
 Zonewiki is at **http://localhost:5080**.
 The deployment's settings are in `.env` (gitignored, read once into `Cfg`); the wiki's own (users, MCP tokens …) in its settings file `.zone/config`, reloaded when it changes (`Settings()`).
 The wiki lives outside the repo, in `ZONE_DATA` (default `~/zonewiki`): pages at its root and in folders, uploads in `_assets/`, tasks in `_tasks/`, settings, indexes and caches in `.zone/` (`docs/spec/deployment.md`).
-Without the container: `(cd go && go build -o zonewiki .)` with Go 1.27 (`GOEXPERIMENT=simd` for full-speed semantic search); `zonewiki --help` lists the flags (written with two dashes), commands and environment.
+Without the container: `(cd go && go build -o zonewiki .)` with Go 1.27 (`GOEXPERIMENT=simd` for full-speed semantic search); `zonewiki --help` lists its flags (two dashes), commands (`format`: The switch to format 4, `docs/spec/deployment.md`) and environment.
 
 ### Asking about the code
 
