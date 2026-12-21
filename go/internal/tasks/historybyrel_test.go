@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/history"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // On two roots (Data/main, Data/dev under place.SpaceStores, each its
@@ -21,12 +21,9 @@ func TestHistoryByRelReadsATaskFileAtItsStoresHead(t *testing.T) {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/t": "first\n"})
-	tk.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	tk.Cfg.Caps.History = true
-	if err := tk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	if keys := tk.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) {
+	writeSpace(t, tk, "dev", "members = @dev:writes\n")
+	storetest.GitOn(t, tk.Store)
+	if keys := tk.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"dev", "main"}) {
 		t.Fatalf("HistoryKeys: %q", keys)
 	}
 	if text, ok := tk.taskFileAtHead("dev/t.md"); !ok || text != "first\n" {
@@ -64,11 +61,8 @@ func r5MarkSplit(t *testing.T) *Tasks {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	tk.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	tk.Cfg.Caps.History = true
-	if err := tk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	writeSpace(t, tk, "dev", "members = @dev:writes\n")
+	storetest.GitOn(t, tk.Store)
 	if keys := tk.HistoryKeys(); len(keys) != 2 {
 		t.Fatalf("HistoryKeys: %q", keys)
 	}
@@ -96,11 +90,8 @@ func TestR5MarkOfOneStoreIsTodaysFile(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	tk := testTasks(t, map[string]string{"a": "# A\n"})
-	tk.Cfg.Caps.History = true
-	if err := tk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
+	storetest.GitOn(t, tk.Store)
 	tk.markTasksChecked(true)
 	head := r5MarkHead(t, tk, "")
 	if got, err := os.ReadFile(tk.TasksCheckedPath()); err != nil || string(got) != "2 users=true head="+string(head)+"\n" {

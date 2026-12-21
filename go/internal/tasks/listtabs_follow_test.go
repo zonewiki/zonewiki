@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -76,7 +77,7 @@ func TestARenameKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	if got := listTabsFollowText(t, cn, bob); !strings.Contains(got, want) || strings.Contains(got, "board") {
 		t.Errorf("bob's registry:\n%s", got)
 	}
-	if got := x1LogNames(t, cn, 1); strings.Join(strings.Fields(got), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
+	if got := x1LogNames(t, cn, 1); strings.Join(strings.Fields(got), " ") != "Re-point links and pins to a renamed list ~/bob/home/_tasks/lists.json" {
 		t.Errorf("the tabs' commit:\n%s", got)
 	}
 }
@@ -139,6 +140,7 @@ func TestADeleteInAPrivateSpaceReachesItsUsersRegistry(t *testing.T) {
 	t.Parallel()
 	cn := spacesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	storetest.GitOn(t, cn.Store, "~/alice/home") // her registry committed by hand below
 	listsContentJournalList(t, cn, "todo")
 	alice := taskmodel.UserOwner("alice")
 	listTabsFollowWrite(t, cn, alice, "{\n  \"lists\": [],\n  \"pinned\": [\"private/journal/todo\", \"x\"],\n"+

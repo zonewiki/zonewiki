@@ -20,17 +20,20 @@ import (
 func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
-	writePages(t, cn, "plans", "notes/x", layouttest.Own("bob", "mine"))
-	for who, want := range map[string]string{"alice": "|notes", "dana": "|notes", "bob": layouttest.Own("bob"), "frank": ""} {
+	writePages(t, cn, "main/plans", "main/notes/x", layouttest.Own("bob", "mine"))
+	if _, err := cn.StartStores(cn.Settings()); err != nil { // bob's folder made by hand: his store, as a start reads it
+		t.Fatal(err)
+	}
+	for who, want := range map[string]string{"alice": "main", "dana": "main", "bob": layouttest.Own("bob"), "frank": ""} {
 		folders, err := cn.SeenFolders(access.AsUser(who))
 		if got := strings.Join(folders, "|"); err != nil || got != want {
 			t.Errorf("%s greps %q, want %q", who, got, want)
 		}
 	}
-	if _, ok := cn.UploadPlace(access.AsUser("bob"), "plans"); ok {
+	if _, ok := cn.UploadPlace(access.AsUser("bob"), "main/plans"); ok {
 		t.Error("an upload for a page of the main space kept for bob")
 	}
-	if p, ok := cn.UploadPlace(access.AsUser("alice"), "plans"); !ok || p != place.Everyone() {
+	if p, ok := cn.UploadPlace(access.AsUser("alice"), "main/plans"); !ok || p != place.Everyone() {
 		t.Errorf("alice's upload for plans: %+v %v", p, ok)
 	}
 	if p, ok := cn.UploadPlace(access.AsUser("bob"), layouttest.Own("bob", "mine")); !ok || !p.Personal() {
@@ -46,7 +49,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	writeSpace(t, cn, "everyone", "members = everyone\n") // no space's name: never read
 	writeSpace(t, cn, "all", "members = everyone\n")
 	writeSpace(t, cn, "devs", "members = @dev\n")
-	for slug, want := range map[string]bool{"plans": true, layouttest.Space("devs", "x"): false, layouttest.Space("all", "x"): false, layouttest.Own("bob", "x"): false} {
+	for slug, want := range map[string]bool{"main/plans": true, layouttest.Space("devs", "x"): false, layouttest.Space("all", "x"): false, layouttest.Own("bob", "x"): false} {
 		got := cn.TasksEveryReaderSees(cn.PlaceOf(slug), []string{task.ID})[task.ID] != nil
 		if got != want {
 			t.Errorf("%s: the shared task's title %v, want %v", slug, got, want)

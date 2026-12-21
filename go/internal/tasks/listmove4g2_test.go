@@ -13,12 +13,11 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -287,13 +286,9 @@ func TestListShareAcrossStoresSaysShareWordsInTheGroupsStore(t *testing.T) {
 	}
 	home := "~/alice/home"
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", home + "/c": "# C\n"})
-	tk.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", storage.StoreKey(home)})
-	tk.Cfg.Caps.History = true
-	if err := tk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	tk.HistoryKeys()
 	withGroups(t, tk, nil, "alice:dev")
+	storetest.GitOn(t, tk.Store)
+	tk.HistoryKeys()
 	ph := sharedtest.HoldPages(t, tk)
 	mustList(t, ph, tk, "alice", "gifts", true)
 	newTestTask(t, ph, tk, "alice", "Mine", false, "list", "private/gifts")

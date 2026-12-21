@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -105,6 +106,7 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
+	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "Water plants", true, "due_date", tasksyntax.IsoDay(cn.Today()), "rec_type", "weekly")
 	if listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))); len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || len(cn.TaskFiles.Open(access.AsUser("alice"))) != 1 {
@@ -160,6 +162,7 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 	for name, read := range map[string]func(*taskfiles.Store, access.Asker) []*access.Task{"Open": (*taskfiles.Store).Open, "All": (*taskfiles.Store).All} {
 		cn := testTasks(t, nil)
 		withUsers(t, cn, "alice")
+		storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 		var ids []string
 		ph := sharedtest.HoldPages(t, cn)
 		for i := range n {

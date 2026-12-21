@@ -36,6 +36,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -49,19 +50,27 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// testTasks gives the test tasks of their own: a store of a fresh folder
-// with these pages (slug → text; pages under secret/ are not for sharing)
-// and the settings testContent writes, and the main space's first list
-// written, as testContent does. The tasks' catch-up is bound as
+// testTasks gives the test tasks of their own, kept in a repository per
+// space (place.SpaceStores): a fresh folder made a wiki as a start makes
+// a new one (StartFolder), the settings testContent writes (pages under
+// main/secret/ are not for sharing) and the main space's first list
+// written, then these pages put in it by hand (wiki rel without .md →
+// text: main/x, dev/x, ~/alice/home/x); a rel in no store's folder fails
+// the test, as wikitest.New's. The tasks' catch-up is bound as
 // content.New binds it; of the store's hooks, a commit marks the task
 // files (NoteTaskCommit) and a change of the settings ends the grants of
-// users gone; a task written tells no one. There are no pages. When the
-// test ends, what it still had running has ended, as Wiki.Settle waits
-// for it.
+// users gone; a task written tells no one. No git: storetest.GitOn turns
+// it on. When the test ends, what it still had running has ended, as
+// Wiki.Settle waits for it.
 func testTasks(t testing.TB, pages map[string]string) *Tasks {
 	t.Helper()
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
 	var tk *Tasks
-	st, err := store.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
 				tk.NoteTaskCommit(c.Changed, c.Sha)
@@ -75,8 +84,21 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 	sh := shared.New(st, func(paths []string) error { return tk.CatchUpTasks(paths) })
 	tk = New(sh, Hooks{TaskWritten: func(TaskWrite) {}})
 	t.Cleanup(func() { settleTasks(tk) })
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	if err := tk.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
+	}
+	storetest.PagesInStores(t, st, pages)
+	for rel, text := range pages {
+		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return tk
 }
@@ -117,10 +139,7 @@ func askDigest(t *testing.T, err error) string {
 func b3cTaskFilesWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
 		layouttest.TaskUpload(layouttest.Own("alice"), "t-alice", "scan.png"): storeText("PNG"),
 		layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "spec.txt"):   storeText("spec"),
@@ -136,13 +155,12 @@ func b3cTaskFilesWiki(t *testing.T) *Tasks {
 func carryTaskWiki(t *testing.T) (cn *Tasks, id string, folder func(owner taskmodel.Owner) string) {
 	t.Helper()
 	cn = taskMoveWiki(t)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	cn.WithPagesLocked(func(ph shared.PagesHeld) { id = newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board").ID })
 	folder = func(owner taskmodel.Owner) string {
-		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OneStore.OwnerFolder(owner), id)))
+		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.SpaceStores.OwnerFolder(owner), id)))
 	}
-	put := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SharedOwner()), id), "scan.png")))
+	put := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.SpaceStores.OwnerFolder(taskmodel.SharedOwner()), id), "scan.png")))
 	storeByHandAt(t, cn, put, "scan")
 	return cn, id, folder
 }
@@ -155,7 +173,8 @@ func carryToGarden(t *testing.T, cn *Tasks, id string) error {
 
 // catchUpCommit: the commit rev's author, subject and Task trailers, one a line.
 func catchUpCommit(cn *Tasks, rev string) string {
-	return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an%n%s%n%(trailers:key=Task,valueonly)", rev).Stdout)
+	out, _ := exec.Command("git", "-C", filepath.Join(cn.Cfg.Data, "main"), "log", "-1", "--format=%an%n%s%n%(trailers:key=Task,valueonly)", rev).Output()
+	return strings.TrimSpace(string(out))
 }
 
 // catchUpLeftover: alice's create of "second" in the team list is written
@@ -252,7 +271,7 @@ func fileText(t *testing.T, path string) string {
 // foldersOnStores: run on a content kept in git's store and, under the
 // tag sqlitestore, in the SQLite store (store.OpenerInUse() with
 // writersSQLiteOpen, put back after),
-// alice its user. Not parallel: store.OpenerInUse() is the process's.
+// alice its user, the space garden hers. Not parallel: store.OpenerInUse() is the process's.
 func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
 	for _, name := range []string{"git", "sqlite"} {
 		t.Run(name, func(t *testing.T) {
@@ -264,9 +283,10 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
 				store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
 				t.Cleanup(func() { store.UseStore(before) })
 			}
-			cn := testTasks(t, map[string]string{"index": "# Home\n"})
+			cn := testTasks(t, map[string]string{"main/index": "# Home\n"})
 			withUsers(t, cn, "alice")
-			cn.PageStore() // opened before the first look
+			writeSpace(t, cn, "garden", "members = alice:owns\n") // a space's folder a task's files may go to
+			cn.PageStore()                                        // opened before the first look
 			run(t, cn)
 		})
 	}
@@ -307,11 +327,12 @@ func gitRefuses(t *testing.T, cn *Tasks, refuse func(store.Landing) bool) {
 
 func headSHA(t *testing.T, cn *Tasks) string {
 	t.Helper()
-	return strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
+	return storetest.HeadSHA(t, cn.Store, "main")
 }
 
 // importOpContent: a content with git and users: alice in the group dev,
-// bob, and vera a viewer; its home page committed.
+// bob, and vera a viewer; its home page committed; dev's and each user's
+// store a repository already, for a test's files committed by hand.
 func importOpContent(t *testing.T) *Tasks {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -321,12 +342,11 @@ func importOpContent(t *testing.T) *Tasks {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
-	storeMirror(t, cn, "index.md") // the home in the store too, where it isn't git's files
+	storetest.GitOn(t, cn.Store, "dev", "~/alice/home", "~/bob/home", "~/vera/home") // each a repository before a hand commits in it
+	storeMirror(t, cn, "main/index.md")                                              // the home in the store too, where it isn't git's files
 	return cn
 }
 
@@ -338,8 +358,7 @@ func lastCommitsWiki(t *testing.T) *Tasks {
 		t.Skip("no git")
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	return cn
 }
 
@@ -652,10 +671,7 @@ func newGeneralContent(t *testing.T) *Tasks {
 		t.Skip("no git")
 	}
 	cn := listsContentOpsWiki(t)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	return cn
 }
 
@@ -737,7 +753,7 @@ func pastContentCommitFiles(t *testing.T, cn *Tasks, msg string, files map[strin
 
 func pastContentGitIn(t *testing.T, cn *Tasks, args ...string) string {
 	t.Helper()
-	r := cn.RunGit(args...)
+	r := storeGitMain(t, cn, args...)
 	if r.Code != 0 {
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}
@@ -746,7 +762,8 @@ func pastContentGitIn(t *testing.T, cn *Tasks, args ...string) string {
 
 // pastContentGitOut: what git says to args in the wiki, trimmed; nothing where it fails.
 func pastContentGitOut(cn *Tasks, args ...string) string {
-	return strings.TrimSpace(cn.RunGit(args...).Stdout)
+	out, _ := exec.Command("git", append([]string{"-C", filepath.Join(cn.Cfg.Data, "main")}, args...)...).Output()
+	return strings.TrimSpace(string(out))
 }
 
 // pastContentSyncWiki: a wiki with git and the user alice, her list made and a task
@@ -760,8 +777,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 		t.Error("a test's wiki has ZONE_SYNC on")
 	}
 	withUsers(t, cn, "alice")
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		teamList(t, ph, cn, "alice")
 		newTestTask(t, ph, cn, "alice", "First", false)
@@ -810,10 +826,7 @@ func pastContentTaskPastWiki(t *testing.T) *Tasks {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", ""))
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	for rel, text := range map[string]string{
 		".zone-format": "1\n",
 		layouttest.TaskUpload(layouttest.Main, "t-alice", "scan.png"): "PNG",
@@ -857,22 +870,48 @@ func putFile(t *testing.T, cn *Tasks, rel string, data []byte) {
 	storeMirror(t, cn, rel) // and in the store, where it isn't git
 }
 
-// refuseCommits: the wiki's git refuses every commit from here on, until
-// allowCommits (branchlocktest).
+// refuseCommits: the wiki's git refuses every commit from here on, in
+// each store's repository there now, until allowCommits (branchlocktest).
 func refuseCommits(t *testing.T, cn *Tasks) {
 	t.Helper()
 	storeOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
-	branchlocktest.Lock(t, cn.Cfg.Data)
+	for _, dir := range storeRepoDirs(t, cn) {
+		branchlocktest.Lock(t, dir)
+	}
 }
 
-// allowCommits: the wiki's git commits again (refuseCommits' lock gone).
+// allowCommits: the wiki's git commits again (refuseCommits' locks gone).
 func allowCommits(t *testing.T, cn *Tasks) {
 	t.Helper()
-	branchlocktest.Unlock(t, cn.Cfg.Data)
+	for _, dir := range storeRepoDirs(t, cn) {
+		branchlocktest.Unlock(t, dir)
+	}
+}
+
+// storeRepoDirs: the folder of each store's repository in the wiki's
+// folder (main, a space's, a user's private one); the test fails where
+// main has none, so a lock never falls on no repository.
+func storeRepoDirs(t *testing.T, cn *Tasks) []string {
+	t.Helper()
+	var dirs []string
+	for _, pattern := range []string{"*", "~/*/*"} {
+		gits, err := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(pattern), ".git"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range gits {
+			dirs = append(dirs, filepath.Dir(g))
+		}
+	}
+	if !slices.Contains(dirs, filepath.Join(cn.Cfg.Data, "main")) {
+		t.Fatal("main/ holds no repository to refuse commits in")
+	}
+	return dirs
 }
 
 // registryFailopenContent: alice's list secretboard, made in dev with a task,
-// deleted into main's board; the delete's commit, its files and message.
+// deleted into main's board; the delete's commit in main's store (where
+// its tasks land, which bob reads), its files (wiki rels) and message.
 func registryFailopenContent(t *testing.T) (*Tasks, string, []string, string) {
 	t.Helper()
 	cn := importOpContent(t)
@@ -889,10 +928,10 @@ func registryFailopenContent(t *testing.T) (*Tasks, string, []string, string) {
 			}
 		}
 	})
-	sha := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%H").Stdout)
-	files := strings.Fields(cn.RunGit("diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout)
+	sha := storetest.HeadSHA(t, cn.Store, "main")
+	files := strings.Fields(storeKeyRels("main", storeGitMain(t, cn, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout))
 	msg := "Delete list #secretboard"
-	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout); got != msg {
+	if got := strings.TrimSpace(storeGitMain(t, cn, "log", "-1", "--format=%s").Stdout); got != msg {
 		t.Fatalf("the last commit says %q, want %q", got, msg)
 	}
 	return cn, sha, files, msg
@@ -967,13 +1006,31 @@ func storeByHandAt(t testing.TB, cn *Tasks, path, text string) {
 
 // storeCommit: GitCommit of the files at paths (absolute; a folder: every
 // file in it but hidden ones and the store's database) as the test wrote
-// them on disk: on git that commit; on the SQLite store, which can't land
+// them on disk: on git a commit in each store's repository, in the order
+// paths first name them; on the SQLite store, which can't land
 // files written on disk, their texts landed through it as user's version
 // with message (storeLand's way), one whose file is gone removed; the
 // files that aren't pages by hand (storeMirror).
 func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string) error {
-	if store.OpenerInUse() == nil {
-		return cn.GitCommit(user, message, paths...)
+	if store.OpenerInUse() == nil { // a commit in each store's repository, as a hand would make it
+		var keys []string
+		byKey := map[string][]string{}
+		for _, p := range paths {
+			key, _, ok := place.StoreOf(place.SpaceStores, storeRel(cn, p))
+			if !ok {
+				t.Fatalf("storeCommit: %s is in no store", p)
+			}
+			if byKey[key] == nil {
+				keys = append(keys, key)
+			}
+			byKey[key] = append(byKey[key], p)
+		}
+		for _, key := range keys {
+			if err := cn.GitCommit(user, message, byKey[key]...); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	var writes []storage.Write
 	var files []string
@@ -1032,9 +1089,46 @@ func storeHas(cn *Tasks, path string) bool {
 }
 
 // storeHead: the version the wiki's history holds last.
+// storeGitMain: git run in the main space's repository (storetest.GitIn),
+// where a test's wiki keeps its pages and the shared task files.
+func storeGitMain(t testing.TB, cn *Tasks, args ...string) store.GitResult {
+	t.Helper()
+	return storetest.GitIn(t, cn.Store, "main", args...)
+}
+
+// storeKeyRels: git's output in the repository of the store key with
+// each line that names a file there (a .md, .json or a path) given as
+// the wiki's rel (key/…), as the SQLite store names them; subjects and
+// blank lines as they are.
+func storeKeyRels(key, out string) string {
+	lines := strings.Split(out, "\n")
+	for i, l := range lines {
+		if l != "" && !strings.Contains(l, " ") && (strings.Contains(l, "/") || strings.Contains(l, ".")) {
+			lines[i] = key + "/" + l
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// storeMainHistory: the history of the store that keeps the main space:
+// main where the wiki is kept in a repository per space, else the one
+// store "" (r5History) of a wiki kept whole; its rels the wiki's.
+func storeMainHistory(t testing.TB, cn *Tasks) storage.History {
+	t.Helper()
+	key := storage.StoreKey("")
+	if slices.Contains(cn.HistoryKeys(), place.MainSpaceName) {
+		key = place.MainSpaceName
+	}
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
 func storeHead(t testing.TB, cn *Tasks) string {
 	t.Helper()
-	v, err := cn.r5History().Head(context.Background())
+	v, err := storeMainHistory(t, cn).Head(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1048,7 +1142,7 @@ func storeHeadFiles(t testing.TB, cn *Tasks, v string) []string {
 	if v == "" {
 		v = storeHead(t, cn)
 	}
-	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
+	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1140,7 +1234,7 @@ func storeOnDiskOnly(t testing.TB, why string) {
 // last: its parent is head.
 func storeOneAfter(t testing.TB, cn *Tasks, head string) bool {
 	t.Helper()
-	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1310,7 +1404,8 @@ func usedKnown(t *testing.T, cn *Tasks, fresh bool) int64 {
 // withGroups: users as "name" or "name:group,group", and the groups made of
 // groups (group → what it includes), as a settings file would give them;
 // each group's folder its people's, as a space's file of @<group>:writes
-// makes it (WriteGroupSpaces).
+// makes it (WriteGroupSpaces); the stores read again by them, so each
+// user's personal space is a store.
 func withGroups(t *testing.T, cn *Tasks, includes map[string][]string, users ...string) {
 	t.Helper()
 	s := cn.Settings()
@@ -1326,15 +1421,22 @@ func withGroups(t *testing.T, cn *Tasks, includes map[string][]string, users ...
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := cn.StartStores(cn.Settings()); err != nil { // a user's own space, which no space's file makes
+		t.Fatal(err)
+	}
 }
 
 // withUsers: the users are these names alone, each an editor, as a
-// settings file gives a user with no role.
+// settings file gives a user with no role; the stores read again by
+// them, so each user's personal space is a store.
 func withUsers(t *testing.T, cn *Tasks, names ...string) {
 	t.Helper()
 	cn.Settings().Users = map[string]*people.User{}
 	for _, n := range names {
 		cn.Settings().Users[n] = &people.User{Name: n, Role: people.RoleEditor}
+	}
+	if _, err := cn.StartStores(cn.Settings()); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -1359,10 +1461,13 @@ func writeRegistry(t *testing.T, cn *Tasks, owner access.Owner, text string) {
 }
 
 // writeSpace: the space name's file is text, written past Zonewiki and
-// taken up as a running Zonewiki takes it up between requests.
+// taken up as a running Zonewiki takes it up between requests; a space
+// with no file before is a store at once (the stores read again).
 func writeSpace(t *testing.T, cn *Tasks, name, text string) {
 	t.Helper()
 	p := cn.StatePath(people.SpaceFilesDir, name)
+	_, err := os.Stat(p)
+	made := errors.Is(err, os.ErrNotExist)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -1370,6 +1475,11 @@ func writeSpace(t *testing.T, cn *Tasks, name, text string) {
 		t.Fatal(err)
 	}
 	cn.TakeSpacesNow()
+	if made { // a space's store, read as a start reads it; a change of its file waits as it would
+		if _, err := cn.StartStores(cn.Settings()); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // x1FolderMade: the folder rel (from the wiki's folder) is there: on git
@@ -1395,7 +1505,7 @@ func x1HeadCommit(t *testing.T, cn *Tasks) string {
 	if store.OpenerInUse() == nil {
 		return catchUpCommit(cn, "HEAD")
 	}
-	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1444,7 +1554,7 @@ func x1LandDraft(t *testing.T, cn *Tasks, rel, user, text string) {
 func x1LogNames(t *testing.T, cn *Tasks, n int) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return cn.RunGit("log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
+		return storeKeyRels("main", storeGitMain(t, cn, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout)
 	}
 	var b strings.Builder
 	for i, c := range x1Versions(t, cn, "") {
@@ -1488,7 +1598,7 @@ func x1LookAtTasks(t *testing.T, cn *Tasks, d taskDisk) {
 			}
 		}
 		for _, o := range owners {
-			prefix := strings.TrimPrefix(place.OneStore.OwnerFolder(o)+"/"+place.TaskFilesDir+"/", "/")
+			prefix := strings.TrimPrefix(place.SpaceStores.OwnerFolder(o)+"/"+place.TaskFilesDir+"/", "/")
 			if id, ok := strings.CutPrefix(rel, prefix); ok {
 				id, _, _ = strings.Cut(id, "/")
 				if !slices.Contains(d.files[id], o) {
@@ -1516,9 +1626,17 @@ func x1PageText(cn *Tasks, slug string) (string, error) {
 func x1Pending(t *testing.T, cn *Tasks, rels ...string) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return cn.RunGit(append([]string{"status", "--porcelain", "--"}, rels...)...).Stdout
+		var b strings.Builder
+		for _, rel := range rels {
+			key, inner, ok := place.StoreOf(place.SpaceStores, rel)
+			if !ok {
+				t.Fatalf("x1Pending: %q is in no store", rel)
+			}
+			b.WriteString(storetest.GitIn(t, cn.Store, key, "status", "--porcelain", "--", inner).Stdout)
+		}
+		return b.String()
 	}
-	us, err := cn.r5History().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	us, err := storeMainHistory(t, cn).Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1553,7 +1671,7 @@ func x1RefuseCommit(cn *Tasks, prefix string) {
 func x1Subjects(t *testing.T, cn *Tasks) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return cn.RunGit("log", "--format=%s").Stdout
+		return storeGitMain(t, cn, "log", "--format=%s").Stdout
 	}
 	var b strings.Builder
 	for _, c := range x1Versions(t, cn, "") {
@@ -1568,10 +1686,14 @@ func x1Subjects(t *testing.T, cn *Tasks) string {
 func x1SubjectsOf(t *testing.T, cn *Tasks, rel string) []string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return strings.Split(strings.TrimSpace(cn.RunGit("log", "--format=%s", "--", rel).Stdout), "\n")
+		key, inner, ok := place.StoreOf(place.SpaceStores, rel)
+		if !ok {
+			t.Fatalf("x1SubjectsOf: %q is in no store", rel)
+		}
+		return strings.Split(strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "--format=%s", "--", inner).Stdout), "\n")
 	}
 	var out []string
-	err := cn.r5History().Log(context.Background(), storage.LogAsk{Rel: rel}, func(c storage.Change) bool {
+	err := storeMainHistory(t, cn).Log(context.Background(), storage.LogAsk{Rel: rel}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out = append(out, subject)
 		return true
@@ -1613,8 +1735,8 @@ func x1VersionFiles(t *testing.T, cn *Tasks, prefix string) [][]string {
 	t.Helper()
 	var out [][]string
 	if store.OpenerInUse() == nil {
-		for _, sha := range strings.Fields(cn.RunGit("log", "--format=%H", "--grep=^"+prefix).Stdout) {
-			out = append(out, strings.Fields(cn.RunGit("show", "--name-only", "--format=", sha).Stdout))
+		for _, sha := range strings.Fields(storeGitMain(t, cn, "log", "--format=%H", "--grep=^"+prefix).Stdout) {
+			out = append(out, strings.Fields(storeKeyRels("main", storeGitMain(t, cn, "show", "--name-only", "--format=", sha).Stdout)))
 		}
 		return out
 	}
@@ -1657,7 +1779,7 @@ func x3Files(t testing.TB, cn *Tasks, v string) []string {
 func x3Subjects(t testing.TB, cn *Tasks) []string {
 	t.Helper()
 	var out []string
-	err := cn.r5History().Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+	err := storeMainHistory(t, cn).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out = append(out, c.Author+" "+subject)
 		return true
@@ -1758,10 +1880,10 @@ func x5Commit(t testing.TB, cn *Tasks, back int) (string, []string) {
 func x5Show(t testing.TB, cn *Tasks, back int) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return cn.RunGit("show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
+		return storeKeyRels("main", storeGitMain(t, cn, "show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout)
 	}
 	v := x5Back(t, cn, back)
-	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
+	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1788,7 +1910,7 @@ func x5Untouched(t *testing.T, cn *Tasks) func() bool {
 func changesLogGit(t *testing.T, cn *Tasks, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
-	cmd.Dir = cn.Cfg.Data
+	cmd.Dir = filepath.Join(cn.Cfg.Data, "main")
 	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=alice", "GIT_AUTHOR_EMAIL=alice@zone", "GIT_COMMITTER_NAME=alice", "GIT_COMMITTER_EMAIL=alice@zone")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -1798,7 +1920,7 @@ func changesLogGit(t *testing.T, cn *Tasks, args ...string) string {
 }
 
 // configTake: configContent's settings, text, written into cn and taken;
-// the settings file's path.
+// the stores read by them (StartStores); the settings file's path.
 func configTake(t *testing.T, cn *Tasks, text string) string {
 	t.Helper()
 	path := cn.ConfigPath()
@@ -1818,7 +1940,9 @@ func configTake(t *testing.T, cn *Tasks, text string) string {
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	cn.StartSettings(s)
+	if _, err := cn.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
 	return path
 }
 
@@ -1961,7 +2085,7 @@ var writersSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules
 func x1Versions(t *testing.T, cn *Tasks, prefix string) []storage.Change {
 	t.Helper()
 	var out []storage.Change
-	err := cn.r5History().Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
+	err := storeMainHistory(t, cn).Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
 		if strings.HasPrefix(c.Message, prefix) {
 			out = append(out, c)
 		}
@@ -2031,7 +2155,7 @@ func (f x3Failing) Close() error { return f.Store.(interface{ Close() error }).C
 // x3Version: the version v of the wiki's history, read through its store.
 func x3Version(t testing.TB, cn *Tasks, v string) storage.Change {
 	t.Helper()
-	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
+	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2195,7 +2319,7 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 func x5Back(t testing.TB, cn *Tasks, back int) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return strings.TrimSpace(cn.RunGit("rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
+		return strings.TrimSpace(storeGitMain(t, cn, "rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
 	}
 	return storeBack(t, cn, back)
 }
@@ -2205,13 +2329,13 @@ func x5Back(t testing.TB, cn *Tasks, back int) string {
 func x5Unversioned(t testing.TB, cn *Tasks) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		r := cn.RunGit("status", "--porcelain")
+		r := storeGitMain(t, cn, "status", "--porcelain")
 		if r.Code != 0 {
 			t.Fatalf("git status: %s", r.Stderr)
 		}
 		return strings.TrimSpace(r.Stdout)
 	}
-	got, err := cn.r5History().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	got, err := storeMainHistory(t, cn).Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2232,7 +2356,7 @@ func storeBack(t testing.TB, cn *Tasks, back int) string {
 	t.Helper()
 	v := storage.Version(storeHead(t, cn))
 	for n := 0; n != back; n++ {
-		c, err := cn.r5History().Change(context.Background(), v)
+		c, err := storeMainHistory(t, cn).Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}

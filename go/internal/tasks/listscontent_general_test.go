@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -31,11 +32,10 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = shared\n")+user("bob", ""))
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store, "~/alice/home")
 	space := taskmodel.SpaceOwner("shared")
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "plans", false, false, "shared", ""); err == nil {
@@ -204,6 +204,7 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 	cn := listsContentOpsWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	writeSpace(t, cn, "orchard", "title = The orchard\nmembers = alice:owns, bob:writes\n")
+	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	listsContentMakeGeneral(t, cn, taskmodel.SpaceOwner("garden"))
 	ph := sharedtest.HoldPages(t, cn)
 	move := func(to string) error {

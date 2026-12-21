@@ -268,7 +268,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		}
 	}
 	pages := map[string]string{
-		"notes":                          "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/todo]] [go](/tasks?list=todo)\n",
+		"main/notes":                     "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/todo]] [go](/tasks?list=todo)\n",
 		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=todo]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/todo)\n",
 	}
 	texts := map[string]string{}
@@ -283,7 +283,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Fatalf("dev's rename: %+v, %v", done, err)
 	}
 	for slug, want := range map[string]string{
-		"notes":                          pages["notes"],
+		"main/notes":                     pages["main/notes"],
 		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/doing)\n",
 	} {
 		if text, _ := x1PageText(cn, slug); text != want {
@@ -302,7 +302,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Fatalf("the main space's rename: %+v, %v", done, err)
 	}
 	for slug, want := range map[string]string{
-		"notes":                          "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/todo]] [go](/tasks?list=doing)\n",
+		"main/notes":                     "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/todo]] [go](/tasks?list=doing)\n",
 		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/doing]] [go](/tasks?list=doing) [dev](/tasks?list=dev/doing)\n",
 	} {
 		if text, _ := x1PageText(cn, slug); text != want {
@@ -425,7 +425,7 @@ func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "board", false)
-	pages := []string{"plans.md", "# P\n\n[[tasks: list=board]]\n", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n",
+	pages := []string{"main/plans.md", "# P\n\n[[tasks: list=board]]\n", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n",
 		layouttest.Own("alice", "mine.md"), "# P\n\n[go](/tasks?list=board)\n"}
 	listsContentWriteWikiFiles(t, cn, "Pages", pages...)
 	narrowed := access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"})

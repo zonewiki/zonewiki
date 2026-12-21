@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -71,8 +72,7 @@ func TestListsLandedRefusedBeforeWritingSaysNotSaved(t *testing.T) {
 func TestListsLandedNotCommittedKeepsTheCreatorsPin(t *testing.T) {
 	t.Parallel()
 	cn := listsContentOpsWiki(t)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store, "garden", "~/alice/home") // each a repository before its commits are refused
 	refuseCommits(t, cn)
 	ph := sharedtest.HoldPages(t, cn)
 	ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, true, "garden", "")

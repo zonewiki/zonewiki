@@ -35,7 +35,7 @@ func listRenameLandingWiki(t *testing.T) *Tasks {
 	if _, err := cn.FollowListOp(bob, "board", true); err != nil {
 		t.Fatal(err)
 	}
-	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", "# P\n\n[[tasks: list=board]]\n", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
+	listsContentWriteWikiFiles(t, cn, "Pages", "main/plans.md", "# P\n\n[[tasks: list=board]]\n", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
 	return cn
 }
 
@@ -113,7 +113,7 @@ func listRenameLandingOnePlace(t *testing.T, cn *Tasks) {
 // list has.
 func TestARenameRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 	t.Parallel()
-	for _, rel := range []string{layouttest.ListsFile(layouttest.Main), "plans.md"} {
+	for _, rel := range []string{layouttest.ListsFile(layouttest.Main), "main/plans.md"} {
 		t.Run(rel, func(t *testing.T) {
 			t.Parallel()
 			cn := listRenameLandingWiki(t)
@@ -278,7 +278,7 @@ func TestARenameRefusesAnUnreadablePage(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a page its mode makes unreadable")
 	cn := listRenameLandingWiki(t)
-	path := filepath.Join(cn.Cfg.Data, "plans.md")
+	path := filepath.Join(cn.Cfg.Data, "main", "plans.md")
 	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -301,9 +301,9 @@ func TestARenameRefusesAFolderItCantList(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a folder its mode makes unlistable")
 	cn := listRenameLandingWiki(t)
-	listsContentWriteWikiFiles(t, cn, "Notes", "notes/n.md", "# N\n\n[[tasks: list=board]]\n")
-	plans := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md"))
-	notes := filepath.Join(cn.Cfg.Data, "notes")
+	listsContentWriteWikiFiles(t, cn, "Notes", "main/notes/n.md", "# N\n\n[[tasks: list=board]]\n")
+	plans := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "plans.md"))
+	notes := filepath.Join(cn.Cfg.Data, "main", "notes")
 	if err := os.Chmod(notes, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ func TestARenameRefusesAFolderItCantList(t *testing.T) {
 		t.Errorf("told %v", err)
 	}
 	listRenameLandingNothing(t, cn)
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md")); b != plans {
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "plans.md")); b != plans {
 		t.Errorf("plans re-pointed: %q", b)
 	}
 	if b := storeFile(t, cn, filepath.Join(notes, "n.md")); !strings.Contains(b, "list=board") {

@@ -76,7 +76,7 @@ func TestListTabsSaveCommits(t *testing.T) {
 		t.Errorf("the commit: %q", got)
 	}
 	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || storeHead(t, cn) != head {
-		t.Errorf("the same set again: %v, %s", err, cn.RunGit("log", "-1", "--format=%s").Stdout)
+		t.Errorf("the same set again: %v, %s", err, storeGitMain(t, cn, "log", "-1", "--format=%s").Stdout)
 	}
 }
 

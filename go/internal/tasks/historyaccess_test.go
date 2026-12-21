@@ -90,7 +90,7 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 	pastContentGitIn(t, cn, "add", "-f", main)
 	pastContentGitIn(t, cn, "commit", "-q", "-m", "side")
 	pastContentGitIn(t, cn, "checkout", "-q", branch)
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nAgain.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "index.md"), []byte("# Home\n\nAgain.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	pastContentGitIn(t, cn, "commit", "-q", "-am", "ours")

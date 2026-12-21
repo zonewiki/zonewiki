@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -75,6 +76,7 @@ func TestTaskInAList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
+	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	mustList(t, ph, cn, "alice", "gifts", true)
@@ -159,6 +161,7 @@ func TestShareList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
+	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "gifts", true)
 	mustList(t, ph, cn, "alice", "shop", false)
@@ -369,6 +372,7 @@ func TestInbox(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob", "vera")
+	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	// A shared task in no list, from a file by hand: a stray until the
 	// next start, which puts it in #general.
 	loose := &access.Task{ID: "loose", Title: "Loose", CreatedAt: "2026-01-01T10:00:00"}
@@ -497,11 +501,10 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testTasks(t, nil)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
 	TaskMarkDelay = 10 * time.Millisecond
 	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })
 	withUsers(t, cn, "alice", "bob")
+	storetest.GitOn(t, cn.Store)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	done := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
@@ -551,7 +554,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if err := os.WriteFile(archive, append([]byte("\n"), raw...), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if r := cn.RunGit("commit", "-qam", "By hand"); r.Code != 0 || cn.TasksChecked() {
+	if r := storeGitMain(t, cn, "commit", "-qam", "By hand"); r.Code != 0 || cn.TasksChecked() {
 		t.Errorf("checked with a task file committed by hand (%d %s)", r.Code, r.Stderr)
 	}
 	start()
@@ -571,8 +574,8 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if !cn.TasksChecked() {
 		mark, _ := os.ReadFile(cn.TasksCheckedPath())
 		t.Errorf("not checked after Zonewiki's own commit of a task file: mark %q, head %q, status %q, log %q", mark,
-			storeHead(t, cn), cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout,
-			cn.RunGit("log", "--format=%h %s", "-4").Stdout)
+			storeHead(t, cn), storeGitMain(t, cn, "status", "--porcelain", "--untracked-files=all").Stdout,
+			storeGitMain(t, cn, "log", "--format=%h %s", "-4").Stdout)
 	}
 	// The mark's commit gone (a history rewritten): git can't say what came
 	// after it, so the files are read, not taken for Zonewiki's own.

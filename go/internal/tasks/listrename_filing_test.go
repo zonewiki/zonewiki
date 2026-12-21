@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A list's rename whose own landing is placed and not committed (its
@@ -35,7 +36,7 @@ func TestAListRenameNotCommittedStillLandsOtherPlaces(t *testing.T) {
 			if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", ""); err == nil {
 				t.Fatal("the rename's filing didn't fail")
 			}
-			if st := cn.RunGit("status", "--porcelain", "-uall").Stdout; strings.Contains(st, "spaces/~/bob/") {
+			if st := storetest.GitIn(t, cn.Store, "~/bob/home", "status", "--porcelain", "-uall").Stdout; st != "" {
 				t.Errorf("bob's pin left uncommitted:\n%s", st)
 			}
 		})

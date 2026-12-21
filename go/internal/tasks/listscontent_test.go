@@ -26,8 +26,8 @@ import (
 func TestRenameList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, map[string]string{
-		"shopping":                       "# Shopping\n\n[[tasks: list=shop view=open]]\n\nAlso [here](/tasks?list=shop&view=open), `[[tasks: list=shop]]`.\n",
-		"other":                          "# Other\n\n[[tasks: list=shopping tag=shop]]\n",
+		"main/shopping":                  "# Shopping\n\n[[tasks: list=shop view=open]]\n\nAlso [here](/tasks?list=shop&view=open), `[[tasks: list=shop]]`.\n",
+		"main/other":                     "# Other\n\n[[tasks: list=shopping tag=shop]]\n",
 		layouttest.Own("alice", "gifts"): "# Mine\n\n[[tasks: list=gifts]] and [[tasks: list=main/shop]] and [[tasks: list=shop]]\n",
 		layouttest.Own("bob", "gifts"):   "# Bob's\n\n[[tasks: list=gifts]]\n",
 	})
@@ -58,18 +58,18 @@ func TestRenameList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done.Ref != "market" || done.Tasks != 1 || !slices.Equal(done.Pages, []string{"shopping", layouttest.Own("alice", "gifts")}) {
+	if done.Ref != "market" || done.Tasks != 1 || !slices.Equal(done.Pages, []string{"main/shopping", layouttest.Own("alice", "gifts")}) {
 		t.Errorf("renamed: %+v", done)
 	}
 	got := openByID(cn, "alice")[milk.ID]
 	if got.List != "market" || !slices.Equal(got.Tags, []string{"shop"}) || got.Title != "Milk, see /tasks?list=market" {
 		t.Errorf("its task: %+v", got)
 	}
-	text, _ := x1PageText(cn, "shopping")
+	text, _ := x1PageText(cn, "main/shopping")
 	if want := "# Shopping\n\n[[tasks: list=market view=open]]\n\nAlso [here](/tasks?list=market&view=open), `[[tasks: list=shop]]`.\n"; text != want {
 		t.Errorf("the page:\n%s", text)
 	}
-	if text, _ := x1PageText(cn, "other"); !strings.Contains(text, "list=shopping tag=shop") {
+	if text, _ := x1PageText(cn, "main/other"); !strings.Contains(text, "list=shopping tag=shop") {
 		t.Errorf("another list's page: %s", text)
 	}
 	if text, _ := x1PageText(cn, layouttest.Own("alice", "gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
@@ -113,9 +113,9 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	mustList(t, ph, cn, "alice", "shop", false)
 	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	pages := map[string]string{
-		"shopping":                     "# Shopping\n\n[[tasks: list=shop view=open]]\n",
+		"main/shopping":                "# Shopping\n\n[[tasks: list=shop view=open]]\n",
 		layouttest.Own("bob", "notes"): "# Notes\n\nSee [the shop](/tasks?list=shop&view=open).\n",
-		"other":                        "# Other\n\n[[tasks: list=shopping]]\n",
+		"main/other":                   "# Other\n\n[[tasks: list=shopping]]\n",
 	}
 	var paths []string
 	for slug, text := range pages {
@@ -154,12 +154,12 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		texts[p.Slug] = p.Text
 	}
 	if want := map[string]string{
-		"shopping":                     "# Shopping\n\n[[tasks: list=market view=open]]\n",
+		"main/shopping":                "# Shopping\n\n[[tasks: list=market view=open]]\n",
 		layouttest.Own("bob", "notes"): "# Notes\n\nSee [the shop](/tasks?list=market&view=open).\n",
 	}; !maps.Equal(texts, want) {
 		t.Errorf("the pages: %v", texts)
 	}
-	if plan.Done.Ref != "market" || plan.Done.Tasks != 1 || !slices.Equal(plan.Done.Pages, []string{"shopping"}) {
+	if plan.Done.Ref != "market" || plan.Done.Tasks != 1 || !slices.Equal(plan.Done.Pages, []string{"main/shopping"}) {
 		t.Errorf("what it will say: %+v", plan.Done)
 	}
 	// Nothing is written yet.
@@ -183,7 +183,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 			t.Errorf("%s after the rename: %q", slug, got)
 		}
 	}
-	if got, _ := storeRead(cn, "other.md"); got != pages["other"] {
+	if got, _ := storeRead(cn, "main/other.md"); got != pages["main/other"] {
 		t.Errorf("other, which the rename doesn't write: %q", got)
 	}
 	if _, ok := cn.TaskLists(alice)["market"]; !ok || openByID(cn, "alice")[milk.ID].List != "market" {
@@ -195,7 +195,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	if r := x5Show(t, cn, 1); !strings.HasPrefix(r, "Rename list #shop to #market (test)\n") || !strings.Contains(r, "\nshopping.md") || strings.Contains(r, "~bob") {
 		t.Errorf("the rename's commit: %q", r)
 	}
-	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "shopping.md"))) {
+	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main", "shopping.md"))) {
 		t.Error("a page the rename wrote isn't committed")
 	}
 }
@@ -514,12 +514,18 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	}
 	withUsers(t, cn, "alice", "bob")
 	listsContentWriteTasks(t, cn, taskmodel.UserOwner("alice"), listsContentOldTask("a1", "Hers"))
+	if _, err := cn.StartStores(cn.Settings()); err != nil { // alice's folder made by hand: her store, as a start reads it
+		t.Fatal(err)
+	}
 	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())),
 		storeRel(cn, cn.TaskFiles.ClosedPath(taskmodel.SharedOwner())), storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))))
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	a := openByID(cn, "alice")
+	if a["1"] == nil || a["2"] == nil || a["a1"] == nil {
+		t.Fatalf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
+	}
 	if a["1"].List != tasksyntax.GeneralListName || a["1"].Owner != taskmodel.SharedOwner() || a["2"].List != "work" || a["a1"].List != "" || a["a1"].Owner != taskmodel.UserOwner("alice") {
 		t.Errorf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
 	}

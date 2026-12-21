@@ -1094,6 +1094,7 @@ var tasksTestImports = map[string]string{
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
+	"zonewiki/internal/store/storetest":   "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",
 }
 
 // pagesImports: the packages of Zonewiki the pages (go/internal/pages:
