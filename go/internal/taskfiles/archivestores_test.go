@@ -33,9 +33,9 @@ func archiveStoresFixture(t *testing.T) (f *fixture, events *[]string) {
 		return nil, nil
 	}
 	land := f.Land
-	f.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		*events = append(*events, "land")
-		return land(user, message, tasks, l)
+		return land(user, message, in, tasks, l)
 	}
 	for owner, id := range map[Owner]string{taskmodel.SharedOwner(): "s", taskmodel.UserOwner("alice"): "a", taskmodel.UserOwner("bob"): "b"} {
 		f.putTasks(t, f.ClosedPath(owner), []*Task{task(id+"-spring", owner, "2026-02-03T10:00:00"), task(id+"-new", owner, "2026-06-01T08:00:00")})

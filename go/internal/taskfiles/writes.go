@@ -257,6 +257,23 @@ type taskLanding struct {
 	// in: what each store's part says where its files lie in several
 	// stores (Land's in); nil: the message in every part.
 	in PartWords
+	// leaves: by rel, the ids of the tasks it held that go to another file
+	// (seeLive).
+	leaves map[string][]string
+}
+
+// into: the rel whose last text holds the task id, where exactly one does.
+func (tl *taskLanding) into(id string) (string, bool) {
+	var into []string
+	for rel, tasks := range tl.last {
+		if slices.ContainsFunc(tasks, func(t *Task) bool { return t.ID == id }) {
+			into = append(into, rel)
+		}
+	}
+	if len(into) != 1 {
+		return "", false
+	}
+	return into[0], true
 }
 
 // with: tl's writes and expects with what goes along with its tasks
@@ -342,6 +359,7 @@ func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool
 		}
 		olds[f.path] = old
 		kept, rest := leaving(old, f.tasks, goes)
+		tl.leaving(s, f.path, kept)
 		write := f.tasks
 		if len(kept) > 0 {
 			later = append(later, f)
@@ -369,6 +387,21 @@ func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool
 		tl.endBarrier(gains)
 	}
 	return tl, nil
+}
+
+// leaving: the ids of kept, the tasks the file at path holds that go
+// to another file, noted (leaves).
+func (tl *taskLanding) leaving(s *Store, path string, kept []*Task) {
+	rel, err := s.fileRel(path)
+	if err != nil || len(kept) == 0 {
+		return
+	}
+	if tl.leaves == nil {
+		tl.leaves = map[string][]string{}
+	}
+	for _, t := range kept {
+		tl.leaves[rel] = append(tl.leaves[rel], t.ID)
+	}
 }
 
 // endBarrier: the last of tl's writes after its first gains a barrier,
@@ -896,6 +929,7 @@ func (s *Store) placing(tl *taskLanding) func() func() {
 			for _, rel := range tl.rels() {
 				changed(tl.paths[rel])
 			}
+			s.seeLive(tl)
 			s.Release()
 		}
 	}
@@ -907,6 +941,12 @@ func (s *Store) placing(tl *taskLanding) func() func() {
 // just written; none on an error (parsed again on the next read). The
 // read basis takes the stamps it landed (rebased).
 func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
+	s.settleParsed(tl, d, err)
+	s.forgetLive() // never under parsed: moves.mu is taken outside it
+}
+
+// settleParsed: settle's parse cache and read basis.
+func (s *Store) settleParsed(tl *taskLanding, d storage.Landed, err error) {
 	s.parsed.Lock()
 	defer s.parsed.Unlock()
 	for rel, tasks := range tl.last {

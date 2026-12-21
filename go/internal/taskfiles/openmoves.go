@@ -40,6 +40,15 @@ type OpenMove struct {
 // read operation asks once, not once per file. last: the last answer
 // told, which a reader's read uses where the open moves can't be told
 // (superseded: the old copies known hidden, never shown beside the new).
+// live: the task landing in progress across files of more than one
+// owner, by the rel of each file it takes tasks from, the ids of those
+// whose file to come holds them now (seeLive), so a reader between its
+// parts reads each such task once, in its new file: the open moves
+// can't tell them, as a sequence being landed is no open one
+// (store.OpenSequences leaves it out, and its parts are noted only after
+// their files are placed). Nil outside one; forgotten with the moves,
+// in the same section, so that no reader takes a kept answer that lacks
+// a sequence ended in part beside a live already gone (forgetMoves).
 type openMoves struct {
 	mu      sync.Mutex
 	writing bool
@@ -48,17 +57,23 @@ type openMoves struct {
 	err     error
 	readers int
 	last    []OpenMove
+	live    map[string]map[string]bool
 }
 
 // moving: the open moves (OpenMoves), asked once per write and once per
 // read operation outside one (openMoves); none where it isn't set (one
 // store). Where they can't be told, the last told with the error.
 func (s *Store) moving() ([]OpenMove, error) {
+	s.moves.mu.Lock()
+	defer s.moves.mu.Unlock()
+	return s.movingLocked()
+}
+
+// movingLocked: moving, under moves.mu.
+func (s *Store) movingLocked() ([]OpenMove, error) {
 	if s.OpenMoves == nil {
 		return nil, nil
 	}
-	s.moves.mu.Lock()
-	defer s.moves.mu.Unlock()
 	if s.moves.known && (s.moves.writing || s.moves.readers > 0) {
 		if s.moves.err != nil {
 			return s.moves.last, s.moves.err
@@ -112,21 +127,82 @@ func (s *Store) keepMoves() {
 	s.moves.writing, s.moves.known, s.moves.moves, s.moves.err = true, false, nil, nil
 }
 
-// forgetMoves: the open moves asked again at the next read; at the end
-// of a write (Unlock), kept no longer.
+// forgetMoves: the open moves asked again at the next read, the live
+// landing's (live) forgotten with them; at the end of a write (Unlock),
+// kept no longer.
 func (s *Store) forgetMoves(done bool) {
 	s.moves.mu.Lock()
 	defer s.moves.mu.Unlock()
-	s.moves.known, s.moves.moves, s.moves.err = false, nil, nil
+	s.moves.known, s.moves.moves, s.moves.err, s.moves.live = false, nil, nil, nil
 	s.moves.writing = s.moves.writing && !done
 }
 
+// forgetLive: once a landing returned (settle), the open moves asked
+// again where it was live (forgetMoves): a sequence it ended in part is
+// an open one now, which hides what live did.
+func (s *Store) forgetLive() {
+	s.moves.mu.Lock()
+	defer s.moves.mu.Unlock()
+	if s.moves.live != nil {
+		s.moves.known, s.moves.moves, s.moves.err, s.moves.live = false, nil, nil, nil
+	}
+}
+
+// seeLive: after a part of tl was placed or taken back (placing, under
+// the view, each file looked at once), live set to what a reader drops until tl has returned:
+// from each file tl takes a task from to a file of another owner (the
+// landing may be one across stores, landed a part at a time), that task
+// where the file tl writes it into holds it now. Never both copies
+// dropped, nor one whose other isn't on disk; a task tl writes into two
+// files drops nothing.
+func (s *Store) seeLive(tl *taskLanding) {
+	var live map[string]map[string]bool
+	held := map[string]map[string]bool{}
+	for from, ids := range tl.leaves {
+		for _, id := range ids {
+			to, ok := tl.into(id)
+			if !ok || to == from || s.sameOwner(from, to) {
+				continue
+			}
+			if live == nil {
+				live = map[string]map[string]bool{}
+			}
+			if held[to] == nil {
+				held[to] = s.idsIn([]string{to})
+			}
+			if held[to][id] {
+				if live[from] == nil {
+					live[from] = map[string]bool{}
+				}
+				live[from][id] = true
+			}
+		}
+	}
+	if live == nil {
+		return // no task goes to another owner's file
+	}
+	s.moves.mu.Lock()
+	defer s.moves.mu.Unlock()
+	s.moves.live = live
+}
+
+// sameOwner: the task files a and b are both one owner's (one store's:
+// no landing between them is a sequence).
+func (s *Store) sameOwner(a, b string) bool {
+	oa, okA := s.FileOwner(a)
+	ob, okB := s.FileOwner(b)
+	return okA && okB && oa == ob
+}
+
 // superseded: the ids of the tasks of the file rel that an open move
-// took to another file (supersedes). err: the open moves can't be told,
-// the ids as the last told have them (moving).
+// took to another file (supersedes), or the live landing does (live),
+// both read in one section. err: the open moves can't be told, the ids
+// as the last told have them (moving).
 func (s *Store) superseded(rel string) (map[string]bool, error) {
-	moves, err := s.moving()
-	var out map[string]bool
+	s.moves.mu.Lock()
+	moves, err := s.movingLocked()
+	out := maps.Clone(s.moves.live[rel])
+	s.moves.mu.Unlock()
 	for _, m := range moves {
 		if !m.supersedes(rel) {
 			continue
