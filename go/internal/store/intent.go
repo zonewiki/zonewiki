@@ -645,40 +645,46 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 // its new file) doesn't: its loss is judged by its own files (judgePart:
 // the old one as recorded) and the new copy being there, not by the
 // gain's text being as it put it. A gain not there keeps the loss
-// pending, the intent kept and logged at each start, for an admin.
+// pending, the intent kept and logged at each start, for an admin;
+// unless each file gone is a task's whose task is gone too (TaskGone:
+// deleted on purpose), when the loss lands, logged.
 func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, j judged) error {
 	for _, g := range files[:i] {
 		if g.loses() {
 			continue
 		}
-		there, err := gainThere(ctx, pages, g)
+		gone, err := gainGone(ctx, pages, g)
 		switch {
 		case err != nil:
 			return fmt.Errorf("its gain in the store %q can't be judged: %w", g.Store, err)
-		case !there:
-			return fmt.Errorf("its gain in the store %q isn't there any more (a file it put is gone), so its loss doesn't land: the old copy is kept, for an admin", g.Store)
+		case len(gone) > 0 && st.TaskGone != nil && !slices.ContainsFunc(gone, func(rel string) bool { return !st.TaskGone(rel) }):
+			oplog.Logf("a change across stores, %s: the files %v it put in the store %q are gone with their task, deleted since: its loss lands, the old copies taken away", in.f.ID, gone, g.Store)
+		case len(gone) > 0:
+			return fmt.Errorf("its gain in the store %q isn't there any more (%v gone), so its loss doesn't land: the old copy is kept, for an admin", g.Store, gone)
 		}
 	}
 	return st.replayPart(ctx, in, i, files[i], j)
 }
 
-// gainThere: every file the gain f puts (partEnds: not taken away) is
-// there now, whatever it holds; an error where one can't be read.
-func gainThere(ctx context.Context, pages Pages, f partFile) (bool, error) {
+// gainGone: the files the gain f puts (partEnds: not taken away) that
+// aren't there now (none: all there, whatever they hold); an error where
+// one can't be read.
+func gainGone(ctx context.Context, pages Pages, f partFile) ([]string, error) {
 	end, rels := partEnds(f)
+	var gone []string
 	for _, rel := range rels {
 		if end[rel].gone {
 			continue
 		}
 		now, err := sequenceRead(ctx, pages, rel)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		if now.sum == "" {
-			return false, nil
+			gone = append(gone, rel)
 		}
 	}
-	return true, nil
+	return gone, nil
 }
 
 // replayPart: f, part i of in, landed now as it was recorded, but for

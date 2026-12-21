@@ -146,3 +146,17 @@ func (ac *Access) giveTaskBack(id string, ids []string, given bool) error {
 func (ac *Access) closeTaskMove(id string) error {
 	return ac.CloseGivenBack(id)
 }
+
+// taskGone: the store's TaskGone: rel lies in the folder of the task id's
+// files (_tasks/files/<id>/, any space's) and no task file holds a task
+// of that id now (FindEachStrict); false where it can't be read, or for
+// a rel of no task's folder.
+func (ac *Access) taskGone(rel string) bool {
+	_, after, ok := strings.Cut("/"+rel, "/_tasks/files/")
+	id, _, _ := strings.Cut(after, "/")
+	if !ok || !place.TaskFolderRE.MatchString(id) {
+		return false
+	}
+	found, err := ac.TaskFiles.FindEachStrict([]string{id})
+	return err == nil && found[id] == nil
+}

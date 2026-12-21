@@ -406,3 +406,43 @@ func TestTaskMoveBack4b4StrayFileKeptBeside(t *testing.T) {
 		t.Errorf("intents left after the move back: %v", es)
 	}
 }
+
+// A removal of the old upload left pending, then the task deleted in dev
+// and its upload there gone with it: the start removes the old upload
+// and closes the intent (no task refers to the new copy any more); while
+// the task is still there, both stay (TestTaskCarryingUploadsRemovalLandsAfterAnEdit).
+func TestTaskCarrying4b3DeletedNewCopyClosesTheMove(t *testing.T) {
+	sh := taskSwap4g1Shared(t)
+	restore := taskCarry4g3Unwritable(t, sh, "main/_tasks/files/m1/_assets")
+	err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
+	restore()
+	if err != nil {
+		t.Fatalf("the move answers %v, want it saved", err)
+	}
+	sh.TaskFiles.Lock()
+	err = sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "d1", Title: "D", Owner: taskmodel.SpaceOwner("dev")}}, "Delete a task")
+	sh.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := sh.Cfg.Data
+	old, copied := filepath.Join(data, "main/_tasks/files/m1/_assets/a.png"), filepath.Join(data, "dev/_tasks/files/m1/_assets/a.png")
+	if err := os.Remove(copied); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	sh.TaskFiles.Lock()
+	err = sh.FinishSequences(t.Context())
+	sh.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the old upload after the start: %v, want it removed", err)
+	}
+	if es, _ := os.ReadDir(sh.StatePath("sequences")); len(es) != 0 {
+		t.Errorf("intents left after the start: %v", es)
+	}
+	if got := sh.TaskFiles.Find("m1"); got != nil {
+		t.Errorf("m1 is %+v, want it deleted", got)
+	}
+}
