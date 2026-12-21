@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/layouttest"
 	"zonewiki/internal/sqlitestore"
 	"zonewiki/internal/storage"
 )
@@ -33,7 +32,7 @@ func startKindSQLiteLand(t *testing.T, st *Store, user, rel string) {
 // versions elsewhere leave it never named.
 func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 	st := openStoreSQLite(t)
-	startKindSQLiteLand(t, st, "", "home.md")
+	startKindSQLiteLand(t, st, "", "main/home.md")
 	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
 		t.Fatalf("Zonewiki's version alone: %v %v, want never named", kind, err)
 	}
@@ -41,10 +40,10 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 		t.Fatalf("Zonewiki's version alone: can't be named: %v", err)
 	}
 	for _, c := range []struct{ user, rel, says string }{
-		{"alice", "ideas.md", "alice made changes"},
-		{Visitor, "visit.md", "anonymous made changes"},
-		{"", layouttest.Own("bob", "plan.md"), "spaces/~ holds a page"},
-		{"", layouttest.Space("garden", "plan.md"), "spaces/garden holds a page"},
+		{"alice", "main/ideas.md", "alice made changes"},
+		{Visitor, "main/visit.md", "anonymous made changes"},
+		{"", "spaces/~/bob/plan.md", "spaces/~ holds a page"},
+		{"", "spaces/garden/plan.md", "spaces/garden holds a page"},
 		{"", "private/carol/plan.md", "private/carol holds"},
 		{"", "groups/team/plan.md", "groups/team holds"},
 	} {
