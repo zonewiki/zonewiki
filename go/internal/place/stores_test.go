@@ -26,7 +26,7 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 	}{
 		{"recipes/soup.md", at{"recipes", "soup.md", true}},
 		{"main/recipes/soup.md", at{"main", "recipes/soup.md", true}},
-		{"dev/idea.md", none},
+		{"spaces/dev/idea.md", none},
 		{"dev/idea.md", at{"dev", "idea.md", true}},
 		{"dev/notes/deep/idea.md", at{"dev", "notes/deep/idea.md", true}},
 		{"~/alice/home/x.md", at{"~/alice/home", "x.md", true}},
@@ -123,7 +123,7 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		"dev/":                  "dev",
 		"~/alice/home/..":       "",
 		"Tickets/BUG 1234":      "tickets/bug-1234",
-		"~/alice/home/home/x": "~/alice/home/home/x",
+		"spaces/~/alice/home/x": "spaces/~/alice/home/x",
 	} {
 		if got := place.SpaceStores.Slug(name); got != want {
 			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
@@ -214,9 +214,9 @@ func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 		{"http://localhost/dev/plan", []w{{"localhost/dev/plan", "localhost"}, {"dev/plan", "dev"}}},
 		{"Remove the space ~/alice/secret", []w{{"~/alice/secret", "~/alice/secret"}, {"alice/secret", "alice"}}},
 		{"Move dev/ and main/ away", []w{{"dev/", "dev"}, {"main/ away", "main"}}},
-		{"dev/x", []w{{"dev/x", "dev"}, {"dev/x", "dev"}}},
-		{"~/alice/home/journal/x", []w{
-			{"~/alice/home/journal/x", "~/alice/journal"}, {"~/alice/journal/x", "~/alice/journal"},
+		{"spaces/dev/x", []w{{"spaces/dev/x", "dev"}, {"dev/x", "dev"}}},
+		{"spaces/~/alice/journal/x", []w{
+			{"spaces/~/alice/journal/x", "~/alice/journal"}, {"~/alice/journal/x", "~/alice/journal"},
 			{"alice/journal/x", "alice"}, {"journal/x", "journal"}}},
 		{`dev%2Fplan, dev%2fplan, dev\plan`, []w{{"dev%2Fplan", "dev"}, {"dev%2fplan", "dev"}, {`dev\plan`, "dev"}}},
 		{"～/alice/home/x", []w{{"alice/home/x", "alice"}, {"home/x", "home"}}},
@@ -231,7 +231,7 @@ func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 			{"home/Arztbrief März.pdf", "home"}, {"dev/x", "dev"}}},
 		{"~/alice/secret is gone", []w{{"~/alice/secret is gone", "~/alice/secret"}, {"alice/secret is gone", "alice"}}},
 		{"main%2Fdev%2Fplan", []w{{"main%2Fdev%2Fplan", "main"}, {"2Fdev%2Fplan", "2fdev"}, {"dev%2Fplan", "dev"}}},
-		{"spaces/~alice/journal/x, ~/alice/home/plan.md", []w{
+		{"spaces/~alice/journal/x, spaces/~/alice/plan.md", []w{
 			{"alice/journal/x", "alice"}, {"journal/x", "journal"}, {"alice/plan.md", "alice"}}},
 		{"no rel here: dev, main, ~/alice, spaces/, index.md, dev / plan", nil},
 		{"", nil},
@@ -253,10 +253,10 @@ func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 // "%2F" and a backslash read as "/", without "spaces/" or its last "/".
 func TestStoreWordsSayWhereAndWhichRel(t *testing.T) {
 	t.Parallel()
-	got := place.SpaceStores.StoreWords(`Move Dev%2FPlan.md, main/x/ and ~/alice\home\y`)
+	got := place.SpaceStores.StoreWords(`Move Dev%2FPlan.md, spaces/main/x/ and ~/alice\home\y`)
 	want := []place.StoreWord{
 		{Word: "Dev%2FPlan.md", Store: "dev", At: 5, Rel: "dev/plan.md"},
-		{Word: "main/x/", Store: "main", At: 20, Rel: "main/x"},
+		{Word: "spaces/main/x/", Store: "main", At: 20, Rel: "main/x"},
 		{Word: "main/x/", Store: "main", At: 27, Rel: "main/x"},
 		{Word: "x/", Store: "x", At: 32, Rel: "x"},
 		{Word: `~/alice\home\y`, Store: "~/alice/home", At: 39, Rel: "~/alice/home/y"},
@@ -294,7 +294,7 @@ func TestOtherStoresWordsJudgedWhereTheyStand(t *testing.T) {
 		{"Move ~/alice/home/x to ~/alice/home/y", "~/alice/home", nil},
 		{"Move ~/ALICE/Home/x", "~/alice/home", nil},
 		{"Edit main/dev/plan", "main", nil},
-		{"Edit main/x/", "main", nil},
+		{"Edit spaces/main/x/", "main", nil},
 		{"Edit main/dev/plan", "dev", []string{"main/dev/plan"}},
 		{"Move main/a then dev/x", "main", []string{"dev/x"}},
 		{"Edit main/dev/x and dev/x", "main", []string{"dev/x"}},
@@ -339,7 +339,7 @@ func TestKeptWholeOf(t *testing.T) {
 			t.Errorf("KeptWholeOf(%q) = %q, %q, %v; want \"\", %q", rel, key, inner, ok, rel)
 		}
 	}
-	for _, rel := range []string{"top.md", "~/a/home", "x", "~/A!/home/x", "main"} {
+	for _, rel := range []string{"top.md", "~/a/home", "spaces/x", "~/A!/home/x", "main"} {
 		if key, inner, ok := place.KeptWholeOf(place.SpaceStores, rel); ok {
 			t.Errorf("KeptWholeOf(%q) = %q, %q; want no one's", rel, key, inner)
 		}

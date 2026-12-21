@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // 4g0: KeepPendingPages commits per store, one commit per author per
@@ -26,13 +26,8 @@ func keepPendingStoresWiki(t *testing.T, split bool, pages map[string]string) *S
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	sh := testShared(t, pages)
-	if split {
-		sh.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	}
-	sh.Cfg.Caps.History = true
-	if err := sh.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	withGroups(t, sh, nil, "alice:dev")
+	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys() // the pages opened: a landing asks them
 	return sh
 }

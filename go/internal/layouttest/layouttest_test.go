@@ -27,7 +27,7 @@ func TestPathsAreTheLayoutsOwn(t *testing.T) {
 		{TaskFiles(Own("alice"), "t1"), "~/alice/home/_tasks/files/t1"},
 		{TaskUpload(Main, "t1"), "main/_tasks/files/t1/_assets"},
 		{TaskUpload(Main, "t1", "f.txt"), "main/_tasks/files/t1/_assets/f.txt"},
-		{MemberList("dev"), ".zone/dev"},
+		{MemberList("dev"), ".zone/spaces/dev"},
 		{MemberList("~alice/shed"), ".zone/spaces/~alice/shed"},
 	} {
 		if c.got != c.want {

@@ -19,16 +19,16 @@ func TestPageUploadURLWritesTheRelativeFormForItsPage(t *testing.T) {
 		{place.Everyone(), "plans", "a.png", "_assets/a.png", true},
 		{place.Everyone(), "/recipes/soup/", "My Deck.pdf", "../_assets/My%20Deck.pdf", true},
 		{place.Everyone(), "wiki-guide", "a.png", "_assets/a.png", true}, // UploadPlace's for the guide
-		{uploadLinksDev, "dev/x", "a.png", "_assets/a.png", true},
-		{uploadLinksDev, "dev/recipes/soup", "a.png", "../_assets/a.png", true},
-		{uploadLinksDev, "dev/recipes/soup.md", "a.png", "../_assets/a.png", true},
-		{uploadLinksAlice, "~/alice/home/notes/x", "a.png", "../_assets/a.png", true},
-		{uploadLinksJournal, "~/alice/home/journal/x", "a.png", "_assets/a.png", true},
+		{uploadLinksDev, "spaces/dev/x", "a.png", "_assets/a.png", true},
+		{uploadLinksDev, "spaces/dev/recipes/soup", "a.png", "../_assets/a.png", true},
+		{uploadLinksDev, "spaces/dev/recipes/soup.md", "a.png", "../_assets/a.png", true},
+		{uploadLinksAlice, "spaces/~/alice/notes/x", "a.png", "../_assets/a.png", true},
+		{uploadLinksJournal, "spaces/~/alice/journal/x", "a.png", "_assets/a.png", true},
 		// No page's link: the address, built from the place.
 		{place.Everyone(), "", "a.png", "/_assets/a.png", false},
-		{uploadLinksDev, "kiln/x", "a.png", "/dev/_assets/a.png", false},
-		{uploadLinksDev, "dev/../x", "a.png", "/dev/_assets/a.png", false},
-		{uploadLinksJournal, "~/alice/home/x", "a.png", "/spaces/~alice/journal/_assets/a.png", false},
+		{uploadLinksDev, "spaces/kiln/x", "a.png", "/spaces/dev/_assets/a.png", false},
+		{uploadLinksDev, "spaces/dev/../x", "a.png", "/spaces/dev/_assets/a.png", false},
+		{uploadLinksJournal, "spaces/~/alice/x", "a.png", "/spaces/~alice/journal/_assets/a.png", false},
 		{place.PlaceOfTask("k3x9"), "k3x9", "a.png", "/_tasks/files/k3x9/_assets/a.png", false},
 		{place.Place{}, "x", "a.png", "", false},
 	} {
@@ -54,7 +54,7 @@ func TestEncodeUploadLinksTakesRelativeSpacedLinks(t *testing.T) {
 		"![a](_assets/a b.png)":            "![a](_assets/a%20b.png)",
 		"[d](../../_assets/My Deck.pdf) x": "[d](../../_assets/My%20Deck.pdf) x",
 		"[d](./_assets/a b.pdf)":           "[d](./_assets/a%20b.pdf)",
-		"[d](/dev/_assets/a b.pdf)": "[d](/dev/_assets/a%20b.pdf)",
+		"[d](/spaces/dev/_assets/a b.pdf)": "[d](/spaces/dev/_assets/a%20b.pdf)",
 		"[d](_assets/a%20b.pdf)":           "[d](_assets/a%20b.pdf)",
 		"[d](x/_assets/a b.pdf)":           "[d](x/_assets/a b.pdf)",
 		"[d](.../_assets/a b.pdf)":         "[d](.../_assets/a b.pdf)",
@@ -75,13 +75,13 @@ func TestEncodeUploadLinksTakesRelativeSpacedLinks(t *testing.T) {
 func TestEncodeUploadLinksTakesANameWhoseFileIsThere(t *testing.T) {
 	t.Parallel()
 	exists := func(t string) bool {
-		return t == "/dev/_assets/Scan [2] copy.pdf" || t == "/dev/_assets/smile :) b.png" || t == "_assets/x y.pdf"
+		return t == "/spaces/dev/_assets/Scan [2] copy.pdf" || t == "/spaces/dev/_assets/smile :) b.png" || t == "_assets/x y.pdf"
 	}
 	for in, want := range map[string]string{
-		"[a](/dev/_assets/Scan [2] copy.pdf) x":      "[a](/dev/_assets/Scan%20%5B2%5D%20copy.pdf) x",
-		"[e](/dev/_assets/smile :) b.png)":           "[e](/dev/_assets/smile%20%3A%29%20b.png)",
+		"[a](/spaces/dev/_assets/Scan [2] copy.pdf) x":      "[a](/spaces/dev/_assets/Scan%20%5B2%5D%20copy.pdf) x",
+		"[e](/spaces/dev/_assets/smile :) b.png)":           "[e](/spaces/dev/_assets/smile%20%3A%29%20b.png)",
 		"[c](_assets/x y.pdf (title)) [d](_assets/a b.pdf)": "[c](_assets/x%20y.pdf (title)) [d](_assets/a%20b.pdf)",
-		"[a](/dev/_assets/Scan [3] copy.pdf)":        "[a](/dev/_assets/Scan [3] copy.pdf)",
+		"[a](/spaces/dev/_assets/Scan [3] copy.pdf)":        "[a](/spaces/dev/_assets/Scan [3] copy.pdf)",
 	} {
 		if got := EncodeUploadLinks(in, exists); got != want {
 			t.Errorf("EncodeUploadLinks(%q) = %q; want %q", in, got, want)

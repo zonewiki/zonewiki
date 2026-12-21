@@ -34,17 +34,17 @@ func reposList(body string) entry { return entry{name: "wiki/.zone/archive.json"
 // order: the format holds N repositories, though an import takes one today.
 func TestReposTwoReadBack(t *testing.T) {
 	src := reposTree(t, map[string]string{
-		".git/HEAD":                        "ref: refs/heads/main\n",
-		".git/objects/ab/cdef":             "top",
-		".zone/watch/alice.json":           `{"watch":{"a":1}}`,
-		"index.md":                         "# Home\n",
+		".git/HEAD":                 "ref: refs/heads/main\n",
+		".git/objects/ab/cdef":      "top",
+		".zone/watch/alice.json":    `{"watch":{"a":1}}`,
+		"index.md":                  "# Home\n",
 		"dev/.git/HEAD":             "ref: refs/heads/main\n",
 		"dev/.git/objects/12/3456":  "dev",
 		"dev/.git/config":           "[core]\n",
 		"dev/.zone/seen/alice.json": `{}`,
 		"dev/.zone/secret_key":      "never read",
 		"dev/idea.md":               "# Idea\n",
-		"docs/.zone/watch/a.json":          "{}",
+		"docs/.zone/watch/a.json":   "{}",
 	})
 	var buf bytes.Buffer
 	if err := Write(&buf, src, []string{"", "dev"}, 3); err != nil {

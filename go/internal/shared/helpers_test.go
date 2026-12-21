@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // TestMain: a change of the settings file is read at once (no wait of
@@ -48,8 +49,13 @@ func TestMain(m *testing.M) {
 // When the test ends, what it still had running has ended.
 func testShared(t testing.TB, pages map[string]string) *Shared {
 	t.Helper()
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
 	var sh *Shared
-	st, err := store.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(store.Commit) {},
 		func() {},
 		func(old, s *people.Settings) { sh.EndGoneUsersGrants(old, s) })
@@ -61,8 +67,21 @@ func testShared(t testing.TB, pages map[string]string) *Shared {
 		return nil
 	})
 	t.Cleanup(func() { settleShared(sh) })
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	if err := sh.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
+	}
+	storetest.PagesInStores(t, st, pages)
+	for rel, text := range pages {
+		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return sh
 }
@@ -149,7 +168,7 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Shared)) {
 				store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
 				t.Cleanup(func() { store.UseStore(before) })
 			}
-			cn := testShared(t, map[string]string{"index": "# Home\n"})
+			cn := testShared(t, map[string]string{"main/index": "# Home\n"})
 			withUsers(t, cn, "alice")
 			cn.PageStore() // opened before the first look
 			run(t, cn)
@@ -159,7 +178,7 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Shared)) {
 
 func headSHA(t *testing.T, cn *Shared) string {
 	t.Helper()
-	return strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
+	return storetest.HeadSHA(t, cn.Store, "main")
 }
 
 // importOpContent: a content with git and users: alice in the group dev,
@@ -173,12 +192,8 @@ func importOpContent(t *testing.T) *Shared {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
-	storeMirror(t, cn, "index.md") // the home in the store too, where it isn't git's files
+	storeByHand(t, cn, "main/index.md", storeText("# Home\n\nWelcome.\n"))
+	storetest.GitOn(t, cn.Store)
 	return cn
 }
 
@@ -431,6 +446,9 @@ func withGroups(t *testing.T, cn *Shared, includes map[string][]string, users ..
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // a user's own space, which no space's file makes
+		t.Fatal(err)
+	}
 }
 
 func withUsers(t *testing.T, cn *Shared, names ...string) {
@@ -438,6 +456,9 @@ func withUsers(t *testing.T, cn *Shared, names ...string) {
 	cn.Settings().Users = map[string]*people.User{}
 	for _, n := range names {
 		cn.Settings().Users[n] = &people.User{Name: n}
+	}
+	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -753,6 +774,9 @@ func configTake(t *testing.T, cn *Shared, text string) string {
 		t.Fatal(err)
 	}
 	cn.StartSettings(s)
+	if _, err := cn.Store.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
 	return path
 }
 

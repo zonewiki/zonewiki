@@ -17,7 +17,7 @@ func TestReformatStateKept(t *testing.T) {
 	}{
 		{"config", false, true},
 		{"spaces", true, true},
-		{"dev.json", false, true},
+		{"spaces/dev.json", false, true},
 		{"watch/alice.json", false, true},
 		{"aside/x.lock", false, true},
 		{store.FormatStageDirName, true, false},

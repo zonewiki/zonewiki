@@ -21,8 +21,8 @@ func TestPlaceReservedSpaceNames(t *testing.T) {
 			t.Errorf("%s: a made space may not have it today (SpaceName), so it needs no reserving", name)
 		}
 	}
-	if _, _, ok := place.StoreOf(place.SpaceStores, "x.md"); ok {
-		t.Error("x.md is in a store under SpaceStores: a space spaces would have one")
+	if _, _, ok := place.StoreOf(place.SpaceStores, "spaces/x.md"); ok {
+		t.Error("spaces/x.md is in a store under SpaceStores: a space spaces would have one")
 	}
 	for _, name := range place.ReservedPrivateSpaceNames {
 		if !place.PrivateSpaceName(name) {

@@ -31,8 +31,8 @@ var reformatWatchFirstShas = map[string]string{
 // ~alice/journal=diary).
 func reformatWatchPlan(t *testing.T, renames map[string]string) *Plan {
 	t.Helper()
-	rels := []string{"a.md", "dev/a.md", "~/alice/home/x.md", "~/alice/home/journal/x.md",
-		"~/bob/home/x.md", "~/ghost/home/x.md"}
+	rels := []string{"a.md", "spaces/dev/a.md", "spaces/~/alice/x.md", "spaces/~/alice/journal/x.md",
+		"spaces/~/bob/x.md", "spaces/~/ghost/x.md"}
 	all := map[string]string{"dev": "devs"}
 	maps.Copy(all, renames)
 	return reformatPlanOf(t, reformatPlanWiki(t), rels, all)
@@ -78,8 +78,8 @@ func reformatWatchOf(t *testing.T, out StateOut) shared.Watched {
 // that become one, the earlier watch kept.
 func TestReformatWatchRekeyed(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch": {
-		"a": 1, "dev/a": 2, "spaces/Dev/a": 9, "~/alice/home/journal/x": 3, "~/ghost/home/x": 4,
-		"Spaces/Dev/notes/": 5, "~/bob/home/": 6, "docs/": 7, "dev/": 8, "~/alice/home/journal/": 9}}`})
+		"a": 1, "spaces/dev/a": 2, "spaces/Dev/a": 9, "spaces/~/alice/journal/x": 3, "spaces/~/ghost/x": 4,
+		"Spaces/Dev/notes/": 5, "spaces/~/bob/": 6, "docs/": 7, "spaces/dev/": 8, "spaces/~/alice/journal/": 9}}`})
 	want := map[string]int64{"main/a": 1, "devs/a": 2, "~/alice/journal/x": 3, "devs/notes/": 5,
 		"~/bob/home/": 6, "main/docs/": 7, "devs/": 8, "~/alice/journal/": 9}
 	if w := reformatWatchOf(t, out); !maps.Equal(w.Watch, want) {
@@ -95,11 +95,11 @@ func TestReformatWatchRekeyed(t *testing.T) {
 // orphan's, dropped and counted, and stop nothing.
 func TestReformatWatchEndedSpaceIsOrphan(t *testing.T) {
 	pl := reformatWatchPlan(t, nil)
-	if moved, ok := pl.Moved("ops/x.md"); ok {
+	if moved, ok := pl.Moved("spaces/ops/x.md"); ok {
 		t.Errorf("Moved of an ended space's page: %q, want an orphan", moved)
 	}
-	out, err := State(reformatWatchIn(pl, map[string]string{"watch/alice.json": `{"watch": {"ops/x": 1, "ops/": 2, "a": 3},
-		"seen": {"ops/x": {"at": 4, "sha": "o1"}}, "mentions": {"ops/x": {"at": 5, "by": "bob"}}}`}))
+	out, err := State(reformatWatchIn(pl, map[string]string{"watch/alice.json": `{"watch": {"spaces/ops/x": 1, "spaces/ops/": 2, "a": 3},
+		"seen": {"spaces/ops/x": {"at": 4, "sha": "o1"}}, "mentions": {"spaces/ops/x": {"at": 5, "by": "bob"}}}`}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,8 +116,8 @@ func TestReformatWatchEndedSpaceIsOrphan(t *testing.T) {
 // key, their seen marks to its repo's first commit.
 func TestReformatWatchPrivateSpaceRenamed(t *testing.T) {
 	w := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, map[string]string{"~alice/journal": "diary"}),
-		map[string]string{"watch/alice.json": `{"watch": {"spaces/~/Alice/Journal/": 1, "~/alice/home/journal/x": 2},
-		"seen": {"~/alice/home/journal/x": {"at": 3, "sha": "o1"}}}`}))
+		map[string]string{"watch/alice.json": `{"watch": {"spaces/~/Alice/Journal/": 1, "spaces/~/alice/journal/x": 2},
+		"seen": {"spaces/~/alice/journal/x": {"at": 3, "sha": "o1"}}}`}))
 	if want := map[string]int64{"~/alice/diary/": 1, "~/alice/diary/x": 2}; !maps.Equal(w.Watch, want) {
 		t.Errorf("watch %v, want %v", w.Watch, want)
 	}
@@ -133,9 +133,9 @@ func TestReformatWatchPrivateSpaceRenamed(t *testing.T) {
 // space), theirs alone as the folder was.
 func TestReformatWatchSpanningFolderDropped(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
-		"watch/alice.json": `{"watch": {"spaces/": 1, "spaces/~/": 2, "spaces/~/Alice/": 3, "/": 4, "~/ghost/home/": 5,
-			"~/alice/home/x/": 6}}`,
-		"watch/bob.json": `{"watch": {"~/alice/home/": 1, "~/bob/home/": 2}}`})
+		"watch/alice.json": `{"watch": {"spaces/": 1, "spaces/~/": 2, "spaces/~/Alice/": 3, "/": 4, "spaces/~/ghost/": 5,
+			"spaces/~/alice/x/": 6}}`,
+		"watch/bob.json": `{"watch": {"spaces/~/alice/": 1, "spaces/~/bob/": 2}}`})
 	want := map[string]int64{"~/alice/home/": 3, "~/alice/journal/": 3, "~/alice/home/x/": 6}
 	if w := reformatWatchOf(t, out); !maps.Equal(w.Watch, want) {
 		t.Errorf("alice's watch %v, want %v", w.Watch, want)
@@ -148,7 +148,7 @@ func TestReformatWatchSpanningFolderDropped(t *testing.T) {
 		t.Errorf("dropped %d, by %v; want alice 4, bob 1", out.Report.WatchesDropped, out.Report.WatchesDroppedBy)
 	}
 	renamed := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, map[string]string{"~alice/journal": "diary"}),
-		map[string]string{"watch/alice.json": `{"watch": {"~/alice/home/": 3}}`}))
+		map[string]string{"watch/alice.json": `{"watch": {"spaces/~/alice/": 3}}`}))
 	if want := map[string]int64{"~/alice/home/": 3, "~/alice/diary/": 3}; !maps.Equal(renamed.Watch, want) {
 		t.Errorf("alice's watch with journal renamed %v, want %v", renamed.Watch, want)
 	}
@@ -158,8 +158,8 @@ func TestReformatWatchSpanningFolderDropped(t *testing.T) {
 // a repo with no first commit known stops the run.
 func TestReformatSeenResetToFirstSha(t *testing.T) {
 	pl := reformatWatchPlan(t, nil)
-	file := `{"watch": {}, "seen": {"a": {"at": 10, "sha": "o1"}, "dev/a": {"at": 11, "sha": "o2"},
-		"~/alice/home/journal/x": {"at": 12}, "~/ghost/home/x": {"at": 13, "sha": "o3"}}}`
+	file := `{"watch": {}, "seen": {"a": {"at": 10, "sha": "o1"}, "spaces/dev/a": {"at": 11, "sha": "o2"},
+		"spaces/~/alice/journal/x": {"at": 12}, "spaces/~/ghost/x": {"at": 13, "sha": "o3"}}}`
 	w := reformatWatchOf(t, reformatWatchState(t, pl, map[string]string{"watch/alice.json": file}))
 	want := map[string]shared.SeenAt{"main/a": {At: 10, Sha: "m1"}, "devs/a": {At: 11, Sha: "d1"}, "~/alice/journal/x": {At: 12, Sha: "aj1"}}
 	if !maps.Equal(w.Seen, want) {
@@ -176,7 +176,7 @@ func TestReformatSeenResetToFirstSha(t *testing.T) {
 // orphan's is dropped and counted.
 func TestReformatMentionsShaCleared(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch": {}, "mentions": {
-		"dev/a": {"at": 5, "by": "bob", "sha": "o1", "told": true, "note": "look"}, "~/ghost/home/x": {"at": 6, "by": "bob"}}}`})
+		"spaces/dev/a": {"at": 5, "by": "bob", "sha": "o1", "told": true, "note": "look"}, "spaces/~/ghost/x": {"at": 6, "by": "bob"}}}`})
 	want := map[string]shared.PageMention{"devs/a": {At: 5, By: "bob", Told: true, Note: "look"}}
 	if w := reformatWatchOf(t, out); !maps.Equal(w.Mentions, want) {
 		t.Errorf("mentions %v, want %v", w.Mentions, want)
@@ -189,8 +189,8 @@ func TestReformatMentionsShaCleared(t *testing.T) {
 // What Mark read took is re-keyed as the mentions and seen are.
 func TestReformatReadUndoRekeyed(t *testing.T) {
 	w := reformatWatchOf(t, reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": `{"watch": {},
-		"read": {"at": 7, "mentions": {"a": {"at": 1, "by": "bob", "sha": "o1"}, "~/ghost/home/x": {"at": 2, "by": "bob"}},
-		"seen": {"~/alice/home/x": {"at": 3, "sha": "o2"}}}}`}))
+		"read": {"at": 7, "mentions": {"a": {"at": 1, "by": "bob", "sha": "o1"}, "spaces/~/ghost/x": {"at": 2, "by": "bob"}},
+		"seen": {"spaces/~/alice/x": {"at": 3, "sha": "o2"}}}}`}))
 	want := &shared.MarkReadUndo{At: 7, Mentions: map[string]shared.PageMention{"main/a": {At: 1, By: "bob"}},
 		Seen: map[string]shared.SeenAt{"~/alice/home/x": {At: 3, Sha: "ah1"}}}
 	if !reflect.DeepEqual(w.Read, want) {

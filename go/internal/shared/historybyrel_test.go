@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // historyByRelShared: a wiki on two roots, the stores main and dev
@@ -25,12 +25,9 @@ func historyByRelShared(t *testing.T) (sh *Shared, mainHead, devHead string) {
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	sh = testShared(t, map[string]string{"main/a": "# A\n", "dev/b": "- [ ] b\n", "top": "# Top\n"})
-	sh.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	sh.Cfg.Caps.History = true
-	if err := sh.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	sh = testShared(t, map[string]string{"main/a": "# A\n", "dev/b": "- [ ] b\n"})
+	withGroups(t, sh, nil, "alice:dev")
+	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys() // the pages opened: a landing asks them
 	text := "- [ ] b\nmore\n"
 	if _, err := sh.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit b",

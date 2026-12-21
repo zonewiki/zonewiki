@@ -13,9 +13,9 @@ import (
 
 // reformatReadersRels: one file for each row of section 2's table that a
 // space keeps, and some no space keeps.
-var reformatReadersRels = []string{"notes/a.md", "index.md", "_tasks/open.json", "_assets/x.png", "dev/a.md",
-	"dev/_tasks/open.json", "~/alice/home/a.md", "~/alice/home/journal/a.md", "~/bob/home/journal/a.md",
-	"~/ghost/home/a.md", "x_y/a.md", "a.md", "~/a.md/home"}
+var reformatReadersRels = []string{"notes/a.md", "index.md", "_tasks/open.json", "_assets/x.png", "spaces/dev/a.md",
+	"spaces/dev/_tasks/open.json", "spaces/~/alice/a.md", "spaces/~/alice/journal/a.md", "spaces/~/bob/journal/a.md",
+	"spaces/~/ghost/a.md", "spaces/x_y/a.md", "spaces/a.md", "spaces/~/a.md"}
 
 // Over every row of the plan, the main space's with a visitor in it and
 // renamed spaces' among them, every file keeps its readers where the
@@ -28,7 +28,7 @@ func TestReadersSameOverPlanRows(t *testing.T) {
 	}
 	s := reformatPlanSettings(t, users, files)
 	renamed := map[string]string{"dev": files["dev"], "garden2": files["ops"], "~alice/diary": files["~alice/journal"], "main": files["main"]}
-	rels := append(slices.Clone(reformatReadersRels), "ops/a.md", "garden/a.md")
+	rels := append(slices.Clone(reformatReadersRels), "spaces/ops/a.md", "spaces/garden/a.md")
 	for _, c := range []struct {
 		renames map[string]string
 		after   *people.Settings
@@ -47,7 +47,7 @@ func TestReadersSameOverPlanRows(t *testing.T) {
 func TestReadersStagedSettingsChangeListed(t *testing.T) {
 	users := []string{"alice", "bob"}
 	s := reformatPlanSettings(t, users, map[string]string{"dev": "members = alice:owns\n", "ops": "members = bob:owns\n"})
-	rels := []string{"dev/a.md", "ops/a.md"}
+	rels := []string{"spaces/dev/a.md", "spaces/ops/a.md"}
 	for _, c := range []struct {
 		name    string
 		renames map[string]string
@@ -55,9 +55,9 @@ func TestReadersStagedSettingsChangeListed(t *testing.T) {
 		want    ReadersChange
 	}{
 		{"members", nil, map[string]string{"dev": "members = alice:owns, bob:reads\n", "ops": "members = bob:owns\n"},
-			ReadersChange{Rel: "dev/a.md", Moved: "dev/a.md", Before: []string{"alice"}, After: []string{"alice", "bob"}}},
+			ReadersChange{Rel: "spaces/dev/a.md", Moved: "dev/a.md", Before: []string{"alice"}, After: []string{"alice", "bob"}}},
 		{"old key", map[string]string{"ops": "garden"}, map[string]string{"dev": "members = alice:owns\n", "ops": "members = bob:owns\n"},
-			ReadersChange{Rel: "ops/a.md", Moved: "garden/a.md", Before: []string{"bob"}}},
+			ReadersChange{Rel: "spaces/ops/a.md", Moved: "garden/a.md", Before: []string{"bob"}}},
 	} {
 		pl := reformatPlanOf(t, s, rels, c.renames)
 		changed, err := pl.ReadersChanged(rels, reformatPlanSettings(t, users, c.after))
@@ -74,7 +74,7 @@ func TestReadersStagedSettingsChangeListed(t *testing.T) {
 func TestReadersChangeListed(t *testing.T) {
 	s := reformatPlanSettings(t, []string{"alice", "bob"}, map[string]string{
 		"dev": "members = alice:owns\n", "ops": "members = everyone:reads\n"})
-	rels := []string{"notes/a.md", "dev/a.md", "ops/a.md"}
+	rels := []string{"notes/a.md", "spaces/dev/a.md", "spaces/ops/a.md"}
 	pl := reformatPlanOf(t, s, rels, nil)
 	pl.renames = map[string]string{"dev": "ops", "ops": "gone"} // dev laid out in ops' store, ops in none
 	changed, err := pl.ReadersChanged(rels, s)
@@ -82,8 +82,8 @@ func TestReadersChangeListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []ReadersChange{
-		{Rel: "dev/a.md", Moved: "ops/a.md", Before: []string{"alice"}, After: []string{"alice", "bob"}},
-		{Rel: "ops/a.md", Moved: "", Before: []string{"alice", "bob"}},
+		{Rel: "spaces/dev/a.md", Moved: "ops/a.md", Before: []string{"alice"}, After: []string{"alice", "bob"}},
+		{Rel: "spaces/ops/a.md", Moved: "", Before: []string{"alice", "bob"}},
 	}
 	if len(changed) != len(want) {
 		t.Fatalf("changed %+v, want %+v", changed, want)
@@ -100,7 +100,7 @@ func TestReadersChangeListed(t *testing.T) {
 // read now or after.
 func TestReadersErrorIsNotSame(t *testing.T) {
 	s := reformatPlanSettings(t, []string{"alice"}, map[string]string{"dev": "members = alice:owns\n"})
-	rels := []string{"dev/a.md"}
+	rels := []string{"spaces/dev/a.md"}
 	unread := reformatPlanSettings(t, []string{"alice"}, map[string]string{"dev": "nonsense = 1\n"})
 	for _, c := range []struct {
 		name  string
@@ -111,8 +111,8 @@ func TestReadersErrorIsNotSame(t *testing.T) {
 	}{
 		{"no files", nil, s, s, "lists no file"},
 		{"no settings after", rels, s, nil, "no settings as the format writes them"},
-		{"space file unread now", rels, unread, s, ".zone/dev can't be read"},
-		{"space file unread after", rels, s, unread, ".zone/dev can't be read"},
+		{"space file unread now", rels, unread, s, ".zone/spaces/dev can't be read"},
+		{"space file unread after", rels, s, unread, ".zone/spaces/dev can't be read"},
 	} {
 		pl := reformatPlanOf(t, s, rels, nil)
 		pl.settings = c.now

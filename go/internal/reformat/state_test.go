@@ -48,7 +48,7 @@ func reformatStateConfig(t *testing.T, out StateOut) *people.Settings {
 // store; one inside a space to its new folder; tags as written.
 func TestReformatNoshareSpanningExpanded(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
-		"config": "noshare = #private, spaces/, Spaces/~/Alice/, notes/, dev/sub/, dev/\n"})
+		"config": "noshare = #private, spaces/, Spaces/~/Alice/, notes/, spaces/dev/sub/, spaces/dev/\n"})
 	s := reformatStateConfig(t, out)
 	want := []string{"devs/", "~/", "~/alice/", "main/notes/", "devs/sub/"}
 	if !slices.Equal(s.NoshareFolder, want) || !s.NoshareTags["private"] {
@@ -71,7 +71,7 @@ func TestReformatNoshareSpanningExpanded(t *testing.T) {
 // hidden in sharing mode; a removed user's (ghost) keeps its prefix too.
 func TestReformatNoshareUsersPrefixHidesLaterSpaces(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
-		"config": "noshare = spaces/~/, Spaces/~/Alice/, ~/ghost/home/\n"})
+		"config": "noshare = spaces/~/, Spaces/~/Alice/, spaces/~/ghost/\n"})
 	s := reformatStateConfig(t, out)
 	if want := []string{"~/", "~/alice/", "~/ghost/"}; !slices.Equal(s.NoshareFolder, want) {
 		t.Fatalf("noshare folders %v, want %v", s.NoshareFolder, want)
@@ -91,7 +91,7 @@ func TestReformatNoshareUsersPrefixHidesLaterSpaces(t *testing.T) {
 // dropped nor widened to a list: it hides no less than before.
 func TestReformatNoshareUserNoStoreKept(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
-		"config": "noshare = ~/a/home\\b/\n"})
+		"config": "noshare = spaces/~/a\\b/\n"})
 	s := reformatStateConfig(t, out)
 	if want := []string{"~/a\\b/"}; !slices.Equal(s.NoshareFolder, want) || out.Report.NoshareDropped != nil {
 		t.Errorf("noshare folders %v, dropped %v; want %v, none dropped", s.NoshareFolder, out.Report.NoshareDropped, want)
@@ -104,12 +104,12 @@ func TestReformatNoshareUserNoStoreKept(t *testing.T) {
 // folder ("/", which hides nothing) stays as written.
 func TestReformatNoshareOrphanDropped(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
-		"config": "noshare = #x, gone/, /, dev/\n"})
+		"config": "noshare = #x, spaces/gone/, /, spaces/dev/\n"})
 	if got := string(out.Write["config"]); got != "noshare = #x, /, devs/\n" {
 		t.Errorf("config %q", got)
 	}
-	if !slices.Equal(out.Report.NoshareDropped, []string{"gone/"}) {
-		t.Errorf("dropped %v, want gone/", out.Report.NoshareDropped)
+	if !slices.Equal(out.Report.NoshareDropped, []string{"spaces/gone/"}) {
+		t.Errorf("dropped %v, want spaces/gone/", out.Report.NoshareDropped)
 	}
 }
 
@@ -118,10 +118,10 @@ func TestReformatNoshareOrphanDropped(t *testing.T) {
 // nothing to move isn't written at all.
 func TestReformatConfigOtherBytesKept(t *testing.T) {
 	config := "# the wiki's settings\nbase-url = https://wiki.example.org\n" +
-		"git-remote = git@example.org:wiki.git\nnoshare = dev/\n\n# people\n" +
+		"git-remote = git@example.org:wiki.git\nnoshare = spaces/dev/\n\n# people\n" +
 		"[user alice]\npassword = " + people.HashPassword("alice") + "\n\n[group dev]\nincludes = alice\n"
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"config": config})
-	want := strings.Replace(config, "noshare = dev/", "noshare = devs/", 1)
+	want := strings.Replace(config, "noshare = spaces/dev/", "noshare = devs/", 1)
 	if got := string(out.Write["config"]); got != want {
 		t.Errorf("config\n%s\nwant\n%s", got, want)
 	}
@@ -136,7 +136,7 @@ func TestReformatConfigOtherBytesKept(t *testing.T) {
 // where their page goes; another site's address stays.
 func TestReformatImprintHrefRewritten(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
-		"config": "imprint = /page/imprint\nprivacy = /page/dev/privacy\n"})
+		"config": "imprint = /page/imprint\nprivacy = /page/spaces/dev/privacy\n"})
 	s := reformatStateConfig(t, out)
 	if s.Imprint != "/page/main/imprint" || s.Privacy != "/page/devs/privacy" {
 		t.Errorf("imprint %q, privacy %q", s.Imprint, s.Privacy)
@@ -166,7 +166,7 @@ func TestReformatDraftRekeyedAndRewritten(t *testing.T) {
 	at := time.Now().Add(-time.Hour).UTC().Round(time.Second)
 	page := "see [[/a]] and [x](../../a.md)\n"
 	out := reformatWatchState(t, pl, map[string]string{
-		"drafts/alice/dev/a.json": reformatStateDraft(t, page+"more\n", page, at)})
+		"drafts/alice/spaces/dev/a.json": reformatStateDraft(t, page+"more\n", page, at)})
 	text, ok := out.Write["drafts/alice/devs/a.json"]
 	if !ok {
 		t.Fatalf("draft not re-keyed: %v", slices.Sorted(maps.Keys(out.Write)))
@@ -175,14 +175,14 @@ func TestReformatDraftRekeyedAndRewritten(t *testing.T) {
 	if err := json.Unmarshal(text, &d); err != nil {
 		t.Fatal(err)
 	}
-	rewritten, _ := Text(pl, "dev/a.md", page)
+	rewritten, _ := Text(pl, "spaces/dev/a.md", page)
 	if rewritten == page {
 		t.Fatalf("the fixture's links aren't rewritten: %q", page)
 	}
 	if d.Content != rewritten+"more\n" || d.Base != rewritten || !d.At.Equal(at) {
 		t.Errorf("draft %+v, want content %q, base %q, at %v", d, rewritten+"more\n", rewritten, at)
 	}
-	if !slices.Equal(out.Archive, []string{"drafts/alice/dev/a.json"}) || out.Report.DraftsArchived != nil {
+	if !slices.Equal(out.Archive, []string{"drafts/alice/spaces/dev/a.json"}) || out.Report.DraftsArchived != nil {
 		t.Errorf("archive %v, archived drafts %v; want the old name alone, none reported", out.Archive, out.Report.DraftsArchived)
 	}
 }
@@ -196,16 +196,16 @@ func TestReformatOldDraftArchiveOnly(t *testing.T) {
 	fresh := reformatStateDraft(t, "x", "", now)
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
 		"drafts/alice/old.json":                  reformatStateDraft(t, "x", "", now.AddDate(0, 0, -31)),
-		"drafts/alice/~/ghost/home/x.json":     fresh,
+		"drafts/alice/spaces/~/ghost/x.json":     fresh,
 		"drafts/alice/broken.json":               "{",
 		"drafts/bob/spaces/Dev/x.json":           reformatStateDraft(t, "older", "", now.Add(-time.Hour)),
-		"drafts/bob/dev/x.json":           reformatStateDraft(t, "newer", "", now),
+		"drafts/bob/spaces/dev/x.json":           reformatStateDraft(t, "newer", "", now),
 		"drafts/carol/spaces/Dev/x.json":         reformatStateDraft(t, "newer", "", now),
-		"drafts/carol/dev/x.json":         reformatStateDraft(t, "older", "", now.Add(-time.Hour)),
+		"drafts/carol/spaces/dev/x.json":         reformatStateDraft(t, "older", "", now.Add(-time.Hour)),
 		"drafts/bob/notes.txt":                   "kept",
-		"drafts/_/~/alice/home/journal/a.json": fresh,
+		"drafts/_/spaces/~/alice/journal/a.json": fresh,
 	})
-	archived := []string{"drafts/alice/broken.json", "drafts/alice/old.json", "drafts/alice/~/ghost/home/x.json", "drafts/bob/spaces/Dev/x.json", "drafts/carol/dev/x.json"}
+	archived := []string{"drafts/alice/broken.json", "drafts/alice/old.json", "drafts/alice/spaces/~/ghost/x.json", "drafts/bob/spaces/Dev/x.json", "drafts/carol/spaces/dev/x.json"}
 	if got := slices.Sorted(slices.Values(out.Report.DraftsArchived)); !slices.Equal(got, archived) {
 		t.Errorf("archived drafts %v, want %v", got, archived)
 	}
@@ -219,7 +219,7 @@ func TestReformatOldDraftArchiveOnly(t *testing.T) {
 			t.Errorf("%s has %q (%v), want the newer draft", name, d.Content, err)
 		}
 	}
-	if want := append(slices.Clone(archived), "drafts/_/~/alice/home/journal/a.json", "drafts/bob/dev/x.json", "drafts/carol/spaces/Dev/x.json"); !reflect.DeepEqual(out.Archive, slices.Sorted(slices.Values(want))) {
+	if want := append(slices.Clone(archived), "drafts/_/spaces/~/alice/journal/a.json", "drafts/bob/spaces/dev/x.json", "drafts/carol/spaces/Dev/x.json"); !reflect.DeepEqual(out.Archive, slices.Sorted(slices.Values(want))) {
 		t.Errorf("archive %v, want %v", out.Archive, slices.Sorted(slices.Values(want)))
 	}
 }
@@ -231,17 +231,17 @@ func TestReformatDraftSameTimeFirstKept(t *testing.T) {
 	now := time.Now()
 	for range 3 {
 		out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{
-			"drafts/bob/dev/x.json": reformatStateDraft(t, "lower", "", now),
+			"drafts/bob/spaces/dev/x.json": reformatStateDraft(t, "lower", "", now),
 			"drafts/bob/spaces/Dev/x.json": reformatStateDraft(t, "upper", "", now),
 		})
-		if want := []string{"drafts/bob/dev/x.json"}; !slices.Equal(out.Report.DraftsArchived, want) {
+		if want := []string{"drafts/bob/spaces/dev/x.json"}; !slices.Equal(out.Report.DraftsArchived, want) {
 			t.Errorf("archived drafts %v, want %v", out.Report.DraftsArchived, want)
 		}
 		var d pages.LeftDraft
 		if err := json.Unmarshal(out.Write["drafts/bob/devs/x.json"], &d); err != nil || d.Content != "upper" {
 			t.Errorf("laid %q (%v), want the first in walk order (upper)", d.Content, err)
 		}
-		if want := []string{"drafts/bob/spaces/Dev/x.json", "drafts/bob/dev/x.json"}; !slices.Equal(out.Archive, want) {
+		if want := []string{"drafts/bob/spaces/Dev/x.json", "drafts/bob/spaces/dev/x.json"}; !slices.Equal(out.Archive, want) {
 			t.Errorf("archive %v, want %v", out.Archive, want)
 		}
 	}
@@ -276,17 +276,17 @@ func TestReformatTasksCheckedPerRepo(t *testing.T) {
 // private space's too; a space not renamed keeps its file.
 func TestReformatRenamedSpaceFileAndLog(t *testing.T) {
 	pl := reformatWatchPlan(t, map[string]string{"~alice/journal": "diary"})
-	in := reformatWatchIn(pl, map[string]string{"dev": "members = alice:owns\n", "spaces/~alice/journal": "title = Journal\n",
-		"main": "members = everyone\n", "spaces.log": `{"at":"2026-01-01T00:00:00Z","by":"alice","space":"dev"}`})
+	in := reformatWatchIn(pl, map[string]string{"spaces/dev": "members = alice:owns\n", "spaces/~alice/journal": "title = Journal\n",
+		"spaces/main": "members = everyone\n", "spaces.log": `{"at":"2026-01-01T00:00:00Z","by":"alice","space":"dev"}`})
 	in.Now = time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	out, err := State(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(out.Write["devs"]) != "members = alice:owns\n" || string(out.Write["spaces/~alice/diary"]) != "title = Journal\n" {
+	if string(out.Write["spaces/devs"]) != "members = alice:owns\n" || string(out.Write["spaces/~alice/diary"]) != "title = Journal\n" {
 		t.Errorf("written %v", slices.Sorted(maps.Keys(out.Write)))
 	}
-	if !slices.Equal(out.Archive, []string{"dev", "spaces/~alice/journal"}) {
+	if !slices.Equal(out.Archive, []string{"spaces/dev", "spaces/~alice/journal"}) {
 		t.Errorf("archive %v", out.Archive)
 	}
 	log := `{"at":"2026-01-01T00:00:00Z","by":"alice","space":"dev"}` + "\n" +
@@ -345,9 +345,9 @@ func (d reformatStateDeniedFS) Open(name string) (fs.File, error) {
 // what it says (a noshare folder hiding pages among it).
 func TestReformatStateUnreadableRefuses(t *testing.T) {
 	pl := reformatWatchPlan(t, nil)
-	files := map[string]string{"config": "noshare = dev/\n", "grants": "[]", "tasks-checked": "x", "tmp/x": "t",
-		"drafts/alice/a.json": "{}", "dev": "members = alice:owns\n", "spaces.log": ""}
-	for _, name := range []string{"config", "grants", "tasks-checked", "tmp", "drafts/alice", "drafts/alice/a.json", "dev", "spaces.log"} {
+	files := map[string]string{"config": "noshare = spaces/dev/\n", "grants": "[]", "tasks-checked": "x", "tmp/x": "t",
+		"drafts/alice/a.json": "{}", "spaces/dev": "members = alice:owns\n", "spaces.log": ""}
+	for _, name := range []string{"config", "grants", "tasks-checked", "tmp", "drafts/alice", "drafts/alice/a.json", "spaces/dev", "spaces.log"} {
 		in := reformatWatchIn(pl, files)
 		in.Old = reformatStateDeniedFS{in.Old, []string{name}}
 		if _, err := State(in); err == nil || !strings.Contains(err.Error(), path.Base(name)) {

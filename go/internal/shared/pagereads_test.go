@@ -14,8 +14,8 @@ import (
 // context ended) is an error, never a list of none.
 func TestPageReadsSkipAnEntryTheyCantRead(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
-	cn := testShared(t, map[string]string{"a": "# A\n", "z": "# Z\n"})
-	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(cn.Cfg.Data, "m.md"), Net: "unix"})
+	cn := testShared(t, map[string]string{"main/a": "# A\n", "main/z": "# Z\n"})
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(cn.Cfg.Data, "main", "m.md"), Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,13 +32,13 @@ func TestPageReadsSkipAnEntryTheyCantRead(t *testing.T) {
 	}
 	rq := &Req{}
 	rq.PageFiles(cn)
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "z.md")); err != nil {
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", "z.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(filepath.Join(cn.Cfg.Data, "m.md"), filepath.Join(cn.Cfg.Data, "z.md")); err != nil {
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, "main", "m.md"), filepath.Join(cn.Cfg.Data, "main", "z.md")); err != nil {
 		t.Fatal(err)
 	}
-	if stats, err := rq.ListedStats(cn); len(stats) != 1 || stats[0].Slug != "a" || err != nil {
+	if stats, err := rq.ListedStats(cn); len(stats) != 1 || stats[0].Slug != "main/a" || err != nil {
 		t.Errorf("pages' facts of the pages listed, one now a socket: %v, %v", stats, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

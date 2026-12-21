@@ -202,12 +202,12 @@ func expectNot(t *testing.T, text string, unwanted ...string) {
 // again: code inside a link, nested backticks, math, a lookalike token.
 func TestMaskTopLinks(t *testing.T) {
 	t.Parallel()
-	text := "[[/idea|Idea]], [[ /idea]], [[idea]], [[dev/idea]] and `[[/x]]`\n"
+	text := "[[/idea|Idea]], [[ /idea]], [[idea]], [[spaces/dev/idea]] and `[[/x]]`\n"
 	masked, _ := MaskTopLinks(MaskCode(text))
 	if strings.Contains(masked, "[[/idea") || strings.Contains(masked, "[[ /idea") || strings.Contains(masked, "[[/x]]") {
 		t.Errorf("a link from the top not masked: %q", masked)
 	}
-	if !strings.Contains(masked, "[[idea]], [[dev/idea]]") {
+	if !strings.Contains(masked, "[[idea]], [[spaces/dev/idea]]") {
 		t.Errorf("another link masked: %q", masked)
 	}
 	for _, text := range []string{

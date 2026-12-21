@@ -12,7 +12,7 @@ import (
 // failing the test on an error.
 func latestVersionsOf(t *testing.T, cn *Shared, n int) []string {
 	t.Helper()
-	vs, err := cn.LatestVersions(t.Context(), "", n)
+	vs, err := cn.LatestVersions(t.Context(), "main", n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func latestVersionsOf(t *testing.T, cn *Shared, n int) []string {
 func TestLatestVersionsNewestFirst(t *testing.T) {
 	cn := importOpContent(t)
 	var shas []string
-	for _, rel := range []string{"a.md", "b.md", "c.md"} {
+	for _, rel := range []string{"main/a.md", "main/b.md", "main/c.md"} {
 		id := storeLand(t, cn, "alice", "Save "+rel, map[string]*string{rel: storeText("# P\n")})
 		shas = append([]string{id}, shas...)
 	}
@@ -41,8 +41,8 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 	if got := latestVersionsOf(t, cn, 100); len(got) < 3 || !slices.Equal(got[:3], shas) {
 		t.Errorf("100: %v", got)
 	}
-	vs, err := cn.LatestVersions(t.Context(), "", 1)
-	if err != nil || len(vs) != 1 || len(vs[0].Files) != 1 || vs[0].Files[0] != (storage.FileChange{Rel: "c.md", How: storage.Added}) {
+	vs, err := cn.LatestVersions(t.Context(), "main", 1)
+	if err != nil || len(vs) != 1 || len(vs[0].Files) != 1 || vs[0].Files[0] != (storage.FileChange{Rel: "main/c.md", How: storage.Added}) {
 		t.Errorf("the newest's files: %+v %v", vs, err)
 	}
 }
@@ -55,14 +55,14 @@ func TestLatestVersionsFailIsAnError(t *testing.T) {
 	cn := importOpContent(t)
 	t.Run("git fails", func(t *testing.T) {
 		failingGit(t, "log")
-		if vs, err := cn.LatestVersions(t.Context(), "", 5); err == nil {
+		if vs, err := cn.LatestVersions(t.Context(), "main", 5); err == nil {
 			t.Errorf("no error: %+v", vs)
 		}
 	})
-	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, "main", ".git"), filepath.Join(cn.Cfg.Data, "main", ".git-away")); err != nil {
 		t.Fatal(err)
 	}
-	if vs, err := cn.LatestVersions(t.Context(), "", 5); err == nil {
+	if vs, err := cn.LatestVersions(t.Context(), "main", 5); err == nil {
 		t.Errorf(".git gone: no error: %+v", vs)
 	}
 }
@@ -72,13 +72,13 @@ func TestLatestVersionsFailIsAnError(t *testing.T) {
 // wiki kept whole, as asked of its own store alone.
 func TestLatestVersionsRecentOfEachStoreNamed(t *testing.T) {
 	cn := importOpContent(t)
-	id := storeLand(t, cn, "alice", "Save a", map[string]*string{"a.md": storeText("# A\n")})
-	own := cn.RecentCommits([]storage.StoreKey{""})
-	v := storage.VersionAt{ID: storage.Version(id)}
-	if !own.Has(v) || !slices.Equal(own.Files["a.md"], []storage.VersionAt{v}) {
-		t.Fatalf("RecentCommits of the wiki's store: %+v; want %v with a.md", own, v)
+	id := storeLand(t, cn, "alice", "Save a", map[string]*string{"main/a.md": storeText("# A\n")})
+	own := cn.RecentCommits([]storage.StoreKey{"main"})
+	v := storage.VersionAt{Store: "main", ID: storage.Version(id)}
+	if !own.Has(v) || !slices.Equal(own.Files["main/a.md"], []storage.VersionAt{v}) {
+		t.Fatalf("RecentCommits of the wiki's store: %+v; want %v with main/a.md", own, v)
 	}
-	if got := cn.RecentCommits([]storage.StoreKey{"", "ops", ""}); len(got.Tasks) != len(own.Tasks) || !slices.Equal(got.Files["a.md"], own.Files["a.md"]) {
+	if got := cn.RecentCommits([]storage.StoreKey{"main", "ops", "main"}); len(got.Tasks) != len(own.Tasks) || !slices.Equal(got.Files["main/a.md"], own.Files["main/a.md"]) {
 		t.Errorf("RecentCommits of it twice and ops: %+v; want %+v", got, own)
 	}
 	if got := cn.RecentCommits(nil); len(got.Tasks) != 0 {

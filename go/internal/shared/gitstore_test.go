@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"testing"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // A version handed in is asked of the store's form (VersionForm): a git
@@ -16,32 +17,35 @@ func TestAVersionHandedInIsAskedOfTheStoresForm(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	cn := testShared(t, map[string]string{"a": "# A\n"})
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	cn := testShared(t, map[string]string{"main/a": "# A\n"})
+	storetest.GitOn(t, cn.Store)
 	head := headSHA(t, cn)
 	for _, text := range []string{head, head[:7]} {
-		v, ok := cn.Version(text)
-		if sha, _, found := cn.CommitOf(v); !ok || v.String() != text || !found || string(sha.ID) != head {
-			t.Errorf("%q: form %+v %v, commit %q %v", text, v, ok, sha, found)
+		token := text + "@main"
+		v, ok := cn.Version(token)
+		if sha, _, found := cn.CommitOf(v); !ok || v.String() != token || !found || string(sha.ID) != head {
+			t.Errorf("%q: form %+v %v, commit %q %v", token, v, ok, sha, found)
 		}
-		// Store "": the page doors read today's bare hash as it is.
-		if id, ok := cn.PageVersion("a", text); !ok || id != text {
-			t.Errorf("PageVersion(a, %q): %q, %v; want the bare hash", text, id, ok)
+		// The wiki is kept in a repository per space: a bare hash names no store.
+		if _, ok := cn.Version(text); ok {
+			t.Errorf("%q, bare, taken for a version", text)
+		}
+		if id, ok := cn.PageVersion("main/a", token); !ok || id != text {
+			t.Errorf("PageVersion(main/a, %q): %q, %v; want the bare hash", token, id, ok)
 		}
 	}
 	for _, v := range []string{"1", "HEAD", head[:6], "-" + head[:7], "", head + "@"} {
 		if _, ok := cn.Version(v); ok {
 			t.Errorf("%q taken for a version", v)
 		}
-		if _, ok := cn.PageVersion("a", v); ok {
+		if _, ok := cn.PageVersion("main/a", v); ok {
 			t.Errorf("%q taken for a version of a page", v)
 		}
 	}
-	if _, ok := cn.Version(head + "@main"); ok {
+	if _, ok := cn.Version(head + "@ops"); ok {
 		t.Error("a token of a store the wiki hasn't taken for a version")
 	}
-	if at, ok := cn.PageVersion("a", head+"@main"); !ok || at != head+"@main" {
+	if at, ok := cn.PageVersion("main/a", head+"@ops"); !ok || at != head+"@ops" {
 		t.Errorf("a token of a store the wiki hasn't, at a page: %q, %v; want the text, which no log has", at, ok)
 	}
 	if sha, _, ok := cn.CommitOf(storage.VersionAt{ID: "0000000"}); ok || !sha.IsZero() {

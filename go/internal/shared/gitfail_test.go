@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/store/storetest"
 )
 
 // A write to many pages that can't learn which of them hold text not in
@@ -11,12 +12,9 @@ import (
 func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
 	storeOnDiskOnly(t, "git status failing: only git has it")
 	cn := testShared(t, nil)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(cn.Cfg.Data, "p.md")
-	writeTestPage(t, cn, "p.md")
+	storetest.GitOn(t, cn.Store)
+	path := filepath.Join(cn.Cfg.Data, "main", "p.md")
+	writeTestPage(t, cn, "main/p.md")
 	failingGit(t, "status")
 	var err error
 	said := stderrOf(t, func() {

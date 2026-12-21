@@ -42,46 +42,46 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("not named yet", "notes/x", cn.PlaceOf("notes/x"), alice, "notes", shared)
 	check("not named yet", "a task's files", place.PlaceOfTask("t1"), alice, "notes", task)
 	check("not named yet", "place{}", place.Place{}, alice, "notes", noOne)
-	for _, slug := range []string{"~/alice/home/x", "~/zed/home/x"} {
+	for _, slug := range []string{"spaces/~/alice/x", "spaces/~/zed/x"} {
 		check("not named yet", slug, cn.PlaceOf(slug), alice, "notes", noOne)
 	}
 
 	withGroups(t, cn, nil, "alice:dev", "bob:ops", "dana:dev")
-	own := placeAnswers{personal: true, author: "alice", listsOwner: taskmodel.UserOwner("alice"), from: "private", home: "~/alice/home/index",
-		uploads: "~/alice/home/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
+	own := placeAnswers{personal: true, author: "alice", listsOwner: taskmodel.UserOwner("alice"), from: "private", home: "spaces/~/alice/index",
+		uploads: "spaces/~/alice/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		crumb: access.Crumb{Label: "🔒 Private"}, homeText: access.PrivateHomeText, uploadRel: "~/alice/home/_assets/a b.png",
-		uploadURL: "/spaces/~alice/_assets/a%20b.png", uploadDir: "~/alice/home/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
-	check("with users", "alice's own", cn.PlaceOf("~/alice/home/x"), alice, "~/alice/home/notes", own)
-	check("with users", "alice's tasks", cn.OwnerPlace(taskmodel.UserOwner("alice")), alice, "~/alice/home/notes", own)
-	bobs := placeAnswers{personal: true, author: "bob", listsOwner: taskmodel.UserOwner("bob"), from: "private", home: "~/bob/home/index",
-		uploads: "~/bob/home/_assets", who: "only bob", opens: "private: only bob can open it", name: textsearch.PlacePrivate,
+		crumb: access.Crumb{Label: "🔒 Private"}, homeText: access.PrivateHomeText, uploadRel: "spaces/~/alice/_assets/a b.png",
+		uploadURL: "/spaces/~alice/_assets/a%20b.png", uploadDir: "spaces/~/alice/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
+	check("with users", "alice's own", cn.PlaceOf("spaces/~/alice/x"), alice, "spaces/~/alice/notes", own)
+	check("with users", "alice's tasks", cn.OwnerPlace(taskmodel.UserOwner("alice")), alice, "spaces/~/alice/notes", own)
+	bobs := placeAnswers{personal: true, author: "bob", listsOwner: taskmodel.UserOwner("bob"), from: "private", home: "spaces/~/bob/index",
+		uploads: "spaces/~/bob/_assets", who: "only bob", opens: "private: only bob can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		homeText: access.PrivateHomeText, uploadRel: "~/bob/home/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
-		uploadDir: "~/bob/home/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
-	check("with users", "bob's, to alice", cn.PlaceOf("~/bob/home/x"), alice, "~/bob/home/notes", bobs)
-	check("with users", "alice's own, to a connection without it", cn.PlaceOf("~/alice/home/x"), access.Asker{Name: "alice", NoPrivate: true},
-		"~/alice/home/notes", func() placeAnswers { a := own; a.crumb = access.Crumb{}; return a }())
-	dev := placeAnswers{forMembers: true, listsOwner: taskmodel.SpaceOwner("dev"), from: "group:dev", home: "dev/index", uploads: "dev/_assets", indexName: "dev",
+		homeText: access.PrivateHomeText, uploadRel: "spaces/~/bob/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
+		uploadDir: "spaces/~/bob/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
+	check("with users", "bob's, to alice", cn.PlaceOf("spaces/~/bob/x"), alice, "spaces/~/bob/notes", bobs)
+	check("with users", "alice's own, to a connection without it", cn.PlaceOf("spaces/~/alice/x"), access.Asker{Name: "alice", NoPrivate: true},
+		"spaces/~/alice/notes", func() placeAnswers { a := own; a.crumb = access.Crumb{}; return a }())
+	dev := placeAnswers{forMembers: true, listsOwner: taskmodel.SpaceOwner("dev"), from: "group:dev", home: "spaces/dev/index", uploads: "spaces/dev/_assets", indexName: "dev",
 		who: "@dev (alice, dana)", opens: "the group's: only who is in @dev can open it", name: "dev", icon: "👥",
 		mark: [2]string{"👥", "dev: alice and dana see this page"}, group: "dev", label: "👥 dev/specs",
-		crumb: access.Crumb{Label: "👥 dev"}, homeText: access.GroupHomeText("dev"), uploadRel: "dev/_assets/a b.png",
-		uploadURL: "/dev/_assets/a%20b.png", uploadDir: "dev/_assets",
+		crumb: access.Crumb{Label: "👥 dev"}, homeText: access.GroupHomeText("dev"), uploadRel: "spaces/dev/_assets/a b.png",
+		uploadURL: "/spaces/dev/_assets/a%20b.png", uploadDir: "spaces/dev/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @dev: others see plain text"`}
-	check("with users", "dev's, alice's group", cn.PlaceOf("dev/x"), alice, "dev/specs", dev)
-	check("with users", "dev's tasks", cn.OwnerPlace(taskmodel.SpaceOwner("dev")), alice, "dev/specs", dev)
-	check("with users", "dev's, to a connection given only ops", cn.PlaceOf("dev/x"), alice.WithSpaces([]string{"main", "ops"}),
-		"dev/specs", func() placeAnswers { a := dev; a.crumb = access.Crumb{}; return a }())
-	ops := placeAnswers{forMembers: true, listsOwner: taskmodel.SpaceOwner("ops"), from: "group:ops", home: "ops/index", uploads: "ops/_assets", indexName: "ops",
+	check("with users", "dev's, alice's group", cn.PlaceOf("spaces/dev/x"), alice, "spaces/dev/specs", dev)
+	check("with users", "dev's tasks", cn.OwnerPlace(taskmodel.SpaceOwner("dev")), alice, "spaces/dev/specs", dev)
+	check("with users", "dev's, to a connection given only ops", cn.PlaceOf("spaces/dev/x"), alice.WithSpaces([]string{"main", "ops"}),
+		"spaces/dev/specs", func() placeAnswers { a := dev; a.crumb = access.Crumb{}; return a }())
+	ops := placeAnswers{forMembers: true, listsOwner: taskmodel.SpaceOwner("ops"), from: "group:ops", home: "spaces/ops/index", uploads: "spaces/ops/_assets", indexName: "ops",
 		who: "@ops (bob)", opens: "the group's: only who is in @ops can open it", name: "ops", icon: "👥",
 		mark: [2]string{"👥", "ops: bob sees this page"}, group: "ops", label: "👥 ops", homeText: access.GroupHomeText("ops"),
-		uploadRel: "ops/_assets/a b.png", uploadURL: "/ops/_assets/a%20b.png", uploadDir: "ops/_assets",
+		uploadRel: "spaces/ops/_assets/a b.png", uploadURL: "/spaces/ops/_assets/a%20b.png", uploadDir: "spaces/ops/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @ops: others see plain text"`}
-	check("with users", "ops's, a group alice isn't in", cn.PlaceOf("ops/x"), alice, "ops", ops)
+	check("with users", "ops's, a group alice isn't in", cn.PlaceOf("spaces/ops/x"), alice, "spaces/ops", ops)
 	check("with users", "everyone's", cn.PlaceOf("notes/x"), alice, "notes", shared)
 	check("with users", "a shared list's tasks", cn.OwnerPlace(taskmodel.SharedOwner()), alice, "notes", shared)
 	check("with users", "a task's files", place.PlaceOfTask("t1"), alice, "notes", task)
-	for _, slug := range []string{"~/zed/home/x", "~/x/home", "x", "spaces/Not_A_Group/x", "~/x/home", "~/dev/home/x",
+	for _, slug := range []string{"spaces/~/zed/x", "spaces/~/x", "spaces/x", "spaces/Not_A_Group/x", "spaces/~/x", "spaces/~/dev/x",
 		"spaces"} {
 		check("with users", "no one's: "+slug, cn.PlaceOf(slug), alice, "private", noOne)
 	}
@@ -94,20 +94,20 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("with users", "place{}, to a visitor", place.Place{}, access.AsUser(store.Visitor), "private", noOne)
 
 	// PlaceAt: a place by its folder exactly as spelled, else no one's.
-	for folder, want := range map[string]place.Place{"~/alice/home": cn.PlaceOf("~/alice/home/x"), "dev": cn.PlaceOf("dev/x"),
-		"nobody":  cn.PlaceOf("nobody/x"), // a group's name, nobody in it: its folder all the same
-		"spaces/~/Alice": {}, "Spaces/dev": {}, "~/zed/home": {}, "spaces/Not_A_Group": {}, "dev/x": {}, "private": {},
-		"groups": {}, "notes": {}, "": {}, "spaces/../dev": {}, "spaces/./dev": {}, "_tasks/files/t1": {},
-		"alice":  cn.PlaceOf("alice/x"), // the group alice's, never the user's
-		"private/alice": {}, "groups/dev": {}, "~/dev/home": {}, "spaces": {}, "spaces/%7Ealice": {}} {
+	for folder, want := range map[string]place.Place{"spaces/~/alice": cn.PlaceOf("spaces/~/alice/x"), "spaces/dev": cn.PlaceOf("spaces/dev/x"),
+		"spaces/nobody":  cn.PlaceOf("spaces/nobody/x"), // a group's name, nobody in it: its folder all the same
+		"spaces/~/Alice": {}, "Spaces/dev": {}, "spaces/~/zed": {}, "spaces/Not_A_Group": {}, "spaces/dev/x": {}, "private": {},
+		"groups": {}, "notes": {}, "": {}, "spaces/../spaces/dev": {}, "spaces/./dev": {}, "_tasks/files/t1": {},
+		"spaces/alice":  cn.PlaceOf("spaces/alice/x"), // the group alice's, never the user's
+		"private/alice": {}, "groups/dev": {}, "spaces/~/dev": {}, "spaces": {}, "spaces/%7Ealice": {}} {
 		p, ok := cn.PlaceAt(folder)
 		if p != want || ok != (want != place.Place{}) {
 			t.Errorf("PlaceAt(%q) = %+v, %v; want %+v", folder, p, ok, want)
 		}
 	}
 	// GroupPlace: a group's place by the group's name, never a user's folder.
-	for name, want := range map[string]place.Place{"dev": cn.PlaceOf("dev/x"), "nobody": cn.PlaceOf("nobody/x"),
-		"alice": cn.PlaceOf("alice/x"), "~alice": {}, "%7Ealice": {}, "~": {}, "Dev": {}, "Not_A_Group": {}, "": {}, "dev/x": {}, "../~alice": {}} {
+	for name, want := range map[string]place.Place{"dev": cn.PlaceOf("spaces/dev/x"), "nobody": cn.PlaceOf("spaces/nobody/x"),
+		"alice": cn.PlaceOf("spaces/alice/x"), "~alice": {}, "%7Ealice": {}, "~": {}, "Dev": {}, "Not_A_Group": {}, "": {}, "dev/x": {}, "../~alice": {}} {
 		if p, ok := cn.GroupPlace(name); p != want || ok != (want != place.Place{}) {
 			t.Errorf("GroupPlace(%q) = %+v, %v; want %+v", name, p, ok, want)
 		}
@@ -129,9 +129,9 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	address, _ := journal.AddressFolder()
 	got := []string{folder, place.OneStore.Home(journal), uploads, address, pagefiles.UploadRel(place.OneStore, journal, "a b.png"),
 		pagefiles.UploadURL(journal, "a b.png"), cn.UploadDir(journal), journal.User(), journal.Author(), journal.ListsOwner().String()}
-	want := []string{"~/alice/home/journal", "~/alice/home/journal/index", "~/alice/home/journal/_assets", "spaces/~alice/journal",
-		"~/alice/home/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
-		filepath.Join(cn.Cfg.Data, "~/alice/home/journal/_assets"), "alice", "alice", "alice/journal"}
+	want := []string{"spaces/~/alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", "spaces/~alice/journal",
+		"spaces/~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
+		filepath.Join(cn.Cfg.Data, "spaces/~/alice/journal/_assets"), "alice", "alice", "alice/journal"}
 	if !slices.Equal(got, want) {
 		t.Errorf("alice's journal:\n got %q\nwant %q", got, want)
 	}

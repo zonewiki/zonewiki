@@ -25,11 +25,11 @@ func TestReformatTaskNotesFromOwnerSpace(t *testing.T) {
 		text, want string
 	}{
 		{taskmodel.SpaceOwner("dev"), "[[idea]]", "[[/main/idea]]"},
-		{taskmodel.SpaceOwner("dev"), "[[dev/idea]] [i](/page/dev/idea)", "[[idea]] [i](/page/tools/idea)"},
-		{taskmodel.SpaceOwner("dev"), "![d](/dev/_assets/d.png)", "![d](/uploads/tools/d.png)"},
+		{taskmodel.SpaceOwner("dev"), "[[spaces/dev/idea]] [i](/page/spaces/dev/idea)", "[[idea]] [i](/page/tools/idea)"},
+		{taskmodel.SpaceOwner("dev"), "![d](/spaces/dev/_assets/d.png)", "![d](/uploads/tools/d.png)"},
 		{taskmodel.SharedOwner(), "[[idea]] ![m](/_assets/m.png)", "[[idea]] ![m](/uploads/main/m.png)"},
-		{taskmodel.UserOwner("alice"), "[[~/alice/home/todo]]", "[[todo]]"},
-		{taskmodel.PrivateSpaceOwner("alice", "journal"), "[[~/alice/home/journal/day]] [[~/alice/home/todo]]", "[[day]] [[/~/alice/home/todo]]"},
+		{taskmodel.UserOwner("alice"), "[[spaces/~/alice/todo]]", "[[todo]]"},
+		{taskmodel.PrivateSpaceOwner("alice", "journal"), "[[spaces/~/alice/journal/day]] [[spaces/~/alice/todo]]", "[[day]] [[/~/alice/home/todo]]"},
 		{taskmodel.UserOwner("carol"), "[[idea]] ![m](/_assets/m.png)", "[[idea]] ![m](/_assets/m.png)"},
 		{taskmodel.Owner{}, "[[idea]]", "[[idea]]"},
 	}
@@ -82,8 +82,8 @@ func TestReformatListAddressesRewritten(t *testing.T) {
 		{"idea.md", "[t](/tasks?list=dev/todo)", "[t](/tasks?list=tools/todo)"},
 		{"idea.md", "`[[tasks: list=dev/todo]]` [[tasks: list=main/todo]] [[tasks: list=private/journal/x]]",
 			"`[[tasks: list=dev/todo]]` [[tasks: list=main/todo]] [[tasks: list=private/journal/x]]"},
-		{"~/alice/home/todo.md", "[[tasks: list=private/journal/x]]", "[[tasks: list=private/diary/x]]"},
-		{"~/alice/home/journal/day.md", "[[tasks: list=private/journal/x]] [[tasks: list=todo]]", "[[tasks: list=private/diary/x]] [[tasks: list=todo]]"},
+		{"spaces/~/alice/todo.md", "[[tasks: list=private/journal/x]]", "[[tasks: list=private/diary/x]]"},
+		{"spaces/~/alice/journal/day.md", "[[tasks: list=private/journal/x]] [[tasks: list=todo]]", "[[tasks: list=private/diary/x]] [[tasks: list=todo]]"},
 	}
 	for _, c := range cases {
 		if got, _ := Text(pl, c.src, c.text); got != c.want {
@@ -102,7 +102,7 @@ func TestReformatListAddressesRewritten(t *testing.T) {
 func TestReformatEmbedsFollowMoves(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", nil)
 	text := "[[tasks: list=todo]]\n[[tasks: list=dev/todo view=board]]\n[[task:abc123]]\n[[tasks: list=main/todo]]\n"
-	for _, src := range []string{"idea.md", "dev/idea.md", "~/alice/home/journal/day.md"} {
+	for _, src := range []string{"idea.md", "spaces/dev/idea.md", "spaces/~/alice/journal/day.md"} {
 		if got, rep := Text(pl, src, text); got != text || rep.Rewritten != 0 || len(rep.Left) != 0 {
 			t.Errorf("%s: %q %+v", src, got, rep)
 		}
@@ -123,7 +123,7 @@ func TestReformatPrivateListOfReaderKeptReported(t *testing.T) {
 	if got, rep := Text(pl, "idea.md", text); got != text || !slices.Equal(rep.Left, []string{"private/journal/x"}) {
 		t.Errorf("a shared page: %q %+v", got, rep)
 	}
-	if _, rep := Text(pl, "~/alice/home/todo.md", text); len(rep.Left) != 0 {
+	if _, rep := Text(pl, "spaces/~/alice/todo.md", text); len(rep.Left) != 0 {
 		t.Errorf("alice's own page: %+v", rep)
 	}
 	shared := &taskfiles.Registry{Pinned: []string{"private/journal/x", "private/other/y"}}
@@ -145,14 +145,14 @@ func TestReformatPrivateListOfReaderKeptReported(t *testing.T) {
 // other file are as they were, byte for byte.
 func TestReformatTasksFileRewritten(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools", "~alice/journal": "diary"})
-	raw := `[{"id":"t1","title":"[[dev/idea]]","description":"![d](/dev/_assets/d.png)","comments":[{"id":"c","text":"[[dev/idea]]"}]}]`
-	out, rep, err := TasksFile(pl, "dev/_tasks/tasks.json", []byte(raw))
+	raw := `[{"id":"t1","title":"[[spaces/dev/idea]]","description":"![d](/spaces/dev/_assets/d.png)","comments":[{"id":"c","text":"[[spaces/dev/idea]]"}]}]`
+	out, rep, err := TasksFile(pl, "spaces/dev/_tasks/tasks.json", []byte(raw))
 	tasks, _ := taskmodel.Parse(out)
 	if err != nil || len(tasks) != 1 || tasks[0].Title != "[[idea]]" || tasks[0].Description != "![d](/uploads/tools/d.png)" ||
 		len(tasks[0].Comments) != 1 || tasks[0].Comments[0].Text != "[[idea]]" || rep.Rewritten != 3 {
 		t.Errorf("dev's task file: %s %+v %v", out, rep, err)
 	}
-	if out, _, _ := TasksFile(pl, "_tasks/lists/x/closed.json", []byte(`[{"id":"t2","description":"[[dev/idea]]"}]`)); !strings.Contains(string(out), `"[[/tools/idea]]"`) {
+	if out, _, _ := TasksFile(pl, "_tasks/lists/x/closed.json", []byte(`[{"id":"t2","description":"[[spaces/dev/idea]]"}]`)); !strings.Contains(string(out), `"[[/tools/idea]]"`) {
 		t.Errorf("a shared list's closed tasks: %s", out)
 	}
 	out, rep, err = TasksFile(pl, "_tasks/lists.json", []byte(`{"lists": [], "pinned": ["dev/todo", "private/journal/x"], "list_tabs": {"dev/plan": {"tabs": 1}}}`))
@@ -162,8 +162,8 @@ func TestReformatTasksFileRewritten(t *testing.T) {
 		t.Errorf("the shared registry: %s %+v %v", out, rep, err)
 	}
 	for rel, want := range map[string][2]string{ // a user's own and her private space's: their owner from the folder, private/ hers
-		"~/alice/home/_tasks/tasks.json":         {"[[tasks: list=private/journal/x]] [[dev/idea]]", "[[tasks: list=private/diary/x]] [[/tools/idea]]"},
-		"~/alice/home/journal/_tasks/tasks.json": {"![j](/spaces/~alice/journal/_assets/j.png)", "![j](/uploads/~alice/diary/j.png)"},
+		"spaces/~/alice/_tasks/tasks.json":         {"[[tasks: list=private/journal/x]] [[spaces/dev/idea]]", "[[tasks: list=private/diary/x]] [[/tools/idea]]"},
+		"spaces/~/alice/journal/_tasks/tasks.json": {"![j](/spaces/~alice/journal/_assets/j.png)", "![j](/uploads/~alice/diary/j.png)"},
 	} {
 		out, rep, err := TasksFile(pl, rel, []byte(`[{"id":"t5","title":"`+want[0]+`"}]`))
 		if tasks, _ := taskmodel.Parse(out); err != nil || len(tasks) != 1 || tasks[0].Title != want[1] || rep.Rewritten == 0 {
@@ -171,18 +171,18 @@ func TestReformatTasksFileRewritten(t *testing.T) {
 		}
 	}
 	for rel, raw := range map[string]string{
-		"dev/_tasks/tasks.json":      `[ {"id": "t3", "title": "plain"} ]`,
-		"dev/_tasks/closed.json":     `not json`,
-		"dev/_tasks/lists.json":      `[1]`,
+		"spaces/dev/_tasks/tasks.json":      `[ {"id": "t3", "title": "plain"} ]`,
+		"spaces/dev/_tasks/closed.json":     `not json`,
+		"spaces/dev/_tasks/lists.json":      `[1]`,
 		"_tasks/lists.json":                 `{"pinned": ["todo"]}`,
-		"dev/idea.md":                `[[dev/idea]]`,
-		"dev/_tasks/files/t1/a.json": `[{"id":"t4","title":"[[dev/idea]]"}]`,
+		"spaces/dev/idea.md":                `[[spaces/dev/idea]]`,
+		"spaces/dev/_tasks/files/t1/a.json": `[{"id":"t4","title":"[[spaces/dev/idea]]"}]`,
 	} {
 		if out, rep, err := TasksFile(pl, rel, []byte(raw)); string(out) != raw || rep.Rewritten != 0 || len(rep.Left) != 0 || err != nil {
 			t.Errorf("%s: %s %+v %v", rel, out, rep, err)
 		}
 	}
-	if !IsTasksFile("dev/_tasks/tasks.json") || !IsTasksFile("_tasks/lists.json") || IsTasksFile("dev/_tasks/files/t1/a.json") || IsTasksFile("dev/idea.md") {
+	if !IsTasksFile("spaces/dev/_tasks/tasks.json") || !IsTasksFile("_tasks/lists.json") || IsTasksFile("spaces/dev/_tasks/files/t1/a.json") || IsTasksFile("spaces/dev/idea.md") {
 		t.Error("IsTasksFile: a task file or registry not told from the rest")
 	}
 }

@@ -85,7 +85,7 @@ func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 	sh := importOpContent(t)
 	head := headSHA(t, sh)
 	landA := func(ph PagesHeld) ([]string, error) {
-		written, _, err := sh.LandFiles(ph, access.Asker{}, []FileLand{{Path: filepath.Join(sh.Cfg.Data, "a.md"), Text: storeText("# A\n")}},
+		written, _, err := sh.LandFiles(ph, access.Asker{}, []FileLand{{Path: filepath.Join(sh.Cfg.Data, "main", "a.md"), Text: storeText("# A\n")}},
 			FileWrites{Asked: true}, store.Landing{User: "alice", Message: "Add a"})
 		return written, err
 	}
@@ -115,9 +115,9 @@ func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
 	sh := importOpContent(t)
 	head := headSHA(t, sh)
-	storeByHand(t, sh, "b.md", storeText("# B\n"))
+	storeByHand(t, sh, "main/b.md", storeText("# B\n"))
 	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
-		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "b.md")); err == nil {
+		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "main", "b.md")); err == nil {
 			t.Errorf("%s: CommitThere committed", what)
 		}
 	})
@@ -125,7 +125,7 @@ func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
 		t.Errorf("a commit made: HEAD %s, was %s", h, head)
 	}
 	sh.WithPagesLocked(func(ph PagesHeld) {
-		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "b.md")); err != nil || headSHA(t, sh) == head {
+		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "main", "b.md")); err != nil || headSHA(t, sh) == head {
 			t.Errorf("under its own lock: %v", err)
 		}
 	})

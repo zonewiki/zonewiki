@@ -14,16 +14,16 @@ import (
 func TestUncommittedDiffOfAPage(t *testing.T) {
 	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
 	cn := importOpContent(t)
-	path, ctx := filepath.Join(cn.Cfg.Data, "a.md"), t.Context()
-	versionsTestWrite(t, cn, "a.md", "# A\nnew\n", "")
+	path, ctx := filepath.Join(cn.Cfg.Data, "main", "main/a.md"), t.Context()
+	versionsTestWrite(t, cn, "main/a.md", "# A\nnew\n", "")
 	if d, err := cn.UncommittedDiff(ctx, path); err != nil || !strings.Contains(d, "+# A\n+new") {
 		t.Errorf("never committed: %q %v", d, err)
 	}
-	versionsTestWrite(t, cn, "a.md", "# A\nnew\n", "Create a")
+	versionsTestWrite(t, cn, "main/a.md", "# A\nnew\n", "Create a")
 	if d, err := cn.UncommittedDiff(ctx, path); err != nil || d != "" {
 		t.Errorf("as committed: %q %v", d, err)
 	}
-	versionsTestWrite(t, cn, "a.md", "# A\nchanged\n", "")
+	versionsTestWrite(t, cn, "main/a.md", "# A\nchanged\n", "")
 	if d, err := cn.UncommittedDiff(ctx, path); err != nil || !strings.Contains(d, "-new\n+changed") {
 		t.Errorf("changed: %q %v", d, err)
 	}
@@ -42,27 +42,27 @@ func TestUncommittedDiffOfAPage(t *testing.T) {
 func TestPageChangeOfAPage(t *testing.T) {
 	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status and log failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
 	cn := importOpContent(t)
-	path := filepath.Join(cn.Cfg.Data, "a.md")
-	versionsTestWrite(t, cn, "a.md", "# A\n", "")
-	if dirty, at, ok := cn.PageChange("a.md", path); !dirty || !at.IsZero() || !ok {
+	path := filepath.Join(cn.Cfg.Data, "main", "main/a.md")
+	versionsTestWrite(t, cn, "main/a.md", "# A\n", "")
+	if dirty, at, ok := cn.PageChange("main/a.md", path); !dirty || !at.IsZero() || !ok {
 		t.Errorf("never committed: %v %v %v", dirty, at, ok)
 	}
-	versionsTestWrite(t, cn, "a.md", "# A\n", "Create a")
-	if dirty, at, ok := cn.PageChange("a.md", path); dirty || at.IsZero() || !ok {
+	versionsTestWrite(t, cn, "main/a.md", "# A\n", "Create a")
+	if dirty, at, ok := cn.PageChange("main/a.md", path); dirty || at.IsZero() || !ok {
 		t.Errorf("committed: %v %v %v", dirty, at, ok)
 	}
-	if dirty, at, ok := cn.PageChange("b.md", filepath.Join(cn.Cfg.Data, "b.md")); dirty || !at.IsZero() || !ok {
+	if dirty, at, ok := cn.PageChange("main/b.md", filepath.Join(cn.Cfg.Data, "main", "main/b.md")); dirty || !at.IsZero() || !ok {
 		t.Errorf("no such file: %v %v %v", dirty, at, ok)
 	}
-	versionsTestWrite(t, cn, "a.md", "# A\nmore\n", "")
-	if dirty, _, ok := cn.PageChange("a.md", path); !dirty || !ok {
+	versionsTestWrite(t, cn, "main/a.md", "# A\nmore\n", "")
+	if dirty, _, ok := cn.PageChange("main/a.md", path); !dirty || !ok {
 		t.Errorf("changed: %v %v", dirty, ok)
 	}
-	versionsTestWrite(t, cn, "a.md", "# A\n", "")
+	versionsTestWrite(t, cn, "main/a.md", "# A\n", "")
 	real := os.Getenv("PATH")
 	for _, sub := range []string{"status", "log"} {
 		failingGit(t, sub)
-		if _, _, ok := cn.PageChange("a.md", path); ok {
+		if _, _, ok := cn.PageChange("main/a.md", path); ok {
 			t.Errorf("%s failing: ok", sub)
 		}
 		t.Setenv("PATH", real)

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"zonewiki/internal/place"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -15,11 +15,12 @@ import (
 // closed lists of the user's other removed private spaces are still
 // found (ClosedPrivateOwners), so a page's move re-points their links.
 func TestAnUnreadableFolderHidesNoOtherClosedLists(t *testing.T) {
-	cn := testShared(t, map[string]string{"index": "# Home\n"})
+	cn := testShared(t, map[string]string{"main/index": "# Home\n"})
 	withUsers(t, cn, "alice")
 	cn.PageStore()
-	storeByHand(t, cn, place.OneStore.UserFolder("alice")+"/old/_tasks/tasks.json", storeText("[]\n"))
-	locked := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.OneStore.UserFolder("alice")), "locked")
+	storeByHand(t, cn, layouttest.Private("alice", "old", "_tasks/tasks.json"), storeText("[]\n"))
+	foldersStoresSplit(t, cn)
+	locked := filepath.Join(cn.Cfg.Data, "~", "alice", "locked")
 	if err := os.MkdirAll(filepath.Join(locked, "deep"), 0o755); err != nil {
 		t.Fatal(err)
 	}

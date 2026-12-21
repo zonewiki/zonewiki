@@ -13,17 +13,17 @@ func TestOnSQLiteUncommittedDiffAndPageChangeFailClosed(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestUncommittedDiffOfAPage and TestPageChangeOfAPage")
 	cn := importOpContent(t)
 	cn.PageStore()
-	writersLand(t, cn, "alice", "a.md", "# A\n", false)
-	writersLand(t, cn, "alice", "b.md", "# B\n", false)
-	writersLand(t, cn, "alice", "a.md", "# A\nmore\n", true)
-	a, b, ctx := filepath.Join(cn.Cfg.Data, "a.md"), filepath.Join(cn.Cfg.Data, "b.md"), t.Context()
+	writersLand(t, cn, "alice", "main/a.md", "# A\n", false)
+	writersLand(t, cn, "alice", "main/b.md", "# B\n", false)
+	writersLand(t, cn, "alice", "main/a.md", "# A\nmore\n", true)
+	a, b, ctx := filepath.Join(cn.Cfg.Data, "main", "a.md"), filepath.Join(cn.Cfg.Data, "main", "b.md"), t.Context()
 	if d, err := cn.UncommittedDiff(ctx, a); err != nil || !strings.Contains(d, "+more") {
 		t.Fatalf("the draft's diff: %q %v", d, err)
 	}
-	if dirty, _, ok := cn.PageChange("a.md", a); !dirty || !ok {
+	if dirty, _, ok := cn.PageChange("main/a.md", a); !dirty || !ok {
 		t.Fatalf("the draft: %v %v", dirty, ok)
 	}
-	if dirty, at, ok := cn.PageChange("b.md", b); dirty || at.IsZero() || !ok {
+	if dirty, at, ok := cn.PageChange("main/b.md", b); dirty || at.IsZero() || !ok {
 		t.Fatalf("b as landed: %v %v %v", dirty, at, ok)
 	}
 	*fault = x4Failing("Diff")
@@ -32,7 +32,7 @@ func TestOnSQLiteUncommittedDiffAndPageChangeFailClosed(t *testing.T) {
 	}
 	for _, op := range []string{"Unversioned", "Log"} {
 		*fault = x4Failing(op)
-		if _, _, ok := cn.PageChange("b.md", b); ok {
+		if _, _, ok := cn.PageChange("main/b.md", b); ok {
 			t.Errorf("%s failing: ok", op)
 		}
 	}

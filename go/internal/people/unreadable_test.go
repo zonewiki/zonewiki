@@ -21,7 +21,7 @@ func TestSpaceBookUnreadableNamesEachFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := []string{".zone/dev", ".zone/main", ".zone/spaces/~alice/journal"}
+	want := []string{".zone/spaces/dev", ".zone/spaces/main", ".zone/spaces/~alice/journal"}
 	if os.Geteuid() != 0 { // root reads a folder whatever its mode
 		if err := os.Chmod(filepath.Join(dir, "~bob"), 0); err != nil {
 			t.Fatal(err)

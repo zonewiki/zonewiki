@@ -106,18 +106,18 @@ func TestReformatMovedRows(t *testing.T) {
 		"index.md":                    "main/index.md",
 		"_tasks/open.json":            "main/_tasks/open.json",
 		"_assets/x.png":               "main/_assets/x.png",
-		"dev/a.md":             "dev/a.md",
-		"dev/_tasks/open.json": "dev/_tasks/open.json",
-		"~/alice/home/a.md":         "~/alice/home/a.md",
-		"~/alice/home/journal/a.md": "~/alice/journal/a.md",
-		"~/bob/home/journal/a.md":   "~/bob/home/journal/a.md",
-		"~/ghost/home/a.md":         "",
-		"main/a.md":            "",
-		"x_y/a.md":             "",
-		"a.md":                 "",
-		"~/a.md/home":               "",
+		"spaces/dev/a.md":             "dev/a.md",
+		"spaces/dev/_tasks/open.json": "dev/_tasks/open.json",
+		"spaces/~/alice/a.md":         "~/alice/home/a.md",
+		"spaces/~/alice/journal/a.md": "~/alice/journal/a.md",
+		"spaces/~/bob/journal/a.md":   "~/bob/home/journal/a.md",
+		"spaces/~/ghost/a.md":         "",
+		"spaces/main/a.md":            "",
+		"spaces/x_y/a.md":             "",
+		"spaces/a.md":                 "",
+		"spaces/~/a.md":               "",
 		"spaces":                      "",
-		"dev":                  "",
+		"spaces/dev":                  "",
 		".":                           "",
 		"../x.md":                     "",
 		"/etc/passwd":                 "",
@@ -126,7 +126,7 @@ func TestReformatMovedRows(t *testing.T) {
 	for _, sp := range pl.Spaces {
 		keys = append(keys, sp.Old+" "+sp.Key)
 	}
-	want := []string{"dev dev", " main", "~/alice/home ~/alice/home", "~/alice/home/journal ~/alice/journal", "~/bob/home ~/bob/home"}
+	want := []string{"spaces/dev dev", " main", "spaces/~/alice ~/alice/home", "spaces/~/alice/journal ~/alice/journal", "spaces/~/bob ~/bob/home"}
 	if !slices.Equal(keys, want) {
 		t.Errorf("spaces table %q, want %q", keys, want)
 	}
@@ -141,9 +141,9 @@ func TestReformatMovedFoldsCase(t *testing.T) {
 		"spaces/Dev/X.md":             "dev/X.md",
 		"ſpaces/dev/x.md":             "dev/x.md",
 		"spaces/~/Alice/x.md":         "~/alice/home/x.md",
-		"~/alice/home/Journal/x.md": "~/alice/journal/x.md",
-		"~/alice/home/../bob/x.md":  "~/bob/home/x.md",
-		"dev/../../x.md":       "main/x.md",
+		"spaces/~/alice/Journal/x.md": "~/alice/journal/x.md",
+		"spaces/~/alice/../bob/x.md":  "~/bob/home/x.md",
+		"spaces/dev/../../x.md":       "main/x.md",
 		"spaces/lİft/x.md":            "",
 	})
 }
@@ -162,9 +162,9 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rels := []string{"a.md", "wiki-guide.md", "private/alice/x.md", "dev/a/b.md", "ops/x.md",
-		"~/alice/home/x.md", "~/alice/home/journal/x.md", "~/bob/home/notes/x.md",
-		"~/ghost/home/x.md", "x.md", "main/x.md"}
+	rels := []string{"a.md", "wiki-guide.md", "private/alice/x.md", "spaces/dev/a/b.md", "spaces/ops/x.md",
+		"spaces/~/alice/x.md", "spaces/~/alice/journal/x.md", "spaces/~/bob/notes/x.md",
+		"spaces/~/ghost/x.md", "spaces/x.md", "spaces/main/x.md"}
 	pl := reformatPlanOf(t, s, rels, renames)
 	var orphans []string
 	renamedSeen := map[string]bool{}
@@ -204,9 +204,9 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 // A made space's folder is that space's with or without its file
 // (settled 4): laid out, and a row of the table.
 func TestReformatMadeSpaceWithoutFileIsItsSpace(t *testing.T) {
-	pl := reformatPlanOf(t, reformatPlanWiki(t), []string{"ops/x.md", "ops/y.md"}, nil)
-	reformatPlanWants(t, pl, map[string]string{"ops/x.md": "ops/x.md"})
-	if !slices.ContainsFunc(pl.Spaces, func(sp Space) bool { return sp.Key == "ops" && sp.Old == "ops" }) {
+	pl := reformatPlanOf(t, reformatPlanWiki(t), []string{"spaces/ops/x.md", "spaces/ops/y.md"}, nil)
+	reformatPlanWants(t, pl, map[string]string{"spaces/ops/x.md": "ops/x.md"})
+	if !slices.ContainsFunc(pl.Spaces, func(sp Space) bool { return sp.Key == "ops" && sp.Old == "spaces/ops" }) {
 		t.Errorf("no row for ops: %+v", pl.Spaces)
 	}
 	if len(pl.Orphans) != 0 {
@@ -217,11 +217,11 @@ func TestReformatMadeSpaceWithoutFileIsItsSpace(t *testing.T) {
 // A private space's folder without its file is that user's personal
 // space's folder (settled 4), not an orphan.
 func TestReformatPrivateFolderWithoutFileIsHome(t *testing.T) {
-	rels := []string{"~/alice/home/notes/x.md", "~/bob/home/journal/x.md", "~/ghost/home/a.md", "stray.md"}
+	rels := []string{"spaces/~/alice/notes/x.md", "spaces/~/bob/journal/x.md", "spaces/~/ghost/a.md", "spaces/stray.md"}
 	pl := reformatPlanOf(t, reformatPlanWiki(t), rels, nil)
-	reformatPlanWants(t, pl, map[string]string{"~/alice/home/notes/x.md": "~/alice/home/notes/x.md",
-		"~/bob/home/journal/x.md": "~/bob/home/journal/x.md"})
-	if want := []string{"stray.md", "~/ghost/home/a.md"}; !slices.Equal(pl.Orphans, want) {
+	reformatPlanWants(t, pl, map[string]string{"spaces/~/alice/notes/x.md": "~/alice/home/notes/x.md",
+		"spaces/~/bob/journal/x.md": "~/bob/home/journal/x.md"})
+	if want := []string{"spaces/stray.md", "spaces/~/ghost/a.md"}; !slices.Equal(pl.Orphans, want) {
 		t.Errorf("orphans %q, want %q", pl.Orphans, want)
 	}
 }
@@ -245,16 +245,16 @@ func TestReformatTopPrivateGroupsUnderMain(t *testing.T) {
 // folder, and a private space home.
 func TestReformatRefusesReservedWithoutRename(t *testing.T) {
 	s := reformatPlanSettings(t, []string{"alice"}, map[string]string{"groups": "members = alice:owns\n", "~alice/home": "title = Home\n"})
-	refused := reformatPlanRefused(t, s, []string{"spaces/x.md", "home/y.md"}, nil)
+	refused := reformatPlanRefused(t, s, []string{"spaces/spaces/x.md", "spaces/home/y.md"}, nil)
 	var got []string
 	for _, r := range refused {
 		got = append(got, r.Error())
 	}
 	want := []string{
-		"reserved: ~/alice/home/home: the new layout keeps its name; name a new one: --rename ~alice/home=<name>",
-		"reserved: groups: the new layout keeps its name; name a new one: --rename groups=<name>",
-		"reserved: spaces: the new layout keeps its name; name a new one: --rename spaces=<name>",
-		"reserved: home: the new layout keeps its name; name a new one: --rename home=<name>",
+		"reserved: spaces/~/alice/home: the new layout keeps its name; name a new one: --rename ~alice/home=<name>",
+		"reserved: spaces/groups: the new layout keeps its name; name a new one: --rename groups=<name>",
+		"reserved: spaces/spaces: the new layout keeps its name; name a new one: --rename spaces=<name>",
+		"reserved: spaces/home: the new layout keeps its name; name a new one: --rename home=<name>",
 	}
 	slices.Sort(got)
 	slices.Sort(want)
@@ -273,13 +273,13 @@ func TestReformatRenameMapsSpace(t *testing.T) {
 	s := reformatPlanSettings(t, []string{"alice"}, map[string]string{"groups": "members = alice:owns\n",
 		"dev": "members = alice:owns\n", "~alice/home": "title = Home\n"})
 	renames := map[string]string{"groups": "teams", "~alice/home": "diary"}
-	pl := reformatPlanOf(t, s, []string{"groups/a.md"}, renames)
-	reformatPlanWants(t, pl, map[string]string{"groups/a.md": "teams/a.md", "~/alice/home/home/b.md": "~/alice/diary/b.md",
-		"dev/c.md": "dev/c.md"})
+	pl := reformatPlanOf(t, s, []string{"spaces/groups/a.md"}, renames)
+	reformatPlanWants(t, pl, map[string]string{"spaces/groups/a.md": "teams/a.md", "spaces/~/alice/home/b.md": "~/alice/diary/b.md",
+		"spaces/dev/c.md": "dev/c.md"})
 	if !slices.ContainsFunc(pl.Spaces, func(sp Space) bool {
-		return sp.Old == "groups" && sp.Key == "teams" && sp.Place == (place.Place{Kind: place.OfSpace, Name: "groups"})
+		return sp.Old == "spaces/groups" && sp.Key == "teams" && sp.Place == (place.Place{Kind: place.OfSpace, Name: "groups"})
 	}) {
-		t.Errorf("no row groups → teams: %+v", pl.Spaces)
+		t.Errorf("no row spaces/groups → teams: %+v", pl.Spaces)
 	}
 	for _, bad := range []struct {
 		renames map[string]string
@@ -303,10 +303,10 @@ func TestReformatRenameMapsSpace(t *testing.T) {
 // case-sensitive volume keeps both) refuse, both named.
 func TestReformatRefusesCaseCollision(t *testing.T) {
 	for _, rels := range [][]string{
-		{"spaces/Dev/a.md", "dev/b.md"},
-		{"spaces/~/Alice/a.md", "~/alice/home/b.md"},
-		{"~/alice/home/Journal/a.md", "~/alice/home/journal/b.md"},
-		{"Spaces/dev/a.md", "dev/b.md"},
+		{"spaces/Dev/a.md", "spaces/dev/b.md"},
+		{"spaces/~/Alice/a.md", "spaces/~/alice/b.md"},
+		{"spaces/~/alice/Journal/a.md", "spaces/~/alice/journal/b.md"},
+		{"Spaces/dev/a.md", "spaces/dev/b.md"},
 	} {
 		refused := reformatPlanRefused(t, reformatPlanWiki(t), append(rels, rels[0]), nil)
 		if len(refused) != 1 || refused[0].Word != "collision" || !strings.Contains(refused[0].Text, rels[0][:strings.LastIndex(rels[0], "/")]) ||
@@ -320,7 +320,7 @@ func TestReformatRefusesCaseCollision(t *testing.T) {
 // read as no space, so its folder never as the personal space's.
 func TestReformatRefusesUnreadableSpaceFile(t *testing.T) {
 	s := reformatPlanSettings(t, []string{"alice"}, map[string]string{"~alice/journal": "", "dev": "nonsense = 1\n", "main": ""})
-	refused := reformatPlanRefused(t, s, []string{"~/alice/home/journal/x.md"}, nil)
+	refused := reformatPlanRefused(t, s, []string{"spaces/~/alice/journal/x.md"}, nil)
 	var got []string
 	for _, r := range refused {
 		if r.Word != "space" {
@@ -328,7 +328,7 @@ func TestReformatRefusesUnreadableSpaceFile(t *testing.T) {
 		}
 		got = append(got, strings.Fields(r.Text)[0])
 	}
-	if want := []string{".zone/dev", ".zone/main", ".zone/spaces/~alice/journal"}; !slices.Equal(got, want) {
+	if want := []string{".zone/spaces/dev", ".zone/spaces/main", ".zone/spaces/~alice/journal"}; !slices.Equal(got, want) {
 		t.Errorf("refused %q, want %q", got, want)
 	}
 }
@@ -371,7 +371,7 @@ func TestReformatTableRefusesAKindWithoutFolder(t *testing.T) {
 // the top of the wiki holds the spaces' folders.
 func TestReformatPlanSpaceFolderItself(t *testing.T) {
 	pl := reformatPlanOf(t, reformatPlanWiki(t), reformatLinksRels, nil)
-	reformatPlanWants(t, pl, map[string]string{"dev": "", "~/alice/home": ""})
+	reformatPlanWants(t, pl, map[string]string{"spaces/dev": "", "spaces/~/alice": ""})
 	if !pl.holdsSpace("") {
 		t.Error("the top of a wiki with spaces holds none")
 	}
