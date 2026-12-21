@@ -39,4 +39,7 @@ var spacesNotForDoors = []string{
 	// Exported for the wiki's tests, or by spaces for its own: no door
 	// names them, and a door asks the wiki's operation that does.
 	"CheckSpaceEntries", "EndSpaceChoice", "MadeByAdmin", "RenameGroupInFile", "ResetMailable", "SpacePagesMove",
+	// The type of adopt's refusals (AdoptSpaceChecks): zonewiki space adopt
+	// reads its fields without naming it.
+	"AdoptRefusal",
 }

@@ -6,13 +6,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/adopt"
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -29,7 +32,7 @@ func adoptFrameWiki(t *testing.T) (string, func(string) string) {
 		t.Skip("no git")
 	}
 	dir := t.TempDir()
-	for rel, text := range map[string]string{store.FormatFileName: "4\n", ".zone/spaces/main": "", "dev/page.md": "# A page\n"} {
+	for rel, text := range map[string]string{store.FormatFileName: "4\n", ".zone/spaces/main": "", ".zone/config": "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n[user bob]\npassword = " + people.HashPassword("bob-pw") + "\n", "dev/page.md": "# A page\n"} {
 		formatFrameWrite(t, dir, rel, text)
 	}
 	dev := filepath.Join(dir, "dev")
@@ -41,6 +44,14 @@ func adoptFrameWiki(t *testing.T) (string, func(string) string) {
 		}
 		return ""
 	}
+}
+
+// adoptFrameSpaceAdd runs zonewiki space add with args in the wiki of
+// getenv: its exit code and stderr.
+func adoptFrameSpaceAdd(getenv func(string) string, args ...string) (int, string) {
+	var errs strings.Builder
+	code := spaceMain(wiki.NewWiki(), append([]string{"add"}, args...), getenv, io.Discard, &errs)
+	return code, errs.String()
 }
 
 // adoptFrameRun runs zonewiki space adopt with args: its exit code,
@@ -141,7 +152,7 @@ func TestAdoptRefusesFormatJournal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir, getenv := adoptFrameWiki(t)
 			formatFrameWrite(t, dir, c.rel, c.text)
-			code, _, errs := adoptFrameRun(getenv, "dev", "--dry-run")
+			code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run")
 			if words := adoptFrameRefused(errs); code != 3 || strings.Join(words, " ") != c.word {
 				t.Errorf("adopt dev: %d %q, want %s refused alone", code, errs, c.word)
 			}
@@ -179,13 +190,13 @@ func TestAdoptRefusesWhileAnotherHoldsLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"dev", "--dry-run"}, {"--status"}, {"--abort"}} {
+	for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--status"}, {"--abort"}} {
 		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: another adopt or a format runs") {
 			t.Errorf("adopt %q while another runs: %d %q", args, code, errs)
 		}
 	}
 	unlock()
-	for _, args := range [][]string{{"dev", "--dry-run"}, {"--status"}, {"--abort"}} {
+	for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--status"}, {"--abort"}} {
 		if code, _, errs := adoptFrameRun(getenv, args...); code != 0 {
 			t.Errorf("adopt %q once the lock is free: %d %q", args, code, errs)
 		}
@@ -193,13 +204,14 @@ func TestAdoptRefusesWhileAnotherHoldsLock(t *testing.T) {
 }
 
 // TestAdoptDamagedJournalRefuses: a journal that can't be read is never
-// "no adopt": a dry run and --abort refuse it (format, exit 3), --status
+// "no adopt": a dry run and --abort refuse it (format first, exit 3), --status
 // says it (exit 1); a whole journal of another adopt refuses a dry run.
 func TestAdoptDamagedJournalRefuses(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
 	formatFrameWrite(t, dir, ".zone/"+adopt.JournalName, "{")
-	for _, args := range [][]string{{"dev", "--dry-run"}, {"--abort"}} {
-		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" {
+	for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--abort"}} {
+		// A dry run's registry rows read the journal too (F2): "taken" beside "format".
+		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.HasPrefix(errs, "refused: format: ") {
 			t.Errorf("adopt %q beside a damaged journal: %d %q", args, code, errs)
 		}
 	}
@@ -209,7 +221,7 @@ func TestAdoptDamagedJournalRefuses(t *testing.T) {
 	if err := adopt.WriteJournal(dir, adopt.Journal{Key: "garden", Folder: "garden", N: 1, Step: adopt.JournalStage, At: 1, Branch: "main"}); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errs := adoptFrameRun(getenv, "dev", "--dry-run"); code != 3 || !strings.Contains(errs, "refused: format: an adopt of garden was cut off") {
+	if code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != 3 || !strings.Contains(errs, "refused: format: an adopt of garden was cut off") {
 		t.Errorf("adopt dev beside garden's journal: %d %q", code, errs)
 	}
 }
@@ -259,8 +271,9 @@ func TestAdoptWikiRefusedBeforeLock(t *testing.T) {
 			} else {
 				formatFrameWrite(t, dir, store.FormatFileName, format)
 			}
-			for _, args := range [][]string{{"dev", "--dry-run"}, {"--status"}, {"--abort"}} {
-				if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" {
+			for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--status"}, {"--abort"}} {
+				// A dry run's registry rows read the journal too (F2): "taken" beside "format".
+				if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.HasPrefix(errs, "refused: format: ") {
 					t.Errorf("adopt %q: %d %q, want format refused alone", args, code, errs)
 				}
 			}
@@ -285,7 +298,7 @@ func TestAdoptLockRefusedJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	for _, args := range [][]string{{"dev", "--dry-run", "--json"}, {"--status", "--json"}} {
+	for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run", "--json"}, {"--status", "--json"}} {
 		code, out, _ := adoptFrameRun(getenv, args...)
 		var s adoptSummary
 		if code != 3 || json.Unmarshal([]byte(out), &s) != nil || s.Result != "refused" || len(s.Refused) != 1 || s.Refused[0].Word != "running" {
@@ -302,9 +315,39 @@ func TestAdoptLockUnhadRefuses(t *testing.T) {
 	if err := os.Mkdir(adopt.LockPath(dir), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"dev", "--dry-run"}, {"--status"}, {"--abort"}} {
+	for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--status"}, {"--abort"}} {
 		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: adopt's lock") || !strings.Contains(errs, "can't be had") {
 			t.Errorf("adopt %q with a folder for its lock: %d %q", args, code, errs)
 		}
+	}
+}
+
+// TestAdoptRefusesTakenName: A1's registry rows run from the command: a
+// key that names a space already (its file) is refused with the word
+// taken, and settings that can't be read refuse (with store) rather than
+// pass the name.
+func TestAdoptRefusesTakenName(t *testing.T) {
+	dir, getenv := adoptFrameWiki(t)
+	formatFrameWrite(t, dir, ".zone/spaces/dev", "members = alice:owns\n")
+	if code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != 3 || !slices.Contains(adoptFrameRefused(errs), "taken") {
+		t.Errorf("adopt dev (its file there): %d %q, want taken", code, errs)
+	}
+	formatFrameWrite(t, dir, ".zone/config", "[user\n")
+	if code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != 3 || !slices.Contains(adoptFrameRefused(errs), "store") {
+		t.Errorf("adopt dev (settings unreadable): %d %q, want store", code, errs)
+	}
+}
+
+// TestExistingFolderRefusesGit: space add --existing-folder refuses a
+// folder that holds a repository Zonewiki didn't make, naming space
+// adopt, and writes no space's file (check S4).
+func TestExistingFolderRefusesGit(t *testing.T) {
+	dir, getenv := adoptFrameWiki(t)
+	code, errs := adoptFrameSpaceAdd(getenv, "dev", "--existing-folder", "+alice:owns")
+	if code == 0 || !strings.Contains(errs, "zonewiki space adopt dev") {
+		t.Errorf("space add dev --existing-folder over a .git: %d %q, want space adopt named", code, errs)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".zone/spaces/dev")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("dev's space file written: %v", err)
 	}
 }

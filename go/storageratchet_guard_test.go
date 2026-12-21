@@ -287,13 +287,14 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 var storageReadsToday = map[string]int{
 	// zonewiki space adopt's checks before it writes (design-8 A0, A1), on
 	// a wiki a server may serve, no Store opened: each fails closed.
-	"adopt.go adoptRun.main":         2, // the wiki's folder (LoadWiki), taken (TakeFolder)
-	"adopt.go adoptRun.lock":         1, // adopt's lock (store.LockFileNow)
-	"adopt.go adoptRun.checkWiki":    3, // the other store's files, the format and its journal, a format cut off
-	"adopt.go adoptRun.checkJournal": 1, // adopt's journal
-	"adopt.go adoptRun.checkFolder":  1, // the folder's files (adopt.Check)
-	"adopt.go adoptRun.sayStatus":    1, // adopt's journal
-	"adopt.go adoptRun.abortMain":    1, // adopt's journal
+	"adopt.go adoptRun.main":          2, // the wiki's folder (LoadWiki), taken (TakeFolder)
+	"adopt.go adoptRun.lock":          1, // adopt's lock (store.LockFileNow)
+	"adopt.go adoptRun.checkWiki":     3, // the other store's files, the format and its journal, a format cut off
+	"adopt.go adoptRun.checkJournal":  1, // adopt's journal
+	"adopt.go adoptRun.checkFolder":   1, // the folder's files (adopt.Check)
+	"adopt.go adoptRun.checkRegistry": 2, // the settings (store.SettingsIn) and the registry's rows (Spaces.AdoptSpaceChecks)
+	"adopt.go adoptRun.sayStatus":     1, // adopt's journal
+	"adopt.go adoptRun.abortMain":     1, // adopt's journal
 	// adopt's stage (design-8 A2-A6) under .zone/adopt/<n>: never the
 	// folder adopted, read only by adopt.MakeSkeleton's links.
 	"adoptstage.go adoptRun.stage":         4, // the stage's and the repository's folders made, the skeleton, the folder's skeleton removed
@@ -496,8 +497,12 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceask.go askMail":                     1,
 	"internal/spaces/spaceentries.go rewriteSpaceMembers":     1,
 	"internal/spaces/spacemakeprivate.go moveIntoPrivate":     1,
-	"internal/spaces/spaceprivate.go setPrivateTitle":         1,
 	"internal/spaces/spaceops.go spacePlaceOnDisk":            1, // the space's place before its store is made (store.StoreFoldersOnDisk, the scan's own listing): no store keeps it, so a store's "nothing there" would take a stray folder free
+	"internal/spaces/spaceprivate.go writePrivateTitle":       1,
+	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          1, // the list of the repositories Zonewiki made (Store.RepoListed)
+	"internal/spaces/spaceadopt.go adoptCutOffAt":             1, // adopt's journal (Store.AdoptSwitchKey)
+	"internal/spaces/spaceadopt.go keyFolderOnDisk":           1, // a store key's folder (Store.StoreFolderThere)
+	"internal/spaces/spaceadopt.go folderHoldsOthersGit":      2, // a space folder's .git and the list of the repositories Zonewiki made
 	"internal/wiki/startup.go MakeReady":                      1,
 	"internal/wiki/startup.go OpenFolder":                     4, // TakeFolder: its format file read, the layout set by it; under --init, InitFolder and TakeFolder again
 	"internal/wiki/startup.go folderError":                    3, // the format's cut-off temps dropped, then its one check (store.FormatRefusalIn, a free function of the folder, as the commands ask it), under the lock, before the start writes anything
@@ -566,6 +571,10 @@ var storageReadsStay = map[string]string{
 	"internal/pages/cuttemps.go cutPacks":                     "an age sweep at start: what a stopped write left, by its age",
 	"internal/wiki/imports.go SweepImports":                   "a waiting import in .zone/imports: local under every store, its age the folder's own",
 	"internal/spaces/settingsedit.go changeSettings":          zoneSettingsFirstRead,
+	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          zoneOwnFile,
+	"internal/spaces/spaceadopt.go adoptCutOffAt":             zoneOwnFile,
+	"internal/spaces/spaceadopt.go folderHoldsOthersGit":      "a .git in a folder --existing-folder is to take, no store's yet (design-8 check S4), and .zone's list of repositories",
+	"internal/spaces/spaceadopt.go keyFolderOnDisk":           "a key not on the list of the repositories Zonewiki made has no store to ask (design-8 check F4): its folder is looked at on the disk",
 	"internal/spaces/settingsedit.go saveConfig":              "the settings file: store's, through its lock handle",
 	"internal/spaces/settingsedit.go settingsChangeTakenBack": "the settings file: store's, through its lock handle",
 	"internal/spaces/naming.go noshareTakenBack":              "the settings file: store's, through its lock handle",

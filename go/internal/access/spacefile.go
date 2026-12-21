@@ -287,6 +287,18 @@ func (ac *Access) HeldSpaceFile(_ *store.SettingsLock, file string) (path string
 	return ac.spaceFilePath(file)
 }
 
+// WriteHeldSpaceFile: WriteSpaceFile for the holder of the settings lock
+// h (HeldSpaceFile), which takes no lock of its own: a private space's
+// file written by zonewiki space adopt, which holds LockSettings to its
+// last write (a made space's: EditHeldSpaceFile).
+func (ac *Access) WriteHeldSpaceFile(h *store.SettingsLock, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func() error) error {
+	path, err := ac.HeldSpaceFile(h, file)
+	if err != nil {
+		return err
+	}
+	return writeHeldSpaceFile(path, file, read, edit, after)
+}
+
 // spaceFilePath: the path of the space's file, its folder made where it
 // isn't there.
 func (ac *Access) spaceFilePath(file string) (string, error) {

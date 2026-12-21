@@ -189,7 +189,7 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		return r.abortMain()
 	}
 	r.checkJournal()
-	r.checkFolder()
+	r.checkFolder(wk)
 	if len(r.refused) > 0 {
 		return r.sayRefused()
 	}
@@ -276,8 +276,9 @@ func (r *adoptRun) checkJournal() {
 
 // checkFolder: A1, the name's rows that need no registry (adopt.KeyKind)
 // and, for a name that passes, the rows that read the folder's files
-// (adopt.Check), each added to r.refused.
-func (r *adoptRun) checkFolder() {
+// (adopt.Check) and the registry (checkRegistry), each added to
+// r.refused.
+func (r *adoptRun) checkFolder(wk *wiki.Wiki) {
 	if _, err := adopt.KeyKind(r.key); err != nil {
 		var name reformat.Refusal
 		if !errors.As(err, &name) {
@@ -289,6 +290,22 @@ func (r *adoptRun) checkFolder() {
 	found, refused := adopt.Check(r.data, filepath.Join(r.data, filepath.FromSlash(place.StoreFolder(r.key))))
 	r.refused = append(r.refused, refused...)
 	r.found = found
+	r.checkRegistry(wk)
+}
+
+// checkRegistry: A1's rows that read the registry (Spaces.AdoptSpaceChecks),
+// with the settings read from the wiki's folder and put in effect first;
+// settings that can't be read refuse, as nothing is known free then.
+func (r *adoptRun) checkRegistry(wk *wiki.Wiki) {
+	s, err := store.SettingsIn(r.data)
+	if err != nil {
+		r.refuse("store", "the wiki's settings can't be read (%v): adopt takes no name it can't check", err)
+		return
+	}
+	wk.Store.StartSettings(s)
+	for _, ref := range wk.Spaces.AdoptSpaceChecks(r.key, r.title, r.entries) {
+		r.refused = append(r.refused, reformat.Refusal{Word: ref.Word, Text: ref.Text})
+	}
 }
 
 // sayRefused: the refusals, each a line on stderr, and the summary; exit 3.

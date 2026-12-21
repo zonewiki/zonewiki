@@ -257,21 +257,43 @@ func (sps *Spaces) privateListsUnread(folder string, err error) error {
 // setPrivateTitle: the title (its name where empty) written into the file
 // of user's private space name where write says so of the file as it is
 // (empty where there is none), and taken up. Refused: a title that is no
-// space's (SpaceTitleBad), a file there that can't be read.
+// space's (SpaceTitleBad), a file there that can't be read, and a file
+// to be made where an adopt cut off in its switch names the space's
+// key (adoptCutOffAt, as writeNewSpace).
 func (sps *Spaces) setPrivateTitle(user, name, title string, write func(f *settingsfile.File) bool) error {
+	defer sps.TakeSpacesNow()
+	return sps.writePrivateTitle(user, name, title, write, sps.adoptCutOffAt, sps.WriteSpaceFile)
+}
+
+// writePrivateTitle: setPrivateTitle, not taken up, through put
+// (WriteSpaceFile, or the held one: AdoptPrivateSpaceOnHost), claimed
+// (nil: nothing) asked of the space's key, under the file's lock, where
+// the file is to be made.
+func (sps *Spaces) writePrivateTitle(user, name, title string, write func(f *settingsfile.File) bool, claimed func(key string) error,
+	put func(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func() error) error) error {
 	if title = strings.TrimSpace(title); title == "" {
 		title = name
 	}
 	if people.SpaceTitleBad(title) {
 		return refusal.Refuse(msgSpaceTitleBad)
 	}
-	defer sps.TakeSpacesNow()
+	key, keyed := sps.Layout().PrivateSpaceFolder(user, name)
+	var cut error
 	read := func(path string) people.Space { return people.ReadPrivateSpace(path, user, name) }
-	return sps.WriteSpaceFile(privateSpaceFile(user, name), read, func(f *settingsfile.File, _ people.Space) {
+	err := put(privateSpaceFile(user, name), read, func(f *settingsfile.File, _ people.Space) {
+		if claimed != nil && keyed && strings.TrimSpace(f.Text()) == "" {
+			if cut = claimed(key); cut != nil {
+				return
+			}
+		}
 		if write(f) {
 			f.Set("", "title", title)
 		}
 	}, nil)
+	if cut != nil {
+		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
+	}
+	return err
 }
 
 // PrivateSpaceTitleOp gives user's private space name the title (its name

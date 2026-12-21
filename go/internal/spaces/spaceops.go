@@ -114,7 +114,7 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 	}
 	folder := sps.Layout().SpaceFolder(name)
 	return sps.spacePlaceOnDisk(name) || sps.FolderLies(folder) || sps.FolderHasHistory(folder) ||
-		sps.grantsName(name) || sps.watchesName(name)
+		sps.grantsName(name) || sps.watchesName(name) || sps.adoptCutOffAt(name) != nil || sps.keyFolderOnDisk(name)
 }
 
 // grantsName: a connection's limit (in .zone/grants) or an open
@@ -251,15 +251,27 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 // writeNewSpace writes the file of the new space name, by by: its title
 // (unless it is the name) and its entries. Refused as taken when, under
 // the file's lock, a file is found there after all (made meanwhile, or
-// one that can't be read).
+// one that can't be read), or an adopt cut off in its switch names the
+// name (adoptCutOffAt): adopt holds the settings lock from its last
+// check to its file, so a maker that checked before it sees one of the
+// two here (design-8 S6).
 func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceEntry) error {
+	return sps.writeNewSpaceFile(name, title, entries, sps.adoptCutOffAt, func(edit people.SpaceEdit) error {
+		return sps.ChangeSpaceFile(by, name, edit)
+	})
+}
+
+// writeNewSpaceFile: writeNewSpace through write (ChangeSpaceFile, or
+// the held file: AdoptSpaceOnHost), claimed (nil: nothing) asked of the
+// name under the file's lock, its error taking the name.
+func (sps *Spaces) writeNewSpaceFile(name, title string, entries []people.SpaceEntry, claimed func(key string) error, write func(people.SpaceEdit) error) error {
 	words, err := access.MemberWords(entries)
 	if err != nil {
 		return err
 	}
 	taken := false
-	err = sps.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-		if strings.TrimSpace(f.Text()) != "" {
+	err = write(func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
+		if strings.TrimSpace(f.Text()) != "" || claimed != nil && claimed(name) != nil {
 			taken = true
 			return
 		}
@@ -677,6 +689,8 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 		return "", refusal.Refuse(msgSpaceKeepsOwner)
 	}
 	switch {
+	case folderExists && sps.folderHoldsOthersGit(name):
+		return "", refusal.Refuse(msgSpaceFolderHoldsGit, sps.Layout().SpaceFolder(name), name)
 	case folderExists && !sps.spaceFolderHolds(name):
 		return "", refusal.Refuse(msgSpaceNoFolderToTake, sps.Layout().SpaceFolder(name))
 	case folderExists && !sps.FolderFreeToTake(name):
@@ -748,20 +762,31 @@ func (sps *Spaces) spacePathOtherCase(rel string) bool {
 }
 
 // FolderFreeToTake: the folder spaces/<name> lies there, exactly so, and
-// nothing but it and its history takes the name (SpaceNameTaken): no
-// space's file (an ended one's neither), and no connection's limit nor
-// watch that names it.
+// nothing but it and its history takes the name (nameFreeButFolder).
 func (sps *Spaces) FolderFreeToTake(name string) bool {
-	if !sps.spaceFolderHolds(name) {
-		return false
-	}
+	return sps.spaceFolderHolds(name) && sps.nameFreeButFolder(name) == nil
+}
+
+// nameFreeButFolder: why something besides its folder and the folder's
+// history takes the space name (SpaceNameTaken), nil where nothing does:
+// a space's file (an ended one's too), a connection's limit or watch
+// that names it, an adopt cut off in its switch. Each is read from the
+// spaces' files and the wiki's state files, none from the stores, so it
+// holds for a key that has no store (check F4: AdoptSpaceChecks).
+func (sps *Spaces) nameFreeButFolder(name string) error {
 	if _, ok := sps.Space(name); ok {
-		return false
+		return fmt.Errorf("the space %s is there (or was, ended): its file names its members", name)
 	}
-	if there, _ := sps.SpaceFileThere(name); there { // or can't be looked at
-		return false
+	if there, err := sps.SpaceFileThere(name); there { // or can't be looked at
+		return fmt.Errorf("the space %s has a file (%s), or it can't be looked at (%v)", name, people.SpaceFileName(name), err)
 	}
-	return !sps.grantsName(name) && !sps.watchesName(name)
+	if sps.grantsName(name) {
+		return fmt.Errorf("a connection's limit names the space %s, or the connections can't be read: it would reach the new space", name)
+	}
+	if sps.watchesName(name) {
+		return fmt.Errorf("a watch names a page of %s, or a watch can't be read: it would tell the space's news to its user", name)
+	}
+	return sps.adoptCutOffAt(name)
 }
 
 // SpaceMembersOnHost changes the member list of the space name (main: the

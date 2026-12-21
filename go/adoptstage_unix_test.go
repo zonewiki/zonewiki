@@ -93,7 +93,7 @@ func adoptStageSummary(t *testing.T, out string) adoptSummary {
 func TestAdoptStageLeavesFolder(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
 	before := adoptStageSnapshot(t, filepath.Join(dir, "dev"))
-	if code, out, errs := adoptFrameRun(getenv, "dev", "--dry-run"); code != 0 {
+	if code, out, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != 0 {
 		t.Fatalf("adopt: %d %s %s", code, out, errs)
 	}
 	if after := adoptStageSnapshot(t, filepath.Join(dir, "dev")); !mapsEqual(before, after) {
@@ -139,7 +139,7 @@ func TestAdoptStageSameSha(t *testing.T) {
 				date, err = exec.Command("git", "-C", filepath.Join(adopt.StageDir(dir, 2), "repo"), "log", "-1", "--format=%at %ct").Output()
 			}
 			return err
-		}, "dev", "--dry-run", "--json")
+		}, "dev", "+alice:owns", "--dry-run", "--json")
 		if code != 0 || string(date) != "1700000000 1700000000\n" {
 			t.Fatalf("adopt: %d %s %s, dated %q", code, out, errs, date)
 		}
@@ -150,7 +150,7 @@ func TestAdoptStageSameSha(t *testing.T) {
 		t.Errorf("two stages at one date: %v, want one sha", shas)
 	}
 	cutOff("garden")
-	if code, _, errs := adoptFrameRun(getenv, "dev", "--dry-run"); code != 3 || !strings.Contains(errs, "refused: format: an adopt of garden was cut off") {
+	if code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != 3 || !strings.Contains(errs, "refused: format: an adopt of garden was cut off") {
 		t.Errorf("adopt beside another's stage: %d %s", code, errs)
 	}
 }
@@ -175,7 +175,7 @@ func TestAdoptStageConfigOnlyZonewiki(t *testing.T) {
 		}
 		return nil
 	}
-	if code, out, errs := adoptStageRun(t, getenv, at, "dev", "--dry-run"); code != 0 {
+	if code, out, errs := adoptStageRun(t, getenv, at, "dev", "+alice:owns", "--dry-run"); code != 0 {
 		t.Fatalf("adopt: %d %s %s", code, out, errs)
 	}
 	for key := range strings.FieldsSeq(config) {
@@ -306,7 +306,7 @@ func TestAdoptStageRefusals(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir, getenv := adoptFrameWiki(t)
 			c.make(t, filepath.Join(dir, "dev"))
-			code, _, errs := adoptFrameRun(getenv, "dev", "--dry-run")
+			code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run")
 			if code != 3 || !slices.Contains(adoptFrameRefused(errs), c.word) {
 				t.Errorf("adopt: %d %s, want refused %s", code, errs, c.word)
 			}
@@ -343,7 +343,7 @@ func TestAdoptStageStopLeavesFolder(t *testing.T) {
 				return errors.New("a test stops it")
 			}
 			return nil
-		}, "dev", "--dry-run")
+		}, "dev", "+alice:owns", "--dry-run")
 		if code != formatExitStaged || !strings.Contains(errs, "stopped: a test stops it: the stage is removed, the folder as it was") {
 			t.Errorf("stopped at %s: %d %s", step, code, errs)
 		}
@@ -352,7 +352,7 @@ func TestAdoptStageStopLeavesFolder(t *testing.T) {
 			t.Errorf("stopped at %s: the folder changed", step)
 		}
 	}
-	if code, out, errs := adoptFrameRun(getenv, "dev", "--dry-run"); code != 0 {
+	if code, out, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != 0 {
 		t.Errorf("after the stops: %d %s %s", code, out, errs)
 	}
 }
@@ -369,7 +369,7 @@ func TestAdoptAbortRemovesStage(t *testing.T) {
 			return err
 		}
 		return nil
-	}, "dev", "--dry-run")
+	}, "dev", "+alice:owns", "--dry-run")
 	if code != 0 || j.Key != "dev" {
 		t.Fatalf("adopt: %d %s %v", code, errs, j)
 	}
@@ -403,7 +403,7 @@ func TestAdoptSignalBeforeSwitch(t *testing.T) {
 				time.Sleep(10 * time.Second)
 			}
 			return nil
-		}, "dev", "--dry-run")
+		}, "dev", "+alice:owns", "--dry-run")
 		os.Exit(100 + code) // not reached where the signal ends the run
 	}
 	dir, _ := adoptFrameWiki(t)
