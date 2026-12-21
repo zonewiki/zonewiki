@@ -194,6 +194,30 @@ func TestStoreRekeyedSharePointsMembers(t *testing.T) {
 	}
 }
 
+// An upload's address follows its renamed space in every form it is
+// served under, each kept: /uploads/ and the older /spaces/…/_assets/,
+// with the wiki's own address before it, a name with spaces, a query, in
+// raw HTML; another space's, another site's and code stay.
+func TestStoreRekeyedUploadAddressesInEveryForm(t *testing.T) {
+	pg := storeRekeyedPages(t, []storage.StoreKey{"main"}, map[string]string{"main/x": "# X\n"})
+	withGroups(t, pg, nil, "alice")
+	pg.Settings().BaseURL = "https://wiki.example"
+	const theirs = "![k](/spaces/~alice/dev2/_assets/i.png) ![m](/_assets/i.png) ![h](/spaces/~alice/_assets/i.png) " +
+		"![o](https://other.example/spaces/~alice/dev/_assets/i.png) `/spaces/~alice/dev/_assets/i.png`\n"
+	private := "![i](/spaces/~alice/dev/_assets/i.png#z) [d](</spaces/~alice/dev/_assets/My%20Deck.pdf>) [u](/uploads/~alice/dev/i.png?a=1)\n" +
+		"![w](https://wiki.example/spaces/~alice/dev/_assets/i.png) ![v](https://wiki.example/uploads/~alice/dev/i.png)\n" +
+		"<img src=\"/spaces/~alice/dev/_assets/i.png\" srcset=\"/spaces/~alice/dev/_assets/i.png 1x, /uploads/~alice/dev/i.png 2x\">\n\n" +
+		"[r]: /spaces/~alice/dev/_assets/i.png\n"
+	shared := strings.NewReplacer("/spaces/~alice/dev/", "/spaces/dev/", "/uploads/~alice/dev/", "/uploads/dev/").Replace(private)
+	alice := access.AsUser("alice")
+	if got := pg.rekeyedPageText(alice, private+theirs, "main/x", devShared); got != shared+theirs {
+		t.Errorf("after Share…:\n%s\nwant\n%s", got, shared+theirs)
+	}
+	if got := pg.rekeyedPageText(alice, shared+theirs, "main/x", devMadePrivate); got != private+theirs {
+		t.Errorf("after Make private:\n%s\nwant\n%s", got, private+theirs)
+	}
+}
+
 // A page of bob's that can't be read when alice's Share… re-points the
 // links (step 5) keeps its link, alice isn't told (she doesn't see bob's
 // space), but something is left: the operation's intent stays open, and

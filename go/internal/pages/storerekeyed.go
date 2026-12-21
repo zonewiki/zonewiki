@@ -61,18 +61,24 @@ func rekeyedFolderHref(href, old, new string) (string, bool) {
 	return "", false
 }
 
-// rekeyedUploadHref: href, the address of an upload of the place old
-// keeps its uploads at (/uploads/<old>/<file>, Place.UploadsSpace, in any
-// case of old), as the same file's at new; ok false for any other, and
-// where either place has no such address.
-func rekeyedUploadHref(href string, old, new place.Place) (string, bool) {
-	from, ok1 := old.UploadsSpace()
-	to, ok2 := new.UploadsSpace()
-	file, ok := cutFoldedPrefix(href, place.UploadsPrefix+from+"/")
-	if !ok1 || !ok2 || !ok || file == "" || strings.Contains(file, "/") {
+// rekeyedUploadHref: href, the address of an upload of the place old in
+// any form the wiki serves one under and with its own address before it
+// or not (ParseUploadRef; host: the wiki's own), as the same file's at
+// new in the same form (/uploads/<old>/<file>, <old> in any case, the
+// older /spaces/<old>/_assets/<file>). By the names alone: old is no
+// place any more. ok false for any other, and where either place has no
+// such address.
+func rekeyedUploadHref(href, host string, old, new place.Place) (string, bool) {
+	from, ok := old.UploadsSpace()
+	u, isUpload := ParseUploadRef(href, host)
+	if !ok || !isUpload || !strings.EqualFold(place.UploadSpaceName(u.Folder), from) {
 		return "", false
 	}
-	return place.UploadsPrefix + to + "/" + file, true
+	out := pagefiles.UploadURL(new, u.File)
+	if u.Addr {
+		out = pagefiles.UploadAddressURL(new, u.File)
+	}
+	return u.Site + out, out != ""
 }
 
 // cutFoldedPrefix: strings.CutPrefix, the prefix matched in any case.
@@ -109,7 +115,7 @@ func (r StoreRename) textOwner(owner access.Owner) access.Owner {
 // reads is walked (WalkFormatLinks), as rebaseLinks walks them under
 // SpaceStores, the only layout whose stores are spaces.
 func (pg *Pages) rekeyLinks(s *people.Settings, text string, f place.From, readers place.Place, owner access.Owner, r StoreRename) string {
-	old, new := r.Old, r.New
+	old, new, host := r.Old, r.New, pg.ownHost()
 	link := func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
@@ -142,7 +148,7 @@ func (pg *Pages) rekeyLinks(s *people.Settings, text string, f place.From, reade
 		if out, ok := rekeyedFolderHref(href, old, new); ok {
 			return out, true
 		}
-		if out, ok := rekeyedUploadHref(href, pg.OwnerPlace(r.From), pg.OwnerPlace(r.To)); ok {
+		if out, ok := rekeyedUploadHref(href, host, pg.OwnerPlace(r.From), pg.OwnerPlace(r.To)); ok {
 			return out, true
 		}
 		target, form, ok := place.ResolveHref(f, href)
