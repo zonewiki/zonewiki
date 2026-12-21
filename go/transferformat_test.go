@@ -115,13 +115,13 @@ func transferFormatRelist(t *testing.T, b []byte, list string) []byte {
 }
 
 // transferFormatRefusedEarly: the import of file into a new folder is
-// refused with want, before anything is fetched (the archive's last
-// repository has a branch without a commit, which a fetch would refuse
-// with other words), and leaves the folder empty.
-func transferFormatRefusedEarly(t *testing.T, name, file, want string) {
+// (flags first) refused with want, before anything is fetched (the
+// archive's last repository has a branch without a commit, which a fetch
+// would refuse with other words), and leaves the folder empty.
+func transferFormatRefusedEarly(t *testing.T, name, file, want string, flags ...string) {
 	t.Helper()
 	to := filepath.Join(t.TempDir(), "w")
-	err := transferSpacesImport(t, file, to)
+	err := transferSpacesImport(t, file, to, flags...)
 	if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "no commit") {
 		t.Errorf("%s: %v, want %q before any fetch", name, err, want)
 	}
@@ -185,7 +185,7 @@ func TestImportOldArchiveLandsFormat3(t *testing.T) {
 	folders := []string{"main", "dev", "~/alice/home"}
 	list := `{"format":2,"repos":[{"folder":"main"},{"folder":"dev"},{"folder":"~/alice/home"}]}`
 	to = filepath.Join(t.TempDir(), "w")
-	if err := transferSpacesImport(t, transferFormatArchive(t, transferFormatClones(t, data, folders, nil), folders, 4, list), to); err != nil {
+	if err := transferSpacesImport(t, transferFormatArchive(t, transferFormatClones(t, data, folders, nil), folders, 4, list), to, "--unserved"); err != nil {
 		t.Fatalf("the import of a format-2 archive per space: %v", err)
 	}
 	if n, err := store.ReadFormatFile(filepath.Join(to, store.FormatFileName)); err != nil || n != store.ReposFormat {
@@ -221,7 +221,7 @@ func TestImportWatchSeenPerSpace(t *testing.T) {
 		".zone/seen/alice.json":  `{"abcd1234":{"at":"2026-01-02T15:04"}}`,
 	})
 	to := filepath.Join(t.TempDir(), "w")
-	if err := transferSpacesImport(t, transferSpacesExport(t, data), to); err != nil {
+	if err := transferSpacesImport(t, transferSpacesExport(t, data), to, "--unserved"); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	for rel, want := range map[string]string{".zone/watch/alice.json": `"dev/b"`, ".zone/seen/alice.json": `"abcd1234"`} {
@@ -242,13 +242,13 @@ func TestImportChecksOwnersBeforeFetch(t *testing.T) {
 		".zone/config": "[user carol]\npassword = " + people.HashPassword("carol-pw") + "\n"}
 	noUser := transferFormatClones(t, data, folders, carol)
 	transferFormatRefusedEarly(t, "a user not listed", transferFormatArchive(t, noUser, folders, store.ReposFormat, ""),
-		"~/alice/home is of the user alice")
+		"~/alice/home is of the user alice", "--unserved")
 	noSpace := transferFormatClones(t, data, folders, gone)
 	if err := os.Remove(filepath.Join(noSpace, filepath.FromSlash(people.SpaceFileName("dev")))); err != nil {
 		t.Fatal(err)
 	}
 	transferFormatRefusedEarly(t, "a space without its file", transferFormatArchive(t, noSpace, folders, store.ReposFormat, ""),
-		"dev is of the space dev")
+		"dev is of the space dev", "--unserved")
 }
 
 // An import of a wiki kept in a store per space gives each space's
@@ -257,7 +257,7 @@ func TestImportChecksOwnersBeforeFetch(t *testing.T) {
 // a wiki kept whole.
 func TestImportPerSpaceWritesNoDeltaPerRepo(t *testing.T) {
 	to := filepath.Join(t.TempDir(), "w")
-	if err := transferSpacesImport(t, transferSpacesExport(t, transferSpacesWiki(t, nil)), to); err != nil {
+	if err := transferSpacesImport(t, transferSpacesExport(t, transferSpacesWiki(t, nil)), to, "--unserved"); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	want := "_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"

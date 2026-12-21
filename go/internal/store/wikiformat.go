@@ -100,10 +100,25 @@ func (st *Store) CheckWikiFormat() (int, error) {
 			"it again", FormatFileName, err, FormatFileName)
 	}
 	if n > WikiFormat {
-		return 0, fmt.Errorf("%w, or revert the commits that raised %s, newest first (git log -- %s)",
-			newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), WikiFormat), FormatFileName, FormatFileName)
+		return 0, st.newerFormatAdvice(newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), WikiFormat))
 	}
 	return n, nil
+}
+
+// newerFormatAdvice: CheckWikiFormat's refusal of a newer format (err),
+// with the way back the folder has: the commits that raised the format
+// reverted, in the root's repository; without one (a newer Zonewiki's
+// archive imported, which keeps a repository per space) no revert, so
+// none is advised. A root that can't be looked at gets err alone.
+func (st *Store) newerFormatAdvice(err error) error {
+	switch root, gitErr := history.HasGitDir(st.Cfg.Data); {
+	case gitErr != nil:
+		return err
+	case root:
+		return fmt.Errorf("%w, or revert the commits that raised %s, newest first (git log -- %s)", err, FormatFileName, FormatFileName)
+	}
+	return fmt.Errorf("%w. There is no repository at the root, so no commit to revert: a newer Zonewiki's archive "+
+		"imported into this folder makes one like it; import that archive with the newer Zonewiki into an empty folder", err)
 }
 
 // newerFormatError: the words of a wiki a newer Zonewiki wrote, its files

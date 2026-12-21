@@ -41,6 +41,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -100,6 +101,16 @@ const (
 	SpacesLog    = "spaces.log"
 	SpaceFileMax = 1 << 20
 	SpacesLogMax = 64 << 20
+)
+
+// NewerFormatName: the file of wiki/.zone/ where a newer Zonewiki keeps
+// the wiki's format (its .zone/format, once the root is no repository);
+// NewerFormatMax: the biggest Read keeps. Read keeps it for the import to
+// judge, the format it says read (Found.NewerFormat): this Zonewiki
+// writes none.
+const (
+	NewerFormatName = "format"
+	NewerFormatMax  = 64
 )
 
 // spaceFileRE: what a space's file in SpacesFolder may be called: a
@@ -248,14 +259,19 @@ type Found struct {
 	// doesn't say: its top's repository's .zone-format does.
 	WikiFormat    int
 	HasWikiFormat bool
+	// NewerFormat: the format the archive's wiki/.zone/NewerFormatName
+	// says (0: it holds none); one that says anything but a format is an
+	// error of Read's.
+	NewerFormat int
 }
 
 // Read unpacks the archive r into dir/wiki: each repository's history
 // (<folder>/.git/HEAD, .git/packed-refs, .git/objects/, .git/refs/), the
 // list of them (.zone/ListName), the settings file (.zone/config), the
 // users' files (<folder>/.zone/<UserFolders>: whose they are and what they
-// may hold is the caller's to check) and the spaces' files (SpacesFolder,
-// SpacesLog: the same), and nothing else of it. dir must be the caller's
+// may hold is the caller's to check), the spaces' files (SpacesFolder,
+// SpacesLog: the same) and a newer Zonewiki's format file
+// (.zone/NewerFormatName, NewerFormatMax), and nothing else of it. dir must be the caller's
 // own and empty. max is how many bytes may be written (0: any number); past
 // it Read stops with ErrTooBig. The settings file has a limit of its own
 // (ConfigMax), and so have the list (ListMax), a user's file (UserFileMax),
@@ -280,9 +296,10 @@ func Read(r io.Reader, dir string, max int64) (Found, error) {
 
 // reading: what Read has met in an archive so far.
 type reading struct {
-	found Found
-	list  string           // the List's name in the archive, as written under the folder read into; "": none
-	at    map[string]*held // by folder: what is kept of a repository there
+	found  Found
+	list   string           // the List's name in the archive, as written under the folder read into; "": none
+	format string           // the same of a newer Zonewiki's format file (NewerFormatName); "": none
+	at     map[string]*held // by folder: what is kept of a repository there
 }
 
 // held: what an archive holds in a folder of a repository's: its history,
@@ -301,17 +318,12 @@ func (rd *reading) keep(name []string, kind Kind) (Take, error) {
 		return Take{}, fmt.Errorf("not a Zonewiki export: it holds %q beside %s/", name[0], Top)
 	}
 	rel := name[1:]
-	isConfig := slices.Equal(rel, []string{".zone", "config"})
-	isList := slices.Equal(rel, []string{".zone", ListName})
+	if len(rel) == 2 && rel[0] == ".zone" {
+		if max, ok := stateFileMax[rel[1]]; ok {
+			return rd.keepStateFile(name, kind, max)
+		}
+	}
 	switch {
-	case (isConfig || isList) && kind == Folder:
-		return Take{}, fmt.Errorf("%s is a folder in the archive, not a file", strings.Join(name, "/"))
-	case isConfig:
-		rd.found.Config = true // a link or a device is refused by Unpack
-		return Take{Keep: true, Max: ConfigMax, Private: true}, nil
-	case isList:
-		rd.list = strings.Join(name, "/")
-		return Take{Keep: true, Max: ListMax, Private: true}, nil
 	case isSpacesFile(rel) && kind == File && len(rel) > 2:
 		return Take{Keep: true, Max: SpaceFileMax, Private: true}, nil
 	case isSpacesFile(rel) && kind == File:
@@ -322,6 +334,28 @@ func (rd *reading) keep(name []string, kind Kind) (Take, error) {
 		return Take{Keep: true, Max: UserFileMax, Private: true}, nil
 	}
 	return rd.keepRepo(rel, kind), nil
+}
+
+// stateFileMax: the files of the archive's wiki/.zone/ Read keeps by
+// name (keepStateFile), each with the most it may hold.
+var stateFileMax = map[string]int64{"config": ConfigMax, ListName: ListMax, NewerFormatName: NewerFormatMax}
+
+// keepStateFile: keep's take of a file stateFileMax names (name in the
+// archive), noted in what Read found; one there as a folder is refused,
+// and a link or a device is by Unpack.
+func (rd *reading) keepStateFile(name []string, kind Kind, max int64) (Take, error) {
+	if kind == Folder {
+		return Take{}, fmt.Errorf("%s is a folder in the archive, not a file", strings.Join(name, "/"))
+	}
+	switch name[len(name)-1] {
+	case "config":
+		rd.found.Config = true
+	case ListName:
+		rd.list = strings.Join(name, "/")
+	case NewerFormatName:
+		rd.format = strings.Join(name, "/")
+	}
+	return Take{Keep: true, Max: max, Private: true}, nil
 }
 
 // keepRepo: of what rel (under wiki/) names, a repository's history and
@@ -361,6 +395,9 @@ func (rd *reading) checkRepos(dir string) error {
 		return fmt.Errorf("not a Zonewiki export: its list of repositories (%s/.zone/%s) %v", Top, ListName, err)
 	}
 	rd.found.Format = list.Format
+	if err := rd.readNewerFormat(dir); err != nil {
+		return err
+	}
 	if list.Wiki != nil {
 		rd.found.WikiFormat, rd.found.HasWikiFormat = *list.Wiki, true
 	}
@@ -391,6 +428,27 @@ func (rd *reading) checkRepos(dir string) error {
 		}
 	}
 	return nil
+}
+
+// readNewerFormat: Found.NewerFormat from the newer Zonewiki's format
+// file Read kept under dir, if it met one: a number from 1 (and a
+// newline), as that Zonewiki writes it; an error for anything else.
+func (rd *reading) readNewerFormat(dir string) error {
+	if rd.format == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rd.format)))
+	s := strings.TrimSpace(string(b))
+	n, nerr := strconv.Atoi(s)
+	switch {
+	case err != nil:
+	case nerr != nil || n < 1 || strconv.Itoa(n) != s:
+		err = fmt.Errorf("it says %q, not a format", s)
+	default:
+		rd.found.NewerFormat = n
+		return nil
+	}
+	return fmt.Errorf("the archive's %s, where a newer Zonewiki keeps the wiki's format, can't be read (%v)", rd.format, err)
 }
 
 // readList: the List an archive was unpacked with into dir, by its name

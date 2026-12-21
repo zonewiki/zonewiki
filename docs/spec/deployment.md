@@ -985,6 +985,7 @@ A start there would make the root a repository over the spaces' own; what can't 
 
 **Why it is refused**: a newer Zonewiki changed files in ways this one would misread and then write over (an image rolled back after an upgrade).
 Start the newer Zonewiki again, or go back: revert, newest first, the commits that raised the number (`git log -- .zone-format`), and with them the steps they wrote.
+Where the root is no repository (a newer Zonewiki's archive imported by `--unserved`, or by 0.9.0, which took one in), there is no commit to revert, and the words say so instead: import that archive with the newer Zonewiki into an empty folder (`newerFormatAdvice`).
 
 **Why it is in git, not in `.zone/`**: it speaks for the files in git, so it has to move with them.
 A revert of a step's commit takes back the files and the number together, and so do a `git pull` and a checkout of an older commit;
@@ -1235,6 +1236,7 @@ The hosted Zonewiki writes the same file (its account page's export) and takes o
 | `zonewiki import --max-size SIZE FILE` | Refuses a wiki that would take more than SIZE on disk (`1GB`), its history and its files |
 | `zonewiki import --users-only FILE` | Of the settings file, takes the users, the groups, `locale`, `date-format`, `timezone`, `noshare` and `editor` only; a user's mail address comes along not confirmed (Mail addresses in `docs/spec/users.md`) |
 | `zonewiki import --work FOLDER FILE` | Unpacks the archive in FOLDER, not in `ZONE_DATA` |
+| `zonewiki import --unserved FILE` | Takes an archive of a repository per space (format 4), which no release serves yet, as `zonewiki format --unserved` switches to it; without it, it is refused |
 
 An import's options come before the file.
 
@@ -1253,7 +1255,8 @@ An export doesn't write over a file that is there.
 Unpacked, it is a wiki's folder: whoever leaves Zonewiki has the pages as files and the history as a git repository.
 
 That is format 2 of the archive (`wikiarchive.Format`). Format 1, which Zonewiki wrote before it and the hosted Zonewiki's old export script wrote, has no list and one repository at `wiki/`; it imports as before.
-An import takes an archive of one repository, at the top: one of more (a wiki kept in a repository a space, which a later Zonewiki writes) or of one elsewhere is refused, with how many it holds, and nothing is written; taking the top alone would lose the rest.
+An import takes an archive of one repository, at the top: one of more (a wiki kept in a repository a space, format 4, which a later Zonewiki writes) is refused before anything is fetched, as a wiki in a newer format ("the wiki in the archive is in format 4 (its list of repositories), which a newer Zonewiki wrote"), and nothing is written; its own start would refuse the folder. `--unserved` takes it, at its places, the root's `.zone-format` saying 4. One elsewhere is refused, with how many it holds.
+An archive holding `wiki/.zone/format` (where a newer Zonewiki keeps the format) is refused with the format it says, or, saying no format, as one whose format can't be read, `--unserved` or not; never imported as an older one.
 A list that can't be read (not JSON, a key it doesn't know, no repository, a folder with `..`, a hidden part or twice), of a newer format, naming a folder without a repository in the archive, or leaving out one the archive holds a history in, refuses the archive; keys are taken as written, each once.
 A folder of the work tree with what looks like users' files (a page folder's `.zone/watch/` in the history) and no history is no repository: those files are passed by, as the work tree is.
 

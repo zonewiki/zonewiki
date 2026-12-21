@@ -200,7 +200,7 @@ func TestImportThreeRepositoriesRoundTrip(t *testing.T) {
 	data := transferSpacesWiki(t, nil)
 	file := transferSpacesExport(t, data)
 	to := filepath.Join(t.TempDir(), "w")
-	if err := transferSpacesImport(t, file, to); err != nil {
+	if err := transferSpacesImport(t, file, to, "--unserved"); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	for folder := range transferSpacesRepos {
@@ -229,7 +229,7 @@ func TestImportSizeCheckPerRepository(t *testing.T) {
 	}
 	file := transferSpacesExport(t, transferSpacesWiki(t, extra))
 	to := filepath.Join(t.TempDir(), "w")
-	err := transferSpacesImport(t, file, to, "--max-size", "250KB")
+	err := transferSpacesImport(t, file, to, "--unserved", "--max-size", "250KB")
 	if err == nil || !strings.Contains(err.Error(), "--max-size") {
 		t.Fatalf("an import of 300 kB under --max-size 250KB: %v", err)
 	}
@@ -264,7 +264,7 @@ func TestImportStopLeavesNoHalfRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	to := filepath.Join(t.TempDir(), "w")
-	err = transferSpacesImport(t, file, to)
+	err = transferSpacesImport(t, file, to, "--unserved")
 	if err == nil || !strings.Contains(err.Error(), "~/alice/home: the archive's repository has no commit on its branch gone") {
 		t.Fatalf("an import with a repository without commit: %v", err)
 	}
@@ -375,7 +375,7 @@ func TestImportAgainOverAMoveCutOff(t *testing.T) {
 	to := t.TempDir()
 	transferSpacesWrite(t, to, map[string]string{store.ImportDirName + "/wiki/dev/b.md": "", store.FormatFileName: "4\n", "main/home.md": ""})
 	transferSpacesGit(t, filepath.Join(to, "main"), "init", "-q")
-	if err := transferSpacesImport(t, file, to); err != nil {
+	if err := transferSpacesImport(t, file, to, "--unserved"); err != nil {
 		t.Fatalf("an import again over a move cut off: %v", err)
 	}
 	if names := folderNames(t, to); !slices.Equal(names, []string{".zone", store.FormatFileName, "dev", "main", "~"}) {
