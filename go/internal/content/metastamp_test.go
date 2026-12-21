@@ -168,7 +168,7 @@ func TestListPagesTakesOnlyTheListKindOfTheRefs(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	ref := mustList(t, ph, cn, "alice", "cafe", false)
-	moveWriteFiles(t, cn, "Pages", "one.md", "see [[task:cafe]]\n", "two.md", "[[tasks: list=cafe]]\n")
+	moveWriteFiles(t, cn, "Pages", "main/one.md", "see [[task:cafe]]\n", "main/two.md", "[[tasks: list=cafe]]\n")
 	var got []string
 	for _, p := range cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref) {
 		got = append(got, p.Slug)

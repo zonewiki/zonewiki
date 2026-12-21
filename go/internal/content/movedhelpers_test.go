@@ -13,7 +13,9 @@ import (
 	"time"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // membersWiki: a wiki whose users are in groups every way there is: alice
@@ -55,7 +57,8 @@ func copiesSaid(plan pages.UploadPlan) []string {
 	return out
 }
 
-// gitOf: what git says in the wiki, asked args.
+// gitOf: what git says in the wiki's folder, asked args: a wiki kept
+// whole; a space's repository is storetest.GitIn's.
 func gitOf(t *testing.T, cn *Content, args ...string) string {
 	t.Helper()
 	out, err := exec.Command("git", append([]string{"-C", cn.Cfg.Data}, args...)...).CombinedOutput()
@@ -73,13 +76,13 @@ func lastCommitsWiki(t *testing.T) *Content {
 		t.Skip("no git")
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	return cn
 }
 
 // moveCommitText writes text to the page rel and commits it as user with
-// msg; the commit's sha (wiki's commitText, movehistory_test.go).
+// msg; the commit's sha in the repository of rel's space (wiki's
+// commitText, movehistory_test.go).
 func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) string {
 	t.Helper()
 	if store.OpenerInUse() != nil {
@@ -93,11 +96,13 @@ func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) stri
 	if err := storeCommit(t, cn, user, msg, p); err != nil {
 		t.Fatal(err)
 	}
-	return storeHead(t, cn)
+	key, _, _ := place.StoreOf(place.SpaceStores, rel)
+	return storetest.HeadSHA(t, cn.Store, key)
 }
 
-// moveGitIn: git's output of args in the wiki, failing the test where git
-// fails (wiki's gitIn, untrackstate_test.go).
+// moveGitIn: git's output of args in the wiki's folder, failing the test
+// where git fails (wiki's gitIn, untrackstate_test.go): a wiki kept whole
+// (oneStoreContent); a space's repository is storetest.GitIn's.
 func moveGitIn(t *testing.T, cn *Content, args ...string) string {
 	t.Helper()
 	r := cn.RunGit(args...)
@@ -114,10 +119,7 @@ func moveHistoryContent(t *testing.T) *Content {
 	t.Helper()
 	cn := testContent(t, nil)
 	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops")
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	return cn
 }
 

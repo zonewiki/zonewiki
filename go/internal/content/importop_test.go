@@ -56,7 +56,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	cn := importOpContent(t)
 	// An auto-save never committed; on a store that keeps no text outside
 	// its versions, an edit by hand: none to keep first.
-	storeByHand(t, cn, "index.md", storeText("# Home\n\nWelcome.\n\n- [[garden]]\n"))
+	storeByHand(t, cn, "main/index.md", storeText("# Home\n\nWelcome.\n\n- [[garden]]\n"))
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
 
@@ -77,7 +77,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 	home := "# Home\n\nWelcome.\n\n- [[garden]]\n- [[my-vault/index|My Vault]]\n"
 	for rel, text := range map[string]string{
-		"index.md": home, "my-vault/garden.md": moveVaultPlan("my-vault").Pages[0].Text,
+		"main/index.md": home, "main/my-vault/garden.md": moveVaultPlan("my-vault").Pages[0].Text,
 		layouttest.Uploads(layouttest.Main, "pic.png"): string(moveVaultFiles["My Vault/attachments/pic.png"].Data), layouttest.Uploads(layouttest.Main, "deck.pdf"): "%PDF-1.4\n",
 	} {
 		if got, _ := moveDataFile(t, cn, rel); got != text {
@@ -157,10 +157,10 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if msg != "Import 2 pages and 2 files from vault" || !slices.Contains(files, layouttest.Uploads(layouttest.Own("alice"), "pic.png")) || !slices.Contains(files, layouttest.Own("alice", "index.md")) {
 		t.Errorf("the commit: %q %v", msg, files)
 	}
-	if got := x2Before(t, cn); got != "Create spaces/~/alice/index" {
+	if got := x2Before(t, cn); got != "Create ~/alice/home/index" {
 		t.Errorf("the home made first: %q", got)
 	}
-	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
+	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[~/alice/home/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)), "", nil); err != nil {
@@ -178,7 +178,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if msg, _ := moveHeadCommit(t, cn); msg != "Import 2 pages from Notes" {
 		t.Errorf("the commit: %q", msg)
 	}
-	if got, _ := moveDataFile(t, cn, layouttest.Space("dev", "index.md")); got != access.GroupHomeText("dev")+"- [[spaces/dev/notes/index|Notes]]\n" {
+	if got, _ := moveDataFile(t, cn, layouttest.Space("dev", "index.md")); got != access.GroupHomeText("dev")+"- [[dev/notes/index|Notes]]\n" {
 		t.Errorf("the group's home: %q", got)
 	}
 }

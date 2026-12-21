@@ -18,8 +18,8 @@ func TestAnAssistantsRunTakesNoHandCommitInItsUsersName(t *testing.T) {
 	cn := moveHistoryContent(t)
 	alice := access.AsUser("alice")
 	trailers := history.CommitTrailers("Claude", "")
-	first := moveCommitText(t, cn, "alice", "a.md", "# A\n", "Create a"+trailers)
-	second := moveCommitText(t, cn, "alice", "b.md", "# B\n", "Create b"+trailers)
+	first := moveCommitText(t, cn, "alice", "main/a.md", "# A\n", "Create a"+trailers)
+	second := moveCommitText(t, cn, "alice", "main/b.md", "# B\n", "Create b"+trailers)
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "c.md"), []byte("# C\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}

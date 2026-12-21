@@ -77,7 +77,7 @@ func moveLandingDevTask(t *testing.T, ph shared.PagesHeld, cn *Content) string {
 		t.Fatal(err)
 	}
 	data := jsonobj.Obj{}
-	data.Set("title", "See [[spaces/dev/x]]")
+	data.Set("title", "See [[dev/x]]")
 	data.Set("list", ref)
 	if _, err := cn.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
 		t.Fatal(err)
@@ -119,18 +119,18 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "x9"), func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(storeHeadFiles(t, cn, ""), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
+	if got := strings.Join(storeHeadFiles(t, cn, ""), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "dev/_tasks/") {
 		t.Errorf("the mover's version:\n%s", got)
 	}
 	if store.OpenerInUse() == nil {
-		if got := gitOf(t, cn, "show", "--format=%s", "--name-only", "HEAD"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
+		if got := gitOf(t, cn, "show", "--format=%s", "--name-only", "HEAD"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "dev/_tasks/") {
 			t.Errorf("the mover's commit:\n%s", got)
 		}
 	}
 	if after := pastContentChangesSay(cn, "bob"); after != before {
 		t.Errorf("bob, outside dev, is told:\n%s", strings.TrimPrefix(after, before))
 	}
-	if !strings.Contains(moveLandingDevList(t, cn), "[[spaces/dev/x9]]") {
+	if !strings.Contains(moveLandingDevList(t, cn), "[[dev/x9]]") {
 		t.Error("dev's task link isn't re-pointed")
 	}
 }
@@ -165,7 +165,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "x9"), func() {}); moveLandingFile(cn, layouttest.Space("dev", "x9.md")) == "" || (err != nil && !strings.Contains(err.Error(), "re-pointed")) {
 		t.Fatalf("moved past another place's bad file: %v", err)
 	}
-	if got := moveLandingDevList(t, cn); !strings.Contains(got, "[[spaces/dev/x9]]") {
+	if got := moveLandingDevList(t, cn); !strings.Contains(got, "[[dev/x9]]") {
 		t.Errorf("dev's task link isn't re-pointed: %s", got)
 	}
 	if moveLandingFile(cn, layouttest.TasksFile(layouttest.Main, "team")) != "{not json\n" {

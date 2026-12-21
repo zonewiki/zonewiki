@@ -126,7 +126,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}
 	for slug, want := range map[string]string{
-		"plans.md":                          embed,
+		"main/plans.md":                     embed,
 		layouttest.Space("dev", "plans.md"): "# P\n\n[[tasks: list=board]]\n",
 		layouttest.Own("alice", "mine.md"):  "# P\n\n[go](/tasks?list=dev/board)\n",
 		layouttest.Own("bob", "mine.md"):    link,
@@ -137,7 +137,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	}
 	want := "Re-point links and pins to a moved list\n\nspaces/~/alice/_tasks/lists.json\nspaces/~/alice/mine.md\n" +
 		"Move list #board to the space dev\n\n_tasks/lists.json\nspaces/dev/_tasks/lists.json\n" +
-		"spaces/dev/_tasks/lists/board/tasks.json\nspaces/dev/plans.md\n"
+		"dev/_tasks/lists/board/tasks.json\nspaces/dev/plans.md\n"
 	if store.OpenerInUse() != nil { // the moved task file by both its names: git names a rename by its new one alone
 		want = strings.Replace(want, "_tasks/lists.json\nspaces/dev", "_tasks/lists.json\n_tasks/lists/board/tasks.json\nspaces/dev", 1)
 	}

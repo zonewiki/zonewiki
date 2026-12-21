@@ -83,7 +83,7 @@ func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 	// What the check found on pages is told only where the user sees it.
 	writePages(t, cn, layouttest.Own("bob", "list"))
 	storeByHand(t, cn, layouttest.Own("bob", "list.md"), storeText("# L\n\n[[tasks: tag=shared]]\n"))
-	storeByHand(t, cn, "board.md", storeText("# B\n\n[[tasks: tag=shared]]\n"))
+	storeByHand(t, cn, "main/board.md", storeText("# B\n\n[[tasks: tag=shared]]\n"))
 	plan, err := cn.CheckTagRename(alice, "shared", "common", false)
 	if err != nil {
 		t.Fatal(err)

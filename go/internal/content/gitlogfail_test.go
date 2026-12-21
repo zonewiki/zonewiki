@@ -25,8 +25,8 @@ func TestAHistoryGitCantGiveFails(t *testing.T) {
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	writeTestPage(t, cn, "a.md")
-	storeCommit(t, cn, "", "Add a", filepath.Join(cn.Cfg.Data, "a.md"))
+	writeTestPage(t, cn, "main/a.md")
+	storeCommit(t, cn, "", "Add a", filepath.Join(cn.Cfg.Data, "main/a.md"))
 	if r := cn.RunGit("mv", "a.md", "b.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

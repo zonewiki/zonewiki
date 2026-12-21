@@ -68,8 +68,8 @@ func TestPageThereTakesWhatItCantSayForNoFreeName(t *testing.T) {
 		t.Run(how, func(t *testing.T) {
 			cn := moveHistoryContent(t)
 			alice := access.AsUser("alice")
-			moveCommitText(t, cn, "alice", "d/memo.md", "# Memo\n", "Create memo")
-			moveCommitText(t, cn, "alice", "draft.md", "# Draft\n", "Create draft")
+			moveCommitText(t, cn, "alice", "main/d/memo.md", "# Memo\n", "Create memo")
+			moveCommitText(t, cn, "alice", "main/draft.md", "# Draft\n", "Create draft")
 			ph := sharedtest.HoldPages(t, cn)
 			if _, err := cn.DeletePageOp(ph, alice, "d/memo", ""); err != nil {
 				t.Fatal(err)

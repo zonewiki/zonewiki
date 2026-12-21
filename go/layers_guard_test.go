@@ -1183,6 +1183,7 @@ var contentTestImports = map[string]string{
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings)",
 	"zonewiki/internal/modetest":          "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/store/storetest":   "git turned on for a test's content made without it, each store a repository as a start with git makes it (storetest.GitOn)",
 }
 
 // searchImports: the packages of Zonewiki search (go/internal/search: the

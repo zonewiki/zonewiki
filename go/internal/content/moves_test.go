@@ -46,7 +46,7 @@ func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks[c.space] = newTestTask(t, ph, cn, c.user.Name, "See [[spaces/dev/x]]", false, "list", list)
+		tasks[c.space] = newTestTask(t, ph, cn, c.user.Name, "See [[dev/x]]", false, "list", list)
 	}
 	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("dev", "x"), layouttest.Space("ops", "y"), "", yesTo(cn, alice, layouttest.Space("dev", "x"), layouttest.Space("ops", "y"))); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 		if got != nil {
 			title = got.Title
 		}
-		if want := map[bool]string{true: "See [[spaces/ops/y]]", false: "See [[spaces/dev/x]]"}[space == "ops"]; title != want {
+		if want := map[bool]string{true: "See [[ops/y]]", false: "See [[dev/x]]"}[space == "ops"]; title != want {
 			t.Errorf("the task of %s: %q, not %q", space, title, want)
 		}
 	}
@@ -192,7 +192,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Fatalf("her page's link didn't follow: %q", got)
 	}
 	log := cn.RunGit("log", "--format=%an: %s", "--name-only").Stdout
-	if !strings.Contains(log, "alice: Save spaces/~/alice/links\n\nspaces/~/alice/links.md") {
+	if !strings.Contains(log, "alice: Save ~/alice/home/links\n\nspaces/~/alice/links.md") {
 		t.Errorf("her draft of the page whose link follows isn't committed first, as hers:\n%s", log)
 	}
 	if got := strings.TrimSpace(cn.RunGit("log", "--format=%an", "--", taskFile).Stdout); got != "Zonewiki\nalice\nalice" {
@@ -277,7 +277,7 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 			t.Errorf("bob's Changes (sharing %v): %q", sharing, got)
 		}
 	}
-	if got := msgs("alice", false); !strings.Contains(got, "Re-point links to x2 spaces/~/alice/links.md |") {
+	if got := msgs("alice", false); !strings.Contains(got, "Re-point links to x2 ~/alice/home/links.md |") {
 		t.Errorf("alice's Changes: %q", got)
 	}
 }
@@ -524,7 +524,7 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 	}
 	plan := "# Plan\n\n[[tasks: list=todo]] [[tasks: list=Board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
 		"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n"
-	moveWriteFiles(t, cn, "Pages", layouttest.Space("dev", "plan.md"), plan, layouttest.Space("dev", "out.md"), plan, "notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
+	moveWriteFiles(t, cn, "Pages", layouttest.Space("dev", "plan.md"), plan, layouttest.Space("dev", "out.md"), plan, "main/notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
 		layouttest.Own("alice", "mine.md"), "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
 	for _, m := range [][2]string{{layouttest.Space("dev", "plan"), layouttest.Own("alice", "plan")}, {layouttest.Space("dev", "out"), "out"}, {layouttest.Own("alice", "mine"), "mine"}} {
 		if _, _, err := cn.RenamePageOp(ph, alice, m[0], m[1], "", yesTo(cn, alice, m[0], m[1])); err != nil {
@@ -537,8 +537,8 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 	for slug, want := range map[string]string{
 		layouttest.Own("alice", "plan.md"): "# Plan\n\n[[tasks: list=dev/todo]] [[tasks: list=dev/board view=open]] [[tasks: list=gone]] [[tasks: list=main/todo]]\n\n" +
 			"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n",
-		"out.md":                              plan,
-		"mine.md":                             "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n",
+		"main/out.md":                         plan,
+		"main/mine.md":                        "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n",
 		layouttest.Space("dev", "notes/a.md"): "# A\n\n[[tasks: list=main/todo]]\n",
 	} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); got != want {
@@ -562,7 +562,7 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	moveWriteFiles(t, cn, "Page", "pantry.md", "# Pantry\n")
+	moveWriteFiles(t, cn, "Page", "main/pantry.md", "# Pantry\n")
 	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", "", appendYesTo(cn, alice, note, "pantry", "Jam")); err != nil {
 		t.Fatal(err)
 	}
@@ -589,8 +589,8 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	if _, err := cn.CreateListOp(ph, alice, "todo", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	text := "# Plan\n\n[[tasks: list=todo]] [Plan](/page/spaces/dev/plan)\n"
-	moveWriteFiles(t, cn, "Pages", layouttest.Space("dev", "plan.md"), text, layouttest.Space("dev", "other.md"), text, "pantry.md", "# Pantry\n")
+	text := "# Plan\n\n[[tasks: list=todo]] [Plan](/page/dev/plan)\n"
+	moveWriteFiles(t, cn, "Pages", layouttest.Space("dev", "plan.md"), text, layouttest.Space("dev", "other.md"), text, "main/pantry.md", "# Pantry\n")
 	tasksKinds := cn.Kinds
 	rec := &kindsRecorder{}
 	cn.Kinds = embeds.Of(rec)
@@ -610,8 +610,8 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	if !reflect.DeepEqual(rec.moves, want) {
 		t.Errorf("the kinds were asked for %+v, want %+v", rec.moves, want)
 	}
-	for slug, want := range map[string]string{layouttest.Own("alice", "plan.md"): "[[tasks: list=todo]] [Plan](/page/spaces/~/alice/plan)" + kindsRecorderMark,
-		"pantry.md": "[[tasks: list=jam]]" + kindsRecorderMark} {
+	for slug, want := range map[string]string{layouttest.Own("alice", "plan.md"): "[[tasks: list=todo]] [Plan](/page/~/alice/home/plan)" + kindsRecorderMark,
+		"main/pantry.md": "[[tasks: list=jam]]" + kindsRecorderMark} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); !strings.Contains(got, want) {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
@@ -785,8 +785,8 @@ func movesWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := moveWiki(t)
 	if store.OpenerInUse() != nil {
-		for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
-			"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+		for _, f := range []string{"", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
+			"written/", "twin/", "nobody/"} {
 			movesPage(t, cn, f+"x.md")
 		}
 	}

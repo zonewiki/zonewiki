@@ -63,17 +63,17 @@ func joinsInTurns(t *testing.T, cn *Content, ph shared.PagesHeld, slug string) {
 func TestJoinsTheVersionNamesBothWritersOnGitAndSQLite(t *testing.T) {
 	cn := idleDraftsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	joinsInTurns(t, cn, ph, "p")
+	joinsInTurns(t, cn, ph, "main/p")
 	if got := joinsLast(t, cn, "p.md"); got != "carol: Make" {
 		t.Errorf("saves in turns made a version: %q", got)
 	}
-	joinsSave(t, cn, ph, "alice", "p", "# p\n\ndone\n", true)
+	joinsSave(t, cn, ph, "alice", "main/p", "# p\n\ndone\n", true)
 	log, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, "p.md"), 3)
 	if got := joinsLast(t, cn, "p.md"); got != "alice: Update p with bob" || len(log) != 2 {
 		t.Errorf("Done's version: %q, of %d; want alice's naming bob, the second", got, len(log))
 	}
-	joinsInTurns(t, cn, ph, "t")
-	joinsInTurns(t, cn, ph, "h")
+	joinsInTurns(t, cn, ph, "main/t")
+	joinsInTurns(t, cn, ph, "main/h")
 	if err := cn.CommitIdleDraft(ph, "t.md", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}

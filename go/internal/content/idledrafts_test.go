@@ -23,7 +23,7 @@ import (
 func idleDraftsWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := importOpContent(t)
-	storeLand(t, cn, "carol", "Make", map[string]string{"p.md": "# P\n\n- [ ] one\n", "t.md": "# T\n\n- [ ] one\n", "h.md": "# H\n"})
+	storeLand(t, cn, "carol", "Make", map[string]string{"main/p.md": "# P\n\n- [ ] one\n", "main/t.md": "# T\n\n- [ ] one\n", "main/h.md": "# H\n"})
 	return cn
 }
 
@@ -91,7 +91,7 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 	writersLand(t, cn, "", "p.md", "# P\n\nZonewiki's own\n", true)
 	idleDraftsSave(t, ph, cn, "p.md", time.Now().Add(time.Hour))
 	if store.OpenerInUse() == nil {
-		writeTestPage(t, cn, "x.md") // by hand: no writer noted
+		writeTestPage(t, cn, "main/x.md") // by hand: no writer noted
 		cn.NoteDraft(cn.Cfg.Data+"/"+layouttest.Uploads(layouttest.Main, "x.png"), "alice")
 		idleDraftsSave(t, ph, cn, "x.md", time.Now().Add(time.Hour))
 		idleDraftsSave(t, ph, cn, layouttest.Uploads(layouttest.Main, "x.png"), time.Now().Add(time.Hour))
@@ -113,7 +113,7 @@ func TestAnEditorGoesOnAfterAnIdleSaveOnGitAndSQLite(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	write := func(text string) {
 		t.Helper()
-		s, err := cn.EditorRead("p")
+		s, err := cn.EditorRead("main/p")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -129,7 +129,7 @@ func TestAnEditorGoesOnAfterAnIdleSaveOnGitAndSQLite(t *testing.T) {
 	if err := cn.CommitIdleDraft(ph, "p.md", d.Since.Add(idleDraftAfter)); err != nil || x1Last(t, cn, "p.md") != "alice: Save p" {
 		t.Fatalf("the idle save: %v, %q", err, x1Last(t, cn, "p.md"))
 	}
-	if text, err := x1PageText(cn, "p"); err != nil || text != "# P\n\nalice's\n" {
+	if text, err := x1PageText(cn, "main/p"); err != nil || text != "# P\n\nalice's\n" {
 		t.Errorf("the page after the idle save: %q, %v", text, err)
 	}
 	write("# P\n\nalice's, more\n")

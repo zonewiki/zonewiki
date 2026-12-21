@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
@@ -38,19 +39,63 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// testContent gives the test a content of its own: a store of a fresh
-// folder with these pages (slug → text; pages under secret/ are not for
-// sharing) and the settings testWiki writes (NewIn), and the main space's
-// first list written, as testWiki does. Of the store's hooks, a commit
-// marks the task files as the wiki's does (NoteTaskCommit; news's
-// mentions are the wiki's), and a change of the settings does access's
-// and content's parts of the wiki's settingsTaken; a task written tells
-// no one (Hooks.TaskWritten does nothing). When the test ends, what it
-// still had running has ended, as Wiki.Settle waits for it.
+// testContent gives the test a content of its own, kept in a repository
+// per space (place.SpaceStores): a fresh folder made a wiki as a start
+// makes a new one (StartFolder: main/ made and listed, the format file
+// written, its stores read by its settings), the settings testWiki
+// writes (NewIn; pages under main/secret/ are not for sharing), the main
+// space's first list written, then these pages put in it by hand (wiki
+// rel without .md → text: main/x, dev/x, ~/alice/home/x), as wikitest.New
+// makes a wiki. A rel in no store's folder (a bare slug, spaces/…) fails
+// the test at once, and a page whose store the settings never make fails
+// it when it ends (storetest.PagesInStores). No git: storetest.GitOn turns
+// it on. Of the store's hooks, a commit marks the task files as the
+// wiki's does (NoteTaskCommit; news's mentions are the wiki's), and a
+// change of the settings does access's and content's parts of the wiki's
+// settingsTaken; a task written tells no one (Hooks.TaskWritten does
+// nothing). When the test ends, what it still had running has ended, as
+// Wiki.Settle waits for it.
 func testContent(t testing.TB, pages map[string]string) *Content {
 	t.Helper()
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
+	cn := contentIn(t, nil, true)
+	storetest.PagesInStores(t, cn.Store, pages)
+	for rel, text := range pages {
+		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return cn
+}
+
+// oneStoreContent: a content of the layout before a repository per space
+// (place.OneStore, no format file), for the helpers whose subject is that
+// layout (oldLayout): pages by their slug, secret/ not for sharing.
+func oneStoreContent(t testing.TB, pages map[string]string) *Content {
+	t.Helper()
+	return contentIn(t, pages, false)
+}
+
+// contentIn: testContent's and oneStoreContent's content of a fresh
+// folder with these pages (slug → text, put in by NewIn), made a new wiki
+// of a repository per space as a start makes it where spaced
+// (StartFolder), else left on one store; with the main space's first list.
+func contentIn(t testing.TB, pages map[string]string, spaced bool) *Content {
+	t.Helper()
+	noshare := "noshare = #noshare, secret/\n"
+	if spaced { // the main space's secret/, where rule 3 puts a test's secret pages
+		noshare = "noshare = #noshare, main/secret/\n"
+	}
 	var cn *Content
-	cn, err := NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+	cn, err := NewIn(t.TempDir(), pages, noshare,
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
 				cn.NoteTaskCommit(c.Changed, c.Sha)
@@ -65,6 +110,11 @@ func testContent(t testing.TB, pages map[string]string) *Content {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { settleContent(cn) })
+	if spaced {
+		if err := cn.StartFolder(cn.Settings()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +144,9 @@ func withUsers(t *testing.T, cn *Content, names ...string) {
 	for _, n := range names {
 		cn.Settings().Users[n] = &people.User{Name: n}
 	}
+	if _, err := cn.StartStores(cn.Settings()); err != nil { // each user's own space a store
+		t.Fatal(err)
+	}
 }
 
 // withGroups: users as "name" or "name:group,group", and the groups made of
@@ -113,6 +166,9 @@ func withGroups(t *testing.T, cn *Content, includes map[string][]string, users .
 	}
 	s.JoinGroups()
 	if err := cn.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cn.StartStores(cn.Settings()); err != nil { // a user's own space, which no space's file makes
 		t.Fatal(err)
 	}
 }
@@ -146,7 +202,9 @@ func configTake(t *testing.T, cn *Content, text string) string {
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	cn.StartSettings(s)
+	if _, err := cn.StartStores(s); err != nil { // its stores read by it
+		t.Fatal(err)
+	}
 	return path
 }
 
@@ -163,7 +221,7 @@ func writeTestPage(t *testing.T, cn *Content, rel string) {
 }
 
 // importOpContent: a content with git and users: alice in the group dev,
-// bob, and vera a viewer; its home page committed.
+// bob, and vera a viewer; its home page (main/index) committed.
 func importOpContent(t *testing.T) *Content {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -173,18 +231,19 @@ func importOpContent(t *testing.T) *Content {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
-	storeMirror(t, cn, "index.md") // the home in the store too, where it isn't git's files
+	storetest.GitOn(t, cn.Store)
+	storeMirror(t, cn, "main/index.md") // the home in the store too, where it isn't git's files
 	return cn
 }
 
+// headSHA: the commit the main space's repository is at
+// (storetest.HeadSHA); another space's is storetest.HeadSHA's with its key.
 func headSHA(t *testing.T, cn *Content) string {
 	t.Helper()
-	return strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
+	return storetest.HeadSHA(t, cn.Store, "main")
 }
 
 // set changes a variable for one test.
@@ -325,7 +384,7 @@ func failingGit(t *testing.T, sub string) {
 // in none, dana an admin in none, vera a viewer in dev; the spaces dev
 // (@dev), ops (@ops: overlapping dev), far (@far: disjoint from dev),
 // owned (alice:owns, no one else), written (alice:writes, carol:owns),
-// twin (@dev again, titled "Twin team"); spaces/nobody has no file. A page
+// twin (@dev again, titled "Twin team"); nobody/ has no file. A page
 // x in each, and one in alice's personal space and in the main space.
 func moveWiki(t *testing.T) *Content {
 	t.Helper()
@@ -336,8 +395,8 @@ func moveWiki(t *testing.T) *Content {
 	writeSpace(t, cn, "owned", "members = alice:owns\n")
 	writeSpace(t, cn, "written", "members = alice:writes, carol:owns\n")
 	writeSpace(t, cn, "twin", "title = Twin team\nmembers = @dev:owns\n")
-	for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
-		"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+	for _, f := range []string{"main/", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
+		"written/", "twin/", "nobody/"} {
 		writeTestPage(t, cn, f+"x.md")
 	}
 	return cn
@@ -377,7 +436,7 @@ func placeLinks(t *testing.T, cn *Content, target string, places ...string) map[
 	t.Helper()
 	files := map[string]string{}
 	for _, f := range places {
-		rel := "links.md"
+		rel := "main/links.md"
 		if f != "" {
 			rel = layouttest.Addressed(f) + "/links.md"
 		}
@@ -398,7 +457,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 	cn := movesWiki(t)
 	cn.Cfg.Caps.History = true
 	if store.OpenerInUse() != nil {
-		texts := map[string]string{"y.md": "# P\n"}
+		texts := map[string]string{"main/y.md": "# P\n"}
 		files := map[string]string{}
 		for f, path := range placeLinks(t, cn, "x", places...) {
 			files[f] = path
@@ -407,12 +466,14 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 		storeLand(t, cn, "alice", "The links", texts)
 		return cn, files
 	}
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	writeTestPage(t, cn, "y.md")
+	storetest.GitOn(t, cn.Store)
+	writeTestPage(t, cn, "main/y.md")
 	files := placeLinks(t, cn, "x", places...)
-	if err := storeCommit(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
+	paths := []string{filepath.Join(cn.Cfg.Data, "main", "y.md")} // and moveWiki's pages, committed by GitOn
+	for _, p := range files {
+		paths = append(paths, p)
+	}
+	if err := storeCommit(t, cn, "alice", "The links", paths...); err != nil {
 		t.Fatal(err)
 	}
 	return cn, files
@@ -542,13 +603,14 @@ func entriesUser(name, more string) string {
 // private/ghost/, groups/nobody/, Private/Alice/, private/alice.md,
 // groups/x_y/), as a folder left by hand. Each commit's message names what
 // it did ("Create private/alice/diary"); the move's is wikitest's
-// OldLayoutMove. Made as wikitest.OldLayout makes a wiki.
+// OldLayoutMove. Made as wikitest.OldLayout makes a wiki: on one store.
 func oldLayout(t *testing.T) *Content {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	cn, _ := configContent(t, entriesUser("alice", "groups = dev, artemis\n")+entriesUser("bob", "")+entriesUser("carol", "role = admin\n")+
+	cn := oneStoreContent(t, nil) // its subject is the layout before a repository per space
+	configTake(t, cn, entriesUser("alice", "groups = dev, artemis\n")+entriesUser("bob", "")+entriesUser("carol", "role = admin\n")+
 		entriesUser("vera", "role = viewer\ngroups = dev\n")+"[group artemis]\nwas = apollo\n")
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
@@ -673,7 +735,9 @@ func trackedStateContent(t *testing.T) *Content {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	cn := testContent(t, map[string]string{"index": "# Home\n", ".zone-notes": "# Notes\n"})
+	// One repository at the top, as the early build had it: the layout
+	// before a repository per space.
+	cn := oneStoreContent(t, map[string]string{"index": "# Home\n", ".zone-notes": "# Notes\n"})
 	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)

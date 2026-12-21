@@ -272,7 +272,7 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 		if r := x5Show(t, cn, 1); !strings.HasPrefix(r, op+"\n") || strings.Contains(r, "spaces/") {
 			t.Errorf("the list's commit:\n%s", r)
 		}
-		if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != pin+" spaces/~/alice/_tasks/lists.json" {
+		if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != pin+" ~/alice/home/_tasks/lists.json" {
 			t.Errorf("the pin's commit:\n%s", r)
 		}
 		for _, back := range []int{1, 0} {
@@ -314,7 +314,7 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	if r := x5Show(t, cn, 1); !strings.HasPrefix(r, "Rename list #board to #plank\n") || strings.Contains(r, "spaces/") {
 		t.Errorf("the list's commit:\n%s", r)
 	}
-	if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
+	if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != "Re-point links and pins to a renamed list ~/bob/home/_tasks/lists.json" {
 		t.Errorf("the pin's commit:\n%s", r)
 	}
 	if said := pastContentChangesSay(cn, "vera"); !strings.Contains(said, "Rename list #board to #plank") {
@@ -481,14 +481,14 @@ func pastContentPastWiki(t *testing.T) *Content {
 	write("Create private/alice/old", "private/alice/old.md")
 	write("Create groups/dev/old", "groups/dev/old.md")
 	write("Create plan", "plan.md")
-	write("Create spaces/dev/plan", layouttest.Space("dev", "plan.md"))
-	write("Create spaces/ops/run", layouttest.Space("ops", "run.md"))
-	write("Create spaces/~/alice/diary", layouttest.Own("alice", "diary.md"))
-	write("Create spaces/~/bob/b", layouttest.Own("bob", "b.md"))
+	write("Create dev/plan", layouttest.Space("dev", "plan.md"))
+	write("Create ops/run", layouttest.Space("ops", "run.md"))
+	write("Create ~/alice/home/diary", layouttest.Own("alice", "diary.md"))
+	write("Create ~/bob/home/b", layouttest.Own("bob", "b.md"))
 	write("Update the guides", "AGENTS.md", layouttest.Space("dev", "AGENTS.md"))
-	write("Upload spaces/dev/_assets/chart.png", layouttest.Uploads(layouttest.Space("dev"), "chart.png"))
+	write("Upload dev/_assets/chart.png", layouttest.Uploads(layouttest.Space("dev"), "chart.png"))
 	write("Update task", layouttest.TasksFile(layouttest.Space("dev")), layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "a.txt"), layouttest.TaskUpload(layouttest.Main, "t-main", "b.txt"))
-	write("Update spaces/dev/plan, spaces/ops/run, spaces/~/alice/diary and plan",
+	write("Update dev/plan, ops/run, ~/alice/home/diary and plan",
 		layouttest.Space("dev", "plan.md"), layouttest.Space("ops", "run.md"), layouttest.Own("alice", "diary.md"), "plan.md")
 	move(layouttest.Space("dev", "plan.md"), layouttest.Space("ops", "plan.md"))
 	move(layouttest.Own("alice", "diary.md"), "diary.md")
@@ -511,10 +511,10 @@ func pastContentPastWiki(t *testing.T) *Content {
 	write("Import 1,200 pages", append(many, "plan.md", layouttest.Space("ops", "run.md"))...)
 	// A merge: a commit on a side branch, one on main, then both joined.
 	head := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
-	write("Update spaces/ops/run", layouttest.Space("ops", "run.md"))
+	write("Update ops/run", layouttest.Space("ops", "run.md"))
 	side := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
 	cn.RunGit("reset", "-q", "--hard", head)
-	write("Update spaces/dev/import/p0001", layouttest.Space("dev", "import/p0001.md"))
+	write("Update dev/import/p0001", layouttest.Space("dev", "import/p0001.md"))
 	if r := cn.RunGit("merge", "-q", "--no-ff", "-m", "Merge", side); r.Code != 0 {
 		t.Fatalf("the merge: %s", r.Stderr)
 	}

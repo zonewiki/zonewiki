@@ -45,11 +45,11 @@ func moveHeadCommit(t *testing.T, cn *Content) (string, []string) {
 func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "a.md", "bob", "Update a")
+	commitPage(t, cn, "main/a.md", "bob", "Update a")
 	// An auto-save never committed; on a store that keeps no text outside
 	// its versions, an edit by hand: none to keep first.
-	storeByHand(t, cn, "a.md", storeText("# P\n\ntyped, not saved\n"))
-	commitPage(t, cn, "b.md", "bob", "Update b")
+	storeByHand(t, cn, "main/a.md", storeText("# P\n\ntyped, not saved\n"))
+	commitPage(t, cn, "main/b.md", "bob", "Update b")
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
 
@@ -68,7 +68,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	for rel, want := range map[string]string{
-		"a.md": "# A\n\nnew a\n", "new.md": "# New\n", "b.md": "# B\n\nnew b\n", layouttest.Own("alice", "deep/mine.md"): "# Mine\n",
+		"main/a.md": "# A\n\nnew a\n", "main/new.md": "# New\n", "main/b.md": "# B\n\nnew b\n", layouttest.Own("alice", "deep/mine.md"): "# Mine\n",
 	} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)
@@ -101,7 +101,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	if store.OpenerInUse() != nil { // git's first commit takes the home; the store's landing here
-		storeLand(t, cn, "", "Initial import", map[string]string{"index.md": "# Home\n\nWelcome.\n"})
+		storeLand(t, cn, "", "Initial import", map[string]string{"main/index.md": "# Home\n\nWelcome.\n"})
 	}
 	alice := access.AsUser("alice")
 	home, made := filepath.Join(cn.Cfg.Data, "index.md"), filepath.Join(cn.Cfg.Data, "made.md")

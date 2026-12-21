@@ -176,7 +176,7 @@ func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
-	cn := testContent(t, map[string]string{"notes/a": "# A\n"})
+	cn := testContent(t, map[string]string{"main/notes/a": "# A\n"})
 	withUsers(t, cn, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)

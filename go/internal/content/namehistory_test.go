@@ -57,15 +57,15 @@ func TestWatchesUnderNamesAFolderOrCantTell(t *testing.T) {
 		t.Fatal("no watch folder names the garden")
 	}
 	for text, under := range map[string]bool{
-		`{"watch":{"spaces/Garden/plan":1}}`:        true,
-		`{"watch":{"/spaces/garden":1}}`:            true,
-		`{"seen":{"spaces/garden/a":{"at":1}}}`:     true,
-		`{"mentions":{"spaces/garden/a":{"at":1}}}`: true,
-		`{"lists":{"garden#chores":"x"}}`:           true,
-		`{"watch":{"spaces/gardener/plan":1}}`:      false,
-		`{"watch":{"spaces/loft/plan":1}}`:          false,
-		``:                                          false,
-		`{not json`:                                 true,
+		`{"watch":{"Garden/plan":1}}`:        true,
+		`{"watch":{"/garden":1}}`:            true,
+		`{"seen":{"garden/a":{"at":1}}}`:     true,
+		`{"mentions":{"garden/a":{"at":1}}}`: true,
+		`{"lists":{"garden#chores":"x"}}`:    true,
+		`{"watch":{"gardener/plan":1}}`:      false,
+		`{"watch":{"loft/plan":1}}`:          false,
+		``:                                   false,
+		`{not json`:                          true,
 	} {
 		nameHistoryWriteText(t, filepath.Join(cn.WatchDir(), "bob.json"), text)
 		if got := cn.WatchesUnder(layouttest.Space("garden"), "garden#"); got != under {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // A name git would quote without -z (a letter outside ASCII, a space, a
@@ -23,9 +24,8 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
-	odd := []string{"notes/Kündigung an Chef.md", "notes/Brief, Kopie (1).md", "_assets/Arztbrief März.pdf"}
+	storetest.GitOn(t, cn.Store)
+	odd := []string{"main/notes/Kündigung an Chef.md", "main/notes/Brief, Kopie (1).md", "main/_assets/Arztbrief März.pdf"}
 	for _, name := range odd {
 		writeTestPage(t, cn, name)
 		storeCommit(t, cn, "", "Add "+name, filepath.Join(cn.Cfg.Data, name))
@@ -42,20 +42,20 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 			t.Errorf("RecentCommits: no %q", name)
 		}
 	}
-	old, renamed := filepath.Join(cn.Cfg.Data, odd[0]), filepath.Join(cn.Cfg.Data, "notes/Größe.md")
+	old, renamed := filepath.Join(cn.Cfg.Data, odd[0]), filepath.Join(cn.Cfg.Data, "main/notes/Größe.md")
 	if err := os.Rename(old, renamed); err != nil {
 		t.Fatal(err)
 	}
 	storeCommit(t, cn, "", "Rename", old, renamed)
 	entries := must(cn.GitLog(renamed, 0))
-	if len(entries) != 2 || entries[0].Path != "notes/Größe.md" || entries[1].Path != odd[0] {
+	if len(entries) != 2 || entries[0].Path != "main/notes/Größe.md" || entries[1].Path != odd[0] {
 		t.Errorf("GitLog: %+v", entries)
 	}
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, odd[1])); err != nil {
 		t.Fatal(err)
 	}
 	storeCommit(t, cn, "", "Delete", filepath.Join(cn.Cfg.Data, odd[1]))
-	if deleted := cn.ListDeletedPages(); len(deleted) != 1 || deleted[0].Slug != "notes/Brief, Kopie (1)" {
+	if deleted := cn.ListDeletedPages(); len(deleted) != 1 || deleted[0].Slug != "main/notes/Brief, Kopie (1)" {
 		t.Errorf("ListDeletedPages: %+v", deleted)
 	}
 }
