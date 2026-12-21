@@ -92,7 +92,7 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 	}
 	var open []OpenSequence
 	for _, e := range es {
-		if st.sequenceLive(e.Name()) {
+		if st.sequenceLive(e.Name()) || st.sequenceEntryStray(top, e) {
 			continue
 		}
 		in, files, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))

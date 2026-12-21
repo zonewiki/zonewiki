@@ -163,7 +163,7 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 	}
 	var open []spaceIntentFile
 	for _, e := range es {
-		if sequenceEntryStray(top, e) {
+		if st.sequenceEntryStray(top, e) {
 			continue
 		}
 		dir := filepath.Join(top, e.Name())
@@ -185,14 +185,34 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 }
 
 // sequenceEntryStray: e, an entry of the sequences' folder top, is no
-// folder and so no sequence (an editor's backup, a .DS_Store): logged,
-// to be skipped by the readers of the space intents.
-func sequenceEntryStray(top string, e os.DirEntry) bool {
+// folder and so no sequence (an editor's backup, a .DS_Store), to be
+// skipped by every reader of the folder; said in the log once since the
+// start or the last reload (strays), not at every landing.
+func (st *Store) sequenceEntryStray(top string, e os.DirEntry) bool {
 	if e.IsDir() {
 		return false
 	}
-	oplog.Logf("the sequences' folder %s: %s is no folder, so no sequence: skipped", top, e.Name())
+	st.strays.Lock()
+	said := st.strays.said[e.Name()]
+	if !said {
+		if st.strays.said == nil {
+			st.strays.said = map[string]bool{}
+		}
+		st.strays.said[e.Name()] = true
+	}
+	st.strays.Unlock()
+	if !said {
+		oplog.Logf("the sequences' folder %s: %s is no folder, so no sequence: skipped", top, e.Name())
+	}
 	return true
+}
+
+// straysForgotten: every stray entry of the sequences' folder said
+// again when next met (a reload).
+func (st *Store) straysForgotten() {
+	st.strays.Lock()
+	st.strays.said = nil
+	st.strays.Unlock()
 }
 
 // spaceWaits: a refusal, nothing written, of l where a store it lies
@@ -273,7 +293,7 @@ func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
 		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused", top, err, storage.ErrSequenceUnread)
 	}
 	for _, e := range es {
-		if sequenceEntryStray(top, e) {
+		if st.sequenceEntryStray(top, e) {
 			continue
 		}
 		in, _, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))

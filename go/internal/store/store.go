@@ -96,6 +96,15 @@ type Store struct {
 	// OpenSequences doesn't list.
 	live liveSequences
 
+	// strays: the entries of .zone/sequences said in the log as no
+	// sequence (sequenceEntryStray) since the start or the last reload
+	// (tookSettings clears it), so each is said once, not at every
+	// landing; in memory alone, its own lock.
+	strays struct {
+		sync.Mutex
+		said map[string]bool
+	}
+
 	// folderLock: the wiki folder's lock (LockFolder), which the start
 	// took (TakeFolderLock) and holds as long as the process runs; nil:
 	// not held (not taken, or not to be had).

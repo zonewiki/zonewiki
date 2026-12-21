@@ -416,6 +416,9 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 		return fmt.Errorf("the open sequences in %s can't be listed, so none is finished: %w", top, err)
 	}
 	for _, e := range es {
+		if st.sequenceEntryStray(top, e) {
+			continue
+		}
 		if err := st.finishSequence(ctx, filepath.Join(top, e.Name())); err != nil && !errors.Is(err, errLogged) {
 			oplog.Logf("A sequence %s, kept as it is: %v", e.Name(), err)
 		}
@@ -469,6 +472,9 @@ func (st *Store) openLosses() ([]openLoss, error) {
 	}
 	var losses []openLoss
 	for _, e := range es {
+		if st.sequenceEntryStray(top, e) {
+			continue
+		}
 		in, files, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))
 		switch {
 		case errors.Is(err, errNoIntent):
