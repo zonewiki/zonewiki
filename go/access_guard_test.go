@@ -2602,6 +2602,7 @@ var layerMembersToday = map[string]bool{
 	". Store.Repositories":                         true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
 	". Store.NoRepository":                         true, // export refuses a store without its repository, by the store's own rule: a check, no access
 	". Store.StartKind":                            true,
+	". Store.StartFolder":                          true, // the user commands' tests make their folder a new wiki as the start makes it (startWikiFolder): tests only, folders, no access
 	". Store.LockSettings":                         true, // zonewiki import moves .zone in under the settings lock, as every writer of the settings and spaces' files takes it: a lock, no access
 	". Store.LogKeptWhole":                         true, // the format's one pass over the old history for the last-change table (6c5): a read of versions on a stopped wiki, no access
 	". Store.LockSettingsForFormat":                true, // a format holds the settings lock from its start to its end (6c3a; the commands' test holds it so): a lock, no access
@@ -2668,6 +2669,7 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.Settings":        true,
 	"internal/wiki/wikitest Store.SplitStores":     true, // OnSpaceStores: a test's wiki on sibling stores, a door's test too; tests only (TestOnlyTestsSplitStores)
 	"internal/wiki/wikitest Store.StartFolder":     true, // New: a fresh folder made a new wiki as a start makes it; no access given
+	"internal/wiki/wikitest Store.StartSettings":   true, // ProbeWiki: its settings put in effect as a start does; no access given
 	"internal/wiki/wikitest Store.StartStores":     true, // New, WithUsers, ProbeWiki: the stores read by the settings, as a start reads them; no access given
 	"internal/wiki/wikitest Store.Steps":           true, // AtCommitOf: a test's hand edit at a commit step, no access given
 	"internal/wiki/wikitest Store.Routed":          true, // ProbeWiki: fails its test on a store asked of a name its asker doesn't see; no access given

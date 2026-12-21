@@ -28,6 +28,7 @@ func TestSpaceCommand(t *testing.T) {
 			t.Fatalf("user add %s: %s", name, errs.String())
 		}
 	}
+	startWikiFolder(t, wk)
 	file := func(name string) string {
 		b, _ := os.ReadFile(filepath.Join(dir, ".zone", "spaces", name))
 		return string(b)
@@ -77,7 +78,7 @@ func TestSpaceCommand(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "stray"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "spaces", "stray", "page.md"), []byte("# P\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "stray", "page.md"), []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if code, _, errs := run("add", "stray", "+alice:owns"); code != 1 || strings.Contains(errs, "--existing-folder") || file("stray") != "" {

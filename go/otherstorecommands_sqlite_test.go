@@ -12,8 +12,8 @@ import (
 )
 
 // The SQLite build's commands don't use a git wiki's folder, as its start
-// doesn't (OtherStoreError): user add on a never-named git wiki whose
-// history has alice's commit is refused, no wiki.db made and no admin
+// doesn't (OtherStoreError): user add on a never-named git wiki (format 4)
+// whose main space's history has alice's commit is refused, no wiki.db made and no admin
 // written (it would read the empty database made on the spot as "no
 // users", where the git build refuses for alice's commit).
 func TestTheSQLiteCommandsRefuseAGitWikisFolder(t *testing.T) {
@@ -21,11 +21,14 @@ func TestTheSQLiteCommandsRefuseAGitWikisFolder(t *testing.T) {
 		t.Skip("no git")
 	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "p.md"), []byte("# P\n"), 0o666); err != nil {
-		t.Fatal(err)
+	main := filepath.Join(dir, "main")
+	if err := os.MkdirAll(main, 0o777); err != nil || os.MkdirAll(filepath.Join(dir, ".zone"), 0o777) != nil ||
+		os.WriteFile(filepath.Join(dir, filepath.FromSlash(store.FormatFileName)), []byte("4\n"), 0o666) != nil ||
+		os.WriteFile(filepath.Join(main, "p.md"), []byte("# P\n"), 0o666) != nil {
+		t.Fatal("the wiki's folder")
 	}
 	for _, args := range [][]string{{"init", "-q"}, {"add", "p.md"}, {"-c", "user.name=alice", "-c", "user.email=alice@zone", "commit", "-q", "-m", "p"}} {
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+		if out, err := exec.Command("git", append([]string{"-C", main}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("git %s: %v %s", args, err, out)
 		}
 	}

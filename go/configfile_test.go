@@ -873,3 +873,25 @@ func TestCommandsAskForEightCharacters(t *testing.T) {
 		t.Error("alice's password changed")
 	}
 }
+
+// startWikiFolder: the folder a user command has taken (wk's) made a wiki
+// as Zonewiki's first start makes a new one, by its settings file
+// (StartFolder: main/ made, the format file written), so that a user's
+// folder in it is that user's store.
+func startWikiFolder(t *testing.T, wk *wiki.Wiki) {
+	t.Helper()
+	f, err := people.ReadConfigFile(wk.Store.ConfigPath())
+	if err == nil && f == nil {
+		f = settingsfile.Empty()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.Store.StartFolder(s); err != nil {
+		t.Fatal(err)
+	}
+}
