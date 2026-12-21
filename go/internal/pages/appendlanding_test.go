@@ -155,35 +155,57 @@ func TestAnAppendOfANoteToItselfUnderADirtyNameIsRefused(t *testing.T) {
 }
 
 // A page named through ".." is written under its clean name everywhere
-// the append writes it: the links re-pointed in another place (far,
-// which the appender doesn't see) and the commit messages hold no ".."
-// and none of the words on the way.
+// the append writes it: the link re-pointed in the note's space and the
+// commit messages hold no ".." and none of the words on the way; the
+// links in other spaces (dev, and far, which the appender doesn't see)
+// keep the old address, since their readers don't see the page appended
+// to (spaces.md, What a move does to links). A ".." that climbs out
+// of the note's space into another is refused (filing a note into another
+// space is, spaces.md) without a word of the path, the note kept.
 func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	t.Parallel()
 	cn, note := appendNamesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "dev/bob-is-fired/../../main/y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "dev/bob-is-fired/../../main/y", "Idea")); err != nil {
+	_, _, _, err := cn.AppendQuicknote(ph, alice, note, "dev/bob-is-fired/../../main/y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "dev/bob-is-fired/../../main/y", "Idea"))
+	if err == nil || strings.Contains(err.Error(), "..") || strings.Contains(err.Error(), "fired") || storePage(cn, note+".md") == "" {
+		t.Fatalf("an append climbing into another space: %v, the note there %v", err, storePage(cn, note+".md") != "")
+	}
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Own("alice", "bob-is-fired/../x"), "Idea", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{layouttest.Space("far", "l.md"), layouttest.Space("dev", "l.md"), layouttest.Own("alice", "l.md")} {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, f)); got != "# L\n\nsee [[main/y#Idea]]\n" {
-			t.Errorf("%s: %q", f, got)
+	for f, want := range map[string]string{
+		layouttest.Space("far", "l.md"): "# L\n\nsee [[/" + note + "]]\n", // x is read in alice's space alone: the old address kept
+		layouttest.Space("dev", "l.md"): "# L\n\nsee [[/" + note + "]]\n",
+		layouttest.Own("alice", "l.md"): "# L\n\nsee [[x#Idea]]\n",
+	} {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, f)); got != want {
+			t.Errorf("%s: %q, want %q", f, got, want)
 		}
 	}
 	var out string
-	for v, n := storage.Version(storeHead(t, cn)), 0; v != "" && n < 3; n++ {
-		c, err := storeHistory(t, cn).Change(context.Background(), v)
+	for _, key := range []storage.StoreKey{"~/alice/home", "dev", "far"} {
+		h, err := cn.HistoryIn(key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out += c.Message + "\n"
-		v = ""
-		if len(c.Parents) > 0 {
-			v = c.Parents[0]
+		v, err := h.Head(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n := 0; v != "" && n < 3; n++ {
+			c, err := h.Change(context.Background(), v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out += string(key) + ": " + c.Message + "\n"
+			v = ""
+			if len(c.Parents) > 0 {
+				v = c.Parents[0]
+			}
 		}
 	}
-	if strings.Contains(out, "..") || strings.Contains(out, "fired") {
+	if strings.Contains(out, "..") || strings.Contains(out, "fired") || !strings.Contains(out, "x") {
 		t.Errorf("the commit messages: %s", out)
 	}
 }
