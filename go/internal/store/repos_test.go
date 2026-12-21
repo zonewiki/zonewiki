@@ -313,7 +313,7 @@ func TestPerRepoPrunePassOneMark(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			st.pruneAtStart(st.allRepos(), cut != "not whole")
+			st.pruneAtStart(takeFolderAllRepos(t, st), cut != "not whole")
 			_, markErr := os.Stat(filepath.Join(st.Cfg.Data, people.StateDirName, prunedFileName))
 			if perRepoHas(main, oldMain) {
 				t.Error("main's old blob not pruned")

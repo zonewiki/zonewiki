@@ -43,7 +43,10 @@ func (st *Store) history() (h storage.History, ctx context.Context, cancel conte
 	if h, ok := st.keptHistory(); ok {
 		return h, ctx, cancel, nil
 	}
-	if keys := st.storeKeys(); len(keys) != 1 || keys[0] != "" {
+	if keys, err := st.storeKeys(); err != nil {
+		cancel()
+		return nil, ctx, cancel, err
+	} else if len(keys) != 1 || keys[0] != "" {
 		cancel()
 		return nil, ctx, cancel, errSeveralStores // not the folder above the stores' as a history
 	}

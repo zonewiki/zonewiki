@@ -146,24 +146,30 @@ func (st *Store) tableErr() error {
 // repoAt: the repository the wiki rel is kept in, under the wiki's
 // layout (layoutOf), and the rel inside it; false where it is no one's:
 // in no store, or in one not among the wiki's (storeKeys), for which no
-// repository is made.
+// repository is made, or where the table refuses (tableErr): its callers
+// write nothing then, and Draft says the writer can't be told.
 func (st *Store) repoAt(rel string) (*repo, string, bool) {
 	key, inner, ok := st.layoutOf(rel)
-	if !ok || !slices.Contains(st.storeKeys(), key) {
+	keys, err := st.storeKeys()
+	if !ok || err != nil || !slices.Contains(keys, key) {
 		return nil, "", false
 	}
 	return st.repoOf(key), inner, true
 }
 
 // allRepos: the wiki's repositories, in the order of their keys
-// (storeKeys).
-func (st *Store) allRepos() []*repo {
-	keys := st.storeKeys()
+// (storeKeys); the table's error where it refuses (tableErr), never
+// none read as "nothing there".
+func (st *Store) allRepos() ([]*repo, error) {
+	keys, err := st.storeKeys()
+	if err != nil {
+		return nil, err
+	}
 	rs := make([]*repo, len(keys))
 	for i, k := range keys {
 		rs[i] = st.repoOf(k)
 	}
-	return rs
+	return rs, nil
 }
 
 // Repository: one of the wiki's git repositories as a command on the
@@ -179,11 +185,12 @@ type Repository struct {
 // (storeKeys): the one at the wiki's folder of a wiki kept whole. An
 // error where the table refuses (tableErr): never none.
 func (st *Store) Repositories() ([]Repository, error) {
-	if err := st.tableErr(); err != nil {
+	rs, err := st.allRepos()
+	if err != nil {
 		return nil, err
 	}
 	var out []Repository
-	for _, r := range st.allRepos() {
+	for _, r := range rs {
 		folder := ""
 		if r.key != "" {
 			folder = place.StoreFolder(string(r.key))
@@ -213,19 +220,28 @@ func (st *Store) Layout() place.StoreLayout {
 // storeKeys: the wiki's stores, a copy: those a test set or the scan
 // found (repos.keys), or the one "" of a wiki kept whole; under
 // SpaceStores none before the scan, never "" (the wiki's top, which no
-// store's repository is); none where the table refuses (tableErr), so
-// no start's GitSetup or pack reaches a store then. With layoutOf, the
-// one source of the repositories' table and the router's.
-func (st *Store) storeKeys() []storage.StoreKey {
+// store's repository is); the table's error where it refuses
+// (tableErr), so no caller reads that as no stores. With layoutOf, the
+// one source of the repositories' table and the router's (routerKeys).
+func (st *Store) storeKeys() ([]storage.StoreKey, error) {
 	st.repos.Lock()
 	defer st.repos.Unlock()
 	if st.repos.refused != nil {
-		return nil
+		return nil, st.repos.refused
 	}
 	if len(st.repos.keys) == 0 && st.repos.layout != place.SpaceStores {
-		return []storage.StoreKey{""}
+		return []storage.StoreKey{""}, nil
 	}
-	return slices.Clone(st.repos.keys)
+	return slices.Clone(st.repos.keys), nil
+}
+
+// routerKeys: storeKeys as router.New takes them, none where the table
+// refuses. The router's keys can't carry an error, so each router is
+// built behind a tableErr check (OpenPages, Size, storeFor), and
+// setLayout and scanStores drop the opened one when the table changes.
+func (st *Store) routerKeys() []storage.StoreKey {
+	keys, _ := st.storeKeys()
+	return keys
 }
 
 // asideDir: where a Landing of any of the wiki's repositories sets its

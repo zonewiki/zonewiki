@@ -114,8 +114,12 @@ func (st *Store) draft(rel string, of func(d *gitstore.DraftMap, root, rel strin
 // Unversioned of it first.
 func (st *Store) Drafts() (map[string]storage.Unversioned, error) {
 	if openStore == nil {
+		rs, err := st.allRepos()
+		if err != nil {
+			return nil, err
+		}
 		all := map[string]storage.Unversioned{}
-		for _, r := range st.allRepos() {
+		for _, r := range rs {
 			for inner, d := range r.drafts.All(r.dir()) {
 				d.Rel = r.wikiRel(inner)
 				all[d.Rel] = d

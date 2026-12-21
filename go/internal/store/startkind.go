@@ -257,7 +257,11 @@ func hiddenName(name string) bool { return strings.HasPrefix(name, ".") }
 // (history.HasGitDir); an error where one can't be looked at, never read
 // as none there.
 func (st *Store) anyRepository() (bool, error) {
-	for _, r := range st.allRepos() {
+	rs, err := st.allRepos()
+	if err != nil {
+		return false, err
+	}
+	for _, r := range rs {
 		if there, err := history.HasGitDir(r.dir()); err != nil || there {
 			return there, err
 		}

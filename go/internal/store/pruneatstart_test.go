@@ -75,7 +75,7 @@ func TestPruneAtStartOnlyWhenDueAndLocked(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			st.pruneAtStart(st.allRepos(), true)
+			st.pruneAtStart(takeFolderAllRepos(t, st), true)
 			if gone := st.RunGit("cat-file", "-e", old).Code != 0; gone != c.pruned {
 				t.Errorf("the old blob taken away: %v, want %v", gone, c.pruned)
 			}
@@ -94,7 +94,7 @@ func TestPruneAtStartWritesNoMarkWhenItFails(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, ".git", "refs", "heads", "broken"), []byte(strings.Repeat("1", 40)+"\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	st.pruneAtStart(st.allRepos(), true)
+	st.pruneAtStart(takeFolderAllRepos(t, st), true)
 	if st.RunGit("cat-file", "-e", old).Code != 0 {
 		t.Error("the old blob is gone")
 	}
@@ -125,7 +125,8 @@ exit $c
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	done := make(chan struct{})
-	go func() { st.pruneAtStart(st.allRepos(), true); close(done) }()
+	rs := takeFolderAllRepos(t, st)
+	go func() { st.pruneAtStart(rs, true); close(done) }()
 	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
 		if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
 			break
@@ -157,7 +158,7 @@ func TestPruneAtStartWritesNoMarkWithoutTheGraph(t *testing.T) {
 	if err := os.WriteFile(graphs, nil, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	st.pruneAtStart(st.allRepos(), true)
+	st.pruneAtStart(takeFolderAllRepos(t, st), true)
 	if st.RunGit("cat-file", "-e", old).Code == 0 {
 		t.Error("the old blob is kept: the prune didn't run")
 	}
@@ -183,7 +184,7 @@ func TestPruneAtStartLeavesARepositoryWithNothingUnreachable(t *testing.T) {
 		t.Fatal(err)
 	}
 	loose := st.LooseObjects()
-	st.pruneAtStart(st.allRepos(), true)
+	st.pruneAtStart(takeFolderAllRepos(t, st), true)
 	if packs, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".git", "objects", "pack", "*.pack")); len(packs) != 0 || st.LooseObjects() != loose {
 		t.Errorf("packs %v, loose objects %d of %d", packs, st.LooseObjects(), loose)
 	}

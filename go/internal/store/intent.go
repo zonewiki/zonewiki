@@ -193,7 +193,11 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 // each store's head. Nil where it keeps one. Asked again by the checks of a
 // move across stores (pages' HistoryAcrossRefused), so its dialog says it.
 func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
-	if !slices.Contains(st.storeKeys(), key) {
+	keys, err := st.storeKeys()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(keys, key) {
 		oplog.Logf("a sequence refused: %q is none of the wiki's stores", key)
 		return refusal.Refuse(msgSequenceNoStore)
 	}
@@ -610,7 +614,10 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	keys := st.storeKeys()
+	keys, err := st.storeKeys()
+	if err != nil {
+		return err
+	}
 	for i := range in.f.Parts {
 		removed, err := st.finishPart(ctx, pages, in, i, files, keys)
 		switch {

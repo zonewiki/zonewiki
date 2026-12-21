@@ -156,8 +156,12 @@ func (st *Store) GitSetup() error {
 		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
 		return nil
 	}
+	rs, err := st.allRepos()
+	if err != nil {
+		return err
+	}
 	kept := true
-	for _, r := range st.allRepos() {
+	for _, r := range rs {
 		ok, err := r.gitSetup()
 		if err != nil {
 			return err
@@ -242,7 +246,11 @@ func (st *Store) NoRepository(key storage.StoreKey) (bool, error) {
 	if err := st.tableErr(); err != nil {
 		return false, err
 	}
-	if !slices.Contains(st.storeKeys(), key) {
+	keys, err := st.storeKeys()
+	if err != nil {
+		return false, err
+	}
+	if !slices.Contains(keys, key) {
 		return true, nil
 	}
 	r := st.repoOf(key)
@@ -306,7 +314,11 @@ func (st *Store) WikiFolderError() error {
 	if !st.Cfg.Caps.History {
 		return nil
 	}
-	for _, r := range st.allRepos() {
+	rs, err := st.allRepos()
+	if err != nil {
+		return err
+	}
+	for _, r := range rs {
 		if err := r.folderError(); err != nil {
 			return err
 		}
@@ -472,7 +484,9 @@ type gitSide struct{ st *Store }
 // alone: a wiki kept in a repository per space points none, said in the
 // log.
 func (g gitSide) Point(_ context.Context, url string) error {
-	if rs := g.st.allRepos(); len(rs) != 1 || rs[0].key != "" {
+	if rs, err := g.st.allRepos(); err != nil {
+		return err
+	} else if len(rs) != 1 || rs[0].key != "" {
 		oplog.Logf("this wiki keeps a repository per space: git-remote is ignored")
 		return nil
 	}
@@ -489,7 +503,8 @@ func (g gitSide) Point(_ context.Context, url string) error {
 // SetCommitter: Zonewiki commits as "Zonewiki <zonewiki@localhost>", in
 // each of the wiki's repositories (allRepos).
 func (st *Store) SetCommitter() {
-	for _, r := range st.allRepos() {
+	rs, _ := st.allRepos() // none where the table refuses: nothing written then
+	for _, r := range rs {
 		r.setCommitter()
 	}
 }
@@ -569,7 +584,7 @@ func (st *Store) PackAtStart() {
 		return
 	}
 	var claimed []*repo
-	all := st.allRepos()
+	all, _ := st.allRepos() // none where the table refuses: nothing packed then
 	for _, r := range all {
 		if r.claimPack() {
 			claimed = append(claimed, r)
@@ -598,7 +613,8 @@ func (r *repo) looseObjects() int {
 
 // PackingNow: a pack or a join runs in any of the wiki's repositories.
 func (st *Store) PackingNow() bool {
-	for _, r := range st.allRepos() {
+	rs, _ := st.allRepos() // none where the table refuses: no pack starts then (PackAtStart)
+	for _, r := range rs {
 		r.packing.Lock()
 		running := r.packing.Running
 		r.packing.Unlock()
@@ -839,7 +855,11 @@ func (st *Store) usersInHistory() (string, error) {
 	if openStore != nil {
 		return st.storeUsersInHistory()
 	}
-	for _, r := range st.allRepos() {
+	rs, err := st.allRepos()
+	if err != nil {
+		return "", err
+	}
+	for _, r := range rs {
 		if user, err := r.usersInHistory(); err != nil || user != "" {
 			return user, err
 		}
@@ -884,7 +904,11 @@ func (r *repo) usersInHistory() (string, error) {
 // before anything else writes there; nothing for one without git or a
 // .git (the start's other checks say why one can't be read).
 func (st *Store) mendPackIndex() error {
-	for _, r := range st.allRepos() {
+	rs, err := st.allRepos()
+	if err != nil {
+		return err
+	}
+	for _, r := range rs {
 		if there, err := history.HasGitDir(r.dir()); !st.Cfg.Caps.History || !there || err != nil {
 			continue
 		}

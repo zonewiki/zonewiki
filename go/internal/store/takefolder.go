@@ -31,8 +31,13 @@ import (
 // OneStore, as before. Where the folder is refused, its error, and the
 // table refuses with it: nothing of a folder taken before stays with
 // the new Cfg. With SplitStores (a test's) the one setter of the layout.
+// Cfg is set under the table's lock with gen bumped, so a scan reads the
+// folder and gen together: one of the folder before writes nothing.
 func (st *Store) TakeFolder(cfg *Config) error {
+	st.repos.Lock()
 	st.Cfg = cfg
+	st.repos.gen++
+	st.repos.Unlock()
 	layout, err := st.folderLayout()
 	refused := err
 	if err == nil && layout == place.SpaceStores {
@@ -124,12 +129,12 @@ func formatMissing(data, at string, err error) error {
 // scan the folder was taken again during (gen) writes nothing.
 func (st *Store) scanStores() error {
 	st.repos.Lock()
-	layout, gen := st.repos.layout, st.repos.gen
+	layout, gen, data := st.repos.layout, st.repos.gen, st.Cfg.Data
 	st.repos.Unlock()
 	if layout != place.SpaceStores {
 		return nil
 	}
-	keys, unopenable, err := st.storesOnDisk(st.Cfg.Data, st.Settings())
+	keys, unopenable, err := st.storesOnDisk(data, st.Settings())
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	st.repos.Lock()
@@ -246,6 +251,10 @@ func storeFolders(data string) ([]storeFolder, error) {
 		folder, ok := place.SpaceStores.PrivateStoresFolder(u.Name())
 		switch {
 		case !ok || !place.UserNameRE.MatchString(u.Name()):
+			if low := strings.ToLower(u.Name()); low != u.Name() && place.UserNameRE.MatchString(low) {
+				oplog.Logf("%s differs from a user's folder (%s) in case alone: no store's, left as it is",
+					path.Join(usersFolder, u.Name()), path.Join(usersFolder, low))
+			}
 			continue
 		case !u.IsDir():
 			found = append(found, storeFolder{key: place.SpaceStores.UserFolder(u.Name()), user: u.Name(), userNoFolder: true})

@@ -79,7 +79,10 @@ func (st *Store) contentSize(ctx context.Context) (int64, error) {
 	if r != nil {
 		return r.Size(ctx)
 	}
-	r = router.New(st.layoutOf, st.storeKeys, st.openBare, readRules)
+	if err := st.tableErr(); err != nil { // not a size of 0: no stores read as nothing kept
+		return 0, err
+	}
+	r = router.New(st.layoutOf, st.routerKeys, st.openBare, readRules)
 	defer closeRouter(r)
 	return r.Size(ctx)
 }

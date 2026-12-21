@@ -317,7 +317,10 @@ func (st *Store) lander(l *Landing, key router.Key) (storage.Lander, error) {
 // the wiki says it (pagefiles.AcrossStores: storage.ErrAcrossStores to
 // errors.Is, nothing written); storage.ErrBadName for a rel in none.
 func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
-	key, err := router.New(st.layoutOf, st.storeKeys, nil, storage.NameRules{}).For(l)
+	if err := st.tableErr(); err != nil {
+		return "", err
+	}
+	key, err := router.New(st.layoutOf, st.routerKeys, nil, storage.NameRules{}).For(l)
 	return key, pagefiles.AcrossStores(err)
 }
 

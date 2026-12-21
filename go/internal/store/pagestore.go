@@ -78,12 +78,12 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 }
 
 // newRouter: the router of the wiki's stores on rules: where a rel is
-// kept (layoutOf) and which stores there are (storeKeys), as the
+// kept (layoutOf) and which stores there are (routerKeys), as the
 // repositories are told it (repoAt: one source), each opened by
 // openKept. A store's Land refuses (no git handed in): a write lands
 // through the store's Land, which hands it the options of now (lander).
 func (st *Store) newRouter(rules storage.NameRules) *router.Router {
-	return router.New(st.layoutOf, st.storeKeys, st.openKept, rules)
+	return router.New(st.layoutOf, st.routerKeys, st.openKept, rules)
 }
 
 // openKept: the store of key opened on rules: the git store of its

@@ -34,7 +34,11 @@ func (g gitSide) AtStart(_ context.Context) ([]storage.Warning, error) {
 	if err := g.st.GitSetup(); err != nil {
 		return nil, err
 	}
-	for _, r := range g.st.allRepos() {
+	rs, err := g.st.allRepos()
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rs {
 		if r.key == "" {
 			history.ExcludeState(r.dir()) // .zone/: the settings file, the secret key, the caches
 		}
