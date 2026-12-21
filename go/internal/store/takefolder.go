@@ -78,7 +78,7 @@ var errTaking = errors.New("the wiki's folder is being taken: its stores aren't 
 // format file: SpaceStores in ReposFormat (refused by a
 // build whose store keeps a wiki whole), OneStore in an older format or
 // none (a new wiki) where the folder shows no store per space
-// (splitWikiError); a format file that can't be read, or a newer
+// (splitWikiErrorIn); a format file that can't be read, or a newer
 // Zonewiki's format, refused, never read as one store.
 func (st *Store) folderLayout() (place.StoreLayout, error) {
 	if err := st.OtherStoreError(); err != nil {
@@ -105,28 +105,30 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 	case n == ReposFormat:
 		return place.SpaceStores, nil
 	case n == 0:
-		return place.OneStore, st.splitWikiError()
+		return place.OneStore, splitWikiErrorIn(st.Cfg.Data)
 	}
 	return place.OneStore, nil
 }
 
-// splitWikiError: why a folder without a format file isn't taken as one
-// store: it holds the users' folder of a store per space (~/) or a
+// splitWikiErrorIn: why the folder data, without a format file, isn't
+// taken as one store, the one check of it that the start's folderLayout
+// and the commands' FormatRefusalIn share: it holds the users' folder of a store per space (~/) or a
 // store's folder with its own repository (main/.git, a space's), as a
 // wiki in ReposFormat whose format file went away does (not a main/ a new
 // wiki's start left before its format file: newWikiMainLeft). Taken as one
 // store, its spaces would read as not there and a start would make one
-// repository of them all. An error too where a folder can't be looked at.
-func (st *Store) splitWikiError() error {
-	if at, err := storeRepoWithoutFormat(st.Cfg.Data); at != "" || err != nil {
-		return formatMissing(st.Cfg.Data, at, err)
+// repository of them all, and Zonewiki 0.9 would make one at the root
+// over the spaces' own. An error too where a folder can't be looked at.
+func splitWikiErrorIn(data string) error {
+	if at, err := storeRepoWithoutFormat(data); at != "" || err != nil {
+		return formatMissing(data, at, err)
 	}
 	return nil
 }
 
 // storeRepoWithoutFormat: storeRepoIn of the folder data, which has no
 // format file, the one answer of every check of such a folder
-// (splitWikiError, spacesReposError): main/ not looked at where it is
+// (splitWikiErrorIn, spacesReposError): main/ not looked at where it is
 // as a new wiki's start left it before the format file (newWikiMainLeft),
 // which the next start finishes. An error, with the entry, where one
 // can't be looked at.
@@ -168,7 +170,7 @@ func storeRepoIn(data, except string) (string, error) {
 	return "", nil
 }
 
-// formatMissing: splitWikiError's words for the folder data whose entry
+// formatMissing: splitWikiErrorIn's words for the folder data whose entry
 // at says it keeps a store per space (or couldn't be looked at: err).
 func formatMissing(data, at string, err error) error {
 	if err != nil {

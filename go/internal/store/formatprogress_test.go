@@ -439,3 +439,47 @@ func TestNewWikiErrorStateUnsearchable(t *testing.T) {
 		t.Errorf("NewWikiError = %v, want refused: the session key can't be looked for", err)
 	}
 }
+
+// A wiki in ReposFormat whose .zone/format was lost (main/.git and a
+// session key there, no archive) gets formatMissing's words from
+// FormatRefusalIn, the commands' check, as from the start's TakeFolder:
+// put the format file back, never "start it once with Zonewiki 0.9",
+// which would make one repository at the root over the spaces' own.
+func TestFormatRefusalInLostFormatFile(t *testing.T) {
+	dir := formatRefusalWiki(t, "", "", true)
+	if err := os.MkdirAll(filepath.Join(dir, "main", ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main", ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := formatMissing(dir, "main", nil)
+	err := FormatRefusalIn(dir)
+	if !formatRefusalSame(err, want) {
+		t.Fatalf("FormatRefusalIn = %v, want %v", err, want)
+	}
+	st := testStore(t, nil)
+	st.FormatRefusal = FormatRefusalIn
+	cfg := *st.Cfg
+	cfg.Data = dir
+	if got := st.TakeFolder(&cfg); !formatRefusalSame(got, want) {
+		t.Errorf("TakeFolder = %v, want %v", got, want)
+	}
+}
+
+// NewWikiError counts a format file only: 0.9's stage folder where the
+// file is now (.zone/format/) makes no folder of notes a wiki.
+func TestNewWikiErrorFormatStageFolder(t *testing.T) {
+	dir := formatRefusalWiki(t, "", "", false)
+	if err := os.MkdirAll(filepath.Join(FormatPathIn(dir), "new"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "home.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := testStore(t, nil)
+	st.Cfg.Data = dir
+	if err := st.NewWikiError(); err == nil {
+		t.Errorf("NewWikiError = nil, want refused: a folder at .zone/format is no format file")
+	}
+}

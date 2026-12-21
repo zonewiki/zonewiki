@@ -1,13 +1,14 @@
 package reformat
 
 import (
+	"path"
 	"testing"
 
 	"zonewiki/internal/store"
 )
 
 // StateKept carries over every entry of the old .zone but the stage's
-// own, the journal, archive/, index/ and the lock files at its top.
+// own, the format file (the switch writes its own), the journal, archive/, index/ and the lock files at its top.
 func TestReformatStateKept(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -24,6 +25,7 @@ func TestReformatStateKept(t *testing.T) {
 		{"archive", true, false},
 		{"index/pages.db", false, false},
 		{store.FormatJournalName, false, false},
+		{path.Base(store.FormatPathIn(".")), false, false},
 		{"format.lock", false, false},
 		{"config.lock", false, false},
 	} {

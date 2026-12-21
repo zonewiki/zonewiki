@@ -150,7 +150,7 @@ func TestStartRefusesRootGitFormat4(t *testing.T) {
 	for _, format := range []string{"4\n", ""} {
 		st, err := startFolderStore(t, format, ".git", "main/.git")
 		if err != nil && format == "" {
-			continue // a folder without the file, with main/.git: TakeFolder's refusal (splitWikiError)
+			continue // a folder without the file, with main/.git: TakeFolder's refusal (splitWikiErrorIn)
 		}
 		if err != nil {
 			t.Fatal(err)

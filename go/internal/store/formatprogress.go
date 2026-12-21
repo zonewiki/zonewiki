@@ -125,7 +125,9 @@ func formatCutOff(dir string, p FormatProgress, err error) error {
 // once (ReadFormatProgress), so a format writing between two reads can't
 // pass a folder half-switched: a format cut off in its switch, or
 // progress that can't be read (formatCutOff); then the format: a newer
-// Zonewiki's refused; format 3 named to zonewiki format; formats 1 and 2,
+// Zonewiki's refused; format 3 named to zonewiki format; a folder without
+// the file that keeps a store per space (splitWikiErrorIn: a wiki in
+// ReposFormat that lost it) told to put it back; formats 1 and 2,
 // and a folder without the file that is a wiki from before it or holds
 // files (filesWithoutFormat, as NewWikiError judges it), sent to Zonewiki
 // 0.9 first (filesWithoutFormatError's words where it holds files); a
@@ -146,6 +148,9 @@ func FormatRefusalIn(dir string) error {
 			n, ReposFormat)
 	case n > 0:
 		return formatTooOld(n)
+	}
+	if err := splitWikiErrorIn(dir); err != nil {
+		return err // a wiki in ReposFormat that lost its format file: put it back, never 0.9
 	}
 	switch old, names, err := filesWithoutFormat(dir); {
 	case err != nil:
@@ -192,6 +197,6 @@ func formatArchiveLeft(dir string, n int) error {
 	case err != nil:
 		return fmt.Errorf("%s can't be looked for, to see whether the wiki was formatted (%v)", archive, err)
 	}
-	return fmt.Errorf("the wiki is in format %d by its %s (0: none), but %s is there, which a format leaves. If each space's folder under spaces/ is a repository of its own and the root is none, the wiki was formatted and its tombstone was lost: write 4 into %s. Otherwise, or where you can't tell, restore the whole wiki, every file of its folder, from one backup; leave the archive where it is until then, since without it a start makes a repository at the root over the spaces' own",
-		n, FormatFileName, archive, FormatFileName)
+	return fmt.Errorf("the wiki is in format %d by its format file (0: none), but %s is there, which a format leaves. If each space's folder under spaces/ is a repository of its own and the root is none, the wiki was formatted and its tombstone was lost: write 4 into %s. Otherwise, or where you can't tell, restore the whole wiki, every file of its folder, from one backup; leave the archive where it is until then, since without it a start makes a repository at the root over the spaces' own",
+		n, archive, FormatFileName)
 }

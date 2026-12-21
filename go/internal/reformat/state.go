@@ -30,8 +30,8 @@ import (
 // neither Write nor Archive names, the stage copies into the new .zone
 // byte for byte, so that a file the format doesn't know is kept. But
 // the stage itself skips, and never copies nor archives, what is its own
-// or rebuilt: format/ (the stage's own folder, which would copy into
-// itself), format-journal.json, archive/, the lock files (*.lock) and index/
+// or rebuilt: format-stage/ (the stage's own folder, which would copy
+// into itself), the format file (the switch's tombstone), format-journal.json, archive/, the lock files (*.lock) and index/
 // (removed and rebuilt after the switch, design-6c section 8 and P10).
 // State never names these.
 type StateOut struct {
@@ -125,12 +125,14 @@ func State(in StateIn) (StateOut, error) {
 // StateKept: the old .zone's entry name (relative to it, slash-separated;
 // a folder where dir) is one the stage carries over (copies, or State
 // writes or archives): not the stage's own or rebuilt ones of StateOut's
-// list: the stage's folder, the journal, archive/, index/ and the lock
-// files at the top of .zone.
+// list: the stage's folder, the format file (the switch writes its own,
+// the tombstone, which a copy or the archive's rename would replace),
+// the journal, archive/, index/ and the lock files at the top of .zone.
 func StateKept(name string, dir bool) bool {
 	top, _, _ := strings.Cut(name, "/")
 	switch {
-	case top == store.FormatStageDirName || top == "archive" || top == "index" || name == store.FormatJournalName:
+	case top == store.FormatStageDirName || top == "archive" || top == "index" || name == store.FormatJournalName,
+		name == path.Base(store.FormatPathIn(".")):
 		return false
 	case !dir && name == top && path.Ext(name) == ".lock":
 		return false

@@ -1,7 +1,7 @@
 // zonewiki format's switch (design-6c section 4, P5 to P11, and section
 // 13's items 2 and 3): the verified stage put in place by renames alone.
-// The renames are listed in the journal before the tombstone (the root
-// .zone-format saying 4, which no release before serves), the journal
+// The renames are listed in the journal before the tombstone
+// (.zone/format saying 4, which no release before serves), the journal
 // says switch after it, and each rename is a pair the next run takes on
 // as it finds it: so a kill anywhere leaves a folder the next run
 // finishes. From the tombstone on there is no way back in the command: a

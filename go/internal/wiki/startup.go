@@ -85,7 +85,7 @@ func (wk *Wiki) lockFolder() {
 
 // folderError: why Zonewiki doesn't use the wiki's folder, asked under
 // its lock before it writes anything there but the cut-off temp files of
-// .zone-format it drops (design-6e section 2, S3 and S4): a move into
+// .zone/format it drops (design-6e section 2, S3 and S4): a move into
 // spaces/ cut off (cutOffMove), then the format (store.FormatRefusalIn:
 // only format 4, or none for a new wiki, goes on), then for a new wiki,
 // one store until its start makes it format 4, the store's own check

@@ -361,7 +361,7 @@ func isSourceCheckout(dir string) bool {
 const ImportDirName = ".zone-import"
 
 // ImportedName: the file in .zone/ an import leaves, which says the folder
-// is a wiki though it may have no .zone-format yet (an archive from before
+// is a wiki though it may have no format file yet (an archive from before
 // that file): NewWikiError.
 const ImportedName = "imported"
 
@@ -401,7 +401,7 @@ func (st *Store) StartFolderError() error {
 // space adopt and zonewiki format, not --init. An empty folder needs nothing, nor
 // one with only what Zonewiki's own commands write before a first start
 // (.zone/, the settings file) or an older start made (_assets/). A wiki
-// from before .zone-format is one too: only a start writes the session key
+// from before the format file is one too: only a start writes the session key
 // (.zone/secret_key, SecretKey), so a folder with one has been served by
 // Zonewiki, and its start gives it the file (NoteFormat). Asked at start before
 // Zonewiki writes anything in the folder. Zonewiki's own checkout (git clone
@@ -413,8 +413,8 @@ func (st *Store) NewWikiError() error {
 	if st.Cfg.Init {
 		return nil
 	}
-	if _, err := os.Lstat(st.FormatPath()); err == nil {
-		return nil
+	if fi, err := os.Stat(st.FormatPath()); err == nil && fi.Mode().IsRegular() {
+		return nil // a format file, read by the layout's check; 0.9's stage folder there is none
 	}
 	old, names, err := filesWithoutFormat(st.Cfg.Data)
 	if err != nil {

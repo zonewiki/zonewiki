@@ -47,6 +47,6 @@ func SecretKey(dataDir string) []byte {
 }
 
 // secretKeyPath: SecretKey's file in the wiki in dataDir, which only a
-// start writes (so a wiki without .zone-format but with it was served:
+// start writes (so a wiki without a format file but with it was served:
 // FormatRefusalIn).
 func secretKeyPath(dataDir string) string { return filepath.Join(StateDirIn(dataDir), "secret_key") }
