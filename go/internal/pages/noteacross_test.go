@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -132,5 +133,25 @@ func TestNoteAcrossWithinOneStoreSaysPromote(t *testing.T) {
 	}
 	if got, want := movedAcrossHead(t, pg, "~/alice/home"), commitwords.NotePromoted.Say(noteAcrossNote, moved); got != want {
 		t.Errorf("the commit says %q, want %q", got, want)
+	}
+}
+
+// Appending a note to a page of a space kept in another store stays
+// refused (part A2 lands it): nothing written in either store.
+func TestNoteAcrossAppendStaysRefused(t *testing.T) {
+	pg := noteAcrossWiki(t)
+	dev, home := movedAcrossHead(t, pg, "dev"), movedAcrossHead(t, pg, "~/alice/home")
+	err := movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
+		_, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea", "")
+		return err
+	})
+	if !errors.Is(err, storage.ErrAcrossStores) {
+		t.Fatalf("an append across stores answers %v, want refused as reaching two stores", err)
+	}
+	if storePage(pg, "dev/x.md") != "# X\n" || storePage(pg, noteAcrossNote+".md") != "# Idea\n" {
+		t.Errorf("dev/x %q, the note %q: want both as they were", storePage(pg, "dev/x.md"), storePage(pg, noteAcrossNote+".md"))
+	}
+	if movedAcrossHead(t, pg, "dev") != dev || movedAcrossHead(t, pg, "~/alice/home") != home {
+		t.Error("the refused append committed")
 	}
 }

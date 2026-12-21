@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -32,5 +33,33 @@ func TestSequenceHistoryRefusedListedStoreNotMadeYet(t *testing.T) {
 	st = firstWriteStore(t, false)
 	if re, ok := refusal.RefusalOf(st.SequenceHistoryRefused("~/alice/journal")); !ok || re.Kind != refusal.RefusedConflict {
 		t.Errorf("without history: %v, want refused as keeping none", re)
+	}
+}
+
+// madeOnFirstWrite fails closed: where the registry can't be read it
+// answers the error (the move refused with why), and without a table the
+// wiki's folders give (one store, or a table refused) a store the table
+// lacks is none a first write makes.
+func TestMadeOnFirstWriteFailsClosed(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.Current.Store(st.Settings().WithSpaceBook(nil))
+	if made, err := st.madeOnFirstWrite("~/alice/journal"); made || err == nil {
+		t.Errorf("the registry unread: %v, %v; want false and its error", made, err)
+	}
+	if err := st.SequenceHistoryRefused("~/alice/journal"); err == nil {
+		t.Error("the registry unread: the move's check answers nil")
+	}
+	for name, off := range map[string]func(*Store){
+		"one store":       func(st *Store) { st.repos.layout = place.OneStore },
+		"a table refused": func(st *Store) { st.repos.refused = errors.New("refused") },
+		"not found":       func(st *Store) { st.repos.found = false },
+	} {
+		st := firstWriteStore(t, true)
+		st.repos.Lock()
+		off(st)
+		st.repos.Unlock()
+		if made, err := st.madeOnFirstWrite("~/alice/journal"); made || err != nil {
+			t.Errorf("%s: %v, %v; want false, nil", name, made, err)
+		}
 	}
 }
