@@ -343,16 +343,17 @@ func (st *Store) placedStoreOf(tmp, digest string) (key storage.StoreKey, placed
 // its temp folder in .zone/tmp placed (placedStoreOf), its .git one the
 // list doesn't hold. The temp folder removed once
 // listed, so a folder put there later is never taken for it. An error
-// where .zone/tmp or the list can't be read, or the list not written;
+// where .zone/tmp is no folder (storeTempsThere) or it or the list
+// can't be read, or the list not written;
 // a temp folder that can't be judged (it, its key file or the key's
 // .git can't be read) is an error where key isn't "", else left, logged
 // and among kept (the start's dropStoreTemps leaves it too).
 func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, err error) {
 	root := st.StatePath("tmp")
-	es, err := os.ReadDir(root)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	if there, err := storeTempsThere(root); !there {
+		return nil, err
 	}
+	es, err := os.ReadDir(root)
 	if err != nil {
 		return nil, fmt.Errorf("%s can't be listed, to finish what a stop cut off there: %v", root, err)
 	}

@@ -207,6 +207,23 @@ func (st *Store) mainMissing() error {
 	return nil
 }
 
+// storeTempsThere: whether tmp, the stores' temp folder (.zone/tmp), is
+// there; an error where it isn't a folder (a symlink isn't followed:
+// Zonewiki takes nothing outside the wiki's folder) or can't be looked at.
+func storeTempsThere(tmp string) (bool, error) {
+	fi, err := os.Lstat(tmp)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("%s can't be looked at (%v): make it readable and start again", tmp, err)
+	case !fi.IsDir():
+		return false, fmt.Errorf("%s isn't a folder (a symlink, or a file): Zonewiki keeps its temp folders there and takes "+
+			"nothing outside the wiki's folder; make it a folder and start again", tmp)
+	}
+	return true, nil
+}
+
 // dropStoreTemps: the temp folders in .zone/tmp of stores a stop cut off
 // on their first write (storeTempPrefix: never in place, no one's),
 // removed at the start, under the folder's lock, but those kept (a
@@ -216,13 +233,8 @@ func (st *Store) mainMissing() error {
 // stops rather than leave it unsaid.
 func (st *Store) dropStoreTemps(kept map[string]bool) error {
 	tmp := st.StatePath("tmp")
-	fi, err := os.Lstat(tmp)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err == nil && !fi.IsDir() {
-		return fmt.Errorf("%s isn't a folder (a symlink, or a file): Zonewiki keeps its temp folders there and takes "+
-			"nothing outside the wiki's folder; make it a folder and start again", tmp)
+	if there, err := storeTempsThere(tmp); !there {
+		return err
 	}
 	es, err := os.ReadDir(tmp)
 	if err != nil {
