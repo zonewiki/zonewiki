@@ -22,7 +22,7 @@ def put(client, task_id, **fields):
     return resp.get_json()
 
 
-def view(client, slug="notes"):
+def view(client, slug="main/notes"):
     resp = client.get(f"/page/{slug}", headers=HOST)
     assert resp.status_code == 200
     return resp.data.decode()
@@ -35,7 +35,7 @@ def day(offset: int) -> str:
 class TestRendering:
     def test_short_id_renders_a_chip_linking_to_the_task(self, client, wiki_dir):
         t = task(client, title="Call the plumber")
-        write_page(wiki_dir, "notes", f"# Notes\n\nRemember [[task:{t['id'][:8]}]] today.\n")
+        write_page(wiki_dir, "main/notes", f"# Notes\n\nRemember [[task:{t['id'][:8]}]] today.\n")
         body = view(client)
         assert f'<span class="task-ref" data-task-id="{t["id"]}">' in body
         assert f'href="/tasks?task={t["id"]}&amp;view=open"' in body
@@ -45,11 +45,11 @@ class TestRendering:
 
     def test_full_id_and_uppercase_work(self, client, wiki_dir):
         t = task(client, title="Full")
-        write_page(wiki_dir, "notes", f"# N\n\n[[task:{t['id']}]] and [[task:{t['id'][:8].upper()}]]\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{t['id']}]] and [[task:{t['id'][:8].upper()}]]\n")
         assert view(client).count(f'data-task-id="{t["id"]}"') == 2
 
     def test_unknown_id_is_marked_missing(self, client, wiki_dir):
-        write_page(wiki_dir, "notes", "# N\n\nGone: [[task:abcd1234]]\n")
+        write_page(wiki_dir, "main/notes", "# N\n\nGone: [[task:abcd1234]]\n")
         body = view(client)
         assert 'class="task-ref task-ref-missing"' in body and "task abcd1234?" in body
 
@@ -57,7 +57,7 @@ class TestRendering:
         a, b = task(client, title="Finished"), task(client, title="Dropped")
         put(client, a["id"], completed=True)
         put(client, b["id"], wont_do=True)
-        write_page(wiki_dir, "notes", f"# N\n\n[[task:{a['id'][:8]}]] [[task:{b['id'][:8]}]]\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{a['id'][:8]}]] [[task:{b['id'][:8]}]]\n")
         body = view(client)
         assert f'<span class="task-ref task-ref-done" data-task-id="{a["id"]}">' in body
         assert 'aria-label="Done: Finished" checked>' in body
@@ -69,7 +69,7 @@ class TestRendering:
     def test_completed_recurring_task_shows_the_current_occurrence(self, client, wiki_dir):
         t = task(client, title="Water plants", due_date=day(0), rec_type="weekly", rec_interval=1)
         put(client, t["id"], completed=True)
-        write_page(wiki_dir, "notes", f"# N\n\n- [[task:{t['id'][:8]}]]\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n- [[task:{t['id'][:8]}]]\n")
         body = view(client)
         m = re.search(r'class="task-ref" data-task-id="([^"]+)"', body)
         assert m and m.group(1) != t["id"], "should be the spawned next occurrence, open"
@@ -80,7 +80,7 @@ class TestRendering:
         # anything in a date, which the chip's title must not turn into markup.
         t = task(client, title="Hand edited", due_date=day(1), start_date=day(2))
         path = own_tasks_file(wiki_dir)
-        bad = '"><form action="/delete/index"><button>x'
+        bad = '"><form action="/delete/main/index"><button>x'
         data = json.loads(path.read_text(encoding="utf-8"))
         items = data if isinstance(data, list) else data["tasks"]
         for item in items:
@@ -88,10 +88,10 @@ class TestRendering:
                 item["due_date"] = day(1) + bad
                 item["start_date"] = day(2) + bad
         path.write_text(json.dumps(data), encoding="utf-8")
-        write_page(wiki_dir, "notes", f"# N\n\n[[task:{t['id'][:8]}]]\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{t['id'][:8]}]]\n")
         body = view(client)
         assert "Hand edited" in body
-        assert '<form action="/delete/index">' not in body and "<button>x" not in body
+        assert '<form action="/delete/main/index">' not in body and "<button>x" not in body
         assert 'title="Due ' + day(1) + '&#34;&gt;&lt;form' in body
 
     def test_badges(self, client, wiki_dir):
@@ -101,7 +101,7 @@ class TestRendering:
         put(client, keep["id"], completed=True)          # keep: stays open, ✓ today
         make_list(client, "groceries", headers=HOST)
         listed = task(client, title="Eggs", list="groceries")
-        write_page(wiki_dir, "notes", "# N\n\n" + " ".join(
+        write_page(wiki_dir, "main/notes", "# N\n\n" + " ".join(
             f"[[task:{t['id'][:8]}]]" for t in (late, soon, keep, listed)) + "\n")
         body = view(client)
         assert 'class="task-ref-badge task-ref-due overdue"' in body
@@ -114,21 +114,21 @@ class TestRendering:
     def test_alone_in_a_list_item_is_a_row(self, client, wiki_dir):
         t = task(client, title="Row")
         ref = f"[[task:{t['id'][:8]}]]"
-        write_page(wiki_dir, "notes", f"# N\n\n- {ref}\n- text and {ref}\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n- {ref}\n- text and {ref}\n")
         body = view(client)
         assert body.count('<li class="task-ref-item">') == 1
         assert "<li>text and <span" in body
 
     def test_title_is_plain_and_escaped(self, client, wiki_dir):
         t = task(client, title="Read [[Design Doc]] <b>now</b>")
-        write_page(wiki_dir, "notes", f"# N\n\n[[task:{t['id'][:8]}]]\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{t['id'][:8]}]]\n")
         body = view(client)
         assert ">Read Design Doc &lt;b&gt;now&lt;/b&gt;</a>" in body
 
     def test_code_stays_literal(self, client, wiki_dir):
         t = task(client, title="Coded")
         ref = f"[[task:{t['id'][:8]}]]"
-        write_page(wiki_dir, "notes", f"# N\n\n`{ref}`\n\n```\n{ref}\n```\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n`{ref}`\n\n```\n{ref}\n```\n")
         body = view(client)
         assert "task-ref" not in body.split('<article', 1)[1].split('</article>')[0]
         assert body.count(ref) == 2
@@ -143,7 +143,7 @@ class TestLinkedTasks:
     def test_inline_task_is_not_repeated_under_linked_tasks(self, client, wiki_dir):
         shown = task(client, title="Shown inline", description="see [[notes]]")
         other = task(client, title="Only linked", description="see [[notes]]")
-        write_page(wiki_dir, "notes", f"# Notes\n\n[[task:{shown['id'][:8]}]]\n")
+        write_page(wiki_dir, "main/notes", f"# Notes\n\n[[task:{shown['id'][:8]}]]\n")
         linked = view(client).split('id="task-backlinks"', 1)[1]
         assert "Only linked" in linked and "Shown inline" not in linked
         assert other["id"] in linked
@@ -157,7 +157,7 @@ class TestItsList:
         for name in ("presentideas", "task"):
             make_list(client, name, headers=HOST)
         t = task(client, title="Lego for Sam", list="presentideas", tags=["task"], description="see [[todo]]")
-        write_page(wiki_dir, "todo", f"# Todo\n\n[[tasks: list=task]]\n\n[[task:{t['id'][:8]}]]\n")
+        write_page(wiki_dir, "main/todo", f"# Todo\n\n[[tasks: list=task]]\n\n[[task:{t['id'][:8]}]]\n")
         return t
 
     def test_chip_links_to_the_tasks_list(self, client, wiki_dir):
@@ -168,13 +168,13 @@ class TestItsList:
 
     def test_linked_tasks_link_to_the_tasks_list(self, client, wiki_dir):
         t = self._setup(client, wiki_dir)
-        write_page(wiki_dir, "todo", "# Todo\n\n[[tasks: list=task]]\n")   # no chip: Linked tasks
+        write_page(wiki_dir, "main/todo", "# Todo\n\n[[tasks: list=task]]\n")   # no chip: Linked tasks
         linked = view(client, "todo").split('id="task-backlinks"', 1)[1]
         assert f'href="/tasks?task={t["id"]}&amp;view=open&amp;list=presentideas"' in linked
 
     def test_a_task_in_no_list_links_to_all_tasks(self, client, wiki_dir):
         t = task(client, title="Loose", tags=["task"])
-        write_page(wiki_dir, "notes", f"# N\n\n[[task:{t['id'][:8]}]]\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{t['id'][:8]}]]\n")
         body = view(client)
         assert f'href="/tasks?task={t["id"]}&amp;view=open"' in body and "task-ref-list" not in body
 
@@ -188,7 +188,7 @@ class TestSearch:
     def test_page_is_found_by_the_task_title_and_follows_renames(self, client, wiki_dir):
         make_list(client, "papers", headers=HOST)     # a shared task: the page's readers see it
         t = task(client, title="Renew passport", list="papers")
-        write_page(wiki_dir, "notes", f"# Notes\n\nTodo: [[task:{t['id'][:8]}]]\n")
+        write_page(wiki_dir, "main/notes", f"# Notes\n\nTodo: [[task:{t['id'][:8]}]]\n")
 
         def found(q):
             res = client.get(f"/api/search?q={q}", headers=HOST).get_json()
@@ -205,7 +205,7 @@ class TestSearch:
         monkeypatch.setattr(settings, "MCP_TOKEN", "t")
         make_list(client, "papers", headers=HOST)     # a shared task: the page's readers see it
         t = task(client, title="Renew passport", list="papers")
-        write_page(wiki_dir, "notes", f"# Notes\n\nIntro.\n\n## Papers\n\nTodo: [[task:{t['id'][:8]}]]\n\n## Other\n\nNothing.\n")
+        write_page(wiki_dir, "main/notes", f"# Notes\n\nIntro.\n\n## Papers\n\nTodo: [[task:{t['id'][:8]}]]\n\n## Other\n\nNothing.\n")
 
         def href(q):
             res = client.get(f"/api/search?q={q}", headers=HOST).get_json()
@@ -216,17 +216,17 @@ class TestSearch:
                 "jsonrpc": "2.0", "id": 1, "method": "tools/call",
                 "params": {"name": "search_wiki", "arguments": {"query": q}}})
             return resp.get_json()["result"]["content"][0]["text"]
-        assert href("passport").endswith("#papers") and "/page/notes#papers" in sections("passport")
+        assert href("passport").endswith("#papers") and "/page/main/notes#papers" in sections("passport")
         put(client, t["id"], title="Renew driving licence")
-        assert href("licence").endswith("#papers") and "/page/notes#papers" in sections("licence")
-        assert href("passport") is None and "/page/notes" not in sections("passport")
+        assert href("licence").endswith("#papers") and "/page/main/notes#papers" in sections("licence")
+        assert href("passport") is None and "/page/main/notes" not in sections("passport")
 
 
 class TestMcp:
     def test_read_page_lists_the_referenced_tasks(self, client, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "MCP_TOKEN", "t")
         t = task(client, title="Book flights", due_date="2030-01-02")
-        write_page(wiki_dir, "notes", f"# N\n\n[[task:{t['id'][:8]}]] and [[task:deadbeef]]\n")
+        write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{t['id'][:8]}]] and [[task:deadbeef]]\n")
         resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer t"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "read_page", "arguments": {"slug": "notes"}}})
@@ -239,8 +239,8 @@ class TestMcp:
 
 class TestMakeTask:
     def test_editor_has_the_button_and_the_quick_add_parser(self, client, wiki_dir):
-        write_page(wiki_dir, "notes", "# N\n")
-        body = client.get("/edit/notes", headers=HOST).data.decode()
+        write_page(wiki_dir, "main/notes", "# N\n")
+        body = client.get("/edit/main/notes", headers=HOST).data.decode()
         assert 'data-fmt="maketask"' in body and 'data-fmt="taskref"' in body
         # A hidden task app: its edit modal for one item, and tasks-core.js
         # (imported by the editor) parses `tomorrow #work due:fri` for

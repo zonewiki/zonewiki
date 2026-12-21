@@ -29,9 +29,9 @@ def shed(wiki, members="alice:owns", lists=False):
     (wiki / layout.member_list("shed")).write_text(f"title = {TITLE}\nmembers = {members}\n")
     (wiki / layout.space("shed")).mkdir(parents=True)
     (wiki / layout.space("shed", "beds.md")).write_text("# Beds\n\nRaised.\n")
-    (wiki / layout.space("shed", "plan.md")).write_text("# Plan\n\n[[spaces/shed/beds]]\n")
+    (wiki / layout.space("shed", "plan.md")).write_text("# Plan\n\n[[shed/beds]]\n")
     (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-    (wiki / layout.own("alice", "notes.md")).write_text("# Notes\n\n[[spaces/shed/beds]]\n")
+    (wiki / layout.own("alice", "notes.md")).write_text("# Notes\n\n[[shed/beds]]\n")
     if lists:
         (wiki / layout.tasks(layout.space("shed"))).mkdir()
         (wiki / layout.lists_file(layout.space("shed"))).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
@@ -159,7 +159,7 @@ def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
     sign_in(client, "alice")
     client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
     assert until(lambda: "from=private:journal" in body(client.get(f"/page/{layout.own("alice", "journal/day")}", headers=HOST)))
-    edit = body(client.get(f"/edit/garden?from=private:journal&on={layout.own("alice", "journal/day")}", headers=HOST))
+    edit = body(client.get(f"/edit/main/garden?from=private:journal&on={layout.own("alice", "journal/day")}", headers=HOST))
     assert 'action="/link-new"' in edit and "Make it private" in edit
     done = client.post("/link-new", data={"slug": "garden", "on": layout.own("alice", "journal/day")}, headers=HOST)
     assert done.status_code == 303 and done.headers["Location"] == f"/edit/{layout.own("alice", "journal/garden")}"

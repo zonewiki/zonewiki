@@ -36,7 +36,7 @@ def tab_step_old_wiki(wiki):
     own = wiki / layout.lists_file(layout.own(settings.TEST_USER))
     own.parent.mkdir(parents=True, exist_ok=True)
     own.write_text(json.dumps({"lists": [], "mine": {"labels": "Mine,Soon", "limit": "2"}}, indent=2) + "\n")
-    write_page(wiki, "plans", "# Plans\n\n[[tasks: mine=1 labels=Me,Doing limit=4]]\n\n"
+    write_page(wiki, "main/plans", "# Plans\n\n[[tasks: mine=1 labels=Me,Doing limit=4]]\n\n"
                               "[[tasks: list=shop view=today]]\n\n[[tasks: tag=x]]\n\n`[[tasks: mine=1]]`\n")
     tab_step_git(wiki, "add", "-A")
     tab_step_git(wiki, "commit", "-qm", "Before format 3")

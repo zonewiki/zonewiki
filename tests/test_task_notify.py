@@ -211,7 +211,7 @@ def test_the_tasks_links_count_what_is_new_for_you(alice, smtp):
     # No pill has it: the news is the bell's (Updates is no place of Tasks).
     assert "updates" not in counts["places"]
     assert "new" not in counts["places"]["mine"] and "new" not in counts["places"]["inbox"]
-    page = alice.get("/page/index", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/main/index", headers=HOST).get_data(as_text=True)
     # On every page the top bar's bell has it; the Tasks links say what is due, not the news.
     assert '<span class="top-updates-count menu-count">1</span>' in page
     assert '<span class="module-new">' not in page and 'title="Tasks"' in page and "update for you" not in page
@@ -222,7 +222,7 @@ def test_the_tasks_links_count_what_is_new_for_you(alice, smtp):
     assert alice.put(f"/api/tasks/{task['id']}", json={"due_date": "2031-01-01"}, headers=HOST).status_code == 200
     counts = alice.get("/api/tasks/due-count", headers=HOST).get_json()
     assert "new" not in counts and "updates" not in counts
-    page = alice.get("/page/index", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/main/index", headers=HOST).get_data(as_text=True)
     assert '<span class="top-updates-count menu-count" hidden></span>' in page   # the bell stays, without a number
 
 
@@ -345,7 +345,7 @@ def test_updates_is_a_page_with_the_tasks_that_have_news(alice, wiki_dir, smtp):
     assert "data-settings-" not in html and 'id="task-more-btn"' not in html
     assert "Check the invoice" not in html and "Hers" not in html
     # The Tasks links don't come back to it: they keep the view before.
-    assert 'href="/tasks?list=mine" class="module-link" data-module="tasks"' in page("/page/index")
+    assert 'href="/tasks?list=mine" class="module-link" data-module="tasks"' in page("/page/main/index")
     mine = page("/tasks?list=mine")
     assert "tasks-updates-note" not in mine and "data-init-updates" not in mine
     assert 'href="/updates" class="tasks-place' not in mine and 'data-place="updates"' not in mine   # no entry in the switcher
@@ -357,8 +357,8 @@ def test_updates_is_a_page_with_the_tasks_that_have_news(alice, wiki_dir, smtp):
     login(alice, "dan")
     assert ids() == [] and "Check the invoice" not in page("/updates")
     # An embed doesn't show it: updates=1 on a page is every task.
-    write_page(wiki_dir, "desk", "# Desk\n\n[[tasks: updates=1]]\n")
-    assert "data-init-updates" not in page("/page/desk") and "Check the invoice" in page("/page/desk")
+    write_page(wiki_dir, "main/desk", "# Desk\n\n[[tasks: updates=1]]\n")
+    assert "data-init-updates" not in page("/page/main/desk") and "Check the invoice" in page("/page/main/desk")
     # In sharing mode what others wrote to you isn't shown: no page, no bell, no pill.
     login(alice, "bob")
     alice.set_cookie("zone-sharing", "1")

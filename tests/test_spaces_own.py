@@ -8,7 +8,7 @@ A space's name is taken for good, and shown to no one outside it but an
 admin.
 
 alice, bob and carol are editors, dana an admin, vera a viewer; carol is in
-dev (a group on the host, whose space spaces/dev/ the fixtures write as
+dev (a group on the host, whose space dev/ the fixtures write as
 `@dev:writes`). alice makes the space garden with bob in it."""
 
 import html
@@ -22,14 +22,15 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, form_yes, put_yes
+from tests.conftest import HOST, batch_yes, form_yes, make_space_repo, put_yes, wait_for_space_repo, write_page
 from tests.test_oauth import asking, register
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
 
 
-def git(wiki, *args):
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
+def git(wiki, *args, space=layout.MAIN):
+    """git in the space's repository (main's by default)."""
+    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout.strip()
 
 
@@ -38,14 +39,11 @@ def wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "dev"}, "dana": {"role": "admin"}, "vera": {"role": "viewer"}})
     w = git_wiki_dir
-    (w / layout.space("dev")).mkdir(parents=True)
-    (w / layout.space("dev", "notes.md")).write_text("# Dev notes\n")
+    write_page(w, layout.page(layout.space("dev"), "notes"), "# Dev notes\n")
     (w / layout.space("attic")).mkdir(parents=True)
     (w / layout.space("attic", "diary.md")).write_text("# Diary\n\nonlythem\n")
-    git(w, "add", "-A")
-    git(w, "commit", "-q", "-m", "The wiki")
-    git(w, "rm", "-q", "-r", layout.space("attic"))
-    git(w, "commit", "-q", "-m", "Gone")
+    make_space_repo(w, layout.space("attic"))
+    wait_for_space_repo(w, layout.page(layout.space("attic"), "diary"))
     return w
 
 
@@ -106,6 +104,7 @@ def garden(client, wiki):
     sign_in(client, "alice")
     resp = make(client, "garden", "bob", "The garden")
     assert resp.status_code == 303 and resp.headers["Location"] == "/groups/garden?made", body(resp)[:500]
+    make_space_repo(wiki, layout.space("garden"))   # a space made while running has no repository yet (rule 7: the server makes none)
     assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 302)
     return resp
 
@@ -349,7 +348,7 @@ def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', text).group(1)
     resp = client.post("/spaces/garden/end", data={"pages": "delete", "confirmed": confirmed}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=ended"
-    assert not (wiki / layout.space("garden")).exists() and "ended = yes" in space_file(wiki, "garden")
+    assert not (wiki / layout.space("garden", "index.md")).exists() and "ended = yes" in space_file(wiki, "garden")
     assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 404)
     assert page(client).count('data-space="garden"') == 1 and '<h2 id="ended-spaces">' in page(client)
     assert make(client, "garden").status_code == 409
@@ -388,7 +387,7 @@ def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
     assert "move its 1 page to beds/ in Wiki" in body(resp)
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
     assert client.post("/spaces/garden/end", data={**data, "confirmed": confirmed}, headers=HOST).status_code == 303
-    assert (wiki / "beds/index.md").exists() and not (wiki / layout.space("garden")).exists()
+    assert (wiki / layout.page(layout.MAIN, "beds/index.md")).exists() and not (wiki / layout.space("garden", "index.md")).exists()
 
 
 def test_an_ended_spaces_pages_are_offered_only_where_its_owner_writes(client, wiki):
@@ -441,10 +440,11 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     garden(client, wiki)
     sign_in(client, "carol")
     assert make(client, "garden-x", "alice", "The garden").status_code == 303
+    make_space_repo(wiki, layout.space("garden-x"))
+    time.sleep(1.2)         # the repository list is looked at again at most once a second
     sign_in(client, "alice")
     assert until(lambda: "(garden-x)" in page(client))
-    (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-    (wiki / layout.own("alice", "mine.md")).write_text("# Mine\n")
+    write_page(wiki, layout.page(layout.own("alice"), "mine"), "# Mine\n")
     text = page(client, f"/page/{layout.own("alice", "mine")}")
     for name in ("garden", "garden-x"):
         assert f'<a href="/groups/{name}" role="menuitem">👥 The garden ({name})</a>' in text, name   # the switcher
@@ -541,7 +541,8 @@ def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     assert "for_to=" not in resp.headers["Location"], resp.headers["Location"]
     resp = client.post("/tasks/rename-list", data={"list": "dev/beds", "new_name": "plots"}, headers=HOST)
     assert "rename_name=" not in resp.headers["Location"], resp.headers["Location"]
-    subjects = git(wiki, "log", "-5", "--format=%s")      # and Zonewiki's re-pointing her pin
+    subjects = "\n".join(git(wiki, "log", "-5", "--format=%s", space=folder)      # and Zonewiki's re-pointing her pin
+                         for folder in (layout.MAIN, layout.own("carol"), layout.space("dev")))
     assert "#beds" in subjects and "#plots" in subjects and "dev" in subjects, subjects
     sign_in(client, "bob")
     changes = page(client, "/changes")

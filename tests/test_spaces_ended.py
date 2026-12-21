@@ -10,6 +10,7 @@ a page there and removes the space, deleting its pages."""
 
 import html
 import re
+import time
 from io import BytesIO
 from urllib.parse import urlencode
 
@@ -17,10 +18,11 @@ import pytest
 
 from tests import layout
 from tests import said as say
-from tests.conftest import HOST, move_yes, notes_zip
+from tests.conftest import HOST, make_space_repo, move_yes, notes_zip, write_page
 from tests.test_oauth import asking, register
 from tests.test_spaces_own import USERS, body, garden, git, make, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
 
+GARDEN = layout.space("garden")
 BEDS = layout.space("garden", "beds")
 
 
@@ -40,7 +42,7 @@ def ended(client, wiki):
         assert resp.status_code in (302, 303), body(resp)[:300]
     end(client)
     assert until(lambda: "ended = yes" in space_file(wiki, "garden"))
-    return git(wiki, "log", "-1", "--format=%H")
+    return git(wiki, "log", "-1", "--format=%H", space=GARDEN)
 
 
 def ended_row(text, name="garden"):
@@ -92,10 +94,10 @@ def test_its_members_read_its_history_and_its_deleted_pages(client, wiki):
         assert old, who
         assert "tomatoes" in page(client, f"/revision/{BEDS}/{old[-1]}"), who
         assert "beans" in page(client, f"/diff/{BEDS}/{old[0]}"), who
-        assert BEDS in page(client, "/changes?under=spaces/garden"), who
+        assert BEDS in page(client, "/changes?under=garden"), who
         assert "This page was deleted" in page(client, f"/page/{BEDS}"), who
     sign_in(client, "carol")
-    assert BEDS not in page(client, "/page/_deleted") and BEDS not in page(client, "/changes?under=spaces/garden")
+    assert BEDS not in page(client, "/page/_deleted") and BEDS not in page(client, "/changes?under=garden")
     for path in (f"/history/{BEDS}", f"/revision/{BEDS}/{gone}"):
         assert client.get(path, headers=HOST).status_code == 404, path
 
@@ -105,7 +107,7 @@ def test_its_pages_come_back_only_once_it_is_restored(client, wiki):
     refused while the space is ended, saying so, with nothing written; to
     carol it is a page that isn't there."""
     gone = ended(client, wiki)
-    head = git(wiki, "rev-parse", "HEAD")
+    head = git(wiki, "rev-parse", "HEAD", space=GARDEN)
     for who in ("alice", "bob"):
         sign_in(client, who)
         assert f'action="/restore-deleted/{BEDS}/' not in page(client, "/page/_deleted"), who
@@ -115,7 +117,7 @@ def test_its_pages_come_back_only_once_it_is_restored(client, wiki):
     sign_in(client, "carol")
     resp = client.post(f"/restore-deleted/{BEDS}/{gone}", headers=HOST)
     assert resp.status_code == 404 and "garden" not in body(resp).replace(BEDS, "").lower()
-    assert git(wiki, "rev-parse", "HEAD") == head and not (wiki / f"{BEDS}.md").exists()
+    assert git(wiki, "rev-parse", "HEAD", space=GARDEN) == head and not (wiki / f"{BEDS}.md").exists()
 
 
 def test_its_files_are_served_to_no_one_until_it_is_restored(client, wiki):
@@ -152,8 +154,7 @@ def test_nothing_else_lists_an_ended_space(client, wiki):
     For, the import's choices, a connection's spaces and the assistant's
     instructions name the garden no longer to alice."""
     ended(client, wiki)
-    (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-    (wiki / layout.own("alice", "mine.md")).write_text("# Mine\n")
+    write_page(wiki, layout.page(layout.own("alice"), "mine"), "# Mine\n")
     for path in (f"/page/{layout.own('alice', 'mine')}", "/new", "/tasks", "/import"):
         assert "garden" not in page(client, path).lower(), path
     text = body(client.get("/oauth/authorize?" + urlencode(asking(register(client))), headers=HOST))
@@ -200,6 +201,8 @@ def test_end_keeps_its_files_closed_and_restore_brings_them_back(client, wiki):
     assert until(lambda: client.get(layout.upload_url("garden", "a.png"), headers=HOST).status_code == 200)
 
     assert make(client, "shed", "bob", "The shed").status_code == 303
+    make_space_repo(wiki, layout.space("shed"))   # a space made while running has no repository yet (rule 7)
+    time.sleep(1.2)                               # the repository list is looked at again at most once a second
     (wiki / layout.uploads(layout.space("shed"), "b.pdf")).parent.mkdir(parents=True, exist_ok=True)
     (wiki / layout.uploads(layout.space("shed"), "b.pdf")).write_bytes(b"pdf")
     resp = client.post("/spaces/shed/end", headers=HOST)
@@ -298,15 +301,16 @@ def test_its_pages_moved_out_tell_its_members_nothing_of_where(client, wiki):
     resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\ntomatoes\n"}, headers=HOST)
     assert resp.status_code in (302, 303)
     assert client.post("/spaces", data={"name": "yard", "title": "The yard", "members": ""}, headers=HOST).status_code == 303
+    make_space_repo(wiki, layout.space("yard"))   # a space made while running has no repository yet (rule 7)
     assert until(lambda: client.get("/groups/yard", headers=HOST).status_code == 302)
     data = {"pages": "move", "to": "yard", "folder": "hidden-beds"}
     resp = client.post("/spaces/garden/end", data=data, headers=HOST)
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
     assert client.post("/spaces/garden/end", data={**data, "confirmed": confirmed}, headers=HOST).status_code == 303
     assert (wiki / layout.space("yard", "hidden-beds", "beds.md")).exists()
-    moved = git(wiki, "log", "-1", "--format=%H")
+    moved = git(wiki, "log", "-1", "--format=%H", space=GARDEN)
     sign_in(client, "bob")
-    texts = [page(client, path) for path in ("/page/_deleted", "/changes?under=spaces/garden", "/changes", f"/history/{BEDS}",
+    texts = [page(client, path) for path in ("/page/_deleted", "/changes?under=garden", "/changes", f"/history/{BEDS}",
                                              f"/revision/{BEDS}/{moved}", f"/diff/{BEDS}/{moved}", f"/page/{BEDS}", "/spaces")]
     assert BEDS in texts[0] and BEDS in texts[1] and "Beds" in texts[3]
     texts += [ask(client, "bob", "history", slug=BEDS), ask(client, "bob", "history"), ask(client, "bob", "read_page", slug=BEDS)]
@@ -322,7 +326,7 @@ def twins(client, git_wiki, sha):
         beds = layout.space(name, "beds")
         out = []
         for method, path, data in (
-                ("GET", "/spaces", None), ("GET", f"/groups/{name}", None), ("GET", f"/changes?under=spaces/{name}", None),
+                ("GET", "/spaces", None), ("GET", f"/groups/{name}", None), ("GET", f"/changes?under={name}", None),
                 ("GET", f"/history/{beds}", None), ("GET", f"/revision/{beds}/{sha}", None), ("GET", f"/diff/{beds}/{sha}", None),
                 ("GET", f"/page/{beds}", None), ("GET", "/page/_deleted", None), ("GET", f"/spaces/{name}/_assets/photo.png", None),
                 ("POST", f"/restore-deleted/{beds}/{sha}", {}), ("POST", f"/spaces/{name}/restore", {}),
@@ -346,7 +350,7 @@ def test_to_who_wasnt_in_it_it_is_no_space(client, wiki):
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns"}, headers=HOST)
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
     assert client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": confirmed}, headers=HOST).status_code == 303
-    sha = git(wiki, "log", "-1", "--format=%H", "--", f"{BEDS}.md")
+    sha = git(wiki, "log", "-1", "--format=%H", "--", "beds.md", space=GARDEN)
     end(client)
     assert until(lambda: "ended = yes" in space_file(wiki, "garden"))
     for who in ("carol", "bob"):
@@ -395,7 +399,7 @@ def test_its_lists_close_with_it_and_come_back_with_restore(client, wiki):
     resp = client.post("/api/tasks", json={"title": "Rake the zebrawombat #leafy", "list": "garden/chores", "assignee": "bob"}, headers=HOST)
     assert resp.status_code == 201, body(resp)[:300]
     tid = resp.get_json()["id"]
-    assert client.post("/edit/plans", data={"content": "# Plans\n\n[[tasks: tag=leafy]]\n"}, headers=HOST).status_code in (302, 303)
+    assert client.post("/edit/main/plans", data={"content": "# Plans\n\n[[tasks: tag=leafy]]\n"}, headers=HOST).status_code in (302, 303)
     folder = layout.tasks(layout.space("garden"))
     files = {p: p.read_bytes() for p in (wiki / folder).rglob("*") if p.is_file()}
 
@@ -403,7 +407,7 @@ def test_its_lists_close_with_it_and_come_back_with_restore(client, wiki):
         sign_in(client, who)
         return [tid in body(client.get("/api/tasks", headers=HOST)),
                 "zebrawombat" in body(client.get("/api/search?q=zebrawombat", headers=HOST)),
-                "zebrawombat" in body(client.get("/plans", headers=HOST)),
+                "zebrawombat" in body(client.get("/main/plans", headers=HOST)),
                 "zebrawombat" in ask(client, who, "search_tasks", query="zebrawombat"),
                 client.get(f"/api/tasks/{tid}", headers=HOST).status_code == 200,
                 "chores" in body(client.get("/tasks", headers=HOST))]
@@ -415,7 +419,7 @@ def test_its_lists_close_with_it_and_come_back_with_restore(client, wiki):
     end(client)
     assert until(lambda: "ended = yes" in space_file(wiki, "garden"))
     assert {p: p.read_bytes() for p in (wiki / folder).rglob("*") if p.is_file()} == files
-    assert git(wiki, "status", "--porcelain", "--", folder) == ""
+    assert git(wiki, "status", "--porcelain", "--", layout.tasks(""), space=GARDEN) == ""
     for who in ("alice", "bob"):
         found = sees(who)
         assert not any(found), (who, found)
@@ -472,27 +476,28 @@ def lying(request, wiki):
     would (beds in two versions, old deleted, loose not yet committed):
     open, or the same ended. alice and bob are named in it, carol owns it
     through dev, and dana, an admin, writes in it."""
-    git(wiki, "commit", "-q", "--allow-empty", "-m", "The garden's start")
-    (wiki / layout.space("garden")).mkdir(parents=True)
-    (wiki / f"{BEDS}.md").write_text(BEDS_TEXT.replace(" beans", ""))
-    (wiki / f"{OLD}.md").write_text("# Old\n")
-    (wiki / "plans.md").write_text("# Plans\n")
+    write_page(wiki, layout.page(layout.MAIN, "plans"), "# Plans\n")
     git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "one")
-    (wiki / f"{BEDS}.md").write_text(BEDS_TEXT)
-    git(wiki, "commit", "-q", "-am", "two")
-    git(wiki, "rm", "-q", f"{OLD}.md")
-    git(wiki, "commit", "-q", "-m", "gone")
-    (wiki / f"{LOOSE}.md").write_text("# Loose\n")
+    git(wiki, "commit", "-q", "-m", "Plans")
     space = wiki / layout.member_list("garden")     # before the server starts (the test asks for it first): taken up at once
     space.parent.mkdir(parents=True, exist_ok=True)
     space.write_text("members = alice:owns, bob:writes, @dev:owns, dana:writes\n" + ("ended = yes\n" if request.param else ""))
     space.chmod(0o600)
+    make_space_repo(wiki, GARDEN)                   # its history starts empty, as a space made by hand and started has it
+    (wiki / f"{BEDS}.md").write_text(BEDS_TEXT.replace(" beans", ""))
+    (wiki / f"{OLD}.md").write_text("# Old\n")
+    git(wiki, "add", "-A", space=GARDEN)
+    git(wiki, "commit", "-q", "-m", "one", space=GARDEN)
+    (wiki / f"{BEDS}.md").write_text(BEDS_TEXT)
+    git(wiki, "commit", "-q", "-am", "two", space=GARDEN)
+    git(wiki, "rm", "-q", "old.md", space=GARDEN)
+    git(wiki, "commit", "-q", "-m", "gone", space=GARDEN)
+    (wiki / f"{LOOSE}.md").write_text("# Loose\n")
     return request.param
 
 
 def commit_of(wiki, message):
-    return git(wiki, "log", "--format=%H", f"--grep=^{message}$")
+    return git(wiki, "log", "--format=%H", f"--grep=^{message}$", space=GARDEN)
 
 
 def tool(client, who, tool_name, **args):
@@ -531,12 +536,12 @@ DOORS = {
     "delete": lambda c, w, who: c.post(f"/delete/{BEDS}", headers=HOST),
     "new": lambda c, w, who: c.post("/new", data={"slug": layout.space("garden", "fresh")}, headers=HOST),
     "rename within": lambda c, w, who: moved(c, BEDS, ROWS),
-    "move out": lambda c, w, who: moved(c, BEDS, "beds"),
-    "move in": lambda c, w, who: moved(c, "plans", layout.space("garden", "plans")),
+    "move out": lambda c, w, who: moved(c, BEDS, layout.page(layout.MAIN, "beds")),
+    "move in": lambda c, w, who: moved(c, layout.page(layout.MAIN, "plans"), layout.space("garden", "plans")),
     "restore a version": lambda c, w, who: c.post(f"/restore/{BEDS}/{commit_of(w, 'one')}", headers=HOST),
     "restore deleted": lambda c, w, who: c.post(f"/restore-deleted/{OLD}/{commit_of(w, 'gone')}", headers=HOST),
-    "undo an edit": lambda c, w, who: c.post(f"/changes/undo?sha={commit_of(w, 'two')}", headers=HOST),
-    "undo a delete": lambda c, w, who: c.post(f"/changes/undo?sha={commit_of(w, 'gone')}", headers=HOST),
+    "undo an edit": lambda c, w, who: c.post(f"/changes/undo?sha={commit_of(w, 'two')}@{GARDEN}", headers=HOST),
+    "undo a delete": lambda c, w, who: c.post(f"/changes/undo?sha={commit_of(w, 'gone')}@{GARDEN}", headers=HOST),
     "upload": lambda c, w, who: c.post("/api/upload", data={"file": (BytesIO(b"x"), "p.png"), "page": BEDS}, headers=HOST),
     "commit a file": lambda c, w, who: c.post("/api/commit-file", json={"filepath": f"{LOOSE}.md"}, headers=HOST),
     "commit all": lambda c, w, who: c.post("/api/commit-all", headers=HOST),
@@ -555,8 +560,8 @@ DOORS = {
     "delete_page": lambda c, w, who: tool(c, who, "delete_page", slug=BEDS),
     "rename_page": lambda c, w, who: tool(c, who, "rename_page", slug=BEDS, new_slug=ROWS),
     "restore_page": lambda c, w, who: tool(c, who, "restore_page", slug=BEDS, version=commit_of(w, "one")),
-    "undo_changes": lambda c, w, who: tool(c, who, "undo_changes", versions=commit_of(w, "two")),
-    "undo_changes a delete": lambda c, w, who: tool(c, who, "undo_changes", versions=commit_of(w, "gone")),
+    "undo_changes": lambda c, w, who: tool(c, who, "undo_changes", versions=f"{commit_of(w, 'two')}@{GARDEN}"),
+    "undo_changes a delete": lambda c, w, who: tool(c, who, "undo_changes", versions=f"{commit_of(w, 'gone')}@{GARDEN}"),
     "upload_file": lambda c, w, who: tool(c, who, "upload_file", filename="a.txt", text="x", page=BEDS),
     "file_note": lambda c, w, who: tool(c, who, "file_note", slug=note(c), page=BEDS),
     "rename_task_tag": lambda c, w, who: tool(c, who, "rename_task_tag", tag="seedy", new_tag="sown"),
@@ -575,10 +580,9 @@ def test_every_door_writes_in_it_open_and_none_ended(wiki, lying, client, door, 
     to); these go as far as the open space lets them."""
     sign_in(client, who)
     folder = wiki / layout.space("garden")
-    files = lambda: {p: p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
-    before, head = files(), git(wiki, "rev-parse", "HEAD")
+    files = lambda: {p: p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file() and ".git" not in p.relative_to(folder).parts}
+    before, head = files(), git(wiki, "rev-parse", "HEAD", space=GARDEN)
     answer = DOORS[door](client, wiki, who)
-    commits = git(wiki, "log", "--format=%H", f"{head}..HEAD").split()
-    touched = [c for c in commits if layout.space("garden") in git(wiki, "show", "--stat", "--format=", c)]
+    touched = git(wiki, "log", "--format=%H", f"{head}..HEAD", space=GARDEN).split()
     changed = files() != before or touched != []
     assert changed != lying, answer if isinstance(answer, str) else (answer.status_code, body(answer)[:300])

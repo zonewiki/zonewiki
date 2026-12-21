@@ -298,7 +298,7 @@ class TestNames:
     def block(self, client, wiki_dir):
         """The data block a page with a task list brings along."""
         (wiki_dir / "team.md").write_text("# Team\n\n[[tasks:]]\n")
-        html = client.get("/page/team", headers=HOST).get_data(as_text=True)
+        html = client.get("/page/main/team", headers=HOST).get_data(as_text=True)
         return json.loads(html.split('class="tasks-initial">', 1)[1].split("</script>", 1)[0])
 
     def test_a_page_with_a_task_list_brings_them_along(self, alice, wiki_dir):
@@ -352,7 +352,7 @@ class TestEmbed:
 
     def test_the_page_tells_the_browser(self, alice, wiki_dir):
         (wiki_dir / "team.md").write_text("# Team\n\n[[tasks: assignee=@Me]]\n")
-        html = alice.get("/page/team", headers=HOST).get_data(as_text=True)
+        html = alice.get("/page/main/team", headers=HOST).get_data(as_text=True)
         assert 'data-init-assignee="me"' in html
         assert 'name="assignee"' in html.split('id="task-settings-modal', 1)[1]     # the settings dialog's row
 
@@ -360,7 +360,7 @@ class TestEmbed:
         """pin= in an embed means nothing since pins are of lists, and a list
         has no assignee: New task from anywhere assigns no one."""
         (wiki_dir / "team.md").write_text("# Team\n\n[[tasks: assignee=me pin=default]]\n")
-        assert "data-tasks-assignee" not in alice.get("/page/index", headers=HOST).get_data(as_text=True)
+        assert "data-tasks-assignee" not in alice.get("/page/main/index", headers=HOST).get_data(as_text=True)
 
     def test_the_export_takes_it(self, tasks):
         got = tasks.get("/api/tasks/export?assignee=me", headers=HOST).get_json()["tasks"]
@@ -434,7 +434,7 @@ class TestMyTasks:
         # nothing of bob's Inbox.
         assert self.titles(team) == ["A1", "A2", "I1", "P1"]
         assert self.count(team) == 4
-        index = self.page(team, "/page/index")
+        index = self.page(team, "/page/main/index")
         assert 'href="/tasks?list=mine"' in index and "data-tasks-assignee" not in index
         html = self.page(team, "/tasks?list=mine")
         assert "<h1>My tasks</h1>" in html and 'data-init-mine="1" data-init-out="private/someday"' in html
@@ -531,7 +531,7 @@ class TestMyTasks:
             assert "<h1>All tasks</h1>" in html and "tasks-mine-line" not in html, url
             assert "data-init-mine" not in html and 'data-place="mine"' not in html, url
             assert 'href="/tasks?list=mine"' not in html and 'href="/tasks" class="module-link" data-module="tasks"' in html, url
-        board = self.page(team, "/page/board")
+        board = self.page(team, "/page/main/board")
         assert 'data-init-list=""' in board and "data-init-mine" not in board and "data-settings-mine" not in board
         assert 'href="/tasks" class="module-link" data-module="tasks"' in board
         assert "Left out of" not in self.page(team, "/tasks?list=side")
@@ -546,7 +546,7 @@ class TestMyTasks:
         assert self.titles(team) == ["A1", "A2", "I1", "P1"] and self.count(team) == 4
         html = self.page(team, "/tasks?list=mine")
         assert "<h1>My tasks</h1>" in html and 'data-init-mine="1"' in html and 'data-place="mine"' in html
-        assert 'data-init-mine="1"' in self.page(team, "/page/board")
+        assert 'data-init-mine="1"' in self.page(team, "/page/main/board")
 
     def test_only_my_tasks_is_no_setting_anymore(self, team, wiki_dir):
         # Until 2026-11 "mine": true in a user's registry narrowed Pinned to
