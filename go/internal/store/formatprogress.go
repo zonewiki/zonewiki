@@ -68,9 +68,12 @@ func ReadFormatProgress(dir string) (FormatProgress, error) {
 // (switch, done) whatever the format file says, the tombstone (format 4)
 // beside any journal, or format 4 with the stage still there and no
 // journal (the journal lost: the switch removes the stage only after its
-// last rename). Each says what to do. An error too where the format file
-// or the journal can't be read, or the stage can't be looked for: never
-// read as "no format there". Nil where none was cut off.
+// last rename), or a format below 4 beside the archive the switch leaves
+// (FormatArchiveDirName: the tombstone lost, whose start would make the
+// root a repository over the spaces' own). Each says what to do. An
+// error too where the format file or the journal can't be read, or the
+// stage or the archive can't be looked for: never read as "no format
+// there". Nil where none was cut off.
 func FormatCutOffIn(dir string) error {
 	p, err := ReadFormatProgress(dir)
 	switch {
@@ -79,7 +82,7 @@ func FormatCutOffIn(dir string) error {
 	case p.Journal == FormatJournalSwitch || p.Journal == FormatJournalDone || (p.Format >= ReposFormat && p.Journal != FormatJournalNone):
 		return fmt.Errorf("a format of the wiki was cut off in its switch (format %d, its journal says %s): run zonewiki format --unserved again to finish it", p.Format, p.Journal)
 	case p.Format < ReposFormat:
-		return nil
+		return formatArchiveLeft(dir, p.Format)
 	}
 	stage := filepath.Join(StateDirIn(dir), FormatStageDirName)
 	switch _, err := os.Lstat(stage); {
@@ -95,3 +98,23 @@ func FormatCutOffIn(dir string) error {
 // FormatStageDirName: the stage's own folder in .zone (format/), which
 // StateKept never keeps.
 const FormatStageDirName = "format"
+
+// FormatArchiveDirName: where in .zone the switch keeps the wiki as it
+// was in format 3 (TabsFormat): its .git, its other root entries and its
+// old .zone.
+const FormatArchiveDirName = "archive/format-3"
+
+// formatArchiveLeft: for a wiki in format n, below 4, an error where the
+// archive a switch leaves is there (the tombstone lost: the spaces have
+// their own repositories) or can't be looked for; nil where it isn't.
+func formatArchiveLeft(dir string, n int) error {
+	archive := filepath.Join(StateDirIn(dir), filepath.FromSlash(FormatArchiveDirName))
+	switch _, err := os.Lstat(archive); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%s can't be looked for, to see whether the wiki was formatted (%v)", archive, err)
+	}
+	return fmt.Errorf("the wiki is in format %d by its %s (0: none), but %s is there, which a format leaves: if the wiki was formatted (each space its own repository, none at the root), its tombstone was lost: write 4 into %s; if it was taken back to format %d by hand, move the archive away first",
+		n, FormatFileName, archive, FormatFileName, TabsFormat)
+}

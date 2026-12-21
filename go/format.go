@@ -266,10 +266,12 @@ func (r *formatRun) refuse(word, text string, args ...any) {
 }
 
 // checkFormat: the wiki's format and the format's journal: refused below
-// 3 or with 0.8's journal there (an older step unfinished), above 4, with
+// 3 (beside the archive a switch leaves with what to write, as
+// store.FormatCutOffIn says, never "start it") or with 0.8's journal
+// there (an older step unfinished), above 4, with
 // a journal past the stage or any journal below 3 (the tombstone lost or
 // taken back), in 3 with an archive of an earlier format, in 4 without a
-// journal but with what a switch leaves only cut off (checkJournalLost),
+// journal but with what a switch leaves only cut off (checkCutOff),
 // and a dry run in 4 with a journal. A real
 // run in 4 with a journal takes the switch on (resuming). True for
 // format 4 with no journal: nothing to do.
@@ -280,16 +282,10 @@ func (r *formatRun) checkFormat() bool {
 		return false
 	}
 	r.format = p.Format
-	moving := filepath.Join(store.StateDirIn(r.data), "spaces-move.json")
-	switch _, err := os.Lstat(moving); {
-	case err == nil:
-		r.refuse("format", "%s is there: an older step is unfinished; start Zonewiki once with the release that takes it", moving)
-	case !errors.Is(err, fs.ErrNotExist):
-		r.refuse("format", "%s can't be looked for (%v)", moving, err)
-	}
+	r.checkOlderStep()
 	switch {
 	case p.Format == store.ReposFormat && p.Journal == store.FormatJournalNone:
-		r.checkJournalLost()
+		r.checkCutOff()
 		return true
 	case p.Format == store.ReposFormat && r.dryRun:
 		r.refuse("format", "a format was cut off in its switch (its journal says %s): run zonewiki format --unserved again to finish it", p.Journal)
@@ -301,6 +297,9 @@ func (r *formatRun) checkFormat() bool {
 		r.refuse("format", "the format's journal says %s, but the wiki's %s says %d, not the %d written before the switch: if it was lost or taken back, write %d into it, then run zonewiki format --unserved again, which finishes the switch; else check the wiki, then remove %s by hand",
 			p.Journal, store.FormatFileName, p.Format, store.ReposFormat, store.ReposFormat, r.journalPath())
 	case p.Format < store.TabsFormat:
+		if r.checkCutOff() {
+			break
+		}
 		r.refuse("format", "the wiki is in format %d: start Zonewiki once on it, which takes it to format %d, then format it", p.Format, store.TabsFormat)
 	default:
 		r.checkArchive()
@@ -308,14 +307,30 @@ func (r *formatRun) checkFormat() bool {
 	return false
 }
 
-// checkJournalLost: in format 4 without a journal, no stage, which a
-// switch removes only after its last rename: a switch cut off whose
-// journal was lost, which the run can't finish and never reads as
-// "formatted already".
-func (r *formatRun) checkJournalLost() {
-	if err := store.FormatCutOffIn(r.data); err != nil {
+// checkOlderStep: 0.8's journal of its move into spaces/ not there (an
+// older step unfinished, which that release's start takes on).
+func (r *formatRun) checkOlderStep() {
+	moving := filepath.Join(store.StateDirIn(r.data), "spaces-move.json")
+	switch _, err := os.Lstat(moving); {
+	case err == nil:
+		r.refuse("format", "%s is there: an older step is unfinished; start Zonewiki once with the release that takes it", moving)
+	case !errors.Is(err, fs.ErrNotExist):
+		r.refuse("format", "%s can't be looked for (%v)", moving, err)
+	}
+}
+
+// checkCutOff: what the start refuses as a switch cut off
+// (store.FormatCutOffIn) refused, true then: in format 4 without a
+// journal, no stage, which a switch removes only after its last rename (a
+// switch cut off whose journal was lost, which the run can't finish and
+// never reads as "formatted already"); below 4, no archive a switch
+// leaves (the tombstone lost: the advice is to write it, never to start).
+func (r *formatRun) checkCutOff() bool {
+	err := store.FormatCutOffIn(r.data)
+	if err != nil {
 		r.refuse("format", "%v", err)
 	}
+	return err != nil
 }
 
 // checkArchive: no archive of an earlier format where the switch puts

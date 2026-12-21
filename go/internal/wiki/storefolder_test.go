@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,5 +119,36 @@ func TestStartRefusesAFormatCutOff(t *testing.T) {
 		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "cut off in its switch") {
 			t.Errorf("%s: %v", c.name, err)
 		}
+	}
+}
+
+// A formatted folder whose tombstone was lost without a journal (no
+// .zone-format, or one below 4, beside the archive the switch left) isn't
+// started: the start would make the root a repository over the spaces'
+// own. It says to write 4 into .zone-format. An archive that can't be
+// looked for refuses too.
+func TestStartRefusesATombstoneLostBesideTheArchive(t *testing.T) {
+	wk := testWiki(t, nil)
+	spaces := map[string]string{".zone/archive/format-3/git/": "", "dev/.git/": "", "dev/a.md": "# A\n"}
+	for _, format := range []string{"", "3\n"} {
+		files := maps.Clone(spaces)
+		if format != "" {
+			files[store.FormatFileName] = format
+		}
+		storeFolderWiki(t, wk, files)
+		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "write 4 into "+store.FormatFileName) {
+			t.Errorf("format %q: %v", format, err)
+		}
+	}
+	dir := storeFolderWiki(t, wk, map[string]string{".zone/": ""})
+	if err := os.Symlink("archive", filepath.Join(dir, ".zone", "archive")); err != nil { // a loop: unreadable for root too
+		t.Fatal(err)
+	}
+	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "can't be looked for") {
+		t.Errorf("archive unreadable: %v", err)
+	}
+	storeFolderWiki(t, wk, map[string]string{store.FormatFileName: "3\n", "a.md": "# A\n"})
+	if err := wk.folderError(); err != nil {
+		t.Errorf("no archive: %v", err)
 	}
 }

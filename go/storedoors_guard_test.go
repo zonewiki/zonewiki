@@ -28,7 +28,7 @@ var storeForDoors = []string{
 	// nothing), the journal's name and steps and the stage's folder,
 	// which the format command writes and reformat's stage leaves out,
 	// and the cut-off check a start and the settings commands share.
-	"FormatProgress", "ReadFormatProgress", "FormatCutOffIn", "FormatJournalName", "FormatStageDirName",
+	"FormatProgress", "ReadFormatProgress", "FormatCutOffIn", "FormatJournalName", "FormatStageDirName", "FormatArchiveDirName",
 	"FormatJournalNone", "FormatJournalStage", "FormatJournalSwitch", "FormatJournalDone",
 }
 

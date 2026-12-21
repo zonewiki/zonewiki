@@ -42,7 +42,7 @@ type formatRename struct {
 // formatArchiveDir: where the switch keeps the wiki in format 3, relative
 // to .zone: git/ its repository, tree/ its other root entries, state/
 // its .zone, about.json what went where.
-var formatArchiveDir = path.Join("archive", fmt.Sprintf("format-%d", store.TabsFormat))
+const formatArchiveDir = store.FormatArchiveDirName
 
 // formatAbout: the archive's about.json: the journal's facts and the
 // renames, so that the way back can be found without Zonewiki.
