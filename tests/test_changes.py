@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import time
 from io import BytesIO
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus
 
 import pytest
 
@@ -218,7 +218,7 @@ def one_commit(wiki_dir, message, author="alice", email="", **files):
         (wiki_dir / layout.MAIN / path).write_text(text)
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "-c", f"user.name={author}", "-c", f"user.email={email or author + '@x'}", "commit", "-q", "-m", message)
-    return git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    return git(wiki_dir, "log", "-n1", "--format=%H").strip() + "@main"
 
 
 def test_sharing_mode_leaves_it_out_of_a_folders_changes_and_the_watched_ones_too(client, wiki_dir, monkeypatch):
@@ -342,7 +342,7 @@ def test_filter_by_connection_and_by_text_from_outside(client, wiki_dir, connect
     assert tool(client, "history", token="alice-token", assistant="Gemini").startswith("No changes through Gemini.")
     # Connect an assistant leads to each connection's changes; an undo comes back to the list as filtered.
     assert 'href="/changes?user=alice&amp;via=Claude"' in client.get("/assistant", headers=HOST).get_data(as_text=True)
-    sha = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    sha = git(wiki_dir, "log", "-n1", "--format=%H").strip() + "@main"
     resp = client.post("/changes/undo", data={"sha": sha, "back": "/changes?via=MCP+token&outside=1"}, headers=HOST)
     assert resp.headers["Location"].startswith("/changes?outside=1&undone=") and "via=MCP+token" in resp.headers["Location"]
 
@@ -531,7 +531,7 @@ def test_undo_from_the_list_and_back_to_it(client, wiki_dir):
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert resp.status_code == 303 and "undo_refused=" in resp.headers["Location"]
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "Not undone. garden was changed again since" in body
+    assert "Not undone. main/garden was changed again since" in body
     assert client.post("/changes/undo", data={"sha": "abcdef1"}, headers=HOST).status_code == 404
 
 
@@ -551,7 +551,7 @@ def test_what_an_undo_did_is_said_by_the_server_not_the_link(client, wiki_dir, m
     save(client, layout.own("alice", "diary"), "# Diary\n")
     save(client, layout.own("alice", "diary"), "# Diary\n\nDear diary.\n")
     garden = git(wiki_dir, "log", "-n1", "--format=%H", "--", "garden.md").strip() + "@main"
-    diary = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    diary = git(wiki_dir, "log", "-n1", "--format=%H", space=layout.own("alice")).strip() + "@" + layout.own("alice")
     assert "Undone" not in said(f"/changes?undone={garden}")              # no undo
     assert "Not undone" not in said(f"/changes?undo_refused={garden}")      # one that can be undone
     resp = client.post("/changes/undo", data={"sha": diary}, headers=HOST)
@@ -582,7 +582,7 @@ def test_an_undo_is_said_only_as_the_readers_own_newest_change(client, wiki_dir,
     sign_in("alice")
     save(client, "main/garden", "# Garden\n\nBeds.\n")
     save(client, "main/garden", "# Garden\n\nBeds and paths.\n")
-    sha = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    sha = git(wiki_dir, "log", "-n1", "--format=%H").strip() + "@main"
     back = client.post("/changes/undo", data={"sha": sha}, headers=HOST).headers["Location"]
     assert "Undone: main/garden as before." in said(back)                   # hers, the newest
     sign_in("bob")
@@ -602,10 +602,10 @@ def test_an_undo_goes_back_with_its_own_commit_though_another_follows_at_once(cl
     on the server's PATH that makes one), isn't taken for it."""
     save(client, "main/garden", "# Garden\n\nBeds.\n")
     save(client, "main/garden", "# Garden\n\nBeds and paths.\n")
-    page = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    page = git(wiki_dir, "log", "-n1", "--format=%H").strip() + "@main"
     task = create_task(client, title="Water").get_json()
     client.put(f"/api/tasks/{task['id']}", json={"title": "Water the beds"}, headers=HOST)
-    tasks = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    tasks = git(wiki_dir, "log", "-n1", "--format=%H", space=OWN).strip() + "@" + OWN
     real, bin_dir = shutil.which("git"), tmp_path_factory.mktemp("bin")
     (bin_dir / "git").write_text(
         f'#!/bin/sh\n"{real}" "$@"; code=$?\n'
@@ -616,9 +616,11 @@ def test_an_undo_goes_back_with_its_own_commit_though_another_follows_at_once(cl
     monkeypatch.setattr(settings, "ENV", {**settings.ENV, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"})
     for sha in (page, tasks):                                           # a page's commit, the task store's
         resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-        assert git(wiki_dir, "log", "-n1", "--format=%s").strip() == "Later"
-        undo = git(wiki_dir, "rev-parse", "HEAD~1").strip()
-        assert resp.headers["Location"] == f"/changes?undone={undo}"
+        space = OWN if sha == tasks else "main"
+        assert git(wiki_dir, "log", "-n1", "--format=%s", space=space).strip() == "Later"
+        undo = git(wiki_dir, "rev-parse", "HEAD~1", space=space).strip()
+        assert resp.headers["Location"] == f"/changes?undone={undo}%40{quote_plus(space)}"
+
 
 
 def test_a_commit_that_changed_no_file_is_no_change(client, wiki_dir, monkeypatch):
@@ -629,12 +631,12 @@ def test_a_commit_that_changed_no_file_is_no_change(client, wiki_dir, monkeypatc
     monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")})
     save(client, "main/garden", "# Garden\n")
     git(wiki_dir, "commit", "-q", "--allow-empty", "-m", "Nothing")
-    empty = git(wiki_dir, "rev-parse", "HEAD").strip()
+    empty = git(wiki_dir, "rev-parse", "HEAD").strip() + "@main"
     git(wiki_dir, "checkout", "-q", "-b", "side")
     git(wiki_dir, "commit", "-q", "--allow-empty", "-m", "Side")
     git(wiki_dir, "checkout", "-q", "-")
     git(wiki_dir, "merge", "-q", "--no-ff", "--no-edit", "side")
-    merge = git(wiki_dir, "rev-parse", "HEAD").strip()
+    merge = git(wiki_dir, "rev-parse", "HEAD").strip() + "@main"
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     for sha in (empty, merge, "abcdef1234567"):
         assert client.post("/changes/undo", data={"sha": sha}, headers=HOST).status_code == 404, sha
@@ -723,7 +725,7 @@ def test_an_undo_of_many_pages_names_a_few(client, wiki_dir):
         (wiki_dir / layout.MAIN / f"p{i:02d}.md").write_text(f"# P{i}\n")
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Many pages")
-    sha = git(wiki_dir, "rev-parse", "HEAD").strip()
+    sha = git(wiki_dir, "rev-parse", "HEAD").strip() + "@main"
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert resp.status_code == 303 and len(resp.headers["Location"]) < 300, resp.headers["Location"]
     said = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
@@ -746,21 +748,21 @@ def test_an_undo_of_many_files_refuses_as_one_of_few(client, wiki_dir):
         (wiki_dir / layout.MAIN / f"p{i:02d}.md").write_text(f"# P{i}\n")
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Many pages")
-    sha = git(wiki_dir, "rev-parse", "HEAD").strip()
+    sha = git(wiki_dir, "rev-parse", "HEAD").strip() + "@main"
     (wiki_dir / layout.MAIN / "other.md").write_text("# Other\n")                      # a later change elsewhere
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Other")
     (wiki_dir / layout.MAIN / "p07.md").write_text("# Changed\n")
     git(wiki_dir, "commit", "-qam", "Change p07")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert "Not undone. p07 was changed again since" in said_back(client, resp)
+    assert "Not undone. main/p07 was changed again since" in said_back(client, resp)
     git(wiki_dir, "revert", "--no-edit", "HEAD")                         # p07 as the change left it, by a commit
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert "Not undone. p07 was changed again since" in said_back(client, resp)   # still changed since
+    assert "Not undone. main/p07 was changed again since" in said_back(client, resp)   # still changed since
     git(wiki_dir, "reset", "-q", "--hard", "HEAD~2")                     # the change of p07 gone from history
     (wiki_dir / layout.MAIN / "p11.md").write_text("# On disk\n")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert "Not undone. p11 has changes not committed yet" in said_back(client, resp)
+    assert "Not undone. main/p11 has changes not committed yet" in said_back(client, resp)
     git(wiki_dir, "checkout", "--", "p11.md")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert "undone=" in resp.headers["Location"], resp.headers["Location"]
@@ -775,7 +777,7 @@ def test_a_merge_makes_an_undo_of_many_files_ask_file_by_file(client, wiki_dir):
         (wiki_dir / layout.MAIN / f"p{i:02d}.md").write_text(f"# P{i}\n")
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Many pages")
-    sha = git(wiki_dir, "rev-parse", "HEAD").strip()
+    sha = git(wiki_dir, "rev-parse", "HEAD").strip() + "@main"
     git(wiki_dir, "checkout", "-q", "-b", "side")
     (wiki_dir / layout.MAIN / "p03.md").write_text("# Side\n")
     git(wiki_dir, "commit", "-qam", "Side")
@@ -785,7 +787,7 @@ def test_a_merge_makes_an_undo_of_many_files_ask_file_by_file(client, wiki_dir):
     git(wiki_dir, "commit", "-qm", "Other")
     git(wiki_dir, "merge", "-q", "--no-ff", "--no-edit", "side")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert "Not undone. p03 was changed again since" in said_back(client, resp)
+    assert "Not undone. main/p03 was changed again since" in said_back(client, resp)
     assert (wiki_dir / layout.MAIN / "p03.md").read_text() == "# Side\n"
 
 
@@ -1010,7 +1012,7 @@ def test_a_settings_file_git_tracked_is_taken_out_at_start(wiki_dir, tmp_path_fa
         assert git(wiki_dir, "ls-files", "--", ".zone/") == "" and config.exists()   # its bytes kept: the Go tests
         assert git(wiki_dir, "status", "--porcelain", "--untracked-files=all") == ""
         assert client.get("/api/uncommitted", headers=HOST).get_json() == []
-        sha = git(wiki_dir, "rev-parse", "HEAD").strip()
+        sha = git(wiki_dir, "rev-parse", "HEAD").strip() + "@main"
         body = client.get("/changes", headers=HOST).get_data(as_text=True)
         assert ".zone/" not in body and "config" not in body
         assert offers(client)[0] == ("Stop keeping Zonewiki's own files in git", [], [])
