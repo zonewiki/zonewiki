@@ -28,7 +28,7 @@ func adoptWithin(t *testing.T, what string, f func() error) error {
 // a file is read (HEAD, the branch's ref), is refused at once by the
 // open itself (openPlain: O_NONBLOCK, then the kind of what was opened),
 // also where it was swapped in after the Lstat that saw a file, and by
-// the fingerprint taken at A8, never waited on.
+// the fingerprint taken at A8 and by Check, never waited on.
 func TestAdoptPipeInGitHangsNothing(t *testing.T) {
 	for _, rel := range []string{".git/HEAD", ".git/refs/heads/main"} {
 		t.Run(rel, func(t *testing.T) {
@@ -52,6 +52,26 @@ func TestAdoptPipeInGitHangsNothing(t *testing.T) {
 			if err := adoptWithin(t, "HeadStill", func() error { return HeadStill(f.dir, "main", adoptCommit) }); err == nil {
 				t.Error("HeadStill read a pipe in .git")
 			}
+			adoptPipeChecked(t, f)
 		})
+	}
+	t.Run(".git/config", func(t *testing.T) {
+		f := newAdoptFolder(t)
+		f.remove(t, ".git/config")
+		if err := syscall.Mkfifo(f.path(".git/config"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		adoptPipeChecked(t, f)
+	})
+}
+
+// adoptPipeChecked: Check of f, which holds a pipe in .git, returns
+// within a few seconds and refuses.
+func adoptPipeChecked(t *testing.T, f adoptFolder) {
+	t.Helper()
+	var refused int
+	adoptWithin(t, "Check", func() error { _, r := Check(f.root, f.dir); refused = len(r); return nil })
+	if refused == 0 {
+		t.Error("Check refused nothing of a pipe in .git")
 	}
 }
