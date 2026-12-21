@@ -46,6 +46,7 @@ type editView struct {
 	SharedHref                  string   // with SpaceNew: the shared page's editor (Make it shared instead)
 	LeftDraft                   *leftDraftView
 	Paste                       *pasteHintView // after Move to wiki (pasteHint)
+	OldCopy                     string         // after a Move to wiki across stores that kept the old copy (oldCopyNote); "" else
 	TaskLists                   []string       // the lists there are as this page names them, for the Task list dialog
 	Editor                      string         // the editor it opens in, visual or markdown (EditorOf)
 	RememberEditor              bool           // the editor's switch keeps the choice (POST /api/editor-choice): who may make it
@@ -245,6 +246,7 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Store.Layout().LinkedFolder(sv.wk.Access.PlaceOf(slug)),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
 		LeftDraft: left, PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
+		OldCopy:   sv.oldCopyNote(rq, q),
 		TaskLists: sv.wk.Tasks.ListRefsOn(slug, sv.wk.Tasks.TaskListsFor(rq)),
 		CanAssign: sv.canAssign(rq.Who().Name),
 		TasksHTML: sv.editorTasksHTML(rq, slug)}

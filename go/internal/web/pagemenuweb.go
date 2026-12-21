@@ -208,7 +208,8 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	// it belongs (js/pagemenu.js copied it on Move); a page linking to the
 	// note already links here now: nothing to paste.
 	// A text that can't be read is taken for one without the link: the
-	// editor opens, which says so itself.
+	// editor opens, which says so itself. An old copy kept goes with it:
+	// the editor says so too.
 	if linkSlug != "" {
 		text, _ := sv.wk.Pages.PageText(sv.newReq(r), linkSlug)
 		if !pagefiles.PageLinkTargets(text, sv.wk.Pages.LinksFrom(linkSlug))[newSlug] {
@@ -216,7 +217,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 			if r.PostFormValue("copied") == "1" {
 				copied = "&copied=1"
 			}
-			http.Redirect(w, r, mdtext.PathURL("edit", linkSlug)+"?paste="+quote(newSlug)+copied, http.StatusFound)
+			http.Redirect(w, r, mdtext.PathURL("edit", linkSlug)+"?paste="+quote(newSlug)+copied+strings.Replace(oldCopy, "?", "&", 1), http.StatusFound)
 			return
 		}
 	}
