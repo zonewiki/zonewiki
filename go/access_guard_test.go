@@ -989,6 +989,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/store/configfile.go Store.SwapSpacesNow": 1, // WithSpaceBook: the spaces' files read again and swapped in now by a space's move, under ReloadMu
 		"internal/access/spacefileread.go WithSpaceFiles":  1, // WithSpaceBook: the spaces' files read with settings just read (reloadSettings), before BetweenRequests
 		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
+		"internal/people/spacefile.go Settings.WithSpace":  1, // WithSpaceBook: a copy with a made space's file as though written, for the question before it is (Share…)
 		"internal/shared/watchfile.go SignedIn":            1, // WithUsers: a copy with a user who may sign in
 		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
 		"internal/spaces/settingsedit.go SettingsOf":       1, // Settings{}: empty settings, where the text has an error
@@ -1263,7 +1264,7 @@ var peopleWikiOnly = map[string][]string{
 	"": {"MembershipAs", "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "ListOf", "LoadSpaceBook",
 		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "NotIn"},
 	"Settings": {"MembersIn", "WithinIn", "ClosedIn", "TasksClosed", "ReadByNoOne", "SpaceGoneIn",
-		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile", "JoinGroups"},
+		"People", "Spaces", "WithSpaceBook", "WithSpace", "WithUsers", "SameFile", "JoinGroups"},
 	"MemberList":     {"MembershipIn", "RoleIn", "UserIn", "Entries", "Archived", "Closed"},
 	"MemberEntry":    {"Role", "Anyone", "Fact", "Word"},
 	"Membership":     {"In", "Owns", "Writes"},

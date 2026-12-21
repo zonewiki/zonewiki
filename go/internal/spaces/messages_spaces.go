@@ -60,16 +60,19 @@ const (
 	// carryList, shareEnd, endMadePrivate).
 	msgStoppedWhy          message = "%s Why it stopped: %s"
 	msgListChangedSinceYes message = "#%s has changed since you said yes"
-	msgSpaceNoEntries      message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
-	msgSpaceListedOwners   message = "Only the owners of %s mark it listed."
-	msgSpaceListedMain     message = "The main space isn't listed: who is in it is what its member list says."
-	msgSpaceListingOff     message = "An admin has turned listed spaces off: no space is shown to anyone who isn't in it."
-	msgSpaceMainStays      message = "%s is the main space, which is never archived: the whole wiki works in it."
-	msgSpaceOwnersOnly     message = "Only the owners of %s, and an admin, change who is in it, its title, archive it or remove it."
-	msgSpaceKeepsOwner     message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
-	msgSpaceTakesFrom      message = "%s will no longer see %s: its pages, lists and history."
-	msgSpaceShowsTo        message = "%s will see %s, its pages, lists and history, also what was written before."
-	msgSpaceTakesShows     message = "%s will no longer see %s, and %s will see it, its history too."
+	// The move of Share… or Make private would write other links as their
+	// words than its question listed (movePlainYes).
+	msgMoveLinksPlainChanged message = "Nothing was moved: links on the pages would become plain text that the question didn't list. Ask again."
+	msgSpaceNoEntries        message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
+	msgSpaceListedOwners     message = "Only the owners of %s mark it listed."
+	msgSpaceListedMain       message = "The main space isn't listed: who is in it is what its member list says."
+	msgSpaceListingOff       message = "An admin has turned listed spaces off: no space is shown to anyone who isn't in it."
+	msgSpaceMainStays        message = "%s is the main space, which is never archived: the whole wiki works in it."
+	msgSpaceOwnersOnly       message = "Only the owners of %s, and an admin, change who is in it, its title, archive it or remove it."
+	msgSpaceKeepsOwner       message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
+	msgSpaceTakesFrom        message = "%s will no longer see %s: its pages, lists and history."
+	msgSpaceShowsTo          message = "%s will see %s, its pages, lists and history, also what was written before."
+	msgSpaceTakesShows       message = "%s will no longer see %s, and %s will see it, its history too."
 
 	// Share…'s private space said where its title is the made space's (in
 	// msgShareListsLeft, msgShareTasksUnreadable), and its task folder that

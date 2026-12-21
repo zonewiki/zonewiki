@@ -554,6 +554,23 @@ func (b *spaceBook) Key() string {
 	return b.stamp
 }
 
+// WithSpace: a copy of the settings with the made space sp's file among
+// its spaces' files (one of its name in its place), as though written,
+// with a stamp of its own: what a space about to be made is asked under
+// before its file is written (Share…'s question). s is left as it is.
+func (s *Settings) WithSpace(sp Space) *Settings {
+	old := s.spaces
+	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{spaces: map[string]bool{}}}
+	if old != nil {
+		maps.Copy(b.kept, old.kept)
+		b.main, b.private, b.unread = old.main, old.private, old.unread
+	}
+	b.kept[sp.Name] = &keptSpace{Space: sp, list: ListOf(sp)}
+	b.index()
+	b.stamp = fmt.Sprintf("%s+%q", old.Key(), fmt.Sprintf("%+v", sp))
+	return s.WithSpaceBook(b)
+}
+
 // stampOf: a hash of the spaces' files as b read them, each its name,
 // time, size and mode and what was read of it, so that a file's change
 // that makes b another book makes another stamp.

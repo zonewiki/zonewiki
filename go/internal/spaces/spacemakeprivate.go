@@ -9,6 +9,7 @@ package spaces
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -45,6 +46,9 @@ type makePrivate struct {
 	// moves: the space's pages, each to its name in Private, as the plan
 	// listed them (folderMoves), whole: what its question's yes is to.
 	moves map[string]string
+	// plain: the links the move of moves writes as their words, by the
+	// page's slug (MoveAskPlain): what its question lists.
+	plain map[string][]string
 	// logs: a refusal for files the history doesn't keep names them in the log
 	// (makePrivateUnkept); not where only the offer is asked.
 	logs bool
@@ -144,18 +148,6 @@ func (sps *Spaces) makePrivateRenamesWhole(mk makePrivate) bool {
 	return sps.Layout() == place.SpaceStores && !mk.again
 }
 
-// makePrivatePagesChecked: mk's pages checked for their folder move
-// (CheckFolderPages, with the yes of its moves: a listing that isn't
-// whole was refused in makePrivateAgain), where they move one by one;
-// none where there are none or the folder is renamed whole.
-func (sps *Spaces) makePrivatePagesChecked(user access.Asker, mk makePrivate) error {
-	if len(mk.paths) == 0 || sps.makePrivateRenamesWhole(mk) {
-		return nil
-	}
-	_, err := sps.CheckFolderPages(user, mk.from, mk.to, sps.moveYes(mk.moves))
-	return err
-}
-
 // MakePrivateYes: what a yes to making the made space name private is
 // for user (MakePrivateOp); "" where it is refused.
 func (sps *Spaces) MakePrivateYes(user access.Asker, name string) string {
@@ -206,7 +198,7 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 	if err := sps.makePrivateUnkept(user, mk, others, false); err != nil {
 		return makePrivate{}, err // its end would refuse it, after the pages moved
 	}
-	if err := sps.makePrivatePagesChecked(user, mk); err != nil {
+	if err := sps.makePrivateMoveChecked(user, &mk); err != nil {
 		return makePrivate{}, err
 	}
 	mk.ask = msgMakePrivateAsk.With(sp.Title, pagesSaid(len(mk.paths)), mk.to)
@@ -215,9 +207,47 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 	} else if len(mk.tasks.lists) > 0 {
 		mk.ask = msgMakePrivateListsGo.With(mk.ask, hashNames(mk.tasks.lists), history.Counted(len(mk.tasks.ids), "task", "tasks"))
 	}
-	mk.asked = &shared.AskError{Said: mk.ask, Facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
-		sp.Name, mk.paths, SpaceEntriesText(sp.Entries), mk.tasks.lists, mk.tasks.ids)}
+	mk.ask, mk.asked = sps.makePrivateAsked(mk)
 	return mk, nil
+}
+
+// makePrivateMoveChecked: the folder move of mk's pages (mk.moves, a
+// listing that isn't whole refused in makePrivateAgain, pages or none)
+// as Move folder… checks it (CheckFolderPages), with the yes to its own
+// question (MoveAskPlain), and the links it writes as their words put
+// in mk.plain, for mk's question to list. err: a refusal of the move, or
+// those links can't be worked out, which refuses it too. Nothing to check
+// where the folder is renamed whole, which writes no link plain.
+func (sps *Spaces) makePrivateMoveChecked(user access.Asker, mk *makePrivate) error {
+	if sps.makePrivateRenamesWhole(*mk) {
+		return nil
+	}
+	yes := ""
+	if len(mk.moves) > 0 {
+		ask, plain, err := sps.MoveAskPlain(user, mk.moves)
+		if err != nil {
+			return err
+		}
+		if mk.plain = plain; ask != nil {
+			yes = ask.Digest()
+		}
+	}
+	if len(mk.paths) == 0 {
+		return nil
+	}
+	_, err := sps.CheckFolderPages(user, mk.from, mk.to, yes)
+	return err
+}
+
+// makePrivateAsked: the question of mk (its words so far, mk.ask) with the
+// links its move writes as their words (mk.plain: PlainLinksSaid), and
+// what its yes is to: the space's name, the pages, the member list, the
+// lists and their tasks' ids, and those links.
+func (sps *Spaces) makePrivateAsked(mk makePrivate) (said, *shared.AskError) {
+	sp := mk.space
+	ask := sps.PlainLinksSaid(mk.ask, tasksyntax.NameList(sp.Title), len(mk.paths), mk.plain)
+	return ask, &shared.AskError{Said: ask, Facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q\n",
+		sp.Name, mk.paths, SpaceEntriesText(sp.Entries), mk.tasks.lists, mk.tasks.ids) + sps.PlainLinksFacts(mk.plain)}
 }
 
 // makePrivateFolders: the folder of the space name (at p) that Make
@@ -411,22 +441,43 @@ func soleOwner(sp people.Space, name string) bool {
 }
 
 // privateMoveYes: the yes to the folder move's own question
-// (CheckFolderPages) of mk's pages as they are listed now (moveYes), which
-// the question of making the space private stands for: nobody gains or
-// loses them. A listing that isn't whole is the error.
-func (sps *Spaces) privateMoveYes(mk makePrivate) (string, error) {
+// (CheckFolderPages) of mk's pages as they are listed now (movePlainYes),
+// which the question of making the space private stands for: nobody
+// gains or loses them, and the links it writes as their words are those
+// it listed (mk.plain). A listing that isn't whole is the error.
+func (sps *Spaces) privateMoveYes(user access.Asker, mk makePrivate) (string, error) {
 	moved, err := sps.folderMoves(mk.from, mk.to)
 	if err != nil {
 		return "", err
 	}
-	return sps.moveYes(moved), nil
+	return sps.movePlainYes(user, moved, mk.plain)
+}
+
+// movePlainYes: the yes to the folder move's own question of the pages
+// moved (MoveAskPlain, under user's settings), "" where it asks none,
+// which the question of Share… or Make private stands for: refused
+// where the move would write as their words other links than asked,
+// the ones that question listed, so none goes plain unasked; and where
+// they can't be worked out (MoveAskPlain's err).
+func (sps *Spaces) movePlainYes(user access.Asker, moved map[string]string, asked map[string][]string) (string, error) {
+	ask, plain, err := sps.MoveAskPlain(user, moved)
+	if err != nil {
+		return "", err
+	}
+	if !maps.EqualFunc(plain, asked, slices.Equal[[]string]) {
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgMoveLinksPlainChanged)
+	}
+	if ask == nil {
+		return "", nil
+	}
+	return ask.Digest(), nil
 }
 
 // moveYes: the yes to the folder move's own question (MoveAsk) of
 // the pages moved, each to its new name; "" where it asks none. It
 // stands for no link the move would write plain (MoveWithLinks puts its
-// question again with them), so such a move is refused until Share… and
-// Make private list them in their own questions.
+// question again with them), so a space's end that would is refused
+// until its question lists them.
 func (sps *Spaces) moveYes(moved map[string]string) string {
 	if ask, err := sps.MoveAsk(moved); err == nil && ask != nil {
 		return ask.Digest()
@@ -453,7 +504,7 @@ func (sps *Spaces) moveIntoPrivate(ph shared.PagesHeld, user access.Asker, mk ma
 	if !soleOwner(people.ReadSpace(path, mk.space.Name), user.Name) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateNotAlone, mk.space.Title, user.Name)
 	}
-	yes, err := sps.privateMoveYes(mk)
+	yes, err := sps.privateMoveYes(user, mk)
 	if err != nil {
 		return err
 	}

@@ -277,14 +277,44 @@ func (sh *Shared) plainSaid(ask said, moves map[string]string, plain map[string]
 	}
 	for _, to := range order {
 		title, _, _ := sh.SpaceWords(to)
-		if pages[to] > 1 {
-			ask = askThen(ask, msgMoveAskPlainMany.With(title, plainNamed(links[to])))
-		} else {
-			ask = askThen(ask, msgMoveAskPlain.With(title, plainNamed(links[to])))
-		}
+		ask = plainThen(ask, title, pages[to], links[to])
 	}
 	return ask
 }
+
+// plainThen: ask with plainSaid's sentence after it: links, on one page
+// or several (pages), to pages not everyone in the space titled to sees.
+func plainThen(ask said, to fmt.Stringer, pages int, links []string) said {
+	if pages > 1 {
+		return askThen(ask, msgMoveAskPlainMany.With(to, plainNamed(links)))
+	}
+	return askThen(ask, msgMoveAskPlain.With(to, plainNamed(links)))
+}
+
+// PlainLinksSaid: ask, a question of its own that stands for a move's
+// (Share…, Make private), with plainSaid's sentence of the links the move
+// writes plain (plain, Pages.MoveAskPlain) after it, the space they go to
+// titled to, as it may not be made yet; ask as it is where there are none.
+// pages: how many pages move (one: "it").
+func (sh *Shared) PlainLinksSaid(ask said, to tasksyntax.NameList, pages int, plain map[string][]string) said {
+	var links []string
+	for _, slug := range tasksyntax.SortedKeys(plain) {
+		for _, l := range plain[slug] {
+			if !slices.Contains(links, l) {
+				links = append(links, l)
+			}
+		}
+	}
+	if len(links) == 0 {
+		return ask
+	}
+	return plainThen(ask, to, pages, links)
+}
+
+// PlainLinksFacts: the links a move writes plain (plain, as PlainLinksSaid
+// takes them) as MoveQuestion's facts hold them (plainFacts), so the yes
+// to a question of its own is to them too.
+func (sh *Shared) PlainLinksFacts(plain map[string][]string) string { return plainFacts(plain) }
 
 // plainNamed: links in a row, each cut at 60 characters (…), more than
 // eight the first eight and how many more.

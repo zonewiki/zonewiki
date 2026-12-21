@@ -112,15 +112,25 @@ func (pg *Pages) MoveAsk(moves map[string]string) (*shared.AskError, error) {
 // (shared.MoveQuestion's plain): the question checkReaders puts, which
 // MoveWithLinks puts again of its own reads.
 func (pg *Pages) moveAsk(user access.Asker, moves map[string]string) (*shared.AskError, error) {
+	ask, _, err := pg.MoveAskPlain(user, moves)
+	return ask, err
+}
+
+// MoveAskPlain: moveAsk's question of user's moves (its yes is the one
+// MoveWithLinks takes) and the links it makes plain, by the moving page's
+// slug, each as written, in the order of its text: for a question of
+// its own that lists them (Share…, Make private), whose yes stands for
+// this one. err: the copies can't be planned, or a page can't be read.
+func (pg *Pages) MoveAskPlain(user access.Asker, moves map[string]string) (*shared.AskError, map[string][]string, error) {
 	plan, err := pg.PlanUploads(moves)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	plain, err := pg.movedPlain(user, moves)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return pg.MoveQuestion(moves, plan.copied(), plain), nil
+	return pg.MoveQuestion(moves, plan.copied(), plain), plain, nil
 }
 
 // movedPlain: the links each moving page's text makes plain where the

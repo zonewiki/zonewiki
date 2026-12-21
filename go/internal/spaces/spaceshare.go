@@ -84,7 +84,13 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	if err != nil {
 		return "", err
 	}
-	ask, err := sps.shareAsk(user, sps.PlaceOf(folder+"/x"), sp, moves, held)
+	var plain map[string][]string // the folder renamed whole writes no link plain
+	if !stores {
+		if plain, err = sps.sharePlain(user, sp, moves); err != nil {
+			return "", err
+		}
+	}
+	ask, err := sps.shareAsk(user, sps.PlaceOf(folder+"/x"), sp, moves, held, plain)
 	if err != nil {
 		return "", err
 	}
@@ -98,7 +104,7 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	if err := sps.writeNewSpace(user.Name, sp.Name, sp.Title, sp.Entries); err != nil {
 		return "", err
 	}
-	if err := sps.shareMove(ph, user, folder, to, moves); err != nil {
+	if err := sps.shareMove(ph, user, folder, to, moves, plain); err != nil {
 		if !pagefiles.WrittenAnyway(err) {
 			err = errors.Join(err, sps.UnmakeSpace(user.Name, sp.Name))
 		}
@@ -433,11 +439,12 @@ func (sps *Spaces) shareRefused(user access.Asker, folder, to string, moves map[
 // question (crossingQuestion's words) of the pages moved, from user's
 // private space from, its people worked out from sp's list as typed
 // (ListPeople), "everyone" too; and the task lists that go along, named,
-// their tasks counted (held, shareTasks). Its facts name who sees the
-// pages then besides user, A–Z, and the lists and their tasks' ids, so a
-// yes is to them. An error, nothing asked, where a fact of it can't be
-// read (shareConnections).
-func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space, moves map[string]string, held carriedTasks) (*shared.AskError, error) {
+// their tasks counted (held, shareTasks); and the links the move writes
+// plain (plain, sharePlain: PlainLinksSaid). Its facts name who sees the
+// pages then besides user, A–Z, the lists and their tasks' ids and those
+// links, so a yes is to them. An error, nothing asked, where a fact of it
+// can't be read (shareConnections).
+func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space, moves map[string]string, held carriedTasks, plain map[string][]string) (*shared.AskError, error) {
 	var gain []string
 	for _, n := range sps.ListPeople(sp.Name, sp.Entries).In() {
 		if n != user.Name {
@@ -476,11 +483,12 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 	case len(pages) > 1:
 		ask = shared.MsgMoveAskKeptMany.With(ask, left)
 	}
+	ask = sps.PlainLinksSaid(ask, tasksyntax.NameList(sp.Title), len(pages), plain)
 	if len(held.lists) > 0 {
 		ask = msgShareListsGo.With(ask, hashNames(held.lists), sps.PrivateSpaceTitle(user, from.Space), history.Counted(len(held.ids), "task", "tasks"))
 	}
 	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\nconnections %q\n",
-		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids, conns)}, nil
+		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids, conns) + sps.PlainLinksFacts(plain)}, nil
 }
 
 // shareConnections: the names of user's connections that Share… under
@@ -503,21 +511,39 @@ func (sps *Spaces) shareConnections(user access.Asker) ([]string, error) {
 	return names, nil
 }
 
+// sharePlain: the links Share…'s move of moves into the space sp would
+// write as their words (MoveAskPlain), asked as shareMove asks it, under
+// the latest settings with sp's file in as though written (WithSpace),
+// before anything is: what Share…'s question lists. err: they can't be
+// worked out (a page that can't be read), which refuses Share….
+func (sps *Spaces) sharePlain(user access.Asker, sp people.Space, moves map[string]string) (map[string][]string, error) {
+	if len(moves) == 0 {
+		return nil, nil
+	}
+	user.Under = sps.LatestSettings().WithSpace(sp)
+	_, plain, err := sps.MoveAskPlain(user, moves)
+	return plain, err
+}
+
 // shareMove: the pages of Share… (moves: folder's under to) moved as Move
 // folder… moves them (MoveFolderPages), its checks asked before
 // (shareRefused): links following, uploads shown copied. user is asked
 // under the settings with the made space in (LatestSettings, put in
 // effect only once the request ends), so its links follow as they would
-// into that space made before.
-func (sps *Spaces) shareMove(ph shared.PagesHeld, user access.Asker, folder, to string, moves map[string]string) error {
+// into that space made before. Its yes is the move's own question's,
+// which Share…'s stands for where it listed the links the move writes
+// as their words (asked, sharePlain): any other refuses it (movePlainYes).
+func (sps *Spaces) shareMove(ph shared.PagesHeld, user access.Asker, folder, to string, moves map[string]string, asked map[string][]string) error {
 	if len(moves) == 0 {
 		return nil
 	}
 	user.Under = sps.LatestSettings()
+	yes, err := sps.movePlainYes(user, moves, asked)
+	if err != nil {
+		return err
+	}
 	paths, _, _ := sps.FolderHolds(folder)
-	// The yes to the move's question as Share… stands for it: none to a
-	// link it would write plain, which Share…'s question doesn't list yet.
-	_, _, _, err := sps.MoveFolderPages(ph, user, folder, to, "", sps.moveYes(moves), paths)
+	_, _, _, err = sps.MoveFolderPages(ph, user, folder, to, "", yes, paths)
 	_, err = pagespkg.Partly(err)
 	return err
 }
