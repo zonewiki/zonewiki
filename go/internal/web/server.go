@@ -485,6 +485,23 @@ func ListenName(ln net.Listener) string {
 // policy; then visitors', viewers', usage, stalls): what HTTPServer serves,
 // and what a test serves as it is.
 func (sv *Server) NewHandler() http.Handler {
+	return sv.requestChecks(sv.signedInGates(sv.routes()))
+}
+
+// requestChecks: what every request passes before who asks is known
+// (stalls, the OAuth log, checks), then next.
+func (sv *Server) requestChecks(next http.Handler) http.Handler {
+	return noStalls(sv.oauthLog(sv.checks(next)))
+}
+
+// signedInGates: the gates past the login gate, around the routes mux
+// (mail, visitors, usage, viewers).
+func (sv *Server) signedInGates(mux *http.ServeMux) http.Handler {
+	return sv.emailGate(mux, sv.visitorGate(mux, sv.usageGate(mux, gzipTasks(sv.viewerGate(mux)))))
+}
+
+// routes: every route of the wiki, each with the gates it needs.
+func (sv *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", sv.home)
 	mux.HandleFunc("GET /login", sv.login)
@@ -524,7 +541,7 @@ func (sv *Server) NewHandler() http.Handler {
 	sv.oauthRoutes(mux)
 	sv.importRoutes(mux)
 	sv.gettingStartedRoutes(mux)
-	return noStalls(sv.oauthLog(sv.checks(sv.emailGate(mux, sv.visitorGate(mux, sv.usageGate(mux, gzipTasks(sv.viewerGate(mux))))))))
+	return mux
 }
 
 // emailExempt: the routes a user signed in without a confirmed mail

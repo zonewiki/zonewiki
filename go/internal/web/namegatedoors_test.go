@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/wiki/wikitest"
@@ -35,6 +36,27 @@ var probeDoorsInto = map[string]spacedDoorsProbe{
 	},
 	"POST /link-new#into": spacedDoorsForm("/link-new", func(a spacedDoorsAim) url.Values {
 		return url.Values{"slug": {a.Rel + "-new"}, "on": {a.Main}}
+	}),
+	// The page view's and the editor's dialogs, opened with a typed name
+	// in the query (a note's append and promote are asked of the main
+	// page: no asker here has a note).
+	"GET /page/{slug...}#rename_name": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/page/" + a.Main + "?rename_name=" + url.QueryEscape(a.Rel+"-renamed")
+	}),
+	"GET /page/{slug...}#append_page": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/page/" + a.Main + "?append_page=" + url.QueryEscape(a.Rel)
+	}),
+	"GET /page/{slug...}#promote_to": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/page/" + a.Main + "?promote_to=" + url.QueryEscape(a.Folder+"/promoted") + "&promote_link=" + url.QueryEscape(a.Rel)
+	}),
+	"GET /page/{slug...}#old_at": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/page/" + a.Main + "?old_copy=kept&old_at=" + url.QueryEscape(a.Rel)
+	}),
+	"GET /edit/{slug...}#on": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/edit/" + a.Main + "?on=" + url.QueryEscape(a.Rel)
+	}),
+	"GET /edit/{slug...}#link": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/edit/" + a.Main + "?link=" + url.QueryEscape(a.Rel) + "&on=" + url.QueryEscape(a.Rel)
 	}),
 }
 
@@ -129,12 +151,17 @@ func probeDoorsThere(data string) map[string]bool {
 }
 
 // No web door tells a made space from a listed one not made, or from
-// none, to who sees none of them (bob, and alice's connection given the
-// main space alone): every row of the doors' probe, and the rows aimed
+// none, to who sees none of them (bob; alice signed in as her connection
+// given the main space alone would be, probetest.Narrowed, which no
+// session is but the doors are asked as; and that connection's bearer,
+// which only the file doors take, the rest answering it a login): every row of the doors' probe, and the rows aimed
 // into a place, answer alike at the three states of each of the probe's
 // triples, in status, every header and the whole body after the place's
 // name is swapped out; no store is asked of the place, no file changes
-// and no folder appears.
+// and no folder appears. A form's for names a private space of its
+// asker's alone (private:<name>), so the rows that take one name alice's
+// private places as narrowed alice asks them, and bob's own, none made,
+// as bob does.
 func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 	wk, pr := wikitest.ProbeWiki(t)
 	side := spacedDoorsSideOf(t, wk, place.SpaceStores)
@@ -144,18 +171,21 @@ func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	side.bearer = tokens.Access
+	sv := web(wk)
+	narrowed := sv.requestChecks(probeDoorsNarrowed(sv.signedInGates(sv.routes())))
 	data := wk.Store.Cfg.Data
 	rows := maps.Clone(spacedDoorsRows)
 	maps.Copy(rows, probeDoorsInto)
 	files, there := wikitest.DoorsFiles(t, wk), probeDoorsThere(data)
+	reached, rowsAsked := 0, 0 // rows the narrowed asker got past the login gate with
 	for _, tr := range probetest.Triples {
 		aims := probeDoorsAims(t, data, tr)
 		for _, key := range slices.Sorted(maps.Keys(rows)) {
-			for _, who := range []string{"bob", "conn"} {
+			for _, who := range []string{"bob", "narrowed", "conn"} {
 				var answers, asked []string
 				ask := func() {
 					for _, a := range aims {
-						w, req := probeDoorsAsk(t, side, rows[key], key, who, a)
+						w, req := probeDoorsAsk(t, side, narrowed, rows[key], key, who, a)
 						answers, asked = append(answers, probeDoorsAnswer(w, a)), append(asked, req)
 					}
 				}
@@ -163,6 +193,12 @@ func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 					ask()
 				} else {
 					pr.Unseen(ask)
+				}
+				if who == "narrowed" {
+					rowsAsked++
+					if !strings.Contains(answers[0], "Location: /login") && !strings.HasPrefix(answers[0], "Unauthorized") {
+						reached++
+					}
 				}
 				if asked[0] == asked[1] && asked[0] == asked[2] {
 					continue // a row that names no place here (a task by an id no task has): its answers follow the asker's own writes
@@ -173,6 +209,9 @@ func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 				}
 			}
 		}
+	}
+	if reached < rowsAsked*9/10 {
+		t.Errorf("the narrowed asker got past the login gate at %d of %d rows", reached, rowsAsked)
 	}
 	if now := wikitest.DoorsFiles(t, wk); !maps.Equal(files, now) {
 		paths, _ := spacedDoorsChanged(data, files, now, nil)
@@ -187,9 +226,21 @@ func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 	}
 }
 
-// probeDoorsAsk: the probe row asked at a as who ("conn" the bearer's):
-// its answer, and what was asked (path and body).
-func probeDoorsAsk(t *testing.T, s *spacedDoorsSide, row spacedDoorsProbe, key, who string, a spacedDoorsAim) (*httptest.ResponseRecorder, string) {
+// probeDoorsNarrowed: next asked by alice as probetest.Narrowed, her
+// connection given the main space alone, past the login gate.
+func probeDoorsNarrowed(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if userOf(r).Name == probetest.Narrowed.Name {
+			r = withAsker(r, probetest.Narrowed, "")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// probeDoorsAsk: the probe row asked at a as who ("conn" the bearer's,
+// "narrowed" alice's session through narrowed): its answer, and what was
+// asked (path and body).
+func probeDoorsAsk(t *testing.T, s *spacedDoorsSide, narrowed http.Handler, row spacedDoorsProbe, key, who string, a spacedDoorsAim) (*httptest.ResponseRecorder, string) {
 	t.Helper()
 	req := row(a)
 	if a.Addr == "~alice" { // spacedDoorsList names her home's list as she does, private/general: bob's own
@@ -211,12 +262,44 @@ func probeDoorsAsk(t *testing.T, s *spacedDoorsSide, row spacedDoorsProbe, key, 
 	if ctype != "" {
 		r.Header.Set("Content-Type", ctype)
 	}
-	if who == "conn" {
+	h := s.h
+	switch who {
+	case "conn":
 		r.Header.Set("Authorization", "Bearer "+s.bearer)
-	} else {
+	case "narrowed":
+		r.Header.Set("Cookie", gateSession(t, s.wk, probetest.Narrowed.Name).String())
+		h = narrowed
+	default:
 		r.Header.Set("Cookie", gateSession(t, s.wk, who).String())
 	}
 	w := httptest.NewRecorder()
-	s.h.ServeHTTP(w, r)
+	h.ServeHTTP(w, r)
 	return w, fmt.Sprint(req.path, req.form, req.upload, req.json, req.raw) // fmt sorts a map's keys
+}
+
+// A view of a place its asker doesn't see is in no module of the place's
+// (notes, private, spaces): bob's view of a page at each state of the
+// probe's triples, and of a note in each home, is the wiki's; alice's
+// connection given the main space alone's too.
+func TestAnUnseenPlacesViewIsTheWikis(t *testing.T) {
+	wk, _ := wikitest.ProbeWiki(t)
+	sv := web(wk)
+	for _, tr := range probetest.Triples {
+		for _, f := range tr.States() {
+			at := []string{f + "/" + probetest.Page}
+			if strings.HasSuffix(f, "/home") {
+				at = append(at, f+"/2026-12-21_10-00-00_"+probetest.Page)
+			}
+			for _, slug := range at {
+				for _, view := range []string{"/page/", "/history/"} {
+					for who, as := range map[string]asker.Asker{"bob": probetest.Bob, "narrowed alice": probetest.Narrowed} {
+						rq := sv.newReq(withAsker(httptest.NewRequest("GET", view+slug, nil), as, ""))
+						if got := sv.currentModule(rq); got != "wiki" {
+							t.Errorf("%s's %s%s is in the module %q, not the wiki's", who, view, slug, got)
+						}
+					}
+				}
+			}
+		}
+	}
 }

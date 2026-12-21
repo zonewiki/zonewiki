@@ -117,11 +117,11 @@ func (sv *Server) badPageName(w http.ResponseWriter, slug string) {
 	http.Error(w, cmp.Or(why.String(), "Bad Request"), http.StatusBadRequest)
 }
 
-// refuseName: badPageName for a name NameRefused refuses, answered before
+// refuseUnsafeName: badPageName for a name NameRefused refuses, answered before
 // whose the page is is asked (the doors that read a page's past ask that
 // first): it depends on the name alone, so every door says it alike.
 // False: go ahead.
-func (sv *Server) refuseName(w http.ResponseWriter, slug string) bool {
+func (sv *Server) refuseUnsafeName(w http.ResponseWriter, slug string) bool {
 	_, refused := pagefiles.NameRefusedIn(sv.wk.Store.Layout(), slug)
 	if refused {
 		sv.badPageName(w, slug)

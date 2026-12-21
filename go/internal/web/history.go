@@ -140,7 +140,7 @@ func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *shared.
 
 func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if sv.refuseName(w, slug) {
+	if sv.refuseUnsafeName(w, slug) {
 		return
 	}
 	if sv.refusePast(w, r, rq, slug) {
@@ -222,7 +222,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *shared.
 		http.NotFound(w, r)
 		return "", "", "", nil, false
 	}
-	if sv.refuseName(w, slug) {
+	if sv.refuseUnsafeName(w, slug) {
 		return "", "", "", nil, false
 	}
 	switch {
