@@ -137,7 +137,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 		b, _ := json.MarshalIndent(v, "", "  ")
 		storeByHandAt(t, cn, f, string(b)+"\n")
 	}
-	if err := storeCommit(t, cn, "carol", "Hand edit", filepath.Dir(team)); err != nil {
+	if err := moveLandingCommit(t, cn, "carol", "Hand edit", filepath.Dir(team)); err != nil {
 		t.Fatal(err)
 	}
 	before := pastContentChangesSay(cn, "bob")
@@ -153,6 +153,17 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	if !strings.Contains(moveLandingDevList(t, cn), "[[/dev/x9]]") {
 		t.Error("dev's task link isn't re-pointed")
 	}
+}
+
+// moveLandingCommit: user's commit of what storeByHandAt put at path (a
+// file or folder, absolute): storeCommit on git; nothing on the SQLite
+// store, where storeByHandAt landed it already (and path isn't on disk,
+// so storeCommit would remove it).
+func moveLandingCommit(t *testing.T, cn *Content, user, message, path string) error {
+	if store.OpenerInUse() != nil {
+		return nil
+	}
+	return storeCommit(t, cn, user, message, path)
 }
 
 // moveLandingDevList: the text of dev's task files (its lists' open
@@ -177,7 +188,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	team := moveLandingDevTask(t, ph, cn)
 	storeByHandAt(t, cn, team, "{not json\n")
-	if err := storeCommit(t, cn, "carol", "Break", team); err != nil {
+	if err := moveLandingCommit(t, cn, "carol", "Break", team); err != nil {
 		t.Fatal(err)
 	}
 	// The bad file's own links can't be looked at: said (linkErrors), the
@@ -196,7 +207,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 		t.Fatalf("dev's files: %v", devs)
 	}
 	storeByHandAt(t, cn, devs[0], "{not json\n")
-	if err := storeCommit(t, cn, "carol", "Break dev", devs[0]); err != nil {
+	if err := moveLandingCommit(t, cn, "carol", "Break dev", devs[0]); err != nil {
 		t.Fatal(err)
 	}
 	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x9"), layouttest.Space("dev", "x8"), func() {}); err == nil || moveLandingFile(cn, layouttest.Space("dev", "x8.md")) == "" {

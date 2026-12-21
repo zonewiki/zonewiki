@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,24 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 )
+
+// cutTempsMainRepo: the folder (a rel of the wiki, "" its top) of the
+// repository main's pages are kept in: main's own on git, the one at the
+// top where the store keeps the wiki whole (SQLite).
+func cutTempsMainRepo(t *testing.T, cn *Content) string {
+	t.Helper()
+	repos, err := cn.Store.Repositories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range repos {
+		if r.Key == "main" || r.Key == "" {
+			return r.Folder
+		}
+	}
+	t.Fatalf("no repository keeps main: %+v", repos)
+	return ""
+}
 
 // cutTempsOld: rel's file in the wiki made older than a start an hour ago,
 // as a write a kill cut off before that start left it.
@@ -29,10 +48,10 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 		t.Skip("root reads and writes any folder")
 	}
 	cn := importOpContent(t)
-	rel := "main/.git/objects/pack/tmp_pack_stuck" // main's repository: none at the top
+	rel := path.Join(cutTempsMainRepo(t, cn), ".git/objects/pack/tmp_pack_stuck")
 	putFile(t, cn, rel, []byte("half"))
 	cutTempsOld(t, cn, rel)
-	packs := filepath.Join(cn.Cfg.Data, "main", ".git", "objects", "pack")
+	packs := filepath.Join(cn.Cfg.Data, filepath.FromSlash(path.Dir(rel)))
 	for mode, want := range map[os.FileMode]string{0o555: "can't take away " + filepath.Join(packs, "tmp_pack_stuck"), 0: "can't read " + packs} {
 		if err := os.Chmod(packs, mode); err != nil {
 			t.Fatal(err)

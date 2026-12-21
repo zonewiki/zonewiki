@@ -5,7 +5,6 @@ import (
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -25,11 +24,15 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	old := cn.Store
 	cn.Store, cn.Access.Store = st, st
 	t.Cleanup(func() { cn.Store, cn.Access.Store = old, old })
-	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SharedOwner()), "t1"), "a.png")))
+	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(st.Layout().OwnerFolder(taskmodel.SharedOwner()), "t1"), "a.png")))
 	storeByHandAt(t, cn, from, "a") // in the swapped store, cn's now
 	writes, _, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
-	to := layouttest.TaskUpload(place.OneStore.OwnerFolder(taskmodel.SpaceOwner("dev")), "t1", "a.png") // NewIn's store is a new wiki's: one store
-	if err != nil || len(writes) != 1 || writes[0].Rel != to || !writes[0].MayFail {
+	to := layouttest.TaskUpload(st.Layout().OwnerFolder(taskmodel.SpaceOwner("dev")), "t1", "a.png") // NewIn's store is a new wiki's: one store on git
+	moved := len(writes) == 1 && writes[0].MayFail                                                   // git's: a move of the file
+	if store.OpenerInUse() != nil {                                                                  // SQLite's: its copy, the old one removed
+		moved = len(writes) == 2 && writes[1].Rel == storeRel(cn, from) && writes[1].Body == nil
+	}
+	if err != nil || !moved || writes[0].Rel != to {
 		t.Errorf("the carry is %+v, %v, want the move of a.png to %s: the hook doesn't see the swapped store's file, it isn't this content's", writes, err, to)
 	}
 }

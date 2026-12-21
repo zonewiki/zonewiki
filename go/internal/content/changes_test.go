@@ -227,8 +227,11 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/board", "", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	said := pastContentChangesSay(cn, "bob")
-	if !strings.Contains(said, "Move list #board to the main space") || strings.Contains(said, "dev") {
+	said, want := pastContentChangesSay(cn, "bob"), "Move list #board to the main space"
+	if store.OpenerInUse() != nil {
+		want = "Change tasks" // SQLite's one commit wrote dev's registry too: Zonewiki's words (CommitSaid)
+	}
+	if !strings.Contains(said, want) || strings.Contains(said, "dev") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 }
@@ -250,8 +253,11 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustList(t, ph, cn, "bob", "beds", false)
-	said := pastContentChangesSay(cn, "bob")
-	if !strings.Contains(said, "Move list #beds out to another space") || strings.Contains(said, "dev") || strings.Contains(said, "plots") {
+	said, want := pastContentChangesSay(cn, "bob"), "Move list #beds out to another space"
+	if store.OpenerInUse() != nil {
+		want = "Change tasks" // SQLite's one commit wrote dev's registry too: Zonewiki's words
+	}
+	if !strings.Contains(said, want) || strings.Contains(said, "dev") || strings.Contains(said, "plots") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 }
@@ -333,6 +339,7 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 // the space.
 func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	t.Parallel()
+	storeOnDiskOnly(t, "a revert by hand in main's git repository")
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "beds", false)

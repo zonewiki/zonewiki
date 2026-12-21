@@ -408,6 +408,7 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 // offered from, and an undo of it is refused, as before.
 func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 	t.Parallel()
+	storeOnDiskOnly(t, "an empty commit made by hand in main's git repository")
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
 	pastContentCommitPage(t, cn, "main/p.md", "# P\n", "Create p")
