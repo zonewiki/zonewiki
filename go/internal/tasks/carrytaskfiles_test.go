@@ -31,8 +31,10 @@ func TestACarriedTasksFilesGoToItsNewSpaceOnly(t *testing.T) {
 }
 
 // A file of the same name already in the new space's folder (an upload
-// since) stays untouched: the carried one fails alone and stays where it
-// was, and the task's move goes ahead.
+// since, or one left there by hand) is never lost: the move across
+// stores keeps it beside under a free name (scan-2.png), the carried
+// one takes its name, nothing stays where it was, and the task's move
+// goes ahead (shared.carriedUpload).
 func TestACarryOntoAFileThereLeavesItAndMovesTheTask(t *testing.T) {
 	t.Parallel()
 	cn, id, folder := carryTaskWiki(t)
@@ -45,11 +47,14 @@ func TestACarryOntoAFileThereLeavesItAndMovesTheTask(t *testing.T) {
 	if err := carryToGarden(t, cn, id); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, there); got != "newer" {
-		t.Errorf("the file there holds %q, want it untouched", got)
+	if got := storeFile(t, cn, filepath.Join(folder(garden), layouttest.Uploads(""), "scan-2.png")); got != "newer" {
+		t.Errorf("the file there, kept beside, holds %q", got)
 	}
-	if got := storeFile(t, cn, filepath.Join(folder(taskmodel.SharedOwner()), layouttest.Uploads(""), "scan.png")); got != "scan" {
-		t.Errorf("the carried file holds %q where it was", got)
+	if got := storeFile(t, cn, there); got != "scan" {
+		t.Errorf("the carried file holds %q, want it under its name", got)
+	}
+	if left := x1Under(t, cn, folder(taskmodel.SharedOwner())); left != nil {
+		t.Errorf("left where it was: %v", left)
 	}
 	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != garden {
 		t.Errorf("the task: %+v, want it in garden", task)

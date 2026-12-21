@@ -73,7 +73,10 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 // there makes the folder hers again (TestAPlainListNameInAPrivateSpaceIsTheSpaces).
 func TestAPlainListNameInAPrivateSpaceWithAnUnreadableFileIsNoList(t *testing.T) {
 	t.Parallel()
-	for _, how := range []string{"unparsable", "file unreadable", "folder unreadable", "empty folder made unreadable", "spaces' folder unreadable"} {
+	// "empty folder made unreadable" (the file removed first) is the old
+	// layout's: a private space's folder was in its user's home, and with
+	// the file gone it was hers again; now that space has no store at all.
+	for _, how := range []string{"unparsable", "file unreadable", "folder unreadable", "spaces' folder unreadable"} {
 		t.Run(how, func(t *testing.T) { listsContentPlainNameUnderABrokenFile(t, how) })
 	}
 }
@@ -83,7 +86,7 @@ func TestAPlainListNameInAPrivateSpaceWithAnUnreadableFileIsNoList(t *testing.T)
 // there her own list, though the count of files is the same (none).
 func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	t.Parallel()
-	cn := testTasks(t, map[string]string{layouttest.Own("alice", "journal/day"): "# Day\n\n[[tasks: list=todo]]\n"})
+	cn := testTasks(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 	withUsers(t, cn, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "todo", true)
@@ -94,7 +97,7 @@ func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	}
 	listsContentUnreadable(t, filepath.Dir(file))
 	cn.TakeSpacesNow()
-	alice, day := access.AsUser("alice"), layouttest.Own("alice", "journal/day")
+	alice, day := access.AsUser("alice"), layouttest.Private("alice", "journal", "day")
 	if l, ok := cn.ListOnPage("todo", day, cn.TaskLists(alice)); ok {
 		t.Fatalf("unreadable: the plain name is %+v", l)
 	}
@@ -127,7 +130,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	if l, ok := cn.TaskLists(alice)[ref]; !ok || l.Owner != listsContentJournalOwner {
 		t.Errorf("the new list: %+v %v", l, ok)
 	}
-	if !storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.ListsFile(layouttest.Own("alice", "journal")))) {
+	if !storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.ListsFile(layouttest.Private("alice", "journal")))) {
 		t.Error("not kept in the journal's folder")
 	}
 	if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "errands") {

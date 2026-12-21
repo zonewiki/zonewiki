@@ -78,7 +78,8 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 }
 
 // The API's task says its space, for a space's task: what a snapshot of it
-// carries back.
+// carries back. On a repository per space the main space's task says
+// "main" too, the space its texts' links resolve from.
 func TestAnAPITaskSaysItsSpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -88,7 +89,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 	}
 	inSpace := newTestTask(t, ph, cn, "alice", "In the space", false, "list", "dev/devplans")
 	inMain := newTestTask(t, ph, cn, "alice", "In the main space", false)
-	for task, want := range map[*access.Task]string{inSpace: `"space":"dev"`, inMain: ""} {
+	for task, want := range map[*access.Task]string{inSpace: `"space":"dev"`, inMain: `"space":"main"`} {
 		b, err := json.Marshal(APITask{Task: task, Cn: cn})
 		if err != nil {
 			t.Fatal(err)
@@ -211,10 +212,10 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 	if l, ok := cn.ListOnPage("plans", layouttest.Space("dev", "notes"), lists); !ok || l.Owner != dev {
 		t.Errorf("plans on a page of dev: %+v", l)
 	}
-	if l, ok := cn.ListOnPage("plans", "index", lists); ok {
+	if l, ok := cn.ListOnPage("plans", "main/index", lists); ok {
 		t.Errorf("plans on the home page is %q's", l.Owner)
 	}
-	if l, ok := cn.ListOnPage("dev/plans", "index", lists); !ok || l.Owner != dev {
+	if l, ok := cn.ListOnPage("dev/plans", "main/index", lists); !ok || l.Owner != dev {
 		t.Errorf("dev/plans on the home page: %+v", l)
 	}
 	mustList(t, ph, cn, "alice", "board", false)
@@ -373,8 +374,10 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	if got := x1Pending(t, cn, layouttest.Space("dev", "plans.md"), layouttest.Own("alice")); got != "" {
 		t.Errorf("left uncommitted:\n%s", got)
 	}
-	if got := x1Subjects(t, cn); strings.Contains(got, "Move list") || strings.Contains(got, "Re-point") {
-		t.Errorf("committed:\n%s", got)
+	for _, c := range listRenameLandingVersions(t, cn) { // every store's
+		if strings.Contains(c.Message, "Move list") || strings.Contains(c.Message, "Re-point") {
+			t.Errorf("committed: %s", c.Message)
+		}
 	}
 	for rel, want := range map[string]string{layouttest.Space("dev", "plans.md"): "main/board", layouttest.Own("alice", "mine.md"): "list=board)"} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); !strings.Contains(got, want) {

@@ -41,7 +41,9 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "plans", false, false, "shared", ""); err == nil {
 		t.Error("a list made in the space shared")
 	}
-	for _, o := range []access.Owner{taskmodel.UserOwner("alice"), taskmodel.SharedOwner(), space} {
+	// On a repository per space the group shared has no store, so no general
+	// of its own can be there to take the main space's ref.
+	for _, o := range []access.Owner{taskmodel.UserOwner("alice"), taskmodel.SharedOwner()} {
 		listsContentMakeGeneral(t, cn, o)
 	}
 	lists := cn.TaskLists(access.AsUser("alice"))
@@ -51,7 +53,7 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 	if l, ok := lists["shared/general"]; ok {
 		t.Errorf("shared/general is %q's", l.Owner)
 	}
-	if l, ok := cn.ListOnPage("general", "index", lists); !ok || !l.Owner.Shared() {
+	if l, ok := cn.ListOnPage("general", "main/index", lists); !ok || !l.Owner.Shared() {
 		t.Errorf("list=general on the home page is %q's", l.Owner)
 	}
 	for ref, l := range lists {

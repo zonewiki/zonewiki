@@ -290,8 +290,8 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
 			}
 			cn := testTasks(t, map[string]string{"main/index": "# Home\n"})
 			withUsers(t, cn, "alice")
-			writeSpace(t, cn, "garden", "members = alice:owns\n") // a space's folder a task's files may go to
-			cn.PageStore()                                        // opened before the first look
+			writeSpace(t, cn, "garden", "members = alice:owns\n")                                   // a space's folder a task's files may go to
+			storeLand(t, cn, "alice", "Garden", map[string]string{"garden/index.md": "# Garden\n"}) // its store made by its first write, not by hand
 			run(t, cn)
 		})
 	}
@@ -460,7 +460,7 @@ func listsContentOrdinaryGeneralYes(t *testing.T, op func(yes string) error) err
 
 func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 	{
-		cn := testTasks(t, map[string]string{layouttest.Own("alice", "journal/day"): "# Day\n\n[[tasks: list=todo]]\n"})
+		cn := testTasks(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 		withUsers(t, cn, "alice", "bob")
 		ph := sharedtest.HoldPages(t, cn)
 		mustList(t, ph, cn, "alice", "todo", true)
@@ -483,7 +483,7 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 			listsContentUnreadable(t, cn.StatePath(people.SpaceFilesDir))
 		}
 		cn.TakeSpacesNow()
-		alice, day := access.AsUser("alice"), layouttest.Own("alice", "journal/day")
+		alice, day := access.AsUser("alice"), layouttest.Private("alice", "journal", "day")
 		if l, ok := cn.ListOnPage("todo", day, cn.TaskLists(alice)); ok {
 			t.Errorf("%s: the plain name is %+v", how, l)
 		}
@@ -496,7 +496,7 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 		if _, err := cn.CreateListOp(ph, alice, "errands", true, false, "journal", ""); err == nil {
 			t.Errorf("%s: a list is made in the space", how)
 		}
-		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Own("alice", "journal")))); err == nil {
+		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Private("alice", "journal")))); err == nil {
 			t.Errorf("%s: written into the space's folder", how)
 		}
 		if l, ok := cn.ListOnPage("todo", layouttest.Own("alice", "note"), cn.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
@@ -1634,6 +1634,9 @@ func x1Pending(t *testing.T, cn *Tasks, rels ...string) string {
 		var b strings.Builder
 		for _, rel := range rels {
 			key, inner, ok := place.StoreOf(place.SpaceStores, rel)
+			if k, _, whole := place.StoreOf(place.SpaceStores, rel+"/x"); !ok && whole && k == rel {
+				key, inner, ok = k, ".", true // a store's whole folder
+			}
 			if !ok {
 				t.Fatalf("x1Pending: %q is in no store", rel)
 			}
