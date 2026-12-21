@@ -137,6 +137,8 @@ func TestGolden(t *testing.T) {
 		check("page_link_targets", text, targets, c["page_link_targets"])
 		check("md_link_misses", text, pages.MdLinkMisses(text, from, func(string) bool { return true }, func(rel string) bool { return rel == "folder/a" || rel == "x" }), c["md_link_misses"])
 		check("rewrite_page_links", text, wk.Pages.RewritePageLinks(text, "main/folder/a", "main/other/b", "main/"+slug, ""), c["rewrite_page_links"])
+		// Recorded on one store, where /page/x was main/x; on stores per space it
+		// is no page of main's, so its two such cases keep their /page/x.
 		check("rewrite_to_section", text, wk.Pages.RewritePageLinks(text, "main/x", "main/y", "main/"+slug, "New Heading"), c["rewrite_to_section"])
 		rebased, _ := wk.Pages.RebaseLinks(text, "main/"+slug, "main/moved/page", map[string]string{"main/folder/a": "main/z/a"})
 		check("rebase_links", text, rebased, c["rebase_links"])
