@@ -480,7 +480,8 @@ func formatSwitchMainIn(dir string, args ...string) int {
 // a space it added to the old .zone would go to the archive with it. So
 // is one on a copy whose journal was lost (store.FormatCutOffIn). The
 // user commands that write other files of .zone than the settings file
-// (an invite's or a reset's link, a removal's note) are refused alike.
+// (an invite's or a reset's link, a removal's note) are refused alike,
+// and so is an export, which would copy a half-switched folder.
 func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, true)
 	if code := userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, strings.NewReader("password\npassword\n"), io.Discard, io.Discard); code != 0 {
@@ -499,6 +500,10 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 		if code := userMain(wiki.NewWiki(), args, getenv, strings.NewReader(""), io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format --unserved again") {
 			t.Errorf("user %s: exit %d: %s", args[0], code, errs.String())
 		}
+	}
+	errs.Reset()
+	if code := exportMain(wiki.NewWiki(), []string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, getenv, io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format --unserved again") {
+		t.Errorf("export: exit %d: %s", code, errs.String())
 	}
 	formatFrameSame(t, cut, formatStageSnapshot(t, dir))
 	lost, lostEnv := formatSwitchCopy(t, dir)

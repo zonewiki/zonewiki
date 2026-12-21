@@ -212,7 +212,9 @@ func exportWiki(wk *wiki.Wiki, r *exportRun, getenv func(string) string) error {
 }
 
 // openWiki: the wiki in ZONE_DATA, which an export needs git and a
-// repository for. The wiki's config is set here, so a command run twice
+// repository for, and no format cut off in its switch
+// (store.FormatCutOffIn: a half-switched folder, which only zonewiki
+// format may open). The wiki's config is set here, so a command run twice
 // (the tests) works on the folder it was given the second time.
 func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	c, err := wk.Store.LoadWiki(getenv)
@@ -220,6 +222,9 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 		return err
 	}
 	wk.Store.Cfg = c
+	if err := store.FormatCutOffIn(c.Data); err != nil {
+		return err
+	}
 	if err := wk.Store.OtherStoreError(); err != nil { // as the start
 		return err
 	}
