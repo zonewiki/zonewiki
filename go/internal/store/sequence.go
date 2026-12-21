@@ -217,7 +217,7 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 // (removed only where every part is in place, as closeSequence says; a
 // gain after them still pending, for the start; the start logs it,
 // OpenSequences lists it). A note that
-// fails stops before the next part.
+// fails stops before the next part (unnoted).
 func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceIntent, parts []seqPart) error {
 	failed := false
 	var held []error // what the parts made with an error said: not committed, a loss left or pending
