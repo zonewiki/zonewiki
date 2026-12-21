@@ -2486,7 +2486,7 @@ var layerMembersToday = map[string]bool{
 	". Store.LoadWiki":                           true,
 	". Store.OwnerError":                         true, // export and import check the folder's owner as the start does (WikiFolderError)
 	". Store.TakeFolder":                         true, // export and import take the wiki's folder as the start does (design-6e section 3): the layout its files say, a check, no access
-	". Store.ScanStores":                         true, // export reads a wiki's stores per space from its folders as the start does, to clone each: folders, no access
+	". Store.StartStores":                        true, // export puts a wiki's settings in effect and reads its stores per space from its folders as the start does, to clone each: folders, no access
 	". Store.OtherStoreError":                    true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
 	". Store.Layout":                             true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
 	". Store.Repositories":                       true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given

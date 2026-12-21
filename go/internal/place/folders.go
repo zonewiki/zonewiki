@@ -156,11 +156,11 @@ func (l StoreLayout) SpacesFolderKept() (string, bool) {
 }
 
 // spacedFolder: folder where it is a store's key under SpaceStores other
-// than main's (spaceKey): the folder of a made space, a user's personal
+// than main's (IsStoreKey): the folder of a made space, a user's personal
 // space or a private space; false for any other ("", "spaces", "Dev",
 // "~//home", main).
 func spacedFolder(folder string) (string, bool) {
-	if folder == MainSpaceName || !spaceKey(folder) {
+	if folder == MainSpaceName || !IsStoreKey(folder) {
 		return "", false
 	}
 	return folder, true
@@ -293,14 +293,14 @@ func (l StoreLayout) OwnerFolder(owner taskmodel.Owner) string {
 // files them (FolderOwner); under SpaceStores the owner whose space's key
 // the folder is, as spelled (main the shared owner's, ~/<user>/home the
 // user's own), false for any folder that is no owner's key. Every key
-// spaceKey takes is one OwnerSpace gives that owner (the shared one's
+// IsStoreKey takes is one OwnerSpace gives that owner (the shared one's
 // main, a group's its name, a user's ~/<user>/home, a private space's
 // its folder), so the owner is read from the key's names alone.
 func (l StoreLayout) FolderOwner(folder string) (taskmodel.Owner, bool) {
 	if l == OneStore {
 		return oneStoreFolderOwner(folder)
 	}
-	if l != SpaceStores || !spaceKey(folder) {
+	if l != SpaceStores || !IsStoreKey(folder) {
 		return taskmodel.Owner{}, false
 	}
 	var o taskmodel.Owner

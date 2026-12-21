@@ -254,10 +254,12 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 }
 
 // takeStores: a wiki kept in a store per space has its stores read from
-// its folders (ScanStores), judged by its settings put in effect (the
-// registry: which folders are its spaces). Settings that can't be read
-// refuse, as a scan that fails does: never a wiki of fewer stores than
-// it has. A wiki kept whole needs neither.
+// its folders, judged by its settings put in effect (Store.StartStores;
+// the registry: which folders are its spaces). Settings that can't be
+// read refuse, as a scan that fails does, and so do folders holding a
+// repository no space or user in the settings has, which the archive
+// would leave out: never a wiki of fewer stores than it has. A wiki kept
+// whole needs neither.
 func takeStores(wk *wiki.Wiki) error {
 	if wk.Store.Layout() != place.SpaceStores {
 		return nil
@@ -266,8 +268,16 @@ func takeStores(wk *wiki.Wiki) error {
 	if err != nil {
 		return fmt.Errorf("the wiki's settings can't be read (%v), and they say which of its folders are its spaces", err)
 	}
-	wk.Store.StartSettings(s)
-	return wk.Store.ScanStores()
+	noOnes, err := wk.Store.StartStores(s)
+	if err != nil {
+		return err
+	}
+	if len(noOnes) > 0 {
+		return fmt.Errorf("%s in %s: a git repository of no space or user listed in the wiki's settings, which the archive "+
+			"would leave out. Put back the settings or space files that list it, or move it out of the wiki's folder, "+
+			"then export again", strings.Join(noOnes, ", "), wk.Store.Cfg.Data)
+	}
+	return nil
 }
 
 // destination: where the archive goes and where the command speaks: a
@@ -807,7 +817,7 @@ func (r *importRun) unpack(in io.Reader) error {
 
 // archivePlaces: the archive's repositories are where a wiki keeps
 // them: one at its top (a wiki kept whole), or each at a store's place
-// (store.IsStoreFolder: main, a space's name, ~/<user>/<space>) in a
+// (place.IsStoreKey: main, a space's name, ~/<user>/<space>) in a
 // wiki kept in a store per space. Any other is refused: a repository
 // beside the top's, or at no store's place, would land where no store
 // reads it, and the wiki would be imported without it.
@@ -820,7 +830,7 @@ func archivePlaces(folders []string) error {
 		shown = append(shown, cmp.Or(folder, "its top"))
 	}
 	for i, folder := range folders {
-		if !store.IsStoreFolder(folder) {
+		if !place.IsStoreKey(folder) {
 			return fmt.Errorf("the wiki in the archive is kept in %s (%s), and %s is no place a wiki keeps a repository at "+
 				"(its top alone, or main, a space's name and ~/<user>/<space>): no Zonewiki (%s) would read it there.",
 				history.Counted(len(folders), "git repository", "git repositories"), shownNames(shown), shown[i], store.Version)

@@ -54,7 +54,7 @@ func FromSpace(l StoreLayout, key string) From {
 	switch {
 	case l == OneStore:
 		return From{set: true, layout: l, spaced: true}
-	case l == SpaceStores && spaceKey(key):
+	case l == SpaceStores && IsStoreKey(key):
 		return From{set: true, layout: l, key: key, spaced: true}
 	}
 	return From{}
@@ -100,7 +100,7 @@ func OwnerSpace(o taskmodel.Owner) (key string, ok bool) {
 	case user && !private:
 		key = UserMark + "/" + u + "/" + personalSpaceName
 	}
-	if !spaceKey(key) {
+	if !IsStoreKey(key) {
 		return "", false
 	}
 	return key, true
@@ -232,7 +232,7 @@ func topLinkSpace(page string) (key, inner string, ok bool) {
 		names[i] = strings.ToLower(strings.TrimSpace(names[i]))
 	}
 	key = strings.Join(names[:n], "/")
-	return key, strings.Join(names[n:], "/"), spaceKey(key)
+	return key, strings.Join(names[n:], "/"), IsStoreKey(key)
 }
 
 // HrefForm: how a markdown link's href is written: relative to its
@@ -497,8 +497,11 @@ func (c Converter) Href(href string) (string, bool) {
 	return href, false
 }
 
-// spaceKey: key is a space's store key under SpaceStores, as spelled.
-func spaceKey(key string) bool {
+// IsStoreKey: key is a space's store key under SpaceStores, as spelled
+// (main, a made space's name, ~/<user>/<space>), its folder in the wiki's
+// (StoreFolder): the folders the store scans, an import places an
+// archive's repositories at.
+func IsStoreKey(key string) bool {
 	k, _, ok := StoreOf(SpaceStores, key+"/x")
 	return ok && k == key
 }

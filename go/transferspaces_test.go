@@ -153,6 +153,46 @@ func TestExportFormat4UnreadSettingsRefuse(t *testing.T) {
 	}
 }
 
+// An export of a wiki per space refuses, naming them, the folders that
+// hold a repository but are no store its settings list: its spaces'
+// files gone (dev), a user the settings don't have (~/alice/home). The
+// archive would leave them out, and a user keeping it as the backup
+// would lose them.
+func TestExportFormat4RefusesRepositoriesNoStoreListed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		gone   string
+		config string
+		want   []string
+	}{
+		"no spaces' files": {gone: ".zone/spaces", want: []string{"dev"}},
+		"no space file":    {gone: people.SpaceFileName("dev"), want: []string{"dev"}},
+		"user not listed":  {config: "[user carol]\npassword = " + people.HashPassword("carol-pw") + "\n", want: []string{"~/alice/home"}},
+		"both":             {gone: ".zone/spaces", config: "\n", want: []string{"dev", "~/alice/home"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := transferSpacesWiki(t, nil)
+			if tc.gone != "" {
+				if err := os.RemoveAll(filepath.Join(data, filepath.FromSlash(tc.gone))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.config != "" {
+				transferSpacesWrite(t, data, map[string]string{".zone/config": tc.config})
+			}
+			r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
+			err := r.openWiki(wiki.NewWiki(), transferSpacesEnv(data))
+			if err == nil {
+				t.Fatalf("an export over repositories no store listed went ahead")
+			}
+			for _, f := range tc.want {
+				if !strings.Contains(err.Error(), f) || !strings.Contains(err.Error(), "no space or user") {
+					t.Errorf("the refusal doesn't name %s as no store's: %v", f, err)
+				}
+			}
+		})
+	}
+}
+
 // A wiki of three repositories, exported and imported into a new
 // folder, has each repository at its place with the same files and the
 // same first commit, and its format file saying 4.

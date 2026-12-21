@@ -82,7 +82,7 @@ func TestTakeFolderBesideScan(t *testing.T) {
 	go func() {
 		defer close(done)
 		for range 20 {
-			_ = st.ScanStores()
+			_, _ = st.scanStores()
 		}
 	}()
 	for range 20 {

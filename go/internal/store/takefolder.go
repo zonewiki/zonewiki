@@ -1,7 +1,7 @@
 // The wiki's folder taken (TakeFolder): its config set, the folder
 // checked as the start checks it, and the layout its format file says;
 // then the table of its stores read from the folders, judged by the
-// registry (ScanStores, design-6e section 3). A store listed whose folder
+// registry (scanStores, design-6e section 3). A store listed whose folder
 // has no repository is a key that can't be opened (unopenableErr): never
 // read as an empty history.
 
@@ -27,7 +27,7 @@ import (
 // TakeFolder: the wiki's folder cfg names taken by the store: Cfg set,
 // and the layout of its stores as its files say (folderLayout):
 // SpaceStores, its table refusing every read and write until the
-// settings are in effect and ScanStores reads it (errNotScanned);
+// settings are in effect and scanStores reads it (errNotScanned);
 // OneStore, as before. Where the folder is refused, its error, and the
 // table refuses with it: nothing of a folder taken before stays with
 // the new Cfg. With SplitStores (a test's) the one setter of the layout.
@@ -48,7 +48,7 @@ func (st *Store) TakeFolder(cfg *Config) error {
 }
 
 // errNotScanned: why a wiki kept in a store per space refuses every read
-// and write between TakeFolder and its first scan (ScanStores).
+// and write between TakeFolder and its first scan (scanStores).
 var errNotScanned = errors.New("the wiki's stores aren't read yet: they are read from its folders once its settings are in effect")
 
 // folderLayout: the layout of the stores in the wiki's folder: the other
@@ -117,24 +117,35 @@ func formatMissing(data, at string, err error) error {
 		"(git log in main/ has it; it says %d) rather than start the wiki as one store", data, FormatFileName, at, FormatFileName, ReposFormat)
 }
 
-// ScanStores: the table of the wiki's stores read from its folders
+// StartStores: s put in effect (StartSettings), then the wiki's stores
+// read from its folders by them (scanStores), the one way both are done:
+// the scan's error, and the folders holding a repository that no space
+// or user in s has (noOnes, A–Z within each listing). A start leaves
+// those as they are (the scan logs them); an export refuses them, as its
+// archive would leave them out.
+func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
+	st.StartSettings(s)
+	return st.scanStores()
+}
+
+// scanStores: the table of the wiki's stores read from its folders
 // under SpaceStores (storesOnDisk), judged by the settings in effect
-// (the registry); nothing under any other layout, whose one store needs
-// no scan. It runs once the settings are in effect, as the registry (the
+// (the registry), and the folders of repositories no one's (noOnes);
+// nothing under any other layout, whose one store needs no scan. It runs once the settings are in effect, as the registry (the
 // spaces' files: StartSettings) is read with them, and again after
 // anything that makes or ends a store. A first scan that fails leaves
 // the table refusing, with its why; a later one leaves the table as it
 // was: never no stores. A table changed drops the pages opened on the
 // one before (a store become unopenable reads and lands no more); a
 // scan the folder was taken again during (gen) writes nothing.
-func (st *Store) ScanStores() error {
+func (st *Store) scanStores() (noOnes []string, err error) {
 	st.repos.Lock()
 	layout, gen, data := st.repos.layout, st.repos.gen, st.Cfg.Data
 	st.repos.Unlock()
 	if layout != place.SpaceStores {
-		return nil
+		return nil, nil
 	}
-	keys, unopenable, err := st.storesOnDisk(data, st.Settings())
+	keys, unopenable, noOnes, err := st.storesOnDisk(data, st.Settings())
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	st.repos.Lock()
@@ -152,7 +163,10 @@ func (st *Store) ScanStores() error {
 	if changed {
 		st.dropPagesLocked()
 	}
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return noOnes, nil
 }
 
 // sameKeys: a and b name the same keys.
@@ -164,59 +178,61 @@ func sameKeys(a, b map[storage.StoreKey]error) bool {
 // and in each ~/<user>/ (one listing each), as section 3 of design-6e
 // judges them: a folder listed in s (storeListed) is a key; one listed
 // without a repository, git installed, a key that can't be opened (its
-// why in unopenable); a repository no one's is logged; anything else is
-// no key. An error where a folder can't be listed or looked at, or the
+// why in unopenable); a repository no one's is logged, its folder in
+// noOnes; anything else is no key. An error where a folder can't be listed or looked at, or the
 // registry can't be read (registryError): never fewer stores.
-func (st *Store) storesOnDisk(data string, s *Settings) ([]storage.StoreKey, map[storage.StoreKey]error, error) {
+func (st *Store) storesOnDisk(data string, s *Settings) (keys []storage.StoreKey, unopenable map[storage.StoreKey]error, noOnes []string, err error) {
 	if err := registryError(s); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	found, err := storeFolders(data)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	var keys []storage.StoreKey
-	unopenable := map[storage.StoreKey]error{}
+	unopenable = map[storage.StoreKey]error{}
 	for _, f := range found {
 		dir := filepath.Join(data, filepath.FromSlash(place.StoreFolder(f.key)))
 		if f.userNoFolder {
 			keys = append(keys, userNoFolder(s, f, dir, unopenable)...)
 			continue
 		}
-		key, err := st.storeOnDisk(s, f, dir, unopenable)
-		if err != nil {
-			return nil, nil, err
-		}
-		if key {
+		key, noOne, err := st.storeOnDisk(s, f, dir, unopenable)
+		switch {
+		case err != nil:
+			return nil, nil, nil, err
+		case key:
 			keys = append(keys, storage.StoreKey(f.key))
+		case noOne:
+			noOnes = append(noOnes, f.key)
 		}
 	}
-	return keys, unopenable, nil
+	return keys, unopenable, noOnes, nil
 }
 
 // storeOnDisk: f, at dir, is a key (storesOnDisk's rules), its why in
-// unopenable where it can't be opened; an error where it can't be told.
-func (st *Store) storeOnDisk(s *Settings, f storeFolder, dir string, unopenable map[storage.StoreKey]error) (bool, error) {
+// unopenable where it can't be opened, or a repository no one's (noOne);
+// an error where it can't be told.
+func (st *Store) storeOnDisk(s *Settings, f storeFolder, dir string, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
 	listed, err := storeListed(s, f)
 	switch {
 	case err != nil:
-		return false, err
+		return false, false, err
 	case listed && !f.dir:
-		return false, fmt.Errorf("%s, the folder of the store %q, is no folder: move it away", dir, f.key)
+		return false, false, fmt.Errorf("%s, the folder of the store %q, is no folder: move it away", dir, f.key)
 	case !f.dir:
-		return false, nil
+		return false, false, nil
 	}
 	git, err := history.HasGitDir(dir)
 	switch {
 	case err != nil:
-		return false, err
+		return false, false, err
 	case listed && !git && st.Cfg.Caps.History:
 		unopenable[storage.StoreKey(f.key)] = noRepositoryErr(storage.StoreKey(f.key), dir)
 		oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
 	case !listed && git:
 		oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)
 	}
-	return listed, nil
+	return listed, !listed && git, nil
 }
 
 // storeFolder: an entry of the wiki's folders whose name is a store's
@@ -231,7 +247,7 @@ type storeFolder struct {
 
 // storeFolders: the entries at the wiki's top (data), in its users'
 // folder (UsersFolder: ~/) and in each user's there (PrivateStoresFolder)
-// whose names are a store's key under SpaceStores (IsStoreFolder), A–Z
+// whose names are a store's key under SpaceStores (place.IsStoreKey), A–Z
 // within each listing, and a user's there that is no folder (a link, a
 // file: userNoFolder); an error where any of them can't be listed (a
 // users' folder not there: no user's stores).
@@ -275,9 +291,9 @@ func storeFoldersIn(entries []os.DirEntry, folder, user string) []storeFolder {
 	var out []storeFolder
 	for _, e := range entries {
 		key := path.Join(folder, e.Name())
-		if IsStoreFolder(key) {
+		if place.IsStoreKey(key) {
 			out = append(out, storeFolder{key: key, dir: e.IsDir(), user: user, name: e.Name()})
-		} else if low := strings.ToLower(e.Name()); low != e.Name() && IsStoreFolder(path.Join(folder, low)) {
+		} else if low := strings.ToLower(e.Name()); low != e.Name() && place.IsStoreKey(path.Join(folder, low)) {
 			oplog.Logf("%s differs from a store's folder (%s) in case alone: no store's, left as it is", key, path.Join(folder, low))
 		}
 	}
@@ -305,15 +321,6 @@ func userNoFolder(s *Settings, f storeFolder, dir string, unopenable map[storage
 		oplog.Logf("%v", unopenable[k])
 	}
 	return keys
-}
-
-// IsStoreFolder: folder is a store's key under SpaceStores, as place.StoreOf
-// reads a rel in it (the one mapping): main, a made space's name, a
-// user's space's folder. An import places an archive's repositories
-// by it (transfer.go).
-func IsStoreFolder(folder string) bool {
-	key, _, ok := place.StoreOf(place.SpaceStores, path.Join(folder, "x"))
-	return ok && key == folder && place.StoreFolder(key) == folder
 }
 
 // storeListed: the store of f is listed in s, the registry: main always,
@@ -363,7 +370,7 @@ func noRepositoryErr(key storage.StoreKey, dir string) error {
 		"Restore it from a backup, or move the folder away", key, dir)
 }
 
-// unopenableErr: why the store key can't be opened (ScanStores: listed,
+// unopenableErr: why the store key can't be opened (scanStores: listed,
 // its folder without a repository); nil for any other.
 func (st *Store) unopenableErr(key storage.StoreKey) error {
 	st.repos.Lock()

@@ -238,7 +238,7 @@ func (st *Store) storeKeys() ([]storage.StoreKey, error) {
 
 // routerKeys: the wiki's stores now (storeKeys) as router.New takes
 // them, fixed for the router's life: every change of the table drops
-// the router opened on it (setLayout, ScanStores), so one a caller still
+// the router opened on it (setLayout, scanStores), so one a caller still
 // holds keeps its keys and answers that it is closed (router.ErrClosed),
 // never none read as "no page there"; the table's error where it
 // refuses, so no router is built then (OpenPages, contentSize, storeFor).

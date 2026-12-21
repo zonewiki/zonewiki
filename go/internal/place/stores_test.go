@@ -288,3 +288,18 @@ func TestOtherStoresWordsJudgedWhereTheyStand(t *testing.T) {
 		t.Errorf("OneStore found %v", got)
 	}
 }
+
+// IsStoreKey: main, a made space's name and a user's space's folder are
+// store keys; the top, the reserved, a user's folder, a path inside a
+// store and a name in another case are not.
+func TestIsStoreKeyNamesTheStoresFoldersAlone(t *testing.T) {
+	for key, want := range map[string]bool{
+		"main": true, "dev": true, "~/alice/home": true, "~/alice/journal": true,
+		"": false, "spaces": false, "~": false, "~/alice": false, "Dev": false,
+		"main/sub": false, "~/alice/home/x": false, "~/Alice/home": false, "dev/": false,
+	} {
+		if got := place.IsStoreKey(key); got != want {
+			t.Errorf("IsStoreKey(%q) = %v, want %v", key, got, want)
+		}
+	}
+}

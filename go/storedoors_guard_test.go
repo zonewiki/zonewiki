@@ -21,8 +21,8 @@ var storeForDoors = []string{
 	// Pure functions, and the error a held folder lock is (a constant, told by errors.Is).
 	"Environ", "ErrFolderTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatFile",
 	"ServerZone", "StateDirIn", "TrimNewlines",
-	// An import's placing of an archive's repositories, and its wiki's format file written in its stage (no wiki's store yet).
-	"IsStoreFolder", "WriteFormatFile",
+	// An import's wiki's format file, written in its stage (no wiki's store yet).
+	"WriteFormatFile",
 	// Locks of a file and of the wiki's folder, which main and a transfer take.
 	"LockFile", "LockFolder",
 	// How far a format of a stopped wiki's folder got (its format file

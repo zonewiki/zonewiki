@@ -56,7 +56,8 @@ func takeFolderScan(t *testing.T, st *Store) error {
 	}
 	st.StartSettings(st.Settings())
 	withUsers(t, st, "alice", "carol")
-	return st.ScanStores()
+	_, err := st.scanStores()
+	return err
 }
 
 // Under SpaceStores the keys are read from the folders and judged by the
@@ -100,6 +101,28 @@ func TestTakeFolderKeysFromFolders(t *testing.T) {
 				t.Errorf("the wiki's top is a key: %q", keys)
 			}
 		})
+	}
+}
+
+// StartStores puts the settings in effect and scans: the stores they
+// list are keys, and the folders holding a repository that no space or
+// user in them has come back by name (top first, then each user's),
+// for an export to refuse; a folder without one is no one's and not named.
+func TestStartStoresNamesRepositoriesNoOnes(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "dev/.git", "ops/.git", "junk", "~/alice/home/.git", "~/bob/home/.git", "~/bob/notes/.git")
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	withUsers(t, st, "alice")
+	noOnes, err := st.StartStores(st.Settings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ops", "~/bob/home", "~/bob/notes"}; !slices.Equal(noOnes, want) {
+		t.Errorf("no one's: %q, want %q", noOnes, want)
+	}
+	if keys := takeFolderKeys(st); !slices.Contains(keys, "dev") || !slices.Contains(keys, "~/alice/home") {
+		t.Errorf("keys %q, want dev and ~/alice/home among them", keys)
 	}
 }
 
@@ -174,7 +197,7 @@ func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
 			}
 			before := takeFolderKeys(st)
 			c.breakIt(t, st)
-			if err := st.ScanStores(); err == nil {
+			if _, err := st.scanStores(); err == nil {
 				t.Errorf("scan: nil error, keys %q", takeFolderKeys(st))
 			}
 			if got := takeFolderKeys(st); !slices.Equal(got, before) || len(got) != 2 {
@@ -188,7 +211,7 @@ func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
 			t.Fatal(err)
 		}
 		st.Current.Store(&Settings{})
-		if err := st.ScanStores(); err == nil {
+		if _, err := st.scanStores(); err == nil {
 			t.Errorf("scan without the spaces' files: nil error, keys %q", takeFolderKeys(st))
 		}
 	})
@@ -244,7 +267,7 @@ func TestTakeFolderFormat3StaysOneStore(t *testing.T) {
 				t.Fatal(err)
 			}
 			st.StartSettings(st.Settings())
-			if err := st.ScanStores(); err != nil {
+			if _, err := st.scanStores(); err != nil {
 				t.Fatal(err)
 			}
 			if st.Layout() != place.OneStore || !slices.Equal(takeFolderKeys(st), []storage.StoreKey{""}) {
@@ -309,14 +332,14 @@ func TestTakeFolderUnscannedRefuses(t *testing.T) {
 	st.StartSettings(st.Settings())
 	withUsers(t, st, "alice")
 	takeFolderLoop(t, filepath.Join(st.Cfg.Data, place.UserMark))
-	if err := st.ScanStores(); err == nil {
+	if _, err := st.scanStores(); err == nil {
 		t.Fatal("a scan of a ~ that can't be listed: nil error")
 	}
 	takeFolderRefusesAll(t, st)
 	if err := os.Remove(filepath.Join(st.Cfg.Data, place.UserMark)); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ScanStores(); err != nil {
+	if _, err := st.scanStores(); err != nil {
 		t.Fatal(err)
 	}
 	if none, err := st.NoRepository("main"); none || err != nil {
@@ -391,7 +414,7 @@ func TestTakeFolderRescanDropsOpenedStore(t *testing.T) {
 	if err := os.Remove(filepath.Join(st.Cfg.Data, "plans", ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ScanStores(); err != nil {
+	if _, err := st.scanStores(); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := st.OpenPages(rules).Read(context.Background(), "plans/p"); err == nil {
