@@ -381,11 +381,29 @@ func (r *formatRun) resumeMain(wk *wiki.Wiki) int {
 	if err == nil && len(j.Renames) == 0 {
 		err = errors.New("it lists no renames")
 	}
+	for _, rn := range j.Renames {
+		if err == nil {
+			err = formatRenameError(rn)
+		}
+	}
 	if err != nil {
 		fmt.Fprintf(r.stderr, "zonewiki format: the journal %s can't be taken on (%v): restore the snapshot taken before the format\n", r.journalPath(), err)
 		return formatExitSwitch
 	}
 	return r.switchOver(j, nil)
+}
+
+// formatRenameError: why the journal's rename rn can't be taken on: a
+// path that isn't one in the wiki's folder (empty, the folder itself, absolute, not clean,
+// or with ..), which only a bug or a hand edit writes; nil for one that
+// is.
+func formatRenameError(rn formatRename) error {
+	for _, p := range []string{rn.From, rn.To} {
+		if p == "" || p == "." || path.IsAbs(p) || path.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") || strings.Contains(p, "\\") {
+			return fmt.Errorf("it names %q, no path in the wiki's folder", p)
+		}
+	}
+	return nil
 }
 
 // abortMain: --abort: a stage cut off and its journal removed, the wiki

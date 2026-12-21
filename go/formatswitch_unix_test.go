@@ -511,3 +511,43 @@ func TestFormatResumeAfterFolderMadeForALaterRename(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A journal the resume can't take on stops it with exit 5 and changes
+// nothing: its renames unreadable, listing no renames, or naming a path outside the
+// wiki's folder (empty, absolute, with ..), which a bug or a hand edit
+// would put there.
+func TestFormatResumeRefusesABadJournal(t *testing.T) {
+	template, _ := formatSwitchWiki(t, true)
+	if code, _, errs := formatStageRun(t, func(k string) string {
+		if k == "ZONE_DATA" {
+			return template
+		}
+		return ""
+	}, formatSwitchStopAt("rename .zone/config"), "--unserved"); code != formatExitSwitch {
+		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
+	}
+	b, err := os.ReadFile(filepath.Join(template, ".zone/format.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, journal string }{
+		{"unreadable", `{"step":"switch","renames":5}`},
+		{"no renames", strings.Replace(string(b), `"renames":[`, `"renames":[],"x":[`, 1)},
+		{"empty from", strings.Replace(string(b), `"from":".zone/config"`, `"from":""`, 1)},
+		{"absolute to", strings.Replace(string(b), `"from":".zone/config"`, `"from":"/tmp"`, 1)},
+		{"dotdot", strings.Replace(string(b), `"from":".zone/config"`, `"from":"../x"`, 1)},
+		{"inner dotdot", strings.Replace(string(b), `"from":".zone/config"`, `"from":".zone/../../x"`, 1)},
+		{"the folder", strings.Replace(string(b), `"from":".zone/config"`, `"from":"."`, 1)},
+	} {
+		if c.journal == string(b) {
+			t.Fatalf("%s: the journal unchanged: %s", c.name, b)
+		}
+		dir, getenv := formatSwitchCopy(t, template)
+		formatFrameWrite(t, dir, ".zone/format.json", c.journal)
+		before := formatStageSnapshot(t, dir)
+		if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != formatExitSwitch || !strings.Contains(errs, "can't be taken on") {
+			t.Errorf("%s: exit %d: %s %s", c.name, code, out, errs)
+		}
+		formatFrameSame(t, before, formatStageSnapshot(t, dir))
+	}
+}
