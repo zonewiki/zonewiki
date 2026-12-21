@@ -28,7 +28,7 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SharedOwner()), "t1"), "a.png")))
 	storeByHandAt(t, cn, from, "a") // in the swapped store, cn's now
 	writes, _, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
-	to := layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SpaceOwner("dev")), "t1") + "/" + layouttest.Uploads(layouttest.Main, "a.png")
+	to := layouttest.TaskUpload(place.OneStore.OwnerFolder(taskmodel.SpaceOwner("dev")), "t1", "a.png") // NewIn's store is a new wiki's: one store
 	if err != nil || len(writes) != 1 || writes[0].Rel != to || !writes[0].MayFail {
 		t.Errorf("the carry is %+v, %v, want the move of a.png to %s: the hook doesn't see the swapped store's file, it isn't this content's", writes, err, to)
 	}

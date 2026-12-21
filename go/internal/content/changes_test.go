@@ -213,28 +213,30 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 }
 
 // A space's list moved into the main space: who reads the main space sees
-// the list now, but not the space's registry the commit wrote too, so he
-// reads it in Zonewiki's words (CommitSaid), not the commit's.
+// the list now, and main's part of the move (its own commit, the space's
+// part in the space's store) names the list and the main space alone,
+// never the space it came from.
 func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/devboard", "", "", "")
-	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/devboard", "", askDigest(t, asked), ""); err != nil {
+	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/board", "", "", "")
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/board", "", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	said := pastContentChangesSay(cn, "bob")
-	if !strings.Contains(said, "Change tasks") || strings.Contains(said, "devboard") || strings.Contains(said, "dev") {
+	if !strings.Contains(said, "Move list #board to the main space") || strings.Contains(said, "dev") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 }
 
-// A list moved into a space, and a new list of the main space given its
-// old name: who reads the main space sees a list by that name, but not the
-// one the move was about, and reads neither its name nor the space's.
+// A list moved into a space, then renamed there, and a new list of the
+// main space given its old name: who reads the main space reads main's
+// part of the move (ListMovedAway: the list as he saw it leave), but
+// neither the space nor the list's new name there.
 func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -249,7 +251,7 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	}
 	mustList(t, ph, cn, "bob", "beds", false)
 	said := pastContentChangesSay(cn, "bob")
-	if strings.Contains(said, "Move") || strings.Contains(said, "dev") || strings.Contains(said, "plots") || !strings.Contains(said, "Change tasks") {
+	if !strings.Contains(said, "Move list #beds out to another space") || strings.Contains(said, "dev") || strings.Contains(said, "plots") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 }
@@ -323,11 +325,11 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	}
 }
 
-// A move of a list into a space reverted by hand (git revert; Undo refuses
-// list changes) brings it back to the main space: the revert wrote the
-// main registry with the list in it, but its message, quoting the move's,
-// names the space, and is none Zonewiki writes for a list moved where the
-// reader sees it.
+// A move of a list into a space reverted by hand in the main space's
+// repository (git revert; Undo refuses list changes) brings it back there:
+// the revert's message quotes main's part of the move (ListMovedAway),
+// which names no space, so who reads the main space reads it and never
+// the space.
 func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -341,7 +343,7 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	if r := storetest.GitIn(t, cn.Store, "main", "-c", "user.name=alice", "-c", "user.email=alice@zone", "revert", "--no-edit", sha); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if said := pastContentChangesSay(cn, "bob"); strings.Contains(said, "dev") || !strings.Contains(said, "Change tasks") {
+	if said := pastContentChangesSay(cn, "bob"); strings.Contains(said, "dev") || !strings.Contains(said, `Revert "Move list #beds out to another space"`) {
 		t.Errorf("bob, not in dev, reads:\n%s", said)
 	}
 }
