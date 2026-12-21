@@ -1,8 +1,7 @@
 """Links from a space's page on format 4, a repository per space: a link
 from the wiki's top names that page on purpose and stays, and a missing
 link's editor asks Did you mean (docs/spec/spaces.md, A new page from a
-link). The OneStore forms of these (a bare link on a group's page making
-a shared page) are in tests/test_space_links_create.py, rule 6."""
+link). A bare link's new page is tests/test_space_links_create.py's."""
 
 import html
 import re

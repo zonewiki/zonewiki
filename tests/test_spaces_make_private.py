@@ -158,15 +158,22 @@ def test_a_second_entry_or_tasks_in_no_list_are_offered_and_refused_and_sharing_
 
 
 def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
+    """A link on a private space's page to a page not there: a bare one
+    makes it in that space, and one from the top to a shared page is marked,
+    its editor naming that space's page, not one of Private, to link to."""
     sign_in(client, "alice")
     client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
     assert until((wiki / layout.private_space_file("alice", "journal")).exists)
-    write_page(wiki, layout.page(layout.private("alice", "journal"), "day"), "# Day\n\n[[garden]]\n")
-    assert until(lambda: "from=private:journal" in body(client.get(f"/page/{layout.private("alice", "journal", "day")}", headers=HOST)))
-    edit = body(client.get(f"/edit/main/garden?from=private:journal&on={layout.private("alice", "journal", "day")}", headers=HOST))
-    assert 'action="/link-new"' in edit and "Make it private" in edit
-    done = client.post("/link-new", data={"slug": "garden", "on": layout.private("alice", "journal", "day")}, headers=HOST)
-    assert done.status_code == 303 and done.headers["Location"] == f"/edit/{layout.private("alice", "journal", "garden")}"
+    day, garden = layout.private("alice", "journal", "day"), layout.private("alice", "journal", "garden")
+    write_page(wiki, day, "# Day\n\n[[garden]] [[/main/garden|shared]]\n")
+    assert until(lambda: "from=private:journal" in body(client.get(f"/page/{day}", headers=HOST)))
+    page = body(client.get(f"/page/{day}", headers=HOST))
+    assert re.search(rf'<a href="/page/{garden}\?on=[^"]*" class="wikilink wikilink-missing">garden</a>', page)
+    assert '<a href="/page/main/garden?from=private:journal" class="wikilink wikilink-missing wikilink-shared-new"' in page
+    edit = body(client.get("/edit/main/garden?from=private:journal", headers=HOST))
+    assert 'id="shared-new-banner"' in edit and f"<code>{garden}</code>" in edit
+    assert client.post(f"/edit/{garden}", data={"content": "# Garden\n"}, headers=HOST).status_code == 302
+    assert (wiki / f"{garden}.md").exists() and not (wiki / "main/garden.md").exists()
 
 
 def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, wiki):
