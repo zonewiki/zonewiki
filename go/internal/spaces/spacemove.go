@@ -258,7 +258,12 @@ func (sps *Spaces) spaceFilesHeld(h *store.SettingsLock, si store.SpaceIntent) (
 
 // spaceFilesWritten: step 3c of si, the spaces' files written by the
 // settings lock's holder (ShareHeldSpaceFiles, MakePrivateHeldSpaceFiles:
-// the name was checked free, and the space live, under this same hold).
+// the name was checked free, or taken back, and the space live, under
+// this same hold). Make private writes its repository's first commit,
+// as .zone/repos names it at the new key after 3b, into the ended file
+// (Share…'s take-back compares it); one with no intent (si.ID "": no
+// folder, no repository) none, and a list that can't be read stops it
+// there, the intent kept.
 func (sps *Spaces) spaceFilesWritten(h *store.SettingsLock, si store.SpaceIntent) error {
 	f, err := spaceMoveFileOf(si)
 	if err != nil {
@@ -267,7 +272,13 @@ func (sps *Spaces) spaceFilesWritten(h *store.SettingsLock, si store.SpaceIntent
 	if si.Direction == store.SpaceShare {
 		return sps.ShareHeldSpaceFiles(h, si.User, f.Name, f.Title, f.Entries)
 	}
-	return sps.MakePrivateHeldSpaceFiles(h, si.User, f.Name, f.Title)
+	repo := ""
+	if si.ID != "" {
+		if repo, err = sps.RepoFirstCommit(si.New); err != nil {
+			return err
+		}
+	}
+	return sps.MakePrivateHeldSpaceFiles(h, si.User, f.Name, f.Title, repo)
 }
 
 // spaceMoving: nil, but for a test's stop of a space's move once it

@@ -140,8 +140,16 @@ type Space struct {
 	Archived, Listed, Ended bool
 	// EndedPrivate: the file's ended says private: Make private ended it
 	// (MakePrivateOp), and it is never restored nor changed, its list
-	// staying its owner alone, its name taken for everyone, for good.
+	// staying its owner alone, its name taken for everyone, but for one
+	// exception: Share… of its owner's private space that is its
+	// repository takes the name back (Repo; spaces' shareTakesBack),
+	// writing the file anew.
 	EndedPrivate bool
+	// Repo: the first commit of the space's repository as Make private
+	// wrote it beside ended = private (its key repo), read only with it
+	// ("" otherwise, or where the file has none): what Share…'s take-back
+	// compares the private space's line in .zone/repos with.
+	Repo string
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.
 	Broken string
@@ -149,7 +157,7 @@ type Space struct {
 
 // SpaceKeys: what a space's file may set; any other key makes it a file
 // that can't be read, so one from a later Zonewiki is never misread.
-var SpaceKeys = settingsfile.Keys{Top: []string{"title", "members", "archived", "listed", "ended"},
+var SpaceKeys = settingsfile.Keys{Top: []string{"title", "members", "archived", "listed", "ended", SpaceRepoKey},
 	UserName: noNameRE, GroupName: noNameRE}
 
 // noNameRE: a name nothing matches, so a section in a space's file is an
@@ -214,6 +222,9 @@ func ParseSpace(name, text string) Space {
 	// The main space never ends and is never listed, whatever its file says.
 	sp.Ended, sp.Listed = sp.Ended && name != place.MainSpaceFile, sp.Listed && name != place.MainSpaceFile
 	sp.EndedPrivate = sp.EndedPrivate && sp.Ended
+	if sp.EndedPrivate {
+		sp.Repo = strings.TrimSpace(f.Top[SpaceRepoKey].Value)
+	}
 	return sp
 }
 
@@ -221,6 +232,18 @@ func ParseSpace(name, text string) Space {
 // ended (Space.EndedPrivate); any other word but yes or no makes the file
 // one that can't be read, which is restored by no one either.
 const EndedPrivate = "private"
+
+// EndedPrivateOf: sp is a space Make private ended whose file can be
+// read whole and names user alone, owning: the one who may take its name
+// back (Share…), judged from the ended file alone.
+func (sp Space) EndedPrivateOf(user string) bool {
+	return sp.EndedPrivate && sp.Broken == "" && len(sp.Unread) == 0 &&
+		len(sp.Entries) == 1 && sp.Entries[0] == SpaceEntry{Who: user, Role: SpaceOwns}
+}
+
+// SpaceRepoKey: the key of a space's file Make private writes its
+// repository's first commit under, beside ended = private (Space.Repo).
+const SpaceRepoKey = "repo"
 
 // DefaultTitle: what the space name is called where its file sets no
 // title: its name, the main space Wiki.

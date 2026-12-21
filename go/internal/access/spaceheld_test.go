@@ -147,7 +147,7 @@ func TestMakePrivateHeldSpaceFilesEndTheMadeFile(t *testing.T) {
 	base := len(renameFilesLog(t, ac))
 	for run := range 2 {
 		if err := renameFilesHeld(t, ac, func(h *store.SettingsLock) error {
-			return ac.MakePrivateHeldSpaceFiles(h, "alice", "journal", "Journal")
+			return ac.MakePrivateHeldSpaceFiles(h, "alice", "journal", "Journal", "")
 		}); err != nil {
 			t.Fatalf("run %d: %v", run, err)
 		}
@@ -167,11 +167,56 @@ func TestMakePrivateHeldSpaceFilesEndTheMadeFile(t *testing.T) {
 	writeSpace(t, ac, "ops2", "members = alice:owns\n")
 	writeSpace(t, ac, "~alice/ops2", "title = Kept\n")
 	if err := renameFilesHeld(t, ac, func(h *store.SettingsLock) error {
-		return ac.MakePrivateHeldSpaceFiles(h, "alice", "ops2", "")
+		return ac.MakePrivateHeldSpaceFiles(h, "alice", "ops2", "", "")
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if text, _ := renameFilesText(t, ac, "~alice/ops2"); text != "title = Kept\n" {
 		t.Fatalf("a private file there was rewritten: %q", text)
+	}
+}
+
+// Make private writes the repository's first commit beside ended =
+// private (none where it has no repository, one there taken away); and
+// Share…'s files write an ended file whose sole owner is the sharer anew
+// (the take-back), restored with its line, but refuse one that names
+// anyone else too, left as it is.
+func TestHeldSpaceFilesTakeBack(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "shed", "title = Shed\nmembers = alice:owns\nrepo = stale\n")
+	for _, repo := range []string{"", "abc123"} {
+		if err := renameFilesHeld(t, ac, func(h *store.SettingsLock) error {
+			return ac.MakePrivateHeldSpaceFiles(h, "alice", "shed", "Shed", repo)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		text, _ := renameFilesText(t, ac, "shed")
+		if sp := people.ParseSpace("shed", text); !sp.EndedPrivate || sp.Repo != repo {
+			t.Fatalf("repo %q: the made file says %q", repo, text)
+		}
+	}
+	base := len(renameFilesLog(t, ac))
+	if err := renameFilesHeld(t, ac, func(h *store.SettingsLock) error {
+		return ac.ShareHeldSpaceFiles(h, "alice", "shed", "Shed", []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceReads}})
+	}); err != nil {
+		t.Fatalf("the take-back: %v", err)
+	}
+	if text, _ := renameFilesText(t, ac, "shed"); text != "members = alice:owns, bob:reads\ntitle = Shed\n" {
+		t.Errorf("the made file after the take-back: %q", text)
+	}
+	if log := renameFilesLog(t, ac)[base:]; len(log) != 1 || !log[0].Restored || log[0].Title != nil || len(log[0].Added) != 1 || log[0].Added[0] != "bob:reads" {
+		t.Errorf("the take-back's line: %+v", log)
+	}
+
+	ended := "members = alice:owns, bob:owns\nended = private\nrepo = abc123\n"
+	writeSpace(t, ac, "barn", ended)
+	err := renameFilesHeld(t, ac, func(h *store.SettingsLock) error {
+		return ac.ShareHeldSpaceFiles(h, "alice", "barn", "", nil)
+	})
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedExists {
+		t.Errorf("an ended file with a co-owner: %v", err)
+	}
+	if text, _ := renameFilesText(t, ac, "barn"); text != ended {
+		t.Errorf("the refused ended file was changed: %q", text)
 	}
 }

@@ -539,3 +539,28 @@ func TestListPlacedStoresReadsListOnlyForPlacedTemp(t *testing.T) {
 		t.Fatalf("no placed temp, yet: %v", err)
 	}
 }
+
+// RepoFirstCommit: the first commit the list names for a key ("" where
+// it names none); an error, never "", where the list can't be read or
+// doesn't name the key.
+func TestRepoFirstCommit(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "dev/.git")
+	if err := ListRepos(st.Cfg.Data, true, RepoMade{Key: "dev", How: RepoByFormat, Sha: "abc"}, RepoMade{Key: "ops", How: RepoByFormat}); err != nil {
+		t.Fatal(err)
+	}
+	if sha, err := st.RepoFirstCommit("dev"); sha != "abc" || err != nil {
+		t.Errorf("dev: %q, %v", sha, err)
+	}
+	if sha, err := st.RepoFirstCommit("ops"); sha != "" || err != nil {
+		t.Errorf("ops: %q, %v", sha, err)
+	}
+	if _, err := st.RepoFirstCommit("gone"); err == nil {
+		t.Error("a key the list doesn't name: no error")
+	}
+	if err := os.WriteFile(reposListPath(st.Cfg.Data), []byte("dev format\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if sha, err := st.RepoFirstCommit("dev"); err == nil {
+		t.Errorf("a list that can't be read: %q, no error", sha)
+	}
+}

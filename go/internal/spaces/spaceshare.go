@@ -68,11 +68,11 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	if err != nil {
 		return "", err
 	}
-	if sps.SpaceNameTaken(sp.Name) {
-		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, sp.Name)
-	}
 	home := sps.PrivateSpaceHome(user, space)
 	folder, to := path.Dir(home), sps.Layout().SpaceFolder(sp.Name)
+	if err := sps.shareNameFree(user, stores, folder, sp.Name); err != nil {
+		return "", err
+	}
 	moves, err := sps.folderMoves(folder, to)
 	if err != nil {
 		return "", err
@@ -132,10 +132,50 @@ func (sps *Spaces) shareSpaceStore(ph shared.PagesHeld, user access.Asker, space
 		if err == nil {
 			if _, err = os.Lstat(made); errors.Is(err, os.ErrNotExist) {
 				return nil
+			} else if err == nil {
+				return sps.shareTakesBack(user, from, sp.Name)
 			}
 		}
 		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, sp.Name)
 	})
+}
+
+// shareNameFree: nil where Share… of user's private space, its store
+// key private, may make the made space name: it is taken by nothing
+// (SpaceNameTaken), or, under SpaceStores, by its file alone, which
+// Share… takes back (shareTakesBack); else refused as taken.
+func (sps *Spaces) shareNameFree(user access.Asker, stores bool, private, name string) error {
+	if !sps.SpaceNameTaken(name) {
+		return nil
+	}
+	if !stores || sps.spaceNameTakenElse(name) {
+		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
+	}
+	return sps.shareTakesBack(user, private, name)
+}
+
+// shareTakesBack: nil where Share… of user's private space, its store
+// key private, may take back the made space name that Make private
+// ended (the one exception to people.Space.EndedPrivate's rule): the
+// made file, read now, is ended = private with user its sole owner
+// (EndedPrivateOf), and the first commit it keeps (repo) is the one
+// .zone/repos names for private: the same repository. Anything else
+// refuses as taken, a file, a list or a line that can't be read too,
+// never read as allowed. The caller judges what else takes the name
+// (spaceNameTakenElse), and asks again under the settings lock
+// (shareSpaceStore's recheck) before its intent.
+func (sps *Spaces) shareTakesBack(user access.Asker, private, name string) error {
+	taken := refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
+	text, there, err := sps.ReadSpaceFile(name)
+	if err != nil || !there {
+		return taken
+	}
+	if sp := people.ParseSpace(name, text); !sp.EndedPrivateOf(user.Name) || sp.Repo == "" {
+		return taken
+	} else if sha, err := sps.RepoFirstCommit(storage.StoreKey(private)); err != nil || sha != sp.Repo {
+		return taken
+	}
+	return nil
 }
 
 // shareTasks: what the task folder of user's private space space holds,

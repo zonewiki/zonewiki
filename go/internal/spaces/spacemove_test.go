@@ -249,8 +249,8 @@ func spaceMoveShare(t *testing.T, wk *spacesTestWiki, space string) error {
 
 // Make private renames dev's folder with its repository: its history
 // goes along with one commit more, the list and the table name the new
-// key only, the made file is kept ended = private, and a Share… of the
-// name back is refused (taken for good until B4's take-back).
+// key only, and the made file is kept ended = private (its take-back:
+// spacetakeback_test.go).
 func TestSpaceMoveMakePrivate(t *testing.T) {
 	wk := spaceMoveWiki(t)
 	was := strings.Count(spaceMoveGit(t, wk, "dev", "log", "--format=%s"), "\n") + 1
@@ -270,9 +270,6 @@ func TestSpaceMoveMakePrivate(t *testing.T) {
 	spaceMoveListAt(t, wk, taskmodel.PrivateSpaceOwner("alice", "dev"), "board", nil, "", nil, "~/alice/dev")
 	if w := wk.WatchesOf("alice"); len(w.Lists) != 1 || w.Lists[shared.ListFollowKey(taskmodel.PrivateSpaceOwner("alice", "dev"), "board")] == "" {
 		t.Errorf("alice's follows: %v", w.Lists)
-	}
-	if err := spaceMoveShare(t, wk, "dev"); err == nil {
-		t.Error("Share… of a name ended private was let through")
 	}
 }
 

@@ -112,6 +112,13 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 	if there, _ := sps.SpaceFileThere(name); there {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
+	return sps.spaceNameTakenElse(name)
+}
+
+// spaceNameTakenElse: what takes the name besides its space's file
+// (SpaceNameTaken): a folder or history under it, a connection's limit
+// or a watch naming it.
+func (sps *Spaces) spaceNameTakenElse(name string) bool {
 	folder := sps.Layout().SpaceFolder(name)
 	return sps.spacePlaceOnDisk(name) || sps.FolderLies(folder) || sps.FolderHasHistory(folder) ||
 		sps.grantsName(name) || sps.watchesName(name) || sps.adoptCutOffAt(name) != nil || sps.keyFolderOnDisk(name)

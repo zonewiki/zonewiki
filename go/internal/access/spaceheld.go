@@ -23,7 +23,10 @@ import (
 // are logged nowhere. A made file that says this already is left without
 // a line, and a private file gone already is none to remove; a made file
 // that says anything else refuses (MsgSpaceNameTaken), the private file
-// kept. Takes no space file's lock and takes nothing up: the caller's
+// kept, but one Make private ended with user its sole owner
+// (people.Space.EndedPrivateOf), which is written anew, restored, with
+// its line: Share…'s take-back, whose repository the caller judged the
+// same under this hold before its intent. Takes no space file's lock and takes nothing up: the caller's
 // swap of the settings does. A made file that says this already is
 // taken for this Share… having run, which holds only because the caller
 // (spaces' shareSpaceStore) checked the name free under this same hold
@@ -50,12 +53,10 @@ func (ac *Access) ShareHeldSpaceFiles(h *store.SettingsLock, user, name, title s
 	taken := false
 	err = ac.EditHeldSpaceFile(made, user, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 		switch {
-		case strings.TrimSpace(f.Text()) == "":
-			write(f)
-			if title != "" && title != name {
-				line.Title = &title
-			}
-			line.Diff(was, entries)
+		case strings.TrimSpace(f.Text()) == "" || was.EndedPrivateOf(user):
+			// The second the take-back: its repository judged the same by
+			// the caller under this hold before its intent (shareTakesBack).
+			madeFileWritten(f, was, line, write, title, entries)
 		case f.Text() != want.Text():
 			taken = true
 		}
@@ -75,6 +76,22 @@ func (ac *Access) ShareHeldSpaceFiles(h *store.SettingsLock, user, name, title s
 	return nil
 }
 
+// madeFileWritten: Share…'s made file f, empty or one Make private
+// ended (was: then Share…'s take-back, every key of it taken away),
+// written by write, with its line: the title where it is no default and
+// changes, restored where it was ended, the list's difference.
+func madeFileWritten(f *settingsfile.File, was people.Space, line *people.SpaceLogLine, write func(*settingsfile.File), title string, entries []people.SpaceEntry) {
+	for _, k := range people.SpaceKeys.Top {
+		f.Unset("", k)
+	}
+	write(f)
+	if title != "" && title != was.Name && (!was.EndedPrivate || title != was.Title) {
+		line.Title = &title
+	}
+	line.Restored = was.EndedPrivate
+	line.Diff(was, entries)
+}
+
 // MakePrivateHeldSpaceFiles: Make private's files, by the holder of the
 // settings lock (h): user's private file of the made space name written
 // with title (its name where empty) where it is missing or empty, with
@@ -86,8 +103,12 @@ func (ac *Access) ShareHeldSpaceFiles(h *store.SettingsLock, user, name, title s
 // holding ended = private alone (closed: the name stays taken), and any
 // other ended value is overwritten: both rest on the caller (spaces'
 // makePrivateStore) having found the space live, its file there and its
-// list user alone, under this same hold before its intent.
-func (ac *Access) MakePrivateHeldSpaceFiles(h *store.SettingsLock, user, name, title string) error {
+// list user alone, under this same hold before its intent. repo, the
+// first commit of the space's repository (.zone/repos), is written beside
+// ended in the same write (people.SpaceRepoKey: what Share…'s take-back
+// compares); "" (a space whose store has no folder: no repository)
+// writes none, and takes away one that is there.
+func (ac *Access) MakePrivateHeldSpaceFiles(h *store.SettingsLock, user, name, title, repo string) error {
 	if title = strings.TrimSpace(title); title == "" {
 		title = name
 	}
@@ -110,6 +131,11 @@ func (ac *Access) MakePrivateHeldSpaceFiles(h *store.SettingsLock, user, name, t
 	}
 	return ac.EditHeldSpaceFile(made, user, name, func(f *settingsfile.File, _ people.Space, line *people.SpaceLogLine) {
 		f.Set("", "ended", people.EndedPrivate)
+		if repo != "" {
+			f.Set("", people.SpaceRepoKey, repo)
+		} else {
+			f.Unset("", people.SpaceRepoKey)
+		}
 		line.Ended = true
 	})
 }

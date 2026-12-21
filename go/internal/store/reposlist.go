@@ -78,6 +78,22 @@ func readReposList(data string) (map[string]RepoMade, error) {
 	return list, nil
 }
 
+// RepoFirstCommit: the first commit the list of the repositories made
+// (.zone/repos) names for the store key's repository ("" where git kept
+// no history); an error where the list can't be read or doesn't name
+// key, never read as "".
+func (st *Store) RepoFirstCommit(key storage.StoreKey) (string, error) {
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		return "", err
+	}
+	r, ok := list[string(key)]
+	if !ok {
+		return "", fmt.Errorf("%s/%s doesn't name %q, so its repository's first commit can't be told", people.StateDirName, ReposListName, key)
+	}
+	return r.Sha, nil
+}
+
 // repoHowOK: how is one of the list's (RepoBy…).
 func repoHowOK(how string) bool {
 	return slices.Contains([]string{RepoByFormat, repoByStart, repoByWrite, RepoByAdopt, RepoByImport}, how)
