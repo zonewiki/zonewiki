@@ -42,3 +42,29 @@ func TestRedirectsLongestFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestRedirectsSpacesBlock(t *testing.T) {
+	r, err := ParseRedirects([]byte(RedirectsLine("", "main") + RedirectsSpacesBlock()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if to, ok := r.To("spaces/gone/x.md"); ok {
+		t.Errorf("spaces/gone/x.md went to %q", to)
+	}
+	if to, ok := r.To("a.md"); !ok || to != "main/a.md" {
+		t.Errorf("To(a.md) = %q, %v", to, ok)
+	}
+}
+
+func TestRedirectsNoRuleMatches(t *testing.T) {
+	r, err := ParseRedirects([]byte(RedirectsLine("spaces/dev", "devs")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if to, ok := r.To("other/a.md"); ok {
+		t.Errorf("other/a.md went to %q", to)
+	}
+	if _, ok := (Redirects{}).To("a.md"); ok {
+		t.Error("the zero table redirected")
+	}
+}

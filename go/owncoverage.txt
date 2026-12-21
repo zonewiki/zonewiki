@@ -24,8 +24,8 @@ internal/oplog 15/17 88.2%
 internal/pagefiles 219/296 74.0%
 internal/pages 3688/4152 88.8%
 internal/people 997/1061 94.0%
-internal/place 892/894 99.8%
-internal/reformat 828/836 99.0%
+internal/place 928/930 99.8%
+internal/reformat 842/850 99.1%
 internal/refusal 0/8 0.0%
 internal/render 1160/1209 95.9%
 internal/router 586/646 90.7%
@@ -39,7 +39,7 @@ internal/shared/sharedtest 42/43 97.7%
 internal/spaces 2029/2357 86.1%
 internal/storage 391/393 99.5%
 internal/storage/storagetest 0/1541 0.0%
-internal/store 3153/3512 89.8%
+internal/store 3154/3512 89.8%
 internal/taskfiles 1722/1824 94.4%
 internal/tasklogic 430/601 71.5%
 internal/taskmodel 205/212 96.7%
