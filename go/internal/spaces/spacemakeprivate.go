@@ -22,6 +22,8 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -106,7 +108,32 @@ func (sps *Spaces) MakePrivateOp(ph shared.PagesHeld, user access.Asker, name, c
 	if confirmed != mk.asked.Digest() {
 		return mk.asked
 	}
+	if sps.Layout() == place.SpaceStores && !mk.again {
+		return sps.makePrivateStore(ph, user, mk)
+	}
 	return sps.moveIntoPrivate(ph, user, mk)
+}
+
+// makePrivateStore: Make private under SpaceStores, asked and checked by
+// MakePrivateOp: the made space's folder (its store) renamed with its
+// repository into user's private space of its name by the space's move
+// (moveSpaceStore), its history, uploads and task files along, the made
+// space's file kept ended = private. Under the settings lock, before the
+// intent: its list as stored still user alone, owning (an owner who
+// added someone since refuses it, nothing written).
+func (sps *Spaces) makePrivateStore(ph shared.PagesHeld, user access.Asker, mk makePrivate) error {
+	f := spaceMoveFile{Name: mk.space.Name, Title: mk.space.Title}
+	si := store.SpaceIntent{Old: storage.StoreKey(mk.from), New: storage.StoreKey(mk.to), Direction: store.SpacePrivate}
+	return sps.moveSpaceStore(ph, user, si, f, func(h *store.SettingsLock) error {
+		path, err := sps.HeldSpaceFile(h, mk.space.Name)
+		if err != nil {
+			return err
+		}
+		if !soleOwner(people.ReadSpace(path, mk.space.Name), user.Name) {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateNotAlone, mk.space.Title, user.Name)
+		}
+		return nil
+	})
 }
 
 // MakePrivateYes: what a yes to making the made space name private is
@@ -159,8 +186,8 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 	if err := sps.makePrivateUnkept(user, mk, others, false); err != nil {
 		return makePrivate{}, err // its end would refuse it, after the pages moved
 	}
-	yes := sps.moveYes(mk.moves) // a listing that isn't whole refused in makePrivateAgain, pages or none
-	if len(mk.paths) > 0 {
+	yes := sps.moveYes(mk.moves)                                              // a listing that isn't whole refused in makePrivateAgain, pages or none
+	if len(mk.paths) > 0 && (sps.Layout() != place.SpaceStores || mk.again) { // under SpaceStores the folder is renamed whole (makePrivateStore)
 		if _, err := sps.CheckFolderPages(user, mk.from, mk.to, yes); err != nil {
 			return makePrivate{}, err
 		}

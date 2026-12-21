@@ -55,11 +55,11 @@ func storeRekeyedMove(t *testing.T, pg *Pages, old, new string, keys ...storage.
 }
 
 // storeRekeyedLanded: step 4's writes of the store renamed old → new
-// (OwnAddressWrites, under ph), landed by alice as the operation's
+// (ownAddressWrites, under ph), landed by alice as the operation's
 // commit would, and their paths.
 func storeRekeyedLanded(t *testing.T, pg *Pages, ph shared.PagesHeld, old, new string) []string {
 	t.Helper()
-	files, _, err := pg.OwnAddressWrites(ph, access.AsUser("alice"), old, new)
+	files, _, err := pg.ownAddressWrites(ph, access.AsUser("alice"), old, new)
 	if err != nil {
 		t.Fatal(err)
 	}

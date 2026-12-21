@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
@@ -14,14 +15,21 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// spaceRenamedRun: SpaceRenamedTasksLocked of owner for user, landed
-// alone under the task lock, the page lock held (ph); how many writes it
-// planned.
+// spaceRenamedRun: SpaceRenamedTasksLocked of owner for user, the list
+// beds noted as the private space's, landed alone under the task lock,
+// the page lock held (ph); how many writes it planned.
 func spaceRenamedRun(t *testing.T, ph shared.PagesHeld, cn *Tasks, user access.Asker, owner access.Owner) int {
+	t.Helper()
+	return spaceRenamedRunOf(t, ph, cn, user, owner, []string{"beds"}, nil)
+}
+
+// spaceRenamedRunOf: spaceRenamedRun with the lists noted and rewrite
+// given.
+func spaceRenamedRunOf(t *testing.T, ph shared.PagesHeld, cn *Tasks, user access.Asker, owner access.Owner, lists []string, rewrite func(string) string) int {
 	t.Helper()
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
-	tl, err := cn.SpaceRenamedTasksLocked(user, owner)
+	tl, err := cn.SpaceRenamedTasksLocked(user, owner, lists, rewrite)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +93,30 @@ func TestSpaceRenamedTasksAreSharedOnce(t *testing.T) {
 	}
 	if n := spaceRenamedRun(t, ph, cn, alice, owner); n != 0 {
 		t.Fatalf("a second run planned %d writes", n)
+	}
+}
+
+// Share… shares only the lists its intent noted as the private space's:
+// a list with no owners made in the made space after the rename (general,
+// by a member's task) keeps no owners and its tasks no one's; the space's
+// own addresses in a task's title are re-pointed all the same.
+func TestSpaceRenamedShareLeavesListsNotNoted(t *testing.T) {
+	cn := listsContentOpsWiki(t)
+	owner := taskmodel.SpaceOwner("garden")
+	spaceRenamedSetUp(t, cn, owner, nil, &access.Task{})
+	alice, ph := access.AsUser("alice"), sharedtest.HoldPages(t, cn)
+	repoint := func(s string) string { return strings.ReplaceAll(s, "Dig", "Dig deeper") }
+	if n := spaceRenamedRunOf(t, ph, cn, alice, owner, []string{"general"}, repoint); n == 0 {
+		t.Fatal("the title's re-pointing planned nothing")
+	}
+	task, owners := spaceRenamedTask(t, cn, owner)
+	if task.Assignee != "" || len(owners) != 0 || task.Title != "Dig deeper" {
+		t.Fatalf("a list not noted: assignee %q, list owners %v, title %q", task.Assignee, owners, task.Title)
+	}
+	for _, h := range task.History {
+		if h.Event == "shared" {
+			t.Fatalf("a task of a list not noted was shared: %+v", task.History)
+		}
 	}
 }
 

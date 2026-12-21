@@ -247,6 +247,9 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 		if finished != nil {
 			Fatal(finished)
 		}
+		// A space's move an earlier run left open (Share…, Make private),
+		// finished from the stage it reached before any user's landing.
+		wk.Shared.WithPagesLocked(wk.Spaces.FinishSpaceMove)
 		// A task file an earlier run left uncommitted, in Zonewiki's name,
 		// before the naming's and MendTaskFiles' landings could take it in.
 		wk.Tasks.CommitLeftTaskFiles()

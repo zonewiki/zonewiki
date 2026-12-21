@@ -48,8 +48,13 @@ const (
 	// its registry doesn't name (made by hand); the question (%s) with the
 	// lists that go along; what is left once the pages moved.
 	msgShareListFolder message = "Nothing was shared: %s has a list folder %s that no list of it names. Move or delete the folder first."
-	msgShareListsGo    message = "%s The task lists %s of %s go along: %s, each with its comments and history."
-	msgShareListsLeft  message = "The pages are in %s, but %s still holds %s, yours alone as before: make each list shared with %s (a list's ⋯ menu), then remove %s on Spaces."
+	// Share… under SpaceStores (shareAsk): the space's history goes along
+	// with its folder, and the sharer's connections kept from their
+	// private pages (no_private, every space) see it from then on.
+	msgShareHistoryGoes     message = "%s Its earlier versions and Deleted Pages go along: they will see those too."
+	msgShareConnectionsGain message = "%s Your connections %s, kept from your private pages, will see it too."
+	msgShareListsGo         message = "%s The task lists %s of %s go along: %s, each with its comments and history."
+	msgShareListsLeft       message = "The pages are in %s, but %s still holds %s, yours alone as before: make each list shared with %s (a list's ⋯ menu), then remove %s on Spaces."
 	// A space's list's move that stopped (%s: what is left) with why (%s),
 	// and a list whose tasks changed since the yes (Share…, Make private:
 	// carryList, shareEnd, endMadePrivate).

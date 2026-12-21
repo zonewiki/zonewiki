@@ -66,9 +66,6 @@ func TestEverySharedExportIsUsedAbove(t *testing.T) {
 // (go/internal/pages) that no file outside it but a test uses, in
 // contentNotUsedAbove's form, each with why it is exported all the same.
 var pagesNotUsedAbove = map[string]string{
-	"Pages.OwnAddressWrites":       forTheSpaceRename,
-	"Pages.RekeyedTaskText":        forTheSpaceRename,
-	"Pages.RepointRekeyed":         forTheSpaceRename,
 	"BaseBytes":                    forWikiTests,
 	"BaseCount":                    forWikiTests,
 	"baseList.Texts":               forWikiTests,
@@ -151,9 +148,6 @@ func TestEveryPagesExportIsUsedAbove(t *testing.T) {
 	checkExportsUsedAbove(t, s, s.pages, "Pages", "internal/pages", "pagesNotUsedAbove", pagesNotUsedAbove)
 }
 
-// spaceRenameNotYetCalled: a step of a space's rename, before its caller.
-const spaceRenameNotYetCalled = "a step of a space's rename (Share…, Make private), called by the operation built after it"
-
 // tasksNotUsedAbove: the exported names of package tasks
 // (go/internal/tasks) that no file outside it but a test uses, in
 // contentNotUsedAbove's form, each with why it is exported all the same.
@@ -234,10 +228,6 @@ var tasksNotUsedAbove = map[string]string{
 	"tasksKind.Words":            throughKinds,
 
 	"Tasks.PlanZonewikisListRename": "Zonewiki's own rename of a list, for the start's step (go/internal/wiki) that renames a list named all or mine",
-
-	"Tasks.RekeyTasksMark":          spaceRenameNotYetCalled,
-	"Tasks.SpaceListFollowsMoved":   spaceRenameNotYetCalled,
-	"Tasks.SpaceRenamedTasksLocked": spaceRenameNotYetCalled,
 }
 
 // TestEveryTasksExportIsUsedAbove: TestEveryContentExportIsUsedAbove's
@@ -266,7 +256,6 @@ const (
 	sentAsJSON               = "a value the web hands encoding/json as an answer (the editor's poll's editing: Pages.EditingAt), which writes exported fields alone; the web never names it"
 	forTheFormatStep         = "a text walk (WalkLinks, WalkFormatUploads), what it hands its funcs, or how they escape a raw-HTML link (AttrHref), which the format step (design-6c, 6c2a) calls with place.Convert's sides"
 	throughKinds             = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
-	forTheSpaceRename        = "Share… and Make private (spaces, design rps-6e B3) call it for a space's renamed store, a part built beside this one"
 )
 
 // TestEveryContentExportIsUsedAbove: each exported name package content

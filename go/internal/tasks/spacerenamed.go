@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
@@ -21,15 +22,20 @@ import (
 // of owner (the space's owner now), planned for user's one commit of
 // the rename (the caller lands it with that commit's pages, Placing and
 // Settle as for PlanLocked, under the task lock it holds). Into a made
-// space (Share…): each list with no owners has user as its owner, and
-// each task in such a list is shared by user (sharedBy: its history says
-// so, and it is user's to do where no one's), as a list made shared
-// gives them. Into a private space (Make private): no list has owners,
-// no task is anyone's to do or followed. Each judged from the files as
-// they are, so a run after the commit landed plans nothing; the orders
-// stay as they are, as the tasks did not change space. A registry or
-// task file that can't be read refuses it, never read as none.
-func (tk *Tasks) SpaceRenamedTasksLocked(user access.Asker, owner access.Owner) (taskfiles.TaskLanding, error) {
+// space (Share…): each of lists (the private space's lists, as its
+// move's intent noted them before the rename) with no owners has user as
+// its owner, and each task in such a list is shared by user (sharedBy:
+// its history says so, and it is user's to do where no one's), as a list
+// made shared gives them; a list made in the made space since (general,
+// made by a member's task) is no list of the private space's and stays
+// as it is. Into a private space (Make private): no list has owners,
+// no task is anyone's to do or followed (lists unused). Each task's
+// title and description given rewrite's text (the space's own addresses
+// re-pointed; nil: none). Each judged from the files as they are, so a
+// run after the commit landed plans nothing; the orders stay as they
+// are, as the tasks did not change space. A registry or task file that
+// can't be read refuses it, never read as none.
+func (tk *Tasks) SpaceRenamedTasksLocked(user access.Asker, owner access.Owner, lists []string, rewrite func(string) string) (taskfiles.TaskLanding, error) {
 	reg, err := tk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return taskfiles.TaskLanding{}, err
@@ -38,7 +44,7 @@ func (tk *Tasks) SpaceRenamedTasksLocked(user access.Asker, owner access.Owner) 
 	sharing := map[string]bool{} // the lists this run makes shared: their tasks are shared with them
 	for _, l := range reg.Lists {
 		switch {
-		case !private && len(l.Owners()) == 0:
+		case !private && len(l.Owners()) == 0 && slices.Contains(lists, l.Name):
 			l.SetOwners([]string{user.Name})
 			sharing[l.Name] = true
 		case private && len(l.Owners()) > 0:
@@ -50,16 +56,25 @@ func (tk *Tasks) SpaceRenamedTasksLocked(user access.Asker, owner access.Owner) 
 		return taskfiles.TaskLanding{}, err
 	}
 	tl, err := tk.TaskFiles.PlanLocked(user, []access.Owner{owner}, func(t *access.Task) bool {
-		switch {
-		case t.Owner != owner:
+		if t.Owner != owner {
 			return false
+		}
+		changed := false
+		if rewrite != nil {
+			for _, field := range []*string{&t.Title, &t.Description} {
+				if n := rewrite(*field); *field != "" && n != *field {
+					*field, changed = n, true
+				}
+			}
+		}
+		switch {
 		case !private:
 			if sharing[t.List] {
 				tk.sharedBy(t, user.Name, true)
 			}
-			return sharing[t.List]
+			return sharing[t.List] || changed
 		case t.Assignee == "" && len(t.Followers) == 0:
-			return false
+			return changed
 		}
 		t.Assignee, t.Followers = "", nil
 		return true
@@ -106,6 +121,10 @@ func (tk *Tasks) RekeyTasksMark(from, to storage.StoreKey) {
 // follows it there where they see to's place, and lets go of it where
 // they don't, as listFollowsMoved has it for one list. Read from the
 // follows themselves, not from a registry, so none is left on from.
+// After the settings are swapped (PlaceSeers reads those in effect:
+// before, no one sees to's place and every follow would be dropped). A
+// user whose follows can't be read keeps theirs on from, said in the
+// log: a key of a place no longer there grants nothing.
 func (tk *Tasks) SpaceListFollowsMoved(from, to access.Owner) {
 	if from == to {
 		return
@@ -113,7 +132,7 @@ func (tk *Tasks) SpaceListFollowsMoved(from, to access.Owner) {
 	prefix := shared.ListFollowKey(from, "")
 	seers := tk.PlaceSeers(tk.OwnerPlace(to))
 	for _, user := range tk.Watchers() {
-		tk.ChangeWatches(user, func(w *shared.Watched) bool {
+		ok := tk.ChangeWatches(user, func(w *shared.Watched) bool {
 			changed := false
 			for key, since := range w.Lists {
 				name, ok := strings.CutPrefix(key, prefix)
@@ -128,5 +147,8 @@ func (tk *Tasks) SpaceListFollowsMoved(from, to access.Owner) {
 			}
 			return changed
 		})
+		if !ok {
+			oplog.Logf("%s's follows of the lists of %s couldn't be read or written: kept as they were", user, from)
+		}
 	}
 }

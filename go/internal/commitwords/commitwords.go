@@ -337,6 +337,12 @@ var (
 	// names nothing there ("the": LinksRepointed would read "Re-point
 	// links to a moved page" as naming one).
 	MovedLinksPointed = commitWords("Re-point the links to a moved page")
+	// SpaceShared, SpaceMadePrivate: Zonewiki's steps in a space's own
+	// repository after Share… or Make private renamed its folder (its
+	// home, its own addresses, its tasks), naming nothing: the space's
+	// earlier commits spell its old key, this one neither.
+	SpaceShared      = commitWords("Share this space")
+	SpaceMadePrivate = commitWords("Make this space private")
 	// LinkedTo, LinkedToOtherSpace: the action of the relink's ChangePageOp
 	// (pointLinksOp), which puts the page's name after it: LinkedTo names
 	// the page linked to where it lies in the page's store, else

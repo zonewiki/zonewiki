@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -25,6 +26,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -58,6 +60,10 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	if err := sps.CheckHeld(ph, "SharePrivateOp"); err != nil {
 		return "", err
 	}
+	stores := sps.Layout() == place.SpaceStores
+	if stores {
+		nameText = space // the folder renamed keeps its name (design M8)
+	}
 	sp, err := sps.shareSpace(user, space, nameText, title, entries)
 	if err != nil {
 		return "", err
@@ -81,6 +87,9 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	if ask := sps.shareAsk(user, sps.PlaceOf(folder+"/x"), sp, moves, held); yes != ask.Digest() {
 		return "", ask
 	}
+	if stores {
+		return sp.Name, sps.shareSpaceStore(ph, user, space, folder, to, sp, held)
+	}
 	was := access.PrivateSpaceHomeText(sps.PrivateSpaceTitle(user, space))
 	if err := sps.writeNewSpace(user.Name, sp.Name, sp.Title, sp.Entries); err != nil {
 		return "", err
@@ -95,6 +104,34 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	defer sps.TakeSpacesNow() // after shareEnd's task lock (R5: ReloadMu without it)
 	stop := sps.shareLists(ph, user, space, sp.Name, held)
 	return sp.Name, sps.shareEnd(user, space, sp, stop)
+}
+
+// shareSpaceStore: Share… under SpaceStores, asked and checked by
+// SharePrivateOp: the private space's folder (its store, from) renamed
+// with its repository to the made space's (to) by the space's move
+// (moveSpaceStore), its history, uploads and task files along; held's
+// lists noted in its intent, the ones its tasks are shared in. Under the
+// settings lock, before the intent: the private space's file still
+// there and no made space's file of the name.
+func (sps *Spaces) shareSpaceStore(ph shared.PagesHeld, user access.Asker, space, from, to string, sp people.Space, held carriedTasks) error {
+	f := spaceMoveFile{Name: sp.Name, Title: sp.Title, Entries: sp.Entries, PrivateTitle: sps.PrivateSpaceTitle(user, space), Lists: held.lists}
+	si := store.SpaceIntent{Old: storage.StoreKey(from), New: storage.StoreKey(to), Direction: store.SpaceShare}
+	return sps.moveSpaceStore(ph, user, si, f, func(h *store.SettingsLock) error {
+		private, err := sps.HeldSpaceFile(h, privateSpaceFile(user.Name, space))
+		if err == nil {
+			_, err = os.Stat(private)
+		}
+		if err != nil {
+			return refusal.ErrNotFound // the private space went meanwhile
+		}
+		made, err := sps.HeldSpaceFile(h, sp.Name)
+		if err == nil {
+			if _, err = os.Lstat(made); errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+		}
+		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, sp.Name)
+	})
 }
 
 // shareTasks: what the task folder of user's private space space holds,
@@ -364,7 +401,8 @@ func (sps *Spaces) folderListed(folder string, each func(slug string)) (whole bo
 // steer every member's assistant there, so moved or deleted first; each
 // landing where a page can and no guide where it wasn't one
 // (FolderMoveRefused); the guides' pulls
-// and the uploads as Move folder… asks them. Where they land is the made
+// and the uploads as Move folder… asks them; under SpaceStores the
+// guides' pulls alone, the folder renamed whole with its uploads. Where they land is the made
 // space user will own, empty: no page there is taken (SpaceNameTaken).
 func (sps *Spaces) shareRefused(user access.Asker, folder, to string, moves map[string]string) error {
 	for _, o := range tasksyntax.SortedKeys(moves) {
@@ -375,10 +413,13 @@ func (sps *Spaces) shareRefused(user access.Asker, folder, to string, moves map[
 			return refusal.Refuse(msgShareGuide, o)
 		}
 	}
-	if err := sps.FolderMoveRefused(user, folder, to); err != nil {
+	if err := sps.MovePullsRefused(user, moves); err != nil {
 		return err
 	}
-	if err := sps.MovePullsRefused(user, moves); err != nil {
+	if sps.Layout() == place.SpaceStores {
+		return nil // the folder renamed whole, its uploads and names along (shareSpaceStore)
+	}
+	if err := sps.FolderMoveRefused(user, folder, to); err != nil {
 		return err
 	}
 	return sps.UploadsRefused(moves)
@@ -414,7 +455,13 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 	if len(gain) > 0 {
 		ask = shared.MsgMoveAskGain.With(what, list, tasksyntax.NameList(sp.Title), now, shared.PeopleNamed(slices.Clone(gain)))
 	}
+	var conns []string
 	switch {
+	case sps.Layout() == place.SpaceStores: // its history goes with its folder (shareSpaceStore)
+		ask = msgShareHistoryGoes.With(ask)
+		if conns = sps.shareConnections(user); len(conns) > 0 {
+			ask = msgShareConnectionsGain.With(ask, strings.Join(conns, ", "))
+		}
 	case len(pages) == 1:
 		ask = shared.MsgMoveAskKept.With(ask, left)
 	case len(pages) > 1:
@@ -423,8 +470,29 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 	if len(held.lists) > 0 {
 		ask = msgShareListsGo.With(ask, hashNames(held.lists), sps.PrivateSpaceTitle(user, from.Space), history.Counted(len(held.ids), "task", "tasks"))
 	}
-	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\n",
-		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids)}
+	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\nconnections %q\n",
+		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids, conns)}
+}
+
+// shareConnections: the names of user's connections that Share… under
+// SpaceStores lets see the space (shareAsk): those kept from their
+// private pages (no_private) and not limited to some spaces, which see
+// every made space of theirs, A–Z; none where the connections can't be
+// read (said in the log: the question then names none).
+func (sps *Spaces) shareConnections(user access.Asker) []string {
+	grants, err := sps.ReadGrants()
+	if err != nil {
+		oplog.Logf("Share…'s question names no connection: the connections can't be read: %v", err)
+		return nil
+	}
+	var names []string
+	for _, g := range grants {
+		if g.User == user.Name && g.NoPrivate && g.Spaces == nil && !slices.Contains(names, g.Client) {
+			names = append(names, g.Client)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // shareMove: the pages of Share… (moves: folder's under to) moved as Move

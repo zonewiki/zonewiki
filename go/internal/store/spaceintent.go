@@ -16,12 +16,14 @@
 package store
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
@@ -422,4 +424,23 @@ func (st *Store) RemoveSpaceIntent(id string) error {
 		return fmt.Errorf("the space's intent %s is at the stage %q: kept", id, in.space.Stage)
 	}
 	return in.remove()
+}
+
+// OpenSpaceIntents: the space intents open now, oldest first, for the
+// start to finish (the spaces' FinishSpaceMove); an error wrapping
+// storage.ErrSequenceUnread where one may be a space's and can't be
+// read, never read as none (openSpaceIntents).
+func (st *Store) OpenSpaceIntents() ([]SpaceIntent, error) {
+	open, err := st.openSpaceIntents()
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(open, func(a, b spaceIntentFile) int {
+		return cmp.Or(strings.Compare(a.At, b.At), strings.Compare(a.ID, b.ID))
+	})
+	var out []SpaceIntent
+	for _, f := range open {
+		out = append(out, f.intent())
+	}
+	return out, nil
 }

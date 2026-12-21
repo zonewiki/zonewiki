@@ -6,16 +6,21 @@
 package pages
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 )
 
 // rekeyedSlug: slug, a rel of the store old, as the same rel of the store
@@ -121,7 +126,7 @@ func (pg *Pages) RekeyedTaskText(user access.Asker, owner access.Owner, text, ol
 // read, as access's storePlace reads one).
 func (pg *Pages) rekeyedPlace(key string) place.Place { return pg.PlaceOf(key + "/x") }
 
-// OwnAddressWrites: step 4's pages of a store renamed from old to new: each
+// ownAddressWrites: step 4's pages of a store renamed from old to new: each
 // page of new whose text names its own store by its old key (an
 // absolute address of itself, "/old/…", "/page/old/…"), with those links
 // pointed at new (rekeyedPageText); the stamp each was read at, by path,
@@ -133,12 +138,74 @@ func (pg *Pages) rekeyedPlace(key string) place.Place { return pg.PlaceOf(key + 
 // only where err is nil and every write landed; else a rerun reads the
 // pages again. Under the page lock, so the read and the landing are one
 // view.
-func (pg *Pages) OwnAddressWrites(ph shared.PagesHeld, user access.Asker, old, new string) ([]pagefiles.FileWrite, map[string]storage.Stamp, error) {
-	if err := pg.CheckHeld(ph, "OwnAddressWrites"); err != nil {
+func (pg *Pages) ownAddressWrites(ph shared.PagesHeld, user access.Asker, old, new string) ([]pagefiles.FileWrite, map[string]storage.Stamp, error) {
+	if err := pg.CheckHeld(ph, "LandSpaceOwn"); err != nil {
 		return nil, nil, err
 	}
 	files, at, errs := pg.rekeyedWrites(user, old, new, func(slug string) bool { return strings.HasPrefix(slug, new+"/") })
 	return files, at, errors.Join(errs...)
+}
+
+// LandSpaceOwn: step 4 of a space's store renamed from old to new by
+// user, its one commit in new in the words message: its pages' own
+// addresses re-pointed (ownAddressWrites); its home (new's index) given
+// the text home says where it says one (home is told the home's text,
+// "" with false where there is none; a home that can't be read is said
+// in the log and left); and tasks' task writes, planned under the task
+// files' lock and settled by the landing. Done only where every page
+// was read and every file landed: else the error, read again by the
+// next run, whose reads find what landed already (a run after it landed
+// writes nothing). Under the page lock.
+func (pg *Pages) LandSpaceOwn(ph shared.PagesHeld, user access.Asker, old, new, message string, home func(text string, there bool) (string, bool), tasks func() (taskfiles.TaskLanding, error)) error {
+	if err := pg.CheckHeld(ph, "LandSpaceOwn"); err != nil {
+		return err
+	}
+	files, at, err := pg.ownAddressWrites(ph, user, old, new)
+	if err != nil {
+		return err
+	}
+	var lands []shared.FileLand
+	for _, w := range files {
+		lands = append(lands, shared.FileLand{Path: w.Path, Text: w.Text, At: at[w.Path], MayFail: w.MayFail})
+	}
+	lands = pg.spaceOwnHome(place.IndexOf(new), lands, home)
+	pg.TaskFiles.Lock()
+	defer pg.TaskFiles.Unlock()
+	tl, err := tasks()
+	if err != nil {
+		return err
+	}
+	if len(lands) == 0 && len(tl.Writes) == 0 {
+		return nil
+	}
+	_, landed, err := pg.LandFiles(ph, user, lands, shared.FileWrites{Asked: true, Tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	if tl.Settle != nil {
+		tl.Settle(landed.D, cmp.Or(landed.Err, err))
+	}
+	return errors.Join(err, landed.Failed)
+}
+
+// spaceOwnHome: lands with the home at slug given the text home says
+// (LandSpaceOwn), taking the place of its own addresses' write where
+// lands holds one.
+func (pg *Pages) spaceOwnHome(slug string, lands []shared.FileLand, home func(string, bool) (string, bool)) []shared.FileLand {
+	text, at, err := pg.PageStore().Read(context.Background(), slug)
+	if err != nil && !errors.Is(err, storage.ErrNotExist) {
+		oplog.Logf("the home %s was left as it was: it couldn't be read: %v", slug, err)
+		return lands
+	}
+	n, ok := home(text, err == nil)
+	if !ok {
+		return lands
+	}
+	p := filepath.Join(pg.Cfg.Data, filepath.FromSlash(slug)+".md")
+	for i, l := range lands {
+		if l.Path == p {
+			lands[i].Text = &n
+			return lands
+		}
+	}
+	return append(lands, shared.FileLand{Path: p, Text: &n, At: at, MayFail: true})
 }
 
 // rekeyedWrites: the pages whose slugs take says yes to, each read and
@@ -171,7 +238,7 @@ func (pg *Pages) rekeyedWrites(user access.Asker, old, new string, take func(slu
 // own private spaces, and a made space's members' where new is one they
 // are all in), pointed at new, a guide user doesn't write keeping its
 // own (GuideRefused); new's own pages and tasks are step 4's
-// (OwnAddressWrites), never written here. One landing of Zonewiki's a
+// (ownAddressWrites), never written here. One landing of Zonewiki's a
 // place (landTheirs), in words that name nothing (MovedLinksPointed:
 // new lies in another store than any file it writes). Elsewhere the
 // links keep the old address (docs/spec/spaces.md, What a move does to

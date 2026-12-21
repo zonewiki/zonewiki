@@ -1,0 +1,244 @@
+package spaces
+
+// A space's move with its repository under SpaceStores (spacemove.go):
+// Share… and Make private on a wiki of format 4, each space its own
+// repository, the stops it can make finished by a start.
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// spaceMoveWiki: a wiki of format 4 with git, alice and bob, the made
+// space dev (alice owning, alone) holding dev/plan.md, alice's private
+// space garden holding ~/alice/garden/plan.md, and main/index.md, each
+// store made by its first write (its repository, its line in
+// .zone/repos). Skipped without git or where the wiki is kept in
+// another store.
+func spaceMoveWiki(t *testing.T) *spacesTestWiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	if store.OpenerInUse() != nil {
+		t.Skip("the move renames a store's folder with its .git")
+	}
+	pw := people.HashPassword("pw")
+	wk, _ := spacesConfig(t, "[user alice]\npassword = "+pw+"\nrole = editor\n\n[user bob]\npassword = "+pw+"\nrole = editor\n")
+	wk.Cfg.Caps.History = true
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, store.FormatFileName), []byte("4\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	spacesWriteSpace(t, wk, "dev", "title = Dev\nmembers = alice:owns\n")
+	spacesWriteSpace(t, wk, "~alice/garden", "title = Garden\n")
+	if err := wk.TakeFolder(wk.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.StartStores(wk.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	wk.PageStore()
+	for _, rel := range []string{"main/index.md", "dev/plan.md", "~/alice/garden/plan.md", "~/alice/garden/index.md"} {
+		text := "# Plan\n\n[[/" + strings.TrimSuffix(rel, ".md") + "]]\n"
+		if strings.HasSuffix(rel, "garden/index.md") {
+			text = access.PrivateSpaceHomeText("Garden")
+		}
+		if _, err := wk.Land(store.Landing{User: "alice", Message: "Write " + rel, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+	}
+	return wk
+}
+
+// spaceMoveGit: git args in the store key's folder of wk.
+func spaceMoveGit(t *testing.T, wk *spacesTestWiki, key string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = filepath.Join(wk.Cfg.Data, filepath.FromSlash(key))
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v in %s: %v: %s", args, key, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// spaceMoveListed: the keys of wk's repositories (Repositories).
+func spaceMoveListed(t *testing.T, wk *spacesTestWiki) []string {
+	t.Helper()
+	repos, err := wk.Repositories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, r := range repos {
+		keys = append(keys, string(r.Key))
+	}
+	return keys
+}
+
+// spaceMoveAt: the space's move from old to new is done: no intent open,
+// new's history old's and one commit more (logged before: was), the
+// repositories list new and not old, a page found at new and not at old
+// without a restart.
+func spaceMoveAt(t *testing.T, wk *spacesTestWiki, old, new string, was int) {
+	t.Helper()
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+		t.Fatalf("intents left open: %v, %v", open, err)
+	}
+	if n := strings.Count(spaceMoveGit(t, wk, new, "log", "--format=%s"), "\n") + 1; n != was+1 {
+		t.Errorf("%s's history: %d commits, want %d (%s's and one): %s", new, n, was+1, old, spaceMoveGit(t, wk, new, "log", "--format=%s"))
+	}
+	if keys := spaceMoveListed(t, wk); !slices.Contains(keys, new) || slices.Contains(keys, old) {
+		t.Errorf("repositories: %v", keys)
+	}
+	if _, _, err := wk.PageStore().Read(context.Background(), new+"/plan"); err != nil {
+		t.Errorf("%s/plan: %v", new, err)
+	}
+	if _, _, err := wk.PageStore().Read(context.Background(), old+"/plan"); err == nil {
+		t.Errorf("%s/plan is still found", old)
+	}
+}
+
+// spaceMoveMakePrivate: Make private of dev by alice, asked and said yes
+// to.
+func spaceMoveMakePrivate(t *testing.T, wk *spacesTestWiki) error {
+	t.Helper()
+	alice := access.AsUser("alice")
+	alice.Under = wk.LatestSettings()
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakePrivateOp(ph, alice, "dev", wk.MakePrivateYes(alice, "dev"))
+	})
+	return err
+}
+
+// spaceMoveShare: Share… of alice's garden, asked and said yes to.
+func spaceMoveShare(t *testing.T, wk *spacesTestWiki, space string) error {
+	t.Helper()
+	alice := access.AsUser("alice")
+	alice.Under = wk.LatestSettings()
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err = wk.SharePrivateOp(ph, alice, space, "", "", nil, "")
+		var ask *shared.AskError
+		if errors.As(err, &ask) {
+			_, err = wk.SharePrivateOp(ph, alice, space, "", "", nil, ask.Digest())
+		}
+	})
+	return err
+}
+
+// Make private renames dev's folder with its repository: its history
+// goes along with one commit more, the list and the table name the new
+// key only, the made file is kept ended = private, and a Share… of the
+// name back is refused (taken for good until B4's take-back).
+func TestSpaceMoveMakePrivate(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	was := strings.Count(spaceMoveGit(t, wk, "dev", "log", "--format=%s"), "\n") + 1
+	if err := spaceMoveMakePrivate(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	spaceMoveAt(t, wk, "dev", "~/alice/dev", was)
+	if got := spaceMoveGit(t, wk, "~/alice/dev", "log", "-1", "--format=%an %s"); !strings.HasSuffix(got, "Make this space private") {
+		t.Errorf("the own commit: %q", got)
+	}
+	if text, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "dev")); err != nil || !strings.Contains(string(text), people.EndedPrivate) {
+		t.Errorf("dev's file: %q, %v", text, err)
+	}
+	if err := spaceMoveShare(t, wk, "dev"); err == nil {
+		t.Error("Share… of a name ended private was let through")
+	}
+}
+
+// Share… renames alice's garden into the made space garden: one commit
+// more, the home made a made space's, the private file gone, the made
+// file written.
+func TestSpaceMoveShare(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	was := strings.Count(spaceMoveGit(t, wk, "~/alice/garden", "log", "--format=%s"), "\n") + 1
+	if err := spaceMoveShare(t, wk, "garden"); err != nil {
+		t.Fatal(err)
+	}
+	spaceMoveAt(t, wk, "~/alice/garden", "garden", was)
+	if text, _, err := wk.PageStore().Read(context.Background(), "garden/index"); err != nil || text != spaceHomeText("Garden") {
+		t.Errorf("the home: %q, %v", text, err)
+	}
+	if _, err := os.Stat(wk.StatePath(people.SpaceFilesDir, "~alice", "garden")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the private file: %v", err)
+	}
+	if _, err := os.Stat(wk.StatePath(people.SpaceFilesDir, "garden")); err != nil {
+		t.Errorf("the made file: %v", err)
+	}
+}
+
+// A move stopped after "renamed" or after "own" is kept, and finished by
+// the start (FinishSpaceMove) from the stage it reached.
+func TestSpaceMoveStopsFinishedByAStart(t *testing.T) {
+	for _, stage := range []string{store.SpaceStageRenamed, store.SpaceStageOwn} {
+		t.Run(stage, func(t *testing.T) {
+			wk := spaceMoveWiki(t)
+			was := strings.Count(spaceMoveGit(t, wk, "dev", "log", "--format=%s"), "\n") + 1
+			stop := errors.New("stopped by the test")
+			spacesSet(t, &spaceMoving, func(at string) error {
+				if at == stage {
+					return stop
+				}
+				return nil
+			})
+			if err := spaceMoveMakePrivate(t, wk); !errors.Is(err, stop) {
+				t.Fatalf("the move: %v", err)
+			}
+			if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != stage {
+				t.Fatalf("after the stop: %+v, %v", open, err)
+			}
+			spaceMoving = nil
+			wk.WithPagesLocked(wk.FinishSpaceMove)
+			spaceMoveAt(t, wk, "dev", "~/alice/dev", was)
+		})
+	}
+}
+
+// A reload of the settings running beside the move neither hangs nor
+// is lost (the move takes ReloadMu above the task lock): both end.
+func TestSpaceMoveBesideAReload(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	var wg sync.WaitGroup
+	done := make(chan struct{})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-done:
+				return
+			default:
+				wk.TakeSpacesNow()
+			}
+		}
+	}()
+	errc := make(chan error, 1)
+	go func() { errc <- spaceMoveMakePrivate(t, wk) }()
+	select {
+	case err := <-errc:
+		close(done)
+		wg.Wait()
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the move beside a reload hangs")
+	}
+}
