@@ -9,14 +9,14 @@ Accounts, roles, groups' people and signing in are in `docs/spec/users.md`; task
 The rest of this file is how they are kept.
 
 1. **Everything is in one space, and whoever is in a space sees everything in it.**
-   A page under `spaces/<name>/` is in the space of that name; any other page is in the wiki's **main space**.
-   `spaces/~/<you>/` is your **personal space**, named `~<you>`: you alone are in it, for good.
-   A folder of it that you make a space is a **private space** of yours, as closed (Private spaces, below); the personal space is the first of them.
+   A page under `<name>/` is in the space of that name; a page under `main/` is in the wiki's **main space**.
+   `~/<you>/home/` is your **personal space**, named `~<you>`: you alone are in it, for good.
+   A folder beside it, `~/<you>/<name>/`, that you make a space is a **private space** of yours, as closed (Private spaces, below); the personal space is the first of them.
    To anyone who is not in a space its pages, uploads, task lists and history are not there.
    One thing is kept apart from every space: the wiki's guide, a place of its own that every user reads (Guides in a space, below).
 2. **Where something is kept is who sees it.**
    Not its tags, not its links, not its name, and nothing written on the page.
-   Folders inside a space only organise: a space is never inside a space but a private space inside the personal one, which has the same one reader, and no folder has readers of its own.
+   Folders inside a space only organise: a space is never inside a space, each is a folder and a repository of its own (How spaces are kept, below), and no folder inside a space has readers of its own.
    No page has a list of its own, nothing is inherited, and nothing is denied to one person in a space that the others have.
 3. **A space has a member list: people, groups, `everyone` and `admins`, each with a role.**
    Reads, writes or owns.
@@ -29,12 +29,13 @@ The rest of this file is how they are kept.
 
 | Space | Folder | Member list | Made by |
 |-------|--------|-------------|---------|
-| Main | the wiki's top, all but `spaces/` | `everyone:writes, admins:owns` at first; its owners change it | there from the start; can't be removed |
-| Personal | `spaces/~/<user>/` | its user, who owns; fixed | with the user |
-| Private | `spaces/~/<user>/<name>/` | its user, who owns; fixed | its user (Making a private space) |
-| Made | `spaces/<name>/` | as its owners say | anyone who may write |
+| Main | `main/` | `everyone:writes, admins:owns` at first; its owners change it | there from the start; can't be removed |
+| Personal | `~/<user>/home/` | its user, who owns; fixed | with the user |
+| Private | `~/<user>/<name>/` | its user, who owns; fixed | its user (Making a private space) |
+| Made | `<name>/` | as its owners say | anyone who may write |
 
-A wiki not named yet has no one in any space: its folders in `spaces/` are as their paths say, and no one's until a user or a space's file takes them in.
+A wiki not named yet has no one in any space: its folders at the top are as their paths say, and no one's until a user or a space's file takes them in (a folder with a repository that no space lists is left as it is, and no one's).
+Each row's folder is a repository of its own, and every folder is a space's by its name alone: `main`, a made space's name, `~/<user>/home`, `~/<user>/<name>`.
 
 ## Members and roles
 
@@ -427,7 +428,7 @@ The move is in its Changes ("Moved “plans” out of this space", in Zonewiki's
 A restore puts that version back at its old name, as a page of its own: the page that moved stays where it went, and the two go on apart.
 Where it went is named only to those who see that space: the line in Changes is Zonewiki's words, not the mover's, for anyone who doesn't see both spaces.
 It says "Moved … out of this space" (and "Moved in from another space" on the other side) only where git pairs the two names as a rename in the commit, which Zonewiki's own moves are; otherwise it reads as a delete and a create (What a commit says to whom in `docs/spec/rendering.md`).
-Where the two spaces are kept in different repositories (a wiki kept in several stores, `place.SpaceStores`), a move is two commits, one in each, both marked with one `Zone-Move` trailer that pairs the names: first the space it enters gains the page ("Move the page <new> in from another space", a folder's "Move the folder <new>/ in from another space"; its uploads copied along, the links beside it re-pointed), then the space it left loses it ("Move the page <old> to another space"); each names only its own repository's names, so neither tells where the page went.
+The two spaces are kept in different repositories (in format 4 every two are: `place.SpaceStores`), so a move is two commits, one in each, both marked with one `Zone-Move` trailer that pairs the names: first the space it enters gains the page ("Move the page <new> in from another space", a folder's "Move the folder <new>/ in from another space"; its uploads copied along, the links beside it re-pointed), then the space it left loses it ("Move the page <old> to another space"); each names only its own repository's names, so neither tells where the page went.
 A move stopped between the two (a kill, a failed commit) is finished at Zonewiki's next start, which takes the old copy away (`FinishSequences`).
 Neither commit is undone alone, which would leave the page in both spaces or in neither: Changes offers no **Undo** on either, and an undo asked of one is refused by its trailer ("rename it back instead"; What can be undone in `docs/spec/rendering.md`).
 Where the old copy changed meanwhile, or a write beside it failed, it stays at its old name and the move answers so ("its old copy is still at the old name"); where taking it away failed otherwise, or noting that the gain landed failed with the old copy noted as waiting, the answer says the next start takes it away; where that note can't be read back, it says whether the old copy is taken away can't be told, to check after the next start.
@@ -654,6 +655,15 @@ A space `everyone` is in is every user's, so its name is no secret.
 
 ## How spaces are kept
 
+### Each space its own repository
+
+In format 4 every space is a folder at the wiki's top named by its key (`main`, `dev`, `~/alice/home`, `~/alice/journal`; `place.StoreOf` reads the key from a path), and a git repository of its own: its history is its own, so a space's history, its Deleted Pages, its size and its packing are that repository's, and a space's end removes only its folder.
+The root of the wiki is no repository.
+`main/` is made with a new wiki; any other space's repository is made when the space is first written to, not when it is made (a space nobody wrote to has no folder: its reads say there is nothing, never an error).
+The settings decide which folders are spaces, never the folders: a folder with a `.git` is a space only where the space book lists it (a space's file, a user, a private space's file) and `.zone/repos` lists that repository; any other is no one's, and nothing runs git in it (A repository per space in `docs/spec/deployment.md`).
+A space whose folder has lost its `.git` fails alone, saying why.
+A space's repository is made by Zonewiki, and a person cannot give a `.git` of their own to a space by putting it there (`zonewiki space adopt` is the way, and is not built yet).
+
 ### A space's file
 
 Each space's member list is a file of its own, `.zone/spaces/<name>`, outside git with Zonewiki's other settings; the main space's is `.zone/spaces/main`.
@@ -719,11 +729,11 @@ A place (`Place` in `go/internal/place/place.go`) is what a path is kept in: a s
 `PlaceOf` reads it from the path alone, and nothing in that file takes an asker: what a place is doesn't depend on who asks.
 **What can't say its place is no one's**: the zero value of a place is closed.
 A space's folder is its place whoever is in it, so emptying a member list publishes nothing, and what one reader sees never depends on another's memberships.
-**A private space is found by the same one place**: `spaces/~/<user>/<name>/…` is the private space's place (`Place{OfUser, user, name}`: `Place.Space` is the private space's name, "" for the personal space) when the user has a private space of that name in the settings' space book, read with the spaces' files, so `PlaceOf` still takes no asker and reads no disk per path; anywhere else in the user's folder it is the personal space's place, and the two are seen by the same one person.
+**A private space is found by the same one place**: `~/<user>/<name>/…` is the private space's place (`Place{OfUser, user, name}`: `Place.Space` is the private space's name, "" for the personal space) when the user has a private space of that name in the settings' space book, read with the spaces' files, so `PlaceOf` still takes no asker and reads no disk per path; anywhere else in the user's folder it is the personal space's place, and the two are seen by the same one person.
 `Place.Folder`, `home` and `uploads` follow from it; `PlaceAt`, `SpaceTop` (once the folder is found), the uploads' address (`AddressedFolder`: `~alice/journal`) and the folder completion of a new page (`public/js/completion.js`) know a private space's folder by it.
-A page's name holds `~` only as the folder of the personal spaces, `spaces/~/<user>/`; a personal space's name, `~<user>`, is an address (an upload's URL, a tool's `space`), never a path, and `spaces/~<user>/` is no page's name.
-The personal spaces have a folder of their own so that a commit rewrites a small tree in git, not one with an entry for every user beside the made spaces' (How big a wiki can be in `docs/spec/deployment.md`).
-`spaces` is no page's or folder's name at the wiki's top; a path under `spaces/` that is no space's is no one's.
+A page's name holds `~` only as the folder of the users' spaces, `~/<user>/`; a personal space's name, `~<user>`, is an address (an upload's URL, a tool's `space`), never a path,.
+The users' folders are in `~/`, each with its personal space (`home`) and its private spaces.
+`~` and `spaces` are no space's name at the wiki's top; a root entry that is no space's place is no one's.
 
 ### Every place answers from its member list
 

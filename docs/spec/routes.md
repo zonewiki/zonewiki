@@ -10,12 +10,21 @@ Every route wants a session, but those that need none (`authExempt`): `/login`, 
 In a public wiki (`ZONE_PUBLIC`; Public wikis in `docs/spec/security.md`) a visitor reaches the ones listed there without one: pages, the page list, search, history, uploads, and with `edit` the editor and a new page.
 With `require-email = yes` a user signed in without a confirmed mail address reaches only `/notifications`, `/email` and what is under it, signing out and OAuth's pages, until they confirm one (Requiring a mail address in `docs/spec/users.md`).
 
+### Addresses in format 4
+
+A page's slug is its path from the wiki's folder: the key of its space, then its place in it (`place.StoreOf` reads the key from the slug).
+Each space is a folder and a repository of its own (Each space its own repository in `docs/spec/deployment.md`), so the main space's pages are `main/<name>`, a made space's `<space>/<name>`, a user's personal space's `~/<user>/home/<name>` and a private space's `~/<user>/<name>/<page>`; the routes below spell them as `<slug>` and take them from `/page/` on.
+The main space's home is `/page/main/home`.
+Before format 4 the main space's pages had no prefix, a made space's were under `spaces/<name>/` and a user's under `spaces/~/<user>/`: those slugs name no page in format 4, and answer as a page that isn't there (no redirect from them is built yet).
+The routes of the Spaces page (`/spaces/<space>/…`), the uploads' addresses and the pages the server makes (`/private`, `/groups/<group>`) keep their addresses.
+Where this file says a path in `spaces/…`, it spells the folder as formats 1 to 3 had it; in format 4 that folder is the space's key, as above.
+
 ### Slugs that name no page
 
 A `<slug>` in a folder starting with `_` or `.` (`_assets/`, `_tasks/`, `.zone/`, `.git/`, `a/_drafts/` …) names no page: `PageNamed()` (`SafePath()`'s name rules) refuses it (also after `..`), so no route reads or writes a `.md` file there, even by direct URL (400, or 404 for the page preview).
 These are the folders `IterPages()` skips.
 Nor does a slug name a page through a symlink (a linked file or folder: 400), or with a `\`, a `:`, a folder or page name ending in `.` or a space, or one of Windows' device names (`aux`, `nul` …), which some file systems read as another name (A page is the file its name says in `docs/spec/security.md`); `IterPages()` lists none of them.
-For a `:`, a device's name or a `~` outside the users' folder (`spaces/~alice/x`, as the users' folders were spelled before `spaces/~/`) the 400 says why (`NameRefused`), `/history/`, `/revision/` and `/diff/` as `/page/` does.
+For a `:`, a device's name or a `~` outside the users' folder (`~alice/x`, as the users' folders were spelled before `~/`) the 400 says why (`NameRefused`), `/history/`, `/revision/` and `/diff/` as `/page/` does.
 A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 
 ### Pages and the editor
@@ -62,7 +71,7 @@ It returns 200 `{ file_hash }`, or 409 `{ error: "page_changed" }` when the line
 
 `POST /link-new` takes `slug` (the new page) and `on` (the page the link is on).
 It points the link there and redirects to the editor of the page in the folder.
-`GET /page/<slug>` of a missing page with `on=<page of a space>`, where the user may make `slug` in that space, redirects to `/edit/spaces/<space>/<slug>?on=<page>&link=<slug>` and writes nothing; that page's first save (`POST /edit/…` or `/api/save/…` with `link_on`, `link_slug`) points the link (A new page from a link in `docs/spec/spaces.md`).
+`GET /page/<slug>` of a missing page with `on=<page of a space>`, where the user may make `slug` in that space, redirects to `/edit/<space>/<slug>?on=<page>&link=<slug>` and writes nothing; that page's first save (`POST /edit/…` or `/api/save/…` with `link_on`, `link_slug`) points the link (A new page from a link in `docs/spec/spaces.md`).
 
 #### A missing page's link pointed elsewhere
 
@@ -138,7 +147,7 @@ Version history is in `docs/spec/rendering.md`.
 | GET    | `/_tasks/files/<id>/_assets/<file>` | A task's file, for who sees the task only, from the folder of the task's space (404 for anyone else; A task's files in `docs/spec/tasks.md`) |
 
 `POST /api/upload` takes:
-- `page`: the page it is for (a private page's are kept in `spaces/~/<user>/_assets/`, a group's in its folder's);
+- `page`: the page it is for (a private page's are kept in `~/<user>/<space>/_assets/`, a made space's in its folder's);
 - `task`: the task it is for, by its id (kept in `_tasks/files/<id>/_assets/` of the task's space's folder; 404 for a task the user doesn't see);
 - `unique=1`: a random name (a pasted screenshot);
 - `filename`: the name to keep it under; a name already taken answers 409 `{ conflict: true, filename }` unless `overwrite=1` (an MCP token's upload gets a free name instead), and so does one put there or changed between the request's own look and its write (the request rests on the file it saw; a request with `overwrite=1` looks again, so a file uploaded while the user answered the question is written over); a name starting with `.` or holding a control character or a backslash is refused (400); a name the server can't look at (its folder unreadable, a link there) is refused as "can't be written now" (400), nothing written.
@@ -165,8 +174,8 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET    | `/private`            | Your private home `spaces/~/<you>/index` (made on the first visit); 404 for a visitor and a viewer, who have none |
-| GET    | `/private/{space}`    | The home of your private space of that name, `spaces/~/<you>/<name>/index` (made on the first visit); 404 for a name you have none of, another user's too |
+| GET    | `/private`            | Your private home `~/<you>/home/index` (made on the first visit); 404 for a visitor and a viewer, who have none |
+| GET    | `/private/{space}`    | The home of your private space of that name, `~/<you>/<name>/index` (made on the first visit); 404 for a name you have none of, another user's too |
 | GET    | `/spaces`             | Your spaces, the main one first; the listed spaces you aren't in, by name, title and owners; the form that makes one, Manage… and Leave…; for an admin every space, the folders in `spaces/` that are no space (Making and managing a space in `docs/spec/users.md`); 404 for a disabled user and to who is no user (`noGroupsHere`) |
 | POST   | `/spaces`             | Make a space (name, title, members); a taken name is throttled. With `for=me` (Only me) a private space of yours (name, title; members not read), its name checked against your own private spaces alone and not throttled; 404 in sharing mode |
 | POST   | `/spaces/private/{space}/title`, `/remove` | Your private space's title; taking it away, its pages left a folder of Private and its task lists closed (asked first, `confirmed` the yes; under the page lock); 404 for a name you have none of, another user's too, and in sharing mode (Private spaces in `docs/spec/spaces.md`) |
@@ -180,7 +189,7 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 | POST   | `/groups/<group>/rename` | The group's new name (`name`): the settings and every space's member list that names it follow; nothing moves (A group renamed in `docs/spec/users.md`); for its owners and admins, 404 for anyone else |
 | POST   | `/groups/<group>/remove` | Ends the group, for its owners and an admin: its name leaves its people and every space's member list; a group has no pages, so nothing else is asked (A group ended in `docs/spec/users.md`) |
 | POST   | `/groups/<group>/leave` | Whoever asks is no longer in the group: its name goes from their groups (a group named on them that has owners and that they don't manage; 404 otherwise) |
-| GET    | `/groups/<group>`     | A made space's home `spaces/<name>/index` (made on the first visit of someone in the space who may write); 404 for anyone not in it (A group's home in `docs/spec/users.md`) |
+| GET    | `/groups/<group>`     | A made space's home `<name>/index` (made on the first visit of someone in the space who may write); 404 for anyone not in it (A group's home in `docs/spec/users.md`) |
 
 For an admin `/groups` also lists every other group, what each includes, the form for a group of groups and the folders no one sees (Groups in `docs/spec/users.md`).
 After a change the page says what was done (`?done=…&group=…`: the group's people, who is no longer in it), to who sees that group's people on the page anyway: who is in it, its owners and an admin.
@@ -518,7 +527,7 @@ Only who may write reaches it (403 for a viewer, the login page for a visitor).
 
 #### A new space's import
 
-The home of a made space, of a private space or of the personal space (`spaces/~/<you>/index`) offers to import pages into it while the space holds no page besides its home: a box under the page, "This space has no pages yet.", with **Import pages**, a link to the form with that space chosen (`/import?for=group:<name>`, `for=private`, `for=private:<space>`; `SpaceImport` in `go/internal/wiki/imports.go`, the space's words `Access.HomeFor`).
+The home of a made space, of a private space or of the personal space (`~/<you>/home/index`) offers to import pages into it while the space holds no page besides its home: a box under the page, "This space has no pages yet.", with **Import pages**, a link to the form with that space chosen (`/import?for=group:<name>`, `for=private`, `for=private:<space>`; `SpaceImport` in `go/internal/wiki/imports.go`, the space's words `Access.HomeFor`).
 Every page of the space counts, in its subfolders too, but not the pages of another space: a private space's pages are not the personal space's, though they lie in its folder.
 The home's own text doesn't count, so the box stays while someone writes what the space is for, and goes with the first page more, an import's included.
 Like the Getting started panel it is shown, never written, and nothing is remembered.
