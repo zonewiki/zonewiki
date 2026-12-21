@@ -780,25 +780,18 @@ func TestSequenceGainsBehindARegistryGain(t *testing.T) {
 	}
 }
 
-// An upload's bytes are moved first only where they are all that a part
-// of a later round writes, and touch nothing an earlier round moves: a
-// rewrite beside them (main's file dropping t1, which dev gains in the
-// round before) or bytes put where an earlier round moves a file from
-// (dev's x.png, moved to y.png) would land before what they wait for,
-// so a stop after them loses t1 or x.png's bytes. Refused, nothing
-// written.
+// An upload's bytes put where an earlier round moves a file from (dev's
+// x.png, moved to y.png), or that their own part writes too, would land
+// before what they wait for, so a stop after them loses x.png's bytes.
+// Refused, nothing written.
 func TestSequenceUploadFirstOnlyAlone(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
-	const mainRel, devRel = "main/_tasks/tasks.json", "dev/_tasks/tasks.json"
-	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add t1", Writes: []storage.Write{routedText(mainRel, `["t1"]`)}}); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add x", Writes: []storage.Write{routedText("dev/_uploads/x.png", "old")}}); err != nil {
 		t.Fatal(err)
 	}
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	for name, ws := range map[string][]storage.Write{
-		"beside a rewrite": {sequenceBarrier(routedText(devRel, `["t1"]`)), routedText(mainRel, `[]`), sequenceUpload("main/_uploads/p.png")},
+		"where its own part writes": {sequenceBarrier(routedText("dev/a.md", "a\n")), routedText("main/_uploads/p.png", "text"), sequenceUpload("main/_uploads/p.png"), routedText("dev/b.md", "b\n")},
 		"where a file moves from": {{Rel: "dev/_uploads/y.png", From: "dev/_uploads/x.png"}, sequenceBarrier(routedText("main/a.md", "a\n")),
 			sequenceUpload("dev/_uploads/x.png"), routedText("main/b.md", "b\n")},
 	} {
@@ -809,6 +802,42 @@ func TestSequenceUploadFirstOnlyAlone(t *testing.T) {
 	for i, r := range []*repo{main, dev} {
 		if after := routedRepoState(t, r); after != befores[i] {
 			t.Errorf("%s changed:\n%s\nwas\n%s", r.key, after, befores[i])
+		}
+	}
+}
+
+// An upload's bytes in a part of a later round that writes more land
+// first, a part of their own; its other writes stay in their round: main's
+// file dropping t1, which dev gains in the round before, lands after
+// dev's, so a stop after any part has t1 in a file (a list deleted into
+// another space, its tasks' files along).
+func TestSequenceUploadApartFromItsRound(t *testing.T) {
+	const mainRel, devRel = "main/_tasks/tasks.json", "dev/_tasks/tasks.json"
+	ws := []storage.Write{sequenceBarrier(routedText(devRel, `["t1"]`)), routedText(mainRel, `[]`), sequenceUpload("main/_uploads/p.png")}
+	for stop := 1; stop <= 3; stop++ {
+		st, main, dev, _ := routedStore(t)
+		if _, err := st.LandWrites(t.Context(), Landing{Message: "Add t1", Writes: []storage.Write{routedText(mainRel, `["t1"]`)}}); err != nil {
+			t.Fatal(err)
+		}
+		landed := 0
+		st.Steps = func(step Step, _ Landing) error {
+			if step == StepPart {
+				if landed++; landed == stop && stop < 3 {
+					return errors.New("stopped")
+				}
+			}
+			return nil
+		}
+		s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: ws}, sequenceSays(SequenceTasks))
+		if (err != nil) != (stop < 3) || len(s.Parts) != stop {
+			t.Fatalf("stopped after part %d: %d parts, %v", stop, len(s.Parts), err)
+		}
+		if got := s.Parts[0].Changed; !slices.Equal(got, []string{"main/_uploads/p.png"}) {
+			t.Errorf("the first part wrote %q, want the upload alone", got)
+		}
+		inMain, inDev := sequenceFile(main, mainRel), sequenceFile(dev, devRel)
+		if (inDev == `["t1"]`) != (stop > 1) || (inMain == `[]`) != (stop > 2) {
+			t.Errorf("after part %d: main's file %q, dev's %q", stop, inMain, inDev)
 		}
 	}
 }

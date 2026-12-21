@@ -651,11 +651,12 @@ func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqP
 // bodyFirst: parts with the one holding a Body (an upload's bytes, which
 // a stop after the first part can't record) moved first; refused where
 // two hold one (the wiki's refusal across stores: ErrAcrossStores, as a
-// move from another store, a swap of tasks carrying uploads), or the one is of a later round than the first and does
-// more than put bytes (bodyAlone): a write of it without a Body, a
-// rewrite that drops a task, would land before the gain it waits for.
-// An upload's bytes alone, carried in a later round, gain nothing a stop
-// could lose where they land first.
+// move from another store, a swap of tasks carrying uploads). Of one of a
+// later round than the first only the bytes land first, a part of their
+// own (bytesApart), its other writes in their round: a rewrite among them
+// that drops a task would land before the gain it waits for. An upload's
+// bytes alone gain nothing a stop could lose where they land first;
+// refused where they touch what the others or an earlier round write.
 func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	at := -1
 	for i, p := range parts {
@@ -670,19 +671,44 @@ func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	switch {
 	case at <= 0:
 		return parts, nil
-	case parts[at].Round > 0 && !bodyAlone(parts, at):
-		return nil, errors.New("an upload's bytes in a later round of a sequence, beside what waits for the round before: refused, nothing written")
+	case parts[at].Round > 0:
+		parts, at = bytesApart(parts, at)
+		if !bodyAlone(parts, at) {
+			return nil, errors.New("an upload's bytes in a later round of a sequence, at a name written or moved before them: refused, nothing written")
+		}
 	}
 	return slices.Concat(parts[at:at+1], parts[:at], parts[at+1:]), nil
 }
 
+// bytesApart: parts with the writes of parts[at] that hold a Body in a
+// part of their own after its others, and where that part is; parts and at
+// as they are where it holds no others.
+func bytesApart(parts []seqPart, at int) ([]seqPart, int) {
+	bytes, others := parts[at], parts[at]
+	bytes.l.Writes, others.l.Writes = nil, nil
+	others.Puts, others.Moves = false, false // a part with a Body removes nothing (roundParts)
+	for _, w := range parts[at].l.Writes {
+		if w.Body != nil {
+			bytes.l.Writes = append(bytes.l.Writes, w)
+			continue
+		}
+		others.l.Writes = append(others.l.Writes, w)
+		others.Puts, others.Moves = others.Puts || w.Puts(), others.Moves || w.From != ""
+	}
+	if len(others.l.Writes) == 0 {
+		return parts, at
+	}
+	bytes.Moves = false
+	return slices.Concat(parts[:at], []seqPart{others, bytes}, parts[at+1:]), at + 1
+}
+
 // bodyAlone: every write of parts[at] puts an upload's bytes (a Body,
-// moving nothing) at a rel no part of an earlier round writes or moves
-// a file from.
+// moving nothing) at a rel no part before it writes or moves a file from
+// (of an earlier round, or its own round's others: bytesApart).
 func bodyAlone(parts []seqPart, at int) bool {
 	earlier := func(rel string) bool {
-		return slices.ContainsFunc(parts, func(p seqPart) bool {
-			return p.Round < parts[at].Round && slices.ContainsFunc(p.l.Writes, func(w storage.Write) bool { return w.Rel == rel || w.From == rel })
+		return slices.ContainsFunc(parts[:at], func(p seqPart) bool {
+			return slices.ContainsFunc(p.l.Writes, func(w storage.Write) bool { return w.Rel == rel || w.From == rel })
 		})
 	}
 	return !slices.ContainsFunc(parts[at].l.Writes, func(w storage.Write) bool { return w.Body == nil || w.From != "" || earlier(w.Rel) })
