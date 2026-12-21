@@ -149,14 +149,18 @@ func (st *Store) unmadePath(key storage.StoreKey) (string, error) {
 	listed, err := st.madeOnFirstWrite(key)
 	switch {
 	case err != nil:
-		st.unmadeSaid(key, err, true)
+		scope := storeFolderOf(key, true).user
+		if registryError(st.Settings()) != nil {
+			scope = ""
+		}
+		st.unmadeSaid(key, err, &scope)
 		return "", err
 	case !listed:
-		st.unmadeSaid(key, nil, false)
+		st.unmadeSaid(key, nil, nil)
 		return "", fmt.Errorf("the store %q isn't listed: %w", key, storage.ErrNotExist)
 	}
 	root, err := st.unmadeWay(key)
-	st.unmadeSaid(key, err, false)
+	st.unmadeSaid(key, err, nil)
 	return root, err
 }
 
@@ -196,34 +200,36 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 }
 
 // unmadeSaid: err, why unmadePath refused the store key, logged where it
-// differs from the last one logged (once per cause, not per request): a
-// registry's error (registry) in one slot for all keys, since it comes
-// before the listing and so for any key a request names; a way's or a
-// place's by key, which only listed keys reach. nil forgets both, the
-// registry having answered, so the same cause after a fix is logged anew.
-func (st *Store) unmadeSaid(key storage.StoreKey, err error, registry bool) {
+// differs from the last one logged in its slot (once per cause, not per
+// request). A registry's error comes before the listing, so for any key
+// a request names: its slot is its scope, not the key, "" where the
+// spaces' files can't judge any store, the user where only theirs can't
+// be listed (registryError, storeListed), so the slots stay as few as
+// the users. A way's or a place's error, which only listed keys reach,
+// is kept by key (registry nil). A nil forgets the key's slot and the
+// scopes the registry has just answered for, "" and the key's user, so
+// the same cause after a fix is logged anew.
+func (st *Store) unmadeSaid(key storage.StoreKey, err error, registry *string) {
 	said := &st.unmadeLog
 	said.Lock()
 	defer said.Unlock()
-	switch {
-	case err == nil:
+	if err == nil {
 		delete(said.last, key)
-		said.registry = ""
+		delete(said.registry, "")
+		delete(said.registry, storage.StoreKey(storeFolderOf(key, true).user))
 		return
-	case registry:
-		if said.registry == err.Error() {
-			return
-		}
-		said.registry = err.Error()
-	default:
-		if said.last[key] == err.Error() {
-			return
-		}
-		if said.last == nil {
-			said.last = map[storage.StoreKey]string{}
-		}
-		said.last[key] = err.Error()
 	}
+	slots, slot := &said.last, key
+	if registry != nil {
+		slots, slot = &said.registry, storage.StoreKey(*registry)
+	}
+	if (*slots)[slot] == err.Error() {
+		return
+	}
+	if *slots == nil {
+		*slots = map[storage.StoreKey]string{}
+	}
+	(*slots)[slot] = err.Error()
 	oplog.Logf("a page's name in the store %q not made yet is refused: %v", key, err)
 }
 

@@ -70,11 +70,11 @@ type Store struct {
 	}
 
 	// unmadeLog: the last refusal unmadePath logged, by store, and the
-	// registry's, for all stores; its own lock (unmadeSaid).
+	// registry's, by scope ("" or a user); its own lock (unmadeSaid).
 	unmadeLog struct {
 		sync.Mutex
 		last     map[storage.StoreKey]string
-		registry string
+		registry map[storage.StoreKey]string
 	}
 
 	// scanMu: one scan of the stores at a time (scanStores), from its

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
 
@@ -178,5 +179,49 @@ func TestUnmadePathLogsAgainAfterAFix(t *testing.T) {
 	})
 	if n := strings.Count(logged, "not made yet is refused"); n != 2 {
 		t.Errorf("logged %d times, want twice: %q", n, logged)
+	}
+}
+
+// A registry's refusal is logged once per cause, whatever the key: the
+// spaces' files not read, for a space, a name not listed and a home, once,
+// and again after the settings were fixed and answered; a user's spaces'
+// files that can't be listed once for all their names, a name of no user
+// answering between.
+func TestUnmadePathRegistryLoggedOnce(t *testing.T) {
+	st := firstWriteStore(t, true)
+	good := st.Settings()
+	unread := &Settings{Users: map[string]*User{"alice": {Name: "alice"}}} // no spaces' files read
+	logged := finishStderr(t, func() {
+		st.Current.Store(unread)
+		for _, key := range []storage.StoreKey{"plans", "ops", "~/x/y"} {
+			st.unmadePath(key) //nolint:errcheck // the log is asked
+		}
+		st.Current.Store(good)
+		if _, err := st.unmadePath("ops"); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("unmadePath(ops) after the fix: %v; want ErrNotExist", err)
+		}
+		st.Current.Store(unread)
+		st.unmadePath("plans") //nolint:errcheck // the log is asked
+	})
+	if n := strings.Count(logged, "not made yet is refused"); n != 2 {
+		t.Errorf("the spaces' files not read: logged %d times, want twice: %q", n, logged)
+	}
+
+	alice := filepath.Join(st.StatePath(people.SpaceFilesDir), "~alice")
+	if err := os.Chmod(alice, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(alice, 0o777) })
+	if _, err := os.ReadDir(alice); err == nil {
+		t.Skip("a folder without permissions is read here (root with CAP_DAC_OVERRIDE)")
+	}
+	logged = finishStderr(t, func() {
+		st.Current.Store(good.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), good.Spaces())))
+		for _, key := range []storage.StoreKey{"~/alice/n1", "~/alice/n2", "~/alice/n1", "ops", "~/alice/n1"} {
+			st.unmadePath(key) //nolint:errcheck // the log is asked
+		}
+	})
+	if n := strings.Count(logged, "not made yet is refused"); n != 1 {
+		t.Errorf("alice's spaces' files unlistable: logged %d times, want once: %q", n, logged)
 	}
 }

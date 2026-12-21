@@ -654,8 +654,8 @@ func storeListed(s *Settings, f storeFolder) (bool, error) {
 		return true, nil
 	}
 	if _, unread := book.PrivateUnread(f.user, path.Join(f.name, "x")); unread {
-		return false, fmt.Errorf("the spaces' files of %s can't be listed, so whether %s is a store can't be told: "+
-			"make them readable", f.user, f.key)
+		return false, fmt.Errorf("the spaces' files of %s can't be listed, so which of their spaces are stores "+
+			"can't be told: make them readable", f.user)
 	}
 	return false, nil
 }
