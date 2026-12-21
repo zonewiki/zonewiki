@@ -361,8 +361,16 @@ func (in *sequenceIntent) note(i int, state string, version storage.Version, lef
 	return nil
 }
 
-// remove: the intent's folder taken away.
-func (in *sequenceIntent) remove() error { return os.RemoveAll(in.dir) }
+// remove: the intent's folder taken away, intent.json first: a reader
+// beside it, or a start after a stop in it, finds no intent
+// (errNoIntent), never one whose part files are gone. Where intent.json
+// can't be removed, all of it is kept.
+func (in *sequenceIntent) remove() error {
+	if err := os.Remove(filepath.Join(in.dir, "intent.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return os.RemoveAll(in.dir)
+}
 
 // placed: whether the part is in place: landed, or written without a
 // version.
@@ -934,7 +942,10 @@ var errNoIntent = errors.New("no intent.json")
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // readSequence: the intent in dir (of the wiki in top) and its part
-// files; errNoIntent only where intent.json isn't there; any other
+// files; errNoIntent only where intent.json isn't there, or no more
+// once a read failed: its sequence ended meanwhile (remove), as a
+// reader needn't hold the lock it ends under (a task's write beside a
+// page's or a space's move); any other
 // error where it or a part file can't be read, isn't as written (a
 // field not known, a part with no writes, an upload not marked by its
 // sha256: it can't be judged) or is of a format not known: a missing
@@ -942,15 +953,24 @@ var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // SequenceSpace) is read whole as one (readSpaceIntent) into in.space,
 // with no part files.
 func readSequence(top, dir string) (*sequenceIntent, []partFile, error) {
+	in, files, err := readSequenceFiles(top, dir)
+	if err != nil {
+		if _, gone := os.Lstat(filepath.Join(dir, "intent.json")); errors.Is(gone, os.ErrNotExist) {
+			return in, nil, errNoIntent
+		}
+	}
+	return in, files, err
+}
+
+// readSequenceFiles: readSequence's reads, one file after the other; an
+// error of a file not there as any other.
+func readSequenceFiles(top, dir string) (*sequenceIntent, []partFile, error) {
 	in := &sequenceIntent{top: top, dir: dir}
 	if kind, err := intentKind(dir); err == nil && kind == SequenceSpace {
 		// a space's has its own fields and no parts: read whole as one
 		return in, nil, readSpaceIntent(in)
 	}
-	switch err := readJSON(filepath.Join(dir, "intent.json"), &in.f); {
-	case errors.Is(err, os.ErrNotExist):
-		return in, nil, errNoIntent
-	case err != nil:
+	if err := readJSON(filepath.Join(dir, "intent.json"), &in.f); err != nil {
 		return in, nil, err
 	}
 	if in.f.Format != intentFormat || len(in.f.Parts) == 0 {
