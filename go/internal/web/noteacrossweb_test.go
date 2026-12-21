@@ -223,7 +223,7 @@ func TestNoteAcrossWebAppendListsPlainLinks(t *testing.T) {
 	w := d.do("alice", "POST", "/append/"+note, form)
 	body := d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String()
 	m := regexp.MustCompile(`name="confirmed" value="([^"]*)"`).FindStringSubmatch(body)
-	if m == nil || !strings.Contains(body, "become plain text: [[plan|&lt;i&gt;p&lt;/i&gt;]].") || strings.Contains(body, "<i>p</i>") {
+	if m == nil || !strings.Contains(body, "become plain text or lead to no page: [[plan|&lt;i&gt;p&lt;/i&gt;]].") || strings.Contains(body, "<i>p</i>") {
 		t.Fatalf("the dialog doesn't list the link as text: %.900s", body)
 	}
 	form.Set("confirmed", html.UnescapeString(m[1]))

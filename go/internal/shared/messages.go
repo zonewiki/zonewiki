@@ -75,8 +75,8 @@ const (
 	// their targets not seen by everyone there (plainSaid): by the space's
 	// title, the links as written (one page's, several), more than eight
 	// the first eight and how many more.
-	msgMoveAskPlain     message = "Links on it to pages not everyone in %s sees become plain text: %s."
-	msgMoveAskPlainMany message = "Links on them to pages not everyone in %s sees become plain text: %s."
+	msgMoveAskPlain     message = "Links on it to pages not everyone in %s sees become plain text or lead to no page: %s."
+	msgMoveAskPlainMany message = "Links on them to pages not everyone in %s sees become plain text or lead to no page: %s."
 	msgMoveAskPlainMore message = "%s and %d more"
 )
 

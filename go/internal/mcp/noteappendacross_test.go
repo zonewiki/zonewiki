@@ -30,16 +30,18 @@ func fileNoteAcrossWiki(t *testing.T) (*wiki.Wiki, string, func(page, confirm st
 // (nil: its title alone).
 func fileNoteAcrossWikiWith(t *testing.T, content *string) (*wiki.Wiki, string, func(page, confirm string) (string, error)) {
 	t.Helper()
-	wk := wikitest.New(t, nil)
+	// main, dev and alice's own space each their own store, as a start
+	// keeps them; history on, as a change reaching two spaces needs it.
+	wk := wikitest.New(t, map[string]string{layouttest.Space("dev", "x"): "# X\n", layouttest.Space("dev", "y"): "# X\n"})
+	wikitest.OnSpaceStores(t, wk, "main", "dev", layouttest.Own("alice"))
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
 	tl, alice := toolsFor(wk), access.AsUser("alice")
 	var note string
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		for _, name := range []string{"x", "y"} {
-			if err := wk.Pages.CreatePageOp(ph, alice, layouttest.Space("dev", name), "# X\n", ""); err != nil {
-				t.Fatal(err)
-			}
-		}
 		var err error
 		if note, err = wk.Pages.CreateQuicknote(ph, alice, "idea", content, ""); err != nil {
 			t.Fatal(err)
@@ -111,7 +113,7 @@ func TestFileNoteAppendNamesTheLinksWrittenPlain(t *testing.T) {
 	target := layouttest.Space("dev", "x")
 	got, err := call(target, "")
 	yes := fileNoteAcrossConfirm(err)
-	if yes == "" || !strings.Contains(fmt.Sprint(err), "plain text: [[plan|the plan]].") {
+	if yes == "" || !strings.Contains(fmt.Sprint(err), "plain text or lead to no page: [[plan|the plan]].") {
 		t.Fatalf("an append into dev without confirm: %q, %v; want the question naming the link", got, err)
 	}
 	if got, err := call(target, yes); err != nil {

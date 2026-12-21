@@ -21,7 +21,7 @@ func TestMoveAskPlainSaysTheLinks(t *testing.T) {
 	one := map[string]string{dev: devOps}
 	plain := map[string][]string{dev: {"[[plan]]", "[[roadmap|the roadmap]]"}}
 	ask := cn.MoveQuestion(one, nil, plain)
-	want := "Links on it to pages not everyone in " + opsTitle + " sees become plain text: [[plan]], [[roadmap|the roadmap]]."
+	want := "Links on it to pages not everyone in " + opsTitle + " sees become plain text or lead to no page: [[plan]], [[roadmap|the roadmap]]."
 	if ask == nil || !strings.HasSuffix(ask.Text(), want) {
 		t.Fatalf("one page: %v, want it to end %q", ask, want)
 	}
@@ -40,7 +40,7 @@ func TestMoveAskPlainSaysTheLinks(t *testing.T) {
 	}
 	folder := map[string]string{layouttest.Space("dev", "f/a"): layouttest.Space("ops", "f/a"), layouttest.Space("dev", "f/b"): layouttest.Space("ops", "f/b")}
 	both := map[string][]string{layouttest.Space("dev", "f/b"): {"[[b]]"}, layouttest.Space("dev", "f/a"): {"[[a]]", "[[b]]"}}
-	if text := cn.MoveQuestion(folder, nil, both).Text(); !strings.HasSuffix(text, "Links on them to pages not everyone in "+opsTitle+" sees become plain text: [[a]], [[b]].") {
+	if text := cn.MoveQuestion(folder, nil, both).Text(); !strings.HasSuffix(text, "Links on them to pages not everyone in "+opsTitle+" sees become plain text or lead to no page: [[a]], [[b]].") {
 		t.Errorf("a folder: %q", text)
 	}
 }
@@ -74,7 +74,7 @@ func TestMoveAskPlainAsksWithinTheSamePeople(t *testing.T) {
 		t.Fatalf("no links: %v", ask)
 	}
 	ask := cn.MoveQuestion(map[string]string{from: to}, nil, map[string][]string{from: {"![[x]]"}})
-	if ask == nil || !strings.HasPrefix(ask.Text(), "Links on it to pages not everyone in ") || !strings.HasSuffix(ask.Text(), " sees become plain text: ![[x]].") {
+	if ask == nil || !strings.HasPrefix(ask.Text(), "Links on it to pages not everyone in ") || !strings.HasSuffix(ask.Text(), " sees become plain text or lead to no page: ![[x]].") {
 		t.Fatalf("plain links within the same people: %v", ask)
 	}
 }

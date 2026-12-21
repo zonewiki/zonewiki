@@ -371,7 +371,7 @@ The page moves with the files it shows.
 Its links to them, images too, keep showing the same files from its new place, also when you only move it to another folder.
 Links to it follow wherever all their readers see the new place: in the space it goes to, and on your and its members' private pages and tasks.
 Other links, also in the space it left, keep the old name and lead nowhere, so nobody there learns where it went.
-The page's own links to pages that not everyone in the new place sees become plain text, their words without the link: Zonewiki lists them in its question before it moves anything.
+The page's own links to pages that not everyone in the new place sees become plain text, their words without the link (a relative markdown link stays, leading to no page): Zonewiki lists them in its question before it moves anything.
 
 Renaming a page into another place works the same way, and asks **Yes, move it**.
 So do **Move to wiki** for a note and **Move folder…** on a folder's page list, which moves all the folder's pages at once.

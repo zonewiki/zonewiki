@@ -189,6 +189,30 @@ func TestPlainLinksYesBindsTheWrite(t *testing.T) {
 	}
 }
 
+// A move's first question (CheckTarget's, before anything is read for
+// the write: moveAsk) lists the links it makes plain, after who sees the
+// page there and who no longer does (carol, in dev, loses it; bob, in
+// ops, gains it).
+func TestPlainLinksFirstQuestionListsThem(t *testing.T) {
+	t.Parallel()
+	cn := linksReadersWiki(t)
+	cn.Cfg.Caps.History = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, cn, "dev/notes/p.md", []byte("# P\n\n[[plan]]\n"))
+	err := cn.CheckTarget(access.AsUser("alice"), "dev/notes/p", "ops/p", "")
+	var ask *shared.AskError
+	if !errors.As(err, &ask) {
+		t.Fatalf("a move to ops: %v", err)
+	}
+	text := ask.Text()
+	who, plain := strings.Index(text, "bob"), strings.Index(text, "Links on it to pages not everyone in ")
+	if who < 0 || plain < who || !strings.HasSuffix(text, " sees become plain text or lead to no page: [[plan]].") || !strings.Contains(ask.Facts, `plain "dev/notes/p" "[[plan]]"`) {
+		t.Errorf("asked: %q\nfacts: %q", text, ask.Facts)
+	}
+}
+
 // A note appended to a page whose readers don't all see what its links
 // point to asks first, its question listing them (Alice's home's page
 // isn't seen by carol, in dev): without a yes nothing is written; a yes
@@ -216,14 +240,14 @@ func TestPlainLinksAppendAsked(t *testing.T) {
 	}
 	var ask *shared.AskError
 	_, _, _, err := pg.AppendQuicknote(ph, alice, note, "dev/d", "Idea", "", "")
-	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "plain text: [[plan]].") || !strings.Contains(ask.Facts, `plain "`+note+`" "[[plan]]"`) {
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "plain text or lead to no page: [[plan]].") || !strings.Contains(ask.Facts, `plain "`+note+`" "[[plan]]"`) {
 		t.Fatalf("no yes: %v", err)
 	}
 	unchanged("no yes")
 	old := ask.Digest()
 	putFile(t, pg, note+".md", []byte("# Idea\n\n[[plan]] [[late]]\n"))
 	_, _, _, err = pg.AppendQuicknote(ph, alice, note, "dev/d", "Idea", "", old)
-	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "plain text: [[plan]], [[late]].") {
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "plain text or lead to no page: [[plan]], [[late]].") {
 		t.Fatalf("a link added since the yes: %v", err)
 	}
 	unchanged("a link added since the yes")

@@ -295,10 +295,7 @@ func plainNamed(links []string) string {
 	}
 	var cut []string
 	for _, l := range shown {
-		if r := []rune(l); len(r) > 60 {
-			l = string(r[:60]) + "…"
-		}
-		cut = append(cut, l)
+		cut = append(cut, tasksyntax.CutRunes(l, 60, "…"))
 	}
 	if len(shown) < len(links) {
 		return msgMoveAskPlainMore.With(strings.Join(cut, ", "), len(links)-len(shown)).String()

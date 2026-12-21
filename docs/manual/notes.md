@@ -86,7 +86,7 @@ The note becomes a new section at the end of that page:
 - its tags are added to the page's tags.
 
 The section heading must be new on that page.
-If the page is in another space, Zonewiki asks first, as for **Move to wiki**: who will see the note, the files it copies, and the note's links that become plain text there because not everyone in that space sees the pages they lead to. Click **Yes, append it**.
+If the page is in another space, Zonewiki asks first, as for **Move to wiki**: who will see the note, the files it copies, and the note's links that become plain text or lead to no page there because not everyone in that space sees the pages they lead to. Click **Yes, append it**.
 The note itself is deleted.
 Links to it on your own pages, and on the pages and tasks of that page's space, now lead to the new section.
 The page's history shows the change as "Note appended".
