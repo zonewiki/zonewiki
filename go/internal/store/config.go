@@ -7,6 +7,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -210,8 +212,11 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 		c.Data = real // pages' paths are resolved too (SafePath)
 	}
 	c.Uploads = filepath.Join(c.Data, "_assets") // made at start, once the folder is checked (WikiFolderError)
-	_, err := exec.LookPath("git")
-	if c.Caps = gitCaps(err == nil); openStore != nil {
+	git, err := gitOnPath()
+	if err != nil {
+		return nil, err
+	}
+	if c.Caps = gitCaps(git); openStore != nil {
 		c.Caps = openStore.Caps
 	}
 	if c.Mail, err = LoadMail(getenv); err != nil {
@@ -250,6 +255,15 @@ func idleExitOf(getenv func(string) string) (time.Duration, error) {
 	}
 	return 0, fmt.Errorf("ZONE_IDLE_EXIT is %q: it is how long Zonewiki waits without a request before it exits, "+
 		"as 15m or 1h (a second at least), or off", v)
+}
+
+// gitOnPath: whether git is on PATH; an error when it is one that runs
+// hooks Zonewiki can't turn off (gitrepo.CheckHooks).
+func gitOnPath() (bool, error) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return false, nil
+	}
+	return true, gitrepo.CheckHooks(context.Background())
 }
 
 // gitCaps: the git store's capabilities (Config.Caps): with git on the

@@ -142,7 +142,7 @@ func TestStreamSkipsHooks(t *testing.T) {
 // after them.
 func TestBaseEnvCountMatchesPairs(t *testing.T) {
 	base := map[string]string{
-		"GIT_CONFIG_COUNT":   fmt.Sprint(9 + len(noHooksEvents)),
+		"GIT_CONFIG_COUNT":   fmt.Sprint(9 + len(hookEvents)),
 		"GIT_CONFIG_KEY_0":   "maintenance.autoDetach",
 		"GIT_CONFIG_VALUE_0": "false",
 		"GIT_CONFIG_KEY_1":   "gc.autoDetach",
@@ -162,11 +162,11 @@ func TestBaseEnvCountMatchesPairs(t *testing.T) {
 		"GIT_CONFIG_KEY_8":   "log.showSignature",
 		"GIT_CONFIG_VALUE_8": "false",
 	}
-	for i, e := range noHooksEvents {
+	for i, e := range hookEvents {
 		base[fmt.Sprintf("GIT_CONFIG_KEY_%d", 9+i)] = "hook." + e + ".enabled"
 		base[fmt.Sprintf("GIT_CONFIG_VALUE_%d", 9+i)] = "false"
 	}
-	n := 9 + len(noHooksEvents)
+	n := 9 + len(hookEvents)
 	synced := map[string]string{"GIT_CONFIG_COUNT": fmt.Sprint(n + 1), fmt.Sprintf("GIT_CONFIG_KEY_%d", n): "core.fsync", fmt.Sprintf("GIT_CONFIG_VALUE_%d", n): "all"}
 	for _, sync := range []bool{false, true} {
 		r := Repo{Dir: t.TempDir(), Sync: sync, Env: []string{"GIT_CONFIG_KEY_4=core.pager", "GIT_CONFIG_VALUE_4=x", "GIT_CONFIG_PARAMETERS='core.hookspath'='/y'"}}
@@ -344,17 +344,6 @@ func TestArgsCantSetTheSettings(t *testing.T) {
 	}
 }
 
-// noHooksEvents: every hook event git 2.56.1 knows, as its githooks list
-// gives them (Documentation/githooks.adoc; the names `git hook list`
-// takes, where it refuses another as an unknown hook event).
-var noHooksEvents = []string{"applypatch-msg", "pre-applypatch", "post-applypatch",
-	"pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit",
-	"pre-rebase", "post-checkout", "post-merge", "pre-push", "pre-receive", "update",
-	"proc-receive", "post-receive", "post-update", "reference-transaction",
-	"push-to-checkout", "pre-auto-gc", "post-rewrite", "sendemail-validate",
-	"fsmonitor-watchman", "p4-changelist", "p4-prepare-changelist", "p4-post-changelist",
-	"p4-pre-submit", "post-index-change"}
-
 // noHooksConfigEvents: the config-based hooks the test of them sets, the
 // ones a commit, a checkout and an update-ref run.
 var noHooksConfigEvents = []string{"pre-commit", "post-commit", "commit-msg", "reference-transaction", "post-checkout"}
@@ -421,10 +410,11 @@ func noHooksConfigKnown(t *testing.T, r Repo) bool {
 	return !strings.Contains(res.Stderr, "usage:") && !strings.Contains(res.Stderr, "unknown subcommand")
 }
 
-// Every event of git's hook list is turned off (hook.<event>.enabled=false
-// among the settings) and no other hook.* key is set; and where git has a
-// hook list of its own, each one is an event it knows, as it doesn't a
-// made-up one.
+// Every event of hookEvents is turned off (hook.<event>.enabled=false
+// among the settings) and no other hook.* key is set; the git under test is
+// no newer than the one the list comes from (an event it added would run);
+// and where git has a hook list of its own, each one is an event it knows,
+// as it doesn't a made-up one.
 func TestHookEventsGuard(t *testing.T) {
 	var keys []string
 	for _, p := range basePairs {
@@ -433,22 +423,56 @@ func TestHookEventsGuard(t *testing.T) {
 		}
 	}
 	var want []string
-	for _, e := range noHooksEvents {
+	for _, e := range hookEvents {
 		want = append(want, "hook."+e+".enabled=false")
 	}
-	slices.Sort(keys)
-	slices.Sort(want)
 	if !slices.Equal(keys, want) {
 		t.Errorf("hook settings:\n got  %q\n want %q", keys, want)
 	}
 	r := repo(t)
+	out := must(t, r, Call{}, "version")
+	v, ok := gitVersion(out)
+	if !ok {
+		t.Fatalf("git's version unread: %q", out)
+	}
+	if v[0] > hookEventsGit[0] || v[0] == hookEventsGit[0] && v[1] > hookEventsGit[1] {
+		t.Errorf("%s is newer than git %d.%d, whose hook events hookEvents lists: add the events it added "+
+			"(git's hook.c, Documentation/config/hook.adoc and githooks.adoc), then set hookEventsGit", strings.TrimSpace(out), hookEventsGit[0], hookEventsGit[1])
+	}
 	if !noHooksConfigKnown(t, r) {
 		t.Skip("this git has no hook list to check the events against")
 	}
-	for _, e := range append(slices.Clone(noHooksEvents), "no-such-event") {
+	for _, e := range append(slices.Clone(hookEvents), "no-such-event") {
 		known := !strings.Contains(r.Run(context.Background(), Call{Timeout: time.Minute}, "hook", "list", e).Stderr, "unknown hook event")
 		if known != (e != "no-such-event") {
 			t.Errorf("git knows %s: %v", e, known)
 		}
+	}
+}
+
+// A git 2.54, with config-based hooks but no hook.<event>.enabled, is
+// refused, as is one whose version can't be read; an older and a newer one,
+// as the platforms spell them, aren't.
+func TestHooksVersionGuard(t *testing.T) {
+	for out, refused := range map[string]bool{
+		"git version 2.54.0\n":                 true,
+		"git version 2.54.1":                   true,
+		"git version 2.54.0.windows.1\n":       true,
+		"":                                     true,
+		"git 2.56":                             true,
+		"git version 2.53.0\n":                 false,
+		"git version 2.55.0\n":                 false,
+		"git version 2.56.1\n":                 false,
+		"git version 2.43.0\n":                 false,
+		"git version 2.39.5 (Apple Git-154)\n": false,
+		"git version 3.0.0\n":                  false,
+	} {
+		err := hooksVersionError(out)
+		if (err != nil) != refused {
+			t.Errorf("%q: %v", out, err)
+		}
+	}
+	if err := hooksVersionError("git version 2.54.1"); err == nil || err.Error() != "git 2.54 runs hooks Zonewiki can't turn off; use 2.55 or later, or 2.53 or earlier" {
+		t.Errorf("2.54 says %v", err)
 	}
 }

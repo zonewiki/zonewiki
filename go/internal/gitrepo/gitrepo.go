@@ -94,14 +94,16 @@ var basePairs = append([]configPair{
 	{"log.showSignature", "false"},
 }, hookEventsOff()...)
 
-// hookEvents: every hook event git knows (git 2.56's githooks list), each
-// turned off with hook.<event>.enabled=false, which beats a hook's own
-// hook.<name>.enabled. git has no key that turns every event off, so each
-// is named, the ones no command of Zonewiki's runs today as well: a call
-// added later opens no hole. With no hook enabled hook.jobs and
-// hook.<name>.parallel have nothing to run. A git older than config-based
-// hooks (the tools image's 2.43) ignores the keys, as it does any it
-// doesn't know.
+// hookEvents: every hook event git knows (git 2.56's githooks list,
+// hookEventsGit), each turned off with hook.<event>.enabled=false (git
+// 2.55 on), which beats a hook's own hook.<name>.enabled. git has no key
+// that turns every event off, so each is named, the ones no command of
+// Zonewiki's runs today as well: a call added later opens no hole. With no
+// hook enabled hook.jobs and hook.<name>.parallel have nothing to run. A
+// git older than config-based hooks (2.54; the tools image's is 2.43)
+// ignores the keys, as it does any it doesn't know; 2.54 itself, which has
+// them but not the key, is refused (CheckHooks). A newer git's new event
+// would run: TestHookEventsGuard fails on a git newer than hookEventsGit.
 var hookEvents = []string{"applypatch-msg", "pre-applypatch", "post-applypatch",
 	"pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit",
 	"pre-rebase", "post-checkout", "post-merge", "pre-push", "pre-receive", "update",
@@ -109,6 +111,47 @@ var hookEvents = []string{"applypatch-msg", "pre-applypatch", "post-applypatch",
 	"push-to-checkout", "pre-auto-gc", "post-rewrite", "sendemail-validate",
 	"fsmonitor-watchman", "p4-changelist", "p4-prepare-changelist", "p4-post-changelist",
 	"p4-pre-submit", "post-index-change"}
+
+// hookEventsGit: the git (major, minor) whose hook list hookEvents is.
+var hookEventsGit = [2]int{2, 56}
+
+// CheckHooks: an error when the git on PATH runs hooks Zonewiki can't turn
+// off, or doesn't say its version (hooksVersionError).
+func CheckHooks(ctx context.Context) error {
+	res := Repo{Find: true}.Run(ctx, Call{Timeout: 30 * time.Second}, "version")
+	if res.Code != 0 {
+		return fmt.Errorf("git version fails: %s", strings.TrimSpace(res.Stderr))
+	}
+	return hooksVersionError(res.Stdout)
+}
+
+// hooksVersionError: an error for git 2.54, `git version` answering out,
+// which runs config-based hooks but has no hook.<event>.enabled to turn
+// them off (2.55 brought it), and for an answer that names no version.
+func hooksVersionError(out string) error {
+	v, ok := gitVersion(out)
+	switch {
+	case !ok:
+		return fmt.Errorf("git's version can't be read from %q: Zonewiki can't tell whether it turns its hooks off", strings.TrimSpace(out))
+	case v == [2]int{2, 54}:
+		return errors.New("git 2.54 runs hooks Zonewiki can't turn off; use 2.55 or later, or 2.53 or earlier")
+	}
+	return nil
+}
+
+// gitVersion: git's (major, minor) from `git version`'s output ("git
+// version 2.56.1", "... 2.39.5 (Apple Git-154)", "... 2.45.2.windows.1").
+func gitVersion(out string) ([2]int, bool) {
+	m := gitVersionRe.FindStringSubmatch(out)
+	if m == nil {
+		return [2]int{}, false
+	}
+	major, err1 := strconv.Atoi(m[1])
+	minor, err2 := strconv.Atoi(m[2])
+	return [2]int{major, minor}, err1 == nil && err2 == nil
+}
+
+var gitVersionRe = regexp.MustCompile(`^git version (\d+)\.(\d+)`)
 
 // hookEventsOff: hook.<event>.enabled=false for each of hookEvents.
 func hookEventsOff() []configPair {

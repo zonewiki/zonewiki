@@ -21,7 +21,7 @@ and a setting is an environment variable you start it with: the binary reads no 
 ## With the binary
 
 The quickest way to run Zonewiki on your own computer, on Linux or a Mac: one file, nothing to build.
-Zonewiki needs git, for the wiki's history.
+Zonewiki needs git, for the wiki's history; any version but 2.54, which runs hooks Zonewiki can't turn off (it refuses to start with it).
 On a Mac, `xcode-select --install` installs it (or `brew install git`); on Linux, your package manager does (`sudo apt install git`).
 
 1. Download the file for your computer from the [latest release](https://github.com/zonewiki/zonewiki/releases/latest):

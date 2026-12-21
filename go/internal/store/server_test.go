@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -71,5 +72,29 @@ func TestZoneSyncIsOnUnlessOff(t *testing.T) {
 	if _, err := st.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": dir, "ZONE_SYNC": "of"}[k] }); err == nil ||
 		!strings.Contains(err.Error(), "ZONE_SYNC") {
 		t.Errorf("ZONE_SYNC=of: %v", err)
+	}
+}
+
+// A git 2.54 on PATH, which runs config-based hooks no setting turns off,
+// is refused at the start, in plain words; another version starts.
+func TestLoadWikiRefusesGit254(t *testing.T) {
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	st := New(func(Commit) {}, func() {}, func(old, s *Settings) {})
+	data := t.TempDir()
+	env := func(k string) string { return map[string]string{"ZONE_DATA": data}[k] }
+	for _, version := range []string{"2.54.1", "2.55.0"} {
+		bin := t.TempDir()
+		script := "#!/bin/sh\n[ \"$1\" = version ] && { echo 'git version " + version + "'; exit 0; }\nexec " + real + " \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		_, err := st.LoadWiki(env)
+		if refused := err != nil && strings.Contains(err.Error(), "git 2.54 runs hooks Zonewiki can't turn off"); refused != (version == "2.54.1") {
+			t.Errorf("git %s: %v", version, err)
+		}
 	}
 }
