@@ -153,6 +153,19 @@ func TestTransferR6NotInGitNamesQuotedNamesAsTheyAre(t *testing.T) {
 	}
 }
 
+// A git status that fails (a repository git can't read) is said as such,
+// never read as "nothing uncommitted": export warns it can't tell.
+func TestTransferR6NotInGitSaysAStatusThatFails(t *testing.T) {
+	wk := transferR6Wiki(t, true)
+	head := filepath.Join(wk.Store.Cfg.Data, "dev", ".git", "HEAD")
+	if err := os.WriteFile(head, []byte("not a ref\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := notInGit(wk); err == nil {
+		t.Errorf("notInGit on a repository git can't read: %q, no error", got)
+	}
+}
+
 // A store without its repository (listed, its folder without .git: one
 // the folder's scan can't open) refuses the export, though the other
 // store has one: never a backup without it.
