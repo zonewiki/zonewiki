@@ -235,13 +235,18 @@ func (st *Store) storeKeys() ([]storage.StoreKey, error) {
 	return slices.Clone(st.repos.keys), nil
 }
 
-// routerKeys: storeKeys as router.New takes them, none where the table
-// refuses. The router's keys can't carry an error, so each router is
-// built behind a tableErr check (OpenPages, Size, storeFor), and
-// setLayout and scanStores drop the opened one when the table changes.
-func (st *Store) routerKeys() []storage.StoreKey {
-	keys, _ := st.storeKeys()
-	return keys
+// routerKeys: the wiki's stores now (storeKeys) as router.New takes
+// them, fixed for the router's life: every change of the table drops
+// the router opened on it (setLayout, scanStores), so one a caller still
+// holds keeps its keys and answers that it is closed (router.ErrClosed),
+// never none read as "no page there"; the table's error where it
+// refuses, so no router is built then (OpenPages, contentSize, storeFor).
+func (st *Store) routerKeys() (func() []storage.StoreKey, error) {
+	keys, err := st.storeKeys()
+	if err != nil {
+		return nil, err
+	}
+	return func() []storage.StoreKey { return slices.Clone(keys) }, nil
 }
 
 // asideDir: where a Landing of any of the wiki's repositories sets its

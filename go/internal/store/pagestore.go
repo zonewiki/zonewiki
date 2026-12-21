@@ -63,7 +63,10 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	if ps.pages != nil && ps.data == st.Cfg.Data {
 		return ps.pages
 	}
-	r := st.newRouter(rules)
+	r, err := st.newRouter(rules)
+	if err != nil {
+		return unopened{err}
+	}
 	pages, err := routedPages(r)
 	if err != nil {
 		closeRouter(r)
@@ -80,10 +83,15 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 // newRouter: the router of the wiki's stores on rules: where a rel is
 // kept (layoutOf) and which stores there are (routerKeys), as the
 // repositories are told it (repoAt: one source), each opened by
-// openKept. A store's Land refuses (no git handed in): a write lands
-// through the store's Land, which hands it the options of now (lander).
-func (st *Store) newRouter(rules storage.NameRules) *router.Router {
-	return router.New(st.layoutOf, st.routerKeys, st.openKept, rules)
+// openKept; the table's error where it refuses. A store's Land refuses
+// (no git handed in): a write lands through the store's Land, which
+// hands it the options of now (lander).
+func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
+	keys, err := st.routerKeys()
+	if err != nil {
+		return nil, err
+	}
+	return router.New(st.layoutOf, keys, st.openKept, rules), nil
 }
 
 // openKept: the store of key opened on rules: the git store of its

@@ -89,7 +89,7 @@ func TestTakeFolderKeysFromFolders(t *testing.T) {
 			if st.Layout() != place.SpaceStores {
 				t.Fatalf("layout %v", st.Layout())
 			}
-			keys := st.routerKeys()
+			keys := takeFolderKeys(st)
 			if got := slices.Contains(keys, c.key); got != c.want {
 				t.Errorf("%q a key: %v, want %v (keys %q)", c.key, got, c.want, keys)
 			}
@@ -172,12 +172,12 @@ func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
 			if err := takeFolderScan(t, st); err != nil {
 				t.Fatal(err)
 			}
-			before := st.routerKeys()
+			before := takeFolderKeys(st)
 			c.breakIt(t, st)
 			if err := st.scanStores(); err == nil {
-				t.Errorf("scan: nil error, keys %q", st.routerKeys())
+				t.Errorf("scan: nil error, keys %q", takeFolderKeys(st))
 			}
-			if got := st.routerKeys(); !slices.Equal(got, before) || len(got) != 2 {
+			if got := takeFolderKeys(st); !slices.Equal(got, before) || len(got) != 2 {
 				t.Errorf("keys after a failed scan %q, want %q", got, before)
 			}
 		})
@@ -189,7 +189,7 @@ func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
 		}
 		st.Current.Store(&Settings{})
 		if err := st.scanStores(); err == nil {
-			t.Errorf("scan without the spaces' files: nil error, keys %q", st.routerKeys())
+			t.Errorf("scan without the spaces' files: nil error, keys %q", takeFolderKeys(st))
 		}
 	})
 }
@@ -235,7 +235,7 @@ func TestTakeFolderFormat3StaysOneStore(t *testing.T) {
 			err := st.TakeFolder(st.Cfg)
 			if c.refused {
 				if err == nil {
-					t.Fatalf("taken, layout %v, keys %q; want refused", st.Layout(), st.routerKeys())
+					t.Fatalf("taken, layout %v, keys %q; want refused", st.Layout(), takeFolderKeys(st))
 				}
 				takeFolderRefusesAll(t, st)
 				return
@@ -247,8 +247,8 @@ func TestTakeFolderFormat3StaysOneStore(t *testing.T) {
 			if err := st.scanStores(); err != nil {
 				t.Fatal(err)
 			}
-			if st.Layout() != place.OneStore || !slices.Equal(st.routerKeys(), []storage.StoreKey{""}) {
-				t.Errorf("layout %v, keys %q; want one store", st.Layout(), st.routerKeys())
+			if st.Layout() != place.OneStore || !slices.Equal(takeFolderKeys(st), []storage.StoreKey{""}) {
+				t.Errorf("layout %v, keys %q; want one store", st.Layout(), takeFolderKeys(st))
 			}
 		})
 	}
@@ -360,14 +360,14 @@ func TestTakeFolderUserFolderNoFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key, want := range map[storage.StoreKey]bool{"~/alice/home": true, "~/alice/journal": true, "~/bob/home": false} {
-		if got := slices.Contains(st.routerKeys(), key) && st.unopenableErr(key) != nil; got != want {
-			t.Errorf("%q a key that can't be opened: %v, want %v (keys %q)", key, got, want, st.routerKeys())
+		if got := slices.Contains(takeFolderKeys(st), key) && st.unopenableErr(key) != nil; got != want {
+			t.Errorf("%q a key that can't be opened: %v, want %v (keys %q)", key, got, want, takeFolderKeys(st))
 		}
 	}
 	gitLoop := takeFolderStore(t, "4\n", true, "main")
 	takeFolderLoop(t, filepath.Join(gitLoop.Cfg.Data, "main", ".git"))
 	if err := takeFolderScan(t, gitLoop); err == nil {
-		t.Errorf("a .git that can't be looked at: nil error, keys %q", gitLoop.routerKeys())
+		t.Errorf("a .git that can't be looked at: nil error, keys %q", takeFolderKeys(gitLoop))
 	}
 	set(t, &openStore, &Opener{})
 	whole := takeFolderStore(t, "4\n", false)
@@ -422,7 +422,7 @@ func TestTakeFolderListedFolderAlwaysAKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []storage.StoreKey{"dev", "main", "plans", "~/alice/home", "~/alice/journal", "~/carol/home"}
-	if got := st.routerKeys(); !slices.Equal(got, want) {
+	if got := takeFolderKeys(st); !slices.Equal(got, want) {
 		t.Errorf("keys %q, want %q", got, want)
 	}
 	var folders []storage.StoreKey
@@ -436,4 +436,10 @@ func TestTakeFolderListedFolderAlwaysAKey(t *testing.T) {
 	if !slices.Equal(folders, want) {
 		t.Errorf("Repositories %q, want %q", folders, want)
 	}
+}
+
+// takeFolderKeys: st's stores (storeKeys), none where the table refuses.
+func takeFolderKeys(st *Store) []storage.StoreKey {
+	keys, _ := st.storeKeys()
+	return keys
 }

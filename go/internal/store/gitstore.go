@@ -611,13 +611,21 @@ func (r *repo) looseObjects() int {
 	return n
 }
 
-// PackingNow: a pack or a join runs in any of the wiki's repositories.
+// PackingNow: a pack or a join runs in the wiki's repository ""
+// (Packing, made or not) or any other the store made (repos.by), whether
+// or not the table lists it now: one the table refuses, or a scan
+// dropped, may still pack, and Settle waits for it.
 func (st *Store) PackingNow() bool {
-	rs, _ := st.allRepos() // none where the table refuses: no pack starts then (PackAtStart)
-	for _, r := range rs {
-		r.packing.Lock()
-		running := r.packing.Running
-		r.packing.Unlock()
+	st.repos.Lock()
+	ps := []*packing{&st.Packing}
+	for _, r := range st.repos.by {
+		ps = append(ps, r.packing)
+	}
+	st.repos.Unlock()
+	for _, p := range ps {
+		p.Lock()
+		running := p.Running
+		p.Unlock()
 		if running {
 			return true
 		}

@@ -2,8 +2,14 @@ package store
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"zonewiki/internal/storage"
 )
 
 // takeFolderRefusesStoreList: every reader of the store list answers the
@@ -86,4 +92,51 @@ func TestTakeFolderBesideScan(t *testing.T) {
 		}
 	}
 	<-done
+}
+
+// Pages opened before the folder is taken again, held by a caller, never
+// answer "no page there" or no size: their router is closed and keeps
+// the keys it was opened with, so each call says it is closed.
+func TestTakeFolderHeldPagesAfterRetake(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "main", "index.md"), []byte("# Main\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	p := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	if _, _, err := p.Read(ctx, "main/index"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.Read(ctx, "main/index"); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("held Read: %v; want the router closed", err)
+	}
+	if taken, err := p.Taken(ctx, "main/index"); err == nil {
+		t.Errorf("held Taken: %v, nil error; want the router closed", taken)
+	}
+}
+
+// A pack that runs in a repository while the table refuses (the folder
+// taken again) still counts: Settle waits for it, never reads the
+// refused list as no pack running.
+func TestTakeFolderPackingNowWhileRefused(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	r := st.repoOf("dev")
+	r.packing.Lock()
+	r.packing.Running = true
+	r.packing.Unlock()
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !st.PackingNow() {
+		t.Error("PackingNow: false while dev's pack runs; want true")
+	}
 }
