@@ -30,7 +30,7 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 	// A main space's folder ~ and alice's private page: the rename of ~
 	// into the archive comes before the one that makes ~/alice for
 	// ~/alice/home, so a kill once that folder is made leaves ~ there
-	// again (formatRefilled's folders alone).
+	// again (renameRefilled's folders alone).
 	for rel, text := range map[string]string{"~/note.md": "# Note\n", "spaces/~/alice/p.md": "# P\n"} {
 		formatFrameWrite(t, template, rel, text)
 	}

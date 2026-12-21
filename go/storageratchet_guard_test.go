@@ -317,12 +317,12 @@ var storageReadsToday = map[string]int{
 	"formatswitch.go formatRun.resumeMain":                    2, // a switch cut off: the settings lock held, the journal read
 	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed
 	"formatswitch.go formatRun.switchFromStage":               1, // the tombstone written (P6)
-	"formatswitch.go formatRun.switchRename":                  1, // a rename of the switch (P7 to P10), its target's folder made
+	"renamepairs.go takeRenamePair":                           1, // a journalled rename (the format's switch, P7 to P10), its target's folder made
 	"formatswitch.go formatRun.switchRenames":                 3, // the root, the old .zone and the staged state listed for the renames
 	"formatswitch.go formatRun.syncStage":                     2, // the stage's folders walked and synced before the tombstone
 	"formatswitch.go formatRun.writeJournalStep":              1, // the journal written, its step moved on
-	"formatswitch.go formatThere":                             1, // whether a rename's source or target is there (Lstat)
-	"formatswitch.go formatMadeFolders":                       1, // a rename's source that holds only folders MkdirAll made (walked)
+	"renamepairs.go pathThere":                                1, // whether a rename's source or target is there (Lstat)
+	"renamepairs.go madeFoldersOnly":                          1, // a rename's source that holds only folders MkdirAll made (walked)
 	"commands.go openConfig":                                  3, // OtherStoreError: the other store's files looked for, as the start does
 	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                          1,

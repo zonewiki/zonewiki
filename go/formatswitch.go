@@ -301,91 +301,10 @@ func (r *formatRun) switchEnd(j *formatJournal) error {
 	return nil
 }
 
-// switchRename: the journal's rename i taken on as the folder has it:
-// the source there and the target not, renamed (the target's folder made,
-// owner-only in the archive) and both folders synced; the source gone and
-// the target there, done. Both there is done only where the source is
-// what a later rename put there (formatRefilled: the new .zone/config
-// over the old one archived); else, and where neither is there, an error
-// naming both: something not the journal's is in the way.
+// switchRename: the journal's rename i taken on (takeRenamePair), the
+// fault-point callback the run's switchPoint.
 func (r *formatRun) switchRename(rs []formatRename, i int) error {
-	rn := rs[i]
-	from, to := filepath.Join(r.data, filepath.FromSlash(rn.From)), filepath.Join(r.data, filepath.FromSlash(rn.To))
-	fromThere, err := formatThere(from)
-	if err != nil {
-		return err
-	}
-	toThere, err := formatThere(to)
-	if err != nil {
-		return err
-	}
-	switch {
-	case !fromThere && toThere, fromThere && toThere && r.formatRefilled(rs, i):
-		return nil
-	case fromThere && toThere:
-		return fmt.Errorf("%s and %s are both there, and %s is none of the format's: move it away, then run the format again", from, to, to)
-	case !fromThere:
-		return fmt.Errorf("neither %s nor %s is there: the switch can't tell where it went", from, to)
-	}
-	if err := r.switchPoint("rename "+rn.From, rn.To); err != nil {
-		return err
-	}
-	mode := fs.FileMode(0o777)
-	if strings.HasPrefix(rn.To, zoneRel(formatArchiveDir)+"/") {
-		mode = 0o700
-	}
-	if err := os.MkdirAll(filepath.Dir(to), mode); err != nil {
-		return err
-	}
-	if err := r.switchPoint("rename "+rn.From+" (its folder made)", filepath.Dir(rn.To)); err != nil {
-		return err
-	}
-	if err := os.Rename(from, to); err != nil {
-		return err
-	}
-	return atomicfile.SyncDirs(r.data, from, to)
-}
-
-// formatRefilled: the source of rename i is what a later rename of rs
-// put there (its target, or a folder above it), that rename done: its
-// source gone; or, that rename not yet done, folders alone that its
-// MkdirAll made above its target before a kill (formatMadeFolders).
-// Renames run in order, so rename i was done before it.
-func (r *formatRun) formatRefilled(rs []formatRename, i int) bool {
-	for _, later := range rs[i+1:] {
-		if later.To != rs[i].From && !strings.HasPrefix(later.To, rs[i].From+"/") {
-			continue
-		}
-		there, err := formatThere(filepath.Join(r.data, filepath.FromSlash(later.From)))
-		if err == nil && there && later.To != rs[i].From {
-			return formatMadeFolders(filepath.Join(r.data, filepath.FromSlash(rs[i].From)))
-		}
-		return err == nil && !there
-	}
-	return false
-}
-
-// formatMadeFolders: p is a folder holding nothing but folders (none of
-// the wiki's files, nothing a rename moved): what MkdirAll made. False
-// where that can't be told.
-func formatMadeFolders(p string) bool {
-	err := filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			return fs.ErrExist
-		}
-		return err
-	})
-	return err == nil
-}
-
-// formatThere: whether p is there (Lstat: a link is, whatever it points
-// at); an error where that can't be told.
-func formatThere(p string) (bool, error) {
-	_, err := os.Lstat(p)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	return err == nil, err
+	return takeRenamePair(r.data, rs, i, r.switchPoint)
 }
 
 // resumeMain: a run that finds a switch begun (format 4 and a journal):
@@ -454,7 +373,7 @@ func (r *formatRun) abortMain(lockErr error) int {
 	if len(r.refused) > 0 {
 		return r.sayRefused()
 	}
-	there, err := formatThere(r.stageDir())
+	there, err := pathThere(r.stageDir())
 	if err == nil && !there && p.Journal == store.FormatJournalNone {
 		fmt.Fprintln(r.stdout, "format: nothing to abort: no format was cut off")
 		return 0
