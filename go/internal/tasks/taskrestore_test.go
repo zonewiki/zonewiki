@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -148,11 +149,12 @@ func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
 // id is free can't be told. Nothing is written.
 func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "bob", "His own", true) // bob's store made by its first write
 	storeByHandAt(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")), "not JSON")
 	sha := headSHA(t, cn)
 	alice := access.AsUser("alice")
 	task := `{"id": "` + tasklogic.UUID4() + `", "title": "Sow the beans"}`
-	ph := sharedtest.HoldPages(t, cn)
 	if restored, err := cn.RestoreTasksOp(ph, alice, []json.RawMessage{json.RawMessage(task)}); !errors.Is(err, taskfiles.ErrCorrupt) || restored != nil {
 		t.Errorf("the restore: %v, %v", restored, err)
 	}
@@ -184,7 +186,7 @@ func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
 	if b := openByID(cn, "alice")[bread]; b == nil || b.List != "shop" {
 		t.Errorf("bread back: %+v", b)
 	}
-	if got := cn.RunGit("rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
+	if got := storetest.GitIn(t, cn.Store, "main", "rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
 		t.Errorf("commits: %q", got)
 	}
 }
@@ -212,7 +214,7 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	if by != "alice" {
 		t.Errorf("jam brought by %q", by)
 	}
-	if got := cn.RunGit("rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
+	if got := storetest.GitIn(t, cn.Store, "main", "rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
 		t.Errorf("commits: %q", got)
 	}
 	again, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")

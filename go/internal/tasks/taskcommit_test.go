@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A task write whose commit git refuses says so, as a page save does: the
@@ -52,7 +53,7 @@ func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	if got, want := catchUpCommit(cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
 		t.Errorf("the catch-up commit: %q, want %q", got, want)
 	}
-	if diff := cn.RunGit("show", "HEAD~1").Stdout; !strings.Contains(diff, "second") || strings.Contains(diff, "third") {
+	if diff := storetest.GitIn(t, cn.Store, "main", "show", "HEAD~1").Stdout; !strings.Contains(diff, "second") || strings.Contains(diff, "third") {
 		t.Errorf("the catch-up commit's change:\n%s", diff)
 	}
 	if got, want := catchUpCommit(cn, "HEAD"), "bob\n"+commitwords.TaskCreated.Say()+"\n"+third.ID; got != want {
@@ -103,7 +104,7 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, fix, ""); err != nil {
 		t.Fatalf("the fix: %v", err)
 	}
-	if got := strings.TrimSpace(cn.RunGit("rev-list", "--count", head+"..HEAD").Stdout); got != "1" {
+	if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "rev-list", "--count", head+"..HEAD").Stdout); got != "1" {
 		t.Errorf("commits of the fix: %s, want one", got)
 	}
 	if left := must(cn.UncommittedFiles()); len(left) != 0 {
@@ -141,12 +142,12 @@ func TestACatchUpOfAStaleDraftCommitsNothing(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	_, file := catchUpLeftover(t, ph, cn)
-	if r := cn.RunGit("commit", "-qam", "by hand"); r.Code != 0 {
+	if r := storetest.GitIn(t, cn.Store, "main", "commit", "-qam", "by hand"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	head := headSHA(t, cn)
 	newTestTask(t, ph, cn, "bob", "third", false)
-	if got := catchUpCommit(cn, "HEAD~1"); strings.TrimSpace(cn.RunGit("rev-parse", "HEAD~1").Stdout) != head {
+	if got := catchUpCommit(cn, "HEAD~1"); strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "rev-parse", "HEAD~1").Stdout) != head {
 		t.Errorf("a commit before the write's own: %q", got)
 	}
 	if draftWriterOf(cn, file) != "" {
@@ -167,7 +168,7 @@ func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "team", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	log := strings.Split(strings.TrimSpace(cn.RunGit("log", "--format=%s", head+"..HEAD").Stdout), "\n")
+	log := strings.Split(strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "log", "--format=%s", head+"..HEAD").Stdout), "\n")
 	if len(log) != 2 || log[1] != commitwords.TasksUncommittedSaved.Say() {
 		t.Errorf("the move's commits, newest first: %q", log)
 	}
@@ -189,7 +190,7 @@ func TestAStartCommitsATaskFileLeftUncommitted(t *testing.T) {
 	second, file := catchUpLeftover(t, ph, cn)
 	rel, _ := cn.WikiRel(file)
 	cn.ForgetDrafts(rel) // the restart: no draft note
-	page := filepath.Join(cn.Cfg.Data, "index.md")
+	page := filepath.Join(cn.Cfg.Data, "main", "index.md")
 	other := filepath.Join(filepath.Dir(file), "notes.txt")
 	for path, text := range map[string]string{page: "# Home\n\nEdited by hand.\n", other: "not a task file\n"} {
 		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {

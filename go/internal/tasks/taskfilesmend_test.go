@@ -5,7 +5,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -49,15 +48,7 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 // files lay there too (t-gone's: the main space's now).
 func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
 	t.Parallel()
-	var cn *Tasks
-	if store.OpenerInUse() == nil { // git's: the files as the upgrade leaves them
-		cn = pastContentTaskPastWiki(t)
-		if _, err := pastContentTaskPastMove(t, cn); err != nil {
-			t.Fatal(err)
-		}
-	} else {
-		cn = b3cTaskFilesWiki(t)
-	}
+	cn := b3cTaskFilesWiki(t)
 	main, dev := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
 	if !cn.TaskFolderElsewhere("t-dev", main) {
 		t.Error("a task restored into the main space under t-dev takes up dev's files")

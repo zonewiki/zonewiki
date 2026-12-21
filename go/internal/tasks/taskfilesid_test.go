@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -22,12 +23,12 @@ var r7kBadIDs = []string{"../../x", "a/b", "", ".", ".."}
 
 // A task whose id is no folder's name keeps no files: asked whether its
 // files may go to garden, nothing is looked at, not the page folder x its
-// id "../../x" would name nor what lies at spaces/garden/x, which would
+// id "../../x" would name nor what lies at garden/x, which would
 // refuse it. (R7k.)
 func TestR7kMayCarryTaskFilesLooksAtNoFolderForABadID(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		storeByHand(t, cn, "x/_assets/a.png", storeText("a page's upload"))
-		storeByHand(t, cn, "spaces/garden/x", storeText("in the way"))
+		storeByHand(t, cn, "main/x/_assets/a.png", storeText("a page's upload"))
+		storeByHand(t, cn, "garden/x", storeText("in the way"))
 		for _, id := range r7kBadIDs {
 			task := &access.Task{ID: id, Owner: taskmodel.SharedOwner()}
 			if err := cn.MayCarryTaskFiles(task, taskmodel.SpaceOwner("garden"), "beds"); err != nil {
@@ -37,18 +38,19 @@ func TestR7kMayCarryTaskFilesLooksAtNoFolderForABadID(t *testing.T) {
 	})
 }
 
-// A task stored with the id "../../spaces/yard" goes to garden without
-// the space yard's uploads, which its id names: nothing outside
-// _tasks/files moves. (R7k.)
+// A task stored with the id "../../../yard" goes to garden without the
+// space yard's uploads, which its id names from main/_tasks/files:
+// nothing outside _tasks/files moves. (R7k.)
 func TestR7kAMovedTaskWithABadIDMovesNoSpacesUploads(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
-	id := "../../spaces/yard"
+	storetest.GitOn(t, cn.Store) // a move across spaces needs history
+	id := "../../../yard"
 	board := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
 	if err := taskfiles.Write(board, []*access.Task{{ID: id, Title: "Sow", List: "board", CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
-	upload := filepath.Join(cn.Cfg.Data, "spaces", "yard", "_assets", "a.png")
+	upload := filepath.Join(cn.Cfg.Data, "yard", "_assets", "a.png")
 	storeByHandAt(t, cn, upload, "yard's upload")
 	err := moveTask(cn, "alice", id, "garden/beds", "")
 	if err != nil {
@@ -59,9 +61,6 @@ func TestR7kAMovedTaskWithABadIDMovesNoSpacesUploads(t *testing.T) {
 	}
 	if !pagefiles.Exists(upload) {
 		t.Error("yard's upload left its folder")
-	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces", "garden", "spaces")) {
-		t.Error("yard's uploads went to spaces/garden/spaces/yard")
 	}
 }
 
@@ -123,11 +122,11 @@ func TestR7kADialogsFilesHomeNeedsAFolderID(t *testing.T) {
 	if err := os.WriteFile(cn.StatePath("unsaved-files.json"), []byte(records), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	main := layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.SharedOwner()), "t-dialog")
-	if to, ok := cn.taskFilesHome("t-dialog", main, nil); !ok || to != layouttest.TaskFiles(place.OneStore.OwnerFolder(taskmodel.UserOwner("alice")), "t-dialog") {
+	main := layouttest.TaskFiles(layouttest.Main, "t-dialog")
+	if to, ok := cn.taskFilesHome("t-dialog", main, nil); !ok || to != layouttest.TaskFiles(layouttest.Own("alice"), "t-dialog") {
 		t.Errorf("the dialog's files: %q, %v; want alice's own folder", to, ok)
 	}
-	if to, ok := cn.taskFilesHome("../../x", "x", nil); ok || to != "" {
+	if to, ok := cn.taskFilesHome("../../x", "main/x", nil); ok || to != "" {
 		t.Errorf("the dialog's files of an id no folder is named by: %q, %v; want none", to, ok)
 	}
 }

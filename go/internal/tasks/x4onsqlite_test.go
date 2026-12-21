@@ -58,7 +58,7 @@ func TestOnSQLiteTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
 // folder's rows can't be listed.
 func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestTaskRecordsKeepAnUnlistedListsSavedArchive")
-	cn := testTasks(t, map[string]string{"notes/a": "# A\n"})
+	cn := testTasks(t, map[string]string{"main/notes/a": "# A\n"})
 	withUsers(t, cn, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)
@@ -96,9 +96,9 @@ func TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) 
 	if cn.TaskFolderElsewhere("t-alice", taskmodel.SpaceOwner("dev")) == false {
 		t.Fatal("to start with: a task restored into dev takes up alice's files")
 	}
-	*fault = x4Unreadable("spaces/~")
+	*fault = x4Unreadable("~")
 	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) == false {
-		t.Error("a task restored into the main space under t-alice takes up alice's files while spaces/~/ can't be listed")
+		t.Error("a task restored into the main space under t-alice takes up alice's files while ~/ can't be listed")
 	}
 }
 

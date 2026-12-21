@@ -75,7 +75,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	if _, err := cn.TagTasks(alice, []string{a}, nil, []string{"HOME"}, "Tag tasks"); err != nil || !slices.Equal(tags(a), []string{"Work"}) {
 		t.Errorf("taken off: %v %q", err, tags(a))
 	}
-	head = storeHead(t, cn)
+	head, own := storeHead(t, cn), len(storeSubjectsOf(t, cn, "~/alice/home"))
 	for what, c := range map[string]struct{ ids, add, remove []string }{
 		"no ids":  {nil, []string{"x"}, nil},
 		"no tags": {[]string{a}, nil, nil},
@@ -85,7 +85,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if storeHead(t, cn) != head {
+	if storeHead(t, cn) != head || len(storeSubjectsOf(t, cn, "~/alice/home")) != own {
 		t.Error("a refused batch was committed")
 	}
 	if updated, err := cn.TagTasks(access.AsUser("bob"), []string{a}, []string{"bobs"}, nil, "Tag tasks"); err == nil && len(updated) != 0 {

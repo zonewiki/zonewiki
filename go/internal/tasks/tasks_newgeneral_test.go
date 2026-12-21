@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -23,7 +25,8 @@ func TestANewTaskMakesItsSpacesGeneral(t *testing.T) {
 		user  string
 		ref   string
 		owner access.Owner
-	}{{"bob", "garden/general", garden}, {"alice", "general", taskmodel.SharedOwner()}} {
+		key   storage.StoreKey
+	}{{"bob", "garden/general", garden, "garden"}, {"alice", "general", taskmodel.SharedOwner(), "main"}} {
 		task, err := newGeneralTask(cn, access.AsUser(c.user), "Water the beds", c.ref)
 		if err != nil {
 			t.Fatalf("%s's task in %s: %v", c.user, c.ref, err)
@@ -42,13 +45,36 @@ func TestANewTaskMakesItsSpacesGeneral(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if files := storeHeadFiles(t, cn, ""); !slices.Contains(files, reg) || len(files) < 2 {
+		if files := storeHeadFilesOf(t, cn, c.key); !slices.Contains(files, filepath.ToSlash(reg)) || len(files) < 2 {
 			t.Errorf("%s: the commit has %v", c.ref, files)
 		}
 	}
 	if got := cn.TaskFiles.ReadLists(garden).Lists; len(got) != 1 {
 		t.Errorf("garden's lists: %+v", got)
 	}
+}
+
+// storeHeadFilesOf: the wiki rels the last version of the store key's
+// history changed.
+func storeHeadFilesOf(t *testing.T, cn *Tasks, key storage.StoreKey) []string {
+	t.Helper()
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := h.Head(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := h.Change(context.Background(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rels []string
+	for _, f := range c.Files {
+		rels = append(rels, f.Rel)
+	}
+	return rels
 }
 
 // A general there by a name that looks like it takes the task: none is
@@ -85,11 +111,11 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 				storeByHandAt(t, cn, path, `{"lists": []}`)
 				listsContentUnreadable(t, path)
 			}
-			before := storeHead(t, cn)
+			before := len(storeSubjectsOf(t, cn, "garden"))
 			if _, err := newGeneralTask(cn, access.AsUser("bob"), "Prune", "garden/general"); err == nil {
 				t.Error("the task was made")
 			}
-			if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || storeHead(t, cn) != before {
+			if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || len(storeSubjectsOf(t, cn, "garden")) != before {
 				t.Error("something was written")
 			}
 		})

@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -18,9 +19,8 @@ func TestAFullWikiStillWritesTasks(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testTasks(t, nil)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
 	withUsers(t, cn, "alice")
+	storetest.GitOn(t, cn.Store)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	mustList(t, ph, cn, "alice", "hardware", false)

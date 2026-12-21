@@ -1,12 +1,15 @@
 package tasks
 
 import (
+	"context"
 	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -22,13 +25,31 @@ func mineSeedWiki(t *testing.T) (*Tasks, *[]store.Commit) {
 	}
 	cn, _ := configContent(t, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\n")+
 		entriesUser("dora", "disabled = yes\n"))
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	var heard []store.Commit
 	cn.Committed = func(c store.Commit) { heard = append(heard, c) }
 	return cn, &heard
+}
+
+// storeSubjectsOf: the first lines of the store key's versions (its
+// history's, as x3Subjects gives main's), newest first, as "author
+// subject": a user's registry is committed in their own store.
+func storeSubjectsOf(t *testing.T, cn *Tasks, key storage.StoreKey) []string {
+	t.Helper()
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	err = h.Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+		subject, _, _ := strings.Cut(c.Message, "\n")
+		out = append(out, c.Author+" "+subject)
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // mineSeedText: name's registry as the store holds it ("" none).
@@ -54,7 +75,7 @@ func mineSeedGiven(t *testing.T, cn *Tasks, name string) bool {
 func TestMineSeedGivesANewUserOpenAndToday(t *testing.T) {
 	t.Parallel()
 	cn, heard := mineSeedWiki(t)
-	before := len(x3Subjects(t, cn))
+	users := []storage.StoreKey{"~/alice/home", "~/bob/home"} // made by the seed's write
 	cn.SeedMineTabs()
 	for _, name := range []string{"alice", "bob"} {
 		if !mineSeedGiven(t, cn, name) {
@@ -66,9 +87,13 @@ func TestMineSeedGivesANewUserOpenAndToday(t *testing.T) {
 			t.Errorf("%s was given a registry:\n%s", name, text)
 		}
 	}
-	subjects := x3Subjects(t, cn)
-	if got := subjects[:len(subjects)-before]; !slices.Equal(got, []string{"Zonewiki Give My tasks its tabs", "Zonewiki Give My tasks its tabs"}) {
-		t.Errorf("the commits: %q", got)
+	subjects := map[storage.StoreKey]int{}
+	for _, key := range users {
+		got := storeSubjectsOf(t, cn, key)
+		if len(got) == 0 || got[0] != "Zonewiki Give My tasks its tabs" || slices.Index(got[1:], got[0]) >= 0 {
+			t.Errorf("the commits in %s: %q", key, got)
+		}
+		subjects[key] = len(got)
 	}
 	if len(*heard) != 2 {
 		t.Fatalf("heard %d commits", len(*heard))
@@ -79,8 +104,10 @@ func TestMineSeedGivesANewUserOpenAndToday(t *testing.T) {
 		}
 	}
 	cn.SeedMineTabs()
-	if len(x3Subjects(t, cn)) != len(subjects) {
-		t.Error("a second seed committed again")
+	for _, key := range users {
+		if len(storeSubjectsOf(t, cn, key)) != subjects[key] {
+			t.Errorf("a second seed committed again in %s", key)
+		}
 	}
 }
 

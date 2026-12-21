@@ -10,10 +10,12 @@ import (
 	"zonewiki/internal/jsonobj"
 )
 
-// seriesContent: a content whose today is Friday 2026-12-11, at noon.
+// seriesContent: a content whose today is Friday 2026-12-11, at noon,
+// with the user alice, whose own list it writes in.
 func seriesContent(t *testing.T) *Tasks {
 	t.Helper()
 	cn := testTasks(t, nil)
+	withUsers(t, cn, "alice")
 	clock(t, cn, time.Date(2026, 12, 11, 12, 0, 0, 0, cn.Zone()))
 	return cn
 }

@@ -18,7 +18,7 @@ import (
 // it alone may lack the main space); before naming, in spaces/ none.
 func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 	t.Parallel()
-	slugs := []string{"notes/x", layouttest.Own("alice", "x"), "Spaces/~/Alice/x", layouttest.Own("bob", "x"), layouttest.Own("zed", "x"), layouttest.Own("x"),
+	slugs := []string{"main/notes/x", layouttest.Own("alice", "x"), "~/Alice/home/x", layouttest.Own("bob", "x"), layouttest.Own("zed", "x"), layouttest.Own("x"),
 		layouttest.Space("dev", "x"), layouttest.Space("ops", "x"), layouttest.Space("nobody", "x"), layouttest.Space("Not_A_Group", "x")}
 	seen := func(cn *Tasks, slug string, tasks []*access.Task) []string {
 		refs := make([]string, 0, 2*len(tasks)+1)
@@ -62,7 +62,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 			newTestTask(t, ph, cn, "bob", "Bob's", true), newTestTask(t, ph, cn, "alice", "Dev's", false, "list", devList),
 			newTestTask(t, ph, cn, "bob", "Ops's", false, "list", opsList)}
 		alices := []string{"Alice's by id", "Alice's by start"}
-		want := map[string][]string{"notes/x": {"Shared by id", "Shared by start"}, layouttest.Own("alice", "x"): alices, "Spaces/~/Alice/x": alices,
+		want := map[string][]string{"main/notes/x": {"Shared by id", "Shared by start"}, layouttest.Own("alice", "x"): alices,
 			layouttest.Own("bob", "x"): {"Bob's by id", "Bob's by start"}}
 		for _, when := range []string{"alice in dev", "alice in no group"} {
 			if when == "alice in no group" {
@@ -114,22 +114,22 @@ func TestTasksEveryReaderSeesByPlaceKind(t *testing.T) {
 		slices.Sort(got)
 		return strings.Join(got, "|")
 	}
-	if !cn.PlaceOf("wiki-guide").WikiGuide() {
+	if !cn.PlaceOf("main/wiki-guide").WikiGuide() {
 		t.Fatal("wiki-guide is not the guide's place")
 	}
 	for _, c := range []struct{ when, slug, want string }{
 		{"open", layouttest.Own("alice", "x"), "Alice's"},
 		{"open", layouttest.Own("bob", "x"), "Bob's"},
-		{"open", "notes/x", "Shared"},
-		{"open", "wiki-guide", "Shared"},
+		{"open", "main/notes/x", "Shared"},
+		{"open", "main/wiki-guide", "Shared"},
 		{"open", layouttest.Space("dev", "x"), ""},
 		{"open", layouttest.Space("nobody", "x"), ""},
 		{"narrowed", layouttest.Own("alice", "x"), "Alice's"},
-		{"narrowed", "notes/x", "Shared"},
-		{"narrowed", "wiki-guide", ""},
+		{"narrowed", "main/notes/x", "Shared"},
+		{"narrowed", "main/wiki-guide", ""},
 		{"narrowed", layouttest.Space("dev", "x"), ""},
 	} {
-		if c.when == "narrowed" && cn.Within(cn.PlaceOf("wiki-guide"), place.Everyone()) {
+		if c.when == "narrowed" && cn.Within(cn.PlaceOf("main/wiki-guide"), place.Everyone()) {
 			writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")
 		}
 		if got := seen(c.slug); got != c.want {

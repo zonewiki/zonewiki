@@ -65,11 +65,7 @@ func TestSpacedCallersTaskFilesTouched(t *testing.T) {
 func TestSpacedCallersTaskFilesHome(t *testing.T) {
 	const id = "t1"
 	dev := &access.Task{ID: id, Owner: taskmodel.SpaceOwner("dev")}
-	tk := testTasks(t, nil)
-	if got, ok := tk.taskFilesHome(id, "", dev); !ok || got != "spaces/dev/_tasks/files/t1" {
-		t.Errorf("OneStore: dev's task's files home %q, %v", got, ok)
-	}
-	tk = spacedCallersTasks(t)
+	tk := spacedCallersTasks(t)
 	if got, ok := tk.taskFilesHome(id, "", dev); !ok || got != "dev/_tasks/files/t1" {
 		t.Errorf("SpaceStores: dev's task's files home %q, %v", got, ok)
 	}

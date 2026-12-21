@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -53,6 +54,7 @@ func TestATaskMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 func TestAYesIsToTheMoveItAnswers(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
+	storetest.GitOn(t, cn.Store) // a move across spaces needs history
 	ph := sharedtest.HoldPages(t, cn)
 	one := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
 	two := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "garden/beds")
@@ -190,6 +192,7 @@ func TestAMoveIntoASpaceNotGivenOrEndedIsToNoList(t *testing.T) {
 func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
+	storetest.GitOn(t, cn.Store) // a move across spaces needs history
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
 	_, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", "", "")
@@ -260,6 +263,7 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 	for name, left := range map[string]string{"full": full, "unreadable": "{not json"} {
 		t.Run(name, func(t *testing.T) {
 			cn := taskMoveWiki(t)
+			storetest.GitOn(t, cn.Store) // a move across spaces needs history
 			path := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), "movedout.json")
 			storeByHand(t, cn, storeRel(cn, path), storeText(left))
 			ph := sharedtest.HoldPages(t, cn)
