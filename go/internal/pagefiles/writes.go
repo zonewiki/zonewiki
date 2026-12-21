@@ -75,19 +75,33 @@ func AcrossStores(err error) error {
 	if !errors.Is(err, storage.ErrAcrossStores) {
 		return err
 	}
-	return &acrossStores{refusal.RefuseAs(refusal.RefusedConflict, msgAcrossStores), err}
+	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgAcrossStores), err}
 }
 
-// acrossStores: AcrossStores' refusal: its words, and to errors.Is and
-// errors.As both the refusal (refusal.RefusalOf finds it) and the
-// store's error, whose words (the stores' names) it doesn't say.
-type acrossStores struct{ refused, cause error }
+// SpaceMoving: err as the wiki refuses it where it is
+// storage.ErrSpaceMoving (a write in a store an open space's move holds
+// back: nothing written): a conflict whose message says to try again, its
+// cause still storage.ErrSpaceMoving to errors.Is, the stores' names and
+// the move's id not said; any other err as it is. Said by the store's
+// Land and LandSequence.
+func SpaceMoving(err error) error {
+	if !errors.Is(err, storage.ErrSpaceMoving) {
+		return err
+	}
+	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSpaceMoving), err}
+}
+
+// storeRefusal: AcrossStores' and SpaceMoving's refusal: its words, and
+// to errors.Is and errors.As both the refusal (refusal.RefusalOf finds
+// it) and the store's error, whose words (the stores' names) it doesn't
+// say.
+type storeRefusal struct{ refused, cause error }
 
 // Error: the refusal's text alone.
-func (e *acrossStores) Error() string { return e.refused.Error() }
+func (e *storeRefusal) Error() string { return e.refused.Error() }
 
 // Unwrap: the refusal and the store's error.
-func (e *acrossStores) Unwrap() []error { return []error{e.refused, e.cause} }
+func (e *storeRefusal) Unwrap() []error { return []error{e.refused, e.cause} }
 
 // WrittenAnyway: err says a change that is made, with something left to
 // do about it (its commit: NotCommitted), not one that wasn't made. What a

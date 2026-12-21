@@ -11,6 +11,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
 
@@ -183,8 +184,9 @@ func TestSpaceIntentHoldsTheOldKey(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := routedRepoState(t, dev)
-		if err := spaceIntentLand(t, st, "dev/p.md"); !errors.Is(err, storage.ErrSpaceMoving) {
-			t.Errorf("%q: a write in dev answers %v, want refused", stage, err)
+		err := spaceIntentLand(t, st, "dev/p.md")
+		if re, ok := refusal.RefusalOf(err); !errors.Is(err, storage.ErrSpaceMoving) || !ok || re.Kind != refusal.RefusedConflict || err.Error() != msgSpaceMovingText {
+			t.Errorf("%q: a write in dev answers %v, want refused as the conflict %q", stage, err, msgSpaceMovingText)
 		}
 		if routedRepoState(t, dev) != before {
 			t.Errorf("%q: the refused write wrote in dev", stage)

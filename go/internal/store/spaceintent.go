@@ -27,6 +27,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -246,13 +247,13 @@ func (st *Store) spaceWaits(l Landing) error {
 	}
 	also, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
 	if err != nil {
-		return fmt.Errorf("%w, while a space's move is open: %w: refused, nothing written", err, storage.ErrSpaceMoving)
+		return pagefiles.SpaceMoving(fmt.Errorf("%w, while a space's move is open: %w: refused, nothing written", err, storage.ErrSpaceMoving))
 	}
 	var keys []storage.StoreKey
 	for _, rel := range landingRels(storage.Landing{Writes: l.Writes, Expect: l.Expect, Also: also}) {
 		key, _, ok := st.layoutOf(rel)
 		if !ok {
-			return fmt.Errorf("commit %q: %s lies in no store, while a space's move is open: %w: refused, nothing written", l.Message, rel, storage.ErrSpaceMoving)
+			return pagefiles.SpaceMoving(fmt.Errorf("commit %q: %s lies in no store, while a space's move is open: %w: refused, nothing written", l.Message, rel, storage.ErrSpaceMoving))
 		}
 		if !slices.Contains(keys, key) {
 			keys = append(keys, key)
@@ -269,9 +270,10 @@ func (st *Store) spaceWaits(l Landing) error {
 	return nil
 }
 
-// spaceRefusal: the refusal of a write in key while f is open.
+// spaceRefusal: the refusal of a write in key while f is open, said to
+// its writer as pagefiles.SpaceMoving says it.
 func spaceRefusal(f spaceIntentFile, key storage.StoreKey) error {
-	return fmt.Errorf("the store %q, in the open move of a space %s (%s to %s): %w: refused, nothing written", key, f.ID, f.Rename[0], f.Rename[1], storage.ErrSpaceMoving)
+	return pagefiles.SpaceMoving(fmt.Errorf("the store %q, in the open move of a space %s (%s to %s): %w: refused, nothing written", key, f.ID, f.Rename[0], f.Rename[1], storage.ErrSpaceMoving))
 }
 
 // spaceNamed: a refusal where an open space intent names one of keys

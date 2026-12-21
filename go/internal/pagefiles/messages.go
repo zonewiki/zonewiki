@@ -17,6 +17,11 @@ const (
 // (storage.ErrAcrossStores, AcrossStores): nothing was written.
 const msgAcrossStores said.Message = "This change reaches two spaces, which are kept apart: nothing was written."
 
+// msgSpaceMoving: a change in a space that is being shared or made
+// private right now (storage.ErrSpaceMoving, SpaceMoving): nothing was
+// written.
+const msgSpaceMoving said.Message = "A space this change writes in is being shared or made private right now: nothing was written. Try again in a moment."
+
 // A page's name or title a person may have typed (NameRefused, TitleRefused).
 const (
 	msgPageNameDevice said.Message = "A page or folder can't be named %q: Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."
