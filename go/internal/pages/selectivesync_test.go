@@ -60,13 +60,17 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 // isn't there yet, so a crash of the host leaves no cut-off file under it.
 func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	var named []string
+	seen := map[string]int{} // how many uploads' bytes were synced, by their store's folder's name
 	at := func(path string) {
 		name := filepath.Base(path)
 		if ok, _ := filepath.Match(atomicfile.TempGlob, name); ok {
 			name = name[1:strings.LastIndex(name, ".tmp-")]
 		}
-		if st, err := os.Stat(path); err == nil && !st.IsDir() && strings.HasSuffix(filepath.Dir(path), filepath.FromSlash("/"+layouttest.Uploads(layouttest.Main))) && pagefiles.Exists(filepath.Join(filepath.Dir(path), name)) {
-			named = append(named, path)
+		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Base(filepath.Dir(path)) == "_assets" {
+			seen[filepath.Base(filepath.Dir(filepath.Dir(path)))]++
+			if pagefiles.Exists(filepath.Join(filepath.Dir(path), name)) {
+				named = append(named, path)
+			}
 		}
 	}
 	cn := importOpContent(t)
@@ -87,5 +91,8 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	}
 	if len(named) != 0 {
 		t.Errorf("named before their bytes were synced: %q", named)
+	}
+	if seen["main"] != 2 || seen["dev"] != 1 {
+		t.Errorf("uploads synced %v, want the import's two in main and the move's copy in dev", seen)
 	}
 }
