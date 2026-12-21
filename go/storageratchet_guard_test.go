@@ -315,6 +315,7 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.checkFiles":                          3, // each file to stage looked at and opened, a link followed
 	"format.go formatRun.makePlan":                            1, // the settings (SettingsIn)
 	"format.go formatRun.sayStatus":                           2, // how far a format got, and whether a start would refuse it as cut off (store.FormatCutOffIn)
+	"formatreaders.go formatRun.checkReaders":                 1, // the settings the stage wrote (SettingsAt), read for the readers check
 	"formatstage.go copyFormatFile":                           2, // the format's stage (P3): a file of a stopped wiki copied into it
 	"formatstage.go createFormatFile":                         1, // a page, its links rewritten, made new in the stage
 	"formatstage.go formatRun.commitLeftovers":                1, // P1 writes the exclude rules (history.ExcludeState), as the start does

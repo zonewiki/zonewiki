@@ -153,6 +153,9 @@ func (r *formatRun) stopped(err error) int {
 	}
 	fmt.Fprintf(r.stderr, "stopped: %v\n", err)
 	r.summary(formatSummary{Result: "stopped"}, "stopped before the switch: "+said+", "+r.asWas())
+	if !r.json {
+		r.sayReaders()
+	}
 	return formatExitStaged
 }
 

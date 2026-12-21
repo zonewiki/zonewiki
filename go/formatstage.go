@@ -97,7 +97,9 @@ func (r *formatRun) journalPath() string {
 }
 
 // runStage: the stage, once nothing refuses, under the settings lock,
-// then the switch; its exit code. A signal before the switch removes the
+// then the readers check on what it wrote (checkReaders: a dry run's
+// exit, a real run's stop where they don't stay), then the switch; its
+// exit code. A signal before the switch removes the
 // stage and exits 4, in it lets it finish (onSignal); a stop (stage's
 // error) before the switch removes the stage, exit 4.
 func (r *formatRun) runStage() int {
@@ -107,10 +109,14 @@ func (r *formatRun) runStage() int {
 	if err != nil {
 		return r.stopped(err)
 	}
+	r.checkReaders()
 	if r.dryRun {
 		r.unstage()
 		r.sayRun("dry-run", staged)
-		return 0
+		return r.readersExit()
+	}
+	if err := r.readersStop(); err != nil {
+		return r.stopped(err)
 	}
 	return r.switchFromStage(staged, staged.journal)
 }

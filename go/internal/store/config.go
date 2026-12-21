@@ -124,8 +124,14 @@ func (st *Store) LoadConfig(getenv func(string) string) (*Config, *Settings, err
 // SettingsIn: the wiki's settings in the data folder data, from its
 // settings file and the spaces' files, or what is wrong with them; no
 // store asked, so the format reads a stopped wiki's as a start does.
-func SettingsIn(data string) (*Settings, error) {
-	f, err := people.ReadConfigFile(filepath.Join(StateDirIn(data), "config"))
+func SettingsIn(data string) (*Settings, error) { return SettingsAt(StateDirIn(data)) }
+
+// SettingsAt: the settings as a .zone folder at dir holds them (its
+// settings file and the spaces' files), read as SettingsIn reads a
+// wiki's: the format reads the .zone its stage wrote by it, before the
+// switch.
+func SettingsAt(dir string) (*Settings, error) {
+	f, err := people.ReadConfigFile(filepath.Join(dir, "config"))
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +139,7 @@ func SettingsIn(data string) (*Settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.WithSpaceBook(people.LoadSpaceBook(filepath.Join(StateDirIn(data), people.SpaceFilesDir), nil)), nil
+	return s.WithSpaceBook(people.LoadSpaceBook(filepath.Join(dir, people.SpaceFilesDir), nil)), nil
 }
 
 // NeedsEmail: the user u is asked for a mail address before they use the

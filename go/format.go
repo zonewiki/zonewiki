@@ -99,8 +99,11 @@ type formatRun struct {
 	sizes   map[string]int64 // each one's
 	left    []string         // the files git status says are left uncommitted (P1 commits them into the old .git)
 	plan    *reformat.Plan
-	// readersExit: a dry run's exit where readers would change, or can't be told (checkReaders).
-	readersExit int
+	// readers, readersChanged: the readers check's answer (checkReaders,
+	// formatReadersSame and its kin; "" not checked) and the files whose
+	// readers would change.
+	readers        string
+	readersChanged []formatReadersChange
 
 	stop           *transferStop                                                 // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
 	sync           bool                                                          // the stage's git syncs what it writes (Config.Sync)
@@ -214,7 +217,7 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	if r.resuming {
 		return r.resumeMain(wk)
 	}
-	return r.readersExited(r.stageMain(wk))
+	return r.stageMain(wk)
 }
 
 // adoptExcluded: adopt's lock (adopt.LockPath) taken, not waited for,
@@ -670,7 +673,10 @@ type formatSummary struct {
 	DraftsArchived []string            `json:"drafts_archived,omitempty"`
 	Bytes          int64               `json:"bytes_staged"`
 	Seconds        float64             `json:"seconds"`
-	// ReadersChanged: a dry run's files whose readers would change (checkReaders).
+	// Readers, ReadersChanged: the readers check's answer, in every
+	// summary (unknown where it wasn't checked), and the files whose
+	// readers would change (checkReaders).
+	Readers        string                `json:"readers"`
 	ReadersChanged []formatReadersChange `json:"readers_changed,omitempty"`
 }
 
@@ -697,6 +703,7 @@ type formatOrphan struct {
 // --json one object, else the line format and args say.
 func (r *formatRun) summary(s formatSummary, format string, args ...any) {
 	s.Seconds = time.Since(r.started).Seconds()
+	s.Readers, s.ReadersChanged = cmp.Or(r.readers, formatReadersUnknown), r.readersChanged
 	if r.json {
 		b, _ := json.Marshal(s)
 		fmt.Fprintf(r.stdout, "%s\n", b)
@@ -740,15 +747,14 @@ func (r *formatRun) sayRun(result string, staged *formatStaged) {
 			s.Pages++
 		}
 	}
-	words := "dry run: %d spaces, %d pages, %d files no space keeps (%d bytes, to the archive alone), %d renamed; %d bytes to stage: nothing refuses"
+	words := "dry run: %d spaces, %d pages, %d files no space keeps (%d bytes, to the archive alone), %d renamed; %d bytes to stage: " + r.readersWords()
 	if result != "dry-run" {
 		words = "formatted: %d spaces, %d pages, %d files no space keeps (%d bytes, in the archive alone), %d renamed; %d bytes staged; the old wiki is in " + zoneRel(formatArchiveDir)
 	}
-	r.checkReaders(&s, result)
 	r.summary(s, words, len(s.Spaces), s.Pages, len(s.Orphans), orphanBytes, len(s.Renamed), s.Bytes)
 	if !r.json {
 		r.sayLines(s)
-		r.sayReaders(s)
+		r.sayReaders()
 	}
 }
 

@@ -67,8 +67,9 @@ var storeNotForDoors = []string{
 	"UseStore", "Opener",
 	// A stopped wiki's settings read straight from its folder, past the
 	// access layer and the settings in effect (users, password hashes):
-	// the format's alone (storeForMain, storeForReformatTests).
-	"SettingsIn",
+	// the format's alone (storeForMain, storeForReformatTests), and
+	// those its stage wrote (SettingsAt, storeForMain).
+	"SettingsIn", "SettingsAt",
 	// A stopped wiki's folder checked with no Store (its owner, its file
 	// systems' room and devices) and the format the split leaves: the
 	// format's (storeForMain), which refuses what they say.
@@ -110,13 +111,13 @@ var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "Step
 // tools' code. Their sqlitestore-tagged tests call UseStore too
 // (storeForSQLiteTests).
 // The format (go/format.go) reads a stopped wiki's settings by SettingsIn,
-// and checks its folder before it writes, with no Store of its own: which
+// and those its stage wrote by SettingsAt (the readers check), and checks its folder before it writes, with no Store of its own: which
 // store the build keeps (OpenerInUse), the owner (FolderOwnerError), .zone
 // and each root entry on the root's mount (SameMount), a root
 // folder Zonewiki's user may write in (CanWrite), the room for the stage
 // (FreeBytes), and the formats it takes and leaves (TabsFormat,
 // ReposFormat).
-var storeForMain = []string{"UseStore", "Opener", "SettingsIn",
+var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "SettingsAt",
 	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat"}
 
 // storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
