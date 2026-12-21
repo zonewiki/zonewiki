@@ -317,8 +317,12 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
 		t.Errorf("the pin's commit:\n%s", r)
 	}
-	if said := pastContentChangesSay(cn, "carol"); !strings.Contains(said, "Rename list #board to #plank") {
-		t.Errorf("carol's Changes:\n%s", said)
+	if said := pastContentChangesSay(cn, "vera"); !strings.Contains(said, "Rename list #board to #plank") {
+		t.Errorf("vera's Changes:\n%s", said)
+	}
+	// carol has no account: main's task history isn't hers to read (9e).
+	if said := pastContentChangesSay(cn, "carol"); strings.Contains(said, "#board") {
+		t.Errorf("carol's Changes, with no account:\n%s", said)
 	}
 }
 
