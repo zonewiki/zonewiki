@@ -70,10 +70,12 @@ type configPair struct{ key, value string }
 
 // basePairs: the settings of every git Zonewiki runs. Maintenance not
 // detached and no packing after a commit (above). And no hook, no
-// fsmonitor: what a repository's config or its hooks/ folder names (a
-// post-commit push, an fsmonitor command, hooks git init copied from the
-// host's init.templateDir) never runs, whoever put it there; a hook folder
-// that isn't one (/dev/null) has no hook in it.
+// fsmonitor, no signing: what a repository's config or its hooks/ folder
+// names (a post-commit push, an fsmonitor command, hooks git init copied
+// from the host's init.templateDir, a gpg.program a commit, a tag or a
+// log's signature runs) never runs, whoever put it there; a hook folder
+// that isn't one (/dev/null) has no hook in it. A filter driver has no
+// key that turns every one off: a repository naming one isn't adopted.
 var basePairs = []configPair{
 	{"maintenance.autoDetach", "false"},
 	{"gc.autoDetach", "false"},
@@ -81,6 +83,9 @@ var basePairs = []configPair{
 	{"maintenance.auto", "false"},
 	{"core.hooksPath", "/dev/null"},
 	{"core.fsmonitor", "false"},
+	{"commit.gpgSign", "false"},
+	{"tag.gpgSign", "false"},
+	{"log.showSignature", "false"},
 }
 
 // syncPairs: what a Repo that syncs adds to basePairs (core.fsync=all).
@@ -94,6 +99,34 @@ func configEnv(pairs []configPair) []string {
 		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, p.key), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, p.value))
 	}
 	return env
+}
+
+// settingInArgs: an error when args give git one of the settings
+// (basePairs, syncPairs) before its command, with -c or --config-env,
+// which git takes over GIT_CONFIG_COUNT: a call can't turn a hook back on.
+func settingInArgs(args []string) error {
+	for i := 0; i < len(args) && strings.HasPrefix(args[i], "-"); i++ {
+		kv, ok := strings.CutPrefix(args[i], "--config-env=")
+		switch {
+		case args[i] == "-c" || args[i] == "--config-env":
+			if i++; i == len(args) {
+				return nil
+			}
+			kv, ok = args[i], true
+		case args[i] == "-C":
+			i++
+		}
+		if !ok {
+			continue
+		}
+		key, _, _ := strings.Cut(kv, "=")
+		for _, p := range append(slices.Clone(basePairs), syncPairs...) {
+			if strings.EqualFold(key, p.key) {
+				return fmt.Errorf("git %s: %s is Zonewiki's setting, not a call's", args[i], p.key)
+			}
+		}
+	}
+	return nil
 }
 
 // withoutRepoVars: env without the variables git takes as local to a
@@ -587,6 +620,7 @@ func (r Repo) env(call Call) ([]string, error) {
 		env = append(env, "GIT_DIR="+filepath.Join(dir, ".git"), "GIT_WORK_TREE="+dir)
 	}
 	env = append(append(env, r.Env...), call.Env...)
+	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_CONFIG_PARAMETERS=") })
 	pairs := basePairs
 	if r.Sync {
 		pairs = append(slices.Clone(basePairs), syncPairs...)
@@ -616,6 +650,9 @@ func (r Repo) Run(ctx context.Context, call Call, args ...string) Result {
 	ctx, cancel := context.WithTimeout(ctx, call.Timeout)
 	defer cancel()
 	env, err := r.env(call)
+	if err == nil {
+		err = settingInArgs(args)
+	}
 	if err != nil {
 		return Result{1, "", err.Error()}
 	}
@@ -655,6 +692,9 @@ func (r Repo) Stream(ctx context.Context, call Call, read func(io.Reader) bool, 
 	ctx, cancel := context.WithTimeout(ctx, call.Timeout)
 	defer cancel()
 	env, err := r.env(call)
+	if err == nil {
+		err = settingInArgs(args)
+	}
 	if err != nil {
 		return Result{1, "", err.Error()}
 	}

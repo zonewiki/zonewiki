@@ -137,10 +137,11 @@ func TestStreamSkipsHooks(t *testing.T) {
 
 // The settings' count is their number and each one's index its place,
 // sync's key after the base's; and neither a Repo's nor a call's own
-// environment drops one or puts another in its place.
+// environment drops one or puts another in its place, nor keeps a
+// GIT_CONFIG_PARAMETERS, which git would read after them.
 func TestBaseEnvCountMatchesPairs(t *testing.T) {
 	base := map[string]string{
-		"GIT_CONFIG_COUNT":   "6",
+		"GIT_CONFIG_COUNT":   "9",
 		"GIT_CONFIG_KEY_0":   "maintenance.autoDetach",
 		"GIT_CONFIG_VALUE_0": "false",
 		"GIT_CONFIG_KEY_1":   "gc.autoDetach",
@@ -153,11 +154,17 @@ func TestBaseEnvCountMatchesPairs(t *testing.T) {
 		"GIT_CONFIG_VALUE_4": "/dev/null",
 		"GIT_CONFIG_KEY_5":   "core.fsmonitor",
 		"GIT_CONFIG_VALUE_5": "false",
+		"GIT_CONFIG_KEY_6":   "commit.gpgSign",
+		"GIT_CONFIG_VALUE_6": "false",
+		"GIT_CONFIG_KEY_7":   "tag.gpgSign",
+		"GIT_CONFIG_VALUE_7": "false",
+		"GIT_CONFIG_KEY_8":   "log.showSignature",
+		"GIT_CONFIG_VALUE_8": "false",
 	}
-	synced := map[string]string{"GIT_CONFIG_COUNT": "7", "GIT_CONFIG_KEY_6": "core.fsync", "GIT_CONFIG_VALUE_6": "all"}
+	synced := map[string]string{"GIT_CONFIG_COUNT": "10", "GIT_CONFIG_KEY_9": "core.fsync", "GIT_CONFIG_VALUE_9": "all"}
 	for _, sync := range []bool{false, true} {
-		r := Repo{Dir: t.TempDir(), Sync: sync, Env: []string{"GIT_CONFIG_KEY_4=core.pager", "GIT_CONFIG_VALUE_4=x"}}
-		env, err := r.env(Call{Env: []string{"GIT_CONFIG_COUNT=0"}})
+		r := Repo{Dir: t.TempDir(), Sync: sync, Env: []string{"GIT_CONFIG_KEY_4=core.pager", "GIT_CONFIG_VALUE_4=x", "GIT_CONFIG_PARAMETERS='core.hookspath'='/y'"}}
+		env, err := r.env(Call{Env: []string{"GIT_CONFIG_COUNT=0", "GIT_CONFIG_PARAMETERS='core.fsmonitor'='x'"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,5 +187,119 @@ func TestBaseEnvCountMatchesPairs(t *testing.T) {
 		if fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Errorf("Sync %v:\n got  %v\n want %v", sync, got, want)
 		}
+	}
+}
+
+// noHooksPlain: git with args in r's folder, without Zonewiki's Repo.env
+// but with env added: the control a test of the settings compares with.
+func noHooksPlain(t *testing.T, r Repo, env []string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = r.Dir
+	cmd.Env = append(withoutRepoVars(os.Environ()), env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return string(out)
+}
+
+// noHooksGpg: r signs its commits and tags and shows signatures in its
+// log, with a gpg.program that leaves a mark in marks each time it runs
+// ("sign" or "verify") and signs as gpg says it does.
+func noHooksGpg(t *testing.T, r Repo, marks string) {
+	t.Helper()
+	gpg := filepath.Join(t.TempDir(), "gpg")
+	body := fmt.Sprintf(`#!/bin/sh
+case "$*" in
+*--verify*) touch '%[1]s/verify'; exit 0;;
+esac
+touch '%[1]s/sign'
+cat >/dev/null
+printf '\n[GNUPG:] SIG_CREATED D 1 8 00 0 X\n' >&2
+printf -- '-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n'
+`, marks)
+	if err := os.WriteFile(gpg, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range [][2]string{{"gpg.program", gpg}, {"commit.gpgSign", "true"}, {"tag.gpgSign", "true"}, {"log.showSignature", "true"}} {
+		must(t, r, Call{}, "config", kv[0], kv[1])
+	}
+}
+
+// Of a repository's signing settings, none runs its gpg.program: a commit
+// and an annotated tag aren't signed, a log verifies no signature, as a
+// plain git does with the same config.
+func TestRunSignsNothing(t *testing.T) {
+	r, marks := noHooksRepo(t, false)
+	noHooksGpg(t, r, marks)
+	must(t, r, Call{}, "add", "a.md")
+	must(t, r, Call{}, "commit", "-q", "-m", "A")
+	must(t, r, Call{}, "tag", "-a", "-m", "T", "t1")
+	if got := noHooksMarks(t, marks); len(got) != 0 {
+		t.Fatalf("a commit and a tag ran %q", got)
+	}
+	noHooksPlain(t, r, nil, "commit", "-q", "--allow-empty", "-m", "B")
+	if got := noHooksMarks(t, marks); !slices.Contains(got, "sign") {
+		t.Fatalf("plain git left %q, no sign: the test notices nothing", got)
+	}
+	must(t, r, Call{}, "log", "-1")
+	if got := noHooksMarks(t, marks); slices.Contains(got, "verify") {
+		t.Errorf("a log verified the signed commit: %q", got)
+	}
+	noHooksPlain(t, r, nil, "log", "-1")
+	if got := noHooksMarks(t, marks); !slices.Contains(got, "verify") {
+		t.Fatalf("plain git's log left %q, no verify: the test notices nothing", got)
+	}
+}
+
+// A GIT_CONFIG_PARAMETERS in a Repo's or a call's Env, which git reads
+// after GIT_CONFIG_COUNT, doesn't turn the hooks back on, as it does for a
+// plain git given the same settings and it.
+func TestEnvConfigParametersDontWin(t *testing.T) {
+	r, marks := noHooksRepo(t, false)
+	params := "GIT_CONFIG_PARAMETERS='core.hookspath'='" + filepath.Join(r.Dir, ".git", "hooks") + "'"
+	r.Env = []string{params}
+	must(t, r, Call{}, "add", "a.md")
+	must(t, r, Call{Env: []string{params}}, "commit", "-q", "-m", "A")
+	if got := noHooksMarks(t, marks); slices.Contains(got, "post-commit") {
+		t.Fatalf("ran %q", got)
+	}
+	noHooksPlain(t, r, append(configEnv(basePairs), params), "commit", "-q", "--allow-empty", "-m", "B")
+	if got := noHooksMarks(t, marks); !slices.Contains(got, "post-commit") {
+		t.Fatalf("plain git left %q, no post-commit: the test notices nothing", got)
+	}
+}
+
+// A caller's -c or --config-env naming one of the settings, which git
+// takes over GIT_CONFIG_COUNT, is refused before git runs; one naming
+// another key runs.
+func TestArgsCantSetTheSettings(t *testing.T) {
+	r, marks := noHooksRepo(t, false)
+	hooks := filepath.Join(r.Dir, ".git", "hooks")
+	must(t, r, Call{}, "add", "a.md")
+	for _, args := range [][]string{
+		{"-c", "core.hooksPath=" + hooks, "commit", "-q", "-m", "A"},
+		{"-c", "CORE.HOOKSPATH=" + hooks, "commit", "-q", "-m", "A"},
+		{"-C", r.Dir, "-c", "core.fsmonitor", "status"},
+		{"--config-env=core.hooksPath=HOME", "commit", "-q", "-m", "A"},
+		{"--config-env", "gc.auto=HOME", "status"},
+	} {
+		res := r.Run(context.Background(), Call{Timeout: time.Minute}, args...)
+		if res.Code == 0 || !strings.Contains(res.Stderr, "Zonewiki's") {
+			t.Errorf("%q: %+v", args, res)
+		}
+		res = r.Stream(context.Background(), Call{Timeout: time.Minute}, func(io.Reader) bool { return false }, args...)
+		if res.Code == 0 || !strings.Contains(res.Stderr, "Zonewiki's") {
+			t.Errorf("Stream %q: %+v", args, res)
+		}
+	}
+	if got := noHooksMarks(t, marks); len(got) != 0 {
+		t.Fatalf("ran %q", got)
+	}
+	must(t, r, Call{}, "-c", "core.symlinks=false", "rev-parse", "--sq-quote", "-c", "core.hooksPath=x")
+	noHooksPlain(t, r, configEnv(basePairs), "-c", "core.hooksPath="+hooks, "commit", "-q", "-m", "A")
+	if got := noHooksMarks(t, marks); !slices.Contains(got, "post-commit") {
+		t.Fatalf("plain git left %q, no post-commit: the test notices nothing", got)
 	}
 }

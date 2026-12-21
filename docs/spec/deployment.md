@@ -1394,9 +1394,10 @@ since it runs inside the commit, and the request that made it, when its turn com
 
 ### No hook runs
 
-Every git Zonewiki runs has `core.hooksPath=/dev/null` and `core.fsmonitor=false` in the same environment, so nothing a repository's config or its `hooks/` folder names runs: no hook (a `post-commit` that pushes, a `pre-commit`, hooks `git init` copied from the host's `init.templateDir`) and no fsmonitor command.
-The settings are a table (`basePairs` in `go/internal/gitrepo`, with `syncPairs` after them for `ZONE_SYNC`'s `core.fsync=all`); `GIT_CONFIG_COUNT` is its length and each key's index its place, and they come after a caller's `Repo.Env` and `Call.Env`, which can't drop or replace one.
-A host who pushed the history with a hook uses `git-remote` instead ([Your data](../manual/your-data.md#backups)).
+Every git Zonewiki runs has `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false`, `tag.gpgSign=false` and `log.showSignature=false` in the same environment, so nothing a repository's config or its `hooks/` folder names runs: no hook (a `post-commit` that pushes, a `pre-commit`, hooks `git init` copied from the host's `init.templateDir`), no fsmonitor command and no `gpg.program` (No hook, fsmonitor or signing of a repository's runs in `docs/spec/security.md`).
+The settings are a table (`basePairs` in `go/internal/gitrepo`, with `syncPairs` after them for `ZONE_SYNC`'s `core.fsync=all`); `GIT_CONFIG_COUNT` is its length and each key's index its place, and they come after a caller's `Repo.Env` and `Call.Env`, which can't drop or replace one; a `GIT_CONFIG_PARAMETERS` of theirs is left out, and a call's `-c` or `--config-env` naming a key of the table is refused.
+Zonewiki never pushes: `git-remote` only names `origin` (A git remote, below).
+A host whose hook pushed every commit off-site pushes from a scheduled job instead, as the wiki folder's owner, in each repository the wiki keeps (today the folder's one), e.g. a cron line `*/15 * * * * git -C /srv/wiki push --quiet origin HEAD`; without it the off-site copy stops at the upgrade.
 
 Every git call names the wiki's own repository (`GIT_DIR=<folder>/.git`, `GIT_WORK_TREE=<folder>`, the folder made absolute: `Repo.env` in `go/internal/gitrepo`), whatever environment Zonewiki was started with.
 Git then looks for no repository: a `.git` it can't read (a garbage `HEAD`, an empty folder) is its "not a git repository", where looking from the folder up it took a repository around the wiki's folder for the wiki's, and reads came from it and commits and `user.name` went to it.
@@ -1407,7 +1408,7 @@ Under `sudo` Zonewiki runs as root and is refused on the user's own folder too: 
 The variables git takes as local to a repository (`git rev-parse --local-env-vars`: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` and the others, with its `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`) are left out of what Zonewiki inherits (`withoutRepoVars` in `go/internal/gitrepo`).
 So a `GIT_DIR` naming another repository (Zonewiki started from a git hook, or a shell that exports it) doesn't send the wiki's `user.name` and commits there.
 `GIT_PROTOCOL`, which a client hands a git that serves it, is left out as well.
-`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` aren't in git's list and stay; a caller's own additions for a repository or a call (`Repo.Env`, `Call.Env`: the wiki's `TZ`, `GIT_LITERAL_PATHSPECS=0`, `LC_ALL=C`) stay too, but can't change git's settings: those are given last.
+`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` aren't in git's list and stay; a caller's own additions for a repository or a call (`Repo.Env`, `Call.Env`: the wiki's `TZ`, `GIT_LITERAL_PATHSPECS=0`, `LC_ALL=C`) stay too, but can't change git's settings: those are given last, and a `GIT_CONFIG_PARAMETERS` among them is left out.
 `tests/test_routes.py` starts the binary with `GIT_DIR` and `GIT_INDEX_FILE` naming another repository.
 
 A git that only reads takes no lock (`GIT_OPTIONAL_LOCKS=0`, git's `--no-optional-locks`, in the same environment):

@@ -1044,11 +1044,13 @@ Whether a regex matches, fails or takes long tells what it read, so `grep_wiki`'
 A failure while matching is said without git's words (`grep_wiki` in `docs/spec/mcp.md`).
 `replace_in_pages` reads only the pages its asker may write.
 
-### No hook or fsmonitor of a repository's runs
+### No hook, fsmonitor or signing of a repository's runs
 
-Every git Zonewiki runs, on any repository (the wiki's, a staged or imported one), has `core.hooksPath=/dev/null` and `core.fsmonitor=false` in its environment (`basePairs` in `go/internal/gitrepo`), given after a caller's own environment so that none drops them.
-So what a repository's config or its `hooks/` folder names, whoever wrote it (a host's hook, an archive's, hooks `git init` copied from `init.templateDir`), runs no command as Zonewiki's user.
-Tests: `TestRunSkipsHooksAndFsmonitor`, `TestSyncRunSkipsHooksAndFsmonitor`, `TestStreamSkipsHooks` and `TestBaseEnvCountMatchesPairs` in `go/internal/gitrepo`, `tests/test_git_hooks.py`.
+Every git Zonewiki runs, on any repository (the wiki's, a staged or imported one), has `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false`, `tag.gpgSign=false` and `log.showSignature=false` in its environment (`basePairs` in `go/internal/gitrepo`), given after a caller's own environment so that none drops them.
+So a hook, in the repository's `hooks/` folder or one its config names, an fsmonitor command and a `gpg.program`, whoever put them there (a host's hook, an archive's, hooks `git init` copied from `init.templateDir`), run no command as Zonewiki's user.
+A caller can't turn one back on: a `GIT_CONFIG_PARAMETERS` in its `Repo.Env` or `Call.Env` is left out, and a `-c` or `--config-env` naming one of the keys is refused before git runs (`settingInArgs`).
+What no fixed key turns off, a filter driver (`filter.<name>.clean` and `smudge`, named by any driver name in `.gitattributes` or `info/attributes`) and the other keys that name a command, rests on no config but the wiki's and the host's own (`~/.gitconfig`, the system's) reaching git: an import never unpacks the archive's (An imported archive, below), and a folder adopted with its own `.git` is refused when its config names a filter, gpg or another command.
+Tests: `TestRunSkipsHooksAndFsmonitor`, `TestSyncRunSkipsHooksAndFsmonitor`, `TestStreamSkipsHooks`, `TestRunSignsNothing`, `TestEnvConfigParametersDontWin`, `TestArgsCantSetTheSettings` and `TestBaseEnvCountMatchesPairs` in `go/internal/gitrepo`, `tests/test_git_hooks.py`.
 
 ### An imported archive
 
