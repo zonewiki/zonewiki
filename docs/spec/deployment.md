@@ -868,15 +868,14 @@ A lock held is needed for what only a lone Zonewiki may do (the start's prune, P
 
 ### A new wiki
 
-A folder is a wiki when it has a format file (`.zone/format`, or an older wiki's root `.zone-format`; The data format, below),
-or a `.zone/imported`, which `zonewiki import` leaves: a wiki moved here (Moving a wiki, below).
-A `.zone/secret_key` with no format file is a wiki an older Zonewiki served, from before the format file: this Zonewiki doesn't start it (The start's refusals, below).
+A folder is a wiki when it has a format file (`.zone/format`, or an older wiki's root `.zone-format`; The data format, below).
+A `.zone/secret_key` or a `.zone/imported` (which `zonewiki import` leaves) with no format file is a wiki of an older Zonewiki (served, or imported from an archive of before the file): this Zonewiki doesn't start it (The start's refusals, below).
 A folder with a `.zone-import/` holds an import that didn't finish, and Zonewiki doesn't start there (`UnfinishedImport`).
 A start on a folder that isn't a wiki makes it one in format 4 (`StartFolder`): `main/`, the main space's folder, with a repository of its own (its first commit by Zonewiki, "Start this space's history") and a home page in it, and `.zone/`, then the format file saying 4.
 The root is no repository, and no start makes one there: each space is a repository of its own.
 `main/` is made in `.zone/tmp` and renamed into place, and the format file comes last, so a start cut off before it leaves no file and `main/` as made (its `.git` and an empty ignore file) or none, a new wiki still, which the next start finishes; the file is never there without `main/` (a wiki in format 4 without it is refused).
 The home page is just `# Home`, and while it stays so its view shows the Getting started panel (`docs/spec/routes.md`).
-An empty folder (or one with only `.zone/`, which the commands write before a first start, `_assets/`, and an empty repository's `.git`) is made a wiki without asking.
+An empty folder (or one with only `.zone/`, which the commands write before a first start, and `_assets/`) is made a wiki without asking.
 A folder that holds files is made one only with `--init` (`NewWikiError`, `InitFolder`):
 otherwise Zonewiki doesn't start, leaves the folder as it was, and names the first files it found and what `--init` does with them.
 That is what a folder of Markdown notes wants once, and what a mistyped `ZONE_DATA` (the home folder, `~/Documents`) must never get: all its files made pages.
@@ -887,8 +886,9 @@ Then it moves each entry at the top but `.zone/` and `main/` into `main/` (a ren
 A start cut off in the move is finished by the next one with `--init`, which asks again for the rest.
 It refuses, with its reason, a folder with a `.git` at its top or inside an entry it would move (a history is not moved), one that keeps users' pages as an older wiki does (`private/`, `groups/`, `spaces/`, `~/`: run `zonewiki format`), a `main/` that is a file, or a `main/.git` Zonewiki didn't begin.
 After the first start the folder is a wiki, so `ZONE_INIT` may stay set.
-A `.git` at the root doesn't make a folder a wiki, and `--init` doesn't take it in: a project's checkout and a home folder kept in git have one, and a wiki commits into no repository but its spaces' own.
-The start refuses such a folder, before anything is written: it names `zonewiki space adopt` (to make that repository a space of a wiki; step 8, so far a dry run alone) and `zonewiki format` (if the folder is an older wiki's), else to move the repository away or set `ZONE_DATA` to another folder (`rootRepoError`).
+A `.git` at the root doesn't make a folder a wiki, and `--init` doesn't take it in (a history is not moved): a project's checkout and a home folder kept in git have one, and a wiki commits into no repository but its spaces' own.
+Without `--init` the start refuses such a folder, before anything is written: it names `zonewiki space adopt` (to make that repository a space of a wiki; step 8, so far a dry run alone) and `zonewiki format` (if the folder is an older wiki's), else to move the repository away or set `ZONE_DATA` to another folder (`rootRepoError`).
+With `--init`, `InitFolder` refuses it first, saying that a history isn't moved and to move it out.
 Zonewiki's own checkout (a `zonefiles.go` and a `go/go.mod`; `isSourceCheckout`) is told apart, since `git clone` in the home folder makes `~/zonewiki`, the default wiki:
 the message says the folder is Zonewiki's source code, not a wiki, and to set `ZONE_DATA` or clone under another name, without offering `--init`.
 A folder that can't be listed (written but not read) is refused the same way, without `--init`: what it holds can't be seen.
@@ -940,7 +940,7 @@ Zonewiki's own state, in no repository (the root is none, and no space's folder 
 - `last-change/<store>.json` — who changed each page last before `zonewiki format` gave each space its own repository (author, address, assistant, co-writers, time, the old commit), written by the format from the old history, with the first commit the format gave the space's repository: a page whose last commit is that commit (the format's, by Zonewiki), and whose file is no newer than its old commit, names that change on its search results instead, said to each reader as the old commit was. A repository made again since (its `.git` lost, a space deleted and made again under the same name) has another first commit, and its pages name no one from the table. An export carries it
 - `sequences/<id>/` — a change across a wiki's stores (a move between spaces kept in different repositories) while it lands: `intent.json` (its parts in order, each's state) and `part-<n>.json` (each part's writes and the files it read), removed once every part is in place; one a stop or a refusal left is finished by the next start, or kept where a part is left (its old copy changed meanwhile, or a write beside it failed), said in the log at every start and on the admin page (`FinishSequences`, `OpenSequences`). A left loss is cleared by the start once its old copies are removed by hand (a part left before it stays, keeping the entry); an admin may remove such an entry by hand after looking at both stores (the log line names its files), as the old copy may be the only one of a file: Zonewiki then no longer holds back moves of those old copies
 - `repos` — the list of the repositories Zonewiki made, one line a space (its key, how it came, its first commit: by the format's switch, the start, a first write, an adopt or an import); the start opens a space's repository only where the settings list the space and this list its `.git` (A repository per space, below); `repos.lock`, the empty file its writers lock (a leaf below the settings lock)
-- `tmp/` — a three-way merge's scratch files, removed after each merge; `tmp/store-<random>/`, a space's repository while its first write makes it, before it is renamed into place: one a stop left is taken away by the next start
+- `tmp/` — a three-way merge's scratch files, removed after each merge; `tmp/store-<how>-<key>-<random>/`, a space's repository while its first write makes it, before it is renamed into place: one a stop left is taken away by the next start, which first lists the one whose repository was already in place
 - `imports/<id>/` — a zip of notes uploaded to import, unpacked, waiting for its uploader's Import or Cancel, an hour at most, and all removed at a start (The waiting import in `docs/spec/editor.md`)
 - `index/` — search's files: `pages.idx` and `sections.idx` (the BM25 indexes of the shared pages), `tasks-pages.idx` and `tasks-sections.idx` (those of the shared tasks and the pages that refer to one, which no visitor's search reads), `spaces/<group>/` (the same for each group's pages and its lists' tasks, read by its members' searches alone), `tasks/<hash>.gob` (each closed tasks' archive's search docs) and `embeddings.json` (the semantic search cache) (`docs/spec/search.md`)
 - `queries.jsonl` — the query log, only with `query-log = yes`
@@ -975,7 +975,7 @@ The commands give the same answers as the start (`store.FormatRefusalIn`).
 | The file says | Zonewiki |
 |---------------|------|
 | Nothing, and nothing of a wiki's in the folder | A new wiki: makes `main/`, writes 4 (A new wiki, above) |
-| Nothing, and files, a session key (`.zone/secret_key`) or a space's repository | Doesn't start: files are `--init`'s, a wiki from before the file goes to Zonewiki 0.9 first, a wiki whose file was lost gets it back (The start's refusals, below) |
+| Nothing, and files, a session key (`.zone/secret_key`), an import's mark (`.zone/imported`) or a space's repository | Doesn't start: files are `--init`'s, a wiki from before the file goes to Zonewiki 0.9 first, a wiki whose file was lost gets it back (The start's refusals, below) |
 | 4 | Starts |
 | 3 | Doesn't start: says to back the folder up and run `zonewiki format` |
 | 2 or 1 | Doesn't start: says to start it once with Zonewiki 0.9, which takes it to format 3, then run `zonewiki format` |
@@ -1008,7 +1008,7 @@ No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
 **How it works** (`go/internal/store/wikiformat.go`, `formatprogress.go`): `FormatRefusalIn` reads the format file, and the format's journal beside it, once, before anything at start writes: the start's and the commands' one check of the format (The start's refusals, below).
 A new wiki gets the file from its start, saying 4, written durably before `main/` is made (`StartFolder`, `WriteWikiFormat`); `NoteFormat` writes the number for a wiki in format 4 and commits nothing, since no repository holds the file.
-Format 2 and later mean named (`SpacesFormat`, 2, is what the checks of a named wiki ask for, `>=`): a wiki in it has a user, and a reload that takes the last one away is refused, whatever the file says besides (`loginTakenAway`).
+Formats 2 and 3 mean named (`SpacesFormat`, 2, is what the checks of a named wiki ask for, `>=`); in format 4 the settings say it: a wiki with users is named, one without is not named yet unless `~/` or a made space's folder is there (`reposLostUsers`). A reload that takes the last user away is refused (`loginTakenAway`).
 A change to what Zonewiki keeps that an older Zonewiki would misread raises `WikiFormat`, and a command (`zonewiki format` for 3 to 4) takes a wiki of the format before over; a start does not (it refuses, saying so).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above), though a step follows in them what names a path it moves.
@@ -1034,10 +1034,10 @@ The table is read again after anything that makes or ends a space (a first write
 `.zone/repos` is the list of the repositories Zonewiki made, so that a `.git` that anyone else put at a space's place (a repository with a hook or a filter in its config, from a download) is never handed to git: Zonewiki runs no git there until `zonewiki space adopt` has taken it in.
 A list that can't be read, or has a line that isn't one of its own, refuses the scan and every first write: never read as empty.
 A missing list means none made.
-An import writes it for the repositories it brought that its settings list; the format's switch writes it whole from the spaces' repositories it made; a first write puts a space on it before the folder is in place and takes it off again where none was put there.
+An import writes it for the repositories it brought that its settings list; the format's switch writes it whole from the spaces' repositories it made; a first write puts a space on it once its folder is in place.
 
 **A space's repository is made on its first write** (`LandWrites`; a move's parts too): a new space, a new user and a new private space cost nothing until written to.
-The repository is made in a folder in `.zone/tmp/` (one commit by Zonewiki, "Start this space's history", its key in a trailer), then renamed into place with its parent synced, and only then is a space; a stop before the rename leaves a temp folder the next start takes away.
+The repository is made in a folder in `.zone/tmp/` (one commit by Zonewiki, "Start this space's history", its key in a trailer), then renamed into place with its parent synced, and only then is a space; a stop before the rename leaves a temp folder the next start takes away, and a stop after the rename and before the listing is finished by the next start, or the next first write of that space, which lists it.
 A folder that is already at the place is judged as the start judges it and never renamed over.
 
 ### The start's refusals
@@ -1051,10 +1051,10 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | The folder's lock held | "another Zonewiki is running on …" (a second Zonewiki, an import or `zonewiki format` holds it) | Stops that one first |
 | A format cut off in its switch (the journal says `switch` or `done`, or format 4 with the stage and no journal, or format 3 beside the archive) | The words of `FormatCutOffIn`: run `zonewiki format` again to finish it; with the journal lost, restore the snapshot taken before the format; a lost format file beside the archive: write 4 back | Runs `zonewiki format` again, or restores |
 | Format 3 | "this wiki's files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Back the folder up, then run `zonewiki format` (`--dry-run` shows what it will do) and start again" | Upgrading from Zonewiki 0.9, below |
-| Format 1 or 2, or no format file with a `.zone/secret_key`, or with the folders of an older wiki | "older than `zonewiki format` takes on: start it once with Zonewiki 0.9, which takes it to format 3, then run `zonewiki format` and start again" | Starts 0.9 once, then as above |
+| Format 1 or 2, or no format file with a `.zone/secret_key` or a `.zone/imported` | "older than `zonewiki format` takes on: start it once with Zonewiki 0.9, which takes it to format 3, then run `zonewiki format` and start again" | Starts 0.9 once, then as above |
 | A newer format | "which a newer Zonewiki wrote … start the newer Zonewiki" | Starts that one, or restores |
 | No format file and files in the folder | "holds files (…) but isn't a wiki yet": `--init` makes it one (A new wiki, above), a wiki of an older Zonewiki goes through 0.9 first | Decides which it is |
-| No format file, and a space's repository there (`main/.git`, or `~/`) | "put the format file back (git log in `main/` has it; it says 4) rather than start the wiki as one store" | Writes `4` into the format file, or restores |
+| No format file, and a space's repository there (`main/.git`, or `~/`) | "put the format file back (it says 4) rather than start the wiki as one store" | Writes `4` into the format file, or restores |
 | A `.git` at the root, no format file | "has a git repository at its root and isn't a wiki yet": names `zonewiki space adopt` (to make it a space of a wiki; not built yet) and `zonewiki format` (an older wiki), else to move the repository away or set `ZONE_DATA` elsewhere; `--init` does not take it in | Moves it, or sets `ZONE_DATA` |
 | A `.git` at the root of a format 4 wiki | "no repository holds another": move the root's repository away | Moves it (it is no space's) |
 | Format 4, the settings name no user, and `~/` or a made space's folder is there | "the users' file is lost": restore `.zone/config` from a backup, or add a user (`zonewiki user add NAME`) | Restores the settings |

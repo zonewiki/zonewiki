@@ -310,7 +310,7 @@ The wiki's root is no repository: a start refuses a `.git` there, and so does `-
 What a space's repository holds is read by that space's readers, and no other repository holds its files, so a history call asks one space's repository, never a root one.
 
 Zonewiki runs git only in a repository it made (A repository per space in `docs/spec/deployment.md`).
-`.zone/repos` lists them, each with the first commit it made; a folder opens as a space only where the settings list the space and `.zone/repos` lists its `.git`.
+`.zone/repos` lists them, each with its first commit where known; a folder opens as a space only where the settings list the space and `.zone/repos` lists its `.git`.
 A `.git` nobody listed (one put there by hand, one cloned in, a `.git` inside an imported or unpacked folder) gives no space: no git runs in it, so its hooks, config and attributes are never read, and a first write to it is refused.
 The way to give such a repository to a space is `zonewiki space adopt`, which is not built yet.
 An admin who replaces the `.git` of a listed space's folder by hand gives that repository the space's readers: its history is read as that space's, by whoever may read that space.

@@ -14,7 +14,7 @@ With `require-email = yes` a user signed in without a confirmed mail address rea
 
 A page's slug is its path from the wiki's folder: the key of its space, then its place in it (`place.StoreOf` reads the key from the slug).
 Each space is a folder and a repository of its own (Each space its own repository in `docs/spec/deployment.md`), so the main space's pages are `main/<name>`, a made space's `<space>/<name>`, a user's personal space's `~/<user>/home/<name>` and a private space's `~/<user>/<name>/<page>`; the routes below spell them as `<slug>` and take them from `/page/` on.
-The main space's home is `/page/main/home`.
+The main space's home is `/page/main/index`.
 Before format 4 the main space's pages had no prefix, a made space's were under `spaces/<name>/` and a user's under `spaces/~/<user>/`: those slugs name no page in format 4, and answer as a page that isn't there (no redirect from them is built yet).
 The routes of the Spaces page (`/spaces/<space>/…`), the uploads' addresses and the pages the server makes (`/private`, `/groups/<group>`) keep their addresses.
 Where this file says a path in `spaces/…`, it spells the folder as formats 1 to 3 had it; in format 4 that folder is the space's key, as above.
