@@ -253,9 +253,10 @@ func (s *Store) OldCopyAt(rel string) (open, pending bool, err error) {
 // left (each of its Open rels one l writes or rests on: a task file a
 // task was given back into, an old upload a task moved back reuses or
 // keeps beside its own: carriedUpload), and none of those files holds a
-// task it moved and still hides (Moved, without those given back): its
-// left parts' files are the tasks' again, no admin's to take away.
-// Logged where that fails (the move stays open, as it was).
+// task it moved and still hides (Moved, without those given back:
+// stillHides, a file that can't be read keeping it open): its left
+// parts' files are the tasks' again, no admin's to take away. Logged
+// where that fails (the move stays open, as it was).
 func (s *Store) closeGivenBack(l storage.Landing) {
 	if s.CloseMove == nil {
 		return
@@ -277,14 +278,35 @@ func (s *Store) closeGivenBack(l storage.Landing) {
 		if len(m.Open) == 0 || len(m.Pending) > 0 || !allIn(m.Open, took) {
 			continue
 		}
-		held := s.idsIn(m.Open)
-		if slices.ContainsFunc(m.Moved, func(id string) bool { return held[id] }) {
+		if hides, err := s.stillHides(m); hides || err != nil {
+			if err != nil {
+				oplog.Logf("task files: the move %s, whose files a move back took over, stays open: %v", m.ID, err)
+			}
 			continue
 		}
 		if err := s.CloseMove(m.ID); err != nil {
 			oplog.Logf("task files: the move %s, whose files a move back took over, stays open: %v", m.ID, err)
 		}
 	}
+}
+
+// stillHides: whether a task file among m's Open rels (FileOwner) holds
+// a task m moved and still hides (Moved); an error where one can't be
+// read, never read as holding none (closeGivenBack keeps the move then).
+func (s *Store) stillHides(m OpenMove) (bool, error) {
+	for _, rel := range m.Open {
+		if _, ok := s.FileOwner(rel); !ok {
+			continue // an upload, no task file
+		}
+		tasks, _, ok := s.peekFile(filepath.Join(s.Root(), filepath.FromSlash(rel)))
+		if !ok {
+			return false, fmt.Errorf("its file %s can't be read", rel)
+		}
+		if slices.ContainsFunc(tasks, func(t *Task) bool { return slices.Contains(m.Moved, t.ID) }) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // allIn: every one of rels is in set.

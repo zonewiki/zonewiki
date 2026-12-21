@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
 )
 
 // openMoves4g3IDs: the ids of tasks, in their order.
@@ -136,6 +137,31 @@ func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 		}
 		if errors.Is(fail, ErrMoveUnreadable) && strings.Contains(err.Error(), "retry") {
 			t.Errorf("a write's read says %q, want no retry", err)
+		}
+	}
+}
+
+// An open move whose files a landing took over is closed only where its
+// task files can be read and hold none of the tasks it still hides: one
+// that can't be read keeps it open, never read as holding none.
+func TestOpenMoves4b5UnreadableFileKeepsTheMove(t *testing.T) {
+	for _, body := range []string{`[{"id":"a","title":"A"}]`, `not a task list`, `[{"id":"x","title":"X"}]`} {
+		f := newStore(t, "alice")
+		path := filepath.Join(f.root, "_tasks", "tasks.json")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		f.OpenMoves = func() ([]OpenMove, error) {
+			return []OpenMove{{ID: "s1", Open: []string{"_tasks/tasks.json", "_tasks/files/x/_assets/a.png"}, Moved: []string{"x"}}}, nil
+		}
+		var closed []string
+		f.CloseMove = func(id string) error { closed = append(closed, id); return nil }
+		f.closeGivenBack(storage.Landing{Writes: []storage.Write{{Rel: "_tasks/tasks.json"}}, Expect: []storage.Expect{{Rel: "_tasks/files/x/_assets/a.png"}}})
+		if want := strings.HasPrefix(body, `[{"id":"a"`); want != (len(closed) == 1) {
+			t.Errorf("%s: closed %v, want closed %v", body, closed, want)
 		}
 	}
 }
