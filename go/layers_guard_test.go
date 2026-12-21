@@ -280,7 +280,6 @@ func layerImportRules() []layerImportRule {
 // that every folder is in one or the other). A leaf here is held by the
 // lists of the layers that import it, not by its own.
 var importFoldersNot = map[string]string{
-	"internal/adopt":             "8c's stand-in until 8b's row in layerImportRules: drop at the join",
 	"internal/asker":             "a leaf: who asks; imports nothing of Zonewiki",
 	"internal/atomicfile":        "a leaf: a file written whole; imports nothing of Zonewiki (its tests modetest)",
 	"internal/commitwords":       "a leaf: the words of commit subjects; imports nothing of Zonewiki",
@@ -502,10 +501,13 @@ var reformatImports = map[string]string{
 // folder's files, never with git and never through a Store: of store
 // only the system's answers the format asks too (storeForAdopt).
 var adoptImports = map[string]string{
-	"zonewiki/internal/reformat":  "a refusal's word and text, and all of a run's together (Refusal, Refused), as the format says them",
-	"zonewiki/internal/storage":   "the name a store keeps for itself at a folder's top (.zone in any spelling: CleanRel)",
-	"zonewiki/internal/store":     "the free room, the mount and whether Zonewiki's user may write (FreeBytes, SameMount, CanWrite), and the format file's name",
-	"zonewiki/internal/taskfiles": "the tasks' folder's name (DirName), which no space's top may hold",
+	"zonewiki/internal/atomicfile": "adopt's journal written whole (.zone/adopt.json), as the format's is",
+	"zonewiki/internal/people":     "the state folder's name (StateDirName), under which the journal names its archive",
+	"zonewiki/internal/place":      "the journal's key and folder checked as a store of format 4 (StoreOf, SpaceStores)",
+	"zonewiki/internal/reformat":   "a refusal's word and text, and all of a run's together (Refusal, Refused), as the format says them",
+	"zonewiki/internal/storage":    "the name a store keeps for itself at a folder's top (.zone in any spelling: CleanRel)",
+	"zonewiki/internal/store":      "the free room, the mount and whether Zonewiki's user may write (FreeBytes, SameMount, CanWrite), and the format file's name",
+	"zonewiki/internal/taskfiles":  "the tasks' folder's name (DirName), which no space's top may hold",
 }
 
 // reformatTestImports: what the format's tests import besides: the

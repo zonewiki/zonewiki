@@ -29,8 +29,6 @@ var gitDirFolders = []string{"internal/gitstore/", "internal/gitrepo/", "interna
 // a read of git past the store: ask the store's History.
 var gitDirToday = map[string]int{
 	"transfer.go":                         4, // export and import: the archive is a repository by nature
-	"internal/adopt/compare.go":           1, // adopt's compare skips the folder's and the stage's .git: a folder Zonewiki didn't make has no store yet (design-8 4.4)
-	"internal/adopt/fingerprint.go":       2, // adopt's fingerprint reads HEAD and the ref of a folder with no store yet (design-8 4.4, check F5)
 	"format.go":                           2, // the format: whether a stopped wiki has its history, and a merge or rebase under way in it, before it writes
 	"formatswitch.go":                     2, // the format's switch: the old .git moved whole to the archive, and left out of the tree's renames
 	"internal/pages/cuttemps.go":          1, // the start's sweep stops at a folder that is a repository of its own, and takes away the packs a stopped git left (cutPacks)
