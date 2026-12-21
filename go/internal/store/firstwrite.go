@@ -134,6 +134,91 @@ func (st *Store) madeOnFirstWrite(key storage.StoreKey) (bool, error) {
 	return storeListed(s, storeFolderOf(key, true))
 }
 
+// unmadePath: the folder of the store key, which the table lacks, where
+// its first write makes it (madeOnFirstWrite) and nothing is at its place
+// yet: the wiki's folder resolved, then each part of the store's folder
+// below it judged by an lstat (unmadeWay). The pages' router's PagePath
+// gives a page's file there (router.Unmade), so the name of the first
+// page of a space or a home passes the gate before anything is made; it
+// makes nothing, and takes repos's lock only inside madeOnFirstWrite.
+// storage.ErrNotExist where the registry doesn't list it or the table
+// isn't the folders'; an error, never the folder, where the registry
+// can't judge or something is on the way or at the place (unmadeSaid
+// logs it).
+func (st *Store) unmadePath(key storage.StoreKey) (string, error) {
+	listed, err := st.madeOnFirstWrite(key)
+	switch {
+	case err != nil:
+	case !listed:
+		st.unmadeSaid(key, nil)
+		return "", fmt.Errorf("the store %q isn't listed: %w", key, storage.ErrNotExist)
+	default:
+		var root string
+		if root, err = st.unmadeWay(key); err == nil {
+			st.unmadeSaid(key, nil)
+			return root, nil
+		}
+	}
+	st.unmadeSaid(key, err)
+	return "", err
+}
+
+// unmadeWay: the folder of the store key below the wiki's folder (its
+// links resolved, as a made git store's root is: gitstore.Open), each
+// part of the way judged by an lstat: the folder where a part isn't
+// there; an error where a part is a link or a file, the last part is
+// there already (a folder Zonewiki didn't make, or a make a stop cut
+// off, which the start's scan finishes), or a part can't be looked at.
+func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
+	data, err := filepath.Abs(st.dataDir())
+	if err == nil {
+		data, err = filepath.EvalSymlinks(data)
+	}
+	if err != nil {
+		return "", fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %w", key, err)
+	}
+	parts := strings.Split(place.StoreFolder(string(key)), "/")
+	p := data
+	for i, part := range parts {
+		p = filepath.Join(p, part)
+		fi, err := os.Lstat(p)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return filepath.Join(append([]string{p}, parts[i+1:]...)...), nil
+		case err != nil:
+			return "", fmt.Errorf("the store %q isn't made, and its way can't be looked at: %w", key, err)
+		case fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir():
+			return "", fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a link or a file: "+
+				"move it away", key, p)
+		case i == len(parts)-1:
+			return "", fmt.Errorf("the store %q isn't made, but %s is there: move it away, or start Zonewiki "+
+				"again where a first write was cut off", key, p)
+		}
+	}
+	return "", fmt.Errorf("the store %q has no folder", key)
+}
+
+// unmadeSaid: err, why unmadePath refused the store key, logged where it
+// differs from the last one logged for key (once per cause, not per
+// request); nil forgets it, so the same cause after a fix is logged anew.
+func (st *Store) unmadeSaid(key storage.StoreKey, err error) {
+	said := &st.unmadeLog
+	said.Lock()
+	defer said.Unlock()
+	if err == nil {
+		delete(said.last, key)
+		return
+	}
+	if said.last[key] == err.Error() {
+		return
+	}
+	if said.last == nil {
+		said.last = map[storage.StoreKey]string{}
+	}
+	said.last[key] = err.Error()
+	oplog.Logf("a page's name in the store %q not made yet is refused: %v", key, err)
+}
+
 // storesMissing: the stores the rels of sl lie in that the table lacks,
 // under a table the wiki's folders give (TakeFolder: SpaceStores, found);
 // none where a rel lies in no store's folder, or, one, where the rels lie

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -51,6 +52,10 @@ type Router struct {
 	keys   func() []Key
 	open   Opener
 	rules  storage.NameRules
+
+	// unmade: the folder of a store the wiki lists that isn't made yet
+	// (WithUnmade); nil: such a key is no one's, as any not among keys.
+	unmade Unmade
 
 	mu     sync.Mutex
 	opened map[Key]Entry
@@ -135,6 +140,20 @@ func (r Rels) Out(d storage.Landed) storage.Landed {
 // layout, each opened by open on rules.Below of its folder.
 func New(layout Layout, keys func() []Key, open Opener, rules storage.NameRules) *Router {
 	return &Router{layout: layout, keys: keys, open: open, rules: rules, opened: map[Key]Entry{}}
+}
+
+// Unmade: the folder the store key would have, which keys lacks: one
+// the wiki lists that its first write makes, nothing at its place yet;
+// an error where it is no such store (storage.ErrNotExist: not listed)
+// or that can't be told. It makes nothing.
+type Unmade func(key Key) (root string, err error)
+
+// WithUnmade: r, its PagePath answering for a store not made yet by
+// unmade's folder (the pages' router alone: a name there is the first
+// write's to make); set before r is handed out.
+func (r *Router) WithUnmade(unmade Unmade) *Router {
+	r.unmade = unmade
+	return r
 }
 
 // Keys: the stores the wiki is kept in, as keys names them now.
@@ -335,12 +354,16 @@ func (r *Router) Stat(ctx context.Context, slug string) (storage.PageInfo, error
 }
 
 // PagePath: the file of the page slug in its store (the store's own
-// PagePath, of slug's name there); storage.ErrNotExist where slug is no
-// one's, storage.ErrNoFile where its store keeps no page as a file.
+// PagePath, of slug's name there), or in a store not made yet
+// (unmadePath); storage.ErrNotExist where slug is no one's,
+// storage.ErrNoFile where its store keeps no page as a file.
 func (r *Router) PagePath(ctx context.Context, slug string) (string, error) {
-	key, ok := r.keyOf(slug)
-	if !ok {
+	key, inner, ok := r.layout(slug)
+	switch {
+	case !ok:
 		return "", storage.ErrNotExist
+	case !slices.Contains(r.keys(), key):
+		return r.unmadePath(ctx, key, inner)
 	}
 	e, err := r.Store(key)
 	if err != nil {
@@ -352,11 +375,37 @@ func (r *Router) PagePath(ctx context.Context, slug string) (string, error) {
 	if !ok {
 		return "", storage.ErrNoFile
 	}
-	inner := slug
-	if e.Prefix != "" {
-		inner = strings.TrimPrefix(slug, e.Prefix+"/")
-	}
 	return p.PagePath(ctx, inner)
+}
+
+// unmadePath: the file of the page inner in the store key, which keys
+// lacks, where unmade names its folder: there or not, as a made git
+// store's PagePath gives it (the name rules below key pass inner, as its
+// judge asks). storage.ErrNotExist without unmade and for a name the
+// rules refuse; ErrClosed after Close (a store made since closes the
+// router, which mustn't say "not made" for it); unmade's error. unmade
+// is asked without r.mu.
+func (r *Router) unmadePath(ctx context.Context, key Key, inner string) (string, error) {
+	if r.unmade == nil {
+		return "", storage.ErrNotExist
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	r.mu.Lock()
+	closed := r.closed
+	r.mu.Unlock()
+	switch {
+	case closed:
+		return "", ErrClosed
+	case !r.rules.Below(folderOf(key)).PageOK(inner):
+		return "", fmt.Errorf("%q: %w", inner, storage.ErrNotExist)
+	}
+	root, err := r.unmade(key)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, filepath.FromSlash(inner)+".md"), nil
 }
 
 // Names: the page names within in of every store it reaches.

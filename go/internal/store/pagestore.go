@@ -95,7 +95,8 @@ func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
 // newRouter: the router of the wiki's stores on rules: where a rel is
 // kept (StoreOf) and which stores there are (routerKeys), as the
 // repositories are told it (repoAt: one source), each opened by
-// openKept; the table's error where it refuses. A store's Land refuses
+// openKept, a page's name in a listed store not made yet given by
+// unmadePath; the table's error where it refuses. A store's Land refuses
 // (no git handed in): a write lands through the store's Land, which
 // hands it the options of now (lander).
 func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
@@ -103,7 +104,7 @@ func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
 	if err != nil {
 		return nil, err
 	}
-	return router.New(st.StoreOf, keys, st.openKept, rules), nil
+	return router.New(st.StoreOf, keys, st.openKept, rules).WithUnmade(st.unmadePath), nil
 }
 
 // openKept: the store of key opened on rules: the git store of its

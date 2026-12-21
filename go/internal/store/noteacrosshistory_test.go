@@ -25,7 +25,7 @@ func TestSequenceHistoryRefusedListedStoreNotMadeYet(t *testing.T) {
 		t.Errorf("asking made its folder: %v", err)
 	}
 	for _, key := range []storage.StoreKey{"ops", "~/bob/home", "~/alice/notes"} {
-		if err := st.SequenceHistoryRefused(key); err == nil || err.Error() != msgSequenceNoStore.With().String() {
+		if err := st.SequenceHistoryRefused(key); err == nil || err.Error() != MsgSequenceNoStore.With().String() {
 			t.Errorf("%s, not listed: %v, want refused as no such store", key, err)
 		}
 	}

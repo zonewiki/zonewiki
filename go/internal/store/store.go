@@ -69,6 +69,13 @@ type Store struct {
 		by           map[storage.StoreKey]*repo
 	}
 
+	// unmadeLog: the last refusal unmadePath logged, by store; its own
+	// lock (unmadeSaid).
+	unmadeLog struct {
+		sync.Mutex
+		last map[storage.StoreKey]string
+	}
+
 	// scanMu: one scan of the stores at a time (scanStores), from its
 	// read of the table through its put; held before pageStore and repos.
 	// Never scan (scanStores, tookSettings) holding pageStore, repos or a
