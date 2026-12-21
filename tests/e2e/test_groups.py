@@ -61,7 +61,7 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     # From the main space, back to her spaces: the same move, the other way.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Move to space…").click()
-    expect(dialog.locator(".share-choice").first).to_contain_text(say.loses("bob", say.quoted("ideas"), say.MAIN, space="dev", seen=say.sees("@dev")))
+    expect(dialog.locator(".share-choice").first).to_contain_text(say.loses("bob", say.quoted("main/ideas"), say.MAIN, space="dev", seen=say.sees("@dev")))
 
 
 def test_rename_to_another_space_asks_first(alice, wiki):
@@ -90,7 +90,7 @@ def test_rename_to_another_space_asks_first(alice, wiki):
     dialog.locator("#page-rename-input").fill(layout.space("dev", "roadmap"))
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text(say.loses("bob", say.quoted("roadmap"), say.MAIN, space="dev", seen=say.sees("@dev")))
+    expect(dialog.locator(".rename-ask")).to_contain_text(say.loses("bob", say.quoted("main/roadmap"), say.MAIN, space="dev", seen=say.sees("@dev")))
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url(f"**/page/{layout.space("dev", "roadmap")}")
 
@@ -118,7 +118,7 @@ def test_move_folder_asks_first_into_another_space(alice, wiki):
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url(f"**/folder/{layout.space("dev", "cooking")}")
     expect(alice.locator(".folder-pages li a")).to_have_text(["Bread", "Soup"])
-    assert "[[dev/cooking/bread]]" in (wiki.root / layout.space("dev", "cooking/soup.md")).read_text()
+    assert "[[cooking/bread]]" in (wiki.root / layout.space("dev", "cooking/soup.md")).read_text()
 
 
 def test_move_to_wiki_asks_first_out_of_her_space(alice, wiki):
@@ -161,13 +161,13 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     alice.keyboard.type("[[secret")
     # The group's pages before the shared ones; a new shared page after the group's offer.
     expect(items).to_have_text([re.compile("^New page for @dev: secret"), re.compile("^New shared page: secret"),
-                                "👥 dev/secretroadmap", "secretplans"])
+                                "👥 dev/secretroadmap", "main/secretplans"])
     alice.keyboard.press("Enter")
     page_editor(alice).expect_text(re.compile(r"\[\[dev/secret\|secret\]\]"))
     alice.goto("/edit/main/notes")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
-    expect(items).to_have_text(["secretplans"])
+    expect(items).to_have_text(["main/secretplans"])
     alice.goto(f"/edit/{layout.own("alice", "secretdiary")}")       # hers alone: all she sees
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secretr")
@@ -201,13 +201,13 @@ def test_completion_offers_a_new_shared_page_from_the_wikis_top(alice, wiki):
 def test_a_new_page_from_a_groups_page_is_made_there(alice, wiki):
     """A link on a group's page to a page there isn't opens the editor of
     the page in the group's folder, which says so; its first save makes it
-    and points the link there. Make it shared instead: the shared page's
+    and the link, which already names it from its own space, stays. Make it shared instead: the shared page's
     editor, as before."""
     wiki.write(layout.space("dev", "standup"), "# Standup\n\nSee [[Garden]] and [[Orchard]].\n")
     alice.goto(f"/page/{layout.space("dev", "standup")}")
     expect(alice.locator("a.wikilink-shared-new")).to_have_count(0)
     alice.locator("a.wikilink-missing", has_text="Garden").click()
-    alice.wait_for_url(f"**/edit/{layout.space("dev", "garden")}?on={quote(layout.space("dev", "standup"), safe="")}&link=garden")
+    alice.wait_for_url(f"**/edit/{layout.space("dev", "garden")}?on={quote(layout.space("dev", "standup"), safe="")}")
     banner = alice.locator("#space-new-banner")
     expect(banner).to_contain_text("This new page will be a page of @dev")
     assert layout.space("dev", "garden") not in wiki.read(layout.space("dev", "standup"))      # nothing written yet
@@ -215,7 +215,7 @@ def test_a_new_page_from_a_groups_page_is_made_there(alice, wiki):
     alice.keyboard.type("Beds.")
     alice.get_by_role("button", name="Done").click()
     alice.wait_for_url(f"**/page/{layout.space("dev", "garden")}")
-    assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[dev/garden|Garden]] and [[Orchard]].\n"
+    assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[Garden]] and [[Orchard]].\n"
     # Make it shared instead: the shared page's editor, with its note.
     alice.goto(f"/page/{layout.space("dev", "standup")}")
     alice.locator("a.wikilink-missing", has_text="Orchard").click()

@@ -592,7 +592,7 @@ def test_did_you_mean_points_the_link_at_the_page_of_that_name(page, wiki):
     wiki.git("commit", "-qm", "seed")
     page.goto("/page/main/plans")
     page.locator("a.wikilink-missing", has_text="Foo").click()
-    page.wait_for_url("**/edit/main/foo?on=main/plans")
+    page.wait_for_url("**/edit/main/foo?on=main%2Fplans")
     banner = page.locator("#same-name-banner")
     expect(banner).to_contain_text("Did you mean main/journal/foo?")
     banner.get_by_role("button", name="Write a new page").click()

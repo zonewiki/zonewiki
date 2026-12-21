@@ -487,7 +487,7 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     bob.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_contain_text("Removed the private space")
     expect(bob.locator(".spaces-private")).to_have_count(0)
-    assert (wiki.root / layout.own("bob", "journal/day.md")).exists()
+    assert (wiki.root / layout.private("bob", "journal", "day.md")).exists()
 
 
 def test_make_private_moves_a_space_of_one_into_private(bob, wiki):

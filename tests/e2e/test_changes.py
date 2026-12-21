@@ -4,6 +4,7 @@ form, a page's link to what the commit changed, and its fit on a phone."""
 
 from playwright.sync_api import expect
 
+from tests import layout, settings
 from tests.conftest import own_tasks_file
 from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, box_of
 from tests.e2e.test_layout import horizontal_overflow
@@ -47,8 +48,11 @@ def test_fits_a_phone(new_page, wiki):
     _commits(wiki)
     pg = new_page(viewport=PHONE)
     pg.goto("/changes")
-    # And the wiki's own first ones (its files, .zone-format, My tasks' tabs …), one row each.
-    expect(pg.locator(".changes-row")).to_have_count(int(wiki.git("rev-list", "--count", "HEAD")))
+    # And the wiki's own first ones (its files, My tasks' tabs …) of the user's spaces' repositories, one row
+    # each; a commit of a .gitignore alone, which starts a space's history, is none.
+    files = [wiki.git("log", "--format=%x00", "--name-only", space=s).split("\0")[1:] for s in (layout.MAIN, layout.own(settings.TEST_USER))]
+    commits = sum(names.split() != [".gitignore"] for names in sum(files, []))
+    expect(pg.locator(".changes-row")).to_have_count(commits)
     assert horizontal_overflow(pg) <= 0
     # The list starts right under the Filter button, and a row reads down:
     # the text, what it changed under it, both beside the time's column.
@@ -83,12 +87,12 @@ def test_undo_one_change_and_an_assistants_run(page, wiki):
     page.wait_for_url("**/changes?undone=**")
     assert "the 2 changes Claude made" in said[0]
     expect(page.get_by_role("status")).to_contain_text("Undone: main/garden as before.")
-    assert wiki.read("main/main/garden") == "# Garden\n\nBeds.\n"
+    assert wiki.read("main/garden") == "# Garden\n\nBeds.\n"
     # One change, here the undo itself: no question, it is a change that can be undone too.
     expect(rows.first).to_contain_text("Undo 2 changes")
     rows.first.get_by_role("button", name="Undo", exact=True).click()
     page.wait_for_url("**/changes?undone=**")
-    assert "A pond." in wiki.read("main/main/garden")
+    assert "A pond." in wiki.read("main/garden")
 
 
 def test_a_task_named_and_its_change_undone(page, wiki):
@@ -96,7 +100,7 @@ def test_a_task_named_and_its_change_undone(page, wiki):
     made = page.request.post("/api/tasks", data={"title": "Water the beds"})
     assert made.ok
     page.goto("/changes")
-    row = page.locator(".changes-row").first
+    row = page.locator(".changes-row").filter(has=page.get_by_role("link", name="Water the beds"))
     expect(row.get_by_role("link", name="Water the beds")).to_have_attribute("href", f"/tasks?task={made.json()['id']}&view=open")
     row.get_by_role("button", name="Undo", exact=True).click()
     page.wait_for_url("**/changes?undone=**")

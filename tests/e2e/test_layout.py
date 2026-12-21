@@ -1003,6 +1003,9 @@ def test_append_quicknote_to_page(page, wiki):
     expect(page.locator("#append-heading")).to_have_value("Alex notes (2026-10-08)")
     page.locator("#append-page").fill("main/people/alex")
     dialog.get_by_role("button", name="Append").click()
+    # Out of the private space it asks first; the yes appends it.
+    expect(dialog.locator(".rename-ask")).to_be_visible()
+    dialog.get_by_role("button", name="Yes, append it").click()
     page.wait_for_url("**/page/main/people/alex#alex-notes-2026-10-08")
     expect(page.locator("#alex-notes-2026-10-08")).to_be_visible()
     assert not (wiki.root / f"{note}.md").exists()
