@@ -280,6 +280,10 @@ def test_changes_name_only_the_tasks_bob_sees(client, wiki):
     sign_in(client, "bob")
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     row = re.findall(r'<li class="hist-row changes-row">(.*?)</li>', body, re.S)[0]
+    # main's commit holds the shared task's files alone, all of it his to
+    # see: its own words, not "Change tasks" (the words for a part of a
+    # commit, which the one tree's commit of both tasks was).
+    assert '<span class="changes-what">Tag tasks</span>' in row and say.CHANGE_TASKS not in row, row
     assert f"task={shared['id']}" in row and "Order chairs" in row
     assert SECRET not in body and TASK_ID not in body and "other tasks" not in row and ">Tasks<" not in row
     text = mcp(client, "history")
@@ -725,8 +729,10 @@ def test_history_leaves_out_versions_from_before_a_page_was_shared(alice, wiki):
 
 
 # Names git would read as patterns (its pathspecs: wildcards, ":(magic)")
-# that match alice's files.
-PATTERNS = ["*", "s*", "spaces*/diary", "*/*alice/*", ":(glob)spaces/**/diary", ":(glob)**/*", ":/spaces/~/alice/diary"]
+# that match alice's files: in the wiki's folder (~/alice/home/diary.md),
+# her repository's (diary.md) and the old one tree's (spaces/~/alice/…).
+PATTERNS = ["*", "s*", "spaces*/diary", "*/*alice/*", ":(glob)spaces/**/diary", ":(glob)**/*", ":/spaces/~/alice/diary",
+            "d*", "diary", "~*/alice/home/diary", "*/home/*", ":(glob)**/diary", ":/~/alice/home/diary", ":(top)diary"]
 
 
 @pytest.mark.parametrize("name", PATTERNS)
