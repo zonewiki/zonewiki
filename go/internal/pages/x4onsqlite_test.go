@@ -58,7 +58,7 @@ func TestOnSQLiteAVersionThatCantBeReadIsAnError(t *testing.T) {
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, withGone, gone); err != nil || !ok || !deleted || text != "# A\ntwo\n" {
 		t.Fatalf("the deletion, all read: %q deleted %v ok %v %v", text, deleted, ok, err)
 	}
-	*fault = x4FailingOn("At", second+":a.md")
+	*fault = x4FailingOn("At", second+":main/a.md")
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, second); err == nil {
 		t.Errorf("a version that can't be read read: %q deleted %v ok %v", text, deleted, ok)
 	}
@@ -116,7 +116,7 @@ func TestOnSQLiteTextBeforeTellsNoneFromCouldntRead(t *testing.T) {
 	if text, err := cn.TextBefore(first, "main/b.md"); text != "" || err != nil {
 		t.Errorf("b, not in it: %q %v", text, err)
 	}
-	*fault = x4FailingOn("At", first+":a.md")
+	*fault = x4FailingOn("At", first+":main/a.md")
 	if text, err := cn.TextBefore(first, "main/a.md"); err == nil {
 		t.Errorf("a text that can't be read read as %q", text)
 	}
@@ -130,25 +130,25 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
 	cn, _ := meanwhileContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, err := cn.DeletePageOp(ph, alice, "notes", ""); err != nil {
+	if _, err := cn.DeletePageOp(ph, alice, "main/notes", ""); err != nil {
 		t.Fatal(err)
 	}
 	gone := storeHead(t, cn)
 	made := false
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && !made && slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == "notes.md" }) {
+		if step == store.StepCommit && !made && slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == "main/notes.md" }) {
 			made = true
-			return x4LandHand(inner(), "notes.md", meanwhileHand)
+			return x4LandHand(inner(), "main/notes.md", meanwhileHand)
 		}
 		return nil
 	}
-	_, err := cn.RestoreDeletedOp(ph, alice, "notes", gone, "")
+	_, err := cn.RestoreDeletedOp(ph, alice, "main/notes", gone, "")
 	cn.Steps = nil
 	if !made {
 		t.Fatal("the restore never landed")
 	}
-	if !meanwhileRefusedAs(err, refusal.RefusedExists) || pageWritesText(t, cn, "notes") != meanwhileHand {
-		t.Errorf("%v, %q: want refused as existing, the page made meanwhile kept", err, pageWritesText(t, cn, "notes"))
+	if !meanwhileRefusedAs(err, refusal.RefusedExists) || pageWritesText(t, cn, "main/notes") != meanwhileHand {
+		t.Errorf("%v, %q: want refused as existing, the page made meanwhile kept", err, pageWritesText(t, cn, "main/notes"))
 	}
 }
 
@@ -159,25 +159,25 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 	cn, _ := meanwhileContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, err := cn.DeletePageOp(ph, alice, "notes", ""); err != nil {
+	if _, err := cn.DeletePageOp(ph, alice, "main/notes", ""); err != nil {
 		t.Fatal(err)
 	}
 	gone := storeHead(t, cn)
 	made := false
 	*fault = func(op, arg string) error {
-		if op == "At" && strings.HasSuffix(arg, ":notes.md") && !made {
+		if op == "At" && strings.HasSuffix(arg, ":main/notes.md") && !made {
 			made = true
-			return x4LandHand(inner(), "notes.md", meanwhileHand)
+			return x4LandHand(inner(), "main/notes.md", meanwhileHand)
 		}
 		return nil
 	}
-	_, err := cn.RestoreDeletedOp(ph, alice, "notes", gone, "")
+	_, err := cn.RestoreDeletedOp(ph, alice, "main/notes", gone, "")
 	*fault = nil
 	if !made {
 		t.Fatal("the deleted text never read")
 	}
-	if !meanwhileRefusedAs(err, refusal.RefusedExists) || pageWritesText(t, cn, "notes") != meanwhileHand {
-		t.Errorf("%v, %q: want refused as existing, the page made after the look kept", err, pageWritesText(t, cn, "notes"))
+	if !meanwhileRefusedAs(err, refusal.RefusedExists) || pageWritesText(t, cn, "main/notes") != meanwhileHand {
+		t.Errorf("%v, %q: want refused as existing, the page made after the look kept", err, pageWritesText(t, cn, "main/notes"))
 	}
 }
 

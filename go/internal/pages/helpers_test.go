@@ -481,11 +481,8 @@ func importOpContent(t *testing.T) *Pages {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, cn, "main/index.md", []byte("# Home\n\nWelcome.\n"))
 	storetest.GitOn(t, cn.Store)
-	storeMirror(t, cn, "main/index.md") // the home in the store too, where it isn't git's files
 	return cn
 }
 
@@ -581,10 +578,10 @@ func moveCrowdContent(t *testing.T) *Pages {
 		}
 		users = append(users, u)
 	}
-	movesHistoryOn(t, cn)
 	withGroups(t, cn, nil, users...)
 	writeSpace(t, cn, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u09\n")
 	movesPage(t, cn, layouttest.Own("alice", "x.md"))
+	movesHistoryOn(t, cn)
 	return cn
 }
 
@@ -1000,8 +997,8 @@ func pageWritesVersion(t *testing.T, cn *Pages, path string, log []history.GitEn
 }
 
 // pageWritesWiki: writersOnSQLite with alice, who owns the space garden,
-// bob, an editor who writes in it, and vera, a viewer; the page notes
-// (main space) committed by alice. fail: the store's Stat fails while set
+// bob, an editor who writes in it, and vera, a viewer; the page main/notes
+// committed by alice. fail: the store's Stat fails while set
 // (pageWritesFailing); inner: the store under the double, to land on
 // beside the wiki's own landings.
 func pageWritesWiki(t *testing.T) (cn *Pages, fail *bool, inner *storage.Store) {
@@ -1013,7 +1010,7 @@ func pageWritesWiki(t *testing.T) (cn *Pages, fail *bool, inner *storage.Store) 
 	})
 	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\n"))
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes, vera:reads\n")
-	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nOne.\n", false)
+	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
 	return cn, fail, inner
 }
 
@@ -1357,7 +1354,7 @@ func storeHas(cn *Pages, path string) bool {
 }
 
 // storeHistory: the main space's history where the wiki is kept in a
-// repository per space, else the one store's.
+// repository per space, else (on the SQLite store) the one store's.
 func storeHistory(t testing.TB, cn *Pages) storage.History {
 	t.Helper()
 	key := storage.StoreKey("")

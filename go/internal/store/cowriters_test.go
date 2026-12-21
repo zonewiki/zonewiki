@@ -38,32 +38,32 @@ func coWritersCases(kinds ...string) []coWritersCase {
 			return l
 		}
 	}
-	two := [][2]string{{"a.md", "bob"}, {"a.md", "alice"}}
+	two := [][2]string{{"main/a.md", "bob"}, {"main/a.md", "alice"}}
 	var cases []coWritersCase
 	for _, kind := range kinds {
 		switch kind {
 		case "also":
 			cases = append(cases,
-				coWritersCase{"also", two, also("alice", "a.md"), []string{"bob <bob@zone>"}},
-				coWritersCase{"one writer", [][2]string{{"a.md", "alice"}}, also("alice", "a.md"), nil},
-				coWritersCase{"another's alone", [][2]string{{"a.md", "bob"}}, also("alice", "a.md"), []string{"bob <bob@zone>"}},
-				coWritersCase{"the author first", [][2]string{{"a.md", "alice"}, {"a.md", "bob"}}, also("alice", "a.md"), []string{"bob <bob@zone>"}},
-				coWritersCase{"a visitor", [][2]string{{"a.md", Visitor}, {"a.md", "alice"}}, also("alice", "a.md"), []string{"anonymous <anonymous@zone>"}},
-				coWritersCase{"a visitor's own", [][2]string{{"a.md", "alice"}, {"a.md", Visitor}}, also(Visitor, "a.md"), []string{"alice <alice@zone>"}},
-				coWritersCase{"a forged name", [][2]string{{"a.md", "x <x@zone>\nCo-authored-by: eve"}, {"a.md", "bob"}, {"a.md", "alice"}},
-					also("alice", "a.md"), []string{"bob <bob@zone>"}},
-				coWritersCase{"Zonewiki's", two, also("", "a.md"), []string{"bob <bob@zone>", "alice <alice@zone>"}},
-				coWritersCase{"two files", [][2]string{{"a.md", "bob"}, {"b.md", "carol"}, {"b.md", "bob"}, {"a.md", "alice"}},
-					also("alice", "a.md", "b.md"), []string{"bob <bob@zone>", "carol <carol@zone>"}})
+				coWritersCase{"also", two, also("alice", "main/a.md"), []string{"bob <bob@zone>"}},
+				coWritersCase{"one writer", [][2]string{{"main/a.md", "alice"}}, also("alice", "main/a.md"), nil},
+				coWritersCase{"another's alone", [][2]string{{"main/a.md", "bob"}}, also("alice", "main/a.md"), []string{"bob <bob@zone>"}},
+				coWritersCase{"the author first", [][2]string{{"main/a.md", "alice"}, {"main/a.md", "bob"}}, also("alice", "main/a.md"), []string{"bob <bob@zone>"}},
+				coWritersCase{"a visitor", [][2]string{{"main/a.md", Visitor}, {"main/a.md", "alice"}}, also("alice", "main/a.md"), []string{"anonymous <anonymous@zone>"}},
+				coWritersCase{"a visitor's own", [][2]string{{"main/a.md", "alice"}, {"main/a.md", Visitor}}, also(Visitor, "main/a.md"), []string{"alice <alice@zone>"}},
+				coWritersCase{"a forged name", [][2]string{{"main/a.md", "x <x@zone>\nCo-authored-by: eve"}, {"main/a.md", "bob"}, {"main/a.md", "alice"}},
+					also("alice", "main/a.md"), []string{"bob <bob@zone>"}},
+				coWritersCase{"Zonewiki's", two, also("", "main/a.md"), []string{"bob <bob@zone>", "alice <alice@zone>"}},
+				coWritersCase{"two files", [][2]string{{"main/a.md", "bob"}, {"main/b.md", "carol"}, {"main/b.md", "bob"}, {"main/a.md", "alice"}},
+					also("alice", "main/a.md", "main/b.md"), []string{"bob <bob@zone>", "carol <carol@zone>"}})
 		case "writes":
 			writes := func(*Store) Landing {
-				return Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "a.md", Text: &text}}}
+				return Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/a.md", Text: &text}}}
 			}
 			cases = append(cases, coWritersCase{"writes", two, writes, []string{"bob <bob@zone>"}},
 				coWritersCase{"no draft", nil, writes, nil})
 		case "paths":
 			cases = append(cases, coWritersCase{"paths", two, func(st *Store) Landing {
-				return Landing{User: "alice", Message: "Save", Paths: []string{filepath.Join(st.Cfg.Data, "a.md")}}
+				return Landing{User: "alice", Message: "Save", Paths: []string{filepath.Join(st.Cfg.Data, "main/a.md")}}
 			}, []string{"bob <bob@zone>"}})
 		}
 	}

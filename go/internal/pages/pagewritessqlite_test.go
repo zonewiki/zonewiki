@@ -100,8 +100,8 @@ func TestOnSQLiteANewPageIsNotWrittenOverAPageMadeMeanwhile(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	hand := "# Fresh\n\nMade meanwhile.\n"
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && strings.HasPrefix(l.Message, "Create fresh") {
-			_, err := (*inner).Land(context.Background(), storage.Landing{User: "bob", Message: "Create fresh", Writes: []storage.Write{{Rel: "main/fresh.md", Text: &hand}}})
+		if step == store.StepCommit && strings.HasPrefix(l.Message, "Create main/fresh") {
+			_, err := (*inner).Land(context.Background(), storage.Landing{User: "bob", Message: "Create main/fresh", Writes: []storage.Write{{Rel: "main/fresh.md", Text: &hand}}})
 			return err
 		}
 		return nil
@@ -190,7 +190,7 @@ func TestOnSQLiteLinksArePointed(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	writersLand(t, cn, "alice", layouttest.Space("garden", "plan.md"), "# Plan\n", false)
 	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nSee [[plan]].\n", false)
-	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, "main/notes", "plan", layouttest.Space("garden", "plan")); err != nil || !strings.Contains(pageWritesText(t, cn, "main/notes"), layouttest.Space("garden", "plan")) {
+	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, "main/notes", "main/plan", layouttest.Space("garden", "plan")); err != nil || !strings.Contains(pageWritesText(t, cn, "main/notes"), layouttest.Space("garden", "plan")) {
 		t.Errorf("relink: %v, %q", err, pageWritesText(t, cn, "main/notes"))
 	}
 	if text, _ := cn.pointIntoSpace(layouttest.Space("garden", "notes"), "# Notes\n\nSee [[idea]].\n"); text != "# Notes\n\nSee [[idea]].\n" {
@@ -253,7 +253,7 @@ func TestOnSQLiteAPageThatCantBeLookedAtIsNoWrite(t *testing.T) {
 		}
 	}
 	*fail = false
-	if pageWritesText(t, cn, "main/fresh") != "" || pageWritesText(t, cn, "gone") != "" {
+	if pageWritesText(t, cn, "main/fresh") != "" || pageWritesText(t, cn, "main/gone") != "" {
 		t.Error("a page landed")
 	}
 }

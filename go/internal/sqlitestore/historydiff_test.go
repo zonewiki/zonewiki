@@ -86,7 +86,7 @@ func TestSqlitestoreHistoryDiffFailsClosed(t *testing.T) {
 		{Rel: "a.md", Text: storagetest.Text("# A\nold\n")}, {Rel: "b.md", Text: storagetest.Text("# B\n")}, {Rel: layouttest.Uploads(layouttest.Main, "p.png"), Text: storagetest.Text("\x00one")}}})
 	v2 := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
 		{Rel: "a.md", Text: storagetest.Text("# A\nnew\n")}, {Rel: layouttest.Uploads(layouttest.Main, "p.png"), Text: storagetest.Text("\x00two")}}})
-	if d, err := s.Diff(ctx, storage.DiffAsk{To: v2, FromRel: layouttest.Uploads(layouttest.Main, "p.png")}); err != nil || !strings.Contains(d, "Binary files a/_assets/p.png and b/_assets/p.png differ") {
+	if d, err := s.Diff(ctx, storage.DiffAsk{To: v2, FromRel: layouttest.Uploads(layouttest.Main, "p.png")}); err != nil || !strings.Contains(d, "Binary files a/main/_assets/p.png and b/main/_assets/p.png differ") {
 		t.Errorf("a binary file's diff: %q %v", d, err)
 	}
 	var lines []storage.FileChange

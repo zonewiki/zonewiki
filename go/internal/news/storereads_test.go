@@ -20,6 +20,9 @@ func TestNewsReadsNoPageThroughALink(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("# Outside @bob\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "main"), 0o777); err != nil { // no folder there where the pages aren't files on disk
+		t.Fatal(err)
+	}
 	if err := os.Symlink(outside, filepath.Join(wk.Cfg.Data, "main", "l.md")); err != nil {
 		t.Fatal(err)
 	}

@@ -24,7 +24,7 @@ func TestOnSQLiteANoteIsMadeAppendedAndMoved(t *testing.T) {
 	if err != nil || !strings.Contains(pageWritesText(t, cn, note), "Plant the beans.") {
 		t.Fatalf("note %q: %v, %q", note, err, pageWritesText(t, cn, note))
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/notes", "Beans", "", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/notes", "Beans", "", noteAcrossAppendYes(cn, alice, note, "main/notes", "Beans")); err != nil {
 		t.Fatalf("append: %v", err)
 	}
 	if got := pageWritesText(t, cn, "main/notes"); !strings.Contains(got, "## Beans") || !strings.Contains(got, "Plant the beans.") || pageWritesText(t, cn, note) != "" {
@@ -34,12 +34,12 @@ func TestOnSQLiteANoteIsMadeAppendedAndMoved(t *testing.T) {
 	if note, err = cn.CreateQuicknote(ph, alice, "water", &text, ""); err != nil {
 		t.Fatal(err)
 	}
-	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nSee [["+note+"]].\n", false)
+	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nSee [[/"+note+"]].\n", false)
 	moved, _, err := cn.MoveQuicknote(ph, alice, note, "main", "watering", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "main/watering", "")))
 	if err != nil || moved != "main/watering" || !strings.Contains(pageWritesText(t, cn, moved), "Water them.") || pageWritesText(t, cn, note) != "" {
 		t.Fatalf("move: %q, %v, %q", moved, err, pageWritesText(t, cn, moved))
 	}
-	if got := pageWritesText(t, cn, "main/notes"); !strings.Contains(got, "[[main/watering") {
+	if got := pageWritesText(t, cn, "main/notes"); !strings.Contains(got, "[[/main/watering]]") {
 		t.Errorf("the link to the note: %q", got)
 	}
 }

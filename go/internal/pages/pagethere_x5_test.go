@@ -93,7 +93,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 		})
 	}
 	cn, _, _ := x5FailingWiki(t)
-	if _, err := cn.PlanUploads(map[string]string{"gone": layouttest.Space("garden", "gone")}); err != nil {
+	if _, err := cn.PlanUploads(map[string]string{"main/gone": layouttest.Space("garden", "gone")}); err != nil {
 		t.Errorf("a page that isn't there refused the plan: %v", err)
 	}
 }
