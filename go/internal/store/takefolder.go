@@ -1,7 +1,7 @@
 // The wiki's folder taken (TakeFolder): its config set, the folder
 // checked as the start checks it, and the layout its format file says;
 // then the table of its stores read from the folders, judged by the
-// registry (scanStores, design-6e section 3). A store listed whose folder
+// registry (ScanStores, design-6e section 3). A store listed whose folder
 // has no repository is a key that can't be opened (unopenableErr): never
 // read as an empty history.
 
@@ -27,7 +27,7 @@ import (
 // TakeFolder: the wiki's folder cfg names taken by the store: Cfg set,
 // and the layout of its stores as its files say (folderLayout):
 // SpaceStores, its table refusing every read and write until the
-// settings are in effect and scanStores reads it (errNotScanned);
+// settings are in effect and ScanStores reads it (errNotScanned);
 // OneStore, as before. Where the folder is refused, its error, and the
 // table refuses with it: nothing of a folder taken before stays with
 // the new Cfg. With SplitStores (a test's) the one setter of the layout.
@@ -48,7 +48,7 @@ func (st *Store) TakeFolder(cfg *Config) error {
 }
 
 // errNotScanned: why a wiki kept in a store per space refuses every read
-// and write between TakeFolder and its first scan (scanStores).
+// and write between TakeFolder and its first scan (ScanStores).
 var errNotScanned = errors.New("the wiki's stores aren't read yet: they are read from its folders once its settings are in effect")
 
 // folderLayout: the layout of the stores in the wiki's folder: the other
@@ -117,7 +117,7 @@ func formatMissing(data, at string, err error) error {
 		"(git log in main/ has it; it says %d) rather than start the wiki as one store", data, FormatFileName, at, FormatFileName, ReposFormat)
 }
 
-// scanStores: the table of the wiki's stores read from its folders
+// ScanStores: the table of the wiki's stores read from its folders
 // under SpaceStores (storesOnDisk), judged by the settings in effect
 // (the registry); nothing under any other layout, whose one store needs
 // no scan. It runs once the settings are in effect, as the registry (the
@@ -127,7 +127,7 @@ func formatMissing(data, at string, err error) error {
 // was: never no stores. A table changed drops the pages opened on the
 // one before (a store become unopenable reads and lands no more); a
 // scan the folder was taken again during (gen) writes nothing.
-func (st *Store) scanStores() error {
+func (st *Store) ScanStores() error {
 	st.repos.Lock()
 	layout, gen, data := st.repos.layout, st.repos.gen, st.Cfg.Data
 	st.repos.Unlock()
@@ -231,7 +231,7 @@ type storeFolder struct {
 
 // storeFolders: the entries at the wiki's top (data), in its users'
 // folder (UsersFolder: ~/) and in each user's there (PrivateStoresFolder)
-// whose names are a store's key under SpaceStores (storeKeyOf), A–Z
+// whose names are a store's key under SpaceStores (IsStoreFolder), A–Z
 // within each listing, and a user's there that is no folder (a link, a
 // file: userNoFolder); an error where any of them can't be listed (a
 // users' folder not there: no user's stores).
@@ -275,9 +275,9 @@ func storeFoldersIn(entries []os.DirEntry, folder, user string) []storeFolder {
 	var out []storeFolder
 	for _, e := range entries {
 		key := path.Join(folder, e.Name())
-		if storeKeyOf(key) {
+		if IsStoreFolder(key) {
 			out = append(out, storeFolder{key: key, dir: e.IsDir(), user: user, name: e.Name()})
-		} else if low := strings.ToLower(e.Name()); low != e.Name() && storeKeyOf(path.Join(folder, low)) {
+		} else if low := strings.ToLower(e.Name()); low != e.Name() && IsStoreFolder(path.Join(folder, low)) {
 			oplog.Logf("%s differs from a store's folder (%s) in case alone: no store's, left as it is", key, path.Join(folder, low))
 		}
 	}
@@ -307,10 +307,11 @@ func userNoFolder(s *Settings, f storeFolder, dir string, unopenable map[storage
 	return keys
 }
 
-// storeKeyOf: folder is a store's key under SpaceStores, as place.StoreOf
+// IsStoreFolder: folder is a store's key under SpaceStores, as place.StoreOf
 // reads a rel in it (the one mapping): main, a made space's name, a
-// user's space's folder.
-func storeKeyOf(folder string) bool {
+// user's space's folder. An import places an archive's repositories
+// by it (transfer.go).
+func IsStoreFolder(folder string) bool {
 	key, _, ok := place.StoreOf(place.SpaceStores, path.Join(folder, "x"))
 	return ok && key == folder && place.StoreFolder(key) == folder
 }
@@ -362,7 +363,7 @@ func noRepositoryErr(key storage.StoreKey, dir string) error {
 		"Restore it from a backup, or move the folder away", key, dir)
 }
 
-// unopenableErr: why the store key can't be opened (scanStores: listed,
+// unopenableErr: why the store key can't be opened (ScanStores: listed,
 // its folder without a repository); nil for any other.
 func (st *Store) unopenableErr(key storage.StoreKey) error {
 	st.repos.Lock()

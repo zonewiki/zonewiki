@@ -1,0 +1,271 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wikiarchive"
+)
+
+// transferSpacesRepos: the repositories of transferSpacesWiki's wiki, by
+// folder, each with its one page.
+var transferSpacesRepos = map[string]string{"main": "home.md", "dev": "b.md", "~/alice/home": "c.md"}
+
+// transferSpacesGit: git run in dir, a fixed author; its output.
+func transferSpacesGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=T", "GIT_AUTHOR_EMAIL=t@example.org",
+		"GIT_COMMITTER_NAME=T", "GIT_COMMITTER_EMAIL=t@example.org", "GIT_CONFIG_GLOBAL=/dev/null")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %q in %s: %v %s", args, dir, err, out)
+	}
+	return string(out)
+}
+
+// transferSpacesWrite: the files of files (rel: text) written in dir.
+func transferSpacesWrite(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for rel, text := range files {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// transferSpacesWiki: a folder of a wiki in format 4, a repository per
+// store (main, the space dev, alice's home), each with a commit of its
+// page and of what extra holds for it (folder: rel: text); the user
+// alice and dev's space file in its settings. Skipped without git.
+func transferSpacesWiki(t *testing.T, extra map[string]map[string]string) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	if store.OpenerInUse() != nil {
+		t.Skip("the wiki kept in another store is never split")
+	}
+	data := t.TempDir()
+	transferSpacesWrite(t, data, map[string]string{
+		store.FormatFileName:        "4\n",
+		".zone/config":              "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n",
+		people.SpaceFileName("dev"): "title = Dev\n",
+	})
+	for folder, page := range transferSpacesRepos {
+		dir := filepath.Join(data, filepath.FromSlash(folder))
+		files := map[string]string{page: "# " + folder + "\n"}
+		for rel, text := range extra[folder] {
+			files[rel] = text
+		}
+		transferSpacesWrite(t, dir, files)
+		transferSpacesGit(t, dir, "init", "-q", "-b", "main")
+		transferSpacesGit(t, dir, "add", "-A")
+		transferSpacesGit(t, dir, "commit", "-q", "-m", "first")
+	}
+	return data
+}
+
+// transferSpacesEnv: the environment of a command on the wiki in data.
+func transferSpacesEnv(data string) func(string) string {
+	return func(k string) string { return map[string]string{"ZONE_DATA": data}[k] }
+}
+
+// transferSpacesExport: the wiki in data exported by the command's steps
+// into a new file, its path.
+func transferSpacesExport(t *testing.T, data string) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "w.tar.gz")
+	r, code := exportOptions([]string{"--output", out}, io.Discard, io.Discard)
+	if r == nil {
+		t.Fatalf("export options: %d", code)
+	}
+	if err := exportWiki(wiki.NewWiki(), r, transferSpacesEnv(data)); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	return out
+}
+
+// transferSpacesImport: the archive file imported by the command's steps
+// (flags first) into the new folder data; the import's error.
+func transferSpacesImport(t *testing.T, file, data string, flags ...string) error {
+	t.Helper()
+	r, code, err := importOptions(append(flags, file), nil, io.Discard, io.Discard)
+	if r == nil || err != nil {
+		t.Fatalf("import options: %d %v", code, err)
+	}
+	return importWiki(wiki.NewWiki(), r, transferSpacesEnv(data))
+}
+
+// transferSpacesState: of the repository in dir, its first commit and
+// its files with their blobs (git ls-files -s).
+func transferSpacesState(t *testing.T, dir string) (first, files string) {
+	t.Helper()
+	return transferSpacesGit(t, dir, "rev-list", "--max-parents=0", "HEAD"), transferSpacesGit(t, dir, "ls-files", "-s")
+}
+
+// An export of a wiki in format 4 takes its folder as the start does
+// (TakeFolder) and clones every store's repository, a user's space's too:
+// none is left out of the backup as the wiki's top would be its one
+// repository.
+func TestExportFormat4ListsEverySpace(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	wk := wiki.NewWiki()
+	r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
+	if err := r.openWiki(wk, transferSpacesEnv(data)); err != nil {
+		t.Fatalf("export of a format-4 wiki: %v", err)
+	}
+	repos, err := exportRepos(wk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var folders []string
+	for _, repo := range repos {
+		folders = append(folders, repo.folder)
+	}
+	if want := []string{"dev", "main", "~/alice/home"}; !slices.Equal(folders, want) {
+		t.Errorf("exported repositories %q, want %q", folders, want)
+	}
+}
+
+// Where the settings of a format-4 wiki can't be read, which folders
+// are its spaces can't be told: the export refuses, never a backup of
+// fewer spaces.
+func TestExportFormat4UnreadSettingsRefuse(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	transferSpacesWrite(t, data, map[string]string{".zone/config": "[user alice\n"})
+	r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
+	if err := r.openWiki(wiki.NewWiki(), transferSpacesEnv(data)); err == nil || !strings.Contains(err.Error(), "settings can't be read") {
+		t.Errorf("an export with settings that can't be read: %v", err)
+	}
+}
+
+// A wiki of three repositories, exported and imported into a new
+// folder, has each repository at its place with the same files and the
+// same first commit, and its format file saying 4.
+func TestImportThreeRepositoriesRoundTrip(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	file := transferSpacesExport(t, data)
+	to := filepath.Join(t.TempDir(), "w")
+	if err := transferSpacesImport(t, file, to); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	for folder := range transferSpacesRepos {
+		wantFirst, wantFiles := transferSpacesState(t, filepath.Join(data, filepath.FromSlash(folder)))
+		first, files := transferSpacesState(t, filepath.Join(to, filepath.FromSlash(folder)))
+		if first != wantFirst || files != wantFiles {
+			t.Errorf("%s: first %q files %q, want %q %q", folder, first, files, wantFirst, wantFiles)
+		}
+	}
+	if n, err := store.ReadFormatFile(filepath.Join(to, store.FormatFileName)); err != nil || n != store.ReposFormat {
+		t.Errorf("the imported wiki's format: %d %v", n, err)
+	}
+	if _, err := os.Stat(filepath.Join(to, store.ImportDirName)); !os.IsNotExist(err) {
+		t.Errorf("the stage is left: %v", err)
+	}
+}
+
+// The size an import may take (--max-size) counts the files of every
+// repository: three that fit each but not together are refused, and
+// nothing of the wiki is left in the folder.
+func TestImportSizeCheckPerRepository(t *testing.T) {
+	big := strings.Repeat("a", 100_000) // compressed to little in the archive, 100 kB checked out
+	extra := map[string]map[string]string{}
+	for folder := range transferSpacesRepos {
+		extra[folder] = map[string]string{"big.md": big}
+	}
+	file := transferSpacesExport(t, transferSpacesWiki(t, extra))
+	to := filepath.Join(t.TempDir(), "w")
+	err := transferSpacesImport(t, file, to, "--max-size", "250KB")
+	if err == nil || !strings.Contains(err.Error(), "--max-size") {
+		t.Fatalf("an import of 300 kB under --max-size 250KB: %v", err)
+	}
+	if names := folderNames(t, to); len(names) != 0 {
+		t.Errorf("the refused import left %q", names)
+	}
+}
+
+// An import whose third repository can't be fetched (its branch has no
+// commit) leaves no repository of the wiki behind, the first two
+// fetched included: never a wiki of some of its spaces.
+func TestImportStopLeavesNoHalfRepository(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	tree := t.TempDir()
+	folders := []string{"dev", "main", "~/alice/home"}
+	for _, folder := range folders {
+		clone := filepath.Join(tree, filepath.FromSlash(folder))
+		transferSpacesGit(t, tree, "clone", "-q", "--no-local", filepath.Join(data, filepath.FromSlash(folder)), clone)
+	}
+	transferSpacesWrite(t, tree, map[string]string{"~/alice/home/.git/HEAD": "ref: refs/heads/gone\n"})
+	var buf bytes.Buffer
+	if err := wikiarchive.Write(&buf, tree, folders); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "w.tar.gz")
+	if err := os.WriteFile(file, buf.Bytes(), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	to := filepath.Join(t.TempDir(), "w")
+	err := transferSpacesImport(t, file, to)
+	if err == nil || !strings.Contains(err.Error(), "~/alice/home: the archive's repository has no commit on its branch gone") {
+		t.Fatalf("an import with a repository without commit: %v", err)
+	}
+	if names := folderNames(t, to); len(names) != 0 {
+		t.Errorf("the failed import left %q", names)
+	}
+}
+
+// An archive's repositories are taken at a wiki's places alone: the top
+// by itself, or each at a store's (main, a space, ~/<user>/<space>).
+// One beside the top's, or at a folder no store is kept in, is refused
+// before anything is fetched: it would land where no store reads it.
+func TestImportRefusesKeyOutsideStorePlace(t *testing.T) {
+	for _, c := range []struct {
+		repos []string
+		want  string // "": taken
+	}{
+		{[]string{""}, ""},
+		{[]string{"main", "dev", "~/alice/home"}, ""},
+		{[]string{"main"}, ""},
+		{[]string{"", "main"}, "its top is no place"},
+		{[]string{"", "spaces/dev"}, "its top is no place"},
+		{[]string{"main", "spaces/dev"}, "spaces/dev is no place"},
+		{[]string{"main", "main/sub"}, "main/sub is no place"},
+		{[]string{"~/alice"}, "~/alice is no place"},
+		{[]string{"~"}, "~ is no place"},
+		{[]string{"Main"}, "Main is no place"},
+		{[]string{"~/alice/home/x"}, "~/alice/home/x is no place"},
+	} {
+		var names []string
+		for _, folder := range c.repos {
+			names = append(names, filepath.Join(folder, ".git/HEAD"), filepath.Join(folder, ".git/objects/ab/cd"))
+		}
+		var buf bytes.Buffer
+		if err := wikiarchive.Write(&buf, transferReposTree(t, names...), c.repos); err != nil {
+			t.Fatal(err)
+		}
+		r := &importRun{unpacked: t.TempDir()}
+		err := r.unpack(&buf)
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%q refused: %v", c.repos, err)
+		case c.want == "" && len(r.branches) != len(c.repos):
+			t.Errorf("%q: branches %q", c.repos, r.branches)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%q: %v, want %q", c.repos, err, c.want)
+		}
+	}
+}

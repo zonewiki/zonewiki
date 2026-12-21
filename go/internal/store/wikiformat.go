@@ -120,7 +120,13 @@ func (st *Store) DropFormatTemps() {
 // for the commit of the step that took the wiki there.
 func (st *Store) WriteWikiFormat(n int) (string, error) {
 	path := st.FormatPath()
-	return path, atomicfile.WriteDurable(path, strconv.Itoa(n)+"\n", 0)
+	return path, WriteFormatFile(path, n)
+}
+
+// WriteFormatFile: WriteWikiFormat into the file at path (an import
+// writes the one of the wiki it is putting together: transfer.go).
+func WriteFormatFile(path string, n int) error {
+	return atomicfile.WriteDurable(path, strconv.Itoa(n)+"\n", 0)
 }
 
 // NoteFormat: the wiki's files say format n from now on (.zone-format),

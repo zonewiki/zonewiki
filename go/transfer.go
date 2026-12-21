@@ -214,18 +214,22 @@ func exportWiki(wk *wiki.Wiki, r *exportRun, getenv func(string) string) error {
 // openWiki: the wiki in ZONE_DATA, which an export needs git and a
 // repository for, and no format cut off in its switch
 // (store.FormatCutOffIn: a half-switched folder, which only zonewiki
-// format may open). The wiki's config is set here, so a command run twice
-// (the tests) works on the folder it was given the second time.
+// format may open). The wiki's folder is taken here (TakeFolder, as the
+// start: the other store's wiki refused, the layout its format file
+// says) and its stores read (takeStores), so a command run twice (the
+// tests) works on the folder it was given the second time.
 func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	c, err := wk.Store.LoadWiki(getenv)
 	if err != nil {
 		return err
 	}
-	wk.Store.Cfg = c
 	if err := store.FormatCutOffIn(c.Data); err != nil {
 		return err
 	}
-	if err := wk.Store.OtherStoreError(); err != nil { // as the start
+	if err := wk.Store.TakeFolder(c); err != nil {
+		return err
+	}
+	if err := takeStores(wk); err != nil {
 		return err
 	}
 	if !wk.Store.Cfg.Caps.Transfer {
@@ -247,6 +251,23 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 		}
 	}
 	return nil
+}
+
+// takeStores: a wiki kept in a store per space has its stores read from
+// its folders (ScanStores), judged by its settings put in effect (the
+// registry: which folders are its spaces). Settings that can't be read
+// refuse, as a scan that fails does: never a wiki of fewer stores than
+// it has. A wiki kept whole needs neither.
+func takeStores(wk *wiki.Wiki) error {
+	if wk.Store.Layout() != place.SpaceStores {
+		return nil
+	}
+	s, err := store.SettingsIn(wk.Store.Cfg.Data)
+	if err != nil {
+		return fmt.Errorf("the wiki's settings can't be read (%v), and they say which of its folders are its spaces", err)
+	}
+	wk.Store.StartSettings(s)
+	return wk.Store.ScanStores()
 }
 
 // destination: where the archive goes and where the command speaks: a
@@ -547,9 +568,9 @@ type importRun struct {
 	moving   bool   // the wiki is being moved into place: a failure keeps the stage
 	unpacked string // the folder the archive is unpacked in
 	found    wikiarchive.Found
-	src      string // the wiki in the unpacked archive
-	branch   string // the branch the archive had checked out, as a ref
-	config   string // the settings file to write, as importedSettings made it
+	src      string            // the wiki in the unpacked archive
+	branches map[string]string // by repository's folder: the branch it had checked out, as a ref
+	config   string            // the settings file to write, as importedSettings made it
 	users    []string
 	left     []string   // the settings left out of it
 	theirs   userFiles  // what the users kept beside the wiki
@@ -665,8 +686,8 @@ func importWiki(wk *wiki.Wiki, r *importRun, getenv func(string) string) error {
 
 // openWiki: the wiki in ZONE_DATA, which an import needs git for. A
 // ZONE_DATA that isn't there is made: an import is how a wiki comes to be
-// here. Its folder must be there, as for any wiki. The wiki's config is set
-// here, so a command run twice (the tests) works on the folder it was given
+// here. Its folder must be there, as for any wiki. The wiki's folder is
+// taken here (TakeFolder), so a command run twice (the tests) works on the folder it was given
 // the second time.
 func (r *importRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if d := getenv("ZONE_DATA"); d != "" {
@@ -680,8 +701,7 @@ func (r *importRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	wk.Store.Cfg = c
-	if err := wk.Store.OtherStoreError(); err != nil { // as the start
+	if err := wk.Store.TakeFolder(c); err != nil { // as the start
 		return err
 	}
 	if !wk.Store.Cfg.Caps.Transfer {
@@ -759,9 +779,9 @@ func historyError(res store.GitResult) error {
 	return fmt.Errorf("the archive's history can't be read: %s", strings.TrimSpace(res.Stderr))
 }
 
-// unpack: the archive unpacked, and the branch its repository had checked
-// out. Of an archive's repositories it takes one, at the top: with it the
-// users' files are those at wiki/.zone/ (readUserFiles).
+// unpack: the archive unpacked, its repositories at a wiki's places
+// (archivePlaces), and the branch each had checked out. With the one at
+// the top the users' files are those at wiki/.zone/ (readUserFiles).
 func (r *importRun) unpack(in io.Reader) error {
 	found, err := wikiarchive.Read(in, r.unpacked, r.max)
 	if errors.Is(err, wikiarchive.ErrTooBig) && r.max > 0 {
@@ -770,21 +790,62 @@ func (r *importRun) unpack(in io.Reader) error {
 		return err
 	}
 	r.found = found
-	if !slices.Equal(found.Repos, []string{""}) {
-		var shown []string
-		for _, folder := range found.Repos {
-			shown = append(shown, cmp.Or(folder, "its top"))
-		}
-		// A wiki kept in more repositories than the one at its top (one a
-		// space) is one this Zonewiki can't serve: taking its top alone
-		// would lose the rest.
-		return fmt.Errorf("the wiki in the archive is kept in %s (%s), and this Zonewiki (%s) keeps a wiki in one at its top: "+
-			"import it with the newer Zonewiki that exported it.", history.Counted(len(found.Repos), "git repository", "git repositories"),
-			shownNames(shown), store.Version)
+	if err := archivePlaces(found.Repos); err != nil {
+		return err
 	}
 	r.src = filepath.Join(r.unpacked, wikiarchive.Top)
-	r.branch, err = archiveBranch(filepath.Join(r.src, ".git", "HEAD"))
-	return err
+	r.branches = map[string]string{}
+	for _, folder := range found.Repos {
+		branch, err := archiveBranch(filepath.Join(r.src, filepath.FromSlash(folder), ".git", "HEAD"))
+		if err != nil {
+			return inArchiveRepo(folder, err)
+		}
+		r.branches[folder] = branch
+	}
+	return nil
+}
+
+// archivePlaces: the archive's repositories are where a wiki keeps
+// them: one at its top (a wiki kept whole), or each at a store's place
+// (store.IsStoreFolder: main, a space's name, ~/<user>/<space>) in a
+// wiki kept in a store per space. Any other is refused: a repository
+// beside the top's, or at no store's place, would land where no store
+// reads it, and the wiki would be imported without it.
+func archivePlaces(folders []string) error {
+	if slices.Equal(folders, []string{""}) {
+		return nil
+	}
+	var shown []string
+	for _, folder := range folders {
+		shown = append(shown, cmp.Or(folder, "its top"))
+	}
+	for i, folder := range folders {
+		if !store.IsStoreFolder(folder) {
+			return fmt.Errorf("the wiki in the archive is kept in %s (%s), and %s is no place a wiki keeps a repository at "+
+				"(its top alone, or main, a space's name and ~/<user>/<space>): no Zonewiki (%s) would read it there.",
+				history.Counted(len(folders), "git repository", "git repositories"), shownNames(shown), shown[i], store.Version)
+		}
+	}
+	return nil
+}
+
+// inArchiveRepo: err of the archive's repository in folder, which it
+// names where the archive has repositories a space ("": the top's).
+func inArchiveRepo(folder string, err error) error {
+	if folder == "" {
+		return err
+	}
+	return fmt.Errorf("%s: %w", folder, err)
+}
+
+// perSpace: the archive's wiki is kept in a store per space (unpack
+// took its repositories at their places), not whole at its top.
+func (r *importRun) perSpace() bool { return !slices.Equal(r.found.Repos, []string{""}) }
+
+// repoDir: where the repository of the archive in folder is made in the
+// stage.
+func (r *importRun) repoDir(folder string) string {
+	return filepath.Join(r.wiki, filepath.FromSlash(folder))
 }
 
 // readSettings: the archive's settings file as the import writes it, and
@@ -806,44 +867,36 @@ func (r *importRun) readSettings() error {
 	return nil
 }
 
-// fetchHistory: the history, fetched into a repository made here: what git
-// runs and reads is this one's config, never the archive's. Its size is
-// checked before its files are checked out, and the unpacked archive in the
-// stage goes after.
+// fetchHistory: each repository's history fetched into one made here
+// at its folder (fetchRepo). The size of all of them is checked before
+// any files are checked out, and the unpacked archive in the stage goes
+// after. A failure in any leaves the stage, which giveUp removes whole:
+// never some repositories of the wiki without the rest.
 func (r *importRun) fetchHistory() error {
 	r.wiki = filepath.Join(r.stage, wikiarchive.Top)
 	if err := os.Mkdir(r.wiki, 0o777); err != nil {
 		return err
 	}
-	for _, step := range [][]string{
-		{"init", "--quiet"},
-		// A link in the history is checked out as a file that names its
-		// target: nothing in the wiki's folder points out of it.
-		{"config", "core.symlinks", "false"},
-		{"check-ref-format", r.branch},
-		{"-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--update-head-ok", filepath.Join(r.src, ".git"),
-			"+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"},
-		{"rev-parse", "--verify", "--quiet", r.branch + "^{commit}"},
-		{"symbolic-ref", "HEAD", r.branch},
-	} {
-		if res := transferGit(r.stop, gitrepo.Repo{Dir: r.wiki}, step...); res.Code != 0 {
-			if step[0] == "rev-parse" {
-				return fmt.Errorf("the archive's repository has no commit on its branch %s.", strings.TrimPrefix(r.branch, "refs/heads/"))
-			}
-			return historyError(res)
+	var files int64
+	for _, folder := range r.found.Repos {
+		if err := r.fetchRepo(folder); err != nil {
+			return inArchiveRepo(folder, err)
 		}
-	}
-	if r.max > 0 {
-		files, err := checkedOutSize(r.stop, r.wiki)
+		if r.max == 0 {
+			continue
+		}
+		n, err := checkedOutSize(r.stop, r.repoDir(folder))
 		if err != nil {
-			return err
+			return inArchiveRepo(folder, err)
 		}
-		if r.found.Bytes+files > r.max {
+		if files += n; r.found.Bytes+files > r.max {
 			return r.tooBig()
 		}
 	}
-	if res := transferGit(r.stop, gitrepo.Repo{Dir: r.wiki}, "reset", "--hard", "--quiet"); res.Code != 0 {
-		return historyError(res)
+	for _, folder := range r.found.Repos {
+		if res := transferGit(r.stop, gitrepo.Repo{Dir: r.repoDir(folder)}, "reset", "--hard", "--quiet"); res.Code != 0 {
+			return inArchiveRepo(folder, historyError(res))
+		}
 	}
 	if r.work == "" {
 		_ = os.RemoveAll(r.unpacked) // its room, before the wiki's own files take theirs
@@ -853,9 +906,40 @@ func (r *importRun) fetchHistory() error {
 	// be no one's check. The import writes .zone/ (writeState); the start
 	// untracks what git still keeps there (UntrackState). A .zone-import
 	// would take the stage's name in ZONE_DATA (moveIntoPlace).
-	for _, name := range []string{people.StateDirName, store.ImportDirName} {
-		if err := os.RemoveAll(filepath.Join(r.wiki, name)); err != nil {
-			return err
+	for _, folder := range r.found.Repos {
+		for _, name := range []string{people.StateDirName, store.ImportDirName} {
+			if err := os.RemoveAll(filepath.Join(r.repoDir(folder), name)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// fetchRepo: the history of the archive's repository in folder fetched
+// into one made here, at its folder in the stage: what git runs and reads
+// is this one's config, never the archive's.
+func (r *importRun) fetchRepo(folder string) error {
+	dir, branch := r.repoDir(folder), r.branches[folder]
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		return err
+	}
+	for _, step := range [][]string{
+		{"init", "--quiet"},
+		// A link in the history is checked out as a file that names its
+		// target: nothing in the wiki's folder points out of it.
+		{"config", "core.symlinks", "false"},
+		{"check-ref-format", branch},
+		{"-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--update-head-ok",
+			filepath.Join(r.src, filepath.FromSlash(folder), ".git"), "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"},
+		{"rev-parse", "--verify", "--quiet", branch + "^{commit}"},
+		{"symbolic-ref", "HEAD", branch},
+	} {
+		if res := transferGit(r.stop, gitrepo.Repo{Dir: dir}, step...); res.Code != 0 {
+			if step[0] == "rev-parse" {
+				return fmt.Errorf("the archive's repository has no commit on its branch %s.", strings.TrimPrefix(branch, "refs/heads/"))
+			}
+			return historyError(res)
 		}
 	}
 	return nil
@@ -865,14 +949,15 @@ func (r *importRun) fetchHistory() error {
 // the pages written into the stage: the settings file, the users' files,
 // what git leaves out and the note that the wiki was imported.
 func (r *importRun) writeState() error {
-	format, err := store.ReadFormatFile(filepath.Join(r.wiki, store.FormatFileName))
-	if err != nil {
-		return fmt.Errorf("the archive's %s can't be read (%v).", store.FormatFileName, err)
-	}
-	r.format = format
-	if format > store.WikiFormat {
-		return fmt.Errorf("the wiki in the archive is in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows format %d "+
-			"and would misread it. Import it with the newer Zonewiki.", format, store.FormatFileName, store.Version, store.WikiFormat)
+	if r.perSpace() {
+		// Its format is the one of a store per space: its root, where the
+		// file is, is in no repository the archive holds.
+		r.format = store.ReposFormat
+		if err := store.WriteFormatFile(filepath.Join(r.wiki, store.FormatFileName), r.format); err != nil {
+			return err
+		}
+	} else if err := r.checkFormat(); err != nil {
+		return err
 	}
 	if r.found.Config {
 		if err := settingsfile.Write(filepath.Join(r.wiki, people.StateDirName, "config"), r.config); err != nil {
@@ -885,8 +970,10 @@ func (r *importRun) writeState() error {
 	if err := r.spaces.write(r.wiki); err != nil {
 		return err
 	}
-	history.ExcludeState(r.wiki)
-	history.NoDeltaForUploads(r.wiki)
+	for _, folder := range r.found.Repos {
+		history.ExcludeState(r.repoDir(folder))
+		history.NoDeltaForUploads(r.repoDir(folder))
+	}
 	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", store.Version, time.Now().UTC().Format(time.RFC3339))
 	if err := os.MkdirAll(filepath.Join(r.wiki, people.StateDirName), 0o777); err != nil {
 		return err
@@ -898,8 +985,23 @@ func (r *importRun) writeState() error {
 	return nil
 }
 
+// checkFormat: the format of the wiki kept whole in the archive, from its
+// format file in its repository: one a newer Zonewiki wrote is refused.
+func (r *importRun) checkFormat() error {
+	format, err := store.ReadFormatFile(filepath.Join(r.wiki, store.FormatFileName))
+	if err != nil {
+		return fmt.Errorf("the archive's %s can't be read (%v).", store.FormatFileName, err)
+	}
+	r.format = format
+	if format > store.WikiFormat {
+		return fmt.Errorf("the wiki in the archive is in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows format %d "+
+			"and would misread it. Import it with the newer Zonewiki.", format, store.FormatFileName, store.Version, store.WikiFormat)
+	}
+	return nil
+}
+
 // moveIntoPlace: the wiki moved from the stage into its folder, the
-// repository last, and the stage after it, so a folder without the stage
+// top's repository last (a wiki kept whole), and the stage after it, so a folder without the stage
 // holds the whole wiki. Under the settings lock (LockSettings, which makes
 // .zone/config.lock in the folder: its .zone is then moved in entry by
 // entry), as every writer of .zone/config and .zone/spaces/ takes it: a
@@ -920,13 +1022,21 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 	if err != nil {
 		return err
 	}
-	names := []string{}
+	// The format file first: an import run again over what a failure here
+	// left takes the folder by it (TakeFolder), and repositories a space
+	// without it are a folder refused. The top's repository last.
+	names, last := []string{}, []string{}
 	for _, e := range moved {
-		if e.Name() != ".git" {
+		switch e.Name() {
+		case store.FormatFileName:
+			names = append([]string{e.Name()}, names...)
+		case ".git":
+			last = append(last, e.Name())
+		default:
 			names = append(names, e.Name())
 		}
 	}
-	for _, name := range append(names, ".git") {
+	for _, name := range append(names, last...) {
 		from, to := filepath.Join(r.wiki, name), filepath.Join(wk.Store.Cfg.Data, name)
 		if name == people.StateDirName { // there already, the lock's file in it: its entries moved in
 			es, err := os.ReadDir(from)

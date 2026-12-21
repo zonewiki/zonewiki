@@ -500,6 +500,8 @@ var storageReadsToday = map[string]int{
 	"transfer.go importRun.readSettings":                      1,
 	"transfer.go importRun.unpack":                            1,
 	"transfer.go importRun.writeState":                        4,
+	"transfer.go importRun.checkFormat":                       1, // the format file of the wiki kept whole in the archive (ReadFormatFile), read from writeState before
+	"transfer.go takeStores":                                  3, // a wiki per space: its settings (SettingsIn) put in effect (StartSettings) and its stores read from its folders (ScanStores), as the start
 	"transfer.go importWiki":                                  2,
 	"transfer.go writeArchiveFile":                            1,
 	"transferstate.go exportPrivateSpaceFiles":                3,

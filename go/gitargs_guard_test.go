@@ -287,7 +287,8 @@ var gitArgsToday = map[string]int{
 	"internal/people/users.go EchoOff":         1, // stty, not git: a password typed at the terminal isn't echoed
 	"transfer.go checkedOutSize":               1, // import and export: another repository than the wiki's (transferGit)
 	"transfer.go exportRun.cloneWiki":          2,
-	"transfer.go importRun.fetchHistory":       2,
+	"transfer.go importRun.fetchHistory":       1,
+	"transfer.go importRun.fetchRepo":          1,
 	"transfer.go notInGit":                     1,
 	"formatstage.go formatRun.commitLeftovers": 1, // the format's stage (P1-P5): the old repo's leftovers committed, its head listed; each space's repo made and verified (transferGit)
 	"formatstage.go formatRun.commitLeft":      1, // P1's add and commit, let finish (no stop context): never killed in the live repo

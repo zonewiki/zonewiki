@@ -42,7 +42,7 @@ func TestAtStartListedFolderWithoutGitNotInitialised(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans", ".git")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the start made a repository in plans: %v", err)
 	}
-	if err := st.scanStores(); err != nil {
+	if err := st.ScanStores(); err != nil {
 		t.Fatal(err)
 	}
 	atStartStoresRefused(t, st, "plans", "after the start and a rescan")
