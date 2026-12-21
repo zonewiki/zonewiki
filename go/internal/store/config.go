@@ -21,7 +21,6 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
@@ -398,8 +397,8 @@ func (st *Store) StartFolderError() error {
 // project's checkout) must never get. A .git doesn't make a folder a
 // wiki: a checkout and a home folder kept in git have one, and a wiki
 // keeps each space in a repository of its own, committing into no other:
-// such a folder is told zonewiki space adopt (a repository made a space)
-// or zonewiki format (an older wiki), not --init. An empty folder needs nothing, nor
+// rootRepoError, asked first, refuses such a folder, naming zonewiki
+// space adopt and zonewiki format, not --init. An empty folder needs nothing, nor
 // one with only what Zonewiki's own commands write before a first start
 // (.zone/, the settings file) or an older start made (_assets/). A wiki
 // from before .zone-format is one too: only a start writes the session key
@@ -470,8 +469,7 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 // filesWithoutFormatError: why the folder dir, without .zone-format but
 // holding names (filesWithoutFormat), isn't taken as a wiki: nil where
 // it holds none. Zonewiki's own checkout is told apart; else it may be a
-// folder of notes (--init moves it into main/), a git repository (zonewiki
-// space adopt makes it a space) or a wiki of an older Zonewiki
+// folder of notes (--init moves it into main/) or a wiki of an older Zonewiki
 // from before the file, cloned without its .zone (Zonewiki 0.9 takes it
 // on first).
 func filesWithoutFormatError(dir string, names []string) error {
@@ -487,18 +485,12 @@ func filesWithoutFormatError(dir string, names []string) error {
 	if len(names) > 3 {
 		shown += fmt.Sprintf(" and %d more", len(names)-3)
 	}
-	older := fmt.Sprintf("if it is a wiki of an older Zonewiki, from before %s, start it once with Zonewiki 0.9, then run zonewiki format", FormatFileName)
-	if pagefiles.IsDir(filepath.Join(dir, ".git")) {
-		return fmt.Errorf("%s holds files (%s) and a git repository, but isn't a wiki yet (no %s). A wiki keeps each space's pages "+
-			"in a repository of its own (main/ the main space's) and commits into no other: to make that repository a "+
-			"space of a wiki, use zonewiki space adopt; %s; else set ZONE_DATA to an empty folder or to your wiki.",
-			dir, shown, FormatFileName, older)
-	}
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s). Zonewiki would make it one: its files move into main/, "+
 		"the main space's folder, and become its pages and the first commit of its history. If that is what you want, "+
 		"start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself "+
-		"and start with ZONE_INIT=1, in .env for the container); %s; else set ZONE_DATA to an empty folder or to your wiki.",
-		dir, shown, FormatFileName, older)
+		"and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before %s, "+
+		"start it once with Zonewiki 0.9, then run zonewiki format; else set ZONE_DATA to an empty folder or to your wiki.",
+		dir, shown, FormatFileName, FormatFileName)
 }
 
 // notNewWikisEntries: the names of the entries of the wiki's folder

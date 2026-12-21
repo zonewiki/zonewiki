@@ -279,16 +279,15 @@ func (st *Store) initClash(name, in string) error {
 
 // initMoveOne: the entry from moved to to, never over an entry there: a
 // file or a link linked there (refused where to is taken, but by from
-// itself, a stop's), then taken from from; a folder renamed (os.Rename
-// refuses a folder there, rename(2) one that isn't empty, and anything
-// else is no folder).
+// itself, a stop's), then taken from from; a folder renamed (renameNew:
+// refused where anything is there, an empty folder too).
 func initMoveOne(from, to string) error {
 	info, err := os.Lstat(from)
 	switch {
 	case err != nil:
 		return err
 	case info.IsDir():
-		return os.Rename(from, to)
+		return renameNew(from, to)
 	}
 	if err := os.Link(from, to); err != nil && !(errors.Is(err, fs.ErrExist) && initLinked(from, to)) {
 		return err

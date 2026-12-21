@@ -332,13 +332,46 @@ func TestInitPartMovedWithoutInitRefused(t *testing.T) {
 	}
 }
 
-// A folder of files beside a git repository at its top isn't made a
-// wiki, nor is the repository committed into: adopt and format named.
+// A folder with a git repository at its top and no format file, files
+// in it or none, isn't made a wiki, nor is the repository committed
+// into: the start says so once, adopt and format named.
 func TestNewWikiErrorNamesAdoptForARepository(t *testing.T) {
-	st := initFolderStore(t, "x.md", ".git/HEAD")
-	st.Cfg.Init = false
-	err := st.NewWikiError()
-	if err == nil || strings.Contains(err.Error(), "commits its changes") || !strings.Contains(err.Error(), "zonewiki space adopt") || !strings.Contains(err.Error(), "zonewiki format") {
-		t.Errorf("%v", err)
+	for _, files := range [][]string{{"x.md", ".git/HEAD"}, {".git/HEAD"}} {
+		st := initFolderStore(t, files...)
+		st.Cfg.Init = false
+		err := st.StartFolderError()
+		if err == nil || !strings.Contains(err.Error(), "zonewiki space adopt") || !strings.Contains(err.Error(), "zonewiki format") {
+			t.Errorf("%v: %v", files, err)
+		}
+	}
+}
+
+// A folder is moved onto no entry of its name in main/, an empty folder
+// (made in the moment before the move) or a file: refused, both kept.
+func TestInitMoveOneOntoNothing(t *testing.T) {
+	for _, made := range []string{"folder", "file"} {
+		dir := t.TempDir()
+		from, to := filepath.Join(dir, "notes"), filepath.Join(dir, "main", "notes")
+		if err := os.MkdirAll(from, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(to), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if made == "folder" {
+			err = os.Mkdir(to, 0o777)
+		} else {
+			err = os.WriteFile(to, nil, 0o666)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := initMoveOne(from, to); err == nil {
+			t.Errorf("%s: moved over", made)
+		}
+		if _, err := os.Lstat(from); err != nil {
+			t.Errorf("%s: the top's folder: %v", made, err)
+		}
 	}
 }

@@ -3044,18 +3044,23 @@ class TestVersion:
         (wiki / "a.md").write_text("# Note\n", encoding="utf-8")
         r = self._start(wiki, home=tmp_path)
         assert r.returncode != 0
-        assert "zonewiki space adopt" in r.stderr or "git repository at its root" in r.stderr
+        assert f"{wiki} has a git repository at its root and isn't a wiki yet" in r.stderr
+        assert "zonewiki space adopt" in r.stderr and "zonewiki format" in r.stderr
         assert sorted(p.name for p in wiki.iterdir()) == [".git", "a.md"]
         r = self._start(wiki, tmp_path, "--init")
         assert r.returncode != 0
+        assert ".git" in r.stderr and "--init doesn't move" in r.stderr
         assert (wiki / "a.md").exists() and not (wiki / "main").exists()
-        r = self._start(wiki, home=tmp_path)
-        assert r.returncode == 0, r.stderr
 
-    def test_an_empty_repository_needs_no_init(self, tmp_path):
+    def test_an_empty_repository_is_no_wiki(self, tmp_path):
+        # Format 4 keeps each space in a repository of its own, none at
+        # the root: an empty repository there is refused as any other,
+        # adopt and format named, the folder left as it was.
         subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
         r = self._start(tmp_path, home=tmp_path)
-        assert r.returncode == 0, r.stderr
+        assert r.returncode != 0
+        assert "zonewiki space adopt" in r.stderr and "zonewiki format" in r.stderr
+        assert not (tmp_path / "main").exists()
 
     def test_a_wiki_from_before_the_format_file_needs_no_init(self, tmp_path):
         # A wiki an older Zonewiki served has no .zone-format yet but its

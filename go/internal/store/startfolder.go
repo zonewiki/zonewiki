@@ -34,7 +34,9 @@ const mainStore = storage.StoreKey(place.MainSpaceName)
 // .git at its root: no repository holds another, and git would take the
 // spaces' files for the root repository's (F13: each space's own check,
 // outerRepo, doesn't see it once the space has its .git). Said once, for
-// the root. An error too where the format file or the .git can't be
+// the root; for a new one, zonewiki space adopt (the repository made a
+// space) and zonewiki format (an older wiki) named, never --init
+// (NewWikiError, asked after, leaves a .git to this). An error too where the format file or the .git can't be
 // looked at.
 func (st *Store) rootRepoError() error {
 	git, err := history.HasGitDir(st.Cfg.Data)
@@ -42,8 +44,14 @@ func (st *Store) rootRepoError() error {
 		return err
 	}
 	n, err := st.ReadWikiFormat()
-	if err != nil || n != 0 && n != ReposFormat {
+	switch {
+	case err != nil || n != 0 && n != ReposFormat:
 		return err // an older format: refused by the format's check
+	case n == 0:
+		return fmt.Errorf("%s has a git repository at its root and isn't a wiki yet (no %s). A wiki keeps each space's "+
+			"pages in a repository of its own (main/ the main space's) and commits into no other: to make that repository "+
+			"a space of a wiki, use zonewiki space adopt; if the folder is an older wiki's, run zonewiki format; else move "+
+			"the repository away, or set ZONE_DATA to an empty folder or to your wiki", st.Cfg.Data, FormatFileName)
 	}
 	return fmt.Errorf("%s has a git repository at its root; this Zonewiki keeps each space of the wiki in a "+
 		"repository of its own in that folder (format %d), and no repository holds another: move the root's "+

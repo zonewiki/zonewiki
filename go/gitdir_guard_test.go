@@ -35,7 +35,7 @@ var gitDirToday = map[string]int{
 	"internal/mdimport/convert.go":              1, // an import leaves a repository's folder out
 	"internal/wiki/imports.go":                  1, // an import leaves a repository's folder out
 	"internal/store/clone.go":                   1, // a clone: the git folder upload-pack is named, checked to hold its own objects (step 9)
-	"internal/store/config.go":                  2, // the start's kind: a folder with a history (until B6.8a, Upkeep)
+	"internal/store/config.go":                  1, // the start's kind: a folder with a history (until B6.8a, Upkeep)
 	"internal/store/gitstore.go":                7, // git set up, the untracking index, the lock (until B6.8a, Upkeep), who owns it (OwnerError)
 	"internal/store/startkind.go":               1, // the start's message, which names the folder
 	"internal/store/initfolder.go":              6, // --init: a history at the top or at any depth of a folder is never moved into main/, nor main/'s taken on (P3 b)
