@@ -149,18 +149,15 @@ func (st *Store) unmadePath(key storage.StoreKey) (string, error) {
 	listed, err := st.madeOnFirstWrite(key)
 	switch {
 	case err != nil:
+		st.unmadeSaid(key, err, true)
+		return "", err
 	case !listed:
-		st.unmadeSaid(key, nil)
+		st.unmadeSaid(key, nil, false)
 		return "", fmt.Errorf("the store %q isn't listed: %w", key, storage.ErrNotExist)
-	default:
-		var root string
-		if root, err = st.unmadeWay(key); err == nil {
-			st.unmadeSaid(key, nil)
-			return root, nil
-		}
 	}
-	st.unmadeSaid(key, err)
-	return "", err
+	root, err := st.unmadeWay(key)
+	st.unmadeSaid(key, err, false)
+	return root, err
 }
 
 // unmadeWay: the folder of the store key below the wiki's folder (its
@@ -199,23 +196,34 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 }
 
 // unmadeSaid: err, why unmadePath refused the store key, logged where it
-// differs from the last one logged for key (once per cause, not per
-// request); nil forgets it, so the same cause after a fix is logged anew.
-func (st *Store) unmadeSaid(key storage.StoreKey, err error) {
+// differs from the last one logged (once per cause, not per request): a
+// registry's error (registry) in one slot for all keys, since it comes
+// before the listing and so for any key a request names; a way's or a
+// place's by key, which only listed keys reach. nil forgets both, the
+// registry having answered, so the same cause after a fix is logged anew.
+func (st *Store) unmadeSaid(key storage.StoreKey, err error, registry bool) {
 	said := &st.unmadeLog
 	said.Lock()
 	defer said.Unlock()
-	if err == nil {
+	switch {
+	case err == nil:
 		delete(said.last, key)
+		said.registry = ""
 		return
+	case registry:
+		if said.registry == err.Error() {
+			return
+		}
+		said.registry = err.Error()
+	default:
+		if said.last[key] == err.Error() {
+			return
+		}
+		if said.last == nil {
+			said.last = map[storage.StoreKey]string{}
+		}
+		said.last[key] = err.Error()
 	}
-	if said.last[key] == err.Error() {
-		return
-	}
-	if said.last == nil {
-		said.last = map[storage.StoreKey]string{}
-	}
-	said.last[key] = err.Error()
 	oplog.Logf("a page's name in the store %q not made yet is refused: %v", key, err)
 }
 
@@ -287,8 +295,7 @@ func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 // by how (listMade), and the key into the table (keyMade). In place
 // before it is listed, so a scan in between sees a repository off the
 // list (no key); a stop in between, or a listing that fails, leaves its
-// temp folder, which the next first write of the key or start finishes
-// (listPlacedStores).
+// temp folder, which the next start finishes (listPlacedStores).
 func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 	r := st.repoOf(key)
 	r.making.Lock()

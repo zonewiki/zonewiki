@@ -1032,7 +1032,7 @@ An import writes it for the repositories it brought that its settings list; the 
 
 **A space's repository is made on its first write** (`LandWrites`; a move's parts too): a new space, a new user and a new private space cost nothing until written to.
 Until then a page in it has a name all the same: the pages' router gives its file in the folder the repository will have (the wiki's folder resolved, each part below it looked at by `lstat`), so the first page of a new space or home passes the name gate; asking makes nothing, and a link or a file on the way, something already at the place, or a registry that can't be read refuses the name and is logged once (`TestUnmadeStoresPageNamed`, `TestUnmadePathSomethingThere`).
-The repository is made in a folder in `.zone/tmp/` (one commit by Zonewiki, "Start this space's history", its key in a trailer), then renamed into place with its parent synced, and only then is a space; a stop before the rename leaves a temp folder the next start takes away, and a stop after the rename and before the listing is finished by the next start, or the next first write of that space, which lists it.
+The repository is made in a folder in `.zone/tmp/` (one commit by Zonewiki, "Start this space's history", its key in a trailer), then renamed into place with its parent synced, and only then is a space; a stop before the rename leaves a temp folder the next start takes away, and a stop after the rename and before the listing is finished by the next start, which lists it.
 A folder that is already at the place is judged as the start judges it and never renamed over.
 
 ### The start's refusals
