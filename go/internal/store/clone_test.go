@@ -401,7 +401,13 @@ func TestCloneRefusesBorrowedObjects(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = os.Chmod(info, 0o755) })
 			if _, err := os.Lstat(filepath.Join(info, "alternates")); errors.Is(err, os.ErrNotExist) {
-				t.Skip("this user looks into a folder without permissions (root)")
+				// root looks into a folder without permissions: a look
+				// that fails otherwise (objects/info no folder, so
+				// alternates' Lstat says ENOTDIR) is refused the same.
+				if err := os.RemoveAll(info); err != nil {
+					t.Fatal(err)
+				}
+				put(t, info, "no folder\n")
 			}
 		},
 	} {
