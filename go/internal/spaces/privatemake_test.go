@@ -92,7 +92,7 @@ func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T
 	if got := wk.PlaceOf(layouttest.Private("alice", "journal", "day")); got.Space != "journal" {
 		t.Errorf("its page: %+v", got)
 	}
-	if got := wk.PlaceOf(layouttest.Private("alice", "journal")); got.Space != "" {
+	if got := wk.PlaceOf(layouttest.Own("alice", "journal")); got.Space != "" {
 		t.Errorf("the page beside it: %+v", got)
 	}
 	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "journal", "day.md"))) || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Own("alice", "journal.md"))) {

@@ -20,7 +20,6 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -118,13 +117,13 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 		"an ended space": func(t *testing.T, wk *spacesTestWiki) {
 			spacesWriteSpace(t, wk, "garden2", "members = alice:owns\nended = yes\n")
 		},
-		"a folder in spaces/, in another case": func(t *testing.T, wk *spacesTestWiki) {
+		"a top folder, in another case": func(t *testing.T, wk *spacesTestWiki) {
 			spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
-			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Spaces", "Garden2", layouttest.Uploads(layouttest.Main)), 0o777)
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Garden2", "_assets"), 0o777)
 		},
-		"the history under spaces/, in another case": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "SPACES/Garden2/old.md") },
-		"the history under spaces/, where git can't read it": func(t *testing.T, wk *spacesTestWiki) {
-			committedAndGone(t, wk, layouttest.Space("garden2", "old.md"))
+		"only a history at the top, in another case": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "Garden2/old.md") },
+		"only a history at the top, where git can't read it": func(t *testing.T, wk *spacesTestWiki) {
+			committedAndGone(t, wk, "garden2/old.md")
 			corruptHeadOf(t, wk, "garden2")
 		},
 		"a connection's limit": func(t *testing.T, wk *spacesTestWiki) {
@@ -143,7 +142,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 			wk.AuthCodes.Unlock()
 		},
 		"a watch of a page in it": func(t *testing.T, wk *spacesTestWiki) {
-			wk.ChangeWatches("frank", func(w *shared.Watched) bool { w.Watch = map[string]int64{"Spaces/garden2/old": 1}; return true })
+			wk.ChangeWatches("frank", func(w *shared.Watched) bool { w.Watch = map[string]int64{"garden2/old": 1}; return true })
 		},
 		"a list of it followed": func(t *testing.T, wk *spacesTestWiki) {
 			wk.ChangeWatches("frank", func(w *shared.Watched) bool {
@@ -222,44 +221,84 @@ func corruptObject(t *testing.T, wk *spacesTestWiki, key, rev string) {
 }
 
 // A repository with no commit yet has no past under any name: a space
-// may have one, whatever git answers of a log there.
+// may have one, whatever git answers of a log there. Its subject is a
+// repository Zonewiki made (on .zone/repos, no first commit: "" where git
+// kept none); one a hand made and no list names is foreign, and a space
+// made over it would take a stranger's repository in: that is refused.
 func TestASpacesNameIsFreeInAHistoryWithNoCommitYet(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
+	spacesOnDiskOnly(t, "a repository with no commit, which only git keeps")
 	wk := spacesOpsWiki(t)
-	wk.Cfg.Caps.History = true
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "garden2"), 0o777); err != nil {
+	storetest.GitOn(t, wk.Store)
+	gitInit := func(name string) {
+		t.Helper()
+		dir := filepath.Join(wk.Cfg.Data, name)
+		if err := os.MkdirAll(dir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v %s", err, out)
+		}
+	}
+	gitInit("garden2")
+	unlock, err := wk.ShareSettings()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("git", "-C", filepath.Join(wk.Cfg.Data, "garden2"), "init", "-q").CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v %s", err, out)
+	err = store.ListRepos(wk.Cfg.Data, false, store.RepoMade{Key: "garden2", How: store.RepoByFormat})
+	unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.StartStores(wk.Settings()); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "garden2", "", nil); err != nil {
-		t.Fatal(err)
+		t.Fatalf("a listed repository with no commit yet: %v", err)
+	}
+	gitInit("garden3")
+	if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "garden3", "", nil); err == nil {
+		t.Error("a space was made over a repository no list names (foreign): FAIL-OPEN")
+	}
+	if sp, ok := wk.Space("garden3"); ok && strings.Contains(SpaceEntriesText(sp.Entries), "frank") {
+		t.Error("the file of a space over a foreign repository was written")
 	}
 }
 
-// committedAndGone: a page at rel committed in the repository of its
-// top folder (made a listed repository first), then the page removed
-// from disk (and that committed): only the history holds it.
+// committedAndGone: a page at rel committed in a repository at rel's
+// top folder that a hand made (git init there, never on .zone/repos, so
+// no store of the wiki), then removed and that committed: the folder
+// holds nothing but that repository's .git, and only its history holds
+// the name. On disk only: no other store has a repository of a hand's.
 func committedAndGone(t *testing.T, wk *spacesTestWiki, rel string) {
 	t.Helper()
-	storetest.GitOn(t, wk.Store, storage.StoreKey(strings.SplitN(rel, "/", 2)[0]))
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	_ = os.MkdirAll(filepath.Dir(p), 0o777)
+	spacesOnDiskOnly(t, "a repository a hand made, which only git keeps")
+	top, inner, _ := strings.Cut(rel, "/")
+	dir := filepath.Join(wk.Cfg.Data, top)
+	git := func(args ...string) {
+		t.Helper()
+		args = append([]string{"-C", dir, "-c", "user.name=Hand", "-c", "user.email=hand@example.com", "-c", "commit.gpgsign=false"}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	p := filepath.Join(dir, filepath.FromSlash(inner))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q")
 	if err := os.WriteFile(p, []byte("# Old\n\nonlythem\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := spacesCommitAs(t, wk, "", "Save", p); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(p); err != nil {
-		t.Fatal(err)
-	}
-	if err := spacesCommitAs(t, wk, "", "Gone", p); err != nil {
-		t.Fatal(err)
+	git("add", "-A")
+	git("commit", "-q", "-m", "Save")
+	git("rm", "-q", "-r", "--", filepath.ToSlash(inner))
+	git("commit", "-q", "-m", "Gone")
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 || left[0].Name() != ".git" {
+		t.Fatalf("the folder %s holds more than the history: %v (%v)", top, left, err)
 	}
 }
 
@@ -841,8 +880,10 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 		_ = os.MkdirAll(filepath.Dir(f), 0o777)
 		spacesPathByHand(t, wk, f, text, 0o666)
 	}
-	if err := spacesCommitAs(t, wk, "bob", "Save", notes, tools); err != nil {
-		t.Fatal(err)
+	for _, f := range []string{notes, tools} { // one commit a space: each its own repository
+		if err := spacesCommitAs(t, wk, "bob", "Save", f); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if wk.Sees(access.SpacePlace("cellar"), access.AsUser("alice")) || wk.Sees(access.SpacePlace("shed"), access.AsUser("bob")) {
 		t.Fatal("alice is in cellar, or bob in shed")
@@ -853,8 +894,10 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 	if got, _ := spacesReadFile(t, wk, notes); string(got) != text {
 		t.Errorf("a page of cellar, which alice isn't in, was rewritten:\n%s", got)
 	}
-	if out, _ := exec.Command("git", "-C", wk.Cfg.Data, "log", "-1", "--format=%an", "--", layouttest.Space("cellar", "notes.md")).Output(); store.OpenerInUse() == nil && strings.TrimSpace(string(out)) != "bob" { // git's author: only git has it
-		t.Errorf("committed into cellar by %s", out)
+	if store.OpenerInUse() == nil { // git's author: only git has it
+		if by := spacesGitIn(t, wk, "cellar", "log", "-1", "--format=%an", "--", "notes.md"); by != "bob" {
+			t.Errorf("committed into cellar by %s", by)
+		}
 	}
 	if got, _ := spacesReadFile(t, wk, tools); !strings.Contains(string(got), "[[shed/old-garden/beds]]") || !strings.Contains(string(got), "/page/shed/old-garden/beds") {
 		t.Errorf("shed's page didn't follow:\n%s", got)
@@ -1204,7 +1247,11 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	if text, _ := spacesReadFile(t, wk, file); !strings.Contains(string(text), "[[main/notes2]]") {
 		t.Errorf("the closed task's link isn't re-pointed:\n%s", text)
 	}
-	if mine := spacesGitIn(t, wk, "main", "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
+	inGarden, err := filepath.Rel(filepath.Join(wk.Cfg.Data, "garden"), file)
+	if err != nil || !filepath.IsLocal(inGarden) {
+		t.Fatalf("the closed task file %s is not garden's: %v", file, err)
+	}
+	if mine := spacesGitIn(t, wk, "garden", "log", "--author=alice", "--grep=^Rename", "--format=%s", "--name-only"); strings.Contains(mine, filepath.ToSlash(inGarden)) {
 		t.Errorf("the renamer's commit holds the closed task file:\n%s", mine)
 	}
 	if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {

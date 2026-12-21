@@ -11,9 +11,10 @@ import (
 // hourly caps made, each to its limit (Take on a nil cap panics, and a cap
 // of another limit lets more through or fewer): as the wiki's spaces are
 // (the wiki's TestAWikisSpacesAreOnItsContentAndNews holds them to what
-// New makes). Made without git, as the wiki's testWiki makes a wiki: with
-// git on, a sign-up's check also reads the history (userNameHasHistory),
-// and the tests made on it would check something else without saying so.
+// New makes). Made with git on (storetest.GitOn), each store a listed
+// repository of the format's: on a repository per space a store with no
+// repository is one Zonewiki didn't make, so the tests made on it would
+// check something else without saying so.
 func TestTestSpacesAreOnItsContentAndNews(t *testing.T) {
 	for when, made := range map[string]func() spacesTestWiki{
 		"testSpaces": func() spacesTestWiki { return *testSpaces(t, nil) },
@@ -24,7 +25,7 @@ func TestTestSpacesAreOnItsContentAndNews(t *testing.T) {
 		}
 		sps := wk.Spaces
 		for what, wrong := range map[string]bool{
-			"made without git":                                 store.OpenerInUse() == nil && wk.Cfg != nil && wk.Cfg.Caps.History,
+			"made with git on":                                 store.OpenerInUse() == nil && (wk.Cfg == nil || !wk.Cfg.Caps.History),
 			"on the wiki's Content":                            sps.Content != wk.Content,
 			"on the wiki's Store":                              sps.Store != wk.Content.Store,
 			"on the wiki's News":                               sps.news == nil || sps.news != wk.News,

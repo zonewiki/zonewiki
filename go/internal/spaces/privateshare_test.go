@@ -194,7 +194,7 @@ func TestAFolderMoveRefusesASpacesOwnFolder(t *testing.T) {
 	storetest.GitOn(t, wk.Store, "dev")
 	for folder, want := range map[string]string{
 		layouttest.Space("dev"):                "dev/ is a space's own folder",
-		layouttest.Private("alice", "journal"): "~/alice/journal/ is a space's own folder", // its own store's folder: no private-space wording
+		layouttest.Private("alice", "journal"): "Share… or Remove on Spaces moves a private space",
 	} {
 		if _, err := wk.CheckFolderMove(alice, folder, layouttest.Own("alice", "elsewhere"), ""); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", folder, err)
@@ -250,11 +250,11 @@ func linkedJournal(t *testing.T) *spacesTestWiki {
 	spacesWriteSpace(t, wk, "team", "members = alice:owns, bob\n")
 	spacesWriteSpace(t, wk, "ro", "members = bob:owns, alice:reads\n")
 	for p, text := range map[string]string{
-		layouttest.Private("alice", "journal", "day.md"):   "# Day\n\n[[~/alice/home/plans]] [p](../plans.md) [o](other.md) [[notes]]\n",
+		layouttest.Private("alice", "journal", "day.md"):   "# Day\n\n[[~/alice/home/plans]] [p](../home/plans.md) [o](other.md) [[main/notes]]\n",
 		layouttest.Private("alice", "journal", "other.md"): "# Other\n\n[[~/alice/journal/day]] [d](day.md) [a](/page/~/alice/journal/day)\n",
-		layouttest.Own("alice", "plans.md"):                "# Plans\n\n[[~/alice/journal/day]] [d](journal/day.md)\n",
+		layouttest.Own("alice", "plans.md"):                "# Plans\n\n[[~/alice/journal/day]] [d](../journal/day.md)\n",
 		layouttest.Space("team", "notes.md"):               "# Team\n\n[[~/alice/journal/day]] [d](../~/alice/journal/day.md)\n",
-		"notes.md":                                         "# Notes\n\n[[~/alice/journal/day]]\n",
+		layouttest.Space("main", "notes.md"):               "# Notes\n\n[[~/alice/journal/day]]\n",
 		layouttest.Space("ro", "AGENTS.md"):                "# Guide\n\n[[~/alice/journal/day]]\n",
 	} {
 		spacesByHand(t, wk, p, text)

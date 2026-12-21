@@ -63,8 +63,8 @@ type spacesTestWiki struct {
 // testSpaces gives the test spaces of their own, as testWiki gives it a
 // wiki: a fresh folder with these pages (slug → text; pages under secret/
 // are not for sharing), the settings testWiki writes, the main space's
-// first list written, and without git (a test that needs git turns it on
-// itself). Its hooks are NewWiki's, bound to the news and the spaces once
+// first list written, and each store a listed repository with history on
+// (storetest.GitOn). Its hooks are NewWiki's, bound to the news and the spaces once
 // they are made (both need the content, the content its hooks): a commit
 // marks the task files (NoteTaskCommit) and tells who its pages name anew
 // (TellCommit); a swap of the settings forgets content's caches, as the
@@ -119,6 +119,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			t.Fatal(err)
 		}
 	}
+	storetest.GitOn(t, cn.Store)
 	return &spacesTestWiki{Content: cn, News: nw, Spaces: sps}
 }
 
