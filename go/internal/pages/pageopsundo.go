@@ -331,8 +331,9 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 // stores, its commit marked Zone-Move (short: its short hash; subject:
 // its first line): undone alone, it would leave what moved in both
 // places or in neither. In the words of what moved, by the part's files
-// (changes): a list where a list's registry (ListsOwner) is among them,
-// a task where all are task files; else by its subject a folder (also
+// (changes): a list where a list's registry (ListsOwner) is among them
+// or its subject says a list moved away (the old store's part, its task
+// file alone), a task where all are task files; else by its subject a folder (also
 // one whose part holds uploads alone), else a page (a page's move
 // carries its uploads and its tasks' files with it). A part of a tag rename or of an undo
 // (Zone-Step) is undone as any change.
@@ -345,6 +346,8 @@ func (pg *Pages) movedPartRefusal(short, subject string, changes []history.FileC
 		tasks = tasks && taskfiles.IsTaskFile(c.Path)
 	}
 	switch {
+	case commitwords.ListMovedAway.StartsLike(subject): // the old store's part: the list's task file alone
+		return refusal.Refuse(msgUndoMovedList, short)
 	case tasks:
 		return refusal.Refuse(msgUndoMovedTask, short)
 	case commitwords.FolderMovedAway.StartsLike(subject) || commitwords.FolderMovedHere.StartsLike(subject):
