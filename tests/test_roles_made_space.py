@@ -14,7 +14,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, notes_zip
+from tests.conftest import HOST, notes_zip, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "carol": ("carol-pw", "carol-token")}
 HAND = layout.space("hand")
@@ -38,7 +38,7 @@ def login(client, name):
 
 
 def hand_state(wiki):
-    return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / HAND).rglob("*") if p.is_file()}
+    return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / HAND).rglob("*") if p.is_file() and ".git" not in p.relative_to(wiki).parts}
 
 
 @pytest.fixture(params=list(AS_READER))
@@ -61,26 +61,26 @@ def make_wiki(client, git_wiki_dir, monkeypatch, members, carol):
     w = git_wiki_dir
     (w / layout.member_list("hand")).parent.mkdir(parents=True, exist_ok=True)
     (w / layout.member_list("hand")).write_text(members)
-    (w / HAND).mkdir(parents=True)
-    (w / HAND / "rules.md").write_text("# Rules\n\n- [ ] one\n\n[[gone]] #work\n")
-    (w / HAND / "old.md").write_text("# Old\n")
-    (w / "plans.md").write_text("# Plans\n\n#work\n")
-    (w / "folder").mkdir()
-    (w / "folder" / "gone.md").write_text("# Gone\n")
-    git(w, "add", "-A")
-    git(w, "commit", "-qm", "The wiki")
-    (w / HAND / "rules.md").write_text("# Rules\n\n- [ ] one\n\n[[gone]] #work\n\nby alice\n")
-    git(w, "commit", "-qam", "Update hand/rules")
-    IDS["edit"] = git(w, "rev-parse", "HEAD")
-    git(w, "rm", "-q", f"{HAND}/old.md")
-    git(w, "commit", "-qm", "Delete hand/old")
-    IDS["deleted"] = git(w, "rev-parse", "HEAD")
-    IDS["first"] = git(w, "rev-parse", "HEAD~2")
+    write_page(w, f"{HAND}/rules", "# Rules\n\n- [ ] one\n\n[[gone]] #work\n")
+    write_page(w, f"{HAND}/old", "# Old\n")
+    write_page(w, "main/plans", "# Plans\n\n#work\n")
+    write_page(w, "main/folder/gone", "# Gone\n")
+    git(w / layout.MAIN, "add", "-A")
+    git(w / layout.MAIN, "commit", "-qm", "The wiki")
+    git(w / HAND, "add", "-A")
+    git(w / HAND, "commit", "-qm", "The wiki")
+    write_page(w, f"{HAND}/rules", "# Rules\n\n- [ ] one\n\n[[gone]] #work\n\nby alice\n")
+    git(w / HAND, "commit", "-qam", "Update hand/rules")
+    IDS["edit"] = git(w / HAND, "rev-parse", "HEAD")
+    git(w / HAND, "rm", "-q", "old.md")
+    git(w / HAND, "commit", "-qm", "Delete hand/old")
+    IDS["deleted"] = git(w / HAND, "rev-parse", "HEAD")
+    IDS["first"] = git(w / HAND, "rev-parse", "HEAD~2")
     login(client, "carol")
     IDS["note"] = client.post("/api/notes", data={"title": "Carols"}, headers=HOST).get_json()["slug"]
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, **carol})
     login(client, "carol")
-    (w / HAND / "rules.md").write_text("# Rules\n\n- [ ] one\n\n[[gone]] #work\n\nby alice\n\nuncommitted\n")
+    write_page(w, f"{HAND}/rules", "# Rules\n\n- [ ] one\n\n[[gone]] #work\n\nby alice\n\nuncommitted\n")
     return w
 
 
@@ -89,10 +89,10 @@ WRITES = [
     ("POST", f"/edit/{R}/rules", {"data": {"content": "# Carol\n"}}),
     ("POST", f"/edit/{R}/fresh", {"data": {"content": "# Carol\n"}}),
     ("POST", f"/api/save/{R}/rules", {"data": {"content": "# Carol\n"}}),
-    ("POST", "/new", {"data": {"slug": f"{R}/fresh"}}),
-    ("POST", "/link-new", {"data": {"slug": "gone", "on": f"{R}/rules"}}),
-    ("POST", "/relink", {"data": {"slug": "gone", "on": f"{R}/rules", "target": "folder/gone"}}),
-    ("POST", f"/rename/{R}/rules", {"data": {"new_name": "rules"}}),
+    ("POST", "/new", {"data": {"slug": "fresh", "in": R}}),
+    ("POST", "/link-new", {"data": {"slug": "main/gone", "on": f"{R}/rules"}}),
+    ("POST", "/relink", {"data": {"slug": "main/gone", "on": f"{R}/rules", "target": "main/folder/gone"}}),
+    ("POST", f"/rename/{R}/rules", {"data": {"new_name": "main/rules"}}),
     ("POST", "/rename/main/plans", {"data": {"new_name": f"{R}/plans"}}),
     ("POST", "/rename/main/folder", {"data": {"new_name": f"{R}/folder", "folder": "1"}}),
     ("POST", f"/delete/{R}/rules", {}),
@@ -117,11 +117,11 @@ def test_who_reads_a_made_space_changes_nothing_in_it(client, reader, method, pa
     wiki = reader
     kwargs = {k: (v() if callable(v) else {kk: vv.format(**IDS) if isinstance(vv, str) else vv for kk, vv in v.items()}
                   if isinstance(v, dict) else v) for k, v in kwargs.items()}
-    before, head = hand_state(wiki), git(wiki, "rev-parse", "HEAD")
+    before, head = hand_state(wiki), git(wiki / HAND, "rev-parse", "HEAD")
     resp = client.open(path.format(**IDS), method=method, headers=HOST, **kwargs)
     assert resp.status_code < 500, resp.data.decode()[:300]
     assert hand_state(wiki) == before, resp.data.decode()[:300]
-    assert git(wiki, "diff", "--name-only", head, "HEAD", "--", HAND, layout.member_list("hand")) == ""
+    assert git(wiki / HAND, "diff", "--name-only", head, "HEAD") == ""
 
 
 @pytest.mark.parametrize("method,path,kwargs", [pytest.param(*w, id=f"{w[1]} {i}") for i, w in enumerate(WRITES)])
