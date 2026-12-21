@@ -454,3 +454,35 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	}
 	formatSwitchFormatted(t, dir)
 }
+
+// A switch cut off is never read as another state: with its tombstone
+// lost (no format file, the journal there) it is refused with the words
+// that finish it, not "start Zonewiki"; with its journal lost (format 4,
+// the stage still there) refused, not "already formatted"; a dry run on
+// it refused (exit 3). Nothing is changed by any of them.
+func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, true)
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config"), "--unserved"); code != formatExitSwitch {
+		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
+	}
+	cut := formatStageSnapshot(t, dir)
+	if code, out, errs := formatStageRun(t, getenv, nil, "--dry-run"); code != formatExitRefused || !strings.Contains(errs, "cut off in its switch") {
+		t.Errorf("dry run: exit %d: %s %s", code, out, errs)
+	}
+	formatFrameSame(t, cut, formatStageSnapshot(t, dir))
+	for _, c := range []struct{ lost, says string }{
+		{store.FormatFileName, "write 4 into"},
+		{".zone/format.json", "journal"},
+	} {
+		lost, getenv := formatSwitchCopy(t, dir)
+		if err := os.Remove(filepath.Join(lost, c.lost)); err != nil {
+			t.Fatal(err)
+		}
+		before := formatStageSnapshot(t, lost)
+		code, out, errs := formatStageRun(t, getenv, nil, "--unserved")
+		if code != formatExitRefused || !strings.Contains(errs, c.says) || strings.Contains(errs, "start Zonewiki") {
+			t.Errorf("%s lost: exit %d: %s %s", c.lost, code, out, errs)
+		}
+		formatFrameSame(t, before, formatStageSnapshot(t, lost))
+	}
+}

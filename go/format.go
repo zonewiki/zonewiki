@@ -265,9 +265,11 @@ func (r *formatRun) refuse(word, text string, args ...any) {
 }
 
 // checkFormat: the wiki's format and the format's journal: refused below
-// 3 or with 0.8's journal there (an older step unfinished), above 4, in
-// 3 with a journal past the stage or an archive of an earlier format
-// (neither a format leaves), and a dry run in 4 with a journal. A real
+// 3 or with 0.8's journal there (an older step unfinished), above 4, with
+// a journal past the stage or any journal below 3 (the tombstone lost or
+// taken back), in 3 with an archive of an earlier format, in 4 without a
+// journal but with what a switch leaves only cut off (checkJournalLost),
+// and a dry run in 4 with a journal. A real
 // run in 4 with a journal takes the switch on (resuming). True for
 // format 4 with no journal: nothing to do.
 func (r *formatRun) checkFormat() bool {
@@ -286,6 +288,7 @@ func (r *formatRun) checkFormat() bool {
 	}
 	switch {
 	case p.Format == store.ReposFormat && p.Journal == reformat.JournalNone:
+		r.checkJournalLost()
 		return true
 	case p.Format == store.ReposFormat && r.dryRun:
 		r.refuse("format", "a format was cut off in its switch (its journal says %s): run zonewiki format --unserved again to finish it", p.Journal)
@@ -293,14 +296,28 @@ func (r *formatRun) checkFormat() bool {
 		r.resuming = true
 	case p.Format > store.ReposFormat:
 		r.refuse("format", "the wiki is in format %d, which a newer Zonewiki wrote", p.Format)
+	case p.Journal == reformat.JournalSwitch || p.Journal == reformat.JournalDone || (p.Format < store.TabsFormat && p.Journal != reformat.JournalNone):
+		r.refuse("format", "the format's journal says %s, but the wiki's %s says %d, not the %d written before the switch: if it was lost or taken back, write %d into it, then run zonewiki format --unserved again, which finishes the switch; else check the wiki, then remove %s by hand",
+			p.Journal, store.FormatFileName, p.Format, store.ReposFormat, store.ReposFormat, r.journalPath())
 	case p.Format < store.TabsFormat:
 		r.refuse("format", "the wiki is in format %d: start Zonewiki once on it, which takes it to format %d, then format it", p.Format, store.TabsFormat)
-	case p.Journal == reformat.JournalSwitch || p.Journal == reformat.JournalDone:
-		r.refuse("format", "the format's journal says %s, but the wiki is in format %d, which no format leaves: check the wiki, then remove %s by hand", p.Journal, p.Format, r.journalPath())
 	default:
 		r.checkArchive()
 	}
 	return false
+}
+
+// checkJournalLost: in format 4 without a journal, no stage, which a
+// switch removes only after its last rename: a switch cut off whose
+// journal was lost, which the run can't finish and never reads as
+// "formatted already".
+func (r *formatRun) checkJournalLost() {
+	switch there, err := formatThere(r.stageDir()); {
+	case err != nil:
+		r.refuse("format", "%s can't be looked for (%v)", r.stageDir(), err)
+	case there:
+		r.refuse("format", "the wiki is in format %d, but the stage %s is still there and the format's journal %s is gone: a switch was cut off, and without its journal it can't be finished; restore the snapshot taken before the format", store.ReposFormat, r.stageDir(), r.journalPath())
+	}
 }
 
 // checkArchive: no archive of an earlier format where the switch puts
