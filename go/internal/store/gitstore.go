@@ -971,8 +971,12 @@ func (st *Store) mendPackIndex() error {
 
 // historyGit: git's arguments for a read of the repository's own history
 // (usersInHistory, mendPackIndex).
-func (r *repo) historyGit() ([]string, error) {
-	data, err := filepath.Abs(r.dir())
+func (r *repo) historyGit() ([]string, error) { return historyGitAt(r.dir()) }
+
+// historyGitAt: historyGit of the repository at dir (ZoneAuthorsIn's
+// too).
+func historyGitAt(dir string) ([]string, error) {
+	data, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}

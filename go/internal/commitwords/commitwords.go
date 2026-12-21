@@ -352,9 +352,12 @@ var (
 	// in the one repository (P1), so that its head holds every file the
 	// stage lays out; SpaceHistoryStarted: each space's repository's first
 	// commit that the format makes (design-6c 5), its space's key in a
-	// trailer (history.SpaceTrailerKey), so that no two repos share a sha.
+	// trailer (history.SpaceTrailerKey), so that no two repos share a sha;
+	// SpaceAdopted: Zonewiki's commit on the history of a folder zonewiki
+	// space adopt makes a space (design-8 A6), its key in the same trailer.
 	SavedBeforeFormat   = commitWords("Save %s files before the format into one repository per space", aCount)
 	SpaceHistoryStarted = commitWords("Start this space's history")
+	SpaceAdopted        = commitWords("Adopt this folder as a space")
 )
 
 // saidWordings: the entries of commits no page's history reads by kind
@@ -373,7 +376,7 @@ var saidWordings = []Word{
 	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, SpacePagesMovedOut, FileUploaded, TagRenamed, TagMerged,
 	LinksRepointed, MovedLinksPointed, LinkedTo, LinkedToOtherSpace, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
 	PagesReplaced, ExamplesAdded, FormatNoted, TaskFilesMended, MineTabsGiven, ViewsTabsGiven, OwnFilesUntracked,
-	FoldersMoved, FoldersRepointed, SavedBeforeMove, SavedBeforeFormat, SpaceHistoryStarted,
+	FoldersMoved, FoldersRepointed, SavedBeforeMove, SavedBeforeFormat, SpaceHistoryStarted, SpaceAdopted,
 }
 
 // StartsLike: subject starts with w's words before its first slot: a

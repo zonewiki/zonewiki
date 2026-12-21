@@ -1,0 +1,165 @@
+// The staged repository of zonewiki space adopt (design-8 A4-A6): a
+// repository Zonewiki makes itself under .zone/adopt/<n>/repo, which
+// fetches the folder's branch from its skeleton, is checked and gets
+// Zonewiki's commit. Its git runs are the store's operations (the guard
+// of git's argument lists): each names what it does. No git here ever
+// runs in or on the folder adopt takes.
+
+package store
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/history"
+)
+
+// stagedTimeout: how long one git call of a stage may take: the fetch
+// of a whole history.
+const stagedTimeout = time.Hour
+
+// StagedRepo: the staged repository at Dir, its git calls ended with
+// Ctx (a signal's), syncing what git writes where Sync (Config.Sync).
+type StagedRepo struct {
+	Dir  string
+	Ctx  context.Context
+	Sync bool
+}
+
+// TreeEntry: one line of the staged head's listing (ls-tree -r): its
+// mode, type (blob, commit for a gitlink), object id and slash path.
+type TreeEntry struct {
+	Mode, Type, ID, Path string
+}
+
+// run: git in the staged repository with env added, its output; an
+// error naming the git command and what it said where it fails.
+func (s StagedRepo) run(env []string, args ...string) (string, error) {
+	ctx := s.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	res := gitrepo.Repo{Dir: s.Dir, Sync: s.Sync}.Run(ctx, gitrepo.Call{Timeout: stagedTimeout, Env: env}, args...)
+	return res.Stdout, history.GitError(gitVerb(args), res)
+}
+
+// gitVerb: the command of git's arguments args, past the -c pairs and
+// the other switches before it.
+func gitVerb(args []string) string {
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "-c":
+			i++
+		case !strings.HasPrefix(args[i], "-"):
+			return args[i]
+		}
+	}
+	return "git"
+}
+
+// Init: the repository made at Dir (there, empty) with no template (no
+// hooks or config the host's init.templateDir would copy), checked out
+// without symlinks and without line-ending conversion (F13), committing
+// as Zonewiki (setCommitter's), .zone kept out (history.ExcludeState).
+func (s StagedRepo) Init() error {
+	steps := [][]string{{"init", "-q", "--template="}, {"config", "core.symlinks", "false"}, {"config", "core.autocrlf", "false"},
+		{"config", "user.email", "zonewiki@localhost"}, {"config", "user.name", AppName}}
+	for _, args := range steps {
+		if _, err := s.run(nil, args...); err != nil {
+			return err
+		}
+	}
+	history.ExcludeState(s.Dir)
+	return nil
+}
+
+// FetchSkeleton: the branch of the skeleton at skel (adopt.MakeSkeleton,
+// a repository with no config) fetched into the same branch here, every
+// object checked (transfer.fsckObjects), no tag; then HEAD on branch. An
+// error where git refuses an object or the ref's name, or the skeleton's
+// objects are of another hash (SHA-256).
+func (s StagedRepo) FetchSkeleton(skel, branch string) error {
+	ref := "refs/heads/" + branch
+	steps := [][]string{{"check-ref-format", ref}, {"-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--update-head-ok", skel, ref + ":" + ref},
+		{"symbolic-ref", "HEAD", ref}}
+	for _, args := range steps {
+		if _, err := s.run(nil, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ListHead: every blob and gitlink of the head's tree, at any depth.
+func (s StagedRepo) ListHead() ([]TreeEntry, error) {
+	out, err := s.run(nil, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	var entries []TreeEntry
+	for line := range strings.SplitSeq(strings.TrimSuffix(out, "\x00"), "\x00") {
+		meta, rel, ok := strings.Cut(line, "\t")
+		f := strings.Fields(meta)
+		if !ok || len(f) != 3 || rel == "" {
+			return nil, fmt.Errorf("git ls-tree said a line it doesn't write: %q", line)
+		}
+		entries = append(entries, TreeEntry{Mode: f[0], Type: f[1], ID: f[2], Path: rel})
+	}
+	return entries, nil
+}
+
+// ReadBlob: the bytes of the blob id, as stored (no filter, no
+// conversion).
+func (s StagedRepo) ReadBlob(id string) ([]byte, error) {
+	out, err := s.run(nil, "cat-file", "blob", id)
+	return []byte(out), err
+}
+
+// CheckOut: the head's files written into Dir, as reset --hard writes
+// them.
+func (s StagedRepo) CheckOut() error {
+	_, err := s.run(nil, "reset", "-q", "--hard", "HEAD")
+	return err
+}
+
+// CommitAdopted: Zonewiki's commit on the head, with message, the paths
+// add added first (the .gitignore the stage wrote), by Zonewiki at the
+// date at (seconds, UTC) for committer and author, so that a second
+// stage of the same head makes the same sha; no hook (--no-verify, F8),
+// empty where nothing is added. Its sha.
+func (s StagedRepo) CommitAdopted(message string, at int64, add ...string) (string, error) {
+	date := strconv.FormatInt(at, 10) + " +0000"
+	env := []string{"GIT_AUTHOR_NAME=" + AppName, "GIT_AUTHOR_EMAIL=zonewiki@localhost", "GIT_COMMITTER_NAME=" + AppName,
+		"GIT_COMMITTER_EMAIL=zonewiki@localhost", "GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}
+	if len(add) > 0 {
+		if _, err := s.run(nil, append([]string{"add", "--"}, add...)...); err != nil {
+			return "", err
+		}
+	}
+	if _, err := s.run(env, "commit", "-q", "--no-verify", "--allow-empty", "-m", message); err != nil {
+		return "", err
+	}
+	out, err := s.run(nil, "rev-parse", "--verify", "HEAD")
+	return strings.TrimSpace(out), err
+}
+
+// ZoneAuthorsIn: whether a commit of the head's history in the
+// repository at dir is authored by a user of a Zonewiki (…@zone>) or a
+// leaf (…@leaf>), searched as usersInHistory searches (historyGit's
+// switches: no mailmap, no replace refs, no conversion); an error where
+// git fails, never "none" (F3, F10).
+func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {
+	git, err := historyGitAt(dir)
+	if err != nil {
+		return false, err
+	}
+	out, err := StagedRepo{Dir: dir, Ctx: ctx}.run(nil, append(git, "log", "-1", "--author=@zone>", "--author=@leaf>", "--format=%an", "HEAD")...)
+	if err != nil {
+		return false, fmt.Errorf("git can't read the history, to see whether a Zonewiki's user made a commit: %w", err)
+	}
+	return strings.TrimSpace(out) != "", nil
+}

@@ -1,0 +1,100 @@
+package store
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// stagedRepoGit runs git in dir with a test's committer, failing the
+// test where it fails: its output.
+func stagedRepoGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=T", "-c", "user.email=t@x"}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// TestStagedRepoFetchListCommit: a repository staged from another's
+// branch lists its head's entries, reads a blob, checks out and commits
+// as Zonewiki at the date given, so that twice gives one sha.
+func TestStagedRepoFetchListCommit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	src := t.TempDir()
+	stagedRepoGit(t, src, "init", "-q", "-b", "trunk")
+	if err := os.WriteFile(filepath.Join(src, "a b.md"), []byte("text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stagedRepoGit(t, src, "add", "-A")
+	stagedRepoGit(t, src, "commit", "-q", "-m", "one")
+	var shas []string
+	for range 2 {
+		s := StagedRepo{Dir: t.TempDir(), Ctx: context.Background()}
+		if err := s.Init(); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.FetchSkeleton(filepath.Join(src, ".git"), "trunk"); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := s.ListHead()
+		if err != nil || len(entries) != 1 || entries[0].Path != "a b.md" || entries[0].Mode != "100644" || entries[0].Type != "blob" {
+			t.Fatalf("entries %v %v", entries, err)
+		}
+		if b, err := s.ReadBlob(entries[0].ID); err != nil || string(b) != "text\n" {
+			t.Errorf("blob %q %v", b, err)
+		}
+		if err := s.CheckOut(); err != nil {
+			t.Fatal(err)
+		}
+		sha, err := s.CommitAdopted("Adopt\n\nZone-Space: dev", 1700000000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if who := stagedRepoGit(t, s.Dir, "log", "-1", "--format=%an %cn %at"); who != AppName+" "+AppName+" 1700000000" {
+			t.Errorf("commit by %q", who)
+		}
+		shas = append(shas, sha)
+	}
+	if shas[0] != shas[1] {
+		t.Errorf("two commits at one date: %v", shas)
+	}
+	s := StagedRepo{Dir: t.TempDir(), Ctx: context.Background()}
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FetchSkeleton(filepath.Join(src, ".git"), "-bad"); err == nil {
+		t.Error("a bad branch: no error")
+	}
+}
+
+// TestZoneAuthorsIn: a history with a commit by an @zone or an @leaf
+// address says so; one without doesn't; a folder git can't read is an
+// error, never "none".
+func TestZoneAuthorsIn(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for author, want := range map[string]bool{"": false, "alice <alice@zone>": true, "bob <bob@leaf>": true, "carol <carol@zone.example>": false} {
+		dir := t.TempDir()
+		stagedRepoGit(t, dir, "init", "-q")
+		args := []string{"commit", "-q", "--allow-empty", "-m", "a"}
+		if author != "" {
+			args = append(args, "--author", author)
+		}
+		stagedRepoGit(t, dir, args...)
+		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
+		if got, err := ZoneAuthorsIn(context.Background(), dir); got != want || err != nil {
+			t.Errorf("%q: %v %v, want %v", author, got, err, want)
+		}
+	}
+	if _, err := ZoneAuthorsIn(context.Background(), t.TempDir()); err == nil {
+		t.Error("no repository: no error")
+	}
+}
