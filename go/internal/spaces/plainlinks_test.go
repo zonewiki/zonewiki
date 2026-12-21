@@ -2,6 +2,8 @@ package spaces
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -182,5 +184,72 @@ func TestPlainLinksMakePrivateAsksThem(t *testing.T) {
 	mk.plain = nil
 	if _, none := w.makePrivateAsked(mk); none.Digest() == asked.Digest() || strings.Contains(none.Text(), "plain") {
 		t.Errorf("without plain links: %q", none.Text())
+	}
+}
+
+// Make private's write-time yes (privateMoveYes) holds only for the links
+// its question listed (mk.plain): one that listed a link the move doesn't
+// write plain is refused, as one that left out a link it does would be;
+// the list the move writes (none here) has its yes.
+func TestPlainLinksMakePrivateWriteChecksTheList(t *testing.T) {
+	t.Parallel()
+	w := plainLinksWiki(t, map[string]string{"dev/x": "# X\n\n[[/ops/y|Y]]\n"})
+	alice := access.AsUser("alice")
+	mk := makePrivate{from: "dev", to: "~/alice/dev", plain: map[string][]string{"dev/x": {"[[/ops/y|Y]]"}}}
+	if _, err := w.privateMoveYes(alice, mk); err == nil || !strings.Contains(err.Error(), "didn't list") {
+		t.Errorf("a yes to another list of links: %v", err)
+	}
+	mk.plain = nil
+	if _, err := w.privateMoveYes(alice, mk); err != nil {
+		t.Errorf("the list the move writes: %v", err)
+	}
+}
+
+// plainLinksUnreadable makes the page slug of w one that can't be read:
+// a folder where its file was (as root can't read one either).
+func plainLinksUnreadable(t *testing.T, w *spacesTestWiki, slug string) {
+	t.Helper()
+	p := filepath.Join(w.Cfg.Data, filepath.FromSlash(slug)+".md")
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A moving page that can't be read refuses Share… (sharePlain), the
+// write-time yes (movePlainYes) and Make private's check
+// (makePrivateMoveChecked) rather than judge its links as none: no yes,
+// no list.
+func TestPlainLinksUnreadPageRefuses(t *testing.T) {
+	t.Parallel()
+	const folder = "~/alice/journal"
+	w := plainLinksShareWiki(t, map[string]string{folder + "/j": "# J\n\n[[missing]]\n"})
+	alice := access.AsUser("alice")
+	moves, err := w.folderMoves(folder, "team")
+	if err != nil || moves[folder+"/j"] != "team/j" {
+		t.Fatalf("moves %v, %v", moves, err)
+	}
+	// The same read refuses the write-time yes and Make private's check
+	// below, asked of the move into dev, made before, whose links follow
+	// (into ~/alice/<space>, not yet a private space, they don't, and no
+	// page is read: nothing is written plain there).
+	moved, err := w.folderMoves(folder, "dev")
+	if err != nil || moved[folder+"/j"] != "dev/j" {
+		t.Fatalf("moves %v, %v", moved, err)
+	}
+	plainLinksUnreadable(t, w, folder+"/j")
+	sp := people.Space{Name: "team", Title: "Team", Entries: []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob"}}}
+	if plain, err := w.sharePlain(alice, sp, moves); err == nil {
+		t.Errorf("Share… judged an unread page: %q", plain)
+	}
+
+	if yes, err := w.movePlainYes(alice, moved, nil); err == nil {
+		t.Errorf("a yes over an unread page: %q", yes)
+	}
+	mk := makePrivate{moves: moved}
+	if err := w.makePrivateMoveChecked(alice, &mk); err == nil || mk.plain != nil {
+		t.Errorf("Make private checked an unread page: %v, %q", err, mk.plain)
 	}
 }
