@@ -523,6 +523,35 @@ func TestCloneNotServedQuotesNoRequest(t *testing.T) {
 	}
 }
 
+// A deepen or deepen-since whose argument isn't a number as git takes
+// it is refused before git runs (git would echo it in its stderr, and
+// that goes to the log), naming the kind, never the argument; one git
+// takes is passed on.
+func TestCloneDeepenArgs(t *testing.T) {
+	id := strings.Repeat("a", 40)
+	for _, l := range []string{"deepen 1", "deepen 2147483647", "deepen-since 1", "deepen-since 1700000000"} {
+		if _, err := cloneRequest(pktLine("want "+id+"\n") + pktLine(l+"\n") + "0000"); err != nil {
+			t.Errorf("%q: %v", l, err)
+		}
+	}
+	for _, l := range []string{"deepen", "deepen ", "deepen 0", "deepen -1", "deepen +1", "deepen 01", "deepen 0x10",
+		"deepen 2147483648", "deepen 1 secret-word", "deepen secret-word", "deepen-since 0", "deepen-since -5",
+		"deepen-since 99999999999999999999", "deepen-since 1 secret-word", "deepen-since secret-word"} {
+		_, err := cloneRequest(pktLine("want "+id+"\n") + pktLine(l+"\n") + "0000")
+		if err == nil || strings.Contains(err.Error(), "secr") || strings.Contains(err.Error(), "word") ||
+			!strings.Contains(err.Error(), `"deepen`) {
+			t.Errorf("%q: %v", l, err)
+		}
+	}
+	st, main, _, _ := cloneStore(t)
+	tip := cloneGit(t, main.dir(), "rev-parse", "HEAD")
+	var out bytes.Buffer
+	n, err := st.ClonePack(t.Context(), "main", pktLine("want "+tip+"\n")+pktLine("deepen 1 clone of \"x\", done\n")+"0000", &out)
+	if !errors.Is(err, ErrCloneNotServed) || n != 0 || out.Len() != 0 || strings.Contains(err.Error(), "clone of") {
+		t.Errorf("crafted deepen: %d %q %v", n, out.String(), err)
+	}
+}
+
 // cloneFailingWriter: a writer that takes ok bytes, then fails.
 type cloneFailingWriter struct{ ok int }
 

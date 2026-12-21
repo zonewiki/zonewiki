@@ -138,7 +138,7 @@ var cloneCaps = map[string]bool{
 // served there (cloneServedWords), flushed telling whether a flush came
 // before it.
 func cloneServed(line string, flushed bool) (string, error) {
-	word, _, _ := strings.Cut(line, " ")
+	word, arg, _ := strings.Cut(line, " ")
 	before, ok := cloneServedWords[word]
 	switch {
 	case line == "":
@@ -147,6 +147,8 @@ func cloneServed(line string, flushed bool) (string, error) {
 		return "", errors.New("the request has a line of a kind git doesn't send")
 	case !ok || before == flushed || (word == "done" && line != "done"):
 		return "", fmt.Errorf("the request asks %q, which isn't served there", word)
+	case (word == "deepen" || word == "deepen-since") && !cloneDeepenArg(word, arg):
+		return "", fmt.Errorf("the request asks %q with what git doesn't take as its number", word)
 	case word == "want":
 		f := strings.Fields(line)
 		kept := slices.Clone(f[:min(2, len(f))]) // "want" and the id
@@ -158,6 +160,20 @@ func cloneServed(line string, flushed bool) (string, error) {
 		return strings.Join(kept, " "), nil
 	}
 	return line, nil
+}
+
+// cloneDeepenArg: whether arg is what git takes as the number of word, a
+// deepen (a depth, a positive int) or a deepen-since (a time, seconds
+// since 1970, not 0): decimal digits only, without a leading zero (git
+// reads 010 as octal) or a sign. Git dies on any other echoing the
+// line, and its stderr goes to the log: what the request said would.
+func cloneDeepenArg(word, arg string) bool {
+	size := 32 // git's depth is an int
+	if word == "deepen-since" {
+		size = 64
+	}
+	n, err := strconv.ParseInt(arg, 10, size)
+	return err == nil && n > 0 && arg == strconv.FormatInt(n, 10)
 }
 
 // clonePkt: the first pkt-line of rest, its text without the newline

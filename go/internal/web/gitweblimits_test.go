@@ -198,7 +198,8 @@ func TestGitDoorPackRefusedErr(t *testing.T) {
 // One log line per pack (who, through which connection, which store,
 // bytes, seconds, how it ended), one per failed run, none for a refusal
 // (401, 404, an ended space) or an advertisement; never a token, the
-// Authorization header or what the request's body said.
+// Authorization header or what the request's body said (a want's id, a
+// deepen's argument, which git would echo).
 func TestGitDoorLogLines(t *testing.T) {
 	d := gitDoorWiki(t)
 	body, tip := gitLimitsWant(t, d, "dev")
@@ -220,9 +221,13 @@ func TestGitDoorLogLines(t *testing.T) {
 	logged = serverStateStderr(t, func() {
 		d.do("POST", "/git/dev/git-upload-pack", grant.Access, gitDoorPackType, body)
 		d.do("POST", "/git/dev/git-upload-pack", "alice-token", gitDoorPackType, gitLimitsPkt("want secret-word\n")+"0000")
+		deepen := gitLimitsPkt("want "+tip+" ofs-delta shallow\n") + gitLimitsPkt("deepen 1 secret-word, done\n") + "0000"
+		if w := d.do("POST", "/git/dev/git-upload-pack", "alice-token", gitDoorPackType, deepen); strings.Contains(w.Body.String(), "secret") {
+			t.Errorf("a crafted deepen's answer: %q", w.Body)
+		}
 	})
 	lines := gitLimitsLines(logged)
-	if len(lines) != 2 || !strings.Contains(lines[0], `clone of "dev" by "alice" via "Claude": `) ||
+	if len(lines) != 3 || !strings.Contains(lines[2], `"deepen"`) || !strings.Contains(lines[0], `clone of "dev" by "alice" via "Claude": `) ||
 		!strings.Contains(lines[0], " bytes in ") || !strings.HasSuffix(lines[0], ", done") ||
 		!strings.Contains(lines[1], `clone of "dev" by "alice": `) || !strings.Contains(lines[1], "a want the branch doesn't reach") {
 		t.Errorf("two packs logged:\n%s", logged)
