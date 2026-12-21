@@ -1,0 +1,370 @@
+package store
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"zonewiki/internal/storage"
+)
+
+// cloneStore: perRepoStore's main and dev with their history set up,
+// main's with a second commit on its branch, and main's branch.
+func cloneStore(t *testing.T) (st *Store, main, dev *repo, branch string) {
+	t.Helper()
+	st, main, dev = perRepoStore(t, true)
+	cloneGit(t, main.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "second")
+	return st, main, dev, cloneGit(t, main.dir(), "symbolic-ref", "HEAD")
+}
+
+// cloneGit: git run in dir with the test's own config left out, its
+// output trimmed; the test fails where git does.
+func cloneGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir, cmd.Env = dir, cloneClientEnv()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// cloneClientEnv: the environment of a git the test runs, without the
+// user's config and without asking for a password.
+func cloneClientEnv() []string {
+	return append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
+}
+
+// cloneObjects: the ids of `git rev-list --objects` args in dir, sorted.
+func cloneObjects(t *testing.T, dir string, args ...string) []string {
+	t.Helper()
+	var ids []string
+	for _, line := range strings.Split(cloneGit(t, dir, append([]string{"rev-list", "--objects"}, args...)...), "\n") {
+		if id, _, _ := strings.Cut(line, " "); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// cloneDecoys: main given what a clone must not carry: another branch, a
+// tag, a note, a stash-like ref and a commit no ref reaches, each with a
+// file of its own, and config that would advertise or serve them.
+func cloneDecoys(t *testing.T, main *repo) {
+	t.Helper()
+	d := main.dir()
+	mk := func(name string) string {
+		blob := cloneGitIn(t, d, name+"\n", "hash-object", "-w", "--stdin")
+		tree := cloneGitIn(t, d, "100644 blob "+blob+"\t"+name+".md\n", "mktree")
+		return cloneGit(t, d, "-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", tree, "-m", name)
+	}
+	cloneGit(t, d, "update-ref", "refs/heads/other", mk("other"))
+	cloneGit(t, d, "update-ref", "refs/tags/secret", mk("tagged"))
+	cloneGit(t, d, "update-ref", "refs/notes/commits", mk("note"))
+	cloneGit(t, d, "update-ref", "refs/stash", mk("stash"))
+	mk("unreachable")
+	for _, kv := range [][2]string{
+		{"uploadpack.allowAnySHA1InWant", "true"}, {"uploadpack.allowReachableSHA1InWant", "true"},
+		{"uploadpack.allowTipSHA1InWant", "true"}, {"uploadpack.allowFilter", "true"},
+		{"uploadpack.hideRefs", "!refs/tags/"}, {"transfer.hideRefs", "!refs/heads/other"},
+	} {
+		cloneGit(t, d, "config", "--add", kv[0], kv[1])
+	}
+}
+
+// cloneGitIn: cloneGit with in on git's stdin.
+func cloneGitIn(t *testing.T, dir, in string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir, cmd.Env, cmd.Stdin = dir, cloneClientEnv(), strings.NewReader(in)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// cloneFetch: what ClonePack gives for a v0 want of tip with no haves
+// (no side-band, so the pack follows git's NAK bare), its objects
+// indexed by git in a repository of their own: their ids, sorted. The
+// HTTP around it is the door's, whose test clones with git itself.
+func cloneFetch(t *testing.T, st *Store, key storage.StoreKey, tip string) []string {
+	t.Helper()
+	var out bytes.Buffer
+	body := pktLine("want "+tip+" ofs-delta\n") + "0000" + pktLine("done\n")
+	if _, err := st.ClonePack(t.Context(), key, body, &out); err != nil {
+		t.Fatal(err)
+	}
+	pack, ok := strings.CutPrefix(out.String(), "0008NAK\n")
+	if !ok {
+		t.Fatalf("ClonePack answered %q, want NAK and a pack", out.String()[:min(out.Len(), 200)])
+	}
+	to := t.TempDir()
+	cloneGit(t, to, "init", "-q")
+	cloneGitIn(t, to, pack, "index-pack", "--stdin")
+	ids := strings.Fields(cloneGit(t, to, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"))
+	slices.Sort(ids)
+	return ids
+}
+
+// The pack holds exactly the objects main's branch reaches, though main
+// holds another branch, a tag, a note, a stash and an unreachable commit
+// and its config would serve them; after a new commit, the new tip's.
+func TestCloneEqualsBranch(t *testing.T) {
+	st, main, _, branch := cloneStore(t)
+	cloneDecoys(t, main)
+	for range 2 {
+		tip := cloneGit(t, main.dir(), "rev-parse", branch)
+		if got, want := cloneFetch(t, st, "main", tip), cloneObjects(t, main.dir(), branch); !slices.Equal(got, want) {
+			t.Errorf("the pack's objects\n%v\nwant the branch's\n%v", got, want)
+		}
+		cloneGit(t, main.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "next")
+	}
+}
+
+// cloneRefNames: the refs a v0 advertisement (CloneRefs' answer) names,
+// after its service header.
+func cloneRefNames(t *testing.T, adv string) []string {
+	t.Helper()
+	head := "001e# service=git-upload-pack\n0000"
+	rest, ok := strings.CutPrefix(adv, head)
+	if !ok {
+		t.Fatalf("advertisement %q: no service header", adv)
+	}
+	var names []string
+	for _, pkt := range strings.Split(rest, "\n") {
+		if len(pkt) < 4+41 {
+			continue
+		}
+		name, _, _ := strings.Cut(pkt[4+41:], "\x00")
+		names = append(names, name)
+	}
+	return names
+}
+
+// The advertisement names HEAD and main's branch and nothing else, the
+// repository's own hideRefs and allow settings losing to the clone's.
+func TestCloneRefsAdvertisesOneBranch(t *testing.T) {
+	st, main, _, branch := cloneStore(t)
+	cloneDecoys(t, main)
+	var out bytes.Buffer
+	n, err := st.CloneRefs(t.Context(), "main", &out)
+	if err != nil || n != int64(out.Len()) {
+		t.Fatalf("CloneRefs: %d, %v (wrote %d)", n, err, out.Len())
+	}
+	if got := cloneRefNames(t, out.String()); !slices.Equal(got, []string{"HEAD", branch}) {
+		t.Errorf("advertised %q, want HEAD and %s\n%q", got, branch, out.String())
+	}
+	if !strings.Contains(out.String(), "symref=HEAD:"+branch) || strings.Contains(out.String(), "allow-tip-sha1-in-want") || strings.Contains(out.String(), "filter") {
+		t.Errorf("capabilities:\n%q", out.String())
+	}
+}
+
+// Whatever GIT_PROTOCOL the server was started with (version=2 here, in
+// a run of this test's binary of its own), the advertisement is v0; the
+// same git asked without the clone's settings speaks v2, so the run
+// shows what it means to.
+func TestCloneRefsV0WhateverServerSays(t *testing.T) {
+	if os.Getenv("ZONE_CLONE_V2_SERVER") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestCloneRefsV0WhateverServerSays$", "-test.count=1", "-test.v")
+		cmd.Env = append(os.Environ(), "ZONE_CLONE_V2_SERVER=1", "GIT_PROTOCOL=version=2")
+		out, err := cmd.CombinedOutput()
+		if strings.Contains(string(out), "--- SKIP") {
+			t.Skip(string(out))
+		}
+		if err != nil || !strings.Contains(string(out), "--- PASS") {
+			t.Fatalf("the run with GIT_PROTOCOL=version=2: %v\n%s", err, out)
+		}
+		return
+	}
+	st, main, _, _ := cloneStore(t)
+	if plain := cloneGit(t, main.dir(), "upload-pack", "--stateless-rpc", "--http-backend-info-refs", "."); !strings.Contains(plain, "version 2") {
+		t.Fatalf("git without the clone's settings speaks %q, want v2", plain)
+	}
+	var out bytes.Buffer
+	if _, err := st.CloneRefs(t.Context(), "main", &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "version 2") || !strings.Contains(out.String(), " HEAD\x00") {
+		t.Errorf("advertisement %q, want v0", out.String())
+	}
+}
+
+// upload-pack serves the git folder it is named, not the one GIT_DIR
+// names (every call is given its Dir's): so cloneRun names it, and a
+// git that would serve GIT_DIR's would show here.
+func TestCloneServesTheNamedFolder(t *testing.T) {
+	_, main, dev, _ := cloneStore(t)
+	cmd := exec.Command("git", "upload-pack", "--strict", "--stateless-rpc", "--http-backend-info-refs", filepath.Join(main.dir(), ".git"))
+	cmd.Dir = dev.dir()
+	cmd.Env = append(cloneClientEnv(), "GIT_PROTOCOL=version=0", "GIT_DIR="+filepath.Join(dev.dir(), ".git"), "GIT_WORK_TREE="+dev.dir())
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mainHead, devHead := cloneGit(t, main.dir(), "rev-parse", "HEAD"), cloneGit(t, dev.dir(), "rev-parse", "HEAD"); !strings.Contains(string(out), mainHead) || strings.Contains(string(out), devHead) {
+		t.Errorf("advertised %q, want main's HEAD %s, not dev's %s", out, mainHead, devHead)
+	}
+}
+
+// cloneRefusedBoth: both operations of key refused with want, nothing
+// written by either.
+func cloneRefusedBoth(t *testing.T, st *Store, key storage.StoreKey, want error) {
+	t.Helper()
+	var out bytes.Buffer
+	if n, err := st.CloneRefs(t.Context(), key, &out); !errors.Is(err, want) || n != 0 || out.Len() != 0 {
+		t.Errorf("CloneRefs(%q): %d, %v, wrote %q; want %v and nothing", key, n, err, out.String(), want)
+	}
+	if n, err := st.ClonePack(t.Context(), key, "0000", &out); !errors.Is(err, want) || n != 0 || out.Len() != 0 {
+		t.Errorf("ClonePack(%q): %d, %v, wrote %q; want %v and nothing", key, n, err, out.String(), want)
+	}
+}
+
+// A HEAD that names no branch with a commit is refused, never read as
+// a default branch: detached, a ref outside refs/heads/, an unborn
+// branch, one git can't read.
+func TestCloneRefusesHeadNotABranch(t *testing.T) {
+	for name, head := range map[string]func(main *repo) string{
+		"detached":    func(m *repo) string { return cloneGit(t, m.dir(), "rev-parse", "HEAD") + "\n" },
+		"a tag":       func(*repo) string { return "ref: refs/tags/v1\n" },
+		"refs/heads/": func(*repo) string { return "ref: refs/heads/\n" },
+		"unborn":      func(*repo) string { return "ref: refs/heads/none\n" },
+		"unreadable":  func(*repo) string { return "garbage\n" },
+		"a loop":      func(*repo) string { return "ref: HEAD\n" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, _, _ := cloneStore(t)
+			if name == "a tag" {
+				cloneGit(t, main.dir(), "tag", "v1")
+			}
+			if err := os.WriteFile(filepath.Join(main.dir(), ".git", "HEAD"), []byte(head(main)), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			cloneRefusedBoth(t, st, "main", ErrCloneRefused)
+		})
+	}
+}
+
+// A repository that takes objects or refs from another one is refused:
+// alternates, http-alternates, a commondir, a .git that is a gitfile or
+// a link, and one whose objects/info can't be looked in.
+func TestCloneRefusesBorrowedObjects(t *testing.T) {
+	put := func(t *testing.T, p, s string) {
+		if err := os.WriteFile(p, []byte(s), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, borrow := range map[string]func(t *testing.T, gd, devGD string){
+		"alternates": func(t *testing.T, gd, devGD string) {
+			put(t, filepath.Join(gd, "objects/info/alternates"), devGD+"/objects\n")
+		},
+		"http-alternates": func(t *testing.T, gd, _ string) {
+			put(t, filepath.Join(gd, "objects/info/http-alternates"), "http://x/\n")
+		},
+		"commondir": func(t *testing.T, gd, devGD string) { put(t, filepath.Join(gd, "commondir"), devGD+"\n") },
+		"a gitfile": func(t *testing.T, gd, devGD string) {
+			if err := os.RemoveAll(gd); err != nil {
+				t.Fatal(err)
+			}
+			put(t, gd, "gitdir: "+devGD+"\n")
+		},
+		"a link": func(t *testing.T, gd, devGD string) {
+			if err := os.RemoveAll(gd); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(devGD, gd); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"unreadable alternates": func(t *testing.T, gd, devGD string) {
+			put(t, filepath.Join(gd, "objects/info/alternates"), devGD+"/objects\n")
+			if err := os.Chmod(filepath.Join(gd, "objects/info/alternates"), 0); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"objects/info unreadable": func(t *testing.T, gd, _ string) {
+			info := filepath.Join(gd, "objects/info")
+			if err := os.Chmod(info, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(info, 0o755) })
+			if _, err := os.Lstat(filepath.Join(info, "alternates")); errors.Is(err, os.ErrNotExist) {
+				t.Skip("this user looks into a folder without permissions (root)")
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := cloneStore(t)
+			if err := os.MkdirAll(filepath.Join(main.dir(), ".git/objects/info"), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			borrow(t, filepath.Join(main.dir(), ".git"), filepath.Join(dev.dir(), ".git"))
+			cloneRefusedBoth(t, st, "main", ErrCloneRefused)
+		})
+	}
+}
+
+// A key not in the wiki's table is not there, in any spelling of one
+// that is, the wiki's own folder too; and so is a listed folder that
+// has no .git yet.
+func TestCloneRefusesUnlistedKey(t *testing.T) {
+	st, _, _, _ := cloneStore(t)
+	for _, key := range []storage.StoreKey{"", "nope", "Main", "main.git", "main/", "/main", "main/.git", "~/alice/home"} {
+		cloneRefusedBoth(t, st, key, ErrCloneNotThere)
+	}
+	bare, _, _ := perRepoStore(t, false)
+	cloneRefusedBoth(t, bare, "main", ErrCloneNotThere)
+	whole := testStore(t, nil)
+	whole.Cfg.Caps.History = true
+	if err := whole.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	cloneRefusedBoth(t, whole, "", ErrCloneNotThere)
+}
+
+// The refusal is the service header, a flush and one ERR pkt, byte for
+// byte, why on one line. (That git prints it as its remote error is the
+// door's test, which clones with git over HTTP.)
+func TestCloneRefusedPkt(t *testing.T) {
+	var out bytes.Buffer
+	if err := CloneRefused(&out, "this space's\nhistory can't be cloned now"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "001e# service=git-upload-pack\n0000" + "0031ERR this space's history can't be cloned now\n"; out.String() != want {
+		t.Errorf("CloneRefused wrote %q, want %q", out.String(), want)
+	}
+}
+
+// cloneFailingWriter: a writer that takes ok bytes, then fails.
+type cloneFailingWriter struct{ ok int }
+
+var errCloneGone = errors.New("the client is gone")
+
+func (w *cloneFailingWriter) Write(p []byte) (int, error) {
+	if len(p) > w.ok {
+		n := w.ok
+		w.ok = 0
+		return n, errCloneGone
+	}
+	w.ok -= len(p)
+	return len(p), nil
+}
+
+// A write that fails (the client gone) stops git and is the error, with
+// the bytes that went out; it is never an answer sent whole.
+func TestCloneStopsOnWriteError(t *testing.T) {
+	st, _, _, _ := cloneStore(t)
+	for _, ok := range []int{0, 10, 40} {
+		n, err := st.CloneRefs(t.Context(), "main", &cloneFailingWriter{ok: ok})
+		if !errors.Is(err, errCloneGone) || n != int64(ok) {
+			t.Errorf("after %d bytes: %d, %v; want the write's error", ok, n, err)
+		}
+	}
+}

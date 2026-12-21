@@ -30,6 +30,9 @@ var storeForDoors = []string{
 	// and the cut-off check a start and the settings commands share.
 	"FormatProgress", "ReadFormatProgress", "FormatCutOffIn", "FormatJournalName", "FormatStageDirName", "FormatArchiveDirName",
 	"FormatJournalNone", "FormatJournalStage", "FormatJournalSwitch", "FormatJournalDone",
+	// The /git/ door's (step 9): the refusal it writes, and the errors of
+	// CloneRefs and ClonePack it tells apart (constants, told by errors.Is).
+	"CloneRefused", "ErrCloneNotThere", "ErrCloneRefused",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,
