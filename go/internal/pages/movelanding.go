@@ -48,7 +48,7 @@ import (
 // the links of every other place are re-pointed (where every reader sees
 // where the pages went: LinksInto), one landing of Zonewiki's a place,
 // "Re-point links to repointTo", or where repointTo lies in another
-// store than the place, words that name nothing (landTheirs,
+// space than the place, words that name nothing (landTheirs,
 // repointedSaid): who reads a place learns nothing of another.
 // Where the move's files lie in several stores (its old names in one,
 // its new in another), across says each store's part (store.Sequence's
@@ -191,11 +191,19 @@ func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Seq
 // new lie in different stores (store.Sequence's Say): the part that
 // takes the old files away (in oldKey's store) says lossMessage, the
 // one that gains the new (in newKey's) gainMessage: each names a name of
-// its own store alone.
+// its own store alone. oldOK, newOK: the store keeps the name at all (a
+// name in no store is never in one store with another, though its key
+// "" is SQLite's one store's: HistoryAcrossRefused refuses it).
+// On git's SpaceStores a store is a space, so no commit in one space's
+// history names a rel of another. SQLite keeps every space in its one
+// store (as format 1-3's OneStore): a move between spaces lands as one
+// commit in its own words, naming both, and what a reader is shown of
+// it is the doors' (CommitSaid, partSaid, HideNames), never the store's.
 type movedAcross struct {
 	old                      string // the old name (a page's slug, a folder's)
 	lossMessage, gainMessage string
 	oldKey, newKey           storage.StoreKey
+	oldOK, newOK             bool
 }
 
 // movedAcross: the words of a move of old (a page's slug, or a folder's
@@ -211,11 +219,12 @@ func (pg *Pages) movedAcross(folder bool, old, new, suffix string) *movedAcross 
 
 // movedAcrossSaid: the words of a move of old (a page's slug, a
 // folder's) to new whose parts say away and here, its stores asked of
-// the store (StoreOf: on SQLite both the one store "").
+// the store (StoreOf: on SQLite both the one store "", a move between
+// spaces one commit there, its readers' words the doors': movedAcross).
 func (pg *Pages) movedAcrossSaid(old, new, away, here string) *movedAcross {
-	oldKey, _, _ := pg.StoreOf(old + "/.")
-	newKey, _, _ := pg.StoreOf(new + "/.")
-	return &movedAcross{old: old, lossMessage: away, gainMessage: here, oldKey: oldKey, newKey: newKey}
+	oldKey, _, oldOK := pg.StoreOf(old + "/.")
+	newKey, _, newOK := pg.StoreOf(new + "/.")
+	return &movedAcross{old: old, lossMessage: away, gainMessage: here, oldKey: oldKey, newKey: newKey, oldOK: oldOK, newOK: newOK}
 }
 
 // says: p is a part a's words are for: the one that only takes files
@@ -622,10 +631,13 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 // repointedSaid: the subject of Zonewiki's landing that re-points the
 // links of the file rel to pages that went to to (a page's slug, a
 // folder's with its "/"): LinksRepointed, which names to, where to lies
-// in rel's store (place.StoreOf under the wiki's layout, the store's one
-// mapping: always under OneStore); else MovedLinksPointed, which names
-// nothing: a commit names only rels of the store it lands in, and where
-// either's store can't be told, nothing.
+// in rel's space (place.StoreOf under the wiki's layout: who reads rel's
+// history; always one under OneStore); else MovedLinksPointed, which
+// names nothing: a commit that re-points names only rels of the space
+// it lands in, and where either's space can't be told, nothing. A
+// question of spaces, not of where bytes are kept: never the store's
+// StoreOf, whose one SQLite store holds every space. (The move's own
+// commit there names both spaces: movedAcross.)
 func repointedSaid(l place.StoreLayout, rel, to string) string {
 	key, _, ok := place.StoreOf(l, rel)
 	toKey, _, toOK := place.StoreOf(l, strings.TrimSuffix(to, "/")+"/.")

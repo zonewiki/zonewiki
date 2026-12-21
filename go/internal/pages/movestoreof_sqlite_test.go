@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
 // On SQLite, which keeps the wiki whole in its one store "", a page
@@ -29,5 +30,25 @@ func TestOnSQLiteAPageMovesFromMainToDev(t *testing.T) {
 	}
 	if got := storePage(cn, "main/a.md"); got != "" {
 		t.Errorf("main/a is still there: %q", got)
+	}
+}
+
+// On SQLite, a move to a name no space keeps (one under spaces/, the
+// spaces' own folder) is refused by the move's own checks, before its
+// question and before anything is committed: a rel in no store is
+// never "in one store" with a space's, though both keys are "".
+func TestOnSQLiteAMoveToNoSpaceIsRefusedFirst(t *testing.T) {
+	cn := writersOnSQLite(t)
+	if err := cn.StartFolder(cn.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range [][2]string{{"main/a", "spaces/a"}, {"spaces/a", "main/a"}} {
+		err := cn.HistoryAcrossRefused(m[0], m[1])
+		if _, ok := refusal.RefusalOf(err); !ok {
+			t.Errorf("%s to %s: %v, want a refusal", m[0], m[1], err)
+		}
+	}
+	if err := cn.HistoryAcrossRefused("main/a", "dev/a"); err != nil {
+		t.Errorf("main/a to dev/a: %v, want none", err)
 	}
 }

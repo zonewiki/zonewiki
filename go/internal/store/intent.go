@@ -199,7 +199,7 @@ func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 	}
 	if !slices.Contains(keys, key) {
 		oplog.Logf("a sequence refused: %q is none of the wiki's stores", key)
-		return refusal.Refuse(msgSequenceNoStore)
+		return refusal.Refuse(MsgSequenceNoStore)
 	}
 	r := st.repoOf(key)
 	r.setUp.Lock()

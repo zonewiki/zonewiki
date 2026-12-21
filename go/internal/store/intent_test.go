@@ -591,7 +591,7 @@ func TestSequenceNoHistoryRefusedNothingWritten(t *testing.T) {
 func TestSequenceHistoryRefusedNoSuchStore(t *testing.T) {
 	st, _, _, _ := routedStore(t)
 	err := st.SequenceHistoryRefused("nowhere")
-	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != msgSequenceNoStore.With().String() {
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != MsgSequenceNoStore.With().String() {
 		t.Errorf("%v, want refused as no such store", err)
 	}
 	if _, made := st.repos.by["nowhere"]; made {

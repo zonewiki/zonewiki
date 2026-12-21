@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // CheckRename: why user can't rename slug to newSlug, if not; else the
@@ -68,10 +69,18 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 // HistoryAcrossRefused: the refusal of a move of old (a page's slug, a
 // folder's) to new where they lie in different stores and one of them
 // keeps no history (store.SequenceHistoryRefused): asked with the move's
-// other checks, before its question, so the dialog says it; nil within
-// one store.
+// other checks, before its question, so the dialog says it; a refusal
+// too where either is in no store (store.MsgSequenceNoStore, on SQLite
+// as on git, before anything is committed); nil within one store. On
+// SQLite every space is in the one store, so a move between spaces
+// passes and lands as one commit naming both (movedAcross: the doors
+// hide what a reader may not see, as under format 1-3's OneStore).
 func (pg *Pages) HistoryAcrossRefused(old, new string) error {
 	a := pg.movedAcross(false, old, new, "")
+	if !a.oldOK || !a.newOK {
+		oplog.Logf("a move refused: %q or %q is in none of the wiki's stores", old, new)
+		return refusal.Refuse(store.MsgSequenceNoStore)
+	}
 	if a.oldKey == a.newKey {
 		return nil
 	}
