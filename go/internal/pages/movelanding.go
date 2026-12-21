@@ -197,8 +197,9 @@ func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Seq
 // On git's SpaceStores a store is a space, so no commit in one space's
 // history names a rel of another. SQLite keeps every space in its one
 // store (as format 1-3's OneStore): a move between spaces lands as one
-// commit in its own words, naming both, and what a reader is shown of
-// it is the doors' (CommitSaid, partSaid, HideNames), never the store's.
+// commit in its own words, which name both, the store landing them with
+// every space's name taken out (store's otherStoresNamed); what a reader
+// is shown of it is the doors' (CommitSaid, partSaid, HideNames).
 type movedAcross struct {
 	old                      string // the old name (a page's slug, a folder's)
 	lossMessage, gainMessage string
@@ -220,7 +221,7 @@ func (pg *Pages) movedAcross(folder bool, old, new, suffix string) *movedAcross 
 // movedAcrossSaid: the words of a move of old (a page's slug, a
 // folder's) to new whose parts say away and here, its stores asked of
 // the store (StoreOf: on SQLite both the one store "", a move between
-// spaces one commit there, its readers' words the doors': movedAcross).
+// spaces one commit there: movedAcross).
 func (pg *Pages) movedAcrossSaid(old, new, away, here string) *movedAcross {
 	oldKey, _, oldOK := pg.StoreOf(old + "/.")
 	newKey, _, newOK := pg.StoreOf(new + "/.")
@@ -637,7 +638,7 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 // it lands in, and where either's space can't be told, nothing. A
 // question of spaces, not of where bytes are kept: never the store's
 // StoreOf, whose one SQLite store holds every space. (The move's own
-// commit there names both spaces: movedAcross.)
+// commit there is one for both spaces: movedAcross.)
 func repointedSaid(l place.StoreLayout, rel, to string) string {
 	key, _, ok := place.StoreOf(l, rel)
 	toKey, _, toOK := place.StoreOf(l, strings.TrimSuffix(to, "/")+"/.")

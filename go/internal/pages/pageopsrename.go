@@ -73,8 +73,9 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 // too where either is in no store (store.MsgSequenceNoStore, on SQLite
 // as on git, before anything is committed); nil within one store. On
 // SQLite every space is in the one store, so a move between spaces
-// passes and lands as one commit naming both (movedAcross: the doors
-// hide what a reader may not see, as under format 1-3's OneStore).
+// passes and lands as one commit (movedAcross: the store takes the
+// spaces' names out of its words, and the doors hide what a reader may
+// not see, as under format 1-3's OneStore).
 func (pg *Pages) HistoryAcrossRefused(old, new string) error {
 	a := pg.movedAcross(false, old, new, "")
 	if !a.oldOK || !a.newOK {

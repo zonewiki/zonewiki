@@ -457,8 +457,12 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // uncommitted changes are committed first, one commit per author and
 // co-writers (the draft's Writers: its last the author, the rest, in any
 // order, the co-writers store.Store.LandWrites names, so no version names
-// one who wrote none of its pages), and per store (place.StoreOf: a
-// commit lands in one store), as "Save <what>". Returns how many were; a
+// one who wrote none of its pages), and per store (the store's StoreOf:
+// a commit lands in one store; on git's SpaceStores a store per space,
+// on SQLite the one store for every space, so one commit there may hold
+// drafts of several spaces, naming no rel, and the doors that show it
+// say each reader its part: pages' CommitSaid, as under format 1-3's
+// OneStore), as "Save <what>". Returns how many were; a
 // commit that fails stops the write, and so does a git that can't say
 // which are pending or who wrote them: the write's own commit would take
 // their text as its author's. A commit lands in its store alone, so one

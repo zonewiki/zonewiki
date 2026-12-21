@@ -660,10 +660,13 @@ func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, 
 }
 
 // linkToSaid: the action pointLinksOp's commit says before the page on's
-// name: LinkedTo, which names target, where target lies in on's store
-// (place.StoreOf under l, always under OneStore); else LinkedToOtherSpace,
-// which names nothing: a commit names only rels of the store it lands in,
-// and where either's store can't be told, nothing.
+// name: LinkedTo, which names target, where target lies in on's space
+// (place.StoreOf under l: who reads on's history; always one under
+// OneStore); else LinkedToOtherSpace, which names nothing: this commit
+// names only rels of the space it lands in, and where either's space
+// can't be told, nothing. A question of spaces, not of where bytes are
+// kept: never the store's StoreOf, whose one SQLite store holds every
+// space (there a move's own commit is one for both: movedAcross).
 func linkToSaid(l place.StoreLayout, on, target string) string {
 	key, _, ok := place.StoreOf(l, on)
 	toKey, _, toOK := place.StoreOf(l, target)
