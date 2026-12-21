@@ -366,8 +366,9 @@ func lossesAfter(parts []seqPart, i int) []int {
 // asked before the first does: room for all of l's adds (CheckRoom,
 // unless it AsksNoRoom), each part's co-writers named (coWriterLines),
 // each part's message, with those co-writers' lines, naming no rel of
-// another store than the part's (otherStoresRefused: LandWrites logs it
-// once, as it lands), so a later part's refusal lands no part before it.
+// another store than the part's where the wiki refuses that
+// (otherStoresRefused; elsewhere LandWrites replaces such a name as it
+// lands), so a later part's refusal lands no part before it.
 func (st *Store) sequenceAsked(l Landing, parts []seqPart) error {
 	if !l.AsksNoRoom {
 		if err := st.CheckRoom(addedBytes(l)); err != nil {
@@ -379,7 +380,7 @@ func (st *Store) sequenceAsked(l Landing, parts []seqPart) error {
 		if err != nil {
 			return err
 		}
-		if _, err := st.otherStoresRefused(history.WithTrailers(p.l.Message, lines), p.Key); err != nil {
+		if err := st.otherStoresRefused(history.WithTrailers(p.l.Message, lines), p.Key); err != nil {
 			return err
 		}
 	}

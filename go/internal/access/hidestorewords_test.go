@@ -89,7 +89,7 @@ func TestHiddenAsGroupPageOnSpaceStores(t *testing.T) {
 		"dev/plan.md": "a group's page", "~/alice/journal/plan.md": "a private page", "main/x.md": "a private page",
 		"dev/_tasks/files/t1/a.png": "a task's file", "spaces/dev/x": "a private page",
 	} {
-		if got := hiddenAs(l, rel); got != want {
+		if got := l.HiddenAs(rel); got != want {
 			t.Errorf("hiddenAs(%q) = %q, want %q", rel, got, want)
 		}
 	}
@@ -99,7 +99,7 @@ func TestHiddenAsGroupPageOnSpaceStores(t *testing.T) {
 	if got := FoldersWithin(l, "~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {
 		t.Errorf("FoldersWithin: %q", got)
 	}
-	if got := hiddenAs(place.StoreLayout(9), "dev/plan"); got != "a private page" {
+	if got := place.StoreLayout(9).HiddenAs("dev/plan"); got != "a private page" {
 		t.Errorf("a layout that is neither: %q", got)
 	}
 }
@@ -334,7 +334,7 @@ func TestHideSourceNamesURLEndsAtASpace(t *testing.T) {
 			t.Errorf("%s: %q: %q, want %q", c.who, c.src, got, c.want)
 		}
 	}
-	if spans := urlSpans("://dev/plan 1://x"); len(spans) != 0 {
+	if spans := place.URLSpans("://dev/plan 1://x"); len(spans) != 0 {
 		t.Errorf("URLs without a scheme: %v", spans)
 	}
 }
@@ -391,7 +391,7 @@ func TestHideSourceNamesURLSpaceWithoutStore(t *testing.T) {
 	}
 }
 
-// Text still holding an escape after percentDecoded's rounds is hidden
+// Text still holding an escape after place's percentDecoded rounds is hidden
 // whole, from its own reader too (review 2 of 4b2, F3): no address the
 // wiki serves is encoded so often.
 func TestHideSourceNamesURLEncodedTooOften(t *testing.T) {
@@ -401,12 +401,6 @@ func TestHideSourceNamesURLEncodedTooOften(t *testing.T) {
 		if got := ac.HideSourceNames(who, hidePrivateNamesCommit, src); got != "https://a private page" {
 			t.Errorf("%s: %q", who.Name, got)
 		}
-	}
-	if got, ok := percentDecoded("%257E"); got != "~" || !ok {
-		t.Errorf("twice encoded: %q, %v", got, ok)
-	}
-	if _, ok := percentDecoded("%25252525257E"); ok {
-		t.Error("five times encoded read as decoded")
 	}
 }
 
@@ -431,6 +425,28 @@ func TestHideSourceNamesURLCharacterReferences(t *testing.T) {
 		}
 		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, c.src); got != c.src {
 			t.Errorf("alice: %q: %q", c.src, got)
+		}
+	}
+}
+
+// One rule names a hidden name on both sides: what a summary landing in
+// dev's store keeps of another store (place.StoreLayout.HideOtherStores,
+// the write side) is what the read side shows a reader who sees dev
+// alone (a connection narrowed to it), each path form and URL alike.
+func TestHiddenAsOneRule(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	devOnly := Less{NoPrivate: true, Spaces: &[]string{"dev"}}.Asker("alice")
+	isStore := func(k string) bool { return slices.Contains(ac.HistoryKeys(), storage.StoreKey(k)) }
+	for _, msg := range []string{
+		"Edit dev/plan from ~/alice/journal/plan",
+		"Edit dev/plan from %7E/alice/journal/plan and spaces/~/alice/journal/x",
+		"Edit dev/plan, main/notes and main/_tasks/files/t1/scan.png",
+		"Edit dev/plan\n\nAssistant: claude\nSource: https://h/~alice/journal/x",
+		"Edit dev/plan\n\nAssistant: claude\nSource: https://en.wikipedia.org/wiki/x",
+	} {
+		written, _ := place.SpaceStores.HideOtherStores(msg, "dev", isStore)
+		if read := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, msg, nil); written != read || written == msg && strings.Contains(msg, "alice") {
+			t.Errorf("%q: written %q, read %q", msg, written, read)
 		}
 	}
 }

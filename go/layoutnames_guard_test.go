@@ -119,7 +119,6 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/access/pagepaths.go", "OneStoreTaskFolderOwner"}: "the old layout's reading of a task folder itself, free of an Access, for the format",
 	{"internal/access/place.go", "OneStorePlaceOf"}:             "the old layout's reading itself, free of an Access, for PlaceOf's OneStore arm and the format",
 	{"internal/access/place.go", "appendStoreFolder"}:           "SpaceStores' store folders, called from its arms alone",
-	{"internal/access/place.go", "spacedStore"}:                 "the store of a rel under SpaceStores, called from its arms alone",
 	{"internal/access/place.go", "inMainFolder"}:                "OneStore's main folder, called from guidePullable's OneStore arm alone",
 	{"transfer.go", "countPages"}:                               "an import's tree as the archive's layout keeps it on disk (design-R7, R7h's list)",
 	{"transfer.go", "importRun.checkRepoOwners"}:                "an archive's repositories in users' and spaces' folders, which only a wiki kept per space has (no wiki's Store yet)",

@@ -988,7 +988,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
 - **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
   So a slip in reading git's output hides a file rather than showing it.
 - **A path's first folders are read in any case, as `PlaceOf` reads them** (`EqualFold`, which a regex's `(?i)` shares: ſ is an s, the Kelvin sign a k):
-  a commit message's paths (`namesKeptDir`, `privateNameRE`, `hiddenAs`) and the tasks' folder (`taskFileOf`, `inTasksDir`),
+  a commit message's paths (`namesKeptDir`, `privateNameRE`, `place.HiddenAs`) and the tasks' folder (`place.TaskFileOf`, `inTasksDir`),
   so where file names don't tell case apart `ſpaces/dev/x` is hidden as `spaces/dev/x` is, `_TASKS/files/<id>/…` is that task's, and nothing in `_Tasks/` is a visitor's to see.
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideNames`).
@@ -1001,6 +1001,12 @@ That text, read as a path, starts with no private folder, so Changes would show 
   A folder reads as a page does, so the words tell nothing of what moved: "Move spaces/~/alice/how to quit/ to notes/x/" reads "Move a private page to notes/x/", as "Rename spaces/~/alice/how to quit to notes/plan" reads "Rename a private page to notes/plan".
   A user's or a group's own folder (`spaces/dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.
   A commit that holds any file its reader doesn't see, a task's file too, or whose files git doesn't give, is not told in its own words at all (What a commit says to whom, in `docs/spec/rendering.md`): Zonewiki's words of what the reader sees stand for it, so no summary, folder name or source its committer wrote reaches them; the names this hides are those of the commits they read as written.
+- **Where a wiki is kept in a store per space, a message names no other store's page as it lands** (`otherStoresNamed` in `go/internal/store/land.go`, `place.StoreLayout.HideOtherStores`).
+  A summary someone wrote, and an assistant's `Source` trailer, land with each word of another space's store, and each URL holding an address of one, replaced as the read side shows it to a reader who sees that store alone ("a private page", "a group's page"), and the log says what was replaced.
+  Its own store's words stay, one read from within too (`main/dev/plan` in main), and so does a URL naming no store of the wiki.
+  The words come from one rule both sides use (`place.StoreLayout.HiddenAs`, `HideJudged`), so the history, and anything that hands it out raw, names no page of another space; that the writer saw it doesn't change what lands.
+  A wiki a test splits refuses such a message instead (Zonewiki's own words never name another store); where the wiki is kept in one store nothing is replaced.
+  A list's name of another space is not replaced yet (piece 9h2).
   The commit's own files are all of them, whatever filter chose the commit: a history of the watched pages or of a folder asks git for the commits of those paths, which then lists of each commit only the files in them, so git is asked for the whole list all the same (`--full-diff` in `GitLogAll`, one `git log` as before), and the files outside the filter are not listed but hidden in the message as any other (`WikiChanges`).
   Which of a commit's files the paths take is decided as git decides it (`pathSet`: a path with a `/` after it is a folder only, never a file of that name), by looking the file and the folders around it up among the paths, so a long watch list costs a commit of many files no more than a short one.
   Tests: `TestHideNames` in `go/internal/access/access_test.go` (the names, the folders, several in one message);

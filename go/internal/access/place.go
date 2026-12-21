@@ -485,7 +485,7 @@ func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) plac
 	if p.Kind != place.OfEveryone {
 		return p
 	}
-	_, inner, _ := spacedStore(rel)
+	_, inner, _ := place.SpacedStore(rel)
 	dir, _, found := strings.Cut(inner, "/")
 	if !found {
 		dir = strings.TrimSuffix(dir, ".md")
@@ -512,7 +512,7 @@ func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) plac
 // an Access, so that the format (internal/reformat) reads the new layout
 // with the very reading of a running wiki.
 func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
-	key, _, ok := spacedStore(rel)
+	key, _, ok := place.SpacedStore(rel)
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
 	}
@@ -536,18 +536,6 @@ func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
 	return place.Place{Kind: place.OfNoOne}
 }
 
-// spacedStore: the store key of rel under SpaceStores and the rel inside
-// it, as spelled (place.StoreOf); false where the rel is no store's or is
-// spelled with an empty, "." or ".." name inside it (place.FromPage asks
-// that), so that what PlaceOf reads and what the router opens are one
-// string. Its false is no one's to every caller, never main's.
-func spacedStore(rel string) (key, inner string, ok bool) {
-	if _, ok := place.FromPage(place.SpaceStores, rel); !ok {
-		return "", "", false
-	}
-	return place.StoreOf(place.SpaceStores, rel)
-}
-
 // mayBeMains: the page file (slash-separated, from the wiki, with .md),
 // in its place p, may be one the wiki's guide pulls in, as far as a
 // failed reading of it refuses a write (writesUnread): where it may pull
@@ -560,7 +548,7 @@ func mayBeMains(l place.StoreLayout, file string, p place.Place) bool {
 	if l == place.OneStore {
 		return guidePullable(l, file)
 	}
-	_, _, ok := spacedStore(file)
+	_, _, ok := place.SpacedStore(file)
 	return l != place.SpaceStores || !ok || p.Kind == place.OfNoOne || guidePullable(l, file)
 }
 
@@ -720,7 +708,7 @@ func (ac *Access) KeptNowhere(rel string) bool {
 	switch ac.Layout() {
 	case place.OneStore:
 	case place.SpaceStores:
-		_, _, ok := spacedStore(rel)
+		_, _, ok := place.SpacedStore(rel)
 		return !ok
 	default:
 		return true
@@ -781,8 +769,8 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 // there, never followed across).
 func (ac *Access) OnePast(a, b string) bool {
 	if ac.Layout() == place.SpaceStores {
-		ka, _, oka := spacedStore(a)
-		kb, _, okb := spacedStore(b)
+		ka, _, oka := place.SpacedStore(a)
+		kb, _, okb := place.SpacedStore(b)
 		if !oka || !okb || ka != kb {
 			return false
 		}
@@ -798,7 +786,7 @@ func (ac *Access) OnePast(a, b string) bool {
 // the settings don't have, no one's.
 func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	s := ac.Settings()
-	key, _, ok := spacedStore(rel)
+	key, _, ok := place.SpacedStore(rel)
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
 	}
@@ -928,7 +916,7 @@ func (ac *Access) ListsOwnerAt(path string) Owner {
 	if p.Kind != place.OfUser || p.Space != "" {
 		return p.ListsOwner()
 	}
-	below, _ := strings.CutPrefix(place.FoldName(foldTop(path)), place.OneStore.UserFolder(p.Name)+"/")
+	below, _ := strings.CutPrefix(place.FoldName(place.FoldTop(path)), place.OneStore.UserFolder(p.Name)+"/")
 	if space, unread := ac.Settings().Spaces().PrivateUnread(p.Name, below); unread {
 		return taskmodel.PrivateSpaceOwner(p.Name, space)
 	}
@@ -1194,9 +1182,9 @@ var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + place.PathNameClass + `./~-
 func (ac *Access) taskFileIn(rel string) (id string, ok bool) {
 	switch ac.Layout() {
 	case place.OneStore:
-		return taskFileAt(rel)
+		return place.TaskFileAt(rel)
 	case place.SpaceStores:
-		_, id, ok := spacedTaskFile(rel)
+		_, id, ok := place.SpacedTaskFile(rel)
 		return id, ok
 	}
 	return "", false
@@ -1217,7 +1205,7 @@ func (ac *Access) isMainTaskFile(rel string) bool {
 	case place.OneStore:
 		return mainTaskFile(rel)
 	case place.SpaceStores:
-		key, _, ok := spacedTaskFile(rel)
+		key, _, ok := place.SpacedTaskFile(rel)
 		return ok && key == place.SpaceStores.MainFolder()
 	}
 	return false
@@ -1232,75 +1220,25 @@ func (ac *Access) inTasksFolder(rel string) bool {
 	if ac.Layout() == place.OneStore {
 		return inTasksDir(rel)
 	}
-	_, inner, ok := spacedStore(rel)
+	_, inner, ok := place.SpacedStore(rel)
 	dir, _, found := strings.Cut(inner, "/")
 	tasks, _, _ := strings.Cut(place.TaskFilesDir, "/")
 	return ac.Layout() != place.SpaceStores || !ok || found && dir == tasks
-}
-
-// spacedTaskFile: the store key of rel and the id of the task whose file
-// it is, under SpaceStores, as spelled: <key>/_tasks/files/<id>/… where
-// spacedStore takes the rel; false for any other path, and for a task's
-// folder itself.
-func spacedTaskFile(rel string) (key, id string, ok bool) {
-	key, inner, ok := spacedStore(rel)
-	rest, files := strings.CutPrefix(inner, place.TaskFilesDir+"/")
-	id, _, inFolder := strings.Cut(rest, "/")
-	if !ok || !files || !inFolder {
-		return "", "", false
-	}
-	return key, id, true
 }
 
 // taskFile: rel is a task's file (_tasks/files/<id>/… of any space's
 // folder), whose place is the task's and its space's (seesTaskFilesAt),
 // not the folder's alone: in any case, as EqualFold folds it (taskFileAt).
 func taskFile(rel string) bool {
-	_, ok := taskFileAt(rel)
+	_, ok := place.TaskFileAt(rel)
 	return ok
 }
 
 // mainTaskFile: rel is a task's file in the main space's folder
 // (_tasks/files/<id>/… at the wiki's top), in any case (taskFileOf).
 func mainTaskFile(rel string) bool {
-	_, ok := taskFileOf(rel)
+	_, ok := place.TaskFileOf(rel)
 	return ok
-}
-
-// taskFileAt: the id of the task whose file rel is: in _tasks/files/<id>/
-// at the wiki's top (taskFileOf) or in a space's folder
-// (spaces/<name>/_tasks/files/<id>/…, spaces/~/<user>/_tasks/files/<id>/…,
-// spaces/ in any case as PlaceOf reads it); ok false for any other path,
-// and for a task's folder itself.
-func taskFileAt(rel string) (id string, ok bool) {
-	rest, ok := taskFileOf(rel)
-	if !ok {
-		top, after, found := strings.Cut(rel, "/")
-		if users, mine := strings.CutPrefix(after, place.UserMark+"/"); mine {
-			after = users
-		}
-		if _, inner, inside := strings.Cut(after, "/"); found && inside && strings.EqualFold(top, place.SpacesDir) {
-			rest, ok = taskFileOf(inner)
-		}
-	}
-
-	id, _, inFolder := strings.Cut(rest, "/")
-	return id, ok && inFolder
-}
-
-// taskFileOf: what follows _tasks/files/ in rel ("<id>/_assets/scan.png"),
-// its two first names compared as EqualFold compares them (as PlaceOf
-// compares spaces/, and a case-insensitive volume a folder's name:
-// "_TASKS/Files/", "_taſks/files/" with ſ, "_tasKs/" with the Kelvin sign);
-// ok false for any other path.
-func taskFileOf(rel string) (rest string, ok bool) {
-	dir, files, _ := strings.Cut(place.TaskFilesDir, "/")
-	first, after, ok1 := strings.Cut(rel, "/")
-	second, rest, ok2 := strings.Cut(after, "/")
-	if ok1 && ok2 && strings.EqualFold(first, dir) && strings.EqualFold(second, files) {
-		return rest, true
-	}
-	return "", false
 }
 
 // inTasksDir: rel is in the tasks' folder (_tasks/, any case as EqualFold
@@ -1309,37 +1247,6 @@ func inTasksDir(rel string) bool {
 	dir, _, _ := strings.Cut(place.TaskFilesDir, "/")
 	first, _, found := strings.Cut(rel, "/")
 	return found && strings.EqualFold(first, dir)
-}
-
-// foldTop: p with its first name spelled spaces if it folds to that, as
-// EqualFold folds it ("ſPACES/dev" is spaces/dev), for what reads that name
-// as text (hiddenAs); any other first name as it is.
-func foldTop(p string) string {
-	if dir, rest, found := strings.Cut(p, "/"); found && strings.EqualFold(dir, place.SpacesDir) {
-		return place.SpacesDir + "/" + rest
-	}
-	return p
-}
-
-// hiddenAs: what a commit message says under l for a path user may not
-// see: "a task's file", one in a made space's folder "a group's page",
-// any other "a private page" (a layout that is neither: every path).
-func hiddenAs(l place.StoreLayout, name string) string {
-	switch l {
-	case place.OneStore:
-		if taskFile(name) {
-			return "a task's file"
-		}
-		name = strings.ToLower(foldTop(name))
-	case place.SpaceStores:
-		if _, _, ok := spacedTaskFile(name); ok {
-			return "a task's file"
-		}
-	}
-	if l.InSpaceFolder(name) {
-		return "a group's page"
-	}
-	return "a private page"
 }
 
 // strayMarksShown: how many of StrayMarks a line names, the rest counted.
@@ -1438,23 +1345,4 @@ func nextIndex(s, sub string, i int) int {
 		return i + 1 + j
 	}
 	return -1
-}
-
-// userMarkBefore: where a user's mark that ends at at in msg starts: "~/"
-// or "~", with "spaces/" before it in any ASCII case; false where none
-// ends there.
-func userMarkBefore(msg string, at int) (int, bool) {
-	from := at
-	switch {
-	case strings.HasSuffix(msg[:at], place.UserMark+"/"):
-		from -= len(place.UserMark) + 1
-	case strings.HasSuffix(msg[:at], place.UserMark):
-		from -= len(place.UserMark)
-	default:
-		return at, false
-	}
-	if strings.HasSuffix(place.ASCIILower(msg[:from]), place.SpacesDir+"/") {
-		from -= len(place.SpacesDir) + 1
-	}
-	return from, true
 }

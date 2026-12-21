@@ -291,7 +291,7 @@ func guidePullable(l place.StoreLayout, rel string) bool {
 	case place.OneStore:
 		return inMainFolder(rel)
 	case place.SpaceStores:
-		key, inner, ok := spacedStore(rel)
+		key, inner, ok := place.SpacedStore(rel)
 		return ok && key == l.MainFolder() && pullableIn(inner)
 	}
 	return false

@@ -371,7 +371,7 @@ func TestHideNames(t *testing.T) {
 	// One a reader outside the main space may not see (the commit's own
 	// files) is named as a main-space path is, groups/ too.
 	for _, rel := range []string{"groups/dev/plan.md", "Groups/Dev/plan.md", "notes/plan.md"} {
-		if got := hiddenAs(place.OneStore, rel); got != "a private page" {
+		if got := place.OneStore.HiddenAs(rel); got != "a private page" {
 			t.Errorf("%s is said as %q", rel, got)
 		}
 	}

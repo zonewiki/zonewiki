@@ -27,7 +27,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"html"
 	"maps"
 	"path"
 	"path/filepath"
@@ -1215,14 +1214,14 @@ func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[stri
 			}
 			// A path of the main space to who isn't in it: whole, and
 			// every folder it is in, with its "/" as Zonewiki writes one.
-			as := hiddenAs(l, f)
+			as := l.HiddenAs(f)
 			names[f], names[strings.TrimSuffix(f, ".md")] = as, as
 			for i := strings.IndexByte(f, '/'); i >= 0; i = nextSlash(f, i) {
 				names[f[:i+1]] = as
 			}
 			continue
 		}
-		as := hiddenAs(l, f)
+		as := l.HiddenAs(f)
 		names[f], names[strings.TrimSuffix(f, ".md")] = as, as
 		// The folders of a file kept in a user's or a group's folder, where
 		// user doesn't see that place (hidden may hold more than that: what
@@ -1263,7 +1262,7 @@ func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string) 
 	case place.SpaceStores:
 		return ac.hideStoreWords(user, l, v, msg)
 	default:
-		return hiddenAs(l, msg)
+		return l.HiddenAs(msg)
 	}
 }
 
@@ -1281,7 +1280,7 @@ func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string
 	case place.SpaceStores:
 		return ac.hideStoreWords(user, l, v, source)
 	default:
-		return hiddenAs(l, source)
+		return l.HiddenAs(source)
 	}
 }
 
@@ -1301,7 +1300,7 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 			out.WriteString(name)
 		} else {
 			end = place.NameWordsEnd(msg, end)
-			out.WriteString(hiddenAs(l, name))
+			out.WriteString(l.HiddenAs(name))
 		}
 		last = end
 	}
@@ -1325,186 +1324,53 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 	for _, k := range ac.HistoryKeys() {
 		stores[k], known = true, known || k != ""
 	}
-	var urls []urlSpan
+	var urls []place.URLSpan
 	if known {
-		urls = urlSpans(msg)
+		urls = place.URLSpans(msg)
 	}
 	found, words := l.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, v, msg, urls, stores)...)
 	if len(found) == 0 && len(words) == 0 {
 		return msg
 	}
 	for _, w := range found {
-		words = append(words, judgedWord{word: w, hidden: !ac.seesStoreWord(user, v, w, stores)})
+		words = append(words, place.JudgedWord{Word: w, Hidden: !ac.seesStoreWord(user, v, w, stores)})
 	}
-	slices.SortStableFunc(words, func(a, b judgedWord) int { return a.word.At - b.word.At })
-	words = withoutNoStoreInsideShown(words, stores, urls)
-	var out strings.Builder
-	last := 0
-	for _, span := range hiddenSpans(l, msg, words) {
-		out.WriteString(msg[last:span.from] + span.as)
-		last = span.to
-	}
-	return out.String() + msg[last:]
-}
-
-// judgedWord: a word of a message, and whether it is hidden from the
-// reader on its own.
-type judgedWord struct {
-	word   place.StoreWord
-	hidden bool
-	placed bool // judged by a place, never as a word of no store: a user's folder (userFolderWords), a URL (urlWords)
+	slices.SortStableFunc(words, func(a, b place.JudgedWord) int { return a.Word.At - b.Word.At })
+	return l.HideJudged(msg, words, func(key string) bool { return stores[storage.StoreKey(key)] }, urls)
 }
 
 // userFolderWords: the users' folders msg names alone (userFoldersIn),
 // each shown only where the settings have the user and user sees their
 // place, as OneStore shows spaces/~/bob; its store none.
-func (ac *Access) userFolderWords(user Asker, msg string) []judgedWord {
-	var out []judgedWord
+func (ac *Access) userFolderWords(user Asker, msg string) []place.JudgedWord {
+	var out []place.JudgedWord
 	for _, f := range ac.userFoldersIn(msg) {
-		out = append(out, judgedWord{f.word, !f.known || !ac.Sees(f.of, user), true})
+		out = append(out, place.JudgedWord{Word: f.word, Hidden: !f.known || !ac.Sees(f.of, user), Placed: true})
 	}
 	return out
-}
-
-// withoutNoStoreInsideShown: words without each hidden word whose store
-// isn't one of the wiki's (stores) that lies wholly inside a word shown,
-// as "a/b" in "main/a/b", "alice/journal/x" in "~/alice/journal/x" or
-// "tasks/files/t1/x" in "main/_tasks/files/t1/x": the same text, proven
-// visible, read again from a later start, naming no store. A word of a
-// store there is ("dev/plan" in "main/dev/plan") stays wherever it
-// starts, and one of no store standing on its own ("ops/plan") too. So
-// does a hidden word of no store that starts in a URL (urls: "org/wiki/x"
-// of "https://en.wikipedia.org/wiki/x", "h/x ~/bob" of "https://h/x
-// ~/bob"), a text whose host and path are no rel once the wiki's own
-// addresses in it are judged (urlWords: a URL holding one the reader
-// doesn't see is hidden whole); what follows the URL is read on its own.
-// A word judged by its place (placed) stays wherever it lies
-// ("main/x/~/bob").
-func withoutNoStoreInsideShown(words []judgedWord, stores map[storage.StoreKey]bool, urls []urlSpan) []judgedWord {
-	var kept []judgedWord
-	for i, w := range words {
-		end := w.word.At + len(w.word.Word)
-		dropped := w.hidden && !w.placed && !stores[storage.StoreKey(w.word.Store)]
-		inside := slices.ContainsFunc(urls, func(u urlSpan) bool { return u.from <= w.word.At && w.word.At < u.to })
-		for j, o := range words {
-			// A shown user's folder covers the words read inside it from
-			// its own start too ("~/alice/" holds "~/alice/" and "alice/").
-			starts := o.word.At < w.word.At || o.placed && j != i && o.word.At == w.word.At
-			inside = inside || !o.hidden && starts && end <= o.word.At+len(o.word.Word)
-		}
-		if !dropped || !inside {
-			kept = append(kept, w)
-		}
-	}
-	return kept
-}
-
-// urlSpan: where a URL of a message lies after its "scheme://", to the
-// next space, in bytes.
-type urlSpan struct{ from, to int }
-
-// urlSpans: the URLs of msg, each a "scheme://" (letters, "+") and what
-// follows it to the next space, a no-break or other Unicode one too (no
-// URL holds one, and what follows is judged on its own: a word of no
-// store there hides); a "://" with no scheme starts none.
-func urlSpans(msg string) []urlSpan {
-	var spans []urlSpan
-	for i := strings.Index(msg, "://"); i >= 0; i = nextIndex(msg, "://", i) {
-		scheme := len(msg[:i]) - len(strings.TrimRightFunc(msg[:i], func(r rune) bool { return r < utf8.RuneSelf && (unicode.IsLetter(r) || r == '+') }))
-		if scheme == 0 {
-			continue
-		}
-		from := i + len("://")
-		end := strings.IndexFunc(msg[from:], unicode.IsSpace)
-		if end < 0 {
-			end = len(msg) - from
-		}
-		spans = append(spans, urlSpan{from, from + end})
-	}
-	return spans
 }
 
 // urlWords: a word over each URL of msg (urls) that holds an address of
-// the wiki user doesn't see, hidden, named as the first such address is.
-// The URL is read percent-decoded, its HTML character references too
-// (as often as it holds an escape, "%257E" and "&#126;" too; one still holding an escape after percentDecoded's rounds is
-// hidden whole), its case folded, and cut into segments (urlSegments):
-// a segment that is a store's key or a space the settings have ("dev",
-// "ops" with no store) is judged as a word of it anywhere, asked as its
-// home (seesStoreWord); "~" is that user's store or private space named
-// next where it is one ("uploads/~alice/journal/x"), else that user's
-// folder, shown only where the settings have the user and user sees
-// their place. So "uploads/~alice/…", "uploads/dev/…", "spaces/…",
+// the wiki user doesn't see (place.URLAddressHidden), hidden, named as
+// the first such address is: a store's key or a space the settings have
+// ("dev", "ops" with no store) asked as its home (seesStoreWord), a
+// user's folder shown only where the settings have the user and user
+// sees their place. So "uploads/~alice/…", "uploads/dev/…", "spaces/…",
 // "%7E/alice", "/~alice" and "(https://h/dev)" are judged as the store or
 // user they name; the words of a page in it are judged as anywhere too.
-func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []urlSpan, stores map[storage.StoreKey]bool) []judgedWord {
-	var out []judgedWord
+func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []place.URLSpan, stores map[storage.StoreKey]bool) []place.JudgedWord {
+	seesKey := func(key string) bool {
+		return ac.seesStoreWord(user, v, place.StoreWord{Store: key, Rel: key}, stores)
+	}
+	j := place.AddressJudge{Kept: func(key string) bool { return ac.storeOrSpace(key, stores) }, Sees: seesKey,
+		SeesUser: func(name string) bool { of, known := ac.userFolderPlace(name); return known && ac.Sees(of, user) }}
+	var out []place.JudgedWord
 	for _, u := range urls {
-		if rel, hidden := ac.urlAddressHidden(user, v, msg[u.from:u.to], stores); hidden {
-			out = append(out, judgedWord{place.StoreWord{Word: msg[u.from:u.to], At: u.from, Rel: rel}, true, true})
+		if rel, hidden := place.URLAddressHidden(msg[u.From:u.To], j); hidden {
+			out = append(out, place.JudgedWord{Word: place.StoreWord{Word: msg[u.From:u.To], At: u.From, Rel: rel}, Hidden: true, Placed: true})
 		}
 	}
 	return out
-}
-
-// urlAddressHidden: the first address of the wiki in the URL text (after
-// its "://", urlWords) that user doesn't see, and whether there is one.
-func (ac *Access) urlAddressHidden(user Asker, v storage.VersionAt, text string, stores map[storage.StoreKey]bool) (string, bool) {
-	decoded, ok := percentDecoded(text)
-	if !ok {
-		return "", true
-	}
-	segs := urlSegments(place.FoldName(decoded))
-	sees := func(key string) bool {
-		return !ac.storeOrSpace(key, stores) || ac.seesStoreWord(user, v, place.StoreWord{Store: key, Rel: key}, stores)
-	}
-	for i := 0; i < len(segs); i++ {
-		if segs[i] != place.UserMark {
-			if !sees(segs[i]) {
-				return segs[i], true
-			}
-			continue
-		}
-		if i+1 == len(segs) || segs[i+1] == place.UserMark {
-			continue
-		}
-		name := segs[i+1]
-		folder := place.UserMark + "/" + name
-		if i+2 < len(segs) && ac.storeOrSpace(folder+"/"+segs[i+2], stores) {
-			if key := folder + "/" + segs[i+2]; !sees(key) {
-				return key, true
-			}
-		} else if of, known := ac.userFolderPlace(name); !known || !ac.Sees(of, user) {
-			return folder, true
-		}
-		i++
-	}
-	return "", false
-}
-
-// urlSegments: text cut into the runs of runes a space's or user's name
-// may hold (place.NameRune), each "~" a segment of its own: any other
-// rune separates, a URL's "/", "?", "=" and ";" as markdown's ")", a
-// sentence's "." or a quote, so "(https://h/dev)." holds
-// the segment "dev".
-func urlSegments(text string) []string {
-	var segs []string
-	from := -1
-	for i, r := range text + " " {
-		if place.NameRune(r) {
-			if from < 0 {
-				from = i
-			}
-			continue
-		}
-		if from >= 0 {
-			segs, from = append(segs, text[from:i]), -1
-		}
-		if string(r) == place.UserMark {
-			segs = append(segs, place.UserMark)
-		}
-	}
-	return segs
 }
 
 // storeOrSpace: key is a store's (stores) or a space's the settings have,
@@ -1524,111 +1390,6 @@ func (ac *Access) storeOrSpace(key string, stores map[storage.StoreKey]bool) boo
 		return s.Spaces().PrivateKept(u, name) != nil
 	}
 	return s.Spaces().Space(key) != nil
-}
-
-// percentDecodeRounds: how often percentDecoded decodes a text at most:
-// no address the wiki serves is encoded more than twice.
-const percentDecodeRounds = 4
-
-// percentDecoded: s with each "%XX" escape decoded, and each HTML
-// character reference as markdown reads one in a link's address ("&#126;"
-// is "~": html.UnescapeString), again while the text still changes
-// ("%257E" and "%26%23126;" are "~"), at most percentDecodeRounds times;
-// false where it still holds an escape then. A "%" without two hex digits
-// after it is kept as written (url.PathUnescape would refuse the whole
-// text).
-func percentDecoded(s string) (string, bool) {
-	for range percentDecodeRounds + 1 {
-		var b strings.Builder
-		for i := 0; i < len(s); i++ {
-			if s[i] == '%' && i+2 < len(s) && isHex(s[i+1]) && isHex(s[i+2]) {
-				b.WriteByte(unhex(s[i+1])<<4 | unhex(s[i+2]))
-				i += 2
-				continue
-			}
-			b.WriteByte(s[i])
-		}
-		next := html.UnescapeString(b.String())
-		if next == s {
-			return s, true
-		}
-		s = next
-	}
-	return s, false
-}
-
-// isHex: c is a hexadecimal digit.
-func isHex(c byte) bool {
-	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
-}
-
-// unhex: the value of the hexadecimal digit c.
-func unhex(c byte) byte {
-	switch {
-	case c >= 'a':
-		return c - 'a' + 10
-	case c >= 'A':
-		return c - 'A' + 10
-	}
-	return c - '0'
-}
-
-// hiddenWithOverlaps: which of words are hidden, those hidden on their
-// own and every word that overlaps a hidden one, however far that
-// spreads.
-func hiddenWithOverlaps(words []judgedWord) []bool {
-	all := make([]bool, len(words))
-	for i, w := range words {
-		all[i] = w.hidden
-	}
-	for spread := true; spread; {
-		spread = false
-		for i, w := range words {
-			for j, h := range words {
-				if all[j] && !all[i] && w.word.At < h.word.At+len(h.word.Word) && h.word.At < w.word.At+len(w.word.Word) {
-					all[i], spread = true, true
-				}
-			}
-		}
-	}
-	return all
-}
-
-// hiddenSpan: a part of a message hidden, from and to in bytes, and what
-// stands for it.
-type hiddenSpan struct {
-	from, to int
-	as       string
-}
-
-// hiddenSpans: the parts of msg to hide, in order, of its words (under
-// l): each word hiddenWithOverlaps gives, overlapping ones joined into one
-// part named as its first word is (hiddenAs). A part right after a user's
-// mark ("~/", "~", either after "spaces/") starts at the mark, and is a
-// user's path, named so: "~/alice/../bob/x" is "a private page", no "~/"
-// left of it; so is one after "%" whose rel starts "7e/" ("%7E/alice/x").
-func hiddenSpans(l place.StoreLayout, msg string, words []judgedWord) []hiddenSpan {
-	all := hiddenWithOverlaps(words)
-	var spans []hiddenSpan
-	for i, w := range words {
-		if !all[i] {
-			continue
-		}
-		n := len(spans)
-		if n > 0 && w.word.At < spans[n-1].to {
-			spans[n-1].to = max(spans[n-1].to, w.word.At+len(w.word.Word))
-			continue
-		}
-		span := hiddenSpan{w.word.At, w.word.At + len(w.word.Word), hiddenAs(l, w.word.Rel)}
-		if from, ok := userMarkBefore(msg, w.word.At); ok && (n == 0 || from >= spans[n-1].to) {
-			span.from, span.as = from, hiddenAs(l, place.UserMark+"/"+w.word.Rel)
-		} else if rel, ok := strings.CutPrefix(w.word.Rel, "7e/"); ok && w.word.At > 0 && msg[w.word.At-1] == '%' &&
-			(n == 0 || w.word.At-1 >= spans[n-1].to) {
-			span.from, span.as = w.word.At-1, hiddenAs(l, place.UserMark+"/"+rel) // "%7E/alice/x" is "~/alice/x"
-		}
-		spans = append(spans, span)
-	}
-	return spans
 }
 
 // seesStoreWord: user may be shown the word w of the message of the

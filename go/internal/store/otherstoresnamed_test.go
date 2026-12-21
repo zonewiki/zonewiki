@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -60,22 +61,61 @@ func TestLandWritesRefusesOtherStoresNameInTests(t *testing.T) {
 	}
 }
 
-// On a wiki of several stores not split by a test (as production's will
-// be), a message naming another store's rel lands and the log says so.
-func TestLandWritesOtherStoresNameLoggedInProduction(t *testing.T) {
-	st, main, _, _ := routedStore(t)
+// landReplacedSubject: the message of main's last commit after st lands
+// l in it, and what the log said.
+func landReplacedSubject(t *testing.T, st *Store, main *repo, l Landing) (message, logged string) {
+	t.Helper()
 	var err error
-	logged := openStoreStderr(t, func() {
-		_, err = st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit dev/x", Writes: []storage.Write{routedText("main/a.md", "a\n")}})
-	})
+	logged = openStoreStderr(t, func() { _, err = st.LandWrites(t.Context(), l) })
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("%q: %v", l.Message, err)
 	}
-	if !strings.Contains(logged, `names "dev/x", a rel of the store "dev": another store's name, landed`) {
-		t.Errorf("logged %q", logged)
+	return strings.TrimSpace(main.RunGit("log", "-1", "--format=%B").Stdout), logged
+}
+
+// On a wiki of several stores not split by a test (as production's will
+// be), a summary naming another store's page lands with the name
+// replaced as the read side shows it to who sees main alone (a rel,
+// "~/u/x", "%7E/u/x"), and the log says what was replaced.
+func TestLandReplacesOtherStorePath(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	for _, c := range []struct{ message, want string }{
+		{"Edit main/a: as dev/x", "Edit main/a: as a group's page"},
+		{"Edit main/a: from ~/alice/home/salary", "Edit main/a: from a private page"},
+		{"Edit main/a: from %7E/alice/home/salary", "Edit main/a: from a private page"},
+	} {
+		got, logged := landReplacedSubject(t, st, main, Landing{User: "alice", Message: c.message, Writes: []storage.Write{routedText("main/a.md", c.message)}})
+		if got != c.want {
+			t.Errorf("%q landed as %q, want %q", c.message, got, c.want)
+		}
+		if !strings.Contains(logged, `commit in the store "main": another store's words replaced, the first`) {
+			t.Errorf("%q: logged %q", c.message, logged)
+		}
 	}
-	if log := main.RunGit("log", "-1", "--format=%s").Stdout; strings.TrimSpace(log) != "Edit dev/x" {
-		t.Errorf("main's last commit %q", log)
+}
+
+// The Source trailer an assistant's write carries lands with another
+// store's page in it replaced too, a URL of one hidden whole, so the
+// history's mark reads it so (CommitMarkOfMessage).
+func TestLandReplacesSourceTrailer(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	message := "Edit main/a" + history.CommitTrailers("claude", "https://zone.example/dev/plan")
+	got, _ := landReplacedSubject(t, st, main, Landing{User: "alice", Message: message, Writes: []storage.Write{routedText("main/a.md", "a\n")}})
+	if source := history.CommitMarkOfMessage(got).Source; source != "https://a group's page" {
+		t.Errorf("Source %q in %q", source, got)
+	}
+}
+
+// A message naming main's own pages, one read from within too
+// ("main/dev/x"), and a URL naming no store lands as written, nothing
+// logged.
+func TestLandKeepsOwnStoreNames(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	for _, message := range []string{"Edit main/a", "Edit main/dev/x", "Edit main/a from https://en.wikipedia.org/wiki/x"} {
+		got, logged := landReplacedSubject(t, st, main, Landing{User: "alice", Message: message, Writes: []storage.Write{routedText("main/a.md", message)}})
+		if got != message || logged != "" {
+			t.Errorf("%q landed as %q, logged %q", message, got, logged)
+		}
 	}
 }
 

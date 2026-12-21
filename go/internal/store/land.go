@@ -162,10 +162,11 @@ func (st *Store) landWrites(ctx context.Context, l Landing) (d storage.Landed, e
 		return storage.Landed{}, err
 	}
 	l.also = also
-	key, err := st.landingStore(l.storage())
+	key, landed, err := st.landingStore(l.storage())
 	if err != nil {
 		return storage.Landed{}, err
 	}
+	l.Message = landed
 	if !l.AsksNoRoom {
 		if err := st.CheckRoom(addedBytes(l)); err != nil {
 			return storage.Landed{}, err
@@ -331,50 +332,62 @@ func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
 	return key, pagefiles.AcrossStores(err)
 }
 
-// landingStore: the store l lands in (storeFor), where its message names
-// no other store's rel (otherStoresNamed).
-func (st *Store) landingStore(l storage.Landing) (router.Key, error) {
+// landingStore: the store l lands in (storeFor), and l's message as it
+// lands there (otherStoresNamed).
+func (st *Store) landingStore(l storage.Landing) (router.Key, string, error) {
 	key, err := st.storeFor(l)
 	if err != nil {
+		return "", "", err
+	}
+	message, err := st.otherStoresNamed(l.Message, key)
+	return key, message, err
+}
+
+// otherStoresNamed: the write rule (design-4 4.1, design-9 open point
+// 3c): message, landing in the store key, as it lands. Where it names a
+// rel of another store on a wiki a test split (otherStoresRefused), an
+// error, before anything is written: Zonewiki's own words never do.
+// Else each word of another store in it, trailers too (the Source
+// trailer among them), and each URL holding an address of one, replaced
+// as the read side shows it to who sees key's store alone
+// (place.StoreLayout.HideOtherStores), the log saying what was; so a
+// summary that names another store's page lands as "a private page",
+// and the history of key, a clone of it too, names none. Under OneStore
+// message as it is.
+func (st *Store) otherStoresNamed(message string, key router.Key) (string, error) {
+	if err := st.otherStoresRefused(message, key); err != nil {
 		return "", err
 	}
-	return key, st.otherStoresNamed(l.Message, key)
-}
-
-// otherStoresNamed: the write rule (design-4 4.1), where the wiki has
-// more than one store: message, landing in the store key, names a rel of
-// another (place.StoreLayout.OtherStoresWords, trailers too). On a wiki a
-// test split (SplitStores) that is an error, before anything is written;
-// else a line in the log and nil, the landing goes on: a user's own
-// summary may name any path, and the read side hides it (hidePrivateNames).
-// Under one store, nil and nothing read.
-func (st *Store) otherStoresNamed(message string, key router.Key) error {
-	said, err := st.otherStoresRefused(message, key)
-	if said != "" && err == nil {
-		oplog.Logf("%s: another store's name, landed", said)
+	st.repos.Lock()
+	layout, keys := st.repos.layout, slices.Clone(st.repos.keys)
+	st.repos.Unlock()
+	isStore := func(k string) bool {
+		return slices.ContainsFunc(keys, func(s storage.StoreKey) bool { return place.FoldName(string(s)) == k })
 	}
-	return err
+	landed, hidden := layout.HideOtherStores(message, string(key), isStore)
+	if len(hidden) > 0 {
+		oplog.Logf("commit in the store %q: another store's words replaced, the first %q (of %q)", key, hidden[0].Word.Word, hidden[0].Word.Rel)
+	}
+	return landed, nil
 }
 
-// otherStoresRefused: otherStoresNamed without its log line: what the
-// message names of another store, said ("" where nothing), and the
-// error where the wiki refuses it (a test's split).
-func (st *Store) otherStoresRefused(message string, key router.Key) (string, error) {
+// otherStoresRefused: the error where the wiki refuses message, landing
+// in the store key, for naming a rel of another store
+// (place.StoreLayout.OtherStoresWords): a wiki a test split
+// (namesRefused) into more than one store; nil anywhere else.
+func (st *Store) otherStoresRefused(message string, key router.Key) error {
 	st.repos.Lock()
 	layout, several, refused := st.repos.layout, len(st.repos.keys) > 1, st.repos.namesRefused
 	st.repos.Unlock()
-	if !several {
-		return "", nil
+	if !several || !refused {
+		return nil
 	}
 	words := layout.OtherStoresWords(message, string(key))
 	if len(words) == 0 {
-		return "", nil
+		return nil
 	}
-	said := fmt.Sprintf("commit %q in the store %q names %q, a rel of the store %q", message, key, words[0].Word, words[0].Store)
-	if refused {
-		return said, errors.New(said + ": another store's name, nothing written")
-	}
-	return said, nil
+	return fmt.Errorf("commit %q in the store %q names %q, a rel of the store %q: another store's name, nothing written",
+		message, key, words[0].Word, words[0].Store)
 }
 
 // landPaths: Land of files on disk (l.Paths), as the git store of
@@ -393,7 +406,7 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 	}
 	key := router.Key("")
 	if len(rels) > 0 {
-		if key, err = st.landingStore(storage.Landing{Message: l.Message, Also: rels}); err != nil {
+		if key, l.Message, err = st.landingStore(storage.Landing{Message: l.Message, Also: rels}); err != nil {
 			return storage.Landed{}, err
 		}
 	}
