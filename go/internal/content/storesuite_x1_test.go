@@ -35,16 +35,12 @@ func x1Draft(t *testing.T, cn *Content, rel, user string) {
 // store's history elsewhere).
 func x1Last(t *testing.T, cn *Content, rel string) string {
 	t.Helper()
-	key, inner := r5StoreOf(t, cn, rel)
 	if store.OpenerInUse() == nil {
+		key, inner := r5StoreOf(t, cn, rel)
 		return strings.TrimSpace(r5GitIn(t, cn, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
 	}
-	h, err := cn.HistoryIn(storage.StoreKey(key))
-	if err != nil {
-		t.Fatal(err)
-	}
 	var got string
-	err = h.Log(context.Background(), storage.LogAsk{Rel: inner, Max: 1}, func(c storage.Change) bool {
+	err := cn.r5History().Log(context.Background(), storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		got = c.Author + ": " + subject
 		return false

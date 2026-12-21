@@ -70,10 +70,12 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	}
 }
 
-// A write that moves a task to another space says so in its commit's words
-// and in the task's history, the move first, whatever else it changes
-// (here it completes the task too); no space named in either, as both
-// spaces read the commit. Within one space a write says nothing of it.
+// A write that moves a task to another space says so in the task's
+// history, whatever else it changes (here it completes the task too), and
+// in its commit's words, the move first, where one history holds both
+// spaces (the SQLite store); with a repository per space each one's part
+// says no more than that tasks changed (commitTasks); no space named in
+// any, as both spaces read it. Within one space a write says nothing of it.
 func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -81,11 +83,11 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	}
 	cn := taskMoveWiki(t)
 	storetest.GitOn(t, cn.Store)
-	subject := func() string {
+	subject := func(key string) string {
 		if store.OpenerInUse() != nil {
 			return movesNewest(t, cn, "alice").Msg
 		}
-		return strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "log", "-1", "--format=%s").Stdout)
+		return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%s").Stdout)
 	}
 	moved := func(task *access.Task) int {
 		n := 0
@@ -106,8 +108,14 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := subject(); got != "Move task to another space and complete task" {
-		t.Errorf("the commit says %q", got)
+	want := "Change tasks"
+	if store.OpenerInUse() != nil {
+		want = "Move task to another space and complete task"
+	}
+	for _, key := range []string{"main", "garden"} {
+		if got := subject(key); got != want {
+			t.Errorf("the commit in %s says %q, not %q", key, got, want)
+		}
 	}
 	if moved(done) != 1 {
 		t.Errorf("its history has %d moves", moved(done))
@@ -116,7 +124,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	if err := moveTask(cn, "alice", other.ID, "later", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := subject(); got != "Update task" || moved(openByID(cn, "alice")[other.ID]) != 0 {
+	if got := subject("main"); got != "Update task" || moved(openByID(cn, "alice")[other.ID]) != 0 {
 		t.Errorf("within one space: %q", got)
 	}
 }

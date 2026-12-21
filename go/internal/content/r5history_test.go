@@ -2,6 +2,7 @@ package content
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
@@ -17,7 +18,7 @@ import (
 // storeHeadFiles and storeBack read it.
 func (cn *Content) r5History() storage.History {
 	key := storage.StoreKey("")
-	if cn.Layout() == place.SpaceStores {
+	if slices.Contains(cn.HistoryKeys(), place.MainSpaceName) { // "" where one store keeps the wiki whole (SQLite)
 		key = place.MainSpaceName
 	}
 	h, err := cn.HistoryIn(key)

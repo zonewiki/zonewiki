@@ -142,6 +142,17 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 }
 
+// importOpBefore: the subject of the version before the last in the
+// repository of the store key (x2Before's on the SQLite store, whose one
+// history holds every space).
+func importOpBefore(t *testing.T, cn *Content, key string) string {
+	t.Helper()
+	if store.OpenerInUse() != nil {
+		return x2Before(t, cn)
+	}
+	return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%s", "HEAD~1").Stdout)
+}
+
 // Into a private folder or a group's: the files go to that place's
 // uploads and the line to its home, which is made first, in its own
 // commit, when it isn't there yet (so the import's undo never deletes a
@@ -154,17 +165,18 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), layouttest.Own("alice", "vault"), plan, moveVaultFiles, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	msg, files := moveHeadCommit(t, cn)
+	own := layouttest.Own("alice")
+	msg, files := moveHeadCommitIn(t, cn, own)
 	if msg != "Import 2 pages and 2 files from vault" || !slices.Contains(files, layouttest.Uploads(layouttest.Own("alice"), "pic.png")) || !slices.Contains(files, layouttest.Own("alice", "index.md")) {
 		t.Errorf("the commit: %q %v", msg, files)
 	}
-	if got := x2Before(t, cn); got != "Create ~/alice/home/index" {
+	if got := importOpBefore(t, cn, own); got != "Create ~/alice/home/index" {
 		t.Errorf("the home made first: %q", got)
 	}
-	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[~/alice/home/vault/index|vault]]\n" {
+	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, own+"/index.md", storetest.HeadSHA(t, cn.Store, own)), "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
 	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText {
@@ -176,10 +188,10 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), layouttest.Space("dev", "notes"), plan, moveVaultFiles, "Notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	if msg, _ := moveHeadCommit(t, cn); msg != "Import 2 pages from Notes" {
+	if msg, _ := moveHeadCommitIn(t, cn, layouttest.Space("dev")); msg != "Import 2 pages from Notes" {
 		t.Errorf("the commit: %q", msg)
 	}
-	if got, _ := moveDataFile(t, cn, layouttest.Space("dev", "index.md")); got != access.GroupHomeText("dev")+"- [[dev/notes/index|Notes]]\n" {
+	if got, _ := moveDataFile(t, cn, layouttest.Space("dev", "index.md")); got != access.GroupHomeText("dev")+"- [[notes/index|Notes]]\n" {
 		t.Errorf("the group's home: %q", got)
 	}
 }

@@ -1,6 +1,7 @@
 package content
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
@@ -48,7 +49,7 @@ func versionAtOf(t *testing.T, cn *Content, rel string, shas ...string) []storag
 // id alone on one kept whole.
 func versionAtText(t testing.TB, cn *Content, rel, sha string) string {
 	t.Helper()
-	if cn.Layout() != place.SpaceStores {
+	if !slices.Contains(cn.HistoryKeys(), place.MainSpaceName) { // one store keeps the wiki whole (SQLite)
 		return sha
 	}
 	key, _ := r5StoreOf(t, cn, rel)

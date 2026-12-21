@@ -53,18 +53,21 @@ func TestTagRenameAcrossStoresPartsSayNoSummary(t *testing.T) {
 	}
 }
 
-// A tag's rename in one store keeps the summary and source.
+// A tag's rename in one store keeps the summary and source, which name
+// that store's pages (another store's name is hidden in a commit:
+// TestOtherStoresNamed… in go/internal/store).
 func TestTagRenameInOneStoreKeepsItsSummary(t *testing.T) {
 	t.Parallel()
+	const suffix = ": tidy main/a and main/b (MCP)\n\nAssistant: Claude\nSource: https://x.example/notes"
 	cn, _, _ := tagUndoLandingWiki(t)
-	if _, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, sequencePlainSuffix); err != nil {
+	if _, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, suffix); err != nil {
 		t.Fatal(err)
 	}
 	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := commitwords.TagRenamed.Say("old", "new") + sequencePlainSuffix; !strings.HasPrefix(c.Message, want) {
+	if want := commitwords.TagRenamed.Say("old", "new") + suffix; !strings.HasPrefix(c.Message, want) {
 		t.Errorf("the rename's message %q, want it to start %q", c.Message, want)
 	}
 }

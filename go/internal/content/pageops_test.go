@@ -22,11 +22,18 @@ import (
 // history as alice's Changes list it.
 func moveHeadCommit(t *testing.T, cn *Content) (string, []string) {
 	t.Helper()
+	return moveHeadCommitIn(t, cn, "main")
+}
+
+// moveHeadCommitIn: moveHeadCommit of the repository of the store key
+// (the SQLite store's one history whatever the key).
+func moveHeadCommitIn(t *testing.T, cn *Content, key string) (string, []string) {
+	t.Helper()
 	if store.OpenerInUse() != nil {
 		e := movesNewest(t, cn, "alice")
 		return e.Msg, e.Files
 	}
-	r := storetest.GitIn(t, cn.Store, "main", "show", "--name-only", "--format=%s", "HEAD")
+	r := storetest.GitIn(t, cn.Store, key, "show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -34,20 +41,24 @@ func moveHeadCommit(t *testing.T, cn *Content) (string, []string) {
 	var files []string
 	for _, l := range lines[1:] {
 		if l != "" {
-			files = append(files, "main/"+l)
+			files = append(files, key+"/"+l)
 		}
 	}
 	slices.Sort(files)
 	return lines[0], files
 }
 
-// WritePagesOp writes new pages and pages there already in one commit,
-// a user's private one among them; what a page there already held that
-// was never in git is committed first, by its own commit, and the new
-// pages' bytes are counted in the wiki's usage.
+// WritePagesOp writes new pages and pages there already in one commit;
+// what a page there already held that was never in git is committed
+// first, by its own commit, and the new pages' bytes are counted in the
+// wiki's usage. A user's private page is written so too, in a commit of
+// its space's; one among the main space's is another repository's, so
+// the list is refused whole, no page written (its callers ask it space by
+// space: ReplacePagesOp).
 func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
+	storetest.GitOn(t, cn.Store, "~/alice/home")
 	commitPage(t, cn, "main/a.md", "bob", "Update a")
 	// An auto-save never committed; on a store that keeps no text outside
 	// its versions, an edit by hand: none to keep first.
@@ -62,7 +73,6 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 			{Slug: "main/a", Text: "# A\n\nnew a\n"},
 			{Slug: "main/new", Text: "# New\n", IsNew: true},
 			{Slug: "main/b", Text: "# B\n\nnew b\n"},
-			{Slug: layouttest.Own("alice", "deep/mine"), Text: "# Mine\n", IsNew: true},
 		},
 		Message: "Import pages (MCP)",
 		What:    "pages before the import",
@@ -70,16 +80,36 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenerInUse() == nil]; err != nil || kept != wantKept {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
+	mine := pagespkg.PageWrite{Slug: layouttest.Own("alice", "deep/mine"), Text: "# Mine\n", IsNew: true}
+	if store.OpenerInUse() == nil {
+		_, err := cn.WritePagesOp(ph, access.AsUser("alice"), pagespkg.PagesWrite{Message: "Import pages (MCP)", What: "pages before the import",
+			Pages: []pagespkg.PageWrite{{Slug: "main/b", Text: "# B\n\nnever\n"}, {Slug: "main/never", Text: "# Never\n", IsNew: true}, mine}})
+		if err == nil || !strings.Contains(err.Error(), "reaches two spaces") {
+			t.Errorf("a list over two spaces: %v", err)
+		}
+		for _, slug := range []string{"main/never", mine.Slug} {
+			if text, there := storeRead(cn, slug+".md"); there {
+				t.Errorf("%s written by a list over two spaces: %q", slug, text)
+			}
+		}
+	}
+	msg, files := moveHeadCommit(t, cn)
+	if want := []string{"main/a.md", "main/b.md", "main/new.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
+		t.Errorf("the commit: %q %v, want %v", msg, files, want)
+	}
+	if _, err := cn.WritePagesOp(ph, access.AsUser("alice"), pagespkg.PagesWrite{Pages: []pagespkg.PageWrite{mine}, Message: "Import pages (MCP)", What: "pages before the import"}); err != nil {
+		t.Fatalf("alice's own page: %v", err)
+	}
+	msg, files = moveHeadCommitIn(t, cn, layouttest.Own("alice"))
+	if want := []string{mine.Slug + ".md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
+		t.Errorf("the commit in her space: %q %v, want %v", msg, files, want)
+	}
 	for rel, want := range map[string]string{
 		"main/a.md": "# A\n\nnew a\n", "main/new.md": "# New\n", "main/b.md": "# B\n\nnew b\n", layouttest.Own("alice", "deep/mine.md"): "# Mine\n",
 	} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
-	}
-	msg, files := moveHeadCommit(t, cn)
-	if want := []string{"main/a.md", "main/b.md", "main/new.md", layouttest.Own("alice", "deep/mine.md")}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
-		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
 	if store.OpenerInUse() == nil { // text kept first: only git has text outside its versions
 		if r := storetest.GitIn(t, cn.Store, "main", "log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {

@@ -35,7 +35,7 @@ func TestOnSQLiteAnUndoOfPagesLeavesNoneWhereItsLandingFails(t *testing.T) {
 		t.Errorf("%v: want the landing's error, nothing written", err)
 	}
 	*fault = nil
-	undoLandHolds(t, cn, "# N\n\nChanged.\n", "a/one.md", "b/two.md", "c/three.md")
+	undoLandHolds(t, cn, "# N\n\nChanged.\n", "main/a/one.md", "main/b/two.md", "main/c/three.md")
 	if storeHead(t, cn) != sha {
 		t.Error("a version made")
 	}
@@ -78,11 +78,11 @@ func x4UnversionedWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := importOpContent(t)
 	cn.PageStore()
-	for _, rel := range []string{"p.md", "q.md"} {
+	for _, rel := range []string{"main/p.md", "main/q.md"} {
 		writersLand(t, cn, "alice", rel, "# "+rel+"\n", false)
 	}
-	writersLand(t, cn, "alice", "p.md", "# p.md\nchanged\n", true)
-	writersLand(t, cn, "bob", "q.md", "# q.md\nchanged\n", true)
+	writersLand(t, cn, "alice", "main/p.md", "# p.md\nchanged\n", true)
+	writersLand(t, cn, "bob", "main/q.md", "# q.md\nchanged\n", true)
 	return cn
 }
 
@@ -95,18 +95,18 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	alice := access.AsUser("alice")
 	for name, read := range map[string]func(ph shared.PagesHeld, cn *Content) (said string, err error){
 		"CommitOthersDraft": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			return "", cn.CommitOthersDraft(ph, alice, "q", at(cn, "q.md"))
+			return "", cn.CommitOthersDraft(ph, alice, "main/q", at(cn, "main/q.md"))
 		},
 		"CommitOthersDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			cn.ForgetDrafts("q.md")
+			cn.ForgetDrafts("main/q.md")
 			return "", cn.CommitOthersDrafts(ph, alice, nil)
 		},
 		"KeepPending": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.KeepPending(ph, at(cn, "p.md"), "p")
+			_, err := cn.KeepPending(ph, at(cn, "main/p.md"), "main/p")
 			return "", err
 		},
 		"KeepPendingPages": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.KeepPendingPages(ph, []string{at(cn, "p.md")}, "p")
+			_, err := cn.KeepPendingPages(ph, []string{at(cn, "main/p.md")}, "p")
 			return "", err
 		},
 		"UncommittedEntries": func(ph shared.PagesHeld, cn *Content) (string, error) {
@@ -114,7 +114,7 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			return "", err
 		},
 		"undo's file": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := pages.Uncommitted(nil).Has(cn.Pages, "p.md", at(cn, "p.md"))
+			_, err := pages.Uncommitted(nil).Has(cn.Pages, "main/p.md", at(cn, "main/p.md"))
 			return "", err
 		},
 		"CommitDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
@@ -179,18 +179,18 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"main/p.md": "# P\n\ntwo\n"})
 		*fault = x4FailingOn("Log", "")
 		ph := sharedtest.HoldPages(t, cn)
-		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md")
+		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "main/p.md")
 	})
 	t.Run("page log", func(t *testing.T) {
 		*fault = nil
 		cn := importOpContent(t)
 		undoHistoryCommit(t, cn, "Create", map[string]string{"main/p.md": "# P\n"})
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"main/p.md": "# P\n\ntwo\n"})
-		*fault = x4FailingOn("Log", "p.md")
+		*fault = x4FailingOn("Log", "main/p.md")
 		ph := sharedtest.HoldPages(t, cn)
-		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md")
+		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "main/p.md")
 	})
-	for name, rel := range map[string]string{"page text": "p.md", "upload": layouttest.Uploads(layouttest.Own("alice"), "x.bin")} {
+	for name, rel := range map[string]string{"page text": "main/p.md", "upload": layouttest.Uploads(layouttest.Own("alice"), "x.bin")} {
 		t.Run(name, func(t *testing.T) {
 			*fault = nil
 			cn := importOpContent(t)

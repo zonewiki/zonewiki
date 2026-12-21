@@ -132,7 +132,6 @@ var testHomeToday = map[string]string{
 	"internal/content TestOnSQLiteDraftWriterIsTheEntrysWriter":                      "pages' DraftWriter on the SQLite store: content's suite is the lowest that opens one (writersOnSQLite); pages' own case is git's (TestDraftWriterIsToldWhoSeesThePage)",
 	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                          "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
 	"internal/content TestAMainSpaceRenameRepointsHerPrivateLink":                    pagesAndTasksInContent,
-	"internal/content TestAMoveRepointsTheMoversOwnLinks":                            pagesAndTasksInContent,
 	"internal/content TestANarrowedMainSpaceKeepsOutsidersLinks":                     pagesAndTasksInContent,
 	"internal/content TestASQLiteTaskWriteRefusesWhereTheLeftoversWritersCantBeRead": pagesAndTasksInContent,
 	"internal/content TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites":  pagesAndTasksInContent,
