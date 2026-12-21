@@ -176,7 +176,8 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 		data, err = filepath.EvalSymlinks(data)
 	}
 	if err != nil {
-		return "", fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %w", key, err)
+		// %v, not %w: a folder gone is no "nothing there" (unmadeRead).
+		return "", fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %v", key, err)
 	}
 	parts := strings.Split(place.StoreFolder(string(key)), "/")
 	p := data

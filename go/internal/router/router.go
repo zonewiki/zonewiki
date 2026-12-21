@@ -216,11 +216,12 @@ func (r *Router) keyOf(rel string) (Key, bool) {
 }
 
 // storeOf: the store rel is kept in, with the wiki's names; false where
-// rel is no one's; an error where its store can't be opened.
-func (r *Router) storeOf(rel string) (storage.Store, bool, error) {
+// rel is no one's; an error where its store can't be opened, or where
+// its store isn't made and its place can't be told empty (unmadeRead).
+func (r *Router) storeOf(ctx context.Context, rel string) (storage.Store, bool, error) {
 	key, ok := r.keyOf(rel)
 	if !ok {
-		return nil, false, nil
+		return nil, false, r.unmadeRead(ctx, rel)
 	}
 	e, err := r.Store(key)
 	return e.Store, true, err
@@ -331,7 +332,7 @@ func (r *Router) For(l storage.Landing) (Key, error) {
 
 // Read: the page slug from its store; storage.ErrNotExist where it is no one's.
 func (r *Router) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
-	st, ok, err := r.storeOf(slug)
+	st, ok, err := r.storeOf(ctx, slug)
 	switch {
 	case err != nil:
 		return "", storage.Stamp{}, err
@@ -343,7 +344,7 @@ func (r *Router) Read(ctx context.Context, slug string) (string, storage.Stamp, 
 
 // Stat: the page slug from its store; storage.ErrNotExist where it is no one's.
 func (r *Router) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
-	st, ok, err := r.storeOf(slug)
+	st, ok, err := r.storeOf(ctx, slug)
 	switch {
 	case err != nil:
 		return storage.PageInfo{}, err
@@ -392,13 +393,10 @@ func (r *Router) unmadePath(ctx context.Context, key Key, inner string) (string,
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	r.mu.Lock()
-	closed := r.closed
-	r.mu.Unlock()
-	switch {
-	case closed:
+	if r.isClosed() {
 		return "", ErrClosed
-	case !r.rules.Below(folderOf(key)).PageOK(inner):
+	}
+	if !r.rules.Below(folderOf(key)).PageOK(inner) {
 		return "", fmt.Errorf("%q: %w", inner, storage.ErrNotExist)
 	}
 	root, err := r.unmade(key)
@@ -406,6 +404,36 @@ func (r *Router) unmadePath(ctx context.Context, key Key, inner string) (string,
 		return "", err
 	}
 	return filepath.Join(root, filepath.FromSlash(inner)+".md"), nil
+}
+
+// unmadeRead: why a read of rel, in no store of keys, isn't "nothing
+// there" (nil where it is): where the layout names its store and unmade
+// is set, unmade's error but its storage.ErrNotExist (no list names
+// the store): something at the store's place, or a registry that can't
+// judge, so a write resting on the read (an upload's) never writes over
+// a file put there by hand once the first write makes the store;
+// ErrClosed after Close; ctx's error. unmade is asked without r.mu.
+func (r *Router) unmadeRead(ctx context.Context, rel string) error {
+	key, _, ok := r.layout(rel)
+	switch {
+	case !ok || r.unmade == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case r.isClosed():
+		return ErrClosed
+	}
+	if _, err := r.unmade(key); err != nil && !errors.Is(err, storage.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// isClosed: Close was called (read under r.mu).
+func (r *Router) isClosed() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.closed
 }
 
 // Names: the page names within in of every store it reaches.
@@ -675,7 +703,7 @@ type routerFiles struct{ r *Router }
 
 // Open: the file rel in its store; storage.ErrNotExist where rel is no one's.
 func (f routerFiles) Open(ctx context.Context, rel string) (storage.File, error) {
-	st, ok, err := f.r.storeOf(rel)
+	st, ok, err := f.r.storeOf(ctx, rel)
 	switch {
 	case err != nil:
 		return nil, err
@@ -687,7 +715,7 @@ func (f routerFiles) Open(ctx context.Context, rel string) (storage.File, error)
 
 // Stat: the file rel in its store; storage.ErrNotExist where rel is no one's.
 func (f routerFiles) Stat(ctx context.Context, rel string) (storage.FileInfo, error) {
-	st, ok, err := f.r.storeOf(rel)
+	st, ok, err := f.r.storeOf(ctx, rel)
 	switch {
 	case err != nil:
 		return storage.FileInfo{}, err
