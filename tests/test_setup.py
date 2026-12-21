@@ -4,10 +4,12 @@ first user, the admin, is set in the browser."""
 
 import http.client
 import re
+import subprocess
+import time
 
 import pytest
 
-from tests import layout, settings
+from tests import goserver, layout, settings
 from tests.conftest import HOST, write_page
 from tests.goserver import GoServer, _flags, _settings, token_hash
 
@@ -27,6 +29,13 @@ def fresh(client, git_wiki_dir):
     """A wiki without users (no_users)."""
     write_page(git_wiki_dir, "main/plans", "# Plans\n\nsecret words\n")
     return git_wiki_dir
+
+
+def setup_bobs_commit(wiki):
+    """A change by a user, bob, in main's history, as Zonewiki commits one."""
+    (wiki / "main/diary.md").write_text("# Diary\n")
+    for args in (("add", "-A"), ("commit", "-q", "--author=bob <bob@zone>", "-m", "Create main/diary")):
+        subprocess.run(["git", *args], cwd=wiki / "main", env=settings.GIT_ENV, check=True, capture_output=True)
 
 
 def by_hand(server, path):
@@ -114,24 +123,46 @@ class TestSettingTheLogin:
         assert client.post("/login", data={"username": "alice", "password": "correct horse"},
                            headers=HOST).status_code == 302
 
-    def test_with_a_name_where_private_holds_a_folder_the_naming_is_refused(self, client, fresh):
-        """private/ holding a user's folder, as a wiki with users kept them
-        before spaces/: /setup refuses the naming as a start would (only
-        Zonewiki 0.8 moves them), says so on the form and both ways out in
-        the log (the form names no folder: anyone may reach it), takes the
-        change back, and the wiki stays as it was, the form in front of
-        everything."""
-        write_page(fresh, "main/private/bob/diary", "# Diary\n")
+    def test_with_a_name_where_someone_had_changed_the_wiki_the_naming_is_refused(self, client, fresh):
+        """A wiki that had users (bob's commit in its history), its settings
+        naming none now: /setup, which anyone may reach, makes no one its
+        admin. The form points to the log and says neither bob's name nor
+        what was found, the log says it, the change is taken back, and the
+        wiki stays as it was, the form in front of everything."""
+        setup_bobs_commit(fresh)
         resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
         body = resp.get_data(as_text=True)
         assert resp.status_code == 400 and 'name="password"' in body, body
-        assert "log says why" in body and "private/" not in body and "restart" not in body
-        log = client.live.log.read_text()
-        assert "Zonewiki 0.8" in log and "rename private/ and groups/" in log
-        assert "[user alice]" not in config(fresh)
-        assert not (fresh / ".zone-format").exists() or (fresh / ".zone-format").read_text() != "2\n"
+        assert "log says why" in body and "bob" not in body and "restart" not in body
+        assert "this wiki had users before (bob made changes in its history)" in client.live.log.read_text()
+        assert "[user alice]" not in config(fresh) and not (fresh / ".zone/spaces/main").exists()
         resp = client.get("/page/main/plans", headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
+
+    def test_users_put_into_the_settings_by_hand_are_refused_as_setup_refuses_them(self, client, fresh):
+        """The same wiki, its settings file given a user while Zonewiki runs
+        (as zonewiki user add does): the reload takes no one on and names
+        nothing, /api/health says that something is wrong and points to the
+        log, which says why; it names no user, as no one is signed in to
+        read it. The wiki answers as before, with the setup page."""
+        assert client.get("/api/health", headers=HOST).status_code == 200
+        setup_bobs_commit(fresh)
+        (fresh / ".zone/config").write_text(config(fresh) + "\n[user alice]\npassword = "
+                                            + goserver.password_hash("alice-pw") + "\nrole = admin\n")
+        for _ in range(60):   # a changed settings file is taken up at a request's look, at most once a second
+            resp = client.get("/api/health", headers=HOST)
+            if resp.status_code == 503:
+                break
+            time.sleep(0.1)
+        assert resp.status_code == 503, client.live.log.read_text()
+        error = resp.get_json()["error"]
+        assert "see Zonewiki's log" in error and "alice" not in error and "bob" not in error, error
+        assert "this wiki had users before (bob made changes in its history)" in client.live.log.read_text()
+        assert not (fresh / ".zone/spaces/main").exists()
+        resp = client.get("/page/main/plans", headers=HOST)
+        assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
+        client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)   # no login of hers works
+        assert client.get("/page/main/plans", headers=HOST).status_code == 302
 
     def test_with_a_name_the_wiki_is_named_at_once(self, client, fresh):
         """The first user at /setup names the wiki while it runs: format 4

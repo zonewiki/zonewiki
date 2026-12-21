@@ -16,7 +16,7 @@ from io import BytesIO
 
 import pytest
 
-from tests import layout
+from tests import goserver, layout
 from tests import said as say
 from tests import settings, test_privacy
 from tests.conftest import HOST, confirm_of, move_yes, promote_yes, make_space_repo, share_choice, space_of, write_page
@@ -315,6 +315,23 @@ def test_a_folder_of_no_group_is_seen_by_no_one(client, wiki):
     named = next(line for line in log.splitlines() if "no space's file names them" in line)
     assert layout.space("ghosts") in named and "--existing-folder" in named
     assert f"{layout.space('dev')}," not in named and f"{layout.space('dev')} " not in named
+
+
+def test_no_list_is_guessed_for_a_folder_named_as_a_group(client, wiki, monkeypatch):
+    """A space's folder whose file is gone (a wiki put together by hand),
+    beside a group of its name: a start writes no list for it from the
+    group's, so its people don't see it either, nor does an admin; the log
+    names the folder."""
+    (wiki / layout.member_list("dev")).unlink(missing_ok=True)   # there where the wiki had a start
+    monkeypatch.setattr(goserver, "write_group_spaces", lambda config: None)   # the tests' servers write none here
+    client.live.stop()      # the next request starts it again
+    for who in ("alice", "bob", "dana"):
+        sign_in(client, who)
+        there, nowhere = (client.get(f"/page/{layout.space(name, 'diary')}", headers=HOST).status_code for name in ("dev", "nothere"))
+        assert there == nowhere and there in (400, 404), who
+    assert not (wiki / layout.member_list("dev")).exists()
+    named = next(line for line in client.live.log.read_text().splitlines() if "no space's file names them" in line)
+    assert "dev" in named and "--existing-folder" in named
 
 
 # ── Guides ───────────────────────────────────────────────────────────────────
