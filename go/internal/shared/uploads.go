@@ -57,8 +57,11 @@ func (sh *Shared) UploadDir(p place.Place) string {
 // that page meant. Judged by the place alone, so a refusal says nothing of
 // whether the page is there.
 func (sh *Shared) UploadPlace(user access.Asker, page string) (place.Place, bool) {
-	p := sh.PlaceOf(strings.Trim(page, "/"))
-	if p.WikiGuide() {
+	page = strings.Trim(page, "/")
+	p := sh.PlaceOf(page)
+	if page == "" {
+		p = place.Everyone() // no page: the main space's, as a page outside spaces/
+	} else if p.WikiGuide() {
 		p = place.Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
 	}
 	if _, keeps := sh.Layout().Uploads(p); keeps && sh.Sees(p, user) {
