@@ -269,7 +269,7 @@ func (pg *Pages) PageMetaOf(slug string, at storage.Stamp, text string) pagefile
 	layout := pg.Store.Layout()
 	f, _ := place.FromPage(layout, slug)
 	return pagefiles.PageMetaEntry{At: at, Layout: layout, Title: strings.Clone(mdtext.PageTitle(text, slug)),
-		Targets: pagefiles.PageLinkTargets(text, f), Refs: pg.Kinds.Refs(text),
+		Targets: pagefiles.PageLinkTargets(text, f, pg.Kinds), Refs: pg.Kinds.Refs(text),
 		ForReaders: pg.Kinds.ForReaders(text)}
 }
 

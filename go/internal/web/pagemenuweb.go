@@ -212,7 +212,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	// the editor says so too.
 	if linkSlug != "" {
 		text, _ := sv.wk.Pages.PageText(sv.newReq(r), linkSlug)
-		if !pagefiles.PageLinkTargets(text, sv.wk.Pages.LinksFrom(linkSlug))[newSlug] {
+		if !pagefiles.PageLinkTargets(text, sv.wk.Pages.LinksFrom(linkSlug), sv.wk.Pages.Kinds)[newSlug] {
 			copied := ""
 			if r.PostFormValue("copied") == "1" {
 				copied = "&copied=1"

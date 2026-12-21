@@ -96,14 +96,17 @@ func TestPlainLinksShareAsksThem(t *testing.T) {
 	if err != nil || len(plain) != 1 || !slices.Equal(plain[folder+"/j"], []string{"[[missing]]"}) {
 		t.Fatalf("plain %q, %v", plain, err)
 	}
-	ask := w.shareAsk(alice, w.PlaceOf(folder+"/x"), sp, moves, carriedTasks{}, plain)
-	if said := ask.Text(); !strings.Contains(said, "Links on them to pages not everyone in Team sees become plain text: [[missing]].") {
+	ask, err := w.shareAsk(alice, w.PlaceOf(folder+"/x"), sp, moves, carriedTasks{}, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said := ask.Text(); !strings.Contains(said, "Links on them to pages not everyone in Team sees become plain text or lead to no page: [[missing]].") {
 		t.Errorf("Share… asks %q", said)
 	}
 	if !strings.Contains(ask.Facts, `plain "~/alice/journal/j" "[[missing]]"`) {
 		t.Errorf("Share…'s facts %q", ask.Facts)
 	}
-	if none := w.shareAsk(alice, w.PlaceOf(folder+"/x"), sp, moves, carriedTasks{}, nil); strings.Contains(none.Text(), "plain") || none.Digest() == ask.Digest() {
+	if none, err := w.shareAsk(alice, w.PlaceOf(folder+"/x"), sp, moves, carriedTasks{}, nil); err != nil || strings.Contains(none.Text(), "plain") || none.Digest() == ask.Digest() {
 		t.Errorf("Share… without plain links asks %q", none.Text())
 	}
 }
@@ -112,9 +115,9 @@ func TestPlainLinksShareAsksThem(t *testing.T) {
 // Share…'s question listed it (asked): with none listed it is refused,
 // nothing written; with it listed the page moves and the link is its
 // words. The journal's link to a page it doesn't hold still names
-// alice's private space, which bob, in dev, doesn't see. (Share… into a
-// space made for it can't move pages under SpaceStores yet: here into
-// dev, made before.)
+// alice's private space, which bob, in dev, doesn't see. (Share… under
+// SpaceStores renames the folder whole: here its move, into dev, made
+// before.)
 func TestPlainLinksShareMoveBound(t *testing.T) {
 	t.Parallel()
 	const folder = "~/alice/journal"
@@ -154,8 +157,8 @@ func TestPlainLinksShareMoveBound(t *testing.T) {
 // writes it as written and its question lists none; a yes to a question
 // that listed it is to another, refused. Where a question lists links its words name them
 // and its facts hold them (makePrivateAsked), so the yes is to them.
-// (Make private with pages is refused under SpaceStores yet, before its
-// question: here its parts.)
+// (Make private under SpaceStores renames the folder whole and lists
+// none, but where it resumes one that stopped: here its parts.)
 func TestPlainLinksMakePrivateAsksThem(t *testing.T) {
 	t.Parallel()
 	w := plainLinksWiki(t, map[string]string{"dev/x": "# X\n\n[[/ops/y|Y]]\n"})
@@ -175,7 +178,7 @@ func TestPlainLinksMakePrivateAsksThem(t *testing.T) {
 	sp, _ := w.Space("dev")
 	mk := makePrivate{space: sp, paths: []string{"dev/x.md"}, moves: moves, plain: listed, ask: msgMakePrivateAsk.With(sp.Title, pagesSaid(1), "~/alice/dev")}
 	said, asked := w.makePrivateAsked(mk)
-	if !strings.Contains(said.String(), "Links on it to pages not everyone in dev sees become plain text: [[/ops/y|Y]].") {
+	if !strings.Contains(said.String(), "Links on it to pages not everyone in dev sees become plain text or lead to no page: [[/ops/y|Y]].") {
 		t.Errorf("Make private asks %q", said)
 	}
 	if !strings.Contains(asked.Facts, `plain "dev/x" "[[/ops/y|Y]]"`) {
@@ -248,7 +251,7 @@ func TestPlainLinksUnreadPageRefuses(t *testing.T) {
 	if yes, err := w.movePlainYes(alice, moved, nil); err == nil {
 		t.Errorf("a yes over an unread page: %q", yes)
 	}
-	mk := makePrivate{moves: moved}
+	mk := makePrivate{moves: moved, again: true} // resumed: its pages move one by one
 	if err := w.makePrivateMoveChecked(alice, &mk); err == nil || mk.plain != nil {
 		t.Errorf("Make private checked an unread page: %v, %q", err, mk.plain)
 	}

@@ -326,7 +326,7 @@ func (sv *Server) sameNameOf(rq *shared.Req, slug, on string) []string {
 	if on == "" || on != sv.wk.Store.Layout().Slug(on) || !sv.wk.Access.CanWrite(rq.User, on) {
 		return nil
 	}
-	if s, err := sv.wk.Pages.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, sv.wk.Pages.LinksFrom(on))[slug] {
+	if s, err := sv.wk.Pages.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, sv.wk.Pages.LinksFrom(on), sv.wk.Pages.Kinds)[slug] {
 		return sv.wk.Pages.SameNamePages(rq, slug, pages.MaxSameName)
 	}
 	return nil

@@ -147,3 +147,23 @@ func (ks *Kinds) Strip(text string, drop func(Kind) bool) string {
 	}
 	return text
 }
+
+// IsEmbed: the wikilink link, as matched (mdtext.WikilinkRE), is an
+// embed of a kind, whose Pattern matches all of it, so a walk of page
+// links leaves it. inline: link is in a task's text, where only an Inline
+// kind's embed is one. Anything else that looks like one ([[task:abc]],
+// [[ tasks: x]]) renders as a page link, and is one. A nil Kinds has none.
+func (ks *Kinds) IsEmbed(link string, inline bool) bool {
+	if ks == nil {
+		return false
+	}
+	for _, k := range ks.kinds {
+		if inline && !k.Inline() {
+			continue
+		}
+		if loc := k.Pattern().FindStringIndex(link); loc != nil && loc[0] == 0 && loc[1] == len(link) {
+			return true
+		}
+	}
+	return false
+}

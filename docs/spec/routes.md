@@ -468,7 +468,8 @@ With no backlinks the section is left out.
 A link is a `[[wikilink]]`, or a markdown link that is relative (`page`, `../dir/page`, `page.md`) or absolute (`/page/<slug>`), with or without an `#anchor` or a title;
 the forms a rename re-points.
 A link in code or math (`mdtext.MaskCode`) shows as text, so it is none, as a rename leaves it too.
-A task embed (`[[tasks: …]]`, `[[task:…]]`: `mdtext.TaskEmbed`) names no page, so it is none either, whatever its words make (`TestPageLinkTargetsLeaveTaskEmbeds`).
+An embed (`[[tasks: …]]`, `[[task:<id>]]`, what the renderer embeds: `Kinds.IsEmbed`) names no page, so it is none either, whatever its words make; what only looks like one (`[[task:abc]]`) renders as a link and is one (`TestPageLinkTargetsLeaveTaskEmbeds`).
+Of Linked tasks likewise: a task's `[[task:<id>]]` links no page (`TestFindTaskBacklinksLeaveTaskEmbeds`).
 
 ### Backlinks chip
 

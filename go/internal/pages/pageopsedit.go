@@ -653,15 +653,15 @@ const MaxSameName = 5
 // to slug. A link from the wiki's top ([[/idea]]) is to that page on
 // purpose, and stays (mdtext.TopLink). Links resolve from on and are
 // written from it (LinksFrom, RewritePageLinks); a link's words are kept
-// where it names slug as a page's target does (place.TargetRels). A task
-// embed names no page and stays (mdtext.TaskEmbed).
+// where it names slug as a page's target does (place.TargetRels). An embed
+// names no page and stays (Kinds.IsEmbed).
 func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
 	f := pg.LinksFrom(on)
 	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(pg.Layout(), on, target), "", func(old string) (string, error) {
 		masked, stash := mdtext.MaskTopLinks(mdtext.MaskCode(old))
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
-			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !mdtext.TaskEmbed(page) && slices.Contains(place.TargetRels(f, page), slug) {
+			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !pg.Kinds.IsEmbed(m, false) && slices.Contains(place.TargetRels(f, page), slug) {
 				l.Label, l.HasLabel = page, true
 				return l.String()
 			}

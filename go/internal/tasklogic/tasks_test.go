@@ -388,7 +388,7 @@ func TestFindTaskBacklinks(t *testing.T) {
 		{ID: "t6", Title: "Nothing"},
 	}
 	oneStore := func(t *taskmodel.Task) place.From { return place.FromOwner(place.OneStore, t.Owner) }
-	got := FindTaskBacklinks(open, "garden-plan", oneStore)
+	got := FindTaskBacklinks(open, "garden-plan", oneStore, func(string) bool { return false })
 	var ids []string
 	for _, l := range got {
 		ids = append(ids, l.ID)
@@ -405,7 +405,7 @@ func TestFindTaskBacklinks(t *testing.T) {
 	if got[2].Section != "seed depth" || got[2].Anchor != render.HeadingID("seed-depth") {
 		t.Errorf("t3: %+v", got[2])
 	}
-	if FindTaskBacklinks(open, "other-page", oneStore) != nil {
+	if FindTaskBacklinks(open, "other-page", oneStore, func(string) bool { return false }) != nil {
 		t.Error("a page none links to has backlinks")
 	}
 }
@@ -647,7 +647,7 @@ func TestFindTaskBacklinksPerTaskSpace(t *testing.T) {
 	from := func(t *taskmodel.Task) place.From { return place.FromOwner(place.SpaceStores, t.Owner) }
 	ids := func(slug string) []string {
 		var out []string
-		for _, l := range FindTaskBacklinks(open, slug, from) {
+		for _, l := range FindTaskBacklinks(open, slug, from, func(string) bool { return false }) {
 			out = append(out, l.ID)
 		}
 		return out

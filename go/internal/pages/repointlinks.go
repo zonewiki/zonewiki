@@ -151,7 +151,7 @@ func namesNothing(p string) bool {
 // A wikilink that names its page keeps its words where not every reader
 // of source sees newSlug (keepWords).
 func (pg *Pages) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
-	return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, pg.LinksFrom(source), section, pg.PlaceOf(source))
+	return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, pg.LinksFrom(source), section, pg.PlaceOf(source), false)
 }
 
 // rewriteLinksSeenBy: RewritePageLinks for a text whose links resolve
@@ -160,14 +160,14 @@ func (pg *Pages) RewritePageLinks(text, oldSlug, newSlug, source, section string
 // asked under s (a move's: its mover's, SettingsUnder). A wikilink is
 // re-pointed where any rel it may name (place.LinkCandidates, no page
 // asked) is oldSlug; a link f can't write newSlug for stays as written,
-// and so does every link from the zero From and a task embed, which
-// names no page (mdtext.TaskEmbed).
-func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug string, f place.From, section string, readers place.Place) string {
+// and so does every link from the zero From and an embed, which names no
+// page (Kinds.IsEmbed; inTask: the text is a task's).
+func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug string, f place.From, section string, readers place.Place, inTask bool) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
-		if mdtext.TaskEmbed(page) || !slices.Contains(place.LinkCandidates(f, page), oldSlug) {
+		if pg.Kinds.IsEmbed(m, inTask) || !slices.Contains(place.LinkCandidates(f, page), oldSlug) {
 			return m
 		}
 		link := place.LinkFor(f, page, newSlug) // "/"-led where page was (mdtext.TopLink)
@@ -281,7 +281,7 @@ func (pg *Pages) taskReferences(into func(place.Place) bool, oldSlug, newSlug, s
 		if !into(readers) {
 			return text
 		}
-		return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, pg.taskLinksFrom(owner), section, readers)
+		return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, pg.taskLinksFrom(owner), section, readers, true)
 	}
 }
 

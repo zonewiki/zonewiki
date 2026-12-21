@@ -17,15 +17,15 @@ func TestPageLinkTargetsKeepEveryCandidate(t *testing.T) {
 		"[d](/page/main/d) [e](/page/x) `[[Code]]`"
 	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
 	want := []string{"dev/Meeting Notes", "dev/meeting-notes", "dev/sub/b", "main/Idea", "main/d", "main/idea"}
-	if got := slices.Sorted(maps.Keys(PageLinkTargets(text, dev))); !slices.Equal(got, want) {
+	if got := slices.Sorted(maps.Keys(PageLinkTargets(text, dev, nil))); !slices.Equal(got, want) {
 		t.Errorf("under SpaceStores: %q; want %q", got, want)
 	}
 	one, _ := place.FromPage(place.OneStore, "dev/p")
 	want = []string{"dev/sub/b", "main/d", "main/idea", "meeting-notes", "nowhere", "x"}
-	if got := slices.Sorted(maps.Keys(PageLinkTargets(text, one))); !slices.Equal(got, want) {
+	if got := slices.Sorted(maps.Keys(PageLinkTargets(text, one, nil))); !slices.Equal(got, want) {
 		t.Errorf("under OneStore: %q; want %q", got, want)
 	}
-	if got := PageLinkTargets(text, place.From{}); len(got) != 0 {
+	if got := PageLinkTargets(text, place.From{}, nil); len(got) != 0 {
 		t.Errorf("from the zero From: %v; want none", got)
 	}
 }

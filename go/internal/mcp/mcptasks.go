@@ -202,7 +202,7 @@ func (tl *Tools) mcpLinkedTasks(slug, content, base string, user asker.Asker) st
 	var lines []string
 	l := tl.wk.Store.Layout()
 	ownerFrom := func(t *taskmodel.Task) place.From { return place.FromOwner(l, t.Owner) }
-	for _, t := range tasklogic.FindTaskBacklinks(tl.wk.Access.TaskFiles.Open(user), slug, ownerFrom) {
+	for _, t := range tasklogic.FindTaskBacklinks(tl.wk.Access.TaskFiles.Open(user), slug, ownerFrom, func(l string) bool { return tl.wk.Pages.Kinds.IsEmbed(l, true) }) {
 		if inline[t.ID] {
 			continue
 		}

@@ -80,11 +80,11 @@ func TestTheTaskEmbedsPatternsAreNamedOnlyWhereListed(t *testing.T) {
 // kindsMayName: the methods of the registry (embeds.Kinds) and of a kind
 // (embeds.Kind) that the web and the tools may name, each returning no
 // task data: the kinds, a kind's name, pattern and place, an embed taken
-// out of a text. Words may be named only by search: it reads tasks
+// out of a text, whether a link is an embed. Words may be named only by search: it reads tasks
 // (TasksEveryReaderSees) for any page it is handed, without asking who
 // reads, as search's texts, which every reader's search filters, need.
 // News, spaces and main name no Words either (TestOnlySearchNamesTheKindsWords).
-var kindsMayName = map[string]bool{"All": true, "Strip": true, "Name": true, "Pattern": true, "Inline": true, "ForReaders": true}
+var kindsMayName = map[string]bool{"All": true, "Strip": true, "Name": true, "Pattern": true, "Inline": true, "ForReaders": true, "IsEmbed": true}
 
 // kindsWordsFolders: the folders above the wiki, by their path from go/
 // (a subpackage counts as its folder), that may name none of Kinds' and

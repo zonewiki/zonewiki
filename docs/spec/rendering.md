@@ -243,7 +243,7 @@ a missing link on a page carries that page (`?on=<slug>`, `wikilinker` in `go/in
 and when you may change that page and it links to the missing one, the editor of the new page lists the pages whose last part is the missing one's (`SameNamePages` in `go/internal/pages/pages.go`: only pages you see, and sharing mode shows; at most five, by path):
 **Did you mean `journal/foo`?** with a **Link to journal/foo** button for each, and **Write a new page** (just dismisses it, not remembered).
 **Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/internal/pages/pageopsedit.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
-A link keeps its words (`[[Foo]]` becomes `[[journal/foo|Foo]]`; a label stays), code is left alone, so is a task embed whose words make the missing name (`[[task:foo]]`: `mdtext.TaskEmbed`, it names no page), and nothing is made under the missing name.
+A link keeps its words (`[[Foo]]` becomes `[[journal/foo|Foo]]`; a label stays), code is left alone, so is an embed whose words make the missing name (`[[task:abcd1234]]`, `[[tasks: list=foo]]`: `Kinds.IsEmbed`, it names no page; `[[task:foo]]`, not one, is a link and follows), and nothing is made under the missing name.
 It is refused (nothing written) when the target isn't a page of that name you see, the missing page is there after all, or the page has no such link.
 The missing page `[[old/foo]]` is offered `new/foo` alike, since only the last part counts.
 `check_links` names such a page first among its guesses (`docs/spec/mcp.md`).

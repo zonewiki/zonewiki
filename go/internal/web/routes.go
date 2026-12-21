@@ -508,7 +508,7 @@ func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings
 	var tasks []wiki.TaskLink
 	l := sv.wk.Store.Layout()
 	ownerFrom := func(t *access.Task) place.From { return place.FromOwner(l, t.Owner) }
-	for _, t := range tasklogic.FindTaskBacklinks(sv.wk.Tasks.OpenTasksFor(rq), slug, ownerFrom) {
+	for _, t := range tasklogic.FindTaskBacklinks(sv.wk.Tasks.OpenTasksFor(rq), slug, ownerFrom, func(l string) bool { return sv.wk.Pages.Kinds.IsEmbed(l, true) }) {
 		if inline[t.ID] {
 			continue
 		}

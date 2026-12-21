@@ -130,7 +130,7 @@ func TestGolden(t *testing.T) {
 		check("slug_display_name", text, mdtext.SlugDisplayName(text), c["slug_display_name"])
 		targets := []string{}
 		from, _ := place.FromPage(place.OneStore, slug)
-		for s := range pagefiles.PageLinkTargets(text, from) {
+		for s := range pagefiles.PageLinkTargets(text, from, nil) {
 			targets = append(targets, s)
 		}
 		sort.Strings(targets)
