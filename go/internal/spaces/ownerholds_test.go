@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -80,7 +81,7 @@ func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	if _, err := wk.CreateListOp(ph, alice, "chores", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
-	head := spacesHeadSHA(t, wk)
+	head := storetest.HeadSHA(t, wk.Store, "garden")
 	wk.TaskFiles.Lock()
 	err := wk.MoveListTo(ph, alice, tasksyntax.ListInfo{Name: "chores", Owner: garden}, taskmodel.SpaceOwner("nowhere"), "Move", "", nil, nil)
 	wk.TaskFiles.Unlock()
@@ -90,7 +91,7 @@ func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	if reg, err := wk.TaskFiles.ReadListsStrict(garden); err != nil || reg.Find("chores") == nil {
 		t.Errorf("the list left its registry: %v", err)
 	}
-	if spacesHeadSHA(t, wk) != head {
+	if storetest.HeadSHA(t, wk.Store, "garden") != head {
 		t.Error("committed")
 	}
 }
@@ -116,6 +117,7 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 		at := filepath.Join(wk.Cfg.Data, c.link)
 		if c.link == layouttest.Space("garden") {
 			mustDo(t, os.Rename(filepath.Join(at, "beds.md"), filepath.Join(outside, "beds.md")))
+			mustDo(t, os.Rename(filepath.Join(at, ".git"), filepath.Join(outside, ".git"))) // its repository with it
 			mustDo(t, os.Remove(at))
 		}
 		mustDo(t, os.Symlink(outside, at))

@@ -8,7 +8,6 @@ package spaces
 // holds each copy to its twin among the wiki's tests.
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -189,18 +188,6 @@ func spacesImportOpWiki(t *testing.T) *spacesTestWiki {
 	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "main/index.md"), "# Home\n\nWelcome.\n", 0o666)
 	storetest.GitOn(t, wk.Store)
 	return wk
-}
-
-func spacesHeadSHA(t *testing.T, wk *spacesTestWiki) string {
-	t.Helper()
-	if store.OpenerInUse() != nil {
-		v, err := wk.PageStore().(storage.History).Head(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return fmt.Sprint(v)
-	}
-	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
 }
 
 // spacesSet changes a variable for one test.
@@ -481,7 +468,8 @@ func spacesSpacesWiki(t *testing.T) *spacesTestWiki {
 }
 
 // spacesWriteSpace: the space name's file is text, written past Zonewiki
-// and taken up as a running Zonewiki takes it up between requests.
+// and taken up as a running Zonewiki takes it up between requests, its
+// store made a listed repository (storetest.GitOn).
 func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	t.Helper()
 	p := wk.Store.StatePath(people.SpaceFilesDir, name)
@@ -492,10 +480,17 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 		t.Fatal(err)
 	}
 	wk.Access.TakeSpacesNow()
+	key := name // a private space's file, "~alice/journal", is the store "~/alice/journal"
+	if user, space, private := strings.Cut(strings.TrimPrefix(name, "~"), "/"); private && strings.HasPrefix(name, "~") {
+		key = "~/" + user + "/" + space
+	}
+	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key), ".git")); err == nil || store.OpenerInUse() != nil {
+		return // a space already made, or the wiki kept whole in SQLite: its file changed alone, as a test changes it while a request is held
+	}
 	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // the space's own store
 		t.Fatal(err)
 	}
-	storetest.GitOn(t, wk.Store, storage.StoreKey(name))
+	storetest.GitOn(t, wk.Store, storage.StoreKey(key))
 }
 
 // spacesStderrOf: what f writes on standard error, Zonewiki's log among
@@ -587,15 +582,11 @@ func spacesDigestOf(err error) string {
 	return ""
 }
 
-// spacesGitOut: what git says to args in the wiki, trimmed; nothing where
-// it fails.
-func spacesGitOut(wk *spacesTestWiki, args ...string) string {
-	return strings.TrimSpace(wk.Store.RunGit(args...).Stdout)
-}
-
-func spacesGitIn(t *testing.T, wk *spacesTestWiki, args ...string) string {
+// spacesGitIn: what git says to args in the repository of the store key
+// (storetest.GitIn), trimmed; the test fails where git does.
+func spacesGitIn(t *testing.T, wk *spacesTestWiki, key string, args ...string) string {
 	t.Helper()
-	r := wk.Store.RunGit(args...)
+	r := storetest.GitIn(t, wk.Store, key, args...)
 	if r.Code != 0 {
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}
@@ -611,23 +602,11 @@ func spacesChangesSay(wk *spacesTestWiki, user string) string {
 	return strings.Join(out, "\n")
 }
 
-// spacesHeadOf: the wiki's latest commit.
-func spacesHeadOf(t *testing.T, wk *spacesTestWiki) string {
+// spacesHeadCommit: the newest commit of the store key's repository: its
+// subject and the files it changed, as paths inside that repository.
+func spacesHeadCommit(t *testing.T, wk *spacesTestWiki, key string) (string, []string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
-		v, err := wk.PageStore().(storage.History).Head(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return fmt.Sprint(v)
-	}
-	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
-}
-
-// spacesHeadCommit: the newest commit's subject and the files it changed.
-func spacesHeadCommit(t *testing.T, wk *spacesTestWiki) (string, []string) {
-	t.Helper()
-	r := wk.Store.RunGit("show", "--name-only", "--format=%s", "HEAD")
+	r := storetest.GitIn(t, wk.Store, key, "show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

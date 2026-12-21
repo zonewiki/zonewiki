@@ -264,7 +264,10 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	wk := makePrivateResumeOwnFolder(t, "# Mine\n\n[[tasks: list=errands]]\n")
 	alice, page := access.AsUser("alice"), layouttest.Private("alice", "shed", "mine")
-	before := filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "spaces"))
+	files := func() string { // the space's folder and her own, where Make private writes
+		return fmt.Sprint(filesUnder(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed"))), filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "~", "alice")))
+	}
+	before := files()
 	var err error
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		err = wk.MakePrivateOp(ph, alice, "shed", "")
@@ -274,7 +277,7 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 		!strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private again: %v", err)
 	}
-	if !maps.Equal(before, filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "spaces"))) || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
+	if before != files() || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
 		t.Error("something was written")
 	}
 	if got := shownList(wk, "errands", page); got != "alice:errands" {

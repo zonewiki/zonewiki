@@ -373,10 +373,10 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	if text, _ := spacesReadFile(t, wk, broken); string(text) != `[{"id":"j2","title":"[[notes]]"` {
 		t.Errorf("the file that can't be read was written:\n%s", text)
 	}
-	if mine := spacesGitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
+	if mine := spacesGitIn(t, wk, "main", "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
 		t.Errorf("the renamer's commit holds the removed space's task file:\n%s", mine)
 	}
-	if st := spacesGitOut(wk, "status", "--porcelain"); strings.Contains(st, "journal/_tasks/tasks.json") {
+	if st := spacesGitIn(t, wk, "main", "status", "--porcelain"); strings.Contains(st, "journal/_tasks/tasks.json") {
 		t.Errorf("the re-pointed task file isn't committed:\n%s", st)
 	}
 	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {

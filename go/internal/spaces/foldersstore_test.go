@@ -27,9 +27,9 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, wk *spacesTestWiki)) {
 			} else {
 				wk = testSpaces(t, nil)
 			}
-			wk.PageStore() // opened before the first landing
 			wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 			spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+			wk.PageStore() // opened before the first landing, after the stores are read again
 			text := "# Plan\n"
 			spacesSQLiteLand(t, wk, "alice", layouttest.Space("shed", "plan.md"), &text)
 			run(t, wk)
@@ -84,7 +84,7 @@ func TestAnEmptySpaceFolderTakesTheNameAndIsAFolderToTake(t *testing.T) {
 	wk := testSpaces(t, nil)
 	wk.PageStore()
 	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "barn"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "barn"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if !wk.SpaceNameTaken("barn") || !wk.FolderFreeToTake("barn") {
@@ -112,7 +112,7 @@ func TestASpaceMadeOnANameReadsNoPageOfALookAlikeFolder(t *testing.T) {
 		t.Run(map[bool]string{false: "new", true: "existing-folder"}[existing], func(t *testing.T) {
 			foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
 				if existing {
-					if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "lift"), 0o755); err != nil {
+					if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "lift"), 0o755); err != nil {
 						t.Fatal(err)
 					}
 				}

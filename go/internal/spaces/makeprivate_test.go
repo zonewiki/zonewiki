@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
@@ -114,7 +115,7 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{layouttest.Own("alice", "notes.md"), layouttest.Private("alice", "shed", "plan.md")} {
-		if b := spacesTextOf(t, wk, rel); !strings.Contains(b, "[[~/alice/home/shed/beds]]") {
+		if b := spacesTextOf(t, wk, rel); !strings.Contains(b, "[[~/alice/shed/beds]]") {
 			t.Errorf("%s: %s", rel, b)
 		}
 	}
@@ -175,15 +176,15 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 				}
 			})
 		}},
-		{"folder", "folder ~/alice/home/shed", false, func(t *testing.T, wk *spacesTestWiki) {
+		{"folder", "folder ~/alice/shed", false, func(t *testing.T, wk *spacesTestWiki) {
 			spacesByHand(t, wk, layouttest.Private("alice", "shed", "x.md"), "# P\n")
 		}},
-		{"link", "folder ~/alice/home/shed", true, func(t *testing.T, wk *spacesTestWiki) {
+		{"link", "folder ~/alice/shed", true, func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.Symlink("/nowhere", filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "shed"))); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"file", "folder ~/alice/home/shed", true, func(t *testing.T, wk *spacesTestWiki) {
+		{"file", "folder ~/alice/shed", true, func(t *testing.T, wk *spacesTestWiki) {
 			spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "shed")), "x", 0o666)
 		}},
 	} {
@@ -314,7 +315,7 @@ func TestMakePrivateRefusesAFolderInTheWayThatCantBeRead(t *testing.T) {
 	if _, err := os.ReadDir(shut); err == nil {
 		t.Skip("this user reads every folder (root)")
 	}
-	if err := wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), "folder ~/alice/home/shed") {
+	if err := wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), "folder ~/alice/shed") {
 		t.Errorf("made private: %v", err)
 	}
 	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed", "beds.md"))) {
@@ -330,15 +331,24 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 	for i := range 200 {
 		wk := makePrivateWiki(t)
 		done := make(chan struct{})
+		var over, unbegun atomic.Bool // Make private returned; it did so with no move begun
 		go func() {
 			defer close(done)
 			for i%2 == 1 && !makePrivateMoveBegun(wk) && !spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
+				if over.Load() { // it ended without moving: no wait for a move that never comes
+					unbegun.Store(true)
+					break
+				}
 				runtime.Gosched() // half the runs: added the moment the pages have moved
 			}
 			_ = wk.SpaceMembersOnHost("shed", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, nil)
 		}()
-		_ = makePrivateNow(t, wk, access.AsUser("alice"), "shed")
+		err := makePrivateNow(t, wk, access.AsUser("alice"), "shed")
+		over.Store(true)
 		<-done
+		if unbegun.Load() {
+			t.Fatalf("run %d: Make private moved nothing with no member added before it: %v", i, err)
+		}
 		sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, "shed"), "shed")
 		moved := spacesThere(t, wk, layouttest.Private("alice", "shed", "beds.md"))
 		if moved && (!sp.Ended || !soleOwner(people.Space{Entries: sp.Entries}, "alice")) || !moved && sp.Ended {
@@ -378,7 +388,7 @@ func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T
 	}
 	var ask *shared.AskError
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "~/alice/home/shed is in your Private already") {
+		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "~/alice/shed is in your Private already") {
 			t.Fatalf("said: %v", err)
 		}
 	})

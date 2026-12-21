@@ -24,7 +24,7 @@ func TestAFolderTheStoreCantSeeIntoIsInTheWay(t *testing.T) {
 	spacesWriteSpace(t, wk, "bare", "title = Bare\nmembers = alice:owns\n")
 	alice := access.AsUser("alice")
 	sp, p := privateChecksSpace(t, wk, "bare")
-	private := filepath.Join(wk.Cfg.Data, "spaces", "~", "alice")
+	private := filepath.Join(wk.Cfg.Data, "~", "alice")
 	if err := os.MkdirAll(private, 0o755); err != nil {
 		t.Fatal(err)
 	}

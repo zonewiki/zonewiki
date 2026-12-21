@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -224,7 +225,7 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 				kept, _ := spacesReadFile(t, wk, wk.TaskFiles.ListsPath(shedPrivate))
 				return string(made) + "\n" + string(kept)
 			}
-			head, before := spacesHeadOf(t, wk), registries()
+			head, before := storetest.HeadSHA(t, wk.Store, "shed"), registries()
 			var err error
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				err = wk.MakePrivateOp(ph, alice, "shed", yes)
@@ -232,12 +233,12 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 			if err == nil || errors.As(err, new(*shared.AskError)) || wk.MakePrivateYes(alice, "shed") != "" {
 				t.Fatalf("made private: %v", err)
 			}
-			if spacesHeadOf(t, wk) != head || registries() != before {
+			if storetest.HeadSHA(t, wk.Store, "shed") != head || registries() != before {
 				t.Error("a commit was made or a registry changed")
 			}
 			if want := "Only me"; strings.HasPrefix(name, "her removed") || name == "a kept list of the name" {
 				if strings.Contains(name, "unreadable") || strings.Contains(name, "file lists/todo") {
-					want = "~/alice/home/shed/_tasks/"
+					want = "~/alice/shed/_tasks/"
 				}
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("the refusal doesn't say %q: %v", want, err)

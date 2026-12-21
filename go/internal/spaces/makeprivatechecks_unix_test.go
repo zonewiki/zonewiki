@@ -193,8 +193,8 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		return
 	}
-	for _, top := range []string{layouttest.Own("alice"), "spaces/~"} {
-		wk := listNamesWiki(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
+	for _, top := range []string{layouttest.Own("alice"), "~/alice"} {
+		wk := listNamesWiki(t, map[string]string{layouttest.Own("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(top))
 		if err := os.Chmod(dir, 0o311); err != nil {
 			t.Fatal(err)
@@ -222,7 +222,7 @@ func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	for _, locked := range []string{"aaa", "other", "other/deep"} {
-		wk := listNamesWiki(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
+		wk := listNamesWiki(t, map[string]string{layouttest.Own("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			spacesMustList(ph, t, wk, "alice", "todo", true)
 		})

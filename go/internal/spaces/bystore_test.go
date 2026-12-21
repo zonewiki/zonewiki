@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,8 +16,10 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -29,6 +32,7 @@ import (
 func spacesByHand(t *testing.T, wk *spacesTestWiki, rel, text string) {
 	t.Helper()
 	if store.OpenerInUse() == nil {
+		spacesByHandRepo(t, wk, rel)
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
@@ -42,6 +46,22 @@ func spacesByHand(t *testing.T, wk *spacesTestWiki, rel, text string) {
 	l := store.Landing{Message: "By hand", Writes: []storage.Write{{Rel: rel, Text: &text}}}
 	if _, err := wk.LandWrites(context.Background(), l); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// spacesByHandRepo: where git keeps the wiki and the folder of the store
+// rel is in isn't there yet, that store made a listed repository first
+// (storetest.GitOn's also key), as its first write through Zonewiki makes
+// it: a hand writes into a store Zonewiki made. A folder already there is
+// left as the test made it (one with no repository is the test's case).
+func spacesByHandRepo(t *testing.T, wk *spacesTestWiki, rel string) {
+	t.Helper()
+	key, _, ok := place.StoreOf(wk.Layout(), rel)
+	if !ok || key == "" || !wk.Cfg.Caps.History {
+		return
+	}
+	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key))); errors.Is(err, fs.ErrNotExist) {
+		storetest.GitOn(t, wk.Store, storage.StoreKey(key))
 	}
 }
 

@@ -16,7 +16,7 @@ func TestASpacesNameIsTakenByAWatchOfItsFolder(t *testing.T) {
 	if wk.SpaceNameTaken("garden") {
 		t.Fatal("taken before anything names it")
 	}
-	nameTakenWrite(t, wk.WatchPath("bob"), `{"watch":{"spaces/Garden/plan":1}}`)
+	nameTakenWrite(t, wk.WatchPath("bob"), `{"watch":{"Garden/plan":1}}`)
 	if !wk.SpaceNameTaken("garden") {
 		t.Error("a watch of a page in its folder: the name isn't taken")
 	}

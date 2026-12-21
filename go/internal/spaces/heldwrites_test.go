@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasks"
@@ -60,7 +61,7 @@ func writeSettings(t *testing.T, wk *spacesTestWiki, path, text string) {
 func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 	t.Parallel()
 	bob := access.AsUser("bob")
-	page := place.OneStore.SpaceFolder("recipes") + "/soup"
+	page := place.SpaceStores.SpaceFolder("recipes") + "/soup"
 	recipes := access.SpacePlace("recipes")
 	for name, change := range map[string]func(*testing.T, *spacesTestWiki, string){
 		"lowered to read": func(t *testing.T, wk *spacesTestWiki, _ string) {
@@ -101,7 +102,7 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 				if wk.MayUpload(bob, recipes) == nil {
 					t.Error("bob uploads to recipes")
 				}
-				if gone := name == "deleted" || name == "disabled" || name == "a password"; gone && (wk.CanWrite(bob, "soup") || wk.CanWrite(bob, place.OneStore.UserFolder("bob")+"/notes")) {
+				if gone := name == "deleted" || name == "disabled" || name == "a password"; gone && (wk.CanWrite(bob, "main/soup") || wk.CanWrite(bob, layouttest.Own("bob", "notes"))) {
 					t.Error("bob, whose account went, writes in the main space or his own")
 				}
 				if name != "a password" && !wk.CanSee(bob, page) {

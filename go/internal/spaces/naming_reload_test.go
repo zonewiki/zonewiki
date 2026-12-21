@@ -43,8 +43,8 @@ func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 		if _, err := wk.WriteWikiFormat(format); err != nil {
 			t.Fatal(err)
 		}
-		spacesGitIn(t, wk, "add", "-A")
-		spacesGitIn(t, wk, "commit", "-q", "-m", "A wiki")
+		spacesGitIn(t, wk, "main", "add", "-A")
+		spacesGitIn(t, wk, "main", "commit", "-q", "-m", "A wiki")
 	}
 	spacesWriteTasks(t, wk, taskmodel.SharedOwner(), &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner()})
 	return wk
@@ -59,10 +59,10 @@ func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	if got := spacesFileText(t, wk, wk.FormatPath()); got != strconv.Itoa(store.WikiFormat)+"\n" {
 		t.Errorf(".zone-format: %q", got)
 	}
-	if got := spacesGitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName); got != "" {
+	if got := spacesGitIn(t, wk, "main", "status", "--porcelain", "--", store.FormatFileName); got != "" {
 		t.Errorf(".zone-format uncommitted: %q", got)
 	}
-	if got := spacesGitIn(t, wk, "log", "-1", "--format=%an %s", "--", store.FormatFileName); !strings.HasSuffix(got, "Note the format of the wiki's files") {
+	if got := spacesGitIn(t, wk, "main", "log", "-1", "--format=%an %s", "--", store.FormatFileName); !strings.HasSuffix(got, "Note the format of the wiki's files") {
 		t.Errorf("its commit: %q", got)
 	}
 	if text := spacesFileText(t, wk, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
@@ -128,7 +128,7 @@ func TestNamingAtReload(t *testing.T) {
 		t.Fatal("alice isn't in effect")
 	}
 	spacesNamingNamed(t, wk)
-	if authors := spacesGitIn(t, wk, "log", "--format=%an"); strings.Contains(authors, "alice") {
+	if authors := spacesGitIn(t, wk, "main", "log", "--format=%an"); strings.Contains(authors, "alice") {
 		t.Errorf("a commit in alice's name during the naming: %q", authors)
 	}
 }

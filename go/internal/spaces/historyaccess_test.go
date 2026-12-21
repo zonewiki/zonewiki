@@ -20,17 +20,17 @@ func TestANameIsTakenWhileTheRepositoryIsGoneUnderTheServer(t *testing.T) {
 	spacesOnDiskOnly(t, "a .git taken away under the server")
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
-	if wk.userNameHasHistory("carol") || wk.FolderHasHistory(place.OneStore.SpaceFolder("garden")) {
+	if wk.userNameHasHistory("carol") || wk.FolderHasHistory(place.SpaceStores.SpaceFolder("garden")) {
 		t.Fatal("carol and garden have a past in a history that names neither")
 	}
-	dotGit := filepath.Join(wk.Cfg.Data, ".git")
+	dotGit := filepath.Join(wk.Cfg.Data, "main", ".git")
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil {
 		t.Fatal(err)
 	}
 	if !wk.userNameHasHistory("carol") {
 		t.Error(".git gone: carol's name is free to sign up with")
 	}
-	if !wk.FolderHasHistory(place.OneStore.SpaceFolder("garden")) {
+	if !wk.FolderHasHistory(place.SpaceStores.SpaceFolder("garden")) {
 		t.Error(".git gone: garden's folder has no past")
 	}
 	if err := os.Rename(dotGit+"-away", dotGit); err != nil {

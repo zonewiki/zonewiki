@@ -30,7 +30,11 @@ func endUnkeptWiki(t *testing.T, git, kept bool, rel string) *spacesTestWiki {
 		spacesPutFile(t, wk, layouttest.Space("solo", rel), []byte("kept\n"))
 	}
 	if git {
-		storetest.GitOn(t, wk.Store) // commits what is there
+		storetest.GitOn(t, wk.Store)
+		if kept { // solo's repository, made with the space, commits the file
+			spacesGitIn(t, wk, "solo", "add", "--", rel)
+			spacesGitIn(t, wk, "solo", "commit", "-q", "-m", "Kept", "--", rel)
+		}
 	}
 	if !kept {
 		spacesPutFile(t, wk, layouttest.Space("solo", rel), []byte("not in git\n"))
@@ -127,7 +131,7 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 		wk.TakeSpacesNow()
 		sp, _ := wk.Space("solo")
 		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, upload))
-		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Own("alice", "solo", "a.md"))))
+		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Private("alice", "solo", "a.md"))))
 		switch {
 		case !c.kept && (err == nil || err.Error() != want):
 			t.Errorf("git %v, not kept: told %v, not %q", c.git, err, want)
@@ -193,7 +197,7 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 		}
 		sp, _ := wk.Space("solo")
 		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "solo", "_assets", "b.png"))
-		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Own("alice", "solo", "a.md"))))
+		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Private("alice", "solo", "a.md"))))
 		if file != nil || moved != nil || sp.Ended {
 			t.Errorf("admin %v: upload %v, moved %v, ended %v", admin, file, moved, sp.Ended)
 		}
@@ -261,7 +265,7 @@ func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 	}
 
 	wk = endUnkeptWiki(t, true, true, "notes.txt")
-	if err := os.Rename(filepath.Join(wk.Cfg.Data, ".git"), filepath.Join(wk.Cfg.Data, ".git-gone")); err != nil {
+	if err := os.Rename(filepath.Join(wk.Cfg.Data, "solo", ".git"), filepath.Join(wk.Cfg.Data, "solo", ".git-gone")); err != nil {
 		t.Fatal(err)
 	}
 	log = spacesStderrOf(t, func() { err = makePrivateNow(t, wk, access.AsUser("alice"), "solo") })

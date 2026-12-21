@@ -1204,7 +1204,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	if text, _ := spacesReadFile(t, wk, file); !strings.Contains(string(text), "[[notes2]]") {
 		t.Errorf("the closed task's link isn't re-pointed:\n%s", text)
 	}
-	if mine := spacesGitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
+	if mine := spacesGitIn(t, wk, "main", "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, layouttest.Tasks(layouttest.Main)) {
 		t.Errorf("the renamer's commit holds the closed task file:\n%s", mine)
 	}
 	if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {

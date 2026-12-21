@@ -15,9 +15,7 @@ func TestASignupNameIsTakenWhereGitCantReadTheAuthors(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testSpaces(t, nil)
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
+	wk := testSpaces(t, nil) // its stores repositories (storetest.GitOn)
 	if wk.authoredBy("carol") {
 		t.Fatal("carol wrote nothing")
 	}
@@ -51,10 +49,8 @@ func TestASignupNameIsTakenWhereGitFolderCantBeRead(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testSpaces(t, nil)
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
-	dotGit := filepath.Join(wk.Cfg.Data, ".git")
+	wk := testSpaces(t, nil) // its stores repositories (storetest.GitOn)
+	dotGit := filepath.Join(wk.Cfg.Data, "main", ".git")
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink(".git", dotGit) != nil {
 		t.Fatal("the link")
 	}

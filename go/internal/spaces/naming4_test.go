@@ -81,10 +81,10 @@ func TestNameWikiFormat4CommitsNothingAtRoot(t *testing.T) {
 	t.Parallel()
 	wk := spacesNamingWiki(t, 0, false)
 	naming4Reload(t, wk, naming4Alice(""))
-	if got := spacesGitIn(t, wk, "log", "--all", "--format=%s", "--", store.FormatFileName); got != "" {
+	if got := spacesGitIn(t, wk, "main", "log", "--all", "--format=%s", "--", store.FormatFileName); got != "" {
 		t.Errorf("a commit of %s: %q", store.FormatFileName, got)
 	}
-	if got := spacesGitIn(t, wk, "ls-files", "--", store.FormatFileName); got != "" {
+	if got := spacesGitIn(t, wk, "main", "ls-files", "--", store.FormatFileName); got != "" {
 		t.Errorf("%s tracked: %q", store.FormatFileName, got)
 	}
 	if _, err := os.Stat(wk.Store.FormatPath()); err != nil {

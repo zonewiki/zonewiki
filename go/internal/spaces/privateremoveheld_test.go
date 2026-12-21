@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // Remove of a private space refuses another wiki's page lock, even with
@@ -44,7 +45,7 @@ func TestEndingOrMakingPrivateRefusesAnotherWikisLock(t *testing.T) {
 	endYes := spacesEndSpaceYes(wk, alice, "shed", SpacePagesDelete, "", "")
 	moveYes := spacesEndSpaceYes(wk, alice, "loft", SpacePagesMove, "shed", "old-loft")
 	privateYes := wk.MakePrivateYes(alice, "loft")
-	head := spacesHeadOf(t, wk)
+	head := storetest.HeadSHA(t, wk.Store, "shed")
 	theirs := sharedtest.HoldPages(t, other)
 	if _, err := wk.EndSpaceOp(theirs, alice, "shed", SpacePagesDelete, "", "", endYes, false); err == nil {
 		t.Error("ended under another wiki's lock")
@@ -58,7 +59,7 @@ func TestEndingOrMakingPrivateRefusesAnotherWikisLock(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, ".zone", "spaces", "~alice", "loft")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the private space's file after the refusals: %v", err)
 	}
-	if now := spacesHeadOf(t, wk); now != head {
+	if now := storetest.HeadSHA(t, wk.Store, "shed"); now != head {
 		t.Errorf("committed under another wiki's lock: %s, was %s", now, head)
 	}
 	wk.TakeSpacesNow()
