@@ -98,6 +98,9 @@ var storeNotForDoors = []string{
 	// The wiki's repositories' folders, for the host's export (main's):
 	// a door that ran git in one would bypass the store's locks.
 	"Repository",
+	// --init's question, asked by the start before the server (wiki's
+	// OpenFolder): a door asking it would move files under a running wiki.
+	"InitAsk",
 }
 
 // storeForWikitest: what wikitest (go/internal/wiki/wikitest), which lands

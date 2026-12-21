@@ -1,0 +1,206 @@
+package store
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/history"
+	"zonewiki/internal/place"
+)
+
+// initFolderStore: a store of its own under --init on a folder holding
+// the files (wiki rels, "x" each) and nothing else but .zone, git on;
+// skipped without git.
+func initFolderStore(t *testing.T, files ...string) *Store {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := testStore(t, nil)
+	st.Cfg.Caps.History = true
+	st.Cfg.Init = true
+	for _, e := range startFolderRoot(t, st) {
+		if e != ".zone" {
+			if err := os.RemoveAll(filepath.Join(st.Cfg.Data, e)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, rel := range files {
+		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st
+}
+
+// initFolderGit: git's output in dir of st's folder, failing the test
+// where git fails.
+func initFolderGit(t *testing.T, st *Store, dir string, args ...string) string {
+	t.Helper()
+	res := st.initGit(filepath.Join(st.Cfg.Data, dir), args...)
+	if res.Code != 0 {
+		t.Fatalf("git %v in %s: %s", args, dir, res.Stderr)
+	}
+	return strings.TrimSpace(res.Stdout)
+}
+
+// initFolderMade: st's folder is a wiki in format 4 with main/ its one
+// repository: Zonewiki's first commit holding the files (rels in main/),
+// as many commits as want, nothing else at the top, taken as a store per
+// space.
+func initFolderMade(t *testing.T, st *Store, commits string, files ...string) {
+	t.Helper()
+	if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", FormatFileName, "main"}) {
+		t.Errorf("the top: %v", got)
+	}
+	if n, err := st.ReadWikiFormat(); err != nil || n != ReposFormat {
+		t.Errorf("format %d (%v), want %d", n, err, ReposFormat)
+	}
+	if got := initFolderGit(t, st, "main", "log", "--format=%an %(trailers:key="+history.SpaceTrailerKey+",valueonly,separator=)"); got != strings.TrimSpace(strings.Repeat("Zonewiki main\n", len(commits))) {
+		t.Errorf("main's history: %q", got)
+	}
+	tracked := strings.Split(initFolderGit(t, st, "main", "ls-files"), "\n")
+	for _, f := range files {
+		if !slices.Contains(tracked, f) {
+			t.Errorf("%s not in main's first commit: %v", f, tracked)
+		}
+	}
+	if err := st.TakeFolder(st.Cfg); err != nil || st.Layout() != place.SpaceStores {
+		t.Errorf("taken: %v, layout %v", err, st.Layout())
+	}
+}
+
+// initFolderAsk: an InitAsk answering yes (asked), its question kept.
+func initFolderAsk(question *string) InitAsk {
+	return func(q string) (bool, bool) { *question = q; return true, true }
+}
+
+// --init on a folder whose files are all in main/: no question, main/
+// made the main space's repository in place, its files Zonewiki's first
+// commit, then the format file: a wiki of one store per space.
+func TestInitMainWithFilesFirstCommit(t *testing.T) {
+	st := initFolderStore(t, "main/a.md", "main/notes/b.md")
+	if err := st.InitFolder(func(string) (bool, bool) { t.Error("asked, with nothing at the top"); return false, true }); err != nil {
+		t.Fatal(err)
+	}
+	initFolderMade(t, st, "1", "a.md", "notes/b.md")
+}
+
+// Files at the top are listed in the question and moved into main/ on a
+// yes, beside what main/ held, then committed there.
+func TestInitRootFilesMovedOnYes(t *testing.T) {
+	st := initFolderStore(t, "x.md", "notes/y.md", "main/a.md")
+	var q string
+	if err := st.InitFolder(initFolderAsk(&q)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(q, "notes/, x.md") || !strings.Contains(q, "[y/N]") {
+		t.Errorf("the question: %q", q)
+	}
+	initFolderMade(t, st, "1", "a.md", "x.md", "notes/y.md")
+}
+
+// A no, or no one to ask (no terminal), refuses and leaves the folder as
+// it was: the files named, nothing moved, no main/, no format file.
+// Without --init nothing is looked at.
+func TestInitRootFilesRefused(t *testing.T) {
+	for name, ask := range map[string]InitAsk{
+		"no":          func(string) (bool, bool) { return false, true },
+		"no terminal": func(string) (bool, bool) { return true, false },
+	} {
+		st := initFolderStore(t, "x.md", "notes/y.md")
+		err := st.InitFolder(ask)
+		if err == nil || !strings.Contains(err.Error(), "nothing moved") ||
+			name == "no terminal" && !strings.Contains(err.Error(), "notes/, x.md") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", "notes", "x.md"}) {
+			t.Errorf("%s: the top %v", name, got)
+		}
+	}
+	st := initFolderStore(t, "x.md")
+	st.Cfg.Init = false
+	if err := st.InitFolder(func(string) (bool, bool) { t.Error("asked without --init"); return true, true }); err != nil {
+		t.Error(err)
+	}
+}
+
+// A history at the top or in a folder to move, the users' folder, an
+// entry in main/ of a name at the top too, main as a file and a history
+// in main/ Zonewiki didn't begin each refuse before anything is moved.
+func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
+	for name, files := range map[string][]string{
+		"root .git":    {"x.md", ".git/HEAD"},
+		"folder .git":  {"x.md", "code/.git/HEAD"},
+		"users folder": {"x.md", "~/alice/home/a.md"},
+		"clash":        {"x.md", "main/x.md"},
+		"main a file":  {"x.md", "main"},
+		"foreign main": {"main/a.md"},
+	} {
+		st := initFolderStore(t, files...)
+		if name == "foreign main" {
+			initFolderGit(t, st, "main", "init", "-q")
+			initFolderGit(t, st, "main", "-c", "user.name=someone", "-c", "user.email=s@x", "add", "-A")
+			initFolderGit(t, st, "main", "-c", "user.name=someone", "-c", "user.email=s@x", "commit", "-q", "-m", "mine")
+		}
+		before := startFolderRoot(t, st)
+		if err := st.InitFolder(func(string) (bool, bool) { return true, true }); err == nil {
+			t.Errorf("%s: not refused", name)
+		}
+		if got := startFolderRoot(t, st); !slices.Equal(got, before) {
+			t.Errorf("%s: the top %v, was %v", name, got, before)
+		}
+	}
+}
+
+// A stop after any step leaves what the next start with --init finishes:
+// after one entry moved (the rest asked for again and moved), after
+// main/'s git init without a commit (made again in place), after main's
+// first commit without the format file (refused as a wiki without its
+// file where --init isn't given; with it, the file written, no second
+// commit).
+func TestInitCutOffFinishedByNextStart(t *testing.T) {
+	stop := errors.New("killed")
+	for _, at := range []Step{stepInitMoved, stepInitMade} {
+		st := initFolderStore(t, "x.md", "z.md", "main/a.md")
+		st.Steps = func(step Step, _ Landing) error {
+			if step == at {
+				return stop
+			}
+			return nil
+		}
+		var q string
+		if err := st.InitFolder(initFolderAsk(&q)); !errors.Is(err, stop) {
+			t.Fatalf("%s: %v", at, err)
+		}
+		st.Steps = nil
+		if at == stepInitMade {
+			if err := st.TakeFolder(st.Cfg); err == nil || !strings.Contains(err.Error(), FormatFileName) {
+				t.Errorf("without --init: %v", err)
+			}
+		}
+		q = ""
+		if err := st.InitFolder(initFolderAsk(&q)); err != nil {
+			t.Fatalf("%s: the next start: %v", at, err)
+		}
+		if at == stepInitMoved && (!strings.Contains(q, "z.md") || strings.Contains(q, "x.md")) {
+			t.Errorf("asked again: %q", q)
+		}
+		initFolderMade(t, st, "1", "a.md", "x.md", "z.md")
+	}
+	st := initFolderStore(t, "main/a.md")
+	initFolderGit(t, st, "main", "init", "-q")
+	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+		t.Fatal(err)
+	}
+	initFolderMade(t, st, "1", "a.md")
+}

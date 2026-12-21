@@ -161,6 +161,7 @@ var testHomeToday = map[string]string{
 	"internal/wiki TestRescanStartRefusedOnFirstScanFailure":                         "Zonewiki's start (OpenFolder, StartFromSettings) run in a child process of the test binary (startKindChildRun), which the guard can't see",
 	"internal/wiki TestStartNewWikiMainThenFileThroughStart":                         "Zonewiki's start (OpenFolder, StartFromSettings) run in a child process of the test binary (startKindChildRun), which the guard can't see",
 	"internal/wiki TestStartNewWikiMainLeftThroughStart":                             "Zonewiki's start (OpenFolder, StartFromSettings) run in a child process of the test binary (startKindChildRun), which the guard can't see",
+	"internal/wiki TestInitStartWithoutTerminal":                                     "Zonewiki's start under --init (OpenFolder's InitFolder and its question, initAsk) run in a child process of the test binary (startKindChildRun), which the guard can't see",
 	"internal/wiki TestStartRefusesWhatItDoesNotServe":                               "Zonewiki's start (OpenFolder, StartFromSettings) run in a child process of the test binary (startKindChildRun), which the guard can't see",
 	"internal/wiki TestStartWritesNothingBeforeLock":                                 "Zonewiki's start (OpenFolder, StartFromSettings) run in a child process of the test binary (startKindChildRun), which the guard can't see",
 	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":                           "reaches the wiki's commit hook",

@@ -7,11 +7,14 @@
 package wiki
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"strings"
 	"time"
 	"zonewiki/internal/tasks"
 
@@ -36,6 +39,12 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	c.Init = c.Init || initWiki
 	taken := wk.Store.TakeFolder(c) // sets Cfg, which names the folder the lock is of
 	wk.lockFolder()
+	if c.Init { // before the format's check, which refuses a folder of files (P3 b)
+		if err := wk.Store.InitFolder(initAsk(os.Stdin, os.Stderr)); err != nil {
+			Fatal(err)
+		}
+		taken = wk.Store.TakeFolder(c)
+	}
 	if taken != nil {
 		Fatal(taken)
 	}
@@ -43,6 +52,26 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 		Fatal(err)
 	}
 	return s
+}
+
+// initAsk: InitFolder's question asked on out and answered on in, a
+// terminal: y or yes is yes, anything else (Enter too) no; where in is
+// no terminal (a pipe, a file, the null device of a service), no one is
+// asked.
+func initAsk(in *os.File, out io.Writer) store.InitAsk {
+	return func(question string) (bool, bool) {
+		st, err := in.Stat()
+		if err != nil || st.Mode()&os.ModeCharDevice == 0 {
+			return false, false
+		}
+		if null, err := os.Stat(os.DevNull); err != nil || os.SameFile(st, null) {
+			return false, false
+		}
+		fmt.Fprint(out, question)
+		line, _ := bufio.NewReader(in).ReadString('\n')
+		answer := strings.ToLower(strings.TrimSpace(line))
+		return answer == "y" || answer == "yes", true
+	}
 }
 
 // lockFolder: the folder's lock (TakeFolderLock), first of all: a second

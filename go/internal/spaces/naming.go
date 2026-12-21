@@ -27,7 +27,9 @@ import (
 // shared tasks in general (FileInGeneral), what the door does last
 // (beforeFormat: at start noshare's folders in private/ and groups/ said
 // in spaces/ too, noshareToSpaces; at a reload nameAtReload's), and last
-// format 2 in a commit of its own. A step that fails is the error, and the
+// the format noted (NoteFormat: format 2 in a commit of its own; in
+// ReposFormat only written, committed into no repository). HadUsersBefore
+// reads every repository's history. A step that fails is the error, and the
 // next naming begins again; each is done once (the main space's file, the
 // filed tasks and noshare are left as they are). The caller puts the
 // users and the spaces' files in effect after, so none is in effect, and
@@ -72,40 +74,36 @@ func (sps *Spaces) NamingRefused() error {
 
 // nameAtReload: a reload whose settings s, read from f, bring a wiki
 // not named yet (old) its first ones (/setup, zonewiki user add while
-// Zonewiki runs) names it (nameWiki) before they are in effect: the
-// settings to put in effect instead of s (noshare's folders in spaces/
-// added to f, noshareInFile), or why s can't be, and the reload keeps
-// those before (ChangeSettings takes the change back). Before format 2,
-// every connection and admin link from a time the wiki had users ends
-// (EndFormerAdminsLinks, EndGoneUsersGrants against old), and a sweep that
-// fails stops the naming: once named, every later sweep looks only at who
-// went since. Called by the reload, ReloadMu held (never the page lock:
-// a page write takes ReloadMu under it).
-func (sps *Spaces) nameAtReload(old, s *people.Settings, f *settingsfile.File) (*people.Settings, error) {
+// Zonewiki runs) names it (nameWiki, in WikiFormat) before they are in
+// effect: s, or why it can't be, and the reload keeps the settings before
+// (ChangeSettings takes the change back). First every connection and
+// admin link from a time the wiki had users ends (EndFormerAdminsLinks,
+// EndGoneUsersGrants against old), and a sweep that fails stops the
+// naming: once named, every later sweep looks only at who went since.
+// No noshare step (noshareInFile): a wiki in ReposFormat has no private/
+// or groups/ whose folders noshare would name again in spaces/, and f is
+// left as it was. Called by the reload, ReloadMu held (never the page
+// lock: a page write takes ReloadMu under it).
+func (sps *Spaces) nameAtReload(old, s *people.Settings, _ *settingsfile.File) (*people.Settings, error) {
 	if old == nil || old.Users != nil || s.Users == nil {
 		return s, nil
 	}
-	wrote := false
 	err := sps.nameWiki(store.WikiFormat, func() error {
 		if err := errors.Join(sps.EndFormerAdminsLinks(old, s), sps.EndGoneUsersGrants(old, s)); err != nil {
 			return fmt.Errorf("the wiki's naming first ends every connection and admin link from a time it had users, "+
 				"and that failed (%v): mend that (the file, its folder, its owner, the disk) and name it again", err)
 		}
-		named, err := sps.noshareInFile(s, f)
-		wrote = err == nil && named != s
-		s = named
-		return err
+		return nil
 	})
-	if err != nil && wrote {
-		sps.noshareTakenBack(f)
-	}
 	if err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
-// noshareTakenBack: the settings file as the reload read it, where the
+// noshareTakenBack: no step calls it since the flip (nameAtReload in
+// ReposFormat has no noshare step); kept with its tests until the old
+// steps' code goes (6e-v). The settings file as the reload read it, where the
 // naming's noshare (noshareInFile, which wrote f) is all that changed it
 // since and a later step failed: the naming leaves the file as it found
 // it, so a change ChangeSettings takes back is taken back whole, and one
@@ -192,7 +190,8 @@ func (sps *Spaces) noshareToSpaces() error {
 	return nil
 }
 
-// noshareInFile: noshareAdded of s, the settings a reload is taking, added
+// noshareInFile: no step calls it since the flip (nameAtReload); kept
+// with its tests until the old steps' code goes (6e-v). noshareAdded of s, the settings a reload is taking, added
 // to f, the file TakeSettings read them from, and written, and the
 // settings to take instead of s, read back from what was written; s
 // itself when nothing is added. errSettingsMoved when the file changed

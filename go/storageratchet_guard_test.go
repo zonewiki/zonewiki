@@ -495,10 +495,11 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spacemakeprivate.go moveIntoPrivate":     1,
 	"internal/spaces/spaceprivate.go setPrivateTitle":         1,
 	"internal/wiki/startup.go MakeReady":                      1,
-	"internal/wiki/startup.go OpenFolder":                     2, // TakeFolder: its format file read, the layout set by it
+	"internal/wiki/startup.go OpenFolder":                     4, // TakeFolder: its format file read, the layout set by it; under --init, InitFolder and TakeFolder again
 	"internal/wiki/startup.go folderError":                    3, // the format's cut-off temps dropped, then its one check (store.FormatRefusalIn, a free function of the folder, as the commands ask it), under the lock, before the start writes anything
 	"internal/wiki/startup.go StartFromSettings":              1, // the start's stores (StartFolder): a new wiki's format file and main
 	"internal/wiki/startup.go lockFolder":                     1, // the folder's lock (TakeFolderLock), first
+	"internal/wiki/startup.go initAsk":                        1, // --init's question: stdin and the null device looked at, no file of the wiki's
 	"internal/wiki/startup.go cutOffMove":                     1,
 	"internal/wiki/startup.go finishSequences":                1, // .zone/sequences, store's: the intents a stop left
 	"internal/wiki/startup.go startKind":                      2,

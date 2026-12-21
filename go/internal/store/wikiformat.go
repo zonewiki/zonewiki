@@ -265,13 +265,14 @@ func WriteFormatFile(path string, n int) error {
 // error, a commit that fails isn't (the file decides; the next commit of
 // it takes it). For the start of a new wiki not named yet (FirstFormat),
 // the naming of a wiki (SpacesFormat at a start, WikiFormat at a reload)
-// and the step to TabsFormat.
+// and the step to TabsFormat. ReposFormat and above: only written, as the
+// file is no repository's (the top holds none: rootRepoError).
 func (st *Store) NoteFormat(n int) error {
 	path, err := st.WriteWikiFormat(n)
 	if err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err)
 	}
-	if openStore == nil { // another store keeps no file on disk: nothing to commit
+	if openStore == nil && n < ReposFormat { // another store keeps no file on disk: nothing to commit
 		_ = st.GitCommit("", commitwords.FormatNoted.Say(), path)
 	}
 	return nil
