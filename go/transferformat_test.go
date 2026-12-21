@@ -147,6 +147,21 @@ func TestImportRefusesNewerFormatArchive(t *testing.T) {
 		strconv.Itoa(store.WikiFormat+1)+" (its list of repositories), which a newer Zonewiki wrote")
 }
 
+// An old archive (its list says no format) of a wiki kept whole whose
+// format file (.zone-format) can't be read is refused saying "its
+// format file", not .zone/format, which a whole wiki doesn't have.
+func TestImportNamesAWholeWikisFormatFile(t *testing.T) {
+	whole := transferFormatWhole(t, 0)
+	transferSpacesWrite(t, whole, map[string]string{store.OldFormatFileName: "four\n"})
+	transferSpacesGit(t, whole, "add", "-A")
+	transferSpacesGit(t, whole, "commit", "-q", "-m", "format")
+	file := transferFormatArchive(t, whole, []string{""}, 3, `{"format":2,"repos":[{"folder":""}]}`)
+	err := transferSpacesImport(t, file, filepath.Join(t.TempDir(), "w"))
+	if err == nil || !strings.Contains(err.Error(), "the archive's format file can't be read") {
+		t.Errorf("a .zone-format that can't be read: %v", err)
+	}
+}
+
 // An archive of a wiki kept whole whose list says another format than
 // its own format file is refused: which one is right can't be told.
 func TestImportRefusesFormatOtherThanItsFile(t *testing.T) {

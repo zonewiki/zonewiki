@@ -1115,12 +1115,12 @@ func (r *importRun) writeState() error {
 func (r *importRun) checkFormat() error {
 	format, err := store.ReadFormatIn(r.wiki)
 	if err != nil {
-		return fmt.Errorf("the archive's %s can't be read (%v).", store.FormatFileName, err)
+		return fmt.Errorf("the archive's format file can't be read (%v).", err) // .zone/format or, up to format 3, .zone-format
 	}
 	r.format = format
 	switch {
 	case format > store.WikiFormat:
-		return newerFormatError(format, store.WikiFormat, store.FormatFileName)
+		return newerFormatError(format, store.WikiFormat, "its format file")
 	case r.found.HasWikiFormat && format != r.found.WikiFormat:
 		return fmt.Errorf("the archive says the wiki's files are in format %d, and its format file says %d: which is right "+
 			"can't be told. Export the wiki again.", r.found.WikiFormat, format) // .zone/format or, up to format 3, .zone-format
