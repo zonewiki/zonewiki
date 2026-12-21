@@ -280,6 +280,7 @@ func layerImportRules() []layerImportRule {
 // that every folder is in one or the other). A leaf here is held by the
 // lists of the layers that import it, not by its own.
 var importFoldersNot = map[string]string{
+	"internal/adopt":             "8c's stand-in until 8b's row in layerImportRules: drop at the join",
 	"internal/asker":             "a leaf: who asks; imports nothing of Zonewiki",
 	"internal/atomicfile":        "a leaf: a file written whole; imports nothing of Zonewiki (its tests modetest)",
 	"internal/commitwords":       "a leaf: the words of commit subjects; imports nothing of Zonewiki",
