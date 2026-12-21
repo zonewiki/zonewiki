@@ -175,6 +175,23 @@ def test_a_made_spaces_page_is_marked_where_it_is_offered():
     assert completion_fix1("one", [], "out(['spaces/dev/x', 'dev/x', 'spaces/~/alice/x'].map(C.pageLabel));") == ["👥 spaces/dev/x", "dev/x", "spaces/~/alice/x"]
 
 
+@pytest.mark.parametrize("layout, folder, name, date, want", [
+    # The rows of TestPromotedSlugCutsTheSpaceKeyFirst (go/internal/place/stores_test.go).
+    ("one", "Folder X", "My/Note", "2026-01-02", "folder-x/2026-01-02_my-note"),
+    ("one", "", "n", "", "n"),
+    ("spaces", "~/alice/home", "My Note", "", "~/alice/home/my-note"),
+    ("spaces", "~/alice/journal/Sub F", "My/Note", "2026-01-02", "~/alice/journal/sub-f/2026-01-02_my-note"),
+    ("spaces", "dev/", "N", "", "dev/n"),
+    ("spaces", "", "N", "", "main/n"),
+    ("spaces", " / ", "N", "2026-01-02", "main/2026-01-02_n"),
+    ("spaces", "~/alice/home", "", "", ""),
+    ("spaces", "~/Alice/home", "N", "", ""),
+    ("spaces", "ops/../dev", "N", "", ""),
+])
+def test_a_notes_new_name_is_previewed_as_the_server_makes_it(layout, folder, name, date, want):
+    assert run_js(f"out(T.promotedSlug({json.dumps(layout)}, {json.dumps(folder)}, {json.dumps(name)}, {json.dumps(date)}));") == want
+
+
 def test_every_preview_names_the_page_it_renders_for():
     # A bare /api/preview resolves from no space (fail-closed): each caller
     # sends ?page= whenever it renders for a page, and a task's notes the

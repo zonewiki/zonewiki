@@ -1,5 +1,6 @@
 import { closeOnBackdropClick, copyText, showToast } from './util.js';
-import { toSlug } from './mdtext.js';
+import { ONE_STORE, fromNowhere, layoutOf, linkFor, promotedSlug, slugOf } from './mdtext.js';
+import { MAIN_SPACE } from './layout.js';
 import { diagramsForPaper } from './figures.js';
 import { editorSurface } from './editor.js';
 
@@ -25,14 +26,6 @@ async function printPage() {
     diagramsForPaper(false);
   }, { once: true });
   window.print();
-}
-
-// mdtext.promoted_slug: where a note moved to the wiki goes.
-function promotedSlug(folder, name, date) {
-  let n = toSlug(name.replace(/\//g, '-'));
-  if (!n) return '';
-  if (date) n = `${date}_${n}`;
-  return [toSlug(folder), n].filter(Boolean).join('/');
 }
 
 // The editor's hint after Move to wiki (views.paste_hint, templates/partials/page.html): Copy puts
@@ -119,7 +112,7 @@ function promotedSlug(folder, name, date) {
   });
 
   // Move to wiki (notes): the slug the page will get, as the server
-  // makes it (promoted_slug), shown while typing.
+  // makes it (mdtext.js promotedSlug), shown while typing.
   const promote = document.getElementById('page-promote-dialog');
   function openPromote() {
     if (!promote) return;
@@ -137,11 +130,12 @@ function promotedSlug(folder, name, date) {
     const linkFrom = document.getElementById('promote-link-from');
     const pages = new Set([...document.querySelectorAll('#wiki-pages option')].map(o => o.value));
     linkFrom.addEventListener('input', () => { linkFrom.dataset.edited = '1'; });
+    const layout = layoutOf(document.body.dataset);
+    const slugNow = () => promotedSlug(layout, folder.value, name.value, keepDate.checked ? keepDate.value : '');
     const update = () => {
-      preview.textContent = promotedSlug(folder.value, name.value,
-                                         keepDate.checked ? keepDate.value : '') || '…';
+      preview.textContent = slugNow() || '…';
       if (!linkFrom.dataset.edited) {
-        const dir = toSlug(folder.value);
+        const dir = slugOf(layout, folder.value) || (layout === ONE_STORE ? '' : MAIN_SPACE);
         const index = dir ? `${dir}/index` : 'index';
         linkFrom.value = pages.has(index) ? index : '';
       }
@@ -149,15 +143,16 @@ function promotedSlug(folder, name, date) {
     fields.forEach(f => f.addEventListener('input', update));
     update();
     // With a page to link from, Move copies the new page's link first: the
-    // editor opens on that page to paste it (mdtext.page_wikilink).
+    // editor opens on that page to paste it, written as its hint has it
+    // (pasteLink in go/internal/web/views.go: from no space).
     const form = promote.querySelector('form');
     form.addEventListener('submit', async e => {
       if (!linkFrom.value.trim() || form.dataset.copying) return;
       e.preventDefault();
       form.dataset.copying = '1';
-      const slug = promotedSlug(folder.value, name.value, keepDate.checked ? keepDate.value : '');
+      const slug = slugNow();
       const label = promote.dataset.title.replace(/[[\]|]/g, '').trim() || slug;
-      const ok = await copyText(`[[${slug}|${label}]]`);
+      const ok = await copyText(`[[${linkFor(fromNowhere(layout), '', slug)}|${label}]]`);
       document.getElementById('promote-copied').value = ok ? '1' : '';
       form.submit();
     });

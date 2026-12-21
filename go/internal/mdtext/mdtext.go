@@ -942,8 +942,8 @@ func PlainTaskTitle(title string) string {
 
 // PromotedSlug: where a note moved to the wiki goes, `folder/name`,
 // with `date_` before the name when the date is kept. The name makes no
-// folders of its own (a / in it is a hyphen). Mirrored by PromotedSlug in
-// js/pagemenu.js.
+// folders of its own (a / in it is a hyphen). Mirrored by promotedSlug in
+// js/mdtext.js.
 func PromotedSlug(folder, name, date string) string {
 	name = ToSlug(strings.ReplaceAll(name, "/", "-"))
 	if name == "" {

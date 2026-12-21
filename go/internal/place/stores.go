@@ -131,11 +131,16 @@ func (l StoreLayout) climbs(name string) bool {
 // PromotedSlug: where a note moved into the wiki goes under l, folder/name
 // with date_ before the name where the date is kept (mdtext.PromotedSlug,
 // its answer under OneStore); under SpaceStores the folder's space key
-// stays as written (Slug). "" where the name slugs to nothing.
+// stays as written (Slug), and no folder is the main space's (MainFolder),
+// the wiki's top there. "" where the name slugs to nothing. Its twin is
+// promotedSlug in public/js/mdtext.js.
 func (l StoreLayout) PromotedSlug(folder, name, date string) string {
 	inner := mdtext.PromotedSlug("", name, date)
-	if l != SpaceStores || inner == "" || strings.Trim(folder, " /") == "" {
+	if l != SpaceStores || inner == "" {
 		return mdtext.PromotedSlug(folder, name, date)
+	}
+	if strings.Trim(folder, " /") == "" {
+		folder = l.MainFolder()
 	}
 	return l.Slug(strings.TrimRight(folder, " /") + "/" + inner)
 }

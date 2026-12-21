@@ -974,7 +974,7 @@ def test_move_quicknote_to_wiki(page, wiki):
     # The page to link from opens in the editor, the link in the clipboard.
     page.wait_for_url("**/edit/main/conversations/index")
     assert (wiki.root / "main/conversations/2026-10-08_alex-sync.md").exists()
-    link = "[[conversations/2026-10-08_alex-sync|Alex notes]]"
+    link = "[[/main/conversations/2026-10-08_alex-sync|Alex notes]]"
     hint = page.locator(".paste-hint")
     expect(hint).to_contain_text("Link copied.")
     expect(hint.locator("code")).to_have_text(link)

@@ -159,7 +159,8 @@ func TestSpaceStoresSlugRefusesAClimb(t *testing.T) {
 
 // Where a note moved into the wiki goes under each layout: under
 // OneStore mdtext.PromotedSlug's answer, unchanged; under SpaceStores the
-// folder's space key as written, the rest slugged.
+// folder's space key as written, the rest slugged, no folder the main
+// space's.
 func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 	t.Parallel()
 	for _, c := range [][3]string{{"Folder X", "My/Note", "2026-01-02"}, {"spaces/~/Alice/Notes", "n", ""}, {"", "n", ""}, {"a", "", ""}} {
@@ -171,7 +172,8 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		{"~/alice/home", "My Note", "", "~/alice/home/my-note"},
 		{"~/alice/journal/Sub F", "My/Note", "2026-01-02", "~/alice/journal/sub-f/2026-01-02_my-note"},
 		{"dev", "N", "", "dev/n"},
-		{"", "N", "", "n"},
+		{"", "N", "", "main/n"},
+		{" / ", "N", "2026-01-02", "main/2026-01-02_n"},
 		{"~/alice/home", "", "", ""},
 		{"~/Alice/home", "N", "", ""},
 	} {

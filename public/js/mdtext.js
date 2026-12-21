@@ -229,6 +229,28 @@ export function linkCandidates(f, page) {
   return out;
 }
 
+// StoreLayout.Slug: the rel a page's typed name says under layout: its slug;
+// under SpaceStores a space's key as written and the rest slugged; '' for a
+// "~" name that is no private space's or one with a part "." or "..".
+export function slugOf(layout, name) {
+  if (layout !== SPACE_STORES) return toSlug(name);
+  if (name.split('/').some(part => ['.', '..'].includes(part.trim()))) return '';
+  name = name.trim();
+  const s = storeOf(layout, name.replace(/\/+$/, '') + '/.');
+  if (s) return [s.key, toSlug(s.inner)].filter(Boolean).join('/');
+  return name.startsWith(USER_MARK) ? '' : toSlug(name);
+}
+
+// StoreLayout.PromotedSlug: where a note moved to the wiki goes, folder/name,
+// date_ before the name where the date is kept; no folder is the main space's.
+export function promotedSlug(layout, folder, name, date) {
+  const n = toSlug(name.replace(/\//g, '-'));
+  if (!n) return '';
+  const main = layout === SPACE_STORES ? MAIN_SPACE : '';
+  const at = folder.replace(/[ /]+$/, '') || main;
+  return slugOf(layout, `${at}/${date ? `${date}_` : ''}${n}`);
+}
+
 // place.ResolveLink: the page a link's page part (trimmed) names from f,
 // the name as written where isPage has it, else its slug; null for none.
 export function resolveLink(f, page, isPage = () => false) {
