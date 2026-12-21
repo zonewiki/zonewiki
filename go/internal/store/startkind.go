@@ -81,8 +81,9 @@ const (
 	// NotNamed: no user yet (format 0 or 1, none in the settings).
 	NotNamed StartKind = iota
 	// NameNow: users in the settings of a wiki in format 0 or 1 that had
-	// none before (zonewiki user add, or a naming cut off): the start
-	// names it (format 2).
+	// none before (zonewiki user add, or a naming cut off), or of one this
+	// start made (madeWiki): the start names it (format 2; ReposFormat
+	// as it is for the one made).
 	NameNow
 	// Named: users, format 2.
 	Named
@@ -91,7 +92,9 @@ const (
 // StartKind: what the wiki is to this start, by its format on disk (none:
 // 0), the users in the settings taken, its history and the folders of an
 // older layout (oldFoldersError); every answer it can't give is an error,
-// never "no users". Format 2 means named: without a user it is refused,
+// never "no users". Format 2 means named (but in ReposFormat for a wiki
+// this start made, madeWiki: its users are named now, NameNow, asked
+// HadUsersBefore as well): without a user it is refused,
 // no git asked. Format 0 or 1 with users is refused where it had users
 // before (a user's commit, or folders in private/ or groups/), which only
 // Zonewiki 0.8 takes on; with none, where the settings file lost them
@@ -111,6 +114,8 @@ func (st *Store) StartKind() (StartKind, error) {
 	switch {
 	case format == ReposFormat && s.Users == nil:
 		return NotNamed, st.reposLostUsers()
+	case format == ReposFormat && st.madeWiki && s.Users != nil:
+		return NameNow, st.HadUsersBefore()
 	case format >= SpacesFormat && s.Users != nil:
 		return Named, nil
 	case format >= SpacesFormat:

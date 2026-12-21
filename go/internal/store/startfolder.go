@@ -96,7 +96,7 @@ func (st *Store) StartFolder(s *Settings) error {
 		if err := st.newWikiMain(); err != nil {
 			return err
 		}
-		if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+		if err := st.madeWikiFormat(); err != nil {
 			return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again", FormatFileName, err)
 		}
 		if err := st.TakeFolder(st.Cfg); err != nil {

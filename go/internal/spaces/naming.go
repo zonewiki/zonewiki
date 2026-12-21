@@ -130,10 +130,17 @@ func (sps *Spaces) noshareTakenBack(f *settingsfile.File) {
 }
 
 // NameAtStart: what MakeReady does with the users StartKind found: names
-// the wiki (NameNow) and puts its spaces' files in effect, or notes a new
+// the wiki (NameNow; in ReposFormat, a wiki this start made, kept there
+// and without noshare's step, as nameAtReload names it) and puts its
+// spaces' files in effect, or notes a new
 // wiki not named yet as FirstFormat; an error stops the start.
 func (sps *Spaces) NameAtStart(format int, kind store.StartKind) error {
 	switch {
+	case kind == store.NameNow && format == store.ReposFormat: // a wiki this start made: as at a reload, no noshare step
+		if err := sps.nameWiki(store.WikiFormat, func() error { return nil }); err != nil {
+			return err
+		}
+		sps.TakeSpacesNow()
 	case kind == store.NameNow:
 		if err := sps.nameWiki(store.SpacesFormat, sps.noshareToSpaces); err != nil {
 			return err

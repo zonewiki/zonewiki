@@ -81,9 +81,20 @@ func (st *Store) InitFolder(ask InitAsk) error {
 			return err
 		}
 	}
-	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+	if err := st.madeWikiFormat(); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again with --init", FormatFileName, err)
 	}
+	return nil
+}
+
+// madeWikiFormat: the format file of a wiki this start made written
+// (ReposFormat, durable), its last step, and the wiki noted as made by
+// this start (madeWiki), so its users are named now (StartKind).
+func (st *Store) madeWikiFormat() error {
+	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+		return err
+	}
+	st.madeWiki = true
 	return nil
 }
 
