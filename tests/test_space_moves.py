@@ -439,7 +439,7 @@ def test_share_offers_nothing_where_she_doesnt_write(client, wiki):
     sign_in(client, "erin")
     body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
     assert [c.split("#")[0] for c in share_choices(body)] == [layout.own("erin", "plans")]
-    assert layout.space("dev") + "/" not in body and "@dev" not in body
+    assert not names_the_space(body, layout.space("dev")) and "@dev" not in body
     sign_in(client, "vera")
     body = client.get(f"/page/{layout.space('dev', 'roadmap')}", headers=HOST).get_data(as_text=True)
     assert "share_to" not in body and "Move to space…" not in body
@@ -581,9 +581,9 @@ def test_a_page_moved_out_is_in_the_deleted_pages_of_the_space_it_left(client, w
     pages = deleted_pages(client)
     assert pages.get("main/plans", "").startswith("/restore-deleted/main/plans/"), pages
     body = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
-    assert layout.space("dev") + "/" not in body and "Only dev" not in body
+    assert not names_the_space(body, layout.space("dev")) and "Only dev" not in body
     last = client.get(pages["main/plans"].replace("/restore-deleted/", "/revision/"), headers=HOST).get_data(as_text=True)
-    assert "The first version" in last and layout.space("dev") + "/" not in last and "Only dev" not in last
+    assert "The first version" in last and not names_the_space(last, layout.space("dev")) and "Only dev" not in last
     assert client.post(pages["main/plans"], headers=HOST).headers["Location"] == "/page/main/plans"
     assert (wiki / "main/plans.md").read_text() == "# Plans\n\nThe first version.\n"
     # From the main space's last version of it, a version of its history there.
@@ -600,7 +600,7 @@ def test_the_prompt_at_the_old_name_brings_back_the_space_s_last_version(client,
     assert moved(client, layout.space("ops", "run"), layout.space("dev", "run")).status_code == 302
     sign_in(client, "bob")
     page = client.get(f"/page/{layout.space('ops', 'run')}", headers=HOST).get_data(as_text=True)
-    assert layout.space("dev") + "/" not in page
+    assert not names_the_space(page, layout.space("dev"))
     action = re.search(r'<form method="post" action="([^"]+)"', page)[1]
     assert client.post(action, headers=HOST).headers["Location"] == f"/page/{layout.space('ops', 'run')}"
     assert (wiki / layout.space("ops", "run.md")).read_text() == "# Run\n" and (wiki / layout.space("dev", "run.md")).exists()
@@ -620,7 +620,7 @@ def test_a_page_moved_between_spaces_is_deleted_only_in_the_one_it_left(client, 
     sign_in(client, "bob")
     pages = deleted_pages(client)
     assert pages.get(layout.space("ops", "run"), "").startswith("/restore-deleted/ops/run/"), pages
-    assert layout.space("dev") + "/" not in client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
+    assert not names_the_space(client.get("/page/_deleted", headers=HOST).get_data(as_text=True), layout.space("dev"))
     assert client.post(pages[layout.space("ops", "run")], headers=HOST).headers["Location"] == f"/page/{layout.space('ops', 'run')}"
     assert (wiki / layout.space("ops", "run.md")).read_text() == "# Run\n" and (wiki / layout.space("dev", "run.md")).exists()
 
@@ -935,7 +935,7 @@ def test_a_public_wikis_visitor_reads_a_move_in_zonewikis_words(client, wiki, mo
     what = [re.findall(r'<span class="hist-what">(.*?)</span>', t) for t in texts]
     assert what[0][0].startswith("Move the page main/plans to another space") and what[1][0].startswith("Move the page main/run in from another space"), what
     for text in texts:
-        assert SUMMARY not in text and "dev/" not in text and "ops/" not in text, text
+        assert SUMMARY not in text and not names_the_space(text, layout.space("dev")) and not names_the_space(text, layout.space("ops")), text
 
 
 def test_a_moved_pages_links_name_no_space_its_new_readers_dont_all_see(client, wiki):
@@ -952,6 +952,15 @@ def test_a_moved_pages_links_name_no_space_its_new_readers_dont_all_see(client, 
     sign_in(client, "carol")
     body = client.get(f"/page/{layout.space('dev', 'run')}", headers=HOST).get_data(as_text=True)
     assert "ops" not in body.split('<article', 1)[1].split('</article>', 1)[0]
+
+
+def names_the_space(text, folder):
+    """Whether text names the space folder: as a path, a word of its own
+    (between tags, spaces or quotes, at a sentence's end), or as @folder.
+    Not as a part of another word (the build's "0.9.0-dev")."""
+    words = (f"{folder}/", f">{folder}<", f" {folder} ", f" {folder}.", f" {folder},", f"@{folder}",
+             f"“{folder}”", f'"{folder}"', f"&#34;{folder}&#34;", f"&quot;{folder}&quot;", f"'{folder}'", f"&#39;{folder}&#39;")
+    return any(w in text for w in words)
 
 
 def review_changes(client, who, query=""):
@@ -1025,37 +1034,43 @@ def test_a_hand_made_swap_between_two_spaces_is_told_in_zonewikis_words(client, 
 
 
 def test_who_sees_neither_space_reads_only_the_page_they_see_changed(client, wiki):
-    """A hand-made commit moves run from ops to dev and changes plans (main
-    space). erin, in neither space, reads that plans changed, nothing of a
-    move."""
-    git(wiki, "mv", layout.space("ops", "run.md"), layout.space("dev", "run.md"))
-    (wiki / "plans.md").write_text("# Plans\n\nThe second version.\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Tidy up")
+    """Hand-made commits move run from ops to dev (one in each space's
+    repository) and change plans in the main space's, whose message names
+    the move. erin, in neither space, reads that plans changed, nothing of
+    a move."""
+    ops, dev = layout.space("ops"), layout.space("dev")
+    (wiki / dev / "run.md").write_bytes((wiki / ops / "run.md").read_bytes())
+    git(wiki, "rm", "-q", "run.md", space=ops)
+    git(wiki, "commit", "-qm", f"Move {ops}/run to {dev}/run", space=ops)
+    commit_all(wiki, f"Move {ops}/run to {dev}/run", space=dev)
+    (wiki / layout.page(layout.MAIN, "plans.md")).write_text("# Plans\n\nThe second version.\n")
+    commit_all(wiki, f"Tidy up: move {ops}/run to {dev}/run, and main/plans")
     tool = mcp(client, "erin", "history")
     row = next(line for line in tool.splitlines() if "plans" in line and "|" in line)
-    assert " | Update plans | plans" in row and "Moved" not in row and "Tidy" not in row, row
-    assert review_history(client, "erin", "plans").count('<span class="hist-what">Edited') == 1
+    assert " | Update main/plans | main/plans" in row and "Moved" not in row and "Tidy" not in row and "run" not in row, row
+    assert f"{ops}/" not in tool and f"{dev}/" not in tool, tool
+    assert review_history(client, "erin", "main/plans").count('<span class="hist-what">Edited') == 1
 
 
 def test_an_odd_name_in_a_commit_that_is_no_move_is_hidden(client, wiki):
-    """A commit that is no move but names a page of ops whose name has
-    quotes, parentheses and a comma, and changes plans too: carol, in dev,
-    reads plans' commit without the name, in Changes, the tool and the
+    """A hand-made commit in the main space's repository changes plans, and
+    its message names a page of ops whose name has quotes, parentheses and
+    a comma (that page's own commits are in ops' repository): carol, in
+    dev, reads plans' commit without the name, in Changes, the tool and the
     page's history."""
+    ops = layout.space("ops")
     name = "(ocelot) in “a” 'b' \"c\", one"
-    (wiki / layout.space("ops", f"{name}.md")).write_text("# X\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Odd")
-    (wiki / layout.space("ops", f"{name}.md")).write_text("# X\n\nMore.\n")
-    (wiki / "plans.md").write_text("# Plans\n\nThe second version.\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", f"Edit spaces/ops/{name} and plans")
+    (wiki / ops / f"{name}.md").write_text("# X\n")
+    commit_all(wiki, "Odd", space=ops)
+    (wiki / ops / f"{name}.md").write_text("# X\n\nMore.\n")
+    commit_all(wiki, f"Edit {ops}/{name}", space=ops)
+    (wiki / layout.page(layout.MAIN, "plans.md")).write_text("# Plans\n\nThe second version.\n")
+    commit_all(wiki, f"Edit {ops}/{name} and main/plans")
     tool = mcp(client, "carol", "history")
     web = review_changes(client, "carol")
-    hist = review_history(client, "carol", "plans")
+    hist = review_history(client, "carol", "main/plans")
     assert "ocelot" not in tool + web + hist, tool
-    assert changes_what(web)[0] == "Update plans" and " | Update plans | plans" in tool
+    assert changes_what(web)[0] == "Update main/plans" and " | Update main/plans | main/plans" in tool, (changes_what(web)[:2], tool)
 
 
 def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):
@@ -1204,19 +1219,26 @@ def test_two_listed_commits_take_their_own_renames(client, wiki):
 
 
 def test_a_delete_beside_an_add_out_of_sight_is_no_move(client, wiki):
-    """A commit made in git deletes a page of ops and makes an unrelated
-    one in dev, which git pairs with nothing: bob, in ops alone, reads a
-    delete, carol, in dev alone, a new page; neither reads of a move, which
-    would tell of a page out of their sight."""
-    (wiki / layout.space("ops", "other.md")).write_text("# Other\n\nThe words of ops, long enough to be a page.\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Other")
-    git(wiki, "rm", "-q", layout.space("ops", "other.md"))
-    (wiki / layout.space("dev", "fresh.md")).write_text("# Fresh\n\nNothing like it at all, in dev alone.\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Both")
-    assert changes_what(review_changes(client, "bob"))[0] == "Delete spaces/ops/other"
-    assert changes_what(review_changes(client, "carol"))[0] == "Create spaces/dev/fresh"
+    """Commits made in git at once delete a page of ops (in its repository)
+    and make an unrelated one in dev (in dev's), one message for both:
+    bob, in ops alone, reads a delete, carol, in dev alone, a new page;
+    neither reads of a move, which would tell of a page out of their
+    sight."""
+    ops, dev = layout.space("ops"), layout.space("dev")
+    time.sleep(1.1)             # /changes orders the repositories' commits by the second (wave2.txt, Y08)
+    (wiki / ops / "other.md").write_text("# Other\n\nThe words of ops, long enough to be a page.\n")
+    commit_all(wiki, "Other", space=ops)
+    time.sleep(1.1)
+    git(wiki, "rm", "-q", "other.md", space=ops)
+    git(wiki, "commit", "-qm", "Both", space=ops)
+    (wiki / dev / "fresh.md").write_text("# Fresh\n\nNothing like it at all, in dev alone.\n")
+    commit_all(wiki, "Both", space=dev)
+    # Each repository's commit names only its own space's page: its words are shown as made.
+    for who, first, out_of_sight in (("bob", ("Both", f"{ops}/other"), dev), ("carol", ("Both", f"{dev}/fresh"), ops)):
+        body = review_changes(client, who)
+        assert changes_what(body)[0] == first[0], (who, changes_what(body))
+        row = body.split('<span class="changes-what">', 2)[1]
+        assert first[1] in row and f"{out_of_sight}/" not in body and "Mov" not in row, (who, row)
 
 
 # ── New pages ───────────────────────────────────────────────────────────────
