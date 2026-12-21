@@ -721,3 +721,26 @@ func (ac *Access) StraySpaces() ([]string, error) {
 	}
 	return stray, err
 }
+
+// PlaceReadersIn: who reads what is kept at the place p under the
+// settings s, free of an Access: the people of p (PlacePeople's, A–Z),
+// then store.Visitor where p's list takes in a visitor, each asked as
+// themselves with nothing narrowed (Member, as a session asks). False
+// where s alone can't tell, never "no one": settings nil, a task's files
+// (no list of their own: who sees the task, SeesTaskFiles), the wiki's
+// guide (Finds asks the main space beside its list). What the format's
+// readers check (internal/reformat) compares before and after.
+func PlaceReadersIn(s *people.Settings, p place.Place) ([]string, bool) {
+	if s == nil || p.Kind == place.OfGuide {
+		return nil, false
+	}
+	list, ok := s.MembersIn(p)
+	if !ok {
+		return nil, false
+	}
+	readers := slices.Clone(s.People().Place(p, list).In())
+	if list.MembershipIn(s, store.Visitor, false).In() {
+		readers = append(readers, store.Visitor)
+	}
+	return readers, true
+}

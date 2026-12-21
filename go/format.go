@@ -99,6 +99,8 @@ type formatRun struct {
 	sizes   map[string]int64 // each one's
 	left    []string         // the files git status says are left uncommitted (P1 commits them into the old .git)
 	plan    *reformat.Plan
+	// readersExit: a dry run's exit where readers would change, or can't be told (checkReaders).
+	readersExit int
 
 	stop           *transferStop                                                 // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
 	sync           bool                                                          // the stage's git syncs what it writes (Config.Sync)
@@ -212,7 +214,7 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	if r.resuming {
 		return r.resumeMain(wk)
 	}
-	return r.stageMain(wk)
+	return r.readersExited(r.stageMain(wk))
 }
 
 // adoptExcluded: adopt's lock (adopt.LockPath) taken, not waited for,
@@ -668,6 +670,8 @@ type formatSummary struct {
 	DraftsArchived []string            `json:"drafts_archived,omitempty"`
 	Bytes          int64               `json:"bytes_staged"`
 	Seconds        float64             `json:"seconds"`
+	// ReadersChanged: a dry run's files whose readers would change (checkReaders).
+	ReadersChanged []formatReadersChange `json:"readers_changed,omitempty"`
 }
 
 // formatRefusal: a refusal as --json says it.
@@ -740,9 +744,11 @@ func (r *formatRun) sayRun(result string, staged *formatStaged) {
 	if result != "dry-run" {
 		words = "formatted: %d spaces, %d pages, %d files no space keeps (%d bytes, in the archive alone), %d renamed; %d bytes staged; the old wiki is in " + zoneRel(formatArchiveDir)
 	}
+	r.checkReaders(&s, result)
 	r.summary(s, words, len(s.Spaces), s.Pages, len(s.Orphans), orphanBytes, len(s.Renamed), s.Bytes)
 	if !r.json {
 		r.sayLines(s)
+		r.sayReaders(s)
 	}
 }
 

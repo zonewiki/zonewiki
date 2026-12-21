@@ -469,21 +469,44 @@ func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 	return place.Place{Kind: place.OfNoOne}
 }
 
-// placeOfSpaced: placeOf under SpaceStores (design-R7 section 2), the rel
-// read as spelled: somebody's only where it is clean and in a store
-// (spacedStore), the place then the store's owner's (FolderOwner of its
-// key): main's everyone's (its guide's pages the guide's), a made space's
-// that space's, ~/<user>/home a user's personal space, ~/<user>/<name> a
-// private space where the book has its file. Every failed step answers no
-// one's, never main's: settings not loaded, an unclean rel ("main//x",
-// "dev/../main/x"), one at the top or in no store's folder ("x", "main",
-// "spaces/…", "_tasks/…"), a folded case ("Dev/x", "MAIN/x", "~/Alice/…":
-// no case is folded, the router opens no store for Dev), a user the
-// settings don't have, a private space without its file or with one that
-// can't be read. Read under the settings s: those of the time
-// (placeOf), or those a judgement was put under (storePlace).
+// placeOfSpaced: placeOf under SpaceStores (design-R7 section 2):
+// SpaceStoresPlaceOf's reading under the settings s, but for a page of
+// main's that is the wiki's guide's (wikiGuide, its pulls counted or not).
+// s: the settings of the time (placeOf), or those a judgement was put
+// under (storePlace).
 func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) place.Place {
-	key, inner, ok := spacedStore(rel)
+	p := SpaceStoresPlaceOf(s, rel)
+	if p.Kind != place.OfEveryone {
+		return p
+	}
+	_, inner, _ := spacedStore(rel)
+	dir, _, found := strings.Cut(inner, "/")
+	if !found {
+		dir = strings.TrimSuffix(dir, ".md")
+	}
+	if ac.wikiGuide(rel, dir, found, pulls) { // the pulls by their paths from the wiki (pulledSlugs)
+		return place.Place{Kind: place.OfGuide}
+	}
+	return p
+}
+
+// SpaceStoresPlaceOf: the place of rel under SpaceStores as PlaceOf reads
+// it with the settings s, but for the wiki's guide, which it reads as the
+// main space's (Everyone), as OneStorePlaceOf does under OneStore: the rel
+// read as spelled, somebody's only where it is clean and in a store
+// (spacedStore), the place then the store's owner's (FolderOwner of its
+// key): main's everyone's, a made space's that space's, ~/<user>/home a
+// user's personal space, ~/<user>/<name> a private space where the book
+// has its file. Every failed step answers no one's, never main's:
+// settings nil (not loaded), an unclean rel ("main//x", "dev/../main/x"),
+// one at the top or in no store's folder ("x", "main", "spaces/…",
+// "_tasks/…"), a folded case ("Dev/x", "MAIN/x", "~/Alice/…": no case is
+// folded, the router opens no store for Dev), a user s doesn't have, a
+// private space without its file or with one that can't be read. Free of
+// an Access, so that the format (internal/reformat) reads the new layout
+// with the very reading of a running wiki.
+func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
+	key, _, ok := spacedStore(rel)
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
 	}
@@ -496,13 +519,6 @@ func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) plac
 	g, group := owner.Group()
 	switch {
 	case owner.Shared():
-		dir, _, found := strings.Cut(inner, "/")
-		if !found {
-			dir = strings.TrimSuffix(dir, ".md")
-		}
-		if ac.wikiGuide(rel, dir, found, pulls) { // the pulls by their paths from the wiki (pulledSlugs)
-			return place.Place{Kind: place.OfGuide}
-		}
 		return place.Everyone()
 	case group:
 		return SpacePlace(g)
