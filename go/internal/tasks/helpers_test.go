@@ -444,7 +444,8 @@ func listsContentOpsWiki(t *testing.T) *Tasks {
 	cn := membersWiki(t)
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
-	writeTestPage(t, cn, layouttest.Space("garden", "beds.md"))
+	// Landed, not put on disk: garden's first write makes its store.
+	storeLand(t, cn, "", "Pages", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 	return cn
 }
 
