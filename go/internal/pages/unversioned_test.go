@@ -30,7 +30,7 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 		return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
 	}
 	alice := access.AsUser("alice")
-	if err := cn.CommitOthersDraft(ph, alice, "main/q", at("main/q.md")); err != nil || last("main/q.md") != "bob: Save q" {
+	if err := cn.CommitOthersDraft(ph, alice, "main/q", at("main/q.md")); err != nil || last("main/q.md") != "bob: Save main/q" {
 		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("main/q.md"))
 	}
 	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return strings.HasPrefix(rel, "~/") }); err != nil ||
@@ -43,7 +43,7 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 		t.Errorf("the drafts before a write to many: %d %v, p %q, r %q", n, err, last("main/p.md"), last("main/notes/r.md"))
 	}
 	cn.NoteDraft(at("main/a b.md"), "bob")
-	if kept, err := cn.KeepPending(ph, at("main/a b.md"), "main/a b"); err != nil || !kept || last("main/a b.md") != "bob: Save a b" {
+	if kept, err := cn.KeepPending(ph, at("main/a b.md"), "main/a b"); err != nil || !kept || last("main/a b.md") != "bob: Save main/a b" {
 		t.Errorf("bob's draft before a write that replaces it: %v %v, %q", kept, err, last("main/a b.md"))
 	}
 }

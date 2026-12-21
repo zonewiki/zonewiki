@@ -139,9 +139,15 @@ func TestCutTempsPersonsInnerRepoKept(t *testing.T) {
 }
 
 // cutTempsJoin18Refuse: pg's store table refused, as a start's TakeFolder
-// leaves it until its scan (a format file of a store per space).
+// leaves it until its scan (a format file of a store per space); scanned
+// as the test ends, for testPages' look at which stores hold its pages.
 func cutTempsJoin18Refuse(t *testing.T, pg *Pages) {
 	t.Helper()
+	t.Cleanup(func() {
+		if _, err := pg.StartStores(pg.Settings()); err != nil {
+			t.Error("the store table stays refused:", err)
+		}
+	})
 	putFile(t, pg, store.FormatFileName, []byte(strconv.Itoa(store.ReposFormat)+"\n"))
 	if err := pg.Store.TakeFolder(pg.Store.Cfg); err != nil {
 		t.Fatal(err)

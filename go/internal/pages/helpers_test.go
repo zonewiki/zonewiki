@@ -1591,7 +1591,7 @@ func storeShort(v string, n int) string { return v[:min(n, len(v))] }
 // storeText: the address of a copy of s, a text for storeLand.
 func storeText(s string) *string { return &s }
 
-// unversionedWiki: a wiki with git holding p, q, notes/r, notes/gone,
+// unversionedWiki: a wiki with git holding main's p, q, notes/r, notes/gone,
 // and bob's private x, committed; then alice's draft of p, bob's of q,
 // notes/r edited by hand, notes/gone removed by hand, new.md and bob's
 // new.md never committed, added.md added but not committed, "a b.md" and
@@ -1599,8 +1599,8 @@ func storeText(s string) *string { return &s }
 func unversionedWiki(t *testing.T) *Pages {
 	t.Helper()
 	cn := importOpContent(t)
-	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md") })
-	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "notes/gone.md", layouttest.Own("bob", "x.md"), "a b.md", "ü.md"} {
+	t.Cleanup(func() { cn.ForgetDrafts("main/p.md", "main/q.md") })
+	for _, rel := range []string{"main/p.md", "main/q.md", "main/notes/r.md", "main/notes/gone.md", layouttest.Own("bob", "x.md"), "main/a b.md", "main/ü.md"} {
 		pastContentCommitPage(t, cn, rel, "# "+rel+"\n", "Create "+rel)
 	}
 	write := func(rel, text string) {
@@ -1610,18 +1610,18 @@ func unversionedWiki(t *testing.T) *Pages {
 			t.Fatal("can't write", rel)
 		}
 	}
-	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "new.md", layouttest.Own("bob", "new.md"), "added.md", "a b.md", "ü.md", "sub/s.md"} {
+	for _, rel := range []string{"main/p.md", "main/q.md", "main/notes/r.md", "main/new.md", layouttest.Own("bob", "new.md"), "main/added.md", "main/a b.md", "main/ü.md", "main/sub/s.md"} {
 		write(rel, "# "+rel+"\nchanged\n")
 	}
-	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "p.md"), "alice")
-	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "q.md"), "bob")
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "notes", "gone.md")); err != nil {
+	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "main", "p.md"), "alice")
+	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "main", "q.md"), "bob")
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", "notes", "gone.md")); err != nil {
 		t.Fatal(err)
 	}
-	if r := cn.RunGit("add", "--", "added.md"); r.Code != 0 {
+	if r := storetest.GitIn(t, cn.Store, "main", "add", "--", "added.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if out, err := exec.Command("git", "-C", filepath.Join(cn.Cfg.Data, "sub"), "init", "-q").CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "-C", filepath.Join(cn.Cfg.Data, "main", "sub"), "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init sub: %v %s", err, out)
 	}
 	return cn
