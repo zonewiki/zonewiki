@@ -2638,7 +2638,6 @@ var layerMembersToday = map[string]bool{
 	". Store.StatePath":                            true,
 	"internal/mcp Store.Cfg":                       true,
 	"internal/mcp Store.CountUsage":                true,
-	"internal/mcp Store.GitSetup":                  true,
 	"internal/mcp Store.Layout":                    true, // the wiki's layout of stores, by which a refusal names a space's folder, the main space's folder holds the wiki's guide (design-R7) and a task's links resolve from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
 	"internal/mcp Store.Routed":                    true, // probeToolsWiki: what the store is asked of the probe's places, compared across a triple; no access given
 	"internal/mcp Store.Settings":                  true,

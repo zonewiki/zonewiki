@@ -235,8 +235,8 @@ func layerImportRules() []layerImportRule {
 		{dir: "internal/search", zonefilesOK: true, allowed: searchImports, testAllowed: searchTestImports, lists: "searchImports, searchTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: func(_ *testing.T, path string, test bool) string {
-				if wikiImports[path] == "" && !(test && path == "zonewiki/internal/layouttest") {
-					return "which the wiki doesn't import itself: search and its tests import only what is below the wiki"
+				if wikiImports[path] == "" && !(test && (path == "zonewiki/internal/layouttest" || path == "zonewiki/internal/store/storetest")) {
+					return "which the wiki doesn't import itself: search and its tests import only what is below the wiki (a test, layouttest and storetest too)"
 				}
 				return ""
 			},
@@ -1219,10 +1219,11 @@ var searchImports = map[string]string{
 // may import besides searchImports, each with why: only packages below the
 // wiki that don't import search.
 var searchTestImports = map[string]string{
-	"zonewiki/internal/layouttest":  "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
-	"zonewiki/internal/commitwords": "the words of a task's commit, as a test makes its tasks (searchNewTask)",
-	"zonewiki/internal/people":      "a test's settings with users (searchindex_test.go, testSearch)",
-	"zonewiki/internal/history":     "the Changes a test asks of the content (history.ChangesOf), as the web asks them: what a user is shown of a space beside its search (storerenamed_test.go)",
+	"zonewiki/internal/layouttest":      "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	"zonewiki/internal/commitwords":     "the words of a task's commit, as a test makes its tasks (searchNewTask)",
+	"zonewiki/internal/people":          "a test's settings with users (searchindex_test.go, testSearch)",
+	"zonewiki/internal/store/storetest": "a test's pages held to be in a space's store (storetest.PagesInStores), and git turned on for a test's wiki made without it (storetest.GitOn)",
+	"zonewiki/internal/history":         "the Changes a test asks of the content (history.ChangesOf), as the web asks them: what a user is shown of a space beside its search (storerenamed_test.go)",
 }
 
 // newsImports: the packages of Zonewiki news (go/internal/news: watching,

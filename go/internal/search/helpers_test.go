@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
@@ -89,6 +90,7 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 	for rel, text := range pages {
 		searchByHand(t, wk, rel+".md", &text)
 	}
+	storetest.PagesInStores(t, cn.Store, pages)
 	return wk
 }
 
