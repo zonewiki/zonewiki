@@ -33,6 +33,10 @@ const (
 	// msgPageChangedCallAgain: the same, said to an assistant
 	// (replace_in_pages).
 	msgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."
+	// msgPagesReplacedInPart: a replace over several spaces refused in
+	// one after the spaces before it landed (ReplacePagesOp): those
+	// replaced and committed, the rest not written, and why.
+	msgPagesReplacedInPart message = "Replaced in %s and committed there; in %s nothing was written: %s"
 	// msgPageSetAsideNotReloaded: Set aside's text committed, the page
 	// changed before it was put back (SetAsideOp's second write).
 	msgPageSetAsideNotReloaded message = "Your text is set aside in the history of “%s”, but the page was changed meanwhile and was not reloaded. Open it again."

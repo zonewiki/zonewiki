@@ -95,6 +95,7 @@ var pagesNotUsedAbove = map[string]string{
 	"MsgUndoPageUncommitted":       forContentsOwnPagesTests,
 	"MsgUndoTooOld":                forContentsOwnPagesTests,
 	"PageListed":                   "the rows Content.ListedFacts hands the doors, which they range over without naming the type",
+	"PagesReplaced":                "what ReplacePagesOp hands replace_in_pages, whose fields it reads without naming the type",
 	"Pages.CheckTarget":            forContentsOwnPagesTests,
 	"Pages.CommitOthersDraft":      forWikiTests,
 	"Pages.CommitOthersDrafts":     forOtherTests,

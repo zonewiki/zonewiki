@@ -462,7 +462,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | `file_note(slug, name, folder, keep_date, page, heading, confirm, summary)` | Moves a note into the wiki (`name`) or appends it to a page (`page`), as the note's ⋯ actions do. |
 | `upload_file(filename, text, content_base64, page)` | A file into the uploads, from its text or its bytes as base64, or with neither a ticket to send it from disk (Files, below); the answer is the markdown that links it. |
 | `edit_page(slug, old_string, new_string, replace_all=false, edits, summary, source)` | Exact text replacement, one or a list (`edits`), in one commit. |
-| `replace_in_pages(find, replace, regex=false, ignore_case=false, include_code=false, under, dry_run=true, max_pages=50, limit=50, summary)` | Find and replace across pages, in one commit; a dry run by default. |
+| `replace_in_pages(find, replace, regex=false, ignore_case=false, include_code=false, under, dry_run=true, max_pages=50, limit=50, summary)` | Find and replace across pages, in one commit per space; a dry run by default. |
 | `append_to_page(slug, content, under_heading, summary, source)` | Adds at the end of the page, or of the section under a heading. |
 | `rename_page(slug, new_slug, confirm, summary)` | Renames or moves a page or a folder, links following, in one commit. |
 | `rename_task_tag(tag, new_tag, merge, summary)` | A task tag renamed on all tasks and in embeds and `/tasks` links on pages. |
@@ -526,7 +526,7 @@ One commit for all.
 
 #### `replace_in_pages`
 
-Find and replace across pages, in one commit: a term, a name, a ticket prefix, a link spelled one way everywhere.
+Find and replace across pages, in one commit per space: a term, a name, a ticket prefix, a link spelled one way everywhere.
 Where it'd otherwise take grep_wiki plus an edit_page per page, or `sed` on the files and a commit by hand.
 
 - **`find`** is matched within a line (`replaceLines`), so it can't contain a line break (a passage spanning lines is edit_page's job).
@@ -538,7 +538,9 @@ Where it'd otherwise take grep_wiki plus an edit_page per page, or `sed` on the 
 A write changing more than `max_pages` pages (at most 1000) is refused, with nothing written; the dry run says so beforehand.
 
 A write first commits the pages' uncommitted changes as `Save pages before replacing "<find>"` (`KeepPendingPages`; one commit per user who auto-saved them, Zonewiki for the rest), then commits `Replace "<find>"`, and names the pages changed and any wikilinks the replacement made that lead nowhere.
-All its pages or none: a page changed after it was read (by hand, by another writer) is not written over, and the write is refused as that page changed meanwhile, with nothing written; call again to replace in the page as it is now.
+**Over several spaces** (each a store of its own, `docs/spec/spaces.md`) it lands once per space, in the order of the spaces' keys, each landing its own `Save …` and `Replace "<find>"` commit with the same message, so no space's history tells of another's pages (`Pages.ReplacePagesOp`); the answer says "in N commits, one per space" ("in one commit" for one space).
+All its pages or none, checked before the first space lands: a page the writer may not write, or changed after it was read (by hand, by another writer), or whose text a guide would pull in for a reader who doesn't see it, refuses the whole write, with nothing written in any space; call again to replace in the page as it is now.
+A landing that fails after others landed (a page changed in between, git failing) leaves those spaces replaced and committed and the rest untouched, every page whole, and says so: "Replaced in main and committed there; in ~/bob/home nothing was written: …"; the same call again replaces what is left. Not one landing over all spaces (a `store.Sequence`): a replace has no pair of writes that must land together, as a move has.
 The commits name no page and no count: the pages may be the writer's private ones beside shared ones, and the history shows everyone else the pages of a commit they see, so a count would tell of the others.
 
 **A regex can't hang the server**: RE2 matches in time linear in the text (it never backtracks), so even `(a+)+$` runs in the server, without the process and timeout the Python Zonewiki needed (whose regexes had lookarounds, at the price of a pattern backtracking for hours).

@@ -66,8 +66,9 @@ var pagesNotForDoors = []string{
 	// A space's store renamed whole by Share… or Make private (its keys
 	// and owners), which content's steps hand the pages' re-pointing.
 	"StoreRename",
-	// A deleted page as the list has it, a page as a listing has it.
-	"DeletedPage", "PageListed",
+	// A deleted page as the list has it, a page as a listing has it, what
+	// a replace did (its fields read unnamed).
+	"DeletedPage", "PageListed", "PagesReplaced",
 	// Who else edits a page, which the web hands on as JSON unnamed.
 	"EditingUser",
 	// The refusals' and questions' words, which content's and spaces'

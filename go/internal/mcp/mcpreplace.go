@@ -355,7 +355,7 @@ func (spec *replaceSpec) dryRunReport(hits []replaceHit, what string) string {
 	if shown < lines {
 		head += fmt.Sprintf("; the first %d of %d changed lines shown (raise limit to see more)", shown, lines)
 	}
-	head += ". Call again with dry_run=false to write them, in one commit."
+	head += ". Call again with dry_run=false to write them, in one commit per space."
 	if len(hits) > spec.maxPages {
 		head += fmt.Sprintf(" That is more pages than max_pages (%d): raise it, or narrow find or under.", spec.maxPages)
 	}
@@ -403,11 +403,11 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	}
 	what := "pages before replacing " + find
-	keptPages, pointed, err := tl.wk.Pages.ReplacePagesOp(ph, user, replaceWrites(hits), msg, what)
+	replaced, err := tl.wk.Pages.ReplacePagesOp(ph, user, replaceWrites(hits), msg, what)
 	if err != nil {
 		return "", err
 	}
-	pending := pages.PendingPagesNote(keptPages, what) + pointedNote(pointed)
+	pending := pages.PendingPagesNote(replaced.Kept, what) + pointedNote(replaced.Pointed)
 	all := tl.wk.Shared.SlugSet()
 	brokenSet := map[string]bool{}
 	for _, h := range hits {
@@ -415,7 +415,11 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 			brokenSet[l] = true
 		}
 	}
-	out := "Replaced " + counted + where + code + ", in one commit: " + strings.Join(slugs, ", ")
+	commits := "in one commit"
+	if replaced.Stores > 1 {
+		commits = fmt.Sprintf("in %d commits, one per space", replaced.Stores)
+	}
+	out := "Replaced " + counted + where + code + ", " + commits + ": " + strings.Join(slugs, ", ")
 	if len(brokenSet) > 0 {
 		out += "\nNote: these new links point to pages that don't exist (yet): " + strings.Join(tasksyntax.SortedKeys(brokenSet), ", ")
 	}

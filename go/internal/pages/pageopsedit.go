@@ -272,31 +272,6 @@ func (pg *Pages) CreatePagePointsOp(ph shared.PagesHeld, user access.Asker, slug
 	return pointed, err
 }
 
-// PageNewText: a page and the text it is to hold (ReplacePagesOp), and At,
-// the stamp of the read that text was made from (PageWrite.At).
-type PageNewText struct {
-	Slug, Text string
-	At         storage.Stamp
-}
-
-// ReplacePagesOp writes each page's new text, all in one commit message:
-// WritePagesOp with pages that are all there already, each resting on
-// its At (a page changed since refuses the whole, none written, the
-// assistant told to read it and call again). what names the
-// pages in the note about text kept first (KeepPendingPages). Returns how
-// many pages had text kept, and the pages their links were pointed at.
-func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []PageNewText, message, what string) (kept int, pointed []string, err error) {
-	if err := pg.CheckHeld(ph, "ReplacePagesOp"); err != nil {
-		return 0, nil, err
-	}
-	w := PagesWrite{Message: message, What: what, door: doorAssistant, pointed: &pointed}
-	for _, p := range pages {
-		w.Pages = append(w.Pages, PageWrite{Slug: p.Slug, Text: p.Text, At: p.At})
-	}
-	kept, err = pg.WritePagesOp(ph, user, w)
-	return kept, pointed, err
-}
-
 // PageWrite: a page WritePagesOp writes, the text it is to hold, and
 // whether it is to be new (not there yet) or there already; for one there
 // already, At: the stamp of the read its text was made from (the zero
@@ -317,6 +292,7 @@ type PagesWrite struct {
 	files   []shared.FileLand // other files written in the same landing, each new (an import's uploads)
 	quiet   bool              // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
 	door    writeDoor         // who is told of a page changed meanwhile (changedRefusal's words)
+	asked   bool              // GuidePullsRefused was asked by the caller, of every state its writes leave (FileWrites.Asked)
 }
 
 // WritePagesOp writes pages, each new or there already, in one commit:
@@ -370,7 +346,7 @@ func (pg *Pages) WritePagesOp(ph shared.PagesHeld, user access.Asker, w PagesWri
 		}
 		return err
 	}
-	written, _, err := pg.LandFiles(ph, user, append(slices.Clip(files), w.files...), shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: w.Message, Quiet: w.quiet})
+	written, _, err := pg.LandFiles(ph, user, append(slices.Clip(files), w.files...), shared.FileWrites{First: keep, Asked: w.asked}, store.Landing{User: user.Name, Message: w.Message, Quiet: w.quiet})
 	for i, p := range w.Pages {
 		if p.IsNew && slices.Contains(written, paths[i]) {
 			pg.Added(int64(len(p.Text)))

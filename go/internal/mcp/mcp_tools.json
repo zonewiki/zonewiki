@@ -478,7 +478,7 @@
  {
   "name": "replace_in_pages",
   "title": "Find and replace across pages",
-  "description": "Replace text on every page where it occurs, in one commit: a term, a name, a ticket prefix, a link. Matched within a line; code (fenced blocks, inline code) is left alone unless include_code. Pages only, not tasks. By default a dry run that shows each line before and after and writes nothing: check it, then call again with dry_run=false. For changes to one page, use edit_page.",
+  "description": "Replace text on every page where it occurs, in one commit per space: a term, a name, a ticket prefix, a link. Matched within a line; code (fenced blocks, inline code) is left alone unless include_code. Pages only, not tasks. By default a dry run that shows each line before and after and writes nothing: check it, then call again with dry_run=false. For changes to one page, use edit_page.",
   "inputSchema": {
    "type": "object",
    "properties": {
