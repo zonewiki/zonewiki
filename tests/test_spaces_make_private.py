@@ -12,9 +12,10 @@ The wiki of test_spaces_own.py: alice, bob and carol are editors, dana an
 admin, vera a viewer."""
 
 import re
+import time
 
 from tests import layout
-from tests.conftest import HOST
+from tests.conftest import HOST, make_space_repo, write_page
 from tests.test_spaces_own import body, sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
 from tests.test_spaces_own import git
 from tests import said as say
@@ -30,13 +31,14 @@ def shed(wiki, members="alice:owns", lists=False):
     (wiki / layout.space("shed")).mkdir(parents=True)
     (wiki / layout.space("shed", "beds.md")).write_text("# Beds\n\nRaised.\n")
     (wiki / layout.space("shed", "plan.md")).write_text("# Plan\n\n[[shed/beds]]\n")
-    (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-    (wiki / layout.own("alice", "notes.md")).write_text("# Notes\n\n[[shed/beds]]\n")
     if lists:
         (wiki / layout.tasks(layout.space("shed"))).mkdir()
         (wiki / layout.lists_file(layout.space("shed"))).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "The shed")
+    make_space_repo(wiki, layout.space("shed"))     # its files the first commit, as a space started with them has it
+    write_page(wiki, layout.page(layout.own("alice"), "notes"), "# Notes\n\n[[shed/beds]]\n")
+    git(wiki, "add", "-A", space=layout.own("alice"))
+    git(wiki, "commit", "-q", "-m", "The shed", space=layout.own("alice"))
+    time.sleep(1.2)                                 # the repository list is looked at again at most once a second
 
 
 def make_private(client, name="shed", confirmed=""):
@@ -49,7 +51,7 @@ def test_make_private_moves_the_pages_into_private_with_links_working(client, wi
     assert 'action="/spaces/shed/make-private"' in body(client.get("/spaces", headers=HOST))
     asked = make_private(client)
     text = body(asked)
-    assert asked.status_code == 200 and f"Make {TITLE} private?" in text and layout.own("alice", "shed") in text
+    assert asked.status_code == 200 and f"Make {TITLE} private?" in text and layout.private("alice", "shed") in text
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
     assert (wiki / layout.space("shed", "beds.md")).exists(), "moved before the yes"
     done = make_private(client, confirmed=yes)
@@ -57,17 +59,17 @@ def test_make_private_moves_the_pages_into_private_with_links_working(client, wi
     assert until(lambda: f"Made the private space {TITLE}." in body(client.get(done.headers["Location"], headers=HOST)))
     assert (wiki / layout.private_space_file("alice", "shed")).read_text() == f"title = {TITLE}\n"
     assert "ended = private" in (wiki / layout.member_list("shed")).read_text()
-    page = body(client.get(f"/page/{layout.own("alice", "shed/plan")}", headers=HOST))
-    assert f'href="/page/{layout.own("alice", "shed/beds")}"' in page and "wikilink-missing" not in page
+    page = body(client.get(f"/page/{layout.private("alice", "shed", "plan")}", headers=HOST))
+    assert f'href="/page/{layout.private("alice", "shed", "beds")}"' in page and "wikilink-missing" not in page
     notes = body(client.get(f"/page/{layout.own("alice", "notes")}", headers=HOST))
-    assert f'href="/page/{layout.own("alice", "shed/beds")}"' in notes
-    assert "Raised." in body(client.get(f"/page/{layout.own("alice", "shed/beds")}", headers=HOST))
+    assert f'href="/page/{layout.private("alice", "shed", "beds")}"' in notes
+    assert "Raised." in body(client.get(f"/page/{layout.private("alice", "shed", "beds")}", headers=HOST))
     assert TITLE in body(client.get("/private/shed", headers=HOST)) or client.get("/private/shed", headers=HOST).status_code == 302
     # Its name stays taken: a made space of it is refused.
     again = client.post("/spaces", data={"for": "others", "name": "shed", "members": ""}, headers=HOST)
     assert again.status_code == 409 and "taken" in body(again)
     sign_in(client, "bob")
-    assert client.get(f"/page/{layout.own("alice", "shed/beds")}", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.private("alice", "shed", "beds")}", headers=HOST).status_code == 404
     assert TITLE not in body(client.get("/spaces", headers=HOST))
 
 
@@ -81,7 +83,7 @@ def test_make_private_asks_naming_the_lists_and_carries_them(client, wiki):
     assert "No one is assigned to them or follows them there." in text
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
     assert make_private(client, confirmed=yes).status_code == 303
-    moved = "".join(f.read_text() for f in (wiki / layout.tasks(layout.own("alice", "shed"))).rglob("*.json"))
+    moved = "".join(f.read_text() for f in (wiki / layout.tasks(layout.private("alice", "shed"))).rglob("*.json"))
     assert "Dig the bed" in moved and "bob" not in moved and "carol" not in moved
     assert "ended = private" in (wiki / layout.member_list("shed")).read_text()
     assert until(lambda: "Dig the bed" in body(client.get("/api/tasks", headers=HOST)))
@@ -95,22 +97,24 @@ def test_make_private_again_finishes_one_that_stopped(client, wiki):
     space's), Make private again asks anew, saying so, and finishes it."""
     shed(wiki, lists=True)
     (wiki / layout.tasks_file(layout.space("shed"))).write_text('[{"id": "s1", "title": "Dig the bed", "list": "todo"}]')
-    (wiki / layout.own("alice", "shed")).mkdir(parents=True)
+    (wiki / layout.private("alice", "shed")).mkdir(parents=True)
     for page in ("beds.md", "plan.md"):
-        (wiki / layout.space("shed") / page).rename(wiki / layout.own("alice", "shed") / page)
+        (wiki / layout.space("shed") / page).rename(wiki / layout.private("alice", "shed") / page)
     (wiki / layout.private_space_file("alice")).mkdir(parents=True, exist_ok=True)
     (wiki / layout.private_space_file("alice", "shed")).write_text(f"title = {TITLE}\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Stopped")
+    make_space_repo(wiki, layout.private("alice", "shed"))
+    git(wiki, "add", "-A", space=layout.space("shed"))
+    git(wiki, "commit", "-q", "-m", "Stopped", space=layout.space("shed"))
+    time.sleep(1.2)
     sign_in(client, "alice")
     assert until(lambda: f"your private space {TITLE} is in your Private already" in body(make_private(client)))
     text = body(make_private(client))
     assert "Its task lists #todo go into it: 1 task" in text
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', text)[1]
     assert make_private(client, confirmed=yes).status_code == 303
-    assert "Dig the bed" in "".join(f.read_text() for f in (wiki / layout.tasks(layout.own("alice", "shed"))).rglob("*.json"))
+    assert "Dig the bed" in "".join(f.read_text() for f in (wiki / layout.tasks(layout.private("alice", "shed"))).rglob("*.json"))
     assert "ended = private" in (wiki / layout.member_list("shed")).read_text()
-    assert (wiki / layout.own("alice", "shed/beds.md")).read_text() == "# Beds\n\nRaised.\n"
+    assert (wiki / layout.private("alice", "shed", "beds.md")).read_text() == "# Beds\n\nRaised.\n"
 
 
 def test_anyone_else_finds_no_such_space(client, wiki):
@@ -150,19 +154,19 @@ def test_a_second_entry_or_tasks_in_no_list_are_offered_and_refused_and_sharing_
     (wiki / layout.tasks(layout.space("shed"))).rmdir()
     assert 'make-private' not in body(client.get("/spaces", headers=HOST))
     assert make_private(client).status_code == 404
-    assert (wiki / layout.space("shed", "beds.md")).exists() and not (wiki / layout.own("alice", "shed")).exists()
+    assert (wiki / layout.space("shed", "beds.md")).exists() and not (wiki / layout.private("alice", "shed")).exists()
 
 
 def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
-    (wiki / layout.own("alice", "journal")).mkdir(parents=True)
-    (wiki / layout.own("alice", "journal/day.md")).write_text("# Day\n\n[[garden]]\n")
     sign_in(client, "alice")
     client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
-    assert until(lambda: "from=private:journal" in body(client.get(f"/page/{layout.own("alice", "journal/day")}", headers=HOST)))
-    edit = body(client.get(f"/edit/main/garden?from=private:journal&on={layout.own("alice", "journal/day")}", headers=HOST))
+    assert until((wiki / layout.private_space_file("alice", "journal")).exists)
+    write_page(wiki, layout.page(layout.private("alice", "journal"), "day"), "# Day\n\n[[garden]]\n")
+    assert until(lambda: "from=private:journal" in body(client.get(f"/page/{layout.private("alice", "journal", "day")}", headers=HOST)))
+    edit = body(client.get(f"/edit/main/garden?from=private:journal&on={layout.private("alice", "journal", "day")}", headers=HOST))
     assert 'action="/link-new"' in edit and "Make it private" in edit
-    done = client.post("/link-new", data={"slug": "garden", "on": layout.own("alice", "journal/day")}, headers=HOST)
-    assert done.status_code == 303 and done.headers["Location"] == f"/edit/{layout.own("alice", "journal/garden")}"
+    done = client.post("/link-new", data={"slug": "garden", "on": layout.private("alice", "journal", "day")}, headers=HOST)
+    assert done.status_code == 303 and done.headers["Location"] == f"/edit/{layout.private("alice", "journal", "garden")}"
 
 
 def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, wiki):
@@ -177,12 +181,12 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
     shed(wiki)
     (wiki / layout.uploads(layout.space("shed"))).mkdir()
     (wiki / layout.uploads(layout.space("shed"), "seedling.png")).write_bytes(b"\x89PNG\r\n\x1a\nseedling")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "A seedling")
+    git(wiki, "add", "-A", space=layout.space("shed"))
+    git(wiki, "commit", "-q", "-m", "A seedling", space=layout.space("shed"))
     sign_in(client, "alice")
     resp = client.post(f"/edit/{layout.space("shed", "beds")}", data={"content": "# Beds\n\nRaised, cedar-lined.\n\n![](_assets/seedling.png)\n"}, headers=HOST)
     assert resp.status_code in (302, 303), body(resp)[:300]
-    edit = git(wiki, "log", "-1", "--format=%H")
+    edit = git(wiki, "log", "-1", "--format=%H", space=layout.space("shed"))
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(make_private(client)))[1]
     assert make_private(client, confirmed=yes).status_code == 303
     assert until(lambda: "ended = private" in (wiki / layout.member_list("shed")).read_text())
