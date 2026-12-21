@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,8 +18,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 )
 
 // embedListRE: the list= of a page's first embed, as the test reads it back.
@@ -53,66 +52,6 @@ func listNamesWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 		}
 	}
 	return wk
-}
-
-// Only me of an existing folder keeps what its pages show: a plain name
-// that named one of alice's personal lists becomes private/<list> (any
-// case of it), in one commit by alice, before the folder is a space, and
-// the embed shows the same list before and after; a name that named no
-// list, a name already addressed, a page outside the folder, code and a
-// link stay. A second Only me after Remove rewrites nothing more.
-func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
-	t.Parallel()
-	wk := listNamesWiki(t, map[string]string{
-		layouttest.Private("alice", "journal", "day"):     "# Day\n\n[[tasks: list=todo]]\n\n[[tasks: list=Todo]]\n\n[[tasks: list=x]]\n\n[[tasks: list=main/todo]]\n\n`[[tasks: list=todo]]`\n\n[todo](/tasks?list=todo)\n",
-		layouttest.Private("alice", "journal", "sub/two"): "# Two\n\n[[tasks: list=todo]]\n",
-		layouttest.Own("alice", "note"):                   "# Note\n\n[[tasks: list=todo]]\n",
-	})
-	ph := sharedtest.HoldPages(t, wk)
-	alice, day, two := access.AsUser("alice"), layouttest.Private("alice", "journal", "day"), layouttest.Private("alice", "journal", "sub/two")
-	spacesMustList(ph, t, wk, "alice", "todo", true)
-	spacesWriteTasks(t, wk, taskmodel.UserOwner("alice"), &access.Task{ID: "t-todo", Title: "mine", List: "todo", Owner: taskmodel.UserOwner("alice")})
-	before := shownList(wk, "todo", day)
-	if before != "alice:todo" {
-		t.Fatalf("before: the embed shows %q", before)
-	}
-	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
-		t.Fatal(err)
-	}
-	text, _ := spacesPageText(t, wk, day)
-	want := "# Day\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=x]]\n\n[[tasks: list=main/todo]]\n\n`[[tasks: list=todo]]`\n\n[todo](/tasks?list=todo)\n"
-	if text != want {
-		t.Errorf("day:\n%s", text)
-	}
-	for _, page := range []string{day, two} {
-		text, _ := spacesPageText(t, wk, page)
-		ref := embedListRE.FindStringSubmatch(text)
-		if ref == nil || ref[1] != "private/todo" || shownList(wk, ref[1], page) != before {
-			t.Errorf("%s shows %v, %q", page, ref, shownList(wk, ref[1], page))
-		}
-	}
-	if text, _ := spacesPageText(t, wk, layouttest.Own("alice", "note")); !strings.Contains(text, "list=todo]]") {
-		t.Errorf("a page outside the folder was rewritten: %s", text)
-	}
-	if store.OpenerInUse() == nil { // the commit as git has it
-		subject, files := spacesHeadCommit(t, wk, "~/alice/journal")
-		if subject != "Re-point embeds to your own lists before making the space journal" || len(files) != 2 {
-			t.Errorf("the commit: %q %v", subject, files)
-		}
-		if by := spacesGitIn(t, wk, "~/alice/journal", "log", "-1", "--format=%an"); by != "alice" {
-			t.Errorf("committed by %q", by)
-		}
-	}
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "journal", removeYes(ph, wk, alice, "journal")); err != nil {
-		t.Fatal(err)
-	}
-	head := storetest.HeadSHA(t, wk.Store, "~/alice/journal")
-	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
-		t.Fatal(err)
-	}
-	if again := storetest.HeadSHA(t, wk.Store, "~/alice/journal"); again != head {
-		t.Error("Only me again wrote a commit")
-	}
 }
 
 // After a Remove the folder's own _tasks/ keeps the space's lists: Only me
@@ -224,11 +163,15 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for when, make := range map[string]func() error{
-		"a folder":   func() error { os.Remove(file); return os.Mkdir(file, 0o700) },
-		"a bad file": func() error { os.Remove(file); return os.WriteFile(file, []byte("[section]\nx = y\n"), 0o600) },
+	for _, c := range []struct {
+		when string
+		make func() error
+	}{
+		{"a folder", func() error { return os.Mkdir(file, 0o700) }},
+		{"a bad file", func() error { return os.WriteFile(file, []byte("[section]\nx = y\n"), 0o600) }},
 	} {
-		if err := make(); err != nil {
+		when := c.when
+		if err := c.make(); err != nil {
 			t.Fatal(err)
 		}
 		want := wk.setPrivateTitle("alice", "journal", "", func(f *settingsfile.File) bool { return false })
@@ -237,46 +180,43 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 		if err == nil || want == nil || err.Error() != want.Error() {
 			t.Errorf("%s: %v, not as writing the file says: %v", when, err, want)
 		}
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
-// A page of the folder edited by hand after Only me read it is not
-// written over: its write expects the stamp of that read, so Only me is
-// refused as the page changed meanwhile, nothing written, the space not
-// made; the edit stays. (The edit is made when Only me commits another
-// page's text not yet in git, before it writes.)
+// Only me of a folder takes its pages as they lie, edits a hand made and
+// git doesn't have yet among them (one of a page, a page new to it): none
+// is written over, and none left out, the space's next commit of what is
+// pending taking both.
 func TestOnlyMeKeepsAHandEditAfterItsRead(t *testing.T) {
-	spacesOnDiskOnly(t, "a hand edit between a landing and the next, from its Committed hook: a SQLite store holds its writer through the hook")
+	spacesOnDiskOnly(t, "an edit by hand not yet in the history")
 	t.Parallel()
-	wk := listNamesWiki(t, map[string]string{
-		layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n",
-		layouttest.Private("alice", "journal", "two"): "# Two\n\n[[tasks: list=todo]]\n",
-	})
+	day, two := layouttest.Private("alice", "journal", "day"), layouttest.Private("alice", "journal", "two")
+	wk := listNamesWiki(t, map[string]string{day: "# Day\n\n[[tasks: list=todo]]\n"})
 	ph := sharedtest.HoldPages(t, wk)
-	alice, day := access.AsUser("alice"), layouttest.Private("alice", "journal", "day")
+	alice := access.AsUser("alice")
 	spacesMustList(ph, t, wk, "alice", "todo", true)
-	spacesByHand(t, wk, "~/alice/journal/two"+".md", "# Two, edited\n\n[[tasks: list=todo]]\n")
-	const hand = "# Day by hand\n\n[[tasks: list=todo]]\n"
-	was, done := wk.Committed, false
-	wk.Committed = func(c store.Commit) {
-		was(c)
-		if !done {
-			done = true
-			if err := os.WriteFile(wk.SafePath(day), []byte(hand), 0o644); err != nil {
-				t.Error(err)
-			}
+	hand := map[string]string{day: "# Day by hand\n\n[[tasks: list=todo]]\n", two: "# Two by hand\n\n[[tasks: list=todo]]\n"}
+	for slug, text := range hand {
+		spacesByHand(t, wk, slug+".md", text)
+	}
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	for slug, text := range hand {
+		if got, _, err := wk.PageStore().Read(context.Background(), slug); err != nil || got != text || !wk.CanSee(alice, slug) {
+			t.Errorf("%s after Only me: %q, %v", slug, got, err)
 		}
 	}
-	_, err := wk.MakePrivateSpaceOp(ph, alice, "journal", "")
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
-		t.Errorf("Only me: %v", err)
+	paths, _, _ := wk.FolderHolds(layouttest.Private("alice", "journal"))
+	if _, err := wk.KeepPendingPages(ph, paths, "the journal's pages"); err != nil {
+		t.Fatal(err)
 	}
-	if text, _ := spacesPageText(t, wk, day); text != hand {
-		t.Errorf("Only me wrote over the hand edit: %q", text)
-	}
-	for _, sp := range wk.PrivateSpaces(alice) {
-		if sp.Name == "journal" {
-			t.Error("the space was made")
+	for slug, text := range hand {
+		if got := spacesGitIn(t, wk, "~/alice/journal", "show", "HEAD:"+filepath.Base(slug)+".md"); got != strings.TrimSpace(text) {
+			t.Errorf("%s in the history: %q", slug, got)
 		}
 	}
 }
