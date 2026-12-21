@@ -15,7 +15,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, INBOX, git_setup, promote_yes, write_page
+from tests.conftest import HOST, INBOX, append_yes, git_setup, promote_yes, write_page
 from tests.goserver import GoServer, _flags, _settings
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
@@ -120,13 +120,13 @@ class TestGitSetup:
         git_setup(tmp_path_factory)
         assert git(wiki_dir, "config", "user.name").strip() == "Zonewiki"
 
-    def test_git_remote_added_then_updated(self, wiki_dir, monkeypatch, tmp_path_factory):
+    def test_git_remote_is_ignored_with_a_repository_per_space(self, wiki_dir, monkeypatch, tmp_path_factory):
+        """A wiki of a repository per space has no one repository to name a
+        remote in: git-remote is ignored, and no space's repository gets it."""
         monkeypatch.setattr(settings, "GIT_REMOTE", "https://example.invalid/a.git")
         git_setup(tmp_path_factory)
-        assert git(wiki_dir, "remote", "get-url", "origin").strip() == "https://example.invalid/a.git"
-        monkeypatch.setattr(settings, "GIT_REMOTE", "https://example.invalid/b.git")
-        git_setup(tmp_path_factory)
-        assert git(wiki_dir, "remote", "get-url", "origin").strip() == "https://example.invalid/b.git"
+        for space in (layout.MAIN, OWN):
+            assert git(wiki_dir, "remote", space=space) == ""
 
 
 # ===========================================================================
@@ -273,7 +273,7 @@ class TestHistory:
     def test_promote_commits_and_names_it_in_history(self, client, wiki_dir):
         note = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_notes")   # the tester's note, in their own space
         save(client, note, "# Notes\n\nv1\n")
-        save(client, "main/ref", f"# Ref\n\nSee [[{note}]].\n")
+        save(client, "main/ref", f"# Ref\n\nSee [[/{note}]].\n")
         save(client, "main/hub", "# Hub\n")
         form = {"name": "Notes", "folder": layout.MAIN, "link_from": "main/hub"}   # into the main space: asked first
         before, own_before = head_sha(wiki_dir), head_sha(wiki_dir, OWN)
@@ -292,16 +292,18 @@ class TestHistory:
         assert is_clean(wiki_dir) and is_clean(wiki_dir, OWN)
         html = client.get("/history/main/notes", headers=HOST).get_data(as_text=True)
         what = re.findall(HIST_WHAT, html)
-        assert what == ["Moved in from another space"]   # out of the private space: what it was there stays there
-        assert history_labels(client, note) == ["Moved to the wiki as “main/notes”", "Edited"]
+        # To the tester, who sees both; what it was in the private space stays there.
+        assert len(what) == 1 and what[0].startswith(f"Moved from “{note}”"), what
+        assert history_labels(client, note) == ["Moved to “main/notes”", "Edited"]
 
     def test_append_commits_and_names_it_in_history(self, client, wiki_dir):
         note = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_notes")   # the tester's note, in their own space
         save(client, note, "# Notes\n\nv1\n")
         save(client, "main/garden", "# Garden\n")
-        save(client, "main/ref", f"# Ref\n\nSee [[{note}]].\n")
+        save(client, "main/ref", f"# Ref\n\nSee [[/{note}]].\n")
         before, own_before = head_sha(wiki_dir), head_sha(wiki_dir, OWN)
-        client.post(f"/append/{note}", data={"page": "main/garden", "heading": "Notes"}, headers=HOST)
+        form = {"page": "main/garden", "heading": "Notes"}   # a page of the main space: asked first
+        client.post(f"/append/{note}", data={**form, "confirmed": append_yes(client, note, **form)}, headers=HOST)
         # A write to garden in main's repository, the note's loss in the own
         # space's: neither names the other's pages (docs/spec/spaces.md).
         gained, lost = commits_since(wiki_dir, before), commits_since(wiki_dir, own_before, OWN)

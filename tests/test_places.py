@@ -994,7 +994,9 @@ class NoOnesPlace(Place):
     the same probe aimed at quill's folder (~/quill/home/, to who isn't
     quill) or at the space plover (quill's alone, to who isn't in it),
     which hold the same files: so no answer tells that no user ghost or
-    space x_y is, nor what such a folder holds."""
+    space lost is, nor what such a folder holds. x_y is told by its shape
+    to be no space's, there or not: its twin is x_z, a name as odd with
+    nothing on disk, so no answer tells that a folder x_y is there."""
 
     secret, outsiders, echoes = NO_ONES_WORD, ("alice", "bob", "dana", "quill"), ("slug", "url")
     users = {**P.USERS, "dana": ("dana-pw", "dana-token"), "quill": ("quill-pw", "quill-token")}
@@ -1031,8 +1033,9 @@ class NoOnesPlace(Place):
     def twin_fill(self, text, wiki):
         """A twin's probe with its own commits: its diary's ({sha}, {old})
         and the one that deleted its old page ({gone}), in its own
-        repository."""
-        old, gone = git(wiki / self.twin_folder, "rev-parse", "HEAD~1"), git(wiki / self.twin_folder, "rev-parse", "HEAD")
+        repository (this place's, where the twin isn't there)."""
+        at = wiki / (self.twin_folder if (wiki / self.twin_folder).exists() else self.folder)
+        old, gone = git(at, "rev-parse", "HEAD~1"), git(at, "rev-parse", "HEAD")
         return text.replace("{sha}", old).replace("{old}", old).replace("{gone}", gone)
 
     def as_mine(self, text, wiki, twin=None):
@@ -1108,7 +1111,7 @@ class NoOnesPlace(Place):
 # The twin of x_y's name, as a route takes a space's: a name no space has
 # (to an admin, a space there is is one of Other spaces, x_y none).
 # lost: a name a space can have, whose folder has no space's file.
-GHOSTS_PLACE, X_Y_PLACE = NoOnesPlace("~ghost", "~quill", "~quill"), NoOnesPlace("x_y", "plover", "nospace", listed=False)
+GHOSTS_PLACE, X_Y_PLACE = NoOnesPlace("~ghost", "~quill", "~quill"), NoOnesPlace("x_y", "x_z", "nospace", listed=False)
 
 LOST_PLACE = NoOnesPlace("lost", "plover", "nospace")
 
@@ -2000,12 +2003,12 @@ def test_a_private_spaces_task_exports_with_its_address_and_imports_only_into_th
     assert not (wiki / ".zone/spaces/~alice/journal").exists()
 
 
-def test_a_move_between_her_own_list_and_her_journals_is_undone(client, journal_list):
+def test_a_move_between_her_own_list_and_her_journals_is_moved_back(client, journal_list):
     """alice moves a task from her own list mine into her journal's todo,
     and her journal's task into mine: both are hers and seen by her alone,
-    so each move is undone, putting the task back where it was (an undo
-    is refused only for a move between places that see apart). The move's
-    question names the journal by its title."""
+    each move two commits, one in each space's repository: an undo of them
+    is refused, changing nothing, and says to move the task back, which
+    puts it where it was. The move's question names the journal by its title."""
     wiki = journal_list
     made = client.post("/api/tasks/lists", json={"name": "errands", "for": "private"}, headers=HOST)
     assert made.status_code == 201 and made.get_json()["ref"] == "private/errands", made.data
@@ -2021,10 +2024,11 @@ def test_a_move_between_her_own_list_and_her_journals_is_undone(client, journal_
         shas = [f'{git(wiki / repo, "rev-parse", "HEAD")}@{repo}' for repo in (layout.own("alice"), JOURNAL)]
         resp = client.post("/changes/undo", data={"sha": shas}, headers=HOST)
 
-        assert resp.status_code == 303 and "undone=" in resp.headers["Location"], \
-            client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-        (got,) = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == id]
-        assert got["list"] == back, got
+        assert resp.status_code == 303 and "undone=" not in resp.headers["Location"]
+        assert "moved a task: move it back instead." in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+        list_of = lambda: [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == id]
+        assert list_of() == [there]
+        assert put_yes(client, id, {"list": back}).status_code == 200 and list_of() == [back]
     assert JOURNAL_LIST_TASK in (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_text()
     assert mine not in (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_text()
 
@@ -2375,7 +2379,7 @@ def test_a_page_leaving_a_private_space_takes_the_uploads_of_her_private_spaces_
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     new = "dev/trip"
     resp = client.post(f"/rename/{JOURNAL}/trip", data={"new_name": new, "confirmed": move_yes(client, f"{JOURNAL}/trip", new)}, headers=HOST)
-    assert resp.headers["Location"] == f"/page/{new}"
+    assert resp.headers.get("Location") == f"/page/{new}", (resp.status_code, resp.data)
     assert (wiki / "dev/trip.md").read_text() == "# Trip\n\n![p](/spaces/dev/_assets/photo.png) ![m](/spaces/dev/_assets/map.png)\n"
     sign_in(client, PRIVATE_SPACE_PLACE, "bob")
     assert client.get("/spaces/dev/_assets/photo.png", headers=HOST).data == SECRET.encode()
@@ -2406,7 +2410,7 @@ def test_what_dev_sees_of_a_page_she_moved_out_of_her_private_space(client, git_
     assert resp.get_json()["url"] == "_assets/map.png"
     new = "dev/trip"
     resp = client.post(f"/rename/{JOURNAL}/trip", data={"new_name": new, "confirmed": move_yes(client, f"{JOURNAL}/trip", new)}, headers=HOST)
-    assert resp.headers["Location"] == f"/page/{new}"
+    assert resp.headers.get("Location") == f"/page/{new}", (resp.status_code, resp.data)
     assert (wiki / "dev/trip.md").read_text() == text.replace("/spaces/~alice/_assets/photo", "/spaces/dev/_assets/photo").replace(
         "/spaces/~alice/journal/_assets/map", "/spaces/dev/_assets/map")
     assert sorted(f.name for f in (wiki / "dev/_assets").iterdir()) == ["map.png", "photo.png"]

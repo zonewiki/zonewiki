@@ -280,10 +280,9 @@ def test_changes_name_only_the_tasks_bob_sees(client, wiki):
     sign_in(client, "bob")
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     row = re.findall(r'<li class="hist-row changes-row">(.*?)</li>', body, re.S)[0]
-    # main's commit holds the shared task's files alone, all of it his to
-    # see: its own words, not "Change tasks" (the words for a part of a
-    # commit, which the one tree's commit of both tasks was).
-    assert '<span class="changes-what">Tag tasks</span>' in row and say.CHANGE_TASKS not in row, row
+    # Each space's part of a change over two is written "Change tasks", so
+    # that it says nothing of what was changed elsewhere.
+    assert f'<span class="changes-what">{say.CHANGE_TASKS}</span>' in row, row
     assert f"task={shared['id']}" in row and "Order chairs" in row
     assert SECRET not in body and TASK_ID not in body and "other tasks" not in row and ">Tasks<" not in row
     text = mcp(client, "history")
@@ -1069,8 +1068,9 @@ def test_read_guides_tells_no_folder_he_may_not_see(client, wiki):
     in it, never by the disk."""
     (wiki / layout.own("alice", "jobsearch")).mkdir()
     (wiki / layout.own("alice", "jobsearch/acme.md")).write_text("# Acme\n")
-    same = lambda there, none: mcp(client, "read_guides", slug=there).replace(there, "X") == \
-        mcp(client, "read_guides", slug=none).replace(none, "X")
+    # Said as asked, a folder without its last "/".
+    told = lambda slug: mcp(client, "read_guides", slug=slug).replace(slug.rstrip("/"), "X")
+    same = lambda there, none: told(there) == told(none)
     assert same(layout.own("alice", "jobsearch"), layout.own("alice", "nothere"))
     assert same(layout.own("alice", "jobsearch") + "/", layout.own("alice", "nothere") + "/")
     up = "../" * 12
@@ -1135,15 +1135,15 @@ def test_history_names_no_private_page(client, wiki):
     """A commit that moved alice's note into the wiki is in the shared
     page's history, but its message doesn't name the note for bob: in
     Changes and in the page's history, which starts with the move, it says
-    it in Zonewiki's words, which name no kind of place."""
+    the shared page alone, in Zonewiki's words, which name no kind of place."""
     alice = "alice-token"
     mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", folder=layout.MAIN,
         confirm=confirm_of(mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", folder=layout.MAIN)))
     assert NOTE in mcp(client, "history", token=alice, slug="main/idea")
     text = mcp(client, "history", slug="main/idea")
-    assert say.MOVED_IN in text and "private" not in text and layout.own("alice") not in text
+    assert say.page_moved_here("main/idea") in text and "private" not in text and NOTE not in text and layout.own("alice") not in text
     text = mcp(client, "history")
-    assert say.MOVED_IN in text and "Promote" not in text and layout.own("alice") not in text
+    assert say.page_moved_here("main/idea") in text and "Promote" not in text and layout.own("alice") not in text
 
 
 def test_recent_changes_fill_the_limit_with_visible_commits(client, wiki):

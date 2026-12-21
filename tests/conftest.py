@@ -295,6 +295,16 @@ def promote_yes(client, note: str, **form) -> str:
     return html.unescape(m.group(1)) if m else ""
 
 
+def append_yes(client, note: str, **form) -> str:
+    """The yes Append to page's dialog sends to the question of moving the
+    note into a page of another space (form: its fields), as promote_yes."""
+    loc = client.post(f"/append/{note}", data=form, headers=HOST).headers.get("Location", "")
+    if "append_page=" not in loc:
+        return ""
+    m = re.search(r'name="confirmed" value="([^"]*)"', client.get(loc, headers=HOST).get_data(as_text=True))
+    return html.unescape(m.group(1)) if m else ""
+
+
 def confirm_of(text: str) -> str:
     """The yes an assistant's refusal tells it to pass with its second try
     (confirm="name#digest"), "" for none."""

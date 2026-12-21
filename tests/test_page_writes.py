@@ -15,7 +15,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, confirm_of, notes_zip, promote_yes, put_yes, own_tasks_file, space_of, write_page
+from tests.conftest import HOST, append_yes, confirm_of, notes_zip, promote_yes, put_yes, own_tasks_file, space_of, write_page
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
@@ -95,6 +95,16 @@ def create(client, door, slug, token=TOKEN):
     return not mcp(client, "write_page", token, slug=slug, content="# New\n")[1]
 
 
+def append_idea(client, door, note):
+    """The note appended to main/plans as its section Idea, with the yes to
+    the question of its move from the user's own space into the main space."""
+    form = {"page": "main/plans", "heading": "Idea"}
+    if door == "browser":
+        client.post(f"/append/{note}", data={**form, "confirmed": append_yes(client, note, **form)}, headers=HOST)
+    else:
+        mcp(client, "file_note", slug=note, **form, confirm=confirm_of(mcp(client, "file_note", slug=note, **form)[0]))
+
+
 @pytest.mark.parametrize("door", DOORS)
 class TestTextNotInGit:
     """A page's uncommitted text (an auto-save left, an edit on disk) is
@@ -137,18 +147,15 @@ class TestTextNotInGit:
         else:
             mcp(client, "file_note", slug=note, folder=layout.MAIN, name="idea", confirm=confirm_of(mcp(client, "file_note", slug=note, folder=layout.MAIN, name="idea")[0]))
         assert (wiki / "main/idea.md").read_text() == "# Idea\n\nOnly on disk.\n"
-        assert subjects(wiki)[1] == f"Save {note}"
+        assert subjects(wiki, OWN)[1] == f"Save {note}"
 
     def test_append_a_note_to_a_page(self, client, wiki, door):
         commit(wiki, "main/plans", "# Plans\n")
         note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
         write_page(wiki, note, "# Idea\n\nOnly on disk.\n")
-        if door == "browser":
-            client.post(f"/append/{note}", data={"page": "main/plans", "heading": "Idea"}, headers=HOST)
-        else:
-            mcp(client, "file_note", slug=note, page="main/plans", heading="Idea")
+        append_idea(client, door, note)
         assert "Only on disk." in (wiki / "main/plans.md").read_text()
-        assert subjects(wiki)[1] == f"Save {note}"
+        assert subjects(wiki, OWN)[1] == f"Save {note}"
 
     @pytest.mark.parametrize("br", ["\n", "\r", "\v", "\x1c", "\u0085", "\u2028"])
     def test_append_refuses_a_heading_with_a_line_break(self, client, wiki, door, br):
@@ -192,10 +199,7 @@ class TestTextNotInGit:
         commit(wiki, "main/plans", "# Plans\n")
         write_page(wiki, "main/plans", "# Plans\n\nChanged on disk.\n")
         note = client.post("/api/notes", data={"title": "Idea", "content": "A thought."}, headers=HOST).get_json()["slug"]
-        if door == "browser":
-            client.post(f"/append/{note}", data={"page": "main/plans", "heading": "Idea"}, headers=HOST)
-        else:
-            mcp(client, "file_note", slug=note, page="main/plans", heading="Idea")
+        append_idea(client, door, note)
         assert "Changed on disk." in (wiki / "main/plans.md").read_text() and "## Idea" in (wiki / "main/plans.md").read_text()
         assert "Save main/plans" in subjects(wiki)[:3], subjects(wiki)[:4]
         shown = subprocess.run(["git", "show", "--format=", "HEAD", "--", "plans.md"], cwd=wiki / layout.MAIN, capture_output=True, text=True,
@@ -1441,5 +1445,5 @@ class TestUndoAnothersTasks:
         t = new_task(client, title="Mine first")
         assert put_yes(client, t["id"], {"list": "team"}).status_code == 200
         assert all_tasks(wiki)[t["id"]]["file"] == layout.tasks_file(list="team")
-        assert "Undo doesn't make it private again" in undo(client, "browser", head(wiki))
+        assert "moved a task: move it back instead." in undo(client, "browser", head(wiki))
         assert all_tasks(wiki)[t["id"]]["file"] == layout.tasks_file(list="team")

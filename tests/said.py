@@ -377,6 +377,18 @@ SHARED_TASK_STAYS = ("A shared task stays shared: others have seen it. "
 
 CHANGE_TASKS = "Change tasks"                     # a commit's tasks' files (partSaid)
 MOVED_IN = "Moved in from another space"           # movedInMessage
+
+
+def page_moved_away(slug):
+    """The commit of a page's move in the repository it left (PageMovedAway)."""
+    return f"Move the page {slug} to another space"
+
+
+def page_moved_here(slug):
+    """The commit of a page's move in the repository it came into (PageMovedHere)."""
+    return f"Move the page {slug} in from another space"
+
+
 REPOINT_MOVED_LIST = "Re-point links and pins to a moved list"
 REPOINT_RENAMED_LIST = "Re-point links and pins to a renamed list"
 

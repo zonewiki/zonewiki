@@ -718,7 +718,7 @@ class TestGuide:
         write_page(wiki_dir, "main/wiki-guide", "# Wiki guide\n\n- Tickets go in tickets/<id>.\n")
         text = self.instructions(client)
         assert text.startswith(base)
-        assert "The user's guide for this wiki (the page 'wiki-guide'; read_guides gives it too" in text
+        assert "The user's guide for this wiki (the page 'main/wiki-guide'; read_guides gives it too" in text
         assert text.endswith("\n\n# Wiki guide\n\n- Tickets go in tickets/<id>.")
         # Read when a client connects: an edit shows in the next session.
         write_page(wiki_dir, "main/wiki-guide", "# Wiki guide\n\n- People notes stay private.\n")
@@ -1439,10 +1439,10 @@ class TestWritePage:
             text, err = call(client, "write_page", slug=slug, content="# X")
             assert err and "device's name" in text and "Pick another name" in text, slug
         assert not (wiki_dir / "main/aux.md").exists()
-        # to_slug drops the dots: the page lands inside the wiki
+        # A climb is refused, never cleaned into another page's name.
         text, err = call(client, "write_page", slug="main/../outside", content="# X")
-        assert not err and "Created page main/outside." in text
-        assert not (wiki_dir.parent / "outside.md").exists()
+        assert err and "is not a usable page name" in text
+        assert not [p for p in (wiki_dir.parent, wiki_dir, wiki_dir / "main") if (p / "outside.md").exists()]
 
     def test_needs_content(self, client, wiki_dir):
         text, err = call(client, "write_page", slug="main/empty", content="  ")
@@ -1608,7 +1608,7 @@ class TestQuicknoteNotes:
 
     def test_move_to_the_wiki(self, client, git_wiki_dir):
         write_page(git_wiki_dir, MY_NOTE, "# Alex prep\n\nnotes\n")
-        write_page(git_wiki_dir, "main/hub", f"# Hub\n\n[[{MY_NOTE}]]\n")
+        write_page(git_wiki_dir, "main/hub", f"# Hub\n\n[[/{MY_NOTE}]]\n")
         args = {"slug": MY_NOTE, "name": "Alex Sam debrief", "folder": "main/conversations", "keep_date": True}
         text, err = call(client, "file_note", **args)
         assert err and (git_wiki_dir / f"{MY_NOTE}.md").exists()   # into the main space: asked first
@@ -1617,14 +1617,17 @@ class TestQuicknoteNotes:
         new = "main/conversations/2026-10-15_alex-sam-debrief"
         assert text.startswith(f"Moved note {MY_NOTE} into the wiki as {new};")
         assert (git_wiki_dir / f"{new}.md").exists() and not (git_wiki_dir / f"{MY_NOTE}.md").exists()
-        assert (git_wiki_dir / "main/hub.md").read_text() == f"# Hub\n\n[[{new.removeprefix('main/')}]]\n"
-        assert subjects(git_wiki_dir)[0] == f"Promote {MY_NOTE} to {new} (MCP)"
+        assert (git_wiki_dir / "main/hub.md").read_text() == f"# Hub\n\n[[/{new}]]\n"
+        assert subjects(git_wiki_dir)[0] == f"{say.page_moved_here(new)} (MCP)"   # never the note's name
 
     def test_append_to_a_page(self, client, git_wiki_dir):
         write_page(git_wiki_dir, MY_NOTE, "---\ntags: [people]\n---\n# Alex prep\n\n## Topics\n\nRoadmap\n")
         write_page(git_wiki_dir, "main/people/alex", "# Alex\n\nLead.\n")
-        write_page(git_wiki_dir, "main/hub", f"# Hub\n\n[[{MY_NOTE}]]\n")
-        text, err = call(client, "file_note", slug=MY_NOTE, page="main/people/alex", summary="1:1")
+        write_page(git_wiki_dir, "main/hub", f"# Hub\n\n[[/{MY_NOTE}]]\n")
+        args = {"slug": MY_NOTE, "page": "main/people/alex", "summary": "1:1"}
+        text, err = call(client, "file_note", **args)
+        assert err and (git_wiki_dir / f"{MY_NOTE}.md").exists()   # into the main space: asked first
+        text, err = call(client, "file_note", **args, confirm=confirm_of(text))
         assert not err, text
         assert "as the section “Alex prep (2026-10-15)”" in text
         assert "url: http://localhost:5000/page/main/people/alex#alex-prep-2026-10-15" in text
@@ -1632,8 +1635,8 @@ class TestQuicknoteNotes:
         assert page.startswith("---\ntags: people\n---\n# Alex\n")
         assert page.endswith("## Alex prep (2026-10-15)\n\n### Topics\n\nRoadmap\n")
         assert not (git_wiki_dir / f"{MY_NOTE}.md").exists()
-        assert "[[people/alex#Alex prep (2026-10-15)" in (git_wiki_dir / "main/hub.md").read_text()
-        assert subjects(git_wiki_dir)[0] == f"Append {MY_NOTE} to main/people/alex: 1:1 (MCP)"
+        assert "[[/main/people/alex#Alex prep (2026-10-15)" in (git_wiki_dir / "main/hub.md").read_text()
+        assert subjects(git_wiki_dir)[0] == "Append a note to main/people/alex (MCP)"   # neither the note's name nor the summary
 
     def test_file_refusals(self, client, pages):
         write_page(pages, MY_NOTE, "# Alex prep\n")

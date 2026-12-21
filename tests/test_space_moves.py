@@ -834,12 +834,18 @@ SUMMARY = "ocelot reasons"        # the mover's words, for who sees both spaces 
 SOURCE = "https://example.com/ocelot"
 OUT = say.moved_out_page(layout.space("ops", "run"))
 IN = say.MOVED_IN
+AWAY = say.page_moved_away(layout.space("ops", "run"))      # the move's commit in ops,
+HERE = say.page_moved_here(layout.space("dev", "run"))      # and in dev
 
 
 def row_of(text, sha):
     """The line of a list of the history tool's that names the commit sha
-    ("" for none)."""
-    return next((line for line in text.splitlines() if f"| {sha[:7]} |" in line or line.startswith(f"{sha[:7]} |")), "")
+    ("" for none), a list of all changes as sha@space."""
+    return next((line for line in text.splitlines() if re.search(rf"(?:^|\| ){sha[:7]}(?:@\S+)? \|", line)), "")
+
+
+# What a row of Changes says, a watched page's after its mark "new".
+CHANGES_WHAT = r'<span class="changes-what">(?:<span class="changes-new"[^>]*>new</span> )?([^<]*)</span>'
 
 
 def what_said(client, who, access, sha):
@@ -850,7 +856,7 @@ def what_said(client, who, access, sha):
     said = {}
     for query in ("", "?watched=1"):
         body = client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
-        said["changes" + query] = re.findall(r'<span class="changes-what">([^<]*)</span>(?: <span class="changes-who">(.*?)</span></span>)?', body)
+        said["changes" + query] = re.findall(CHANGES_WHAT + r'(?: <span class="changes-who">(.*?)</span></span>)?', body)
     for slug in (layout.space("ops", "run"), layout.space("dev", "run")):
         resp = client.get(f"/history/{slug}", headers=HOST)
         said["history " + slug] = (resp.status_code, re.findall(r'<span class="hist-what">(.*?)</span><span class="hist-counts">', resp.get_data(as_text=True)))
@@ -874,7 +880,9 @@ def test_a_move_says_where_it_went_only_to_who_sees_both_spaces(client, wiki):
     from another space; neither reads the summary or the source, or the
     other space. A connection of alice's given one of the two spaces reads,
     byte for byte, what one in that space alone reads; erin, in neither,
-    and her connection read nothing of it; alice reads it as committed."""
+    and her connection read nothing of it; alice, who sees both, reads
+    where it went. No repository keeps the summary, the source or the other
+    space's name."""
     for who, folder in (("bob", layout.space("ops")), ("carol", layout.space("dev")), ("alice", layout.space("ops")), ("alice", layout.space("dev")),
                         ("erin", "main/notes")):
         sign_in(client, who)
@@ -886,15 +894,17 @@ def test_a_move_says_where_it_went_only_to_who_sees_both_spaces(client, wiki):
     out = mcp(client, "alice", "rename_page", slug=layout.space("ops", "run"), new_slug=layout.space("dev", "run"), summary=SUMMARY, source=SOURCE,
               confirm=confirm_of(out))
     assert (wiki / layout.space("dev", "run.md")).exists(), out
-    sha = git(wiki, "log", "-1", "--format=%H", space=layout.space("dev"))
-    assert SUMMARY in git(wiki, "log", "-1", "--format=%s", space=layout.space("dev"))
+    sha = {space: git(wiki, "log", "-1", "--format=%H", space=layout.space(space)) for space in ("ops", "dev")}   # each space's part
+    for space, other in (("ops", "dev"), ("dev", "ops")):
+        kept = git(wiki, "log", "-1", "--format=%B", space=layout.space(space))
+        assert "ocelot" not in kept and SOURCE not in kept and not names_the_space(kept, layout.space(other)), kept
     said = {}
     for who in ("bob", "carol", "erin", "alice"):
         sign_in(client, who)
-        said[who] = what_said(client, who, USERS[who][1], sha)
+        said[who] = what_said(client, who, USERS[who][1], sha["ops" if who == "bob" else "dev"])
     # The tool's answers as each reads them, for the connections given less.
     for space, reader in (("ops", "bob"), ("dev", "carol")):
-        theirs, mine = said[reader], what_said(client, "alice", tokens[space], sha)
+        theirs, mine = said[reader], what_said(client, "alice", tokens[space], sha[space])
         for door in theirs:
             if door.startswith("tool"):
                 assert theirs[door] == mine[door], (space, door, theirs[door], mine[door])
@@ -905,18 +915,18 @@ def test_a_move_says_where_it_went_only_to_who_sees_both_spaces(client, wiki):
     # space's name, which they wrote themselves.
     bob = json.dumps({k: v for k, v in said["bob"].items() if layout.space("dev", "run") not in k}, ensure_ascii=False)
     carol = json.dumps({k: v for k, v in said["carol"].items() if layout.space("ops", "run") not in k}, ensure_ascii=False)
-    assert layout.space("dev") not in bob and "a group" not in bob and OUT in bob and IN not in bob, bob
-    assert layout.space("ops") not in carol and "a group" not in carol and IN in carol and OUT not in carol, carol
+    assert layout.space("dev") not in bob and "a group" not in bob and AWAY in bob and IN not in bob and HERE not in bob, bob
+    assert layout.space("ops") not in carol and "a group" not in carol and HERE in carol and OUT not in carol and AWAY not in carol, carol
     for door in ("changes", "changes?watched=1"):
-        # Who moved it, but not through what: the assistant is the commit's word too.
-        assert (OUT, '<span class="hist-by">alice') in said["bob"][door], said["bob"][door]
-    assert said["bob"]["history ops/run"][1][0].startswith(OUT), said["bob"]
+        # Who moved it; that an assistant did is kept with each part (history.PartMark).
+        assert AWAY in [what for what, by in said["bob"][door] if by.startswith('<span class="hist-by">alice')], said["bob"][door]
+    assert said["bob"]["history ops/run"][1][0].startswith("Moved to another space"), said["bob"]
     assert said["carol"]["history dev/run"][1][-1].startswith(IN), said["carol"]
-    assert said["bob"]["tool ops/run"].split(" | ")[3] == OUT + " (by alice)", said["bob"]
-    assert said["carol"]["tool changes {}"].split(" | ")[2] == IN + " (by alice)", said["carol"]
-    assert sha[:7] not in json.dumps(said["erin"]) and said["erin"]["tool changes {}"] == ""
+    assert AWAY in said["bob"]["tool ops/run"], said["bob"]
+    assert HERE in said["carol"]["tool changes {}"], said["carol"]
+    assert not [s for s in sha.values() if s[:7] in json.dumps(said["erin"])] and said["erin"]["tool changes {}"] == ""
     alice = json.dumps(said["alice"], ensure_ascii=False)
-    assert SUMMARY in alice and SOURCE in alice and OUT not in alice and IN not in alice
+    assert "ocelot" not in alice and SOURCE not in alice and "Moved from “ops/run”" in alice and "Moved to “dev/run”" in alice, alice
 
 
 def test_a_public_wikis_visitor_reads_a_move_in_zonewikis_words(client, wiki, monkeypatch):
@@ -933,7 +943,7 @@ def test_a_public_wikis_visitor_reads_a_move_in_zonewikis_words(client, wiki, mo
     assert [r.status_code for r in texts] == [200, 200]
     texts = [r.get_data(as_text=True) for r in texts]
     what = [re.findall(r'<span class="hist-what">(.*?)</span>', t) for t in texts]
-    assert what[0][0].startswith("Move the page main/plans to another space") and what[1][0].startswith("Move the page main/run in from another space"), what
+    assert what[0][0].startswith("Moved to another space") and what[1][0].startswith("Moved in from another space"), what
     for text in texts:
         assert SUMMARY not in text and not names_the_space(text, layout.space("dev")) and not names_the_space(text, layout.space("ops")), text
 
@@ -948,7 +958,7 @@ def test_a_moved_pages_links_name_no_space_its_new_readers_dont_all_see(client, 
     assert client.post(f"/api/save/{layout.space('ops', 'run')}", data={"content": text}, headers=HOST).status_code == 200
     assert moved(client, layout.space("ops", "run"), layout.space("dev", "run")).status_code == 302
     got = (wiki / layout.space("dev", "run.md")).read_text()
-    assert got == "# Run\n\n[sib](sib) [md](sib.md) [also](./sib) [plans](../main/plans) [road](roadmap.md)\n", got
+    assert got == "# Run\n\n[sib](../sib) [md](../sib.md) [also](.././sib) [plans](../main/plans) [road](../dev/roadmap.md)\n", got
     sign_in(client, "carol")
     body = client.get(f"/page/{layout.space('dev', 'run')}", headers=HOST).get_data(as_text=True)
     assert "ops" not in body.split('<article', 1)[1].split('</article>', 1)[0]
@@ -974,7 +984,7 @@ def review_history(client, who, slug):
 
 
 def changes_what(body):
-    return [html.unescape(w) for w in re.findall(r'<span class="changes-what">([^<]*)</span>', body)]
+    return [html.unescape(w) for w in re.findall(CHANGES_WHAT, body)]
 
 
 def test_the_outside_filter_doesnt_tell_a_one_space_reader_which_move_had_a_source(client, wiki):
@@ -992,8 +1002,9 @@ def test_the_outside_filter_doesnt_tell_a_one_space_reader_which_move_had_a_sour
     tool = mcp(client, "bob", "history", outside=True)
     web = review_changes(client, "bob", "?outside=1")
     assert with_source[:7] not in tool and without[:7] not in tool, tool
-    assert OUT not in web and say.moved_out_page(layout.space("ops", "other"), whole=False) not in web
-    assert with_source[:7] in mcp(client, "alice", "history", outside=True)
+    assert "Move the page" not in web and "ops/run" not in web and "ops/other" not in web, web
+    # No space's part keeps the source, so her filter finds neither.
+    assert with_source[:7] not in mcp(client, "alice", "history", outside=True)
 
 
 def test_a_hand_made_move_with_an_add_in_the_space_left_is_told_in_zonewikis_words(client, wiki):
@@ -1101,13 +1112,12 @@ def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):
     assert "ocelot" not in tool
 
 
-def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it(client, wiki):
+def test_a_page_moved_beyond_the_main_space_leaves_no_link_to_it(client, wiki):
     """With the main space's list alice and carol, alice moves notes/b,
     whose wikilink and relative link lead to plans, into ops, where bob
-    isn't in the main space: both go on leading to plans, the relative
-    link re-based from where the page is now (a main-space page's path
-    names no space), the same text for everyone; to alice they lead to
-    the page, to bob each reads as a link to a page that isn't there."""
+    isn't in the main space: what not every reader of ops sees is linked
+    no more, the wikilink its words, the relative link one that leads to
+    no page, the same text for everyone."""
     (wiki / "main/notes/b.md").write_text("# B\n\nSee [[plans]] and [the plans](../plans).\n")
     commit_all(wiki, "Links")
     (wiki / layout.member_list("main")).write_text("members = alice, carol:owns\n")
@@ -1115,9 +1125,9 @@ def test_a_page_moved_beyond_the_main_space_keeps_its_links_to_it(client, wiki):
     assert until(lambda: client.get("/page/main/plans", headers=HOST).status_code == 404)
     sign_in(client, "alice")
     assert moved(client, "main/notes/b", layout.space("ops", "b")).status_code == 302
-    assert (wiki / layout.space("ops", "b.md")).read_text() == "# B\n\nSee [[/main/plans|plans]] and [the plans](/page/main/plans).\n"
+    assert (wiki / layout.space("ops", "b.md")).read_text() == "# B\n\nSee plans and [the plans](../plans).\n"
     hers = client.get(f"/page/{layout.space('ops', 'b')}", headers=HOST).get_data(as_text=True)
-    assert hers.split("<article", 1)[1].split("</article>", 1)[0].count('href="/page/main/plans"') == 2, hers
+    assert hers.split("<article", 1)[1].split("</article>", 1)[0].count("/page/main/plans") == 0, hers
     sign_in(client, "bob")
     his = client.get(f"/page/{layout.space('ops', 'b')}", headers=HOST).get_data(as_text=True)
     assert "/page/main/plans" not in his and "ops/" not in his.split("<article", 1)[1].split("</article>", 1)[0]
@@ -1142,7 +1152,7 @@ def test_a_commit_of_tasks_she_sees_part_of_keeps_the_assistants_summary_from_he
     web = changes_what(review_changes(client, "carol"))
     tool = mcp(client, "carol", "history")
     assert "ocelot" not in json.dumps(web, ensure_ascii=False) + tool, (web[:2], tool[:600])
-    assert web[0] == say.CHANGE_TASKS, web[:2]
+    assert web.count(say.CHANGE_TASKS) == 1, web[:3]   # the main space's part; its second's order is the feed's
 
 
 def test_a_hand_made_commit_of_tasks_she_sees_part_of_keeps_its_words_and_source(client, wiki):
