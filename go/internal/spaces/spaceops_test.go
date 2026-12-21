@@ -874,7 +874,7 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 	wk := spacesGitOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 	spacesWriteSpace(t, wk, "cellar", "members = bob:owns\n")
-	const text = "# Notes\n\nSee [[garden/beds]] and [beds](/page/garden/beds).\n"
+	const text = "# Notes\n\nSee [[/garden/beds]] and [beds](/page/garden/beds).\n"
 	notes, tools := filepath.Join(wk.Cfg.Data, layouttest.Space("cellar", "notes.md")), filepath.Join(wk.Cfg.Data, layouttest.Space("shed", "tools.md"))
 	for _, f := range []string{notes, tools} {
 		_ = os.MkdirAll(filepath.Dir(f), 0o777)
@@ -899,7 +899,7 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 			t.Errorf("committed into cellar by %s", by)
 		}
 	}
-	if got, _ := spacesReadFile(t, wk, tools); !strings.Contains(string(got), "[[shed/old-garden/beds]]") || !strings.Contains(string(got), "/page/shed/old-garden/beds") {
+	if got, _ := spacesReadFile(t, wk, tools); !strings.Contains(string(got), "[[/shed/old-garden/beds]]") || !strings.Contains(string(got), "/page/shed/old-garden/beds") {
 		t.Errorf("shed's page didn't follow:\n%s", got)
 	}
 }
@@ -1224,7 +1224,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := jsonobj.Obj{}
-	data.Set("title", "Rake [[main/notes]]")
+	data.Set("title", "Rake [[/main/notes]]")
 	data.Set("list", ref)
 	task, err := wk.CreateTask(alice, data, "Create task")
 	if err != nil {
@@ -1244,7 +1244,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	if slices.Contains(changed, file) {
 		t.Errorf("the renamer is told of the closed task file: %v", changed)
 	}
-	if text, _ := spacesReadFile(t, wk, file); !strings.Contains(string(text), "[[main/notes2]]") {
+	if text, _ := spacesReadFile(t, wk, file); !strings.Contains(string(text), "[[/main/notes2]]") {
 		t.Errorf("the closed task's link isn't re-pointed:\n%s", text)
 	}
 	inGarden, err := filepath.Rel(filepath.Join(wk.Cfg.Data, "garden"), file)
@@ -1258,7 +1258,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
-	if got := wk.FindTasks(alice, task.ID); len(got) != 1 || got[0].Title != "Rake [[main/notes2]]" {
+	if got := wk.FindTasks(alice, task.ID); len(got) != 1 || got[0].Title != "Rake [[/main/notes2]]" {
 		t.Errorf("restored: %+v", got)
 	}
 }

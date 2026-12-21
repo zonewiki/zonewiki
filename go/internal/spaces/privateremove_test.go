@@ -356,7 +356,7 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	if _, err := wk.CreateListOp(ph, alice, "errands", true, false, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
-	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j1", Title: "Read [[main/notes]]", List: "errands", Owner: journalOwner})
+	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j1", Title: "Read [[/main/notes]]", List: "errands", Owner: journalOwner})
 	if err := removeAsked(t, ph, wk); err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +367,7 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	if _, _, err := wk.RenamePageOp(ph, alice, "main/notes", "main/notes2", "", spacesYesTo(wk, alice, "main/notes", "main/notes2")); err != nil {
 		t.Logf("the rename: %v", err) // the broken file is told as a link left
 	}
-	if text, _ := spacesReadFile(t, wk, filepath.Join(dir, "tasks.json")); !strings.Contains(string(text), "[[main/notes2]]") {
+	if text, _ := spacesReadFile(t, wk, filepath.Join(dir, "tasks.json")); !strings.Contains(string(text), "[[/main/notes2]]") {
 		t.Errorf("the removed space's task link isn't re-pointed:\n%s", text)
 	}
 	if text, _ := spacesReadFile(t, wk, broken); string(text) != `[{"id":"j2","title":"[[main/notes]]"` {
