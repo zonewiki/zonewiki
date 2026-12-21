@@ -175,7 +175,7 @@ func (st *Store) storeDrafts(ask storage.UnversionedAsk) (map[string]storage.Unv
 // makes (madeOnFirstWrite), so no draft of it is noted; false where the
 // registry can't judge.
 func (st *Store) unmadeHolds(rel string) bool {
-	key, _, ok := st.layoutOf(rel)
+	key, _, ok := st.StoreOf(rel)
 	if !ok {
 		return false
 	}

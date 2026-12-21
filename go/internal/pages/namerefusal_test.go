@@ -65,8 +65,20 @@ func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 // swapped, the store not asked of any, and nothing appears at the listed
 // or absent places; alice, who reads zqread alone, is told why she
 // writes nothing there.
+//
+// So too where the wiki's stores are read from its folders (unmadeDoorsPages),
+// its listed places stores a first write makes, whose pages have names
+// before any write (6e-unmade, check F1).
 func TestAWriteToAnUnseenPlaceIsRefusedAlike(t *testing.T) {
-	pg, pr := nameRefusalPages(t)
+	for what, pages := range map[string]func(*testing.T) (*Pages, *probetest.Probe){"split": nameRefusalPages, "taken": unmadeDoorsPages} {
+		t.Run(what, func(t *testing.T) { nameRefusalAlike(t, pages) })
+	}
+}
+
+// nameRefusalAlike: TestAWriteToAnUnseenPlaceIsRefusedAlike on the Pages
+// pages gives.
+func nameRefusalAlike(t *testing.T, pages func(*testing.T) (*Pages, *probetest.Probe)) {
+	pg, pr := pages(t)
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	writes := map[string]func(who access.Asker, f string) error{
 		"rename": func(who access.Asker, f string) error {

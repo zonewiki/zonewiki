@@ -857,7 +857,7 @@ var testOnlyHelpers = map[string]string{
 // here imports shared alone.
 var testOnlyHelperImports = map[string][]string{
 	"zonewiki/internal/layouttest":      {"zonewiki/internal/place", "zonewiki/internal/taskfiles"},
-	"zonewiki/internal/probetest":  {"zonewiki/internal/asker"},
+	"zonewiki/internal/probetest":       {"zonewiki/internal/asker"},
 	"zonewiki/internal/store/storetest": {"zonewiki/internal/store", "zonewiki/internal/gitrepo", "zonewiki/internal/history", "zonewiki/internal/place", "zonewiki/internal/storage"}, // the store's own calls a start makes repositories with
 }
 
@@ -1253,7 +1253,7 @@ var newsTestImports = map[string]string{
 	"zonewiki/internal/settingsfile":    "a test's settings file written (newshelpers_test.go)",
 	"zonewiki/internal/storage":         "a page's text landed through the store, whichever keeps the wiki (newsCommitText)",
 	"zonewiki/internal/taskmodel":       "a test task's or list's owner, made by its constructors (tellwho_test.go, watchmoves_test.go)",
-	"zonewiki/internal/probetest":    "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
+	"zonewiki/internal/probetest":       "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 }
 
 // spacesImports: the packages of Zonewiki spaces (go/internal/spaces:
@@ -1365,7 +1365,7 @@ var wikiTestImports = map[string]string{
 	"zonewiki/internal/wiki":            "the wiki itself, which they test (external tests) or make for a test (wikitest)",
 	"zonewiki/internal/wiki/wikitest":   "a test's wiki and the helpers the tests of both packages share (external tests only)",
 	"zonewiki/internal/modetest":        "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
-	"zonewiki/internal/probetest":     "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
+	"zonewiki/internal/probetest":       "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 }
 
 // mcpImports: the packages of Zonewiki the assistants' tools
@@ -1453,6 +1453,7 @@ var webTestImports = map[string]string{
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that waits on a door while a write holds it (HoldPages)",
 	"zonewiki/internal/store/storetest":   "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",
+	"zonewiki/internal/probetest":         "the probe's places of a door's test on wikitest.ProbeWiki (design 6e-probe), naming nothing of a layer",
 	"zonefiles":                           "Zonewiki's own files built into the binary, which the web serves as the browser's files and the docs",
 	"zonewiki/internal/web":               "the web itself, which the external tests (package web_test) test",
 	"zonewiki/internal/wiki/wikitest":     "a test's wiki and the helpers the tests of every package share",

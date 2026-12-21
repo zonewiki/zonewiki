@@ -2670,7 +2670,9 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.StartFolder":     true, // New: a fresh folder made a new wiki as a start makes it; no access given
 	"internal/wiki/wikitest Store.StartStores":     true, // New, WithUsers: the stores read by the settings, as a start reads them; no access given
 	"internal/wiki/wikitest Store.Steps":           true, // AtCommitOf: a test's hand edit at a commit step, no access given
-	"internal/wiki/wikitest Store.Routed":        true, // ProbeWiki: fails its test on a store asked of a name its asker doesn't see; no access given
+	"internal/wiki/wikitest Store.Routed":          true, // ProbeWiki: fails its test on a store asked of a name its asker doesn't see; no access given
+	"internal/wiki/wikitest Store.StartStores":     true, // ProbeWiki: the stores read as a start of format 4 reads them; no access given
+	"internal/wiki/wikitest Store.TakeFolder":      true, // ProbeWiki: the wiki's folder taken as a start of format 4 takes it; no access given
 }
 
 // TestTheStoreIsReachedThroughTheWiki: outside the folders reachedThroughLayer
