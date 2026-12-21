@@ -67,11 +67,12 @@ func TestReadFileReadsALinkRelativeToItsPage(t *testing.T) {
 		{alice, "dev/a/b/c", "../../_assets/d.txt", "text of d.txt"},
 		{alice, "~/alice/home/notes/x", "../_assets/o.txt", "text of o.txt"},
 		{alice, "~/alice/journal/x", "_assets/j.txt", "text of j.txt"},
-		{alice, "dev/x", "/uploads/dev/d.txt", "text of d.txt"}, // an address, page or not
+		{alice, "dev/x", "/spaces/dev/_assets/d.txt", "text of d.txt"}, // an address, page or not
+		{alice, "dev/x", "/uploads/dev/d.txt", "text of d.txt"},
 		{access.AsUser("bob"), "main/plans", "_assets/m.txt", "text of m.txt"},
 		{access.AsUser("bob"), "main/wiki-guide", "_assets/m.txt", "text of m.txt"}, // the guide's are the main space's
 		// No file: past the page's space, another's place, or not the connection's.
-		{alice, "main/plans", "dev/_assets/d.txt", ""},
+		{alice, "main/plans", "../dev/_assets/d.txt", ""},
 		{alice, "main/a/b", "../../dev/_assets/d.txt", ""},
 		{alice, "dev/x", "../main/_assets/m.txt", ""},
 		{alice, "~/alice/home/x", "journal/_assets/j.txt", ""},

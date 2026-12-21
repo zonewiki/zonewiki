@@ -631,7 +631,7 @@ func TestStartReadsNoPages(t *testing.T) {
 		}
 		return out
 	}
-	queries := []string{"apples", "pears plums", "uber", "apples 3", "main/tasky"}
+	queries := []string{"apples", "pears plums", "uber", "apples 3", "tasky"}
 	same := func(label string) {
 		t.Helper()
 		pages, chunks := wk.SearchIndex(nil), wk.ChunkIndex(nil)

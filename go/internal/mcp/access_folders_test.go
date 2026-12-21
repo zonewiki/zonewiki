@@ -31,6 +31,10 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{wk.Pages.NotYoursFolder("dev/x").String(), "that folder is in no space of yours"},
 		{wk.Pages.NotYoursFolder("DEV/x").String(), "that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/"}, // a store's key as written
 		{wk.Pages.NotYoursFolder("~/carol/home/x").String(), "that folder is in no space of yours"},
+		{For(wk).NotYours("Dev/x", access.AsUser("bob")), `"Dev/x": that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/`},   // folded, no way into dev
+		{For(wk).NotYours("Ops/x", access.AsUser("alice")), `"Ops/x": that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/`}, // not even for a member
+		{wk.Pages.NotYoursFolder("Dev/x").String(), "that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/"},
+		{wk.Pages.NotYoursFolder("MAIN/x").String(), "that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/"},
 		{wk.Access.GroupHomeSlug("dev"), "dev/index"},
 		{note, "\n\nWhere a page is kept is who sees it: ~/alice/home/ only this user, dev/, ops/"},
 		{For(wk).GroupsNote(access.AsUser("bob")), ""},
@@ -43,6 +47,18 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 	} {
 		if c.got != c.want {
 			t.Errorf("%q, want %q", c.got, c.want)
+		}
+	}
+	// A store's key in another case is no way into it: on a file system
+	// that folds case, Dev/x would be dev's folder.
+	for _, slug := range []string{"Dev/x", "DEV/x", "dev/../Dev/x"} {
+		if bob := access.AsUser("bob"); wk.Access.CanSee(bob, slug) || wk.Access.CanWrite(bob, slug) {
+			t.Errorf("bob, in no space, reaches %s", slug)
+		}
+	}
+	for _, slug := range []string{"Dev/x", "MAIN/x", "Main/x"} {
+		if alice := access.AsUser("alice"); wk.Access.CanSee(alice, slug) || wk.Access.CanWrite(alice, slug) {
+			t.Errorf("alice reaches %s, a store's key in another case", slug)
 		}
 	}
 }
