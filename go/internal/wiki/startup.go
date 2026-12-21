@@ -220,7 +220,8 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // MakeReady: the wiki made ready to serve: the session key, the store's
 // own start (Upkeep's AtStart: the git store's repository, its excludes,
 // .zone/ out of git; then the sequences across stores an earlier run
-// left open: finishSequences; then the task files it left uncommitted:
+// left open: finishSequences; then, on any store, the space's move it left
+// open: FinishSpaceMove; then the task files it left uncommitted:
 // CommitLeftTaskFiles), its users as StartFromSettings found them
 // (NameAtStart: the wiki named, or a new one noted as format 1), the home
 // page, what an earlier run left (drafts, imports, and where the store has
@@ -250,9 +251,12 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 		if finished != nil {
 			Fatal(finished)
 		}
-		// A space's move an earlier run left open (Share…, Make private),
-		// finished from the stage it reached before any user's landing.
-		wk.Shared.WithPagesLocked(wk.Spaces.FinishSpaceMove)
+	}
+	// A space's move an earlier run left open (Share…, Make private),
+	// finished from the stage it reached before any user's landing; on a
+	// store without upkeep too.
+	wk.Shared.WithPagesLocked(wk.Spaces.FinishSpaceMove)
+	if up != nil {
 		// A task file an earlier run left uncommitted, in Zonewiki's name,
 		// before the naming's and MendTaskFiles' landings could take it in.
 		wk.Tasks.CommitLeftTaskFiles()

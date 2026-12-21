@@ -3,7 +3,10 @@
 // docs/spec/spaces.md, A space's move with its history): its folder is
 // renamed with its .git, under one intent (store.SpaceIntent) that the
 // operation and the start (FinishSpaceMove) both drive forward from the
-// stage it reached, never back.
+// stage it reached, never back. In a store that keeps the wiki whole
+// (SQLite) its entries are moved to the new key's folder in one version
+// instead (store.RenameSpaceStore), its earlier versions staying at the
+// old names; what holds the space is asked of the store (SpaceHeld).
 //
 // Locks, in one order (design N1): the page lock (the door's, held
 // throughout) → ReloadMu → the task lock → the settings lock, exclusive
@@ -19,9 +22,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
+	"syscall"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
@@ -82,11 +84,11 @@ func spaceMoveOwners(si store.SpaceIntent, f spaceMoveFile) (from, to access.Own
 // (renameSpace) and the move driven to its end (finishSpaceMove). A
 // refusal before the intent leaves nothing written; one after leaves
 // the intent for a start to finish, said in the log and on the admin
-// page. A space whose store has no folder yet (a space made and never
-// written to: its store is made by its first write) has nothing to
-// rename: its spaces' files alone are written under the same locks,
-// with no intent (design step 0), and Make private lets the
-// connections' limits go of it (spaceMoveFilesOnly).
+// page. A space that holds nothing (made and never written to: on git its
+// store is made by its first write; or emptied, in a store that keeps
+// the wiki whole) has nothing to rename: its spaces' files alone are written under the same locks,
+// with no intent (design step 0), then what is left of the move
+// (spaceMoveFilesOnly).
 func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si store.SpaceIntent, f spaceMoveFile, recheck func(h *store.SettingsLock) error) error {
 	paths, _, _ := sps.FolderHolds(string(si.Old))
 	if _, err := sps.KeepPendingPages(ph, paths, "pages before moving their space"); err != nil {
@@ -98,14 +100,14 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 	}
 	si.User, si.File, si.Stage = user.Name, file, store.SpaceStageStart
 	si, err = sps.renameSpace(ph, si.Old, func(h *store.SettingsLock) (store.SpaceIntent, error) {
-		if err := sps.spaceMoveFolderFree(si.New); err != nil {
+		if err := sps.spaceMoveFolderFree(si); err != nil {
 			return store.SpaceIntent{}, err
 		}
 		if err := recheck(h); err != nil {
 			return store.SpaceIntent{}, err
 		}
-		if there, err := sps.spaceMoveFolderThere(si.Old); err != nil || !there {
-			return si, err // no folder: no intent (si.ID ""), the files alone
+		if there, err := sps.SpaceHeld(si.Old); err != nil || !there {
+			return si, err // nothing held: no intent (si.ID ""), the files alone
 		}
 		if _, _, err := sps.RepoFirstCommit(si.Old); err != nil {
 			return store.SpaceIntent{}, err // the list, which the steps after the intent need, can't be read
@@ -116,50 +118,49 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 	case err != nil:
 		return err
 	case si.ID == "":
-		return sps.spaceMoveFilesOnly(si, f)
+		return sps.spaceMoveFilesOnly(ph, si, f)
 	}
 	return sps.finishSpaceMove(ph, si)
 }
 
 // spaceMoveFilesOnly: what is left of the move si of a space whose
-// store had no folder, its spaces' files written and taken up
-// (renameSpace, no intent): for Make private, every connection's limit
-// naming the made space let go of it, as a space's end does. No page,
-// task, list or watch of it to carry: none is kept without its folder.
-func (sps *Spaces) spaceMoveFilesOnly(si store.SpaceIntent, f spaceMoveFile) error {
+// store held nothing, its spaces' files written and taken up
+// (renameSpace, no intent): of one with a past (emptied, in a store that
+// keeps the wiki whole) the links elsewhere, the watches and the follows
+// carried, and for Make private the connections' limits
+// (spaceMoveElsewhere; what is left is said in the log, no intent there
+// to try it again). Else, for Make private, every connection's limit
+// naming the made space let go of it, as a space's end does: no page,
+// task, list or watch of it to carry, as none was ever kept.
+func (sps *Spaces) spaceMoveFilesOnly(ph shared.PagesHeld, si store.SpaceIntent, f spaceMoveFile) error {
+	if sps.FolderHasHistory(string(si.Old)) {
+		left, err := sps.spaceMoveElsewhere(ph, si, f)
+		if left {
+			oplog.Logf("the space moved from %s to %s: links, watches or follows elsewhere still name %s", si.Old, si.New, si.Old)
+		}
+		return err
+	}
 	if si.Direction != store.SpacePrivate {
 		return nil
 	}
 	return sps.RegroupGrants([]string{f.Name}, "")
 }
 
-// spaceMoveFolderFree: nil where nothing is at the store key key's
-// folder; refused where something is or it can't be looked at.
-func (sps *Spaces) spaceMoveFolderFree(key storage.StoreKey) error {
-	_, err := os.Lstat(filepath.Join(sps.Cfg.Data, filepath.FromSlash(string(key))))
+// spaceMoveFolderFree: nil where nothing is at the store key si moves its
+// space to; refused where something is, in the words of its operation
+// (Make private: rename what is there, as its name can't be another's),
+// or where it can't be told.
+func (sps *Spaces) spaceMoveFolderFree(si store.SpaceIntent) error {
+	there, err := sps.SpaceHeld(si.New)
 	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil
-	case err != nil:
+	case err != nil && !errors.Is(err, syscall.ENOTDIR): // a file or a link there takes it too
 		return err
+	case err == nil && !there:
+		return nil
+	case si.Direction == store.SpacePrivate:
+		return refusal.RefuseAs(refusal.RefusedExists, msgMakePrivateFolderThere, string(si.New))
 	}
-	return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, path.Base(string(key)))
-}
-
-// spaceMoveFolderThere: whether a folder is at the store key key's
-// folder; an error where something else is there or it can't be looked
-// at (never read as no folder).
-func (sps *Spaces) spaceMoveFolderThere(key storage.StoreKey) (bool, error) {
-	fi, err := os.Lstat(filepath.Join(sps.Cfg.Data, filepath.FromSlash(string(key))))
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return false, nil
-	case err != nil:
-		return false, err
-	case !fi.IsDir():
-		return false, fmt.Errorf("the space's folder %s is no folder: nothing moved", key)
-	}
-	return true, nil
+	return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, path.Base(string(si.New)))
 }
 
 // renameSpace: the move's locks taken in their order, the old
@@ -168,7 +169,7 @@ func (sps *Spaces) spaceMoveFolderThere(key storage.StoreKey) (bool, error) {
 // handing back one open before "renamed"), then its rename's steps
 // (renameSpaceHeld) and the stage "renamed", all under the locks; the
 // swap's rest run once they are let go. The intent as it is then. An
-// intent without an ID (a space whose store has no folder: none
+// intent without an ID (a space that holds nothing: none
 // written) has its spaces' files alone written and taken up.
 func (sps *Spaces) renameSpace(ph shared.PagesHeld, old storage.StoreKey, intent func(h *store.SettingsLock) (store.SpaceIntent, error)) (store.SpaceIntent, error) {
 	if err := sps.CheckHeld(ph, "renameSpace"); err != nil {
@@ -224,7 +225,9 @@ func (sps *Spaces) renameSpace(ph shared.PagesHeld, old storage.StoreKey, intent
 // re-keyed; the repository's entry handed over; the settings and the
 // table swapped now (SwapSpacesNow), whose rest is returned. Each judged
 // from disk, so a run after a stop finishes what is left; the files
-// once at "files" never again (their text may have changed since).
+// once at "files" never again (their text may have changed since), but
+// the entries moved again where a power cut lost their landing
+// (SpaceLandedAgain).
 func (sps *Spaces) renameSpaceHeld(h *store.SettingsLock, si store.SpaceIntent) (rest func(), err error) {
 	rest = func() {}
 	if _, err := spaceMoveFileOf(si); err != nil {
@@ -243,6 +246,8 @@ func (sps *Spaces) renameSpaceHeld(h *store.SettingsLock, si store.SpaceIntent) 
 		if err := spaceMoveStop(store.SpaceStageFiles); err != nil {
 			return rest, err
 		}
+	} else if err := sps.SpaceLandedAgain(si.ID); err != nil {
+		return rest, err
 	}
 	sps.SpaceStoreRekeyed(si.Old, si.New)
 	if err := sps.HandOverRepo(si.Old, si.New); err != nil {
@@ -253,7 +258,7 @@ func (sps *Spaces) renameSpaceHeld(h *store.SettingsLock, si store.SpaceIntent) 
 
 // spaceFilesHeld: the spaces' files of si written (spaceFilesWritten)
 // and taken up now (SwapSpacesNow, whose rest is returned), the move's
-// locks held: a space whose store has no folder, moved with no intent.
+// locks held: a space that holds nothing, moved with no intent.
 func (sps *Spaces) spaceFilesHeld(h *store.SettingsLock, si store.SpaceIntent) (rest func(), err error) {
 	if err := sps.spaceFilesWritten(h, si); err != nil {
 		return func() {}, err
@@ -414,6 +419,7 @@ func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {
 	if err := sps.CheckHeld(ph, "FinishSpaceMove"); err != nil {
 		panic(err)
 	}
+	sps.PageStore() // opened: a store that keeps the wiki whole moves the space's entries itself
 	open, err := sps.OpenSpaceIntents()
 	if err != nil {
 		oplog.Logf("the spaces' moves left open can't be read: kept, moves naming them refused: %v", err)

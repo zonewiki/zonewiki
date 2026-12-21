@@ -8,7 +8,10 @@
 // stores read again (SwapSpacesNow). The space's files (3c) are
 // access's. Where the disk is in no state a step knows (both folders
 // there, or neither; both keys listed), it refuses and the intent is
-// kept, never guessed.
+// kept, never guessed. In a store that keeps the wiki whole (SQLite)
+// 3a is one landing that moves every entry under the old key to the new
+// one (moveSpaceEntries); 3b, 3d and 3e find nothing to carry, and the
+// versions made before stay at the old names.
 //
 // Locks, in the move's order (page → ReloadMu → task → settings flock,
 // exclusive → CommitMu → pack claim → tables): the old repository's
@@ -20,13 +23,17 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -77,7 +84,7 @@ func keyDir(data string, key storage.StoreKey) string {
 // RenameSpaceStore: the steps 3a, 3b and 3d of the open space's intent
 // id, which must be at its start (nothing of the rename known done):
 // its old key's folder renamed with its .git to the new key's
-// (renameSpaceFolder), the list carried (renameRepo), the last-change
+// (renameSpaceFolder; SQLite: moveSpaceEntries), the list carried (renameRepo), the last-change
 // table renamed (renameLastChange); each judged from disk, so a run
 // stopped after any of them is finished by running it again. The caller
 // holds the move's locks and the old repository's pack claimed
@@ -91,7 +98,12 @@ func (st *Store) RenameSpaceStore(id string) error {
 		return fmt.Errorf("the space's intent %s is at the stage %q: its rename is done", id, in.space.Stage)
 	}
 	old, new := in.space.Rename[0], in.space.Rename[1]
-	if err := st.renameSpaceFolder(old, new); err != nil {
+	if openStore != nil {
+		err = st.moveSpaceEntries(in.space.User, old, new)
+	} else {
+		err = st.renameSpaceFolder(old, new)
+	}
+	if err != nil {
 		return err
 	}
 	if err := st.landStep(stepSpaceFolder, Landing{}); err != nil {
@@ -140,8 +152,120 @@ func (st *Store) renameSpaceFolder(old, new storage.StoreKey) error {
 	return atomicfile.SyncDirs(st.Cfg.Data, filepath.Dir(from), to)
 }
 
+// SpaceLandedAgain: 3a of the open space's intent id at the stage
+// "files" looked at once more, in a store that keeps the wiki whole:
+// without Config.Sync a power cut can lose the landing and keep the
+// stage, which is written durably; the entries still at the old key are
+// moved then (moveSpaceEntries judges). On git nothing is asked. The
+// caller holds the move's locks.
+func (st *Store) SpaceLandedAgain(id string) error {
+	if openStore == nil {
+		return nil
+	}
+	in, err := st.readSpaceIntentID(id)
+	if err != nil {
+		return err
+	}
+	return st.moveSpaceEntries(in.space.User, in.space.Rename[0], in.space.Rename[1])
+}
+
+// SpaceHeld: whether the space of the store key key holds anything where
+// the wiki keeps it: its folder on disk (folderThere), or, in a store
+// that keeps the wiki whole, an entry under it. An error where that can't
+// be told, wrapping syscall.ENOTDIR where something other than a folder
+// is there: never read as nothing there.
+func (st *Store) SpaceHeld(key storage.StoreKey) (bool, error) {
+	if openStore == nil {
+		return folderThere(keyDir(st.Cfg.Data, key))
+	}
+	es, err := st.spaceEntries(key)
+	return len(es) > 0, err
+}
+
+// spaceEntries: every entry under the store key key in the store that
+// keeps the wiki whole; an error where it isn't open or can't list them
+// all, never fewer.
+func (st *Store) spaceEntries(key storage.StoreKey) ([]storage.Entry, error) {
+	s, ok := st.pagesOpened()
+	if !ok {
+		return nil, fmt.Errorf("the pages' store isn't open, so what %s holds can't be told: nothing moved", key)
+	}
+	var es []storage.Entry
+	err := s.Files().Entries(context.Background(), storage.Under(string(key)), func(e storage.Entry) bool {
+		es = append(es, e)
+		return true
+	})
+	if err != nil {
+		return nil, fmt.Errorf("what %s holds couldn't all be listed (%w): nothing moved", key, err)
+	}
+	return es, nil
+}
+
+// moveSpaceEntries: 3a in a store that keeps the wiki whole: every entry
+// under old moved to its name under new in one version of user's, each
+// expected as it was listed, all or none; done where old holds nothing
+// and new something. Refused where both hold something or neither, as
+// renameSpaceFolder refuses, or where a listing fails. The version names
+// the writers of the drafts it takes in, and tells no one of what its
+// pages mention (Quiet). A busy store is tried again as landWrites does.
+// The caller holds CommitMu, so nothing lands between listing and move.
+func (st *Store) moveSpaceEntries(user string, old, new storage.StoreKey) error {
+	from, err := st.spaceEntries(old)
+	if err != nil {
+		return err
+	}
+	newHeld, err := st.SpaceHeld(new)
+	switch {
+	case err != nil:
+		return err
+	case len(from) > 0 && newHeld:
+		return fmt.Errorf("both %s and %s hold something: which is the space's can't be told, nothing moved", old, new)
+	case newHeld:
+		return nil
+	case len(from) == 0:
+		return fmt.Errorf("neither %s nor %s holds anything: nothing moved", old, new)
+	}
+	l, err := st.spaceEntriesLanding(user, old, new, from)
+	if err != nil {
+		return err
+	}
+	s, ok := st.pagesOpened()
+	if !ok {
+		return fmt.Errorf("the pages' store isn't open: %s not moved", old)
+	}
+	_, err = landTried(func() (storage.Landed, error) { return diskless{s, st}.landHeld(context.Background(), l) })
+	return err
+}
+
+// spaceEntriesLanding: the landing of moveSpaceEntries: from, old's
+// entries, each moved to its name under new. The co-writers are read of
+// the names the entries leave, where their drafts are noted
+// (coWriterLines reads the names written).
+func (st *Store) spaceEntriesLanding(user string, old, new storage.StoreKey, from []storage.Entry) (storage.Landing, error) {
+	author, email := versionAuthor(user)
+	message := commitwords.FolderMoved.Say(string(old), string(new))
+	drafts, err := st.Drafts()
+	if err != nil {
+		return storage.Landing{}, fmt.Errorf("who wrote the drafts in %s can't be read, so they can't be named: nothing moved: %w", old, err)
+	}
+	l := storage.Landing{User: user, Email: email, Quiet: true}
+	var names, lines []string
+	for _, e := range from {
+		inner, below := strings.CutPrefix(e.Rel, string(old)+"/")
+		if !below {
+			return storage.Landing{}, fmt.Errorf("%s is no entry in the space's folder %s: nothing moved", e.Rel, old)
+		}
+		l.Writes = append(l.Writes, storage.Write{Rel: string(new) + "/" + inner, From: e.Rel})
+		l.Expect = append(l.Expect, storage.Expect{Rel: e.Rel, At: e.At})
+		names, lines = coWritersAdded(message, e.Rel, author, drafts[e.Rel].Writers, names, lines)
+	}
+	l.Message = history.WithTrailers(message, lines)
+	return l, nil
+}
+
 // folderThere: whether a folder is at dir; an error where something
-// else is there (a file, a link) or it can't be looked at.
+// else is there (a file, a link: syscall.ENOTDIR) or it can't be looked
+// at.
 func folderThere(dir string) (bool, error) {
 	fi, err := os.Lstat(dir)
 	switch {
@@ -150,7 +274,7 @@ func folderThere(dir string) (bool, error) {
 	case err != nil:
 		return false, fmt.Errorf("%s can't be looked at (%w): nothing renamed", dir, err)
 	case !fi.IsDir():
-		return false, fmt.Errorf("%s is no folder: nothing renamed", dir)
+		return false, fmt.Errorf("%s is no folder: nothing renamed (%w)", dir, syscall.ENOTDIR)
 	}
 	return true, nil
 }

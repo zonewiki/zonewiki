@@ -492,8 +492,11 @@ func (sps *Spaces) shareQuestion(user access.Asker, from place.Place, sp people.
 // their tasks counted (held, shareTasks); and the links the move writes
 // plain (plain, sharePlain: PlainLinksSaid). Its facts name who sees the
 // pages then besides user, A–Z, the lists and their tasks' ids and those
-// links, so a yes is to them. An error, nothing asked, where a fact of it
-// can't be read (shareConnections).
+// links, so a yes is to them. Under SpaceStores the space goes whole, with
+// its files; its history too where its folder is a store of its own
+// (StoreOf: git's), and stays with who has it now in a store that keeps
+// the wiki whole. An error, nothing asked, where a fact of it can't be
+// read (shareConnections) or its folder can't be told.
 func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space, moves map[string]string, held carriedTasks, plain map[string][]string) (*shared.AskError, error) {
 	var gain []string
 	for _, n := range sps.ListPeople(sp.Name, sp.Entries).In() {
@@ -517,21 +520,30 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 	if len(gain) > 0 {
 		ask = shared.MsgMoveAskGain.With(what, list, tasksyntax.NameList(sp.Title), now, shared.PeopleNamed(slices.Clone(gain)))
 	}
-	var conns []string
+	whole := sps.Layout() == place.SpaceStores
+	historyGoes, err := sps.shareHistoryGoes(from)
+	if err != nil {
+		return nil, err
+	}
 	switch {
-	case sps.Layout() == place.SpaceStores: // its history goes with its folder (shareSpaceStore)
+	case historyGoes:
 		ask = msgShareHistoryGoes.With(ask)
-		var err error
+	case len(pages) == 1:
+		ask = shared.MsgMoveAskKept.With(ask, left)
+	case len(pages) > 1:
+		ask = shared.MsgMoveAskKeptMany.With(ask, left)
+	}
+	var conns []string
+	if whole {
+		if !historyGoes {
+			ask = msgShareFilesGo.With(ask)
+		}
 		if conns, err = sps.shareConnections(user); err != nil {
 			return nil, err
 		}
 		if len(conns) > 0 {
 			ask = msgShareConnectionsGain.With(ask, strings.Join(conns, ", "))
 		}
-	case len(pages) == 1:
-		ask = shared.MsgMoveAskKept.With(ask, left)
-	case len(pages) > 1:
-		ask = shared.MsgMoveAskKeptMany.With(ask, left)
 	}
 	ask = sps.PlainLinksSaid(ask, tasksyntax.NameList(sp.Title), len(pages), plain)
 	if len(held.lists) > 0 {
@@ -539,6 +551,22 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 	}
 	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\nconnections %q\n",
 		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids, conns) + sps.PlainLinksFacts(plain)}, nil
+}
+
+// shareHistoryGoes: the history of the private space from goes along as
+// Share… moves its folder: the folder is a store of its own (the store's
+// StoreOf), renamed with its repository. An error where the space has no
+// folder, or its store can't be told.
+func (sps *Spaces) shareHistoryGoes(from place.Place) (bool, error) {
+	folder, ok := sps.Layout().Folder(from)
+	if !ok {
+		return false, refusal.ErrNotFound
+	}
+	key, _, ok := sps.StoreOf(folder + "/index.md")
+	if !ok {
+		return false, refusal.ErrNotFound
+	}
+	return string(key) == folder, nil
 }
 
 // shareConnections: the names of user's connections that Share… under

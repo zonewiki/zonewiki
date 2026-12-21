@@ -167,7 +167,7 @@ func TestSpaceMoveFolderNotAFolderRefused(t *testing.T) {
 
 // A space's folder that can't be looked at (here a plain file in its
 // path: ENOTDIR, not "not there") is an error, never no folder. Asked
-// of spaceMoveFolderThere itself: on the move's path the pages' check
+// of SpaceHeld itself: on the move's path the pages' check
 // (KeepPendingPages) refuses such a folder first.
 func TestSpaceMoveFolderUnreadableIsNoAnswer(t *testing.T) {
 	wk := spaceMoveWiki(t)
@@ -180,7 +180,7 @@ func TestSpaceMoveFolderUnreadableIsNoAnswer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "~", "alice"), []byte("not a folder\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if there, err := wk.spaceMoveFolderThere("~/alice/empty"); err == nil || there {
+	if there, err := wk.SpaceHeld("~/alice/empty"); err == nil || there {
 		t.Errorf("a folder behind a plain file: %v, %v; want an error", there, err)
 	}
 }

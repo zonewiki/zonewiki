@@ -263,17 +263,10 @@ func (st *Store) spaceWaits(l Landing) error {
 	if err != nil {
 		return pagefiles.SpaceMoving(fmt.Errorf("%w, while a space's move is open: %w: refused, nothing written", err, storage.ErrSpaceMoving))
 	}
-	var keys []storage.StoreKey
-	for _, rel := range landingRels(storage.Landing{Writes: l.Writes, Expect: l.Expect, Also: also}) {
-		key, _, ok := st.StoreOf(rel)
-		if !ok {
-			return pagefiles.SpaceMoving(fmt.Errorf("commit %q: %s lies in no store, while a space's move is open: %w: refused, nothing written", l.Message, rel, storage.ErrSpaceMoving))
-		}
-		if !slices.Contains(keys, key) {
-			keys = append(keys, key)
-		}
+	keys, across, err := st.spacesOf(landingRels(storage.Landing{Writes: l.Writes, Expect: l.Expect, Also: also}))
+	if err != nil {
+		return pagefiles.SpaceMoving(fmt.Errorf("commit %q: %w, while a space's move is open: %w: refused, nothing written", l.Message, err, storage.ErrSpaceMoving))
 	}
-	across := len(keys) > 1
 	for _, key := range keys {
 		for _, f := range open {
 			if key == f.Rename[0] || key == f.Rename[1] && (across || f.Stage == SpaceStageStart || f.Stage == SpaceStageFiles) {
@@ -282,6 +275,29 @@ func (st *Store) spaceWaits(l Landing) error {
 		}
 	}
 	return nil
+}
+
+// spacesOf: the store keys of the spaces rels lie in, each once, as an
+// intent names them: asked of the paths (place.StoreOf), as a store that
+// keeps the wiki whole has one key for them all; across: they lie in
+// more than one store (Store.StoreOf), never so there, where one version
+// takes them all. An error for a rel in no space or no store.
+func (st *Store) spacesOf(rels []string) (keys []storage.StoreKey, across bool, err error) {
+	var stores []storage.StoreKey
+	for _, rel := range rels {
+		space, _, ok := place.StoreOf(st.Layout(), rel)
+		in, _, kept := st.StoreOf(rel)
+		if !ok || !kept {
+			return nil, false, fmt.Errorf("%s lies in no store", rel)
+		}
+		if key := storage.StoreKey(space); !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+		if !slices.Contains(stores, in) {
+			stores = append(stores, in)
+		}
+	}
+	return keys, len(stores) > 1, nil
 }
 
 // spaceRefusal: the refusal of a write in key while f is open, said to

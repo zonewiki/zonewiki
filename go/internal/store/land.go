@@ -181,8 +181,14 @@ func (st *Store) landWrites(ctx context.Context, l Landing) (d storage.Landed, e
 		return storage.Landed{}, err
 	}
 	sl := l.storage()
+	return landTried(func() (storage.Landed, error) { return ld.Land(ctx, sl) })
+}
+
+// landTried: land, run again while the store answers ErrBusy, at most
+// landBusyTries times, unless anything of it was placed (ErrNotCommitted).
+func landTried(land func() (storage.Landed, error)) (d storage.Landed, err error) {
 	for try := 1; ; try++ {
-		d, err = ld.Land(ctx, sl)
+		d, err = land()
 		if !errors.Is(err, storage.ErrBusy) || errors.Is(err, storage.ErrNotCommitted) || try == landBusyTries {
 			return d, err
 		}

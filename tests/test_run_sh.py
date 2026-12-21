@@ -519,7 +519,7 @@ def test_quick_checks_what_it_is_named_without_waiting_for_the_lock(sandbox):
     assert "-v zt-gocache:/root/.cache/go-build " in run
     # With -run, a package also tested on SQLite (the root's guards here)
     # runs the pattern under the tag too, in place of its -run SQLite run.
-    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_TAGGED=. -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_TAGGED=. ./internal/wiki -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
     assert "-e QUICK_TAGSQLITE= -e QUICK_TAGEVERY= " in run
     assert "go test -race" not in run and "go vet $QUICK_PKGS" in run
     assert run.rstrip().endswith("-- tests/test_routes.py -k Auth")
@@ -586,7 +586,7 @@ def test_quick_on_a_changed_go_mod_runs_every_sqlite_run_too(sandbox):
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
     assert "-e QUICK_TAGGED=./internal/news ./internal/search ./internal/sqlitestore ./internal/taskfiles ./internal/wiki/wikitest " in run
-    assert "-e QUICK_TAGSQLITE=. ./internal/access ./internal/content ./internal/mcp ./internal/pages ./internal/shared ./internal/spaces ./internal/store ./internal/tasks ./internal/web " in run
+    assert "-e QUICK_TAGSQLITE=. ./internal/access ./internal/content ./internal/mcp ./internal/pages ./internal/shared ./internal/spaces ./internal/store ./internal/tasks ./internal/web ./internal/wiki " in run
     assert "-e QUICK_TAGEVERY=./internal/pages ./internal/shared ./internal/spaces ./internal/tasks " in run
 
 
@@ -637,7 +637,7 @@ def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
     assert r.returncode == 1, r.stderr
     tests = [l for l in stub_log.read_text().splitlines() if l.startswith(("go test", "pytest"))]
     assert tests == ["go test ./internal/pages ./internal/wiki",
-                     "go test -tags sqlitestore -run SQLite ./internal/pages",
+                     "go test -tags sqlitestore -run SQLite ./internal/pages ./internal/wiki",
                      "go test -tags sqlitestore -run OnEveryStore/^sqlite$ ./internal/pages",
                      "go test .", "pytest -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto tests/test_x.py"], tests
     assert "==> failed:\n  go test ./internal/pages ./internal/wiki\n" in r.stderr

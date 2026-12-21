@@ -259,7 +259,7 @@ func layerImportRules() []layerImportRule {
 				return ""
 			},
 			hint: "What spaces needs of a wiki it reads through the Content it embeds, or of news through its news field."},
-		{dir: "internal/wiki", zonefilesOK: true, allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
+		{dir: "internal/wiki", zonefilesOK: true, allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports", sqliteTests: true,
 			hint: "An operation is handed what it needs of a request (who asks, the form's values) and says what it did or why it refused; " +
 				"what a tool or a handler does with its answer stays in the tools or the web; a pure helper the wiki needs lives in it or in a leaf package."},
 		{dir: "internal/wiki/wikitest", zonefilesOK: true, allowed: wikitestImports, testAllowed: wikiTestImports, lists: "wikiImports, wikitestImports, wikiTestImports",

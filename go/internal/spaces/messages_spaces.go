@@ -52,6 +52,7 @@ const (
 	// with its folder, and the sharer's connections kept from their
 	// private pages (no_private, every space) see it from then on.
 	msgShareHistoryGoes     message = "%s Its earlier versions and Deleted Pages go along: they will see those too."
+	msgShareFilesGo         message = "%s Its files go along, also those no page shows: they will see those too."
 	msgShareConnectionsGain message = "%s Your connections %s, kept from your private pages, will see it too."
 	msgShareListsGo         message = "%s The task lists %s of %s go along: %s, each with its comments and history."
 	msgShareListsLeft       message = "The pages are in %s, but %s still holds %s, yours alone as before: make each list shared with %s (a list's ⋯ menu), then remove %s on Spaces."
