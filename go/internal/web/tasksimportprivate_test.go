@@ -24,7 +24,7 @@ func TestTheImportAnswerCountsThePrivateTasksLeftOut(t *testing.T) {
 		if c.user != "" {
 			wikitest.WithUsers(t, wk, c.user)
 		}
-		storetest.GitOn(t, wk.Store) // alice's import reaches main's store and hers, which needs history
+		storetest.GitOn(t, wk.Store) // alice's import reaches main's store and hers, which needs history (without: refused, TestAnImportOfPrivateTasksWithoutHistoryIsRefused in wiki)
 		mux := http.NewServeMux()
 		web(wk).tasksRoutes(mux)
 		w := httptest.NewRecorder()

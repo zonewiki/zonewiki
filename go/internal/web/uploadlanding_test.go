@@ -19,6 +19,10 @@ import (
 // (no question asked, the file written over).
 func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 	wk := gardenWiki(t)
+	page := "# Beds\n"
+	// garden's store is made by its first write: before, the store answers
+	// "not there" under garden/ and asks no folder.
+	wikitest.LandTexts(t, wk, "alice", "garden's first page", map[string]*string{layouttest.Space("garden", "beds.md"): &page})
 	beds := wk.Access.PlaceOf(layouttest.Space("garden", "beds"))
 	status := func(err error) int {
 		pe, ok := refusal.RefusalOf(err)

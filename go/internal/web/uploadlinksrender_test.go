@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -52,34 +50,43 @@ func uploadLinksRenderOnly(t *testing.T, what, html, want string) {
 
 // A relative link or image to an upload renders to its page's own space's
 // /uploads/ URL, the place's (PlaceOf of the page's rel), never another's:
-// a ".." above the space, a private space's file from its user's personal
-// space, another space's folder spelled out all stay as written. The wiki's
+// a private space's file from its user's personal space and a folder of
+// the page's space named like another space stay as written; a link with
+// a ".." above its space (climbs) has no target on SpaceStores, its text
+// alone, as noteslinks and render_links have it (Env.Refuses). The wiki's
 // guide's links name the main space's uploads, where its files are kept.
 func TestUploadLinksRenderFromThePagesOwnSpace(t *testing.T) {
 	t.Parallel()
 	wk := uploadLinksRenderWiki(t)
 	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
-	for _, c := range []struct{ rel, href, want string }{
-		{"main/idea.md", "_assets/a.png", "/uploads/main/a.png"},
-		{"main/recipes/soup.md", "../_assets/My%20Deck.pdf#page=2", "/uploads/main/My%20Deck.pdf#page=2"},
-		{"main/idea.md", "spaces/dev/_assets/a.png", ""},
-		{"main/idea.md", ".zone/config", ""},
-		{"main/wiki-guide.md", "_assets/a.png", "/uploads/main/a.png"},
-		{"dev/x.md", "_assets/a.png", "/uploads/dev/a.png"},
-		{"dev/sub/x.md", "../_assets/a.png", "/uploads/dev/a.png"},
-		{"dev/x.md", "../_assets/a.png", ""},
-		{"dev/x.md", "../garden/_assets/a.png", ""},
-		{"~/alice/home/notes/x.md", "../_assets/a.png", "/uploads/~alice/a.png"},
-		{"~/alice/home/notes/x.md", "../journal/_assets/a.png", ""},
-		{"~/alice/home/x.md", "journal/_assets/a.png", ""},
-		{"~/alice/journal/x.md", "_assets/a.png", "/uploads/~alice/journal/a.png"},
-		{"~/alice/journal/x.md", "../_assets/a.png", ""},
-		{"~/alice/journal/x.md", "_tasks/files/k3x9/_assets/a.png", ""},
+	for _, c := range []struct {
+		rel, href, want string
+		climbs          bool
+	}{
+		{"main/idea.md", "_assets/a.png", "/uploads/main/a.png", false},
+		{"main/recipes/soup.md", "../_assets/My%20Deck.pdf#page=2", "/uploads/main/My%20Deck.pdf#page=2", false},
+		{"main/idea.md", "../dev/_assets/a.png", "", true},      // main can't reach dev's uploads
+		{"main/idea.md", "spaces/dev/_assets/a.png", "", false}, // main's own folder spaces/dev, not dev
+		{"main/idea.md", ".zone/config", "", false},
+		{"main/wiki-guide.md", "_assets/a.png", "/uploads/main/a.png", false},
+		{"dev/x.md", "_assets/a.png", "/uploads/dev/a.png", false},
+		{"dev/sub/x.md", "../_assets/a.png", "/uploads/dev/a.png", false},
+		{"dev/x.md", "../_assets/a.png", "", true},
+		{"dev/x.md", "../garden/_assets/a.png", "", true},
+		{"~/alice/home/notes/x.md", "../_assets/a.png", "/uploads/~alice/a.png", false},
+		{"~/alice/home/notes/x.md", "../journal/_assets/a.png", "", false},
+		{"~/alice/home/x.md", "journal/_assets/a.png", "", false},
+		{"~/alice/journal/x.md", "_assets/a.png", "/uploads/~alice/journal/a.png", false},
+		{"~/alice/journal/x.md", "../_assets/a.png", "", true},
+		{"~/alice/journal/x.md", "_tasks/files/k3x9/_assets/a.png", "", false},
 	} {
 		for _, text := range []string{"![i](" + c.href + ")\n", "[l](" + c.href + ")\n", "---\nsources: [\"[s](" + c.href + ")\"]\n---\nText.\n"} {
 			html := sv.renderMd(rq, text, RenderOpts{Rel: c.rel})
 			uploadLinksRenderOnly(t, c.rel+" "+text, html, c.want)
-			if c.want == "" && !strings.Contains(html, `"`+c.href+`"`) {
+			switch {
+			case c.climbs && strings.Contains(html, `"`+c.href+`"`) && !strings.HasPrefix(text, "!"):
+				t.Errorf("%s %q: a link climbing out of its space has a target:\n%s", c.rel, text, html)
+			case !c.climbs && c.want == "" && !strings.Contains(html, `"`+c.href+`"`):
 				t.Errorf("%s %q: not left as written:\n%s", c.rel, text, html)
 			}
 		}
@@ -163,12 +170,14 @@ func TestUploadLinksRenderAtEveryPageDoor(t *testing.T) {
 
 // A revision resolves from the rel the page had at that version, never
 // the one it has now: a page moved within dev to a folder of its own,
-// whose version before is read at its old name.
+// whose version before is read at its old name and at its new one (from
+// dev/sub/x.md, "_assets/a.png" would be no upload of dev's).
 func TestUploadLinksRenderARevisionFromItsOldRel(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a revision's rel is git's history")
 	for _, c := range []struct{ from, to, at, want string }{
 		{layouttest.Space("dev", "x.md"), layouttest.Space("dev", "sub/x.md"), "from", "/uploads/dev/a.png"},
+		{layouttest.Space("dev", "x.md"), layouttest.Space("dev", "sub/x.md"), "to", "/uploads/dev/a.png"},
 	} {
 		wk := uploadLinksRenderWiki(t)
 		storetest.GitOn(t, wk.Store, "dev")
@@ -210,24 +219,20 @@ func TestUploadLinksRenderADeletedPagesRevision(t *testing.T) {
 
 // A link whose file's name has a "]", a parenthesis that doesn't close or
 // a title after it renders as a link where the file is there in a place
-// the reader sees, as an address or relative; for a reader dev doesn't
-// cover, or a name no file has, it stays text (review 6a4 round 2).
+// the reader sees, as an address (/spaces/dev/_assets/, OwnUploadRE's) or
+// relative; for a reader dev doesn't cover, or a name no file has, it
+// stays text (review 6a4 round 2). So does "/dev/_assets/…", dev's folder
+// from the data's top, which is no address (served: /uploads/dev/…).
 func TestUploadLinksRenderANameWithBracketsWhereItsFileIs(t *testing.T) {
 	t.Parallel()
 	wk := uploadLinksRenderWiki(t)
 	storetest.GitOn(t, wk.Store, "dev") // dev's store made before its files are put there
 	for _, n := range []string{"Scan [2] copy.pdf", "x y.pdf"} {
-		f := filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), n))
-		if err := os.MkdirAll(filepath.Dir(f), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(f, []byte(n), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		wikitest.ByHand(t, wk, layouttest.Uploads(layouttest.Space("dev"), n), &n)
 	}
-	text := "[a](/dev/_assets/Scan [2] copy.pdf) [c](_assets/x y.pdf (title)) [g](/dev/_assets/Gone [1].pdf)\n"
+	text := "[a](/spaces/dev/_assets/Scan [2] copy.pdf) [c](_assets/x y.pdf (title)) [g](/spaces/dev/_assets/Gone [1].pdf) [r](/dev/_assets/Scan [2] copy.pdf)\n"
 	for who, want := range map[string][]string{
-		"alice": {`href="/dev/_assets/Scan%20%5B2%5D%20copy.pdf"`, `href="/uploads/dev/x%20y.pdf"`},
+		"alice": {`href="/spaces/dev/_assets/Scan%20%5B2%5D%20copy.pdf"`, `href="/uploads/dev/x%20y.pdf"`},
 		"bob":   nil,
 	} {
 		html := web(wk).renderMd(&shared.Req{User: access.AsUser(who)}, text, RenderOpts{Rel: "dev/x.md"})
