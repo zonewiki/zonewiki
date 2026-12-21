@@ -555,8 +555,9 @@ func (pg *Pages) taskRewrite(user access.Asker, moves map[string]string, into fu
 
 // theirLinks: what a move or an append re-points outside the mover's
 // landing (landTheirs): the pages (each read at at) and the task files
-// of every owner whose files that landing doesn't write (mine), the
-// tasks' texts by rewrite.
+// of every owner but those mine names (whose files that landing writes,
+// or, for a space's store renamed, that step 5 leaves as they are: never
+// read), the tasks' texts by rewrite.
 type theirLinks struct {
 	pages   []pagefiles.FileWrite
 	at      map[string]storage.Stamp

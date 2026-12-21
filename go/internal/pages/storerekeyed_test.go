@@ -204,3 +204,41 @@ func TestStoreRekeyedLeftUnseenKeepsTheIntent(t *testing.T) {
 		t.Errorf("bob's page after the rerun holds %q, want %q", got, want)
 	}
 }
+
+// An unreadable task file sets left only where step 5 would re-point
+// it: bob's (in dev, so his private place is one his links follow into)
+// keeps the intent; carol's (not in dev: her tasks are never rewritten)
+// is never read, so it can't keep the intent open at every start.
+func TestStoreRekeyedUnreadTasksLeftWhereRepointed(t *testing.T) {
+	for _, tc := range []struct {
+		user string
+		left bool
+	}{{"bob", true}, {"carol", false}} {
+		t.Run(tc.user, func(t *testing.T) {
+			keys := []storage.StoreKey{"main", "~/alice/dev", "~/alice/home", "~/bob/home", "~/carol/home"}
+			pg := storeRekeyedPages(t, keys, map[string]string{"~/alice/dev/b": "# B\n", "~/bob/home/m": "# M\n", "~/carol/home/m": "# M\n"})
+			withGroups(t, pg, nil, "alice", "bob", "carol")
+			writeSpace(t, pg, "~alice/dev", "title = Dev\n")
+			storeRekeyedMove(t, pg, "~/alice/dev", "dev", "main", "dev", "~/alice/home", "~/bob/home", "~/carol/home")
+			if err := os.Remove(pg.StatePath(people.SpaceFilesDir, "~alice", "dev")); err != nil {
+				t.Fatal(err)
+			}
+			writeSpace(t, pg, "dev", "members = alice:owns, bob\n")
+			file := filepath.Join(pg.TaskFiles.Dir(taskmodel.UserOwner(tc.user)), "tasks.json")
+			if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("[]\n"), 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(file, 0o644) })
+			if _, err := os.ReadFile(file); err == nil {
+				t.Skip("the process reads what it may not (root)")
+			}
+			ph := sharedtest.HoldPages(t, pg)
+			if _, left, err := pg.RepointRekeyed(ph, access.AsUser("alice"), "~/alice/dev", "dev"); err != nil || left != tc.left {
+				t.Fatalf("%s's task file unread (%s): left %v, told %v; want left %v, alice told nothing", tc.user, file, left, err, tc.left)
+			}
+		})
+	}
+}

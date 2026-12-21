@@ -246,7 +246,8 @@ func (pg *Pages) rekeyedWrites(user access.Asker, old, new string, take func(slu
 // re-pointed, in a place user sees or not (a file unread or unlisted, a
 // landing refused or not committed), so the operation's intent may be
 // removed only where left is false, and stays for a rerun where it is
-// true or err is not nil; err: landTheirs' and linkErrors' LinksLeft of
+// true or err is not nil (the task files of places whose links stay
+// aren't read, so one unreadable there leaves nothing); err: landTheirs' and linkErrors' LinksLeft of
 // what user sees, nil for none (what they are told, never whether step 5
 // is done). Under the page lock.
 func (pg *Pages) RepointRekeyed(ph shared.PagesHeld, user access.Asker, old, new string) (written []string, left bool, err error) {
@@ -258,13 +259,17 @@ func (pg *Pages) RepointRekeyed(ph shared.PagesHeld, user access.Asker, old, new
 	files, at, errs := pg.rekeyedWrites(user, old, new, func(slug string) bool {
 		return !strings.HasPrefix(slug, new+"/") && into(pg.PlaceOf(slug)) && !pg.GuideRefused(user, slug)
 	})
+	// The task files of new's own place (step 4's) and of places whose
+	// links stay are left out, never read: one that can't be read there
+	// would set left for a file step 5 never writes, and keep the
+	// operation's intent open at every start.
+	kept := func(owner access.Owner) bool {
+		readers := pg.TaskReaders(owner)
+		return readers == own || !into(readers)
+	}
 	rewrite := func(owner access.Owner, text string) string {
-		if readers := pg.TaskReaders(owner); readers == own || !into(readers) {
-			return text
-		}
 		return pg.RekeyedTaskText(user, owner, text, old, new)
 	}
-	written, theirLeft, theirErr := pg.landTheirs(ph, user, theirLinks{pages: files, at: at, rewrite: rewrite,
-		mine: func(access.Owner) bool { return false }}, new+"/")
+	written, theirLeft, theirErr := pg.landTheirs(ph, user, theirLinks{pages: files, at: at, rewrite: rewrite, mine: kept}, new+"/")
 	return written, theirLeft || len(leafErrors(errs)) > 0, moreLinksLeft(pg.linkErrors(user, errs), theirErr)
 }
