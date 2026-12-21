@@ -1,10 +1,12 @@
 package adopt
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -119,7 +121,8 @@ func TestAdoptCompareGitignoreOnlyWhereNone(t *testing.T) {
 		want           string
 	}{
 		{"added, folder has none", nil, true, ""},
-		{"added, folder has one with content", compareText("*.tmp\n"), true, "dirty: changed since the last commit: .gitignore"},
+		{"added, folder has one with content", compareText("*.tmp\n"), true, "dirty: not in git (untracked or ignored): .gitignore"},
+		{"added, folder has one with CRLF", compareText("\r\n"), true, "dirty: not in git (untracked or ignored): .gitignore"},
 		{"added, folder has an empty one", compareText(""), true, ""},
 		{"in the history, folder deleted it", nil, false, "dirty: deleted since the last commit: .gitignore"},
 	}
@@ -154,8 +157,11 @@ func TestAdoptCompareReadErrorRefuses(t *testing.T) {
 	cases := []struct {
 		name               string
 		folderOf, stagedOf string // the path whose read fails, in the folder or in the stage
+		how                string // how the read fails: "open" where empty
 		make               func(t *testing.T, folder, staged string)
 	}{
+		{name: "a file of the folder failing midway", folderOf: "notes/a.md", how: "read"},
+		{name: "a staged file failing midway", stagedOf: "notes/a.md", how: "read"},
 		{name: "a file of the folder unreadable", folderOf: "notes/a.md"},
 		{name: "a staged file unreadable", stagedOf: "index.md"},
 		{name: "a folder of the folder unreadable", folderOf: "notes"},
@@ -177,7 +183,8 @@ func TestAdoptCompareReadErrorRefuses(t *testing.T) {
 			if c.make != nil {
 				c.make(t, folder, staged)
 			}
-			err := compareTrees(adoptTree{folder, compareFailing(folder, c.folderOf)}, adoptTree{staged, compareFailing(staged, c.stagedOf)}, false)
+			how := cmp.Or(c.how, "open")
+			err := compareTrees(adoptTree{folder, adoptFailingFS{os.DirFS(folder), c.folderOf, how}}, adoptTree{staged, adoptFailingFS{os.DirFS(staged), c.stagedOf, how}}, false)
 			var refused reformat.Refused
 			if !errors.As(err, &refused) || len(refused) != 1 || !strings.HasPrefix(refused[0].Error(), "dirty: the folder can't be compared with its history") {
 				t.Errorf("Compare: %v; want the folder can't be compared", err)
@@ -186,24 +193,67 @@ func TestAdoptCompareReadErrorRefuses(t *testing.T) {
 	}
 }
 
-// adoptFailingFS: a folder whose Open of the path fail fails, as a
+// adoptFailingFS: a folder whose read of the path fail fails, as a
 // file or folder that can't be read does (for root too, which reads
-// every file whatever its mode).
+// every file whatever its mode): its Open where how is "open", a Read
+// of the open file where "read", its entry's Info where "info".
 type adoptFailingFS struct {
-	fsys fs.FS
-	fail string
+	fsys      fs.FS
+	fail, how string
 }
+
+// adoptFailed: the error adoptFailingFS fails with.
+var adoptFailed = errors.New("can't be read (the test's)")
 
 func (f adoptFailingFS) Open(name string) (fs.File, error) {
-	if name == f.fail {
-		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
+	if name == f.fail && f.how == "open" {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: adoptFailed}
 	}
-	return f.fsys.Open(name)
+	file, err := f.fsys.Open(name)
+	if err == nil && name == f.fail && f.how == "read" {
+		return &adoptFailingFile{File: file}, nil
+	}
+	return file, err
 }
 
-// compareFailing: the folder dir, its read of fail failing ("": none).
+// ReadDir: fs.ReadDir of f's folder, failing as Open does where how is
+// "open", the entry fail's Info failing where "info".
+func (f adoptFailingFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == f.fail && f.how == "open" {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: adoptFailed}
+	}
+	entries, err := fs.ReadDir(f.fsys, name)
+	for i, e := range entries {
+		if path.Join(name, e.Name()) == f.fail && f.how == "info" {
+			entries[i] = adoptFailingEntry{e}
+		}
+	}
+	return entries, err
+}
+
+// adoptFailingFile: a file whose first Read gives one byte, the next
+// fail.
+type adoptFailingFile struct {
+	fs.File
+	read bool
+}
+
+func (f *adoptFailingFile) Read(p []byte) (int, error) {
+	if f.read || len(p) == 0 {
+		return 0, adoptFailed
+	}
+	f.read = true
+	return f.File.Read(p[:1])
+}
+
+// adoptFailingEntry: an entry whose Info fails.
+type adoptFailingEntry struct{ fs.DirEntry }
+
+func (adoptFailingEntry) Info() (fs.FileInfo, error) { return nil, adoptFailed }
+
+// compareFailing: the folder dir, its Open of fail failing ("": none).
 func compareFailing(dir, fail string) fs.FS {
-	return adoptFailingFS{os.DirFS(dir), fail}
+	return adoptFailingFS{os.DirFS(dir), fail, "open"}
 }
 
 func TestAdoptTreeSize(t *testing.T) {
@@ -213,7 +263,9 @@ func TestAdoptTreeSize(t *testing.T) {
 	if err != nil || size != want {
 		t.Fatalf("TreeSize = %d, %v; want %d", size, err, want)
 	}
-	if size, err := treeSize(compareFailing(folder, "notes")); err == nil {
-		t.Errorf("TreeSize of a folder with an unreadable folder = %d, want an error", size)
+	for _, failing := range []adoptFailingFS{{os.DirFS(folder), "notes", "open"}, {os.DirFS(folder), "notes/a.md", "info"}} {
+		if size, err := treeSize(failing); !errors.Is(err, adoptFailed) {
+			t.Errorf("TreeSize with %s's %s failing = %d, %v; want its error", failing.fail, failing.how, size, err)
+		}
 	}
 }

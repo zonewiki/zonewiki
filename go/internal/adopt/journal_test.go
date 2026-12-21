@@ -1,6 +1,7 @@
 package adopt
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -51,12 +52,15 @@ func TestAdoptJournalRoundTrip(t *testing.T) {
 }
 
 func TestAdoptJournalDamagedIsError(t *testing.T) {
-	whole := `{"key":"dev","folder":"dev","n":1,"step":"stage","at":1766300000,"version":1}`
+	whole := `{"key":"dev","folder":"dev","n":1,"step":"stage","at":1766300000,"branch":"main","version":1}`
 	cases := []struct{ name, text string }{
 		{"empty", ""},
 		{"cut off", whole[:len(whole)/2]},
 		{"not JSON", "step: stage\n"},
 		{"two journals", whole + whole},
+		{"a brace after it", whole + "}"},
+		{"a bracket after it", whole + "]"},
+		{"no branch", strings.Replace(whole, `"branch":"main"`, `"branch":""`, 1)},
 		{"a field it doesn't know", strings.Replace(whole, `"n":1`, `"n":1,"more":true`, 1)},
 		{"another version", strings.Replace(whole, `"version":1`, `"version":2`, 1)},
 		{"no version", strings.Replace(whole, `,"version":1`, ``, 1)},
@@ -74,6 +78,30 @@ func TestAdoptJournalDamagedIsError(t *testing.T) {
 	t.Run("the whole one reads", func(t *testing.T) {
 		if _, found, err := ReadJournal(journalFile(t, whole)); !found || err != nil {
 			t.Errorf("ReadJournal of %q: found %v, %v", whole, found, err)
+		}
+	})
+	t.Run("a dangling link in its place", func(t *testing.T) {
+		data := journalFile(t, whole)
+		if err := os.Remove(JournalPath(data)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("gone.json", JournalPath(data)); err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := ReadJournal(data); err == nil {
+			t.Errorf("ReadJournal of a dangling link: found %v, no error", found)
+		}
+	})
+	t.Run("a link to a whole journal in its place", func(t *testing.T) {
+		data := journalFile(t, whole)
+		if err := os.Rename(JournalPath(data), JournalPath(data)+".real"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(JournalName+".real", JournalPath(data)); err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := ReadJournal(data); err == nil {
+			t.Errorf("ReadJournal of a link: found %v, no error", found)
 		}
 	})
 	t.Run("a folder in its place", func(t *testing.T) {
@@ -96,4 +124,41 @@ func TestAdoptJournalDamagedIsError(t *testing.T) {
 			t.Errorf("a refused journal was written: %v", err)
 		}
 	})
+}
+
+func TestAdoptJournalFieldsChecked(t *testing.T) {
+	cases := []struct {
+		name string
+		mend func(j *Journal)
+	}{
+		{"an archive outside adopted/", func(j *Journal) { j.Archive = ".zone/archive/x" }},
+		{"an archive climbing out", func(j *Journal) { j.Archive = ".zone/archive/adopted/../../../x" }},
+		{"an archive by an absolute path", func(j *Journal) { j.Archive = "/tmp/x" }},
+		{"an archive with a folder below", func(j *Journal) { j.Archive = ".zone/archive/adopted/a/b" }},
+		{"a key that is no store's", func(j *Journal) { j.Key = "../dev" }},
+		{"a key of the spaces' folder", func(j *Journal) { j.Key = "spaces" }},
+		{"a folder that is no store's", func(j *Journal) { j.Folder = "~/alice/../journal" }},
+		{"a folder other than the key", func(j *Journal) { j.Folder = "dev" }},
+		{"a head that is no sha", func(j *Journal) { j.Head = "main" }},
+		{"a commit that is no sha", func(j *Journal) { j.Adopted = strings.Repeat("A", 40) }},
+		{"a branch git refuses", func(j *Journal) { j.Branch = "ma in" }},
+		{"a branch climbing out", func(j *Journal) { j.Branch = "../config" }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			j := journalOfSwitch()
+			j.Version = journalVersion
+			c.mend(&j)
+			b, err := json.Marshal(j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, found, err := ReadJournal(journalFile(t, string(b))); err == nil {
+				t.Errorf("ReadJournal of %s: found %v, no error", b, found)
+			}
+			if err := WriteJournal(t.TempDir(), j); err == nil {
+				t.Errorf("WriteJournal of %+v: no error", j)
+			}
+		})
+	}
 }

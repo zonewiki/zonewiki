@@ -26,8 +26,8 @@ const compareShownMax = 20
 // repository's checkout: every regular file below folder's top but .git
 // must be in staged with the same bytes, and every file of staged but
 // .git in folder. Mode bits are not compared. gitignoreAdded says the
-// stage added the top .gitignore (A6); it is skipped only where folder
-// has none (F12), else compared as any file. nil where they agree; else
+// stage added the top .gitignore (A6), empty; it is skipped only where
+// folder has none or an empty one (F12), else the folder's is not in git. nil where they agree; else
 // reformat.Refused, word dirty, one reason a kind (changed, line endings
 // alone, deleted, not in git). A file or folder that can't be read, or
 // that is no regular file, refuses too: never read as equal (F3).
@@ -52,36 +52,58 @@ func compareTrees(folder, staged adoptTree, gitignoreAdded bool) error {
 	if err != nil {
 		return compareUnread(err)
 	}
-	var changed, lineEnds, deleted, notInGit []string
+	var d dirtyFiles
 	for _, rel := range slices.Sorted(maps.Keys(inFolder)) {
-		if _, ok := inStaged[rel]; !ok {
-			notInGit = append(notInGit, rel)
-			continue
-		}
-		same, endsOnly, err := sameFile(folder, staged, rel)
-		switch {
-		case err != nil:
+		if err := d.add(folder, staged, rel, inStaged[rel], gitignoreAdded); err != nil {
 			return compareUnread(err)
-		case endsOnly:
-			lineEnds = append(lineEnds, rel)
-		case !same:
-			changed = append(changed, rel)
 		}
 	}
 	for _, rel := range slices.Sorted(maps.Keys(inStaged)) {
 		if _, ok := inFolder[rel]; !ok && !(gitignoreAdded && rel == ".gitignore") {
-			deleted = append(deleted, rel)
+			d.deleted = append(d.deleted, rel)
 		}
 	}
+	return d.refused()
+}
+
+// dirtyFiles: the files a compare found differing, by kind.
+type dirtyFiles struct {
+	changed, lineEnds, deleted, notInGit []string
+}
+
+// add: the folder's file rel to its kind, where it differs from the
+// stage's (inStaged: the stage has one).
+func (d *dirtyFiles) add(folder, staged adoptTree, rel string, inStaged, gitignoreAdded bool) error {
+	if !inStaged {
+		d.notInGit = append(d.notInGit, rel)
+		return nil
+	}
+	same, endsOnly, err := sameFile(folder, staged, rel)
+	switch {
+	case err != nil:
+		return err
+	case !same && gitignoreAdded && rel == ".gitignore":
+		d.notInGit = append(d.notInGit, rel) // the stage's is empty: the folder's is untracked
+	case endsOnly:
+		d.lineEnds = append(d.lineEnds, rel)
+	case !same:
+		d.changed = append(d.changed, rel)
+	}
+	return nil
+}
+
+// refused: nil where no file differs; else reformat.Refused, word dirty,
+// one reason a kind.
+func (d *dirtyFiles) refused() error {
 	var refused reformat.Refused
 	for _, kind := range []struct {
 		text  string
 		files []string
 	}{
-		{"changed since the last commit", changed},
-		{"line endings changed by git's config (core.autocrlf?)", lineEnds},
-		{"deleted since the last commit", deleted},
-		{"not in git (untracked or ignored)", notInGit},
+		{"changed since the last commit", d.changed},
+		{"line endings changed by git's config (core.autocrlf?)", d.lineEnds},
+		{"deleted since the last commit", d.deleted},
+		{"not in git (untracked or ignored)", d.notInGit},
 	} {
 		if len(kind.files) > 0 {
 			refused = append(refused, reformat.Refusal{Word: "dirty", Text: kind.text + ": " + namedFiles(kind.files)})

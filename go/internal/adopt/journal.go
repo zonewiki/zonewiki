@@ -9,12 +9,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
 
@@ -60,10 +65,17 @@ func JournalPath(data string) string { return filepath.Join(store.StateDirIn(dat
 // needs is an error.
 func ReadJournal(data string) (Journal, bool, error) {
 	path := JournalPath(data)
-	b, err := os.ReadFile(path)
+	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Journal{}, false, nil
 	}
+	if err != nil {
+		return Journal{}, false, err
+	}
+	if !info.Mode().IsRegular() {
+		return Journal{}, false, fmt.Errorf("%s is no file Zonewiki wrote (%v)", path, info.Mode().Type())
+	}
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return Journal{}, false, err
 	}
@@ -73,7 +85,7 @@ func ReadJournal(data string) (Journal, bool, error) {
 	if err := dec.Decode(&j); err != nil {
 		return Journal{}, false, fmt.Errorf("%s can't be read: %w", path, err)
 	}
-	if dec.More() {
+	if _, err := dec.Token(); err != io.EOF {
 		return Journal{}, false, fmt.Errorf("%s can't be read: more than one journal in it", path)
 	}
 	if err := j.complete(); err != nil {
@@ -98,18 +110,55 @@ func WriteJournal(data string, j Journal) error {
 }
 
 // complete: an error where j is of another version, names no step this
-// Zonewiki knows, or lacks the key, folder, stage, date or, once it
-// switches, the archive.
+// Zonewiki knows, or lacks or misspells what a rerun acts on: the key
+// (and the folder, the same) as a store's, the stage, the date, the
+// branch, and switchComplete's.
 func (j Journal) complete() error {
 	switch {
 	case j.Version != journalVersion:
 		return fmt.Errorf("the journal is of version %d, this Zonewiki knows %d", j.Version, journalVersion)
 	case !slices.Contains([]string{JournalStage, JournalSwitch}, j.Step):
 		return fmt.Errorf("the journal names no step this Zonewiki knows (%q)", j.Step)
-	case j.Key == "" || j.Folder == "" || j.N <= 0 || j.At <= 0:
-		return fmt.Errorf("the journal lacks its key, folder, stage or date")
-	case j.Step == JournalSwitch && (j.Archive == "" || j.Head == "" || j.Adopted == ""):
-		return fmt.Errorf("the journal switches without its archive, head or commit")
+	case !storeKey(j.Key) || j.Folder != j.Key:
+		return fmt.Errorf("the journal names no store's key and folder (%q, %q)", j.Key, j.Folder)
+	case j.N <= 0 || j.At <= 0 || !branchName(j.Branch):
+		return fmt.Errorf("the journal lacks its stage, date or branch")
+	}
+	return j.switchComplete()
+}
+
+// switchComplete: complete's checks of what A6 and A10 add: the head
+// and commit where given, and once j switches, as full shas; the
+// archive as one entry of .zone/archive/adopted/.
+func (j Journal) switchComplete() error {
+	switching := j.Step == JournalSwitch
+	switch {
+	case switching && (j.Head == "" || j.Adopted == ""):
+		return fmt.Errorf("the journal switches without its head or commit")
+	case j.Head != "" && !fullSha(j.Head) || j.Adopted != "" && !fullSha(j.Adopted):
+		return fmt.Errorf("the journal's head or commit is no sha (%q, %q)", j.Head, j.Adopted)
+	case switching && path.Dir(j.Archive) != archiveDir || j.Archive != "" && !fs.ValidPath(j.Archive):
+		return fmt.Errorf("the journal's archive is not in %s (%q)", archiveDir, j.Archive)
 	}
 	return nil
+}
+
+// archiveDir: where adopt puts a folder it replaced, relative to the
+// wiki's folder (design-8 section 3, A10).
+const archiveDir = people.StateDirName + "/archive/adopted"
+
+// storeKey: whether key is a store's key under SpaceStores, read as
+// place reads one (main, a space, ~/<user>/<private space>).
+func storeKey(key string) bool {
+	k, inner, ok := place.StoreOf(place.SpaceStores, key+"/x")
+	return ok && k == key && inner == "x"
+}
+
+// fullSha: whether s is a full commit id, SHA-1's or SHA-256's, as git
+// writes it.
+func fullSha(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	return strings.Trim(s, "0123456789abcdef") == ""
 }

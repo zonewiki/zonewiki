@@ -22,10 +22,14 @@ func fingerprintFolder(t *testing.T) string {
 	return folder
 }
 
-// fingerprintOf: Fingerprint(folder), which must not fail.
+// fingerprintLater: a clock an hour on, by which a test's files are no
+// longer just written (fingerprintRacy).
+func fingerprintLater() time.Time { return time.Now().Add(time.Hour) }
+
+// fingerprintOf: the fingerprint of folder, which must not fail.
 func fingerprintOf(t *testing.T, folder string) string {
 	t.Helper()
-	f, err := Fingerprint(folder)
+	f, err := fingerprintTree(os.DirFS(folder), fingerprintLater())
 	if err != nil {
 		t.Fatalf("Fingerprint: %v", err)
 	}
@@ -101,6 +105,15 @@ func TestAdoptFingerprintUnreadableIsError(t *testing.T) {
 		{"HEAD out of the heads", func(t *testing.T, folder string) {
 			compareFiles(t, folder, map[string]string{".git/HEAD": "ref: refs/heads/../../config\n"})
 		}},
+		{"HEAD with a trailing space", func(t *testing.T, folder string) {
+			compareFiles(t, folder, map[string]string{".git/HEAD": "ref: refs/heads/main \n"})
+		}},
+		{"HEAD with CRLF", func(t *testing.T, folder string) {
+			compareFiles(t, folder, map[string]string{".git/HEAD": "ref: refs/heads/main\r\n"})
+		}},
+		{"HEAD naming a branch git refuses", func(t *testing.T, folder string) {
+			compareFiles(t, folder, map[string]string{".git/HEAD": "ref: refs/heads/ma~in\n"})
+		}},
 		{"no HEAD", func(t *testing.T, folder string) {
 			if err := os.Remove(filepath.Join(folder, ".git/HEAD")); err != nil {
 				t.Fatal(err)
@@ -111,16 +124,26 @@ func TestAdoptFingerprintUnreadableIsError(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			folder := fingerprintFolder(t)
 			c.make(t, folder)
-			if f, err := Fingerprint(folder); err == nil {
+			if f, err := fingerprintTree(os.DirFS(folder), fingerprintLater()); err == nil {
 				t.Errorf("Fingerprint = %s, want an error", f)
 			}
 		})
 	}
 	for _, fail := range []string{".", "notes", ".git/HEAD", ".git/refs/heads/main", ".git/packed-refs"} {
 		t.Run(fail+" unreadable", func(t *testing.T) {
-			if f, err := fingerprintTree(compareFailing(fingerprintFolder(t), fail)); err == nil {
+			if f, err := fingerprintTree(compareFailing(fingerprintFolder(t), fail), fingerprintLater()); err == nil {
 				t.Errorf("Fingerprint = %s, want an error", f)
 			}
 		})
+	}
+}
+
+func TestAdoptFingerprintRefusesJustWritten(t *testing.T) {
+	folder := fingerprintFolder(t)
+	if f, err := Fingerprint(folder); err == nil {
+		t.Errorf("Fingerprint of files written just now = %s, want an error (their next write may keep every stamp)", f)
+	}
+	if _, err := fingerprintTree(os.DirFS(folder), fingerprintLater()); err != nil {
+		t.Errorf("Fingerprint an hour on: %v", err)
 	}
 }

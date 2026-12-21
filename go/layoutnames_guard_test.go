@@ -94,6 +94,7 @@ var layoutTodayFolders = []string{"internal/storage/storagetest/", "internal/lay
 // subject (a branch's arm, or a reading of one layout's paths alone);
 // elsewhere today's layout on disk.
 var layoutTodayFuncs = map[layoutFunc]string{
+	{"internal/adopt/journal.go", "storeKey"}:                   "adopt runs on format 4 alone (design-8 4.1), whose keys are SpaceStores': a journal's key read as one",
 	{"internal/access/place.go", "Access.HistoryPlaceOf"}:       "branches on the wiki's layout",
 	{"internal/access/place.go", "Access.historyPlaceOfSpaced"}: "HistoryPlaceOf's SpaceStores arm",
 	{"internal/access/place.go", "Access.KeptNowhere"}:          "branches on the wiki's layout",
