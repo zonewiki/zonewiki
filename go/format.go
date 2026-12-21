@@ -801,7 +801,7 @@ const formatNewerWords = "the wiki is in format %d, which a newer Zonewiki wrote
 
 // sayStatus: --status: the wiki's format and its format's journal, exit
 // 0, or 5 (what the start's folder check refuses, OtherStoreError, asked
-// before the format is read, so a newer layout gets its words alone, no
+// before the format is read, so the other store's wiki gets its words alone, no
 // format line; what a start refuses as a switch cut off,
 // store.FormatCutOffIn: the tombstone written, a journal past the stage,
 // "done" too, the archive beside a format below 4, asked first; and a

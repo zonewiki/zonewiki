@@ -15,7 +15,6 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 )
 
@@ -190,97 +189,10 @@ func (st *Store) CheckWikiFormat() (int, error) {
 
 // newerFormatError: the words of a wiki a newer Zonewiki wrote, its files
 // in what (a format, a layout), which this one, knowing format known,
-// refuses (CheckWikiFormat, folderLayout, newerLayoutError).
+// refuses (CheckWikiFormat, folderLayout, newerFormat).
 func newerFormatError(what string, known int) error {
 	return fmt.Errorf("the wiki's files are in %s, which a newer Zonewiki wrote; this one (%s) knows "+
 		"format %d and would misread them. Start the newer Zonewiki", what, Version, known)
-}
-
-// newerStageName: where in .zone a newer Zonewiki stages its format (its
-// FormatStageDirName), refused whatever its journal says: this one would
-// take that journal for its own and resume a switch it doesn't know.
-const newerStageName = "format-stage"
-
-// newerLayoutSeen: newerLayoutError's words for a path it can't look for.
-func newerLayoutSeen(path string, err error) error {
-	return fmt.Errorf("%s can't be looked for (%v), to see whether a newer Zonewiki's layout is there: "+
-		"Zonewiki doesn't use a folder it can't check", path, err)
-}
-
-// newerFormatName: where in .zone a newer Zonewiki keeps the wiki's
-// format file (P10 of "One git repo per space"), once its spaces are
-// repositories of their own and the root is none. This Zonewiki's
-// format stages in a folder of that name (FormatStageDirName).
-const newerFormatName = "format"
-
-// newerLayoutError: why no door uses the wiki's folder because a newer
-// Zonewiki's layout is there (asked first, OtherStoreError): its format
-// file in .zone, anything there but a folder (a file, a symlink), a
-// folder being this Zonewiki's format stage; its format's stage
-// (newerStageName); or a repository in main/,
-// as a repository per space keeps it, with neither a format file nor a
-// repository at the root (a format file removed, or a newer archive
-// imported), unless the journal of this Zonewiki's format is there (a
-// switch cut off, which FormatCutOffIn and zonewiki format judge). A start there would make the root a repository over the
-// spaces' own. What can't be looked for refuses too, never read as
-// nothing there.
-func (st *Store) newerLayoutError() error {
-	if err := newerFormatFilesError(StateDirIn(st.Cfg.Data)); err != nil {
-		return err
-	}
-	return st.spaceReposError()
-}
-
-// newerFormatFilesError: newerLayoutError's look at .zone (state): a
-// newer Zonewiki's format file there as anything but a folder (a folder
-// of that name is this Zonewiki's stage), or its format's stage.
-func newerFormatFilesError(state string) error {
-	format := filepath.Join(state, newerFormatName)
-	switch fi, err := os.Lstat(format); {
-	case err == nil && !fi.IsDir():
-		return newerFormatError("a newer layout (.zone/"+newerFormatName+" is there)", WikiFormat)
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return newerLayoutSeen(format, err)
-	}
-	stage := filepath.Join(state, newerStageName)
-	switch _, err := os.Lstat(stage); {
-	case err == nil:
-		return newerFormatError("a newer layout (.zone/"+newerStageName+" is there, a newer Zonewiki's format)", WikiFormat)
-	case !errors.Is(err, fs.ErrNotExist):
-		return newerLayoutSeen(stage, err)
-	}
-	return nil
-}
-
-// spaceReposError: newerLayoutError's look for a repository per space:
-// one in main/ with neither a format file nor a repository at the root,
-// and no journal of this Zonewiki's format beside it.
-func (st *Store) spaceReposError() error {
-	data := st.Cfg.Data
-	for _, p := range []string{st.FormatPath(), filepath.Join(StateDirIn(data), FormatJournalName)} {
-		switch _, err := os.Lstat(p); {
-		case err == nil:
-			return nil // the root's format file says the layout; this Zonewiki's switch cut off, its tombstone lost (FormatCutOffIn words it)
-		case !errors.Is(err, fs.ErrNotExist):
-			return newerLayoutSeen(p, err)
-		}
-	}
-	if root, err := history.HasGitDir(data); root || err != nil {
-		return err // a repository at the root: not a repository per space
-	}
-	main := filepath.Join(data, "main")
-	switch fi, err := os.Stat(main); {
-	case errors.Is(err, fs.ErrNotExist), err == nil && !fi.IsDir():
-		return nil // no folder main/, so no repository in it (a file of that name: a project's binary)
-	case err != nil:
-		return newerLayoutSeen(main, err)
-	}
-	if inMain, err := history.HasGitDir(main); !inMain || err != nil {
-		return err
-	}
-	return fmt.Errorf("%w, or, if the wiki's %s was removed, put it back (it says %d)",
-		newerFormatError("a newer layout (a repository in main/, but neither "+FormatFileName+" nor a repository at the root)", WikiFormat),
-		FormatFileName, ReposFormat)
 }
 
 // DropFormatTemps: at start, before anything writes the format file, the
