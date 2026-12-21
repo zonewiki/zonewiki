@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -71,6 +72,35 @@ func TestOnSQLiteHistoryHidesWhatTheReaderDoesntSee(t *testing.T) {
 		out, err := tl.history(storeReadsArgs(c.args...), "", access.AsUser(c.user))
 		if err != nil || !strings.Contains(out, c.want) || c.hidden != "" && strings.Contains(out, c.hidden) {
 			t.Errorf("%s's history %q: %v, want %q, not %q in\n%s", c.user, c.args, err, c.want, c.hidden, out)
+		}
+	}
+}
+
+// On SQLite a summary's URLs and a Source trailer are read as written by
+// alice, who sees all, and by bob where they name no place of the wiki
+// he can't see (a URL of another site); a URL or Source naming dev, a
+// space bob isn't in, is hidden from him, never read raw.
+func TestOnSQLiteHistoryReadsURLsAsWrittenAndHidesUnseenOnes(t *testing.T) {
+	_, tl := mcpOnSQLite(t, nil)
+	wikitest.WithGroups(t, tl.wk, nil, "alice:dev", "bob")
+	alice := access.AsUser("alice")
+	foreign, wikiURL := "https://docs.python.org/3/library/os.html", "https://zone.example/dev/x"
+	for _, w := range [][2]string{{"main/u", "https://en.wikipedia.org/wiki/Tomato"}, {"main/v", "https://zone.example/dev/plan"}} {
+		args := storeReadsArgs("slug", w[0], "content", "# U\n", "summary", "see "+foreign+" and "+wikiURL, "source", w[1])
+		if out, err := writeHeld(tl, (*Tools).writePage, args, "", alice); err != nil {
+			t.Fatalf("write_page %s: %v (%s)", w[0], err, out)
+		}
+	}
+	from := history.FromWhere("https://en.wikipedia.org/wiki/Tomato")
+	for _, c := range []struct {
+		user, want, hidden string
+	}{
+		{"alice", foreign, ""}, {"alice", wikiURL, ""}, {"alice", from, ""}, {"alice", history.FromWhere("https://zone.example/dev/plan"), ""},
+		{"bob", foreign, "dev/x"}, {"bob", from, "dev/plan"},
+	} {
+		out, err := tl.history(storeReadsArgs(), "", access.AsUser(c.user))
+		if err != nil || !strings.Contains(out, c.want) || c.hidden != "" && strings.Contains(out, c.hidden) {
+			t.Errorf("%s's history: %v, want %q, not %q in\n%s", c.user, err, c.want, c.hidden, out)
 		}
 	}
 }

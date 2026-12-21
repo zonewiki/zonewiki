@@ -1317,12 +1317,15 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 // hidden word of no store wholly inside a shown word, or starting in a URL
 // whose addresses of the wiki the reader all sees (urlWords), hides
 // nothing (withoutNoStoreInsideShown). Where the stores can't be told
-// (HistoryKeys names none but ""), no URL is told apart: every word of
-// no store hides.
+// (HistoryKeys names none but "", as of a git wiki whose store couldn't
+// be opened), no URL is told apart: every word of no store hides. On a
+// store that keeps every space (store.OpenerInUse: SQLite, its one store
+// "") the stores are told: each word of a URL is judged by the place it
+// names (seesStoreWord), a URL of no place of the wiki read as written.
 func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string) string {
 	stores, known := map[storage.StoreKey]bool{}, false
 	for _, k := range ac.HistoryKeys() {
-		stores[k], known = true, known || k != ""
+		stores[k], known = true, known || k != "" || store.OpenerInUse() != nil
 	}
 	var urls []place.URLSpan
 	if known {
