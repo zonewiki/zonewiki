@@ -14,7 +14,6 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -234,12 +233,12 @@ func TestEvalCommandHoldsAFloor(t *testing.T) {
 // tokens or the ranking that loses an answer fails here, in ./run.sh test;
 // the hybrid ranking's floor needs the model (./run.sh retrieval).
 func TestRetrievalHoldsItsFloor(t *testing.T) {
-	wk := wiki.NewWiki()
 	src := filepath.Join("..", "tests", "retrieval")
-	dir := filepath.Join(t.TempDir(), "wiki")
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join(src, "wiki"))); err != nil {
+	wk := wikitest.New(t, nil)
+	if err := os.CopyFS(wk.Store.Cfg.Data, os.DirFS(filepath.Join(src, "wiki"))); err != nil {
 		t.Fatal(err)
 	}
+	storetest.GitOn(t, wk.Store) // evalMain configures it as a start on its folder does, with git where it is
 	b, err := os.ReadFile(filepath.Join(src, "floors.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +253,7 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	old, oldSettings := wk.Store.Cfg, wk.Store.Settings()
 	t.Cleanup(func() { wk.Store.Cfg = old; wk.Store.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
 	wikitest.RestartSearch(wk)
-	t.Setenv("ZONE_DATA", dir)
+	t.Setenv("ZONE_DATA", wk.Store.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	var out, errOut bytes.Buffer
 	code := evalMain(wk, []string{"--floor", floor, filepath.Join(src, "questions.json")}, &out, &errOut)

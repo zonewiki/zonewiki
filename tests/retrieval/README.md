@@ -5,7 +5,7 @@ It is what keeps a change to chunking, the tokens, the ranking or the
 embedding model from losing answers unseen (Measuring retrieval in
 `docs/spec/search.md`).
 
-- `wiki/`: 54 pages and 12 tasks of a made-up household and the bike
+- `wiki/main/`, the main space's folder: 54 pages and 12 tasks of a made-up household and the bike
   workshop in its yard: projects, recipes, how-tos, meeting notes with the
   same headings (Decisions, Next steps), tickets with ids, people, and a
   third of it in German. Nobody's real notes.
