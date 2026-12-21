@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -84,6 +85,26 @@ func TestPlainLinksLabelRendersAsText(t *testing.T) {
 		want := "<p>" + html.EscapeString(label) + " after*b$</p>"
 		if out := strings.TrimSpace(render.Markdown(got, &render.Env{}, false)); out != want {
 			t.Errorf("label %q, written %q, renders\n%s\nwant\n%s", label, got, out, want)
+		}
+	}
+}
+
+// A label written plain makes no link with the text around it: no
+// markdown link of a "[..]" before it and a "(" that starts it, no
+// wikilink, embed or reference link of brackets around it.
+func TestPlainLinksContextFormsNoLink(t *testing.T) {
+	t.Parallel()
+	cn := linksReadersWiki(t)
+	for _, text := range []string{"[see][[plan|(dev/plan]])", "[[[[plan]]]]", "[[[plan]]]\n\n[plan]: /x", "[see][[[plan]]]\n\n[plan]: /x",
+		"![[plan|![[plan]]]]", "[[a [[plan]] b]]", "[[a [[plan]] [[plan|c]]]]", "\\[[[[plan]]]]"} {
+		got, _ := cn.rebaseLinks(cn.Settings(), text, "dev/notes/p", "ops/p", nil)
+		if out := render.Markdown(got, &render.Env{}, false); strings.Contains(out, "<a") || strings.Contains(out, "<img") {
+			t.Errorf("%q written %q renders a link:\n%s", text, got, out)
+		}
+		for _, ix := range mdtext.WikilinkRE.FindAllStringIndex(got, -1) {
+			if !escapedAt(got, ix[0]) {
+				t.Errorf("%q written %q has the wikilink %q", text, got, got[ix[0]:ix[1]])
+			}
 		}
 	}
 }

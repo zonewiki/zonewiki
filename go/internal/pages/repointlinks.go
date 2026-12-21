@@ -604,12 +604,12 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 	// An HTML attribute's href AttrHref can't write stays as written: a
 	// page's path with "../" or "/page/" before it always can be. An
 	// embed written as its label loses its "!" (its label, as any link's).
-	embedded := func(m string, embed bool) string {
+	embedded := func(m string, embed bool) (string, bool) {
 		out, asLabel := link(m)
 		if embed && !asLabel {
-			return "!" + out
+			return "!" + out, false
 		}
-		return out
+		return out, asLabel
 	}
 	return walkFormatLinks(text, embedded, href, func(string) {}), plain
 }
@@ -630,8 +630,9 @@ func seenFrom(s *people.Settings, readers, there place.Place) bool {
 }
 
 // plainLabelMarks: the ASCII punctuation that may open or close what the
-// render reads; the rest (,;?'"/%() opens nothing in a label's words.
-const plainLabelMarks = "\\!#$&)*+-.:<=>@[]^_`{|}~"
+// render reads, "(" too (a markdown link's destination where a "[..]"
+// is just before); the rest (,;?'"/%) opens nothing in a label's words.
+const plainLabelMarks = "\\!#$&()*+-.:<=>@[]^_`{|}~"
 
 // plainLabel: a wikilink's words written as the page's text, so they show
 // as its characters wherever the link was (render.renderLabel showed its
@@ -686,18 +687,19 @@ func WalkLinks(text string, link func(wikilink string) string, href func(href st
 // handed to unwritten, as href had it, where it can't be. A move's walk
 // is WalkLinks, as before.
 func WalkFormatLinks(text string, link func(wikilink string) string, href func(href string) (string, bool), unwritten func(href string)) string {
-	return walkFormatLinks(text, func(m string, embed bool) string {
+	return walkFormatLinks(text, func(m string, embed bool) (string, bool) {
 		if embed {
-			return "!" + link(m)
+			return "!" + link(m), false
 		}
-		return link(m)
+		return link(m), false
 	}, href, unwritten)
 }
 
 // walkFormatLinks: WalkFormatLinks, its link told whether an embed's "!"
 // (one not itself escaped) is just before the wikilink; what it returns
-// replaces that "!" too.
-func walkFormatLinks(text string, link func(wikilink string, embed bool) string, href func(href string) (string, bool), unwritten func(href string)) string {
+// replaces that "!" too, and whether that is words (plainLabel), which
+// then form no link with the brackets before them (unopened).
+func walkFormatLinks(text string, link func(wikilink string, embed bool) (string, bool), href func(href string) (string, bool), unwritten func(href string)) string {
 	text, stash := mdtext.MaskCode(text)
 	var b strings.Builder
 	last := 0
@@ -713,7 +715,11 @@ func walkFormatLinks(text string, link func(wikilink string, embed bool) string,
 			start--
 		}
 		b.WriteString(text[last:start])
-		b.WriteString(link(text[ix[0]:ix[1]], embed))
+		out, words := link(text[ix[0]:ix[1]], embed)
+		if words {
+			unopened(&b)
+		}
+		b.WriteString(out)
 		last = ix[1]
 	}
 	b.WriteString(text[last:])
@@ -749,6 +755,23 @@ func walkFormatLinks(text string, link func(wikilink string, embed bool) string,
 	}
 	b.WriteString(text[last:])
 	return mdtext.UnmaskCode(b.String(), stash)
+}
+
+// unopened: b, the text before a link's words written plain, with the
+// last bracket in it backslash-escaped where it is a "[" not escaped
+// already, which shows the same. So no "[" before the words and "]"
+// after them make a link of them: a wikilink or an embed ("[[" before,
+// "]]" after), a reference link ("[see][" before), or a shortcut one.
+func unopened(b *strings.Builder) {
+	s := b.String()
+	i := strings.LastIndexAny(s, "[]")
+	if i < 0 || s[i] != '[' || escapedAt(s, i) {
+		return
+	}
+	b.Reset()
+	b.WriteString(s[:i])
+	b.WriteByte('\\')
+	b.WriteString(s[i:])
 }
 
 // LinksFromTop: how many of text's links name their target from the top
