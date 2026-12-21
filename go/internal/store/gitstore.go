@@ -236,6 +236,8 @@ func (r *repo) gitSetup() (bool, error) {
 func (r *repo) foundSetUp() {
 	oplog.Logf("found a git repository in %s: the wiki's history goes on from it", r.dir())
 	r.noteSetUp()
+	// A rescan removes a lock by the start's rule (older than a minute): no
+	// git of Zonewiki's runs longer (GitTimeout), and it wrote nothing here yet.
 	r.removeStaleIndexLock()
 	if strings.TrimSpace(r.RunGit("config", "user.name").Stdout) == "" {
 		r.setCommitter()

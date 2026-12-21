@@ -70,6 +70,8 @@ type Store struct {
 
 	// scanMu: one scan of the stores at a time (scanStores), from its
 	// read of the table through its put; held before pageStore and repos.
+	// Never scan (scanStores, tookSettings) holding pageStore, repos or a
+	// lock a scan's git could wait on.
 	scanMu sync.Mutex
 
 	// moves: the moves' pairings read (MovePairingOf), by file; its own

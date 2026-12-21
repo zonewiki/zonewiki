@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 	"zonewiki/internal/people"
@@ -125,7 +124,7 @@ func TestRescanBegunBeforeMarkLeavesIt(t *testing.T) {
 	if why := st.unopenableInPlace("plans", dir); why == nil {
 		t.Fatal("no mark")
 	}
-	if _, err := st.scanPut(at, read); err == nil {
+	if err := st.scanPut(at, read); err == nil {
 		t.Error("a scan begun before the mark put its table: nil error")
 	}
 	if err := st.unopenableErr("plans"); err == nil {
@@ -194,10 +193,10 @@ func rescanNoGitIdentity(t *testing.T) {
 	}
 }
 
-// Two rescans side by side, the older (read by the settings before a
-// user was removed) finishing last: the table is the newer one's, and
-// the removed user's stores don't come back.
-func TestRescanOlderFinishingLastLeavesNewer(t *testing.T) {
+// A scan read by the settings before a user was removed, put after the
+// rescan of that change: it puts nothing (gen), the table is the newer
+// one's, and the removed user's stores don't come back.
+func TestRescanOlderPutAfterNewerRefused(t *testing.T) {
 	st := takeFolderStore(t, "4\n", true, "main/.git", "~/carol/home/.git")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
@@ -205,32 +204,35 @@ func TestRescanOlderFinishingLastLeavesNewer(t *testing.T) {
 	if !slices.Contains(takeFolderKeys(st), "~/carol/home") {
 		t.Fatalf("carol's store no key before: %v", takeFolderKeys(st))
 	}
-	reached, release := make(chan struct{}), make(chan struct{})
-	var calls atomic.Int32
-	scanReadHook = func() {
-		if calls.Add(1) == 1 {
-			close(reached)
-			<-release
-		}
+	at, _ := st.scanBegins()
+	older := storesOnDisk(at, st.Settings())
+	finishStderr(t, func() { st.BetweenRequests(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}})) })
+	if err := st.scanPut(at, older); err == nil {
+		t.Error("the older scan put its table after the newer one's: nil error")
 	}
-	t.Cleanup(func() { scanReadHook = nil })
-	older := make(chan struct{})
-	go func() { defer close(older); _, _ = st.scanStores() }()
-	<-reached
-	newer := make(chan struct{})
-	go func() {
-		defer close(newer)
-		st.BetweenRequests(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}}))
-	}()
-	select {
-	case <-newer:
-	case <-time.After(300 * time.Millisecond): // one scan at a time: the newer waits for the older
-	}
-	close(release)
-	<-older
-	<-newer
 	if keys := takeFolderKeys(st); slices.Contains(keys, "~/carol/home") || !slices.Contains(keys, "main") {
-		t.Errorf("keys after both rescans %v, want main and none of carol's (removed)", keys)
+		t.Errorf("keys after both scans %v, want main and none of carol's (removed)", keys)
+	}
+}
+
+// A removed user's store whose .git can't be looked at leaves the table
+// all the same: whether it is listed is told before any look at .git.
+func TestRescanRemovedUnreadableGitLeaves(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "~/carol/home/.git")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(st.Cfg.Data, "~", "carol", "home")
+	if err := os.Chmod(home, 0o200); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(home, 0o777) })
+	if _, err := os.Stat(filepath.Join(home, ".git")); err == nil {
+		t.Skip("a folder without search permission is read here (root with CAP_DAC_OVERRIDE)")
+	}
+	finishStderr(t, func() { st.BetweenRequests(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}})) })
+	if keys := takeFolderKeys(st); slices.Contains(keys, "~/carol/home") {
+		t.Errorf("keys after carol was removed %v, want none of hers though her .git can't be looked at", keys)
 	}
 }
 

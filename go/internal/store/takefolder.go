@@ -174,7 +174,7 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // table is that of the last settings change, never an older scan's put
 // over a newer one's. A store a later scan finds openable that wasn't
 // (its .git come back, or a space newly listed) is set up as GitSetup
-// sets up one it finds (foundSetUp): Zonewiki's committer, never the
+// sets up one it finds (foundSetUp), before the put serves it: Zonewiki's committer, never the
 // host's.
 func (st *Store) scanStores() (noOnes []string, err error) {
 	st.scanMu.Lock()
@@ -184,22 +184,14 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 		return nil, nil
 	}
 	read := storesOnDisk(at, st.Settings())
-	if scanReadHook != nil {
-		scanReadHook()
-	}
-	opened, err := st.scanPut(at, read)
-	for _, key := range opened {
+	for _, key := range opening(at, read) { // before the put: none is served before it is set up
 		st.repoOf(key).foundSetUp()
 	}
-	if err != nil {
+	if err := st.scanPut(at, read); err != nil {
 		return nil, err
 	}
 	return read.noOnes, nil
 }
-
-// scanReadHook: a test's, called by scanStores between its read of the
-// folders and its put.
-var scanReadHook func()
 
 // rescanStores: the wiki's stores read again from its folders by the
 // settings now in effect (scanStores), after every change of them
@@ -258,10 +250,9 @@ func (st *Store) scanBegins() (scanStart, bool) {
 // scanStores' rules: nothing where the table changed since (gen); a
 // first scan's failure kept as the why of a table that refuses, a later
 // one's that read nothing (whole) leaving it as it was, any other put,
-// gen bumped. The keys a later scan made openable (opened), and the
-// scan's error, or why it put nothing.
-func (st *Store) scanPut(at scanStart, read scanRead) (opened []storage.StoreKey, err error) {
-	err = read.failed
+// gen bumped. The scan's error, or why it put nothing.
+func (st *Store) scanPut(at scanStart, read scanRead) error {
+	err := read.failed
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	st.repos.Lock()
@@ -278,17 +269,25 @@ func (st *Store) scanPut(at scanStart, read scanRead) (opened []storage.StoreKey
 		changed = st.repos.refused != nil || !slices.Equal(read.keys, st.repos.keys) || !sameKeys(read.unopenable, st.repos.unopenable)
 		st.repos.keys, st.repos.unopenable, st.repos.refused = read.keys, read.unopenable, nil
 		st.repos.gen++
-		for _, k := range read.keys {
-			if at.served && at.history && read.unopenable[k] == nil && (!slices.Contains(at.keys, k) || at.unopenable[k] != nil) {
-				opened = append(opened, k)
-			}
-		}
 	}
 	st.repos.Unlock()
 	if changed {
 		st.dropPagesLocked()
 	}
-	return opened, err
+	return err
+}
+
+// opening: the keys read makes openable that at's table, a served one,
+// had not (newly listed, or unopenable before), git keeping a history:
+// those a later scan sets up (foundSetUp) before it puts them.
+func opening(at scanStart, read scanRead) []storage.StoreKey {
+	var keys []storage.StoreKey
+	for _, k := range read.keys {
+		if at.served && at.history && read.unopenable[k] == nil && (!slices.Contains(at.keys, k) || at.unopenable[k] != nil) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
 }
 
 // sameKeys: a and b name the same keys.
@@ -389,6 +388,9 @@ func storeOnDisk(s *Settings, f storeFolder, dir string, keeps bool, unopenable 
 	}
 	git, err := history.HasGitDir(dir)
 	switch {
+	case err != nil && !listed: // no key whatever its .git: never kept by an error
+		oplog.Logf("%s is of no space or user listed in the settings, and whether it is a repository can't be told (%v): left as it is", dir, err)
+		return false, false, nil
 	case err != nil:
 		return false, false, err
 	case listed && !git && keeps:
