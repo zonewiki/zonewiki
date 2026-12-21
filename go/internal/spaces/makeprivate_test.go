@@ -12,7 +12,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -29,8 +28,8 @@ func makePrivateWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-	for rel, text := range map[string]string{layouttest.Space("shed", "beds.md"): "# P\n", layouttest.Space("shed", "plan.md"): "# Plan\n\n[[shed/beds]]\n",
-		layouttest.Own("alice", "notes.md"): "# Notes\n\n[[shed/beds]]\n"} {
+	for rel, text := range map[string]string{layouttest.Space("shed", "beds.md"): "# P\n", layouttest.Space("shed", "plan.md"): "# Plan\n\n[[/shed/beds]]\n",
+		layouttest.Own("alice", "notes.md"): "# Notes\n\n[[/shed/beds]]\n"} {
 		spacesByHand(t, wk, rel, text)
 	}
 	return wk
@@ -48,6 +47,37 @@ func makePrivateNow(t *testing.T, wk *spacesTestWiki, user access.Asker, name st
 		err = wk.MakePrivateOp(ph, user, name, wk.MakePrivateYes(user, name))
 	})
 	return err
+}
+
+// makePrivateFileStopped: Make private of shed by alice stopped once its
+// folder is renamed, before any space's file: her private space's file
+// can't be written (a folder is made at its name once the repository's
+// line is at the new key). Its error, and start, which takes the folder
+// away and finishes the move as a start does.
+func makePrivateFileStopped(t *testing.T, wk *spacesTestWiki) (err error, start func()) {
+	t.Helper()
+	file := wk.StatePath(people.SpaceFilesDir, "~alice", "shed")
+	wk.Content.Steps = func(at store.Step, _ store.Landing) error {
+		if at == "space-list" {
+			return os.MkdirAll(filepath.Join(file, "x"), 0o700)
+		}
+		return nil
+	}
+	defer func() { wk.Content.Steps = nil }()
+	err = makePrivateNow(t, wk, access.AsUser("alice"), "shed")
+	if open, oerr := wk.OpenSpaceIntents(); err == nil || oerr != nil || len(open) != 1 || open[0].Stage != store.SpaceStageStart {
+		t.Fatalf("not stopped before its file: %v; %+v, %v", err, open, oerr)
+	}
+	return err, func() {
+		t.Helper()
+		if err := os.RemoveAll(file); err != nil {
+			t.Fatal(err)
+		}
+		wk.WithPagesLocked(wk.FinishSpaceMove)
+		if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+			t.Fatalf("the start left it open: %+v, %v", open, err)
+		}
+	}
 }
 
 // Make private is done only while the member list is one entry, the
@@ -115,7 +145,7 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{layouttest.Own("alice", "notes.md"), layouttest.Private("alice", "shed", "plan.md")} {
-		if b := spacesTextOf(t, wk, rel); !strings.Contains(b, "[[~/alice/shed/beds]]") {
+		if b := spacesTextOf(t, wk, rel); !strings.Contains(b, "[[/~/alice/shed/beds]]") {
 			t.Errorf("%s: %s", rel, b)
 		}
 	}
@@ -214,39 +244,30 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 	}
 }
 
-// A stop before the private space's file is written (it can't be: a
-// folder where its lock goes) leaves the pages a folder of alice's Private and
-// the made space ended, its file never more readers than before; Only me
-// then makes the space of the folder.
+// A stop before the private space's file is written, the folder renamed
+// already, leaves the pages whole at their new place, where nobody else
+// sees them, and the made space not ended; the next start finishes it,
+// alice's private space of the space's title holding them.
 func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
+	spacesOnDiskOnly(t, "a space's folder renamed with its repository")
 	wk := makePrivateWiki(t)
-	alice := access.AsUser("alice")
-	yes := wk.MakePrivateYes(alice, "shed")
-	lock := wk.StatePath(people.SpaceFilesDir, "~alice", ".shed.lock")
-	if err := os.MkdirAll(lock, 0o700); err != nil {
-		t.Fatal(err)
+	alice, beds := access.AsUser("alice"), layouttest.Private("alice", "shed", "beds")
+	_, start := makePrivateFileStopped(t, wk)
+	if sp, _ := wk.Space("shed"); sp.Ended || spacesTextOf(t, wk, beds+".md") != "# P\n" || !spacesThere(t, wk, layouttest.Private("alice", "shed", "plan.md")) {
+		t.Errorf("ended %v, or the pages aren't in Private", sp.Ended)
 	}
-	var err error
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		err = wk.MakePrivateOp(ph, alice, "shed", yes)
-	})
-	if err == nil || !strings.Contains(err.Error(), "Only me") {
-		t.Fatalf("made private: %v", err)
-	}
-	if sp, _ := wk.Space("shed"); !sp.Ended || !spacesThere(t, wk, layouttest.Private("alice", "shed", "beds.md")) {
-		t.Fatalf("ended %v, or the pages aren't in Private", sp.Ended)
-	}
-	if got := wk.PlaceOf(layouttest.Private("alice", "shed", "beds")); got != (place.Place{Kind: place.OfUser, Name: "alice"}) {
-		t.Errorf("the folder: %+v", got)
-	}
-	if err := os.Remove(lock); err != nil {
-		t.Fatal(err)
-	}
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", "The shed"); err != nil || wk.PlaceOf(layouttest.Private("alice", "shed", "beds")).Space != "shed" {
-			t.Errorf("Only me after: %v", err)
+	for _, who := range []string{"bob", "dana", "frank"} {
+		if wk.CanSee(access.AsUser(who), beds) || wk.CanSee(access.AsUser(who), layouttest.Space("shed", "beds")) {
+			t.Errorf("%s sees the page after the stop", who)
 		}
-	})
+	}
+	start()
+	if sp, _ := wk.Space("shed"); !sp.EndedPrivate || wk.PrivateSpaceTitle(alice, "shed") != "The shed" || wk.PlaceOf(beds).Space != "shed" {
+		t.Errorf("not finished: %+v %q", sp, wk.PrivateSpaceTitle(alice, "shed"))
+	}
+	if text := spacesTextOf(t, wk, beds+".md"); text != "# P\n" || !wk.CanSee(alice, beds) || wk.CanSee(access.AsUser("bob"), beds) {
+		t.Errorf("after the start: %q, or who sees it", text)
+	}
 }
 
 // A new page from a link on a page of alice's private space is offered in
@@ -260,13 +281,13 @@ func TestANewPageFromAPrivateSpaceIsOfferedInIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	from := access.NewFrom(wk.PlaceOf(layouttest.Private("alice", "journal", "day")))
-	if target, _ := wk.SharedNewOffer(alice, "ideas", from); from != "private:journal" || target != layouttest.Private("alice", "journal", "ideas") {
+	if target, _ := wk.SharedNewOffer(alice, "main/ideas", from); from != "private:journal" || target != layouttest.Private("alice", "journal", "ideas") {
 		t.Errorf("%q: %q", from, target)
 	}
-	if target, _ := wk.SharedNewOffer(alice, "ideas", "private"); target != layouttest.Own("alice", "ideas") {
+	if target, _ := wk.SharedNewOffer(alice, "main/ideas", "private"); target != layouttest.Own("alice", "ideas") {
 		t.Errorf("from the personal space: %q", target)
 	}
-	if target, _ := wk.SharedNewOffer(access.AsUser("bob"), "ideas", "private:journal"); target != "" {
+	if target, _ := wk.SharedNewOffer(access.AsUser("bob"), "main/ideas", "private:journal"); target != "" {
 		t.Errorf("bob, who has no journal: %q", target)
 	}
 }
@@ -366,38 +387,6 @@ func makePrivateMoveBegun(wk *spacesTestWiki) bool {
 	}
 	there, _ := storage.Exists(context.Background(), wk.PageStore(), layouttest.Private("alice", "shed", "beds"))
 	return there
-}
-
-// Stopped between the move and the end (the pages in alice's Private, the
-// space there and empty, no private space's file), Make private again
-// asks, saying the pages are there already, and finishes it: the private
-// space made with the space's title, the space ended.
-func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T) {
-	wk := makePrivateWiki(t)
-	alice := access.AsUser("alice")
-	var mk makePrivate
-	var err error
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		mk, err = wk.planMakePrivate(alice, "shed", true)
-		if err == nil {
-			_, _, _, err = wk.MoveFolderPages(ph, alice, mk.from, mk.to, "", "", mk.paths)
-		}
-	})
-	if _, linksOnly := err.(*pages.LinksLeft); err != nil && !linksOnly {
-		t.Fatal(err)
-	}
-	var ask *shared.AskError
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "~/alice/shed is in your Private already") {
-			t.Fatalf("said: %v", err)
-		}
-	})
-	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
-		t.Fatal(err)
-	}
-	if sp, _ := wk.Space("shed"); !sp.EndedPrivate || wk.PrivateSpaceTitle(alice, "shed") != "The shed" || wk.PlaceOf(layouttest.Private("alice", "shed", "beds")).Space != "shed" {
-		t.Errorf("not finished: %+v %q", sp, wk.PrivateSpaceTitle(alice, "shed"))
-	}
 }
 
 // A space Make private ended says so in its file (ended = private) and is
@@ -556,55 +545,49 @@ func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	}
 }
 
-// Share… copies the uploads its pages show and leaves the originals, with
-// any other file, in the private space's folder; Make private of the made
-// space then takes that folder, which holds no page, as the private
-// space's folder again: the pages move back, the leftover b.pdf and
-// a.png stay as they were, the copies in the made space go with its end, and alice's own a.png of another content, the
-// name the copy back would take, is kept, the copy numbered beside it.
+// Share… takes the private space's files along, those a page shows and
+// any other, and leaves none behind; Make private of the made space takes
+// them all back: the pages with their image's address, a.png and the
+// stray b.pdf as they were, nothing copied, numbered or deleted, and
+// alice's own a.png of her personal space untouched throughout.
 func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 	wk := sharedJournal(t)
 	alice := access.AsUser("alice")
-	files := map[string]string{
-		layouttest.Private("alice", "journal", "day.md"):        "# Day\n\n![a](/spaces/~alice/journal/_assets/a.png)\n",
-		layouttest.Private("alice", "journal", "_assets/a.png"): "shown",
-		layouttest.Private("alice", "journal", "_assets/b.pdf"): "stray",
-		layouttest.Uploads(layouttest.Own("alice"), "a.png"):    "hers",
+	hers := layouttest.Uploads(layouttest.Own("alice"), "a.png")
+	page := func(folder string) string { // its image by its upload's address, ~alice/journal for ~/alice/journal
+		return "# Day\n\n![a](/uploads/" + strings.Replace(folder, "~/", "~", 1) + "/a.png)\n"
 	}
-	for rel, text := range files {
-		spacesByHand(t, wk, rel, text)
+	spacesByHand(t, wk, hers, "hers")
+	journal := layouttest.Private("alice", "journal")
+	for rel, text := range map[string]string{"/day.md": page(journal), "/_assets/a.png": "shown", "/_assets/b.pdf": "stray"} {
+		spacesByHand(t, wk, journal+rel, text)
 	}
-	var ask *shared.AskError
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.SharePrivateOp(ph, alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
-			t.Fatalf("not asked: %v", err)
+	at := func(when, folder, gone string) {
+		t.Helper()
+		for rel, text := range map[string]string{"/day.md": page(folder), "/_assets/a.png": "shown", "/_assets/b.pdf": "stray"} {
+			if got := spacesTextOf(t, wk, folder+rel); got != text {
+				t.Errorf("%s: %s%s: %q, want %q", when, folder, rel, got, text)
+			}
 		}
-	})
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.SharePrivateOp(ph, alice, "journal", "journal", "", nil, ask.Digest()); err != nil {
-			t.Fatal(err)
+		if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, filepath.FromSlash(gone))) {
+			t.Errorf("%s: %s is left", when, gone)
 		}
-	})
-	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Uploads(layouttest.Space("journal"), "a.png"))) || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "journal", "_assets/b.pdf"))) {
-		t.Fatal("Share… didn't copy a.png or took b.pdf")
+		if up := spacesEntriesUnder(t, wk, layouttest.Uploads(folder)); len(up) != 2 {
+			t.Errorf("%s: %s's uploads: %v", when, folder, up)
+		}
+		if got := spacesTextOf(t, wk, hers); got != "hers" {
+			t.Errorf("%s: her own a.png: %q", when, got)
+		}
 	}
-	endFilesCommitted(t, wk) // the copies its end deletes are in git
+	endFilesCommitted(t, wk)
+	if err := spaceMoveShare(t, wk, "journal"); err != nil {
+		t.Fatal(err)
+	}
+	at("shared", layouttest.Space("journal"), journal)
 	if err := makePrivateNow(t, wk, alice, "journal"); err != nil {
 		t.Fatalf("made private: %v", err)
 	}
-	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "journal", "day.md"))) || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("journal", "day.md"))) {
-		t.Error("the pages didn't move back")
-	}
-	if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Uploads(layouttest.Space("journal")))) {
-		t.Error("the made space's copies are kept, which nothing restores")
-	}
-	for rel, text := range files {
-		if strings.Contains(rel, layouttest.Uploads(layouttest.Main)) {
-			if got := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != text {
-				t.Errorf("%s: %q", rel, got)
-			}
-		}
-	}
+	at("made private", journal, layouttest.Space("journal"))
 	if sp, _ := wk.Space("journal"); !sp.EndedPrivate || wk.PrivateSpaceTitle(alice, "journal") == "" {
 		t.Errorf("not ended, or no private space: %+v", sp)
 	}

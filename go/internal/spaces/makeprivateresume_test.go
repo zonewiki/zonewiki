@@ -12,25 +12,26 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 )
 
 // makePrivateResumeState: what a Make private of shed leaves, said so two
 // wikis can be compared: the pages under alice's Private and the made
-// space (task folders aside), the private space's title, alice's lists
+// space (task folders and histories aside), the private space's title, alice's lists
 // and where each is, each task's list, assignee and followers, what the
 // made space still holds and whether it ended as one made private.
 func makePrivateResumeState(t *testing.T, wk *spacesTestWiki) []string {
 	t.Helper()
 	alice := access.AsUser("alice")
 	var out []string
-	for _, dir := range []string{layouttest.Own("alice"), layouttest.Space("shed")} {
+	for _, dir := range []string{layouttest.Own("alice"), layouttest.Private("alice", "shed"), layouttest.Space("shed")} {
 		root := filepath.Join(wk.Cfg.Data, dir)
 		if makePrivateMissing(root) {
 			continue
 		}
 		for p, text := range filesUnder(t, wk, root) {
-			if !strings.Contains(filepath.ToSlash(p), "/_tasks/") {
+			if p := filepath.ToSlash(p); !strings.Contains(p, "/_tasks/") && !strings.Contains(p, "/.git") {
 				rel, _ := filepath.Rel(wk.Cfg.Data, p)
 				out = append(out, "page "+filepath.ToSlash(rel)+": "+text)
 			}
@@ -52,13 +53,33 @@ func makePrivateResumeState(t *testing.T, wk *spacesTestWiki) []string {
 	return out
 }
 
-// makePrivateResumeStopAt: Make private of shed said yes to and stopped
-// at its k-th list (a task added to it under the task lock, so the yes no
-// longer stands for it; taken out again after the stop, so what is left
-// is the stop alone); the stop's error.
+// makePrivateBefore: the made space shed as a Make private of an earlier
+// Zonewiki, which moved page by page, left it where it stopped before
+// its first list: shed's pages in alice's private space shed, its file
+// there, the links to them following, shed's lists still shed's. A wiki
+// brought to format 4 keeps such a stop, and Make private again is what
+// finishes it (makePrivateAgain).
+func makePrivateBefore(t *testing.T, wk *spacesTestWiki) {
+	t.Helper()
+	spacesWriteSpace(t, wk, "~alice/shed", "title = The shed\n")
+	for _, name := range []string{"beds.md", "plan.md"} {
+		text := spacesTextOf(t, wk, layouttest.Space("shed", name))
+		spacesByHand(t, wk, layouttest.Private("alice", "shed", name), strings.ReplaceAll(text, "[[/shed/", "[[/~/alice/shed/"))
+		spacesGoneByHand(t, wk, layouttest.Space("shed", name))
+	}
+	notes := layouttest.Own("alice", "notes.md")
+	spacesByHand(t, wk, notes, strings.ReplaceAll(spacesTextOf(t, wk, notes), "[[/shed/", "[[/~/alice/shed/"))
+	endFilesCommitted(t, wk)
+}
+
+// makePrivateResumeStopAt: Make private of shed (makePrivateBefore) said
+// yes to and stopped at its k-th list (a task added to it under the task
+// lock, so the yes no longer stands for it; taken out again after the
+// stop, so what is left is the stop alone); the stop's error.
 func makePrivateResumeStopAt(t *testing.T, wk *spacesTestWiki, k int) error {
 	t.Helper()
 	alice := access.AsUser("alice")
+	makePrivateBefore(t, wk)
 	yes := wk.MakePrivateYes(alice, "shed")
 	carrying := 0
 	listCarrying = func(n string) {
@@ -77,12 +98,12 @@ func makePrivateResumeStopAt(t *testing.T, wk *spacesTestWiki, k int) error {
 	return err
 }
 
-// A Make private stopped after its pages moved (the private space's file
-// can't be written), after the file (no list moved) or partway through
-// the lists (general moved, later and todo not) says Make private again
-// finishes it, and Make private again asks anew, saying the pages are
-// there already and naming the lists still to go: the first question's
-// yes doesn't answer it. Its yes leaves what one Make private leaves.
+// A Make private stopped before its lists (none moved) or partway
+// through them (general moved, later and todo not) says Make private
+// again finishes it, and Make private again asks anew, saying the pages
+// are there already and naming the lists still to go: the first
+// question's yes doesn't answer it. Its yes leaves what one Make private
+// leaves.
 func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 	whole := shedWithLists(t)
 	if err := makePrivateNow(t, whole, access.AsUser("alice"), "shed"); err != nil {
@@ -91,29 +112,17 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 	want := makePrivateResumeState(t, whole)
 	for _, c := range []struct {
 		name string
-		stop func(t *testing.T, wk *spacesTestWiki) error
+		at   int
 		left string
 	}{
-		{"after the pages", func(t *testing.T, wk *spacesTestWiki) error {
-			lock := wk.StatePath(people.SpaceFilesDir, "~alice", ".shed.lock")
-			if err := os.MkdirAll(lock, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			defer os.Remove(lock)
-			var err error
-			wk.WithPagesLocked(func(ph shared.PagesHeld) {
-				err = wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", wk.MakePrivateYes(access.AsUser("alice"), "shed"))
-			})
-			return err
-		}, "#general, #later, #todo"},
-		{"after the file", func(t *testing.T, wk *spacesTestWiki) error { return makePrivateResumeStopAt(t, wk, 1) }, "#general, #later, #todo"},
-		{"partway through the lists", func(t *testing.T, wk *spacesTestWiki) error { return makePrivateResumeStopAt(t, wk, 2) }, "#later, #todo"},
+		{"after the file", 1, "#general, #later, #todo"},
+		{"partway through the lists", 2, "#later, #todo"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk := shedWithLists(t)
 			alice := access.AsUser("alice")
 			first := wk.MakePrivateYes(alice, "shed")
-			if err := c.stop(t, wk); err == nil || !strings.Contains(err.Error(), "Make private again finishes it") {
+			if err := makePrivateResumeStopAt(t, wk, c.at); err == nil || !strings.Contains(err.Error(), "Make private again finishes it") {
 				t.Fatalf("the stop: %v", err)
 			}
 			var ask *shared.AskError
@@ -254,40 +263,32 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 	return wk
 }
 
-// A folder of alice's own in her Private, with no file, beside the empty
-// made space of its name, whose page embeds her personal list errands by
-// its plain name: Make private again refuses it before the question,
-// naming errands and the ways out, nothing written, and the embed still
-// shows her list. After the way out, Only me of shed (which a made space
-// shed doesn't refuse), Make private again carries the space's list into
-// the private space there, and the embed still shows her personal list.
+// What Remove left of a private space shed of alice's (its folder, no
+// file), beside the empty made space of its name: Make private, its yes
+// said too, writes nothing over it. After Only me of shed (which a made
+// space shed doesn't refuse) Make private again carries the space's list
+// into the private space there, whose page stays as she wrote it.
 func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
-	wk := makePrivateResumeOwnFolder(t, "# Mine\n\n[[tasks: list=errands]]\n")
+	spacesOnDiskOnly(t, "a folder of a store no space names, which only a disk keeps")
+	text := "# Mine\n\n[[tasks: list=errands]]\n"
+	wk := makePrivateResumeOwnFolder(t, text)
 	alice, page := access.AsUser("alice"), layouttest.Private("alice", "shed", "mine")
-	files := func() string { // the space's folder and her own, where Make private writes
+	files := func() string { // the space's folder and hers, where Make private writes
 		return fmt.Sprint(filesUnder(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed"))), filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "~", "alice")))
 	}
 	before := files()
-	var err error
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		err = wk.MakePrivateOp(ph, alice, "shed", "")
-	})
-	var ask *shared.AskError
-	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "#errands") || !strings.Contains(err.Error(), "private/errands") ||
-		!strings.Contains(err.Error(), "Only me") {
-		t.Fatalf("made private again: %v", err)
+	if err := makePrivateNow(t, wk, alice, "shed"); !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Fatalf("made private over her folder: %v", err)
 	}
-	if before != files() || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
+	if sp, _ := wk.Space("shed"); sp.Ended || before != files() || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
 		t.Error("something was written")
-	}
-	if got := shownList(wk, "errands", page); got != "alice:errands" {
-		t.Errorf("the embed shows %q", got)
 	}
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", ""); err != nil {
 			t.Fatalf("Only me: %v", err)
 		}
 	})
+	var ask *shared.AskError
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "your private space shed is in your Private already") {
 			t.Fatalf("the question after Only me: %v", err)
@@ -299,22 +300,26 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	if reg, err := wk.TaskFiles.ReadListsStrict(shedPrivate); err != nil || reg.Find("tools") == nil {
 		t.Errorf("tools wasn't carried: %v", err)
 	}
-	text, _ := spacesPageText(t, wk, page)
-	if ref := embedListRE.FindStringSubmatch(text); ref == nil || shownList(wk, ref[1], page) != "alice:errands" {
-		t.Errorf("the embed %v shows %q", ref, shownList(wk, ref[1], page))
+	if got, _ := spacesPageText(t, wk, page); got != text {
+		t.Errorf("her page: %q", got)
 	}
 }
 
-// A folder whose plain names are a list being carried in (tools, though
-// alice has a personal tools too) or no list resumes as before, nothing
-// rewritten: tools then shows the carried list.
+// Make private again into a private space of hers whose page names by
+// its plain name a list being carried in (tools, though alice has a
+// personal tools too) and no list: nothing is rewritten, and tools then
+// shows the carried list.
 func TestMakePrivateAgainResumesAFolderOfCarriedOrNoLists(t *testing.T) {
 	text := "# Mine\n\n[[tasks: list=tools]]\n\n[[tasks: list=nothing]]\n"
 	wk := makePrivateResumeOwnFolder(t, text)
-	if err := makePrivateNow(t, wk, access.AsUser("alice"), "shed"); err != nil {
+	alice, page := access.AsUser("alice"), layouttest.Private("alice", "shed", "mine")
+	spaceFileAlone(t, wk, "~alice/shed", "title = Mine\n")
+	if got := shownList(wk, "tools", page); got != "" {
+		t.Fatalf("tools shows %q before it is carried", got)
+	}
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
-	page := layouttest.Private("alice", "shed", "mine")
 	if got, _ := spacesPageText(t, wk, page); got != text {
 		t.Errorf("rewritten: %q", got)
 	}
