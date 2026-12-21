@@ -83,13 +83,13 @@ class TestTasksLinkRender:
     def test_embed_view_names_a_tab(self, client, wiki_dir):
         """view= names a tab the box draws, `_` for a space, any case;
         today, open and closed keep their meaning over a tab of that name."""
-        list_page(client, wiki_dir, "shop", "[[tasks: list=shop labels=Backlog,Next_2_days]]\n")
+        list_page(client, wiki_dir, "main/shop", "[[tasks: list=shop labels=Backlog,Next_2_days]]\n")
         for view, want in (("NEXT_2_DAYS", "Next 2 days"), ("next_2_days", "Next 2 days"), ("Gone", "")):
-            write_page(wiki_dir, "shop", f"[[tasks: list=shop view={view}]]\n")
-            html = client.get("/page/shop", headers=HOST).get_data(as_text=True)
+            write_page(wiki_dir, "main/shop", f"[[tasks: list=shop view={view}]]\n")
+            html = client.get("/page/main/shop", headers=HOST).get_data(as_text=True)
             assert f'data-init-view="{want}"' in html, view
-        list_page(client, wiki_dir, "bin", "[[tasks: list=bin labels=Backlog,Closed view=closed]]\n")
-        assert 'data-init-view="closed"' in client.get("/page/bin", headers=HOST).get_data(as_text=True)
+        list_page(client, wiki_dir, "main/bin", "[[tasks: list=bin labels=Backlog,Closed view=closed]]\n")
+        assert 'data-init-view="closed"' in client.get("/page/main/bin", headers=HOST).get_data(as_text=True)
 
     def test_multiple_embeds_only_first(self, client, wiki_dir):
         """Multiple [[tasks:]] on one page: all render with unique instance IDs."""
@@ -132,7 +132,7 @@ class TestTasksLinkRender:
 
     def test_a_link_to_a_page_called_tasks_stays_a_link(self, client, wiki_dir):
         """The colon is what makes the embed: [[Tasks]] links to the page Tasks."""
-        write_page(wiki_dir, "tasks", "# Tasks\n")
+        write_page(wiki_dir, "main/tasks", "# Tasks\n")
         for variant in ["[[Tasks]]\n", "[[tasks]]\n", "[[Tasks|my list]]\n", "[[tasksheet]]\n"]:
             html = preview(client, variant)
             assert "tasks-app" not in html and "wikilink" in html, variant
@@ -159,7 +159,7 @@ class TestTasksLinkRender:
 
 class TestNoPageField:
     def test_page_in_request_is_ignored(self, client, wiki_dir):
-        data = create_task(client, title="T", page="my-project").get_json()
+        data = create_task(client, title="T", page="main/my-project").get_json()
         assert "page" not in data
         resp = client.put(f"/api/tasks/{data['id']}", json={"page": "x"})
         assert resp.status_code == 200 and "page" not in resp.get_json()
@@ -171,10 +171,10 @@ class TestPageViewLink:
     def test_page_with_tasks_embed(self, client, wiki_dir):
         """A wiki page with [[tasks:]] renders the full task app."""
         create_task(client, title="Page task", tags=["test"])
-        (wiki_dir / "my-page.md").write_text(
+        (wiki_dir / "main/my-page.md").write_text(
             "# My Page\n\nSome text.\n\n[[tasks: tag=test]]\n", encoding="utf-8"
         )
-        resp = client.get("/page/my-page")
+        resp = client.get("/page/main/my-page")
         assert resp.status_code == 200
         body = resp.get_data(as_text=True)
         assert "tasks-app" in body
@@ -194,10 +194,10 @@ class TestPageViewLink:
     def test_tasks_embed_with_params(self, client, wiki_dir):
         """[[tasks: tag=work list=proj view=open group=person]] passes all data attrs."""
         make_list(client, "proj", headers=HOST)
-        (wiki_dir / "my-page.md").write_text(
+        (wiki_dir / "main/my-page.md").write_text(
             "# My Page\n\n[[tasks: tag=work list=proj view=open group=person]]\n", encoding="utf-8"
         )
-        resp = client.get("/page/my-page")
+        resp = client.get("/page/main/my-page")
         body = resp.get_data(as_text=True)
         assert 'data-init-tag="work"' in body
         assert 'data-init-list="proj"' in body
@@ -232,10 +232,11 @@ class TestPageViewLink:
 # ── The list switcher ───────────────────────────────────────────────────────────
 
 
-def git_log(wiki_dir):
-    """The wiki's commits' subjects, the latest first."""
+def git_log(wiki_dir, space=None):
+    """The subjects of the commits in a space (the signed-in user's own,
+    where their tasks and settings are, unless named), the latest first."""
     import subprocess
-    return subprocess.run(["git", "-C", str(wiki_dir), "log", "--format=%s"], capture_output=True, text=True, check=True).stdout.splitlines()
+    return subprocess.run(["git", "log", "--format=%s"], cwd=wiki_dir / (space or layout.own(settings.TEST_USER)), capture_output=True, text=True, check=True).stdout.splitlines()
 
 
 def places(html):
@@ -269,9 +270,9 @@ class TestListSwitcher:
 
     @staticmethod
     def wiki(client, wiki_dir):
-        list_page(client, wiki_dir, "tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
-        list_page(client, wiki_dir, "shop", "# Shopping\n\n[[tasks: list=shop keep=1]]\n")
-        list_page(client, wiki_dir, "gifts", "# Gifts\n\n[[tasks: list=gifts]]\n")
+        list_page(client, wiki_dir, "main/tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
+        list_page(client, wiki_dir, "main/shop", "# Shopping\n\n[[tasks: list=shop keep=1]]\n")
+        list_page(client, wiki_dir, "main/gifts", "# Gifts\n\n[[tasks: list=gifts]]\n")
 
     def get(self, client, url):
         return client.get(url, headers=HOST).get_data(as_text=True)
@@ -280,7 +281,7 @@ class TestListSwitcher:
         return [k for k, _, cur in places(self.get(client, url)) if cur]
 
     def test_nothing_to_switch_between_shows_no_switcher(self, client, wiki_dir):
-        write_page(wiki_dir, "work", "# Work\n\n[[tasks: tag=work]]\n")
+        write_page(wiki_dir, "main/work", "# Work\n\n[[tasks: tag=work]]\n")
         html = self.get(client, "/tasks")
         assert places(html) == [] and more(html) is None and "lists-more" not in html
         # The left column is there (empty), for the list a first one makes.
@@ -365,7 +366,7 @@ class TestListSwitcher:
         # A page that embeds a list shows the list; the switcher is /tasks's.
         self.wiki(client, wiki_dir)
         for slug in ("tasks", "shop"):
-            assert places(self.get(client, f"/page/{slug}")) == [], slug
+            assert places(self.get(client, f"/page/main/{slug}")) == [], slug
         html = client.post("/api/preview?page=shop", data=b"[[tasks: list=shop]]\n", headers=HOST).get_data(as_text=True)
         assert places(html) == []
 
@@ -374,19 +375,19 @@ class TestListSwitcher:
         # pill, named by the list, with the list's own view; no page title
         # on /tasks?list=.
         self.wiki(client, wiki_dir)
-        write_page(wiki_dir, "aaa-scratch", "# Scratch\n\n[[tasks: list=task]]\n")
+        write_page(wiki_dir, "main/aaa-scratch", "# Scratch\n\n[[tasks: list=task]]\n")
         html = self.get(client, "/tasks?list=task")
         assert [k for k, _, _ in places(html)] == ["mine", "inbox", "list:task"]
         assert self.current(client, "/tasks?list=task") == ["list:task"]
         assert re.search(r'data-init-view="(Today)?"', html)   # the list's view=today: its tab Today, where it has one
         assert "A separate list" not in html and "tasks-list-home" not in html
         foot = html.split('<div class="page-foot">', 1)[1].split("</div>", 1)[0]
-        assert re.findall(r'<li><a href="([^"]+)">', foot) == ["/page/tasks", "/page/aaa-scratch"]
+        assert re.findall(r'<li><a href="([^"]+)">', foot) == ["/page/main/tasks", "/page/main/aaa-scratch"]
 
     def test_a_pin_in_a_page_pins_nothing(self, client, wiki_dir):
         # Pins are of lists, and the user's own: pin= in an embed means nothing.
-        write_page(wiki_dir, "tasks", "# My tasks\n\n[[tasks: tag=me pin=1]]\n")
-        write_page(wiki_dir, "shop", "# Shopping\n\n[[tasks: list=shop pin=1]]\n")
+        write_page(wiki_dir, "main/tasks", "# My tasks\n\n[[tasks: tag=me pin=1]]\n")
+        write_page(wiki_dir, "main/shop", "# Shopping\n\n[[tasks: list=shop pin=1]]\n")
         make_list(client, "shop", headers=HOST)
         html = self.get(client, "/tasks")
         # Nothing pinned: the row is My tasks, the Inbox and More, which says All tasks.
@@ -409,8 +410,8 @@ class TestListSwitcher:
         # gifts is tester's own list (a shared one's tasks are in My tasks by
         # their assignee, so only one of your own is left out of it).
         list_page(client, wiki_dir, layout.own(settings.TEST_USER, "gifts"), "# Gifts\n\n[[tasks: list=gifts]]\n")
-        list_page(client, wiki_dir, "tasks", "# My tasks\n\n[[tasks: list=task view=today pin=default]]\n")
-        list_page(client, wiki_dir, "shop", "# Shopping\n\n[[tasks: list=shop keep=1 pin=1]]\n")
+        list_page(client, wiki_dir, "main/tasks", "# My tasks\n\n[[tasks: list=task view=today pin=default]]\n")
+        list_page(client, wiki_dir, "main/shop", "# Shopping\n\n[[tasks: list=shop keep=1 pin=1]]\n")
         assert client.post("/api/tasks/settings", json={"list": "private/gifts", "set": {"home": "off"}}, headers=HOST).status_code == 200
         today = date.today().isoformat()
         me = settings.TEST_USER   # a shared list's task is in My tasks by its assignee
@@ -439,7 +440,7 @@ class TestListSwitcher:
         assert 'data-init-view=""' in html and 'data-init-keep=""' in html and "data-new-tags" not in html
         assert "data-default-list" not in html and 'data-home="1"' in html and 'data-inbox-private="1"' in html   # tester's own Inbox
         # The Tasks link goes there and counts what it shows.
-        body = self.get(client, "/page/index")
+        body = self.get(client, "/page/main/index")
         assert 'href="/tasks?list=mine" class="module-link" data-module="tasks"' in body
         assert "data-tasks-list" not in body          # c t: the Inbox, no list
         data = client.get("/api/tasks/due-count?places=1").get_json()
@@ -491,8 +492,8 @@ class TestListSwitcher:
         # [[tasks: list=mine]]: My tasks for whoever looks, with the embed's own
         # view; its settings dialog writes the embed, not the user's My tasks.
         self.wiki(client, wiki_dir)
-        write_page(wiki_dir, "desk", "# Desk\n\n[[tasks: list=mine view=open]]\n")
-        html = self.get(client, "/page/desk")
+        write_page(wiki_dir, "main/desk", "# Desk\n\n[[tasks: list=mine view=open]]\n")
+        html = self.get(client, "/page/main/desk")
         assert 'data-init-mine="1" data-init-out=""' in html and 'data-init-view="open"' in html   # tester's: by assignment too
         assert "data-init-lists" not in html
         assert 'data-home="1"' in html                       # the phone's Task tab clicks its + New
@@ -501,7 +502,7 @@ class TestListSwitcher:
     def test_without_lists_my_tasks_is_all_tasks(self, client, wiki_dir):
         resp = client.get("/tasks?list=mine", headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"] == "/tasks"
-        assert 'href="/tasks" class="module-link" data-module="tasks"' in self.get(client, "/page/index")
+        assert 'href="/tasks" class="module-link" data-module="tasks"' in self.get(client, "/page/main/index")
 
     def test_each_place_has_its_counts(self, client, wiki_dir):
         self.wiki(client, wiki_dir)
@@ -583,8 +584,8 @@ class TestListSwitcher:
             assert [t["title"] for t in client.get(f"/api/tasks/export?list={name}", headers=HOST).get_json()["tasks"]] == ["Loose", "Loose too"]
         # On a page: an embed of the Inbox, with the embed's own params.
         for name in ("inbox", "none"):
-            write_page(wiki_dir, "loose", f"# Loose ends\n\n[[tasks: list={name} view=open]]\n")
-            page = self.get(client, "/page/loose")
+            write_page(wiki_dir, "main/loose", f"# Loose ends\n\n[[tasks: list={name} view=open]]\n")
+            page = self.get(client, "/page/main/loose")
             assert 'data-init-list="inbox"' in page and 'data-init-view="open"' in page and "There is no list" not in page, name
         # No list can be called so.
         for name in ("None", "Inbox", "#inbox", "Mine", "all"):
@@ -652,10 +653,11 @@ class TestListSwitcher:
         text = own_tasks_file(wiki_dir, "lists.json").read_text()      # pins are the user's own
         assert '"pinned": ["home", "work"]' in text
         # The list is the main space's, the pin tester's own: its own commit, after the list's.
-        assert git_log(wiki_dir)[:5] == ["Pin a new list", "Create list #work", "Create task", "Pin a new list", "Create list #home"]
+        assert git_log(wiki_dir)[:3] == ["Pin a new list", "Create task", "Pin a new list"]
+        assert git_log(wiki_dir, layout.MAIN)[:2] == ["Create list #work", "Create list #home"]
         # A list made where the page stays (the dialog that moves tasks) too.
         resp = client.post("/api/tasks/lists", json={"name": "later"}, headers=HOST)
-        assert resp.get_json() == {"ref": "later", "name": "later", "private": False, "space": "main", "space_title": "Wiki", "pinned": True,
+        assert resp.get_json() == {"ref": "later", "name": "later", "private": False, "space": "main", "space_title": "Wiki", "store": "main", "pinned": True,
                                    "owns": True}   # who makes a shared list owns it
         assert '"pinned": ["home", "work", "later"]' in own_tasks_file(wiki_dir, "lists.json").read_text()
 
@@ -692,15 +694,15 @@ class TestListBacklinks:
     """/tasks?list= lists the pages that embed the list as its Backlinks."""
 
     def test_the_pages_embedding_a_list(self, client, wiki_dir):
-        list_page(client, wiki_dir, "shop", "# Shopping\n\n[[tasks: list=shop keep=1]]\n")
-        write_page(wiki_dir, "kitchen", "# Kitchen\n\n[[tasks: list=Shop view=open]]\n")
-        write_page(wiki_dir, "code", "# Code\n\n```\n[[tasks: list=shop]]\n```\n")
-        write_page(wiki_dir, "work", "# Work\n\n[[tasks: tag=shop]]\n")
-        write_page(wiki_dir, "links", "# Links\n\n[[shop]]\n")
+        list_page(client, wiki_dir, "main/shop", "# Shopping\n\n[[tasks: list=shop keep=1]]\n")
+        write_page(wiki_dir, "main/kitchen", "# Kitchen\n\n[[tasks: list=Shop view=open]]\n")
+        write_page(wiki_dir, "main/code", "# Code\n\n```\n[[tasks: list=shop]]\n```\n")
+        write_page(wiki_dir, "main/work", "# Work\n\n[[tasks: tag=shop]]\n")
+        write_page(wiki_dir, "main/links", "# Links\n\n[[shop]]\n")
         html = client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)
         foot = html.split('<div class="page-foot">', 1)[1].split("</div>", 1)[0]
         assert 'id="backlinks"' in foot
-        assert re.findall(r'<li><a href="([^"]+)">([^<]*)</a>', foot) == [("/page/kitchen", "Kitchen"), ("/page/shop", "Shopping")]
+        assert re.findall(r'<li><a href="([^"]+)">([^<]*)</a>', foot) == [("/page/main/kitchen", "Kitchen"), ("/page/main/shop", "Shopping")]
         # The right column's copy and the breadcrumb's chip, as on a page.
         assert 'class="rail rail-context"' in html and 'data-id="backlinks"' in html
         assert '<a href="#backlinks" class="bl-count">← 2</a>' in html
@@ -710,9 +712,9 @@ class TestListBacklinks:
         # My tasks is no list's view: it names no pinned lists and has no
         # Backlinks, however many pages embed the lists whose tasks it shows.
         # Nor has the Inbox, which is no list a page could embed by a name of its own.
-        list_page(client, wiki_dir, "shop", "# Shopping\n\n[[tasks: list=shop pin=1]]\n")
-        list_page(client, wiki_dir, "kitchen", "# Kitchen\n\n[[tasks: list=shop view=open]]\n\n[[tasks: list=work]]\n")
-        write_page(wiki_dir, "desk", "# Desk\n\n[[tasks: list=mine]]\n\n[[tasks: list=inbox]]\n")
+        list_page(client, wiki_dir, "main/shop", "# Shopping\n\n[[tasks: list=shop pin=1]]\n")
+        list_page(client, wiki_dir, "main/kitchen", "# Kitchen\n\n[[tasks: list=shop view=open]]\n\n[[tasks: list=work]]\n")
+        write_page(wiki_dir, "main/desk", "# Desk\n\n[[tasks: list=mine]]\n\n[[tasks: list=inbox]]\n")
         for url in ("/tasks?list=mine", "/tasks?list=inbox"):
             html = client.get(url, headers=HOST).get_data(as_text=True)
             assert 'id="backlinks"' not in html and "bl-count" not in html, url
@@ -723,18 +725,18 @@ class TestListBacklinks:
         assert 'id="backlinks"' in html and "tasks-mine-line" not in html
 
     def test_no_list_no_backlinks(self, client, wiki_dir):
-        list_page(client, wiki_dir, "shop", "# Shopping\n\n[[tasks: list=shop]]\n")
+        list_page(client, wiki_dir, "main/shop", "# Shopping\n\n[[tasks: list=shop]]\n")
         for url in ("/tasks", "/tasks?list=nothing"):
             html = client.get(url, headers=HOST).get_data(as_text=True)
             assert 'id="backlinks"' not in html and "bl-count" not in html, url
 
     def test_sharing_mode_leaves_out_a_page_not_for_sharing(self, client, wiki_dir):
-        list_page(client, wiki_dir, "shop", "# Shopping\n\n[[tasks: list=shop]]\n")
-        write_page(wiki_dir, "zz-secret", "---\ntags: noshare\n---\n# Secret\n\n[[tasks: list=shop]]\n")
-        assert "/page/zz-secret" in client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)
+        list_page(client, wiki_dir, "main/shop", "# Shopping\n\n[[tasks: list=shop]]\n")
+        write_page(wiki_dir, "main/zz-secret", "---\ntags: noshare\n---\n# Secret\n\n[[tasks: list=shop]]\n")
+        assert "/page/main/zz-secret" in client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)
         client.set_cookie("zone-sharing", "1")
         html = client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)
-        assert "/page/zz-secret" not in html and "/page/shop" in html
+        assert "/page/main/zz-secret" not in html and "/page/main/shop" in html
 
 
 # ── The tasks a page brings along ───────────────────────────────────────────────
@@ -750,27 +752,27 @@ class TestInitialTasks:
     HTML, so the list draws without asking for them (js/taskdata.js)."""
 
     def test_a_page_with_a_list_brings_what_the_api_would_answer(self, client, wiki_dir):
-        write_page(wiki_dir, "plans", "# Plans\n")
-        a = create_task(client, title="Buy milk", description="see [[plans]]\nsoon\n\n- [ ] oat", tags=["shop"]).get_json()
+        write_page(wiki_dir, "main/plans", "# Plans\n")
+        a = create_task(client, title="Buy milk", description="see [[/main/plans]]\nsoon\n\n- [ ] oat", tags=["shop"]).get_json()
         create_task(client, title="No notes")
         client.post(f"/api/tasks/{a['id']}/comments", json={"text": "**called** Bob\nno answer"})   # a comment keeps its lines, notes don't
         done = create_task(client, title="Done already").get_json()
         client.put(f"/api/tasks/{done['id']}", json={"completed": True})
-        write_page(wiki_dir, "shop", "# Shop\n\n[[tasks: tag=shop]]\n\n[[tasks:]]\n")
+        write_page(wiki_dir, "main/shop", "# Shop\n\n[[tasks: tag=shop]]\n\n[[tasks:]]\n")
         tasks = client.get("/api/tasks", headers=HOST).get_json()
         assert sorted(t["title"] for t in tasks) == ["Buy milk", "No notes"]
         texts = {"notes": [t["description"] for t in tasks if t["description"]],
                  "comments": [c["text"] for t in tasks for c in t["comments"]]}
         html = client.post("/api/render-notes", json=texts, headers=HOST).get_json()
         del html["marks"]   # for a preview's ticks: the page's block has no preview
-        assert 'href="/page/plans"' in html["notes"][0] and "<strong>called</strong>" in html["comments"][0]
+        assert 'href="/page/main/plans"' in html["notes"][0] and "<strong>called</strong>" in html["comments"][0]
         # Once a page, whatever its lists show, and on /tasks.
         # With them the word of these tasks, as GET /api/tasks answers it.
         word = client.get("/api/tasks", headers=HOST).headers["Zone-Tasks"]
         # My tasks' order, until ranked there the lists' (a new task on top).
         order = [t["id"] for t in sorted(tasks, key=lambda t: t["sort_order"])]
         assert [t["title"] for t in sorted(tasks, key=lambda t: t["sort_order"])] == ["No notes", "Buy milk"]
-        for url in ("/page/shop", "/tasks", "/tasks?tag=shop"):
+        for url in ("/page/main/shop", "/tasks", "/tasks?tag=shop"):
             assert initial_tasks(client.get(url, headers=HOST).get_data(as_text=True)) == [{"word": word, "order": order, "tasks": tasks, **html, "people": {"me": settings.TEST_USER, "users": [settings.TEST_USER]}}], url
 
     def test_a_page_brings_the_tasks_its_lists_show_and_no_others(self, client, wiki_dir):
@@ -793,13 +795,13 @@ class TestInitialTasks:
         # A page: what any of its lists shows; a list that isn't there adds nothing.
         write_page(wiki_dir, layout.own(settings.TEST_USER, "two"), "[[tasks: list=private/shop]]\n\n[[tasks: list=private/work]]\n\n[[tasks: list=nope]]\n")
         assert titles(f"/page/{layout.own(settings.TEST_USER, "two")}") == ["Milk", "Report"]
-        write_page(wiki_dir, "mixed", "[[tasks: list=shop]]\n\n[[tasks: tag=x]]\n")
-        assert titles("/page/mixed") == ["Later", "Loose", "Milk", "Report"]
+        write_page(wiki_dir, "main/mixed", "[[tasks: list=shop]]\n\n[[tasks: tag=x]]\n")
+        assert titles("/page/main/mixed") == ["Later", "Loose", "Milk", "Report"]
         # lists= is no embed's (until 2026-11 the Pinned view's params said it):
         # several lists as one are a request's, ?lists= below.
-        write_page(wiki_dir, "several", "[[tasks: lists=shop|work]]\n")
-        assert titles("/page/several") == ["Later", "Loose", "Milk", "Report"]
-        assert "data-init-lists" not in client.get("/page/several", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/several", "[[tasks: lists=shop|work]]\n")
+        assert titles("/page/main/several") == ["Later", "Loose", "Milk", "Report"]
+        assert "data-init-lists" not in client.get("/page/main/several", headers=HOST).get_data(as_text=True)
         # The route a list loads from later.
         api = lambda q: sorted(t["title"] for t in client.get("/api/tasks" + q, headers=HOST).get_json())
         assert api("?list=private/shop") == ["Milk"] and api("?list=inbox") == ["Loose"] and api("?lists=private/shop|private/work") == ["Milk", "Report"]
@@ -821,16 +823,16 @@ class TestInitialTasks:
         assert sorted(title.values()) == ["Loose", "Milk", "Report"] and [title[i] for i in got["order"]] == ["Loose", "Report", "Milk"]
 
     def test_no_tasks(self, client, wiki_dir):
-        write_page(wiki_dir, "shop", "# Shop\n\n[[tasks:]]\n")
-        [block] = initial_tasks(client.get("/page/shop", headers=HOST).get_data(as_text=True))
+        write_page(wiki_dir, "main/shop", "# Shop\n\n[[tasks:]]\n")
+        [block] = initial_tasks(client.get("/page/main/shop", headers=HOST).get_data(as_text=True))
         assert block.pop("word") == client.get("/api/tasks/due-count", headers=HOST).headers["Zone-Tasks"]
         assert block == {"order": [], "tasks": [], "notes": [], "comments": [], "people": {"me": settings.TEST_USER, "users": [settings.TEST_USER]}}
 
     def test_a_tasks_text_does_not_end_the_block(self, client, wiki_dir):
         evil = '</script><script src="/x.js"></script><!-- & <b>'
         create_task(client, title=evil, description=evil, tags=["t"])
-        write_page(wiki_dir, "shop", "# Shop\n\n[[tasks:]]\n")
-        html = client.get("/page/shop", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/shop", "# Shop\n\n[[tasks:]]\n")
+        html = client.get("/page/main/shop", headers=HOST).get_data(as_text=True)
         block = html.split('class="tasks-initial">', 1)[1].split("</script>", 1)[0]
         assert "<" not in block and ">" not in block and "&" not in block
         (data,) = initial_tasks(html)
@@ -841,10 +843,10 @@ class TestInitialTasks:
         # raw HTML could take; and a page's raw HTML makes no <script>, so a
         # data block of its own before the list shows as text.
         create_task(client, title="Buy milk", tags=["t"])
-        write_page(wiki_dir, "shop", "# Shop\n\n"
+        write_page(wiki_dir, "main/shop", "# Shop\n\n"
                    '<script type="application/json" id="tasks-initial">{"tasks": []}</script>\n\n'
                    "No list called nope: [[tasks: list=nope]]\n\n[[tasks: tag=t]]\n\n[[tasks:]]\n")
-        html = client.get("/page/shop", headers=HOST).get_data(as_text=True)
+        html = client.get("/page/main/shop", headers=HOST).get_data(as_text=True)
         assert html.count("<script") == html.count("</script>") and len(initial_tasks(html)) == 1
         assert re.search(r'<div class="tasks-app" id="tasks-app-1"[^>]*><script type="application/json" '
                          r'class="tasks-initial">', html)
@@ -857,8 +859,8 @@ class TestInitialTasks:
 
     def test_only_a_page_view_with_a_list(self, client, wiki_dir):
         create_task(client, title="Buy milk")
-        write_page(wiki_dir, "plain", "# Plain\n\nNo list here.\n")
-        assert "tasks-initial" not in client.get("/page/plain", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/plain", "# Plain\n\nNo list here.\n")
+        assert "tasks-initial" not in client.get("/page/main/plain", headers=HOST).get_data(as_text=True)
         # A preview's list starts later: it asks the server.
         html = preview(client, "[[tasks:]]\n")
         assert "tasks-app" in html and "tasks-initial" not in html

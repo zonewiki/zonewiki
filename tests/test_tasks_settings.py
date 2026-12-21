@@ -17,10 +17,10 @@ def save(client, **body):
 class TestListSettings:
     def test_a_page_view_has_the_settings_and_names_where_its_params_are(self, client, wiki_dir):
         make_list(client, "shop", headers=HOST)
-        html = rendered(client, wiki_dir, "[[tasks: tag=a]]\n\n[[tasks: list=shop  view=open]]\n", slug="lists")
-        assert 'data-settings-page="lists" data-settings-index="0" data-settings-raw="tag=a" data-settings-embed="1">' in html
+        html = rendered(client, wiki_dir, "[[tasks: tag=a]]\n\n[[tasks: list=shop  view=open]]\n", slug="main/lists")
+        assert 'data-settings-page="main/lists" data-settings-index="0" data-settings-raw="tag=a" data-settings-embed="1">' in html
         # An embed of a list: the page's own params, and the list whose settings are its own.
-        assert ('data-settings-page="lists" data-settings-index="1" data-settings-raw="list=shop  view=open" '
+        assert ('data-settings-page="main/lists" data-settings-index="1" data-settings-raw="list=shop  view=open" '
                 'data-settings-embed="1" data-settings-list="shop" data-settings-list-set="{}">') in html   # no home: a shared list is in My tasks by assignee
         assert 'id="task-settings-modal"' in html and 'id="task-settings-modal-1"' in html
         # The list's ⋯ menu opens it (List settings…, then Export, Import…); the toolbar has no gear.
@@ -33,7 +33,7 @@ class TestListSettings:
         assert "task-more-btn" not in html and "task-import" not in html
 
     def test_tasks_page_all_and_a_list(self, client, wiki_dir):
-        list_page(client, wiki_dir, "shopping", "# Shopping\n\ntext\n\n[[tasks: tag=x]]\n\n[[tasks: list=shop keep=1 pin=1]]\n")
+        list_page(client, wiki_dir, "main/shopping", "# Shopping\n\ntext\n\n[[tasks: tag=x]]\n\n[[tasks: list=shop keep=1 pin=1]]\n")
         html = client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)
         # A list: its own settings (no page's), and how the user pinned it.
         assert ('data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-list="shop" '
@@ -76,8 +76,8 @@ class TestViewAndGroup:
 class TestSave:
     def test_rewrites_the_embed_and_nothing_else(self, client, wiki_dir):
         text = "# Lists\n\n```\n[[tasks: tag=code]]\n```\n\n[[tasks: tag=a]]\n\nBetween.\n\n[[tasks: tag=shop keep=1]]\n"
-        path = write_page(wiki_dir, "lists", text)
-        resp = save(client, page="lists", index=1, was="tag=shop keep=1",
+        path = write_page(wiki_dir, "main/lists", text)
+        resp = save(client, page="main/lists", index=1, was="tag=shop keep=1",
                     set={"view": "open", "group": "none", "assignee": "me"})
         assert resp.status_code == 200 and resp.get_json() == {"ok": True}
         assert path.read_text() == text.replace(
@@ -85,39 +85,39 @@ class TestSave:
         # What the tasks shown are isn't the page's to say: a new task's tags
         # are All tasks' here, its tabs' names and WIP limits All tasks' tabs'.
         for own in ({"limit": "5"}, {"labels": "To_buy,Cart"}, {"new": "weekly"}):
-            assert save(client, page="lists", index=1, was="tag=shop keep=1 assignee=me view=open group=none", set=own).status_code == 400
+            assert save(client, page="main/lists", index=1, was="tag=shop keep=1 assignee=me view=open group=none", set=own).status_code == 400
         registry = wiki_dir / layout.lists_file()
         old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
         registry.write_text(json.dumps({**old, "all_tabs": tabs_of_labels("To_buy,Cart", "5")}))
-        html = client.get("/page/lists", headers=HOST).get_data(as_text=True)
+        html = client.get("/page/main/lists", headers=HOST).get_data(as_text=True)
         assert ">To buy</button>" in html and ">Cart</button>" in html and 'data-tab-limit="5"' in html
 
     def test_an_empty_value_takes_the_param_out(self, client, wiki_dir):
-        path = write_page(wiki_dir, "lists", "[[tasks: tag=a view=open group=day]]\n")
-        assert save(client, page="lists", index=0, was="tag=a view=open group=day", set={"view": "", "group": ""}).status_code == 200
+        path = write_page(wiki_dir, "main/lists", "[[tasks: tag=a view=open group=day]]\n")
+        assert save(client, page="main/lists", index=0, was="tag=a view=open group=day", set={"view": "", "group": ""}).status_code == 200
         assert path.read_text() == "[[tasks: tag=a]]\n"
 
     def test_a_changed_page_is_refused(self, client, wiki_dir):
-        path = write_page(wiki_dir, "lists", "[[tasks: tag=a]]\n")
-        resp = save(client, page="lists", index=0, was="tag=b", set={"view": "open"})
+        path = write_page(wiki_dir, "main/lists", "[[tasks: tag=a]]\n")
+        resp = save(client, page="main/lists", index=0, was="tag=b", set={"view": "open"})
         assert resp.status_code == 409 and "Reload" in resp.get_json()["error"]
-        assert save(client, page="lists", index=3, was="", set={"view": "open"}).status_code == 409
+        assert save(client, page="main/lists", index=3, was="", set={"view": "open"}).status_code == 409
         assert path.read_text() == "[[tasks: tag=a]]\n"
 
     def test_bad_values_and_pages(self, client, wiki_dir):
-        path = write_page(wiki_dir, "lists", "[[tasks:]]\n")
+        path = write_page(wiki_dir, "main/lists", "[[tasks:]]\n")
         # (pin is no param: a pin is the user's, of a list.)
         for bad in ({"limit": "5"}, {"tag": "a]] x"}, {"keep": "1"}, {"list": "other"}, {"plan": "off"}, {"view": "focus"}, {"group": "week"}, {"pin": "1"}):
-            resp = save(client, page="lists", index=0, was="", set=bad)
+            resp = save(client, page="main/lists", index=0, was="", set=bad)
             assert resp.status_code == 400 and resp.get_json()["error"], bad
-        assert save(client, page="nope", index=0, was="", set={"view": "open"}).status_code == 404
-        assert save(client, page="../x", index=0, was="", set={"view": "open"}).status_code == 404
+        assert save(client, page="main/nope", index=0, was="", set={"view": "open"}).status_code == 404
+        assert save(client, page="main/../x", index=0, was="", set={"view": "open"}).status_code == 404
         assert path.read_text() == "[[tasks:]]\n"
 
     def test_a_list_keeps_its_settings_in_the_registry(self, client, wiki_dir):
         make_list(client, "shop", headers=HOST)
         text = "# Lists\n\n[[tasks: list=shop view=open]]\n"
-        path = write_page(wiki_dir, "lists", text)
+        path = write_page(wiki_dir, "main/lists", text)
         resp = save(client, list="Shop", set={"keep": "yes", "new": "#weekly", "group": "none"})
         assert resp.status_code == 200 and resp.get_json() == {"ok": True}
         # Its tabs' names and limits are its tabs', saved as a set.
@@ -129,11 +129,11 @@ class TestSave:
                 f'"owners": ["{settings.TEST_USER}"], "tabs": [\n') in registry.read_text()
         assert path.read_text() == text             # no page is written
         # Wherever the list shows: its page, with the page's own tab, and /tasks?list=.
-        for url in ("/page/lists", "/tasks?list=shop"):
+        for url in ("/page/main/lists", "/tasks?list=shop"):
             html = client.get(url, headers=HOST).get_data(as_text=True)
             assert ">To buy</button>" in html and ">Cart</button>" in html, url
             assert 'data-tab-limit="5"' in html and 'data-init-keep="1"' in html and 'data-new-tags="weekly"' in html, url
-        html = client.get("/page/lists", headers=HOST).get_data(as_text=True)
+        html = client.get("/page/main/lists", headers=HOST).get_data(as_text=True)
         assert 'data-init-view="open" data-init-group="none"' in html
         # "" takes a setting out; hiding in sharing mode is one too.
         assert save(client, list="shop", set={"new": "", "noshare": "1"}).status_code == 200
@@ -232,12 +232,12 @@ def test_a_save_is_one_commit(client, git_wiki_dir):
     import subprocess
 
     def log():
-        return subprocess.run(["git", "log", "--format=%s", "--name-only"], cwd=git_wiki_dir, capture_output=True,
+        return subprocess.run(["git", "log", "--format=%s", "--name-only"], cwd=git_wiki_dir / layout.MAIN, capture_output=True,
                               text=True, check=True, env=settings.GIT_ENV).stdout.split()
 
-    write_page(git_wiki_dir, "lists", "[[tasks: tag=a]]\n")
-    assert save(client, page="lists", index=0, was="tag=a", set={"group": "none"}).status_code == 200
-    assert " ".join(log()).startswith("Change the task list's settings on lists lists.md")
+    write_page(git_wiki_dir, "main/lists", "[[tasks: tag=a]]\n")
+    assert save(client, page="main/lists", index=0, was="tag=a", set={"group": "none"}).status_code == 200
+    assert " ".join(log()).startswith("Change the task list's settings on main/lists lists.md")
     assert save(client, all=True, was="", set={"group": "none"}).status_code == 200
     assert " ".join(log()).startswith("Change the settings of All tasks _tasks/lists.json")
     make_list(client, "shop", headers=HOST)
@@ -245,5 +245,5 @@ def test_a_save_is_one_commit(client, git_wiki_dir):
     assert " ".join(log()).startswith("Change the settings of list #shop _tasks/lists.json Create list #shop _tasks/lists.json")
     # Nothing changed: nothing written, no commit.
     head = log()
-    assert save(client, page="lists", index=0, was="tag=a group=none", set={"group": "none"}).status_code == 200
+    assert save(client, page="main/lists", index=0, was="tag=a group=none", set={"group": "none"}).status_code == 200
     assert log() == head

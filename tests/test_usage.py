@@ -81,10 +81,10 @@ class TestWhoSeesIt:
 
     def test_a_visitor_of_a_public_wiki_is_sent_to_sign_in(self, client, users, monkeypatch):
         monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
-        assert client.get("/page/index", headers=HOST).status_code == 200   # a visitor reads
+        assert client.get("/page/main/index", headers=HOST).status_code == 200   # a visitor reads
         resp = client.get("/usage", headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"].startswith("/login")
-        assert "/usage" not in client.get("/page/index", headers=HOST).get_data(as_text=True)
+        assert "/usage" not in client.get("/page/main/index", headers=HOST).get_data(as_text=True)
 
 class TestWhatIsCounted:
 
@@ -97,12 +97,12 @@ class TestWhatIsCounted:
     def test_views_searches_and_changes_by_people(self, client, users, wiki_dir):
         login(client, "bob")
         for _ in range(3):
-            assert client.get("/page/index", headers=HOST).status_code == 200
-        assert client.get("/page/spaces/~/alice/diary", headers=HOST).status_code != 200   # not shown: not counted
+            assert client.get("/page/main/index", headers=HOST).status_code == 200
+        assert client.get("/page/~/alice/home/diary", headers=HOST).status_code != 200   # not shown: not counted
         assert client.get("/api/search?q=welcome", headers=HOST).status_code == 200
         assert client.get("/search?q=welcome", headers=HOST).status_code == 200
         assert client.get("/api/search?q=", headers=HOST).status_code == 200          # nothing asked
-        assert client.post("/edit/index", data={"content": "# Home\n\nChanged.\n"}, headers=HOST).status_code == 302
+        assert client.post("/edit/main/index", data={"content": "# Home\n\nChanged.\n"}, headers=HOST).status_code == 302
         assert client.post("/api/tasks", json={"title": "Buy milk"}, headers=HOST).status_code in (200, 201)
         counts = sums(page(login(client, "alice")))
         assert counts["Pages shown"] == [3, 3, 3]
@@ -113,8 +113,8 @@ class TestWhatIsCounted:
         assert counts["Sign-ins"] == [2, 2, 2] and counts["People active"] == [2, 2, 2]
 
     def test_what_an_assistant_does(self, client, users, wiki_dir):
-        tool(client, "read_page", slug="index")
-        tool(client, "write_page", slug="from-claude", content="# From Claude\n", summary="Add a page")
+        tool(client, "read_page", slug="main/index")
+        tool(client, "write_page", slug="main/from-claude", content="# From Claude\n", summary="Add a page")
         text = page(login(client, "alice"))
         counts = sums(text)
         assert counts["Calls by assistants"] == [2, 2, 2]
@@ -125,7 +125,7 @@ class TestWhatIsCounted:
 
     def test_the_days_table_has_today(self, client, users):
         login(client, "bob")
-        client.get("/page/index", headers=HOST)
+        client.get("/page/main/index", headers=HOST)
         text = page(login(client, "alice"))
         days = re.search(r'<table class="usage-table usage-days">(.*?)</table>', text, re.S).group(1)
         row = re.search(rf'<tr><th scope="row"><time datetime="{today()}">{today()}</time></th>(.*?)</tr>', days).group(1)
@@ -134,10 +134,10 @@ class TestWhatIsCounted:
 
     def test_with_git_a_change_is_a_commit(self, git_wiki_dir, client, users):
         login(client, "bob")
-        same = (git_wiki_dir / "index.md").read_text()
-        assert client.post("/edit/index", data={"content": same}, headers=HOST).status_code == 302   # nothing changed
-        assert client.post("/edit/index", data={"content": "# Home\n\nChanged.\n"}, headers=HOST).status_code == 302
-        tool(client, "append_to_page", slug="index", content="A line.", summary="Add a line")
+        same = (git_wiki_dir / "main/index.md").read_text()
+        assert client.post("/edit/main/index", data={"content": same}, headers=HOST).status_code == 302   # nothing changed
+        assert client.post("/edit/main/index", data={"content": "# Home\n\nChanged.\n"}, headers=HOST).status_code == 302
+        tool(client, "append_to_page", slug="main/index", content="A line.", summary="Add a line")
         counts = sums(page(login(client, "alice")))
         assert counts["Changes to pages"] == [1, 1, 1] and counts["Changes by assistants"] == [1, 1, 1]
 
@@ -190,6 +190,6 @@ class TestTheFiles:
     def test_they_stay_out_of_git(self, git_wiki_dir, client, users):
         login(client, "bob")
         assert (git_wiki_dir / ".zone" / "usage" / "counts.json").exists()
-        out = subprocess.run(["git", "status", "--porcelain", "--ignored=no"], cwd=git_wiki_dir, env=settings.GIT_ENV,
+        out = subprocess.run(["git", "status", "--porcelain", "--ignored=no"], cwd=git_wiki_dir / "main", env=settings.GIT_ENV,
                              capture_output=True, text=True, check=True).stdout
         assert ".zone" not in out

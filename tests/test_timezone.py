@@ -43,7 +43,7 @@ class TestTheDay:
     def test_a_name_that_is_no_timezone_is_refused(self, monkeypatch, client, wiki_dir):
         monkeypatch.setattr(settings, "CONFIG_FILE", "timezone = Mars/Olympus\n")
         with pytest.raises(RuntimeError, match="didn't start"):
-            client.get("/page/index", headers=HOST)
+            client.get("/page/main/index", headers=HOST)
         assert "Mars/Olympus isn't a timezone" in client.live.log.read_text()
 
 
@@ -51,24 +51,24 @@ class TestGit:
 
     def test_commits_and_history_are_in_the_wikis_time(self, monkeypatch, client, git_wiki_dir):
         monkeypatch.setattr(settings, "CONFIG_FILE", f"timezone = {EAST}\n")
-        resp = client.post("/edit/clock", data={"content": "# Clock\n\nTick.\n"}, headers=HOST)
+        resp = client.post("/edit/main/clock", data={"content": "# Clock\n\nTick.\n"}, headers=HOST)
         assert resp.status_code in (200, 302, 303), resp.get_data(as_text=True)
-        git = lambda *a: subprocess.run(["git", *a], cwd=git_wiki_dir, capture_output=True, text=True,  # noqa: E731
+        git = lambda *a: subprocess.run(["git", *a], cwd=git_wiki_dir / "main", capture_output=True, text=True,  # noqa: E731
                                         env=settings.GIT_ENV).stdout.strip()
         assert git("log", "-1", "--format=%ad", "--date=format:%z", "--", "clock.md") == "+1400"
         at = datetime.fromtimestamp(int(git("log", "-1", "--format=%at", "--", "clock.md")), ZoneInfo(EAST))
-        page = client.get("/history/clock", headers=HOST).get_data(as_text=True)
+        page = client.get("/history/main/clock", headers=HOST).get_data(as_text=True)
         assert at.strftime("%Y-%m-%d %H:%M") in page
 
     def test_an_older_commit_reads_in_the_wikis_time_too(self, monkeypatch, client, git_wiki_dir):
         """A commit made elsewhere, or before the setting, carries another
         offset: history shows it in the wiki's time all the same."""
-        write_page(git_wiki_dir, "old", "# Old\n")
+        write_page(git_wiki_dir, "main/old", "# Old\n")
         env = {**settings.GIT_ENV, "GIT_AUTHOR_DATE": "2026-03-01T12:00:00+0000", "GIT_COMMITTER_DATE": "2026-03-01T12:00:00+0000"}
-        subprocess.run(["git", "add", "old.md"], cwd=git_wiki_dir, check=True, env=env)
-        subprocess.run(["git", "commit", "-qm", "Old"], cwd=git_wiki_dir, check=True, env=env)
+        subprocess.run(["git", "add", "old.md"], cwd=git_wiki_dir / "main", check=True, env=env)
+        subprocess.run(["git", "commit", "-qm", "Old"], cwd=git_wiki_dir / "main", check=True, env=env)
         monkeypatch.setattr(settings, "CONFIG_FILE", f"timezone = {EAST}\n")
-        page = client.get("/history/old", headers=HOST).get_data(as_text=True)
+        page = client.get("/history/main/old", headers=HOST).get_data(as_text=True)
         assert "2026-03-02 02:00" in page and "2026-03-01 12:00" not in page
 
 

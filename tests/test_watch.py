@@ -55,7 +55,7 @@ def watched_rows(client, **query):
     rows = []
     for cls, row in re.findall(r'<li class="hist-row changes-row( changes-row-new)?">(.*?)</li>', resp.get_data(as_text=True), re.S):
         what = re.search(r'<span class="changes-what">(?:<span class="changes-new"[^>]*>new</span> )?([^<]*)', row).group(1)
-        pages = re.findall(r'<a href="/diff/[^"]*">([^<]*)</a>', row)
+        pages = re.findall(r'<a href="/diff/main/[^"]*">([^<]*)</a>', row)
         rows.append((what.strip(), bool(cls), pages))
     return rows
 
@@ -87,35 +87,35 @@ def tool(client, name, token="alice-token", **args):
 def test_watch_and_unwatch_are_the_users_and_no_commit(alice, wiki_dir):
     save(alice, "roadmap", "# Roadmap\n\nQ1.\n")
     before = commit_messages(wiki_dir)
-    page = alice.get("/page/roadmap", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/main/roadmap", headers=HOST).get_data(as_text=True)
     assert 'action="/watch"' in page and ">Watch</button>" in page
-    resp = watch(alice, page="roadmap")
-    assert resp.status_code == 303 and resp.headers["Location"] == "/page/roadmap"
+    resp = watch(alice, page="main/roadmap")
+    assert resp.status_code == 303 and resp.headers["Location"] == "/page/main/roadmap"
     assert list(kept(wiki_dir, "alice")["watch"]) == ["roadmap"]
-    page = alice.get("/page/roadmap", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/main/roadmap", headers=HOST).get_data(as_text=True)
     assert ">Unwatch</button>" in page
     # The row above the title says so too, and unwatches at a click; the editor's doesn't.
     row = file_row(page)
     assert 'class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">👁 Watching</button>' in row and 'name="page" value="roadmap"' in row and 'name="on" value="0"' in row
-    assert "page-watched" not in file_row(alice.get("/edit/roadmap", headers=HOST).get_data(as_text=True))
+    assert "page-watched" not in file_row(alice.get("/edit/main/roadmap", headers=HOST).get_data(as_text=True))
     assert commit_messages(wiki_dir) == before                   # nothing in the wiki changed
     assert "roadmap" not in (wiki_dir / "roadmap.md").read_text().replace("# Roadmap", "")
     assert watching(wiki_dir, "bob") is None                         # hers alone
     # Listed with the watched changes, where it is unwatched too.
     listed = alice.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
-    assert "You watch 1 thing" in listed and '<a href="/page/roadmap">roadmap</a>' in listed
-    assert watch(alice, on=False, page="roadmap", back="/changes?watched=1").headers["Location"] == "/changes?watched=1"
+    assert "You watch 1 thing" in listed and '<a href="/page/main/roadmap">roadmap</a>' in listed
+    assert watch(alice, on=False, page="main/roadmap", back="/changes?watched=1").headers["Location"] == "/changes?watched=1"
     assert watching(wiki_dir, "alice") is None                       # gone with the last watch
-    page = alice.get("/page/roadmap", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/main/roadmap", headers=HOST).get_data(as_text=True)
     assert ">Watch</button>" in page and "page-watched" not in page
     # Back only to Zonewiki.
-    assert watch(alice, page="roadmap", back="https://evil.example/").headers["Location"] == "/page/roadmap"
+    assert watch(alice, page="main/roadmap", back="https://evil.example/").headers["Location"] == "/page/main/roadmap"
 
 
 def test_someone_elses_change_is_news_until_you_look(alice, wiki_dir):
     save(alice, "roadmap", "# Roadmap\n\nQ1.\n")
     save(alice, "other", "# Other\n")
-    watch(alice, page="roadmap")
+    watch(alice, page="main/roadmap")
     assert count(alice) == 0                                     # what was there before is no news
     save(alice, "roadmap", "# Roadmap\n\nQ1, Q2.\n")
     assert count(alice) == 0                                     # her own change is none either
@@ -128,20 +128,20 @@ def test_someone_elses_change_is_news_until_you_look(alice, wiki_dir):
     assert all(pages == ["roadmap"] for _, _, pages in rows)     # only the page she watches
     assert [new for _, new, _ in rows[1:]] == [False] * (len(rows) - 1)
     # The top bar's bell says so on every page, and Updates lists it: who, and what the change did.
-    home = alice.get("/page/index", headers=HOST).get_data(as_text=True)
+    home = alice.get("/page/main/index", headers=HOST).get_data(as_text=True)
     assert '<span class="top-updates-count menu-count">1</span>' in home
     assert 'class="menu-watched">Watched pages</a>' in home and "top-user-new" not in home     # no count of its own
-    assert updates_rows(alice) == [("Roadmap", "bob", "/page/roadmap")]
+    assert updates_rows(alice) == [("Roadmap", "bob", "/page/main/roadmap")]
     assert bell(alice) == 1
     # bob has no news of his own change, and watches nothing.
     login(alice, "bob")
     assert count(alice) == 0 and watched_rows(alice) == []
     login(alice, "alice")
     # She opens the page: read.
-    assert alice.get("/page/roadmap", headers=HOST).status_code == 200
+    assert alice.get("/page/main/roadmap", headers=HOST).status_code == 200
     assert count(alice) == 0
     assert watched_rows(alice)[0] == ("Update roadmap", False, ["roadmap"])
-    home = alice.get("/page/index", headers=HOST).get_data(as_text=True)
+    home = alice.get("/page/main/index", headers=HOST).get_data(as_text=True)
     assert '<span class="top-updates-count menu-count" hidden></span>' in home
     assert updates_rows(alice) == [] and bell(alice) == 0
     assert "You're all caught up." in alice.get("/updates", headers=HOST).get_data(as_text=True)
@@ -164,7 +164,7 @@ def test_the_diff_of_the_last_change_and_mark_all_read(alice, wiki_dir):
     assert count(alice) == 2
     listed = alice.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     assert 'id="watch-read-btn"' in listed
-    diffs = re.findall(r'<a href="(/diff/a/[0-9a-f]+)">a</a>', listed)
+    diffs = re.findall(r'<a href="(/diff/main/a/[0-9a-f]+)">a</a>', listed)
     # What an older change did is no look at the page as it is; the last one's is.
     assert alice.get(diffs[1], headers=HOST).status_code == 200
     assert count(alice) == 2
@@ -186,7 +186,7 @@ def test_a_watched_folder_has_its_pages_and_those_made_later(alice, wiki_dir):
     assert list(kept(wiki_dir, "alice")["watch"]) == ["projects/"]
     assert "You watch <code>projects/</code>" in alice.get("/changes?under=projects", headers=HOST).get_data(as_text=True)
     # The page says it is watched with its folder.
-    page = alice.get("/page/projects/leaf", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/main/projects/leaf", headers=HOST).get_data(as_text=True)
     assert '<a role="menuitem" class="menu-watch" href="/changes?watched=1" title="You watch the folder projects/, and this page with it">Watched with projects/</a>' in page
     row = file_row(page)
     assert '<a class="page-watched" href="/changes?watched=1" title="You watch the folder projects/, and this page with it">👁 Watched with projects/</a>' in row
@@ -198,7 +198,7 @@ def test_a_watched_folder_has_its_pages_and_those_made_later(alice, wiki_dir):
     assert {tuple(pages) for _, new, pages in watched_rows(alice) if new} == {("projects/leaf",), ("projects/new/tree",)}
     # Within a folder of the watched one, the watched changes are that folder's.
     assert [pages for _, _, pages in watched_rows(alice, under="projects/new")] == [["projects/new/tree"]]
-    assert alice.get("/page/projects/leaf", headers=HOST).status_code == 200
+    assert alice.get("/page/main/projects/leaf", headers=HOST).status_code == 200
     assert count(alice) == 1
     watch(alice, on=False, folder="projects")
     assert count(alice) == 0 and watching(wiki_dir, "alice") is None
@@ -207,19 +207,19 @@ def test_a_watched_folder_has_its_pages_and_those_made_later(alice, wiki_dir):
 def test_a_watch_follows_a_rename_and_a_folders_move(alice, wiki_dir):
     save(alice, "roadmap", "# Roadmap\n")
     save(alice, "projects/leaf", "# Leaf\n")
-    watch(alice, page="roadmap")
-    watch(alice, page="projects/leaf")
+    watch(alice, page="main/roadmap")
+    watch(alice, page="main/projects/leaf")
     watch(alice, folder="projects")
     login(alice, "bob")
-    assert alice.post("/rename/roadmap", data={"new_name": "plans/roadmap"}, headers=HOST).status_code == 302
-    text, err = tool(alice, "rename_page", token="bob-token", slug="projects/", new_slug="work")
+    assert alice.post("/rename/main/roadmap", data={"new_name": "plans/roadmap"}, headers=HOST).status_code == 302
+    text, err = tool(alice, "rename_page", token="bob-token", slug="main/projects/", new_slug="work")
     assert not err, text
     login(alice, "alice")
     assert sorted(kept(wiki_dir, "alice")["watch"]) == ["plans/roadmap", "work/", "work/leaf"]
     # The move itself is bob's change of the pages: news, where they are now.
     assert count(alice) == 2
-    assert alice.get("/page/plans/roadmap", headers=HOST).status_code == 200
-    assert alice.get("/page/work/leaf", headers=HOST).status_code == 200
+    assert alice.get("/page/main/plans/roadmap", headers=HOST).status_code == 200
+    assert alice.get("/page/main/work/leaf", headers=HOST).status_code == 200
     assert count(alice) == 0
     as_user(alice, "bob", "plans/roadmap", "# Roadmap\n\nMoved and changed.\n")
     assert count(alice) == 1
@@ -233,14 +233,14 @@ def test_a_folders_move_carries_the_watches_of_what_moved(alice, wiki_dir):
     save(alice, "projects/deep/down/root", "# Root\n")
     save(alice, "projects/page/one", "# One\n")                 # a folder named as the route is
     save(alice, "projects/gone", "# Gone\n")
-    watch(alice, page="projects/gone")
+    watch(alice, page="main/projects/gone")
     as_user(alice, "bob", "projects/gone", "# Gone\n\nChanged.\n")
-    assert alice.get("/page/projects/gone", headers=HOST).status_code == 200    # seen
+    assert alice.get("/page/main/projects/gone", headers=HOST).status_code == 200    # seen
     for folder in ("projects", "projects/deep", "projects/deep/down", "projects/page", "projects/later", "projects/deep/later",
                    "elsewhere"):
         assert watch(alice, folder=folder).status_code == 303
-    assert alice.post("/delete/projects/gone", headers=HOST).status_code in (200, 302)
-    text, err = tool(alice, "rename_page", token="bob-token", slug="projects/", new_slug="work")
+    assert alice.post("/delete/main/projects/gone", headers=HOST).status_code in (200, 302)
+    text, err = tool(alice, "rename_page", token="bob-token", slug="main/projects/", new_slug="work")
     assert not err, text
     # A page that is no more keeps its watch where it would be restored.
     assert sorted(kept(wiki_dir, "alice")["watch"]) == [
@@ -257,13 +257,13 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     # A page she doesn't see, and one that isn't there, answer alike.
     assert watch(alice, page=layout.own("bob", "diary")).status_code == 404
     assert watch(alice, page=layout.own("bob", "nothing")).status_code == 404
-    assert watch(alice, page="no-such-page").status_code == 404
-    assert watch(alice, page="../etc/passwd").status_code == 404
+    assert watch(alice, page="main/no-such-page").status_code == 404
+    assert watch(alice, page="main/../etc/passwd").status_code == 404
     assert watch(alice, folder=layout.tasks()).status_code == 404
     assert watching(wiki_dir, "alice") is None
     # A folder is watched whatever is in it, and tells nothing of what she doesn't see.
     assert watch(alice, folder=layout.own("bob")).status_code == 303
-    watch(alice, page="plan")
+    watch(alice, page="main/plan")
     as_user(alice, "bob", layout.own("bob", "diary"), "# Diary\n\nDear diary.\n")
     assert count(alice) == 0 and [pages for _, _, pages in watched_rows(alice)] == [["plan"]]
     listed = alice.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
@@ -271,10 +271,10 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     # A watched page moved to where she doesn't see it: no news of it, nor that it went.
     login(alice, "bob")
     yes = move_yes(alice, "plan", layout.own("bob", "plan"))
-    assert alice.post("/rename/plan", data={"new_name": layout.own("bob", "plan"), "confirmed": yes},
+    assert alice.post("/rename/main/plan", data={"new_name": layout.own("bob", "plan"), "confirmed": yes},
                       headers=HOST).headers["Location"] == f"/page/{layout.own('bob', 'plan')}"
     # Her watch of it is dropped: under its old name it would lead nowhere, under the new name a place not hers.
-    assert sorted(watching(wiki_dir, "alice")) == ["spaces/~/bob/"]
+    assert sorted(watching(wiki_dir, "alice")) == ["~/bob/home/"]
     save(alice, layout.own("bob", "plan"), "# Plan\n\nSecret now.\n")
     login(alice, "alice")
     assert count(alice) == 0
@@ -287,7 +287,7 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
 def test_a_viewer_watches(alice, wiki_dir):
     save(alice, "handbook", "# Handbook\n")
     login(alice, "carol")                                        # a viewer: it changes nothing of the wiki
-    assert watch(alice, page="handbook").status_code == 303
+    assert watch(alice, page="main/handbook").status_code == 303
     as_user(alice, "bob", "handbook", "# Handbook\n\nNew rule.\n")
     login(alice, "carol")
     assert count(alice) == 1
@@ -299,15 +299,15 @@ def test_an_assistant_watches_for_its_user_and_its_changes_are_news(alice, wiki_
     save(alice, "roadmap", "# Roadmap\n")
     text, err = tool(alice, "history", watched=True)
     assert not err and text.startswith("The user watches nothing")
-    text, err = tool(alice, "watch_page", slug="roadmap")
+    text, err = tool(alice, "watch_page", slug="main/roadmap")
     assert not err and text.startswith("The user watches the page roadmap now")
-    text, err = tool(alice, "watch_page", slug="notes/")
+    text, err = tool(alice, "watch_page", slug="main/notes/")
     assert not err and "the folder notes/" in text
     assert sorted(kept(wiki_dir, "alice")["watch"]) == ["notes/", "roadmap"]
     assert tool(alice, "watch_page", slug=layout.own("bob", "diary"))[1]
-    assert tool(alice, "watch_page", slug="no-such-page")[1]
+    assert tool(alice, "watch_page", slug="main/no-such-page")[1]
     # What her own assistant writes is news to her: she sees what it did.
-    text, err = tool(alice, "append_to_page", slug="roadmap", content="Q2 is planned.", summary="plan")
+    text, err = tool(alice, "append_to_page", slug="main/roadmap", content="Q2 is planned.", summary="plan")
     assert not err, text
     assert count(alice) == 1
     text, err = tool(alice, "history", watched=True)
@@ -315,26 +315,26 @@ def test_an_assistant_watches_for_its_user_and_its_changes_are_news(alice, wiki_
     row = next(line for line in text.splitlines() if "roadmap" in line and " | " in line)
     assert row.endswith("| roadmap | new") and "new: a page the user watches" in text
     # The tool reading the page is no look of hers; her opening it is.
-    assert not tool(alice, "read_page", slug="roadmap")[1]
+    assert not tool(alice, "read_page", slug="main/roadmap")[1]
     assert count(alice) == 1
-    assert alice.get("/page/roadmap", headers=HOST).status_code == 200
+    assert alice.get("/page/main/roadmap", headers=HOST).status_code == 200
     assert count(alice) == 0
     assert " | new" not in tool(alice, "history", watched=True)[0]
-    text, err = tool(alice, "watch_page", slug="roadmap", watch=False)
+    text, err = tool(alice, "watch_page", slug="main/roadmap", watch=False)
     assert not err and text == "The user no longer watches the page roadmap."
     # A viewer's connection changes nothing, what they watch included: they watch in the browser.
-    text, err = tool(alice, "watch_page", token="carol-token", slug="roadmap")
+    text, err = tool(alice, "watch_page", token="carol-token", slug="main/roadmap")
     assert err
 
 
 def test_sharing_mode_shows_no_count(alice, wiki_dir):
     save(alice, "roadmap", "# Roadmap\n")
-    watch(alice, page="roadmap")
+    watch(alice, page="main/roadmap")
     as_user(alice, "bob", "roadmap", "# Roadmap\n\nMore.\n")
     assert count(alice) == 1
     alice.set_cookie("zone-sharing", "1")
     assert count(alice) == 0
-    assert "top-updates" not in alice.get("/page/index", headers=HOST).get_data(as_text=True)   # no bell in sharing mode
+    assert "top-updates" not in alice.get("/page/main/index", headers=HOST).get_data(as_text=True)   # no bell in sharing mode
 
 
 def test_updates_lists_the_watched_pages_and_mark_all_read_reads_them(alice, wiki_dir):
@@ -346,15 +346,15 @@ def test_updates_lists_the_watched_pages_and_mark_all_read_reads_them(alice, wik
     assert re.search(r'<section class="updates-section updates-watched"[^>]* hidden>', page())    # no section without news
     save(alice, "roadmap", "# Roadmap\n")
     save(alice, "projects/plan", "# Plan\n")
-    watch(alice, page="roadmap")
+    watch(alice, page="main/roadmap")
     watch(alice, folder="projects")
     assert '<li class="updates-row' not in page()
     as_user(alice, "bob", "roadmap", "# Roadmap\n\nQ1.\n")
     as_user(alice, "bob", "projects/plan", "# Plan\n\nStep 1.\n")
-    assert sorted(updates_rows(alice)) == [("Plan", "bob", "/page/projects/plan"), ("Roadmap", "bob", "/page/roadmap")]
+    assert sorted(updates_rows(alice)) == [("Plan", "bob", "/page/main/projects/plan"), ("Roadmap", "bob", "/page/main/roadmap")]
     assert bell(alice) == 2 and count(alice) == 2
     html = page()
-    assert re.search(r'<a class="updates-row-diff" href="/diff/roadmap/[0-9a-f]{7}">What changed</a>', html)
+    assert re.search(r'<a class="updates-row-diff" href="/diff/main/roadmap/[0-9a-f]{7}">What changed</a>', html)
     assert "updates-about" not in html                # no explanation on the page: the rows say it
     assert 'id="updates-read-btn" title="Mark every update as read">' in html          # shown from the first paint
     assert '<h2 id="updates-watched-h">Pages you watch <span class="updates-count">2</span></h2>' in html
@@ -375,13 +375,13 @@ def test_updates_says_everything_since_you_looked(alice, wiki_dir):
     who, how often, and What changed is all of it as one diff, from the
     version you saw; looking at that diff reads the page."""
     save(alice, "roadmap", "# Roadmap\n\nQ1.\n")
-    watch(alice, page="roadmap")
+    watch(alice, page="main/roadmap")
     as_user(alice, "bob", "roadmap", "# Roadmap\n\nQ1, Q2.\n")
     as_user(alice, "dan", "roadmap", "# The plan\n\nQ1, Q2.\n")
     as_user(alice, "bob", "roadmap", "# The plan\n\nQ1, Q2, Q3.\n")
     html = alice.get("/updates", headers=HOST).get_data(as_text=True)
     assert '>The plan</a> <span class="updates-row-what"><strong>bob and dan</strong> changed it · 3 changes</span>' in html
-    href, = re.findall(r'<a class="updates-row-diff" href="(/diff/roadmap/[0-9a-f]{7}\?since=[0-9a-f]{7})"', html)
+    href, = re.findall(r'<a class="updates-row-diff" href="(/diff/main/roadmap/[0-9a-f]{7}\?since=[0-9a-f]{7})"', html)
     assert bell(alice) == 1
     diff = alice.get(href, headers=HOST).get_data(as_text=True)
     assert "What the 3 saves after the version of" in diff
@@ -415,5 +415,5 @@ def test_a_watched_page_is_marked_read_and_unread_again(alice, wiki_dir):
     # All of them, and back; a page read by opening it is not made unread.
     assert alice.post("/updates/read", headers=HOST).status_code == 204 and bell(alice) == 0
     assert post("/updates/unread", "a", "b") == 204 and bell(alice) == 2
-    assert alice.get("/page/a", headers=HOST).status_code == 200 and bell(alice) == 1
+    assert alice.get("/page/main/a", headers=HOST).status_code == 200 and bell(alice) == 1
     assert post("/updates/unread", "a") == 204 and bell(alice) == 1

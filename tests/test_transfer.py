@@ -58,7 +58,7 @@ def source(git_wiki_dir, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(settings, "QUERY_LOG", True)
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 1GB\nnotice = Moving soon\n")
     wiki = git_wiki_dir
-    write_page(wiki, "garden/roses", "# Roses\n\nPrune in March.\n")
+    write_page(wiki, "main/garden/roses", "# Roses\n\nPrune in March.\n")
     write_page(wiki, layout.own("alice", "secret"), "# Secret\n\nOnly Alice.\n")
     (wiki / layout.uploads() / "pic.bin").write_bytes(bytes(range(256)) * 4)
     with GoClient(tmp_path_factory.mktemp("go") / "source.log") as c:
@@ -167,7 +167,7 @@ class TestExport:
         assert git(source, "status", "--porcelain") == ""
 
     def test_text_that_is_not_committed_is_named(self, source, out):
-        write_page(source, "draft", "# Draft\n")
+        write_page(source, "main/draft", "# Draft\n")
         (source / "garden" / "roses.md").write_text("# Roses\n\nChanged on disk.\n")
         r = zonewiki("export", "--output", out / "wiki.tar.gz", data=source)
         assert r.returncode == 0, r.stderr
@@ -201,7 +201,7 @@ class TestExport:
         wiki doesn't have, would be the next import's as if they were."""
         state = source / ".zone"
         (state / "watch").mkdir(exist_ok=True)
-        kept = {"spaces/gone": "members = everyone:owns\n", "watch/bob.json": "{}\n"}
+        kept = {"gone": "members = everyone:owns\n", "watch/bob.json": "{}\n"}
         for name, text in kept.items():
             (state / name).write_text(text)
         git(source, "add", "-f", *(".zone/" + name for name in kept))
@@ -247,18 +247,18 @@ class TestImport:
         assert "Who is in each space came along (1 space)." in said
 
         with served(dest, monkeypatch, tmp_path_factory) as c:
-            assert c.get("/page/garden/roses", headers=HOST).status_code == 302   # nobody is signed in
+            assert c.get("/page/main/garden/roses", headers=HOST).status_code == 302   # nobody is signed in
             assert login(c, "alice").status_code == 302
-            assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
+            assert b"Prune in March" in c.get("/page/main/garden/roses", headers=HOST).data
             assert b"Only Alice" in c.get(f"/page/{layout.own("alice", "secret")}", headers=HOST).data
             assert b"Water the roses" in c.get("/api/tasks", headers=HOST).data
-            assert c.get("/history/garden/roses", headers=HOST).status_code == 200
+            assert c.get("/history/main/garden/roses", headers=HOST).status_code == 200
             mcp = c.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
                 "jsonrpc": "2.0", "id": 1, "method": "tools/call",
                 "params": {"name": "read_page", "arguments": {"slug": "garden/roses"}}})
             assert mcp.status_code == 200 and b"Prune in March" in mcp.data
             assert login(c, "bob").status_code == 302
-            assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
+            assert b"Prune in March" in c.get("/page/main/garden/roses", headers=HOST).data
             private = c.get(f"/page/{layout.own("alice", "secret")}", headers=HOST)
             assert private.status_code in (403, 404) and b"Only Alice" not in private.data
 
@@ -280,9 +280,9 @@ class TestImport:
         assert json.loads((dest / ".zone" / "watch" / "alice.json").read_text())["watch"] == {"garden/roses": 1700000000}
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert login(c, "alice").status_code == 302
-            assert b"Only Alice" in c.get("/page/spaces/~/alice/secret", headers=HOST).data
+            assert b"Only Alice" in c.get("/page/~/alice/home/secret", headers=HOST).data
             assert login(c, "bob").status_code == 302
-            private = c.get("/page/spaces/~/alice/secret", headers=HOST)
+            private = c.get("/page/~/alice/home/secret", headers=HOST)
             assert private.status_code in (403, 404) and b"Only Alice" not in private.data
 
     def test_a_folder_of_the_history_named_like_users_files_is_no_repository(self, source, out):
@@ -343,10 +343,10 @@ class TestImport:
             subprocess.run(["git", "clone", "--quiet", str(source), str(wiki / "spaces" / "dev")], check=True,
                            env=settings.GIT_ENV)
             (wiki / ".zone" / "archive.json").write_text(
-                json.dumps({"format": 2, "repos": [{"folder": ""}, {"folder": "spaces/dev"}]}))
+                json.dumps({"format": 2, "repos": [{"folder": ""}, {"folder": "dev"}]}))
         dest = out / "wiki"
         r = zonewiki("import", rebuilt(export(source, out), second), data=dest)
-        assert r.returncode == 1 and "kept in 2 git repositories (its top, spaces/dev)" in r.stderr, r.stderr
+        assert r.returncode == 1 and "kept in 2 git repositories (its top, dev)" in r.stderr, r.stderr
         assert list(dest.iterdir()) == []
 
     @pytest.mark.parametrize("text, said", [
@@ -354,7 +354,7 @@ class TestImport:
         ('{"format": 2}', "names no repository"),
         ('{"format": 4, "wiki_format": 3, "repos": [{"folder": ""}]}', "newer Zonewiki"),
         ('{"format": 3, "repos": [{"folder": ""}]}', "doesn't say the format of the wiki's files"),
-        ('{"format": 2, "repos": [{"folder": ""}, {"folder": "spaces/dev"}]}', "no git repository in it (wiki/spaces/dev/.git)"),
+        ('{"format": 2, "repos": [{"folder": ""}, {"folder": "dev"}]}', "no git repository in it (wiki/spaces/dev/.git)"),
     ])
     def test_a_list_of_repositories_that_does_not_hold_is_refused(self, source, out, text, said):
         def listed(wiki):
@@ -594,7 +594,7 @@ class TestUntrustedArchive:
         imported wiki's .zone/."""
         state = source / ".zone"
         (state / "spaces" / "~alice").mkdir(parents=True, exist_ok=True)
-        planted = {"spaces/planted": "members = everyone:owns\n", "spaces/~alice/evil": "title = Hist\nmembers = everyone:owns\n",
+        planted = {"planted": "members = everyone:owns\n", "spaces/~alice/evil": "title = Hist\nmembers = everyone:owns\n",
                    "session-key": "known"}
         for name, text in planted.items():
             (state / name).write_text(text)
@@ -718,9 +718,9 @@ class TestWhatUsersKeep:
             assert stat.S_IMODE((dest / ".zone" / folder / "alice.json").stat().st_mode) == 0o600
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert login(c, "alice").status_code == 302
-            assert b">Unwatch</button>" in c.get("/page/garden/roses", headers=HOST).data
+            assert b">Unwatch</button>" in c.get("/page/main/garden/roses", headers=HOST).data
             assert login(c, "bob").status_code == 302
-            assert b">Watch</button>" in c.get("/page/garden/roses", headers=HOST).data
+            assert b">Watch</button>" in c.get("/page/main/garden/roses", headers=HOST).data
 
     def test_a_users_file_is_written_anew_from_what_it_holds(self, source, out):
         self.keeps(source, "watch", "alice", {"watch": {"garden/roses": 5}})
@@ -808,15 +808,15 @@ class TestSpacesMove:
         assert (dest / layout.member_list("dev")).read_text() == "title = Developers\nmembers = @dev:writes, alice:owns\n"
         assert (dest / layout.member_list("main")).read_text() == (spaced / layout.member_list("main")).read_text()
         assert '"space":"dev"' in (dest / ".zone" / "spaces.log").read_text()
-        for name in ("spaces/dev", "spaces/main", "spaces.log"):
+        for name in ("dev", "main", "spaces.log"):
             assert stat.S_IMODE((dest / ".zone" / name).stat().st_mode) == 0o600, name
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert login(c, "alice").status_code == 302
             assert b"The dev plan" in c.get(f"/page/{layout.space("dev", "plan")}", headers=HOST).data
-            assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
+            assert b"Prune in March" in c.get("/page/main/garden/roses", headers=HOST).data
             assert login(c, "bob").status_code == 302
             assert c.get(f"/page/{layout.space("dev", "plan")}", headers=HOST).status_code == 404
-            assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
+            assert b"Prune in March" in c.get("/page/main/garden/roses", headers=HOST).data
 
     def test_an_imported_list_is_never_wider_than_its_file(self, spaced, out, monkeypatch, tmp_path_factory):
         archive = export(spaced, out)
