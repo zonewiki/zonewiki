@@ -20,7 +20,8 @@ PNG = b"\x89PNG\r\n\x1a\nshared"
 
 def journal(client, wiki):
     """alice's journal: day showing an upload of the space and linking a
-    personal page of hers; her personal plans linking day."""
+    personal page of hers; her personal plans linking day (another space's
+    page, so from the top: [[/~/alice/journal/day]])."""
     shed = layout.private("alice", "journal")
     sign_in(client, "alice")
     make(client, "journal", TITLE)
@@ -32,9 +33,9 @@ def journal(client, wiki):
     (wiki / layout.uploads(shed)).mkdir(parents=True)
     (wiki / layout.uploads(shed, "p.png")).write_bytes(PNG)
     (wiki / shed / "day.md").write_text(
-        "# Day\n\n![p](/spaces/~alice/journal/_assets/p.png)\n\n[[~/alice/home/secret]]\n")
+        "# Day\n\n![p](/spaces/~alice/journal/_assets/p.png)\n\n[[/~/alice/home/secret]]\n")
     (wiki / layout.own("alice", "secret.md")).write_text("# Secret\n")
-    (wiki / layout.own("alice", "plans.md")).write_text("# Plans\n\n[[~/alice/journal/day]]\n")
+    (wiki / layout.own("alice", "plans.md")).write_text("# Plans\n\n[[/~/alice/journal/day]]\n")
 
 
 def share(client, data):
@@ -60,9 +61,9 @@ def test_share_asks_who_will_see_and_bob_sees_the_pages_only_after_the_yes(clien
     assert not (wiki / layout.member_list("~alice/journal")).exists(), "the private space's file is left"
     # Her link follows as Move folder… makes it follow, though the made
     # space isn't in effect yet in the request that moves the pages.
-    assert "[[journal/day]]" in (wiki / layout.own("alice", "plans.md")).read_text(), "her link follows"
+    assert "[[/journal/day]]" in (wiki / layout.own("alice", "plans.md")).read_text(), "her link follows"
     day = (wiki / layout.space("journal", "day.md")).read_text()
-    assert "[[~/alice/home/secret]]" in day, "a link to her personal page stays as written"
+    assert "[[/~/alice/home/secret]]" in day, "a link to her personal page stays as written"
     shown = re.search(r"!\[p\]\(([^)]+)\)", day).group(1)
     assert shown != "/spaces/~alice/journal/_assets/p.png"
     sign_in(client, "bob")
