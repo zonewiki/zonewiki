@@ -359,7 +359,6 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/taskrecords.go TasksMtimes":    1, // a cache key of every list's mtime
 	}
 	reads := map[string]int{
-		"internal/access/opensequences.go taskGone":        1, // whether a task of the id is left anywhere, for the start's judging of a move; nothing of a task is handed on
 		"internal/access/membership.go SeesTaskFiles":      1, // the task found is asked of user (CanSeeTask)
 		"internal/access/ownerholds.go OwnerHolds":         1, // counts only, for a space's move or end the wiki asked of user first (spaces: spaceend.go, spaceshare.go, spaceprivate.go, spacemakeprivate.go)
 		"internal/access/place.go taskFilesOwner":          1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)

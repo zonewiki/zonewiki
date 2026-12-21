@@ -41,12 +41,6 @@ type Store struct {
 	// now; its own lock. Read by tests waiting for a pack; whether any
 	// repository packs is PackingNow.
 	Packing packing
-	// TaskGone: whether rel is a file of a task's (in a folder of
-	// _tasks/files/<id>/) whose task no task file holds now (deleted on
-	// purpose); false where that can't be told, or for any other file.
-	// Set by access.NewAccess; nil: false. The start asks it of a gain's
-	// file gone (replayLoss).
-	TaskGone func(rel string) bool
 
 	// repos: the wiki's git repositories (repos.go), each made the first
 	// time it is asked for (repoOf), and how the wiki is split among them:

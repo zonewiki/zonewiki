@@ -407,11 +407,12 @@ func TestTaskMoveBack4b4StrayFileKeptBeside(t *testing.T) {
 	}
 }
 
-// A removal of the old upload left pending, then the task deleted in dev
-// and its upload there gone with it: the start removes the old upload
-// and closes the intent (no task refers to the new copy any more); while
-// the task is still there, both stay (TestTaskCarryingUploadsRemovalLandsAfterAnEdit).
-func TestTaskCarrying4b3DeletedNewCopyClosesTheMove(t *testing.T) {
+// A removal of the old upload left pending, then dev put back as it was
+// before the move (its repository reset, as from a backup): m1 and its
+// upload are gone from dev, as after a deletion, but main's old copy is
+// now the only one. The start keeps it and the intent, for an admin:
+// "deleted on purpose" can't be told from the files as they are.
+func TestTaskCarrying5RestoredNewStoreKeepsTheOldCopy(t *testing.T) {
 	sh := taskSwap4g1Shared(t)
 	restore := taskCarry4g3Unwritable(t, sh, "main/_tasks/files/m1/_assets")
 	err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
@@ -419,16 +420,13 @@ func TestTaskCarrying4b3DeletedNewCopyClosesTheMove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the move answers %v, want it saved", err)
 	}
-	sh.TaskFiles.Lock()
-	err = sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "d1", Title: "D", Owner: taskmodel.SpaceOwner("dev")}}, "Delete a task")
-	sh.TaskFiles.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
 	data := sh.Cfg.Data
+	if out, err := exec.Command("git", "-C", filepath.Join(data, "dev"), "reset", "-q", "--hard", "HEAD~1").CombinedOutput(); err != nil {
+		t.Fatalf("git reset: %v %s", err, out)
+	}
 	old, copied := filepath.Join(data, "main/_tasks/files/m1/_assets/a.png"), filepath.Join(data, "dev/_tasks/files/m1/_assets/a.png")
-	if err := os.Remove(copied); err != nil && !errors.Is(err, os.ErrNotExist) {
-		t.Fatal(err)
+	if _, err := os.Stat(copied); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dev's copy after the reset: %v, want it gone", err)
 	}
 	sh.TaskFiles.Lock()
 	err = sh.FinishSequences(t.Context())
@@ -436,13 +434,10 @@ func TestTaskCarrying4b3DeletedNewCopyClosesTheMove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the old upload after the start: %v, want it removed", err)
+	if _, err := os.Stat(old); err != nil {
+		t.Errorf("the old upload after the start: %v, want it kept (the only copy)", err)
 	}
-	if es, _ := os.ReadDir(sh.StatePath("sequences")); len(es) != 0 {
-		t.Errorf("intents left after the start: %v", es)
-	}
-	if got := sh.TaskFiles.Find("m1"); got != nil {
-		t.Errorf("m1 is %+v, want it deleted", got)
+	if es, _ := os.ReadDir(sh.StatePath("sequences")); len(es) != 1 {
+		t.Errorf("intents after the start: %v, want the move's kept", es)
 	}
 }
