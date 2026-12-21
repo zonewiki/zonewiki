@@ -10,7 +10,7 @@ import re
 import pytest
 
 from tests import layout
-from tests.conftest import HOST
+from tests.conftest import HOST, write_page
 from tests.test_group_lists import dialog_in
 from tests.test_list_owners import write_space
 from tests.test_roles import AS_MEMBER, IDS, login, make_wiki
@@ -23,9 +23,8 @@ def wiki(client, git_wiki_dir, monkeypatch):
     page and a list of alice's; signed in as carol."""
     wiki = make_wiki(client, git_wiki_dir, monkeypatch, {}, AS_MEMBER["reads"][0])
     for name, members in (("dev", "alice:owns, carol:reads"), ("ops", "alice:owns, carol:owns"), ("hr", "alice:owns")):
-        (wiki / layout.space(name)).mkdir(parents=True)
-        (wiki / layout.space(name, "home.md")).write_text(f"# {name}\n")
         write_space(wiki, name, f"members = {members}\n")
+        write_page(wiki, layout.space(name, "home"), f"# {name}\n")
     login(client, "alice")
     for name in ("dev", "ops", "hr"):
         assert client.post("/tasks/new-list", data={"name": "todo", "for": f"group:{name}"}, headers=HOST).status_code == 302
@@ -65,9 +64,9 @@ def test_a_note_is_filed_where_she_writes(client, wiki):
     appended to, are where she writes."""
     body = client.get(f"/page/{IDS['note']}", headers=HOST).get_data(as_text=True)
     folders = re.findall(r'<option value="([^"]*)/"', body.split('id="promote-folders">', 1)[1].split("</datalist>", 1)[0])
-    assert layout.space("ops") in folders and layout.space("dev") not in folders and "folder" not in folders, folders
+    assert layout.space("ops") in folders and layout.space("dev") not in folders and "main/folder" not in folders, folders
     pages = re.findall(r'<option value="([^"]*)"', body.split('id="wiki-pages">', 1)[1].split("</datalist>", 1)[0])
-    assert layout.space("ops", "home") in pages and layout.space("dev", "home") not in pages and "plans" not in pages, pages
+    assert layout.space("ops", "home") in pages and layout.space("dev", "home") not in pages and "main/plans" not in pages, pages
 
 
 def test_a_new_page_from_a_space_she_reads_isnt_offered_there(client, wiki):
@@ -78,4 +77,4 @@ def test_a_new_page_from_a_space_she_reads_isnt_offered_there(client, wiki):
     body = client.get("/edit/main/brand-new", headers=HOST, query_string={"from": "group:dev"}).get_data(as_text=True)
     assert "dev/brand-new" not in body
     body = client.get("/edit/main/brand-new", headers=HOST, query_string={"from": "group:ops"}).get_data(as_text=True)
-    assert "link to <code>spaces/ops/brand-new</code> instead" in body
+    assert "link to <code>ops/brand-new</code> instead" in body
