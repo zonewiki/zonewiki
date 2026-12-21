@@ -244,8 +244,8 @@ func layerImportRules() []layerImportRule {
 		{dir: "internal/news", zonefilesOK: true, allowed: newsImports, testAllowed: newsTestImports, lists: "newsImports, newsTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: func(_ *testing.T, path string, test bool) string {
-				if wikiImports[path] == "" && !(test && path == "zonewiki/internal/layouttest") || path == "zonewiki/internal/search" {
-					return "which the wiki doesn't import itself, or search: news and its tests import only what is below the wiki, beside search"
+				if wikiImports[path] == "" && !(test && testOnlyHelpers[path] != "") || path == "zonewiki/internal/search" {
+					return "which the wiki doesn't import itself, or search: news and its tests import only what is below the wiki (a test, a test-only helper too: testOnlyHelpers), beside search"
 				}
 				return ""
 			},
@@ -295,6 +295,7 @@ var importFoldersNot = map[string]string{
 	"internal/oplog":             "a leaf: Zonewiki's log; imports nothing of Zonewiki",
 	"internal/said":              "a leaf: the types of the catalog's texts; imports nothing of Zonewiki",
 	"internal/settingsfile":      "a leaf: the settings file's format; imports atomicfile alone",
+	"internal/store/storetest":   "a test's helper, which testOnlyHelpers names and TestTestOnlyLeavesAreForTestsAlone holds",
 	"internal/shared/sharedtest": "a test's helper, which testOnlyHelpers names and TestTestOnlyLeavesAreForTestsAlone holds",
 	"internal/taskfiles":         "a leaf: the task store's files; imports other leaves and the storage interface",
 	"internal/taskmodel":         "a leaf: a task as the task store keeps it; imports jsonobj and mdtext",
@@ -844,6 +845,7 @@ var testOnlyLeaves = map[string]string{
 // tests of the layers above shared may import though the wiki doesn't,
 // each with why.
 var testOnlyHelpers = map[string]string{
+	"zonewiki/internal/store/storetest":   "git turned on for a test's wiki made without it, its stores made repositories as a start with git makes them (GitOn)",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest); imports of Zonewiki only place and taskfiles",
 }
@@ -852,7 +854,8 @@ var testOnlyHelpers = map[string]string{
 // import in its own files, each with why not shared: a helper not named
 // here imports shared alone.
 var testOnlyHelperImports = map[string][]string{
-	"zonewiki/internal/layouttest": {"zonewiki/internal/place", "zonewiki/internal/taskfiles"},
+	"zonewiki/internal/layouttest":      {"zonewiki/internal/place", "zonewiki/internal/taskfiles"},
+	"zonewiki/internal/store/storetest": {"zonewiki/internal/store", "zonewiki/internal/gitrepo", "zonewiki/internal/history", "zonewiki/internal/place", "zonewiki/internal/storage"}, // the store's own calls a start makes repositories with
 }
 
 // helperMayImport: whether the test-only helper self may import path in
@@ -1234,11 +1237,12 @@ var newsImports = map[string]string{
 // import besides newsImports, each with why: only packages below the wiki
 // that don't import news.
 var newsTestImports = map[string]string{
-	"zonewiki/internal/layouttest":   "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
-	"zonewiki/internal/jsonobj":      "a task request's fields, as a test gives a task (digest_test.go)",
-	"zonewiki/internal/settingsfile": "a test's settings file written (newshelpers_test.go)",
-	"zonewiki/internal/storage":      "a page's text landed through the store, whichever keeps the wiki (newsCommitText)",
-	"zonewiki/internal/taskmodel":    "a test task's or list's owner, made by its constructors (tellwho_test.go, watchmoves_test.go)",
+	"zonewiki/internal/store/storetest": "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",
+	"zonewiki/internal/layouttest":      "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	"zonewiki/internal/jsonobj":         "a task request's fields, as a test gives a task (digest_test.go)",
+	"zonewiki/internal/settingsfile":    "a test's settings file written (newshelpers_test.go)",
+	"zonewiki/internal/storage":         "a page's text landed through the store, whichever keeps the wiki (newsCommitText)",
+	"zonewiki/internal/taskmodel":       "a test task's or list's owner, made by its constructors (tellwho_test.go, watchmoves_test.go)",
 }
 
 // spacesImports: the packages of Zonewiki spaces (go/internal/spaces:
@@ -1335,10 +1339,11 @@ var wikiImports = map[string]string{
 // Nothing of package main's side either: a test's wiki is made below the
 // layers that use it.
 var wikiTestImports = map[string]string{
-	"zonewiki/internal/layouttest":    "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
-	"zonewiki/internal/wiki":          "the wiki itself, which they test (external tests) or make for a test (wikitest)",
-	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of both packages share (external tests only)",
-	"zonewiki/internal/modetest":      "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/store/storetest": "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",
+	"zonewiki/internal/layouttest":      "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	"zonewiki/internal/wiki":            "the wiki itself, which they test (external tests) or make for a test (wikitest)",
+	"zonewiki/internal/wiki/wikitest":   "a test's wiki and the helpers the tests of both packages share (external tests only)",
+	"zonewiki/internal/modetest":        "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // mcpImports: the packages of Zonewiki the assistants' tools

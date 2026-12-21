@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasks"
 )
 
@@ -99,7 +100,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	}
 	nw = New(cn)
 	t.Cleanup(func() { settleNews(cn) })
-	if err := cn.StartFolder(cn.Settings()); err != nil { // without git: newsMakeRepos commits the pages
+	if err := cn.StartFolder(cn.Settings()); err != nil { // without git: GitOn commits the pages
 		t.Fatal(err)
 	}
 	if err := cn.WriteMainSpace(""); err != nil {
@@ -115,43 +116,21 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 		}
 	}
 	if store.OpenerInUse() == nil { // another store keeps its own history
-		newsMakeRepos(t, cn, pages, keys)
+		storetest.GitOn(t, cn.Store, newsStoresOf(pages, keys)...)
 	}
 	return &newsWiki{Content: cn, News: nw}
 }
 
-// newsMakeRepos: each store of cn that pages name, main and keys, made a
-// repository in place as a format makes one (MakeSpaceRepo: its files,
-// the test's pages, as its first commit) and listed (ListRepos), the stores read
-// again (StartStores) and git set up on them (GitSetup).
-func newsMakeRepos(t testing.TB, cn *content.Content, pages map[string]string, keys []storage.StoreKey) {
-	t.Helper()
-	made := map[storage.StoreKey]bool{place.MainSpaceName: true}
-	for _, k := range keys {
-		made[k] = true
-	}
+// newsStoresOf: the store keys of keys, main and each store pages name,
+// which testNewsOn makes repositories whether the settings name them
+// or not.
+func newsStoresOf(pages map[string]string, keys []storage.StoreKey) []storage.StoreKey {
+	stores := append([]storage.StoreKey{place.MainSpaceName}, keys...)
 	for rel := range pages {
 		k, _, _ := place.StoreOf(place.SpaceStores, rel)
-		made[storage.StoreKey(k)] = true
+		stores = append(stores, storage.StoreKey(k))
 	}
-	for k := range made {
-		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(string(k)))
-		run := store.SpaceRepoRun{Git: func(env []string, args ...string) store.GitResult { return newsGitAt(dir, env, args...) }}
-		sha, err := store.MakeSpaceRepo(dir, string(k), time.Now().Unix(), run)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := store.ListRepos(cn.Cfg.Data, false, store.RepoMade{Key: string(k), How: store.RepoByFormat, Sha: sha}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := cn.StartStores(cn.Settings()); err != nil {
-		t.Fatal(err)
-	}
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	return stores
 }
 
 // newsGitAt: git run in dir, env added to the test's own.
