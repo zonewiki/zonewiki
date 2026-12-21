@@ -24,13 +24,13 @@ import (
 )
 
 // JournalName: adopt's journal in .zone.
-const JournalName = "adopt.json"
+const JournalName = store.AdoptJournalName
 
 // The steps a journal says: the stage (A2-A9, the folder untouched) and
 // the switch (A10 on, finished by a rerun).
 const (
-	JournalStage  = "stage"
-	JournalSwitch = "switch"
+	JournalStage  = store.AdoptStepStage
+	JournalSwitch = store.AdoptStepSwitch
 )
 
 // journalVersion: the journal's layout; a journal of another is an error.

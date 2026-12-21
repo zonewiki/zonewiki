@@ -50,6 +50,10 @@ var storeForDoors = []string{
 	// adopt call under the settings lock they hold; a line and its words.
 	"ListRepos", "RepoMade", "ReposListName", "RepoByFormat", "RepoByAdopt", "RepoByImport",
 	"ListImported", // the import lists what it brought (the settings judge)
+	// Adopt's journal's name and steps, which adopt writes and the store
+	// reads where a maker of a space asks for a key cut off in its switch
+	// (Store.AdoptSwitchKey): words, no Store.
+	"AdoptJournalName", "AdoptStepStage", "AdoptStepSwitch",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,
