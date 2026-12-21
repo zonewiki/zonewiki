@@ -219,6 +219,9 @@ in_image() {
   shift
   while [[ $1 != -- ]]; do opts+=("$1"); shift; done
   shift
+  # CI (GitHub's and Forgejo's set it) goes in only where it is set: a test
+  # that skips on an old git fails instead under CI, whose image has a new one.
+  [[ -z "${CI:-}" ]] || opts+=(-e "CI=$CI")
   if [[ -n "$ZONE_COPY_REPO" ]]; then
     local c
     if [[ -n "${GITHUB_RUN_ID:-}" ]]; then

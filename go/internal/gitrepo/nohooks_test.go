@@ -390,7 +390,7 @@ func TestRunSkipsConfigHooks(t *testing.T) {
 		}
 		got := noHooksMarks(t, marks)
 		if len(got) == 0 && !noHooksConfigKnown(t, r) {
-			t.Skip("this git has no config-based hooks: nothing to turn off")
+			noHooksSkipOld(t, "this git has no config-based hooks: nothing to turn off")
 		}
 		for _, e := range noHooksConfigEvents {
 			for _, want := range []string{"repo-" + e, "global-" + e} {
@@ -400,6 +400,17 @@ func TestRunSkipsConfigHooks(t *testing.T) {
 			}
 		}
 	}
+}
+
+// noHooksSkipOld skips a test where the git is too old for what it guards,
+// but fails it under CI (CI set): CI's tools image has a git new enough, so
+// a skip there would leave the guard unchecked unnoticed.
+func noHooksSkipOld(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv("CI") != "" {
+		t.Fatalf("%s, under CI, whose git must have them", why)
+	}
+	t.Skip(why)
 }
 
 // noHooksConfigKnown: whether r's git has config-based hooks, which came
