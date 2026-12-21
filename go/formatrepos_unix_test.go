@@ -32,7 +32,7 @@ func TestFormatSwitchWritesRepos(t *testing.T) {
 	template, _ := formatSwitchWiki(t, true)
 	formatFrameWrite(t, template, ".zone/"+store.ReposListName, "ops\tformat\t\n")
 	ref, getenv := formatSwitchCopy(t, template)
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
 	want := formatReposList(t, ref)
@@ -47,10 +47,10 @@ func TestFormatSwitchWritesRepos(t *testing.T) {
 	}
 	for _, step := range []string{formatIndexDir, "repos list", "about"} {
 		dir, getenv := formatSwitchCopy(t, template)
-		if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt(step), "--unserved"); code != formatExitSwitch {
+		if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt(step)); code != formatExitSwitch {
 			t.Fatalf("at %s: exit %d: %s", step, code, errs)
 		}
-		if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+		if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 			t.Fatalf("after %s: exit %d: %s %s", step, code, out, errs)
 		}
 		if got := formatReposList(t, dir); got != want {
