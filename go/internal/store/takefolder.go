@@ -43,7 +43,7 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	if err == nil && layout == place.SpaceStores {
 		refused = errNotScanned
 	}
-	st.setLayout(layout, nil, false, refused)
+	st.setLayout(layout, nil, false, true, refused)
 	return err
 }
 

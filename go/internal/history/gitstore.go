@@ -191,12 +191,19 @@ func excludeFromGit(wiki, entry string) {
 
 // NoDeltaForUploads tells the wiki's repository (its own
 // .git/info/attributes, which is in no commit) not to look for differences
-// between uploads when it packs: gitrepo.NoDeltaAttributes.
-func NoDeltaForUploads(wiki string) {
-	if st, err := os.Stat(filepath.Join(wiki, ".git")); err != nil || !st.IsDir() {
+// between uploads when it packs: NoDeltaForUploadsIn of a wiki kept whole.
+func NoDeltaForUploads(wiki string) { NoDeltaForUploadsIn(wiki, place.OneStore, "") }
+
+// NoDeltaForUploadsIn: NoDeltaForUploads of the repository at dir, the
+// store whose folder in the wiki is store (place.StoreFolder; "": the
+// wiki's top) under layout: the layout's uploads' globs as they lie
+// inside it (storeGlobs), gitrepo.NoDeltaAttributes. Nothing where dir
+// has no .git.
+func NoDeltaForUploadsIn(dir string, layout place.StoreLayout, store string) {
+	if st, err := os.Stat(filepath.Join(dir, ".git")); err != nil || !st.IsDir() {
 		return
 	}
-	info := filepath.Join(wiki, ".git", "info")
+	info := filepath.Join(dir, ".git", "info")
 	path := filepath.Join(info, "attributes")
 	b, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -205,7 +212,7 @@ func NoDeltaForUploads(wiki string) {
 	}
 	text, have := string(b), strings.Split(string(b), "\n")
 	var add []string
-	for _, line := range gitrepo.NoDeltaAttributes(place.OneStore.UploadFolderGlobs()...) {
+	for _, line := range gitrepo.NoDeltaAttributes(storeGlobs(layout.UploadFolderGlobs(), store)...) {
 		if !slices.Contains(have, line) {
 			add = append(add, line)
 		}
@@ -220,6 +227,40 @@ func NoDeltaForUploads(wiki string) {
 	if err := os.WriteFile(path, []byte(text+strings.Join(add, "\n")+"\n"), 0o666); err != nil {
 		oplog.Logf("could not update %s: %v", path, err)
 	}
+}
+
+// storeGlobs: the globs (folders in the wiki, "/"-separated) that can
+// name a folder inside the store whose folder is store, each as it reads
+// inside it: its first parts, which match store's, cut off ("*/_assets"
+// in "main": "_assets"); the globs as they are for the wiki's top (""),
+// each once.
+func storeGlobs(globs []string, store string) []string {
+	var out []string
+	for _, g := range globs {
+		if inner, ok := globInside(g, store); ok && !slices.Contains(out, inner) {
+			out = append(out, inner)
+		}
+	}
+	return out
+}
+
+// globInside: the glob g read inside the folder store: what is left of
+// it after the parts that match store's, one by one (path.Match); false
+// where a part doesn't match, a part is malformed, or nothing is left.
+func globInside(g, store string) (string, bool) {
+	if store == "" {
+		return g, true
+	}
+	parts, folder := strings.Split(g, "/"), strings.Split(store, "/")
+	if len(parts) <= len(folder) {
+		return "", false
+	}
+	for i, f := range folder {
+		if ok, err := path.Match(parts[i], f); err != nil || !ok {
+			return "", false
+		}
+	}
+	return strings.Join(parts[len(folder):], "/"), true
 }
 
 // ShaRE: a commit's hash as a request, a tool's argument or an imported file

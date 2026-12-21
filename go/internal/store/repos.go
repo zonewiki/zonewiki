@@ -105,22 +105,23 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 // than the one it lands in is refused from now on (otherStoresNamed), so
 // every test on such a wiki checks Zonewiki's words.
 func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) {
-	st.setLayout(layout, keys, true, nil)
+	st.setLayout(layout, keys, true, false, nil)
 }
 
 // setLayout: the wiki kept from now on in the stores keys under layout,
 // none of them unopenable, a message naming another store's rel refused
-// or not (namesRefused), every read and write refused with why where
+// or not (namesRefused), its keys read from the wiki's folders or not
+// (found), every read and write refused with why where
 // refused isn't nil (tableErr); the pages opened again at the next call
 // (OpenPages), the router before closed, in one step under both tables'
 // locks (pageStore's first), so no OpenPages between keeps the old
 // router. SplitStores and TakeFolder alone call it.
-func (st *Store) setLayout(layout place.StoreLayout, keys []storage.StoreKey, namesRefused bool, refused error) {
+func (st *Store) setLayout(layout place.StoreLayout, keys []storage.StoreKey, namesRefused, found bool, refused error) {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	st.repos.Lock()
 	st.repos.layout, st.repos.keys, st.repos.namesRefused = layout, slices.Clone(keys), namesRefused
-	st.repos.unopenable, st.repos.refused = nil, refused
+	st.repos.unopenable, st.repos.refused, st.repos.found = nil, refused, found
 	st.repos.gen++
 	st.repos.Unlock()
 	st.dropPagesLocked()

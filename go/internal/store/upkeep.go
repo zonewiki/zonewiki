@@ -13,6 +13,7 @@ import (
 	"context"
 
 	"zonewiki/internal/history"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -25,11 +26,12 @@ func (g gitSide) Check(_ context.Context) error { return g.st.WikiFolderError() 
 
 // AtStart: storage.Upkeep's, the git side's: each repository made or
 // found (GitSetup, whose error stops the start), uploads stored without
-// deltas in each (history's NoDeltaForUploads), and in the repository ""
-// alone, the one that holds the wiki's .zone/, .zone/ excluded
-// (ExcludeState) and what git still tracks there untracked
-// (UntrackState). What it finds it says in the log itself: no warnings
-// to hand back.
+// deltas in each, by the layout's globs inside it (history's
+// NoDeltaForUploadsIn), and in the repository "" alone, the one that
+// holds the wiki's .zone/, .zone/ excluded (ExcludeState) and what git
+// still tracks there untracked (UntrackState): neither where the wiki
+// has no store "" (a repository per space). What it finds it says in
+// the log itself: no warnings to hand back.
 func (g gitSide) AtStart(_ context.Context) ([]storage.Warning, error) {
 	if err := g.st.GitSetup(); err != nil {
 		return nil, err
@@ -38,13 +40,14 @@ func (g gitSide) AtStart(_ context.Context) ([]storage.Warning, error) {
 	if err != nil {
 		return nil, err
 	}
+	layout := g.st.Layout()
 	for _, r := range rs {
 		if r.key == "" {
 			history.ExcludeState(r.dir()) // .zone/: the settings file, the secret key, the caches
+			g.st.UntrackState()
 		}
-		history.NoDeltaForUploads(r.dir())
+		history.NoDeltaForUploadsIn(r.dir(), layout, place.StoreFolder(string(r.key)))
 	}
-	g.st.UntrackState()
 	return nil, nil
 }
 
