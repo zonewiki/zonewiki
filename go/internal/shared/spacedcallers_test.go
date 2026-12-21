@@ -37,11 +37,15 @@ func spacedCallersShared(t *testing.T, files ...string) *Shared {
 	return sh
 }
 
-func TestSpacedCallersUploadOf(t *testing.T) {
+// One store (rule 6: left red since testShared keeps a store per space).
+func TestSpacedCallersUploadOfOneStore(t *testing.T) {
 	one := testShared(t, nil)
 	if p, name, ok := one.UploadOf("_assets/a.png"); !ok || name != "a.png" || p != place.Everyone() {
 		t.Errorf("OneStore: UploadOf(_assets/a.png) = %v, %q, %v", p, name, ok)
 	}
+}
+
+func TestSpacedCallersUploadOf(t *testing.T) {
 	sh := spacedCallersShared(t)
 	if p, name, ok := sh.UploadOf("main/_assets/a.png"); !ok || name != "a.png" || p != place.Everyone() {
 		t.Errorf("SpaceStores: UploadOf(main/_assets/a.png) = %v, %q, %v", p, name, ok)
