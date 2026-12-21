@@ -62,11 +62,13 @@ func gitVerb(args []string) string {
 }
 
 // Init: the repository made at Dir (there, empty) with no template (no
-// hooks or config the host's init.templateDir would copy), checked out
+// hooks or config the host's init.templateDir would copy), of SHA-1
+// objects whatever the host's default (the folder's are: A1 reads its
+// head as 40 hex digits; SHA-256 is the git row's refusal), checked out
 // without symlinks and without line-ending conversion (F13), committing
 // as Zonewiki (setCommitter's), .zone kept out (history.ExcludeState).
 func (s StagedRepo) Init() error {
-	steps := [][]string{{"init", "-q", "--template="}, {"config", "core.symlinks", "false"}, {"config", "core.autocrlf", "false"},
+	steps := [][]string{{"init", "-q", "--template=", "--object-format=sha1"}, {"config", "core.symlinks", "false"}, {"config", "core.autocrlf", "false"},
 		{"config", "user.email", "zonewiki@localhost"}, {"config", "user.name", AppName}}
 	for _, args := range steps {
 		if _, err := s.run(nil, args...); err != nil {
@@ -101,6 +103,9 @@ func (s StagedRepo) ListHead() ([]TreeEntry, error) {
 		return nil, err
 	}
 	var entries []TreeEntry
+	if out == "" {
+		return nil, nil // an empty tree (a history of empty commits)
+	}
 	for line := range strings.SplitSeq(strings.TrimSuffix(out, "\x00"), "\x00") {
 		meta, rel, ok := strings.Cut(line, "\t")
 		f := strings.Fields(meta)

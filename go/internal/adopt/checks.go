@@ -387,10 +387,11 @@ func readPlain(dir, rel string) ([]byte, error) {
 
 // openPlain: the file or folder p opened to read without waiting
 // (O_NONBLOCK), so a pipe no one writes to, planted or swapped in where a
-// file was, is refused at once rather than waited on for ever; refused
-// too where what was opened is no regular file or folder.
+// file was, is refused at once rather than waited on for ever; a
+// symlink swapped in is not followed (noFollow); refused too where what
+// was opened is no regular file or folder.
 func openPlain(p string) (*os.File, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK|noFollow, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -109,7 +109,7 @@ func attributeSet(text string) string {
 			switch {
 			case name == "filter" || name == "working-tree-encoding" || name == "eol":
 				return w
-			case (name == "text" || name == "ident") && (valued || w == name):
+			case (name == "text" || name == "crlf" || name == "ident") && (valued || w == name): // crlf: git's older text
 				return w
 			}
 		}

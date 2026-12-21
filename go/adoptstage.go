@@ -40,7 +40,7 @@ func (r *adoptRun) stageMain() int {
 	defer done()
 	sha, err := r.stage()
 	if err != nil {
-		removed, _ := r.unstage()
+		removed, _ := r.unstageHeld()
 		var refused reformat.Refused
 		if errors.As(err, &refused) {
 			r.refused = append(r.refused, refused...)
@@ -49,7 +49,7 @@ func (r *adoptRun) stageMain() int {
 		fmt.Fprintf(r.stderr, "stopped: %v: %s, the folder as it was\n", err, removed)
 		return formatExitStaged
 	}
-	if removed, ok := r.unstage(); !ok {
+	if removed, ok := r.unstageHeld(); !ok {
 		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s\n", removed)
 	}
 	r.summary(adoptSummary{Result: "dry-run", Key: r.key, Branch: r.found.Branch, Head: r.found.Head, Adopted: sha},
@@ -73,7 +73,12 @@ func (r *adoptRun) stage() (string, error) {
 	}{
 		{"stage", func() error { return os.MkdirAll(stage, 0o700) }},
 		{"skeleton", func() error { return adopt.MakeSkeleton(folder, skel, r.found.Branch, r.found.Head) }},
-		{"init", func() error { return errors.Join(os.Mkdir(dir, 0o700), repo.Init()) }},
+		{"init", func() error {
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				return err
+			}
+			return repo.Init()
+		}},
 		{"fetch", func() error { return adoptGitRefused(repo.FetchSkeleton(skel, r.found.Branch)) }},
 		{"checks", func() error { return r.checkStaged(repo) }},
 		{"checkout", repo.CheckOut},
@@ -182,7 +187,8 @@ func (r *adoptRun) commitAdopted(repo store.StagedRepo) (string, error) {
 // newJournal: the journal of this run's stage (A2): a stage cut off
 // before for the same key (stale, staged) gives its date, so that a
 // second stage of the same head makes the same sha; else now. The
-// stage's number is one not there.
+// stage's number is one not there, and past the stale one's, so a git
+// the cut-off run left running never writes into this stage.
 func (r *adoptRun) newJournal(stale *adopt.Journal) error {
 	n, err := adopt.NextStage(r.data)
 	if err != nil {
@@ -190,7 +196,7 @@ func (r *adoptRun) newJournal(stale *adopt.Journal) error {
 	}
 	at := time.Now().Unix()
 	if stale != nil {
-		at = stale.At
+		at, n = stale.At, max(n, stale.N+1)
 	}
 	entries := make([]string, len(r.entries))
 	for i, e := range r.entries {
@@ -198,6 +204,14 @@ func (r *adoptRun) newJournal(stale *adopt.Journal) error {
 	}
 	r.journal = adopt.Journal{Key: r.key, Folder: r.key, N: n, Step: adopt.JournalStage, At: at, Branch: r.found.Branch, Entries: entries, Title: r.title}
 	return nil
+}
+
+// unstageHeld: unstage with stop.running held, so never beside a
+// signal's cleanup (which unstages too).
+func (r *adoptRun) unstageHeld() (said string, removed bool) {
+	r.stop.running.Lock()
+	defer r.stop.running.Unlock()
+	return r.unstage()
 }
 
 // unstage: the stage and the journal of r.journal removed, so the wiki

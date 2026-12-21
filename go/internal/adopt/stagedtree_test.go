@@ -44,16 +44,16 @@ func TestAdoptTreeRefusals(t *testing.T) {
 	}
 }
 
-// TestAdoptAttributesRefuse: a filter, an encoding, ident, text or an
-// eol set, in any .gitattributes, refused with the file's name; diff,
-// -text, unset text and comments not.
+// TestAdoptAttributesRefuse: a filter, an encoding, ident, text, git's
+// older crlf or an eol set, in any .gitattributes, refused with the
+// file's name; diff, -text, -crlf, unset text and comments not.
 func TestAdoptAttributesRefuse(t *testing.T) {
-	for _, line := range []string{"*.bin filter=lfs", "*.txt working-tree-encoding=UTF-16", "*.c ident", "* text=auto", "* text", "*.sh eol=lf", "* -text eol"} {
+	for _, line := range []string{"*.bin filter=lfs", "*.txt working-tree-encoding=UTF-16", "*.c ident", "* text=auto", "* text", "*.sh eol=lf", "* -text eol", "*.md crlf=input", "* crlf"} {
 		if refused := AttributesRefuse(map[string][]byte{"a/.gitattributes": []byte("*.md diff\n" + line + "\n")}); !slices.Equal(adoptWords(refused), []string{"filters"}) || !strings.Contains(refused.Error(), "a/.gitattributes") {
 			t.Errorf("%q: %v", line, refused)
 		}
 	}
-	plain := "# * filter=lfs\n*.md diff=markdown\n*.png -text binary\n* !text\n\n*.c -ident\n"
+	plain := "# * filter=lfs\n*.md diff=markdown\n*.png -text binary\n* !text\n\n*.c -ident\n*.bat -crlf\n"
 	if refused := AttributesRefuse(map[string][]byte{".gitattributes": []byte(plain)}); len(refused) > 0 {
 		t.Errorf("plain attributes refused: %v", refused)
 	}

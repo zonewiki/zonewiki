@@ -116,7 +116,8 @@ func mapsEqual(a, b map[string]string) bool {
 }
 
 // TestAdoptStageSameSha: a stage cut off before (its journal at stage,
-// for the same key) is removed and staged again at its date, so twice
+// for the same key) is removed and staged again at its date under a
+// new number (a git the cut-off run left can't write into it), so twice
 // the same date gives the same sha of Zonewiki's commit; a stage of
 // another key is refused.
 func TestAdoptStageSameSha(t *testing.T) {
@@ -135,7 +136,7 @@ func TestAdoptStageSameSha(t *testing.T) {
 		code, out, errs := adoptStageRun(t, getenv, func(step string) error {
 			var err error
 			if step == "staged" {
-				date, err = exec.Command("git", "-C", filepath.Join(adopt.StageDir(dir, 1), "repo"), "log", "-1", "--format=%at %ct").Output()
+				date, err = exec.Command("git", "-C", filepath.Join(adopt.StageDir(dir, 2), "repo"), "log", "-1", "--format=%at %ct").Output()
 			}
 			return err
 		}, "dev", "--dry-run", "--json")
@@ -195,9 +196,13 @@ func TestAdoptStageConfigOnlyZonewiki(t *testing.T) {
 // and a core.hooksPath), fsmonitor, a filter and an include, and the
 // host's init.templateDir with hooks, each writing a marker: a stage
 // (run past A1, whose config row would refuse the folder's keys) leaves
-// no marker. A hook named by config (hook.<name>.command) is 8a2's.
+// no marker. And no git opens the folder's repository at all: its
+// config names an extension no git knows, so any git that opens it
+// fails and the stage stops. A hook named by config
+// (hook.<name>.command) is 8a2's.
 func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
+	head, headErr := exec.Command("git", "-C", filepath.Join(dir, "dev"), "rev-parse", "HEAD").Output()
 	marks := t.TempDir()
 	hook := func(name string) string { return "#!/bin/sh\ntouch " + filepath.Join(marks, name) + "\n" }
 	host := t.TempDir()
@@ -226,9 +231,9 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	formatFrameWrite(t, dir, "dev/.git/config", "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\thooksPath = "+filepath.Join(host, "hooks")+
+	formatFrameWrite(t, dir, "dev/.git/config", "[core]\n\trepositoryformatversion = 1\n\tbare = false\n\thooksPath = "+filepath.Join(host, "hooks")+
 		"\n\tfsmonitor = "+filepath.Join(host, "fsmonitor")+"\n[filter \"x\"]\n\tclean = "+filepath.Join(host, "clean")+"\n\tsmudge = "+filepath.Join(host, "clean")+
-		"\n[include]\n\tpath = extra.config\n")
+		"\n[include]\n\tpath = extra.config\n[extensions]\n\tzonewikiNever = true\n")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(host, "gitconfig"))
 	var out, errs bytes.Buffer
 	r, _ := adoptOptions([]string{"dev", "--dry-run"}, &out, &errs)
@@ -237,10 +242,12 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 	if !slices.ContainsFunc(refused, func(f reformat.Refusal) bool { return f.Word == "config" }) {
 		t.Fatalf("A1 doesn't refuse the folder's config: %v", refused)
 	}
-	head, err := exec.Command("git", "-C", filepath.Join(r.data, "dev"), "rev-parse", "HEAD").Output()
+	if err := exec.Command("git", "-C", filepath.Join(r.data, "dev"), "rev-parse", "HEAD").Run(); err == nil {
+		t.Fatal("git opens the folder's repository despite its unknown extension")
+	}
 	r.found, r.key = found, "dev"
 	r.found.Branch, r.found.Head = "main", strings.TrimSpace(string(head)) // what A1 found had it passed
-	if err := errors.Join(err, r.newJournal(nil)); err != nil {
+	if err := errors.Join(headErr, r.newJournal(nil)); err != nil {
 		t.Fatal(err)
 	}
 	if code := r.stageMain(); code != 0 {

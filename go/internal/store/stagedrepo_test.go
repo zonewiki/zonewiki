@@ -98,3 +98,34 @@ func TestZoneAuthorsIn(t *testing.T) {
 		t.Error("no repository: no error")
 	}
 }
+
+// TestStagedRepoEmptyHeadAndHostFormat: a head whose tree is empty lists
+// no entries (no error), and a host whose git makes SHA-256
+// repositories by default still stages a SHA-1 history.
+func TestStagedRepoEmptyHeadAndHostFormat(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	src := t.TempDir()
+	stagedRepoGit(t, src, "init", "-q", "-b", "main")
+	stagedRepoGit(t, src, "commit", "-q", "--allow-empty", "-m", "empty")
+	host := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(host, []byte("[init]\n\tdefaultObjectFormat = sha256\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", host)
+	t.Setenv("GIT_DEFAULT_HASH", "sha256")
+	s := StagedRepo{Dir: t.TempDir(), Ctx: context.Background()}
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+	if format := stagedRepoGit(t, s.Dir, "rev-parse", "--show-object-format"); format != "sha1" {
+		t.Errorf("staged in %s", format)
+	}
+	if err := s.FetchSkeleton(filepath.Join(src, ".git"), "main"); err != nil {
+		t.Fatalf("a SHA-1 history on a SHA-256 host: %v", err)
+	}
+	if entries, err := s.ListHead(); len(entries) != 0 || err != nil {
+		t.Errorf("an empty head: %v %v", entries, err)
+	}
+}

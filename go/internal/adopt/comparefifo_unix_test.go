@@ -5,6 +5,7 @@ package adopt
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -14,18 +15,19 @@ import (
 	"zonewiki/internal/reformat"
 )
 
-// adoptFifoOnOpen: the folder as Compare reads it, but a file that the
-// walk saw regular is swapped for a pipe no one writes to just before
-// it is opened (a swap after Check).
-type adoptFifoOnOpen struct {
+// adoptSwapOnOpen: the folder as Compare reads it, but a file that the
+// walk saw regular is swapped (swap, given its path) just before it is
+// opened (a swap after Check).
+type adoptSwapOnOpen struct {
 	fs.FS
 	dir, rel string
+	swap     func(p string) error
 }
 
-func (f adoptFifoOnOpen) Open(name string) (fs.File, error) {
+func (f adoptSwapOnOpen) Open(name string) (fs.File, error) {
 	if name == f.rel {
 		p := filepath.Join(f.dir, filepath.FromSlash(name))
-		if err := errors.Join(syscall.Unlink(p), syscall.Mkfifo(p, 0o600)); err != nil {
+		if err := errors.Join(syscall.Unlink(p), f.swap(p)); err != nil {
 			return nil, err
 		}
 	}
@@ -40,7 +42,7 @@ func TestAdoptCompareFifoSwappedInRefuses(t *testing.T) {
 	tree := compareTree(folder)
 	done := make(chan error, 1)
 	go func() {
-		done <- compareTrees(adoptTree{folder, adoptFifoOnOpen{tree.fsys, folder, "index.md"}}, compareTree(staged), false)
+		done <- compareTrees(adoptTree{folder, adoptSwapOnOpen{tree.fsys, folder, "index.md", func(p string) error { return syscall.Mkfifo(p, 0o600) }}}, compareTree(staged), false)
 	}()
 	select {
 	case err := <-done:
@@ -50,6 +52,24 @@ func TestAdoptCompareFifoSwappedInRefuses(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Compare waits on a pipe swapped in for a file")
+	}
+}
+
+// TestAdoptCompareLinkSwappedInRefuses: a symlink swapped in where the
+// walk saw a file, to a file outside with the staged bytes, is refused
+// (openPlain's O_NOFOLLOW), never followed and called the same.
+func TestAdoptCompareLinkSwappedInRefuses(t *testing.T) {
+	folder, staged := compareFolderAndStage(t)
+	outside := filepath.Join(t.TempDir(), "outside.md")
+	b, err := os.ReadFile(filepath.Join(staged, "index.md"))
+	if err := errors.Join(err, os.WriteFile(outside, b, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	tree := compareTree(folder)
+	err = compareTrees(adoptTree{folder, adoptSwapOnOpen{tree.fsys, folder, "index.md", func(p string) error { return os.Symlink(outside, p) }}}, compareTree(staged), false)
+	var refused reformat.Refused
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "can't be compared") {
+		t.Errorf("Compare of a link swapped in: %v; want refused, can't be compared", err)
 	}
 }
 
