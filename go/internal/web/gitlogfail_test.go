@@ -20,7 +20,7 @@ func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
 	}
 	wikitest.WritePage(t, wk, "p.md")
 	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "p.md"))
-	sha := wikitest.HeadSHA(t, wk)
+	sha := wikitest.HeadSHA(t, wk, "main")
 	h := gateSignedIn(t, wk)
 	wikitest.FailingGit(t, "")
 	for _, path := range []string{"/history/p", "/revision/p/" + sha, "/diff/p/" + sha, "/changes"} {

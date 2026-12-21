@@ -48,7 +48,7 @@ type newsWiki struct {
 // testContent makes one: a store of a fresh folder made a wiki of a
 // repository per space as a start makes a new one (StartFolder), with
 // these pages (wiki rel without .md → text, as wikitest.New takes them:
-// one in no store's folder fails the test; pages under secret/ are not
+// one in no store's folder fails the test; pages under main/secret/ are not
 // for sharing) and the settings testWiki writes, the main space's first
 // list written, and git on, each store's pages its first commit. Its
 // hooks are NewWiki's, bound to the news once it is made (news needs the
@@ -82,7 +82,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	}
 	var nw *News
 	var cn *content.Content
-	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n",
+	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
 				cn.NoteTaskCommit(c.Changed, c.Sha)
@@ -106,6 +106,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
+	storetest.PagesInStores(t, cn.Store, pages)
 	for rel, text := range pages {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)+".md")
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {

@@ -442,6 +442,9 @@ func spacesWithGroups(t *testing.T, wk *spacesTestWiki, includes map[string][]st
 	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // a user's own space, which no space's file makes
+		t.Fatal(err)
+	}
 }
 
 // spacesSpacesWiki: the wiki's spacesWiki (spacefile_test.go):

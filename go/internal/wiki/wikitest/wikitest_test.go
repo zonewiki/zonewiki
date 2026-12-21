@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 )
 
@@ -153,5 +154,35 @@ func TestSequenceStepHelpersRunOnceAtTheirStep(t *testing.T) {
 	}
 	if err := wk.Store.Steps(store.StepIntent, store.Landing{}); err != nil || calls != 2 || wk.Store.Steps != nil {
 		t.Fatalf("AtSequenceIntent at the intent's step: %v, %d calls, still set %v", err, calls, wk.Store.Steps != nil)
+	}
+}
+
+// WithGroups reads the stores again by the users it gives the wiki: a
+// user in no group has a personal space, whose page then reads.
+func TestWithGroupsMakesEachUsersStore(t *testing.T) {
+	wk := New(t, map[string]string{"~/bob/home/x": "# X\n"})
+	WithGroups(t, wk, nil, "bob")
+	if got, _, err := wk.Access.PageStore().Read(context.Background(), "~/bob/home/x"); err != nil || got != "# X\n" {
+		t.Fatalf("bob's page after WithGroups: %q, %v", got, err)
+	}
+}
+
+// New's settings leave the main space's secret/ out of sharing, the
+// folder rule 3 moves a test's secret pages to.
+func TestNewLeavesMainsSecretFolderUnshared(t *testing.T) {
+	wk := New(t, map[string]string{"main/secret/s": "# S\n", "main/open": "# O\n"})
+	if !wk.Pages.IsNoshare("main/secret/s") || wk.Pages.IsNoshare("main/open") {
+		t.Fatalf("noshare: main/secret/s %v, main/open %v; want true, false", wk.Pages.IsNoshare("main/secret/s"), wk.Pages.IsNoshare("main/open"))
+	}
+}
+
+// ImportOpWiki's wiki keeps a history: main's repository holds its home
+// page.
+func TestImportOpWikiKeepsAHistory(t *testing.T) {
+	OnDiskOnly(t, "repositories in the wiki's folders")
+	wk := ImportOpWiki(t)
+	HeadSHA(t, wk, "main")
+	if r := storetest.GitIn(t, wk.Store, "main", "ls-files"); !strings.Contains(r.Stdout, "index.md") {
+		t.Fatalf("main's files in git: %q", r.Stdout)
 	}
 }

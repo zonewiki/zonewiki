@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -41,7 +42,8 @@ func withUsers(t *testing.T, wk *Wiki, names ...string) {
 // withGroups: users as "name" or "name:group,group", and the groups made of
 // groups (group → what it includes), as a settings file would give them;
 // each group's folder its people's, as a space's file of @<group>:writes
-// makes it (WriteGroupSpaces).
+// makes it (WriteGroupSpaces); the stores read again by them, so each
+// user's personal space is a store.
 func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...string) {
 	t.Helper()
 	s := wk.Store.Settings()
@@ -55,6 +57,9 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 	}
 	s.JoinGroups()
 	if err := wk.Access.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // a user's own space, which no space's file makes
 		t.Fatal(err)
 	}
 }
@@ -100,8 +105,7 @@ func importOpWiki(t *testing.T) *Wiki {
 	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, place.MainSpaceName, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Store.Cfg.Caps.History = true
-	wk.Store.GitSetup()
+	storetest.GitOn(t, wk.Store)
 	return wk
 }
 
@@ -113,7 +117,7 @@ func set[T any](t *testing.T, v *T, to T) {
 }
 
 // testWiki gives the test a wiki of its own: a fresh folder with these pages
-// (slug → text; pages under secret/ are not for sharing), and a new Wiki
+// (wiki rel → text; pages under main/secret/ are not for sharing), and a new Wiki
 // with its config pointed at it and its settings, which it returns
 // (NewWikiIn; wikitest.New makes package main's tests theirs the same way).
 // When the test ends, what that wiki still had running has ended (Settle).
@@ -125,6 +129,7 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 		}
 	}
 	wk := newIn(t, nil, true)
+	storetest.PagesInStores(t, wk.Store, pages)
 	for rel, text := range pages {
 		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)+".md")
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
@@ -265,7 +270,11 @@ func failingGit(t *testing.T, sub string) {
 // newIn: testWiki's wiki of the folder dir (wikitest's newIn).
 func newIn(t testing.TB, pages map[string]string, spaced bool) *Wiki {
 	t.Helper()
-	wk, err := NewWikiIn(t.TempDir(), pages, "noshare = #noshare, secret/\n")
+	noshare := "noshare = #noshare, secret/\n"
+	if spaced { // the main space's secret/, where rule 3 puts a test's secret pages
+		noshare = "noshare = #noshare, main/secret/\n"
+	}
+	wk, err := NewWikiIn(t.TempDir(), pages, noshare)
 	if err != nil {
 		t.Fatal(err)
 	}

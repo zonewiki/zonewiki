@@ -117,6 +117,12 @@ var storeNotForDoors = []string{
 // set).
 var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "StepIntent", "StepPart", "OpenerInUse"}
 
+// storeForStoretest: what storetest (go/internal/store/storetest), which
+// turns git on for a test's store as a start with git would and runs git
+// in a store's repository, may name of store beside storeForDoors: the
+// Store it is handed, the opener in use, and the store its own tests make.
+var storeForStoretest = []string{"Store", "OpenerInUse", "NewIn", "Commit", "Settings"}
+
 // storeForMain: what package main (go/), its tests included, may name of
 // store beside storeForDoors: UseStore and the Opener it takes, as main
 // sets the store a build keeps the wiki in once at its start (useStore,

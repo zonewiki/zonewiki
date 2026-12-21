@@ -52,12 +52,12 @@ func TestAnEditorAsksWhetherItsPageChanged(t *testing.T) {
 	if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {bobs}, "file_hash": {held}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
 		t.Fatalf("bob's auto-save: %d %s", w.Code, w.Body)
 	}
-	head := wikitest.HeadSHA(t, wk)
+	head := wikitest.HeadSHA(t, wk, "main")
 	code, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}})
 	if code != 200 || a["file_hash"] != mdtext.ContentHash(bobs) || a["content"] != bobs || a["by"] != "bob" {
 		t.Errorf("changed: %d %v", code, a)
 	}
-	if wikitest.HeadSHA(t, wk) != head {
+	if wikitest.HeadSHA(t, wk, "main") != head {
 		t.Error("asking made a version")
 	}
 	if writer, err := wk.Shared.PathWriter(filepath.Join(wk.Store.Cfg.Data, "p.md")); err != nil || writer != "bob" {

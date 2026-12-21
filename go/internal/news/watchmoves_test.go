@@ -26,13 +26,13 @@ import (
 // in none, dana an admin in none, vera a viewer in dev; the spaces dev
 // (@dev), ops (@ops: overlapping dev), far (@far: disjoint from dev),
 // owned (alice:owns, no one else), written (alice:writes, carol:owns),
-// twin (@dev again, titled "Twin team"); nobody has no file. A page x in
+// twin (@dev again, titled "Twin team"). A page x in
 // each, and one in alice's personal space and in the main space, each
 // store's first commit (testNews).
 func newsMoveWiki(t *testing.T) *newsWiki {
 	t.Helper()
 	pages := map[string]string{}
-	for _, f := range []string{"main/", "~/alice/home/", "dev/", "ops/", "far/", "owned/", "written/", "twin/", "nobody/"} {
+	for _, f := range []string{"main/", "~/alice/home/", "dev/", "ops/", "far/", "owned/", "written/", "twin/"} {
 		pages[f+"x"] = "# P\n"
 	}
 	wk := testNews(t, pages)
@@ -52,7 +52,7 @@ func newsMoveWikiLanded(t *testing.T) *newsWiki {
 	wk := newsMoveWiki(t)
 	if store.OpenerInUse() != nil {
 		for _, f := range []string{"main/", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
-			"written/", "twin/", "nobody/"} {
+			"written/", "twin/"} {
 			newsCommitText(t, wk, "alice", f+"x.md", "# P\n", "Create "+f+"x")
 		}
 	}

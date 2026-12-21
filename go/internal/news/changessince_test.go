@@ -50,6 +50,9 @@ func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, us
 	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // a user's own space, which no space's file makes
+		t.Fatal(err)
+	}
 }
 
 // newsWithUsers: these users and no groups (the wiki's withUsers).

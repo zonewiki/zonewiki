@@ -33,6 +33,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -42,7 +43,7 @@ import (
 // one (StartFolder: main/ made and listed, the format file written, the
 // folder taken and its stores read by its settings), then these pages
 // put in it by hand (wiki rel without .md → text: main/x, dev/x,
-// ~/alice/home/x; pages under secret/ are not for sharing), and a new
+// ~/alice/home/x; pages under main/secret/ are not for sharing), and a new
 // Wiki with its config pointed at it and its settings, which it returns.
 // A rel in no store's folder (a bare slug, a file at the top, spaces/…)
 // fails the test: no test passes on a page that is no one's. Whether a
@@ -57,6 +58,7 @@ func New(t testing.TB, pages map[string]string) *wiki.Wiki {
 		}
 	}
 	wk := newIn(t, nil, true)
+	storetest.PagesInStores(t, wk.Store, pages)
 	for rel, text := range pages {
 		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)+".md")
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
@@ -75,7 +77,11 @@ func New(t testing.TB, pages map[string]string) *wiki.Wiki {
 // file), with the main space's first list.
 func newIn(t testing.TB, pages map[string]string, spaced bool) *wiki.Wiki {
 	t.Helper()
-	wk, err := wiki.NewWikiIn(t.TempDir(), pages, "noshare = #noshare, secret/\n")
+	noshare := "noshare = #noshare, secret/\n"
+	if spaced { // the main space's secret/, where rule 3 puts a test's secret pages
+		noshare = "noshare = #noshare, main/secret/\n"
+	}
+	wk, err := wiki.NewWikiIn(t.TempDir(), pages, noshare)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +126,8 @@ func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
 // WithGroups: users as "name" or "name:group,group", and the groups made of
 // groups (group → what it includes), as a settings file would give them;
 // each group's folder its people's, as a space's file of @<group>:writes
-// makes it (WriteGroupSpaces).
+// makes it (WriteGroupSpaces); the stores read again by them, so each
+// user's personal space is a store.
 func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users ...string) {
 	t.Helper()
 	s := wk.Store.Settings()
@@ -134,6 +141,9 @@ func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users
 	}
 	s.JoinGroups()
 	if err := wk.Access.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // a user's own space, which no space's file makes
 		t.Fatal(err)
 	}
 }
@@ -326,8 +336,7 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, place.MainSpaceName, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Store.Cfg.Caps.History = true
-	wk.Store.GitSetup()
+	storetest.GitOn(t, wk.Store)
 	return wk
 }
 
@@ -483,10 +492,12 @@ func AtSequenceIntent(wk *wiki.Wiki, do func()) {
 	}
 }
 
-// HeadSHA: the commit the wiki's repository is at.
-func HeadSHA(t *testing.T, wk *wiki.Wiki) string {
+// HeadSHA: the commit the repository of the space key is at
+// (storetest.HeadSHA: "main", "dev", "~/alice/home"; "" for a wiki kept
+// whole); the test fails where it holds no repository or git fails.
+func HeadSHA(t testing.TB, wk *wiki.Wiki, key string) string {
 	t.Helper()
-	return strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
+	return storetest.HeadSHA(t, wk.Store, key)
 }
 
 // Set changes a variable for one test.

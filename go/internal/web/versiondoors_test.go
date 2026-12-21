@@ -35,14 +35,14 @@ func versionDoorsWiki(t *testing.T) (wk *wiki.Wiki, first, head string) {
 	if err := wikitest.LandFiles(wk, "alice", "Add p", p); err != nil {
 		t.Fatal(err)
 	}
-	first = wikitest.HeadSHA(t, wk)
+	first = wikitest.HeadSHA(t, wk, "main")
 	if err := os.WriteFile(p, []byte("# P\n\nmore\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if err := wikitest.LandFiles(wk, "alice", "Edit p", p); err != nil {
 		t.Fatal(err)
 	}
-	return wk, first, wikitest.HeadSHA(t, wk)
+	return wk, first, wikitest.HeadSHA(t, wk, "main")
 }
 
 // versionDoorsGet: h's answer to GET path.

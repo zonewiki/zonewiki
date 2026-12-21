@@ -2566,6 +2566,7 @@ var layerMembersToday = map[string]bool{
 	"internal/store/storetest Store.Repositories":  true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.Settings":      true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.ShareSettings": true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
+	"internal/store/storetest Store.StartFolder":   true, // storetest's own tests: a fresh folder made a new wiki as a start makes it; no access given
 	"internal/store/storetest Store.StartStores":   true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/wiki/wikitest Store.Cfg":             true,
 	"internal/wiki/wikitest Store.Clock":           true,
@@ -2573,7 +2574,6 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.GitSetup":        true,
 	"internal/wiki/wikitest Store.Layout":          true, // DoorsTwins: where the doors' probe puts each place's files, as the wiki's layout keeps them; no access given
 	"internal/wiki/wikitest Store.Land":            true,
-	"internal/wiki/wikitest Store.RunGit":          true,
 	"internal/wiki/wikitest Store.Settings":        true,
 	"internal/wiki/wikitest Store.SplitStores":     true, // OnSpaceStores: a test's wiki on sibling stores, a door's test too; tests only (TestOnlyTestsSplitStores)
 	"internal/wiki/wikitest Store.StartFolder":     true, // New: a fresh folder made a new wiki as a start makes it; no access given

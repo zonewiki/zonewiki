@@ -22,7 +22,7 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	}
 	wikitest.WritePage(t, wk, "p.md")
 	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "p.md"))
-	sha := wikitest.HeadSHA(t, wk)
+	sha := wikitest.HeadSHA(t, wk, "main")
 	tl := toolsFor(wk)
 	arg := func(kv ...string) jsonobj.Obj {
 		o := jsonobj.Obj{}

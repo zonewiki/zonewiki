@@ -28,14 +28,14 @@ func TestVersionsPrintedByTheToolsOnOneStoreAreTodays(t *testing.T) {
 	if err := wikitest.LandFiles(wk, "", "Add p", p); err != nil {
 		t.Fatal(err)
 	}
-	first := wikitest.HeadSHA(t, wk)
+	first := wikitest.HeadSHA(t, wk, "main")
 	if err := os.WriteFile(p, []byte("# P\n\nmore\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if err := wikitest.LandFiles(wk, "", "Edit p", p); err != nil {
 		t.Fatal(err)
 	}
-	head := wikitest.HeadSHA(t, wk)
+	head := wikitest.HeadSHA(t, wk, "main")
 	tl, anyone := toolsFor(wk), access.AsUser("")
 	page, err := tl.history(storeReadsArgs("slug", "p"), "", anyone)
 	if err != nil {

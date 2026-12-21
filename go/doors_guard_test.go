@@ -129,6 +129,7 @@ var doorsRules = []doorsRule{
 		holder:    "only the wiki makes and holds the Spaces", risk: "it can't pass a limit or a lock"},
 	{name: "Store", dir: "internal/store", forDoors: storeForDoors, notForDoors: storeNotForDoors,
 		grants: []doorsGrant{{list: "storeForWikitest", dir: "internal/wiki/wikitest", names: storeForWikitest},
+			{list: "storeForStoretest", dir: "internal/store/storetest", names: storeForStoretest},
 			{list: "storeForMain", dir: ".", names: storeForMain},
 			{list: "storeForMainTests", dir: ".", names: storeForMainTests, only: "_test.go"},
 			{list: "storeForAdopt", dir: "internal/adopt", names: storeForAdopt},

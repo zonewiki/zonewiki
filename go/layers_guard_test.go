@@ -905,7 +905,8 @@ func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
 			if testOnlyLeaves[path] != "" && !strings.HasSuffix(p, "_test.go") {
 				t.Errorf("%s imports %s, which testOnlyLeaves names (layers_guard_test.go): only a test's file may", p, path)
 			}
-			if testOnlyHelpers[path] != "" && !strings.HasSuffix(p, "_test.go") && path != self {
+			// wikitest's files are all a test's (its layer rule's helperFiles).
+			if testOnlyHelpers[path] != "" && !strings.HasSuffix(p, "_test.go") && path != self && self != "zonewiki/internal/wiki/wikitest" {
 				t.Errorf("%s imports %s, which testOnlyHelpers names (layers_guard_test.go): only a test's file may", p, path)
 			}
 			if testOnlyHelpers[self] != "" && !strings.HasSuffix(p, "_test.go") && path != self && !helperMayImport(self, path) &&

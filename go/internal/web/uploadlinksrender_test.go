@@ -177,7 +177,7 @@ func TestUploadLinksRenderARevisionFromItsOldRel(t *testing.T) {
 		}
 		text := "# X\n\n![i](_assets/a.png)\n"
 		wikitest.LandTexts(t, wk, "alice", "written", map[string]*string{c.from: &text})
-		before := wikitest.HeadSHA(t, wk)
+		before := wikitest.HeadSHA(t, wk, "main")
 		wikitest.LandTexts(t, wk, "alice", "moved", map[string]*string{c.from: nil, c.to: &text})
 		name := map[string]string{"from": c.from, "to": c.to}[c.at]
 		w := editorChoiceDo(t, wk, web(wk).NewHandler(), "alice", "GET", "/revision/"+strings.TrimSuffix(name, ".md")+"/"+before, nil, nil)
@@ -203,7 +203,7 @@ func TestUploadLinksRenderADeletedPagesRevision(t *testing.T) {
 	text, other := "# X\n\n![i](_assets/a.png)\n", "# Y\n\nAnother page.\n"
 	wikitest.LandTexts(t, wk, "alice", "written", map[string]*string{x: &text})
 	wikitest.LandTexts(t, wk, "alice", "deleted", map[string]*string{x: nil})
-	deleted := wikitest.HeadSHA(t, wk)
+	deleted := wikitest.HeadSHA(t, wk, "main")
 	wikitest.LandTexts(t, wk, "alice", "y", map[string]*string{y: &other})
 	wikitest.LandTexts(t, wk, "alice", "y renamed onto x", map[string]*string{y: nil, x: &other})
 	wikitest.LandTexts(t, wk, "alice", "deleted again", map[string]*string{x: nil})
