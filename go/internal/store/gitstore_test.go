@@ -1445,3 +1445,102 @@ func TestGitSidePointsTheRemote(t *testing.T) {
 		t.Error("pointed a folder with no repository")
 	}
 }
+
+// The wiki's git reads "local" as the wiki's timezone where one is set
+// (ZoneEnv: TZ), as the process's where none is.
+func TestWikiGitZoneEnv(t *testing.T) {
+	st := gitStoreRepo(t)
+	if env := st.ZoneEnv(); env != nil {
+		t.Fatalf("%v, want none without a timezone", env)
+	}
+	s := *st.Settings()
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Skip("no zone data")
+	}
+	s.Timezone, s.Zone = "Asia/Tokyo", tokyo
+	st.Current.Store(&s)
+	if env := st.ZoneEnv(); !slices.Equal(env, []string{"TZ=Asia/Tokyo"}) {
+		t.Fatalf("%v, want TZ=Asia/Tokyo", env)
+	}
+	if r := st.RunGit("log", "-1", "--date=format-local:%z", "--format=%ad"); r.Code != 0 || strings.TrimSpace(r.Stdout) != "+0900" {
+		t.Errorf("%+v, want the commit's time in Tokyo's zone", r)
+	}
+}
+
+// RunGitPaths in the wiki: no paths, git isn't run (none would mean
+// every file); paths, the command takes them (add stages each).
+// RunGitShares: the outputs of each share, one after the other, where
+// the paths don't fit in one; no paths, git runs with none; a failure
+// ends it with git's code.
+func TestWikiGitPathsAndShares(t *testing.T) {
+	st := gitStoreRepo(t)
+	gitStoreWrite(t, st, "a.md", "a\n")
+	gitStoreWrite(t, st, "b.md", "b\n")
+	if r := st.RunGitPaths(nil, "add"); r != (GitResult{}) {
+		t.Fatalf("%+v, want git not run", r)
+	}
+	if r := st.RunGit("diff", "--cached", "--name-only"); r.Code != 0 || r.Stdout != "" {
+		t.Fatalf("%+v, want nothing staged by no paths", r)
+	}
+	if r := st.RunGitPaths([]string{"a.md", "b.md"}, "add"); r.Code != 0 {
+		t.Fatalf("add: %+v", r)
+	}
+	pad := make([]string, 2500) // 250 kB of paths: more than a share
+	for i := range pad {
+		pad[i] = fmt.Sprintf("none/%095d", i)
+	}
+	paths := append(append([]string{"a.md"}, pad...), "b.md")
+	if r := st.RunGitShares(paths, "ls-files", "--cached"); r.Code != 0 || r.Stdout != "a.md\nb.md\n" {
+		t.Errorf("%+v, want a.md from the first share, b.md from the last", r)
+	}
+	if r := st.RunGitShares(nil, "ls-files", "--cached"); r.Code != 0 || !strings.Contains(r.Stdout, "a.md\nb.md\n") {
+		t.Errorf("%+v, want every file staged with no paths", r)
+	}
+	if r := st.RunGitShares(paths, "ls-files", "--error-unmatch"); r.Code == 0 || strings.Contains(r.Stdout, "b.md") {
+		t.Errorf("%+v, want the first share's failure, the last share not run", r)
+	}
+}
+
+// OwnerError asks the wiki's folder: nil where it is the runner's, an
+// error naming the repository its .git file names once that is another
+// user's.
+func TestWikiGitOwnerError(t *testing.T) {
+	st := testStore(t, nil)
+	if err := st.OwnerError(); err != nil {
+		t.Fatalf("own folder: %v", err)
+	}
+	other := "/" // root's: another user's for a user
+	if os.Geteuid() == 0 {
+		other = t.TempDir()
+		if err := os.Lchown(other, 54321, -1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, ".git"), []byte("gitdir: "+other+"\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.OwnerError(); err == nil || !strings.Contains(err.Error(), other) {
+		t.Errorf("another user's repository %s: %v", other, err)
+	}
+}
+
+// UncommittedFileOf: the file by its path as its title, its last
+// change's day and how long ago; a file not there, its path alone.
+func TestWikiGitUncommittedFileOf(t *testing.T) {
+	st := testStore(t, nil)
+	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local)
+	clock(t, st, at)
+	gitStoreWrite(t, st, "notes/a.txt", "a\n")
+	then := at.Add(-3 * time.Hour)
+	if err := os.Chtimes(filepath.Join(st.Cfg.Data, "notes", "a.txt"), then, then); err != nil {
+		t.Fatal(err)
+	}
+	want := UncommittedFile{Filepath: "notes/a.txt", Title: "notes/a.txt", Mtime: then.Format("2006-01-02"), Rel: "3 hours ago"}
+	if f := st.UncommittedFileOf("notes/a.txt"); f != want {
+		t.Errorf("%+v, want %+v", f, want)
+	}
+	if f := st.UncommittedFileOf("gone.md"); f != (UncommittedFile{Filepath: "gone.md", Title: "gone.md"}) {
+		t.Errorf("%+v, want its path alone", f)
+	}
+}
