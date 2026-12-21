@@ -183,7 +183,7 @@ func cloneReadersAskers() map[string]Asker {
 	}
 }
 
-// Whoever the judge lets clone a store (ClonesStore) may see in the
+// Whoever the judge lets clone a store (clonesStore) may see in the
 // history (CanSeeInHistoryAt) every path of every commit a real clone
 // gives them, and whoever can't see one of them doesn't clone; the other
 // way round too, but for what is listed: paths in a hidden folder or
@@ -198,7 +198,7 @@ func TestClonesStoreMatchesHistoryReaders(t *testing.T) {
 	cloneReadersCheck(t, ac, cloneReadersKeys, nil)
 	for _, key := range []storage.StoreKey{"Dev", "~/Alice/home", "spaces/dev", "dev.git", "dev/", "ops/x"} {
 		for who, user := range cloneReadersAskers() {
-			if got := ac.ClonesStore(user, key); got.Verdict == Clones {
+			if got := ac.clonesStore(user, key); got.Verdict == Clones {
 				t.Errorf("%s clones %q, no store", who, key)
 			}
 		}
@@ -221,7 +221,7 @@ func cloneReadersCheck(t *testing.T, ac *Access, keys []storage.StoreKey, known 
 		kept := cloneReadersCommits(t, filepath.Join(ac.Cfg.Data, filepath.FromSlash(place.StoreFolder(string(key)))), "HEAD")
 		var packed map[string][]string
 		for who, user := range cloneReadersAskers() {
-			clones := ac.ClonesStore(user, key).Verdict == Clones
+			clones := ac.clonesStore(user, key).Verdict == Clones
 			commits := kept
 			if clones {
 				if packed == nil {
