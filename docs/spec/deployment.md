@@ -992,14 +992,15 @@ The commands give the same answers as the start (`store.FormatRefusalIn`).
 **Why it is refused**: a newer Zonewiki changed files in ways this one would misread and then write over (an image rolled back after an upgrade).
 Start the newer Zonewiki again, or go back: revert, newest first, the commits that raised the number (in format 3, `git log -- .zone-format`), and with them the steps they wrote.
 
-**Why it is in git, not in `.zone/`**: it speaks for the files in git, so it has to move with them.
-A revert of a step's commit takes back the files and the number together, and so do a `git pull` and a checkout of an older commit;
-a number in `.zone/` would still say the newer format, so the older Zonewiki would refuse the wiki, and the newer one would skip the step the revert took back.
-A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
+**Why it was in git up to format 3, and is in `.zone/` now**: in format 3 it spoke for the files in the wiki's one repository, so it moved with them.
+A revert of a step's commit took back the files and the number together, and so did a `git pull` and a checkout of an older commit;
+a number in `.zone/` would still have said the newer format, so the older Zonewiki would have refused the wiki, and the newer one would have skipped the step the revert took back.
+In format 4 the root is no repository and each space has its own, so no one history speaks for the whole wiki: the file is in `.zone/`, and the move keeps a Zonewiki that knows no format 4 from taking the folder for an older wiki (above).
+A backup or a copy of the folder has the file either way.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
 **How it works** (`go/internal/store/wikiformat.go`, `formatprogress.go`): `FormatRefusalIn` reads the format file, and the format's journal beside it, once, before anything at start writes: the start's and the commands' one check of the format (The start's refusals, below).
-A new wiki gets the file from its start, saying 4, written durably before `main/` is made (`StartFolder`, `WriteWikiFormat`); `NoteFormat` writes the number for a wiki in format 4 and commits nothing, since no repository holds the file.
+A new wiki gets the file from its start, saying 4, written durably once `main/` is made (`StartFolder`, `WriteWikiFormat`); `NoteFormat` writes the number for a wiki in format 4 and commits nothing, since no repository holds the file.
 Formats 2 and 3 mean named (`SpacesFormat`, 2, is what the checks of a named wiki ask for, `>=`); in format 4 the settings say it: a wiki with users is named, one without is not named yet unless `~/` or a made space's folder is there (`reposLostUsers`). A reload that takes the last user away is refused (`loginTakenAway`).
 A change to what Zonewiki keeps that an older Zonewiki would misread raises `WikiFormat`, and a command (`zonewiki format` for 3 to 4) takes a wiki of the format before over; a start does not (it refuses, saying so).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
@@ -1019,7 +1020,7 @@ The table is read again after anything that makes or ends a space (a first write
 | Listed, has a `.git` on the list | A space: its store is opened |
 | Listed, no `.git` (a stop left the folder, or it was removed) | That space alone fails: every read and write of it answers with why ("the store has no repository in its folder: restore it from a backup, or move the folder away"), never as an empty history; the others are served |
 | Listed, no folder | Reads say it isn't there; its first write makes it (below) |
-| Has a `.git`, listed in the settings, not on `.zone/repos` (put there by hand, or by a restore of one space) | No space: no git runs there, a first write is refused; the log says it and names `zonewiki space adopt` (not built yet), or to move the folder away |
+| Has a `.git`, listed in the settings, not on `.zone/repos` (put there by hand, or by a restore of one space) | No space: no git runs there, a first write is refused; the log says it and names `zonewiki space adopt` (step 8, so far a dry run alone), or to move the folder away |
 | Has a `.git`, no space or user lists it | No one's: logged at the start, left as it is |
 | Not listed, no `.git` | No one's |
 
@@ -1047,15 +1048,16 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | A newer format | "which a newer Zonewiki wrote … start the newer Zonewiki" | Starts that one, or restores |
 | No format file and files in the folder | "holds files (…) but isn't a wiki yet": `--init` makes it one (A new wiki, above), a wiki of an older Zonewiki goes through 0.9 first | Decides which it is |
 | No format file, and a space's repository there (`main/.git`, or `~/`) | "put the format file back (it says 4) rather than start the wiki as one store" | Writes `4` into the format file, or restores |
-| A `.git` at the root, no format file | "has a git repository at its root and isn't a wiki yet": names `zonewiki space adopt` (to make it a space of a wiki; not built yet) and `zonewiki format` (an older wiki), else to move the repository away or set `ZONE_DATA` elsewhere; `--init` does not take it in | Moves it, or sets `ZONE_DATA` |
+| A `.git` at the root, no format file | "has a git repository at its root and isn't a wiki yet": names `zonewiki space adopt` (to make it a space of a wiki; step 8, so far a dry run alone) and `zonewiki format` (an older wiki), else to move the repository away or set `ZONE_DATA` elsewhere; `--init` does not take it in | Moves it, or sets `ZONE_DATA` |
 | A `.git` at the root of a format 4 wiki | "no repository holds another": move the root's repository away | Moves it (it is no space's) |
 | Format 4, the settings name no user, and `~/` or a made space's folder is there | "the users' file is lost": restore `.zone/config` from a backup, or add a user (`zonewiki user add NAME`) | Restores the settings |
 | A SQLite build (`ZONE_STORE=sqlite`) on a format 4 wiki or a new one | "which this build's store doesn't keep (it keeps a wiki whole): start the build with the git store on it"; a git build on a folder with `wiki.db` is refused as before (The SQLite store, above) | Starts the git build |
 | A folder, or the format file, that can't be listed or read | Says which and that it can't be told what the wiki is; never taken for new | Makes it readable |
-| `.zone/tmp` that is a link | Refused; the start removes no temp folder through it | Replaces it with a folder |
+| Format 4 and no `main/` | "main/ is missing … which always has the main space's repository there": take `main/` back from a backup or where it was moved (a new wiki's start writes the format file only once `main/` is made, so it was lost) | Restores `main/` |
+| `.zone/tmp` that is a link or a file | "isn't a folder"; the start removes and lists no temp folder through it | Replaces it with a folder |
 | `.zone/repos` unreadable or malformed | Refuses the scan (A repository per space, above) | Mends it |
 
-Not a refusal: a format 4 folder without `main/` (a start cut off after the format file) gets `main/` at the next start; a listed space with no repository fails alone; a root entry that is no space's place, and a repository no space lists, are said in the log and left as they are (A repository per space, above).
+Not a refusal: a listed space with no repository fails alone; a root entry that is no space's place, and a repository no space lists, are said in the log and left as they are (A repository per space, above).
 
 ### The step to format 3
 
