@@ -102,7 +102,7 @@ func importOpWiki(t *testing.T) *Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, place.MainSpaceName, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := wk.Store.PagesByHand(map[string]string{place.IndexOf(place.MainSpaceName): "# Home\n\nWelcome.\n"}); err != nil {
 		t.Fatal(err)
 	}
 	storetest.GitOn(t, wk.Store)
@@ -130,14 +130,8 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 	}
 	wk := newIn(t, nil, true)
 	storetest.PagesInStores(t, wk.Store, pages)
-	for rel, text := range pages {
-		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)+".md")
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+	if err := wk.Store.PagesByHand(pages); err != nil {
+		t.Fatal(err)
 	}
 	return wk
 }

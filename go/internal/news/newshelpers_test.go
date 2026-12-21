@@ -107,14 +107,8 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 		t.Fatal(err)
 	}
 	storetest.PagesInStores(t, cn.Store, pages)
-	for rel, text := range pages {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)+".md")
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+	if err := cn.Store.PagesByHand(pages); err != nil {
+		t.Fatal(err)
 	}
 	if store.OpenerInUse() == nil { // another store keeps its own history
 		storetest.GitOn(t, cn.Store, newsStoresOf(pages, keys)...)

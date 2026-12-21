@@ -274,6 +274,18 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 	return st, nil
 }
 
+// PagesByHand: a test's pages (wiki rels without .md → text) put in the
+// wiki's folder after its start (StartFolder), as a hand would put them
+// (pagesInStore): files in the stores' folders, or, where the wiki is
+// kept in another store, a version of its database, the pages store it
+// holds open closed first (ClosePages), so its next use reads them. The
+// test's wiki makers of a repository per space (wikitest.New), whose
+// start refuses a folder already holding pages.
+func (st *Store) PagesByHand(pages map[string]string) error {
+	st.ClosePages()
+	return pagesInStore(st.Cfg.Data, pages)
+}
+
 // pagesInStore: NewIn's pages put in the folder dir: each a page's file,
 // or, where a build keeps the wiki in another store (openStore), landed
 // in one version of its database there (DBName), as a hand would put
@@ -283,7 +295,9 @@ func pagesInStore(dir string, pages map[string]string) error {
 	if openStore == nil {
 		for slug, text := range pages {
 			p := filepath.Join(dir, filepath.FromSlash(slug)+".md")
-			_ = os.MkdirAll(filepath.Dir(p), 0o777)
+			if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+				return err
+			}
 			if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 				return err
 			}

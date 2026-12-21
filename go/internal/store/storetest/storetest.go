@@ -5,6 +5,7 @@ package storetest
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,12 +30,18 @@ import (
 // key of also only gets its repository: whether it is a store is the
 // settings'. A key of also that names no store's folder (place.
 // IsStoreKey, main) fails the test before anything is made. Where the wiki is kept whole (one
-// store) or in another store (store.OpenerInUse), History on and
-// GitSetup alone, which make or find the one repository. The test fails
-// on any error.
+// store), History on and GitSetup alone, which make or find the one
+// repository. Where it is kept in another store (store.OpenerInUse),
+// History on alone: that store keeps its own history, and a start of
+// it sets up no git (no repository at the root, none per space). The
+// test fails on any error.
 func GitOn(t testing.TB, st *store.Store, also ...storage.StoreKey) {
 	t.Helper()
-	if store.OpenerInUse() == nil && st.Layout() == place.SpaceStores {
+	if store.OpenerInUse() != nil {
+		st.Cfg.Caps.History = true
+		return
+	}
+	if st.Layout() == place.SpaceStores {
 		repos, err := st.Repositories()
 		if err != nil {
 			t.Fatal(err)
@@ -104,15 +111,42 @@ func GitIn(t testing.TB, st *store.Store, key string, args ...string) store.GitR
 }
 
 // HeadSHA: the commit the repository of the store key of st is at
-// (GitIn); the test fails where git does or prints none.
+// (GitIn); the test fails where git does or prints none. Where the wiki
+// is kept in another store (store.OpenerInUse), which keeps one history
+// of the whole wiki and no repository, that history's newest version
+// whatever the key (storeHead).
 func HeadSHA(t testing.TB, st *store.Store, key string) string {
 	t.Helper()
+	if store.OpenerInUse() != nil {
+		return storeHead(t, st)
+	}
 	r := GitIn(t, st, key, "rev-parse", "HEAD")
 	sha := strings.TrimSpace(r.Stdout)
 	if r.Code != 0 || sha == "" {
 		t.Fatalf("HeadSHA of %s: git exit %d: %s", key, r.Code, strings.TrimSpace(r.Stderr))
 	}
 	return sha
+}
+
+// storeHead: the newest version of the wiki kept in another store
+// (store.OpenerInUse), read through a handle of its own on its database
+// (store.DBName), closed after; the test fails where it can't be read
+// or holds none.
+func storeHead(t testing.TB, st *store.Store) string {
+	t.Helper()
+	all := func(string) bool { return true }
+	s, err := store.OpenerInUse().Open(filepath.Join(st.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	if err != nil {
+		t.Fatalf("HeadSHA: the wiki's database can't be opened: %v", err)
+	}
+	if c, ok := s.(io.Closer); ok {
+		defer c.Close()
+	}
+	v, err := s.Head(context.Background())
+	if err != nil || v == "" {
+		t.Fatalf("HeadSHA: the wiki's store has no newest version (%q, %v)", v, err)
+	}
+	return string(v)
 }
 
 // PagesInStores: when the test ends, each of pages (wiki rels, as a

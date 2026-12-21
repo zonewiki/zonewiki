@@ -1433,6 +1433,7 @@ var webImports = map[string]string{
 var webTestImports = map[string]string{
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that waits on a door while a write holds it (HoldPages)",
+	"zonewiki/internal/store/storetest":   "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",
 	"zonefiles":                           "Zonewiki's own files built into the binary, which the web serves as the browser's files and the docs",
 	"zonewiki/internal/web":               "the web itself, which the external tests (package web_test) test",
 	"zonewiki/internal/wiki/wikitest":     "a test's wiki and the helpers the tests of every package share",
