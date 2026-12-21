@@ -18,9 +18,10 @@ const formatFaultEnv = "ZONE_FORMAT_FAULT_DIR"
 
 // Killed at each of the format's points in turn (ZONE_FAULT=format:<n>:kill,
 // the matrix's build: each step of the stage, each step of the switch,
-// each of its renames), the run after it formats the wiki as a run never
-// killed does: the same files, modes and repositories' heads, the same
-// archive. The loop ends at the first n the run passes unkilled.
+// each of its renames), and the run after it killed once more at its
+// second point (formatFaultKillAgain: inside a resume), the run after
+// those formats the wiki as a run never killed does: the same files,
+// modes, repositories (heads, status, config) and archive. The loop ends at the first n the run passes unkilled.
 func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 	if dir := os.Getenv(formatFaultEnv); dir != "" {
 		os.Exit(formatSwitchMainIn(dir, "--unserved"))
@@ -54,9 +55,32 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 		if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != -1 {
 			t.Fatalf("point %d: not killed: %v: %s", n, err, errs.String())
 		}
+		formatFaultKillAgain(t, dir, n)
 		if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
 			t.Fatalf("killed at point %d, the next run: exit %d: %s %s", n, code, out, errs)
 		}
 		formatFrameSame(t, want, formatSwitchSnapshot(t, dir))
+	}
+}
+
+// formatFaultKillAgain: the test binary run again on the wiki in dir,
+// killed at its second point (ZONE_FAULT=format:2:kill): after a kill
+// at point n in the switch, a kill inside the resume. A run that passes
+// fewer points finishes, exit 0.
+func formatFaultKillAgain(t *testing.T, dir string, n int) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestFormatKillLoopEqualsUnkilledRun$", "-test.count=1")
+	cmd.Env = append(os.Environ(), formatFaultEnv+"="+dir, "ZONE_FAULT=format:2:kill")
+	var errs bytes.Buffer
+	cmd.Stderr = &errs
+	err := cmd.Run()
+	if !strings.Contains(errs.String(), "fault point format 2 ") {
+		if err != nil {
+			t.Fatalf("point %d, then the next run: no fault, but ended %v: %s", n, err, errs.String())
+		}
+		return
+	}
+	if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != -1 {
+		t.Fatalf("point %d, then the next run at its point 2: not killed: %v: %s", n, err, errs.String())
 	}
 }

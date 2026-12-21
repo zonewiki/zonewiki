@@ -60,28 +60,59 @@ func formatSwitchCopy(t *testing.T, from string) (string, func(string) string) {
 }
 
 // formatSwitchSnapshot: formatStageSnapshot by paths relative to dir,
-// each repository (a .git, the archive's git) by its head's sha alone,
-// not its files: git's index and logs hold times.
+// each repository (a .git, the archive's git) by its head's sha, its
+// work tree's status against it and its own files that hold no times
+// (formatSwitchGitKept), not the rest: git's index and logs hold times.
 func formatSwitchSnapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	snap := map[string]string{}
 	for p, what := range formatStageSnapshot(t, dir) {
 		rel, _ := filepath.Rel(dir, p)
 		rel = filepath.ToSlash(rel)
-		gitDir := rel == formatSwitchArchive+"/git" || rel == ".git" || strings.HasSuffix(rel, "/.git")
+		archived := rel == formatSwitchArchive+"/git" || strings.HasPrefix(rel, formatSwitchArchive+"/git/")
+		inGit := archived || rel == ".git" || strings.HasSuffix(rel, "/.git") || strings.Contains(rel, "/.git/") || strings.HasPrefix(rel, ".git/")
 		switch {
-		case gitDir:
-			out, err := exec.Command("git", "--git-dir", p, "rev-parse", "HEAD").Output()
-			if err != nil {
-				t.Fatalf("rev-parse in %s: %v", rel, err)
-			}
-			snap[rel] = "head " + strings.TrimSpace(string(out))
-		case strings.Contains(rel, "/.git/") || strings.HasPrefix(rel, ".git/") || strings.HasPrefix(rel, formatSwitchArchive+"/git/"):
-		default:
+		case !inGit:
+			snap[rel] = what
+		case rel == formatSwitchArchive+"/git" || rel == ".git" || strings.HasSuffix(rel, "/.git"):
+			snap[rel] = formatSwitchGitState(t, p, !archived)
+		case formatSwitchGitKept(rel):
 			snap[rel] = what
 		}
 	}
 	return snap
+}
+
+// formatSwitchGitKept: whether rel, a file in a repository's git
+// folder, is one a snapshot compares: its config, HEAD and
+// info/exclude, which hold no times.
+func formatSwitchGitKept(rel string) bool {
+	for _, name := range []string{"config", "HEAD", "info/exclude"} {
+		if strings.HasSuffix(rel, "/.git/"+name) || rel == ".git/"+name || rel == formatSwitchArchive+"/git/"+name {
+			return true
+		}
+	}
+	return false
+}
+
+// formatSwitchGitState: the repository at gitDir by its head's sha and,
+// with tree, its work tree's status against it (git status), so a file
+// changed or left out of a commit shows.
+func formatSwitchGitState(t *testing.T, gitDir string, tree bool) string {
+	t.Helper()
+	out, err := exec.Command("git", "--git-dir", gitDir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("rev-parse in %s: %v", gitDir, err)
+	}
+	state := "head " + strings.TrimSpace(string(out))
+	if tree {
+		status, err := exec.Command("git", "-C", filepath.Dir(gitDir), "status", "--porcelain", "--ignored", "--untracked-files=all").Output()
+		if err != nil {
+			t.Fatalf("status in %s: %v", gitDir, err)
+		}
+		state += " status " + string(status)
+	}
+	return state
 }
 
 // formatSwitchStopAt: an atStep that stops the run at step.
