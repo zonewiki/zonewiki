@@ -180,27 +180,30 @@ func TestClonesStoreOtherOpenerNoOne(t *testing.T) {
 }
 
 // With the setting clone off, the default, no one clones anything, the
-// owner of a space and an admin at main neither; asked under the
-// settings the asker was put under (Asker.Under), not those in effect.
+// owner of a space and an admin at main neither; off in the settings the
+// asker was put under (Asker.Under) or in those in effect is enough.
 func TestClonesStoreSettingOff(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	on := ac.Settings()
+	if got := ac.ClonesStore(AsUser("alice"), "dev"); got != cloneYes {
+		t.Errorf("clone on: %+v", got)
+	}
+	// On in effect, off in the set the asker was put under: not there.
 	off := *on
 	off.Clone = false
-	for _, user := range []Asker{AsUser("alice"), {Name: "alice", Under: &off}} {
-		if got := ac.ClonesStore(user, "dev"); (got == cloneYes) != (user.Under == nil) {
-			t.Errorf("%+v under clone %v: %+v", user.Name, user.Under == nil, got)
-		}
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &off}, "dev"); got != cloneNo {
+		t.Errorf("under clone off, in effect on: %+v", got)
 	}
 	on.Clone = false
 	if got := ac.ClonesStore(AsUser("dana"), "main"); got != cloneNo {
 		t.Errorf("clone off, an admin at main: %+v", got)
 	}
 	// The other way round: put under settings with clone on while those in
-	// effect have it off, the snapshot decides.
+	// effect have it off, not there either; a host turning clone off stops
+	// new clones at once.
 	yes := *on
 	yes.Clone = true
-	if got := ac.ClonesStore(Asker{Name: "alice", Under: &yes}, "dev"); got != cloneYes {
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &yes}, "dev"); got != cloneNo {
 		t.Errorf("under clone on, in effect off: %+v", got)
 	}
 	// No settings at all (put under none, as before the wiki is named).

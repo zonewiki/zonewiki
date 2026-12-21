@@ -39,7 +39,13 @@ type CloneAnswer struct {
 // commits (design-9 section 5), judged once under one set of settings
 // (Asker.Under; those in effect when it wasn't put under any):
 //
-//  0. the setting clone is off, or there are no settings yet: not there;
+//  0. the setting clone is off in that set or in the settings in effect
+//     (Settings), or there are no settings yet: not there. Reads follow
+//     the one snapshot so a request sees one consistent set of members
+//     and roles; this switch is checked in both because it is the host's
+//     way to stop clones, so turning it off stops new clones at once,
+//     even for a request already put under the set from before, and
+//     turning it on lets none through that was put under it off;
 //  1. the wiki is not on SpaceStores, or is kept in another store
 //     (store.OpenerInUse()): not there;
 //  2. key is not in the store's own table of repositories (Repositories;
@@ -60,7 +66,7 @@ type CloneAnswer struct {
 func (ac *Access) ClonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 	s := ac.SettingsUnder(user)
 	user.Under = s
-	if s == nil || !s.Clone || ac.Layout() != place.SpaceStores || store.OpenerInUse() != nil || !ac.storeListed(key) {
+	if s == nil || !s.Clone || !ac.cloneOnNow() || ac.Layout() != place.SpaceStores || store.OpenerInUse() != nil || !ac.storeListed(key) {
 		return CloneAnswer{}
 	}
 	p, ok := ac.storePlace(s, key)
@@ -74,6 +80,15 @@ func (ac *Access) ClonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 		return CloneAnswer{}
 	}
 	return CloneAnswer{Verdict: Clones}
+}
+
+// cloneOnNow: the setting clone is on in the settings in effect; the one
+// thing ClonesStore asks of them beside the asker's set (step 0), kept
+// apart so the judge itself reads the settings through SettingsUnder alone
+// (TestAWriteIsAskedUnderTheNewestSettingsToo).
+func (ac *Access) cloneOnNow() bool {
+	now := ac.Settings()
+	return now != nil && now.Clone
 }
 
 // storeListed: key is one of the wiki's repositories, as the store's own
