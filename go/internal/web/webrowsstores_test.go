@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -37,11 +38,8 @@ func webRowsSha(t *testing.T, sv *Server, slug string) string {
 func webRowsOnBoth(t *testing.T, pages map[string]string, check func(t *testing.T, wk *wiki.Wiki)) {
 	t.Run("git", func(t *testing.T) {
 		wk := wikitest.New(t, pages)
-		wk.Store.Cfg.Caps.History = true
-		if err := wk.Store.GitSetup(); err != nil { // the pages its first version
-			t.Fatal(err)
-		}
 		wikitest.WithUsers(t, wk, "alice", "bob")
+		storetest.GitOn(t, wk.Store) // the pages its first version
 		check(t, wk)
 	})
 	t.Run("sqlite", func(t *testing.T) { check(t, pageReadsOnSQLite(t, pages)) })
@@ -62,16 +60,16 @@ func webRowsPost(sv *Server, h func(http.ResponseWriter, *http.Request), target,
 // there, with its title and its current version marked, not as a page
 // deleted (under Deleted Pages, restored as one gone).
 func TestOnBothStoresAPagesHistoryShowsItThere(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		w := pageReadsGet(sv, sv.historyView, "/history/notes", "notes")
+		w := pageReadsGet(sv, sv.historyView, "/history/main/notes", "main/notes")
 		if b := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(b, "Kept Title") || !strings.Contains(b, "hist-badge") || strings.Contains(b, "Deleted Pages") {
 			t.Errorf("history: %d %.400s", w.Code, b)
 		}
-		sha := webRowsSha(t, sv, "notes")
+		sha := webRowsSha(t, sv, "main/notes")
 		for name, h := range map[string]func(http.ResponseWriter, *http.Request){"revision": sv.revisionView, "diff": sv.diffView} {
-			r := withUser(httptest.NewRequest("GET", "/"+name+"/notes/"+sha, nil), "alice")
-			r.SetPathValue("rest", "notes/"+sha)
+			r := withUser(httptest.NewRequest("GET", "/"+name+"/main/notes/"+sha, nil), "alice")
+			r.SetPathValue("rest", "main/notes/"+sha)
 			w := httptest.NewRecorder()
 			h(w, r)
 			if b := w.Body.String(); w.Code != http.StatusOK || strings.Contains(b, "Deleted Pages") || strings.Contains(b, "restore-deleted") {
@@ -86,12 +84,12 @@ func TestOnBothStoresAPagesHistoryShowsItThere(t *testing.T) {
 // not found. (Its write goes through the landing, which a store that
 // keeps no file takes with storage plan B6.8b1.)
 func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"-1"}}); w.Code != http.StatusBadRequest {
+		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"idx": {"-1"}}); w.Code != http.StatusBadRequest {
 			t.Errorf("tick of no box: %d %.300s", w.Code, w.Body.String())
 		}
-		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/gone", "gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
+		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/main/gone", "main/gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
 			t.Errorf("tick on a page not there: %d %.300s", w.Code, w.Body.String())
 		}
 	})
@@ -101,12 +99,12 @@ func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
 // then holds it ticked (on SQLite once a 500, its write's landing given
 // no path).
 func TestOnBothStoresATickIsWritten(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
+		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
 			t.Errorf("the tick: %d %.300s", w.Code, w.Body.String())
 		}
-		if text, err := wk.Pages.PageText(nil, "notes"); err != nil || !strings.Contains(text, "- [x] a box") {
+		if text, err := wk.Pages.PageText(nil, "main/notes"); err != nil || !strings.Contains(text, "- [x] a box") {
 			t.Errorf("notes after the tick: %q, %v", text, err)
 		}
 	})
@@ -114,9 +112,9 @@ func TestOnBothStoresATickIsWritten(t *testing.T) {
 
 // A page told of is there: told, not answered as a page not found.
 func TestOnBothStoresAPageIsToldOf(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		w := webRowsPost(sv, sv.tellRoute, "/tell/notes", "notes", url.Values{"user": {"bob"}})
+		w := webRowsPost(sv, sv.tellRoute, "/tell/main/notes", "main/notes", url.Values{"user": {"bob"}})
 		if w.Code != http.StatusSeeOther {
 			t.Errorf("tell: %d %.300s", w.Code, w.Body.String())
 		}
@@ -126,16 +124,16 @@ func TestOnBothStoresAPageIsToldOf(t *testing.T) {
 // A page's view lists the pages it links to, its paste hint names a page
 // with its title, and when it last changed is said.
 func TestOnBothStoresAPagesViewHasItsLinksAndChange(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"notes": webRowsNotes + "\n[[other]]\n", "other": "# Other Title\n"}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes + "\n[[other]]\n", "main/other": "# Other Title\n"}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/notes", nil), "alice"))
-		if got := sv.outlinks(rq, "notes", ""); len(got) != 1 || got[0].Title != "Other Title" {
+		rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/main/notes", nil), "alice"))
+		if got := sv.outlinks(rq, "main/notes", ""); len(got) != 1 || got[0].Title != "Other Title" {
 			t.Errorf("links to: %+v", got)
 		}
-		if got := sv.pasteHint(rq, "other", false); got == nil || !strings.Contains(got.Link, "Other Title") {
+		if got := sv.pasteHint(rq, "main/other", false); got == nil || !strings.Contains(got.Link, "Other Title") {
 			t.Errorf("paste hint: %+v", got)
 		}
-		if changed, _ := sv.lastChanged("notes", sv.wk.Access.PagePathKey("notes"), "Kept Title"); changed == nil {
+		if changed, _ := sv.lastChanged("main/notes", sv.wk.Access.PagePathKey("main/notes"), "Kept Title"); changed == nil {
 			t.Errorf("no last change said")
 		}
 	})
@@ -144,10 +142,10 @@ func TestOnBothStoresAPagesViewHasItsLinksAndChange(t *testing.T) {
 // Example pages there already are not offered again, and Add example
 // pages opens them as they are.
 func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"index": "# Home\n", "tour/index": "# Tour\n\nMine now.\n"}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"main/index": "# Home\n", "main/tour/index": "# Tour\n\nMine now.\n"}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/index", nil), "alice"))
-		if v := sv.gettingStarted(rq, "index", "# Home\n"); v == nil || v.Examples {
+		rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/main/index", nil), "alice"))
+		if v := sv.gettingStarted(rq, "main/index", "# Home\n"); v == nil || v.Examples {
 			t.Errorf("getting started: %+v", v)
 		}
 		w := webRowsPost(sv, underPagesLock(sv, sv.examplePagesRoute), "/examples", "", url.Values{})

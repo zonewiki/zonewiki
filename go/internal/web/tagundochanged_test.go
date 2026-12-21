@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -20,11 +21,8 @@ import (
 func tagUndoChangedWiki(t *testing.T) *wiki.Wiki {
 	t.Helper()
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
+	storetest.GitOn(t, wk.Store)
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		wikitest.NewTask(ph, t, wk, "alice", "Do it #old", false, "tags", "old")
 	})
@@ -107,7 +105,8 @@ func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 	sha := tagUndoChangedTop(t, wk)
 	tagUndoChangeTaskFiles(t, wk)
 	w := saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {sha}}, underPagesLock(web(wk), web(wk).undoChangesRoute))
-	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "undo_refused="+sha[:min(12, len(sha))]) {
+	id, _, _ := strings.Cut(sha, "@")
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "undo_refused="+id[:min(12, len(id))]) {
 		t.Errorf("the undo: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
 	// Where hand edits are versions of their own (a store other than
@@ -122,12 +121,13 @@ func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 	}
 }
 
-// tagUndoChangedTop: the wiki's last change, as Changes names it.
+// tagUndoChangedTop: the wiki's last change, as Changes names it (its
+// store's key after "@").
 func tagUndoChangedTop(t *testing.T, wk *wiki.Wiki) string {
 	t.Helper()
 	entries, err := wk.Content.WikiChanges(access.AsUser("alice"), wiki.ChangesOf{}, 1)
 	if err != nil || len(entries) == 0 {
 		t.Fatal(entries, err)
 	}
-	return string(entries[0].Sha.ID)
+	return entries[0].Sha.String()
 }
