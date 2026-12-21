@@ -17,7 +17,13 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
+)
+
+const (
+	probeDoorsNote  = "~/bob/home/2026-12-21_10-00-00_idea" // bob's own note
+	probeDoorsFresh = place.MainSpaceName + "/zzfresh"      // a main page no one made
 )
 
 // probeDoorsInto: the doors that take a page or folder as a target, asked
@@ -38,25 +44,26 @@ var probeDoorsInto = map[string]spacedDoorsProbe{
 		return url.Values{"slug": {a.Rel + "-new"}, "on": {a.Main}}
 	}),
 	// The page view's and the editor's dialogs, opened with a typed name
-	// in the query (a note's append and promote are asked of the main
-	// page: no asker here has a note).
+	// in the query (a note's append and promote are asked of bob's own
+	// note, the one page whose menu takes them; the editor's on and link
+	// of a page that isn't there, the one an editor offers from).
 	"GET /page/{slug...}#rename_name": spacedDoorsGet(func(a spacedDoorsAim) string {
 		return "/page/" + a.Main + "?rename_name=" + url.QueryEscape(a.Rel+"-renamed")
 	}),
 	"GET /page/{slug...}#append_page": spacedDoorsGet(func(a spacedDoorsAim) string {
-		return "/page/" + a.Main + "?append_page=" + url.QueryEscape(a.Rel)
+		return "/page/" + probeDoorsNote + "?append_page=" + url.QueryEscape(a.Rel)
 	}),
 	"GET /page/{slug...}#promote_to": spacedDoorsGet(func(a spacedDoorsAim) string {
-		return "/page/" + a.Main + "?promote_to=" + url.QueryEscape(a.Folder+"/promoted") + "&promote_link=" + url.QueryEscape(a.Rel)
+		return "/page/" + probeDoorsNote + "?promote_to=" + url.QueryEscape(a.Folder+"/promoted") + "&promote_link=" + url.QueryEscape(a.Rel)
 	}),
 	"GET /page/{slug...}#old_at": spacedDoorsGet(func(a spacedDoorsAim) string {
 		return "/page/" + a.Main + "?old_copy=kept&old_at=" + url.QueryEscape(a.Rel)
 	}),
 	"GET /edit/{slug...}#on": spacedDoorsGet(func(a spacedDoorsAim) string {
-		return "/edit/" + a.Main + "?on=" + url.QueryEscape(a.Rel)
+		return "/edit/" + probeDoorsFresh + "?on=" + url.QueryEscape(a.Rel)
 	}),
 	"GET /edit/{slug...}#link": spacedDoorsGet(func(a spacedDoorsAim) string {
-		return "/edit/" + a.Main + "?link=" + url.QueryEscape(a.Rel) + "&on=" + url.QueryEscape(a.Rel)
+		return "/edit/" + probeDoorsFresh + "?link=" + url.QueryEscape(a.Rel) + "&on=" + url.QueryEscape(a.Rel)
 	}),
 }
 
@@ -164,6 +171,7 @@ func probeDoorsThere(data string) map[string]bool {
 // as bob does.
 func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 	wk, pr := wikitest.ProbeWiki(t)
+	probeDoorsBobsNote(t, wk)
 	side := spacedDoorsSideOf(t, wk, place.SpaceStores)
 	only := []string{place.MainSpaceName}
 	tokens, _, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{NoPrivate: true, Spaces: &only}, func(string) bool { return true })
@@ -223,6 +231,24 @@ func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 	}
 	if now := probeDoorsThere(data); !maps.Equal(there, now) {
 		t.Errorf("the places' folders were %v, are %v", there, now)
+	}
+}
+
+// probeDoorsBobsNote: bob's home store, with probeDoorsNote in it, so the
+// rows asked of the note reach the note's menu (the probe's own users
+// each have a place the probe aims at, bob none).
+func probeDoorsBobsNote(t *testing.T, wk *wiki.Wiki) {
+	t.Helper()
+	p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(probeDoorsNote)+".md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("# Idea\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.OnSpaceStores(t, wk, append(probetest.Stores(), "~/bob/home")...)
+	if err := wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
 	}
 }
 

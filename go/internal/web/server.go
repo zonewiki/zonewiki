@@ -488,7 +488,7 @@ func (sv *Server) NewHandler() http.Handler {
 	return sv.requestChecks(sv.signedInGates(sv.routes()))
 }
 
-// requestChecks: what every request passes before who asks is known
+// requestChecks: what every request passes up to and including the login gate
 // (stalls, the OAuth log, checks), then next.
 func (sv *Server) requestChecks(next http.Handler) http.Handler {
 	return noStalls(sv.oauthLog(sv.checks(next)))
