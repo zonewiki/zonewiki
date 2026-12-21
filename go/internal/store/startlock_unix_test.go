@@ -59,26 +59,65 @@ func TestStartRefusesUnlistableNewWiki(t *testing.T) {
 	}
 }
 
-// A .zone/tmp that is a symlink is refused by the start's sweep of
-// cut-off stores, and nothing it points to is taken.
-func TestStartRefusesTempSymlink(t *testing.T) {
-	st, err := startFolderStore(t, "4\n", "main/.git")
-	if err != nil {
+// tempSymlinkedOut: st's .zone/tmp moved out of the wiki's folder, a
+// symlink in its place pointing to where it went, which is returned.
+func tempSymlinkedOut(t *testing.T, st *Store) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "tmp")
+	if err := os.MkdirAll(st.StatePath("tmp"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	withUsers(t, st, "alice")
-	out := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(out, "store-1"), 0o777); err != nil {
+	if err := os.Rename(st.StatePath("tmp"), out); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(out, st.StatePath("tmp")); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.StartFolder(st.Settings()); err == nil || !strings.Contains(err.Error(), "symlink") {
-		t.Errorf("a .zone/tmp that is a symlink: %v, want refused", err)
+	return out
+}
+
+// A .zone/tmp that is a symlink is refused, and nothing it points to is
+// taken: a first write's temp folder there, placed (plans/.git in place,
+// off the list: reposCutBeforeListing), is neither listed nor removed,
+// by the start nor by the key's next first write (listPlacedStores asks
+// storeTempsThere before it reads .zone/tmp).
+func TestStartRefusesTempSymlink(t *testing.T) {
+	for _, by := range []string{"start", "first write"} {
+		st := reposCutBeforeListing(t)
+		out := tempSymlinkedOut(t, st)
+		var err error
+		if by == "start" {
+			err = st.StartFolder(st.Settings())
+		} else {
+			_, err = firstWriteLand(t, st, "plans/q.md", "y\n")
+		}
+		if err == nil || !strings.Contains(err.Error(), "symlink") {
+			t.Errorf("%s: a .zone/tmp that is a symlink: %v, want refused", by, err)
+		}
+		es, err := os.ReadDir(out)
+		if err != nil || len(es) != 1 || !strings.HasPrefix(es[0].Name(), storeTempName(repoByWrite, "plans")) {
+			t.Errorf("%s: outside the wiki %v (%v), want plans' temp folder kept", by, es, err)
+		}
+		if _, listed := reposListOf(t, st)["plans"]; listed {
+			t.Errorf("%s: plans listed by a temp folder outside the wiki", by)
+		}
 	}
-	if _, err := os.Lstat(filepath.Join(out, "store-1")); err != nil {
-		t.Errorf("store-1 outside .zone/tmp: %v, want kept", err)
+}
+
+// A first write that makes a store's repository refuses a .zone/tmp that
+// is a symlink too (storeMadeIn asks storeTempsThere before it makes its
+// temp folder there): nothing made outside the wiki, nothing listed.
+func TestFirstWriteRefusesTempSymlink(t *testing.T) {
+	st := firstWriteStore(t, true)
+	out := tempSymlinkedOut(t, st)
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("a first write with a .zone/tmp that is a symlink: %v, want refused", err)
+	}
+	if es, err := os.ReadDir(out); err != nil || len(es) != 0 {
+		t.Errorf("outside the wiki %v (%v), want nothing made", es, err)
+	}
+	if _, listed := reposListOf(t, st)["plans"]; listed {
+		t.Error("plans listed")
 	}
 }
 

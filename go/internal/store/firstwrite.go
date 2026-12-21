@@ -232,7 +232,8 @@ func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 }
 
 // storeMadeIn: the store key's repository made in made, a new folder
-// (its mode as any store folder's) in a new temp folder tmp in .zone/tmp,
+// (its mode as any store folder's) in a new temp folder tmp in .zone/tmp
+// (refused where that is no folder, a symlink too: storeTempsThere),
 // named by how it comes and its key (storeTempName) (MakeSpaceRepo: by
 // Zonewiki now; the folder alone without git), the key then written
 // beside it (markStoreTemp), then the test's stop asked (stepMakeStore);
@@ -240,6 +241,9 @@ func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 // nil ("" where none was made); its first commit (sha, "" without git).
 func (st *Store) storeMadeIn(key storage.StoreKey, how string, l Landing) (tmp, made, sha string, err error) {
 	root := st.StatePath("tmp")
+	if _, err := storeTempsThere(root); err != nil {
+		return "", "", "", err
+	}
 	if err := os.MkdirAll(root, 0o777); err != nil {
 		return "", "", "", err
 	}
