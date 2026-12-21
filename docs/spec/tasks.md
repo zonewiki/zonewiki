@@ -2722,7 +2722,7 @@ The tasks are plain JSON files in the wiki, committed to git; this is where they
 
 `closed.json` holds those closed in the current month (and any without a usable date), `closed-YYYY-MM.json` those of an earlier month (only such a name is an archive).
 So completing a task writes a month's closed tasks, not a year's: a file is written whole and kept whole in git at every change, and in a large wiki a year's is megabytes.
-Write routes read the closed files they need (Reading and writing) and `planClosed` files each task by its completion month, writing only files whose tasks changed, and removing an archive left without a task; startup does the same (`ArchiveOldClosed`) for a month's end without writes, every owner's files in one landing, all or none; one refused or taken back is logged and tried again at the next start.
+Write routes read the closed files they need (Reading and writing) and `planClosed` files each task by its completion month, writing only files whose tasks changed, and removing an archive left without a task; startup does the same (`ArchiveOldClosed`) for a month's end without writes, one landing per store (the store an owner's task folder lies in), each all or none and a whole write of its own, in the stores' order; an owner whose folder is no store's is left alone and is an error; one refused or taken back is logged and tried again at the next start, the other stores' still landing (`TestArchiveStoresOneLandingPerStore`, `TestArchiveStoresSecondUnreadable`, `TestArchiveStoresOwnerOfNoStore` in `go/internal/taskfiles/archivestores_test.go`; a start without git, `TestArchiveStoresStartWithoutGit` in `go/internal/tasks/archivestores_test.go`).
 So archived tasks can be edited, reopened and tagged like any other; Closed shows them by year (see Closed), reading that year's files.
 
 #### Reading and writing
@@ -2826,7 +2826,7 @@ When the task files may have changed (What a start reads), a start sets them up 
 | Zonewiki's format | Writes a file in another format (edited by hand) as Zonewiki writes it (The files' format) | "Write the task files in Zonewiki's format" |
 | `general` | Puts a shared task in no list into the shared list `general`, made for it, and files it in its folder | "Put the shared tasks without a list in #general" |
 
-The first three are one commit over every owner's files (`ArchiveOldClosed`), named "Archive closed tasks" when a month was archived.
+The first three are one commit per store over its owners' files (`ArchiveOldClosed`), named "Archive closed tasks" when a month was archived.
 **A shared task is always in a list** (`FileInGeneral`): a wiki from before its first user, or a file edited by hand, can have one in none; `general` takes it, as it takes a deleted list's tasks when no other list is named.
 A task file that can't be read stops it before anything is written: Zonewiki runs, its log says so, and the start leaves no mark, so the next one tries again.
 
