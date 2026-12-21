@@ -184,3 +184,56 @@ func TestSpaceListFollowsStayWithWhoSeesTheSpace(t *testing.T) {
 		}
 	}
 }
+
+// A mark of the task files that can't be read is taken away (the next
+// start reads every task file again), never kept beside a rekeyed store.
+func TestTasksMarkUnreadableIsRemoved(t *testing.T) {
+	cn := membersWiki(t)
+	if err := os.Mkdir(cn.TasksCheckedPath(), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	cn.RekeyTasksMark("~alice/journal", "journal")
+	if _, err := os.Lstat(cn.TasksCheckedPath()); !os.IsNotExist(err) {
+		t.Fatalf("an unreadable mark is still there: %v", err)
+	}
+}
+
+// Share… leaves a noted list that has owners already as it is: its
+// owners kept, its tasks not shared again.
+func TestSpaceRenamedShareLeavesAnOwnedList(t *testing.T) {
+	cn := listsContentOpsWiki(t)
+	owner := taskmodel.SpaceOwner("garden")
+	spaceRenamedSetUp(t, cn, owner, []string{"bob"}, &access.Task{Assignee: "bob"})
+	alice, ph := access.AsUser("alice"), sharedtest.HoldPages(t, cn)
+	if n := spaceRenamedRun(t, ph, cn, alice, owner); n != 0 {
+		t.Fatalf("an owned list planned %d writes", n)
+	}
+	task, owners := spaceRenamedTask(t, cn, owner)
+	if task.Assignee != "bob" || !slices.Equal(owners, []string{"bob"}) {
+		t.Fatalf("an owned list: assignee %q, list owners %v", task.Assignee, owners)
+	}
+	for _, h := range task.History {
+		if h.Event == "shared" {
+			t.Fatalf("a task of an owned list was shared: %+v", task.History)
+		}
+	}
+}
+
+// After Share… the private space's lists followed by its user are
+// followed in the made space under its owner; a list of another space
+// stays as it is.
+func TestSpaceListFollowsMoveIntoTheMadeSpace(t *testing.T) {
+	cn := listsContentOpsWiki(t)
+	writeSpace(t, cn, "garden", "members = alice:owns, bob\n")
+	from, to := taskmodel.PrivateSpaceOwner("alice", "garden"), taskmodel.SpaceOwner("garden")
+	other := shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "beds")
+	cn.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Lists = map[string]string{shared.ListFollowKey(from, "beds"): "2026-01-01", other: "2026-01-02"}
+		return true
+	})
+	cn.SpaceListFollowsMoved(from, to)
+	want := map[string]string{shared.ListFollowKey(to, "beds"): "2026-01-01", other: "2026-01-02"}
+	if got := cn.WatchesOf("alice").Lists; !maps.Equal(got, want) {
+		t.Errorf("alice follows %v, want %v", got, want)
+	}
+}

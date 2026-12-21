@@ -113,6 +113,31 @@ func TestShareHeldSpaceFilesWriteTheMadeFileAlone(t *testing.T) {
 	}
 }
 
+// A made file that can't be read as a space's refuses Share… as taken
+// (fail-closed: never written over), the private file kept, nothing
+// logged.
+func TestShareHeldSpaceFilesRefuseABrokenMadeFile(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/notes", "title = Notes\n")
+	writeSpace(t, ac, "notes", "[unclosed\n")
+	base := len(renameFilesLog(t, ac))
+	err := renameFilesHeld(t, ac, func(h *store.SettingsLock) error {
+		return ac.ShareHeldSpaceFiles(h, "alice", "notes", "", []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}})
+	})
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedExists {
+		t.Fatalf("a broken made file: %v, want refused as taken", err)
+	}
+	if _, there := renameFilesText(t, ac, "~alice/notes"); !there {
+		t.Fatal("a refused share removed the private file")
+	}
+	if text, _ := renameFilesText(t, ac, "notes"); text != "[unclosed\n" {
+		t.Fatalf("a refused share changed the broken made file: %q", text)
+	}
+	if log := renameFilesLog(t, ac)[base:]; len(log) != 0 {
+		t.Fatalf("a refused share logged: %+v", log)
+	}
+}
+
 // Make private's files: the private file written with no line, the made
 // file kept, ended = private, with its one line; a second run writes
 // nothing; a private file there is kept as it is.
