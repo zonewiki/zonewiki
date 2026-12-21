@@ -371,3 +371,38 @@ func TestTaskMoveBack4g3UploadStillThere(t *testing.T) {
 		}
 	}
 }
+
+// A task carrying an upload moved back where a file no open move names
+// lies at its upload's place (left there by hand, or an intent removed
+// by hand): the move back is made, both kept, the moved upload at the
+// name the task links and the other beside it under a free name.
+func TestTaskMoveBack4b4StrayFileKeptBeside(t *testing.T) {
+	sh := taskSwap4g1Shared(t)
+	if err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev")); err != nil {
+		t.Fatal(err)
+	}
+	data := sh.Cfg.Data
+	at, aside := filepath.Join(data, "main/_tasks/files/m1/_assets/a.png"), filepath.Join(data, "main/_tasks/files/m1/_assets/a-2.png")
+	moving, err := os.ReadFile(filepath.Join(data, "dev/_tasks/files/m1/_assets/a.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(at, []byte("left by hand"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := taskSwap4g1Write(sh, taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")); err != nil {
+		t.Fatalf("the move back answers %v, want it made", err)
+	}
+	if b, err := os.ReadFile(at); err != nil || string(b) != string(moving) {
+		t.Errorf("main's a.png is %q (%v), want the moved upload", b, err)
+	}
+	if b, err := os.ReadFile(aside); err != nil || string(b) != "left by hand" {
+		t.Errorf("the file beside it is %q (%v), want the one left by hand", b, err)
+	}
+	if es, _ := os.ReadDir(sh.StatePath("sequences")); len(es) != 0 {
+		t.Errorf("intents left after the move back: %v", es)
+	}
+}

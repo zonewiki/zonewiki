@@ -154,19 +154,21 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 // crosses, a copy of its bytes at to (a Body, its new store's part, the
 // first) and its removal after (its old store's part), expecting it as
 // listed (e.At), so a file changed since is left, never taken away, and
-// nothing at to (a file there since refuses the move, nothing written).
+// at to as looked at now (a file there since refuses the move, nothing
+// written).
 // Neither MayFail: a copy that fails fails its part whole, the task's
 // gain with it, so the move is refused before anything is written (the
 // first part: store.LandSequence) and no task lands without its files;
 // a removal that fails leaves its part pending, the intent open, for the
 // start to land again (or left, for an admin, where the file changed).
-// A file at to that an open move of the task was to take away (moved
-// back: taskfiles.Store.OldCopyAt) is the same task's old upload:
-// while the start may still take it away the move back is refused
-// (ErrMoveUnfinished); once that removal is left, it stays, as it is
-// where its bytes are e's (nothing copied), else beside under a free
-// name (movedAside), e's bytes at to, the name the task links. An
-// error where to or the open moves can't be looked at.
+// A file at to lies in the task's own folder, so it is the task's (an
+// open move's old upload, moved back: taskfiles.Store.OldCopyAt, or one
+// left there by hand): while an open move's start may still take it
+// away the move back is refused (ErrMoveUnfinished); otherwise it
+// stays, as it is where its bytes are e's (nothing copied), else beside
+// under a free name (movedAside), e's bytes at to, the name the task
+// links: never refused for good. An error where to or the open moves
+// can't be looked at.
 func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []storage.Expect, error) {
 	files, l := sh.FileStore(), sh.Layout()
 	from, _, _ := place.StoreOf(l, e.Rel)
@@ -181,14 +183,11 @@ func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []
 	} else if err != nil {
 		return nil, nil, err
 	}
-	old, pending, err := sh.TaskFiles.OldCopyAt(to)
-	switch {
+	switch _, pending, err := sh.TaskFiles.OldCopyAt(to); {
 	case err != nil:
 		return nil, nil, err
 	case pending:
 		return nil, nil, taskfiles.ErrMoveUnfinished
-	case !old: // a file there since: refused as changed, nothing written
-		return []storage.Write{copied, removed}, []storage.Expect{{Rel: to}, listed}, nil
 	}
 	same, err := SameUploadBytes(files, e.Rel, to)
 	if err != nil {
@@ -196,14 +195,14 @@ func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []
 	}
 	stays := storage.Expect{Rel: to, At: there.At}
 	if same {
-		oplog.Logf("the task's upload %s moved back finds its old copy there, the same bytes: kept", to)
+		oplog.Logf("the task's upload %s finds a file of the task there, the same bytes: kept", to)
 		return []storage.Write{removed}, []storage.Expect{stays, listed}, nil
 	}
 	aside, err := movedAside(files, to)
 	if err != nil {
 		return nil, nil, err
 	}
-	oplog.Logf("the task's upload %s moved back finds its old copy there, other bytes: that one kept as %s", to, aside)
+	oplog.Logf("the task's upload %s finds a file of the task there, other bytes: that one kept as %s", to, aside)
 	// Bodies both, read as they are placed in this order (taskLanding.with):
 	// the old bytes beside before the moving ones take their name.
 	return []storage.Write{{Rel: aside, Body: bytesOf(files, to), Size: there.Size}, copied, removed}, []storage.Expect{{Rel: aside}, stays, listed}, nil
