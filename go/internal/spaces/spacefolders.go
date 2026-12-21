@@ -35,7 +35,9 @@ import (
 // uploads (_assets/) stay where they are, the originals of the copies the
 // pages took along too, closed with the space (RemovePlaceFolder). Which
 // place folder is in, and whether user may move the pages there, is the
-// caller's to have asked. moved is the message of the commit that brings
+// caller's to have asked. plain is the links the caller's question listed
+// that the move writes as their words: where it would write others, nothing
+// is moved (folderMoveYes). moved is the message of the commit that brings
 // the pages in, which who is in the other place reads: it says nothing of
 // the place they came from. Where folder lies in another store than from,
 // that commit is the first part of a sequence (MoveFolderSaid), and out
@@ -46,7 +48,7 @@ import (
 // copiesLeftRefusal, nothing after the move done, so the space isn't
 // ended), or that it moved but not all of it is committed, or the rest
 // of from is left there (uncommitted).
-func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, folder string, paths []string, moved, out, left, doing string) (uncommitted, err error) {
+func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, folder string, paths []string, plain map[string][]string, moved, out, left, doing string) (uncommitted, err error) {
 	// The name judged without a file (NameFor): what is in the folder the
 	// store says (FolderUse), on every store. The caller asked that user
 	// writes in the folder's place; one they don't see (it changed
@@ -69,13 +71,11 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 			_, err := sps.KeepPendingPages(ph, paths, from+"/")
 			return err
 		}
-		moves, err := sps.folderMoves(from, folder)
+		yes, err := sps.folderMoveYes(user, from, folder, plain)
 		if err != nil {
 			return nil, err
 		}
-		// The yes to the move's question as the space's end stands for
-		// it: none to a link it would write plain, which it doesn't list.
-		if _, _, err := sps.MoveFolderSaid(ph, user, from, folder, moved, out, sps.moveYes(moves), keep); err != nil {
+		if _, _, err := sps.MoveFolderSaid(ph, user, from, folder, moved, out, yes, keep); err != nil {
 			if _, linksOnly := err.(*pages.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}

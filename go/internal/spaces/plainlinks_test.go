@@ -29,30 +29,135 @@ func plainLinksWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 	return w
 }
 
-// A space's end whose move would write a link as its words is refused,
-// nothing written and the space not ended: the yes to the end's question
-// lists no plain link. dev/x's link to a page dev doesn't hold still
-// names dev, which not everyone in main sees.
-func TestPlainLinksEndRefused(t *testing.T) {
-	t.Parallel()
-	w := plainLinksWiki(t, map[string]string{"dev/x": "# X\n\n[[missing]]\n", "main/z": "# Z\n"})
-	alice := access.AsUser("alice")
-	var err error
+// plainLinksEnd: alice's end of dev on w, its pages moved into main's
+// folder old-dev, said yes to with confirmed ("" none).
+func plainLinksEnd(w *spacesTestWiki, confirmed string) (err error) {
 	w.WithPagesLocked(func(ph shared.PagesHeld) {
-		var ask *shared.AskError
-		if _, err := w.EndSpaceOp(ph, alice, "dev", SpacePagesMove, place.MainSpaceFile, "old-dev", "", false); !errors.As(err, &ask) {
-			t.Fatalf("not asked: %v", err)
-		}
-		_, err = w.EndSpaceOp(ph, alice, "dev", SpacePagesMove, place.MainSpaceFile, "old-dev", ask.Digest(), false)
+		_, err = w.EndSpaceOp(ph, access.AsUser("alice"), "dev", SpacePagesMove, place.MainSpaceFile, "old-dev", confirmed, false)
 	})
-	if ask := (*shared.AskError)(nil); !errors.As(err, &ask) || !strings.Contains(ask.Facts, "[[missing]]") {
-		t.Fatalf("ended with a link made plain: %v", err)
+	return err
+}
+
+// plainLinksEndAsk: the question plainLinksEnd puts to confirmed.
+func plainLinksEndAsk(t *testing.T, w *spacesTestWiki, confirmed string) *shared.AskError {
+	t.Helper()
+	var ask *shared.AskError
+	if err := plainLinksEnd(w, confirmed); !errors.As(err, &ask) || !strings.HasPrefix(ask.Text(), "Remove dev and move its ") {
+		t.Fatalf("not End's question: %v", err)
 	}
-	if got, _ := spacesPageText(t, w, "dev/x"); !strings.Contains(got, "[[missing]]") {
-		t.Errorf("dev/x holds %q", got)
+	return ask
+}
+
+// plainLinksEndNothing: dev is open with its page x holding text, and
+// nothing is in main's old-dev.
+func plainLinksEndNothing(t *testing.T, w *spacesTestWiki, text string) {
+	t.Helper()
+	if got, _ := spacesPageText(t, w, "dev/x"); got != text {
+		t.Errorf("dev/x holds %q, want %q", got, text)
 	}
 	if got, _ := spacesPageText(t, w, "main/old-dev/x"); got != "" {
 		t.Errorf("main/old-dev/x written: %q", got)
+	}
+	if sp, ok := w.Space("dev"); !ok || sp.Ended {
+		t.Errorf("dev ended: %+v", sp)
+	}
+}
+
+// End's question lists the links its move writes as their words, and its
+// yes ends the space with them written so. dev/x's link to a page dev
+// doesn't hold still names dev, which not everyone in main sees; its link
+// into ops, which alice isn't in, stays as written, so the question says
+// nothing of ops.
+func TestPlainLinksEndAsksThem(t *testing.T) {
+	t.Parallel()
+	w := plainLinksWiki(t, map[string]string{"dev/x": "# X\n\n[[missing]] [[/ops/secret]] [[k]]\n", "dev/k": "# K\n", "main/z": "# Z\n"})
+	spacesWriteSpace(t, w, "ops", "title = Hidden\nmembers = bob:owns\n")
+	ask := plainLinksEndAsk(t, w, "")
+	if said := ask.Text(); !strings.Contains(said, "Links on them to pages not everyone in ") || !strings.Contains(said, " become plain text or lead to no page: [[missing]].") {
+		t.Errorf("End asks %q", said)
+	}
+	if said := ask.Text(); strings.Contains(said, "ops") || strings.Contains(said, "secret") || strings.Contains(said, "Hidden") {
+		t.Errorf("End's question names a space alice isn't in: %q", said)
+	}
+	if err := plainLinksEnd(w, ask.Digest()); err != nil {
+		t.Fatalf("not ended with its yes: %v", err)
+	}
+	if got, _ := spacesPageText(t, w, "main/old-dev/x"); !strings.Contains(got, "\nmissing [[/ops/secret]] [[") {
+		t.Errorf("main/old-dev/x holds %q", got)
+	}
+	if got, _ := spacesPageText(t, w, "dev/x"); got != "" {
+		t.Errorf("dev/x is still there: %q", got)
+	}
+	w.TakeSpacesNow()
+	if sp, ok := w.Space("dev"); !ok || !sp.Ended {
+		t.Errorf("dev not ended: %+v", sp)
+	}
+}
+
+// A yes to End's question is to the links it listed: one put or taken out
+// since asks End's question anew, of the links as they are now, and
+// nothing is written; the yes to that ends the space.
+func TestPlainLinksEndChangedAsksAnew(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ text, lists string }{
+		"put":   {"# X\n\n[[missing]] [[gone]]\n", ": [[missing]], [[gone]]."},
+		"taken": {"# X\n\nnone\n", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := plainLinksWiki(t, map[string]string{"dev/x": "# X\n\n[[missing]]\n", "main/z": "# Z\n"})
+			ask := plainLinksEndAsk(t, w, "")
+			if err := os.WriteFile(filepath.Join(w.Cfg.Data, "dev", "x.md"), []byte(c.text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			anew := plainLinksEndAsk(t, w, ask.Digest())
+			if said := anew.Text(); !strings.Contains(said, c.lists) || strings.Contains(said, "plain text") != (c.lists != "") {
+				t.Errorf("End asks anew %q", said)
+			}
+			plainLinksEndNothing(t, w, c.text)
+			if err := plainLinksEnd(w, anew.Digest()); err != nil {
+				t.Errorf("not ended with the new yes: %v", err)
+			}
+		})
+	}
+}
+
+// End's move (moveFolderInto) writes as their words only the links its
+// caller's question listed: any other refuses it, nothing written.
+func TestPlainLinksEndMoveBound(t *testing.T) {
+	t.Parallel()
+	const text = "# X\n\n[[missing]]\n"
+	w := plainLinksWiki(t, map[string]string{"dev/x": text, "main/z": "# Z\n"})
+	paths, _, _ := w.FolderHolds("dev")
+	for _, plain := range []map[string][]string{nil, {"dev/x": {"[[gone]]"}}} {
+		var err error
+		w.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, err = w.moveFolderInto(ph, access.AsUser("alice"), "dev", "main/old-dev", paths, plain, "in", "out", "left", "ending")
+		})
+		if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "didn't list") {
+			t.Errorf("listed %q: %v", plain, err)
+		}
+		plainLinksEndNothing(t, w, text)
+	}
+}
+
+// A page that can't be read refuses the end, before its question and
+// after its yes: never asked, nor ended, as though it had no links.
+func TestPlainLinksEndUnreadPageRefuses(t *testing.T) {
+	spacesOnDiskOnly(t, "a page whose mode keeps it from being read")
+	t.Parallel()
+	w := plainLinksWiki(t, map[string]string{"dev/x": "# X\n\n[[missing]]\n", "dev/k": "# K\n", "main/z": "# Z\n"})
+	yes := plainLinksEndAsk(t, w, "").Digest()
+	unreadable(t, filepath.Join(w.Cfg.Data, "dev", "x.md"))
+	if moves, err := w.folderMoves("dev", "main/old-dev"); err != nil || len(moves) != 2 {
+		t.Fatalf("not listed, so refused before it is read: %v, %v", moves, err)
+	}
+	for _, confirmed := range []string{"", yes} {
+		if err := plainLinksEnd(w, confirmed); err == nil || errors.As(err, new(*shared.AskError)) {
+			t.Errorf("confirmed %q: %v, want refused", confirmed, err)
+		}
+	}
+	if got, _ := spacesPageText(t, w, "main/old-dev/k"); got != "" {
+		t.Errorf("main/old-dev/k written: %q", got)
 	}
 	if sp, ok := w.Space("dev"); !ok || sp.Ended {
 		t.Errorf("dev ended: %+v", sp)
@@ -190,7 +295,7 @@ func TestPlainLinksMakePrivateAsksThem(t *testing.T) {
 	}
 }
 
-// Make private's write-time yes (privateMoveYes) holds only for the links
+// Make private's write-time yes (folderMoveYes) holds only for the links
 // its question listed (mk.plain): one that listed a link the move doesn't
 // write plain is refused, as one that left out a link it does would be;
 // the list the move writes (none here) has its yes.
@@ -199,11 +304,11 @@ func TestPlainLinksMakePrivateWriteChecksTheList(t *testing.T) {
 	w := plainLinksWiki(t, map[string]string{"dev/x": "# X\n\n[[/ops/y|Y]]\n"})
 	alice := access.AsUser("alice")
 	mk := makePrivate{from: "dev", to: "~/alice/dev", plain: map[string][]string{"dev/x": {"[[/ops/y|Y]]"}}}
-	if _, err := w.privateMoveYes(alice, mk); err == nil || !strings.Contains(err.Error(), "didn't list") {
+	if _, err := w.folderMoveYes(alice, mk.from, mk.to, mk.plain); err == nil || !strings.Contains(err.Error(), "didn't list") {
 		t.Errorf("a yes to another list of links: %v", err)
 	}
 	mk.plain = nil
-	if _, err := w.privateMoveYes(alice, mk); err != nil {
+	if _, err := w.folderMoveYes(alice, mk.from, mk.to, mk.plain); err != nil {
 		t.Errorf("the list the move writes: %v", err)
 	}
 }

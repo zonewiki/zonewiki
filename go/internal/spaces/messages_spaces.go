@@ -60,7 +60,7 @@ const (
 	// carryList, shareEnd, endMadePrivate).
 	msgStoppedWhy          message = "%s Why it stopped: %s"
 	msgListChangedSinceYes message = "#%s has changed since you said yes"
-	// The move of Share… or Make private would write other links as their
+	// The move of Share…, Make private or End would write other links as their
 	// words than its question listed (movePlainYes).
 	msgMoveLinksPlainChanged message = "Nothing was moved: links on the pages would become plain text that the question didn't list. Ask again."
 	msgSpaceNoEntries        message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."

@@ -292,7 +292,7 @@ func plainThen(ask said, to fmt.Stringer, pages int, links []string) said {
 }
 
 // PlainLinksSaid: ask, a question of its own that stands for a move's
-// (Share…, Make private), with plainSaid's sentence of the links the move
+// (Share…, Make private, End), with plainSaid's sentence of the links the move
 // writes plain (plain, Pages.MoveAskPlain) after it, the space they go to
 // titled to, as it may not be made yet; ask as it is where there are none.
 // pages: how many pages move (one: "it").

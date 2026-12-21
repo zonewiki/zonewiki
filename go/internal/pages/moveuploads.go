@@ -119,7 +119,7 @@ func (pg *Pages) moveAsk(user access.Asker, moves map[string]string) (*shared.As
 // MoveAskPlain: moveAsk's question of user's moves (its yes is the one
 // MoveWithLinks takes) and the links it makes plain, by the moving page's
 // slug, each as written, in the order of its text: for a question of
-// its own that lists them (Share…, Make private), whose yes stands for
+// its own that lists them (Share…, Make private, End), whose yes stands for
 // this one. err: the copies can't be planned, or a page can't be read.
 func (pg *Pages) MoveAskPlain(user access.Asker, moves map[string]string) (*shared.AskError, map[string][]string, error) {
 	plan, err := pg.PlanUploads(moves)

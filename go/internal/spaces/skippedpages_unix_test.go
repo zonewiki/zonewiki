@@ -105,7 +105,7 @@ func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
 }
 
 // Make private of a space holding pages and an entry its listing skipped
-// asks nothing (privateMoveYes).
+// asks nothing (folderMoveYes).
 func TestMakePrivateStopsWhereAPageCantBeListed(t *testing.T) {
 	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {

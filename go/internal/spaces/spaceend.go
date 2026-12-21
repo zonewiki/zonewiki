@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // The answers to what becomes of an ended space's pages.
@@ -47,8 +48,11 @@ type spaceEnd struct {
 	to         place.Place
 	toTitle    string
 	folder     string
-	space      people.Space
-	place      place.Place
+	// plain: the links the move writes as their words, by the page's slug
+	// (MoveAskPlain): what its question lists.
+	plain map[string][]string
+	space people.Space
+	place place.Place
 	// alone: the asker is the one person in it, and makePrivate: Make
 	// private is offered to them (endAlone, not in sharing mode): what the
 	// question adds says so.
@@ -120,7 +124,7 @@ func (sps *Spaces) endSpace(ph shared.PagesHeld, user access.Asker, end spaceEnd
 	case SpacePagesDelete:
 		uncommitted, err = sps.deletePlaceFolder(ph, user, end.from, end.paths, commitwords.SpacePagesDeleted.Say(sps.spaceSaid(name)), true)
 	case SpacePagesMove:
-		uncommitted, err = sps.moveFolderInto(ph, user, end.from, end.folder, end.paths, commitwords.SpacePagesMovedIn.Say(),
+		uncommitted, err = sps.moveFolderInto(ph, user, end.from, end.folder, end.paths, end.plain, commitwords.SpacePagesMovedIn.Say(),
 			commitwords.SpacePagesMovedOut.Say(sps.spaceSaid(name)), commitwords.SpaceLeftRemoved.Say(sps.spaceSaid(name)), "removing the space "+name)
 	}
 	if err != nil {
@@ -159,17 +163,18 @@ func EndSpaceChoice(pages, to, folder string) string {
 
 // endAsked: the end's question (endAsk), with what its yes is to besides
 // its words: as its facts the space's name, the choice (EndSpaceChoice), the pages it
-// deletes or moves and the people its question is of (who loses them, or
-// who sees them where they go), as its Digest: a yes to it is none to
-// another space of the same title, and holds no longer once another page
-// is there or another person would read them.
+// deletes or moves, the people its question is of (who loses them, or
+// who sees them where they go) and the links the move writes as their
+// words, as its Digest: a yes to it is none to another space of the same
+// title, and holds no longer once another page or such a link is there or
+// another person would read them.
 func (sps *Spaces) endAsked(end spaceEnd, to string) *shared.AskError {
 	who := end.place
 	if end.pages == SpacePagesMove {
 		who = end.to
 	}
-	return &shared.AskError{Said: sps.endAsk(end), Facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q",
-		end.name, EndSpaceChoice(end.pages, to, end.folder), end.paths, sps.PlaceSeers(who))}
+	return &shared.AskError{Said: sps.endAsk(end), Facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q\n",
+		end.name, EndSpaceChoice(end.pages, to, end.folder), end.paths, sps.PlaceSeers(who)) + sps.PlainLinksFacts(end.plain)}
 }
 
 // planSpaceEnd: the end of the space name as user asked for it, checked:
@@ -341,8 +346,9 @@ func (sps *Spaces) spaceTasks(sp people.Space, sees bool) (access.OwnerHeld, err
 // ending, for a space user doesn't write in, said as for one that isn't
 // there, and without a folder: none is made up from the space's name,
 // which the people of the space they go to, who may never have been in
-// it, would read; and where the uploads its pages show can't go along
-// (UploadsRefused), before the end's question, as a move's checks refuse.
+// it, would read; and where the uploads its pages show can't go along or
+// a page can't be read for the links the move writes as their words
+// (MoveAskPlain, into end.plain), before the end's question lists them.
 func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText string) error {
 	if !sps.Sees(end.place, user) {
 		return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndOutside)
@@ -374,10 +380,11 @@ func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText st
 	if err != nil {
 		return err
 	}
-	if err := sps.UploadsRefused(moved); err != nil {
+	_, plain, err := sps.MoveAskPlain(user, moved)
+	if err != nil {
 		return err
 	}
-	end.to, end.toTitle, end.folder = tp, tsp.Title, folder
+	end.to, end.toTitle, end.folder, end.plain = tp, tsp.Title, folder, plain
 	return nil
 }
 
@@ -410,6 +417,7 @@ func (sps *Spaces) endQuestion(end spaceEnd) said {
 		ask = msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(sps.PlaceSeers(end.place)))
 	case end.pages == SpacePagesMove:
 		ask = msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, sps.WhoSees(end.to))
+		ask = sps.PlainLinksSaid(ask, tasksyntax.NameList(end.toTitle), len(end.paths), end.plain)
 	case end.files:
 		ask = msgSpaceEndFilesAsk.With(end.space.Title)
 	case end.held.Any():

@@ -440,22 +440,23 @@ func soleOwner(sp people.Space, name string) bool {
 		sp.Entries[0] == people.SpaceEntry{Who: name, Role: people.SpaceOwns}
 }
 
-// privateMoveYes: the yes to the folder move's own question
-// (CheckFolderPages) of mk's pages as they are listed now (movePlainYes),
-// which the question of making the space private stands for: nobody
-// gains or loses them, and the links it writes as their words are those
-// it listed (mk.plain). A listing that isn't whole is the error.
-func (sps *Spaces) privateMoveYes(user access.Asker, mk makePrivate) (string, error) {
-	moved, err := sps.folderMoves(mk.from, mk.to)
+// folderMoveYes: the yes to the folder move's own question
+// (CheckFolderPages) of the pages of from moved to to as they are listed
+// now (movePlainYes), which the question of making the space private or of
+// ending it stands for: who gains or loses them it says itself, and the
+// links the move writes as their words are those it listed (plain). A
+// listing that isn't whole is the error.
+func (sps *Spaces) folderMoveYes(user access.Asker, from, to string, plain map[string][]string) (string, error) {
+	moved, err := sps.folderMoves(from, to)
 	if err != nil {
 		return "", err
 	}
-	return sps.movePlainYes(user, moved, mk.plain)
+	return sps.movePlainYes(user, moved, plain)
 }
 
 // movePlainYes: the yes to the folder move's own question of the pages
 // moved (MoveAskPlain, under user's settings), "" where it asks none,
-// which the question of Share… or Make private stands for: refused
+// which the question of Share…, Make private or End stands for: refused
 // where the move would write as their words other links than asked,
 // the ones that question listed, so none goes plain unasked; and where
 // they can't be worked out (MoveAskPlain's err).
@@ -471,18 +472,6 @@ func (sps *Spaces) movePlainYes(user access.Asker, moved map[string]string, aske
 		return "", nil
 	}
 	return ask.Digest(), nil
-}
-
-// moveYes: the yes to the folder move's own question (MoveAsk) of
-// the pages moved, each to its new name; "" where it asks none. It
-// stands for no link the move would write plain (MoveWithLinks puts its
-// question again with them), so a space's end that would is refused
-// until its question lists them.
-func (sps *Spaces) moveYes(moved map[string]string) string {
-	if ask, err := sps.MoveAsk(moved); err == nil && ask != nil {
-		return ask.Digest()
-	}
-	return "" // none, or its copies can't be planned: refused for that (UploadsRefused)
 }
 
 // moveIntoPrivate moves mk's pages into their owner's Private
@@ -504,7 +493,7 @@ func (sps *Spaces) moveIntoPrivate(ph shared.PagesHeld, user access.Asker, mk ma
 	if !soleOwner(people.ReadSpace(path, mk.space.Name), user.Name) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateNotAlone, mk.space.Title, user.Name)
 	}
-	yes, err := sps.privateMoveYes(user, mk)
+	yes, err := sps.folderMoveYes(user, mk.from, mk.to, mk.plain)
 	if err != nil {
 		return err
 	}

@@ -245,7 +245,8 @@ If you are in a space only through a group, `everyone` or `admins`, leave that i
 **Remove…** under **Manage…** ends a space.
 
 1. Choose what becomes of its pages: **Delete them**, or move them to a folder in another space you write in.
-2. Zonewiki asks once more, saying who loses the pages, and naming the task lists and open tasks that close with the space.
+2. Zonewiki asks once more, saying who loses the pages, or who sees them where they go, and naming the task lists and open tasks that close with the space.
+   If you move the pages, it also lists their links that become plain text or lead to no page there, because not everyone in that space sees the pages they lead to.
 
 After that:
 

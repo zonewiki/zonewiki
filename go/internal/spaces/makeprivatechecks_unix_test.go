@@ -115,7 +115,7 @@ func TestMakePrivatesFolderInTheWayRefusesWhatItSkipped(t *testing.T) {
 	})
 }
 
-// The move's own listing (moveIntoPrivate's privateMoveYes), alone: an
+// The move's own listing (moveIntoPrivate's folderMoveYes), alone: an
 // entry skipped after the question was asked, in a space that held no
 // page then, refuses the move with nothing done: no private space's file,
 // the space not ended.
