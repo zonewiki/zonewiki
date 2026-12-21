@@ -57,9 +57,9 @@ func TestASQLiteLandRefusesWhereTheDraftCantBeRead(t *testing.T) {
 	pages := st.OpenPages(rules)
 	other := "# Other\n"
 	for _, l := range []Landing{
-		{User: "alice", Message: "Save", Also: []string{filepath.Join(st.Cfg.Data, "a.md")}},
+		{User: "alice", Message: "Save", Also: []string{filepath.Join(st.Cfg.Data, "main", "a.md")}},
 		{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/a.md", Text: &other}}},
-		{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "b.md", Text: &other}}},
+		{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/b.md", Text: &other}}},
 	} {
 		if _, err := st.LandWrites(ctx, l); err == nil {
 			t.Errorf("%+v: landed, want refused", l)

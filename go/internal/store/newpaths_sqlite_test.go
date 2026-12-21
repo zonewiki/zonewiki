@@ -126,8 +126,8 @@ func TestSQLiteVersionStoreIsRoot(t *testing.T) {
 // user's version: StartKind refuses, never "not named yet" (which would
 // make /setup's first visitor its admin). Main's pages by Zonewiki alone
 // are a wiki not named yet. A visitor's version too is refused (L-b):
-// only a named wiki has visitors (Access.PublicMode, none without users)
-// and none writes, so one in its history says it had users once.
+// a visitor writes only in a public wiki, and a wiki is public only once
+// it has users (Access.PublicMode), so one in its history says it had users once.
 func TestSQLiteReposLostUsersAsksTheStore(t *testing.T) {
 	for _, c := range []struct{ user, rel string }{
 		{"", "~/bob/home/plan.md"}, {"", "garden/plan.md"}, {"alice", "main/ideas.md"}, {Visitor, "main/ideas.md"},
