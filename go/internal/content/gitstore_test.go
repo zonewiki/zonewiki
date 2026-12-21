@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
@@ -70,20 +69,20 @@ func TestCommitDrafts(t *testing.T) {
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	storetest.GitOn(t, cn.Store)
-	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md") })
-	for _, rel := range []string{"p.md", "q.md"} {
+	t.Cleanup(func() { cn.ForgetDrafts("main/p.md", "main/q.md") })
+	for _, rel := range []string{"main/p.md", "main/q.md"} {
 		writeTestPage(t, cn, rel)
 	}
-	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "p.md"), "alice")
+	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "main/p.md"), "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	cn.CommitDrafts(ph)
-	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", "p.md").Stdout); got != "alice: Save p" {
+	if got := x1Last(t, cn, "main/p.md"); got != "alice: Save main/p" {
 		t.Errorf("alice's draft: %q", got)
 	}
-	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "p.md"))) || !must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "q.md"))) {
+	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main/p.md"))) || !must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main/q.md"))) {
 		t.Error("the draft isn't committed, or a file nobody's draft is")
 	}
-	if draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "p.md")) != "" {
+	if draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "main/p.md")) != "" {
 		t.Error("the draft is still remembered")
 	}
 }
@@ -98,7 +97,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	storetest.GitOn(t, cn.Store)
-	path := filepath.Join(cn.Cfg.Data, "uploads", "x.png")
+	path := filepath.Join(cn.Cfg.Data, "main", "uploads", "x.png")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +112,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 	t.Setenv("PATH", realPath)
 	ph := sharedtest.HoldPages(t, cn)
 	cn.CommitDrafts(ph)
-	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", "uploads/x.png").Stdout); got != "alice: Update uploads/x.png" {
+	if got := x1Last(t, cn, "main/uploads/x.png"); got != "alice: Update main/uploads/x.png" {
 		t.Errorf("alice's upload: %q", got)
 	}
 }

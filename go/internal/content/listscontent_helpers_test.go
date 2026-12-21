@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -14,8 +16,10 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -146,4 +150,35 @@ func listsContentJournalList(t *testing.T, cn *Content, name string) {
 		t.Fatal(err)
 	}
 	listsContentWriteTasks(t, cn, listsContentJournalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: listsContentJournalOwner})
+}
+
+// listsContentStoreLog: the last n versions of the store key ("main",
+// "dev", "~/alice/home"), each its subject, a blank line and the names
+// it changed inside the store, one per line, as git log --name-only
+// --format=%s gives them in the store's repository; on another store the
+// wiki's versions whose files are that store's.
+func listsContentStoreLog(t *testing.T, cn *Content, key string, n int) string {
+	t.Helper()
+	if store.OpenerInUse() == nil {
+		return storetest.GitIn(t, cn.Store, key, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
+	}
+	var b strings.Builder
+	for _, c := range x1Versions(t, cn, "") {
+		var files []string
+		for _, f := range c.Files {
+			if k, inner, ok := place.StoreOf(cn.Layout(), f.Rel); ok && k == key {
+				files = append(files, inner)
+			}
+		}
+		if len(files) == 0 {
+			continue
+		}
+		if n--; n < 0 {
+			break
+		}
+		slices.Sort(files)
+		subject, _, _ := strings.Cut(c.Message, "\n")
+		b.WriteString(subject + "\n\n" + strings.Join(files, "\n") + "\n")
+	}
+	return b.String()
 }

@@ -94,7 +94,7 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 	if store.OpenerInUse() == nil {
 		writeTestPage(t, cn, "main/x.md") // by hand: no writer noted
 		cn.NoteDraft(cn.Cfg.Data+"/"+layouttest.Uploads(layouttest.Main, "x.png"), "alice")
-		idleDraftsSave(t, ph, cn, "x.md", time.Now().Add(time.Hour))
+		idleDraftsSave(t, ph, cn, "main/x.md", time.Now().Add(time.Hour))
 		idleDraftsSave(t, ph, cn, layouttest.Uploads(layouttest.Main, "x.png"), time.Now().Add(time.Hour))
 	}
 	if storeHead(t, cn) != head {

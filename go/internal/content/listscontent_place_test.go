@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -100,6 +100,7 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	storetest.GitOn(t, cn.Store, "dev") // dev's page is committed by hand below
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "board", false)
@@ -137,14 +138,18 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}
-	want := "Re-point links and pins to a moved list\n\nspaces/~/alice/_tasks/lists.json\nspaces/~/alice/mine.md\n" +
-		"Move list #board to the space dev\n\n_tasks/lists.json\nspaces/dev/_tasks/lists.json\n" +
-		"dev/_tasks/lists/board/tasks.json\nspaces/dev/plans.md\n"
-	if store.OpenerInUse() != nil { // the moved task file by both its names: git names a rename by its new one alone
-		want = strings.Replace(want, "_tasks/lists.json\nspaces/dev", "_tasks/lists.json\n_tasks/lists/board/tasks.json\nspaces/dev", 1)
-	}
-	if got := x1LogNames(t, cn, 2); got != want {
-		t.Errorf("the commits:\n%s", got)
+	// each store's side of the move: main's in two versions, the task file
+	// (pageopsundo's movedPartRefusal) and the registry, dev's in one; and
+	// alice's re-pointing
+	away := "Move list #board out to another space\n\n"
+	for key, want := range map[string]string{
+		"main":         away + "_tasks/lists/board/tasks.json\n" + away + "_tasks/lists.json\n",
+		"dev":          "Move list #board to the space dev\n\n_tasks/lists.json\n_tasks/lists/board/tasks.json\nplans.md\n",
+		"~/alice/home": "Re-point links and pins to a moved list\n\n_tasks/lists.json\nmine.md\n",
+	} {
+		if got := listsContentStoreLog(t, cn, key, strings.Count(want, "\n\n")); got != want {
+			t.Errorf("%s's last versions:\n%s", key, got)
+		}
 	}
 	if got := openByID(cn, "alice"); got[own.ID].Description != "[go](/tasks?list=dev/board) [[tasks: list=board]]" || got[other.ID].Description != text {
 		t.Errorf("the tasks' text: %q, %q", got[own.ID].Description, got[other.ID].Description)
