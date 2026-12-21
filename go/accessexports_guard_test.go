@@ -171,6 +171,11 @@ var accessForDoors = []string{
 	// access's guide checks and the writes name a page alike): the web's
 	// history and mcp's write tools name a page by it.
 	"Access.PageNamed", "Access.PagePathKey",
+	// The one gate of a typed name for its asker (6e-probe): the name
+	// rules, then whether they see its place, then the store, so a place
+	// they can't see answers as one that isn't there; the MCP and web
+	// doors ask it before the store of a name they're handed.
+	"Access.NameFor", "Naming", "NameRefused", "NameUnseen", "NameUnkept", "NameKept",
 	// Who has My tasks, one rule for the tasks' seed and the doors that
 	// draw My tasks, its links and its views (a viewer has none).
 	"Access.HasMyTasks",

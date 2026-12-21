@@ -48,6 +48,7 @@ var heldFoldersNot = map[string]string{
 	"internal/textsearch":        "BM25 over the docs it is handed; which index an asker reads is the wiki's search",
 	"internal/tokenizer":         "the model's tokenizer",
 	"internal/wiki/wikitest":     "the tests' wiki and helpers, not the server's code",
+	"internal/probetest":         "the tests' probe of a place its asker can't see (its names, files and look), not the server's code; it imports of Zonewiki only asker",
 	"internal/layouttest":        "the tests' spelling of where the layout keeps things, not the server's code; it imports of Zonewiki only place and taskfiles",
 	"internal/modetest":          "the tests' probe of a file's mode, not the server's code; it imports nothing of Zonewiki",
 	"internal/branchlocktest":    "the tests' lock of a repository's branch, so git refuses a commit, not the server's code; it imports nothing of Zonewiki",
@@ -188,6 +189,7 @@ var heldFoldersNotReach = map[string]string{
 
 	"internal/taskfiles internal/asker":          "its reads take an Asker and keep to what the Owners hook gives it; its reads that ask no one are held by TestOnlyTheseReadEveryonesTasks",
 	"internal/wiki/wikitest internal/asker":      "the tests' wiki, not the server's code",
+	"internal/probetest internal/asker":          "the tests' probe's askers (bob, alice narrowed), not the server's code",
 	"internal/layouttest internal/asker":         "the tests' spelling of the layout's paths, through place, not the server's code",
 	"internal/layouttest internal/place":         "the tests' spelling of the layout's paths, from place's names, not the server's code",
 	"internal/store/storetest internal/asker":    "the tests' git turned on, through store, not the server's code",

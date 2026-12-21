@@ -262,7 +262,7 @@ func layerImportRules() []layerImportRule {
 		{dir: "internal/wiki", zonefilesOK: true, allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
 			hint: "An operation is handed what it needs of a request (who asks, the form's values) and says what it did or why it refused; " +
 				"what a tool or a handler does with its answer stays in the tools or the web; a pure helper the wiki needs lives in it or in a leaf package."},
-		{dir: "internal/wiki/wikitest", zonefilesOK: true, allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
+		{dir: "internal/wiki/wikitest", zonefilesOK: true, allowed: wikitestImports, testAllowed: wikiTestImports, lists: "wikiImports, wikitestImports, wikiTestImports",
 			helperFiles: true, hint: "A test's wiki and helpers import what the wiki's tests do."},
 		{dir: "internal/mcp", allowed: mcpImports, testAllowed: mcpTestImports, lists: "mcpImports, mcpTestImports", sqliteTests: true,
 			hint: "A tool is handed who asks and its arguments and answers with text; the HTTP door, /mcp, is the web's (mcpweb.go). " +
@@ -289,6 +289,7 @@ var importFoldersNot = map[string]string{
 	"internal/jsonobj":           "a leaf: JSON's values as text; imports nothing of Zonewiki",
 	"internal/mdimport":          "a leaf: a folder of markdown notes planned for an import; imports mdtext alone",
 	"internal/mdtext":            "a leaf: markdown source text; imports nothing of Zonewiki",
+	"internal/probetest":         "a test's helper: the probe of a place its asker can't see; imports asker alone; imported by tests alone",
 	"internal/layouttest":        "a test's helper: the layout's paths from place and taskfiles; imported by tests alone (TestTestOnlyLeavesAreForTestsAlone)",
 	"internal/modetest":          "a test's helper, which testOnlyLeaves names and TestTestOnlyLeavesAreForTestsAlone holds",
 	"internal/branchlocktest":    "a test's helper, which testOnlyLeaves names and TestTestOnlyLeavesAreForTestsAlone holds",
@@ -848,6 +849,7 @@ var testOnlyHelpers = map[string]string{
 	"zonewiki/internal/store/storetest":   "git turned on for a test's wiki made without it, its stores made repositories as a start with git makes them (GitOn)",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest); imports of Zonewiki only place and taskfiles",
+	"zonewiki/internal/probetest":         "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store; imports of Zonewiki only asker",
 }
 
 // testOnlyHelperImports: what of Zonewiki each of testOnlyHelpers may
@@ -855,6 +857,7 @@ var testOnlyHelpers = map[string]string{
 // here imports shared alone.
 var testOnlyHelperImports = map[string][]string{
 	"zonewiki/internal/layouttest":      {"zonewiki/internal/place", "zonewiki/internal/taskfiles"},
+	"zonewiki/internal/probetest":  {"zonewiki/internal/asker"},
 	"zonewiki/internal/store/storetest": {"zonewiki/internal/store", "zonewiki/internal/gitrepo", "zonewiki/internal/history", "zonewiki/internal/place", "zonewiki/internal/storage"}, // the store's own calls a start makes repositories with
 }
 
@@ -906,9 +909,10 @@ func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
 				t.Errorf("%s imports %s, which testOnlyLeaves names (layers_guard_test.go): only a test's file may", p, path)
 			}
 			// wikitest's files are all a test's (its layer rule's helperFiles):
-			// it may import storetest, which turns git on for its makers.
+			// it may import storetest, which turns git on for its makers, and
+			// probetest, whose places it puts in a test's wiki (ProbeWiki).
 			if testOnlyHelpers[path] != "" && !strings.HasSuffix(p, "_test.go") && path != self &&
-				(self != "zonewiki/internal/wiki/wikitest" || path != "zonewiki/internal/store/storetest") {
+				(self != "zonewiki/internal/wiki/wikitest" || path != "zonewiki/internal/store/storetest" && path != "zonewiki/internal/probetest") {
 				t.Errorf("%s imports %s, which testOnlyHelpers names (layers_guard_test.go): only a test's file may", p, path)
 			}
 			if testOnlyHelpers[self] != "" && !strings.HasSuffix(p, "_test.go") && path != self && !helperMayImport(self, path) &&
@@ -1005,7 +1009,8 @@ var accessImports = map[string]string{
 // besides accessImports, each with why: only packages below the wiki that
 // don't import access, never the wiki or a layer above it.
 var accessTestImports = map[string]string{
-	"zonewiki/internal/modetest": "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/probetest": "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
+	"zonewiki/internal/modetest":  "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // sharedImports: the packages of Zonewiki what pages and tasks both rest
@@ -1043,6 +1048,7 @@ var sharedImports = map[string]string{
 // besides sharedImports, each with why: only packages below the wiki that
 // don't import shared.
 var sharedTestImports = map[string]string{
+	"zonewiki/internal/probetest":      "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 	"zonewiki/internal/branchlocktest": "a repository that refuses every commit, its branch locked (Lock), for the tests of a commit git refuses",
 	"zonewiki/internal/layouttest":     "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/settingsfile":   "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
@@ -1124,6 +1130,7 @@ var pagesImports = map[string]string{
 // import besides pagesImports, each with why: only packages below the wiki
 // that don't import pages.
 var pagesTestImports = map[string]string{
+	"zonewiki/internal/probetest":         "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
 	"zonewiki/internal/taskmodel":         "a user's task-file folder a move's landing finds in its way (movelanding_test.go), named as the task store names it",
@@ -1336,6 +1343,15 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/wikiarchive":  "a whole wiki as one file, for export and import",
 }
 
+// wikitestImports: what wikitest's own files may import: the wiki's
+// (wikiImports), and the tests' probe of a place its asker can't see,
+// which ProbeWiki puts in a test's wiki.
+var wikitestImports = func() map[string]string {
+	m := maps.Clone(wikiImports)
+	m["zonewiki/internal/probetest"] = "the probe of a place its asker can't see (design 6e-probe), which ProbeWiki puts in a test's wiki"
+	return m
+}()
+
 // wikiTestImports: what of Zonewiki the wiki's external tests (package
 // wiki_test, in its folder) and wikitest (go/internal/wiki/wikitest, the
 // tests' wiki and helpers) may import besides wikiImports, each with why.
@@ -1347,6 +1363,7 @@ var wikiTestImports = map[string]string{
 	"zonewiki/internal/wiki":            "the wiki itself, which they test (external tests) or make for a test (wikitest)",
 	"zonewiki/internal/wiki/wikitest":   "a test's wiki and the helpers the tests of both packages share (external tests only)",
 	"zonewiki/internal/modetest":        "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/probetest":     "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 }
 
 // mcpImports: the packages of Zonewiki the assistants' tools

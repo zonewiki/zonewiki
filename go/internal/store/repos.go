@@ -227,6 +227,9 @@ func (st *Store) Repositories() ([]Repository, error) {
 // asks which store holds a rel (a move across stores, a commit's words),
 // never place.StoreOf, whose keys a wiki kept whole doesn't have.
 func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
+	if st.Routed != nil {
+		st.Routed(rel)
+	}
 	storeOf := place.StoreOf
 	if openStore != nil {
 		storeOf = place.KeptWholeOf

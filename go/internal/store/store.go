@@ -138,6 +138,12 @@ type Store struct {
 	// stopping it there; set before the test writes. nil, as in Zonewiki
 	// itself: no stop.
 	Steps func(step Step, l Landing) error
+	// Routed: a test's look at every rel told its store (layoutOf: each
+	// read, stat, path or file of a page or file by its name), before the
+	// store is asked; set before the test reads. nil, as in Zonewiki
+	// itself (wikitest.ProbeWiki fails its test on a name its asker
+	// doesn't see).
+	Routed func(rel string)
 	// UsageStats: the counts in memory, as the files have them plus what
 	// came since the last write. on: this process serves the wiki (a
 	// command's commits, a test's, count nothing). seen: each user's last

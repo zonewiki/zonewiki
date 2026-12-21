@@ -75,6 +75,44 @@ func (ac *Access) PageNamed(slug string) bool {
 	return err == nil || errors.Is(err, storage.ErrNoFile)
 }
 
+// Naming: what a door is told of a page's name, for one asker (NameFor).
+type Naming int
+
+const (
+	// NameRefused: the name rules alone refuse it (SafeSlug): the same
+	// whoever asks, whatever is there.
+	NameRefused Naming = iota
+	// NameUnseen: the asker doesn't see its place (CanSee): made, listed
+	// but not made, or no place at all, one answer, the store not asked.
+	NameUnseen
+	// NameUnkept: they see its place, and the store gives the name no
+	// file (PageNamed's no: a link on the way, a store that can't judge).
+	NameUnkept
+	// NameKept: they see its place and the store gives it (PageNamed's yes).
+	NameKept
+)
+
+// NameFor: what the page slug's name is for user, the one gate of a door
+// that takes a typed name, asked before any other question of it: the
+// name rules (SafeSlug), then whether user sees its place (CanSee, which
+// reads no store and fails closed), and only then the store (PageNamed).
+// For a name its asker doesn't see the store isn't asked at all, so no
+// answer, error, log line or cost tells a made place from one listed but
+// not made or from none (design 6e-probe). A folder is asked as a page in
+// it (folder + "/page").
+func (ac *Access) NameFor(user Asker, slug string) Naming {
+	clean, ok := ac.SafeSlug(slug)
+	switch {
+	case !ok:
+		return NameRefused
+	case !ac.CanSee(user, clean):
+		return NameUnseen
+	case !ac.PageNamed(clean):
+		return NameUnkept
+	}
+	return NameKept
+}
+
 // PagePathKey: the page slug's path in the wiki's folder, as a write's
 // steps name it: SafePath's file on git; on a store that keeps no page as
 // a file (storage.ErrNoFile) the path its name has there, in the wiki's
