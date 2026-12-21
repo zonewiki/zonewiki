@@ -15,11 +15,12 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, confirm_of, notes_zip, promote_yes, put_yes, own_tasks_file, write_page
+from tests.conftest import HOST, confirm_of, notes_zip, promote_yes, put_yes, own_tasks_file, space_of, write_page
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
 TOKEN = "test-token"
+OWN = layout.own(settings.TEST_USER)   # the signed-in user's own space: their tasks and pins
 DOORS = ["browser", "mcp"]
 
 
@@ -35,20 +36,22 @@ def client(wiki, client):
     return client
 
 
-def git(wiki, *args):
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
+def git(wiki, *args, space=layout.MAIN):
+    """git in the space's repository (main's unless named), paths relative to it."""
+    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout
 
 
 def commit(wiki, slug, text, message=None):
+    """The page written and committed in its space's repository; that commit."""
     write_page(wiki, slug, text)
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", message or f"Write {slug}")
-    return git(wiki, "rev-parse", "HEAD").strip()
+    git(wiki, "add", "-A", space=space_of(slug))
+    git(wiki, "commit", "-q", "-m", message or f"Write {slug}", space=space_of(slug))
+    return git(wiki, "rev-parse", "HEAD", space=space_of(slug)).strip()
 
 
-def subjects(wiki):
-    return git(wiki, "log", "--format=%s").splitlines()
+def subjects(wiki, space=layout.MAIN):
+    return git(wiki, "log", "--format=%s", space=space).splitlines()
 
 
 def in_history(wiki, text):
@@ -98,28 +101,28 @@ class TestTextNotInGit:
     committed before a write replaces or removes it: it stays in history."""
 
     def test_delete(self, client, wiki, door):
-        commit(wiki, "p", "# P\n\nCommitted.\n")
-        write_page(wiki, "p", "# P\n\nOnly on disk.\n")
-        assert delete(client, door, "p")
-        assert not (wiki / "p.md").exists()
+        commit(wiki, "main/p", "# P\n\nCommitted.\n")
+        write_page(wiki, "main/p", "# P\n\nOnly on disk.\n")
+        assert delete(client, door, "main/p")
+        assert not (wiki / "main/p.md").exists()
         assert in_history(wiki, "Only on disk.")
         assert git(wiki, "status", "--porcelain") == ""
 
     def test_restore(self, client, wiki, door):
-        v1 = commit(wiki, "p", "# P\n\nv1\n")
-        commit(wiki, "p", "# P\n\nv2\n")
-        write_page(wiki, "p", "# P\n\nOnly on disk.\n")
-        assert restore(client, door, "p", v1)
-        assert (wiki / "p.md").read_text() == "# P\n\nv1\n"
+        v1 = commit(wiki, "main/p", "# P\n\nv1\n")
+        commit(wiki, "main/p", "# P\n\nv2\n")
+        write_page(wiki, "main/p", "# P\n\nOnly on disk.\n")
+        assert restore(client, door, "main/p", v1)
+        assert (wiki / "main/p.md").read_text() == "# P\n\nv1\n"
         assert in_history(wiki, "Only on disk.")
 
     def test_rename_commits_it_apart(self, client, wiki, door):
         """The rename's own commit only moves the page."""
-        commit(wiki, "p", "# P\n\nCommitted.\n")
-        write_page(wiki, "p", "# P\n\nOnly on disk.\n")
-        assert rename(client, door, "p", "q")
-        assert (wiki / "q.md").read_text() == "# P\n\nOnly on disk.\n"
-        assert subjects(wiki)[1] == "Save p"
+        commit(wiki, "main/p", "# P\n\nCommitted.\n")
+        write_page(wiki, "main/p", "# P\n\nOnly on disk.\n")
+        assert rename(client, door, "main/p", "main/q")
+        assert (wiki / "main/q.md").read_text() == "# P\n\nOnly on disk.\n"
+        assert subjects(wiki)[1] == "Save main/p"
         stat = git(wiki, "show", "-M", "--format=", "--name-status", "HEAD")
         assert stat.startswith("R100")
 
@@ -129,22 +132,22 @@ class TestTextNotInGit:
         write_page(wiki, note, "# Idea\n\nOnly on disk.\n")
         # From the user's own space into the main space: asked first, then moved with the yes.
         if door == "browser":
-            yes = promote_yes(client, note, name="idea")
-            client.post(f"/promote/{note}", data={"name": "idea", "confirmed": yes}, headers=HOST)
+            yes = promote_yes(client, note, folder=layout.MAIN, name="idea")
+            client.post(f"/promote/{note}", data={"folder": layout.MAIN, "name": "idea", "confirmed": yes}, headers=HOST)
         else:
-            mcp(client, "file_note", slug=note, name="idea", confirm=confirm_of(mcp(client, "file_note", slug=note, name="idea")[0]))
-        assert (wiki / "idea.md").read_text() == "# Idea\n\nOnly on disk.\n"
+            mcp(client, "file_note", slug=note, folder=layout.MAIN, name="idea", confirm=confirm_of(mcp(client, "file_note", slug=note, folder=layout.MAIN, name="idea")[0]))
+        assert (wiki / "main/idea.md").read_text() == "# Idea\n\nOnly on disk.\n"
         assert subjects(wiki)[1] == f"Save {note}"
 
     def test_append_a_note_to_a_page(self, client, wiki, door):
-        commit(wiki, "plans", "# Plans\n")
+        commit(wiki, "main/plans", "# Plans\n")
         note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
         write_page(wiki, note, "# Idea\n\nOnly on disk.\n")
         if door == "browser":
-            client.post(f"/append/{note}", data={"page": "plans", "heading": "Idea"}, headers=HOST)
+            client.post(f"/append/{note}", data={"page": "main/plans", "heading": "Idea"}, headers=HOST)
         else:
-            mcp(client, "file_note", slug=note, page="plans", heading="Idea")
-        assert "Only on disk." in (wiki / "plans.md").read_text()
+            mcp(client, "file_note", slug=note, page="main/plans", heading="Idea")
+        assert "Only on disk." in (wiki / "main/plans.md").read_text()
         assert subjects(wiki)[1] == f"Save {note}"
 
     @pytest.mark.parametrize("br", ["\n", "\r", "\v", "\x1c", "\u0085", "\u2028"])
@@ -152,20 +155,20 @@ class TestTextNotInGit:
         """A section's heading is one line: one with a line break would put
         lines of its own into the page and into the links re-pointed at the
         section (the hub's here). Refused at either door, nothing written."""
-        commit(wiki, "plans", "# Plans\n")
+        commit(wiki, "main/plans", "# Plans\n")
         note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
-        commit(wiki, "hub", f"# Hub\n\n[[{note}]]\n")
+        commit(wiki, "main/hub", f"# Hub\n\n[[{note}]]\n")
         heading = "Idea" + br + "@other.md"
         if door == "browser":
-            resp = client.post(f"/append/{note}", data={"page": "plans", "heading": heading}, headers=HOST)
+            resp = client.post(f"/append/{note}", data={"page": "main/plans", "heading": heading}, headers=HOST)
             assert resp.status_code == 302 and "append_heading=" in resp.headers["Location"]
             shown = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
             assert "heading is one line" in shown
         else:
-            text, err = mcp(client, "file_note", slug=note, page="plans", heading=heading)
+            text, err = mcp(client, "file_note", slug=note, page="main/plans", heading=heading)
             assert err and "heading is one line" in text, text
-        assert (wiki / "plans.md").read_text() == "# Plans\n"
-        assert (wiki / "hub.md").read_text() == f"# Hub\n\n[[{note}]]\n"
+        assert (wiki / "main/plans.md").read_text() == "# Plans\n"
+        assert (wiki / "main/hub.md").read_text() == f"# Hub\n\n[[{note}]]\n"
         assert (wiki / f"{note}.md").exists()
 
     @pytest.mark.parametrize("br", ["\n", "\x1c", "\u2028"])
@@ -178,7 +181,7 @@ class TestTextNotInGit:
             assert resp.status_code == 400 and "title is one line" in resp.get_data(as_text=True)
             assert client.post("/new", data={"slug": "Plan" + br + "@other.md"}, headers=HOST).status_code == 400
         else:
-            text, err = mcp(client, "write_page", slug="Idea" + br + "@other.md", content="Body only.", note=True)
+            text, err = mcp(client, "write_page", slug="main/Idea" + br + "@other.md", content="Body only.", note=True)
             assert err and "title is one line" in text, text
         assert git(wiki, "status", "--porcelain") == "" and subjects(wiki) == before, subjects(wiki)
 
@@ -186,16 +189,16 @@ class TestTextNotInGit:
         """The page a note is appended to has text not in git yet: it gets
         its own commit first, through either door, so the append's commit
         holds only the append."""
-        commit(wiki, "plans", "# Plans\n")
-        write_page(wiki, "plans", "# Plans\n\nChanged on disk.\n")
+        commit(wiki, "main/plans", "# Plans\n")
+        write_page(wiki, "main/plans", "# Plans\n\nChanged on disk.\n")
         note = client.post("/api/notes", data={"title": "Idea", "content": "A thought."}, headers=HOST).get_json()["slug"]
         if door == "browser":
-            client.post(f"/append/{note}", data={"page": "plans", "heading": "Idea"}, headers=HOST)
+            client.post(f"/append/{note}", data={"page": "main/plans", "heading": "Idea"}, headers=HOST)
         else:
-            mcp(client, "file_note", slug=note, page="plans", heading="Idea")
-        assert "Changed on disk." in (wiki / "plans.md").read_text() and "## Idea" in (wiki / "plans.md").read_text()
-        assert "Save plans" in subjects(wiki)[:3], subjects(wiki)[:4]
-        shown = subprocess.run(["git", "show", "--format=", "HEAD", "--", "plans.md"], cwd=wiki, capture_output=True, text=True,
+            mcp(client, "file_note", slug=note, page="main/plans", heading="Idea")
+        assert "Changed on disk." in (wiki / "main/plans.md").read_text() and "## Idea" in (wiki / "main/plans.md").read_text()
+        assert "Save main/plans" in subjects(wiki)[:3], subjects(wiki)[:4]
+        shown = subprocess.run(["git", "show", "--format=", "HEAD", "--", "plans.md"], cwd=wiki / layout.MAIN, capture_output=True, text=True,
                                env=settings.GIT_ENV).stdout
         assert "+## Idea" in shown and "+Changed on disk." not in shown
 
@@ -204,13 +207,13 @@ def test_relink_keeps_what_the_page_held(client, wiki):
     """Did you mean (POST /relink, the browser's only: no tool points one
     missing link) on a page with text not in git: that text gets its own
     commit first, the relink's holds only the link."""
-    commit(wiki, "journal/foo", "# Foo\n")
-    commit(wiki, "plans", "# Plans\n\n[[foo]]\n")
-    write_page(wiki, "plans", "# Plans\n\n[[foo]]\n\nChanged on disk.\n")
-    resp = client.post("/relink", data={"slug": "foo", "on": "plans", "target": "journal/foo"}, headers=HOST)
+    commit(wiki, "main/journal/foo", "# Foo\n")
+    commit(wiki, "main/plans", "# Plans\n\n[[foo]]\n")
+    write_page(wiki, "main/plans", "# Plans\n\n[[foo]]\n\nChanged on disk.\n")
+    resp = client.post("/relink", data={"slug": "main/foo", "on": "main/plans", "target": "main/journal/foo"}, headers=HOST)
     assert resp.status_code == 303
-    assert (wiki / "plans.md").read_text() == "# Plans\n\n[[journal/foo|foo]]\n\nChanged on disk.\n"
-    assert subjects(wiki)[:2] == ["Link to journal/foo on plans", "Save plans"]
+    assert (wiki / "main/plans.md").read_text() == "# Plans\n\n[[journal/foo|foo]]\n\nChanged on disk.\n"
+    assert subjects(wiki)[:2] == ["Link to main/journal/foo on main/plans", "Save main/plans"]
     shown = git(wiki, "show", "--format=", "HEAD")
     assert "+[[journal/foo|foo]]" in shown and "+Changed on disk." not in shown
     assert git(wiki, "status", "--porcelain") == ""
@@ -222,42 +225,42 @@ class TestRefused:
 
     def test_home_page_cant_be_deleted_or_renamed(self, client, wiki, door):
         head = subjects(wiki)
-        assert not delete(client, door, "index")
-        assert not rename(client, door, "index", "home")
-        assert (wiki / "index.md").exists() and not (wiki / "home.md").exists()
+        assert not delete(client, door, "main/index")
+        assert not rename(client, door, "main/index", "main/home")
+        assert (wiki / "main/index.md").exists() and not (wiki / "main/home.md").exists()
         assert subjects(wiki) == head
 
     def test_rename_onto_an_existing_page(self, client, wiki, door):
-        commit(wiki, "a", "# A\n")
-        commit(wiki, "b", "# B\n")
-        assert not rename(client, door, "a", "b")
-        assert (wiki / "a.md").read_text() == "# A\n" and (wiki / "b.md").read_text() == "# B\n"
+        commit(wiki, "main/a", "# A\n")
+        commit(wiki, "main/b", "# B\n")
+        assert not rename(client, door, "main/a", "main/b")
+        assert (wiki / "main/a.md").read_text() == "# A\n" and (wiki / "main/b.md").read_text() == "# B\n"
 
     def test_missing_page(self, client, wiki, door):
         head = subjects(wiki)
-        assert not delete(client, door, "nothing")
-        assert not rename(client, door, "nothing", "something")
+        assert not delete(client, door, "main/nothing")
+        assert not rename(client, door, "main/nothing", "main/something")
         assert subjects(wiki) == head
 
     def test_restore_to_the_text_it_has_commits_nothing(self, client, wiki, door):
-        v1 = commit(wiki, "p", "# P\n\nv1\n")
+        v1 = commit(wiki, "main/p", "# P\n\nv1\n")
         head = subjects(wiki)
-        restore(client, door, "p", v1)
+        restore(client, door, "main/p", v1)
         assert subjects(wiki) == head
 
     def test_restore_to_a_version_without_text(self, client, wiki, door):
         """The commit that deleted the page has no text to go back to."""
-        commit(wiki, "p", "# P\n")
-        (wiki / "p.md").unlink()
-        git(wiki, "commit", "-qam", "Delete p")
+        commit(wiki, "main/p", "# P\n")
+        (wiki / "main/p.md").unlink()
+        git(wiki, "commit", "-qam", "Delete main/p")
         gone = git(wiki, "rev-parse", "HEAD").strip()
-        assert not restore(client, door, "p", gone)
-        assert not (wiki / "p.md").exists()
+        assert not restore(client, door, "main/p", gone)
+        assert not (wiki / "main/p.md").exists()
 
     def test_create_over_an_existing_page_keeps_it(self, client, wiki, door):
-        commit(wiki, "p", "# P\n\nKept.\n")
-        create(client, door, "p")
-        assert (wiki / "p.md").read_text() == "# P\n\nKept.\n"
+        commit(wiki, "main/p", "# P\n\nKept.\n")
+        create(client, door, "main/p")
+        assert (wiki / "main/p.md").read_text() == "# P\n\nKept.\n"
 
 
 @pytest.mark.parametrize("door", DOORS)
@@ -286,9 +289,9 @@ class TestAnotherUsersPrivatePage:
         assert not (wiki / layout.own("bob", "mine.md")).exists()
 
     def test_rename_into_bobs_folder(self, client, wiki, door, bobs):
-        commit(wiki, "p", "# P\n")
-        assert not rename(client, door, "p", layout.own("bob", "p"), "alice-token")
-        assert (wiki / "p.md").exists() and not (wiki / layout.own("bob", "p.md")).exists()
+        commit(wiki, "main/p", "# P\n")
+        assert not rename(client, door, "main/p", layout.own("bob", "p"), "alice-token")
+        assert (wiki / "main/p.md").exists() and not (wiki / layout.own("bob", "p.md")).exists()
 
     def test_answers_dont_tell_it_exists(self, client, wiki, door, bobs):
         """The same answer as for a page that isn't there."""
@@ -303,10 +306,10 @@ class TestAnotherUsersPrivatePage:
 
 def test_a_refused_change_commits_nothing(client, wiki):
     """An edit that doesn't apply leaves the page's uncommitted text as it was."""
-    commit(wiki, "p", "# P\n\nCommitted.\n")
-    write_page(wiki, "p", "# P\n\nOnly on disk.\n")
+    commit(wiki, "main/p", "# P\n\nCommitted.\n")
+    write_page(wiki, "main/p", "# P\n\nOnly on disk.\n")
     head = subjects(wiki)
-    text, err = mcp(client, "edit_page", slug="p", old_string="Not there.", new_string="x")
+    text, err = mcp(client, "edit_page", slug="main/p", old_string="Not there.", new_string="x")
     assert err and "not found" in text
     assert subjects(wiki) == head and git(wiki, "status", "--porcelain").strip() == "M p.md"
 
@@ -315,12 +318,12 @@ def test_an_import_keeps_the_homes_text_not_yet_in_git(client, wiki):
     """Import pages (the browser's door alone: no tool imports) adds a line
     to the home page: what the home held on disk is committed first, in a
     commit of its own, and the import's adds only its line."""
-    commit(wiki, "index", "# Home\n\nCommitted.\n")
-    write_page(wiki, "index", "# Home\n\nCommitted.\n\nOnly on disk.\n")
+    commit(wiki, "main/index", "# Home\n\nCommitted.\n")
+    write_page(wiki, "main/index", "# Home\n\nCommitted.\n\nOnly on disk.\n")
     resp = client.post("/import", data={"file": (BytesIO(notes_zip()), "My Vault.zip")}, headers=HOST, follow_redirects=True)
     id = re.search(r'name="id" value="([0-9a-f]{32})"', resp.get_data(as_text=True))[1]
     assert client.post("/import/apply", data={"id": id}, headers=HOST).status_code == 303
-    assert subjects(wiki)[:2] == ["Import 2 pages and 1 file from My Vault", "Save index"]
+    assert subjects(wiki)[:2] == ["Import 2 pages and 1 file from My Vault", "Save main/index"]
     assert "+Only on disk." in git(wiki, "show", "--format=", "HEAD~1") and git(wiki, "status", "--porcelain").strip() == ""
     added = [line for line in git(wiki, "show", "--format=", "--", "index.md").splitlines() if line.startswith("+") and not line.startswith("+++")]
     assert added == ["+", "+- [[my-vault/index|My Vault]]"]   # after a blank line, as the text ends in a paragraph
@@ -331,30 +334,30 @@ class TestOneWriteAtATime:
     decides on to its commit: none loses another's change."""
 
     def test_concurrent_appends_keep_every_line(self, client, wiki):
-        commit(wiki, "log", "# Log\n")
+        commit(wiki, "main/log", "# Log\n")
         lines = [f"Entry {i}." for i in range(16)]
         with ThreadPoolExecutor(len(lines)) as pool:
-            results = list(pool.map(lambda line: mcp(client, "append_to_page", slug="log", content=line), lines))
+            results = list(pool.map(lambda line: mcp(client, "append_to_page", slug="main/log", content=line), lines))
         assert not any(err for _, err in results), results
-        text = (wiki / "log.md").read_text()
+        text = (wiki / "main/log.md").read_text()
         assert all(line in text for line in lines), text
 
     def test_appends_and_ticks_at_once(self, client, wiki):
         """A ticked checkbox (the browser) and appends (MCP) at once."""
-        commit(wiki, "todo", "# Todo\n\n- [ ] one\n")
+        commit(wiki, "main/todo", "# Todo\n\n- [ ] one\n")
 
         def tick(_):
-            return client.post("/api/toggle-checkbox/todo", data={"idx": "0"}, headers=HOST).status_code
+            return client.post("/api/toggle-checkbox/main/todo", data={"idx": "0"}, headers=HOST).status_code
 
         def append(i):
-            return mcp(client, "append_to_page", slug="todo", content=f"Line {i}.")[1]
+            return mcp(client, "append_to_page", slug="main/todo", content=f"Line {i}.")[1]
 
         with ThreadPoolExecutor(8) as pool:
             ticks = [pool.submit(tick, i) for i in range(4)]
             appends = [pool.submit(append, i) for i in range(8)]
         assert all(t.result() == 200 for t in ticks)
         assert not any(a.result() for a in appends)
-        text = (wiki / "todo.md").read_text()
+        text = (wiki / "main/todo.md").read_text()
         assert all(f"Line {i}." in text for i in range(8)), text
         assert "- [ ] one" in text  # four ticks: unticked again
 
@@ -383,140 +386,140 @@ class TestWikiFull:
     def test_nothing_new(self, client, full, door):
         client.get("/", headers=HOST)   # started: its settings committed
         head = subjects(full)
-        assert not create(client, door, "new-page")
+        assert not create(client, door, "main/new-page")
         assert not note(client, door, "Idea")
-        assert not (full / "new-page.md").exists() and not list(full.glob("*idea*"))
+        assert not (full / "main/new-page.md").exists() and not list(full.glob("*idea*"))
         assert subjects(full) == head
 
     def test_the_refusal_says_why(self, client, full, door):
         if door == "browser":
-            resp = client.post("/new", data={"slug": "new-page"}, headers=HOST)
+            resp = client.post("/new", data={"slug": "main/new-page"}, headers=HOST)
             assert resp.status_code == 507
             text = resp.get_data(as_text=True)
         else:
-            text, is_error = mcp(client, "write_page", slug="new-page", content="# New\n")
+            text, is_error = mcp(client, "write_page", slug="main/new-page", content="# New\n")
             assert is_error
         assert "The wiki is full:" in text and "of 10 KB used" in text and "Delete pages or files" in text
 
     def test_edits_restores_renames_and_deletes_go_through(self, client, full, door):
-        v1 = commit(full, "p", "# P\n\nv1\n")
-        commit(full, "p", "# P\n\nv2\n")
+        v1 = commit(full, "main/p", "# P\n\nv1\n")
+        commit(full, "main/p", "# P\n\nv2\n")
         if door == "browser":
-            resp = client.post("/edit/p", data={"content": "# P\n\n" + "more " * 1000}, headers=HOST)
+            resp = client.post("/edit/main/p", data={"content": "# P\n\n" + "more " * 1000}, headers=HOST)
             assert resp.status_code == 302
         else:
-            assert not mcp(client, "append_to_page", slug="p", content="more " * 1000)[1]
-        assert "more more" in (full / "p.md").read_text()
-        assert restore(client, door, "p", v1)
-        assert rename(client, door, "p", "q")
-        assert delete(client, door, "q")
+            assert not mcp(client, "append_to_page", slug="main/p", content="more " * 1000)[1]
+        assert "more more" in (full / "main/p.md").read_text()
+        assert restore(client, door, "main/p", v1)
+        assert rename(client, door, "main/p", "main/q")
+        assert delete(client, door, "main/q")
 
     def test_room_again_once_deleted(self, client, full, door):
         """A delete through Zonewiki counts at once (one on disk within seconds)."""
-        commit(full, "big", "# Big\n\n" + "x" * 20_000)
-        assert not create(client, door, "new-page")
+        commit(full, "main/big", "# Big\n\n" + "x" * 20_000)
+        assert not create(client, door, "main/new-page")
         (full / layout.uploads(name="big.bin")).unlink()
-        assert delete(client, door, "big")
-        assert create(client, door, "new-page")
+        assert delete(client, door, "main/big")
+        assert create(client, door, "main/new-page")
 
 
 class TestWrites:
     def test_a_page_keeps_its_permissions(self, client, wiki):
         """Written atomically (a new file renamed into place), with the mode it had."""
-        commit(wiki, "p", "# P\n")
-        (wiki / "p.md").chmod(0o600)
-        assert not mcp(client, "append_to_page", slug="p", content="More.")[1]
-        assert "More." in (wiki / "p.md").read_text()
-        assert (wiki / "p.md").stat().st_mode & 0o777 == 0o600
+        commit(wiki, "main/p", "# P\n")
+        (wiki / "main/p.md").chmod(0o600)
+        assert not mcp(client, "append_to_page", slug="main/p", content="More.")[1]
+        assert "More." in (wiki / "main/p.md").read_text()
+        assert (wiki / "main/p.md").stat().st_mode & 0o777 == 0o600
         assert not [f for f in wiki.iterdir() if ".tmp-" in f.name]
 
 
 class TestCommits:
     def test_only_the_writes_files_go_in(self, client, wiki):
         """What is staged by hand stays staged, out of Zonewiki's commit."""
-        (wiki / "notes.txt").write_text("by hand\n")
+        (wiki / "main/notes.txt").write_text("by hand\n")
         git(wiki, "add", "notes.txt")
-        assert create(client, "browser", "fresh")
+        assert create(client, "browser", "main/fresh")
         assert git(wiki, "show", "--format=", "--name-only", "HEAD").split() == ["fresh.md"]
         assert git(wiki, "diff", "--cached", "--name-only").split() == ["notes.txt"]
 
     @pytest.mark.parametrize("door", DOORS)
     def test_a_page_git_ignores_is_written_not_committed(self, client, wiki, door):
         """A folder in .gitignore: its pages are written, not refused."""
-        (wiki / ".gitignore").write_text("journal/\n")
+        (wiki / "main/.gitignore").write_text("journal/\n")
         git(wiki, "add", ".gitignore")
         git(wiki, "commit", "-m", "ignore journal")
         head = git(wiki, "rev-parse", "HEAD")
-        assert create(client, door, "journal/day")
-        assert (wiki / "journal" / "day.md").exists()
+        assert create(client, door, "main/journal/day")
+        assert (wiki / "main/journal" / "day.md").exists()
         assert git(wiki, "rev-parse", "HEAD") == head
         if door == "browser":
-            resp = client.post("/api/save/journal/day", data={"content": "# Day\n\nMore.\n"}, headers=HOST)
+            resp = client.post("/api/save/main/journal/day", data={"content": "# Day\n\nMore.\n"}, headers=HOST)
             assert resp.status_code == 200, resp.get_data(as_text=True)
         else:
-            text, err = mcp(client, "append_to_page", slug="journal/day", content="More.")
+            text, err = mcp(client, "append_to_page", slug="main/journal/day", content="More.")
             assert not err, text
-        assert "More." in (wiki / "journal" / "day.md").read_text()
-        assert delete(client, door, "journal/day")
-        assert not (wiki / "journal" / "day.md").exists()
+        assert "More." in (wiki / "main/journal" / "day.md").read_text()
+        assert delete(client, door, "main/journal/day")
+        assert not (wiki / "main/journal" / "day.md").exists()
 
     @pytest.mark.parametrize("door", DOORS)
     def test_a_rename_with_links_left_is_done(self, client, wiki, door):
         """A page that can't be read (a socket by a page's name, which no one
         opens) keeps its links, and the rename is done: no error, the MCP tool
         says what was left."""
-        commit(wiki, "p", "# P\n")
-        commit(wiki, "ref", "# Ref\n\n[[p]]\n")
+        commit(wiki, "main/p", "# P\n")
+        commit(wiki, "main/ref", "# Ref\n\n[[p]]\n")
         with socket.socket(socket.AF_UNIX) as broken:
-            broken.bind(str(wiki / "broken.md"))
+            broken.bind(str(wiki / "main/broken.md"))
         if door == "browser":
-            resp = client.post("/rename/p", data={"new_name": "q"}, headers=HOST)
-            assert resp.status_code == 302 and resp.headers["Location"] == "/page/q"
+            resp = client.post("/rename/main/p", data={"new_name": "main/q"}, headers=HOST)
+            assert resp.status_code == 302 and resp.headers["Location"] == "/page/main/q"
         else:
-            text, err = mcp(client, "rename_page", slug="p", new_slug="q")
+            text, err = mcp(client, "rename_page", slug="main/p", new_slug="main/q")
             assert not err and "not every link" in text, text
             assert "broken" not in text      # which page kept its link is for the log: it may be one they don't see
-        assert (wiki / "q.md").exists() and "[[q]]" in (wiki / "ref.md").read_text()
-        assert subjects(wiki)[0].startswith("Rename p to q")
+        assert (wiki / "main/q.md").exists() and "[[q]]" in (wiki / "main/ref.md").read_text()
+        assert subjects(wiki)[0].startswith("Rename main/p to main/q")
 
     @pytest.mark.parametrize("door", DOORS)
     def test_a_failed_commit_is_reported(self, client, wiki, door):
         """git can't commit (a stale index.lock): the write says so."""
-        commit(wiki, "p", "# P\n")
-        (wiki / ".git" / "index.lock").write_text("")
+        commit(wiki, "main/p", "# P\n")
+        (wiki / "main/.git" / "index.lock").write_text("")
         if door == "browser":
-            resp = client.post("/new", data={"slug": "fresh"}, headers=HOST)
+            resp = client.post("/new", data={"slug": "main/fresh"}, headers=HOST)
             assert resp.status_code == 500
         else:
-            text, err = mcp(client, "append_to_page", slug="p", content="More.")
+            text, err = mcp(client, "append_to_page", slug="main/p", content="More.")
             assert err and "not committed" in text, text
 
     @pytest.mark.parametrize("door", DOORS)
     def test_text_not_in_git_that_cant_be_committed_stops_the_write(self, client, wiki, door):
         """Deleting it would lose it: nothing is deleted."""
-        commit(wiki, "p", "# P\n\nCommitted.\n")
-        write_page(wiki, "p", "# P\n\nOnly on disk.\n")
-        (wiki / ".git" / "index.lock").write_text("")
-        assert not delete(client, door, "p")
-        assert (wiki / "p.md").read_text() == "# P\n\nOnly on disk.\n"
+        commit(wiki, "main/p", "# P\n\nCommitted.\n")
+        write_page(wiki, "main/p", "# P\n\nOnly on disk.\n")
+        (wiki / "main/.git" / "index.lock").write_text("")
+        assert not delete(client, door, "main/p")
+        assert (wiki / "main/p.md").read_text() == "# P\n\nOnly on disk.\n"
 
     def test_drafts_keep_their_author_when_the_commit_fails(self, client, wiki, monkeypatch):
         """bob's auto-save, committed in his name before alice's write, even
         after a commit that failed in between."""
         monkeypatch.setattr(settings, "MCP_TOKEN", "")
         monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")})
-        commit(wiki, "p", "# P\n\nv1\n")
+        commit(wiki, "main/p", "# P\n\nv1\n")
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-        saved = client.post("/api/save/p", data={"content": "# P\n\nbob's\n"}, headers=HOST)
+        saved = client.post("/api/save/main/p", data={"content": "# P\n\nbob's\n"}, headers=HOST)
         assert saved.status_code == 200
-        lock = wiki / ".git" / "index.lock"
+        lock = wiki / "main/.git" / "index.lock"
         lock.write_text("")
-        assert client.post("/edit/p", data={"content": "# P\n\nbob's\n"}, headers=HOST).status_code == 500
+        assert client.post("/edit/main/p", data={"content": "# P\n\nbob's\n"}, headers=HOST).status_code == 500
         lock.unlink()
         client.post("/logout", headers=HOST)
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        assert client.post("/delete/p", headers=HOST).status_code == 302
-        assert git(wiki, "log", "-2", "--format=%an %s").splitlines() == ["alice Delete p", "bob Save p"]
+        assert client.post("/delete/main/p", headers=HOST).status_code == 302
+        assert git(wiki, "log", "-2", "--format=%an %s").splitlines() == ["alice Delete main/p", "bob Save main/p"]
 
 
 # ── Renaming a tag or list ──────────────────────────────────────
@@ -563,7 +566,7 @@ def shop(client, wiki):
     (wiki / layout.closed_file()).write_text(json.dumps([stored_task("Eggs", ["Shop"], "2099-01-01T10:00:00")]))
     (wiki / layout.closed_file(layout.MAIN, "2001-01")).write_text(json.dumps([{**stored_task("Old", ["shop"], "2001-01-01T10:00:00"), "list": "shop"}]))
     assert client.post("/tasks/new-list", data={"name": "shop", "pin": "0"}, headers=HOST).headers["Location"] == "/tasks?list=shop"
-    commit(wiki, "lists", "# Lists\n\n[[tasks: list=shop view=open]]\n\n[[tasks: tag=shop,-x new=shop]]\n\n"
+    commit(wiki, "main/lists", "# Lists\n\n[[tasks: list=shop view=open]]\n\n[[tasks: tag=shop,-x new=shop]]\n\n"
                           "[Go](/tasks?tag=shop), [the list](/tasks?list=shop&view=open), #shop\n\n`[[tasks: list=shop tag=shop]]`\n")
     return wiki
 
@@ -577,7 +580,7 @@ def test_rename_tag_changes_it_everywhere_in_one_commit(client, shop, door):
     assert tasks_file(shop, "closed.json")[0]["tags"] == ["food"]
     old = tasks_file(shop, "closed-2001-01.json")[0]
     assert old["tags"] == ["food"] and old["list"] == "shop"
-    text = (shop / "lists.md").read_text()
+    text = (shop / "main/lists.md").read_text()
     # The list of that name is no tag: it, its embed and its link stay.
     assert "[[tasks: list=shop view=open]]" in text and "[[tasks: tag=food,-x new=food]]" in text
     assert "(/tasks?tag=food), [the list](/tasks?list=shop&view=open), #shop" in text
@@ -594,7 +597,7 @@ def test_rename_tag_refuses_a_tag_no_one_has(client, shop, door):
     assert not rename_tag(client, door, "nosuch", "food")
     assert not rename_tag(client, door, "shop", "")
     assert not rename_tag(client, door, "shop", "a,b")
-    assert "[[tasks: tag=shop,-x new=shop]]" in (shop / "lists.md").read_text()
+    assert "[[tasks: tag=shop,-x new=shop]]" in (shop / "main/lists.md").read_text()
 
 
 @pytest.mark.parametrize("door", DOORS)
@@ -609,9 +612,9 @@ def test_rename_tag_onto_a_name_in_use_merges_only_when_asked(client, shop, door
 
 @pytest.mark.parametrize("door", DOORS)
 def test_rename_tag_keeps_text_not_yet_in_git(client, shop, door):
-    (shop / "lists.md").write_text((shop / "lists.md").read_text() + "\nA draft line\n")
+    (shop / "main/lists.md").write_text((shop / "main/lists.md").read_text() + "\nA draft line\n")
     assert rename_tag(client, door, "shop", "food")
-    text = (shop / "lists.md").read_text()
+    text = (shop / "main/lists.md").read_text()
     assert "A draft line" in text and "tag=food" in text
     assert git(shop, "status", "--porcelain", "--", "lists.md").strip() == ""
     subjects = git(shop, "log", "-2", "--format=%s", "--", "lists.md").split("\n")
@@ -622,12 +625,12 @@ def test_rename_tag_keeps_text_not_yet_in_git(client, shop, door):
 @pytest.mark.parametrize("door", DOORS)
 def test_a_corrupt_tasks_file_stops_a_tag_rename_with_nothing_written(client, shop, door):
     (shop / layout.closed_file()).write_text("{not json")
-    before = (shop / "lists.md").read_text(), (shop / layout.tasks_file()).read_text()
+    before = (shop / "main/lists.md").read_text(), (shop / layout.tasks_file()).read_text()
     if door == "browser":
         assert client.post("/tasks/rename", data={"tag": "shop", "new_name": "food"}, headers=HOST).status_code == 500
     else:
         assert rename_tag(client, door, "shop", "food") is False
-    assert ((shop / "lists.md").read_text(), (shop / layout.tasks_file()).read_text()) == before
+    assert ((shop / "main/lists.md").read_text(), (shop / layout.tasks_file()).read_text()) == before
 
 
 def test_rename_tag_changing_only_the_case_is_no_merge(client, shop):
@@ -694,16 +697,17 @@ def new_list(client, name, **more):
 
 
 def test_new_list_makes_a_list_and_no_page(client, wiki):
-    before = git(wiki, "rev-parse", "HEAD").strip()
+    before, own_before = head(wiki), head(wiki, OWN)
     assert new_list(client, " #Shop  Runs ") == "/tasks?list=shop-runs"   # the list's page; it is pinned, for who made it
-    assert not (wiki / "lists").exists()
+    assert not (wiki / "main/lists").exists()
     assert json.loads((wiki / layout.lists_file()).read_text()) == {   # with its tabs, Open alone
         "lists": [{"name": "shop-runs", "owners": [settings.TEST_USER], "tabs": [{"name": "Open", "open": "1"}]}]}
     own = json.loads(own_tasks_file(wiki, "lists.json").read_text())
     assert own["lists"] == [] and own["pinned"] == ["shop-runs"]
-    assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Pin a new list", "Create list #shop-runs"]
-    assert git(wiki, "show", "--name-only", "--format=", "HEAD~1").split() == [layout.lists_file()]
-    assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == [layout.lists_file(layout.own(settings.TEST_USER))]
+    assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Create list #shop-runs"]
+    assert git(wiki, "log", "--format=%s", f"{own_before}..HEAD", space=OWN).splitlines() == ["Pin a new list"]   # its pin, in the user's own space
+    assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == [layout.lists_file("")]
+    assert git(wiki, "show", "--name-only", "--format=", "HEAD", space=OWN).split() == [layout.lists_file("")]
     page = client.get("/tasks?list=shop-runs", headers=HOST).get_data(as_text=True)
     assert 'data-place="list:shop-runs"' in page                     # an entry in the list switcher
     assert "There is no list" not in page
@@ -748,19 +752,20 @@ def test_a_list_made_where_the_page_stays_answers_its_ref(client, wiki):
     """POST /api/tasks/lists (New list… in the dialog that moves tasks):
     the list as New list… makes it, answered as JSON: pinned, last, the
     first list too (a pin is a pill of the switcher, and takes no new task)."""
-    before = git(wiki, "rev-parse", "HEAD").strip()
+    before, own_before = head(wiki), head(wiki, OWN)
     resp = client.post("/api/tasks/lists", json={"name": " #Shop  Runs "}, headers=HOST)
     # It is said as the task app knows its lists: with its name and space.
     assert resp.status_code == 201 and resp.get_json() == {"ref": "shop-runs", "name": "shop-runs", "private": False, "space": "main",
-                                                           "space_title": "Wiki", "owns": True, "pinned": True}
+                                                           "space_title": "Wiki", "store": "main", "owns": True, "pinned": True}
     registry = wiki / layout.lists_file()
     assert [l["name"] for l in json.loads(registry.read_text())["lists"]] == ["shop-runs"]
     assert json.loads(own_tasks_file(wiki, "lists.json").read_text())["pinned"] == ["shop-runs"]   # the pin is its maker's
-    assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Pin a new list", "Create list #shop-runs"]
-    assert git(wiki, "show", "--name-only", "--format=", "HEAD~1").split() == [layout.lists_file()]
+    assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Create list #shop-runs"]
+    assert git(wiki, "log", "--format=%s", f"{own_before}..HEAD", space=OWN).splitlines() == ["Pin a new list"]
+    assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == [layout.lists_file("")]
     resp = client.post("/api/tasks/lists", json={"name": "work"}, headers=HOST)
     assert resp.status_code == 201 and resp.get_json() == {"ref": "work", "name": "work", "private": False, "space": "main",
-                                                           "space_title": "Wiki", "owns": True, "pinned": True}
+                                                           "space_title": "Wiki", "store": "main", "owns": True, "pinned": True}
     assert json.loads(own_tasks_file(wiki, "lists.json").read_text())["pinned"] == ["shop-runs", "work"]
 
 
@@ -780,9 +785,9 @@ def test_a_list_made_where_the_page_stays_says_why_not(client, shop):
 
 
 def test_new_list_is_no_page(client, wiki):
-    commit(wiki, "lists/shop", "# Shopping notes\n")
+    commit(wiki, "main/lists/shop", "# Shopping notes\n")
     assert new_list(client, "shop") == "/tasks?list=shop"            # a page of that name is a page
-    assert (wiki / "lists/shop.md").read_text() == "# Shopping notes\n"
+    assert (wiki / "main/lists/shop.md").read_text() == "# Shopping notes\n"
     # A private list is the user's own, in their space.
     assert new_list(client, "errands", private="1") == "/tasks?list=private/errands"
 
@@ -818,7 +823,7 @@ def list_op(client, op, **data):
 def test_rename_list_changes_it_everywhere_in_one_commit(client, shop):
     client.post("/api/tasks", json={"title": "Bread", "list": "shop", "tags": ["shop"]}, headers=HOST)
     list_op(client, "pin", list="shop", pin="1")
-    before = git(shop, "rev-parse", "HEAD").strip()
+    before, own_before = head(shop), head(shop, OWN)
     assert list_op(client, "rename", list="shop", new_name=" #Food ") == "/tasks?list=food"
     bread = tasks_file(shop, list="food")[-1]                         # in the folder of the list's new name
     assert not (shop / layout.list_dir(layout.MAIN, "shop")).exists()
@@ -826,7 +831,7 @@ def test_rename_list_changes_it_everywhere_in_one_commit(client, shop):
     assert tasks_file(shop)[0]["tags"] == ["shop", "weekly"]
     assert "(/tasks?tag=shop) and [the list](/tasks?list=food)" in tasks_file(shop)[1]["description"]
     assert tasks_file(shop, "closed-2001-01.json", list="food")[0]["list"] == "food"  # archived ones too
-    text = (shop / "lists.md").read_text()
+    text = (shop / "main/lists.md").read_text()
     assert "[[tasks: list=food view=open]]" in text and "[[tasks: tag=shop,-x new=shop]]" in text
     assert "(/tasks?tag=shop), [the list](/tasks?list=food&view=open), #shop" in text
     assert "`[[tasks: list=shop tag=shop]]`" in text   # code stays
@@ -834,8 +839,8 @@ def test_rename_list_changes_it_everywhere_in_one_commit(client, shop):
     assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"], "tabs": [' in registry and '"pinned": ["food"]' in pins
     assert "shop" not in registry and "shop" not in pins
     # The user's pin, in their own space's registry, is re-pointed in Zonewiki's commit right after.
-    assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Re-point links and pins to a renamed list",
-                                                                              "Rename list #shop to #food"]
+    assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Rename list #shop to #food"]
+    assert git(shop, "log", "--format=%s", f"{own_before}..HEAD", space=OWN).splitlines() == ["Re-point links and pins to a renamed list"]
     assert git(shop, "status", "--porcelain", "--", "lists.md", layout.tasks()).strip() == ""
     page = client.get("/tasks?list=food", headers=HOST).get_data(as_text=True)
     assert "List: food" in page and 'data-place="list:shop"' not in page and 'data-place="list:food"' in page
@@ -874,9 +879,9 @@ def test_an_assistant_renames_a_list_as_the_dialog_does(client, shop):
     before = git(shop, "rev-parse", "HEAD").strip()
     text, err = mcp(client, "rename_task_list", list="shop", new_name="#Food", summary="it is food")
     assert not err, text
-    assert text.startswith("Renamed the list shop to food, in one commit: 2 tasks, 1 page (lists).") and "/tasks?list=food" in text
+    assert text.startswith("Renamed the list shop to food, in one commit: 2 tasks, 1 page (main/lists).") and "/tasks?list=food" in text
     assert tasks_file(shop, list="food")[-1]["list"] == "food" and tasks_file(shop, "closed-2001-01.json", list="food")[0]["list"] == "food"
-    assert "[[tasks: list=food view=open]]" in (shop / "lists.md").read_text()
+    assert "[[tasks: list=food view=open]]" in (shop / "main/lists.md").read_text()
     assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"], "tabs": [' in (shop / layout.lists_file()).read_text()
     subjects = git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines()
     assert subjects == ["Rename list #shop to #food: it is food (MCP)"]
@@ -892,19 +897,19 @@ def test_an_assistant_renames_a_list_as_the_dialog_does(client, shop):
 
 
 def test_rename_list_under_a_guide_needs_its_id(client, shop):
-    commit(shop, "wiki-guide", "# Guide\n\nWrite well.\n")
+    commit(shop, "main/wiki-guide", "# Guide\n\nWrite well.\n")
     text, err = mcp(client, "rename_task_list", list="shop", new_name="food")
     assert err and text.startswith("Nothing was written") and f'{{"name": "shop", "owners": ["{settings.TEST_USER}"], "tabs": [' in (shop / layout.lists_file()).read_text()
-    assert "list=shop view=open" in (shop / "lists.md").read_text()
+    assert "list=shop view=open" in (shop / "main/lists.md").read_text()
     ids = json.loads(text.split("guides set to ", 1)[1].split("]", 1)[0] + "]")
     text, err = mcp(client, "rename_task_list", list="shop", new_name="food", guides=ids)
-    assert not err and "list=food view=open" in (shop / "lists.md").read_text()
+    assert not err and "list=food view=open" in (shop / "main/lists.md").read_text()
 
 
 def test_rename_list_keeps_text_not_yet_in_git(client, shop):
-    (shop / "lists.md").write_text((shop / "lists.md").read_text() + "\nA draft line\n")
+    (shop / "main/lists.md").write_text((shop / "main/lists.md").read_text() + "\nA draft line\n")
     assert list_op(client, "rename", list="shop", new_name="food") == "/tasks?list=food"
-    text = (shop / "lists.md").read_text()
+    text = (shop / "main/lists.md").read_text()
     assert "A draft line" in text and "list=food view=open" in text
     assert git(shop, "status", "--porcelain", "--", "lists.md").strip() == ""
     subjects = git(shop, "log", "-2", "--format=%s", "--", "lists.md").split("\n")
@@ -914,24 +919,25 @@ def test_rename_list_keeps_text_not_yet_in_git(client, shop):
 
 def test_a_corrupt_tasks_file_stops_a_list_rename_with_nothing_written(client, shop):
     (shop / layout.closed_file()).write_text("{not json")
-    before = (shop / "lists.md").read_text(), (shop / layout.lists_file()).read_text()
+    before = (shop / "main/lists.md").read_text(), (shop / layout.lists_file()).read_text()
     assert client.post("/tasks/rename-list", data={"list": "shop", "new_name": "food"}, headers=HOST).status_code == 500
-    assert ((shop / "lists.md").read_text(), (shop / layout.lists_file()).read_text()) == before
+    assert ((shop / "main/lists.md").read_text(), (shop / layout.lists_file()).read_text()) == before
 
 
 def test_delete_list_moves_its_tasks_and_keeps_the_pages(client, shop):
     client.post("/tasks/new-list", data={"name": "market", "pin": "0"}, headers=HOST)
     client.post("/api/tasks", json={"title": "Bread", "list": "shop"}, headers=HOST)
     list_op(client, "pin", list="shop", pin="first")
-    before = git(shop, "rev-parse", "HEAD").strip()
+    before, own_before = head(shop), head(shop, OWN)
     assert list_op(client, "delete", list="shop", to="shop") == "/tasks?list=shop&delete_to=shop"
     assert list_op(client, "delete", list="shop", to="market") == "/tasks?list=market"
     assert tasks_file(shop, list="market")[-1]["list"] == "market" and tasks_file(shop, "closed-2001-01.json", list="market")[0]["list"] == "market"
     registry, pins = (shop / layout.lists_file()).read_text(), own_tasks_file(shop, "lists.json").read_text()
     assert '{"name": "shop"' not in registry and '"pinned": []' in pins and "default" not in registry + pins
-    assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Unpin a deleted list", "Delete list #shop"]
-    assert "[[tasks: list=shop view=open]]" in (shop / "lists.md").read_text()   # the page keeps its embed,
-    assert "There is no list <code>#shop</code>" in client.get("/page/lists", headers=HOST).get_data(as_text=True)   # which says so
+    assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Delete list #shop"]
+    assert git(shop, "log", "--format=%s", f"{own_before}..HEAD", space=OWN).splitlines() == ["Unpin a deleted list"]
+    assert "[[tasks: list=shop view=open]]" in (shop / "main/lists.md").read_text()   # the page keeps its embed,
+    assert "There is no list <code>#shop</code>" in client.get("/page/main/lists", headers=HOST).get_data(as_text=True)   # which says so
     # To no list: its tasks stay, shared, in the list general of its space (The list general).
     assert list_op(client, "delete", list="market", to="") == "/tasks"
     assert tasks_file(shop, list="general")[-1]["list"] == "general" and tasks_file(shop, list="general")[-1]["title"] == "Bread"
@@ -968,7 +974,7 @@ def test_delete_list_without_open_tasks_offers_no_closing(client, shop):
 
 
 def test_pinning_a_list_is_a_commit_of_the_registry(client, shop):
-    before = git(shop, "rev-parse", "HEAD").strip()
+    before, own_before = head(shop), head(shop, OWN)
     assert list_op(client, "pin", list="shop", pin="1") == "/tasks?list=shop"
     registry = own_tasks_file(shop, "lists.json")                                    # the pins are the user's own
     assert json.loads(registry.read_text())["pinned"] == ["shop"] and "default" not in registry.read_text()
@@ -980,14 +986,15 @@ def test_pinning_a_list_is_a_commit_of_the_registry(client, shop):
     assert json.loads(registry.read_text())["pinned"] == ["shop", "work"]
     assert list_op(client, "pin", list="shop", pin="0") == "/tasks?list=shop"
     assert json.loads(registry.read_text())["pinned"] == ["work"]
-    assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == [
-        "Unpin list #shop", "Pin list #shop first", "Pin list #work first", "Pin a new list", "Create list #work", "Pin list #shop"]
+    assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Create list #work"]
+    assert git(shop, "log", "--format=%s", f"{own_before}..HEAD", space=OWN).splitlines() == [   # the pins, in the user's own space
+        "Unpin list #shop", "Pin list #shop first", "Pin list #work first", "Pin a new list", "Pin list #shop"]
     assert client.post("/tasks/pin-list", data={"list": "shop", "pin": "2"}, headers=HOST).status_code == 400
     assert client.post("/tasks/pin-list", data={"list": "nosuch", "pin": "1"}, headers=HOST).status_code == 404
 
 
 def test_rename_tag_under_a_guide_needs_its_id(client, shop):
-    commit(shop, "wiki-guide", "# Guide\n\nWrite well.\n")
+    commit(shop, "main/wiki-guide", "# Guide\n\nWrite well.\n")
     text, err = mcp(client, "rename_task_tag", tag="shop", new_tag="food")
     assert err and text.startswith("Nothing was written") and tasks_file(shop)[0]["tags"][0] == "shop"
 
@@ -1000,8 +1007,10 @@ def undo_refused(page):
     return html.unescape(m.group(1)) if m else ""
 
 
-def undo(client, door, *shas, token=TOKEN):
-    """Undo the changes; True when done, else what the refusal said."""
+def undo(client, door, *shas, token=TOKEN, space=layout.MAIN):
+    """Undo the changes (a bare commit id as in the space's history, sha@space);
+    True when done, else what the refusal said."""
+    shas = [f"{s}@{space}" if re.fullmatch(r"[0-9a-f]{40}", s) else s for s in shas]
     if door == "browser":
         resp = client.post("/changes/undo", data={"sha": list(shas)}, headers=HOST)
         if resp.status_code != 303:
@@ -1017,73 +1026,73 @@ def undo(client, door, *shas, token=TOKEN):
 class TestUndo:
 
     def test_an_edit(self, client, wiki, door):
-        commit(wiki, "p", "# P\n\none\n")
-        v2 = commit(wiki, "p", "# P\n\ntwo\n", "Update p: second thoughts (MCP)\n\nAssistant: Claude")
+        commit(wiki, "main/p", "# P\n\none\n")
+        v2 = commit(wiki, "main/p", "# P\n\ntwo\n", "Update p: second thoughts (MCP)\n\nAssistant: Claude")
         assert undo(client, door, v2) is True
-        assert (wiki / "p.md").read_text() == "# P\n\none\n"
+        assert (wiki / "main/p.md").read_text() == "# P\n\none\n"
         assert subjects(wiki)[0] == f"Undo {v2[:7]}: Update p: second thoughts" + (" (MCP)" if door == "mcp" else "")
         assert git(wiki, "status", "--porcelain").strip() == ""
         # The undo is a change: undone, the edit is back.
         assert undo(client, door, git(wiki, "rev-parse", "HEAD").strip()) is True
-        assert (wiki / "p.md").read_text() == "# P\n\ntwo\n"
+        assert (wiki / "main/p.md").read_text() == "# P\n\ntwo\n"
 
     def test_a_new_page_goes_and_a_deleted_one_comes_back(self, client, wiki, door):
-        made = commit(wiki, "trips/rome", "# Rome\n")
-        assert undo(client, door, made) is True and not (wiki / "trips/rome.md").exists()
+        made = commit(wiki, "main/trips/rome", "# Rome\n")
+        assert undo(client, door, made) is True and not (wiki / "main/trips/rome.md").exists()
         assert "trips/rome.md" not in git(wiki, "ls-files")
-        commit(wiki, "trips/oslo", "# Oslo\n")
+        commit(wiki, "main/trips/oslo", "# Oslo\n")
         git(wiki, "rm", "-q", "trips/oslo.md")
-        git(wiki, "commit", "-q", "-m", "Delete trips/oslo")
-        assert not (wiki / "trips").exists()
+        git(wiki, "commit", "-q", "-m", "Delete main/trips/oslo")
+        assert not (wiki / "main/trips").exists()
         assert undo(client, door, git(wiki, "rev-parse", "HEAD").strip()) is True
-        assert (wiki / "trips/oslo.md").read_text() == "# Oslo\n"
+        assert (wiki / "main/trips/oslo.md").read_text() == "# Oslo\n"
 
     def test_several_together_in_one_commit(self, client, wiki, door):
-        commit(wiki, "p", "# P\n\none\n")
-        v2 = commit(wiki, "p", "# P\n\ntwo\n")
-        other = commit(wiki, "elsewhere", "# Elsewhere\n")            # someone else's, in between
-        v3 = commit(wiki, "p", "# P\n\nthree\n")
-        q = commit(wiki, "q", "# Q\n")
+        commit(wiki, "main/p", "# P\n\none\n")
+        v2 = commit(wiki, "main/p", "# P\n\ntwo\n")
+        other = commit(wiki, "main/elsewhere", "# Elsewhere\n")            # someone else's, in between
+        v3 = commit(wiki, "main/p", "# P\n\nthree\n")
+        q = commit(wiki, "main/q", "# Q\n")
         before = len(subjects(wiki))
         assert undo(client, door, q, v3, v2, v2) is True               # in any order, one named twice
-        assert (wiki / "p.md").read_text() == "# P\n\none\n" and not (wiki / "q.md").exists()
-        assert (wiki / "elsewhere.md").exists() and other
+        assert (wiki / "main/p.md").read_text() == "# P\n\none\n" and not (wiki / "main/q.md").exists()
+        assert (wiki / "main/elsewhere.md").exists() and other
         assert len(subjects(wiki)) == before + 1 and subjects(wiki)[0].startswith("Undo 3 changes: ")
 
     def test_not_what_was_changed_again(self, client, wiki, door):
-        commit(wiki, "p", "# P\n\none\n")
-        v2 = commit(wiki, "p", "# P\n\ntwo\n")
-        commit(wiki, "p", "# P\n\nthree\n")
+        commit(wiki, "main/p", "# P\n\none\n")
+        v2 = commit(wiki, "main/p", "# P\n\ntwo\n")
+        commit(wiki, "main/p", "# P\n\nthree\n")
         head = git(wiki, "rev-parse", "HEAD")
         assert "changed again since" in undo(client, door, v2)
         # Nor a page with text not committed yet.
         v3 = head.strip()
-        (wiki / "p.md").write_text("# P\n\nthree and a half\n")
+        (wiki / "main/p.md").write_text("# P\n\nthree and a half\n")
         assert "not committed yet" in undo(client, door, v3)
-        assert (wiki / "p.md").read_text() == "# P\n\nthree and a half\n" and git(wiki, "rev-parse", "HEAD") == head
+        assert (wiki / "main/p.md").read_text() == "# P\n\nthree and a half\n" and git(wiki, "rev-parse", "HEAD") == head
 
     def test_only_changes_of_pages_alone_and_none_moved(self, client, wiki, door):
-        commit(wiki, "p", "# P\n")
-        assert rename(client, door, "p", "q")
+        commit(wiki, "main/p", "# P\n")
+        assert rename(client, door, "main/p", "main/q")
         assert "rename it back" in undo(client, door, git(wiki, "rev-parse", "HEAD").strip())
         assert client.post("/tasks/new-list", data={"name": "shop"}, headers=HOST).status_code == 302   # a list's registry
-        assert subjects(wiki)[:2] == ["Pin a new list", "Create list #shop"]                              # its pin after it
-        assert "changed a list or a task's files too" in undo(client, door, git(wiki, "rev-parse", "HEAD~1").strip())
-        (wiki / "x.txt").write_text("x")                                # no page, no upload
-        mixed = commit(wiki, "r", "# R\n")                              # git add -A: the file with it
+        assert subjects(wiki)[0] == "Create list #shop" and subjects(wiki, OWN)[0] == "Pin a new list"   # its pin in the user's own space
+        assert "changed a list or a task's files too" in undo(client, door, git(wiki, "rev-parse", "HEAD").strip())
+        (wiki / "main/x.txt").write_text("x")                                # no page, no upload
+        mixed = commit(wiki, "main/r", "# R\n")                              # git add -A: the file with it
         assert "changed files too" in undo(client, door, mixed)
         # A task's file (of a task tester sees, in the main space's list): its task's, not undone.
         task = new_task(client, title="Scan", list="shop")["id"]
         (wiki / layout.task_upload(layout.MAIN, task)).mkdir(parents=True)
         (wiki / layout.task_upload(layout.MAIN, task, "scan.png")).write_bytes(b"x")
-        scan = commit(wiki, "s", "# S\n")
+        scan = commit(wiki, "main/s", "# S\n")
         assert "changed a list or a task's files too" in undo(client, door, scan)
         head = git(wiki, "rev-parse", "HEAD")
         for nothing in ("abcdef1", "not a version", ""):
             assert undo(client, door, nothing) is not True
         assert undo(client, door) is not True                            # none named
         assert undo(client, door, *[f"{i:07x}" for i in range(60)]) is not True
-        assert (wiki / "q.md").exists() and (wiki / "r.md").exists() and git(wiki, "rev-parse", "HEAD") == head
+        assert (wiki / "main/q.md").exists() and (wiki / "main/r.md").exists() and git(wiki, "rev-parse", "HEAD") == head
 
     def test_the_home_page_stays(self, client, wiki, door):
         git(wiki, "rm", "-q", "--cached", "index.md")
@@ -1091,10 +1100,10 @@ class TestUndo:
         git(wiki, "add", "index.md")
         git(wiki, "commit", "-q", "-m", "Add index")
         assert "home page" in undo(client, door, git(wiki, "rev-parse", "HEAD").strip())
-        assert (wiki / "index.md").exists()
+        assert (wiki / "main/index.md").exists()
 
     def test_an_upload_goes_and_comes_back_byte_for_byte(self, client, wiki, door):
-        assert upload(client, "scan.png", PICTURE) == "/_assets/scan.png"
+        assert upload(client, "scan.png", PICTURE) == "_assets/scan.png"
         added = head(wiki)
         assert git(wiki, "log", "-n1", "--format=%s").strip() == "Upload scan.png"
         assert undo(client, door, added) is True
@@ -1106,18 +1115,18 @@ class TestUndo:
 
     def test_a_replaced_or_deleted_upload_is_written_back(self, client, wiki, door):
         upload(client, "deck.pdf", PICTURE)
-        assert upload(client, "deck.pdf", b"v2\r\n", overwrite="1") == "/_assets/deck.pdf"
+        assert upload(client, "deck.pdf", b"v2\r\n", overwrite="1") == "_assets/deck.pdf"
         assert undo(client, door, head(wiki)) is True
         assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE
-        git(wiki, "rm", "-q", layout.uploads(name="deck.pdf"))
+        git(wiki, "rm", "-q", "_assets/deck.pdf")
         git(wiki, "commit", "-q", "-m", "Delete deck.pdf")
         assert undo(client, door, head(wiki)) is True
         assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE
         # With a page in the same change: both back, in one commit.
         (wiki / layout.uploads(layout.MAIN, "deck.pdf")).write_bytes(b"v3")
-        both = commit(wiki, "talk", "# Talk\n\n[Deck](/_assets/deck.pdf)\n")
+        both = commit(wiki, "main/talk", "# Talk\n\n[Deck](/_assets/deck.pdf)\n")
         assert undo(client, door, both) is True
-        assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE and not (wiki / "talk.md").exists()
+        assert (wiki / layout.uploads(layout.MAIN, "deck.pdf")).read_bytes() == PICTURE and not (wiki / "main/talk.md").exists()
         assert len(git(wiki, "show", "--name-only", "--format=", "HEAD").split()) == 2
 
     def test_not_an_upload_changed_again(self, client, wiki, door):
@@ -1135,7 +1144,7 @@ class TestUndo:
         (wiki / layout.uploads(layout.MAIN, "big.bin")).write_bytes(b"x" * 20_000)
         git(wiki, "add", "-A")
         git(wiki, "commit", "-q", "-m", "Add big.bin")
-        git(wiki, "rm", "-q", layout.uploads(name="big.bin"))
+        git(wiki, "rm", "-q", "_assets/big.bin")
         git(wiki, "commit", "-q", "-m", "Delete big.bin")
         assert "The wiki is full" in undo(client, door, head(wiki))
         assert not (wiki / layout.uploads(layout.MAIN, "big.bin")).exists()
@@ -1145,7 +1154,7 @@ class TestUndo:
 PICTURE = b"\x89PNG\r\n\x1a\n\x00\x00\rIHDR\r\n\xff"
 
 
-def upload(client, name, data, page="", **form):
+def upload(client, name, data, page="main/index", **form):
     """An upload through the browser's route; the URL it answers with."""
     resp = client.post("/api/upload", data={"file": (BytesIO(data), name), "page": page, **form}, headers=HOST)
     assert resp.status_code == 200, resp.get_data(as_text=True)
@@ -1168,15 +1177,15 @@ class TestUndoAnUploadWithUsers:
     def test_hers_is_no_change_to_bob(self, client, wiki, door):
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         assert upload(client, "secret.png", PICTURE, page=layout.own("alice", "diary")) == "_assets/secret.png"  # relative from her page
-        hers = head(wiki)
+        hers = f"{head(wiki, layout.own('alice'))}@{layout.own('alice')}"
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-        nothing = undo(client, door, "abcdef1", token="bob-token")
+        nothing = undo(client, door, f"abcdef1@{layout.own('alice')}", token="bob-token")
         said = undo(client, door, hers, token="bob-token")
-        assert said is not True and said == nothing.replace("abcdef1", hers)   # as a change that isn't there
+        assert said is not True and said == nothing.replace("abcdef1@", hers.split("@")[0] + "@")   # as a change that isn't there
         assert (wiki / layout.uploads(layout.own("alice"), "secret.png")).read_bytes() == PICTURE
         # A shared upload of hers is his to undo, as he may upload there.
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        upload(client, "map.png", PICTURE, page="garden")
+        upload(client, "map.png", PICTURE, page="main/garden")
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
         assert undo(client, door, head(wiki), token="bob-token") is True
         assert not (wiki / layout.uploads(layout.MAIN, "map.png")).exists()
@@ -1188,7 +1197,7 @@ class TestUndoAnUploadWithUsers:
     @pytest.mark.parametrize("door", DOORS)
     def test_a_viewer_undoes_none(self, client, wiki, door):
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        upload(client, "map.png", PICTURE, page="garden")
+        upload(client, "map.png", PICTURE, page="main/garden")
         client.post("/login", data={"username": "carol", "password": "carol-pw"}, headers=HOST)
         said = undo(client, door, head(wiki), token="carol-token")
         assert said is not True
@@ -1198,10 +1207,10 @@ class TestUndoAnUploadWithUsers:
         # Another's private upload: no change to her, not a read-only one (that would say the change is there).
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         upload(client, "secret.png", PICTURE, page=layout.own("alice", "diary"))
-        hers = head(wiki)
+        hers = f"{head(wiki, layout.own('alice'))}@{layout.own('alice')}"
         client.post("/login", data={"username": "carol", "password": "carol-pw"}, headers=HOST)
-        nothing = undo(client, door, "abcdef1", token="carol-token")
-        assert undo(client, door, hers, token="carol-token") == nothing.replace("abcdef1", hers)
+        nothing = undo(client, door, f"abcdef1@{layout.own('alice')}", token="carol-token")
+        assert undo(client, door, hers, token="carol-token") == nothing.replace("abcdef1@", hers.split("@")[0] + "@")
         assert (wiki / layout.uploads(layout.own("alice"), "secret.png")).read_bytes() == PICTURE
 
 
@@ -1216,36 +1225,36 @@ class TestUndoAnothersPages:
 
     @pytest.mark.parametrize("door", DOORS)
     def test_a_guide_is_an_admins(self, client, wiki, door):
-        guide = commit(wiki, "wiki-guide", "# Wiki guide\n\nWrite short.\n")
-        shared = commit(wiki, "p", "# P\n")
+        guide = commit(wiki, "main/wiki-guide", "# Wiki guide\n\nWrite short.\n")
+        shared = commit(wiki, "main/p", "# P\n")
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-        assert undo(client, door, guide, token="bob-token") is not True and (wiki / "wiki-guide.md").exists()
+        assert undo(client, door, guide, token="bob-token") is not True and (wiki / "main/wiki-guide.md").exists()
         if door == "browser":
             assert undo(client, door, shared) is True
         else:   # an assistant is given the guide first, and passes its id
-            text, refused = mcp(client, "undo_changes", "bob-token", versions=[shared])
+            text, refused = mcp(client, "undo_changes", "bob-token", versions=[f"{shared}@{layout.MAIN}"])
             assert refused and "Write short." in text
             ids = re.findall(r"\(id ([^)]+)\)", text)
-            assert not mcp(client, "undo_changes", "bob-token", versions=[shared], guides=ids)[1]
-        assert not (wiki / "p.md").exists() and git(wiki, "log", "-n1", "--format=%an").strip() == "bob"
+            assert not mcp(client, "undo_changes", "bob-token", versions=[f"{shared}@{layout.MAIN}"], guides=ids)[1]
+        assert not (wiki / "main/p.md").exists() and git(wiki, "log", "-n1", "--format=%an").strip() == "bob"
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         if door == "browser":
             assert undo(client, door, guide) is True
         else:
-            assert not mcp(client, "undo_changes", "alice-token", versions=[guide], guides=ids)[1]
-        assert not (wiki / "wiki-guide.md").exists()
+            assert not mcp(client, "undo_changes", "alice-token", versions=[f"{guide}@{layout.MAIN}"], guides=ids)[1]
+        assert not (wiki / "main/wiki-guide.md").exists()
 
 
 # ── Undo of tasks: the same operation puts the tasks a change changed back ──
 
-def head(wiki):
-    return git(wiki, "rev-parse", "HEAD").strip()
+def head(wiki, space=layout.MAIN):
+    return git(wiki, "rev-parse", "HEAD", space=space).strip()
 
 
 def all_tasks(wiki):
     """Every task in the wiki's task files, by id, with where it is kept."""
     out = {}
-    for path in sorted(wiki.rglob(layout.tasks(layout.MAIN, "**", "*.json"))):
+    for path in sorted(p for p in wiki.rglob("*.json") if "_tasks" in p.relative_to(wiki).parts):
         if path.name == "lists.json":   # no task file
             continue
         for t in json.loads(path.read_text() or "[]"):
@@ -1272,23 +1281,23 @@ class TestUndoTasks:
         t = new_task(client, title="Water the beds", tags=["garden"])
         before = all_tasks(wiki)[t["id"]]
         put_task(client, t["id"], title="Water the beds and the pots", due_date="2030-01-02")
-        edit = head(wiki)
-        assert undo(client, door, edit) is True
+        edit = head(wiki, OWN)
+        assert undo(client, door, edit, space=OWN) is True
         assert all_tasks(wiki)[t["id"]] == before                     # as it was, its history too
-        assert subjects(wiki)[0] == f"Undo {edit[:7]}: Update task" + (" (MCP)" if door == "mcp" else "")
-        assert f"Task: {t['id']}" in git(wiki, "log", "-n1", "--format=%B")
-        assert git(wiki, "status", "--porcelain").strip() == ""
+        assert subjects(wiki, OWN)[0] == f"Undo {edit[:7]}: Update task" + (" (MCP)" if door == "mcp" else "")
+        assert f"Task: {t['id']}" in git(wiki, "log", "-n1", "--format=%B", space=OWN)
+        assert git(wiki, "status", "--porcelain", space=OWN).strip() == ""
         # The undo is a change: undone, the edit is back.
-        assert undo(client, door, head(wiki)) is True
+        assert undo(client, door, head(wiki, OWN), space=OWN) is True
         assert all_tasks(wiki)[t["id"]]["title"] == "Water the beds and the pots"
 
     def test_a_made_task_goes_and_a_deleted_one_comes_back(self, client, wiki, door):
         t = new_task(client, title="Made by mistake")
-        assert undo(client, door, head(wiki)) is True and t["id"] not in all_tasks(wiki)
+        assert undo(client, door, head(wiki, OWN), space=OWN) is True and t["id"] not in all_tasks(wiki)
         kept = new_task(client, title="Kept", tags=["x"])
         before = all_tasks(wiki)[kept["id"]]
         assert client.delete(f"/api/tasks/{kept['id']}", headers=HOST).status_code == 204
-        assert undo(client, door, head(wiki)) is True
+        assert undo(client, door, head(wiki, OWN), space=OWN) is True
         assert all_tasks(wiki)[kept["id"]] == before                  # its id, its fields, its file
 
     def test_a_completion_is_reopened_without_its_next_occurrence(self, client, wiki, door):
@@ -1298,7 +1307,7 @@ class TestUndoTasks:
         after = all_tasks(wiki)
         spawned = [i for i in after if i not in before]
         assert len(spawned) == 1 and after[t["id"]]["closed_at"] and after[spawned[0]]["spawned_from"] == t["id"]
-        assert undo(client, door, head(wiki)) is True
+        assert undo(client, door, head(wiki, OWN), space=OWN) is True
         assert all_tasks(wiki) == before
 
     def test_a_move_between_lists_goes_back(self, client, wiki, door):
@@ -1320,44 +1329,45 @@ class TestUndoTasks:
     def test_not_what_was_changed_again(self, client, wiki, door):
         t = new_task(client, title="One")
         put_task(client, t["id"], title="Two")
-        two = head(wiki)
+        two = head(wiki, OWN)
         put_task(client, t["id"], title="Three")
-        three = head(wiki)
-        before = head(wiki)
-        assert "changed again since" in undo(client, door, two)
+        three = head(wiki, OWN)
+        before = head(wiki, OWN)
+        assert "changed again since" in undo(client, door, two, space=OWN)
         # Another task in the same file changed meanwhile is no matter.
         other = new_task(client, title="Other")
-        assert undo(client, door, three) is True and all_tasks(wiki)[t["id"]]["title"] == "Two"
+        assert undo(client, door, three, space=OWN) is True and all_tasks(wiki)[t["id"]]["title"] == "Two"
         assert other["id"] in all_tasks(wiki)
         # The changes of a task together, back to before the first.
-        assert "changed between these changes" in undo(client, door, two, head(wiki))   # not without Three between
-        assert undo(client, door, two, three, head(wiki)) is True         # Two, Three and the undo of Three
+        assert "changed between these changes" in undo(client, door, two, head(wiki, OWN), space=OWN)   # not without Three between
+        assert undo(client, door, two, three, head(wiki, OWN), space=OWN) is True         # Two, Three and the undo of Three
         assert all_tasks(wiki)[t["id"]]["title"] == "One"
         # Not across a change in between that isn't among them.
         put_task(client, t["id"], title="Four")
-        four = head(wiki)
+        four = head(wiki, OWN)
         put_task(client, t["id"], due_date="2030-05-05")
         put_task(client, t["id"], title="Five")
-        assert "changed between these changes" in undo(client, door, four, head(wiki))
-        assert before != head(wiki) and all_tasks(wiki)[t["id"]]["title"] == "Five"
+        assert "changed between these changes" in undo(client, door, four, head(wiki, OWN), space=OWN)
+        assert before != head(wiki, OWN) and all_tasks(wiki)[t["id"]]["title"] == "Five"
 
     def test_pages_and_tasks_of_one_change_together(self, client, wiki, door):
-        commit(wiki, "p", "# P\n\none\n")
+        """A page and a task of one space (the user's own, where their task is) in one change."""
+        commit(wiki, f"{OWN}/p", "# P\n\none\n")
         t = new_task(client, title="Task one")
-        write_page(wiki, "p", "# P\n\ntwo\n")
+        write_page(wiki, f"{OWN}/p", "# P\n\ntwo\n")
         path = wiki / all_tasks(wiki)[t["id"]]["file"]
         path.write_text(path.read_text().replace("Task one", "Task two"))
-        git(wiki, "add", "-A")
-        git(wiki, "commit", "-q", "-m", "Both by hand")
-        both = head(wiki)
-        assert undo(client, door, both) is True
-        assert (wiki / "p.md").read_text() == "# P\n\none\n" and all_tasks(wiki)[t["id"]]["title"] == "Task one"
-        assert sorted(git(wiki, "show", "--name-only", "--format=", "HEAD").split()) == sorted([path.relative_to(wiki).as_posix(), "p.md"])
+        git(wiki, "add", "-A", space=OWN)
+        git(wiki, "commit", "-q", "-m", "Both by hand", space=OWN)
+        both = head(wiki, OWN)
+        assert undo(client, door, both, space=OWN) is True
+        assert (wiki / OWN / "p.md").read_text() == "# P\n\none\n" and all_tasks(wiki)[t["id"]]["title"] == "Task one"
+        assert sorted(git(wiki, "show", "--name-only", "--format=", "HEAD", space=OWN).split()) == sorted([path.relative_to(wiki / OWN).as_posix(), "p.md"])
 
     def test_not_a_list_nor_a_tasks_file(self, client, wiki, door):
         assert client.post("/tasks/new-list", data={"name": "shop"}, headers=HOST).status_code == 302
-        assert subjects(wiki)[:2] == ["Pin a new list", "Create list #shop"]                              # its pin after it
-        assert "changed a list or a task's files too" in undo(client, door, git(wiki, "rev-parse", "HEAD~1").strip())
+        assert subjects(wiki)[0] == "Create list #shop" and subjects(wiki, OWN)[0] == "Pin a new list"   # its pin in the user's own space
+        assert "changed a list or a task's files too" in undo(client, door, head(wiki))
         task = new_task(client, title="Scan", list="shop")["id"]   # one tester sees, in the main space's list
         (wiki / layout.task_upload(layout.MAIN, task)).mkdir(parents=True)
         (wiki / layout.task_upload(layout.MAIN, task, "scan.png")).write_bytes(b"x")
@@ -1368,9 +1378,9 @@ class TestUndoTasks:
     def test_nothing_to_undo(self, client, wiki, door):
         t = new_task(client, title="One")
         put_task(client, t["id"], title="Two")
-        two = head(wiki)
+        two = head(wiki, OWN)
         put_task(client, t["id"], title="One")                           # back by hand, as it was
-        assert "already are as they were before" in undo(client, door, two)
+        assert "already are as they were before" in undo(client, door, two, space=OWN)
 
 
 class TestUndoAnothersTasks:
@@ -1407,9 +1417,9 @@ class TestUndoAnothersTasks:
         t = new_task(client, title="Alice's own")                         # her Inbox: private
         assert all_tasks(wiki)[t["id"]]["file"].startswith(layout.own("alice") + "/")
         put_task(client, t["id"], title="Alice's own, renamed")
-        hers = head(wiki)
+        hers = head(wiki, layout.own("alice"))
         self.sign_in(client, "bob")
-        said = undo(client, door, hers, token="bob-token")
+        said = undo(client, door, hers, token="bob-token", space=layout.own("alice"))
         assert said == "404" if door == "browser" else "No change" in said
         assert all_tasks(wiki)[t["id"]]["title"] == "Alice's own, renamed"
 
