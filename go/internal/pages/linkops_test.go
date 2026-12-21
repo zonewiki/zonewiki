@@ -231,8 +231,8 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	}
 	// Nor is a page of no space of its own, every user's guide that dana
 	// writes as an admin: her private page would be one its readers miss.
-	guide := moveLinkPage(t, cn, "wiki-guide", "plan")
-	if target, err := cn.LinkNewOp(ph, access.AsUser("dana"), "wiki-guide", "plan"); err == nil || storeFile(t, cn, guide) != "# Notes\n\nSee [[plan]].\n" {
+	guide := linkOpsHrefPage(t, cn, "main/wiki-guide", "main/plan")
+	if target, err := cn.LinkNewOp(ph, access.AsUser("dana"), "main/wiki-guide", "main/plan"); err == nil || storeFile(t, cn, guide) != "# Notes\n\nSee [plan](/page/main/plan).\n" {
 		t.Errorf("dana on the guide: %q, %v, %q; want refused, unchanged", target, err, storeFile(t, cn, guide))
 	}
 	// Nor is one whose only link is from the top, with code in its words:
@@ -252,7 +252,7 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	writePages(t, cn, layouttest.Space("dev", "plan"), layouttest.Space("far", "plan"))
-	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "plan")
+	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "plan]], [[x")
 	was := storeFile(t, cn, own)
 	alice := &shared.Req{User: access.AsUser("alice")}
 
