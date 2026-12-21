@@ -159,7 +159,7 @@ func TestStoreRekeyedSharePointsMembers(t *testing.T) {
 	keys := []storage.StoreKey{"main", "~/alice/dev", "~/alice/home", "~/bob/home"}
 	pg := storeRekeyedPages(t, keys, map[string]string{"~/alice/dev/b": "# B\n", "~/alice/dev/d": "# D\n\n[[/~/alice/dev/b]] [[tasks: list=private/dev/todo]]\n",
 		"~/alice/home/n": "# N\n\n[[/~/alice/dev/b|B]] ![i](/uploads/~alice/dev/i.png) [[tasks: list=private/dev/todo]]\n",
-		"~/bob/home/m": "# M\n\n[z](/page/~/alice/dev/b) [[tasks: list=private/dev/todo]]\n"})
+		"~/bob/home/m":   "# M\n\n[z](/page/~/alice/dev/b) [[tasks: list=private/dev/todo]]\n"})
 	withGroups(t, pg, nil, "alice", "bob")
 	writeSpace(t, pg, "~alice/dev", "title = Dev\n")
 	storeRekeyedMove(t, pg, "~/alice/dev", "dev", "main", "dev", "~/alice/home", "~/bob/home")
