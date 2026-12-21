@@ -1,9 +1,13 @@
-// The config row of Check: a folder whose git config names a command git
-// would run (a filter driver, gpg, an editor, a hook folder, ...) is
-// refused. Nothing of that config survives the stage and no git ever
-// runs on the folder, so this guards nothing the stage leaves open: it
-// is a second wall, which also says to the admin that such a key is
-// dropped. The config is read as text, never handed to git.
+// The config row of Check: a folder whose git config sets a key outside
+// a short list of keys known to run nothing (configHarmless) is refused,
+// a key that makes git run a command (a filter driver, gpg, an editor, a
+// hook, an alias, ...) among them. A list of what is allowed, not of
+// what runs: every git release adds keys, and one this list doesn't know
+// refuses rather than passes. Nothing of the config survives the stage
+// and no git ever runs on the folder, so this guards nothing the stage
+// leaves open: it is a second wall, which also says to the admin that
+// the config is dropped. The config is read as text, never handed to
+// git.
 
 package adopt
 
@@ -13,28 +17,34 @@ import (
 	"strings"
 )
 
-// configRuns: the keys of a git config that make git run a command, as
-// configKeys spells them: "section.key", "section.*.key" for the key in
-// any subsection, "section.*" for any key of the section. The includes
-// are here too: what they bring in can't be seen.
-var configRuns = []string{
-	"filter.*.clean", "filter.*.smudge", "filter.*.process",
-	"gpg.program", "gpg.*.program", "gpg.*.defaultkeycommand",
-	"core.sshcommand", "core.editor", "core.pager", "core.hookspath", "core.fsmonitor",
-	"core.askpass", "core.gitproxy", "core.alternaterefscommand",
-	"diff.external", "diff.*.textconv", "diff.*.command", "merge.*.driver",
-	"difftool.*.cmd", "mergetool.*.cmd", "sequence.editor", "pager.*",
-	"credential.helper", "credential.*.helper",
-	"remote.*.uploadpack", "remote.*.receivepack", "uploadpack.packobjectshook",
-	"include.path", "includeif.*.path",
+// configHarmless: the keys a folder's git config may set, as configKeys
+// spells them ("section.key", "section.*.key" for the key in any
+// subsection): what a plain git init or git clone writes, and what a
+// user commonly sets that runs nothing. Each is judged by itself; an
+// include (include.path, includeif.*.path) is not here, since what it
+// pulls in can't be seen.
+var configHarmless = []string{
+	// git init and clone, on each system.
+	"core.repositoryformatversion", "core.filemode", "core.bare", "core.logallrefupdates",
+	"core.ignorecase", "core.precomposeunicode", "core.symlinks",
+	// line endings: a conversion inside git, no command.
+	"core.autocrlf", "core.eol",
+	// a remote and its branches: where to fetch from, never what to run
+	// (remote.*.vcs, uploadpack and receivepack name a command and are
+	// left out).
+	"remote.*.url", "remote.*.pushurl", "remote.*.fetch", "remote.*.tagopt", "remote.*.prune",
+	"branch.*.remote", "branch.*.merge", "branch.*.rebase",
+	"user.name", "user.email", "init.defaultbranch", "pull.rebase", "fetch.prune",
+	// the repository's formats: how objects and refs are kept.
+	"extensions.objectformat", "extensions.refstorage", "extensions.worktreeconfig",
 }
 
 // configFiles: the files of .git git reads its config from.
 var configFiles = []string{"config", "config.worktree"}
 
-// config: the config row: each key of configRuns that .git/config or
-// .git/config.worktree sets, a refusal each (at most shownMax); a file
-// that can't be read, or not as git reads it, refuses.
+// config: the config row: each key outside configHarmless that
+// .git/config or .git/config.worktree sets, a refusal each (at most
+// shownMax); a file that can't be read, or not as git reads it, refuses.
 func (c *checker) config() {
 	shown := 0
 	for _, rel := range configFiles {
@@ -45,19 +55,12 @@ func (c *checker) config() {
 			continue
 		}
 		for _, k := range keys {
-			if configRunning(k.name) && shown < shownMax {
+			if !slices.Contains(configHarmless, k.name) && shown < shownMax {
 				shown++
-				c.refuse("config", ".git/%s sets %s (line %d), a command git would run: remove it first (the space keeps nothing of the folder's config)", rel, k.name, k.line)
+				c.refuse("config", ".git/%s sets %s (line %d), which isn't among the keys adopt knows to run no command: remove it and run adopt again (the space keeps nothing of the folder's config)", rel, k.name, k.line)
 			}
 		}
 	}
-}
-
-// configRunning: whether the key name (configKeys's spelling) is one of
-// configRuns.
-func configRunning(name string) bool {
-	section, _, _ := strings.Cut(name, ".")
-	return slices.Contains(configRuns, name) || strings.Count(name, ".") == 1 && slices.Contains(configRuns, section+".*")
 }
 
 // configKey: a key a config sets: its name lower-cased, "section.key",

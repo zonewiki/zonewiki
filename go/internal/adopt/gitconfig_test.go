@@ -1,6 +1,9 @@
 package adopt
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -23,9 +26,11 @@ func adoptConfigRefusals(t *testing.T, f adoptFolder) reformat.Refused {
 }
 
 // TestAdoptConfigRunsRefused: a folder whose .git/config (or
-// config.worktree) sets a key that makes git run a command is refused
-// with the word config, the key named, however the key's or section's
-// case or the header's form is written; a config without one passes.
+// config.worktree) sets a key outside configHarmless (a key that makes
+// git run a command, an include, a key no one knows) is refused with the
+// word config, the key named and the way out said, however the key's or
+// section's case or the header's form is written; a config without one
+// passes.
 func TestAdoptConfigRunsRefused(t *testing.T) {
 	for name, text := range map[string]string{
 		"filter clean":       "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n",
@@ -55,11 +60,23 @@ func TestAdoptConfigRunsRefused(t *testing.T) {
 		"after a comment":    "# [core]\n[core]\n\tbare = false ; editor = no\n\teditor = vi\n",
 		"after a long value": "[user]\n\tname = \"a \\\n b\"\n[core]\n\teditor = vi\n",
 		"after a CRLF":       "[core]\r\n\teditor = vi\r\n",
+		"hook command":       "[hook \"x\"]\n\tcommand = /tmp/evil\n",
+		"submodule update":   "[submodule \"x\"]\n\tupdate = !/tmp/evil\n",
+		"alias":              "[alias]\n\tx = !/tmp/evil\n",
+		"diffFilter":         "[interactive]\n\tdiffFilter = /tmp/evil\n",
+		"trailer cmd":        "[trailer \"x\"]\n\tcmd = /tmp/evil\n",
+		"sendemail toCmd":    "[sendemail]\n\ttoCmd = /tmp/evil\n",
+		"browser cmd":        "[browser \"x\"]\n\tcmd = /tmp/evil\n",
+		"man cmd":            "[man \"x\"]\n\tcmd = /tmp/evil\n",
+		"remote vcs":         "[remote \"x\"]\n\tvcs = evil\n",
+		"made-up key":        "[core]\n\tbare = false\n[zzmadeup]\n\tthing = 1\n",
+		"made-up core key":   "[core]\n\tmadeupkey = 1\n",
+		"extension unknown":  "[extensions]\n\tpartialclone = origin\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newAdoptFolder(t)
 			f.write(t, ".git/config", text)
-			if got := adoptConfigRefusals(t, f); len(got) != 1 || !strings.Contains(got[0].Text, "a command git would run") {
+			if got := adoptConfigRefusals(t, f); len(got) != 1 || !strings.Contains(got[0].Text, "remove it and run adopt again") {
 				t.Errorf("Check refused %v, want one config refusal naming the key", got)
 			}
 		})
@@ -75,11 +92,48 @@ func TestAdoptConfigRunsRefused(t *testing.T) {
 		f := newAdoptFolder(t)
 		f.write(t, ".git/config", "\uFEFF[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tlogallrefupdates\n"+
 			"[remote \"origin\"]\n\turl = https://example.com/x.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n"+
-			"[branch \"main\"]\n\tremote = origin\n[user]\n\tname = \"editor = vi\" # pager\n")
+			"[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n\trebase = true\n"+
+			"[user]\n\tname = \"editor = vi\" # pager\n\temail = a@example.com\n[init]\n\tdefaultBranch = main\n"+
+			"[pull]\n\trebase = false\n[fetch]\n\tprune = true\n[extensions]\n\tobjectFormat = sha256\n\trefStorage = reftable\n")
 		if got := adoptConfigRefusals(t, f); len(got) != 0 {
 			t.Errorf("Check refused %v, want nothing", got)
 		}
 	})
+}
+
+// TestAdoptConfigOfGitPasses: the config a plain git init and git clone
+// of this machine's git writes passes the config row (the host's own
+// config kept out, so only what git writes by itself is seen).
+func TestAdoptConfigOfGitPasses(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git here")
+	}
+	tmp := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=a", "-c", "user.email=a@example.com"}, args...)...)
+		cmd.Dir, cmd.Env = tmp, append(os.Environ(), "HOME="+tmp, "XDG_CONFIG_HOME="+tmp, "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q", "made")
+	git("-C", "made", "commit", "-q", "--allow-empty", "-m", "first")
+	git("clone", "-q", "made", "cloned")
+	git("init", "-q", "--object-format=sha256", "sha256")
+	for _, repo := range []string{"made", "cloned", "sha256"} {
+		t.Run(repo, func(t *testing.T) {
+			b, err := os.ReadFile(filepath.Join(tmp, repo, ".git", "config"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := newAdoptFolder(t)
+			f.write(t, ".git/config", string(b))
+			if got := adoptConfigRefusals(t, f); len(got) != 0 {
+				t.Errorf("Check refused git's own config %v:\n%s", got, b)
+			}
+		})
+	}
 }
 
 // TestAdoptConfigUnreadRefuses: a config this reading can't follow as
