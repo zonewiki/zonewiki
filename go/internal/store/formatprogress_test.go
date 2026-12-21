@@ -412,3 +412,26 @@ func TestWriteFormatInMakesZone(t *testing.T) {
 		t.Errorf("root .zone-format: %v, want none", err)
 	}
 }
+
+// NewWikiError: a folder of files whose session key can't be looked for
+// (.zone unsearchable) is refused with filesWithoutFormat's error, never
+// passed as an older wiki (6e-k round 2 L2).
+func TestNewWikiErrorStateUnsearchable(t *testing.T) {
+	dir := formatRefusalWiki(t, "", "", false)
+	if err := os.WriteFile(filepath.Join(dir, "home.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	zone := filepath.Join(dir, ".zone")
+	if err := os.Chmod(zone, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(zone, 0o700) })
+	if _, err := os.Lstat(filepath.Join(zone, "secret_key")); !os.IsPermission(err) {
+		t.Skip("a folder without permissions can still be looked into (root)")
+	}
+	st := testStore(t, nil)
+	st.Cfg.Data = dir
+	if err := st.NewWikiError(); err == nil || !strings.Contains(err.Error(), "can't be looked for") {
+		t.Errorf("NewWikiError = %v, want refused: the session key can't be looked for", err)
+	}
+}
