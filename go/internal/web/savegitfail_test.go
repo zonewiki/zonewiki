@@ -4,12 +4,13 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -21,19 +22,16 @@ import (
 func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing, and git's log")
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	wikitest.WritePage(t, wk, "p.md")
+	storetest.GitOn(t, wk.Store)
+	path := filepath.Join(wk.Store.Cfg.Data, "main/p.md")
+	wikitest.WritePage(t, wk, "main/p.md")
 	wikitest.LandFiles(wk, "", "Add p", path)
 	save := func(user, text, hash string) int {
 		form := url.Values{"content": {text}, "file_hash": {hash}}
-		r := httptest.NewRequest("POST", "/edit/p", strings.NewReader(form.Encode()))
+		r := httptest.NewRequest("POST", "/edit/main/p", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		r.SetPathValue("slug", "p")
+		r.SetPathValue("slug", "main/p")
 		w := httptest.NewRecorder()
 		sv := web(wk)
 		underPagesLock(sv, sv.savePage)(w, withAsker(r, access.AsUser(user), ""))
@@ -52,16 +50,18 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	if code := save("bob", "# P\n\nalice's line\n\nbob's line\n", ""); code != 302 {
 		t.Fatalf("bob's save answers %d", code)
 	}
-	if got := pageLog(t, wk.Store.Cfg.Data); got != "bob:Update p|alice:Save p|Zonewiki:Add p" {
+	if got := pageLog(t, wk); got != "bob:Update main/p|alice:Save main/p|Zonewiki:Add p" {
 		t.Errorf("p's log: %s", got)
 	}
 }
 
-// pageLog: p.md's commits, newest first, "author:subject" joined by "|".
-func pageLog(t *testing.T, data string) string {
-	out, err := exec.Command("git", "-C", data, "log", "--format=%an:%s", "--", "p.md").Output()
-	if err != nil {
-		t.Fatal(err)
+// pageLog: main's p.md's commits, newest first, "author:subject" joined
+// by "|".
+func pageLog(t *testing.T, wk *wiki.Wiki) string {
+	t.Helper()
+	r := storetest.GitIn(t, wk.Store, "main", "log", "--format=%an:%s", "--", "p.md")
+	if r.Code != 0 {
+		t.Fatal(r.Code, r.Stderr)
 	}
-	return strings.ReplaceAll(strings.TrimSpace(string(out)), "\n", "|")
+	return strings.ReplaceAll(strings.TrimSpace(r.Stdout), "\n", "|")
 }

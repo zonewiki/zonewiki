@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -37,33 +38,31 @@ func pageHashAsk(t *testing.T, wk *wiki.Wiki, user, slug string, q url.Values) (
 func TestAnEditorAsksWhetherItsPageChanged(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
+	storetest.GitOn(t, wk.Store, "~/bob/home") // bob's store has no folder before its first write
 	p, private := "# P\n\none\n\n## S\n\ntwo\n", "# Mine\n"
-	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p, layouttest.Own("bob", "mine.md"): &private})
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"main/p.md": &p})
+	wikitest.LandTexts(t, wk, "", "Add mine", map[string]*string{layouttest.Own("bob", "mine.md"): &private})
 	held := mdtext.ContentHash(p)
-	if code, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}}); code != 200 || a["file_hash"] != held || a["content"] != nil {
+	if code, a := pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {held}}); code != 200 || a["file_hash"] != held || a["content"] != nil {
 		t.Fatalf("unchanged: %d %v", code, a)
 	}
 	bobs := "# P\n\none\n\n## S\n\ntwo, bob's\n"
-	if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {bobs}, "file_hash": {held}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+	if w := saveChangedPost(wk, "bob", "/api/save/main/p", url.Values{"content": {bobs}, "file_hash": {held}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
 		t.Fatalf("bob's auto-save: %d %s", w.Code, w.Body)
 	}
 	head := wikitest.HeadSHA(t, wk, "main")
-	code, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}})
+	code, a := pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {held}})
 	if code != 200 || a["file_hash"] != mdtext.ContentHash(bobs) || a["content"] != bobs || a["by"] != "bob" {
 		t.Errorf("changed: %d %v", code, a)
 	}
 	if wikitest.HeadSHA(t, wk, "main") != head {
 		t.Error("asking made a version")
 	}
-	if writer, err := wk.Shared.PathWriter(filepath.Join(wk.Store.Cfg.Data, "p.md")); err != nil || writer != "bob" {
+	if writer, err := wk.Shared.PathWriter(filepath.Join(wk.Store.Cfg.Data, "main/p.md")); err != nil || writer != "bob" {
 		t.Errorf("the draft is %q's (%v), want still bob's", writer, err)
 	}
-	_, a = pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {held}, "h": {"## S"}})
+	_, a = pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {held}, "h": {"## S"}})
 	if a["content"] != "## S\n\ntwo, bob's" || a["start_char"] != float64(len("# P\n\none\n\n")) || a["end_char"] != float64(len(bobs)) {
 		t.Errorf("a section: %v", a)
 	}
@@ -96,26 +95,26 @@ func TestAnEditorsQuestionKeepsNoBaseTwice(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	p := "# P\n\nbob\n\ncarol\n\n" + strings.Repeat("long ", 1<<18) + "\n" // 1.25 MB: 20 MB of bases in 16 versions
-	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p})
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"main/p.md": &p})
 	carols := wk.Pages.KeepGivenBase(p) // carol's /edit
 	alices, held := carols, carols
 	for i := range 20 {
 		bobs := strings.Replace(p, "bob\n", fmt.Sprintf("bob %d\n", i), 1)
-		if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {bobs}, "file_hash": {held}, "merge": {"1"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+		if w := saveChangedPost(wk, "bob", "/api/save/main/p", url.Values{"content": {bobs}, "file_hash": {held}, "merge": {"1"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
 			t.Fatalf("bob's save %d: %d %s", i, w.Code, w.Body)
 		}
 		held = mdtext.ContentHash(bobs)
-		_, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {alices}})
+		_, a := pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {alices}})
 		alices = a["file_hash"].(string)
 	}
 	mine := strings.Replace(p, "carol\n", "carol's\n", 1)
-	if w := saveChangedPost(wk, "carol", "/api/save/p", url.Values{"content": {mine}, "file_hash": {carols}, "merge": {"1"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+	if w := saveChangedPost(wk, "carol", "/api/save/main/p", url.Values{"content": {mine}, "file_hash": {carols}, "merge": {"1"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
 		t.Errorf("carol's save from her /edit, lines not clashing: %d %s", w.Code, w.Body)
 	}
 	// A hand edit no save kept: kept, for the editor's next save to merge from.
 	hand := "# P\n\nby hand\n"
-	wikitest.ByHand(t, wk, "p.md", &hand)
-	if _, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {alices}}); a["content"] != hand {
+	wikitest.ByHand(t, wk, "main/p.md", &hand)
+	if _, a := pageHashAsk(t, wk, "alice", "main/p", url.Values{"hash": {alices}}); a["content"] != hand {
 		t.Fatalf("a hand edit: %v", a)
 	}
 	if text, kept := wk.Pages.BaseText(mdtext.ContentHash(hand)); !kept || text != hand {

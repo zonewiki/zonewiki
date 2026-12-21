@@ -41,7 +41,9 @@ func rawJSON6b2c(t *testing.T, v any) json.RawMessage {
 // nothing; under OneStore every href goes where it always went.
 func TestNotes6b2cResolveFromTheirFrom(t *testing.T) {
 	t.Parallel()
-	sv, rq := web(wikitest.New(t, nil)), &shared.Req{User: access.AsUser("alice")}
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev") // dev a space alice sees
+	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
 	dev := place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev"))
 	got := sv.renderNotes(rq, []noteText{
 		{"[[x]] [[/main/w]] [up](../main/y) [in](z) <a href=\"../main/v\">v</a>", dev},
@@ -124,7 +126,7 @@ func TestNotes6b2cNoteTasks(t *testing.T) {
 		r := httptest.NewRequest("POST", "/api/render-notes", strings.NewReader(body))
 		r.Host = "localhost"
 		sv.apiRenderNotes(w, r)
-		if w.Code != code || code == 200 && !strings.Contains(w.Body.String(), `/page/x`) {
+		if w.Code != code || code == 200 && !strings.Contains(w.Body.String(), `/page/main/x`) {
 			t.Errorf("%s: %d %s; want %d", body, w.Code, w.Body.String(), code)
 		}
 	}

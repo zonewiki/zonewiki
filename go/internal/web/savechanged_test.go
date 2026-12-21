@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -22,15 +23,12 @@ import (
 func saveChangedWiki(t *testing.T) (*wiki.Wiki, string) {
 	t.Helper()
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
+	storetest.GitOn(t, wk.Store)
+	path := filepath.Join(wk.Store.Cfg.Data, "main/p.md")
 	p := "# P\n\n- [ ] one\n"
-	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p})
-	if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {"# P\n\n- [ ] one\n\nbob's line\n"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"main/p.md": &p})
+	if w := saveChangedPost(wk, "bob", "/api/save/main/p", url.Values{"content": {"# P\n\n- [ ] one\n\nbob's line\n"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
 		t.Fatalf("bob's auto-save: %d %s", w.Code, w.Body)
 	}
 	wikitest.AtCommitOf(wk, "bob", func() {
@@ -43,7 +41,7 @@ func saveChangedWiki(t *testing.T) (*wiki.Wiki, string) {
 func saveChangedPost(wk *wiki.Wiki, user, target string, form url.Values, h func(w http.ResponseWriter, r *http.Request)) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("POST", target, strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.SetPathValue("slug", "p")
+	r.SetPathValue("slug", "main/p")
 	w := httptest.NewRecorder()
 	h(w, withAsker(r, access.AsUser(user), ""))
 	return w
@@ -67,9 +65,9 @@ func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 		code   int
 		answer string
 	}{
-		"Done":      {"/edit/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.savePage }, 302, "?conflict=1"},
-		"auto-save": {"/api/save/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
-		"Keep mine": {"/api/save/p", url.Values{"content": {"# P\n\nalice's\n"}, "overwrite": {"1"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
+		"Done":      {"/edit/main/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.savePage }, 302, "?conflict=1"},
+		"auto-save": {"/api/save/main/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
+		"Keep mine": {"/api/save/main/p", url.Values{"content": {"# P\n\nalice's\n"}, "overwrite": {"1"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -109,7 +107,7 @@ func TestATickOverAHandEditMadeMeanwhileIsPageChanged(t *testing.T) {
 		return time.Now()
 	}
 	sv := web(wk)
-	w := saveChangedPost(wk, "alice", "/api/toggle-checkbox/p", url.Values{"idx": {"0"}}, underPagesLock(sv, sv.apiToggleCheckbox))
+	w := saveChangedPost(wk, "alice", "/api/toggle-checkbox/main/p", url.Values{"idx": {"0"}}, underPagesLock(sv, sv.apiToggleCheckbox))
 	var answer map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &answer)
 	if !edited || w.Code != 409 || answer["error"] != "page_changed" {
@@ -125,12 +123,9 @@ func TestATickOverAHandEditMadeMeanwhileIsPageChanged(t *testing.T) {
 func saveChangedTickWiki(t *testing.T) (*wiki.Wiki, string) {
 	t.Helper()
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithUsers(t, wk, "alice")
+	storetest.GitOn(t, wk.Store)
 	p := "# P\n\n- [ ] one\n"
-	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p})
-	return wk, filepath.Join(wk.Store.Cfg.Data, "p.md")
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"main/p.md": &p})
+	return wk, filepath.Join(wk.Store.Cfg.Data, "main/p.md")
 }

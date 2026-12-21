@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -17,12 +18,9 @@ func pageChangeStampWiki(t *testing.T) (*wiki.Wiki, *Server, string) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	wikitest.WritePage(t, wk, "p.md")
+	storetest.GitOn(t, wk.Store)
+	path := filepath.Join(wk.Store.Cfg.Data, "main/p.md")
+	wikitest.WritePage(t, wk, "main/p.md")
 	wikitest.LandFiles(wk, "", "Add p", path)
 	return wk, web(wk), path
 }
@@ -33,7 +31,7 @@ func pageChangeStampWiki(t *testing.T) (*wiki.Wiki, *Server, string) {
 func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a file's mtime set back")
 	_, sv, path := pageChangeStampWiki(t)
-	if _, commit := sv.lastChanged("p", path, "P"); commit != nil {
+	if _, commit := sv.lastChanged("main/p", path, "P"); commit != nil {
 		t.Fatalf("committed: %v", commit)
 	}
 	st, err := os.Stat(path)
@@ -47,7 +45,7 @@ func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := sv.changeLookups.Load()
-	if _, commit := sv.lastChanged("p", path, "P"); commit == nil || sv.changeLookups.Load()-before != 1 {
+	if _, commit := sv.lastChanged("main/p", path, "P"); commit == nil || sv.changeLookups.Load()-before != 1 {
 		t.Errorf("after the rewrite: %v, asked %d", commit, sv.changeLookups.Load()-before)
 	}
 }
@@ -57,18 +55,18 @@ func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 // nothing is kept for it.
 func TestLastChangedShowsNothingForAPageTheStoreCantLookAt(t *testing.T) {
 	wk, sv, path := pageChangeStampWiki(t)
-	other := filepath.Join(wk.Store.Cfg.Data, "other.md")
+	other := filepath.Join(wk.Store.Cfg.Data, "main/other.md")
 	if err := os.Rename(path, other); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(other, path); err != nil {
 		t.Fatal(err)
 	}
-	if changed, commit := sv.lastChanged("p", path, "P"); changed != nil || commit != nil {
+	if changed, commit := sv.lastChanged("main/p", path, "P"); changed != nil || commit != nil {
 		t.Errorf("a link in the page's place: %+v %+v", changed, commit)
 	}
 	sv.pageChanges.Lock()
-	_, kept := sv.pageChanges.pages["p"]
+	_, kept := sv.pageChanges.pages["main/p"]
 	sv.pageChanges.Unlock()
 	if kept {
 		t.Error("kept a change for it")

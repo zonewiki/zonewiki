@@ -159,7 +159,7 @@ func TestOAuthLogIsOffAndNarrow(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/mcp": true, "/oauth/register": true, "/.well-known/oauth-authorization-server/mcp": true, "/token": true,
 		"/login?next=%2Foauth%2Fauthorize%3Fx%3D1": true, "/login": false, "/login?next=%2Fpage%2Fx": false,
-		"/page/index": false, "/api/tasks": false, "/assistant": false,
+		"/page/main/index": false, "/api/tasks": false, "/assistant": false,
 	} {
 		*lines = nil
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))

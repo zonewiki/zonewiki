@@ -86,7 +86,7 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 		t.Error("idle right after the morning's mails")
 	}
 	// Someone came: the setting's time from then on.
-	ask("/page/index")
+	ask("/page/main/index")
 	*at = at.Add(14 * time.Minute)
 	if idleAfter(setting) != setting || web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Errorf("after a request: %s", idleAfter(setting))
@@ -129,7 +129,7 @@ func TestIdleLongEnough(t *testing.T) {
 	}))
 	ask := func(path string) { h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)) }
 	const after = 15 * time.Minute
-	ask("/page/index")
+	ask("/page/main/index")
 	if sv.idleLongEnough(after) {
 		t.Error("idle right after a request")
 	}

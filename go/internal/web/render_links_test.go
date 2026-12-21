@@ -43,8 +43,7 @@ func renderLinksWiki(t *testing.T, pages map[string]string) (*Server, *shared.Re
 // Under SpaceStores a wikilink resolves from its page's space: a bare one
 // in it ([[../x]] a name there, never a climb), a "/"-led one in the
 // space it names; one that names no space, or a bare one from no space
-// or from no one's page, is its label alone. Under OneStore [[???]] keeps
-// its missing link to /page/, as before.
+// or from no one's page, is its label alone.
 func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 	sv, rq := renderLinksWiki(t, nil)
 	slugs := map[string]bool{"dev/x": true, "main/y": true, "dev/Odd Name": true}
@@ -64,13 +63,24 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 		{place.FromNowhere(place.SpaceStores), "[[x]]", `<span class="wikilink-refused">x</span>`},
 		{place.FromNowhere(place.SpaceStores), "[[/dev/x]]", `<a href="/page/dev/x" class="wikilink">/dev/x</a>`},
 		{renderFrom(place.SpaceStores, RenderOpts{Rel: "spaces/x.md"}), "[[x]]", `<span class="wikilink-refused">x</span>`},
-		{place.FromNowhere(place.OneStore), "[[???]]", `<a href="/page/" class="wikilink wikilink-missing">???</a>`},
 	}
 	for _, c := range cases {
 		got := sv.markdown(nil, render.EscapeWikilinkPipes(c.in), &render.Env{Wikilink: sv.wikilinker(rq, slugs, c.f, "")}, true)
 		if got != c.want {
 			t.Errorf("%s from %+v:\n got %s\nwant %s", c.in, c.f, got, c.want)
 		}
+	}
+}
+
+// Under OneStore [[???]] keeps its missing link to /page/, as before. Its
+// subject is the wiki kept whole: not converted to a repository per space
+// (onestore-tests.md), so it fails on New's split wiki.
+func TestRenderLinksOneStoreMissingLinkKeepsItsPage(t *testing.T) {
+	sv, rq := renderLinksWiki(t, nil)
+	f := place.FromNowhere(place.OneStore)
+	want := `<a href="/page/" class="wikilink wikilink-missing">???</a>`
+	if got := sv.markdown(nil, "[[???]]", &render.Env{Wikilink: sv.wikilinker(rq, nil, f, "")}, true); got != want {
+		t.Errorf("[[???]] from %+v:\n got %s\nwant %s", f, got, want)
 	}
 }
 
@@ -91,7 +101,7 @@ func TestRenderLinksMissingLinkOffersTheNameInsideItsSpace(t *testing.T) {
 // them is marked or carries the page as ?on=; a refused href in them has
 // no target, as in the article.
 func TestRenderLinksSourcesResolveFromTheirPage(t *testing.T) {
-	sv, rq := renderLinksWiki(t, map[string]string{"x": "# X\n"})
+	sv, rq := renderLinksWiki(t, map[string]string{"main/x": "# X\n"})
 	f := renderLinksFrom(t, "dev/notes/p.md")
 	env := &render.Env{Refuses: func(h string) bool { return place.RefusesHref(f, h) }}
 	got := sv.renderSourcesHTML(rq, []string{"[[x]]", "[out](../../main/x.md)", "[in](../y.md)"}, "", env, f)
@@ -152,14 +162,15 @@ func TestRenderLinksUnderSpaceStores(t *testing.T) {
 }
 
 // The page's frame says the layout to the client code only where it is
-// SpaceStores: data-layout="spaces" on the body (nothing under OneStore:
-// TestRenderLinksDecodedClimbIsRefusedAtTheDoors' page).
+// SpaceStores: data-layout="spaces" on the body, nothing under OneStore.
 func TestRenderLinksLayoutInTheFrame(t *testing.T) {
-	var b bytes.Buffer
-	v := &hiddenView{}
-	v.setShell(&pageShell{SpaceStores: true})
-	if err := views["hidden.html"].ExecuteTemplate(&b, "layout", v); err != nil || !strings.Contains(b.String(), ` data-layout="spaces"`) {
-		t.Errorf("SpaceStores: %v, data-layout %v", err, strings.Contains(b.String(), `data-layout="spaces"`))
+	for _, spaced := range []bool{true, false} {
+		var b bytes.Buffer
+		v := &hiddenView{}
+		v.setShell(&pageShell{SpaceStores: spaced})
+		if err := views["hidden.html"].ExecuteTemplate(&b, "layout", v); err != nil || strings.Contains(b.String(), ` data-layout="spaces"`) != spaced {
+			t.Errorf("SpaceStores %v: %v, data-layout %v", spaced, err, strings.Contains(b.String(), `data-layout="spaces"`))
+		}
 	}
 }
 
@@ -191,8 +202,8 @@ func TestRenderLinksDecodedClimbIsRefusedAtTheDoors(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
-	if code, body := do("GET", "/page/main/x"); code != http.StatusOK || strings.Contains(body, "data-layout") {
-		t.Fatalf("GET /page/main/x: %d, data-layout under OneStore %v", code, strings.Contains(body, "data-layout"))
+	if code, body := do("GET", "/page/main/x"); code != http.StatusOK || !strings.Contains(body, `data-layout="spaces"`) {
+		t.Fatalf("GET /page/main/x: %d, data-layout %v", code, strings.Contains(body, `data-layout="spaces"`))
 	}
 	climb := layouttest.Space("dev", "notes") + "/..%2f..%2f..%2fmain%2fx"
 	for _, door := range []string{"GET /page/", "GET /api/page-preview/", "GET /edit/", "GET /history/", "POST /edit/", "POST /api/save/",

@@ -32,7 +32,7 @@ import (
 // of what it says now.
 func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	pages := maps.Clone(wikitest.SemanticPages)
-	pages["plan"] = "# Plan\n\nBremsen, see [[task:a1b2c3d4]].\n"
+	pages["main/plan"] = "# Plan\n\nBremsen, see [[task:a1b2c3d4]].\n"
 	wk := wikitest.New(t, pages)
 	wikitest.WithGroups(t, wk, nil, "alice", "bob")
 	wk.Store.Cfg.Public = store.PublicView
@@ -50,24 +50,24 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 		}
 		return pages, sections
 	}
-	if p, s := found("alice"); !slices.Equal(p, []string{"golf", "plan"}) || !slices.Equal(s, []string{"golf", "plan"}) {
+	if p, s := found("alice"); !slices.Equal(p, []string{"main/golf", "main/plan"}) || !slices.Equal(s, []string{"main/golf", "main/plan"}) {
 		t.Fatalf("with its reference, who sees tasks finds the page by meaning: pages %v, sections %v", p, s)
 	}
-	if p, s := found(store.Visitor); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
+	if p, s := found(store.Visitor); !slices.Equal(p, []string{"main/golf"}) || !slices.Equal(s, []string{"main/golf"}) {
 		t.Errorf("with its reference, a visitor: pages %v, sections %v", p, s)
 	}
-	putPage(t, wk, "plan", "# Plan\n\nSee the list.\n") // saved without it, not embedded again
-	if len(x.SearchWhere("car repair", func(slug string, tasks bool) bool { return slug == "plan" && tasks }, 1)) == 0 {
+	putPage(t, wk, "main/plan", "# Plan\n\nSee the list.\n") // saved without it, not embedded again
+	if len(x.SearchWhere("car repair", func(slug string, tasks bool) bool { return slug == "main/plan" && tasks }, 1)) == 0 {
 		t.Fatal("the test should have the page's vectors be those of its text with the reference")
 	}
 	for _, who := range []string{store.Visitor, "alice"} {
-		if p, s := found(who); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
+		if p, s := found(who); !slices.Equal(p, []string{"main/golf"}) || !slices.Equal(s, []string{"main/golf"}) {
 			t.Errorf("%s, vectors of the text with the reference: pages %v, sections %v, want golf alone", who, p, s)
 		}
 	}
 	x.Sync()
 	for _, who := range []string{store.Visitor, "alice"} {
-		if p, s := found(who); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
+		if p, s := found(who); !slices.Equal(p, []string{"main/golf"}) || !slices.Equal(s, []string{"main/golf"}) {
 			t.Errorf("%s, embedded again: pages %v, sections %v, want golf alone", who, p, s)
 		}
 	}
@@ -104,11 +104,11 @@ func scored(wk *wiki.Wiki, x *search.DocIndex, q string) string {
 // they found.
 func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
-		"z":                        "# Zed\n\nzebrina quokkas\n",
-		"a":                        "# Ay\n\nalpha beta\n",
-		"b":                        "# Bee\n\nalpha gamma\n",
-		"d":                        "# Dee\n\ntags: [fruit]\n\nomega delta, see [[z]].\n\n## Part\n\nlorem sectionword omega\n",
-		"2026-11-30_10-00-00_note": "# Note\n\nlorem ipsum omega\n",
+		"main/z":                        "# Zed\n\nzebrina quokkas\n",
+		"main/a":                        "# Ay\n\nalpha beta\n",
+		"main/b":                        "# Bee\n\nalpha gamma\n",
+		"main/d":                        "# Dee\n\ntags: [fruit]\n\nomega delta, see [[z]].\n\n## Part\n\nlorem sectionword omega\n",
+		"main/2026-11-30_10-00-00_note": "# Note\n\nlorem ipsum omega\n",
 	})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wk.Store.Cfg.Public = store.PublicView
@@ -180,13 +180,13 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 
 	// Without tasks: the typo finds the page, and the two pages tie in the
 	// order they come.
-	if got := sections(guest, "zebrinx"); !slices.Equal(got, []string{"z"}) {
+	if got := sections(guest, "zebrinx"); !slices.Equal(got, []string{"main/z"}) {
 		t.Fatalf("zebrinx without tasks: %v", got)
 	}
-	if got := slugs(guest, "zebrinx"); !slices.Equal(got, []string{"z"}) {
+	if got := slugs(guest, "zebrinx"); !slices.Equal(got, []string{"main/z"}) {
 		t.Fatalf("zebrinx without tasks, in the browser: %v", got)
 	}
-	if got := slugs(guest, "beta gamma"); !slices.Equal(got, []string{"a", "b"}) {
+	if got := slugs(guest, "beta gamma"); !slices.Equal(got, []string{"main/a", "main/b"}) {
 		t.Fatalf("beta gamma without tasks: %v", got)
 	}
 	if got := web(wk).doSearch(&shared.Req{User: guest}, "omega", true, 50, false); len(got) != 2 {
@@ -223,7 +223,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	if got := sections(alice, "zebrinx"); !slices.Equal(got, []string{"task:" + task.ID}) {
 		t.Errorf("alice's zebrinx: %v, want the task by its prefix and no typo's match", got)
 	}
-	if got := slugs(alice, "beta gamma"); !slices.Equal(got, []string{"b", "a"}) {
+	if got := slugs(alice, "beta gamma"); !slices.Equal(got, []string{"main/b", "main/a"}) {
 		t.Errorf("alice's beta gamma: %v, want b first (the tasks say beta too)", got)
 	}
 	asIfAlone("alice, with tasks", alice, all)
@@ -235,10 +235,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	ref := func(t *access.Task) string { return "[[task:" + t.ID[:8] + "]]" }
 	withRef := "# Elk\n\nalpha alpha, see " + ref(task) + ".\n\n## More\n\nalpha gamma.\n"
 	write := func(slug, content string) { t.Helper(); suitePageNow(t, wk, slug, content) }
-	write("e", withRef)
-	write("s", "# Ess\n\nalpha intro\n\n## Part\n\nsectionword "+ref(task)+" beta\n")
-	write("c", "# Cee\n\nalpha\n\n```\ncode block "+ref(task)+"\n```\n")
-	write("u", "# You\n\nalpha unresolved [[task:ffff0000]] gamma\n")
+	write("main/e", withRef)
+	write("main/s", "# Ess\n\nalpha intro\n\n## Part\n\nsectionword "+ref(task)+" beta\n")
+	write("main/c", "# Cee\n\nalpha\n\n```\ncode block "+ref(task)+"\n```\n")
+	write("main/u", "# You\n\nalpha unresolved [[task:ffff0000]] gamma\n")
 	write(layouttest.Own("alice", "p"), "# Pee\n\nalpha "+ref(own)+" secret\n")
 	for i := range 12 {
 		write(layouttest.Space("dev", fmt.Sprintf("g%d", i)), fmt.Sprintf("# Gee %d\n\ndevword alpha beta %d\n", i, i))
@@ -249,7 +249,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	asIfAlone("a visitor, with pages that refer to a task", guest, shown)
 	asIfAlone("alice, with pages that refer to a task", alice, all)
-	for q, page := range map[string]string{"zebrinxa": "e", "sectionword": "s#part", "code block": "c", "unresolved": "u", "quokkax": layouttest.Own("alice", "p"), "devword plan": layouttest.Space("dev", "r")} {
+	for q, page := range map[string]string{"zebrinxa": "main/e", "sectionword": "main/s#part", "code block": "main/c", "unresolved": "main/u", "quokkax": layouttest.Own("alice", "p"), "devword plan": layouttest.Space("dev", "r")} {
 		if got := sections(alice, q); !slices.Contains(got, page) {
 			t.Errorf("alice's %q: %v, want %s among them", q, got, page)
 		}
@@ -258,8 +258,8 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 
 	// The reference goes: the page is a visitor's from the next search on,
 	// with all its words; and comes back: nothing of it again.
-	write("e", "# Elk\n\nalpha alpha, see nothing.\n\n## More\n\nalpha gamma.\n")
-	if got := slugs(guest, "elk"); !slices.Equal(got, []string{"e"}) {
+	write("main/e", "# Elk\n\nalpha alpha, see nothing.\n\n## More\n\nalpha gamma.\n")
+	if got := slugs(guest, "elk"); !slices.Equal(got, []string{"main/e"}) {
 		t.Errorf("the page without its reference: a visitor's elk finds %v", got)
 	}
 	if got := answers(guest); got == alone {
@@ -267,7 +267,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	asIfAlone("a visitor, the reference gone", guest, shown)
 	asIfAlone("alice, the reference gone", alice, all)
-	write("e", withRef)
+	write("main/e", withRef)
 	if got := answers(guest); got != alone {
 		t.Errorf("the reference back, a visitor finds\n%s\nwithout the page\n%s", got, alone)
 	}
@@ -414,8 +414,8 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("e", "# Elk\n\nalpha, look at "+ref(task)+".\n\n## More\n\nalpha gamma, more.\n") // each section another
-	for _, slug := range []string{"s", "c", "u"} {
+	write("main/e", "# Elk\n\nalpha, look at "+ref(task)+".\n\n## More\n\nalpha gamma, more.\n") // each section another
+	for _, slug := range []string{"main/s", "main/c", "main/u"} {
 		wikitest.ByHand(t, wk, slug+".md", nil)
 	}
 	wikitest.RestartSearch(wk)
@@ -443,9 +443,9 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 // page in that one search.
 func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
-		"z": "# Zed\n\nzebrina quokkas\n",
-		"a": "# Ay\n\nalpha beta\n",
-		"e": "# Elk\n\nplain words\n",
+		"main/z": "# Zed\n\nzebrina quokkas\n",
+		"main/a": "# Ay\n\nalpha beta\n",
+		"main/e": "# Elk\n\nplain words\n",
 	})
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Cfg.Public = store.PublicEdit
@@ -487,11 +487,11 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 				t.Errorf("%s: a visitor's index finds %v for %q", when, targets(got), q)
 			}
 		}
-		if got := targets(x.Search("zebrinx", 10)); !slices.Equal(got, []string{"z"}) {
+		if got := targets(x.Search("zebrinx", 10)); !slices.Equal(got, []string{"main/z"}) {
 			t.Errorf("%s: a visitor's zebrinx finds %v, want z by the typo", when, got)
 		}
 		for _, d := range wikitest.DocsOf(x) {
-			if body, ok := d.Body(wk.Search); d.Slug == "e" && (ok || body != "" || d.Heading(wk.Search) != "" || strings.Contains(strings.Join(d.IndexTokens(wk.Search), " "), "plan") || d.HasPhrase(wk.Search, "plan")) {
+			if body, ok := d.Body(wk.Search); d.Slug == "main/e" && (ok || body != "" || d.Heading(wk.Search) != "" || strings.Contains(strings.Join(d.IndexTokens(wk.Search), " "), "plan") || d.HasPhrase(wk.Search, "plan")) {
 				t.Errorf("%s: the page's doc gives its text now: %q %q %v", when, body, d.Heading(wk.Search), d.IndexTokens(wk.Search))
 			}
 		}
@@ -502,7 +502,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 			if step == "the file's time the same" && suiteOnSQLite {
 				continue // a file's mtime: only a disk has it
 			}
-			suitePageNow(t, wk, "e", "# Elk\n\nplain words\n")
+			suitePageNow(t, wk, "main/e", "# Elk\n\nplain words\n")
 			ix.index(guest()) // the index as it was before the save
 			switch step {
 			case "the index built": // no index yet: the docs' tokens go into its file
@@ -511,13 +511,13 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 				}
 				wikitest.RestartSearch(wk)
 			}
-			suitePageNow(t, wk, "e", plain)
+			suitePageNow(t, wk, "main/e", plain)
 			docs := ix.docs(guest()) // the search lists the pages…
-			suitePageNow(t, wk, "e", withRef)
+			suitePageNow(t, wk, "main/e", withRef)
 			if step == "the file's time the same" { // two saves within one tick of the file system's clock
 				for _, d := range docs {
-					if d.Slug == "e" {
-						if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, "e.md"), d.Mtime, d.Mtime); err != nil {
+					if d.Slug == "main/e" {
+						if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, "main/e.md"), d.Mtime, d.Mtime); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -526,22 +526,22 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 			nothing(when, ix.cache.Get(wk.Search, guest(), docs)) // …and reads them for their tokens after the save
 			// Someone signed in doesn't find the page by its new words in
 			// that search either.
-			if got := ix.cache.Get(wk.Search, alice(), docs).Search("plan", 10); finds(got, "e") {
+			if got := ix.cache.Get(wk.Search, alice(), docs).Search("plan", 10); finds(got, "main/e") {
 				t.Errorf("%s: the search that listed the page before the save finds it by the task's title", when)
 			}
 			// A third save takes the reference out again, so the page is
 			// one a visitor's results show: the doc of the first still gives
 			// nothing of the second, whose text was read for it.
 			if step == "a change to the index" {
-				suitePageNow(t, wk, "e", plain)
+				suitePageNow(t, wk, "main/e", plain)
 				nothing(when+", saved once more", ix.cache.Get(wk.Search, guest(), docs))
-				suitePageNow(t, wk, "e", withRef)
+				suitePageNow(t, wk, "main/e", withRef)
 			}
 			// The next search has the page where it belongs, whatever the
 			// file's time says: nothing of it for a visitor, all of it for
 			// who sees the task.
 			nothing(when+", the next search", ix.index(guest()))
-			if got := ix.index(alice()).Search("plan", 10); !finds(got, "e") {
+			if got := ix.index(alice()).Search("plan", 10); !finds(got, "main/e") {
 				t.Errorf("%s: the next search of someone signed in finds %v for the task's title, want the page too", when, targets(got))
 			}
 			wikitest.RestartSearch(wk)
@@ -565,7 +565,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 // task changed while Zonewiki ran or while it was down. The page is read
 // once for its doc and its sections, not once for each.
 func TestAPagesSectionsFollowItsTasks(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"a": "# Ay\n\nalpha beta\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "# Ay\n\nalpha beta\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
@@ -574,7 +574,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		task = wikitest.NewTask(ph, t, wk, "alice", "Mow the quokkalawn", false)
 	})
-	suitePageNow(t, wk, "plan", "# Plan\n\nIntro.\n\n## Garden\n\nFirst [[task:"+task.ID[:8]+"]].\n\n## Other\n\nNothing.\n")
+	suitePageNow(t, wk, "main/plan", "# Plan\n\nIntro.\n\n## Garden\n\nFirst [[task:"+task.ID[:8]+"]].\n\n## Other\n\nNothing.\n")
 	sections := func(q string) []string {
 		var out []string
 		for _, d := range wk.Search.Retrieve(alice(), q, 10, "", false) {
@@ -584,7 +584,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	}
 	opens := func(q string) string { // what the page's result opens, in the browser
 		for _, r := range web(wk).doSearch(alice(), q, false, 10, false) {
-			if r["slug"] == "plan" {
+			if r["slug"] == "main/plan" {
 				return r["href"].(string)
 			}
 		}
@@ -592,14 +592,14 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	}
 	found := func(when, now string, before ...string) {
 		t.Helper()
-		if got := sections(now); !slices.Contains(got, "plan#garden") {
+		if got := sections(now); !slices.Contains(got, "main/plan#garden") {
 			t.Errorf("%s: %q finds %v, want the section that says it", when, now, got)
 		}
 		if got := opens(now); !strings.HasSuffix(got, "#garden") {
 			t.Errorf("%s: the result for %q opens %s, want the section that says it", when, now, got)
 		}
 		for _, q := range before {
-			if got := sections(q); slices.Contains(got, "plan#garden") || slices.Contains(got, "plan") {
+			if got := sections(q); slices.Contains(got, "main/plan#garden") || slices.Contains(got, "main/plan") {
 				t.Errorf("%s: %q, a title from before, finds %v", when, q, got)
 			}
 			if got := opens(q); got != "no result" {
@@ -661,7 +661,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	if got := sections("tapirterrace"); len(got) != 0 {
 		t.Errorf("the task deleted: its title finds %v", got)
 	}
-	if got := sections("first"); !slices.Contains(got, "plan#garden") {
+	if got := sections("first"); !slices.Contains(got, "main/plan#garden") {
 		t.Errorf("the task deleted: the section's own word finds %v", got)
 	}
 }
@@ -671,7 +671,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 // sharing, and for a nameless asker no private task nor any page of alice's
 // own folder.
 func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"plain": "# Plain\n\nquokkaplain\n", "secret/plan": "# Plan\n\nquokkashared\n"})
+	wk := wikitest.New(t, map[string]string{"main/plain": "# Plain\n\nquokkaplain\n", "main/secret/plan": "# Plan\n\nquokkashared\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })

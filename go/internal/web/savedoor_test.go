@@ -38,7 +38,7 @@ func saveDoorPost(sv *Server, user string, form url.Values) *httptest.ResponseRe
 		}
 		form = own
 	}
-	return editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), user, "/api/save/notes", "notes", form)
+	return editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), user, "/api/save/main/notes", "main/notes", form)
 }
 
 // A replay of a copy that isn't the signed-in user's (alice's session
@@ -48,7 +48,7 @@ func saveDoorPost(sv *Server, user string, form url.Values) *httptest.ResponseRe
 // kept. Her own replay is saved.
 func TestAReplayOfAnotherUsersCopyIsRefused(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nAlice's words.\n"
 	h := mdtext.ContentHash(text)
@@ -60,11 +60,11 @@ func TestAReplayOfAnotherUsersCopyIsRefused(t *testing.T) {
 		if w.Code != http.StatusForbidden {
 			t.Errorf("bob posting %s copy: %d %.300s", what, w.Code, w.Body.String())
 		}
-		if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != text {
+		if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != text {
 			t.Errorf("%s: notes %q, %v", what, got, err)
 		}
 		for _, u := range []string{"alice", "bob"} {
-			if _, ok := wk.Pages.DraftLeft(u, "notes"); ok {
+			if _, ok := wk.Pages.DraftLeft(u, "main/notes"); ok {
 				t.Errorf("%s: a left draft of %s's", what, u)
 			}
 			if wk.Pages.Taken(u, saveDoorTaken(form)) {
@@ -78,7 +78,7 @@ func TestAReplayOfAnotherUsersCopyIsRefused(t *testing.T) {
 	if w := saveDoorPost(sv, "alice", copyOf("alice")); w.Code != http.StatusOK {
 		t.Errorf("alice's own replay: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != mine {
 		t.Errorf("notes after alice's replay: %q, %v", got, err)
 	}
 }
@@ -89,14 +89,14 @@ func TestAReplayOfAnotherUsersCopyIsRefused(t *testing.T) {
 // visitor's refused save on leaving keep no draft and don't.
 func TestARefusedLeavingSaveSaysItsDraftIsKept(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nmine\n"
 	w := saveDoorPost(sv, "alice", url.Values{"content": {mine}, "file_hash": {"0000"}, "leaving": {"1"}})
 	if a := saveDoorAnswer(t, w); w.Code != http.StatusConflict || a["left"] != true {
 		t.Errorf("alice's refused save on leaving: %d %.300s", w.Code, w.Body.String())
 	}
-	if d, ok := wk.Pages.DraftLeft("alice", "notes"); !ok || d.Content != mine {
+	if d, ok := wk.Pages.DraftLeft("alice", "main/notes"); !ok || d.Content != mine {
 		t.Errorf("alice's left draft: %v %+v", ok, d)
 	}
 	w = saveDoorPost(sv, "bob", url.Values{"content": {mine}, "file_hash": {"0000"}})
@@ -104,7 +104,7 @@ func TestARefusedLeavingSaveSaysItsDraftIsKept(t *testing.T) {
 		t.Errorf("bob's refused auto-save: %d %.300s", w.Code, w.Body.String())
 	}
 	cw := httptest.NewRecorder()
-	sv.changedMeanwhile(cw, &pages.EditorSave{Slug: "notes"})
+	sv.changedMeanwhile(cw, &pages.EditorSave{Slug: "main/notes"})
 	if a := saveDoorAnswer(t, cw); cw.Code != http.StatusConflict || a["left"] != nil {
 		t.Errorf("changed meanwhile: %d %.300s", cw.Code, cw.Body.String())
 	}
@@ -121,7 +121,7 @@ func TestARefusedLeavingSaveSaysItsDraftIsKept(t *testing.T) {
 func saveDoorForgotten(t *testing.T) (wk *wiki.Wiki, sv *Server, base, mine string) {
 	t.Helper()
 	base = "# Notes\n\none\n\ntwo\n\nthree\n"
-	wk = editSavesOnSQLiteOrGit(t, map[string]string{"notes": base})
+	wk = editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": base})
 	sv = web(wk)
 	theirs := "# Notes\n\none\n\ntwo\n\nthree by bob\n"
 	if w := saveDoorPost(sv, "bob", url.Values{"content": {theirs}, "file_hash": {mdtext.ContentHash(base)}}); w.Code != http.StatusOK {
@@ -143,7 +143,7 @@ func TestASaveCarryingItsBaseMergesAfterTheBaseIsForgotten(t *testing.T) {
 	if a := saveDoorAnswer(t, w); w.Code != http.StatusOK || a["merged"] != true {
 		t.Errorf("alice's save with its base: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != "# Notes\n\none by alice\n\ntwo\n\nthree by bob\n" {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != "# Notes\n\none by alice\n\ntwo\n\nthree by bob\n" {
 		t.Errorf("notes: %q, %v", got, err)
 	}
 }
@@ -170,7 +170,7 @@ func TestABaseOfAnotherHashIsIgnored(t *testing.T) {
 // leaving.
 func TestAReplayOfATakenTextWritesNothing(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nAlice's words.\n"
 	leaving := url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}, "leaving": {"1"}, "merge": {"1"}}
@@ -181,7 +181,7 @@ func TestAReplayOfATakenTextWritesNothing(t *testing.T) {
 	if w := saveDoorPost(sv, "bob", url.Values{"content": {bobs}, "file_hash": {mdtext.ContentHash(mine)}}); w.Code != http.StatusOK {
 		t.Fatalf("bob's save: %d %.300s", w.Code, w.Body.String())
 	}
-	if _, err := os.Stat(filepath.Join(wk.Pages.LeftDraftsDir(), "alice", "notes.taken")); err != nil {
+	if _, err := os.Stat(filepath.Join(wk.Pages.LeftDraftsDir(), "alice", "main", "notes.taken")); err != nil {
 		t.Errorf("the note is no file, lost at a restart: %v", err)
 	}
 	replay := url.Values{"replay": {"1"}}
@@ -192,10 +192,10 @@ func TestAReplayOfATakenTextWritesNothing(t *testing.T) {
 	if a := saveDoorAnswer(t, w); w.Code != http.StatusOK || a["taken"] != true || a["file_hash"] != mdtext.ContentHash(bobs) {
 		t.Errorf("alice's replay of a taken text: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != bobs {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != bobs {
 		t.Errorf("notes after the replay: %q, %v", got, err)
 	}
-	if _, ok := wk.Pages.DraftLeft("alice", "notes"); ok {
+	if _, ok := wk.Pages.DraftLeft("alice", "main/notes"); ok {
 		t.Error("the replay kept a left draft")
 	}
 	w = saveDoorPost(sv, "bob", replay)
@@ -214,7 +214,7 @@ func TestAReplayOfATakenTextWritesNothing(t *testing.T) {
 // refused auto-save.
 func TestEverySaveOnLeavingTakenIsNoted(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	for what, form := range map[string]url.Values{
 		"kept":    {"content": {"# Notes\n\nkept\n"}, "file_hash": {mdtext.ContentHash(text)}, "keep_left": {"1"}},
@@ -228,7 +228,7 @@ func TestEverySaveOnLeavingTakenIsNoted(t *testing.T) {
 	}
 	auto := "# Notes\n\nan auto-save refused\n"
 	saveDoorPost(sv, "alice", url.Values{"content": {auto}, "file_hash": {"0000"}})
-	if wk.Pages.Taken("alice", &pages.EditorSave{Slug: "notes", Text: auto, FileHash: "0000"}) {
+	if wk.Pages.Taken("alice", &pages.EditorSave{Slug: "main/notes", Text: auto, FileHash: "0000"}) {
 		t.Error("a refused auto-save noted")
 	}
 }
@@ -237,7 +237,7 @@ func TestEverySaveOnLeavingTakenIsNoted(t *testing.T) {
 // save on leaving as it went: written, 200; the copy is then no taken one.
 func TestASaveWhoseNoteCantBeWrittenStands(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	editSavesKeptNowhere(t, wk)
 	mine := "# Notes\n\nAlice's words.\n"
@@ -245,17 +245,17 @@ func TestASaveWhoseNoteCantBeWrittenStands(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), mdtext.ContentHash(mine)) {
 		t.Errorf("alice's save on leaving: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != mine {
 		t.Errorf("notes: %q, %v", got, err)
 	}
-	if wk.Pages.Taken("alice", &pages.EditorSave{Slug: "notes", Text: mine, FileHash: mdtext.ContentHash(text)}) {
+	if wk.Pages.Taken("alice", &pages.EditorSave{Slug: "main/notes", Text: mine, FileHash: mdtext.ContentHash(text)}) {
 		t.Error("noted")
 	}
 }
 
 // saveDoorTaken: the whole page's save form posts to notes.
 func saveDoorTaken(form url.Values) *pages.EditorSave {
-	return &pages.EditorSave{Slug: "notes", Text: form.Get("content"), FileHash: form.Get("file_hash")}
+	return &pages.EditorSave{Slug: "main/notes", Text: form.Get("content"), FileHash: form.Get("file_hash")}
 }
 
 // A save from an editor opened for another user than the signed-in one
@@ -268,12 +268,12 @@ func saveDoorTaken(form url.Values) *pages.EditorSave {
 // from before a deploy), are saved.
 func TestASaveFromAnotherUsersEditorIsRefused(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nAlice's words.\n"
 	h := mdtext.ContentHash(text)
 	done := func(user string, form url.Values) *httptest.ResponseRecorder {
-		return editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), user, "/edit/notes", "notes", form)
+		return editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), user, "/edit/main/notes", "main/notes", form)
 	}
 	saves := map[string]func(who string) url.Values{
 		"auto-save": func(who string) url.Values {
@@ -299,11 +299,11 @@ func TestASaveFromAnotherUsersEditorIsRefused(t *testing.T) {
 			if w.Code != http.StatusForbidden {
 				t.Errorf("bob posting %s for %q: %d %.300s", what, who, w.Code, w.Body.String())
 			}
-			if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != text {
+			if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != text {
 				t.Fatalf("%s for %q: notes %q, %v", what, who, got, err)
 			}
 			for _, u := range []string{"alice", "bob"} {
-				if _, ok := wk.Pages.DraftLeft(u, "notes"); ok {
+				if _, ok := wk.Pages.DraftLeft(u, "main/notes"); ok {
 					t.Errorf("%s for %q: a left draft of %s's", what, who, u)
 				}
 				if wk.Pages.Taken(u, saveDoorTaken(form(who))) {
@@ -318,7 +318,7 @@ func TestASaveFromAnotherUsersEditorIsRefused(t *testing.T) {
 	if w := saveDoorPost(sv, "alice", saves["auto-save"]("alice")); w.Code != http.StatusOK {
 		t.Errorf("alice's own auto-save: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != mine {
 		t.Errorf("notes after alice's auto-save: %q, %v", got, err)
 	}
 	unnamed := "# Notes\n\nBob's words.\n"
@@ -328,7 +328,7 @@ func TestASaveFromAnotherUsersEditorIsRefused(t *testing.T) {
 	if w := done("bob", url.Values{"content": {unnamed}, "file_hash": {mdtext.ContentHash(unnamed)}, "editor_user": {"bob"}}); w.Code != http.StatusFound {
 		t.Errorf("bob's own Done: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != unnamed {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != unnamed {
 		t.Errorf("notes after bob's saves: %q, %v", got, err)
 	}
 }
@@ -337,7 +337,7 @@ func TestASaveFromAnotherUsersEditorIsRefused(t *testing.T) {
 // visitor's session, refused under a user's.
 func TestAVisitorsEditorNamesNoOne(t *testing.T) {
 	post := func(user, named string) bool {
-		r := httptest.NewRequest("POST", "/api/save/notes", strings.NewReader(url.Values{"editor_user": {named}}.Encode()))
+		r := httptest.NewRequest("POST", "/api/save/main/notes", strings.NewReader(url.Values{"editor_user": {named}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		return refuseOtherUsersSave(httptest.NewRecorder(), withUser(r, user))
 	}
@@ -358,7 +358,7 @@ func TestARefusedEditorSaveSaysWhoIsNoLongerSignedIn(t *testing.T) {
 		{store.Visitor, "alice", "you’re no longer signed in as alice in this browser"},
 		{"bob", "", "someone has signed in in this browser since this editor was opened"},
 	} {
-		r := httptest.NewRequest("POST", "/api/save/notes", strings.NewReader(url.Values{"editor_user": {c.named}}.Encode()))
+		r := httptest.NewRequest("POST", "/api/save/main/notes", strings.NewReader(url.Values{"editor_user": {c.named}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 		if !refuseOtherUsersSave(w, withUser(r, c.user)) || !strings.HasPrefix(w.Body.String(), c.want) {
@@ -373,7 +373,7 @@ func TestARefusedEditorSaveSaysWhoIsNoLongerSignedIn(t *testing.T) {
 // hash, is saved (x again), never dropped as taken.
 func TestAReplayOfATextSavedOverSinceIsNotTaken(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	x := "# Notes\n\nAlice's words.\n"
 	if w := saveDoorPost(sv, "alice", url.Values{"content": {x}, "file_hash": {mdtext.ContentHash(text)}, "leaving": {"1"}}); w.Code != http.StatusOK {
@@ -387,7 +387,7 @@ func TestAReplayOfATextSavedOverSinceIsNotTaken(t *testing.T) {
 	if a := saveDoorAnswer(t, w); w.Code != http.StatusOK || a["taken"] != nil {
 		t.Errorf("the replay of x from x+foo: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != x {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != x {
 		t.Errorf("notes after the replay: %q, %v", got, err)
 	}
 }
@@ -396,14 +396,14 @@ func TestAReplayOfATextSavedOverSinceIsNotTaken(t *testing.T) {
 // editing, as a save on leaving does.
 func TestAReplayLeavesWhoIsEditing(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	now := wk.Store.Now()
 	alice, bob := &shared.Req{User: asker.User("alice")}, &shared.Req{User: asker.User("bob")}
 	for _, replay := range []string{"1", ""} {
-		wk.Pages.SeenEditing(alice, "notes", text, "", false, mdtext.ContentHash(text), "", now)
+		wk.Pages.SeenEditing(alice, "main/notes", text, "", false, mdtext.ContentHash(text), "", now)
 		saveDoorPost(sv, "alice", url.Values{"content": {text + "\nmore " + replay + "\n"}, "file_hash": {"0000"}, "leaving": {"1"}, "replay": {replay}})
-		if got := wk.Pages.IsEditingNow(bob, "notes", "alice", now); got != (replay == "1") {
+		if got := wk.Pages.IsEditingNow(bob, "main/notes", "alice", now); got != (replay == "1") {
 			t.Errorf("replay=%q: alice still editing: %v", replay, got)
 		}
 	}
@@ -451,10 +451,10 @@ func saveDoorKeptAgain(t *testing.T, wk *wiki.Wiki, sv *Server, form url.Values,
 	if a := saveDoorAnswer(t, w); w.Code != http.StatusConflict || a["taken"] != nil || a["left"] != true || a["file_hash"] != mdtext.ContentHash(text) {
 		t.Errorf("the replay onto the text it was sent from: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != text {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != text {
 		t.Errorf("notes after the replay: %q, %v", got, err)
 	}
-	if d, ok := wk.Pages.DraftLeft("alice", "notes"); !ok || d.Content != form.Get("content") || d.Base != text {
+	if d, ok := wk.Pages.DraftLeft("alice", "main/notes"); !ok || d.Content != form.Get("content") || d.Base != text {
 		t.Errorf("alice's left draft: %v %+v", ok, d)
 	}
 }
@@ -466,7 +466,7 @@ func saveDoorKeptAgain(t *testing.T, wk *wiki.Wiki, sv *Server, form url.Values,
 // as it is; never dropped as taken.
 func TestAReplayOfAnEditMadeAgainAfterARevertIsKeptAsADraft(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	x := url.Values{"content": {"# Notes\n\nAlice's words.\n"}, "file_hash": {mdtext.ContentHash(text)}, "leaving": {"1"}, "merge": {"1"}}
 	if w := saveDoorPost(sv, "alice", x); w.Code != http.StatusOK {
@@ -484,16 +484,16 @@ func TestAReplayOfAnEditMadeAgainAfterARevertIsKeptAsADraft(t *testing.T) {
 // with no draft.
 func TestAReplayOfAKeptLeftSaveIsKeptAgain(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": text})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	kept := url.Values{"content": {"# Notes\n\nkept\n"}, "file_hash": {mdtext.ContentHash(text)}, "keep_left": {"1"}}
 	if w := saveDoorPost(sv, "alice", kept); w.Code != http.StatusNoContent {
 		t.Fatalf("alice's keep_left: %d %.300s", w.Code, w.Body.String())
 	}
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		wk.Pages.DropDraft(ph, "alice", "notes", kept.Get("content"), "") // discarded
+		wk.Pages.DropDraft(ph, "alice", "main/notes", kept.Get("content"), "") // discarded
 	})
-	if _, ok := wk.Pages.DraftLeft("alice", "notes"); ok {
+	if _, ok := wk.Pages.DraftLeft("alice", "main/notes"); ok {
 		t.Fatal("the draft not discarded")
 	}
 	saveDoorKeptAgain(t, wk, sv, kept, text)
@@ -504,14 +504,14 @@ func TestAReplayOfAKeptLeftSaveIsKeptAgain(t *testing.T) {
 // none, so no banner could offer it; it makes the page again, as any
 // save on leaving, never dropped as taken.
 func TestAReplayOfANewPageMadeAgainAfterItsDeleteMakesIt(t *testing.T) {
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"other": "# Other\n"})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/other": "# Other\n"})
 	sv := web(wk)
 	x := url.Values{"content": {"# Notes\n\nAlice's words.\n"}, "leaving": {"1"}}
 	if w := saveDoorPost(sv, "alice", x); w.Code != http.StatusOK {
 		t.Fatalf("alice's new page on leaving: %d %.300s", w.Code, w.Body.String())
 	}
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.Pages.DeletePageOp(ph, asker.User("bob"), "notes", ""); err != nil {
+		if _, err := wk.Pages.DeletePageOp(ph, asker.User("bob"), "main/notes", ""); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -519,7 +519,7 @@ func TestAReplayOfANewPageMadeAgainAfterItsDeleteMakesIt(t *testing.T) {
 	if a := saveDoorAnswer(t, w); w.Code != http.StatusOK || a["taken"] != nil {
 		t.Errorf("the replay of the page made again: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != x.Get("content") {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != x.Get("content") {
 		t.Errorf("notes after the replay: %q, %v", got, err)
 	}
 }
@@ -527,9 +527,9 @@ func TestAReplayOfANewPageMadeAgainAfterItsDeleteMakesIt(t *testing.T) {
 // The editor's form names the user it was opened for (editor_user), so
 // Done's post and every save the editor builds from it carry the name.
 func TestTheEditorNamesWhomItWasOpenedFor(t *testing.T) {
-	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": "# Notes\n\nKept words.\n"})
 	sv := web(wk)
-	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	w := pageReadsGet(sv, sv.editPage, "/edit/main/notes", "main/notes")
 	if !strings.Contains(w.Body.String(), `<input type="hidden" name="editor_user" id="editor-user" value="alice">`) {
 		t.Errorf("editor: %d, no editor_user for alice in %.300s", w.Code, w.Body.String())
 	}

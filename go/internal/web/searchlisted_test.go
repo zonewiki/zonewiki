@@ -13,7 +13,7 @@ import (
 // modal's answer and the search page alike.
 func TestASearchWhosePagesCantBeListedFails(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"a": "# A\n\nalpha\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nalpha\n"})
 	sv := web(wk)
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()

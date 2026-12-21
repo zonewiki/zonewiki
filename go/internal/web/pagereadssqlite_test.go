@@ -49,13 +49,13 @@ func pageReadsGet(sv *Server, h func(http.ResponseWriter, *http.Request), target
 // not as a new page (whose save over it would be the page's text lost),
 // nor refused as a bad name for having no file.
 func TestOnSQLiteAPageOpensInTheEditorWithItsText(t *testing.T) {
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": "# Notes\n\nKept words.\n"})
 	sv := web(wk)
-	w := pageReadsGet(sv, sv.viewPage, "/page/notes", "notes")
+	w := pageReadsGet(sv, sv.viewPage, "/page/main/notes", "main/notes")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Kept words.") {
 		t.Errorf("view: %d %.300s", w.Code, w.Body.String())
 	}
-	w = pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	w = pageReadsGet(sv, sv.editPage, "/edit/main/notes", "main/notes")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Kept words.") {
 		t.Errorf("editor: %d %.300s", w.Code, w.Body.String())
 	}
@@ -78,9 +78,9 @@ func pageReadsSQLiteHash(body string) string {
 // would write over the page's text.
 func TestOnSQLiteTheEditorOfAPageIsNeverANewOnes(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
+	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": text})
 	sv := web(wk)
-	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	w := pageReadsGet(sv, sv.editPage, "/edit/main/notes", "main/notes")
 	if w.Code != http.StatusOK {
 		t.Fatalf("editor: %d %.300s", w.Code, w.Body.String())
 	}
@@ -95,22 +95,22 @@ func TestOnSQLiteTheEditorOfAPageIsNeverANewOnes(t *testing.T) {
 // On a SQLite wiki a save from the editor over a page changed since it
 // was opened (by hand) is refused as a conflict, the hand's text kept.
 func TestOnSQLiteASaveOverAPageChangedSinceIsRefused(t *testing.T) {
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": "# Notes\n\nKept words.\n"})
 	sv := web(wk)
-	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	w := pageReadsGet(sv, sv.editPage, "/edit/main/notes", "main/notes")
 	hash := pageReadsSQLiteHash(w.Body.String())
 	bobs := "# Notes\n\nBob's words.\n"
-	wikitest.ByHand(t, wk, "notes.md", &bobs)
+	wikitest.ByHand(t, wk, "main/notes.md", &bobs)
 	form := url.Values{"content": {"# Notes\n\nAlice's words.\n"}, "file_hash": {hash}}
-	r := withUser(httptest.NewRequest("POST", "/api/save/notes", strings.NewReader(form.Encode())), "alice")
+	r := withUser(httptest.NewRequest("POST", "/api/save/main/notes", strings.NewReader(form.Encode())), "alice")
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.SetPathValue("slug", "notes")
+	r.SetPathValue("slug", "main/notes")
 	w = httptest.NewRecorder()
 	underPagesLock(sv, sv.apiSave)(w, r)
 	if w.Code != http.StatusConflict {
 		t.Errorf("the save over the hand's change: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != bobs {
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != bobs {
 		t.Errorf("notes after the save: %q, %v", got, err)
 	}
 }
@@ -119,26 +119,26 @@ func TestOnSQLiteASaveOverAPageChangedSinceIsRefused(t *testing.T) {
 // page's name: offered on that page's editor to its own user, never on
 // another page's, never to another user; none is kept under no name.
 func TestOnSQLiteTheEditorOffersItsUsersDraftOfThatPage(t *testing.T) {
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n", "other": "# Other\n"})
+	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": "# Notes\n\nKept words.\n", "main/other": "# Other\n"})
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if err := wk.Pages.LeaveDraft(ph, "alice", "", "# Other\n\nDraft of no page.\n", ""); err == nil {
 			t.Error("a draft of no page's name said kept")
 		}
-		if err := wk.Pages.LeaveDraft(ph, "alice", "notes", "# Notes\n\nAlice's draft.\n", "# Notes\n\nKept words.\n"); err != nil {
+		if err := wk.Pages.LeaveDraft(ph, "alice", "main/notes", "# Notes\n\nAlice's draft.\n", "# Notes\n\nKept words.\n"); err != nil {
 			t.Fatal(err)
 		}
 	})
 	sv := web(wk)
-	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	w := pageReadsGet(sv, sv.editPage, "/edit/main/notes", "main/notes")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Alice&#39;s draft.") {
 		t.Errorf("alice's editor of notes: %d, offers her draft: %v", w.Code, strings.Contains(w.Body.String(), "Alice&#39;s draft."))
 	}
-	w = pageReadsGet(sv, sv.editPage, "/edit/other", "other")
+	w = pageReadsGet(sv, sv.editPage, "/edit/main/other", "main/other")
 	if strings.Contains(w.Body.String(), "Alice&#39;s draft.") || strings.Contains(w.Body.String(), "Draft of no page.") {
 		t.Errorf("another page's editor offers a draft not its own: %.300s", w.Body.String())
 	}
-	r := withUser(httptest.NewRequest("GET", "/edit/notes", nil), "bob")
-	r.SetPathValue("slug", "notes")
+	r := withUser(httptest.NewRequest("GET", "/edit/main/notes", nil), "bob")
+	r.SetPathValue("slug", "main/notes")
 	w = httptest.NewRecorder()
 	sv.editPage(w, r)
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Alice&#39;s draft.") {
@@ -152,13 +152,13 @@ func TestOnSQLiteTheEditorOffersItsUsersDraftOfThatPage(t *testing.T) {
 // changes)"); another user's private page answers as one that isn't
 // there, a 404 alike, on either store.
 func TestOnBothStoresAPagesUncommittedDiffIsAskedOfTheStore(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"notes": "# Notes\n\nKept words.\n", layouttest.Own("bob", "diary"): "# Diary\n\nBob's secret.\n"}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"main/notes": "# Notes\n\nKept words.\n", layouttest.Own("bob", "diary"): "# Diary\n\nBob's secret.\n"}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/notes", "notes"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "(no changes)") {
+		if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/main/notes", "main/notes"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "(no changes)") {
 			t.Errorf("notes: %d %.300s", w.Code, w.Body.String())
 		}
-		gone := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/gone", "gone")
-		bobs := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/spaces/~/bob/diary", layouttest.Own("bob", "diary"))
+		gone := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/main/gone", "main/gone")
+		bobs := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/"+layouttest.Own("bob", "diary"), layouttest.Own("bob", "diary"))
 		if gone.Code != http.StatusNotFound || bobs.Code != gone.Code || bobs.Body.String() != gone.Body.String() {
 			t.Errorf("bob's diary to alice: %d %.300q; a page that isn't there: %d %.300q", bobs.Code, bobs.Body.String(), gone.Code, gone.Body.String())
 		}

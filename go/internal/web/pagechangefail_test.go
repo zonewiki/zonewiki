@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -17,19 +18,16 @@ func TestLastChangedKeepsNoFailedAnswer(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	wikitest.WritePage(t, wk, "p.md") // never committed
+	storetest.GitOn(t, wk.Store)
+	path := filepath.Join(wk.Store.Cfg.Data, "main/p.md")
+	wikitest.WritePage(t, wk, "main/p.md") // never committed
 	sv := web(wk)
 	realPath := os.Getenv("PATH")
 	wikitest.FailingGit(t, "status")
-	sv.lastChanged("p", path, "P")
+	sv.lastChanged("main/p", path, "P")
 	t.Setenv("PATH", realPath)
 	before := sv.changeLookups.Load()
-	if _, commit := sv.lastChanged("p", path, "P"); commit == nil || sv.changeLookups.Load()-before != 1 {
+	if _, commit := sv.lastChanged("main/p", path, "P"); commit == nil || sv.changeLookups.Load()-before != 1 {
 		t.Errorf("after a failed status: %v, asked %d", commit, sv.changeLookups.Load()-before)
 	}
 }

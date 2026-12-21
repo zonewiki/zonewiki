@@ -47,7 +47,7 @@ func TestRequireEmailGate(t *testing.T) {
 			t.Errorf("%s %s held: %d", c.method, c.target, w.Code)
 		}
 	}
-	for _, target := range []string{"/page/index", "/assistant"} {
+	for _, target := range []string{"/page/main/index", "/assistant"} {
 		if w := do(as("HEAD", target, "alice")); w.Code != http.StatusFound {
 			t.Errorf("HEAD %s: %d", target, w.Code)
 		}
@@ -69,7 +69,7 @@ func TestRequireEmailGate(t *testing.T) {
 	if w := do(token); w.Code != http.StatusTeapot {
 		t.Errorf("an MCP token's request: %d", w.Code)
 	}
-	if w := do(httptest.NewRequest("GET", "/page/index", nil)); w.Code != http.StatusTeapot {
+	if w := do(httptest.NewRequest("GET", "/page/main/index", nil)); w.Code != http.StatusTeapot {
 		t.Errorf("no user: %d", w.Code)
 	}
 	wk.Store.Cfg.Mail.Spool = false
