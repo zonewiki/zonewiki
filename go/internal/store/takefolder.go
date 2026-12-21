@@ -56,6 +56,10 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	return err
 }
 
+// stepScanRead: a scan has read the folders and not yet put what it
+// read (scanStores): a test's write there makes a store meanwhile.
+const stepScanRead Step = "scan-read"
+
 // errNotScanned: why a wiki kept in a store per space refuses every read
 // and write between TakeFolder and its first scan (scanStores).
 var errNotScanned = errors.New("the wiki's stores aren't read yet: they are read from its folders once its settings are in effect")
@@ -168,7 +172,8 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // key), and where the registry itself can't be read the table is kept
 // as it was. A table changed drops the pages opened on the one before (a
 // store become unopenable reads and lands no more); a scan the folder
-// was taken again or a store made during (gen) writes nothing. One scan at a time
+// was taken again or a store made during (gen) puts nothing and reads
+// again (scanTries). One scan at a time
 // (scanMu), each reading the settings in effect once it runs, so the
 // table is that of the last settings change, never an older scan's put
 // over a newer one's. A store a later scan finds openable that wasn't
@@ -178,19 +183,39 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 func (st *Store) scanStores() (noOnes []string, err error) {
 	st.scanMu.Lock()
 	defer st.scanMu.Unlock()
-	at, ok := st.scanBegins()
-	if !ok {
-		return nil, nil
+	for try := 1; ; try++ {
+		at, ok := st.scanBegins()
+		if !ok {
+			return nil, nil
+		}
+		read := storesOnDisk(at, st.Settings())
+		if st.Steps != nil {
+			_ = st.Steps(stepScanRead, Landing{}) // a test's write meanwhile; a scan has no stop
+		}
+		for _, key := range opening(at, read) { // before the put: none is served before it is set up
+			st.repoOf(key).foundSetUp()
+		}
+		err := st.scanPut(at, read)
+		switch {
+		case errors.Is(err, errTableChanged) && try < scanTries:
+			continue // read again: the settings in effect now, the table as it is now
+		case err != nil:
+			return nil, err
+		}
+		return read.noOnes, nil
 	}
-	read := storesOnDisk(at, st.Settings())
-	for _, key := range opening(at, read) { // before the put: none is served before it is set up
-		st.repoOf(key).foundSetUp()
-	}
-	if err := st.scanPut(at, read); err != nil {
-		return nil, err
-	}
-	return read.noOnes, nil
 }
+
+// scanTries: how often scanStores reads the folders when the table
+// changed while it read them (errTableChanged: a store made on its
+// first write, the folder taken again), before it gives up and says so.
+// Each change is a store made or a folder taken, so a few reads suffice.
+const scanTries = 5
+
+// errTableChanged: why a scan put nothing: the table changed while it
+// read (its gen); scanStores reads again.
+var errTableChanged = errors.New("the table of the wiki's stores changed while they were read (the folder taken again, " +
+	"a store made, or a store found without its repository): what was read is put nowhere")
 
 // rescanStores: the wiki's stores read again from its folders by the
 // settings now in effect (scanStores), after every change of them
@@ -260,8 +285,7 @@ func (st *Store) scanPut(at scanStart, read scanRead) error {
 	changed := false
 	switch {
 	case st.repos.gen != at.gen:
-		err = errors.New("the table of the wiki's stores changed while they were read (the folder taken again, " +
-			"a store made, or a store found without its repository): what was read is put nowhere")
+		err = errTableChanged
 	case err != nil && (read.whole || !at.served):
 		if st.repos.refused != nil {
 			st.repos.refused = err
