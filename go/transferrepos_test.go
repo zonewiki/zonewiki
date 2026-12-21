@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // transferReposTree: a folder with the given files, HEAD naming a branch.
@@ -26,12 +27,12 @@ func transferReposTree(t *testing.T, names ...string) string {
 	return dir
 }
 
-// An export takes the users' files of the wiki's one repository from
-// where Zonewiki keeps them today (.zone/watch/, .zone/seen/), into the
-// archive's wiki/.zone/: nothing a user kept is lost on the way to
+// An export takes the users' files from where Zonewiki keeps them today
+// (.zone/watch/, .zone/seen/), into the archive's wiki/.zone/, beside the
+// stores' repositories: nothing a user kept is lost on the way to
 // repositories a space.
 func TestTransferReposUsersFilesFromWhereTheyAre(t *testing.T) {
-	wk := importFolder(t)
+	wk := wikitest.New(t, nil)
 	data := wk.Store.Cfg.Data
 	for _, name := range []string{".zone/watch/alice.json", ".zone/seen/alice.json", ".zone/watch/bob.json"} {
 		p := filepath.Join(data, filepath.FromSlash(name))
@@ -42,15 +43,8 @@ func TestTransferReposUsersFilesFromWhereTheyAre(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	repos, err := exportRepos(wk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(repos) != 1 || repos[0].folder != "" || repos[0].dir != data {
-		t.Fatalf("repos = %+v", repos)
-	}
 	clone := t.TempDir()
-	if n, err := exportUserFiles(wk, filepath.Join(clone, repos[0].folder), []string{"alice", "bob"}); err != nil || n != 2 {
+	if n, err := exportUserFiles(wk, clone, []string{"alice", "bob"}); err != nil || n != 2 {
 		t.Fatalf("%d users' files: %v", n, err)
 	}
 	for _, name := range []string{".zone/watch/alice.json", ".zone/seen/alice.json", ".zone/watch/bob.json"} {

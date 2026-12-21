@@ -83,7 +83,7 @@ func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
 // A folder an import didn't finish in is emptied, what the import left
 // beside its stage too, and a new stage made.
 func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
-	wk := importFolder(t, store.ImportDirName+"/archive/", "page.md", ".git/")
+	wk := importFolder(t, store.ImportDirName+"/archive/", "main/", "main/page.md", "main/.git/")
 	var said bytes.Buffer
 	r := &importRun{stderr: &said}
 	if err := r.makeStage(wk); err != nil {

@@ -9,40 +9,44 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 	"zonewiki/internal/wikiarchive"
 )
 
-// transferR6Wiki: a wiki with a page in main/ and one in dev/, on one
-// store or, split, on the stores main and dev (Data/main, Data/dev, each
-// its repository), set up. Skipped without git, or on another store.
+// transferR6Wiki: a wiki with a page in main/ and one in dev/, on the
+// stores main and dev (Data/main, Data/dev, each its repository) where
+// split, else on one store (the old layout's, onestore-tests.md), set
+// up. Skipped without git, or on another store.
 func transferR6Wiki(t *testing.T, split bool) *wiki.Wiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	if split {
-		wikitest.OnSpaceStores(t, wk, "main", "dev")
-		transferR6Format4(t, wk)
-	} else {
+	if !split {
 		wikitest.OnDiskOnly(t, "git repositories")
+		wk.Store.Cfg.Caps.History = true
+		if err := wk.Store.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		return wk
 	}
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	transferR6Dev(t, wk)
+	storetest.GitOn(t, wk.Store)
 	return wk
 }
 
-// transferR6Format4: wk's folder in format 4, dev a made space: an
-// export takes it as the start does (TakeFolder), main and dev its
-// stores.
-func transferR6Format4(t *testing.T, wk *wiki.Wiki) {
+// transferR6Dev: dev a made space of wk (its space's file), its stores
+// read again by it: an export takes it as the start does (TakeFolder),
+// main and dev its stores.
+func transferR6Dev(t *testing.T, wk *wiki.Wiki) {
 	t.Helper()
-	transferSpacesWrite(t, wk.Store.Cfg.Data, map[string]string{store.FormatFileName: "4\n", people.SpaceFileName("dev"): "title = Dev\n"})
-	transferReposListed(t, wk.Store.Cfg.Data, "main", "dev")
+	transferSpacesWrite(t, wk.Store.Cfg.Data, map[string]string{people.SpaceFileName("dev"): "title = Dev\n"})
+	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // transferReposListed: keys on the list of the repositories Zonewiki
@@ -111,7 +115,7 @@ func TestTransferR6OneStoreExportsTheTopRepository(t *testing.T) {
 func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
 	wk := transferR6Wiki(t, true)
 	data := wk.Store.Cfg.Data
-	want := []exportRepo{{folder: "main", dir: filepath.Join(data, "main"), key: "main"}, {folder: "dev", dir: filepath.Join(data, "dev"), key: "dev"}}
+	want := []exportRepo{{folder: "dev", dir: filepath.Join(data, "dev"), key: "dev"}, {folder: "main", dir: filepath.Join(data, "main"), key: "main"}} // as the stores are read, by key
 	if got, err := exportRepos(wk); err != nil || !slices.Equal(got, want) {
 		t.Errorf("exportRepos: %+v, want %+v", got, want)
 	}
@@ -174,9 +178,9 @@ func TestTransferR6AStoreWithoutItsRepositoryRefusesTheExport(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev")
-	transferR6Format4(t, wk)
+	transferR6Dev(t, wk)
 	data := wk.Store.Cfg.Data
+	transferReposListed(t, data, "dev")
 	if out, err := exec.Command("git", "init", "-q", filepath.Join(data, "main")).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}

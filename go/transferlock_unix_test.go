@@ -23,7 +23,10 @@ func TestAnImportBesideARunningZonewikiIsRefused(t *testing.T) {
 		t.Skip("no git")
 	}
 	data := t.TempDir()
-	page := filepath.Join(data, "page.md")
+	page := filepath.Join(data, "main", "page.md")
+	if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(page, []byte("# Page\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +68,7 @@ func TestAnImportMovesInUnderTheSettingsLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wiki = filepath.Join(r.stage, "wiki")
-	for rel, text := range map[string]string{".zone/config": "locale = de-AT\n", ".zone/spaces/dev": "members = alice:owns\n", "page.md": "# Page\n", ".git/HEAD": "x\n"} {
+	for rel, text := range map[string]string{".zone/config": "locale = de-AT\n", ".zone/spaces/dev": "members = alice:owns\n", "main/page.md": "# Page\n", "main/.git/HEAD": "x\n"} {
 		p := filepath.Join(r.wiki, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
@@ -86,14 +89,14 @@ func TestAnImportMovesInUnderTheSettingsLock(t *testing.T) {
 		t.Fatalf("moved in under another's settings lock: %v", err)
 	case <-time.After(100 * time.Millisecond):
 	}
-	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "page.md")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "main", "page.md")); err == nil {
 		t.Error("a page moved in under another's settings lock")
 	}
 	h.Unlock()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{".zone/config", ".zone/spaces/dev", ".zone/config.lock", "page.md", ".git/HEAD"} {
+	for _, rel := range []string{".zone/config", ".zone/spaces/dev", ".zone/config.lock", "main/page.md", "main/.git/HEAD"} {
 		if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("%s after the move: %v", rel, err)
 		}
@@ -113,7 +116,7 @@ func TestAnImportRefusesWhatWasWrittenBesideIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wiki = filepath.Join(r.stage, "wiki")
-	for rel, text := range map[string]string{".zone/config": "locale = de-AT\n", "page.md": "# Page\n", ".git/HEAD": "x\n"} {
+	for rel, text := range map[string]string{".zone/config": "locale = de-AT\n", "main/page.md": "# Page\n", "main/.git/HEAD": "x\n"} {
 		p := filepath.Join(r.wiki, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
@@ -136,7 +139,7 @@ func TestAnImportRefusesWhatWasWrittenBesideIt(t *testing.T) {
 	if b, _ := os.ReadFile(config); string(b) != "[user bob]\n" {
 		t.Errorf("the command's file is now %q", b)
 	}
-	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "page.md")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "main", "page.md")); err == nil {
 		t.Error("a page moved in beside the command's file")
 	}
 }

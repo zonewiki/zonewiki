@@ -9,32 +9,28 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
-// transferOwnerWiki: a wiki's folder with a repository whose config runs a
-// command (core.fsmonitor) that leaves a mark, both given to another user
-// than the test's, and back at the end; skips where it can't (not root).
-// Returns the folder and the mark's path.
+// transferOwnerWiki: a wiki's folder whose main space's repository has a
+// config that runs a command (core.fsmonitor) leaving a mark, the folder,
+// main's and its .git given to another user than the test's, and back at
+// the end; skips where it can't (not root). Returns the folder and the
+// mark's path.
 func transferOwnerWiki(t *testing.T) (string, string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	dir := t.TempDir()
-	data, mark := filepath.Join(dir, "wiki"), filepath.Join(dir, "mark")
-	if err := os.Mkdir(data, 0o777); err != nil {
-		t.Fatal(err)
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n"})
+	storetest.GitOn(t, wk.Store)
+	data, mark := wk.Store.Cfg.Data, filepath.Join(t.TempDir(), "mark")
+	if r := storetest.GitIn(t, wk.Store, "main", "config", "core.fsmonitor", "touch "+mark+"; false"); r.Code != 0 {
+		t.Fatalf("git config: %d %s", r.Code, r.Stderr)
 	}
-	if err := os.WriteFile(filepath.Join(data, "a.md"), []byte("# A\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"init", "-q"}, {"config", "core.fsmonitor", "touch " + mark + "; false"}} {
-		if out, err := exec.Command("git", append([]string{"-C", data}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v %s", args, err, out)
-		}
-	}
-	for _, p := range []string{data, filepath.Join(data, ".git")} {
+	for _, p := range []string{data, filepath.Join(data, "main"), filepath.Join(data, "main", ".git")} {
 		if err := os.Lchown(p, 54321, -1); err != nil {
 			t.Skipf("can't give a file to another user: %v", err)
 		}
