@@ -32,13 +32,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends nodejs curl ca-
 # (hook.<name>.command, git 2.54 on) with hook.<event>.enabled=false (2.55
 # on), and the tests of that skip on a git without them, so on 2.43 they
 # never ran in CI. The build fails on a git older than 2.55, so the image
-# can't quietly go back. The PPA's signing key is fetched by its full
-# fingerprint (Launchpad's API names it) and checked against it before apt
-# trusts it. Nothing pins the PPA's version: a rebuild of this layer takes
-# its newest. Ubuntu's git-man, liberror-perl and the like come with it.
+# can't quietly go back. The PPA's signing key is kept beside this file
+# (git-core-ppa.asc, from keyserver.ubuntu.com by the fingerprint Launchpad's
+# API names) and checked against its fingerprint before apt trusts it.
+# Nothing pins the PPA's version: a rebuild of this layer takes its newest
+# (docs/spec/security.md, What builds Zonewiki is named by hash).
 ARG GIT_PPA_FINGERPRINT=F911AB184317630C59970973E363C90F8F1B6217
+COPY git-core-ppa.asc /tmp/git-core.asc
 RUN install -d -m 755 /etc/apt/keyrings \
- && curl -sSfL -o /tmp/git-core.asc "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x${GIT_PPA_FINGERPRINT}" \
  && got=$(gpg --show-keys --with-colons /tmp/git-core.asc | awk -F: '$1 == "fpr" { print $10 }') \
  && if [ "$got" != "$GIT_PPA_FINGERPRINT" ]; then echo "git-core PPA key: got $got, want $GIT_PPA_FINGERPRINT" >&2; exit 1; fi \
  && gpg --dearmor -o /etc/apt/keyrings/git-core.gpg /tmp/git-core.asc && rm /tmp/git-core.asc \

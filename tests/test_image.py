@@ -507,7 +507,8 @@ def test_the_tools_that_answer_questions_are_pinned():
     assert 'GOBIN=/usr/local/bin ' in TOOLS
     assert 'go install -modcacherw "golang.org/x/tools/gopls@v${GOPLS_VERSION}"' in TOOLS
     assert "GOTOOLCHAIN=local" in TOOLS[:TOOLS.index("ARG GOPLS_VERSION")]
-    first_copy = TOOLS.index("\nCOPY ")
+    # The git-core PPA's key alone is copied in earlier: it changes with the key.
+    first_copy = TOOLS.index("\nCOPY ", TOOLS.index("\nCOPY git-core-ppa.asc ") + 1)
     assert TOOLS.index("ARG AST_GREP_VERSION") < first_copy and TOOLS.index("ARG GOPLS_VERSION") < first_copy
 
 
@@ -534,3 +535,20 @@ def test_eslint_and_tsc_are_installed_as_the_lock_file_says():
         if name:   # "" is this folder itself
             assert package["integrity"].startswith("sha512-"), name
             assert package["resolved"].startswith("https://registry.npmjs.org/"), name
+
+
+def test_the_tools_images_git_is_the_ppas_checked_and_new_enough():
+    # git from the git-core PPA, unpinned (docs/spec/security.md): apt trusts
+    # it only through the key kept in the repo, checked against its
+    # fingerprint first; and the build fails on a git older than 2.55, whose
+    # config-based hooks the Go tests turn off (on an older git they skip).
+    fpr = args(TOOLS)["GIT_PPA_FINGERPRINT"]
+    assert re.fullmatch(r"[0-9A-F]{40}", fpr)
+    key = (REPO / "git-core-ppa.asc").read_text(encoding="utf-8")
+    assert key.startswith("-----BEGIN PGP PUBLIC KEY BLOCK-----")
+    assert "COPY git-core-ppa.asc /tmp/git-core.asc" in TOOLS
+    assert 'if [ "$got" != "$GIT_PPA_FINGERPRINT" ]; then' in TOOLS
+    assert "Signed-By: /etc/apt/keyrings/git-core.gpg" in TOOLS
+    assert TOOLS.index('"$GIT_PPA_FINGERPRINT" ]') < TOOLS.index("gpg --dearmor") < TOOLS.index("install -y --no-install-recommends git")
+    assert 'dpkg --compare-versions "$v" ge 2.55' in TOOLS
+    assert "/pks/lookup" not in TOOLS   # the key isn't fetched at build time

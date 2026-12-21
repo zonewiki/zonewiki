@@ -1279,8 +1279,11 @@ So what builds Zonewiki is named by hash:
   **ESLint and TypeScript** (its type check alone), which only read the browser's code in the tools image, by `tests/eslint/package-lock.json` (each package's version and hash, installed with `npm ci --ignore-scripts`).
   Nothing else runs the model: the binary does, in Go (Running the model in `docs/spec/search.md`), so no runtime or native library is downloaded, linked or loaded.
 
-One thing is not: on GitHub `docker/setup-buildx-action` (pinned by its commit) starts BuildKit from the `moby/buildkit` image by its tag (`buildx-stable-1`, its default).
+Two things are not.
+On GitHub `docker/setup-buildx-action` (pinned by its commit) starts BuildKit from the `moby/buildkit` image by its tag (`buildx-stable-1`, its default).
 So the builder of the published image is named by tag, not by hash.
+And the tools image (which builds the release binaries) takes git from the git-core PPA (Launchpad's `~git-core/ppa`, a third party's), its newest at each uncached build, unpinned: Ubuntu's git is 2.43, without the config-based hooks whose turning off the tests check (they need 2.55 or later, and the build fails on an older one).
+The PPA is trusted through its signing key, kept in the repo (`git-core-ppa.asc`) and checked against its fingerprint in `Containerfile.tools` before apt trusts it; its packages are not named by version or hash.
 
 The release binaries are built in the tools image with its pinned Go (Release binaries in `docs/spec/deployment.md`), and their sums are published beside them (`SHA256SUMS`).
 The job attaches them with the runner's own `gh`, GitHub's tool on GitHub's runner image, which no workflow pins, rather than with another party's action.
@@ -1297,7 +1300,7 @@ Read this before adding or updating a dependency, a vendored library, the model 
 Beside them the SQLite store's driver, `modernc.org/sqlite` (SQLite in Go, no cgo), with the modules it needs and `modernc.org/libc` at the version the driver's own `go.mod` names: only a build with the tag `sqlitestore` links them, so the released binaries are the same bytes as without them in `go.mod`.
 `TestOnlyTheTaggedBuildHasTheDriver` keeps the driver's and the store's imports in the tagged files, and `scripts/released-modules.sh` fails a release binary (and `./run.sh test`'s plain build) whose `go version -m` names a module but goldmark, x/text and x/sys; the notices in `THIRD_PARTY_LICENSES` are for those three.
 Nothing else; add a dependency only when it clearly pays for itself.
-**Everything is pinned to an exact version** (`go.sum` checks the modules; the Containerfiles pin Go, gitleaks, ast-grep and the model by version and SHA-256, and gopls by version, its modules checked by Go's checksum database; `tests/test_image.py` checks that they agree): to update,
+**Everything is pinned to an exact version** but the tools image's git (What builds Zonewiki is named by hash, above) (`go.sum` checks the modules; the Containerfiles pin Go, gitleaks, ast-grep and the model by version and SHA-256, and gopls by version, its modules checked by Go's checksum database; `tests/test_image.py` checks that they agree): to update,
 raise a version,
 run `./run.sh test` and `./run.sh e2e`,
 and commit the new pins.
