@@ -1251,8 +1251,10 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	if err != nil || !filepath.IsLocal(inGarden) {
 		t.Fatalf("the closed task file %s is not garden's: %v", file, err)
 	}
-	if mine := spacesGitIn(t, wk, "garden", "log", "--author=alice", "--grep=^Rename", "--format=%s", "--name-only"); strings.Contains(mine, filepath.ToSlash(inGarden)) {
-		t.Errorf("the renamer's commit holds the closed task file:\n%s", mine)
+	if store.OpenerInUse() == nil { // git's author: only git has it
+		if by := spacesGitIn(t, wk, "garden", "log", "-1", "--format=%an", "--", filepath.ToSlash(inGarden)); by != "Zonewiki" {
+			t.Errorf("the closed task file's link was committed by %q, want Zonewiki", by)
+		}
 	}
 	if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
 		t.Fatal(err)

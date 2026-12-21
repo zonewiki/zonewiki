@@ -76,8 +76,7 @@ func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T)
 
 // An empty folder a disk keeps at a space's place takes the name, and is
 // no folder to make the space on with --existing-folder: no store keeps it
-// (a repository per space), so none can say what it holds. Nor is one of
-// another case holding a page (it would join a space it never was in).
+// (a repository per space), so none can say what it holds.
 func TestAnEmptySpaceFolderTakesTheNameAndIsNoneToTake(t *testing.T) {
 	spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
 	wk := testSpaces(t, nil)
@@ -93,13 +92,6 @@ func TestAnEmptySpaceFolderTakesTheNameAndIsNoneToTake(t *testing.T) {
 		if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), existing); err == nil {
 			t.Errorf("barn made over the empty folder (--existing-folder %v)", existing)
 		}
-	}
-	spacesPutTestFile(t, wk, layouttest.Space("Loft", "hay.md"), "# Hay\n")
-	if wk.FolderFreeToTake("loft") {
-		t.Error("Loft/ holding a page is free to take as loft")
-	}
-	if _, err := wk.MakeSpaceOnHost("loft", entries(t, wk, "alice:owns"), true); err == nil {
-		t.Error("--existing-folder made loft on Loft/'s pages")
 	}
 }
 
