@@ -71,7 +71,7 @@ class TestSemanticStatus:
 class TestHybridSearch:
     def test_semantic_only_hit_with_section_excerpt(self, client, semantic):
         results = _search(client, "car repair")
-        assert results[0]["slug"] == "golf"
+        assert results[0]["slug"] == "main/golf"
         assert results[0]["excerpt"].startswith("Werkstatt")
         assert results[0]["href"] == "/page/main/golf#werkstatt"   # its most similar section
 
@@ -83,8 +83,8 @@ class TestHybridSearch:
         write_page(wiki_dir, "main/zz-car", "# Car notes\n\nWerkstatt, Mechaniker, golf.\n")
         semantic.sync()
         slugs = [r["slug"] for r in _search(client, "where is the golf")]
-        assert set(slugs) == {"golf", "sport", "zz-car"}
-        assert slugs[-1] == "sport"
+        assert set(slugs) == {"main/golf", "main/sport", "main/zz-car"}
+        assert slugs[-1] == "main/sport"
 
     def test_a_short_query_lists_the_pages_with_its_words_first(self, client, semantic, wiki_dir, monkeypatch):
         # "garage" is as close to "golf" in meaning as a page gets and never
@@ -96,7 +96,7 @@ class TestHybridSearch:
         write_page(wiki_dir, "main/garage", "# Garage\n\nWerkstatt, Mechaniker, Bremsen, repair.\n")
         semantic.sync()
         slugs = [r["slug"] for r in _search(client, "golf")]
-        assert set(slugs[:-1]) == {"golf", "sport-a", "sport-b", "sport-c"} and slugs[-1] == "garage"
+        assert set(slugs[:-1]) == {"main/golf", "main/sport-a", "main/sport-b", "main/sport-c"} and slugs[-1] == "main/garage"
         monkeypatch.setattr(settings, "SEMANTIC", None)
         assert [r["slug"] for r in _search(client, "golf")] == slugs[:-1]
 
@@ -107,7 +107,7 @@ class TestHybridSearch:
         write_page(wiki_dir, "main/garage", "# Garage\n\nWerkstatt, Mechaniker, Bremsen, repair.\n")
         semantic.sync()
         slugs = [r["slug"] for r in _search(client, "golf termin")]
-        assert slugs[0] == "golf" and slugs.index("garage") < slugs.index("sport")
+        assert slugs[0] == "main/golf" and slugs.index("main/garage") < slugs.index("main/sport")
 
     def test_a_lookup_drops_weak_guesses_after_its_word_matches(self, client, wiki_dir, monkeypatch):
         # "half" is about cars and money alike (0.89 similar to "golf"),
@@ -119,11 +119,11 @@ class TestHybridSearch:
         idx = make_index(lookup_min_score=0.95)
         idx.sync()
         monkeypatch.setattr(settings, "SEMANTIC", idx)
-        assert [r["slug"] for r in _search(client, "golf")] == ["golf", "garage"]
+        assert [r["slug"] for r in _search(client, "golf")] == ["main/golf", "main/garage"]
         # A word no page has: meaning is all there is, the search floor decides.
-        assert {r["slug"] for r in _search(client, "car")} == {"golf", "garage", "half"}
+        assert {r["slug"] for r in _search(client, "car")} == {"main/golf", "main/garage", "main/half"}
         # A question isn't a lookup.
-        assert "half" in [r["slug"] for r in _search(client, "where is the golf")]
+        assert "main/half" in [r["slug"] for r in _search(client, "where is the golf")]
 
     def test_nonsense_finds_nothing(self, client, semantic):
         assert _search(client, "xqzt blorf") == []
@@ -132,16 +132,16 @@ class TestHybridSearch:
         client.post("/api/tasks", json={"title": "Call the mechaniker"}, headers=HOST)
         results = _search(client, "mechaniker")
         assert any(r.get("type") == "task" for r in results)
-        assert any(r["slug"] == "golf" for r in results)
+        assert any(r["slug"] == "main/golf" for r in results)
 
     def test_deleted_page_not_returned_before_resync(self, client, semantic, wiki_dir):
-        (wiki_dir / "golf.md").unlink()
-        assert all(r["slug"] != "golf" for r in _search(client, "car repair"))
+        (wiki_dir / "main/golf.md").unlink()
+        assert all(r["slug"] != "main/golf" for r in _search(client, "car repair"))
 
     def test_without_semantic_keywords_only(self, client, semantic, monkeypatch):
         monkeypatch.setattr(settings, "SEMANTIC", None)
         assert _search(client, "car repair") == []
-        assert _search(client, "werkstatt")[0]["slug"] == "golf"
+        assert _search(client, "werkstatt")[0]["slug"] == "main/golf"
 
     def test_task_found_by_meaning(self, client, semantic):
         client.post("/api/tasks", json={"title": "Book the Werkstatt"}, headers=HOST)
@@ -153,11 +153,11 @@ class TestHybridSearch:
         write_page(wiki_dir, "main/golf", "# Golf\n\n## Werkstatt\n\nMechaniker, Bremsen.\n\n"
                                      "## Papers\n\nThe insurance letter is in the drawer.\n")
         semantic.sync()
-        r = next(r for r in _search(client, "drawer") if r["slug"] == "golf")
+        r = next(r for r in _search(client, "drawer") if r["slug"] == "main/golf")
         assert r["href"] == "/page/main/golf?hl=drawer#papers"
 
     def test_filters_apply_to_meaning_hits(self, client, semantic):
-        assert _search(client, "car repair")[0]["slug"] == "golf"
+        assert _search(client, "car repair")[0]["slug"] == "main/golf"
         assert _search(client, "car repair -bremsen") == []      # golf mentions Bremsen
         assert _search(client, 'car repair "no such phrase"') == []
 
@@ -167,19 +167,19 @@ class TestHybridSearch:
 
 
 def _related(client, slug):
-    html = client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True)
+    html = client.get(f"/page/main/{slug}", headers=HOST).get_data(as_text=True)
     start = html.find('id="related"')
     if start < 0:
         return None
     section = html[start:html.find("</section>", start)]
-    return re.findall(r'href="/page/main/([^"]+)"', section)
+    return re.findall(r'href="/page/([^"]+)"', section)
 
 
 class TestRelated:
     def test_lists_similar_pages(self, client, semantic, wiki_dir):
         write_page(wiki_dir, "main/brakes", "# Brakes\n\nBremsen beim Mechaniker.\n")
         semantic.sync()
-        assert _related(client, "golf") == ["brakes"]
+        assert _related(client, "golf") == ["main/brakes"]
 
     def test_title_shown(self, client, semantic, wiki_dir):
         write_page(wiki_dir, "main/brakes", "# Brake pads\n\nBremsen beim Mechaniker.\n")
@@ -225,7 +225,7 @@ class TestRelatedWithUsers:
         write_page(wiki_dir, "main/brakes", "# Brakes\n\nBremsen beim Mechaniker. Rent and savings.\n")
         semantic.sync()
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-        assert _related(client, "golf") == ["brakes"]
+        assert _related(client, "golf") == ["main/brakes"]
         client.post("/logout", headers=HOST)
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         assert len(_related(client, "golf")) == 5
