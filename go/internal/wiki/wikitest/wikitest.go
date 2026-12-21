@@ -601,13 +601,13 @@ func SemanticIndex(t *testing.T, wk *wiki.Wiki) *semantic.Index {
 	return x
 }
 
-// SemanticPages: pages each of a concept of Concepts but one (money), for
-// the semantic index's tests.
+// SemanticPages: pages of the main space, each of a concept of Concepts
+// but one (main/money), for the semantic index's tests; New's keys.
 var SemanticPages = map[string]string{
-	"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
-	"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n",
-	"evening":    "# Evening routine\n\nNo screens late, bed by eleven.\n",
-	"money":      "# Budget\n\nRent and savings.\n",
+	"main/git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
+	"main/golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n",
+	"main/evening":    "# Evening routine\n\nNo screens late, bed by eleven.\n",
+	"main/money":      "# Budget\n\nRent and savings.\n",
 }
 
 // OpenByID: the open tasks user sees, by id.

@@ -186,3 +186,18 @@ func TestImportOpWikiKeepsAHistory(t *testing.T) {
 		t.Fatalf("main's files in git: %q", r.Stdout)
 	}
 }
+
+// SemanticPages is New's to take as it is: each a page of the main space.
+func TestSemanticPagesAreMainsPages(t *testing.T) {
+	pages := map[string]string{}
+	for rel, text := range SemanticPages {
+		pages[rel] = text
+	}
+	wk := New(t, pages)
+	for rel := range SemanticPages {
+		got, _, err := wk.Access.PageStore().Read(context.Background(), rel)
+		if k, _, _ := place.StoreOf(place.SpaceStores, rel); k != place.MainSpaceName || err != nil || got != SemanticPages[rel] {
+			t.Errorf("%s: in store %q, read %q, %v; want main's page", rel, k, got, err)
+		}
+	}
+}
