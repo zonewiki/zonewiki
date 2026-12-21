@@ -75,7 +75,10 @@ type configPair struct{ key, value string }
 // from the host's init.templateDir, a gpg.program a commit, a tag or a
 // log's signature runs) never runs, whoever put it there; a hook folder
 // that isn't one (/dev/null) has no hook in it. A filter driver has no
-// key that turns every one off: a repository naming one isn't adopted.
+// key that turns every one off: today only the wiki's own config and the
+// host's reach git (an import never unpacks an archive's config); that
+// adopting a folder with its own .git refuses one naming a filter, gpg or
+// another command is step 8's piece 8d, not built yet.
 var basePairs = []configPair{
 	{"maintenance.autoDetach", "false"},
 	{"gc.autoDetach", "false"},
@@ -104,6 +107,9 @@ func configEnv(pairs []configPair) []string {
 // settingInArgs: an error when args give git one of the settings
 // (basePairs, syncPairs) before its command, with -c or --config-env,
 // which git takes over GIT_CONFIG_COUNT: a call can't turn a hook back on.
+// Each -c and --config-env among git's options counts, wherever it stands
+// (gitValueOptions' values are skipped, not read as the command), and
+// none may give a key that would set one from elsewhere (settingIn).
 func settingInArgs(args []string) error {
 	for i := 0; i < len(args) && strings.HasPrefix(args[i], "-"); i++ {
 		kv, ok := strings.CutPrefix(args[i], "--config-env=")
@@ -113,20 +119,45 @@ func settingInArgs(args []string) error {
 				return nil
 			}
 			kv, ok = args[i], true
-		case args[i] == "-C":
+		case slices.Contains(gitValueOptions, args[i]):
 			i++
 		}
 		if !ok {
 			continue
 		}
-		key, _, _ := strings.Cut(kv, "=")
-		for _, p := range append(slices.Clone(basePairs), syncPairs...) {
-			if strings.EqualFold(key, p.key) {
-				return fmt.Errorf("git %s: %s is Zonewiki's setting, not a call's", args[i], p.key)
-			}
+		if key := settingIn(kv); key != "" {
+			return fmt.Errorf("git %s: %s gives Zonewiki's settings, not a call's", args[i], key)
 		}
 	}
 	return nil
+}
+
+// gitValueOptions: git's own options (before its command) whose value is
+// the next argument, as git 2.56 takes them.
+var gitValueOptions = []string{"-C", "--git-dir", "--work-tree", "--namespace", "--attr-source"}
+
+// argsSections: the config sections a call's -c can't name: include and
+// includeIf load another file, whose settings git takes over
+// GIT_CONFIG_COUNT.
+var argsSections = []string{"include", "includeif"}
+
+// settingIn: the key of a -c or --config-env value (key=value) when it is
+// one of the settings or in one of argsSections, or an alias git reads
+// options from (its own -c): one that isn't a shell command (!...), the
+// call's own code. Else "".
+func settingIn(kv string) string {
+	key, value, _ := strings.Cut(kv, "=")
+	section, _, _ := strings.Cut(key, ".")
+	if slices.Contains(argsSections, strings.ToLower(section)) ||
+		strings.EqualFold(section, "alias") && !strings.HasPrefix(value, "!") {
+		return key
+	}
+	for _, p := range append(slices.Clone(basePairs), syncPairs...) {
+		if strings.EqualFold(key, p.key) {
+			return p.key
+		}
+	}
+	return ""
 }
 
 // withoutRepoVars: env without the variables git takes as local to a

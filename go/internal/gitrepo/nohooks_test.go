@@ -278,13 +278,42 @@ func TestArgsCantSetTheSettings(t *testing.T) {
 	r, marks := noHooksRepo(t, false)
 	hooks := filepath.Join(r.Dir, ".git", "hooks")
 	must(t, r, Call{}, "add", "a.md")
-	for _, args := range [][]string{
+	inc := filepath.Join(t.TempDir(), "inc")
+	if err := os.WriteFile(inc, []byte("[core]\n\thooksPath = "+hooks+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Each sets core.hooksPath another way; plain git takes every one (below).
+	others := [][]string{
+		{"-c", "include.path=" + inc},
+		{"-c", "INCLUDE.Path=" + inc},
+		{"-c", "includeIf.gitdir:/.path=" + inc},
+		{"-c", "alias.ci=-c core.hooksPath=" + hooks + " config"},
+		{"--git-dir", filepath.Join(r.Dir, ".git"), "-c", "core.hooksPath=" + hooks},
+		{"--work-tree", r.Dir, "-c", "core.hooksPath=" + hooks},
+		{"--namespace", "n", "-c", "core.hooksPath=" + hooks},
+		{"--attr-source", "HEAD", "-c", "core.hooksPath=" + hooks},
+		{"-C", r.Dir, "--git-dir", ".git", "--config-env=core.hooksPath=HOME"},
+	}
+	cases := [][]string{
 		{"-c", "core.hooksPath=" + hooks, "commit", "-q", "-m", "A"},
 		{"-c", "CORE.HOOKSPATH=" + hooks, "commit", "-q", "-m", "A"},
 		{"-C", r.Dir, "-c", "core.fsmonitor", "status"},
 		{"--config-env=core.hooksPath=HOME", "commit", "-q", "-m", "A"},
 		{"--config-env", "gc.auto=HOME", "status"},
-	} {
+		{"--config-env=include.path=HOME", "status"},
+		{"-c", "alias.ci=-c core.hooksPath=" + hooks + " commit", "ci", "-q", "-m", "A"},
+	}
+	for _, o := range others {
+		cases = append(cases, append(slices.Clone(o), "commit", "-q", "-m", "A"))
+		cmd := append(slices.Clone(o), "config", "core.hooksPath")
+		if o[len(o)-2] == "-c" && strings.HasPrefix(o[len(o)-1], "alias.") {
+			cmd = append(slices.Clone(o), "ci", "core.hooksPath")
+		}
+		if got := strings.TrimSpace(noHooksPlain(t, r, append(configEnv(basePairs), "HOME="+hooks), cmd...)); got != hooks {
+			t.Errorf("plain git %q gives %q, not %q: the case tests nothing", cmd, got, hooks)
+		}
+	}
+	for _, args := range cases {
 		res := r.Run(context.Background(), Call{Timeout: time.Minute}, args...)
 		if res.Code == 0 || !strings.Contains(res.Stderr, "Zonewiki's") {
 			t.Errorf("%q: %+v", args, res)
@@ -298,6 +327,7 @@ func TestArgsCantSetTheSettings(t *testing.T) {
 		t.Fatalf("ran %q", got)
 	}
 	must(t, r, Call{}, "-c", "core.symlinks=false", "rev-parse", "--sq-quote", "-c", "core.hooksPath=x")
+	must(t, r, Call{}, "--git-dir", ".git", "-c", "alias.x=!true", "x")
 	noHooksPlain(t, r, configEnv(basePairs), "-c", "core.hooksPath="+hooks, "commit", "-q", "-m", "A")
 	if got := noHooksMarks(t, marks); !slices.Contains(got, "post-commit") {
 		t.Fatalf("plain git left %q, no post-commit: the test notices nothing", got)
