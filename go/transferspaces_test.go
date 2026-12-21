@@ -75,6 +75,7 @@ func transferSpacesWiki(t *testing.T, extra map[string]map[string]string) string
 		transferSpacesGit(t, dir, "init", "-q", "-b", "main")
 		transferSpacesGit(t, dir, "add", "-A")
 		transferSpacesGit(t, dir, "commit", "-q", "-m", "first")
+		transferReposListed(t, data, folder)
 	}
 	return data
 }

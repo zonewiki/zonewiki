@@ -358,14 +358,16 @@ func TestFirstWriteFolderMode(t *testing.T) {
 	}
 }
 
-// A folder with a repository at a listed place that came after the scan
-// is taken as the scan takes it: a key, the write lands in it.
+// A folder with a repository at a listed place that came after the scan,
+// on the list of those Zonewiki made, is taken as the scan takes it: a
+// key, the write lands in it.
 func TestFirstWriteRepoThereTaken(t *testing.T) {
 	st := firstWriteStore(t, true)
 	dir := filepath.Join(st.Cfg.Data, "plans")
 	if _, err := MakeSpaceRepo(dir, "plans", time.Now().Unix(), makeRepoRun(dir)); err != nil {
 		t.Fatal(err)
 	}
+	reposListedIn(t, st.Cfg.Data, "plans")
 	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}

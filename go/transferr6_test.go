@@ -42,6 +42,18 @@ func transferR6Wiki(t *testing.T, split bool) *wiki.Wiki {
 func transferR6Format4(t *testing.T, wk *wiki.Wiki) {
 	t.Helper()
 	transferSpacesWrite(t, wk.Store.Cfg.Data, map[string]string{store.FormatFileName: "4\n", people.SpaceFileName("dev"): "title = Dev\n"})
+	transferReposListed(t, wk.Store.Cfg.Data, "main", "dev")
+}
+
+// transferReposListed: keys on the list of the repositories Zonewiki
+// made in the wiki's folder data, as the format's switch puts them.
+func transferReposListed(t *testing.T, data string, keys ...string) {
+	t.Helper()
+	for _, k := range keys {
+		if err := store.ListRepos(data, false, store.RepoMade{Key: k, How: store.RepoByFormat}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // transferR6Export: wk exported to a new file through the command's

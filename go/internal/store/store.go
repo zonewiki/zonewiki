@@ -74,6 +74,11 @@ type Store struct {
 	// Never scan (scanStores, tookSettings) holding pageStore, repos or a
 	// lock a scan's git could wait on.
 	scanMu sync.Mutex
+	// reposSeen: the list of the repositories Zonewiki made as the last
+	// scan saw it before it read it (reposScanned: a scan did), by which
+	// a look tells it changed (rescanIfReposChanged); under scanMu.
+	reposSeen    reposStamp
+	reposScanned bool
 
 	// moves: the moves' pairings read (MovePairingOf), by file; its own
 	// lock.

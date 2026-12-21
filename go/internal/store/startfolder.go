@@ -125,9 +125,15 @@ func (st *Store) newWikiMain() error {
 		return err
 	}
 	l := Landing{Message: "Make the main space's store of a new wiki"}
-	tmp, made, err := st.storeMadeIn(mainStore, l)
+	tmp, made, sha, err := st.storeMadeIn(mainStore, l)
 	if err == nil {
-		err = st.placeStore(mainStore, made, main, l)
+		err = st.listMade(RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha})
+	}
+	if err == nil {
+		var placed bool
+		if placed, err = st.placeStore(mainStore, made, main, l); !placed {
+			st.unlistMade(mainStore)
+		}
 	}
 	os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the next start's to clear (dropStoreTemps)
 	if err != nil {

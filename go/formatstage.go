@@ -61,6 +61,10 @@ type formatJournal struct {
 	// Renames: the switch's renames (switchRenames), listed at P5
 	// before the tombstone, which the next run takes on.
 	Renames []formatRename `json:"renames,omitempty"`
+	// Shas: each staged repository's first commit by its key, listed
+	// with the renames, for the list of the repositories Zonewiki made
+	// (switchedRepos), which the next run writes the same.
+	Shas map[string]string `json:"shas,omitempty"`
 }
 
 // formatStaged: what the stage made and verified: each space's

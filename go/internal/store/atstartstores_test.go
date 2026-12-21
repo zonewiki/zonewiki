@@ -62,6 +62,7 @@ func TestAtStartGitGoneAfterScanUnopenable(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", plans).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
+	reposListedIn(t, st.Cfg.Data, "plans")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +146,7 @@ func TestAtStartNoStateStepsWithoutRootStore(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", main).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
+	reposListedIn(t, st.Cfg.Data, "main")
 	exclude := filepath.Join(st.Cfg.Data, ".git", "info", "exclude")
 	before := fileState(t, exclude)
 	tracked := gitIn(t, st, "ls-files", "--", ".zone/")

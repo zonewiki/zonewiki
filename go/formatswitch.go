@@ -121,6 +121,7 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 	}
 	if err == nil {
 		j.Renames, err = r.switchRenames()
+		j.Shas = staged.firstShas
 	}
 	if err == nil {
 		err = r.writing(func() error { return r.writeJournalStep(&j, store.FormatJournalStage) })
@@ -265,8 +266,31 @@ func (r *formatRun) switchSteps(j *formatJournal) error {
 		if err := os.RemoveAll(r.zonePath(formatIndexDir)); err != nil {
 			return err
 		}
+		if err := r.switchPoint("repos list", zoneRel(store.ReposListName)); err != nil {
+			return err
+		}
+		if err := store.ListRepos(r.data, true, switchedRepos(*j)...); err != nil {
+			return fmt.Errorf("%s: %w", zoneRel(store.ReposListName), err)
+		}
 	}
 	return r.switchEnd(j)
+}
+
+// switchedRepos: the repositories the journal j's renames put in place
+// (those from the stage's new/), each by its key with its first commit
+// (j.Shas; "" where the journal has none): the list of the repositories
+// Zonewiki made, which the switch writes whole, under the settings lock
+// it holds (LockSettingsForFormat), once they are in place; a run that
+// takes the switch on writes it the same.
+func switchedRepos(j formatJournal) []store.RepoMade {
+	from := zoneRel(store.FormatStageDirName, "new") + "/"
+	var made []store.RepoMade
+	for _, rn := range j.Renames {
+		if key, ok := strings.CutPrefix(rn.From, from); ok && key == rn.To {
+			made = append(made, store.RepoMade{Key: key, How: store.RepoByFormat, Sha: j.Shas[key]})
+		}
+	}
+	return made
 }
 
 // switchEnd: P11: about.json in the archive (owner-only; from the

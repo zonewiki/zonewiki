@@ -1,0 +1,175 @@
+// The list of the repositories Zonewiki made (.zone/repos, design-8 S2):
+// one line a store's key, how its repository came (by the format's
+// switch, the start, a first write, an adopt) and its first commit. A
+// store is a key only where its folder's repository is on the list
+// (storeOnDisk): a .git put at a space's place by anyone else is never
+// handed to git. Written whole (temp file, rename, synced) by one
+// function (ListRepos) under its own lock (.zone/repos.lock), taken
+// inside the settings lock its writer holds, shared or not, so two
+// writers lose no line.
+
+package store
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+)
+
+// ReposListName: the list's file in .zone; its lock is the name with
+// .lock.
+const ReposListName = "repos"
+
+// How a repository on the list came (RepoMade.How).
+const (
+	RepoByFormat = "format" // the format's switch put it in place
+	repoByStart  = "start"  // a new wiki's start made main's
+	repoByWrite  = "write"  // a store's first write made it
+	RepoByAdopt  = "adopt"  // zonewiki space adopt took a folder's history in
+)
+
+// RepoMade: one line of the list: the store's key, how its repository
+// came (RepoBy…) and its first commit ("" where git kept no history).
+type RepoMade struct {
+	Key, How, Sha string
+}
+
+// reposHeader: the list's first line, for whoever opens it.
+const reposHeader = "# The repositories Zonewiki made: key, how, first commit. Zonewiki opens no other.\n"
+
+// reposListPath: the list's file in the wiki's folder data.
+func reposListPath(data string) string { return filepath.Join(StateDirIn(data), ReposListName) }
+
+// readReposList: the list in the wiki's folder data, by key; empty where
+// there is no file (no repository made yet: a store's folder with a .git
+// is then no one's). An error where it can't be read or a line isn't
+// one of the list's: never read as empty.
+func readReposList(data string) (map[string]RepoMade, error) {
+	b, err := os.ReadFile(reposListPath(data))
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]RepoMade{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s/%s can't be read (%v), so which repositories Zonewiki made can't be told: make it readable",
+			people.StateDirName, ReposListName, err)
+	}
+	list := map[string]RepoMade{}
+	for i, line := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 3 || !repoKeyOK(f[0]) || !slices.Contains([]string{RepoByFormat, repoByStart, repoByWrite, RepoByAdopt}, f[1]) {
+			return nil, fmt.Errorf("%s/%s, line %d, is no line of the list (key, how, first commit; tabs between), so which "+
+				"repositories Zonewiki made can't be told: mend it", people.StateDirName, ReposListName, i+1)
+		}
+		list[f[0]] = RepoMade{Key: f[0], How: f[1], Sha: f[2]}
+	}
+	return list, nil
+}
+
+// repoKeyOK: key names a store under SpaceStores.
+func repoKeyOK(key string) bool { return key == place.MainSpaceName || place.IsStoreKey(key) }
+
+// ListRepos: made put on the list of the wiki's folder data, each in
+// place of a line of its key; where whole, the list is made alone (the
+// format's switch: no line of a list from before stays). The one writer
+// of the list: read and written whole (WriteDurable) under its lock
+// (.zone/repos.lock), which the caller takes inside the settings lock it
+// holds (LockSettings, ShareSettings), never the other way round.
+func ListRepos(data string, whole bool, made ...RepoMade) error {
+	return editReposList(data, func(list map[string]RepoMade) {
+		if whole {
+			clear(list)
+		}
+		for _, m := range made {
+			list[m.Key] = m
+		}
+	})
+}
+
+// unlistRepo: key taken off the list of data (a first write that listed
+// it and then put no repository in place).
+func unlistRepo(data, key string) error {
+	return editReposList(data, func(list map[string]RepoMade) { delete(list, key) })
+}
+
+// editReposList: the list of data read, changed by edit and written
+// whole under its lock; nothing written where it can't be read or a key
+// edit puts is no store's.
+func editReposList(data string, edit func(map[string]RepoMade)) error {
+	unlock, err := LockFile(reposListPath(data) + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	list, err := readReposList(data)
+	if err != nil {
+		return err
+	}
+	edit(list)
+	var b strings.Builder
+	b.WriteString(reposHeader)
+	for _, key := range slices.Sorted(maps.Keys(list)) {
+		m := list[key]
+		if !repoKeyOK(m.Key) || m.Key != key || strings.ContainsAny(m.How+m.Sha, "\t\n") {
+			return fmt.Errorf("%q can't be put on %s/%s: no store's key, or a tab or a line break in it", m.Key, people.StateDirName, ReposListName)
+		}
+		fmt.Fprintf(&b, "%s\t%s\t%s\n", m.Key, m.How, m.Sha)
+	}
+	return atomicfile.WriteDurable(reposListPath(data), b.String(), 0o600)
+}
+
+// foreignRepoErr: why the store key's folder dir, holding a repository
+// that isn't on the list, is no key and is never written to.
+func foreignRepoErr(key, dir string) error {
+	return fmt.Errorf("%s holds a repository Zonewiki didn't make (not in %s/%s), so the store %q isn't opened and nothing "+
+		"runs there: take its history in with zonewiki space adopt %s, or move the folder away", dir, people.StateDirName,
+		ReposListName, key, key)
+}
+
+// reposStamp: what a look at the list sees of its file (none: not
+// there or not to be looked at), so a scan that read it tells a change
+// (reposChanged).
+type reposStamp struct {
+	info fs.FileInfo
+}
+
+// reposStampOf: the list's file of data as a look sees it now.
+func reposStampOf(data string) reposStamp {
+	fi, err := os.Stat(reposListPath(data))
+	if err != nil {
+		return reposStamp{}
+	}
+	return reposStamp{info: fi}
+}
+
+// same: a and b saw the same file: both none, or the same file of the
+// same time, size and mode (a write renames a new file in).
+func (a reposStamp) same(b reposStamp) bool {
+	if a.info == nil || b.info == nil {
+		return a.info == nil && b.info == nil
+	}
+	return os.SameFile(a.info, b.info) && a.info.ModTime().Equal(b.info.ModTime()) && a.info.Size() == b.info.Size() &&
+		a.info.Mode() == b.info.Mode()
+}
+
+// rescanIfReposChanged: the stores read again (rescanStores) where the
+// list changed since the last scan read it (an adopt from the host, a
+// hand edit): a repository newly on it opens without a restart (F7).
+func (st *Store) rescanIfReposChanged() {
+	st.scanMu.Lock()
+	seen, scanned := st.reposSeen, st.reposScanned
+	st.scanMu.Unlock()
+	if scanned && !seen.same(reposStampOf(st.dataDir())) {
+		st.rescanStores()
+	}
+}

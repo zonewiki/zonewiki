@@ -377,12 +377,15 @@ func (st *Store) LatestSettings() *Settings {
 
 // TakeSettings: a changed file's settings, to put in effect, and the file
 // they were read from; nil if the file is as it was or has an error (and
-// the error). Called with ReloadMu held.
+// the error). The stores read again first where the list of the
+// repositories Zonewiki made changed (rescanIfReposChanged). Called with
+// ReloadMu held.
 func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 	if time.Since(st.LastLook) < people.ReloadEvery {
 		return nil, nil, nil
 	}
 	st.LastLook = time.Now()
+	st.rescanIfReposChanged() // the list of the repositories made is looked at with the file (F7)
 	path := st.ConfigPath()
 	fi, err := os.Stat(path)
 	if err != nil {

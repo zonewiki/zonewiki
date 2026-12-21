@@ -101,6 +101,7 @@ func TestR7hUserRemoveOnSpaceStoresNamesHerStoresFolders(t *testing.T) {
 		if out, err := exec.Command("git", "init", "-q", filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(d))).CombinedOutput(); err != nil {
 			t.Fatalf("git init %s: %v %s", d, err, out)
 		}
+		transferReposListed(t, wk.Store.Cfg.Data, d)
 	}
 	for rel, text := range map[string]string{store.FormatFileName: "4\n", people.SpaceFileName("~alice/journal"): "title = Journal\n"} {
 		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))

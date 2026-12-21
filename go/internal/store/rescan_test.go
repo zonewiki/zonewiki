@@ -42,6 +42,7 @@ func TestRescanOnSettingsTaken(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "ops", ".git"), 0o777); err != nil {
 		t.Fatal(err)
 	}
+	reposListedIn(t, st.Cfg.Data, "ops")
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("ops"))), []byte("title = Ops\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +150,7 @@ func TestRescanFindsGitAgainReopens(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", plans).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
+	reposListedIn(t, st.Cfg.Data, "plans")
 	rescanNoGitIdentity(t)
 	lock := filepath.Join(plans, ".git", "index.lock") // a stopped git's, stale
 	if err := os.WriteFile(lock, nil, 0o666); err != nil {

@@ -337,6 +337,7 @@ var storageReadsToday = map[string]int{
 	"formatswitch.go formatRun.switchFromStage":               1, // the tombstone written (P6)
 	"renamepairs.go takeRenamePair":                           1, // a journalled rename (the format's switch, P7 to P10), its target's folder made
 	"formatswitch.go formatRun.switchRenames":                 3, // the root, the old .zone and the staged state listed for the renames
+	"formatswitch.go formatRun.switchSteps":                   1, // the list of the repositories made written whole (store.ListRepos)
 	"formatswitch.go formatRun.syncStage":                     2, // the stage's folders walked and synced before the tombstone
 	"formatswitch.go formatRun.writeJournalStep":              1, // the journal written, its step moved on
 	"renamepairs.go pathThere":                                1, // whether a rename's source or target is there (Lstat)

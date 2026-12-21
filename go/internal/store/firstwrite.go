@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -105,7 +106,7 @@ func (st *Store) storesMadeFor(l Landing, sl storage.Landing, one bool) error {
 		}
 	}
 	for _, key := range missing {
-		if err := st.makeStore(key, l); err != nil {
+		if err := st.makeStore(key, repoByWrite, l); err != nil {
 			return err
 		}
 	}
@@ -175,9 +176,12 @@ func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 // repository's making lock (one make of a key at a time; another's done
 // meanwhile is kept): a folder at its place judged as the scan judges it
 // (storeThere), never renamed over; else its repository made in a temp
-// folder (storeMadeIn), listed still (storeUnlisted), put in place
-// (placeStore) and the key into the table (keyMade).
-func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
+// folder (storeMadeIn), listed still (storeUnlisted), put on the list of
+// those Zonewiki made, how it came by how (listMade), put in place
+// (placeStore) and the key into the table (keyMade). On the list before
+// it is in place, so no stop leaves Zonewiki's repository off it; taken
+// off again where nothing was put in place.
+func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 	r := st.repoOf(key)
 	r.making.Lock()
 	defer r.making.Unlock()
@@ -190,12 +194,18 @@ func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	tmp, made, err := st.storeMadeIn(key, l)
+	tmp, made, sha, err := st.storeMadeIn(key, l)
 	if err == nil {
 		err = st.storeUnlisted(key)
 	}
 	if err == nil {
-		err = st.placeStore(key, made, dir, l)
+		err = st.listMade(RepoMade{Key: string(key), How: how, Sha: sha})
+	}
+	if err == nil {
+		var placed bool
+		if placed, err = st.placeStore(key, made, dir, l); !placed {
+			st.unlistMade(key)
+		}
 	}
 	if err == nil {
 		err = st.keyMade(key, nil)
@@ -215,14 +225,15 @@ func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
 // (its mode as any store folder's) in a new temp folder tmp in .zone/tmp
 // (MakeSpaceRepo: by Zonewiki now; the folder alone without git), then
 // the test's stop asked (stepMakeStore); tmp, to be removed once made is
-// put in place or err isn't nil ("" where none was made).
-func (st *Store) storeMadeIn(key storage.StoreKey, l Landing) (tmp, made string, err error) {
+// put in place or err isn't nil ("" where none was made); its first
+// commit (sha, "" without git).
+func (st *Store) storeMadeIn(key storage.StoreKey, l Landing) (tmp, made, sha string, err error) {
 	root := st.StatePath("tmp")
 	if err := os.MkdirAll(root, 0o777); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if tmp, err = os.MkdirTemp(root, storeTempPrefix+"*"); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	made = filepath.Join(tmp, "store")
 	run := SpaceRepoRun{}
@@ -231,10 +242,41 @@ func (st *Store) storeMadeIn(key storage.StoreKey, l Landing) (tmp, made string,
 			return gitrepo.Repo{Dir: made, Env: env, Sync: st.Cfg.Sync}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, args...)
 		}
 	}
-	if _, err := MakeSpaceRepo(made, string(key), time.Now().Unix(), run); err != nil {
-		return tmp, made, err
+	if sha, err = MakeSpaceRepo(made, string(key), time.Now().Unix(), run); err != nil {
+		return tmp, made, sha, err
 	}
-	return tmp, made, st.landStep(stepMakeStore, l)
+	return tmp, made, sha, st.landStep(stepMakeStore, l)
+}
+
+// listMade: m on the list of the repositories Zonewiki made (ListRepos),
+// under the settings lock shared (ShareSettings: a settings command or a
+// format holds it exclusively meanwhile, and an adopt) and the list's own.
+func (st *Store) listMade(m RepoMade) error {
+	unlock, err := st.ShareSettings()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return ListRepos(st.Cfg.Data, false, m)
+}
+
+// unlistMade: the store key taken off the list again (listMade's lock),
+// its repository not put in place; logged where that fails: the line
+// then names a folder Zonewiki didn't fill, which a repository put there
+// later would be taken for.
+func (st *Store) unlistMade(key storage.StoreKey) {
+	err := func() error {
+		unlock, err := st.ShareSettings()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		return unlistRepo(st.Cfg.Data, string(key))
+	}()
+	if err != nil {
+		oplog.Logf("the store %q, put on %s/%s and then not made, can't be taken off it (%v): take its line out by hand",
+			key, people.StateDirName, ReposListName, err)
+	}
 }
 
 // storeUnlisted: nil where the settings in effect now list the store key
@@ -255,37 +297,46 @@ func (st *Store) storeUnlisted(key storage.StoreKey) error {
 // placeStore: the made folder renamed to the store key's place dir, the
 // user's folder made where needed, never over an entry there (one that
 // came meanwhile refuses), then synced up to the wiki's folder
-// (Config.Sync), the test's stop asked first (stepSyncStore).
-func (st *Store) placeStore(key storage.StoreKey, made, dir string, l Landing) error {
+// (Config.Sync), the test's stop asked first (stepSyncStore); placed
+// once the rename is done, whatever follows.
+func (st *Store) placeStore(key storage.StoreKey, made, dir string, l Landing) (placed bool, err error) {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o777); err != nil {
-		return err
+		return false, err
 	}
 	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("the store %q can't be made: %s came while it was made (%v); nothing renamed over it", key, dir, err)
+		return false, fmt.Errorf("the store %q can't be made: %s came while it was made (%v); nothing renamed over it", key, dir, err)
 	}
 	if err := os.Rename(made, dir); err != nil {
-		return err
+		return false, err
 	}
 	if err := st.landStep(stepSyncStore, l); err != nil {
-		return err
+		return true, err
 	}
 	if !st.Cfg.Sync {
-		return nil
+		return true, nil
 	}
-	return atomicfile.SyncDirs(st.Cfg.Data, dir)
+	return true, atomicfile.SyncDirs(st.Cfg.Data, dir)
 }
 
 // storeThere: the store key's place dir holds an entry already (a
 // folder: dir), judged as the scan judges it (storeOnDisk): a key, one
 // that can't be opened where it is a folder without a repository and
 // git is installed (keyMade with why); an error where it is no folder,
-// or no key. Nothing at dir is renamed over or changed.
+// or no key: a repository not on the list of those Zonewiki made
+// (foreignRepoErr), or a list that can't be read. Nothing at dir is
+// renamed over or changed, and no git runs there.
 func (st *Store) storeThere(key storage.StoreKey, dir string, isDir bool) error {
+	made, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		return err
+	}
 	unopenable := map[storage.StoreKey]error{}
-	isKey, _, err := storeOnDisk(st.Settings(), storeFolderOf(key, isDir), dir, st.Cfg.Caps.History, unopenable)
+	isKey, noOne, err := storeOnDisk(st.Settings(), made, storeFolderOf(key, isDir), dir, st.Cfg.Caps.History, unopenable)
 	switch {
 	case err != nil:
 		return err
+	case noOne:
+		return foreignRepoErr(string(key), dir)
 	case !isKey:
 		return fmt.Errorf("the store %q can't be made: %s is there and no store's", key, dir)
 	}

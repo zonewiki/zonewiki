@@ -43,6 +43,7 @@ func TestCommandsTakeFolderFormat4(t *testing.T) {
 		if out, err := exec.Command("git", "init", "-q", filepath.Join(data, filepath.FromSlash(d))).CombinedOutput(); err != nil {
 			t.Fatalf("git init %s: %v %s", d, err, out)
 		}
+		transferReposListed(t, data, d)
 	}
 	getenv := func(k string) string { return map[string]string{"ZONE_DATA": data}[k] }
 	var out, errs bytes.Buffer

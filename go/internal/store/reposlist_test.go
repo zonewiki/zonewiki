@@ -1,0 +1,258 @@
+package store
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"zonewiki/internal/storage"
+)
+
+// reposListedIn: keys put on the list of the repositories Zonewiki made
+// in the wiki's folder data, as the format's switch puts them.
+func reposListedIn(t *testing.T, data string, keys ...string) {
+	t.Helper()
+	for _, k := range keys {
+		if err := ListRepos(data, false, RepoMade{Key: k, How: RepoByFormat}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// reposListOf: the list of st's folder, failing the test where it can't
+// be read.
+func reposListOf(t *testing.T, st *Store) map[string]RepoMade {
+	t.Helper()
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+// reposForeignRepo: a repository not made by Zonewiki at the wiki rel
+// dir of st (git init), whose hooks and fsmonitor would each leave a mark
+// (the file it returns) where git ran there for Zonewiki.
+func reposForeignRepo(t *testing.T, st *Store, dir string) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	at := filepath.Join(st.Cfg.Data, filepath.FromSlash(dir))
+	if out, err := exec.Command("git", "init", "-q", at).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	mark := filepath.Join(t.TempDir(), "ran")
+	script := fmt.Sprintf("#!/bin/sh\necho ran >> %q\n", mark)
+	for _, hook := range []string{"pre-commit", "post-commit", "post-checkout", "reference-transaction"} {
+		if err := os.WriteFile(filepath.Join(at, ".git", "hooks", hook), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fsmonitor := filepath.Join(at, ".git", "fsmonitor.sh")
+	if err := os.WriteFile(fsmonitor, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", at, "config", "core.fsmonitor", fsmonitor).CombinedOutput(); err != nil {
+		t.Fatalf("git config: %v %s", err, out)
+	}
+	return mark
+}
+
+// A store whose folder holds a repository is a key only where the list
+// names it: a listed space's .git off the list is no key, said in the
+// log by its adopt command, and named among the folders no one's.
+func TestReposListOpensOnlyListed(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git", "plans/.git")
+	// plans taken off the list the helper wrote
+	if err := os.WriteFile(reposListPath(st.Cfg.Data), []byte(reposHeader+"main\tformat\t\ndev\tformat\tabc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var noOnes []string
+	log := finishStderr(t, func() {
+		if err := st.TakeFolder(st.Cfg); err != nil {
+			t.Fatal(err)
+		}
+		withUsers(t, st, "alice")
+		var err error
+		if noOnes, err = st.StartStores(st.Settings()); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if keys := takeFolderKeys(st); !slices.Equal(keys, []storage.StoreKey{"dev", "main"}) {
+		t.Errorf("keys %q, want dev and main alone", keys)
+	}
+	if !slices.Contains(noOnes, "plans") {
+		t.Errorf("no one's %q, want plans among them", noOnes)
+	}
+	if !strings.Contains(log, "zonewiki space adopt plans") {
+		t.Errorf("log %q, want plans's adopt command", log)
+	}
+}
+
+// A ~/u/home/.git put there before the user's first write is no key; the
+// write is refused by the adopt command, nothing is run there (no hook,
+// no fsmonitor, no commit) and the list stays without it.
+func TestReposUnlistedGitIsNoKey(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true)
+	mark := reposForeignRepo(t, st, "~/alice/home")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	st.OpenPages(rescanRules)
+	if slices.Contains(takeFolderKeys(st), "~/alice/home") {
+		t.Fatal("~/alice/home a key")
+	}
+	_, err := firstWriteLand(t, st, "~/alice/home/p.md", "x\n")
+	if err == nil || !strings.Contains(err.Error(), "zonewiki space adopt ~/alice/home") {
+		t.Errorf("err %v, want refused by the adopt command", err)
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("git ran in the foreign repository")
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "alice", "home", "p.md")); err == nil {
+		t.Error("p.md written into the foreign repository")
+	}
+	if _, listed := reposListOf(t, st)["~/alice/home"]; listed {
+		t.Error("~/alice/home put on the list")
+	}
+}
+
+// Two writers at once, each under the settings lock shared (as first
+// writes in the server and an adopt beside it), lose no line of the list.
+func TestReposWritersLoseNoUpdate(t *testing.T) {
+	st := testStore(t, nil)
+	var wg sync.WaitGroup
+	errs := make(chan error, 40)
+	for i := range 40 {
+		wg.Go(func() {
+			unlock, err := st.ShareSettings()
+			if err != nil {
+				errs <- err
+				return
+			}
+			defer unlock()
+			errs <- ListRepos(st.Cfg.Data, false, RepoMade{Key: fmt.Sprintf("s%d", i), How: repoByWrite})
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if list := reposListOf(t, st); len(list) != 40 {
+		t.Errorf("%d lines on the list, want 40", len(list))
+	}
+}
+
+// A repository put on the list from outside (an adopt beside the running
+// server) opens at the next look without a restart or a settings change,
+// a personal space with no space's file too (F7).
+func TestReposChangeRefreshesKeys(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true)
+	reposForeignRepo(t, st, "~/alice/home")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(takeFolderKeys(st), "~/alice/home") {
+		t.Fatal("~/alice/home a key before it was listed")
+	}
+	if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: "~/alice/home", How: RepoByAdopt}); err != nil {
+		t.Fatal(err)
+	}
+	st.LastLook = time.Time{}
+	st.TakeSettings() //nolint:errcheck // no settings file: nothing to take but the look
+	if !slices.Contains(takeFolderKeys(st), "~/alice/home") {
+		t.Errorf("keys %q, want ~/alice/home once listed", takeFolderKeys(st))
+	}
+}
+
+// A first write puts the repository it makes on the list (write, its
+// first commit), and a new wiki's start puts main's there (start).
+func TestFirstWriteListsRepo(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	first := firstWriteGit(t, st, "plans", "rev-list", "--max-parents=0", "HEAD")
+	if got := reposListOf(t, st)["plans"]; got != (RepoMade{Key: "plans", How: repoByWrite, Sha: first}) || first == "" {
+		t.Errorf("listed %+v, want plans by write at %s", got, first)
+	}
+	started, err := startFolderStore(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := started.StartFolder(started.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	if got := reposListOf(t, started)["main"]; got.How != repoByStart || got.Sha == "" {
+		t.Errorf("main listed %+v, want by the start with its first commit", got)
+	}
+}
+
+// A first write whose repository isn't put in place (a folder came
+// meanwhile) leaves no line on the list.
+func TestReposFirstWriteNotPlacedUnlisted(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepMakeStore {
+			firstWriteFile(t, st, "plans/mine.md", "mine\n")
+		}
+		return nil
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
+		t.Fatal("landed over a folder come meanwhile")
+	}
+	if _, listed := reposListOf(t, st)["plans"]; listed {
+		t.Error("plans left on the list")
+	}
+}
+
+// A list that can't be read, or with a line that is none of its, fails
+// the scan (never "none listed") and refuses a first write onto a folder
+// there; a wiki in format 4 with no list has none listed, so its .git
+// folders are no one's.
+func TestReposListUnreadableRefuses(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		bad  func(path string) error
+	}{
+		{"a folder", func(p string) error { return os.Mkdir(p, 0o777) }},
+		{"a bad line", func(p string) error { return os.WriteFile(p, []byte("dev format\n"), 0o600) }},
+		{"a bad key", func(p string) error { return os.WriteFile(p, []byte("../x\tformat\t\n"), 0o600) }},
+		{"a bad how", func(p string) error { return os.WriteFile(p, []byte("dev\tfound\t\n"), 0o600) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := takeFolderStore(t, "4\n", true, "dev/.git")
+			if err := os.Remove(reposListPath(st.Cfg.Data)); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.bad(reposListPath(st.Cfg.Data)); err != nil {
+				t.Fatal(err)
+			}
+			if err := takeFolderScan(t, st); err == nil || !strings.Contains(err.Error(), ReposListName) {
+				t.Errorf("scan: %v, want refused by the list", err)
+			}
+			if err := st.storeThere("dev", filepath.Join(st.Cfg.Data, "dev"), true); err == nil {
+				t.Error("a first write onto dev not refused")
+			}
+		})
+	}
+	st := takeFolderStore(t, "4\n", true, "dev/.git")
+	if err := os.Remove(reposListPath(st.Cfg.Data)); err != nil {
+		t.Fatal(err)
+	}
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	if keys := takeFolderKeys(st); slices.Contains(keys, "dev") {
+		t.Errorf("keys %q with no list, want no dev", keys)
+	}
+}

@@ -18,7 +18,8 @@ import (
 // takeFolderStore: a store of its own (testStore) on a folder in format
 // format, git on where history (Caps.History) is, the spaces dev, plans
 // and alice's journal listed in its spaces' files, and the folders dirs
-// (each a wiki rel; ".git" in it makes it a repository). Not taken yet.
+// (each a wiki rel; ".git" in it makes it a repository, one on the list
+// of those Zonewiki made: ListRepos). Not taken yet.
 func takeFolderStore(t *testing.T, format string, history bool, dirs ...string) *Store {
 	t.Helper()
 	st := testStore(t, nil)
@@ -41,6 +42,11 @@ func takeFolderStore(t *testing.T, format string, history bool, dirs ...string) 
 	for _, d := range dirs {
 		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, filepath.FromSlash(d)), 0o777); err != nil {
 			t.Fatal(err)
+		}
+		if key, ok := strings.CutSuffix(d, "/.git"); ok && repoKeyOK(key) { // a repository Zonewiki made
+			if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: key, How: RepoByFormat}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return st

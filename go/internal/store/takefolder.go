@@ -221,6 +221,7 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 		if !ok {
 			return nil, nil
 		}
+		stamp := reposStampOf(at.data) // before the list is read: a write meanwhile is seen by the next look
 		read := storesOnDisk(at, st.Settings())
 		if st.Steps != nil {
 			_ = st.Steps(stepScanRead, Landing{}) // a test's write meanwhile; a scan has no stop
@@ -232,6 +233,9 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 			}
 		}
 		err := st.scanPut(at, read)
+		if !errors.Is(err, errTableChanged) {
+			st.reposSeen, st.reposScanned = stamp, true
+		}
 		switch {
 		case errors.Is(err, errTableChanged) && try < scanTries:
 			continue // read again: the settings in effect now, the table as it is now
@@ -358,7 +362,10 @@ func sameKeys(a, b map[storage.StoreKey]error) bool {
 
 // storesOnDisk: the stores whose folders lie at the wiki's top (at's
 // folder), in ~/ and in each ~/<user>/ (one listing each), as section 3
-// of design-6e judges them: a folder listed in s (storeListed) is a key;
+// of design-6e judges them, the list of the repositories Zonewiki made
+// (readReposList; one that can't be read fails it whole) with it: a
+// folder listed in s (storeListed) is a key, where it holds a repository
+// only one on the list;
 // one listed without a repository, git installed, a key that can't be
 // opened (its why in unopenable); a repository no one's is logged, its
 // folder in noOnes; anything else is no key. Never fewer stores where
@@ -368,6 +375,10 @@ func sameKeys(a, b map[storage.StoreKey]error) bool {
 // read fails it whole (registryError); each failure in failed.
 func storesOnDisk(at scanStart, s *Settings) scanRead {
 	if err := registryError(s); err != nil {
+		return scanRead{failed: err, whole: true}
+	}
+	made, err := readReposList(at.data)
+	if err != nil {
 		return scanRead{failed: err, whole: true}
 	}
 	found, err := storeFolders(at.data)
@@ -382,7 +393,7 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 			read.keys = append(read.keys, userNoFolder(s, f, dir, read.unopenable)...)
 			continue
 		}
-		key, noOne, err := storeOnDisk(s, f, dir, at.history, read.unopenable)
+		key, noOne, err := storeOnDisk(s, made, f, dir, at.history, read.unopenable)
 		switch {
 		case err != nil:
 			failed = append(failed, err)
@@ -436,8 +447,11 @@ func keyFolder(key storage.StoreKey) storeFolder {
 
 // storeOnDisk: f, at dir, is a key (storesOnDisk's rules), its why in
 // unopenable where it can't be opened (git keeping a history: keeps),
-// or a repository no one's (noOne); an error where it can't be told.
-func storeOnDisk(s *Settings, f storeFolder, dir string, keeps bool, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
+// or a repository no one's (noOne): one of no space or user listed, or
+// one listed whose repository isn't on made, the list of those Zonewiki
+// made (foreignRepoErr; git installed or not); an error where it can't
+// be told.
+func storeOnDisk(s *Settings, made map[string]RepoMade, f storeFolder, dir string, keeps bool, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
 	listed, err := storeListed(s, f)
 	switch {
 	case err != nil:
@@ -447,6 +461,12 @@ func storeOnDisk(s *Settings, f storeFolder, dir string, keeps bool, unopenable 
 	case !f.dir:
 		return false, false, nil
 	}
+	return folderOnDisk(listed, made, f, dir, keeps, unopenable)
+}
+
+// folderOnDisk: storeOnDisk for f, a folder at dir, listed or not: by
+// whether it holds a repository and whether that is on made.
+func folderOnDisk(listed bool, made map[string]RepoMade, f storeFolder, dir string, keeps bool, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
 	git, err := history.HasGitDir(dir)
 	switch {
 	case err != nil && !listed: // no key whatever its .git: never kept by an error
@@ -459,6 +479,9 @@ func storeOnDisk(s *Settings, f storeFolder, dir string, keeps bool, unopenable 
 		oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
 	case !listed && git:
 		oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)
+	case git && made[f.key] == (RepoMade{}):
+		oplog.Logf("%v", foreignRepoErr(f.key, dir))
+		return false, true, nil
 	}
 	return listed, !listed && git, nil
 }

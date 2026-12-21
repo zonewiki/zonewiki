@@ -45,6 +45,10 @@ var storeForDoors = []string{
 	// A space's repository made in a folder in place, which the format's
 	// stage (a stopped wiki, no Store) and the commits it makes use.
 	"MakeSpaceRepo", "RepoMakeError", "SpaceRepoRun", "ZonewikiCommitter",
+	// The list of the repositories Zonewiki made, written whole by its one
+	// writer, which the format's switch (a stopped wiki, no Store) and an
+	// adopt call under the settings lock they hold; a line and its words.
+	"ListRepos", "RepoMade", "ReposListName", "RepoByFormat", "RepoByAdopt",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,

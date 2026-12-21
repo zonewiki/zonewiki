@@ -97,6 +97,9 @@ func startFolderStore(t *testing.T, format string, entries ...string) (*Store, e
 		files[FormatFileName] = format
 	}
 	for _, e := range entries {
+		if key, ok := strings.CutSuffix(e, "/.git"); ok && repoKeyOK(key) {
+			reposListedIn(t, st.Cfg.Data, key) // a repository Zonewiki made
+		}
 		if strings.HasSuffix(e, ".git") && st.Cfg.Caps.History {
 			startFolderGitInit(t, filepath.Join(st.Cfg.Data, filepath.FromSlash(strings.TrimSuffix(e, ".git"))))
 			continue
