@@ -2,11 +2,12 @@ package mcp
 
 import (
 	"context"
+	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -80,14 +81,25 @@ func TestOnSQLiteHistoryKeepsAPageThere(t *testing.T) {
 }
 
 // On a SQLite wiki file_note reads the note's title, its heading on the
-// page, from the store: what answers it then is the operation (done, or
-// its refusal), never the read of a file the note doesn't have.
+// page, from the store, never from a file the note doesn't have: it asks
+// first, as the page is in another space than the note, and with the yes
+// it is done.
 func TestOnSQLiteFileNoteReadsTheNoteFromTheStore(t *testing.T) {
 	note := layouttest.Own("alice", "2026-12-01_10-00-00_idea")
 	_, tl := mcpOnSQLite(t, map[string]string{"main/plans": "# Plans\n", note: "# Seed list\n\nTomatoes.\n"})
-	out, err := writeHeld(tl, (*Tools).fileNote, storeReadsArgs("slug", note, "page", "main/plans"), "", access.AsUser("alice"))
-	if _, refused := refusal.RefusalOf(err); err != nil && !refused {
-		t.Errorf("file_note: %v (%.200q)", err, out)
+	alice := access.AsUser("alice")
+	_, err := writeHeld(tl, (*Tools).fileNote, storeReadsArgs("slug", note, "page", "main/plans"), "", alice)
+	asked := regexp.MustCompile(`confirm="([^"]*)"`).FindStringSubmatch(fmt.Sprint(err))
+	if asked == nil {
+		t.Fatalf("file_note into another space asked nothing: %v", err)
+	}
+	out, err := writeHeld(tl, (*Tools).fileNote, storeReadsArgs("slug", note, "page", "main/plans", "confirm", asked[1]), "", alice)
+	if err != nil {
+		t.Fatalf("file_note with the yes: %v (%.200q)", err, out)
+	}
+	text, _, err := tl.wk.Access.PageStore().Read(context.Background(), "main/plans")
+	if err != nil || !strings.Contains(text, "## Seed list (2026-12-01)\n\nTomatoes.") {
+		t.Errorf("main/plans after it: %q, %v", text, err)
 	}
 }
 

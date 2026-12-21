@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -134,6 +135,7 @@ func TestAnUploadIsReadByItsLinkInItsPlace(t *testing.T) {
 func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
+	storetest.GitOn(t, wk.Store, "dev", "ops") // a move between spaces needs both histories
 	tl := toolsFor(wk)
 	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"dev", "main"}}
 	for _, slug := range []string{"main/x/a", "main/y/a", "main/z/a"} {
@@ -416,6 +418,11 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	tl := toolsFor(wk)
 	alice := access.AsUser("alice")
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Spaces.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	for _, slug := range []string{"dev/a", "~/alice/journal/day"} {
 		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 			if err := wk.Pages.CreatePageOp(ph, alice, slug, "# A\n", ""); err != nil {
@@ -423,11 +430,6 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 			}
 		})
 	}
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.Spaces.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
-			t.Fatal(err)
-		}
-	})
 	for folder, want := range map[string]string{
 		"dev/":             "is a space's own folder",
 		"~/alice/journal/": "Share… or Remove on Spaces moves a private space",
@@ -453,7 +455,7 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	tl := toolsFor(wk)
 	alice := access.AsUser("alice")
-	for slug, text := range map[string]string{layouttest.Space("dev", "a"): "# A\n", layouttest.Space("dev", "l"): "# L\n\nsee [[dev/a]]\n"} {
+	for slug, text := range map[string]string{layouttest.Space("dev", "a"): "# A\n", layouttest.Space("dev", "l"): "# L\n\nsee [[a]] and [[/dev/a]]\n"} {
 		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 			if err := wk.Pages.CreatePageOp(ph, alice, slug, text, ""); err != nil {
 				t.Fatal(err)
@@ -464,7 +466,7 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 		"new_slug": json.RawMessage(`"dev/b"`)}, "", alice); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := wk.Access.PageStore().Read(context.Background(), layouttest.Space("dev", "l")); got != "# L\n\nsee [[dev/b]]\n" {
+	if got, _, _ := wk.Access.PageStore().Read(context.Background(), layouttest.Space("dev", "l")); got != "# L\n\nsee [[b]] and [[/dev/b]]\n" {
 		t.Errorf("the link: %q", got)
 	}
 }
