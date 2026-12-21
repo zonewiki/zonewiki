@@ -513,23 +513,23 @@ func TestStoreTempOfNeedsItsPrefix(t *testing.T) {
 }
 
 // A start whose .zone/tmp holds no placed temp folder doesn't read
-// .zone/repos: one that can't be read stops nothing there.
+// .zone/repos: one that can't be read (a folder there, which fails even
+// as root) stops nothing there.
 func TestListPlacedStoresReadsListOnlyForPlacedTemp(t *testing.T) {
-	if os.Getuid() == 0 {
-		t.Skip("root reads any file")
-	}
 	st := firstWriteStore(t, true)
 	if err := os.MkdirAll(filepath.Join(st.StatePath("tmp"), storeTempName(repoByWrite, "plans")+"x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	list := reposListPath(st.Cfg.Data)
-	if err := os.WriteFile(list, []byte("\n"), 0o600); err != nil {
+	if err := os.RemoveAll(list); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(list, 0o000); err != nil {
+	if err := os.Mkdir(list, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(list, 0o600) })
+	if _, err := readReposList(st.Cfg.Data); err == nil {
+		t.Fatal("a folder at .zone/repos read as a list")
+	}
 	if _, err := st.listPlacedStores(""); err != nil {
 		t.Fatalf("no placed temp, yet: %v", err)
 	}
