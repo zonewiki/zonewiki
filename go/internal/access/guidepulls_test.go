@@ -273,12 +273,9 @@ func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
 	}
 }
 
-// guideReadingOf: the reading of what r kept, as spaceGuidesReading makes
-// it, with no guide read: its unlisted, failedIn and unlistedIn, under
-// the layout of the time.
-func guideReadingOf(r guideReader) GuideReading {
-	return GuideReading{unlisted: r.unlisted, failedIn: r.failedIn, unlistedIn: r.unlistedIn, layout: r.ac.Layout()}
-}
+// guideReadingOf: the reading of what r kept, built as both readings
+// build theirs (guideReader.reading), with no guide read.
+func guideReadingOf(r guideReader) GuideReading { return r.reading(nil, nil, nil) }
 
 // A guides listing that skipped a user's folder (spelled otherwise on
 // disk) leaves that user's place and every private space below it unread,

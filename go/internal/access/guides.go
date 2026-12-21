@@ -241,7 +241,7 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 		return inside && guidePullable(l, slashJoin(l.MainFolder(), filepath.ToSlash(rel)))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
-	return GuideReading{tops, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, l}
+	return r.reading(tops, steps, pulls)
 }
 
 // errNoGuideRoot: the wiki's guide has no folder under the layout of the
@@ -318,6 +318,14 @@ type guideReader struct {
 	unlisted   error
 	failedIn   map[place.Place]bool
 	unlistedIn []string
+}
+
+// reading: the reading of starts, the steps they pull in at and pulls,
+// with what r couldn't read, under the layout of the time (ac.Layout()):
+// both readings and their tests build it here, so none reads unlistedIn
+// as another layout's folders (a skipped folder counted as read).
+func (r *guideReader) reading(starts map[string]bool, steps map[string]int, pulls func(from, target string) bool) GuideReading {
+	return GuideReading{starts, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, r.ac.Layout()}
 }
 
 // text: the text of the page whose file is file (absolute, resolved, in

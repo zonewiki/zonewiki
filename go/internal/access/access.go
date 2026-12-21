@@ -399,7 +399,7 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 	for _, s := range starts {
 		start[s] = true
 	}
-	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls, r.unlisted, r.failedIn, r.unlistedIn, l}
+	return r.reading(start, PullsNearestFirst(root, starts, textOf, pulls), pulls)
 }
 
 // samePlace: the files a and b (absolute, resolved) are in the wiki
