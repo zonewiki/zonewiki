@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -15,7 +16,9 @@ import (
 )
 
 // An undo that would put a task back into another space is refused: a
-// move between spaces is asked first, which an undo can't.
+// move between spaces is asked first, which an undo can't (on a wiki
+// kept in a repository per space the move is one between stores, refused
+// as a move: move it back instead).
 func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -31,12 +34,12 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	}
 	offered := func(sha string) bool {
 		entries := must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 50))
-		return string(cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[storage.VersionAt{ID: storage.Version(sha)}].Undo.ID) != ""
+		return string(cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[versionAtMain(t, cn, sha)[0]].Undo.ID) != ""
 	}
 	if offered(storeHead(t, cn)) {
 		t.Error("Changes offers to undo the move, which is refused")
 	}
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err == nil || !strings.Contains(err.Error(), "moved a task") {
 		t.Errorf("the move undone: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "devboard" {
@@ -49,19 +52,20 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 		t.Fatal(err)
 	}
-	edit := storeHead(t, cn)
+	edit := versionAtOf(t, cn, layouttest.Space("dev", "x.md"), versionAtHead(t, cn, layouttest.Space("dev", "x.md")))
 	if err := moveTask(cn, "alice", task.ID, "board", confirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")); err != nil {
 		t.Fatal(err)
 	}
 	if offered(storeHead(t, cn)) {
 		t.Error("Changes offers to undo the move back, which is refused")
 	}
-	for _, shas := range [][]string{{storeHead(t, cn)}, {edit, storeHead(t, cn)}} {
-		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, shas...), "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
-			t.Errorf("%d undone: %v", len(shas), err)
+	back := versionAtMain(t, cn, storeHead(t, cn))
+	for _, vs := range [][]storage.VersionAt{back, append(edit, back...)} {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), vs, "", nil); err == nil || !strings.Contains(err.Error(), "moved a task") {
+			t.Errorf("%d undone: %v", len(vs), err)
 		}
 		if got := openByID(cn, "alice")[task.ID]; got.List != "board" || got.Title != "Sow in dev" {
-			t.Errorf("after the undo of %d: %+v", len(shas), got)
+			t.Errorf("after the undo of %d: %+v", len(vs), got)
 		}
 	}
 }

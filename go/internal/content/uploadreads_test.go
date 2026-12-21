@@ -23,7 +23,7 @@ func TestAnUploadThatCantBeLookedAtIsNoMissingOne(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("png"))
-	main := cn.PlaceOf("index")
+	main := cn.PlaceOf("main/index")
 	if f, err := cn.OpenUpload(main, "a.png"); err != nil {
 		t.Fatalf("OpenUpload of a readable upload: %v", err)
 	} else {
@@ -61,7 +61,7 @@ func TestAMoveRefusesAFileItCantLookAt(t *testing.T) {
 	cn := moveWiki(t)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("b"))
-	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](/main/_assets/a.png)\n"))
+	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](_assets/a.png)\n"))
 	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png")))
 	if _, err := cn.PlanUploads(map[string]string{"main/x": layouttest.Space("dev", "x")}); !uploadReadsRefused(err, refusal.RefusedConflict) {
 		t.Errorf("a copy that can't be compared with what is there: %v; want refused", err)

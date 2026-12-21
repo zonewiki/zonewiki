@@ -2,6 +2,7 @@ package content
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
@@ -68,6 +69,16 @@ func r5Git(t testing.TB, cn *Content, args ...string) store.GitResult {
 		return r5GitIn(t, cn, place.MainSpaceName, args...)
 	}
 	return r5GitIn(t, cn, "", args...)
+}
+
+// r5GitOut: r5Git's output, trimmed; fails the test where git fails.
+func r5GitOut(t testing.TB, cn *Content, args ...string) string {
+	t.Helper()
+	r := r5Git(t, cn, args...)
+	if r.Code != 0 {
+		t.Fatalf("git %v: exit %d: %s", args, r.Code, r.Stderr)
+	}
+	return strings.TrimSpace(r.Stdout)
 }
 
 // r5GitIn: git run as Zonewiki runs it in the repository of the store

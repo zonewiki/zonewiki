@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -127,12 +128,17 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into; SQLite's case: TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto")
 	t.Parallel()
-	cn := pastContentTaskPastWiki(t)
+	cn := testContent(t, nil)
+	withUsers(t, cn, "alice")
 	alice := access.AsUser("alice")
 	if !cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
 		t.Fatal("alice doesn't claim a new id")
 	}
-	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "_tasks", "files"))
+	files := filepath.Join(cn.Cfg.Data, place.MainSpaceName, "_tasks", "files") // the main space's
+	if err := os.MkdirAll(files, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	modetest.Unreadable(t, files)
 	if cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000bbbb") {
 		t.Error("a dialog's upload claims an id while _tasks/files can't be looked into")
 	}

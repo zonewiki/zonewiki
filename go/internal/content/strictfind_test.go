@@ -9,10 +9,13 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -45,6 +48,7 @@ func strictFindHidden(t *testing.T, cn *Content) {
 	if store.OpenerInUse() != nil {
 		return
 	}
+	storetest.GitOn(t, cn.Store, storage.StoreKey(layouttest.Own("bob"))) // bob's home a store, so its task file is looked into
 	path := cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)

@@ -79,10 +79,10 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 	sha = storeHead(t, cn) // the hand edit's, where the store keeps it as a version
 	ph := sharedtest.HoldPages(t, cn)
 	_, err = cn.ApplyUndo(ph, alice, plan, "")
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != pages.MsgUndoChangedSince.With("b/two").String() {
-		t.Errorf("%v: want %q", err, pages.MsgUndoChangedSince.With("b/two"))
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != pages.MsgUndoChangedSince.With("main/b/two").String() {
+		t.Errorf("%v: want %q", err, pages.MsgUndoChangedSince.With("main/b/two"))
 	}
-	undoLandHolds(t, cn, hand, "b/two.md")
+	undoLandHolds(t, cn, hand, "main/b/two.md")
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "main/a/one.md", "main/c/three.md")
 	if storeHead(t, cn) != sha {
 		t.Error("a commit made")
@@ -97,7 +97,7 @@ func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 	cn := importOpContent(t)
 	storeLand(t, cn, "alice", "Create gone", map[string]*string{"main/gone.md": storeText("# Gone\n\nA page that was deleted.\n")})
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.DeletePageOp(ph, access.AsUser("alice"), "gone", ""); err != nil {
+	if _, err := cn.DeletePageOp(ph, access.AsUser("alice"), "main/gone", ""); err != nil {
 		t.Fatal(err)
 	}
 	s := *cn.Settings()

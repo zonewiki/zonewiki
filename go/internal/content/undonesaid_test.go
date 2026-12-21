@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -29,25 +30,27 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nfirst\n", "Create ~/alice/home/diary")
-	edit := pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nsecond\n", "Save ~/alice/home/diary")
+	diary := layouttest.Own("alice", "diary.md")
+	pastContentCommitPage(t, cn, diary, "# Diary\n\nfirst\n", "Create ~/alice/home/diary")
+	edit := pastContentCommitPage(t, cn, diary, "# Diary\n\nsecond\n", "Save ~/alice/home/diary")
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, edit), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, alice, versionAtOf(t, cn, diary, edit), "", nil); err != nil {
 		t.Fatal(err)
 	}
-	undo := storeHead(t, cn)
+	head := versionAtHead(t, cn, diary)
+	undo := versionAtText(t, cn, diary, head)
 	said := cn.UndoneSaid(alice, "", undo)
 	if said == "" || !strings.Contains(said, "diary") {
 		t.Fatalf("alice reads %q", said)
 	}
-	if got := cn.UndoneSaid(alice, "", " "+strings.ToUpper(undo)+"\n"); got != said {
+	if got := cn.UndoneSaid(alice, "", " "+versionAtText(t, cn, diary, strings.ToUpper(head))+"\n"); got != said {
 		t.Errorf("by its sha in capitals: %q", got)
 	}
 	for what, got := range map[string]string{
 		"bob, of alice's diary":   cn.UndoneSaid(access.AsUser("bob"), "", undo),
 		"a visitor":               cn.UndoneSaid(access.Asker{}, "", undo),
-		"alice, of no undo":       cn.UndoneSaid(alice, "", edit),
-		"alice, of no commit":     cn.UndoneSaid(alice, "", strings.Repeat("0", 40)),
+		"alice, of no undo":       cn.UndoneSaid(alice, "", versionAtText(t, cn, diary, edit)),
+		"alice, of no commit":     cn.UndoneSaid(alice, "", versionAtText(t, cn, diary, strings.Repeat("0", 40))),
 		"alice, of no sha at all": cn.UndoneSaid(alice, "", "--all"),
 	} {
 		if got != "" {
@@ -109,7 +112,7 @@ func TestUncommittedEntriesSayAGitFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "p.md"), []byte("# P\n\nunsaved\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", ".git", "index"), []byte("not an index"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if files, err := cn.UncommittedEntries(); err == nil {
@@ -125,7 +128,7 @@ func undoneSaidUndo(t *testing.T, ph shared.PagesHeld, cn *Content, sha string) 
 	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", nil); err != nil {
 		t.Fatalf("the undo of %s: %v", sha, err)
 	}
-	return cn.UndoneSaid(alice, "", storeHead(t, cn))
+	return cn.UndoneSaid(alice, "", versionAtText(t, cn, place.MainSpaceName+"/x.md", storeHead(t, cn)))
 }
 
 // undoneSaidTask: whether said names the task title (quoted) as did.

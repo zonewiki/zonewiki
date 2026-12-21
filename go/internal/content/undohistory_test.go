@@ -10,9 +10,12 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // The undo reads its changes, their files, what changed each since and
@@ -32,15 +35,16 @@ func undoHistoryCommit(t *testing.T, cn *Content, msg string, files map[string]s
 	return storeLand(t, cn, "alice", msg, texts)
 }
 
-// undoHistoryRefused: alice's undo of shas is refused (with kind, where
-// not 0), and each of rels still holds what it held.
+// undoHistoryRefused: alice's undo of shas (versions of the store that
+// keeps rels[0]) is refused (with kind, where not 0), and each of rels
+// still holds what it held.
 func undoHistoryRefused(t *testing.T, ph shared.PagesHeld, cn *Content, kind refusal.Refusal, shas []string, rels ...string) error {
 	t.Helper()
 	held := map[string]string{}
 	for _, rel := range rels {
 		held[rel], _ = storeRead(cn, rel)
 	}
-	_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, shas...), "", nil)
+	_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, rels[0], shas...), "", nil)
 	if err == nil {
 		t.Errorf("undo of %v done", shas)
 	} else if r, _ := refusal.RefusalOf(err); kind != 0 && r.Kind != kind {
@@ -73,30 +77,32 @@ func TestUndoHistoryPutsBackTheTextBeforeEachChange(t *testing.T) {
 }
 
 // A change that moved a page is refused as a move (its files a removal
-// and an addition), a merge as no change, and one with a file alice
-// doesn't see (bob's private page) as no change: none of them undone.
+// and an addition), a merge as no change, and one of a file alice
+// doesn't see (bob's home page, a commit of his store alone) as no
+// change: none of them undone.
 func TestUndoHistoryRefusesAMoveAMergeAndAHiddenFile(t *testing.T) {
 	storeOnDiskOnly(t, "a move and a merge made with git commands")
 	t.Parallel()
 	cn := importOpContent(t)
 	undoHistoryCommit(t, cn, "Create", map[string]string{"main/p.md": "# P\n", "main/s.md": "# S\n"})
-	changesLogGit(t, cn, "mv", "p.md", "r.md")
-	changesLogGit(t, cn, "commit", "-q", "-m", "Rename p")
+	r5GitOut(t, cn, "mv", "p.md", "r.md")
+	r5GitOut(t, cn, "commit", "-q", "-m", "Rename p")
 	moved := headSHA(t, cn)
 	ph := sharedtest.HoldPages(t, cn)
-	if err := undoHistoryRefused(t, ph, cn, 0, []string{moved}, "main/r.md"); err == nil || err.Error() != pages.MsgUndoMovedPage.With(moved[:7]).String() {
+	if err := undoHistoryRefused(t, ph, cn, 0, []string{moved}, "main/r.md"); err == nil || err.Error() != pages.MsgUndoMovedPage.With(versionAtText(t, cn, "main/r.md", moved[:7])).String() {
 		t.Errorf("move: %v", err)
 	}
 
-	changesLogGit(t, cn, "checkout", "-q", "-b", "side")
+	r5GitOut(t, cn, "checkout", "-q", "-b", "side")
 	undoHistoryCommit(t, cn, "Side", map[string]string{"main/side.md": "# Side\n"})
-	changesLogGit(t, cn, "checkout", "-q", "-")
+	r5GitOut(t, cn, "checkout", "-q", "-")
 	undoHistoryCommit(t, cn, "Main", map[string]string{"main/s.md": "# S\n\nmain\n"})
-	changesLogGit(t, cn, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
+	r5GitOut(t, cn, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
 	undoHistoryRefused(t, ph, cn, refusal.RefusedNotFound, []string{headSHA(t, cn)}, "main/side.md", "main/s.md")
 
-	both := undoHistoryCommit(t, cn, "Both", map[string]string{"main/s.md": "# S\n\nboth\n", layouttest.Own("bob", "x.md"): "# X\n"})
-	undoHistoryRefused(t, ph, cn, refusal.RefusedNotFound, []string{both}, "main/s.md", layouttest.Own("bob", "x.md"))
+	storetest.GitOn(t, cn.Store, storage.StoreKey(layouttest.Own("bob"))) // a commit is one store's: bob's home's alone
+	hidden := undoHistoryCommit(t, cn, "Hidden", map[string]string{layouttest.Own("bob", "x.md"): "# X\n"})
+	undoHistoryRefused(t, ph, cn, refusal.RefusedNotFound, []string{hidden}, layouttest.Own("bob", "x.md"))
 }
 
 // undoHistoryMany: a wiki whose last commit changed UndoBatch+1 pages
@@ -135,7 +141,7 @@ func TestUndoHistoryOfManyPagesAsksTheHistoryOnce(t *testing.T) {
 		cn, sha, rels := undoHistoryMany(t)
 		undoHistoryCommit(t, cn, "Later", map[string]string{"main/n07.md": "# N\n\nLater.\n"})
 		ph := sharedtest.HoldPages(t, cn)
-		if err := undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rels...); err != nil && err.Error() != pages.MsgUndoChangedSince.With("n07").String() {
+		if err := undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rels...); err != nil && err.Error() != pages.MsgUndoChangedSince.With("main/n07").String() {
 			t.Errorf("%v", err)
 		}
 	})
@@ -147,7 +153,7 @@ func TestUndoHistoryOfManyPagesAsksTheHistoryOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		ph := sharedtest.HoldPages(t, cn)
-		if err := undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rels...); err != nil && err.Error() != pages.MsgUndoPageUncommitted.With("n05").String() {
+		if err := undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rels...); err != nil && err.Error() != pages.MsgUndoPageUncommitted.With("main/n05").String() {
 			t.Errorf("%v", err)
 		}
 	})
@@ -180,7 +186,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"main/p.md": "# P\n\ntwo\n"})
 		failingGit(t, "--date-order")
 		ph := sharedtest.HoldPages(t, cn)
-		if err := undoHistoryRefused(t, ph, cn, 0, []string{sha}, "main/p.md"); err == nil || err.Error() != pages.MsgUndoTooOld.With(sha[:7], "the wiki's", history.UndoWindow).String() {
+		if err := undoHistoryRefused(t, ph, cn, 0, []string{sha}, "main/p.md"); err == nil || err.Error() != pages.MsgUndoTooOld.With(versionAtText(t, cn, "main/p.md", sha[:7]), "its space's", history.UndoWindow).String() {
 			t.Errorf("not refused as too old: %v", err)
 		}
 	})
@@ -205,7 +211,8 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		rel := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
 		parent := undoHistoryCommit(t, cn, "Upload", map[string]string{rel: "one\r\n"})
 		sha := undoHistoryCommit(t, cn, "Upload again", map[string]string{rel: "two\r\n"})
-		failingGit(t, parent+"^{commit}:"+rel)
+		_, inner := r5StoreOf(t, cn, rel)
+		failingGit(t, parent+"^{commit}:"+inner)
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rel)
 	})
@@ -216,21 +223,21 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		parent := headSHA(t, cn)
 		second := newTestTask(t, ph, cn, "alice", "second", false)
 		sha := headSHA(t, cn)
-		rel := undoHistoryTaskFile(t, cn, sha, "second")
-		failingGit(t, parent+"^{commit}:"+rel)
-		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rel)
+		inner := undoHistoryTaskFile(t, cn, sha, "second")
+		failingGit(t, parent+"^{commit}:"+inner)
+		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, place.MainSpaceName+"/"+inner)
 		if open := openByID(cn, "alice"); open[first.ID] == nil || open[second.ID] == nil {
 			t.Errorf("first open %v, second open %v", open[first.ID] != nil, open[second.ID] != nil)
 		}
 	})
 }
 
-// undoHistoryTaskFile: the task file the commit sha changed that holds
-// a task titled title there.
+// undoHistoryTaskFile: the task file the commit sha (of main's store)
+// changed that holds a task titled title there, its path in that store.
 func undoHistoryTaskFile(t *testing.T, cn *Content, sha, title string) string {
 	t.Helper()
-	for _, rel := range strings.Split(changesLogGit(t, cn, "show", "--name-only", "--format=", sha), "\n") {
-		if strings.Contains(changesLogGit(t, cn, "show", sha+":"+rel), title) {
+	for _, rel := range strings.Split(r5GitOut(t, cn, "show", "--name-only", "--format=", sha), "\n") {
+		if strings.Contains(r5GitOut(t, cn, "show", sha+":"+rel), title) {
 			return rel
 		}
 	}
@@ -247,7 +254,7 @@ func TestUndoHistoryPutsBackAnUploadByteForByte(t *testing.T) {
 	undoHistoryCommit(t, cn, "Upload", map[string]string{rel: "one\r\n"})
 	sha := undoHistoryCommit(t, cn, "Upload again", map[string]string{rel: "two\r\n"})
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, rel, sha), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	undoLandHolds(t, cn, "one\r\n", rel)

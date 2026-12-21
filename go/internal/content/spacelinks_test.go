@@ -24,7 +24,8 @@ func spaceLinksFile(t *testing.T, cn *Content, slug string) string {
 // write, before Zonewiki exits idle) is committed as typed: the file stays
 // what the author's editor holds, so the other's save and the author's
 // next one go through, nothing refused as changed meanwhile; the author's
-// Done points its links.
+// Done keeps its links as typed (a bare link is in its page's space
+// already on a wiki kept in a repository per space: pointIntoSpaceIn).
 func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
@@ -47,7 +48,7 @@ func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	if err := cn.WriteDraft(ph, carol, draftSaveRead(cn, layouttest.Space("dev", "saved")), typed+"carol\n", true); err != nil {
 		t.Errorf("carol's Done over alice's draft: %v", err)
 	}
-	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "saved")), "start\n[[dev/idea|idea]]\ncarol\n"; got != want {
+	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "saved")), typed+"carol\n"; got != want {
 		t.Errorf("carol's Done: %q, want %q", got, want)
 	}
 	cn.CommitDrafts(ph)
@@ -57,12 +58,12 @@ func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	if held, err := cn.IsUncommitted(cn.SafePath(layouttest.Space("dev", "left"))); held || err != nil {
 		t.Errorf("left uncommitted (%v)", err)
 	}
-	// alice's editor goes on from the file it holds: her Done points it.
+	// alice's editor goes on from the file it holds: her Done saves it.
 	s := draftSaveRead(cn, layouttest.Space("dev", "left"))
 	if err := cn.WriteDraft(ph, alice, s, typed, true); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "left")), "start\n[[dev/idea|idea]]\n"; got != want {
+	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "left")), typed; got != want {
 		t.Errorf("alice's Done: %q, want %q", got, want)
 	}
 }

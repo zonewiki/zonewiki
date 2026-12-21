@@ -146,7 +146,7 @@ func TestVersionsPrintedUndoMessageHoldsTheHashAlone(t *testing.T) {
 	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, edit), "", nil); err != nil {
 		t.Fatal(err)
 	}
-	if subject := moveGitIn(t, cn, "log", "-1", "--format=%s"); subject != commitwords.ChangeUndone.Say(edit[:7], "Save p") {
+	if subject := r5GitOut(t, cn, "log", "-1", "--format=%s"); subject != commitwords.ChangeUndone.Say(edit[:7], "Save p") {
 		t.Errorf("the undo's subject: %q", subject)
 	}
 }

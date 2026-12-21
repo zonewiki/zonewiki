@@ -138,7 +138,8 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 	}
 }
 
-// Where the history can't say what isn't committed (the index damaged),
+// Where the history can't say what isn't committed (each store's index
+// damaged),
 // no reader takes it as "nothing uncommitted": a write is refused, the
 // undo of a file too, the History page's list is an error, and the exit's
 // commit of a draft says why it left it.
@@ -182,8 +183,10 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn := unversionedWiki(t)
-			if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", ".git", "index"), []byte("not an index"), 0o666); err != nil {
-				t.Fatal(err)
+			for _, key := range []string{"main", layouttest.Own("bob")} { // each store's: CommitOthersDrafts reads all but main's
+				if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(key), ".git", "index"), []byte("not an index"), 0o666); err != nil {
+					t.Fatal(err)
+				}
 			}
 			ph := sharedtest.HoldPages(t, cn)
 			if said, err := read(ph, cn); err == nil {

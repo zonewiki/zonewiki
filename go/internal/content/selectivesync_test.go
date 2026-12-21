@@ -74,7 +74,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 
 // With ZONE_SYNC on, a page saved and a task added are on disk before
 // they are said done: each file's bytes synced before its rename, its
-// folders up to the wiki's top after (Land), and git syncs its own
+// folders up to its store's top after (Land; main's folder), and git syncs its own
 // (core.fsync=all, through git's environment, never .git/config). Off,
 // a page and a task of one owner make no sync where the task's file is
 // there (a new one is written durably), and git keeps its default.
@@ -83,6 +83,7 @@ func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		cn, synced := pastContentSyncWiki(t, on)
 		page := filepath.Join(cn.Cfg.Data, "main", "plan.md")
+		top := filepath.Dir(page)
 		ph := sharedtest.HoldPages(t, cn)
 		if err := cn.CreatePageOp(ph, access.AsUser("alice"), "main/plan", "# Plan\n", ""); err != nil {
 			t.Fatal(err)
@@ -91,7 +92,7 @@ func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
 		newTestTask(t, ph, cn, "alice", "Errand", false)
 		tasked := synced()[len(saved):]
 		taskSynced := slices.ContainsFunc(tasked, func(s string) bool { return strings.Contains(s, "/_tasks/") && strings.Contains(s, ".tmp-") })
-		if on && (!pastContentSyncedWrite(saved, page) || !slices.Contains(saved, cn.Cfg.Data) || !taskSynced || !slices.Contains(tasked, cn.Cfg.Data)) {
+		if on && (!pastContentSyncedWrite(saved, page) || !slices.Contains(saved, top) || !taskSynced || !slices.Contains(tasked, top)) {
 			t.Errorf("ZONE_SYNC on: the save synced %q, the task %q", saved, tasked)
 		}
 		if !on && len(synced()) != 0 {
@@ -132,7 +133,7 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 	if !pagefiles.WrittenAnyway(err) || committed("plan") || draftWriterOf(cn, page) != "alice" {
 		t.Errorf("stopped before git: %v, committed %v, draft of %q", err, committed("plan"), draftWriterOf(cn, page))
 	}
-	if got := synced(); !pastContentSyncedWrite(got, page) || !slices.Contains(got, cn.Cfg.Data) {
+	if got := synced(); !pastContentSyncedWrite(got, page) || !slices.Contains(got, filepath.Dir(page)) { // up to main's store's top
 		t.Errorf("stopped before git: synced %q", got)
 	}
 	cn.Steps = func(step store.Step, l store.Landing) error { steps = append(steps, step); return nil }

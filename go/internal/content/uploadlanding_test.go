@@ -105,7 +105,7 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 		uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Own("alice")), 0o555)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err == nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, upload, sha), "", nil); err == nil {
 		t.Fatal("undone")
 	}
 	if got := uploadLandingFile(t, cn, layouttest.Own("alice", "Notes.md")); got != "# Notes\n\ntwo\n" {
@@ -136,10 +136,10 @@ func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
 		t.Fatal(err)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err == nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, upload, sha), "", nil); err == nil {
 		t.Error("undone through a link")
 	}
-	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Own("bob"), "x.bin")); got != "two" {
+	if got, _ := os.ReadFile(filepath.Join(elsewhere, "x.bin")); string(got) != "two" { // bob's home has no store yet: read on disk
 		t.Errorf("the file the link leads to: %q", got)
 	}
 }
@@ -151,12 +151,13 @@ func TestUndoLandingHoldsNoCopy(t *testing.T) {
 	storeNotYet(t, "an undo of an upload holds copies of its bytes (37 MiB for one of 16 MiB); owed b6-8b3 (content's undo or sqlitestore's reads)")
 	alloc := func(size int) uint64 {
 		cn := importOpContent(t)
-		sha := uploadLandingUndoable(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin"), bytes.Repeat([]byte("o"), size), bytes.Repeat([]byte("n"), size))
+		upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
+		sha := uploadLandingUndoable(t, cn, upload, bytes.Repeat([]byte("o"), size), bytes.Repeat([]byte("n"), size))
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
 		ph := sharedtest.HoldPages(t, cn)
-		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err != nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, upload, sha), "", nil); err != nil {
 			t.Fatal(err)
 		}
 		runtime.ReadMemStats(&after)
@@ -182,7 +183,7 @@ func TestUndoLandingWithATaskWritesTheUploadBack(t *testing.T) {
 	changed := undoHistoryCommit(t, cn, "Upload again", map[string]string{upload: "two"})
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "a task", false)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn), changed), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), append(versionAtMain(t, cn, storeHead(t, cn)), versionAtOf(t, cn, upload, changed)...), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := uploadLandingFile(t, cn, upload); got != "one" {
@@ -200,8 +201,9 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	sha := uploadLandingUndoable(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin"), []byte("uno"), []byte("dos"))
-	plan, err := cn.undoPlanOf(alice, versionAtMain(t, cn, sha))
+	upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
+	sha := uploadLandingUndoable(t, cn, upload, []byte("uno"), []byte("dos"))
+	plan, err := cn.undoPlanOf(alice, versionAtOf(t, cn, upload, sha))
 	if err != nil {
 		t.Fatal(err)
 	}

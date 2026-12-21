@@ -1,26 +1,27 @@
 package content
 
 import (
+	"cmp"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
 )
 
 // fillerCommits: n commits after HEAD, each changing filler.md (one
 // git fast-import), checked out.
 func fillerCommits(t *testing.T, cn *Content, n int) {
 	t.Helper()
-	branch, head := moveGitIn(t, cn, "symbolic-ref", "--short", "HEAD"), moveGitIn(t, cn, "rev-parse", "HEAD")
+	branch, head := r5GitOut(t, cn, "symbolic-ref", "--short", "HEAD"), r5GitOut(t, cn, "rev-parse", "HEAD")
 	var stream strings.Builder
 	for i := range n {
 		msg, text := fmt.Sprintf("Filler %d", i), fmt.Sprintf("# Filler\n\n%d\n", i)
@@ -30,10 +31,12 @@ func fillerCommits(t *testing.T, cn *Content, n int) {
 		}
 		fmt.Fprintf(&stream, "M 100644 inline filler.md\ndata %d\n%s\n", len(text), text)
 	}
-	if r := cn.RunGitIn(history.GitTimeout, stream.String(), "fast-import", "--quiet", "--force"); r.Code != 0 {
-		t.Fatal(r.Stderr)
+	cmd := exec.Command("git", "fast-import", "--quiet", "--force")
+	cmd.Dir, cmd.Stdin = filepath.Join(cn.Cfg.Data, place.MainSpaceName), strings.NewReader(stream.String()) // main's repository
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
 	}
-	moveGitIn(t, cn, "reset", "-q", "--hard")
+	r5GitOut(t, cn, "reset", "-q", "--hard")
 }
 
 // Changes offers Undo (UndoOffers) for a commit exactly where an undo asked
@@ -44,9 +47,10 @@ func fillerCommits(t *testing.T, cn *Content, n int) {
 // by hand and committed, with no Task trailers (the kind seen offered no
 // Undo that a direct ask undid), is offered now; a commit older than the
 // wiki's latest 1,000 is refused directly too. A commit the asker doesn't
-// see answers as one that isn't there.
+// see answers as one that isn't there. (0.8's rows are gone with the old
+// layout: a commit of two places, the move out of groups/, .zone/ untracked.)
 func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
-	storeOnDiskOnly(t, "rows made with git: fast-imported fillers, a git mv, a .zone/ file tracked then untracked")
+	storeOnDiskOnly(t, "rows made with git: fast-imported fillers")
 	t.Parallel()
 	cn := importOpContent(t) // alice in dev, bob, vera a viewer
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
@@ -65,17 +69,19 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		return headSHA(t, cn)
 	}
 	rows := map[string]string{}
-	rows["past the 1,000"] = commit("alice", "Update notes/old", "notes/old.md", "# Old\n\nedited\n")
-	commit("alice", "Create groups/dev/x", "groups/dev/x.md", "# X\n")
+	home := layouttest.Own("alice", "x.md")
+	inStore := map[string]string{"a task change": home} // a page in the store of each row not main's
+	rows["past the 1,000"] = commit("alice", "Update notes/old", "main/notes/old.md", "# Old\n\nedited\n")
 	fillerCommits(t, cn, history.UndoWindow)
 	ph := sharedtest.HoldPages(t, cn)
 	mow := newTestTask(t, ph, cn, "alice", "Mow", false)
 	rows["a task changed again since"] = headSHA(t, cn)
 	newTestTask(t, ph, cn, "alice", "Water", true)
-	rows["a task change"] = headSHA(t, cn)
+	rows["a task change"] = versionAtHead(t, cn, home) // a done task: alice's own file
 	var team string
 	var b []byte
-	for _, rel := range strings.Fields(cn.RunGit("show", "--name-only", "--format=", rows["a task changed again since"]).Stdout) {
+	for _, inner := range strings.Fields(r5GitOut(t, cn, "show", "--name-only", "--format=", rows["a task changed again since"])) {
+		rel := place.MainSpaceName + "/" + inner
 		if text, err := os.ReadFile(at(rel)); err == nil && strings.Contains(string(text), `"Mow"`) {
 			team, b = rel, text
 		}
@@ -83,22 +89,11 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	if team == "" {
 		t.Fatal("no task file holds Mow")
 	}
-	rows["a task file changed by hand"] = commit("", "Update "+team, team, strings.Replace(string(b), `"Mow"`, `"Mow the lawn"`, 1))
-	rows["a page change"] = commit("alice", "Update garden", "garden.md", "# Garden\n")
-	rows["another user's change"] = commit("bob", "Update shed", "shed.md", "# Shed\n")
-	rows["a mixed-place commit"] = commit("alice", "Update two pages", "notes/m.md", "# M\n", place.OneStore.UserFolder("alice")+"/m.md", "# Mine\n")
-	rows["the upgrade's links (by its subject)"] = commit("", pages.SpacesLinksMessage, "notes/l.md", "# L\n")
-	rows["the upgrade's links, with an assistant's mark"] = commit("", pages.SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "notes/k.md", "# K\n")
-	moveGitIn(t, cn, "mv", "groups/dev/x.md", "notes/x.md")
-	moveGitIn(t, cn, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
-	rows["the upgrade's move (from an old folder)"] = headSHA(t, cn)
-	if err := os.WriteFile(cn.StatePath("stray.txt"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	moveGitIn(t, cn, "add", "-f", ".zone/stray.txt")
-	moveGitIn(t, cn, "commit", "-q", "-m", "Track a stray file")
-	cn.UntrackState()
-	rows["the .zone/ untracking"] = headSHA(t, cn)
+	rows["a task file changed by hand"] = commit("", "Update "+strings.TrimPrefix(team, place.MainSpaceName+"/"), team, strings.Replace(string(b), `"Mow"`, `"Mow the lawn"`, 1))
+	rows["a page change"] = commit("alice", "Update garden", "main/garden.md", "# Garden\n")
+	rows["another user's change"] = commit("bob", "Update shed", "main/shed.md", "# Shed\n")
+	rows["the upgrade's links (by its subject)"] = commit("", pages.SpacesLinksMessage, "main/notes/l.md", "# L\n")
+	rows["the upgrade's links, with an assistant's mark"] = commit("", pages.SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "main/notes/k.md", "# K\n")
 	if mow == nil {
 		t.Fatal("no task")
 	}
@@ -110,17 +105,16 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		"another user's change":       {"alice", "bob"},
 		"a task change":               {"alice"},
 		"a task file changed by hand": {"alice", "bob"},
-		"a mixed-place commit":        {"alice"},
 	}
 	unseen := map[string][]string{ // the rows answered as a change that isn't there
-		"a task change": {"bob"}, "a mixed-place commit": {"bob"},
-		"the .zone/ untracking": {"alice", "bob"},
+		"a task change": {"bob"},
 	}
 	for name, user := range askers {
 		entries := must(cn.WikiChanges(user, history.ChangesOf{}, history.UndoWindow+50))
 		offers := cn.UndoOffers(user, entries, cn.TasksOfChanges(user, entries, false))
 		for row, sha := range rows {
-			offered, err := string(offers[storage.VersionAt{ID: storage.Version(sha)}].Undo.ID) != "", cn.CheckUndo(user, versionAtMain(t, cn, sha))
+			rel := cmp.Or(inStore[row], place.MainSpaceName+"/x.md")
+			offered, err := string(offers[versionAtOf(t, cn, rel, sha)[0]].Undo.ID) != "", cn.CheckUndo(user, versionAtOf(t, cn, rel, sha))
 			if offered != (err == nil) {
 				t.Errorf("%s, %s: offered %v, asked directly: %v", row, name, offered, err)
 			}
@@ -128,17 +122,10 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 				t.Errorf("%s, %s: undone %v, want %v (%v)", row, name, err == nil, want, err)
 			}
 			missing := strings.Repeat("ab", 20)
-			if none := cn.CheckUndo(user, versionAtMain(t, cn, missing)); slices.Contains(unseen[row], name) &&
+			if none := cn.CheckUndo(user, versionAtOf(t, cn, rel, missing)); slices.Contains(unseen[row], name) &&
 				(err == nil || err.Error() != strings.Replace(none.Error(), missing, sha, 1)) {
 				t.Errorf("%s, %s: refused as %v, not as a change that isn't there", row, name, err)
 			}
-		}
-	}
-	// A move out of groups/ is a move in the main space, whose members see
-	// it and are told to rename the page back.
-	for _, user := range []access.Asker{alice, bob} {
-		if err := cn.CheckUndo(user, versionAtMain(t, cn, rows["the upgrade's move (from an old folder)"])); err == nil || !strings.Contains(err.Error(), "rename it back") {
-			t.Errorf("%s: the undo of a move out of groups/: %v", user.Name, err)
 		}
 	}
 	if err := cn.CheckUndo(alice, versionAtMain(t, cn, rows["past the 1,000"])); err == nil || !strings.Contains(err.Error(), "latest 1000 changes") {
