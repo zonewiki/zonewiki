@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/place"
@@ -57,17 +58,23 @@ type adoptRun struct {
 	found   adopt.Found
 	journal adopt.Journal           // the stage's, written by the holder of adopt's lock alone
 	stale   *adopt.Journal          // a stage of the same key cut off before (checkJournal): removed, its date taken on
+	resume  *adopt.Journal          // a switch of the same key cut off before (checkJournal): finished (resumeMain)
 	stop    *transferStop           // the stage's: its git calls and steps, ended by a signal (onSignal)
-	atStep  func(step string) error // a test's: called at each step of the stage, a stop where it returns one
+	atStep  func(step string) error // a test's: called at each step of the stage and point of the switch, a stop where it returns one
+
+	gitignoreAdded bool        // the stage added the top .gitignore (commitAdopted), which Compare passes over
+	switching      atomic.Bool // the journal says switch: a signal lets the switch finish (signalInSwitch)
+	resuming       bool        // a rerun finishing a switch: a signal before it has the lock changes nothing
 }
 
 // adoptSummary: what a run says on stdout at its end, as --json writes it.
 type adoptSummary struct {
-	Result       string          `json:"result"` // dry-run, refused
+	Result       string          `json:"result"` // dry-run, adopted, refused, stopped
 	Key          string          `json:"key,omitempty"`
 	Branch       string          `json:"branch,omitempty"`
 	Head         string          `json:"head,omitempty"`
 	Adopted      string          `json:"adopted,omitempty"` // Zonewiki's commit on the staged history
+	Archive      string          `json:"archive,omitempty"` // where the folder as it was is kept, from the wiki's folder
 	Refused      []formatRefusal `json:"refused,omitempty"`
 	Seconds      float64         `json:"seconds"`
 	*AdoptReport                 // a dry run's facts and counts (adoptreport.go), its fields beside these
@@ -188,7 +195,9 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	if r.abort {
 		return r.abortMain()
 	}
-	r.checkJournal()
+	if r.checkJournal(); r.resume != nil {
+		return r.resumeMain(wk, *r.resume)
+	}
 	r.checkFolder(wk)
 	if len(r.refused) > 0 {
 		return r.sayRefused()
@@ -204,7 +213,7 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		r.refuse("format", "adopt's stages in %s can't be read (%v)", adopt.StageDir(r.data, 0), err)
 		return r.sayRefused()
 	}
-	return r.stageMain(wk.Access.SpaceStoreRules(r.key))
+	return r.stageMain(wk)
 }
 
 // lock: adopt's lock (adopt.LockPath, check F1) taken, not waited for,
@@ -221,6 +230,14 @@ func (r *adoptRun) lock() (unlock func(), err error) {
 		r.refuse("running", "adopt's lock %s can't be had (%v): adopt never runs without it", path, err)
 	}
 	return unlock, err
+}
+
+// folderRel: the key's folder, from the wiki's folder in slash form.
+func (r *adoptRun) folderRel() string { return place.StoreFolder(r.key) }
+
+// folderPath: the key's folder, absolute.
+func (r *adoptRun) folderPath() string {
+	return filepath.Join(r.data, filepath.FromSlash(r.folderRel()))
 }
 
 // refuse: one more reason the run refuses, its word and its text.
@@ -262,13 +279,18 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 // checkJournal: A0's last row, under adopt's lock: no other adopt's
 // journal (one that can't be read refuses too), added to r.refused. A
 // journal of the same key cut off in its stage is no other's: its stage
-// is removed and staged again (r.stale), as design-8's A2 row says.
+// is removed and staged again (r.stale), as design-8's A2 row says; one
+// cut off in its switch is finished (r.resume, A10's row).
 func (r *adoptRun) checkJournal() {
 	switch j, there, err := adopt.ReadJournal(r.data); {
 	case err != nil:
 		r.refuse("format", "adopt's journal can't be read (%v): no adopt runs beside a journal Zonewiki can't read", err)
 	case there && j.Step == adopt.JournalStage && j.Key == r.key:
 		r.stale = &j
+	case there && j.Step == adopt.JournalSwitch && j.Key == r.key:
+		r.resume = &j
+	case there && j.Step == adopt.JournalSwitch:
+		r.refuse("format", "an adopt of %s was cut off in its switch (its journal %s): run zonewiki space adopt %s again to finish it, then this one", j.Key, adopt.JournalPath(r.data), j.Key)
 	case there:
 		r.refuse("format", "an adopt of %s was cut off (its journal %s says %s): zonewiki space adopt --status says more", j.Key, adopt.JournalPath(r.data), j.Step)
 	}
@@ -287,7 +309,7 @@ func (r *adoptRun) checkFolder(wk *wiki.Wiki) {
 		r.refused = append(r.refused, name)
 		return
 	}
-	found, refused := adopt.Check(r.data, filepath.Join(r.data, filepath.FromSlash(place.StoreFolder(r.key))))
+	found, refused := adopt.Check(r.data, r.folderPath())
 	r.refused = append(r.refused, refused...)
 	r.found = found
 	r.checkRegistry(wk)

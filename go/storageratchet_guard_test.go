@@ -300,8 +300,16 @@ var storageReadsToday = map[string]int{
 	"adoptstage.go adoptRun.stage":         4, // the stage's and the repository's folders made, the skeleton, the folder's skeleton removed
 	"adoptstage.go adoptRun.commitAdopted": 1, // a .gitignore looked for in the staged repository
 	"adoptstage.go adoptRun.newJournal":    1, // the stages left listed (adopt.NextStage)
-	"adoptreport.go adoptReportOf":         1, // the staged checkout opened as an os.Root, its pages read for their links
-	"adoptreport.go AdoptReport.count":     1, // a page of the staged checkout read through that os.Root
+	// adopt's switch (design-8 A7-A12, A14): the folder again under the
+	// settings lock (its fingerprint and compare before), its archive's
+	// entry, the journal, the renames; no store opens the key until it
+	// is listed.
+	"adoptswitch.go adoptRun.switchMain": 3, // the folder's fingerprint, the compare with the stage, the settings lock
+	"adoptswitch.go adoptRun.recheck":    3, // the folder's file reads (adopt.Check), its fingerprint again, the archive's entry looked for
+	"adoptswitch.go adoptRun.toSwitch":   1, // the journal at switch
+	"adoptswitch.go adoptRun.resumeMain": 1, // the settings lock
+	"adoptreport.go adoptReportOf":       1, // the staged checkout opened as an os.Root, its pages read for their links
+	"adoptreport.go AdoptReport.count":   1, // a page of the staged checkout read through that os.Root
 	// zonewiki format's checks of a stopped wiki before it writes (design-6c
 	// 6.1), no Store opened: each fails closed.
 	"format.go formatRun.adoptExcluded":                       1, // adopt's lock, so no adopt stages beside a format
@@ -510,6 +518,7 @@ var storageReadsToday = map[string]int{
 	"internal/wiki/startup.go StartFromSettings":              1, // the start's stores (StartFolder): a new wiki's format file and main
 	"internal/wiki/startup.go lockFolder":                     1, // the folder's lock (TakeFolderLock), first
 	"internal/wiki/startup.go cutOffMove":                     1,
+	"internal/wiki/startup.go adoptCutOffLine":                1, // adopt's journal (Store.AdoptSwitchKey): an adopt cut off in its switch logged
 	"internal/wiki/startup.go finishSequences":                1, // .zone/sequences, store's: the intents a stop left
 	"internal/wiki/startup.go startKind":                      2,
 	"internal/wiki/startup.go stepToTabs":                     2, // the format, read and noted
@@ -629,6 +638,7 @@ var storageReadsStay = map[string]string{
 	"internal/spaces/signup.go NoteRemoved":                   zoneOwnFile,
 	"internal/spaces/signup.go removedUsers":                  zoneOwnFile,
 	"internal/wiki/startup.go cutOffMove":                     zoneOwnFile,
+	"internal/wiki/startup.go adoptCutOffLine":                zoneOwnFile,
 	"internal/wiki/startup.go finishSequences":                zoneOwnFile,
 	"internal/spaces/spacemove.go FinishSpaceMove":            zoneOwnFile,
 	"internal/spaces/spacemove.go finishSpaceMove":            zoneOwnFile,

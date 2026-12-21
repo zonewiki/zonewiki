@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
@@ -185,6 +186,14 @@ func (j Journal) switchComplete() error {
 // archiveDir: where adopt puts a folder it replaced, relative to the
 // wiki's folder (design-8 section 3, A10).
 const archiveDir = people.StateDirName + "/archive/adopted"
+
+// ArchivePath: where an adopt of key whose journal is dated at puts the
+// folder it replaces, relative to the wiki's folder in slash form: one
+// entry of archiveDir, the key's slashes as dashes, the date after it
+// (design-8 A10).
+func ArchivePath(key string, at int64) string {
+	return archiveDir + "/" + strings.ReplaceAll(key, "/", "-") + "-" + strconv.FormatInt(at, 10)
+}
 
 // storeKey: whether key is a store's key under SpaceStores, read as
 // place reads one (main, a space, ~/<user>/<private space>).

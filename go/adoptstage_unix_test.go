@@ -248,7 +248,7 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 	if err := errors.Join(headErr, r.newJournal(nil)); err != nil {
 		t.Fatal(err)
 	}
-	if code := r.stageMain(wiki.NewWiki().Access.SpaceStoreRules(r.key)); code != 0 {
+	if code := r.stageMain(wiki.NewWiki()); code != 0 {
 		t.Fatalf("stage: %d %s %s", code, out.String(), errs.String())
 	}
 	if left, _ := os.ReadDir(marks); len(left) > 0 {

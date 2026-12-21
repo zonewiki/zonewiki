@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/reformat"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
 )
 
 // adoptStopped: why a stage stopped that is no refusal (a fault point,
@@ -33,32 +34,28 @@ import (
 type adoptStopped struct{ error }
 
 // stageMain: A2 to A6, the journal written (only by the holder of
-// adopt's lock, which main holds), then, as every run is a dry run
-// until the switch is built, the stage removed again and what it made
-// said, its report first (adoptreport.go; the head's paths judged by
-// rules, the space's store's): exit 0, 3 for a refusal of 4.2 (the
-// stage removed), 4 for a stop.
-func (r *adoptRun) stageMain(rules storage.NameRules) int {
+// adopt's lock, which main holds), the stage's report said first
+// (adoptreport.go; the head's paths judged by the space's store's
+// rules); then the switch (switchMain), or for a dry run the stage
+// removed again and what it made said: exit 0, 3 for a refusal of 4.2
+// (the stage removed), 4 for a stop.
+func (r *adoptRun) stageMain(wk *wiki.Wiki) int {
 	done := r.onSignal()
 	defer done()
-	sha, rep, err := r.stage(rules)
+	sha, rep, err := r.stage(wk.Access.SpaceStoreRules(r.key))
 	if err != nil {
-		removed, _ := r.unstageHeld()
-		var refused reformat.Refused
-		if errors.As(err, &refused) {
-			r.refused = append(r.refused, refused...)
-			return r.sayRefused()
-		}
-		fmt.Fprintf(r.stderr, "stopped: %v: %s, the folder as it was\n", err, removed)
-		return formatExitStaged
-	}
-	if removed, ok := r.unstageHeld(); !ok {
-		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s\n", removed)
+		return r.stageStopped(err)
 	}
 	if !r.json {
 		for _, line := range rep.facts() {
 			fmt.Fprintf(r.stdout, "adopt: %s\n", line)
 		}
+	}
+	if !r.dryRun {
+		return r.switchMain(wk, sha)
+	}
+	if removed, ok := r.unstageHeld(); !ok {
+		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s\n", removed)
 	}
 	r.summary(adoptSummary{Result: "dry-run", Key: r.key, Branch: r.found.Branch, Head: r.found.Head, Adopted: sha, AdoptReport: &rep},
 		"nothing refuses adopting %s: its branch %s at %s, staged with Zonewiki's commit %s; a run without --dry-run comes with a later release", r.key, r.found.Branch, r.found.Head, sha)
@@ -77,7 +74,7 @@ func (r *adoptRun) stage(rules storage.NameRules) (string, AdoptReport, error) {
 	stage := adopt.StageDir(r.data, r.journal.N)
 	skel, dir := filepath.Join(stage, "skeleton"), filepath.Join(stage, "repo")
 	repo := store.StagedRepo{Dir: dir, Ctx: r.stop.ctx, Sync: r.sync}
-	folder := filepath.Join(r.data, filepath.FromSlash(place.StoreFolder(r.key)))
+	folder := r.folderPath()
 	steps := []struct {
 		name string
 		run  func() error
@@ -189,7 +186,7 @@ func (r *adoptRun) commitAdopted(repo store.StagedRepo) (string, error) {
 		if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
 			return "", err
 		}
-		add = append(add, place.StoreIgnoreFile)
+		add, r.gitignoreAdded = append(add, place.StoreIgnoreFile), true
 	case err != nil:
 		return "", err
 	}
@@ -241,12 +238,14 @@ func (r *adoptRun) unstage() (said string, removed bool) {
 	return "the stage is removed", true
 }
 
-// onSignal: SIGINT and SIGTERM taken for the stage (onInterruptExit;
-// r.stop its stop): they end the git that runs, remove the stage and
-// the journal and exit 4, the folder as it was. What it returns ends
-// the watch.
+// onSignal: SIGINT and SIGTERM taken for the run (onInterruptExit;
+// r.stop its stop): before the switch they end the git that runs,
+// remove the stage and the journal and exit 4, the folder as it was;
+// in the switch, or waiting to resume one, signalInSwitch's. What it
+// returns ends the watch.
 func (r *adoptRun) onSignal() func() {
 	stop, done := onInterruptExit(formatExitStaged, nil, func() {
+		r.signalInSwitch()
 		said, _ := r.unstage()
 		fmt.Fprintf(r.stderr, "stopped: signal: the adopt was stopped before its switch: %s, the folder as it was\n", said)
 	}, os.Interrupt, syscall.SIGTERM)

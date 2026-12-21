@@ -230,6 +230,9 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	wk.SessionKey = store.SecretKey(wk.Store.Cfg.Data)
+	if line := wk.adoptCutOffLine(); line != "" {
+		oplog.Logf("%s", line)
+	}
 	up, err := wk.upkeep()
 	if err != nil {
 		Fatal(err)
@@ -417,6 +420,21 @@ func (wk *Wiki) cutOffMove() error {
 	}
 	return fmt.Errorf("a move of private/ and groups/ into spaces/ was cut off (%s is there): start the wiki once with Zonewiki 0.8, "+
 		"which finishes it, then this release", wk.spacesJournal())
+}
+
+// adoptCutOffLine: the start's one line about zonewiki space adopt
+// (design-8 S3): an adopt cut off in its switch, whose key's folder may
+// lie in the archive until a rerun finishes it, or a journal that can't
+// be read; "" where neither. Adopt's journal, stage and archive are the
+// command's: the start serves beside them and touches none.
+func (wk *Wiki) adoptCutOffLine() string {
+	switch key, err := wk.Store.AdoptSwitchKey(); {
+	case err != nil:
+		return err.Error()
+	case key != "":
+		return fmt.Sprintf("an adopt of %s was cut off: run it again (zonewiki space adopt %s)", key, key)
+	}
+	return ""
 }
 
 // spacesJournal: the file in .zone/ where Zonewiki 0.8 kept what a move
