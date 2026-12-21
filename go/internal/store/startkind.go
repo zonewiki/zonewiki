@@ -23,7 +23,12 @@ import (
 // (LockFolder returns it, TakeFolderLock tells it by errors.Is).
 const ErrFolderTaken storeError = "another Zonewiki is running on this folder"
 
-// storeError: an error of the store's that is a constant (ErrFolderTaken).
+// ErrLockTaken: a file's lock is held by another (LockFileNow, which
+// doesn't wait for it). A constant, as ErrFolderTaken.
+const ErrLockTaken storeError = "another holds the lock"
+
+// storeError: an error of the store's that is a constant (ErrFolderTaken,
+// ErrLockTaken).
 type storeError string
 
 func (e storeError) Error() string { return string(e) }

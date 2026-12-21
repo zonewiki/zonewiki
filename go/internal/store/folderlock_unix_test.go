@@ -4,6 +4,7 @@ package store
 
 import (
 	"errors"
+	"path/filepath"
 	"syscall"
 	"testing"
 )
@@ -57,5 +58,32 @@ func TestTakeFolderLockKeepsItOnTheStore(t *testing.T) {
 	other.Cfg = st.Cfg
 	if err := other.TakeFolderLock(); !errors.Is(err, ErrFolderTaken) {
 		t.Errorf("another store of the folder: %v", err)
+	}
+}
+
+// TestLockFileNowRefusesWhileHeld: LockFileNow of a file whose lock
+// another holds (LockFile, through another open) is refused at once
+// with ErrLockTaken, not waited for; once that one unlocks, it takes the
+// lock, and a LockFile beside it would wait.
+func TestLockFileNowRefusesWhileHeld(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "adopt.lock")
+	unlock, err := LockFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, err := LockFileNow(path); !errors.Is(err, ErrLockTaken) {
+		if u != nil {
+			u()
+		}
+		t.Errorf("LockFileNow of a held lock: %v, want ErrLockTaken", err)
+	}
+	unlock()
+	u, err := LockFileNow(path)
+	if err != nil {
+		t.Fatalf("LockFileNow of a free lock: %v", err)
+	}
+	defer u()
+	if !lockHeld(path) {
+		t.Error("LockFileNow holds no lock")
 	}
 }

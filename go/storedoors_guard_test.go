@@ -18,13 +18,13 @@ var storeForDoors = []string{
 	"TryNeither", "TryRight", "TryWrong", "UsageDateFormat", "UsageDays", "Version", "Visitor", "WikiFormat",
 	// The format from which a wiki had users (an import's archive says so).
 	"SpacesFormat",
-	// Pure functions, and the error a held folder lock is (a constant, told by errors.Is).
-	"Environ", "ErrFolderTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatFile",
+	// Pure functions, and the errors a held folder or file lock is (constants, told by errors.Is).
+	"Environ", "ErrFolderTaken", "ErrLockTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatFile",
 	"ServerZone", "StateDirIn", "TrimNewlines",
 	// An import's wiki's format file, written in its stage (no wiki's store yet).
 	"WriteFormatFile",
-	// Locks of a file and of the wiki's folder, which main and a transfer take.
-	"LockFile", "LockFolder",
+	// Locks of a file (waiting, or not: adopt's) and of the wiki's folder, which main and a transfer take.
+	"LockFile", "LockFileNow", "LockFolder",
 	// How far a format of a stopped wiki's folder got (its format file
 	// and journal, read with no Store; they make, open and write
 	// nothing), the journal's name and steps and the stage's folder,

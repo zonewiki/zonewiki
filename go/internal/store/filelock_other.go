@@ -14,6 +14,10 @@ import (
 // rely on their check that the file didn't change meanwhile alone.
 func LockFile(path string) (unlock func(), err error) { return func() {}, nil }
 
+// LockFileNow: an error where there is no flock: what holds only under
+// the lock never runs unlocked.
+func LockFileNow(path string) (unlock func(), err error) { return nil, errors.ErrUnsupported }
+
 // lockFileSaid: LockFile, none, never waiting.
 func lockFileSaid(path string, shared bool, held func()) (unlock func(), err error) {
 	return func() {}, nil

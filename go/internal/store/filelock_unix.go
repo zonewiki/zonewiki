@@ -15,6 +15,23 @@ import (
 // unlock: the settings commands, one at a time (commands.go).
 func LockFile(path string) (unlock func(), err error) { return lockFileSaid(path, false, nil) }
 
+// LockFileNow: LockFile without waiting: ErrLockTaken where another
+// holds the lock (another process, or another open of path in this one).
+func LockFileNow(path string) (unlock func(), err error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, ErrLockTaken
+		}
+		return nil, err
+	}
+	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
+}
+
 // lockFileSaid: LockFile, shared where shared (beside other shared
 // holders, never beside an exclusive one); where another holds it so that
 // it must wait, held (nil: nothing) is called once before it waits.
