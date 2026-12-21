@@ -51,7 +51,8 @@ type Store struct {
 	// folder without a repository; scanStores), why the table refuses
 	// every read and write (refused: the folder not taken, its stores not
 	// scanned yet, or its first scan failed), and how many times it was
-	// set (gen: a scan begun before writes over no newer table), and
+	// set or given a key made (gen: a scan begun before writes over no
+	// newer table), and
 	// whether its keys are read from the wiki's folders (found: set by
 	// TakeFolder; a test's table isn't), where GitSetup finds a store's
 	// repository and never makes one in place (unopenableInPlace).

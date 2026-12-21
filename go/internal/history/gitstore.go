@@ -80,6 +80,17 @@ func HasGitDir(data string) (bool, error) {
 	return true, nil
 }
 
+// MoveGitDir: the repository of the folder from (its .git) moved into
+// the folder to, never over one there: an error, nothing moved, where to
+// has a .git or it can't be looked at.
+func MoveGitDir(from, to string) error {
+	git := filepath.Join(to, ".git")
+	if _, err := os.Lstat(git); !os.IsNotExist(err) {
+		return fmt.Errorf("%s came while its repository was made (%v); nothing moved over it", git, err)
+	}
+	return os.Rename(filepath.Join(from, ".git"), git)
+}
+
 // CommitFailed: the error of a git call of a commit that failed, logged.
 func CommitFailed(message, what string, r gitrepo.Result) error {
 	err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))

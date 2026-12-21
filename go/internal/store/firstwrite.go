@@ -32,6 +32,12 @@ import (
 // (Steps) leaves no folder at the place.
 const stepMakeStore Step = "make-store"
 
+// stepSyncStore: a store's repository made on its first write renamed
+// into place, its folders not yet synced and its key not in the table
+// (placeStore): a test's stop or the fault point there leaves the folder
+// at the place, which the next write takes as the scan would.
+const stepSyncStore Step = "sync-store"
+
 // firstWriteStores: the stores l's rels (its Writes', Expects', Paths'
 // and Also's) lie in that the table lacks made (storesMadeFor), before
 // its co-writers are read and it is routed (landWrites; one: only where
@@ -140,9 +146,10 @@ func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 // makeStore: the store key, listed, made and into the table, under its
 // repository's making lock (one make of a key at a time; another's done
 // meanwhile is kept): a folder at its place judged as the scan judges it
-// (storeThere), never renamed over; else its repository made in a temp
-// folder (storeMadeIn), put in place (placeStore) and the key into the
-// table (keyMade).
+// (storeThere), never renamed over, unless it holds nothing but files of
+// l's own (ownFolder: the folder they made); else its repository made in
+// a temp folder (storeMadeIn), listed still (storeUnlisted), put in place
+// (placeStore) and the key into the table (keyMade).
 func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
 	r := st.repoOf(key)
 	r.making.Lock()
@@ -151,64 +158,130 @@ func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
 		return err
 	}
 	dir := r.dir()
-	if info, err := os.Lstat(dir); err == nil {
+	info, err := os.Lstat(dir)
+	switch {
+	case err == nil && !(info.IsDir() && st.ownFolder(dir, l)):
 		return st.storeThere(key, dir, info.IsDir())
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
-	tmp, err := st.storeMadeIn(key, l)
+	own := err == nil
+	tmp, made, err := st.storeMadeIn(key, l)
 	if err == nil {
-		err = st.placeStore(key, tmp, dir)
+		err = st.storeUnlisted(key)
 	}
+	if err == nil {
+		err = st.placeStore(key, made, dir, own, l)
+	}
+	if err == nil {
+		err = st.keyMade(key, nil)
+	}
+	os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the start's to clear (.zone/tmp)
 	if err != nil {
-		os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the start's to clear (.zone/tmp)
 		return err
 	}
 	if st.Cfg.Caps.History {
 		r.noteSetUp()
 	}
 	oplog.Logf("made the store %q at %s on its first write", key, dir)
-	st.keyMade(key, nil)
 	return nil
 }
 
-// storeMadeIn: the store key's repository made in a new temp folder in
-// .zone/tmp (MakeSpaceRepo: by Zonewiki now; the folder alone without
-// git), then the test's stop asked (stepMakeStore); the folder, to be
-// removed where err isn't nil ("" where none was made).
-func (st *Store) storeMadeIn(key storage.StoreKey, l Landing) (string, error) {
+// ownFolder: the folder dir holds files, each one of l's own (its Paths:
+// written before it was handed over), and folders alone: the folder they
+// made, not one already there. False where it can't be read.
+func (st *Store) ownFolder(dir string, l Landing) bool {
+	rels, err := st.pathRels(l.Message, l.Paths)
+	if err != nil {
+		return false
+	}
+	files := 0
+	err = filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case e.IsDir():
+			return nil
+		}
+		if rel, ok := st.WikiRel(p); !ok || !slices.Contains(rels, rel) {
+			return fs.ErrExist
+		}
+		files++
+		return nil
+	})
+	return err == nil && files > 0
+}
+
+// storeMadeIn: the store key's repository made in made, a new folder
+// (its mode as any store folder's) in a new temp folder tmp in .zone/tmp
+// (MakeSpaceRepo: by Zonewiki now; the folder alone without git), then
+// the test's stop asked (stepMakeStore); tmp, to be removed once made is
+// put in place or err isn't nil ("" where none was made).
+func (st *Store) storeMadeIn(key storage.StoreKey, l Landing) (tmp, made string, err error) {
 	root := st.StatePath("tmp")
 	if err := os.MkdirAll(root, 0o777); err != nil {
-		return "", err
+		return "", "", err
 	}
-	tmp, err := os.MkdirTemp(root, "store-")
-	if err != nil {
-		return "", err
+	if tmp, err = os.MkdirTemp(root, "store-"); err != nil {
+		return "", "", err
 	}
+	made = filepath.Join(tmp, "store")
 	run := SpaceRepoRun{}
 	if st.Cfg.Caps.History {
 		run.Git = func(env []string, args ...string) GitResult {
-			return gitrepo.Repo{Dir: tmp, Env: env, Sync: st.Cfg.Sync}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, args...)
+			return gitrepo.Repo{Dir: made, Env: env, Sync: st.Cfg.Sync}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, args...)
 		}
 	}
-	if _, err := MakeSpaceRepo(tmp, string(key), time.Now().Unix(), run); err != nil {
-		return tmp, err
+	if _, err := MakeSpaceRepo(made, string(key), time.Now().Unix(), run); err != nil {
+		return tmp, made, err
 	}
-	return tmp, st.landStep(stepMakeStore, l)
+	return tmp, made, st.landStep(stepMakeStore, l)
 }
 
-// placeStore: the made folder tmp renamed to the store key's place dir,
-// the user's folder made where needed, never over an entry there (one
-// that came meanwhile refuses), then synced up to the wiki's folder
-// (Config.Sync).
-func (st *Store) placeStore(key storage.StoreKey, tmp, dir string) error {
-	if err := os.MkdirAll(filepath.Dir(dir), 0o777); err != nil {
+// storeUnlisted: nil where the settings in effect now list the store key
+// (storeListed); else why it can't be made: a space or user removed while
+// it was made, or the registry that can't tell (registryError).
+func (st *Store) storeUnlisted(key storage.StoreKey) error {
+	s := st.Settings()
+	if err := registryError(s); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("the store %q can't be made: %s came while it was made (%v); nothing renamed over it", key, dir, err)
+	listed, err := storeListed(s, storeFolderOf(key, true))
+	if err == nil && !listed {
+		err = fmt.Errorf("the store %q can't be made: no space or user lists it any more", key)
 	}
-	if err := os.Rename(tmp, dir); err != nil {
+	return err
+}
+
+// placeStore: the made folder renamed to the store key's place dir, the
+// user's folder made where needed, never over an entry there (one that
+// came meanwhile refuses); where dir is l's own folder (own), its
+// repository moved into it and its .gitignore written; then synced up to
+// the wiki's folder (Config.Sync), the test's stop asked first
+// (stepSyncStore).
+func (st *Store) placeStore(key storage.StoreKey, made, dir string, own bool, l Landing) error {
+	switch {
+	case own && st.Cfg.Caps.History:
+		if err := history.MoveGitDir(made, dir); err != nil {
+			return err
+		}
+	case !own:
+		if err := os.MkdirAll(filepath.Dir(dir), 0o777); err != nil {
+			return err
+		}
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("the store %q can't be made: %s came while it was made (%v); nothing renamed over it", key, dir, err)
+		}
+		if err := os.Rename(made, dir); err != nil {
+			return err
+		}
+	}
+	if own {
+		if err := makeSpaceFolder(dir); err != nil {
+			return err
+		}
+	}
+	if err := st.landStep(stepSyncStore, l); err != nil {
 		return err
 	}
 	if !st.Cfg.Sync {
@@ -231,20 +304,27 @@ func (st *Store) storeThere(key storage.StoreKey, dir string, isDir bool) error 
 	case !isKey:
 		return fmt.Errorf("the store %q can't be made: %s is there and no store's", key, dir)
 	}
-	st.keyMade(key, unopenable[key])
-	return nil
+	return st.keyMade(key, unopenable[key])
 }
 
 // keyMade: the store key into the table (its keys A–Z), with why it
 // can't be opened (nil: it can), under both tables' locks (pageStore's
-// first), as setLayout; the pages opened before dropped and opened
-// again on their rules, so the landing that made the store lands in it
-// (lander); where they can't be, the next OpenPages tries again.
-func (st *Store) keyMade(key storage.StoreKey, why error) {
+// first) and the table's generation bumped, as setLayout, where the
+// settings in effect list it still (storeUnlisted, asked under them: a
+// space removed before is refused, its key left out); the pages opened
+// before dropped and opened again on their rules, so the landing that
+// made the store lands in it (lander); where they can't be, the next
+// OpenPages tries again.
+func (st *Store) keyMade(key storage.StoreKey, why error) error {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	data, old := st.pageStore.data, st.pageStore.router
 	st.repos.Lock()
+	if err := st.storeUnlisted(key); err != nil {
+		st.repos.Unlock()
+		return err
+	}
+	st.repos.gen++
 	if !slices.Contains(st.repos.keys, key) {
 		st.repos.keys = append(slices.Clone(st.repos.keys), key)
 		slices.Sort(st.repos.keys)
@@ -261,4 +341,5 @@ func (st *Store) keyMade(key storage.StoreKey, why error) {
 	if old != nil && data == st.Cfg.Data {
 		st.openPagesLocked(old.Rules()) //nolint:errcheck // not opened: the next OpenPages tries again, the landing is refused
 	}
+	return nil
 }

@@ -51,3 +51,27 @@ func TestExcludeFromGit(t *testing.T) {
 		t.Errorf("exclude %q", b)
 	}
 }
+
+// MoveGitDir moves a folder's .git into another folder that has none,
+// and refuses, moving nothing, where that folder has one.
+func TestMoveGitDir(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(from, ".git", "objects"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveGitDir(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(to, ".git", "objects")); err != nil {
+		t.Errorf("not moved: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(from, ".git"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveGitDir(from, to); err == nil {
+		t.Error("moved over a .git there")
+	}
+	if _, err := os.Stat(filepath.Join(from, ".git")); err != nil {
+		t.Errorf("moved after all: %v", err)
+	}
+}

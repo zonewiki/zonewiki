@@ -169,7 +169,7 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // key), and where the registry itself can't be read the table is kept
 // as it was. A table changed drops the pages opened on the one before (a
 // store become unopenable reads and lands no more); a scan the folder
-// was taken again during (gen) writes nothing. One scan at a time
+// was taken again or a store made during (gen) writes nothing. One scan at a time
 // (scanMu), each reading the settings in effect once it runs, so the
 // table is that of the last settings change, never an older scan's put
 // over a newer one's. A store a later scan finds openable that wasn't
@@ -260,7 +260,7 @@ func (st *Store) scanPut(at scanStart, read scanRead) error {
 	switch {
 	case st.repos.gen != at.gen:
 		err = errors.New("the table of the wiki's stores changed while they were read (the folder taken again, " +
-			"or a store found without its repository): what was read is put nowhere")
+			"a store made, or a store found without its repository): what was read is put nowhere")
 	case err != nil && (read.whole || !at.served):
 		if st.repos.refused != nil {
 			st.repos.refused = err

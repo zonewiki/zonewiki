@@ -10,7 +10,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"zonewiki/internal/history"
+	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
 
@@ -223,6 +225,204 @@ func TestFirstWriteFolderThereNotRenamedOver(t *testing.T) {
 	}
 	if len(es) != 1 || es[0].Name() != "mine.md" {
 		t.Errorf("plans holds %v, want mine.md alone", es)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// firstWriteFile: text written at rel in st's folder (its folders made),
+// its path.
+func firstWriteFile(t *testing.T, st *Store, rel, text string) string {
+	t.Helper()
+	p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A first write into a new space whose files on disk (Paths) lie in it
+// finds the folder they made as its own, not as one already there: the
+// repository is made into it, the write lands with both files, and the
+// next write too.
+func TestFirstWriteWithPathsLands(t *testing.T) {
+	st := firstWriteStore(t, true)
+	q := firstWriteFile(t, st, "~/alice/journal/sub/q.md", "# q\n")
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write p and q", AsksNoRoom: true,
+		Writes: []storage.Write{routedText("~/alice/journal/p.md", "# p\n")}, Paths: []string{q}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := firstWriteGit(t, st, "~/alice/journal", "ls-tree", "-r", "--name-only", "HEAD"); got != ".gitignore\np.md\nsub/q.md" {
+		t.Errorf("committed %q", got)
+	}
+	if _, err := firstWriteLand(t, st, "~/alice/journal/r.md", "# r\n"); err != nil {
+		t.Errorf("the next write: %v", err)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A space removed while its first write makes its repository (the make
+// held at stepMakeStore) is refused: no key, no folder at its place.
+func TestFirstWriteSpaceRemovedMeanwhile(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepMakeStore {
+			if err := os.Remove(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("plans")))); err != nil {
+				t.Error(err)
+			}
+			st.StartSettings(st.Settings())
+		}
+		return nil
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
+		t.Error("landed in a space removed meanwhile")
+	}
+	if slices.Contains(takeFolderKeys(st), "plans") {
+		t.Error("plans is a key")
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("plans is there: %v", err)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A space removed after its repository is in place and before its key
+// goes into the table (the sync step held) leaves no key.
+func TestFirstWriteSpaceRemovedBeforeTheKey(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepSyncStore {
+			if err := os.Remove(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("plans")))); err != nil {
+				t.Error(err)
+			}
+			st.StartSettings(st.Settings())
+		}
+		return nil
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
+		t.Error("landed in a space removed meanwhile")
+	}
+	if slices.Contains(takeFolderKeys(st), "plans") {
+		t.Error("plans is a key")
+	}
+}
+
+// The store made on a first write has the mode every store folder has
+// (0777 under the process's umask), not a temp folder's 0700.
+func TestFirstWriteFolderMode(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(st.Cfg.Data, "mine")
+	if err := os.Mkdir(mine, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(mine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.Stat(filepath.Join(st.Cfg.Data, "plans"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Mode().Perm() != want.Mode().Perm() {
+		t.Errorf("plans has mode %v, a folder made with 0777 %v", got.Mode().Perm(), want.Mode().Perm())
+	}
+}
+
+// A folder with a repository at a listed place that came after the scan
+// is taken as the scan takes it: a key, the write lands in it.
+func TestFirstWriteRepoThereTaken(t *testing.T) {
+	st := firstWriteStore(t, true)
+	dir := filepath.Join(st.Cfg.Data, "plans")
+	if _, err := MakeSpaceRepo(dir, "plans", time.Now().Unix(), makeRepoRun(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := firstWriteGit(t, st, "plans", "rev-list", "--count", "HEAD"); got != "2" {
+		t.Errorf("%s commits, want the first and the write", got)
+	}
+}
+
+// A file at a listed store's place is no store: the write refused, the
+// file left as it was.
+func TestFirstWriteFileThereRefused(t *testing.T) {
+	st := firstWriteStore(t, true)
+	p := firstWriteFile(t, st, "plans", "mine\n")
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "is no folder") {
+		t.Errorf("err %v, want plans is no folder", err)
+	}
+	if b, err := os.ReadFile(p); err != nil || string(b) != "mine\n" {
+		t.Errorf("plans %q, %v", b, err)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A folder that comes at the place while the repository is made (at
+// stepMakeStore) is never renamed over: refused, the folder as it was.
+func TestFirstWriteFolderCameMeanwhile(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepMakeStore {
+			firstWriteFile(t, st, "plans/mine.md", "mine\n")
+		}
+		return nil
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "came while it was made") {
+		t.Errorf("err %v, want refused as come meanwhile", err)
+	}
+	if es, err := os.ReadDir(filepath.Join(st.Cfg.Data, "plans")); err != nil || len(es) != 1 {
+		t.Errorf("plans holds %v, %v; want mine.md alone", es, err)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A sync that fails after the rename (stepSyncStore) refuses the write
+// and leaves the repository at its place, its key not in the table; the
+// next write takes it as the scan would and lands.
+func TestFirstWriteSyncFailsAfterRename(t *testing.T) {
+	st := firstWriteStore(t, true)
+	stop := errors.New("sync fails")
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepSyncStore {
+			return stop
+		}
+		return nil
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); !errors.Is(err, stop) {
+		t.Fatalf("err %v, want the sync's", err)
+	}
+	if slices.Contains(takeFolderKeys(st), "plans") {
+		t.Error("plans is a key after the failed sync")
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans", ".git")); err != nil {
+		t.Errorf("plans/.git: %v", err)
+	}
+	firstWriteTmpEmpty(t, st)
+	st.Steps = nil
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatalf("the next write: %v", err)
+	}
+}
+
+// Without git a first write whose files on disk lie in a new space lands
+// in their folder, its .gitignore written.
+func TestFirstWriteWithPathsWithoutGit(t *testing.T) {
+	st := firstWriteStore(t, false)
+	q := firstWriteFile(t, st, "plans/q.md", "# q\n")
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write p and q", AsksNoRoom: true,
+		Writes: []storage.Write{routedText("plans/p.md", "# p\n")}, Paths: []string{q}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"p.md", "q.md", ".gitignore"} {
+		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans", name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 	firstWriteTmpEmpty(t, st)
 }
