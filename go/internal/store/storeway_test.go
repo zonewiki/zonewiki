@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,5 +117,70 @@ func TestStoreWayAStartOverALinkedStore(t *testing.T) {
 	storeWayRefused(t, "read after a fresh start", err)
 	if b, err := os.ReadFile(filepath.Join(to, "p.md")); err != nil || string(b) != "# kept\n" {
 		t.Errorf("the file linked to: %q, %v", b, err)
+	}
+}
+
+// A file of the wiki's on disk landed by its path (GitCommit, landPaths)
+// in a store whose folder is now a link is refused, and nothing is
+// committed in the repository linked to.
+func TestStoreWayRefusesALandingOfPathsThroughALink(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "dev/p.md", "# kept\n"); err != nil {
+		t.Fatal(err)
+	}
+	to := storeWayLinked(t, st, "dev")
+	if err := os.WriteFile(filepath.Join(to, "q.md"), []byte("# q\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := st.GitCommit("alice", "Add q", filepath.Join(st.Cfg.Data, "dev", "q.md"))
+	storeWayRefused(t, "GitCommit", err)
+	if log := makeRepoGit(t, to, "log", "--format=%s"); strings.Contains(log, "Add q") {
+		t.Errorf("committed through the link: %q", log)
+	}
+}
+
+// The wiki's size asked before its pages are opened (contentSize's own
+// router) is refused where a store's folder is a link, never a size
+// read through it.
+func TestStoreWayRefusesASizeThroughALink(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "dev/p.md", "# kept\n"); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func() {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(fresh) })
+	fresh.Cfg.Caps.History = true
+	if err := takeFolderScan(t, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fresh.contentSize(t.Context()); err != nil {
+		t.Fatalf("size before the link: %v", err)
+	}
+	storeWayLinked(t, fresh, "dev")
+	n, err := fresh.contentSize(t.Context())
+	storeWayRefused(t, fmt.Sprintf("size (%d)", n), err)
+}
+
+// A part of the way that can't be looked at (an lstat failing other than
+// "not there": here the wiki's folder lies below a file) is an error,
+// never nil and never "not there".
+func TestStoreWayAWayThatCantBeLookedAtIsAnError(t *testing.T) {
+	st := firstWriteStore(t, true)
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st.repos.Lock()
+	st.Cfg.Data = filepath.Join(file, "data")
+	st.repos.Unlock()
+	for _, key := range []storage.StoreKey{"dev", "~/alice/journal"} {
+		err := st.storeWay(key)
+		storeWayRefused(t, string(key), err)
+		if err != nil && !strings.Contains(err.Error(), "can't be looked at") {
+			t.Errorf("%s: %v; want can't be looked at", key, err)
+		}
 	}
 }

@@ -416,7 +416,9 @@ func (st *Store) otherStoresRefused(message string, key router.Key) error {
 // landPaths: Land of files on disk (l.Paths), as the git store of
 // their repository lands them (gitstore.LandPaths), in the rels inside
 // it, what it landed said in the wiki's (router.Rels); paths in two
-// repositories are refused (storeFor), nothing synced; a store
+// repositories are refused (storeFor), nothing synced, and so is a
+// store the way to whose folder is refused (storeWay: a link on it, as
+// Router.Store refuses every other landing); a store
 // openStore names keeps no files on disk: refused, not written. A path
 // outside the wiki is an error, before anything is synced.
 func (st *Store) landPaths(l Landing) (storage.Landed, error) {
@@ -432,6 +434,9 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 		if key, err = st.landingStore(&l, storage.Landing{Message: l.Message, Also: rels}); err != nil {
 			return storage.Landed{}, err
 		}
+	}
+	if err := st.storeWay(key); err != nil {
+		return storage.Landed{}, fmt.Errorf("commit %q: %w", l.Message, err)
 	}
 	rs := router.RelsOf(key)
 	inner := make([]string, len(rels))
