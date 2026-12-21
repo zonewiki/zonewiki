@@ -497,7 +497,8 @@ func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
 }
 
 // A page renamed out of garden into shed by alice: a page of cellar, which
-// alice isn't in, links to it. Its link isn't rewritten (a write in
+// alice isn't in, links to it (from the top: a bare link is its own
+// space's). Its link isn't rewritten (a write in
 // alice's name into a space she isn't in), and frank, in cellar but in
 // neither garden nor shed, doesn't learn of shed from it; shed's own page
 // follows (Moving a page to another space, What a move does to links).
@@ -507,9 +508,11 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
 	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
-	const text = "# Notes\n\nSee [[garden/beds]].\n"
+	const text = "# Notes\n\nSee [[/garden/beds]].\n"
 	notes, tools := filepath.Join(cn.Cfg.Data, layouttest.Space("cellar", "notes.md")), filepath.Join(cn.Cfg.Data, layouttest.Space("shed", "tools.md"))
-	storeLand(t, cn, "bob", "Save", map[string]string{layouttest.Space("cellar", "notes.md"): text, layouttest.Space("shed", "tools.md"): text})
+	storetest.GitOn(t, cn.Store, "cellar", "shed") // each its own store, in the table before its page
+	storeLand(t, cn, "bob", "Save", map[string]string{layouttest.Space("cellar", "notes.md"): text})
+	storeLand(t, cn, "bob", "Save", map[string]string{layouttest.Space("shed", "tools.md"): text})
 	alice := access.AsUser("alice")
 	changed, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"), "", yesTo(cn, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds")))
 	if err != nil {
@@ -526,11 +529,11 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 		t.Errorf("committed into cellar by %s: %s", e.Author, e.Msg)
 	}
 	if store.OpenerInUse() == nil {
-		if out, _ := exec.Command("git", "-C", cn.Cfg.Data, "log", "-1", "--format=%an", "--", layouttest.Space("cellar", "notes.md")).Output(); strings.TrimSpace(string(out)) != "bob" {
-			t.Errorf("committed into cellar by %s", out)
+		if by := strings.TrimSpace(storetest.GitIn(t, cn.Store, "cellar", "log", "-1", "--format=%an", "--", "notes.md").Stdout); by != "bob" {
+			t.Errorf("committed into cellar by %q", by)
 		}
 	}
-	if !strings.Contains(storeFile(t, cn, tools), "[[shed/beds]]") {
+	if !strings.Contains(storeFile(t, cn, tools), "[[/shed/beds]]") {
 		t.Errorf("shed's page didn't follow:\n%s", storeFile(t, cn, tools))
 	}
 	if len(changed) != 1 {
