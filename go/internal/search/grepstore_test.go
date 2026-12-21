@@ -13,7 +13,7 @@ import (
 func TestTheGrepReadsTheStoreForWhoSeesIt(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, map[string]string{
-		"garden":                         "# Garden\n\nquillfeather beds\n",
+		"main/garden":                    "# Garden\n\nquillfeather beds\n",
 		layouttest.Own("bob", "diary"):   "# Diary\n\nquillfeather secret\n",
 		layouttest.Own("alice", "plans"): "# Plans\n\nno match here\n",
 	})
@@ -22,7 +22,7 @@ func TestTheGrepReadsTheStoreForWhoSeesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hits) != 1 || hits[0].Slug != "garden" {
+	if len(hits) != 1 || hits[0].Slug != "main/garden" {
 		t.Errorf("alice's grep: %+v, want garden's line alone", hits)
 	}
 	if wk.GrepsWithGo() != (!wk.Cfg.Caps.History || store.OpenerInUse() != nil) {

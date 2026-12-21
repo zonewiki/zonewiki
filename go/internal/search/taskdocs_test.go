@@ -345,15 +345,15 @@ func forgetTaskRecords(wk *searchWiki) {
 func TestEveryUsersFiles(t *testing.T) {
 	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagefiles.Exists)")
 	t.Parallel()
-	wk := testSearch(t, map[string]string{"old": "# Old\n"})
+	wk := testSearch(t, map[string]string{"main/old": "# Old\n"})
 	searchWithUsers(t, wk, "alice", "bob")
-	mine := searchNewTask(t, wk, "alice", "See [[old]]", true)
-	from, to := filepath.Join(wk.Cfg.Data, "old.md"), filepath.Join(wk.Cfg.Data, "new.md")
+	mine := searchNewTask(t, wk, "alice", "See [[/main/old]]", true)
+	from, to := filepath.Join(wk.Cfg.Data, "main/old.md"), filepath.Join(wk.Cfg.Data, "main/new.md")
 	var linkErr, err error
 	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, linkErr, err = wk.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old": "new"}, map[string]string{"new": to}, "Move", "new", "", nil, nil)
+		_, linkErr, err = wk.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"main/old": "main/new"}, map[string]string{"main/new": to}, "Move", "main/new", "", nil, nil)
 	})
-	if err != nil || linkErr != nil || !strings.Contains(searchFileText(t, wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "own", "tasks.json")), "[[new]]") {
+	if err != nil || linkErr != nil || !strings.Contains(searchFileText(t, wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "own", "tasks.json")), "[[/main/new]]") {
 		t.Errorf("rename: %v %v", linkErr, err)
 	}
 	last := jsonobj.Obj{}

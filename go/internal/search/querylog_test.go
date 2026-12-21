@@ -11,7 +11,7 @@ import (
 )
 
 func TestQueryLogMovesAsideWhenFull(t *testing.T) {
-	wk := testSearch(t, map[string]string{"golf": "# Golf\n\nMechaniker, Bremsen.\n"})
+	wk := testSearch(t, map[string]string{"main/golf": "# Golf\n\nMechaniker, Bremsen.\n"})
 	wk.Settings().QueryLog = true
 	searchSet(t, &search.QueryLogMax, 10)
 	for _, q := range []string{"git push", "Mechaniker", "Bremsen"} {
@@ -31,7 +31,7 @@ func TestQueryLogMovesAsideWhenFull(t *testing.T) {
 // pasted a file for a task not made yet.
 func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 	t.Parallel()
-	wk := testSearch(t, map[string]string{"golf": "# Golf\n"})
+	wk := testSearch(t, map[string]string{"main/golf": "# Golf\n"})
 	wk.Settings().QueryLog = true
 	old := filepath.Join(filepath.Dir(wk.QueryLogPath()), "queries.jsonl")
 	if err := os.MkdirAll(filepath.Dir(old), 0o777); err != nil {

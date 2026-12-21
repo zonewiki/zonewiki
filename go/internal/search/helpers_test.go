@@ -49,17 +49,24 @@ type searchWiki struct {
 }
 
 // testSearch gives the test a search of its own, over a content as
-// content's testContent makes one: a store of a fresh folder with these
-// pages (slug → text; pages under secret/ are not for sharing) and the
-// settings wikitest.New writes, and the main space's first list written.
+// wikitest.New makes a wiki: a fresh folder made a new wiki of a
+// repository per space (StartFolder), these pages in it by hand (wiki
+// rels → text: main/x, dev/x, ~/alice/home/x; a rel in no space's store
+// fails the test at once; pages under main/secret/ are not for sharing),
+// and the main space's first list written.
 // Of the store's hooks, a commit does nothing (no git), and a change of
 // the settings does access's and content's parts of the wiki's
 // settingsTaken; a task written tells no one. When the test ends, what it still had running has ended, as
 // Wiki.Settle waits for it.
 func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 	t.Helper()
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
 	var cn *content.Content
-	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		// Nothing to note: NewIn keeps no git, so no commit has the sha
 		// the wiki's hook (NoteTaskCommit) needs.
 		func(store.Commit) {},
@@ -72,10 +79,17 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { settleSearch(cn) })
+	if err := cn.StartFolder(cn.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
-	return &searchWiki{Content: cn, Search: search.New(cn)}
+	wk := &searchWiki{Content: cn, Search: search.New(cn)}
+	for rel, text := range pages {
+		searchByHand(t, wk, rel+".md", &text)
+	}
+	return wk
 }
 
 // settleSearch: what the content still has running ended, as Wiki.Settle
@@ -104,6 +118,9 @@ func searchWithUsers(t *testing.T, wk *searchWiki, names ...string) {
 	for _, n := range names {
 		wk.Settings().Users[n] = &people.User{Name: n}
 	}
+	if _, err := wk.Store.StartStores(wk.Settings()); err != nil { // each user's own space
+		t.Fatal(err)
+	}
 }
 
 // searchWithGroups: users as "name" or "name:group,group", and the groups
@@ -123,6 +140,9 @@ func searchWithGroups(t *testing.T, wk *searchWiki, includes map[string][]string
 	}
 	s.JoinGroups()
 	if err := wk.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Store.StartStores(s); err != nil { // a user's own space, which no space's file makes
 		t.Fatal(err)
 	}
 }
@@ -239,29 +259,6 @@ func searchByHand(t testing.TB, wk *searchWiki, rel string, text *string) {
 	}
 }
 
-// searchRemoveFolderByHand: the folder (a rel) and its pages removed by
-// hand (searchByHand): the folder's tree removed from the disk, or each
-// page the store names under it.
-func searchRemoveFolderByHand(t testing.TB, wk *searchWiki, folder string) {
-	t.Helper()
-	if store.OpenerInUse() == nil {
-		if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	var slugs []string
-	if err := wk.PageStore().Names(context.Background(), storage.Under(folder), func(slug string) bool {
-		slugs = append(slugs, slug)
-		return true
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for _, slug := range slugs {
-		searchByHand(t, wk, slug+".md", nil)
-	}
-}
-
 // searchTouch: the page at slug changed as its docs' keys see it, its
 // text the same: its file's time an hour on, or, in another store, its
 // text landed again by hand (a new stamp).
@@ -307,8 +304,8 @@ func searchFileText(t *testing.T, path string) string {
 // German, with two sections) and git-remote.
 func searchEvalWiki(t *testing.T) *searchWiki {
 	wk := testSearch(t, map[string]string{
-		"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n\n## Reifen\n\nWinterreifen im Keller.\n",
-		"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
+		"main/golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n\n## Reifen\n\nWinterreifen im Keller.\n",
+		"main/git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
 	})
 	return wk
 }
@@ -340,10 +337,10 @@ func searchSemanticIndex(t *testing.T, wk *searchWiki) *semantic.Index {
 // searchSemanticPages: pages each of a concept of searchConcepts but one
 // (money), for the semantic index's tests.
 var searchSemanticPages = map[string]string{
-	"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
-	"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n",
-	"evening":    "# Evening routine\n\nNo screens late, bed by eleven.\n",
-	"money":      "# Budget\n\nRent and savings.\n",
+	"main/git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
+	"main/golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n",
+	"main/evening":    "# Evening routine\n\nNo screens late, bed by eleven.\n",
+	"main/money":      "# Budget\n\nRent and savings.\n",
 }
 
 // searchMustList makes a list, unpinned (as an assistant's

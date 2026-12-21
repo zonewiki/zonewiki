@@ -43,8 +43,8 @@ func TestSearchTextsSayATitleOnlyWhereEveryReaderSeesIt(t *testing.T) {
 			t.Errorf("%s: the list's embed: %q, %q", slug, full, sem)
 		}
 	}
-	says("notes/x", false, true)
-	says("wiki-guide", false, true)
+	says("main/notes/x", false, true)
+	says("main/wiki-guide", false, true)
 	says(layouttest.Own("alice", "x"), true, false)
 	says(layouttest.Own("bob", "x"), false, false)
 	says(layouttest.Space("dev", "x"), false, false)
@@ -63,5 +63,5 @@ func TestSearchTextsSayATitleOnlyWhereEveryReaderSeesIt(t *testing.T) {
 			searchByHand(t, wk, filepath.ToSlash(rel), &broken)
 		}
 	}
-	says("notes/x", false, false)
+	says("main/notes/x", false, false)
 }

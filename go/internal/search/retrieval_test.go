@@ -33,7 +33,7 @@ import (
 // again, and finds what it found (review B4.3a1 M1).
 func TestSearchKeepsItsPagesPastAnEndedRequest(t *testing.T) {
 	t.Parallel()
-	wk := testSearch(t, map[string]string{"a": "# A\n\nzzqword here\n", "b": "# B\n\nzzqword too\n"})
+	wk := testSearch(t, map[string]string{"main/a": "# A\n\nzzqword here\n", "main/b": "# B\n\nzzqword too\n"})
 	alice := access.AsUser("alice")
 	wk.SearchIndex(&sharedpkg.Req{User: alice})
 	wk.ChunkIndex(&sharedpkg.Req{User: alice})
@@ -55,23 +55,27 @@ func TestSearchKeepsItsPagesPastAnEndedRequest(t *testing.T) {
 // left out of the search, not a failed search.
 func TestUnreadablePagesAreSkipped(t *testing.T) {
 	t.Parallel()
-	wk := testSearch(t, map[string]string{"fine": "# Fine\n\nzzqword here\n"})
+	wk := testSearch(t, map[string]string{"main/fine": "# Fine\n\nzzqword here\n"})
 	// A socket by a page's name can't be read (a link is no page at all:
-	// IterPages skips it).
-	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(wk.Cfg.Data, "unread.md"), Net: "unix"})
+	// IterPages skips it). The main space's folder made where the store
+	// keeps none (SQLite).
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "main"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(wk.Cfg.Data, "main/unread.md"), Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	l.SetUnlinkOnClose(false)
 	l.Close()
-	if err := os.Symlink(filepath.Join(wk.Cfg.Data, "nowhere.md"), filepath.Join(wk.Cfg.Data, "gone.md")); err != nil {
+	if err := os.Symlink(filepath.Join(wk.Cfg.Data, "main/nowhere.md"), filepath.Join(wk.Cfg.Data, "main/gone.md")); err != nil {
 		t.Fatal(err)
 	}
 	var slugs []string
 	for _, d := range wk.PageSearchDocs(nil) {
 		slugs = append(slugs, d.Slug)
 	}
-	if len(slugs) != 1 || slugs[0] != "fine" {
+	if len(slugs) != 1 || slugs[0] != "main/fine" {
 		t.Errorf("pages searched: %q", slugs)
 	}
 }
@@ -107,16 +111,16 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, nil)
 	docs := []*search.SearchDoc{
-		{Slug: "plans", Tokens: fixedTokens("plans", "quokkaflute")},
+		{Slug: "main/plans", Tokens: fixedTokens("plans", "quokkaflute")},
 		{Slug: layouttest.Own("alice", "diary"), Tokens: fixedTokens("diary", "secretword")},
 	}
 	var c search.IndexCache
 	alice, bob := &sharedpkg.Req{User: access.AsUser("alice")}, &sharedpkg.Req{User: access.AsUser("bob")}
-	if got := c.Get(wk.Search, alice, docs); got.Count() != 1 || searchDocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
-		t.Fatalf("not named yet, alice's index holds %d docs: spaces/~/alice/ read as hers before she is a user", got.Count())
+	if got := c.Get(wk.Search, alice, docs); got.Count() != 1 || searchDocsOf(got)[0].Slug != "main/plans" || got.Ix.Search("secretword", 5) != nil {
+		t.Fatalf("not named yet, alice's index holds %d docs: ~/alice/home/ read as hers before she is a user", got.Count())
 	}
 	searchWithUsers(t, wk, "alice", "bob")
-	if got := c.Get(wk.Search, bob, docs); got.Count() != 1 || searchDocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
+	if got := c.Get(wk.Search, bob, docs); got.Count() != 1 || searchDocsOf(got)[0].Slug != "main/plans" || got.Ix.Search("secretword", 5) != nil {
 		t.Errorf("after users were added bob's index holds %d docs, and finds secretword: %v", got.Count(), got.Ix.Search("secretword", 5))
 	}
 	if got := c.Get(wk.Search, alice, docs); got.Count() != 2 || len(got.Ix.Search("secretword", 5)) != 1 {
@@ -160,14 +164,14 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 			folder := []string{layouttest.Space("dev"), layouttest.Space("all"), layouttest.Space("empty"), layouttest.Own("nobody")}[r.Intn(4)]
 			return &search.SearchDoc{Slug: fmt.Sprintf("%s/g%d", folder, serial), Tokens: fixedTokens(tokens()...)}
 		case 0:
-			return &search.SearchDoc{Slug: fmt.Sprintf("spaces/~/alice/a%d", serial), Tokens: fixedTokens(tokens()...)}
+			return &search.SearchDoc{Slug: fmt.Sprintf("~/alice/home/a%d", serial), Tokens: fixedTokens(tokens()...)}
 		case 1:
-			return &search.SearchDoc{Slug: fmt.Sprintf("spaces/~/bob/b%d", serial), Tokens: fixedTokens(tokens()...)}
+			return &search.SearchDoc{Slug: fmt.Sprintf("~/bob/home/b%d", serial), Tokens: fixedTokens(tokens()...)}
 		case 2:
 			owner := []access.Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice"), taskmodel.UserOwner("bob")}[r.Intn(3)]
 			return &search.SearchDoc{Slug: taskfiles.DirName, Task: &access.Task{ID: fmt.Sprintf("t%d", serial), Owner: owner}, Tokens: fixedTokens(tokens()...)}
 		}
-		return &search.SearchDoc{Slug: fmt.Sprintf("p%d", serial), Tokens: fixedTokens(tokens()...)}
+		return &search.SearchDoc{Slug: fmt.Sprintf("main/p%d", serial), Tokens: fixedTokens(tokens()...)}
 	}
 	label := func(d *search.SearchDoc) string { return d.Slug + "/" + d.TaskID() }
 	keyed := func(d *search.SearchDoc) *search.SearchDoc { d.Key = testKey(wk, d); return d }
@@ -324,7 +328,7 @@ func TestStartFindsTheIndexFile(t *testing.T) {
 	}
 	var docs []*search.SearchDoc
 	for i := range 100 {
-		docs = append(docs, doc(fmt.Sprintf("p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
+		docs = append(docs, doc(fmt.Sprintf("main/p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
 	}
 	searchIn := func(c *search.IndexCache) []*search.SearchDoc {
 		return c.Get(wk.Search, nil, docs).Search("apple w3", 1000)
@@ -360,7 +364,7 @@ func TestStartFindsTheIndexFile(t *testing.T) {
 	}
 	docs = inOrder
 
-	docs[5] = doc("p5", "apple", "w3", "w3") // changed while Zonewiki was down
+	docs[5] = doc("main/p5", "apple", "w3", "w3") // changed while Zonewiki was down
 	asked = 0
 	c := &search.IndexCache{File: "pages.idx"}
 	got = searchIn(c)
@@ -389,12 +393,12 @@ func TestUsersWithNothingPrivateShareAnIndex(t *testing.T) {
 	wk := testSearch(t, nil)
 	searchWithUsers(t, wk, "alice", "bob", "carol")
 	docs := []*search.SearchDoc{
-		{Slug: "p1", Tokens: fixedTokens("apple")}, {Slug: "p2", Tokens: fixedTokens("pear")},
+		{Slug: "main/p1", Tokens: fixedTokens("apple")}, {Slug: "main/p2", Tokens: fixedTokens("pear")},
 		{Slug: layouttest.Own("alice", "a"), Tokens: fixedTokens("fig")},
 	}
 	var c search.IndexCache
 	c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("bob")}, docs)
-	docs[1] = &search.SearchDoc{Slug: "p2", Tokens: fixedTokens("pear", "plum")} // an edit: the base now has changes
+	docs[1] = &search.SearchDoc{Slug: "main/p2", Tokens: fixedTokens("pear", "plum")} // an edit: the base now has changes
 	bob, carol, alice := c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("carol")}, docs), c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("alice")}, docs)
 	if len(searchSharedIn(&c).Dead)+len(searchSharedIn(&c).Delta) == 0 {
 		t.Fatal("the base should have changes")
@@ -416,20 +420,20 @@ func TestExcludedWordsComeFromTheIndex(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, nil)
 	docs := []*search.SearchDoc{
-		{Slug: "a", Tokens: fixedTokens("apple", "spam")},
-		{Slug: "b", Tokens: fixedTokens("apple")},
-		{Slug: "c", Tokens: fixedTokens("apple", "spam")},
+		{Slug: "main/a", Tokens: fixedTokens("apple", "spam")},
+		{Slug: "main/b", Tokens: fixedTokens("apple")},
+		{Slug: "main/c", Tokens: fixedTokens("apple", "spam")},
 	}
 	var c search.IndexCache
 	c.Get(wk.Search, nil, docs)
-	docs[1] = &search.SearchDoc{Slug: "b", Tokens: fixedTokens("apple", "spam")} // an edit: now it holds it
-	docs[2] = &search.SearchDoc{Slug: "c", Tokens: fixedTokens("apple")}         // and this one doesn't
+	docs[1] = &search.SearchDoc{Slug: "main/b", Tokens: fixedTokens("apple", "spam")} // an edit: now it holds it
+	docs[2] = &search.SearchDoc{Slug: "main/c", Tokens: fixedTokens("apple")}         // and this one doesn't
 	x := c.Get(wk.Search, nil, docs)
 	var got []string
 	for _, d := range wk.Bm25(x, textsearch.ParseQuery("apple -spam"), 10, nil) {
 		got = append(got, d.Slug)
 	}
-	if !slices.Equal(got, []string{"c"}) {
+	if !slices.Equal(got, []string{"main/c"}) {
 		t.Errorf("found %v, want only c", got)
 	}
 }
@@ -439,14 +443,14 @@ func TestExcludedWordsComeFromTheIndex(t *testing.T) {
 func TestDocsReadTheirTextAgain(t *testing.T) {
 	t.Parallel()
 	page := "# Gärten  ÜBER\n\nIntro with a [link](http://example.com/zzqtarget).\n\n## Roses\n\nRed zzqrose here.\n\n## Tulips\n\nYellow   Straße zzqtulip.\n"
-	wk := testSearch(t, map[string]string{"garden": page})
+	wk := testSearch(t, map[string]string{"main/garden": page})
 	docs := wk.PageSearchDocs(nil)
 	if len(docs) != 1 {
 		t.Fatalf("%d docs", len(docs))
 	}
 	d := docs[0]
 	body, ok := d.Body(wk.Search)
-	if !ok || body != wk.SearchText("garden", page) || strings.Contains(body, "zzqtarget") {
+	if !ok || body != wk.SearchText("main/garden", page) || strings.Contains(body, "zzqtarget") {
 		t.Errorf("the page's text: %v %q", ok, body)
 	}
 	if !slices.Contains(d.IndexTokens(wk.Search), "zzqrose") || !d.HasPhrase(wk.Search, "red zzqrose here") {
@@ -484,7 +488,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	// The file changed since the docs were made: what is read is no longer
 	// what their keys say (build stores them under no key).
 	wk.DocTexts = search.TextCache{}
-	searchTouch(t, wk, "garden")
+	searchTouch(t, wk, "main/garden")
 	for _, doc := range []*search.SearchDoc{d, tulips} {
 		if _, _, same := doc.Indexed(wk.Search); same {
 			t.Errorf("%s %q: a changed file read as the same", doc.Slug, doc.Heading(wk.Search))
@@ -492,7 +496,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	}
 
 	wk.DocTexts = search.TextCache{} // as after the cache started over
-	searchByHand(t, wk, "garden.md", nil)
+	searchByHand(t, wk, "main/garden.md", nil)
 	if body, ok := d.Body(wk.Search); ok || body != "" {
 		t.Errorf("a page gone: %v %q", ok, body)
 	}
@@ -507,10 +511,10 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 func TestPhrasesInTheFileAsInMemory(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, map[string]string{
-		"alpha": "# Alpha\n\nThe quick brown fox jumps.\n",
-		"beta":  "# Beta\n\nA quick fox, brown and lazy.\n",
-		"gamma": "# Gamma\n\nbrown quick fox\n\n## Fox notes\n\nThe   QUICK Brown fox again.\n",
-		"delta": "# Delta\n\nNothing about foxes here, quick or brown.\n",
+		"main/alpha": "# Alpha\n\nThe quick brown fox jumps.\n",
+		"main/beta":  "# Beta\n\nA quick fox, brown and lazy.\n",
+		"main/gamma": "# Gamma\n\nbrown quick fox\n\n## Fox notes\n\nThe   QUICK Brown fox again.\n",
+		"main/delta": "# Delta\n\nNothing about foxes here, quick or brown.\n",
 	})
 	queries := []string{`"quick brown fox"`, `fox "brown and lazy"`, `fox -"quick brown"`, `quick brown`, `"the quick" fox`, `-"fox" quick`}
 	same := func(label string, c *search.IndexCache) {
@@ -531,7 +535,10 @@ func TestPhrasesInTheFileAsInMemory(t *testing.T) {
 	c := &search.IndexCache{File: "pages.idx"}
 	same("built", c)
 
-	path := filepath.Join(wk.Cfg.Data, "delta.md")
+	path := filepath.Join(wk.Cfg.Data, "main/delta.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // where the store keeps no folder (SQLite)
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte("# Delta\n\nNow the quick brown fox, and brown and lazy too.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -550,12 +557,12 @@ func TestSectionDocsReadWhatTheyShow(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("Many words in a long section. ", semantic.MaxChunkChars/20)
 	page := "# Garden\n\nIntro.\n\n## Roses\n\nRed.\n\n### Pruning\n\nIn March.\n\n#### Tools\n\nShears.\n\n## Long\n\n" + long + "\n"
-	wk := testSearch(t, map[string]string{"garden": page})
-	title, body := wk.SemanticText(page, "garden")
+	wk := testSearch(t, map[string]string{"main/garden": page})
+	title, body := wk.SemanticText(page, "main/garden")
 	want := semantic.ChunkSections(body, semantic.MaxChunkChars)
 	var docs []*search.SearchDoc
 	for _, d := range wk.ChunkIndex(nil).All() {
-		if d.Slug == "garden" {
+		if d.Slug == "main/garden" {
 			docs = append(docs, d)
 		}
 	}
@@ -597,7 +604,7 @@ func TestRetrieveFindsSectionsByMeaning(t *testing.T) {
 	for _, d := range wk.Retrieve(&sharedpkg.Req{}, "car repair", 8, "", false) {
 		got = append(got, wk.ResultTarget(d))
 	}
-	if len(got) == 0 || got[0] != "golf#werkstatt" {
+	if len(got) == 0 || got[0] != "main/golf#werkstatt" {
 		t.Errorf("car repair: %v, want golf#werkstatt first", got)
 	}
 }
@@ -609,10 +616,10 @@ func TestRetrieveFindsSectionsByMeaning(t *testing.T) {
 func TestStartReadsNoPages(t *testing.T) {
 	t.Parallel()
 	pages := map[string]string{
-		"tasky": "# Tasky\n\nSee [[task:a1b2c3]] about apples.\n",
+		"main/tasky": "# Tasky\n\nSee [[task:a1b2c3]] about apples.\n",
 	}
 	for i := range 30 {
-		pages[fmt.Sprintf("notes/p%02d", i)] = fmt.Sprintf("# Page %d\n\ntags: [fruit]\n\nApples %d.\n\n## Pears\n\nPears and apples, %d.\n\n### Über\n\nPlums.\n", i, i%5, i%3)
+		pages[fmt.Sprintf("main/notes/p%02d", i)] = fmt.Sprintf("# Page %d\n\ntags: [fruit]\n\nApples %d.\n\n## Pears\n\nPears and apples, %d.\n\n### Über\n\nPlums.\n", i, i%5, i%3)
 	}
 	wk := testSearch(t, pages)
 	restartSearch(wk)
@@ -624,7 +631,7 @@ func TestStartReadsNoPages(t *testing.T) {
 		}
 		return out
 	}
-	queries := []string{"apples", "pears plums", "uber", "apples 3", "tasky"}
+	queries := []string{"apples", "pears plums", "uber", "apples 3", "main/tasky"}
 	same := func(label string) {
 		t.Helper()
 		pages, chunks := wk.SearchIndex(nil), wk.ChunkIndex(nil)
@@ -654,7 +661,7 @@ func TestStartReadsNoPages(t *testing.T) {
 		t.Fatalf("%d page docs, %d section docs", pagesIx.Count(), chunksIx.Count())
 	}
 	for _, d := range chunksIx.All() {
-		if d.Slug == "notes/p07" && d.Heading(wk.Search) == "Über" {
+		if d.Slug == "main/notes/p07" && d.Heading(wk.Search) == "Über" {
 			if body, ok := d.Body(wk.Search); !ok || body != "Plums." || d.Anchor(wk.Search) != "#über" || d.Path(wk.Search) != "Page 7 › Pears › Über" && d.Path(wk.Search) != "Pears › Über" {
 				t.Errorf("a section from the file: %q %v %q %q", body, ok, d.Anchor(wk.Search), d.Path(wk.Search))
 			}
@@ -684,7 +691,7 @@ func TestStartReadsNoPages(t *testing.T) {
 // whether its name is a group's or no one's.
 func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 	t.Parallel()
-	wk := testSearch(t, map[string]string{"a": "# Ay\n\nalpha\n", layouttest.Space("dev", "d"): "# Dee\n\nalpha\n"})
+	wk := testSearch(t, map[string]string{"main/a": "# Ay\n\nalpha\n", layouttest.Space("dev", "d"): "# Dee\n\nalpha\n"})
 	searchWithGroups(t, wk, nil, "alice:dev", "bob")
 	restartSearch(wk)
 	t.Cleanup(func() { restartSearch(wk) })
@@ -776,7 +783,7 @@ func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 // memory.
 func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	t.Parallel()
-	wk := testSearch(t, map[string]string{"a": "# Ay\n\nalpha\n", layouttest.Space("dev", "d"): "# Dee\n\nalpha\n"})
+	wk := testSearch(t, map[string]string{"main/a": "# Ay\n\nalpha\n", layouttest.Space("dev", "d"): "# Dee\n\nalpha\n"})
 	searchWithGroups(t, wk, nil, "alice:dev", "bob")
 	restartSearch(wk)
 	t.Cleanup(func() { restartSearch(wk) })
@@ -832,7 +839,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	// More pages than an index takes as changes: it is built again.
 	n := search.MaxChanges(0) + 8
 	for i := range n {
-		searchWritePageNow(t, wk, fmt.Sprintf("spaces/dev/n%d", i), fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i))
+		searchWritePageNow(t, wk, fmt.Sprintf("dev/n%d", i), fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i))
 	}
 	alice = &sharedpkg.Req{User: access.AsUser("alice")}
 	if got := len(wk.SearchIndex(alice).Search("alpha", 1000)); got != n+2 {
@@ -843,8 +850,12 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	}
 	untouched("after the group's indexes were built again")
 
-	// The group's pages gone: its index files would be removed.
-	searchRemoveFolderByHand(t, wk, layouttest.Space("dev"))
+	// The group's pages gone (its store's folder stays): its index files
+	// would be removed.
+	for i := range n {
+		searchByHand(t, wk, fmt.Sprintf("dev/n%d.md", i), nil)
+	}
+	searchByHand(t, wk, layouttest.Space("dev", "d.md"), nil)
 	alice = &sharedpkg.Req{User: access.AsUser("alice")}
 	if got := len(wk.SearchIndex(alice).Search("alpha", 1000)); got != 1 {
 		t.Errorf("with the group's pages gone a member finds %d pages for alpha, want 1", got)
@@ -859,10 +870,10 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 // those pages, nor does the first search.
 func TestStartReadsNoPagesOfAGroupWithoutMembers(t *testing.T) {
 	t.Parallel()
-	pages := map[string]string{"a": "# Ay\n\nalpha\n"}
+	pages := map[string]string{"main/a": "# Ay\n\nalpha\n"}
 	for i := range 10 {
-		pages[fmt.Sprintf("spaces/ops/n%d", i)] = fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i)
-		pages[fmt.Sprintf("spaces/dev/d%d", i)] = fmt.Sprintf("# D %d\n\nalpha %d\n", i, i)
+		pages[fmt.Sprintf("ops/n%d", i)] = fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i)
+		pages[fmt.Sprintf("dev/d%d", i)] = fmt.Sprintf("# D %d\n\nalpha %d\n", i, i)
 	}
 	wk := testSearch(t, pages)
 	searchWithGroups(t, wk, nil, "alice:dev,ops", "bob")
@@ -905,8 +916,8 @@ func TestDocMeta(t *testing.T) {
 	mtime := time.Date(2026, 11, 8, 15, 4, 5, 123456789, time.UTC)
 	key := textsearch.DocKey{1, 2, 3}
 	for _, d := range []*search.SearchDoc{
-		{Slug: "notes/über", Title: "Über alles", Mtime: mtime, Tags: []string{"a", "b c"}, TaskRefs: true, File: &search.DocFile{}},
-		{Slug: "x", Title: "", Mtime: mtime, Section: true, Nth: 300, File: &search.DocFile{}},
+		{Slug: "main/notes/über", Title: "Über alles", Mtime: mtime, Tags: []string{"a", "b c"}, TaskRefs: true, File: &search.DocFile{}},
+		{Slug: "main/x", Title: "", Mtime: mtime, Section: true, Nth: 300, File: &search.DocFile{}},
 	} {
 		got, ok := wk.DocFromMeta(search.DocMeta(d), key)
 		if !ok || got.Slug != d.Slug || got.Title != d.Title || !got.Mtime.Equal(d.Mtime) || !slices.Equal(got.Tags, d.Tags) ||
@@ -942,13 +953,13 @@ func TestRebuildReadsOnlyChanges(t *testing.T) {
 	}
 	var docs []*search.SearchDoc
 	for i := range 100 {
-		docs = append(docs, doc(fmt.Sprintf("p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
+		docs = append(docs, doc(fmt.Sprintf("main/p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
 	}
 	c := &search.IndexCache{File: "pages.idx"}
 	c.Get(wk.Search, nil, docs)
 	first := searchSharedIn(c).Base
 	for i := 0; i < 40; i++ { // past MaxChanges: built again
-		docs[i*2] = doc(fmt.Sprintf("p%d", i*2), "apple", "pear", fmt.Sprintf("w%d", i%5))
+		docs[i*2] = doc(fmt.Sprintf("main/p%d", i*2), "apple", "pear", fmt.Sprintf("w%d", i%5))
 	}
 	asked = 0
 	got := c.Get(wk.Search, nil, docs).Search("apple pear w3", 1000)
@@ -980,8 +991,8 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		}
 		var docs []*search.SearchDoc
 		for i := range 100 {
-			docs = append(docs, doc(fmt.Sprintf("p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
-			docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), "apple", "pear", fmt.Sprintf("w%d", i%5)))
+			docs = append(docs, doc(fmt.Sprintf("main/p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
+			docs = append(docs, doc(fmt.Sprintf("dev/g%d", i), "apple", "pear", fmt.Sprintf("w%d", i%5)))
 		}
 		alice := &sharedpkg.Req{User: access.AsUser("alice")}
 		c := &search.IndexCache{File: file}
@@ -1054,8 +1065,8 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	}
 	var docs []*search.SearchDoc
 	for i := range 20 {
-		docs = append(docs, doc(fmt.Sprintf("p%d", i), nil, "apple", fmt.Sprintf("w%d", i%7)))
-		docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%5)))
+		docs = append(docs, doc(fmt.Sprintf("main/p%d", i), nil, "apple", fmt.Sprintf("w%d", i%7)))
+		docs = append(docs, doc(fmt.Sprintf("dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%5)))
 	}
 	docs = append(docs, doc(layouttest.Own("alice", "diary"), nil, "apple", "annasword"))
 	docs = append(docs, doc(taskfiles.DirName, &access.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev")}, "apple", "devtask"))
@@ -1145,7 +1156,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	if exists(tasksFile) || !exists(pagesFile) {
 		t.Errorf("the group's tasks gone: their file is there %v, the pages' %v", exists(tasksFile), exists(pagesFile))
 	}
-	none := slices.DeleteFunc(slices.Clone(noTasks), func(d *search.SearchDoc) bool { return strings.HasPrefix(d.Slug, "spaces/") })
+	none := slices.DeleteFunc(slices.Clone(noTasks), func(d *search.SearchDoc) bool { return strings.HasPrefix(d.Slug, "dev/") })
 	c.Get(wk.Search, alice, none)
 	if exists(pagesFile) || exists(filepath.Dir(pagesFile)) {
 		t.Errorf("the group's pages gone: their file is there %v, its folder %v", exists(pagesFile), exists(filepath.Dir(pagesFile)))
@@ -1181,8 +1192,8 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 	wk := testSearch(t, nil)
 	searchWithGroups(t, wk, map[string][]string{"product": {"dev"}}, "alice:dev", "bob", "carol:dev")
 	shared := []*search.SearchDoc{
-		{Slug: "p1", Tokens: fixedTokens("apple", "pear", "roadmap")}, {Slug: "p2", Tokens: fixedTokens("pear", "pear", "plum")},
-		{Slug: "p3", Tokens: fixedTokens("apple", "ocelotharq")},
+		{Slug: "main/p1", Tokens: fixedTokens("apple", "pear", "roadmap")}, {Slug: "main/p2", Tokens: fixedTokens("pear", "pear", "plum")},
+		{Slug: "main/p3", Tokens: fixedTokens("apple", "ocelotharq")},
 	}
 	groups := []*search.SearchDoc{
 		{Slug: layouttest.Space("dev", "a"), Tokens: fixedTokens("ocelotharp", "apple", "apple", "apple")},
@@ -1219,7 +1230,7 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 		}
 	}
 	// His typo of the group's word still finds his own page: the word is in no vocabulary of his.
-	if hits := bob.Search("ocelotharp", 10); len(hits) != 1 || hits[0].Slug != "p3" {
+	if hits := bob.Search("ocelotharp", 10); len(hits) != 1 || hits[0].Slug != "main/p3" {
 		t.Errorf("bob's search for the group's word: %d hits", len(hits))
 	}
 	if hits := alice.Search("ocelotharp", 10); len(hits) != 3 {
@@ -1242,8 +1253,8 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 		return &search.SearchDoc{Slug: "task:" + id, Task: &access.Task{ID: id, Owner: owner, List: "x"}, Tokens: fixedTokens(words...)}
 	}
 	shared := []*search.SearchDoc{
-		{Slug: "p1", Tokens: fixedTokens("apple", "pear")}, task("t1", taskmodel.SharedOwner(), "pear", "plum"),
-		{Slug: "p3", Tokens: fixedTokens("apple", "ocelotharq")},
+		{Slug: "main/p1", Tokens: fixedTokens("apple", "pear")}, task("t1", taskmodel.SharedOwner(), "pear", "plum"),
+		{Slug: "main/p3", Tokens: fixedTokens("apple", "ocelotharq")},
 	}
 	theirs := []*search.SearchDoc{
 		task("h1", taskmodel.SpaceOwner("hiring"), "ocelotharp", "apple", "apple"), task("h2", taskmodel.SpaceOwner("hiring"), "ocelotharp", "pear", "pear", "pear"),
@@ -1263,7 +1274,7 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 			t.Errorf("%q for bob: %d hits, in a wiki without the group's tasks %d", q, len(got), len(want))
 		}
 	}
-	if hits := bob.Search("ocelotharp", 10); len(hits) != 1 || hits[0].Slug != "p3" {
+	if hits := bob.Search("ocelotharp", 10); len(hits) != 1 || hits[0].Slug != "main/p3" {
 		t.Errorf("bob's search for the group's word: %d hits, want his own page by the typo", len(hits))
 	}
 	if hits := alice.Search("ocelotharp", 10); len(hits) != 2 {
@@ -1290,7 +1301,7 @@ func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
 	docs := []*search.SearchDoc{
 		task("t1", taskmodel.SharedOwner(), ""), task("t2", taskmodel.SharedOwner(), "team"), task("h1", taskmodel.SpaceOwner("hiring"), "hiring"), task("t3", taskmodel.SharedOwner(), "team"),
 		task("h2", taskmodel.SpaceOwner("hiring"), "hiring"), task("a1", taskmodel.UserOwner("alice"), ""), task("b1", taskmodel.UserOwner("bob"), "mine"),
-		{Slug: "p1"}, {Slug: layouttest.Own("alice", "notes")}, {Slug: layouttest.Space("hiring", "plan")},
+		{Slug: "main/p1"}, {Slug: layouttest.Own("alice", "notes")}, {Slug: layouttest.Space("hiring", "plan")},
 	}
 	for _, rq := range []*sharedpkg.Req{nil, {User: access.AsUser("alice")}, {User: access.AsUser("bob")}, {User: access.AsUser("carol")}, {User: access.AsUser(store.Visitor)}} {
 		hidden := wk.DocHider(rq)
@@ -1332,7 +1343,7 @@ func TestAMembersIndexOfALargeGroup(t *testing.T) {
 	}
 	var docs []*search.SearchDoc
 	for i := 0; i < 4000; i++ {
-		slug := fmt.Sprintf("p%d", i)
+		slug := fmt.Sprintf("main/p%d", i)
 		if i%2 == 0 {
 			slug = layouttest.Space("dev", slug)
 		}
@@ -1386,10 +1397,10 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 	// the group's index, and the shared one is a layer of it.
 	var docs []*search.SearchDoc
 	for i := range 3 {
-		docs = append(docs, doc(fmt.Sprintf("p%d", i), nil, "apple", "sharedword", fmt.Sprintf("w%d", i)))
+		docs = append(docs, doc(fmt.Sprintf("main/p%d", i), nil, "apple", "sharedword", fmt.Sprintf("w%d", i)))
 	}
 	for i := range 6 {
-		docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%4)))
+		docs = append(docs, doc(fmt.Sprintf("dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%4)))
 	}
 	docs = append(docs, doc(layouttest.Own("alice", "diary"), nil, "apple", "annasword"))
 	sharedTask := doc(taskfiles.DirName, &access.Task{ID: "t0", Owner: taskmodel.SharedOwner()}, "apple", "sharedtask")
@@ -1489,9 +1500,8 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 // the place, its tasks and its pages that say tasks' titles (a page with
 // [[task:…]]) for who sees tasks there. So everyone who asks reads all of
 // the shared place but a visitor, who reads its pages without a reference
-// and nothing else; and a place that says a visitor is in it (a folder
-// under the visitor's name, were there one) still gives its tasks to no
-// visitor.
+// and nothing else; and the tasks under the visitor's name are no one's
+// (no store keeps the visitor's), so no visitor reads them.
 func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, nil)
@@ -1515,32 +1525,33 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	task := func(whose string, owner access.Owner) {
 		add(whose, "a task", &search.SearchDoc{Slug: taskfiles.DirName, Task: &access.Task{ID: fmt.Sprintf("t%d", n), Owner: owner}})
 	}
-	pages("everyone's", "")
-	pages("everyone's", "notes/")
+	pages("everyone's", "main/")
+	pages("everyone's", "main/notes/")
 	task("everyone's", taskmodel.SharedOwner())
 	for _, user := range []string{"alice", "bob"} {
-		pages(user+"'s", place.OneStore.UserFolder(user)+"/")
+		pages(user+"'s", place.SpaceStores.UserFolder(user)+"/")
 		task(user+"'s", taskmodel.UserOwner(user))
 	}
 	for _, group := range []string{"dev", "ops", "product"} {
-		pages(group+"'s", place.OneStore.SpaceFolder(group)+"/")
+		pages(group+"'s", place.SpaceStores.SpaceFolder(group)+"/")
 		task(group+"'s", taskmodel.SpaceOwner(group))
 	}
-	// No one's: a group nobody is in, a user there isn't, spaces/ itself.
-	pages("no one's", place.OneStore.SpaceFolder("nobody")+"/")
+	// No one's: a group nobody is in, a user there isn't, spaces/ (the
+	// old folder of the spaces, in no store now).
+	pages("no one's", place.SpaceStores.SpaceFolder("nobody")+"/")
 	task("no one's", taskmodel.SpaceOwner("nobody"))
-	pages("no one's", place.OneStore.UserFolder("ghost")+"/")
+	pages("no one's", place.SpaceStores.UserFolder("ghost")+"/")
 	task("no one's", taskmodel.UserOwner("ghost"))
 	pages("no one's", place.SpacesFolder()+"/")
-	// Everyone's: private/ and groups/, where Zonewiki 0.7 kept a user's and
-	// a group's pages.
-	pages("everyone's", "private/alice/")
-	pages("everyone's", "groups/dev/")
-	// Under the visitor's name: its folder is no user's, and its tasks'
-	// place is one that takes the visitor.
-	pages("no one's", place.OneStore.UserFolder(store.Visitor)+"/")
+	// Everyone's: private/ and groups/ in the main space's folder, where
+	// Zonewiki 0.7 kept a user's and a group's pages.
+	pages("everyone's", "main/private/alice/")
+	pages("everyone's", "main/groups/dev/")
+	// Under the visitor's name: its folder is no user's, nor its tasks'
+	// place (OwnerPlace: no store keeps the visitor's).
+	pages("no one's", place.SpaceStores.UserFolder(store.Visitor)+"/")
 	task("the visitor's", taskmodel.UserOwner(store.Visitor))
-	pages("everyone's", place.TaskFilesDir+"/t1/") // a task's files: no doc is there, and were one, it is as its path says
+	pages("everyone's", "main/"+place.TaskFilesDir+"/t1/") // a task's files: no doc is there, and were one, it is as its path says
 
 	// Whose docs each asker reads, all three kinds of them; a visitor's
 	// are given apart.
@@ -1603,11 +1614,11 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 			t.Errorf("public %q: Zonewiki itself reads %d of the %d docs", public, all.Count(), len(docs))
 		}
 	}
-	// The visitor's own name's tasks are a place's that takes the visitor,
-	// and the cases above have a member's, a user's own and no one's read.
+	// The visitor's own name's tasks are no one's place, and the cases
+	// above have a member's, a user's own and no one's read.
 	visitors := docs[len(docs)-3]
-	if at := wk.PlaceOfDoc(visitors); kinds[visitors].whose != "the visitor's" || !wk.Sees(at.Place, access.AsUser(store.Visitor)) || at.SeenBy(wk.Search, access.AsUser(store.Visitor)) || read < 3*(len(askers)+1)*3 {
-		t.Errorf("the test should ask a place that takes a visitor for its tasks (it sees %v, reads %v), and read some docs (%d)", wk.Sees(at.Place, access.AsUser(store.Visitor)), at.SeenBy(wk.Search, access.AsUser(store.Visitor)), read)
+	if at := wk.PlaceOfDoc(visitors); kinds[visitors].whose != "the visitor's" || at.Place != (place.Place{}) || at.SeenBy(wk.Search, access.AsUser(store.Visitor)) || read < 3*(len(askers)+1)*3 {
+		t.Errorf("the test should ask the visitor's tasks' place, no one's (it is %+v, read %v), and read some docs (%d)", at.Place, at.SeenBy(wk.Search, access.AsUser(store.Visitor)), read)
 	}
 }
 
@@ -1627,7 +1638,7 @@ func TestTheSharedPlaceWithoutDocsHasNoIndex(t *testing.T) {
 	none := []*search.SearchDoc{
 		doc(layouttest.Space("dev", "a"), "apple", "ocelotharp"), doc(layouttest.Space("dev", "b"), "apple", "pear", "pear"), doc(layouttest.Own("alice", "c"), "apple", "fig"),
 	}
-	with := slices.Concat([]*search.SearchDoc{doc("p1", "apple", "sharedword"), doc("p2", "pear", "sharedword", "plum")}, none)
+	with := slices.Concat([]*search.SearchDoc{doc("main/p1", "apple", "sharedword"), doc("main/p2", "pear", "sharedword", "plum")}, none)
 	alice, bob := &sharedpkg.Req{User: access.AsUser("alice")}, &sharedpkg.Req{User: access.AsUser("bob")}
 	sharedFile := wk.StatePath("index", "pages.idx")
 	exists := func() bool { _, err := os.Stat(sharedFile); return err == nil }
@@ -1717,8 +1728,8 @@ func guideWiki(t *testing.T) *searchWiki {
 	wk := searchNarrowedMain(t)
 	searchWriteSpace(t, wk, "devs", "members = @dev, frank:owns\n")
 	for rel, text := range map[string]string{
-		"wiki-guide.md": "# Guide\n\n@notes/style.md\n@spaces/devs/x.md\n", "AGENTS.md": "# Top\n",
-		"notes/style.md": "# Style\n", "notes/AGENTS.md": "# Notes\n", "notes/x.md": "# X\n", layouttest.Space("devs", "x.md"): "# Devs\n",
+		"main/wiki-guide.md": "# Guide\n\n@notes/style.md\n@../devs/x.md\n", "main/AGENTS.md": "# Top\n",
+		"main/notes/style.md": "# Style\n", "main/notes/AGENTS.md": "# Notes\n", "main/notes/x.md": "# X\n", layouttest.Space("devs", "x.md"): "# Devs\n",
 	} {
 		p := wk.Cfg.Data + "/" + rel
 		_ = os.MkdirAll(p[:strings.LastIndex(p, "/")], 0o777)
@@ -1743,7 +1754,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 		c.View(wk.Search, docs, func(search.DocPlace) bool { return true })
 		for p := range c.Places {
 			for _, d := range c.View(wk.Search, docs, func(at search.DocPlace) bool { return at == p }).All() {
-				if d.Slug == "notes/x" {
+				if d.Slug == "main/notes/x" {
 					return p.Place
 				}
 			}
@@ -1752,12 +1763,12 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	}
 	before := placeOf()
 	guide := "# Guide\n\n@notes/style.md\n@notes/x.md\n"
-	searchByHand(t, wk, "wiki-guide.md", &guide)
+	searchByHand(t, wk, "main/wiki-guide.md", &guide)
 	wk.GuidePulls.Lock()
 	wk.GuidePulls.Slugs = nil
 	wk.GuidePulls.Unlock()
 	if pulled := placeOf(); before != place.Everyone() || pulled != (place.Place{Kind: place.OfGuide}) {
-		t.Errorf("notes/x, pulled into the guide, is searched in %+v (before: %+v)", pulled, before)
+		t.Errorf("main/notes/x, pulled into the guide, is searched in %+v (before: %+v)", pulled, before)
 	}
 	// The guide's docs, with the tasks a page of it names too, are read
 	// by the searches of who is in the main space alone.
@@ -1775,11 +1786,11 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 // wiki's), though the page's file didn't change.
 func TestSharingModeTakesUpANewNoshareTag(t *testing.T) {
 	searchOnDiskOnly(t, "sharing mode judges a page by its file's path (IsNoshare asks SafePath), which a store with no files never gives")
-	wk := testSearch(t, map[string]string{"garden": "---\ntags: [draft]\n---\n# Garden\n\nquillfeather beds\n"})
+	wk := testSearch(t, map[string]string{"main/garden": "---\ntags: [draft]\n---\n# Garden\n\nquillfeather beds\n"})
 	rq := &sharedpkg.Req{Sharing: true}
 	finds := func() bool {
 		for _, d := range wk.Retrieve(rq, "quillfeather", 8, "", false) {
-			if d.Slug == "garden" {
+			if d.Slug == "main/garden" {
 				return true
 			}
 		}
@@ -1814,11 +1825,11 @@ func TestSharingModeTakesUpANewNoshareTag(t *testing.T) {
 func TestVisitorSkipsAPageWithATaskRefInCode(t *testing.T) {
 	t.Parallel()
 	pages := map[string]string{
-		"both":   "# Both\n\n[[tasks: list=jam]] and [[task:a1b2c3d4]]\n",
-		"fenced": "# Fenced\n\nNo task here.\n\n```\n[[task:a1b2c3d4]]\n```\n",
-		"inline": "# Inline\n\n`[[task:a1b2c3d4]]`\n",
-		"lists":  "# Lists\n\n[[tasks: list=jam]]\n\n```\n[[tasks: list=pantry]]\n```\n",
-		"plain":  "# Plain\n\n[[task:abc]] is no ref.\n",
+		"main/both":   "# Both\n\n[[tasks: list=jam]] and [[task:a1b2c3d4]]\n",
+		"main/fenced": "# Fenced\n\nNo task here.\n\n```\n[[task:a1b2c3d4]]\n```\n",
+		"main/inline": "# Inline\n\n`[[task:a1b2c3d4]]`\n",
+		"main/lists":  "# Lists\n\n[[tasks: list=jam]]\n\n```\n[[tasks: list=pantry]]\n```\n",
+		"main/plain":  "# Plain\n\n[[task:abc]] is no ref.\n",
 	}
 	wk := testSearch(t, pages)
 	visitor, alice := &sharedpkg.Req{User: access.AsUser(store.Visitor)}, &sharedpkg.Req{User: access.AsUser("alice")}
@@ -1830,7 +1841,7 @@ func TestVisitorSkipsAPageWithATaskRefInCode(t *testing.T) {
 			t.Errorf("%s: skipped for alice or Zonewiki", slug)
 		}
 	}
-	if !wk.VisitorSkips(visitor, "fenced") {
+	if !wk.VisitorSkips(visitor, "main/fenced") {
 		t.Error("a page whose only [[task:…]] is in a fenced block reaches a visitor")
 	}
 }

@@ -14,7 +14,7 @@ import (
 // by a page's name): the pages beside it are searched.
 func TestPagesListedFailsOnlyAListingThatFailedAsAWhole(t *testing.T) {
 	t.Parallel()
-	wk := testSearch(t, map[string]string{"a": "# A\n\nalpha one\n", "z": "# Z\n\nalpha two\n"})
+	wk := testSearch(t, map[string]string{"main/a": "# A\n\nalpha one\n", "main/z": "# Z\n\nalpha two\n"})
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := wk.PagesListed(&shared.Req{Ctx: ended}); err == nil {

@@ -62,7 +62,7 @@ func TestSearchTextsAreAsTheOracleSays(t *testing.T) {
 	bobs := searchNewTask(t, wk, "bob", "Bob's own", true)
 	inbox := searchNewTask(t, wk, "bob", "Bob in no list", false, "list", "")
 	ids := []string{own.ID, team.ID, bobs.ID, inbox.ID}
-	slugs := []string{"notes/x", "index", "wiki-guide", layouttest.Own("alice", "x"), layouttest.Own("bob", "x"), layouttest.Space("dev", "x"), "secret/x"}
+	slugs := []string{"main/notes/x", "main/index", "main/wiki-guide", layouttest.Own("alice", "x"), layouttest.Own("bob", "x"), layouttest.Space("dev", "x"), "main/secret/x"}
 	frags := []string{"# Title\n\n", "---\ntldr: The gist\ntags: [a, b]\n---\n", "---\ntags: [c]\n---\n# H\n",
 		"text ", "\n\n", "`", "```\n", "\n```\n", "    indented\n", "[[tasks: list=team view=open]]", "[[Tasks:list=x]]",
 		"[[tasks:]]", "[[tasks: list=mine]]\n", "[[task:ffff0000]]", "[[task:abc]]", "[[task:", "]]", "[[tasks:", "[link](/page/z)",
@@ -108,7 +108,7 @@ func TestSearchTextsAreAsTheOracleSays(t *testing.T) {
 		}
 	}
 	t.Logf("%d texts × pages compared; titles given: %v", n, titled)
-	if titled["Team task @ notes/x"] == 0 || titled["Alice's @ spaces/~/alice/x"] == 0 {
+	if titled["Team task @ main/notes/x"] == 0 || titled["Alice's @ ~/alice/home/x"] == 0 {
 		t.Errorf("the corpus gives no task's title: %v", titled)
 	}
 }

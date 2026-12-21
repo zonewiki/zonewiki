@@ -61,11 +61,11 @@ func TestSearchSeesAHandEditThatKeepsTheTime(t *testing.T) {
 	for name, inPlace := range searchStampEdits {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			wk := testSearch(t, map[string]string{"a": "# A\n\nalpha one\n"})
+			wk := testSearch(t, map[string]string{"main/a": "# A\n\nalpha one\n"})
 			if hits := wk.SearchIndex(&shared.Req{}).Search("alpha", 5); len(hits) != 1 {
 				t.Fatalf("before: %d hits", len(hits))
 			}
-			searchStampHandEdit(t, wk, "a", "# A\n\nomega one\n", inPlace)
+			searchStampHandEdit(t, wk, "main/a", "# A\n\nomega one\n", inPlace)
 			if hits := wk.SearchIndex(&shared.Req{}).Search("omega", 5); len(hits) != 1 {
 				t.Errorf("the page's docs: %d hits for omega", len(hits))
 			}
@@ -86,14 +86,14 @@ func TestSemanticSeesAHandEditThatKeepsTheTime(t *testing.T) {
 	for name, inPlace := range searchStampEdits {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			wk := testSearch(t, map[string]string{"n": "# N\n\nbed early\n"})
+			wk := testSearch(t, map[string]string{"main/n": "# N\n\nbed early\n"})
 			x := searchSemanticIndex(t, wk)
 			x.Sync()
 			all := func(string, bool) bool { return true }
 			if hits := x.SearchWhere("sleep", all, 5); len(hits) != 1 {
 				t.Fatalf("before: %d hits for sleep", len(hits))
 			}
-			searchStampHandEdit(t, wk, "n", "# N\n\nrent cash\n", inPlace)
+			searchStampHandEdit(t, wk, "main/n", "# N\n\nrent cash\n", inPlace)
 			if !x.Sync() {
 				t.Error("the hand edit wasn't synced")
 			}
@@ -111,7 +111,7 @@ func TestSemanticSeesAHandEditThatKeepsTheTime(t *testing.T) {
 // start reads the page and writes its index file anew.
 func TestSearchReadsNoMetaFromBeforeStamps(t *testing.T) {
 	t.Parallel()
-	wk := testSearch(t, map[string]string{"a": "# A\n\nalpha one\n"})
+	wk := testSearch(t, map[string]string{"main/a": "# A\n\nalpha one\n"})
 	docs := searchDocsOf(wk.SearchIndex(&shared.Req{}))
 	meta := search.DocMeta(docs[0])
 	if _, ok := wk.DocFromMeta(meta, docs[0].Key); !ok {
