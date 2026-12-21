@@ -596,7 +596,8 @@ var visitorEdits = map[string]bool{
 	"POST /api/toggle-checkbox/{slug...}": true,
 }
 
-// home: where / leads: the wiki's home page, and who isn't in the main
+// home: where / leads: the wiki's home page (where the wiki's layout
+// keeps it: index, or main/index with a repository per space), and who isn't in the main
 // space (its list narrowed, or off for all but its owners) to their
 // personal space's home, the one space they are always in; anyone else
 // (someone with no personal space) to the wiki's
@@ -607,7 +608,7 @@ func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/private", http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, "/page/"+place.IndexPage, http.StatusFound)
+	http.Redirect(w, r, "/page/"+sv.wk.Store.Layout().Home(place.Everyone()), http.StatusFound)
 }
 
 // visitorGate lets a visitor through to the routes that are a visitor's

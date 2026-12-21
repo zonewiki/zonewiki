@@ -301,7 +301,7 @@ func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	}
 	next := r.PostFormValue("next")
 	if !isLocalPath(next) || strings.Contains(next, "/page/"+slug) || strings.Contains(next, "/edit/"+slug) {
-		next = "/page/" + place.IndexPage
+		next = "/page/" + sv.wk.Store.Layout().Home(place.Everyone())
 	}
 	http.Redirect(w, r, next, http.StatusFound)
 }

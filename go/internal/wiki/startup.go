@@ -376,14 +376,16 @@ func Fatal(err error) {
 	os.Exit(1)
 }
 
-// ensureHomePage gives a wiki without index.md (a new one) its home page,
-// committed: "/" opens it, and it can't be renamed or deleted. Made as
+// ensureHomePage gives a wiki without its home page (a new one) one,
+// where the wiki's layout keeps it (index.md, or main/index.md with a
+// repository per space), committed: "/" opens it, and it can't be renamed or deleted. Made as
 // any home (MakeHomeOp, by no one): whole or not at all, so a crash
 // halfway leaves no cut-off home, which, being there, would never be
 // written again; a look that fails makes none, said in the log.
 func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
-	if _, err := wk.Pages.MakeHomeOp(ph, access.Asker{}, place.IndexPage, "# Home\n\n"); err != nil {
-		oplog.Logf("the wiki's home page index.md: %v", err)
+	home := wk.Store.Layout().Home(place.Everyone())
+	if _, err := wk.Pages.MakeHomeOp(ph, access.Asker{}, home, "# Home\n\n"); err != nil {
+		oplog.Logf("the wiki's home page %s.md: %v", home, err)
 	}
 }
 

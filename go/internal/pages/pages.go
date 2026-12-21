@@ -23,9 +23,11 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// IsProtected: the home page, a user's private home and a group's home, never renamed or deleted.
+// IsProtected: the home page (where the layout keeps it: index, or
+// main/index with a repository per space), a user's private home and a
+// group's home, never renamed or deleted.
 func (pg *Pages) IsProtected(slug string) bool {
-	return slug == place.IndexPage || pg.IsPrivateHome(slug) || pg.IsGroupHome(slug)
+	return slug == pg.Layout().Home(place.Everyone()) || pg.IsPrivateHome(slug) || pg.IsGroupHome(slug)
 }
 
 // AllSlugs: every page's slug, sorted, whoever may see the page
