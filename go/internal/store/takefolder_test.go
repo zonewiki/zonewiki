@@ -466,3 +466,27 @@ func takeFolderKeys(st *Store) []storage.StoreKey {
 	keys, _ := st.storeKeys()
 	return keys
 }
+
+// StoreFoldersOnDisk reads the stores' folders under SpaceStores alone:
+// under OneStore (format 3, its spaces' folders with a .git each) it
+// refuses with none, never a listing of folders no store of it has.
+func TestStoreFoldersOnDiskOtherLayoutRefuses(t *testing.T) {
+	st := takeFolderStore(t, "3\n", true, "main/.git", "dev/.git")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Layout() != place.OneStore {
+		t.Fatalf("layout %v", st.Layout())
+	}
+	if got, err := st.StoreFoldersOnDisk(); err == nil || got != nil {
+		t.Errorf("under OneStore: %v, %v; want none and the error", got, err)
+	}
+	spaced := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
+	if err := takeFolderScan(t, spaced); err != nil {
+		t.Fatal(err)
+	}
+	got, err := spaced.StoreFoldersOnDisk()
+	if err != nil || !slices.ContainsFunc(got, func(f StoreFolderOnDisk) bool { return f.Key == "dev" && f.Folder }) {
+		t.Errorf("under SpaceStores: %v, %v; want dev among them", got, err)
+	}
+}
