@@ -139,12 +139,17 @@ func askDigest(t *testing.T, err error) string {
 func b3cTaskFilesWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	storetest.GitOn(t, cn.Store)
+	storetest.GitOn(t, cn.Store, "dev", "~/alice/home") // the stores the landing writes into, each with a repository
+	// One landing per store: a landing reaches one space's store.
 	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
 		layouttest.TaskUpload(layouttest.Own("alice"), "t-alice", "scan.png"): storeText("PNG"),
-		layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "spec.txt"):   storeText("spec"),
-		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"):           storeText("s"),
-		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):             storeText("g"),
+	})
+	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
+		layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "spec.txt"): storeText("spec"),
+	})
+	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
+		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"): storeText("s"),
+		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):   storeText("g"),
 	})
 	return cn
 }
@@ -671,7 +676,7 @@ func newGeneralContent(t *testing.T) *Tasks {
 		t.Skip("no git")
 	}
 	cn := listsContentOpsWiki(t)
-	storetest.GitOn(t, cn.Store)
+	storetest.GitOn(t, cn.Store, "garden") // garden's page written by hand: its folder made a repository too
 	return cn
 }
 
@@ -1377,13 +1382,13 @@ func teamList(t *testing.T, ph shared.PagesHeld, cn *Tasks, user string) string 
 	return "team"
 }
 
-// undoHistoryTaskFile: the task file the commit sha changed that holds
-// a task titled title there.
+// undoHistoryTaskFile: the task file the commit sha of main's store
+// changed that holds a task titled title there, as the wiki's rel (main/…).
 func undoHistoryTaskFile(t *testing.T, cn *Tasks, sha, title string) string {
 	t.Helper()
 	for _, rel := range strings.Split(changesLogGit(t, cn, "show", "--name-only", "--format=", sha), "\n") {
 		if strings.Contains(changesLogGit(t, cn, "show", sha+":"+rel), title) {
-			return rel
+			return "main/" + rel
 		}
 	}
 	t.Fatalf("no task file of %s holds %q", sha, title)
