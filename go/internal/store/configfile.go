@@ -336,8 +336,10 @@ func (st *Store) swapSettings(s *Settings) *Settings {
 // (require-email's where why it does nothing changed:
 // WarnRequireEmailIdle; an old no-login line come: WarnNoLoginIgnored);
 // for a change of the spaces' files alone (the settings file read as
-// before) that line alone.
+// before) that line alone. First of all the stores read again by the
+// registry now in effect (rescanStores), so the layers above see them.
 func (st *Store) tookSettings(old, s *Settings) {
+	st.rescanStores()
 	if old != nil && old.Spaces() != s.Spaces() {
 		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
 	}

@@ -232,6 +232,31 @@ func (r *repo) gitSetup() (bool, error) {
 	return true, nil
 }
 
+// spacesReposError: why no repository is made at the wiki's root (the
+// repository "") where its folder keeps stores of their own
+// (storeRepoIn: ~/, or a space's folder with its .git): a wiki kept in a
+// repository per space whose format file says otherwise (taken back to
+// 3 by hand) would get one over its spaces', which would take their
+// files in. An error too where the folder can't be looked at; nil for
+// any other repository, kept in its store's folder.
+func (r *repo) spacesReposError() error {
+	if r.key != "" {
+		return nil
+	}
+	data := r.dir()
+	at, err := storeRepoIn(data)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%s in %s can't be looked at (%v), so whether the wiki keeps a repository per space can't "+
+			"be told, and no repository is made at its root: make it readable", at, data, err)
+	case at != "":
+		return fmt.Errorf("%s in %s is a store of a wiki kept in a repository per space, though %s doesn't say %d: no "+
+			"repository is made at the root over the spaces' own. If the wiki was formatted, write %d into %s; else "+
+			"move %s out of the wiki's folder", at, data, FormatFileName, ReposFormat, ReposFormat, FormatFileName, at)
+	}
+	return nil
+}
+
 // unopenableInPlace: why GitSetup makes no repository in the store
 // key's folder dir, which has none; nil where it makes one (git init,
 // its files as the first commit): in a wiki kept whole, and in a test's
@@ -257,6 +282,7 @@ func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
 		st.repos.unopenable = map[storage.StoreKey]error{}
 	}
 	st.repos.unopenable[key] = why
+	st.repos.gen++ // a scan begun before puts no table read with the key openable back (scanPut)
 	st.repos.Unlock()
 	st.dropPagesLocked()
 	return why
@@ -345,7 +371,8 @@ func (r *repo) removeStaleIndexLock() {
 
 // WikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo,
 // or a .git that is no repository), nil if it does: the first of its
-// repositories' folders (allRepos) it doesn't use. The start asks it
+// repositories' folders (allRepos) it doesn't use, past the stores that
+// can't be opened (unopenableErr), in which nothing is made. The start asks it
 // first, before anything is written there, so a folder refused is left as
 // it was; GitSetup asks it again of a repository before it makes it.
 func (st *Store) WikiFolderError() error {
@@ -357,6 +384,9 @@ func (st *Store) WikiFolderError() error {
 		return err
 	}
 	for _, r := range rs {
+		if st.unopenableErr(r.key) != nil {
+			continue // P7 a: that store fails, the start goes on; GitSetup makes no repository there
+		}
 		if err := r.folderError(); err != nil {
 			return err
 		}
@@ -375,6 +405,9 @@ func (r *repo) folderError() error {
 	if there, err := history.HasGitDir(r.dir()); err != nil {
 		return err // one git would pass over
 	} else if !there {
+		if err := r.spacesReposError(); err != nil {
+			return err
+		}
 		return r.outerRepo()
 	}
 	// The wiki's repository already, wherever it lies, if git takes it for

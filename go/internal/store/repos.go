@@ -60,13 +60,23 @@ type repo struct {
 	}
 }
 
-// dir: the repository's folder, the wiki's folder (Cfg.Data, as it is
+// dir: the repository's folder, the wiki's folder (dataDir, as it is
 // now) for the key "", else the key's folder in it (place.StoreFolder).
 func (r *repo) dir() string {
+	data := r.st.dataDir()
 	if r.key == "" {
-		return r.st.Cfg.Data
+		return data
 	}
-	return filepath.Join(r.st.Cfg.Data, filepath.FromSlash(place.StoreFolder(string(r.key))))
+	return filepath.Join(data, filepath.FromSlash(place.StoreFolder(string(r.key))))
+}
+
+// dataDir: the wiki's folder (Cfg.Data), read under the table's lock,
+// where TakeFolder sets Cfg: no repository's folder is read half-set.
+// Not called with the lock held (a leaf).
+func (st *Store) dataDir() string {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	return st.Cfg.Data
 }
 
 // wikiRel: the wiki rel of inner, a rel inside the repository.
@@ -253,4 +263,4 @@ func (st *Store) routerKeys() (func() []storage.StoreKey, error) {
 // asideDir: where a Landing of any of the wiki's repositories sets its
 // old files aside (gitstore.Options.Aside): the wiki's own .zone/aside,
 // which the start's sweep clears.
-func (st *Store) asideDir() string { return filepath.Join(st.Cfg.Data, people.StateDirName, "aside") }
+func (st *Store) asideDir() string { return filepath.Join(st.dataDir(), people.StateDirName, "aside") }

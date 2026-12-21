@@ -31,13 +31,20 @@ import (
 // OneStore, as before. Where the folder is refused, its error, and the
 // table refuses with it: nothing of a folder taken before stays with
 // the new Cfg. With SplitStores (a test's) the one setter of the layout.
-// Cfg is set under the table's lock with gen bumped, so a scan reads the
-// folder and gen together: one of the folder before writes nothing.
+// Cfg is set under both tables' locks (pageStore's first), the table
+// refusing (errTaking) with gen bumped and the pages opened before
+// dropped, in one step: a scan reads the folder and gen together (one of
+// the folder before writes nothing), and no reader sees the new folder
+// with the old table while its files are read.
 func (st *Store) TakeFolder(cfg *Config) error {
+	st.pageStore.Lock()
 	st.repos.Lock()
 	st.Cfg = cfg
+	st.repos.refused = errTaking
 	st.repos.gen++
 	st.repos.Unlock()
+	st.dropPagesLocked()
+	st.pageStore.Unlock()
 	layout, err := st.folderLayout()
 	refused := err
 	if err == nil && layout == place.SpaceStores {
@@ -51,15 +58,25 @@ func (st *Store) TakeFolder(cfg *Config) error {
 // and write between TakeFolder and its first scan (scanStores).
 var errNotScanned = errors.New("the wiki's stores aren't read yet: they are read from its folders once its settings are in effect")
 
+// errTaking: why the table refuses every read and write while TakeFolder
+// reads the folder it takes.
+var errTaking = errors.New("the wiki's folder is being taken: its stores aren't told yet")
+
 // folderLayout: the layout of the stores in the wiki's folder: the other
 // store's wiki there refused first (OtherStoreError), before anything is
-// read; then its format file: SpaceStores in ReposFormat (refused by a
+// read; a format cut off in its switch, or format 3 beside the switch's
+// archive (FormatCutOffIn), next, so no command takes such a folder and
+// its words come before any check that would speak of the .git the
+// switch moved away; then its format file: SpaceStores in ReposFormat (refused by a
 // build whose store keeps a wiki whole), OneStore in an older format or
 // none (a new wiki) where the folder shows no store per space
 // (splitWikiError); a format file that can't be read, or a newer
 // Zonewiki's format, refused, never read as one store.
 func (st *Store) folderLayout() (place.StoreLayout, error) {
 	if err := st.OtherStoreError(); err != nil {
+		return place.OneStore, err
+	}
+	if err := FormatCutOffIn(st.Cfg.Data); err != nil {
 		return place.OneStore, err
 	}
 	n, err := st.ReadWikiFormat()
@@ -88,22 +105,32 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 // store, its spaces would read as not there and a start would make one
 // repository of them all. An error too where a folder can't be looked at.
 func (st *Store) splitWikiError() error {
-	data := st.Cfg.Data
+	if at, err := storeRepoIn(st.Cfg.Data); at != "" || err != nil {
+		return formatMissing(st.Cfg.Data, at, err)
+	}
+	return nil
+}
+
+// storeRepoIn: the first entry of the folder data that says it keeps a
+// store per space: the users' folder of SpaceStores (~/), or a store's
+// folder at its top with its own repository (main/.git, a space's); ""
+// where none does. An error, with the entry, where one can't be looked
+// at: never read as none.
+func storeRepoIn(data string) (string, error) {
 	users, _ := place.SpaceStores.UsersFolder()
 	if _, err := os.Lstat(filepath.Join(data, filepath.FromSlash(users))); !errors.Is(err, fs.ErrNotExist) {
-		return formatMissing(data, users, err)
+		return users, err
 	}
 	top, err := os.ReadDir(data)
 	if err != nil {
-		return err
+		return ".", err
 	}
 	for _, f := range storeFoldersIn(top, "", "") {
-		dir := filepath.Join(data, filepath.FromSlash(f.key))
-		if git, err := history.HasGitDir(dir); git || err != nil {
-			return formatMissing(data, f.key, err)
+		if git, err := history.HasGitDir(filepath.Join(data, filepath.FromSlash(f.key))); git || err != nil {
+			return f.key, err
 		}
 	}
-	return nil
+	return "", nil
 }
 
 // formatMissing: splitWikiError's words for the folder data whose entry
@@ -139,20 +166,54 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // one before (a store become unopenable reads and lands no more); a
 // scan the folder was taken again during (gen) writes nothing.
 func (st *Store) scanStores() (noOnes []string, err error) {
-	st.repos.Lock()
-	layout, gen, data := st.repos.layout, st.repos.gen, st.Cfg.Data
-	st.repos.Unlock()
-	if layout != place.SpaceStores {
+	gen, data := st.scanBegins()
+	if data == "" {
 		return nil, nil
 	}
 	keys, unopenable, noOnes, err := st.storesOnDisk(data, st.Settings())
+	if err := st.scanPut(gen, keys, unopenable, err); err != nil {
+		return nil, err
+	}
+	return noOnes, nil
+}
+
+// rescanStores: the wiki's stores read again from its folders by the
+// settings now in effect (scanStores), after every change of them
+// (tookSettings: a command from outside, a hand edit, a space ended, a
+// user removed). A scan that fails is said in the log and the table
+// kept as it was (scanPut): never no stores.
+func (st *Store) rescanStores() {
+	if _, err := st.scanStores(); err != nil {
+		oplog.Logf("the wiki's stores can't be read again by the settings now in effect (%v): their table is kept as it was", err)
+	}
+}
+
+// scanBegins: the table's gen and the folder a scan reads, together;
+// "" where the layout needs no scan (not SpaceStores).
+func (st *Store) scanBegins() (gen uint64, data string) {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	if st.repos.layout != place.SpaceStores {
+		return 0, ""
+	}
+	return st.repos.gen, st.Cfg.Data
+}
+
+// scanPut: what a scan begun at gen read (keys, unopenable; or its
+// error, failed) put in the table, by scanStores' rules: nothing where
+// the table changed since (gen); a failure kept as the why of a table
+// that refuses, any other left as it was; the scan's error, or why it
+// put nothing.
+func (st *Store) scanPut(gen uint64, keys []storage.StoreKey, unopenable map[storage.StoreKey]error, failed error) error {
+	err := failed
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	st.repos.Lock()
 	changed := false
 	switch {
 	case st.repos.gen != gen:
-		err = errors.New("the wiki's folder was taken again while its stores were read")
+		err = errors.New("the table of the wiki's stores changed while they were read (the folder taken again, " +
+			"or a store found without its repository): what was read is put nowhere")
 	case err != nil && st.repos.refused != nil:
 		st.repos.refused = err
 	case err == nil:
@@ -163,10 +224,7 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 	if changed {
 		st.dropPagesLocked()
 	}
-	if err != nil {
-		return nil, err
-	}
-	return noOnes, nil
+	return err
 }
 
 // sameKeys: a and b name the same keys.
