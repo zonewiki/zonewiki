@@ -62,7 +62,7 @@ func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	// The stores made first, so the folder in a home's place is in one.
-	wk := wikitest.New(t, map[string]string{"~/alice/home/x": "# X\n", "main/team/x": "# X\n"})
+	wk := wikitest.New(t, map[string]string{"~/alice/home/x": "# X\n", "team/x": "# X\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:team")
 	sv := web(wk)
 	home := sv.wk.Access.PrivateSpaceHome(access.AsUser("alice"), "")
