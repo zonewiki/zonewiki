@@ -44,6 +44,9 @@ SPACES = {"dev": ("members = alice:owns, bob\n", "dev"), "ops": ("members = caro
           "~alice/diary": ("title = Diary\n", "~alice/diary")}
 RENAME = ("--rename", "ops=operations")
 NEWER = "the wiki's files are in format 4 (.zone-format), which a newer Zonewiki wrote"
+# What a start says of a switch cut off (store.FormatCutOffIn), before
+# it reads the format: the tombstone beside a journal.
+CUT_OFF = "a format of the wiki was cut off in its switch"
 ARCHIVE = Path(".zone/archive/format-3")
 
 
@@ -273,7 +276,7 @@ def test_format_killed_then_resumed(wiki, format_faultpoints, monkeypatch, tmp_p
     assert format_is(cut) == "4\n" and (cut / ".zone/format.json").exists()
     assert len([e for e in (cut / ARCHIVE / "tree").iterdir()]) == 1, "the first root entry is not moved yet"
     code, out, err = format_start()
-    assert code != 0 and NEWER in err, err
+    assert code != 0 and CUT_OFF in err and "zonewiki format --unserved" in err, err
     before = format_files(cut)
     code, out, err = format_cmd("--abort")
     assert code == 3 and "refused: format:" in err and format_files(cut) == before, (out, err)
@@ -308,14 +311,15 @@ def test_format_abort_before_switch_restores(wiki, format_faultpoints, monkeypat
 
 def test_previous_release_refuses_formatted_wiki(wiki, format_faultpoints, monkeypatch, tmp_path_factory):
     """The release before format 4 (this build's start) refuses the
-    formatted wiki, and one a kill cut off right after its tombstone, the
-    journal still saying stage (the cut of test_format_killed_then_resumed
-    is one with the journal saying switch), with its newer-Zonewiki words."""
-    cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory, 
+    formatted wiki with its newer-Zonewiki words, and one a kill cut off
+    right after its tombstone, the journal still saying stage (the cut of
+    test_format_killed_then_resumed is one with the journal saying
+    switch), as a switch cut off, sending it to zonewiki format."""
+    cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory,
                          lambda copy, at: format_is(copy) == "4\n")
     assert json.loads((cut / ".zone/format.json").read_text())["step"] == "stage"
     code, out, err = format_start()
-    assert code != 0 and NEWER in err, err
+    assert code != 0 and CUT_OFF in err and "zonewiki format --unserved" in err, err
     monkeypatch.setattr(settings, "ZONE_DATA", wiki)
     assert format_cmd("--unserved", *RENAME)[0] == 0
     code, out, err = format_start()
