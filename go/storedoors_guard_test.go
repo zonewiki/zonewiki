@@ -41,6 +41,9 @@ var storeForDoors = []string{
 	// under .zone/adopt/<n> (no Store, no wiki's file: never the folder
 	// adopted), the entries of its head, and its history's authors.
 	"StagedRepo", "TreeEntry", "ZoneAuthorsIn",
+	// A space's repository made in a folder in place, which the format's
+	// stage (a stopped wiki, no Store) and the commits it makes use.
+	"MakeSpaceRepo", "RepoMakeError", "SpaceRepoRun", "ZonewikiCommitter",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,

@@ -199,14 +199,6 @@ func (r *formatRun) git(dir string, env []string, args ...string) store.GitResul
 	return transferGit(r.stop, gitrepo.Repo{Dir: dir, Env: env, Sync: r.sync}, args...)
 }
 
-// zonewikiCommitter: the environment of a commit the format makes: by
-// Zonewiki's own (as setCommitter's), at the journal's at.
-func zonewikiCommitter(at int64) []string {
-	date := strconv.FormatInt(at, 10) + " +0000"
-	return []string{"GIT_AUTHOR_NAME=" + store.AppName, "GIT_AUTHOR_EMAIL=zonewiki@localhost", "GIT_COMMITTER_NAME=" + store.AppName,
-		"GIT_COMMITTER_EMAIL=zonewiki@localhost", "GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}
-}
-
 // stage: P1 to P5: what it made and verified, or why it stopped.
 func (r *formatRun) stage() (*formatStaged, error) {
 	if err := r.going("leftovers"); err != nil {
@@ -294,7 +286,7 @@ func (r *formatRun) commitLeftovers() (tasks bool, err error) {
 func (r *formatRun) commitLeft(n int) error {
 	r.committingLeft.Store(true)
 	defer r.committingLeft.Store(false)
-	repo := gitrepo.Repo{Dir: r.data, Env: zonewikiCommitter(time.Now().Unix()), Sync: r.sync}
+	repo := gitrepo.Repo{Dir: r.data, Env: store.ZonewikiCommitter(time.Now().Unix()), Sync: r.sync}
 	for _, args := range [][]string{{"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "-m", commitwords.SavedBeforeFormat.Say(strconv.Itoa(n))}} {
 		if res := repo.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout}, args...); res.Code != 0 {
 			return formatStop("git", "the files left uncommitted can't be committed (git %s): %s", args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout))
@@ -496,36 +488,17 @@ func (r *formatRun) stageRepos(at int64) (map[string]string, error) {
 			return nil, err
 		}
 		dir := r.stageDir("new", filepath.FromSlash(sp.Key))
-		err := r.writing(func() error {
-			if err := os.MkdirAll(dir, 0o777); err != nil {
-				return err
-			}
-			gitignore := filepath.Join(dir, ".gitignore")
-			if _, err := os.Lstat(gitignore); errors.Is(err, fs.ErrNotExist) {
-				return os.WriteFile(gitignore, nil, 0o666)
-			}
-			return nil
+		sha, err := store.MakeSpaceRepo(dir, sp.Key, at, store.SpaceRepoRun{
+			Git:     func(env []string, args ...string) store.GitResult { return r.git(dir, env, args...) },
+			Writing: r.writing,
 		})
-		if err != nil {
-			return nil, formatStop("stage", "the folder of %s can't be made (%v)", sp.Key, err)
-		}
-		if res := r.git(dir, nil, "init", "-q"); res.Code != 0 {
-			return nil, formatStop("git", "git init in the stage of %s fails: %s", sp.Key, strings.TrimSpace(res.Stderr))
-		}
-		if err := r.writing(func() error { history.ExcludeState(dir); return nil }); err != nil {
+		var made *store.RepoMakeError
+		if errors.As(err, &made) {
+			return nil, formatStop(made.Kind, "%s", made.Err)
+		} else if err != nil {
 			return nil, err
 		}
-		msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + sp.Key
-		for _, args := range [][]string{{"config", "user.email", "zonewiki@localhost"}, {"config", "user.name", store.AppName}, {"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
-			if res := r.git(dir, zonewikiCommitter(at), args...); res.Code != 0 {
-				return nil, formatStop("git", "the repository of %s can't be made (git %s): %s", sp.Key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout))
-			}
-		}
-		res := r.git(dir, nil, "rev-parse", "HEAD")
-		if res.Code != 0 {
-			return nil, formatStop("git", "the first commit of %s can't be read: %s", sp.Key, strings.TrimSpace(res.Stderr))
-		}
-		shas[sp.Key] = strings.TrimSpace(res.Stdout)
+		shas[sp.Key] = sha
 	}
 	return shas, nil
 }

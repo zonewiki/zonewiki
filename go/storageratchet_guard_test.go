@@ -324,7 +324,7 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.stageFile":                      5, // a file looked at, a link read, a page read for its links, its time set back as it was (ModTime, Chtimes)
 	"formatstage.go formatRun.stageLastChange":                1, // the last-change table written into the stage, for Zonewiki's user alone
 	"formatstage.go formatRun.stageMain":                      1, // the settings lock held from the stage's start to its end (LockSettingsForFormat)
-	"formatstage.go formatRun.stageRepos":                     2, // each space's folder in the stage made, its .gitignore looked for
+	"formatstage.go formatRun.stageRepos":                     1, // each space's folder in the stage made, its .gitignore looked for
 	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
 	"formatstage.go formatRun.writeJournal":                   2, // the journal a cut-off stage left read for its at; a leftover stage removed
 	"formatswitch.go formatRun.abortMain":                     1, // --abort: whether a stage is there to remove

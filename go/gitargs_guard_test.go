@@ -294,7 +294,7 @@ var gitArgsToday = map[string]int{
 	"formatstage.go formatRun.commitLeft":      1, // P1's add and commit, let finish (no stop context): never killed in the live repo
 	"formatstage.go formatRun.git":             1,
 	"formatstage.go formatRun.headFiles":       2,
-	"formatstage.go formatRun.stageRepos":      3,
+	"formatstage.go formatRun.stageRepos":      1,
 	"formatstage.go formatRun.verify":          1,
 	"format.go formatOS":                       1, // the format's checks of a stopped wiki before it writes: its git dir, status and files (transferGit)
 	"transfer.go transferGit":                  1,

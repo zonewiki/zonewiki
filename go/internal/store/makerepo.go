@@ -1,0 +1,111 @@
+// A space's repository made in place in a folder (MakeSpaceRepo): the
+// format's stage, its switch's temp folder and the first start of a
+// wiki share it.
+
+package store
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
+	"zonewiki/internal/place"
+)
+
+// RepoMakeError: why MakeSpaceRepo stopped, Kind "stage" for the folder
+// and "git" for the repository, Err its words (a stop of the caller's
+// Writing passes through as it is).
+type RepoMakeError struct {
+	Kind string
+	Err  error
+}
+
+// Error: the words of Err.
+func (e *RepoMakeError) Error() string { return e.Err.Error() }
+
+// Unwrap: Err, for errors.Is and As.
+func (e *RepoMakeError) Unwrap() error { return e.Err }
+
+// SpaceRepoRun: how MakeSpaceRepo runs what it does. Git runs git in the
+// folder with env added (nil Git: no git on this host, so the folder is
+// all that is made). Writing runs one write of files (nil: at once); a
+// caller that must keep a signal off a write holds its lock in it, and
+// Git takes its own.
+type SpaceRepoRun struct {
+	Git     func(env []string, args ...string) GitResult
+	Writing func(write func() error) error
+}
+
+// ZonewikiCommitter: the environment of a space's first commit, by
+// Zonewiki's own (as setCommitter's) at the unix time at.
+func ZonewikiCommitter(at int64) []string {
+	date := strconv.FormatInt(at, 10) + " +0000"
+	return []string{"GIT_AUTHOR_NAME=" + AppName, "GIT_AUTHOR_EMAIL=zonewiki@localhost", "GIT_COMMITTER_NAME=" + AppName,
+		"GIT_COMMITTER_EMAIL=zonewiki@localhost", "GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}
+}
+
+// MakeSpaceRepo: the folder dir of the space key made a repository, in
+// place: the folder (kept as it is if there), a .gitignore where it has
+// none (as gitSetup makes it), git init, the exclude rules, and one
+// commit of all its files by Zonewiki at at (commitwords.
+// SpaceHistoryStarted, the key in a trailer, so no two repositories
+// share a sha). Its first sha, "" without git. A *RepoMakeError for a
+// failure; run's own errors pass through.
+func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) {
+	writing := run.Writing
+	if writing == nil {
+		writing = func(write func() error) error { return write() }
+	}
+	var folderErr error
+	err := writing(func() error {
+		folderErr = makeSpaceFolder(dir)
+		return folderErr
+	})
+	if folderErr != nil {
+		return "", &RepoMakeError{"stage", fmt.Errorf("the folder of %s can't be made (%v)", key, folderErr)}
+	}
+	if err != nil {
+		return "", err
+	}
+	if run.Git == nil {
+		return "", nil
+	}
+	if res := run.Git(nil, "init", "-q"); res.Code != 0 {
+		return "", &RepoMakeError{"git", fmt.Errorf("git init in the stage of %s fails: %s", key, strings.TrimSpace(res.Stderr))}
+	}
+	if err := writing(func() error { history.ExcludeState(dir); return nil }); err != nil {
+		return "", err
+	}
+	msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + key
+	for _, args := range [][]string{{"config", "user.email", "zonewiki@localhost"}, {"config", "user.name", AppName}, {"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
+		if res := run.Git(ZonewikiCommitter(at), args...); res.Code != 0 {
+			return "", &RepoMakeError{"git", fmt.Errorf("the repository of %s can't be made (git %s): %s", key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout))}
+		}
+	}
+	res := run.Git(nil, "rev-parse", "HEAD")
+	if res.Code != 0 {
+		return "", &RepoMakeError{"git", fmt.Errorf("the first commit of %s can't be read: %s", key, strings.TrimSpace(res.Stderr))}
+	}
+	sha := strings.TrimSpace(res.Stdout)
+	if sha == "" {
+		return "", &RepoMakeError{"git", fmt.Errorf("the first commit of %s can't be read: git printed nothing", key)}
+	}
+	return sha, nil
+}
+
+// makeSpaceFolder: dir made with a .gitignore in it where it has none.
+func makeSpaceFolder(dir string) error {
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		return err
+	}
+	gitignore := filepath.Join(dir, place.StoreIgnoreFile)
+	if _, err := os.Lstat(gitignore); errors.Is(err, fs.ErrNotExist) {
+		return os.WriteFile(gitignore, nil, 0o666)
+	}
+	return nil
+}
