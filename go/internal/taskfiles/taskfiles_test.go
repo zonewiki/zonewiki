@@ -88,11 +88,14 @@ func newStoreAt(t testing.TB, root string, users ...string) *fixture {
 // keptIn, keeperOf: where the fixture keeps an owner's files and whose a
 // folder is: the shared owner's in main, a user's in ~/<user>/home, a
 // group's in its space's folder. They stand in for the wiki's OwnerFolder
-// and FolderOwner under SpaceStores (go/internal/place/folders.go), copied
-// as they are, since the store knows no folder's name (place imports this
-// package): so this package's cases of a user's folder against a group's
-// (TestFileOwner) test these copies, and the layout's own are tested where
-// they are, in go/internal/place.
+// and FolderOwner under SpaceStores (go/internal/place/folders.go), cut
+// down: a user's private spaces (~/<user>/<space>) are left out, keeperOf
+// says no owner for them where FolderOwner names the private space's
+// owner, since no case here keeps task files there. They are copies, since
+// the store knows no folder's name (place imports this package): so this
+// package's cases of a user's folder against a group's (TestFileOwner)
+// test these copies, and the layout's own are tested where they are, in
+// go/internal/place.
 func keptIn(owner Owner) string {
 	if owner.Shared() {
 		return "main"
