@@ -169,7 +169,7 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		fmt.Fprintf(r.stderr, "zonewiki space adopt: %v\n", err)
 		return formatExitFailed
 	}
-	wk.Store.Cfg = c
+	_ = wk.Store.TakeFolder(c) // as the format's: adopt judges the folder itself (checkWiki); a folder refused leaves the store's table refusing
 	r.data, r.sync = c.Data, c.Sync
 	if r.checkWiki(wk); len(r.refused) > 0 {
 		return r.sayRefused()

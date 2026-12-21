@@ -287,7 +287,7 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 var storageReadsToday = map[string]int{
 	// zonewiki space adopt's checks before it writes (design-8 A0, A1), on
 	// a wiki a server may serve, no Store opened: each fails closed.
-	"adopt.go adoptRun.main":         1, // the wiki's folder (LoadWiki)
+	"adopt.go adoptRun.main":         2, // the wiki's folder (LoadWiki), taken (TakeFolder)
 	"adopt.go adoptRun.lock":         1, // adopt's lock (store.LockFileNow)
 	"adopt.go adoptRun.checkWiki":    3, // the other store's files, the format and its journal, a format cut off
 	"adopt.go adoptRun.checkJournal": 1, // adopt's journal
