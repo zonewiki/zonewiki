@@ -3,6 +3,7 @@ package access
 import (
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -41,7 +42,7 @@ type cloneJudgeCase struct {
 func cloneJudgeCheck(t *testing.T, ac *Access, cases []cloneJudgeCase) {
 	t.Helper()
 	for _, c := range cases {
-		if got := ac.ClonesStore(c.user, c.key); got != c.want {
+		if got := ac.ClonesStore(c.user, c.key); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s at %q: %+v, want %+v", c.who, c.key, got, c.want)
 		}
 	}
@@ -50,7 +51,7 @@ func cloneJudgeCheck(t *testing.T, ac *Access, cases []cloneJudgeCase) {
 var (
 	cloneYes   = CloneAnswer{Verdict: Clones}
 	cloneNo    = CloneAnswer{}
-	cloneEnded = CloneAnswer{Verdict: CloneClosed, Why: msgCloneEnded}
+	cloneEnded = CloneAnswer{Verdict: CloneClosed, Why: msgCloneEnded.With()}
 )
 
 // The judge's table (design-9 section 5): who clones which store, who
@@ -133,7 +134,7 @@ func TestClonesStoreOneStoreNoOne(t *testing.T) {
 	ac.SplitStores(place.OneStore, keys)
 	for _, key := range keys {
 		for _, user := range []Asker{AsUser("dana"), AsUser("alice")} {
-			if got := ac.ClonesStore(user, key); got != cloneNo {
+			if got := ac.ClonesStore(user, key); !reflect.DeepEqual(got, cloneNo) {
 				t.Errorf("one store, %s at %q: %+v", user.Name, key, got)
 			}
 		}
@@ -174,7 +175,7 @@ func TestClonesStoreOtherOpenerNoOne(t *testing.T) {
 		return nil, errors.New("not opened")
 	}})
 	t.Cleanup(func() { store.UseStore(before) })
-	if got := ac.ClonesStore(AsUser("alice"), "dev"); got != cloneNo {
+	if got := ac.ClonesStore(AsUser("alice"), "dev"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("another store: %+v", got)
 	}
 }
@@ -185,17 +186,17 @@ func TestClonesStoreOtherOpenerNoOne(t *testing.T) {
 func TestClonesStoreSettingOff(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	on := ac.Settings()
-	if got := ac.ClonesStore(AsUser("alice"), "dev"); got != cloneYes {
+	if got := ac.ClonesStore(AsUser("alice"), "dev"); !reflect.DeepEqual(got, cloneYes) {
 		t.Errorf("clone on: %+v", got)
 	}
 	// On in effect, off in the set the asker was put under: not there.
 	off := *on
 	off.Clone = false
-	if got := ac.ClonesStore(Asker{Name: "alice", Under: &off}, "dev"); got != cloneNo {
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &off}, "dev"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("under clone off, in effect on: %+v", got)
 	}
 	on.Clone = false
-	if got := ac.ClonesStore(AsUser("dana"), "main"); got != cloneNo {
+	if got := ac.ClonesStore(AsUser("dana"), "main"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("clone off, an admin at main: %+v", got)
 	}
 	// The other way round: put under settings with clone on while those in
@@ -203,11 +204,11 @@ func TestClonesStoreSettingOff(t *testing.T) {
 	// new clones at once.
 	yes := *on
 	yes.Clone = true
-	if got := ac.ClonesStore(Asker{Name: "alice", Under: &yes}, "dev"); got != cloneNo {
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &yes}, "dev"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("under clone on, in effect off: %+v", got)
 	}
 	// No settings at all (put under none, as before the wiki is named).
-	if got := ac.ClonesStore(Asker{Name: "alice", Under: (*people.Settings)(nil)}, "dev"); got != cloneNo {
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: (*people.Settings)(nil)}, "dev"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("no settings: %+v", got)
 	}
 }
@@ -219,7 +220,7 @@ func TestClonesStoreUnreadableSpaceFiles(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	writeSpace(t, ac, place.MainSpaceFile, "members = alice, frank:owns\n[\n\"")
 	for _, who := range []string{"alice", "frank", "bob", "dana"} {
-		if got := ac.ClonesStore(AsUser(who), "main"); got != cloneNo {
+		if got := ac.ClonesStore(AsUser(who), "main"); !reflect.DeepEqual(got, cloneNo) {
 			t.Errorf("a broken main space file, %s: %+v", who, got)
 		}
 	}
@@ -234,7 +235,7 @@ func TestClonesStoreUnreadableSpaceFiles(t *testing.T) {
 		{"a member of the ended space", AsUser("bob"), "garden", cloneNo},
 		{"an admin at dev", AsUser("dana"), "dev", cloneNo},
 	} {
-		if got := ac.ClonesStore(c.user, c.key); got != c.want {
+		if got := ac.ClonesStore(c.user, c.key); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("spaces' folder unreadable, %s at %q: %+v", c.who, c.key, got)
 		}
 	}
@@ -247,15 +248,15 @@ func TestClonesStoreUnreadableTableNotThere(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	ac.SplitStores(place.SpaceStores, nil)
 	for _, key := range []storage.StoreKey{"", "main", "dev", "~/alice/home"} {
-		if got := ac.ClonesStore(AsUser("alice"), key); got != cloneNo {
+		if got := ac.ClonesStore(AsUser("alice"), key); !reflect.DeepEqual(got, cloneNo) {
 			t.Errorf("no table, %q: %+v", key, got)
 		}
 	}
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main"})
-	if got := ac.ClonesStore(AsUser("alice"), "dev"); got != cloneNo {
+	if got := ac.ClonesStore(AsUser("alice"), "dev"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("dev not in the table: %+v", got)
 	}
-	if got := ac.ClonesStore(AsUser("alice"), "main"); got != cloneYes {
+	if got := ac.ClonesStore(AsUser("alice"), "main"); !reflect.DeepEqual(got, cloneYes) {
 		t.Errorf("main in the table: %+v", got)
 	}
 }
@@ -270,7 +271,7 @@ func TestClonesStorePlaceUnderTheSnapshot(t *testing.T) {
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/alice/journal"})
 	before := *ac.Settings()
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	if got := ac.ClonesStore(Asker{Name: "alice", Under: &before}, "~/alice/journal"); got != cloneNo {
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &before}, "~/alice/journal"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("a private space the snapshot doesn't have: %+v", got)
 	}
 	// And the other way: its file gone since, the snapshot that has it
@@ -278,7 +279,7 @@ func TestClonesStorePlaceUnderTheSnapshot(t *testing.T) {
 	with := *ac.Settings()
 	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice/journal")))
 	ac.TakeSpacesNow()
-	if got := ac.ClonesStore(Asker{Name: "alice", Under: &with}, "~/alice/journal"); got != cloneYes {
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &with}, "~/alice/journal"); !reflect.DeepEqual(got, cloneYes) {
 		t.Errorf("a private space the snapshot has: %+v", got)
 	}
 }

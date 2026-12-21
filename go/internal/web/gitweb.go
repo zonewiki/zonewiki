@@ -54,7 +54,7 @@ func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 	switch ans.Verdict {
 	case access.Clones:
 	case access.CloneClosed:
-		gitRefused(w, string(ans.Why)) // the judge's words, a catalog key without values
+		gitRefused(w, ans.Why.String())
 		return
 	default:
 		gitNotThere(w)

@@ -29,10 +29,10 @@ const (
 
 // CloneAnswer: the judge's answer, and for CloneClosed the words the
 // asker is told (said only to who is in the space, so they tell nothing
-// new); "" otherwise.
+// new), said through the catalog as every refusal is; none otherwise.
 type CloneAnswer struct {
 	Verdict CloneVerdict
-	Why     said.Message
+	Why     said.Said
 }
 
 // ClonesStore: may user clone the history of the store key, all its
@@ -76,7 +76,7 @@ func (ac *Access) ClonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 	}
 	if !ac.SeesTasksAt(user, p) {
 		if s.ClosedIn(p) {
-			return CloneAnswer{Verdict: CloneClosed, Why: msgCloneEnded}
+			return CloneAnswer{Verdict: CloneClosed, Why: msgCloneEnded.With()}
 		}
 		return CloneAnswer{}
 	}
