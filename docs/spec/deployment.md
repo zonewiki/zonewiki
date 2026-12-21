@@ -1320,7 +1320,6 @@ The hosted Zonewiki writes the same file (its account page's export) and takes o
 | `zonewiki import --max-size SIZE FILE` | Refuses a wiki that would take more than SIZE on disk (`1GB`), its history and its files |
 | `zonewiki import --users-only FILE` | Of the settings file, takes the users, the groups, `locale`, `date-format`, `timezone`, `noshare` and `editor` only; a user's mail address comes along not confirmed (Mail addresses in `docs/spec/users.md`) |
 | `zonewiki import --work FOLDER FILE` | Unpacks the archive in FOLDER, not in `ZONE_DATA` |
-| `zonewiki import --unserved FILE` | Takes an archive of a repository per space (format 4), which no release serves yet, as `zonewiki format --unserved` switches to it; without it, it is refused |
 
 An import's options come before the file.
 

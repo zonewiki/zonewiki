@@ -51,7 +51,7 @@ const exportUsage = `Usage: zonewiki export [--output FILE] [--work FOLDER]
   It works while Zonewiki runs. The file is as private as the wiki: it holds every user's
   private pages and the hashes of their passwords.`
 
-const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--work FOLDER] [--unserved] FILE
+const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--work FOLDER] FILE
   make the wiki in ZONE_DATA from a file zonewiki export wrote (-: read it from stdin).
   ZONE_DATA must be an empty folder: an import makes a whole wiki and never adds to one.
   The settings that are a host's (hosts, base-url, git-remote, trusted-proxies, storage-max)
@@ -586,7 +586,6 @@ func shownNames(names []string) string {
 type importRun struct {
 	max       int64  // the most the wiki may take (--max-size); 0: no limit
 	usersOnly bool   // of the settings file, the users and their like only (--users-only)
-	unserved  bool   // an archive of a repository per space taken though no release serves it (--unserved)
 	work      string // the folder to unpack the archive in (--work); "": in the stage
 	file      string // the archive's file; "-": stdin
 	stdin     io.Reader
@@ -639,7 +638,6 @@ func importOptions(args []string, stdin io.Reader, stdout, stderr io.Writer) (*i
 	maxSize := fl.String("max-size", "", "the most the wiki may take on disk, its history and its files, as a `size` (1GB); more is refused")
 	usersOnly := fl.Bool("users-only", false, "of the settings file, take the users, the groups, locale, date-format, timezone and noshare only (a host that sets the rest itself)")
 	work := fl.String("work", "", "the `folder` to unpack the archive in (default: in ZONE_DATA)")
-	unserved := fl.Bool("unserved", false, "import an archive of a repository per space though no released Zonewiki serves a wiki in format 4 yet")
 	fl.Usage = func() { fmt.Fprintln(stderr, importUsage); printFlags(fl) }
 	if err := fl.Parse(args); err != nil || fl.NArg() != 1 {
 		if err == nil {
@@ -647,7 +645,7 @@ func importOptions(args []string, stdin io.Reader, stdout, stderr io.Writer) (*i
 		}
 		return nil, 2, nil
 	}
-	r := &importRun{usersOnly: *usersOnly, unserved: *unserved, work: *work, file: fl.Arg(0), stdin: stdin, stdout: stdout, stderr: stderr}
+	r := &importRun{usersOnly: *usersOnly, work: *work, file: fl.Arg(0), stdin: stdin, stdout: stdout, stderr: stderr}
 	if *maxSize != "" {
 		n, err := people.ParseSize(*maxSize)
 		if err != nil {
@@ -906,49 +904,44 @@ func (r *importRun) readSettings() error {
 // store per space) a newer Zonewiki wrote: refused. Kept in a store per
 // space it is ReposFormat, the one format that keeps a repository a
 // space: a list of format 2, from before the list said it, is of that
-// one; a list saying another is refused. One no start of this Zonewiki
-// serves (ReposFormat, above WikiFormat) is refused unless --unserved
-// asks for it: its start would refuse the folder. Kept whole, the
-// number its list says is held against its own format file
-// (checkFormat). A newer Zonewiki's format file in the archive refuses
-// (newerFormatFile).
+// one; a list saying another is refused. Kept whole, the number its list
+// says is held against its own format file (checkFormat). A format file
+// in the archive's .zone refuses (formatFileInState).
 func (r *importRun) archiveFormat() error {
-	if err := r.newerFormatFile(); err != nil {
+	if err := r.formatFileInState(); err != nil {
 		return err
 	}
-	known, where := store.WikiFormat, "its list of repositories"
+	known := store.WikiFormat
 	if r.perSpace() {
 		known, r.format = store.ReposFormat, store.ReposFormat
 	}
+	if !r.found.HasWikiFormat {
+		return nil
+	}
 	switch n := r.found.WikiFormat; {
-	case !r.found.HasWikiFormat:
-		where = "a git repository per space"
 	case n > known:
-		return newerFormatError(n, known, where)
+		return newerFormatError(n, known, "its list of repositories")
 	case r.perSpace() && n != store.ReposFormat:
 		return fmt.Errorf("the archive says the wiki's files are in format %d, and keeps them in a repository per space, "+
 			"which only format %d does: it can't be read as either. Export the wiki again.", n, store.ReposFormat)
 	}
-	if r.format > store.WikiFormat && !r.unserved {
-		return newerFormatError(r.format, store.WikiFormat, where)
-	}
 	return nil
 }
 
-// newerFormatFile: the archive's .zone/format (wikiarchive's
-// NewerFormat), where a newer Zonewiki keeps the wiki's format and this
-// one keeps none, refused with the format it says (one that can't be
-// read Read refused).
-func (r *importRun) newerFormatFile() error {
-	name := ".zone/" + wikiarchive.NewerFormatName
-	switch n := r.found.NewerFormat; {
+// formatFileInState: the archive's .zone/format (wikiarchive's
+// StateFormat), which an export never writes there (its list says the
+// format), refused with the format it says, never passed by (one that
+// can't be read Read refused).
+func (r *importRun) formatFileInState() error {
+	name := ".zone/" + wikiarchive.StateFormatName
+	switch n := r.found.StateFormat; {
 	case n == 0:
 		return nil
 	case n > store.WikiFormat:
 		return newerFormatError(n, store.WikiFormat, name)
 	default:
-		return fmt.Errorf("the archive holds %s (format %d), where only a newer Zonewiki keeps the wiki's format: "+
-			"import it with the newer Zonewiki.", name, n)
+		return fmt.Errorf("the archive holds %s (format %d), which zonewiki export doesn't write there: "+
+			"export the wiki again.", name, n)
 	}
 }
 

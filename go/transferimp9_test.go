@@ -64,53 +64,19 @@ func imp9WithEntry(t *testing.T, file, name, body string) string {
 	return to
 }
 
-// An archive of a repository per space (format 4, which no start of
-// this Zonewiki serves) is refused before anything is fetched, whether
-// its list says the format or not, and leaves the folder empty: an
-// import of it made a folder this Zonewiki's own start refused.
-// --unserved imports it, as zonewiki format --unserved switches.
-func TestImp9ImportRefusesPerSpaceArchiveNotServed(t *testing.T) {
-	data := transferSpacesWiki(t, nil)
-	folders := []string{"main", "dev", "~/alice/home"}
-	broken := transferFormatClones(t, data, folders, map[string]string{"~/alice/home/.git/HEAD": "ref: refs/heads/gone\n"})
-	served := strconv.Itoa(store.WikiFormat)
-	transferFormatRefusedEarly(t, "per space, its list saying 4", transferFormatArchive(t, broken, folders, store.ReposFormat, ""),
-		"in format 4 (its list of repositories), which a newer Zonewiki wrote; this one ("+store.Version+") knows format "+served)
-	list := `{"format":2,"repos":[{"folder":"main"},{"folder":"dev"},{"folder":"~/alice/home"}]}`
-	transferFormatRefusedEarly(t, "per space, an old list", transferFormatArchive(t, broken, folders, 4, list),
-		"in format 4 (a git repository per space), which a newer Zonewiki wrote")
-
-	to := filepath.Join(t.TempDir(), "w")
-	file := transferFormatArchive(t, transferFormatClones(t, data, folders, nil), folders, store.ReposFormat, "")
-	if err := transferSpacesImport(t, file, to, "--unserved"); err != nil {
-		t.Fatalf("the import with --unserved: %v", err)
-	}
-	if n, err := store.ReadFormatFile(filepath.Join(to, store.FormatFileName)); err != nil || n != store.ReposFormat {
-		t.Errorf("the landed folder's format: %d %v, want %d", n, err, store.ReposFormat)
-	}
-}
-
-// An archive holding .zone/format, where a newer Zonewiki keeps the
-// wiki's format, is refused with what it says, or as one whose format
-// can't be read, never imported as an old one; --unserved too.
-func TestImp9ImportRefusesANewerFormatFile(t *testing.T) {
+// An archive holding .zone/format, which no export writes there, is
+// refused with what it says, or as one whose format can't be read, never
+// imported as an old one.
+func TestImp9ImportRefusesAFormatFileInState(t *testing.T) {
 	whole := transferFormatWhole(t, 3)
 	transferSpacesWrite(t, whole, map[string]string{".git/HEAD": "ref: refs/heads/gone\n"})
 	file := transferFormatArchive(t, whole, []string{""}, 3, "")
-	transferFormatRefusedEarly(t, ".zone/format 4", imp9WithEntry(t, file, ".zone/format", "4\n"),
-		"in format 4 (.zone/format), which a newer Zonewiki wrote")
+	transferFormatRefusedEarly(t, ".zone/format 5", imp9WithEntry(t, file, ".zone/format", strconv.Itoa(store.WikiFormat+1)+"\n"),
+		"in format 5 (.zone/format), which a newer Zonewiki wrote")
 	transferFormatRefusedEarly(t, ".zone/format 3", imp9WithEntry(t, file, ".zone/format", "3\n"),
-		"holds .zone/format (format 3), where only a newer Zonewiki keeps")
+		"holds .zone/format (format 3), which zonewiki export doesn't write there")
 	transferFormatRefusedEarly(t, ".zone/format x", imp9WithEntry(t, file, ".zone/format", "x\n"),
-		"the archive's wiki/.zone/format, where a newer Zonewiki keeps the wiki's format, can't be read")
-	to := filepath.Join(t.TempDir(), "w")
-	err := transferSpacesImport(t, imp9WithEntry(t, file, ".zone/format", "4\n"), to, "--unserved")
-	if err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") {
-		t.Errorf("--unserved with .zone/format: %v", err)
-	}
-	if names := folderNames(t, to); len(names) != 0 {
-		t.Errorf("the refused import left %q", names)
-	}
+		"the archive's wiki/.zone/format, a wiki's format file, can't be read")
 }
 
 // An archive of a wiki kept whole whose own .zone-format says 4, or
@@ -122,9 +88,9 @@ func TestImp9ImportRefusesWholeArchiveFormat4(t *testing.T) {
 		file string
 		want string
 	}{
-		"4, its list saying it": {transferFormatArchive(t, transferFormatWhole(t, 4), []string{""}, 4, ""), "in format 4 (its list of repositories)"},
-		"4, an old list":        {transferFormatArchive(t, transferFormatWhole(t, 4), []string{""}, 4, old), "in format 4 (.zone-format)"},
-		"x, an old list":        {transferFormatArchive(t, imp9WholeSaying(t, "x\n"), []string{""}, 3, old), "the archive's .zone-format can't be read"},
+		"4, its list saying it": {transferFormatArchive(t, transferFormatWhole(t, 4), []string{""}, 4, ""), "the archive's format file can't be read (.zone-format says format 4"},
+		"4, an old list":        {transferFormatArchive(t, transferFormatWhole(t, 4), []string{""}, 4, old), "the archive's format file can't be read (.zone-format says format 4"},
+		"x, an old list":        {transferFormatArchive(t, imp9WholeSaying(t, "x\n"), []string{""}, 3, old), "the archive's format file can't be read"},
 	} {
 		to := filepath.Join(t.TempDir(), "w")
 		if err := transferSpacesImport(t, c.file, to); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -141,7 +107,7 @@ func TestImp9ImportRefusesWholeArchiveFormat4(t *testing.T) {
 func imp9WholeSaying(t *testing.T, text string) string {
 	t.Helper()
 	dir := t.TempDir()
-	transferSpacesWrite(t, dir, map[string]string{"home.md": "# Home\n", store.FormatFileName: text})
+	transferSpacesWrite(t, dir, map[string]string{"home.md": "# Home\n", store.OldFormatFileName: text})
 	transferSpacesGit(t, dir, "init", "-q", "-b", "main")
 	transferSpacesGit(t, dir, "add", "-A")
 	transferSpacesGit(t, dir, "commit", "-q", "-m", "first")
@@ -155,7 +121,7 @@ func TestImp9ImportFormat3ArchiveLands(t *testing.T) {
 	if err := transferSpacesImport(t, transferFormatArchive(t, transferFormatWhole(t, 3), []string{""}, 3, ""), to); err != nil {
 		t.Fatalf("the import of a format-3 archive: %v", err)
 	}
-	if n, err := store.ReadFormatFile(filepath.Join(to, store.FormatFileName)); err != nil || n != 3 {
+	if n, err := store.ReadFormatIn(to); err != nil || n != 3 {
 		t.Errorf("the landed folder's format: %d %v, want 3", n, err)
 	}
 }

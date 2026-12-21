@@ -103,14 +103,14 @@ const (
 	SpacesLogMax = 64 << 20
 )
 
-// NewerFormatName: the file of wiki/.zone/ where a newer Zonewiki keeps
-// the wiki's format (its .zone/format, once the root is no repository);
-// NewerFormatMax: the biggest Read keeps. Read keeps it for the import to
-// judge, the format it says read (Found.NewerFormat): this Zonewiki
-// writes none.
+// StateFormatName: the file of wiki/.zone/ where a wiki's folder says its
+// format (.zone/format); StateFormatMax: the biggest Read keeps. An
+// export writes none (the List says the format), so Read keeps one it
+// meets for the import to judge, the format it says read
+// (Found.StateFormat).
 const (
-	NewerFormatName = "format"
-	NewerFormatMax  = 64
+	StateFormatName = "format"
+	StateFormatMax  = 64
 )
 
 // spaceFileRE: what a space's file in SpacesFolder may be called: a
@@ -259,10 +259,10 @@ type Found struct {
 	// doesn't say: its top's repository's .zone-format does.
 	WikiFormat    int
 	HasWikiFormat bool
-	// NewerFormat: the format the archive's wiki/.zone/NewerFormatName
+	// StateFormat: the format the archive's wiki/.zone/StateFormatName
 	// says (0: it holds none); one that says anything but a format is an
 	// error of Read's.
-	NewerFormat int
+	StateFormat int
 }
 
 // Read unpacks the archive r into dir/wiki: each repository's history
@@ -270,8 +270,8 @@ type Found struct {
 // list of them (.zone/ListName), the settings file (.zone/config), the
 // users' files (<folder>/.zone/<UserFolders>: whose they are and what they
 // may hold is the caller's to check), the spaces' files (SpacesFolder,
-// SpacesLog: the same) and a newer Zonewiki's format file
-// (.zone/NewerFormatName, NewerFormatMax), and nothing else of it. dir must be the caller's
+// SpacesLog: the same) and a format file
+// (.zone/StateFormatName, StateFormatMax), and nothing else of it. dir must be the caller's
 // own and empty. max is how many bytes may be written (0: any number); past
 // it Read stops with ErrTooBig. The settings file has a limit of its own
 // (ConfigMax), and so have the list (ListMax), a user's file (UserFileMax),
@@ -298,7 +298,7 @@ func Read(r io.Reader, dir string, max int64) (Found, error) {
 type reading struct {
 	found  Found
 	list   string           // the List's name in the archive, as written under the folder read into; "": none
-	format string           // the same of a newer Zonewiki's format file (NewerFormatName); "": none
+	format string           // the same of a format file (StateFormatName); "": none
 	at     map[string]*held // by folder: what is kept of a repository there
 }
 
@@ -338,7 +338,7 @@ func (rd *reading) keep(name []string, kind Kind) (Take, error) {
 
 // stateFileMax: the files of the archive's wiki/.zone/ Read keeps by
 // name (keepStateFile), each with the most it may hold.
-var stateFileMax = map[string]int64{"config": ConfigMax, ListName: ListMax, NewerFormatName: NewerFormatMax}
+var stateFileMax = map[string]int64{"config": ConfigMax, ListName: ListMax, StateFormatName: StateFormatMax}
 
 // keepStateFile: keep's take of a file stateFileMax names (name in the
 // archive), noted in what Read found; one there as a folder is refused,
@@ -353,7 +353,7 @@ func (rd *reading) keepStateFile(name []string, kind Kind, max int64, inside boo
 		rd.found.Config = true
 	case ListName:
 		rd.list = strings.Join(name, "/")
-	case NewerFormatName:
+	case StateFormatName:
 		rd.format = strings.Join(name, "/")
 	}
 	return Take{Keep: true, Max: max, Private: true}, nil
@@ -396,7 +396,7 @@ func (rd *reading) checkRepos(dir string) error {
 		return fmt.Errorf("not a Zonewiki export: its list of repositories (%s/.zone/%s) %v", Top, ListName, err)
 	}
 	rd.found.Format = list.Format
-	if err := rd.readNewerFormat(dir); err != nil {
+	if err := rd.readStateFormat(dir); err != nil {
 		return err
 	}
 	if list.Wiki != nil {
@@ -431,10 +431,10 @@ func (rd *reading) checkRepos(dir string) error {
 	return nil
 }
 
-// readNewerFormat: Found.NewerFormat from the newer Zonewiki's format
-// file Read kept under dir, if it met one: a number from 1 (and a
-// newline), as that Zonewiki writes it; an error for anything else.
-func (rd *reading) readNewerFormat(dir string) error {
+// readStateFormat: Found.StateFormat from the format file Read kept under
+// dir, if it met one: a number from 1 (and a newline), as a wiki's
+// folder has it; an error for anything else.
+func (rd *reading) readStateFormat(dir string) error {
 	if rd.format == "" {
 		return nil
 	}
@@ -446,10 +446,10 @@ func (rd *reading) readNewerFormat(dir string) error {
 	case nerr != nil || n < 1 || strconv.Itoa(n) != s:
 		err = fmt.Errorf("it says %q, not a format", s)
 	default:
-		rd.found.NewerFormat = n
+		rd.found.StateFormat = n
 		return nil
 	}
-	return fmt.Errorf("the archive's %s, where a newer Zonewiki keeps the wiki's format, can't be read (%v)", rd.format, err)
+	return fmt.Errorf("the archive's %s, a wiki's format file, can't be read (%v)", rd.format, err)
 }
 
 // readList: the List an archive was unpacked with into dir, by its name

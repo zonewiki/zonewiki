@@ -325,6 +325,4 @@ def test_previous_release_refuses_formatted_wiki(wiki, format_faultpoints, monke
     monkeypatch.setattr(settings, "ZONE_DATA", wiki)
     assert format_cmd(*RENAME)[0] == 0
     code, out, err = format_start()
-    assert code != 0 and "a format this release" in err and "doesn't serve" in err, err
-    assert "snapshot taken before" in err and "Going back" in err, err
-    assert "newer Zonewiki wrote" not in err and "import that archive" not in err, err
+    assert code != 0 and NEWER in err, err
