@@ -23,8 +23,8 @@ WORD = "kestrel"
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol")}
 # The slugs of the pages that say WORD, by what they are.
 PAGES = {
-    "shared": "birds",
-    "dated": f"2026-10-27_09-00-00_{WORD}-note",   # no one's note: a main-space page
+    "shared": layout.page(layout.MAIN, "birds"),
+    "dated": layout.page(layout.MAIN, f"2026-10-27_09-00-00_{WORD}-note"),   # no one's note: a main-space page
     "private": layout.own("alice", "hide"),
     "private-note": layout.own("alice", f"2026-10-28_09-00-00_{WORD}-mine"),
     "group": layout.space("dev", "spec"),

@@ -63,13 +63,13 @@ def test_a_user_without_an_address_is_held_until_they_confirm_one(client, requir
     assert held(client, "/") and held(client) and held(client, "/tasks")
     page = client.get("/notifications", headers=HOST)
     assert page.status_code == 200 and REQUIRED in page.get_data(as_text=True)
-    resp = save(client, "index", "# Mine\n")
+    resp = save(client, "main/index", "# Mine\n")
     assert resp.status_code == 403 and REQUIRED in resp.get_data(as_text=True)
     resp = client.get("/api/pages", headers=HOST)
     assert resp.status_code == 403 and REQUIRED in resp.get_data(as_text=True)
     confirm(client, required, "bob", "bob@example.org")
     assert client.get("/page/main/index", headers=HOST).status_code == 200
-    assert save(client, "index", "# Mine\n").status_code in (200, 302)
+    assert save(client, "main/index", "# Mine\n").status_code in (200, 302)
     assert REQUIRED not in client.get("/notifications", headers=HOST).get_data(as_text=True)
 
 
