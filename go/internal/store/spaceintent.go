@@ -129,17 +129,10 @@ func privateKey(key storage.StoreKey) bool {
 // names: whether f renames from or to key.
 func (f spaceIntentFile) names(key storage.StoreKey) bool { return slices.Contains(f.Rename[:], key) }
 
-// intentKind: the kind intent.json in dir says, read loosely (no field
-// refused), so that a space's intent is told from a part sequence's
-// where it can't be read whole; errNoIntent where there is none.
-func intentKind(dir string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "intent.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", errNoIntent
-	}
-	if err != nil {
-		return "", err
-	}
+// intentKind: the kind an intent.json's bytes b say, read loosely (no
+// field refused), so that a space's intent is told from a part
+// sequence's where it can't be read whole.
+func intentKind(b []byte) (string, error) {
 	var k struct {
 		Kind string `json:"kind"`
 	}
@@ -149,12 +142,12 @@ func intentKind(dir string) (string, error) {
 	return k.Kind, nil
 }
 
-// readSpaceIntent: in.dir's intent.json read whole as a space's
+// readSpaceIntent: b, in.dir's intent.json, read whole as a space's
 // (readSequence, which found its kind): an error where a field isn't
 // known, one is missing or its id isn't its folder's name.
-func readSpaceIntent(in *sequenceIntent) error {
+func readSpaceIntent(in *sequenceIntent, b []byte) error {
 	var f spaceIntentFile
-	if err := readJSON(filepath.Join(in.dir, "intent.json"), &f); err != nil {
+	if err := decodeJSON(b, &f); err != nil {
 		return err
 	}
 	if err := f.check(); err != nil {
@@ -197,7 +190,12 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 		case err == nil:
 			continue
 		}
-		if kind, kerr := intentKind(dir); kerr != nil || kind == SequenceSpace {
+		b, kerr := os.ReadFile(filepath.Join(dir, "intent.json"))
+		kind := ""
+		if kerr == nil {
+			kind, kerr = intentKind(b)
+		}
+		if kerr != nil || kind == SequenceSpace {
 			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
 		}
 	}

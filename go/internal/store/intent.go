@@ -945,7 +945,8 @@ var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // files; errNoIntent only where intent.json isn't there, or no more
 // once a read failed: its sequence ended meanwhile (remove), as a
 // reader needn't hold the lock it ends under (a task's write beside a
-// page's or a space's move); any other
+// page's or a space's move); read once, its kind and its fields from the
+// same bytes, so one written or removed meanwhile is whole or none; any other
 // error where it or a part file can't be read, isn't as written (a
 // field not known, a part with no writes, an upload not marked by its
 // sha256: it can't be judged) or is of a format not known: a missing
@@ -954,7 +955,7 @@ var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // with no part files.
 func readSequence(top, dir string) (*sequenceIntent, []partFile, error) {
 	in, files, err := readSequenceFiles(top, dir)
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoIntent) {
 		if _, gone := os.Lstat(filepath.Join(dir, "intent.json")); errors.Is(gone, os.ErrNotExist) {
 			return in, nil, errNoIntent
 		}
@@ -963,14 +964,21 @@ func readSequence(top, dir string) (*sequenceIntent, []partFile, error) {
 }
 
 // readSequenceFiles: readSequence's reads, one file after the other; an
-// error of a file not there as any other.
+// error of a part file not there as any other.
 func readSequenceFiles(top, dir string) (*sequenceIntent, []partFile, error) {
 	in := &sequenceIntent{top: top, dir: dir}
-	if kind, err := intentKind(dir); err == nil && kind == SequenceSpace {
-		// a space's has its own fields and no parts: read whole as one
-		return in, nil, readSpaceIntent(in)
+	b, err := os.ReadFile(filepath.Join(dir, "intent.json"))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return in, nil, errNoIntent
+	case err != nil:
+		return in, nil, err
 	}
-	if err := readJSON(filepath.Join(dir, "intent.json"), &in.f); err != nil {
+	if kind, err := intentKind(b); err == nil && kind == SequenceSpace {
+		// a space's has its own fields and no parts: read whole as one
+		return in, nil, readSpaceIntent(in, b)
+	}
+	if err := decodeJSON(b, &in.f); err != nil {
 		return in, nil, err
 	}
 	if in.f.Format != intentFormat || len(in.f.Parts) == 0 {
@@ -993,13 +1001,19 @@ func readSequenceFiles(top, dir string) (*sequenceIntent, []partFile, error) {
 	return in, files, nil
 }
 
-// readJSON: the file path read into v, a field v doesn't know or
-// anything after its one value refused; its read's error as it is.
+// readJSON: the file path read into v (decodeJSON); its read's error as
+// it is.
 func readJSON(path string, v any) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
+	return decodeJSON(b, v)
+}
+
+// decodeJSON: b read into v, a field v doesn't know or anything after
+// its one value refused.
+func decodeJSON(b []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {

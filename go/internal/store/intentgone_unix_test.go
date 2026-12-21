@@ -48,10 +48,10 @@ func intentGoneBeside(t *testing.T, dir, name string, read func()) {
 	}
 }
 
-// An intent whose sequence ends while it is read (a space's between the
-// reads of its kind and its fields, a part sequence's between those of
-// its part files) is none to every reader of the folder: not listed as
-// unreadable, no write refused. The readers don't hold the lock the
+// An intent whose sequence ends while it is read (a space's in the read
+// of its intent.json, a part sequence's between those of its part
+// files) is damaged to no reader of the folder: a space's is as it was
+// read, still open, a part sequence's none. The readers don't hold the lock the
 // sequence ends under: a task's write runs beside a page's or a space's
 // move.
 func TestIntentGoneWhileRead(t *testing.T) {
@@ -66,8 +66,8 @@ func TestIntentGoneWhileRead(t *testing.T) {
 	reads := map[string]func(t *testing.T, st *Store) error{
 		"OpenSequences": func(t *testing.T, st *Store) error {
 			open, err := st.OpenSequences()
-			if len(open) != 0 {
-				t.Errorf("listed %+v, want none", open)
+			if len(open) > 1 || len(open) == 1 && (open[0].Unreadable || open[0].Kind != SequenceSpace) {
+				t.Errorf("listed %+v, want none, or the space's as read", open)
 			}
 			return err
 		},
@@ -84,8 +84,12 @@ func TestIntentGoneWhileRead(t *testing.T) {
 				st, _, _, _ := routedStore(t)
 				dir, file := write(t, st)
 				intentGoneBeside(t, dir, file, func() {
-					if err := read(t, st); err != nil {
-						t.Errorf("answers %v, want no intent", err)
+					err := read(t, st)
+					if kind == "space" && name == "SequencesNaming" && errors.Is(err, storage.ErrSpaceMoving) {
+						err = nil // as read: still open, dev held back
+					}
+					if err != nil {
+						t.Errorf("answers %v, want no damaged intent", err)
 					}
 				})
 			})
@@ -132,5 +136,69 @@ func TestIntentWithoutAPartStaysUnread(t *testing.T) {
 	}
 	if err := st.SequencesNaming("dev"); !errors.Is(err, storage.ErrSequenceUnread) {
 		t.Errorf("SequencesNaming answers %v, want unread", err)
+	}
+}
+
+// An intent is judged by one read of its intent.json, its kind and its
+// fields never by two: a space's put in its place in the middle of the
+// read (a pipe, as in intentGoneBeside) doesn't make a part sequence's
+// look damaged, nor would one just written, not there at a first read
+// of two.
+func TestIntentReadOnce(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	dir := openSequenceWrite(t, st, "00000000000000aa", [2]string{partLanded, partLanded})
+	path := filepath.Join(dir, "intent.json")
+	text, err := os.ReadFile(path)
+	if err == nil {
+		err = os.Remove(path)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Skipf("no pipe: %v", err)
+	}
+	put := make(chan error, 1)
+	go func() {
+		f, err := os.OpenFile(path, os.O_WRONLY, 0) // waits for the reader
+		if err != nil {
+			put <- err
+			return
+		}
+		_, err = f.Write(text)
+		put <- errors.Join(err, writeJSONDurable(path, spaceIntentFile{Kind: SequenceSpace}), f.Close())
+	}()
+	open, err := st.OpenSequences()
+	if err != nil || len(open) != 1 || open[0].Unreadable || open[0].Kind != SequenceTag {
+		t.Errorf("listed %+v, %v, want the tag's as first read", open, err)
+	}
+	if err := <-put; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A sequence's folder whose intent.json isn't written yet (or never
+// was: a stop) is no intent to any reader: a write beside it is made,
+// and the start removes it.
+func TestIntentNotYetWrittenIsNone(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	dir := st.StatePath(sequencesFolder, "00000000000000aa")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := st.OpenSequences(); err != nil || len(open) != 0 {
+		t.Errorf("listed %+v, %v, want none", open, err)
+	}
+	if err := spaceIntentLand(t, st, "main/p.md"); err != nil {
+		t.Errorf("a write beside it answers %v", err)
+	}
+	if err := st.SequencesNaming("dev"); err != nil {
+		t.Errorf("SequencesNaming answers %v", err)
+	}
+	if err := st.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("after the start: %v, want it removed", err)
 	}
 }
