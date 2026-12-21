@@ -226,25 +226,3 @@ func (l *lfReader) Read(p []byte) (int, error) {
 	}
 	return n, nil
 }
-
-// TreeSize: the bytes of every file below dir, its .git's included, for
-// the disk check (4.1); an error where an entry can't be read, never a
-// smaller size.
-func TreeSize(dir string) (int64, error) { return treeSize(os.DirFS(dir)) }
-
-// treeSize: TreeSize of the tree fsys.
-func treeSize(fsys fs.FS) (int64, error) {
-	var size int64
-	err := fs.WalkDir(fsys, ".", func(_ string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		size += info.Size()
-		return nil
-	})
-	return size, err
-}

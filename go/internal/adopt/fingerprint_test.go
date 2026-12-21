@@ -1,6 +1,7 @@
 package adopt
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -136,6 +137,12 @@ func TestAdoptFingerprintUnreadableIsError(t *testing.T) {
 			}
 		})
 	}
+	t.Run("an entry's Info failing", func(t *testing.T) {
+		folder := fingerprintFolder(t)
+		if f, err := fingerprintTree(adoptFailingFS{os.DirFS(folder), "notes/a.md", "info"}, fingerprintLater()); !errors.Is(err, adoptFailed) {
+			t.Errorf("Fingerprint = %s, %v; want the Info's error", f, err)
+		}
+	})
 }
 
 func TestAdoptFingerprintRefusesJustWritten(t *testing.T) {

@@ -276,6 +276,19 @@ func TestAdoptFolderRefusals(t *testing.T) {
 // TestAdoptUnreadableRefuses: a path Check can't read refuses (F3), never
 // reads as "nothing there": a .git subfolder, a file the walk can't
 // stat, a packed-refs the branch's commit is in.
+// TestAdoptCheckSizes: Check sums the bytes of .git's regular files and
+// of the tree's apart, for the disk row and the stage's size: the
+// folder's one walk is the one way adopt sizes a folder.
+func TestAdoptCheckSizes(t *testing.T) {
+	f := newAdoptFolder(t)
+	found, refused := Check(f.root, f.dir)
+	wantGit := int64(len("ref: refs/heads/main\n") + len(adoptCommit+"\n") + len("pack") + len("[core]\n\thooksPath = /tmp/nowhere\n"))
+	wantTree := int64(len("# A page\n") + len("more\n"))
+	if refused != nil || found.GitBytes != wantGit || found.TreeBytes != wantTree {
+		t.Errorf("Check = %+v, %v; want GitBytes %d, TreeBytes %d", found, refused, wantGit, wantTree)
+	}
+}
+
 func TestAdoptUnreadableRefuses(t *testing.T) {
 	adoptPermsHold(t)
 	cases := []struct {

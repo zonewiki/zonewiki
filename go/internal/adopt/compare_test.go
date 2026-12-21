@@ -255,17 +255,3 @@ func (adoptFailingEntry) Info() (fs.FileInfo, error) { return nil, adoptFailed }
 func compareFailing(dir, fail string) fs.FS {
 	return adoptFailingFS{os.DirFS(dir), fail, "open"}
 }
-
-func TestAdoptTreeSize(t *testing.T) {
-	folder, _ := compareFolderAndStage(t)
-	size, err := TreeSize(folder)
-	want := int64(len("# Home\n") + len("a\n") + len("\x89PNG") + len("ref: refs/heads/main\n") + len("[core]\n"))
-	if err != nil || size != want {
-		t.Fatalf("TreeSize = %d, %v; want %d", size, err, want)
-	}
-	for _, failing := range []adoptFailingFS{{os.DirFS(folder), "notes", "open"}, {os.DirFS(folder), "notes/a.md", "info"}} {
-		if size, err := treeSize(failing); !errors.Is(err, adoptFailed) {
-			t.Errorf("TreeSize with %s's %s failing = %d, %v; want its error", failing.fail, failing.how, size, err)
-		}
-	}
-}
