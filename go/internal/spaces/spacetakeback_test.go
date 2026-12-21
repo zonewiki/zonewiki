@@ -1,9 +1,11 @@
 package spaces
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -53,7 +55,7 @@ func takeBackRefused(t *testing.T, wk *spacesTestWiki, err error) {
 // takeBackSha: the first commit .zone/repos names for key.
 func takeBackSha(t *testing.T, wk *spacesTestWiki, key string) string {
 	t.Helper()
-	sha, err := wk.RepoFirstCommit(storage.StoreKey(key))
+	sha, _, err := wk.RepoFirstCommit(storage.StoreKey(key))
 	if err != nil || sha == "" {
 		t.Fatalf("%s's first commit: %q, %v", key, sha, err)
 	}
@@ -185,8 +187,9 @@ func TestTakeBackRefusedForAnotherRepositoryOfTheName(t *testing.T) {
 
 // Each read the take-back rests on, failing, refuses it (never read as
 // allowed): the ended file unreadable, or one without repo (B3's), the
-// list of repositories unreadable, and the private space's line missing
-// from it. Judged by shareTakesBack itself, as the Share… and its recheck
+// list of repositories unreadable, the private space's line missing from
+// it, and its line outliving its folder or .git, gone, put behind a link
+// or not to be looked at. Judged by shareTakesBack itself, as the Share… and its recheck
 // under the locks both ask it.
 func TestTakeBackRefusedWhenAReadFails(t *testing.T) {
 	alice := access.AsUser("alice")
@@ -221,7 +224,7 @@ func TestTakeBackRefusedWhenAReadFails(t *testing.T) {
 			if err := os.WriteFile(list, []byte(strings.Join(lines, "")), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if sha, err := wk.RepoFirstCommit("~/alice/dev"); sha != "" || err != nil {
+			if sha, _, err := wk.RepoFirstCommit("~/alice/dev"); sha != "" || err != nil {
 				t.Fatalf("the line keeps %q, %v", sha, err)
 			}
 		},
@@ -233,6 +236,30 @@ func TestTakeBackRefusedWhenAReadFails(t *testing.T) {
 			}
 			if err := os.WriteFile(list, append(b, "not a line\n"...), 0o600); err != nil {
 				t.Fatal(err)
+			}
+		},
+		"private space's folder gone, its line kept": func(t *testing.T, wk *spacesTestWiki) {
+			takeBackMoved(t, filepath.Join(wk.Cfg.Data, "~", "alice", "dev"))
+		},
+		"private space's folder a link": func(t *testing.T, wk *spacesTestWiki) {
+			dir := filepath.Join(wk.Cfg.Data, "~", "alice", "dev")
+			takeBackLinked(t, takeBackMoved(t, dir), dir)
+		},
+		"its user's folder a link": func(t *testing.T, wk *spacesTestWiki) {
+			dir := filepath.Join(wk.Cfg.Data, "~", "alice")
+			takeBackLinked(t, takeBackMoved(t, dir), dir)
+		},
+		"private space's .git gone": func(t *testing.T, wk *spacesTestWiki) {
+			takeBackMoved(t, filepath.Join(wk.Cfg.Data, "~", "alice", "dev", ".git"))
+		},
+		"private space's folder can't be looked in": func(t *testing.T, wk *spacesTestWiki) {
+			dir := filepath.Join(wk.Cfg.Data, "~", "alice", "dev")
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Chmod(dir, 0o700) })
+			if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+				t.Skip("a folder of mode 0 is looked in here (root)")
 			}
 		},
 		"private space's line missing": func(t *testing.T, wk *spacesTestWiki) {
@@ -315,5 +342,292 @@ func TestTakeBackRecheckedUnderTheLocks(t *testing.T) {
 	takeBackRefused(t, wk, err)
 	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
 		t.Errorf("intents left open: %v, %v", open, err)
+	}
+}
+
+// takeBackTaken: err is the refusal of a taken name.
+func takeBackTaken(err error) bool {
+	r, ok := refusal.RefusalOf(err)
+	return ok && r.Kind == refusal.RefusedExists
+}
+
+// takeBackMoved: what is at p moved out of the wiki; where it is now.
+func takeBackMoved(t *testing.T, p string) string {
+	t.Helper()
+	to := filepath.Join(t.TempDir(), "moved")
+	if err := os.Rename(p, to); err != nil {
+		t.Fatal(err)
+	}
+	return to
+}
+
+// takeBackLinked: a link to to put at p.
+func takeBackLinked(t *testing.T, to, p string) {
+	t.Helper()
+	if err := os.Symlink(to, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ~/alice/dev's folder moved away by hand, its line on .zone/repos kept:
+// Share… is refused as taken; so is one whose folder becomes a link after
+// the question, by the recheck under the locks. dev stays ended.
+func TestTakeBackRefusedWithoutItsFolder(t *testing.T) {
+	ended := func(t *testing.T, wk *spacesTestWiki, err error) {
+		t.Helper()
+		if !takeBackTaken(err) {
+			t.Errorf("Share… of dev: %v, want refused as taken", err)
+		}
+		if !takeBackFile(t, wk).EndedPrivate {
+			t.Error("dev's file no longer says ended = private")
+		}
+	}
+	t.Run("before a start", func(t *testing.T) {
+		wk := takeBackWiki(t)
+		takeBackMoved(t, filepath.Join(wk.Cfg.Data, "~", "alice", "dev"))
+		if _, err := wk.StartStores(wk.Settings()); err != nil {
+			t.Fatal(err)
+		}
+		ended(t, wk, spaceMoveShare(t, wk, "dev"))
+	})
+	t.Run("after the question", func(t *testing.T) {
+		wk := takeBackWiki(t)
+		spaceMoveGuardMeanwhile(t, wk, "~/alice/dev", func() { // a link: the pending page's commit still works
+			dir := filepath.Join(wk.Cfg.Data, "~", "alice", "dev")
+			takeBackLinked(t, takeBackMoved(t, dir), dir)
+		})
+		ended(t, wk, spaceMoveShare(t, wk, "dev"))
+		if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+			t.Errorf("intents left open: %v, %v", open, err)
+		}
+	})
+}
+
+// A take-back with bob on the list, the ended file with a line of
+// alice's own, stopped after each of its steps, is finished by a start:
+// the file as Share… writes one, one line restored in the log, and
+// Manage…'s changes tell bob who was added.
+func TestTakeBackStoppedIsFinishedByAStart(t *testing.T) {
+	stop := errors.New("stopped by the test")
+	atStep := func(step store.Step) func(t *testing.T, wk *spacesTestWiki) func() {
+		return func(t *testing.T, wk *spacesTestWiki) func() {
+			wk.Content.Steps = func(at store.Step, _ store.Landing) error {
+				if at == step {
+					return stop
+				}
+				return nil
+			}
+			return func() { wk.Content.Steps = nil }
+		}
+	}
+	atStage := func(stage string) func(t *testing.T, wk *spacesTestWiki) func() {
+		return func(t *testing.T, _ *spacesTestWiki) func() {
+			spacesSet(t, &spaceMoving, func(at string) error {
+				if at == stage {
+					return stop
+				}
+				return nil
+			})
+			return func() { spaceMoving = nil }
+		}
+	}
+	for name, stopped := range map[string]func(t *testing.T, wk *spacesTestWiki) (again func()){
+		"folder renamed": atStep("space-folder"),
+		"list carried":   atStep("space-list"),
+		"made file written": func(t *testing.T, wk *spacesTestWiki) func() { // the private file can't be taken away
+			dir := wk.StatePath(people.SpaceFilesDir, "~alice")
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			again := func() { os.Chmod(dir, 0o700) }
+			t.Cleanup(again)
+			if f, err := os.Create(filepath.Join(dir, "x")); err == nil {
+				f.Close()
+				t.Skip("a folder of mode 0500 is written in here (root)")
+			}
+			return again
+		},
+		store.SpaceStageFiles:   atStage(store.SpaceStageFiles),
+		store.SpaceStageRenamed: atStage(store.SpaceStageRenamed),
+		store.SpaceStageOwn:     atStage(store.SpaceStageOwn),
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := takeBackWiki(t)
+			text, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "dev"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			spaceMoveGuardFile(t, wk, "dev", "# mine\n"+string(text))
+			was := strings.Count(spaceMoveGit(t, wk, "~/alice/dev", "log", "--format=%s"), "\n") + 1
+			again := stopped(t, wk)
+			if err := spaceMoveShareWith(t, wk, "dev", []people.SpaceEntry{{Who: "bob", Role: people.SpaceReads}}); err == nil {
+				t.Fatal("the take-back wasn't stopped")
+			}
+			if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 {
+				t.Fatalf("after the stop: %+v, %v", open, err)
+			}
+			again()
+			wk.WithPagesLocked(wk.FinishSpaceMove)
+			spaceMoveAt(t, wk, "~/alice/dev", "dev", was)
+			sp := takeBackFile(t, wk)
+			if text, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "dev")); err != nil || sp.Broken != "" || sp.Ended || len(sp.Entries) != 2 || strings.Contains(string(text), "mine") {
+				t.Errorf("dev's file: %q, %v", text, err)
+			}
+			if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, "~alice", "dev")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("alice's private file: %v", err)
+			}
+			if log, err := os.ReadFile(wk.StatePath(people.SpacesLogName)); err != nil || strings.Count(string(log), `"restored":true`) != 1 {
+				t.Errorf("the log: %s, %v", log, err)
+			}
+			bob := access.AsUser("bob")
+			bob.Under = wk.LatestSettings()
+			if ch := wk.SpaceChanges(bob, "dev"); len(ch) != 1 || ch[0].By != "alice" || !slices.Equal(ch[0].Added, []string{"bob:reads"}) {
+				t.Errorf("dev's changes, asked by bob: %+v, want alice adding bob:reads", ch)
+			}
+		})
+	}
+}
+
+// Remove hides alice's private dev, its folder kept: no Share… of it;
+// made again on that folder it is the same repository, and taken back.
+func TestTakeBackAfterRemoveAndMakeAgain(t *testing.T) {
+	wk := takeBackWiki(t)
+	alice := access.AsUser("alice")
+	was := strings.Count(spaceMoveGit(t, wk, "~/alice/dev", "log", "--format=%s"), "\n") + 1
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.RemovePrivateSpaceOp(ph, alice, "dev", removeYes(ph, wk, alice, "dev")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := spaceMoveShare(t, wk, "dev"); !errors.Is(err, refusal.ErrNotFound) {
+		t.Errorf("Share… of the removed dev: %v", err)
+	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, "dev", "Again"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := spaceMoveShare(t, wk, "dev"); err != nil {
+		t.Fatalf("the take-back after making it again: %v", err)
+	}
+	spaceMoveAt(t, wk, "~/alice/dev", "dev", was)
+	if sp := takeBackFile(t, wk); sp.Broken != "" || sp.Ended || sp.Title != "Again" {
+		t.Errorf("dev's file: %+v", sp)
+	}
+	if _, _, err := wk.PageStore().Read(context.Background(), "dev/plan"); err != nil {
+		t.Errorf("dev/plan: %v", err)
+	}
+}
+
+// A made space whose folder has no repository and no line on .zone/repos
+// (put there by hand in a wiki without git) is made private, with a page
+// in it or none, its ended file without repo: Share… of it is refused.
+func TestMakePrivateOfAFolderWithNoRepository(t *testing.T) {
+	for name, page := range map[string]bool{"empty": false, "with a page": true} {
+		t.Run(name, func(t *testing.T) {
+			wk := spaceMoveWiki(t)
+			spacesWriteSpace(t, wk, "ops", "title = Ops\nmembers = alice:owns\n")
+			if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "ops"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if page {
+				if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "ops", "p.md"), []byte("# P\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wk.Cfg.Caps.History = false
+			wk.TakeSpacesNow()
+			if _, err := wk.StartStores(wk.Settings()); err != nil {
+				t.Fatal(err)
+			}
+			alice := access.AsUser("alice")
+			alice.Under = wk.LatestSettings()
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				if err := wk.MakePrivateOp(ph, alice, "ops", wk.MakePrivateYes(alice, "ops")); err != nil {
+					t.Errorf("Make private: %v", err)
+				}
+			})
+			if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+				t.Errorf("intents left open: %v, %v", open, err)
+			}
+			if sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, "ops"), "ops"); !sp.EndedPrivate || sp.Repo != "" {
+				t.Errorf("ops's file: %+v", sp)
+			}
+			if fi, err := os.Lstat(filepath.Join(wk.Cfg.Data, "~", "alice", "ops")); err != nil || !fi.IsDir() {
+				t.Errorf("alice's private ops's folder: %v", err)
+			}
+			if err := spaceMoveShare(t, wk, "ops"); !takeBackTaken(err) {
+				t.Errorf("Share… of ops: %v, want refused as taken", err)
+			}
+		})
+	}
+}
+
+// takeBackBreakList: .zone/repos made one that can't be read; mend puts
+// it back.
+func takeBackBreakList(t *testing.T, wk *spacesTestWiki) (mend func()) {
+	t.Helper()
+	list := filepath.Join(wk.Cfg.Data, people.StateDirName, store.ReposListName)
+	b, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(b []byte) {
+		if err := os.WriteFile(list, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(append(slices.Clone(b), "not a line\n"...))
+	return func() { write(b) }
+}
+
+// Make private with .zone/repos unreadable once its locks are taken
+// stops before its intent, nothing renamed or written.
+func TestMakePrivateStopsBeforeItsIntentWhereTheListCantBeRead(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	spaceMoveGuardMeanwhile(t, wk, "dev", func() { takeBackBreakList(t, wk) })
+	if err := spaceMoveMakePrivate(t, wk); err == nil || !strings.Contains(err.Error(), store.ReposListName) {
+		t.Errorf("Make private: %v, want the list named", err)
+	}
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+		t.Errorf("intents left open: %v, %v", open, err)
+	}
+	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, "dev", ".git")); err != nil {
+		t.Errorf("dev's repository: %v", err)
+	}
+	if takeBackFile(t, wk).Ended {
+		t.Error("dev is ended")
+	}
+}
+
+// Make private stopped once its line is at the new key: a start that
+// can't read the list keeps the intent and writes no ended file; one
+// that can finds the first commit there and finishes it.
+func TestMakePrivateFinishedByAStartKeepsTheFirstCommit(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	sha := takeBackSha(t, wk, "dev")
+	stop := errors.New("stopped by the test")
+	wk.Content.Steps = func(at store.Step, _ store.Landing) error {
+		if at == "space-list" {
+			return stop
+		}
+		return nil
+	}
+	if err := spaceMoveMakePrivate(t, wk); !errors.Is(err, stop) {
+		t.Fatalf("Make private: %v", err)
+	}
+	wk.Content.Steps = nil
+	mend := takeBackBreakList(t, wk)
+	wk.WithPagesLocked(wk.FinishSpaceMove)
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || takeBackFile(t, wk).Ended {
+		t.Fatalf("a start with the list unreadable: %+v, %v; dev's file %+v", open, err, takeBackFile(t, wk))
+	}
+	mend()
+	wk.WithPagesLocked(wk.FinishSpaceMove)
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+		t.Errorf("intents left open: %v, %v", open, err)
+	}
+	if sp := takeBackFile(t, wk); !sp.EndedPrivate || sp.Repo != sha {
+		t.Errorf("dev's ended file: %+v, want repo %s", sp, sha)
 	}
 }

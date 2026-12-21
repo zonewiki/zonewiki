@@ -1670,7 +1670,8 @@ members = @family:writes, bob:writes, anna:owns
 |-----|------|--------|
 | `members` | who is in it and as what | entries, commas between them; none: no one |
 | `title` | what it is called | a line; its name when unset |
-| `ended` | the space is ended: kept, closed, read by its members as its list stands, its name taken for good (A space ended, below) | `yes`/`no` |
+| `ended` | the space is ended: kept, closed, read by its members as its list stands, its name taken for good (A space ended, below); `private`: ended by Make private, never restored, its name taken but for its owner's Share… (Making a space private in `docs/spec/spaces.md`) | `yes`/`no`/`private` |
+| `repo` | the first commit of the space's repository, which Make private writes beside `ended = private` in format 4 and Share… compares before it takes the name back; read nowhere else | a commit's id; none: no take-back |
 | `listed` | its name, title and owners are shown to every user (A listed space, below); never the main space's | `yes`/`no`; none: no |
 | `archived` | the space is archived: read by its members, every entry as if it read alone, managed by its owners (A space archived, below); never the main space's | `yes`/`no` |
 
@@ -1789,7 +1790,7 @@ An admin also sees **Other spaces**: every space there is but the ended ones, wi
 #### A space's name
 
 A name is lowercase letters, digits and hyphens, starts with a letter or digit, at most 40, and not `private`, `main`, `everyone` or `admins`.
-**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/`, in any case, git's history holds anything under it (in any ASCII case; a log git can't give counts as one that does, but in a repository with no commit yet), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it (content's `WatchesUnder`, which reads every watch file from disk; one that can't be read, or a watch folder that can't be listed, names every name): what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past. A folder of the name in `groups/`, or its history, takes nothing: what git holds there is read as the same path on disk, never as the space's.
+**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/`, in any case, git's history holds anything under it (in any ASCII case; a log git can't give counts as one that does, but in a repository with no commit yet), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it (content's `WatchesUnder`, which reads every watch file from disk; one that can't be read, or a watch folder that can't be listed, names every name): what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past. The one exception, in format 4: Share… of a private space takes back the name Make private ended, for the same owner and the same repository, whose past is theirs (Making a space private in `docs/spec/spaces.md`). A folder of the name in `groups/`, or its history, takes nothing: what git holds there is read as the same path on disk, never as the space's.
 A user's name and a group's are free.
 "Taken" is all that is said, and the tries are throttled as a guesser's of passwords are (`spaceNameThrottle`: five taken names free a client and user, then a minute's wait, doubling).
 

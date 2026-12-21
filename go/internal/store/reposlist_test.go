@@ -548,19 +548,56 @@ func TestRepoFirstCommit(t *testing.T) {
 	if err := ListRepos(st.Cfg.Data, true, RepoMade{Key: "dev", How: RepoByFormat, Sha: "abc"}, RepoMade{Key: "ops", How: RepoByFormat}); err != nil {
 		t.Fatal(err)
 	}
-	if sha, err := st.RepoFirstCommit("dev"); sha != "abc" || err != nil {
-		t.Errorf("dev: %q, %v", sha, err)
+	if sha, listed, err := st.RepoFirstCommit("dev"); sha != "abc" || !listed || err != nil {
+		t.Errorf("dev: %q, %v, %v", sha, listed, err)
 	}
-	if sha, err := st.RepoFirstCommit("ops"); sha != "" || err != nil {
-		t.Errorf("ops: %q, %v", sha, err)
+	if sha, listed, err := st.RepoFirstCommit("ops"); sha != "" || !listed || err != nil {
+		t.Errorf("ops: %q, %v, %v", sha, listed, err)
 	}
-	if _, err := st.RepoFirstCommit("gone"); err == nil {
-		t.Error("a key the list doesn't name: no error")
+	if sha, listed, err := st.RepoFirstCommit("gone"); sha != "" || listed || err != nil {
+		t.Errorf("a key the list doesn't name: %q, %v, %v", sha, listed, err)
 	}
 	if err := os.WriteFile(reposListPath(st.Cfg.Data), []byte("dev format\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if sha, err := st.RepoFirstCommit("dev"); err == nil {
+	if sha, _, err := st.RepoFirstCommit("dev"); err == nil {
 		t.Errorf("a list that can't be read: %q, no error", sha)
+	}
+}
+
+// RepoInPlace names the first commit only of a repository on the list
+// whose user's folder, folder and .git are there, neither folder a link.
+func TestRepoInPlace(t *testing.T) {
+	const key = "~/alice/dev"
+	st := takeFolderStore(t, "4\n", true, key+"/.git")
+	if err := ListRepos(st.Cfg.Data, true); err != nil {
+		t.Fatal(err)
+	}
+	if sha, err := st.RepoInPlace(key); err == nil {
+		t.Errorf("a repository the list doesn't name: %q, no error", sha)
+	}
+	if err := ListRepos(st.Cfg.Data, true, RepoMade{Key: key, How: RepoByFormat, Sha: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{key + "/.git", key, "~/alice"} {
+		if sha, err := st.RepoInPlace(key); sha != "abc" || err != nil {
+			t.Fatalf("before %s goes: %q, %v", rel, sha, err)
+		}
+		p, away := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)), filepath.Join(t.TempDir(), "away")
+		if err := os.Rename(p, away); err != nil {
+			t.Fatal(err)
+		}
+		if sha, err := st.RepoInPlace(key); err == nil {
+			t.Errorf("%s gone: %q, no error", rel, sha)
+		}
+		if err := os.Symlink(away, p); err != nil {
+			t.Fatal(err)
+		}
+		if sha, err := st.RepoInPlace(key); err == nil && rel != key+"/.git" {
+			t.Errorf("%s a link: %q, no error", rel, sha)
+		}
+		if err := errors.Join(os.Remove(p), os.Rename(away, p)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

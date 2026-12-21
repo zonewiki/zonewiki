@@ -159,9 +159,10 @@ func (sps *Spaces) shareNameFree(user access.Asker, stores bool, private, name s
 // ended (the one exception to people.Space.EndedPrivate's rule): the
 // made file, read now, is ended = private with user its sole owner
 // (EndedPrivateOf), and the first commit it keeps (repo) is the one
-// .zone/repos names for private: the same repository. Anything else
-// refuses as taken, a file, a list or a line that can't be read too,
-// never read as allowed. The caller judges what else takes the name
+// .zone/repos names for private: the same repository, in place there
+// (RepoInPlace: a line outlives a folder moved away by hand). Anything else refuses as taken,
+// a file, a list or a folder that can't be read too, never read as
+// allowed. The caller judges what else takes the name
 // (spaceNameTakenElse), and asks again under the settings lock
 // (shareSpaceStore's recheck) before its intent.
 func (sps *Spaces) shareTakesBack(user access.Asker, private, name string) error {
@@ -172,7 +173,7 @@ func (sps *Spaces) shareTakesBack(user access.Asker, private, name string) error
 	}
 	if sp := people.ParseSpace(name, text); !sp.EndedPrivateOf(user.Name) || sp.Repo == "" {
 		return taken
-	} else if sha, err := sps.RepoFirstCommit(storage.StoreKey(private)); err != nil || sha != sp.Repo {
+	} else if sha, err := sps.RepoInPlace(storage.StoreKey(private)); err != nil || sha != sp.Repo {
 		return taken
 	}
 	return nil

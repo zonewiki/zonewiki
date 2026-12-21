@@ -10,7 +10,8 @@
 // (AskError), and so is an end.
 //
 // A space's name is its folder and the path its history is read under, so
-// it is taken for good (SpaceNameTaken): an ended space keeps its file,
+// it is taken for good (SpaceNameTaken; the one exception: Share… taking
+// back a name Make private ended, shareTakesBack): an ended space keeps its file,
 // with ended = yes, its list as it stood, closed (ListOf): its members read
 // its history and nobody changes anything in it, until an owner of it or
 // an admin restores it (RestoreSpaceOp). The file is written first and
@@ -96,7 +97,8 @@ func SpaceNameOf(text string) (string, error) {
 	return name, nil
 }
 
-// SpaceNameTaken: no new space may have the name, for good: a space has it
+// SpaceNameTaken: no new space may have the name, for good (but Share…'s
+// take-back, which asks shareTakesBack besides): a space has it
 // or had it (its file, which an end keeps), a folder lies under it in
 // spaces/ (under SpaceStores anything at its place on disk:
 // spacePlaceOnDisk), or git's history holds anything under spaces/<name>/. What the

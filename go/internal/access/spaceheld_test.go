@@ -195,6 +195,8 @@ func TestHeldSpaceFilesTakeBack(t *testing.T) {
 			t.Fatalf("repo %q: the made file says %q", repo, text)
 		}
 	}
+	text, _ := renameFilesText(t, ac, "shed")
+	writeSpace(t, ac, "shed", "# mine\n"+text)
 	base := len(renameFilesLog(t, ac))
 	if err := renameFilesHeld(t, ac, func(h *store.SettingsLock) error {
 		return ac.ShareHeldSpaceFiles(h, "alice", "shed", "Shed", []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceReads}})

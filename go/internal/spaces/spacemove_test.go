@@ -231,17 +231,24 @@ func spaceMoveMakePrivate(t *testing.T, wk *spacesTestWiki) error {
 	return err
 }
 
-// spaceMoveShare: Share… of alice's garden, asked and said yes to.
+// spaceMoveShare: Share… of alice's private space, with herself alone,
+// asked and said yes to.
 func spaceMoveShare(t *testing.T, wk *spacesTestWiki, space string) error {
+	t.Helper()
+	return spaceMoveShareWith(t, wk, space, nil)
+}
+
+// spaceMoveShareWith: spaceMoveShare with entries on the list.
+func spaceMoveShareWith(t *testing.T, wk *spacesTestWiki, space string, entries []people.SpaceEntry) error {
 	t.Helper()
 	alice := access.AsUser("alice")
 	alice.Under = wk.LatestSettings()
 	var err error
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, err = wk.SharePrivateOp(ph, alice, space, "", "", nil, "")
+		_, err = wk.SharePrivateOp(ph, alice, space, "", "", entries, "")
 		var ask *shared.AskError
 		if errors.As(err, &ask) {
-			_, err = wk.SharePrivateOp(ph, alice, space, "", "", nil, ask.Digest())
+			_, err = wk.SharePrivateOp(ph, alice, space, "", "", entries, ask.Digest())
 		}
 	})
 	return err

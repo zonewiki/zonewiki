@@ -307,7 +307,8 @@ func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
 // (ManagesSpace): so an admin who lets themselves in, and out again, is
 // seen to by its members. No key (nil) for a space anyone else asks of,
 // nor for an ended space, which is no one's, and a line of such a space is
-// passed over. A line of the log that can't be read (over
+// passed over, as is one that says a space ended, or restored and nothing
+// else (restoredAlone). A line of the log that can't be read (over
 // spacesLogLineMax, or no line of the log) is passed over, and logged; a
 // log that can't be read, or not to its end, lists none: the list itself
 // is what holds.
@@ -335,7 +336,7 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string]
 			return false
 		}
 		got, shown := out[l.Space]
-		if !shown || l.Ended || l.Restored {
+		if !shown || l.Ended || restoredAlone(l) {
 			return true
 		}
 		if len(got) == spaceChangesShown {
@@ -357,6 +358,13 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string]
 		slices.Reverse(got)
 	}
 	return out
+}
+
+// restoredAlone: l says its space restored and no change of its list or
+// title: a restore's line, not Share…'s take-back of a name that lets
+// someone in or gives another title.
+func restoredAlone(l people.SpaceLogLine) bool {
+	return l.Restored && l.Title == nil && len(l.Added)+len(l.Removed)+len(l.Changed) == 0
 }
 
 // eachSpacesLogLine hands each line of the spaces log r to each, without

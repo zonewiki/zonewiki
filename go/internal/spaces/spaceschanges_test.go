@@ -37,7 +37,8 @@ func naiveSpaceChanges(wk *spacesTestWiki, user access.Asker, name string) []Spa
 			continue
 		}
 		var l people.SpaceLogLine
-		if json.Unmarshal([]byte(line), &l) != nil || l.Space != name || l.Ended || l.Restored {
+		if json.Unmarshal([]byte(line), &l) != nil || l.Space != name || l.Ended ||
+			l.Restored && l.Title == nil && len(l.Added)+len(l.Removed)+len(l.Changed) == 0 {
 			continue
 		}
 		c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left}
@@ -56,8 +57,9 @@ func naiveSpaceChanges(wk *spacesTestWiki, user access.Asker, name string) []Spa
 
 // SpacesChanges of many spaces answers for each what the one-space reading
 // did, to every kind of asker: lines of other spaces, of a name in another
-// case or a user's, of an ended space, ended and restored lines, a broken
-// line and more than a row's worth for one space never reach a row.
+// case or a user's, of an ended space, ended and plain restored lines, a
+// broken line and more than a row's worth for one space never reach a row;
+// a restored line that changes the list or title does (Share…'s take-back).
 func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
@@ -76,10 +78,16 @@ func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 	line("yard", "bob", `,"added":["carol"]`)
 	line("garden", "dana", `,"ended":true`)
 	line("garden", "dana", `,"restored":true`)
+	line("garden", "alice", `,"added":["erin:reads"],"restored":true`)
+	line("garden", "alice", `,"title":"Garden back","restored":true`)
 	log.WriteString("{broken\n")
 	line(place.MainSpaceFile, "dana", `,"title":"Home"`)
 	if err := os.WriteFile(wk.StatePath(people.SpacesLogName), []byte(log.String()), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if got := wk.SpaceChanges(access.AsUser("alice"), "garden"); len(got) != spaceChangesShown || got[0].Title != "Garden back" ||
+		!slices.Equal(got[1].Added, []string{"erin:reads"}) || !slices.Equal(got[2].Added, []string{"u24"}) {
+		t.Errorf("garden's changes: %+v; want the title and erin its take-backs gave, the plain restored line passed over", got)
 	}
 	names := []string{place.MainSpaceFile, "garden", "shed", "yard", "Garden", "~bob", "nowhere"}
 	for _, who := range []string{"alice", "bob", "carol", "dana", "erin", "frank"} {

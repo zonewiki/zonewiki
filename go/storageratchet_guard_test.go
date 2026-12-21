@@ -561,14 +561,14 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spacemakeprivate.go makePrivateStore": 1, // the made space's file, its list as stored
 	"internal/spaces/spacemove.go FinishSpaceMove":         1, // the open intents
 	"internal/spaces/spacemove.go finishSpaceMove":         2, // the intent staged, removed
-	"internal/spaces/spacemove.go moveSpaceStore":          1, // the intent written
+	"internal/spaces/spacemove.go moveSpaceStore":          2, // the list of repositories readable (.zone/repos), the intent written
 	"internal/spaces/spacemove.go renameSpace":             2, // the settings lock, the intent staged
 	"internal/spaces/spacemove.go renameSpaceHeld":         3, // the folder renamed, the intent staged, the stores swapped
 	"internal/spaces/spacemove.go spaceFilesHeld":          1, // the stores swapped (no folder: no intent)
 	"internal/spaces/spacemove.go spaceFilesWritten":       1, // the repository's first commit for Make private's ended file (.zone/repos)
 	"internal/spaces/spacemove.go spaceMoveFolderFree":     1, // nothing at the new store key
 	"internal/spaces/spacemove.go spaceMoveFolderThere":    1, // a folder at the old store key
-	"internal/spaces/spaceshare.go shareTakesBack":         1, // the private space's first commit (.zone/repos)
+	"internal/spaces/spaceshare.go shareTakesBack":         1, // the private space's repository in place, its first commit (.zone/repos)
 	"internal/spaces/spaceshare.go shareSpaceStore":        2, // the private space's file there, the made space's not
 }
 

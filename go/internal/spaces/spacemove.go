@@ -76,7 +76,9 @@ func spaceMoveOwners(si store.SpaceIntent, f spaceMoveFile) (from, to access.Own
 // is refused once the intent is written, and its task files' drafts go
 // along with the repository: HandOverRepo), then, under the move's
 // locks, recheck asked of what is on disk (the settings lock held:
-// nothing changed the space since the question), the intent written
+// nothing changed the space since the question) and the list of the
+// repositories found readable (one that isn't would stop the move after
+// its folder is renamed), the intent written
 // (renameSpace) and the move driven to its end (finishSpaceMove). A
 // refusal before the intent leaves nothing written; one after leaves
 // the intent for a start to finish, said in the log and on the admin
@@ -104,6 +106,9 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 		}
 		if there, err := sps.spaceMoveFolderThere(si.Old); err != nil || !there {
 			return si, err // no folder: no intent (si.ID ""), the files alone
+		}
+		if _, _, err := sps.RepoFirstCommit(si.Old); err != nil {
+			return store.SpaceIntent{}, err // the list, which the steps after the intent need, can't be read
 		}
 		return sps.WriteSpaceIntent(si)
 	})
@@ -261,9 +266,9 @@ func (sps *Spaces) spaceFilesHeld(h *store.SettingsLock, si store.SpaceIntent) (
 // the name was checked free, or taken back, and the space live, under
 // this same hold). Make private writes its repository's first commit,
 // as .zone/repos names it at the new key after 3b, into the ended file
-// (Share…'s take-back compares it); one with no intent (si.ID "": no
-// folder, no repository) none, and a list that can't be read stops it
-// there, the intent kept.
+// (Share…'s take-back compares it); none where the list doesn't name the
+// key (3b found no .git in its folder) or there is no intent (si.ID "":
+// no folder); a list that can't be read stops it there, the intent kept.
 func (sps *Spaces) spaceFilesWritten(h *store.SettingsLock, si store.SpaceIntent) error {
 	f, err := spaceMoveFileOf(si)
 	if err != nil {
@@ -274,7 +279,7 @@ func (sps *Spaces) spaceFilesWritten(h *store.SettingsLock, si store.SpaceIntent
 	}
 	repo := ""
 	if si.ID != "" {
-		if repo, err = sps.RepoFirstCommit(si.New); err != nil {
+		if repo, _, err = sps.RepoFirstCommit(si.New); err != nil {
 			return err
 		}
 	}

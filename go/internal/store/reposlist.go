@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -80,18 +81,36 @@ func readReposList(data string) (map[string]RepoMade, error) {
 
 // RepoFirstCommit: the first commit the list of the repositories made
 // (.zone/repos) names for the store key's repository ("" where git kept
-// no history); an error where the list can't be read or doesn't name
-// key, never read as "".
-func (st *Store) RepoFirstCommit(key storage.StoreKey) (string, error) {
+// no history), and whether it names key at all (listed); an error where
+// the list can't be read, never read as not listed.
+func (st *Store) RepoFirstCommit(key storage.StoreKey) (sha string, listed bool, err error) {
 	list, err := readReposList(st.Cfg.Data)
+	r, listed := list[string(key)]
+	return r.Sha, listed, err
+}
+
+// RepoInPlace: RepoFirstCommit of the store key's repository, which is
+// there (a line outlives a folder moved away by hand): the store's
+// folder and its user's each a folder (folderThere: no link, no file),
+// with a .git as the scan judges one (history.HasGitDir). An error where
+// one isn't there, one or the list can't be looked at, or the list
+// doesn't name key.
+func (st *Store) RepoInPlace(key storage.StoreKey) (sha string, err error) {
+	sha, listed, err := st.RepoFirstCommit(key)
 	if err != nil {
 		return "", err
 	}
-	r, ok := list[string(key)]
-	if !ok {
-		return "", fmt.Errorf("%s/%s doesn't name %q, so its repository's first commit can't be told", people.StateDirName, ReposListName, key)
+	folder := keyDir(st.Cfg.Data, key)
+	user, err1 := folderThere(filepath.Dir(folder))
+	there, err2 := folderThere(folder)
+	git, err3 := history.HasGitDir(folder)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		return "", err
 	}
-	return r.Sha, nil
+	if !listed || !user || !there || !git {
+		return "", fmt.Errorf("the store %q has no repository on %s/%s in place at %s", key, people.StateDirName, ReposListName, folder)
+	}
+	return sha, nil
 }
 
 // repoHowOK: how is one of the list's (RepoBy…).
