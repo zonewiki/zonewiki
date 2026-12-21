@@ -41,7 +41,7 @@ const (
 // Making a space and its member list (spaceops.go: MakeSpaceOp,
 // CheckSpaceEntries, SpaceMembersOp).
 const (
-	msgSpaceNameTaken message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
+	msgSpaceNameTaken         = access.MsgSpaceNameTaken
 	msgSpaceNoOne     message = "%s names no user or group of this wiki."
 	msgShareGuide     message = "Nothing was shared: %s is a guide, which every member's assistant would follow there: move or delete it first"
 	// Share…'s task lists (shareTasks, shareAsk, shareEnd): a list folder

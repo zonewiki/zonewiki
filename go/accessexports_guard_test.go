@@ -35,7 +35,7 @@ import (
 // instead of emptying it.
 var accessExports = []string{
 	"Access.AddressedPlace", "Access.AdminAt", "Access.AppendSpaceLog", "Access.CapRefused", "Access.CarriedWith",
-	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile",
+	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile", "Access.MakePrivateHeldSpaceFiles", "Access.ShareHeldSpaceFiles",
 	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.FileStore", "Access.EveryReaderAsk", "Access.FolderHasHistory", "Access.HistoryHas", "Access.LogOfStores",
 	"Access.HistoryOfRel", "Access.HistoryIn", "Access.HistoryKeys", "Access.HistoryOfVersion", "Access.HistoriesIn", "Access.HistoryRels",
 	"HistoryGroup", "HistoryGroup.History", "HistoryGroup.Rels",
@@ -84,7 +84,7 @@ var accessExports = []string{
 	"MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
 	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPlaceWhoNobody",
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
-	"MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
+	"MsgSpaceNameTaken", "MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
 	"WritersOf",
 	// The fields of WritersOf.
 	"WritersOf.Names", "WritersOf.Readers",

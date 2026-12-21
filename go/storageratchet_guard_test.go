@@ -379,6 +379,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/spacefile.go WriteGroupSpaces":           1,
 	"internal/access/spacefile.go WriteMainSpaceAtStart":      1,
 	"internal/access/spacefile.go WriteMainSpaceUntaken":      1,
+	"internal/access/spaceheld.go MakePrivateHeldSpaceFiles":  1, // the private file under the held settings lock, no log line (writeHeldSpaceFile, as EditHeldSpaceFile)
 	"internal/access/spacefile.go writeHeldSpaceFile":         2,
 	"internal/access/spacefileread.go ReadSpace":              1,
 	"internal/access/spacefileread.go ReadSpaceFile":          1,
