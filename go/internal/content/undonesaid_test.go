@@ -6,8 +6,11 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -111,5 +114,59 @@ func TestUncommittedEntriesSayAGitFailure(t *testing.T) {
 	}
 	if files, err := cn.UncommittedEntries(); err == nil {
 		t.Errorf("git failed, and UncommittedEntries said %v, no error", files)
+	}
+}
+
+// undoneSaidUndo: what Changes says to alice of her undo of the commit
+// sha (UndoneSaid of the undo's commit), the page writes held (ph).
+func undoneSaidUndo(t *testing.T, ph shared.PagesHeld, cn *Content, sha string) string {
+	t.Helper()
+	alice := access.AsUser("alice")
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, sha), "", nil); err != nil {
+		t.Fatalf("the undo of %s: %v", sha, err)
+	}
+	return cn.UndoneSaid(alice, "", storeHead(t, cn))
+}
+
+// undoneSaidTask: whether said names the task title (quoted) as did.
+func undoneSaidTask(said, title, did string) bool {
+	_, after, ok := strings.Cut(said, "the task ")
+	return ok && strings.Contains(after, title) && strings.Contains(after, " "+did)
+}
+
+// What Changes says of an undo names each kind it put back or took away:
+// an upload's first version undone, the file deleted again; its edit
+// undone, the file as before; a task made, edited and deleted, undone,
+// deleted again, as before and back, each by its title.
+func TestUndoneSaidOfUploadsAndTasks(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	up := layouttest.Uploads(layouttest.Main, "u.png")
+	if said := undoneSaidUndo(t, ph, cn, pastContentCommitPage(t, cn, up, "png", "Upload "+up)); !strings.Contains(said, "the file "+up+" deleted again") {
+		t.Errorf("the upload's making undone: %q", said)
+	}
+	pastContentCommitPage(t, cn, up, "png", "Upload "+up)
+	if said := undoneSaidUndo(t, ph, cn, pastContentCommitPage(t, cn, up, "png2", "Upload "+up)); !strings.Contains(said, "the file "+up+" as before") {
+		t.Errorf("the upload's edit undone: %q", said)
+	}
+	task := newTestTask(t, ph, cn, "alice", "Sow beans", false)
+	if said := undoneSaidUndo(t, ph, cn, storeHead(t, cn)); !undoneSaidTask(said, "Sow beans", "deleted again") {
+		t.Errorf("the task's making undone: %q", said)
+	}
+	task = newTestTask(t, ph, cn, "alice", "Water", false)
+	data := jsonobj.Obj{}
+	data.Set("title", "Water daily")
+	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
+		t.Fatal(err)
+	}
+	if said := undoneSaidUndo(t, ph, cn, storeHead(t, cn)); !undoneSaidTask(said, "Water", "as before") {
+		t.Errorf("the task's edit undone: %q", said)
+	}
+	if err := cn.DeleteTask(access.AsUser("alice"), task.ID, commitwords.TaskDeleted.Say()); err != nil {
+		t.Fatal(err)
+	}
+	if said := undoneSaidUndo(t, ph, cn, storeHead(t, cn)); !undoneSaidTask(said, "Water", "back") {
+		t.Errorf("the task's deletion undone: %q", said)
 	}
 }
