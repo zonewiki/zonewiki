@@ -401,11 +401,21 @@ func (ac *Access) PageSeenBy(slug string) string {
 				strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see") + "). Not for a page or task outside it"
 		}
 	case place.OfUser:
-		return "\nseen by: only " + p.Name + " (a private page, in " + ac.Layout().LinkedFolder(p) + "/)"
+		return "\nseen by: only " + p.Name + " (a private page" + ac.folderSaid(p, ", in ") + ")"
 	case place.OfSpace:
 		return "\nseen by: the space " + ac.SpaceTitle(p) + " (" + ac.entriesSaid(p) + ": " +
 			strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see") +
-			"; its folder is " + ac.Layout().LinkedFolder(p) + "/). Not for a page or task outside the space"
+			ac.folderSaid(p, "; its folder is ") + "). Not for a page or task outside the space"
+	}
+	return ""
+}
+
+// folderSaid: p's folder as the wiki's layout keeps it (spaces/dev/ in
+// one repository, dev/ in format 4) after lead, for the seen-by words;
+// "" where the layout keeps no folder for p, never a bare "/".
+func (ac *Access) folderSaid(p place.Place, lead string) string {
+	if folder := ac.Layout().LinkedFolder(p); folder != "" {
+		return lead + folder + "/"
 	}
 	return ""
 }
@@ -425,7 +435,7 @@ func (ac *Access) ListSeenBy(owner Owner) string {
 		}
 		return "the space " + ac.mainTitle() + ", the main space (" + who + ")"
 	case place.OfUser:
-		return "only " + p.Name + " (a private list, in " + ac.Layout().LinkedFolder(p) + "/)"
+		return "only " + p.Name + " (a private list" + ac.folderSaid(p, ", in ") + ")"
 	case place.OfSpace:
 		return "the space " + ac.SpaceLabel(p) + " (" + ac.entriesSaid(p) + ": " + who + ")"
 	}

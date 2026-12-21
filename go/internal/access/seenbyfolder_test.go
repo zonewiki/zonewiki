@@ -3,6 +3,7 @@ package access
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -24,5 +25,20 @@ func TestSeenByFolderSaysTheLayoutsFolder(t *testing.T) {
 				t.Errorf("spaced %v: %q, want %q in it", spaced, c.said, c.want)
 			}
 		}
+	}
+}
+
+// A place with no folder under SpaceStores (a private space named home,
+// whose folder would be the personal space's; no slug or owner reads
+// as one, PlaceOf and OwnerPlace give no one's) is said without one,
+// never "in /".
+func TestSeenByFolderSaysNoneWhereTheLayoutHasNone(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	home := place.Place{Kind: place.OfUser, Name: "alice", Space: "home"}
+	if said := ac.folderSaid(home, ", in "); said != "" {
+		t.Errorf("a place with no folder: %q", said)
+	}
+	if said := ac.folderSaid(place.Place{Kind: place.OfSpace, Name: "dev"}, ", in "); said != ", in dev/" {
+		t.Errorf("dev: %q", said)
 	}
 }
