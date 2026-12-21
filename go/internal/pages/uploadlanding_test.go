@@ -168,7 +168,7 @@ func TestUploadLandingOwnNamesAreBadNames(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
+	alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
 	for _, name := range []string{".git", ".zone", ".GIT", "GIT~1", "git~12", "ZONE~1"} {
 		want := msgUploadBadName.With(name).String()
 		if _, there, err := cn.SeeUpload(main, name); err == nil || err.Error() != want {

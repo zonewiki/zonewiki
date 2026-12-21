@@ -7,20 +7,10 @@ import (
 	"zonewiki/internal/access"
 )
 
-// protectedHomesOneStore: a wiki in one repository with alice in dev and
-// her private space journal.
-func protectedHomesOneStore(t *testing.T) *Pages {
-	t.Helper()
-	pg := testPages(t, nil)
-	withGroups(t, pg, nil, "alice:dev", "bob")
-	writeSpace(t, pg, "~alice/journal", "title = Journal\n")
-	return pg
-}
-
 // The homes never renamed or deleted are where the layout keeps them: the
 // wiki's, a user's personal space's, a made space's and a private space's;
-// a page beside one is not, nor, with a repository per space, the bare
-// index the one repository's home was, nor a dirty spelling of a home
+// a page beside one is not, nor the bare
+// index that was the home of a wiki in one repository, nor a dirty spelling of a home
 // (~/Alice/home/index, no one's there).
 func TestProtectedHomesAreTheLayouts(t *testing.T) {
 	t.Parallel()
@@ -30,9 +20,6 @@ func TestProtectedHomesAreTheLayouts(t *testing.T) {
 		protected []string
 		not       []string
 	}{
-		{"OneStore", protectedHomesOneStore,
-			[]string{"index", "spaces/~/alice/index", "spaces/dev/index", "spaces/~/alice/journal/index"},
-			[]string{"spaces/~/alice/x", "spaces/dev/x", "spaces/~/alice/journal/x"}},
 		{"SpaceStores", movedLinksSaidPages,
 			[]string{"main/index", "~/alice/home/index", "dev/index", "~/alice/journal/index"},
 			[]string{"index", "main/x", "~/alice/home/x", "dev/x", "~/alice/journal/x", "~/Alice/home/index", "~/alice/Home/index"}},
@@ -55,9 +42,9 @@ func TestProtectedHomesAreTheLayouts(t *testing.T) {
 }
 
 // A private space's own folder isn't moved by Move folder…: its user is
-// told what moves a private space (Share… or Remove on Spaces), under
-// either layout; with a repository per space anyone else, for whom the
-// name is a store's all the same, is told it is a space's own folder.
+// told what moves a private space (Share… or Remove on Spaces); anyone
+// else, for whom the name is a store's all the same, is told it is a
+// space's own folder.
 func TestProtectedHomesFolderTopRefusal(t *testing.T) {
 	t.Parallel()
 	const private, spaceTop = "Share… or Remove on Spaces", "is a space's own folder"
@@ -67,7 +54,6 @@ func TestProtectedHomesFolderTopRefusal(t *testing.T) {
 		user         string
 		want         string
 	}{
-		{"OneStore, alice", "spaces/~/alice/journal", protectedHomesOneStore, "alice", private},
 		{"SpaceStores, alice", "~/alice/journal", movedLinksSaidPages, "alice", private},
 		{"SpaceStores, bob", "~/alice/journal", movedLinksSaidPages, "bob", spaceTop},
 	} {

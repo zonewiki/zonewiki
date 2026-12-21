@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // One page that isn't as it was said to be, or not the asker's to write,
@@ -23,6 +24,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	commitPage(t, cn, "main/a.md", "bob", "Update a")
+	storetest.GitOn(t, cn.Store, "~/bob/home") // bob's store made, as his first page there makes it
 	commitPage(t, cn, layouttest.Own("bob", "b.md"), "bob", "Update b")
 	storeByHand(t, cn, "main/a.md", storeText("# P\n\ntyped, not saved\n"))
 	head := storeHead(t, cn)

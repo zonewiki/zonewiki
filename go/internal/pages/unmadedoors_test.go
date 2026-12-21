@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // unmadeDoorsPages: nameRefusalPages's wiki in format 4, its stores read
@@ -39,6 +40,7 @@ func unmadeDoorsPages(t *testing.T) (*Pages, *probetest.Probe) {
 		t.Skip("the stores of format 4 are folders on disk")
 	}
 	pg := testPages(t, nil)
+	storetest.GitOn(t, pg.Store) // main alone, which a start makes: the other places are the first writes' to make
 	s := pg.Settings()
 	s.Users = map[string]*people.User{}
 	for _, name := range probetest.Users() {

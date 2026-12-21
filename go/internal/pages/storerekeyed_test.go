@@ -3,6 +3,7 @@ package pages
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -17,13 +18,21 @@ import (
 )
 
 // storeRekeyedPages: a wiki on SpaceStores with git, alice and bob, each
-// with a personal space, and the pages given.
+// with a personal space, and the pages given, each in the store of one of
+// keys as the test starts (storeRekeyedMove takes one's folder away, so
+// testPages' look at the end wouldn't find them).
 func storeRekeyedPages(t *testing.T, keys []storage.StoreKey, pages map[string]string) *Pages {
 	t.Helper()
 	if store.OpenerInUse() != nil {
 		t.Skip("the rename moves a store's folder with its .git")
 	}
-	pg := testPages(t, pages)
+	pg := testPages(t, nil)
+	for rel, text := range pages {
+		if k, _, ok := place.StoreOf(place.SpaceStores, rel); !ok || !slices.Contains(keys, storage.StoreKey(k)) {
+			t.Fatalf("the test's page %q is in none of the stores %q", rel, keys)
+		}
+		putFile(t, pg, rel+".md", []byte(text))
+	}
 	for _, k := range keys {
 		if err := os.MkdirAll(filepath.Join(pg.Cfg.Data, filepath.FromSlash(string(k))), 0o755); err != nil {
 			t.Fatal(err)

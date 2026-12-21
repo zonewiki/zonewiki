@@ -124,6 +124,7 @@ func TestImportOptions(t *testing.T) {
 	cn := importOpContent(t)
 	writePageSaying(t, cn, layouttest.Uploads(layouttest.Own("alice"), "pic.png"), "there")
 	storeMirror(t, cn, layouttest.Uploads(layouttest.Own("alice"), "pic.png"))
+	movesHistoryOn(t, cn) // alice's own store, which the file put there by hand is in
 	if _, err := cn.ImportOptions(access.AsUser("alice"), "main/index"); err != nil {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
 	}
