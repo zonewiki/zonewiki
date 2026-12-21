@@ -11,8 +11,8 @@ func TestKindOfTellsByTheName(t *testing.T) {
 	rules := NameRules{Page: func(slug string) bool { return slug != "refused" }}
 	for rel, want := range map[string]Kind{
 		"index.md": KindPage, "notes/a.md": KindPage, "refused.md": KindOther, "notes/a.txt": KindOther,
-		"_assets/x.png": KindUpload, "spaces/dev/_assets/x.md": KindUpload, "_tasks/open.json": KindTask,
-		"_tasks/files/t/_assets/f": KindTask, "spaces/dev/_tasks/x": KindTask, "_assets": KindOther, "x_assets/y": KindOther,
+		"_assets/x.png": KindUpload, "dev/_assets/x.md": KindUpload, "_tasks/open.json": KindTask,
+		"_tasks/files/t/_assets/f": KindTask, "dev/_tasks/x": KindTask, "_assets": KindOther, "x_assets/y": KindOther,
 		"notes/_assetsx/y": KindOther, "notes/_assets": KindOther, ".md": KindOther,
 	} {
 		if got := KindOf(rules, rel); got != want {
