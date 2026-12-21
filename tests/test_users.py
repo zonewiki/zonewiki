@@ -32,9 +32,9 @@ def mcp(client, token, tool="list_pages", **args):
         "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}})
 
 
-def authors(wiki):
-    """Each commit's author and subject, newest first."""
-    out = subprocess.run(["git", "log", "--format=%an|%s"], cwd=wiki, capture_output=True, text=True,
+def authors(wiki, space=layout.MAIN):
+    """Each commit's author and subject in a space's repository (main's unless named), newest first."""
+    out = subprocess.run(["git", "log", "--format=%an|%s"], cwd=wiki / space, capture_output=True, text=True,
                          check=True, env=settings.GIT_ENV).stdout
     return [tuple(line.split("|", 1)) for line in out.splitlines()]
 
@@ -251,7 +251,7 @@ class TestPrivateHome:
         assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.own('alice', 'index')}"
         home = git_wiki_dir / layout.own("alice", "index.md")
         assert home.read_text().startswith("# Private\n") and "## Links" in home.read_text()
-        assert authors(git_wiki_dir)[0] == ("alice", "Create ~/alice/home/index")
+        assert authors(git_wiki_dir, layout.own("alice"))[0] == ("alice", "Create ~/alice/home/index")
         assert "hidden from the other users of this wiki." in client.get(f"/page/{layout.own('alice', 'index')}", headers=HOST).data.decode()
         home.write_text("# Mine\n\n[[plans]]\n")
         client.get("/private", headers=HOST)
@@ -295,10 +295,10 @@ class TestMakeShared:
 
     @pytest.fixture()
     def alice(self, client, git_wiki_dir, users):
-        (git_wiki_dir / "plans.md").write_text(self.PLANS)
-        (git_wiki_dir / "ideas.md").write_text("# Ideas\n\nA shared idea.\n")
-        subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
-        subprocess.run(["git", "commit", "-qm", "Pages"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
+        (git_wiki_dir / "main/plans.md").write_text(self.PLANS)
+        (git_wiki_dir / "main/ideas.md").write_text("# Ideas\n\nA shared idea.\n")
+        subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir / layout.MAIN, check=True, env=settings.GIT_ENV)
+        subprocess.run(["git", "commit", "-qm", "Pages"], cwd=git_wiki_dir / layout.MAIN, check=True, env=settings.GIT_ENV)
         login(client, "alice", "alice-pw")
         return client
 
@@ -328,7 +328,7 @@ class TestMakeShared:
     def test_a_shared_page_is_renamed_into_the_folder_only_once_asked(self, alice, git_wiki_dir):
         """Others have seen it, and link to it: the rename asks first, naming
         them (tests/test_space_moves.py), and nothing changes until the yes."""
-        before = (git_wiki_dir / "plans.md").read_text()
+        before = (git_wiki_dir / "main/plans.md").read_text()
         head = authors(git_wiki_dir)[0]
         for url, back in (("/rename/main/ideas", "/edit/main/ideas"), ("/rename/main/ideas", "/page/main/ideas")):
             data = {"new_name": layout.own("alice", "ideas"),
@@ -337,8 +337,8 @@ class TestMakeShared:
             loc = resp.headers["Location"]
             assert resp.status_code == 302 and loc == back + "?rename_name=~/alice/home/ideas"
             assert say.loses() in alice.get(loc, headers=HOST).get_data(as_text=True)
-        assert (git_wiki_dir / "ideas.md").exists() and not (git_wiki_dir / layout.own("alice", "ideas.md")).exists()
-        assert (git_wiki_dir / "plans.md").read_text() == before and authors(git_wiki_dir)[0] == head
+        assert (git_wiki_dir / "main/ideas.md").exists() and not (git_wiki_dir / layout.own("alice", "ideas.md")).exists()
+        assert (git_wiki_dir / "main/plans.md").read_text() == before and authors(git_wiki_dir)[0] == head
         body = alice.get("/page/main/ideas?rename_name=~/alice/home/ideas", headers=HOST).get_data(as_text=True)
         assert 'name="unlink"' not in body
 
@@ -356,12 +356,12 @@ class TestMakeShared:
             "# Trip\n\n![a](/spaces/~alice/_assets/a.png) ![b](/spaces/~alice/_assets/b.png)\n"
             "`/spaces/~alice/_assets/a.png`\n![m](/spaces/~alice/_assets/my%20map.png)\n")
         (git_wiki_dir / layout.own("alice", "other.md")).write_text("# Other\n\n![a](/spaces/~alice/_assets/a.png)\n")
-        subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
-        subprocess.run(["git", "commit", "-qm", "Her pages"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
+        subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir / layout.own("alice"), check=True, env=settings.GIT_ENV)
+        subprocess.run(["git", "commit", "-qm", "Her pages"], cwd=git_wiki_dir / layout.own("alice"), check=True, env=settings.GIT_ENV)
         body = alice.get(f"/page/{layout.own('alice', 'trip')}", headers=HOST).get_data(as_text=True)
         resp = alice.post(f"/rename/{layout.own('alice', 'trip')}", data={"from": "page", "share_to": share_choice(body, "trip")}, headers=HOST)
         assert resp.headers["Location"] == "/page/main/trip"
-        assert (git_wiki_dir / "trip.md").read_text() == (
+        assert (git_wiki_dir / "main/trip.md").read_text() == (
             "# Trip\n\n![a](/_assets/a.png) ![b](/_assets/b-2.png)\n`/spaces/~alice/_assets/a.png`\n"
             "![m](/_assets/my%20map.png)\n")
         assert (git_wiki_dir / layout.uploads(layout.MAIN, "my map.png")).read_bytes() == b"M"   # a name with a space, encoded in its link
@@ -381,14 +381,14 @@ class TestMakeShared:
         (git_wiki_dir / layout.own("alice", "ideas.md")).write_text("# Ideas\n")
         links = "[[~/alice/home/ideas]] [[~/alice/home/ideas|Our ideas]] [x](/page/~/alice/home/ideas) `[[~/alice/home/ideas]]`\n"
         (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\n" + links)
-        (git_wiki_dir / "plans.md").write_text("# Plans\n\n" + links)
+        (git_wiki_dir / "main/plans.md").write_text("# Plans\n\n" + links)
         alice.post("/tasks/new-list", data={"name": "own", "private": "1"}, headers=HOST)
         mine = alice.post("/api/tasks", json={"title": "Think about [[~/alice/home/ideas]]", "list": "private/own"}).get_json()["id"]
         yes = move_yes(alice, layout.own("alice", "ideas"), "shared-ideas")
         alice.post(f"/rename/{layout.own('alice', 'ideas')}", data={"from": "page", "new_name": "shared-ideas", "confirmed": yes}, headers=HOST)
         want = "# {}\n\n[[shared-ideas]] [[shared-ideas|Our ideas]] [x](/page/main/shared-ideas) `[[~/alice/home/ideas]]`\n"
         assert (git_wiki_dir / layout.own("alice", "diary.md")).read_text() == want.format("Diary")
-        assert (git_wiki_dir / "plans.md").read_text() == want.format("Plans")
+        assert (git_wiki_dir / "main/plans.md").read_text() == want.format("Plans")
         titles = {t["id"]: t["title"] for t in alice.get("/api/tasks", headers=HOST).get_json()}
         assert titles[mine] == "Think about [[shared-ideas]]"
 
@@ -396,14 +396,14 @@ class TestMakeShared:
         (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / layout.own("alice", "ideas.md")).write_text("# Mine\n")
         resp = alice.post("/rename/main/ideas", data={"from": "page", "new_name": layout.own("alice", "ideas")}, headers=HOST)
-        assert resp.headers["Location"] == "/page/main/ideas?rename_name=~/alice/home/ideas" and (git_wiki_dir / "ideas.md").exists()
+        assert resp.headers["Location"] == "/page/main/ideas?rename_name=~/alice/home/ideas" and (git_wiki_dir / "main/ideas.md").exists()
         body = html.unescape(alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
         assert 'class="rename-error">A page named "~/alice/home/ideas" already exists' in body and "Yes, move it" not in body
 
     def test_page_lists_and_search_mark_private_pages(self, alice, git_wiki_dir):
         (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\nzebracorn\n")
-        (git_wiki_dir / "ideas.md").write_text("# Ideas\n\nzebracorn\n")
+        (git_wiki_dir / "main/ideas.md").write_text("# Ideas\n\nzebracorn\n")
         pages = {p["slug"]: p for p in alice.get("/api/pages-list", headers=HOST).get_json()}
         assert pages[layout.own("alice", "diary")]["private"] is True and pages["ideas"]["private"] is False
         hits = {r["slug"]: r for r in alice.get("/api/search?q=zebracorn", headers=HOST).get_json()}
@@ -453,7 +453,7 @@ class TestModuleMenu:
     def test_a_private_list_is_in_its_users_switcher_alone(self, client, wiki_dir, users):
         # The task list switcher lists a private list of yours with a lock;
         # another user doesn't see it at all.
-        (wiki_dir / "shop.md").write_text("# Shop\n\n[[tasks: list=shop]]\n", encoding="utf-8")
+        (wiki_dir / "main/shop.md").write_text("# Shop\n\n[[tasks: list=shop]]\n", encoding="utf-8")
         (wiki_dir / layout.own("alice")).mkdir(parents=True)
         (wiki_dir / layout.own("alice", "gifts.md")).write_text("# Gifts\n\n[[tasks: list=gifts]]\n", encoding="utf-8")
         login(client, "alice", "alice-pw")
@@ -461,9 +461,9 @@ class TestModuleMenu:
         make_list(client, "gifts", private=True, headers=HOST)
         nav = client.get("/tasks", headers=HOST).data.decode().split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         entries = dict(re.findall(r'data-place="([^"]+)"(.*?)</a>', nav, re.S))
-        assert list(entries) == ["mine", "inbox", "list:private/gifts", "list:shop"]   # My tasks, her Inbox; neither list pinned: under More
+        assert list(entries) == ["mine", "inbox", "list:~/alice/home/gifts", "list:shop"]   # My tasks, her Inbox; neither list pinned: under More
         assert "tasks-place-lock" not in entries["inbox"] and say.ONLY_YOU in entries["inbox"]   # her Inbox is hers alone: its tooltip says so, its icon is the tray
-        assert "tasks-place-lock" in entries["list:private/gifts"] and say.ONLY_YOU in entries["list:private/gifts"]
+        assert "tasks-place-lock" in entries["list:~/alice/home/gifts"] and say.ONLY_YOU in entries["list:private/gifts"]
         assert "tasks-place-lock" not in entries["list:shop"]
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
@@ -484,7 +484,7 @@ class TestModuleMenu:
         client.get("/private", headers=HOST)
         (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n")
         note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
-        (git_wiki_dir / "plans.md").write_text("# Plans\n")
+        (git_wiki_dir / "main/plans.md").write_text("# Plans\n")
         for url, module in [(f"/page/{layout.own('alice', 'index')}", "private"), (f"/page/{layout.own('alice', 'diary')}", "private"),
                             ("/notes", "notes"), (f"/page/{note}", "notes"),
                             ("/page/main/plans", "wiki"), ("/tasks", "tasks")]:
@@ -506,7 +506,7 @@ class TestSharedNewPage:
         (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
         (git_wiki_dir / layout.own("alice", "diary.md")).write_text(
             "# Diary\n\n[[Garden]] [[garden#beds|Beds]] [[Plans]] [[~/alice/home/later]] [[~/bob/home/x]]\n")
-        (git_wiki_dir / "plans.md").write_text("# Plans\n\n[[Garden]]\n")
+        (git_wiki_dir / "main/plans.md").write_text("# Plans\n\n[[Garden]]\n")
         login(client, "alice", "alice-pw")
         return client
 
@@ -560,7 +560,7 @@ class TestSharedNewPage:
         assert resp.status_code == 303 and resp.headers["Location"] == f"/edit/{layout.own('alice', 'garden')}"
         after = (git_wiki_dir / layout.own("alice", "diary.md")).read_text()
         assert "[[Garden]]" not in after and "[[garden#" not in after and after.count(layout.own("alice", "garden")) == 2, after
-        assert "[[Plans]]" in after and not (git_wiki_dir / "garden.md").exists()
+        assert "[[Plans]]" in after and not (git_wiki_dir / "main/garden.md").exists()
         assert layout.own("alice", "garden") in git("log", "-1", "--format=%s")
         assert "diary" not in git("status", "--porcelain")
         # Nothing to point: refused, nothing written.
@@ -592,7 +592,7 @@ class TestSharedNewPage:
         resp = bob.post("/relink", data={"slug": "garden", "on": "plans", "target": layout.own("alice", "garden")}, headers=HOST)
         nothing = bob.post("/relink", data={"slug": "garden", "on": "plans", "target": layout.own("alice", "nothing")}, headers=HOST)
         assert resp.status_code == nothing.status_code == 400 and resp.data == nothing.data.replace(b"nothing", b"garden")
-        assert (git_wiki_dir / "plans.md").read_text() == "# Plans\n\n[[Garden]]\n"
+        assert (git_wiki_dir / "main/plans.md").read_text() == "# Plans\n\n[[Garden]]\n"
         # Her page, by way of the link on it: not his to change.
         assert bob.post("/relink", data={"slug": "garden", "on": layout.own("alice", "diary"), "target": "garden"},
                         headers=HOST).status_code == 404
@@ -604,14 +604,14 @@ class TestSharedNewPage:
         resp = alice.post("/rename/main/garden", data={"new_name": layout.own("alice", "garden")}, headers=HOST)
         assert "rename_name=" in resp.headers["Location"]
         assert "bob" in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True).split('rename-ask" role="alert">', 1)[1].split("<", 1)[0]
-        assert (git_wiki_dir / "garden.md").exists() and not (git_wiki_dir / layout.own("alice", "garden.md")).exists()
+        assert (git_wiki_dir / "main/garden.md").exists() and not (git_wiki_dir / layout.own("alice", "garden.md")).exists()
         login(alice, "bob", "bob-pw")
         alice.post("/api/save/main/garden", data={"content": "# Garden\n\nbeds and bob's\n"}, headers=HOST)
         login(alice, "alice", "alice-pw")
         yes = move_yes(alice, "garden", layout.own("alice", "garden"))
         resp = alice.post("/rename/main/garden", data={"new_name": layout.own("alice", "garden"), "confirmed": yes}, headers=HOST)
         assert resp.headers["Location"] == f"/page/{layout.own('alice', 'garden')}"
-        assert not (git_wiki_dir / "garden.md").exists() and (git_wiki_dir / layout.own("alice", "garden.md")).exists()
+        assert not (git_wiki_dir / "main/garden.md").exists() and (git_wiki_dir / layout.own("alice", "garden.md")).exists()
 
 
 class TestLinkToPrivateFromShared:
@@ -623,7 +623,7 @@ class TestLinkToPrivateFromShared:
         (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
         (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\n[[~/alice/home/other]] [[plans]]\n")
         (git_wiki_dir / layout.own("alice", "other.md")).write_text("# Other\n")
-        (git_wiki_dir / "plans.md").write_text("# Plans\n\n[[~/alice/home/diary]] [[index]]\n")
+        (git_wiki_dir / "main/plans.md").write_text("# Plans\n\n[[~/alice/home/diary]] [[index]]\n")
         login(client, "alice", "alice-pw")
         return client
 
@@ -656,7 +656,7 @@ class TestAuthors:
 
     def test_commits_are_by_whoever_made_the_change(self, client, git_wiki_dir, users):
         login(client, "alice", "alice-pw")
-        client.post("/new", data={"slug": "plans"}, headers=HOST)
+        client.post("/new", data={"slug": "main/plans"}, headers=HOST)
         client.post("/api/tasks", json={"title": "Call Sam"}, headers=HOST)
         client.post("/api/notes", data={"title": "Idea"}, headers=HOST)
         client.post("/api/upload", data={"file": (BytesIO(b"\x89PNG"), "a.png")},
@@ -664,24 +664,24 @@ class TestAuthors:
         mcp(client, "alice-token", "write_page", slug="main/from-mcp", content="# From MCP\n")
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
-        client.post("/rename/main/plans", data={"new_name": "plans-2026"}, headers=HOST)
+        client.post("/rename/main/plans", data={"new_name": "main/plans-2026"}, headers=HOST)
         log = authors(git_wiki_dir)
-        assert log[0] == ("bob", "Rename plans to plans-2026")
-        by = {subject: author for author, subject in log[1:]}
-        assert by["Create plans"] == "alice" and by["Upload a.png"] == "alice"
+        assert log[0] == ("bob", "Rename main/plans to main/plans-2026")
+        by = {subject: author for author, subject in log[1:] + authors(git_wiki_dir, layout.own("alice"))}
+        assert by["Create main/plans"] == "alice" and "Upload a.png" in by and by["Upload a.png"] == "alice"
         assert by["Create task"] == "alice"
-        assert [a for a, s in log if s.startswith("Create from-mcp")] == ["alice"]   # alice's token
+        assert [a for a, s in log if s.startswith("Create main/from-mcp")] == ["alice"]   # alice's token
         assert [a for a, s in log if s.endswith("_idea")] == ["alice"]               # the note
         assert log[-1][0] == "Zonewiki"                                                  # Zonewiki's start-up commit
 
     def test_history_names_the_author(self, client, git_wiki_dir, users):
         login(client, "alice", "alice-pw")
-        client.post("/new", data={"slug": "plans"}, headers=HOST)
+        client.post("/new", data={"slug": "main/plans"}, headers=HOST)
         body = client.get("/history/main/plans", headers=HOST).data.decode()
         assert '<span class="hist-by"> · alice</span>' in body
         client.post("/logout", headers=HOST)
         text = mcp(client, "alice-token", "history", slug="main/plans").get_json()["result"]["content"][0]["text"]
-        assert "Create plans (by alice)" in text
+        assert "Create main/plans (by alice)" in text
 
     @staticmethod
     def shared_task(client, **fields):
@@ -853,8 +853,8 @@ class TestAuthors:
         [moved] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["title"] == "Moved"]
         assert moved["comments"][0]["by"] == "bob"
 
-def git(wiki, *args):
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
+def git(wiki, *args, space=layout.MAIN):
+    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout
 
 
@@ -877,7 +877,7 @@ class TestDrafts:
     @pytest.fixture()
     def bobs_draft(self, client, git_wiki_dir, users):
         """plans, committed; bob's auto-save on it, not committed; alice signed in."""
-        (git_wiki_dir / "plans.md").write_text(self.PAGE)
+        (git_wiki_dir / "main/plans.md").write_text(self.PAGE)
         git(git_wiki_dir, "add", "-A")
         git(git_wiki_dir, "commit", "-q", "-m", "Plans")
         login(client, "bob", "bob-pw")
@@ -910,17 +910,17 @@ class TestDrafts:
                            headers=HOST).status_code == 200
         assert self.plans_log(bobs_draft) == ["Plans"]   # no version while they type in turns
         client.post("/edit/main/plans", data={"content": done, "file_hash": content_hash(done)}, headers=HOST)
-        assert self.plans_log(bobs_draft) == ["Update plans", "Plans"]
-        assert authors(bobs_draft)[0] == ("alice", "Update plans") and co_writers(bobs_draft) == ["bob"]
+        assert self.plans_log(bobs_draft) == ["Update main/plans", "Plans"]
+        assert authors(bobs_draft)[0] == ("alice", "Update main/plans") and co_writers(bobs_draft) == ["bob"]
         assert git(bobs_draft, "show", "HEAD:plans.md") == done
 
     def test_a_save_naming_no_hash_commits_the_draft_first(self, client, bobs_draft):
         alices = self.BOBS + "\nAlice's line.\n"
         assert client.post("/api/save/main/plans", data={"content": alices}, headers=HOST).status_code == 200
-        assert authors(bobs_draft)[0] == ("bob", "Save plans")
+        assert authors(bobs_draft)[0] == ("bob", "Save main/plans")
         assert git(bobs_draft, "show", "HEAD:plans.md") == self.BOBS
         client.post("/edit/main/plans", data={"content": alices, "file_hash": content_hash(alices)}, headers=HOST)
-        assert authors(bobs_draft)[:2] == [("alice", "Update plans"), ("bob", "Save plans")]
+        assert authors(bobs_draft)[:2] == [("alice", "Update main/plans"), ("bob", "Save main/plans")]
         assert co_writers(bobs_draft) == []
         diff = git(bobs_draft, "show", "HEAD", "--format=")
         assert "+Alice's line." in diff and "+Bob's line." not in diff
@@ -928,22 +928,22 @@ class TestDrafts:
     def test_done_by_another_user_names_the_drafts_writer(self, client, bobs_draft):
         # Alice changed nothing and wrote none of it: the version is bob's alone.
         client.post("/edit/main/plans", data={"content": self.BOBS, "file_hash": content_hash(self.BOBS)}, headers=HOST)
-        assert authors(bobs_draft)[0] == ("bob", "Save plans") and co_writers(bobs_draft) == []
+        assert authors(bobs_draft)[0] == ("bob", "Save main/plans") and co_writers(bobs_draft) == []
         assert git(bobs_draft, "status", "--porcelain") == ""
 
     def test_a_tick_joins_the_draft(self, client, bobs_draft):
         assert client.post("/api/toggle-checkbox/main/plans", data={"idx": "0"}, headers=HOST).status_code == 200
         assert self.plans_log(bobs_draft) == ["Plans"]
-        assert "Bob's line." in (bobs_draft / "plans.md").read_text()
+        assert "Bob's line." in (bobs_draft / "main/plans.md").read_text()
 
     def test_ones_own_drafts_stay_uncommitted(self, client, bobs_draft):
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
         more = self.BOBS + "More.\n"
         client.post("/api/save/main/plans", data={"content": more, "file_hash": content_hash(self.BOBS)}, headers=HOST)
-        assert "Save plans" not in [s for a, s in authors(bobs_draft)]   # no commit per pause in typing
+        assert "Save main/plans" not in [s for a, s in authors(bobs_draft)]   # no commit per pause in typing
         client.post("/edit/main/plans", data={"content": more, "file_hash": content_hash(more)}, headers=HOST)
-        assert authors(bobs_draft)[0] == ("bob", "Update plans")
+        assert authors(bobs_draft)[0] == ("bob", "Update main/plans")
 
     @pytest.mark.parametrize("write", ["delete", "rename", "commit-all", "commit-file", "mcp"])
     def test_other_writes_commit_the_draft_first(self, client, bobs_draft, write):
@@ -951,11 +951,11 @@ class TestDrafts:
         if write == "delete":
             client.post("/delete/main/plans", headers=HOST)
         elif write == "rename":
-            client.post("/rename/main/plans", data={"new_name": "plans-2"}, headers=HOST)
+            client.post("/rename/main/plans", data={"new_name": "main/plans-2"}, headers=HOST)
         elif write == "commit-all":
             client.post("/api/commit-all", headers=HOST)
         elif write == "commit-file":
-            client.post("/api/commit-file", json={"filepath": "plans.md"}, headers=HOST)
+            client.post("/api/commit-file", json={"filepath": "main/plans.md"}, headers=HOST)
         else:
             mcp(client, "alice-token", "edit_page", slug="main/plans", old_string="The start.", new_string="The begin.")
         with_line = [author for author, diff in self.commits(bobs_draft) if "+Bob's line." in diff]
@@ -972,7 +972,7 @@ class TestDrafts:
     def test_writes_that_change_it_on_the_way_commit_the_draft_first(self, client, bobs_draft, write):
         """A rename re-points links on bob's page, an append adds to it:
         his draft goes into git in his name first, not in alice's commit."""
-        (bobs_draft / "golf.md").write_text("# Golf\n")
+        (bobs_draft / "main/golf.md").write_text("# Golf\n")
         git(bobs_draft, "add", "golf.md")
         git(bobs_draft, "commit", "-q", "-m", "Golf")
         client.post("/logout", headers=HOST)   # bob's next auto-save links golf: still his draft
@@ -983,10 +983,10 @@ class TestDrafts:
         client.post("/logout", headers=HOST)
         login(client, "alice", "alice-pw")
         if write.startswith("rename"):
-            client.post("/rename/main/golf", data={"new_name": "golfing"}, headers=HOST)
+            client.post("/rename/main/golf", data={"new_name": "main/golfing"}, headers=HOST)
         else:
             note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
-            client.post(f"/append/{note}", data={"page": "plans", "heading": "Idea"}, headers=HOST)
+            client.post(f"/append/{note}", data={"page": "main/plans", "heading": "Idea"}, headers=HOST)
         with_line = [author for author, diff in self.commits(bobs_draft) if "+Bob's line." in diff]
         assert with_line == ["bob"]
 
@@ -1022,11 +1022,11 @@ class TestDrafts:
     def test_history_and_mcp_name_the_co_writers_a_visitor_none(self, client, public_with_carol, bobs_draft):
         alices = self.BOBS + "\nAlice's line.\n"
         client.post("/edit/main/plans", data={"content": alices, "file_hash": content_hash(self.BOBS)}, headers=HOST)
-        assert authors(bobs_draft)[0] == ("alice", "Update plans") and co_writers(bobs_draft) == ["bob"]
+        assert authors(bobs_draft)[0] == ("alice", "Update main/plans") and co_writers(bobs_draft) == ["bob"]
         assert "<span class=\"hist-by\"> · alice and bob</span>" in self.view_of(client, "/history/main/plans")
         assert "<span class=\"hist-by\">alice</span><span class=\"hist-by\"> and bob</span>" in self.view_of(client, "/changes")
         text = mcp(client, "alice-token", "history", slug="main/plans").get_json()["result"]["content"][0]["text"]
-        assert "Update plans (by alice and bob)" in text, text
+        assert "Update main/plans (by alice and bob)" in text, text
         client.post("/logout", headers=HOST)
         visitor = self.view_of(client, "/history/main/plans")
         assert "Edited" in visitor and "bob" not in visitor and "hist-by" not in visitor
@@ -1034,7 +1034,7 @@ class TestDrafts:
     def test_a_merge_names_whose_change_it_met(self, client, git_wiki_dir, users):
         """alice's save from the page as it was meets bob's draft: merged,
         named, and joined (the merge rests on the text): no version yet."""
-        (git_wiki_dir / "plans.md").write_text(self.PAGE)
+        (git_wiki_dir / "main/plans.md").write_text(self.PAGE)
         login(client, "alice", "alice-pw")
         client.get("/edit/main/plans", headers=HOST)
         client.post("/logout", headers=HOST)
@@ -1045,4 +1045,4 @@ class TestDrafts:
         resp = client.post("/api/save/main/plans", data={"content": self.PAGE.replace("The start.", "The begin."),
                                                     "file_hash": content_hash(self.PAGE), "merge": "1"}, headers=HOST)
         assert resp.get_json()["by"] == "bob" and "Bob's line." in resp.get_json()["content"]
-        assert "Save plans" not in [s for a, s in authors(git_wiki_dir)]
+        assert "Save main/plans" not in [s for a, s in authors(git_wiki_dir)]
