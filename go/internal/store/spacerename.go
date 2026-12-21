@@ -2,7 +2,7 @@
 // Make private; its intent: spaceintent.go), each judged from disk so
 // that a stop between any two is finished forward by running them
 // again: the folder renamed with its .git (3a), its line on the list of
-// the repositories carried to the new key (3b, RenameRepo), its
+// the repositories carried to the new key (3b, renameRepo), its
 // last-change table renamed (3d); then the repository's entry in the
 // table handed over (3e, HandOverRepo) and the settings swapped and the
 // stores read again (SwapSpacesNow). The space's files (3c) are
@@ -38,7 +38,7 @@ const (
 	stepSpaceList   Step = "space-list"   // 3b: the list carried
 )
 
-// RenameRepo: on the list of the repositories of the wiki at data
+// renameRepo: on the list of the repositories of the wiki at data
 // (.zone/repos), old's line replaced by new's with old's how and first
 // commit in one write (editReposList), judged from the list so it can
 // be done again: old listed and new not, replaced; new listed and old
@@ -46,7 +46,7 @@ const (
 // nothing to carry where new's folder holds no .git (old had no
 // repository), refused where it holds one or can't be looked at (a
 // repository no line names). A list that can't be read refuses.
-func RenameRepo(data string, old, new storage.StoreKey) error {
+func renameRepo(data string, old, new storage.StoreKey) error {
 	return editReposList(data, func(list map[string]RepoMade) (bool, error) {
 		was, oldOn := list[string(old)]
 		_, newOn := list[string(new)]
@@ -77,7 +77,7 @@ func keyDir(data string, key storage.StoreKey) string {
 // RenameSpaceStore: the steps 3a, 3b and 3d of the open space's intent
 // id, which must be at its start (nothing of the rename known done):
 // its old key's folder renamed with its .git to the new key's
-// (renameSpaceFolder), the list carried (RenameRepo), the last-change
+// (renameSpaceFolder), the list carried (renameRepo), the last-change
 // table renamed (renameLastChange); each judged from disk, so a run
 // stopped after any of them is finished by running it again. The caller
 // holds the move's locks and the old repository's pack claimed
@@ -97,7 +97,7 @@ func (st *Store) RenameSpaceStore(id string) error {
 	if err := st.landStep(stepSpaceFolder, Landing{}); err != nil {
 		return err
 	}
-	if err := RenameRepo(st.Cfg.Data, old, new); err != nil {
+	if err := renameRepo(st.Cfg.Data, old, new); err != nil {
 		return err
 	}
 	if err := st.landStep(stepSpaceList, Landing{}); err != nil {
@@ -190,8 +190,16 @@ func (st *Store) renameLastChange(old, new storage.StoreKey) error {
 // none is dropped, also where a file was saved after the move committed
 // what was pending (KeepPendingPages, before its intent). Called after
 // RenameSpaceStore, with the move's locks held, before SwapSpacesNow.
-func (st *Store) HandOverRepo(old, new storage.StoreKey) {
+// Refused, the table as it was, where the entry left at new still packs
+// (a store at new whose folder went while its pack ran): its prune or
+// join would run in the moved repository beside the fresh entry's.
+func (st *Store) HandOverRepo(old, new storage.StoreKey) error {
 	st.repos.Lock()
+	if stale := st.repos.by[new]; stale != nil && stale.packRunning() {
+		st.repos.Unlock()
+		return fmt.Errorf("a pack or a join of an earlier store at %q still runs: the space's repository isn't handed over to it, "+
+			"its move is stopped before \"renamed\"", new)
+	}
 	was := st.repos.by[old]
 	delete(st.repos.by, old)
 	r := &repo{st: st, key: new, packing: &packing{}}
@@ -203,6 +211,7 @@ func (st *Store) HandOverRepo(old, new storage.StoreKey) {
 	if was != nil {
 		was.drafts.HandOver(&r.drafts)
 	}
+	return nil
 }
 
 // spacePackWait: how long ClaimSpacePack waits for a pack or a join of

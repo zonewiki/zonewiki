@@ -101,7 +101,7 @@ func TestSpaceRenameFinishedFromEachStop(t *testing.T) {
 				}
 			}
 			spaceRenameAtNew(t, st, was)
-			st.HandOverRepo("dev", spaceRenameJournal)
+			must(0, st.HandOverRepo("dev", spaceRenameJournal))
 			st.ReloadMu.Lock()
 			rest, err := st.SwapSpacesNow()
 			st.ReloadMu.Unlock()
@@ -162,7 +162,7 @@ func TestSpaceRenameRefusesUnknownStates(t *testing.T) {
 	}
 }
 
-// RenameRepo carries old's line to new with its how and first commit,
+// renameRepo carries old's line to new with its how and first commit,
 // judged from the list: done where new alone is on it; refused where
 // both are (new taken), where neither is and new's folder holds a .git,
 // or where the list can't be read; nothing to carry where neither is
@@ -172,31 +172,31 @@ func TestSpaceRenameRepo(t *testing.T) {
 	must(0, os.MkdirAll(StateDirIn(data), 0o700))
 	line := func(key string) RepoMade { return RepoMade{Key: key, How: RepoByAdopt, Sha: "abc"} }
 	must(0, ListRepos(data, true, line("dev"), line("main")))
-	if err := RenameRepo(data, "dev", "plans"); err != nil {
+	if err := renameRepo(data, "dev", "plans"); err != nil {
 		t.Fatal(err)
 	}
 	list := must(readReposList(data))
 	if _, ok := list["dev"]; ok || list["plans"] != line("plans") || list["main"] != line("main") {
 		t.Errorf("the list %v", list)
 	}
-	if err := RenameRepo(data, "dev", "plans"); err != nil {
+	if err := renameRepo(data, "dev", "plans"); err != nil {
 		t.Errorf("run again: %v", err)
 	}
-	if err := RenameRepo(data, "main", "plans"); err == nil {
+	if err := renameRepo(data, "main", "plans"); err == nil {
 		t.Error("carried onto a key taken")
 	}
-	if err := RenameRepo(data, "ops", "~/alice/x"); err != nil {
+	if err := renameRepo(data, "ops", "~/alice/x"); err != nil {
 		t.Errorf("neither listed, no .git: %v", err)
 	}
 	must(0, os.MkdirAll(filepath.Join(data, "~", "alice", "x", ".git"), 0o700))
-	if err := RenameRepo(data, "ops", "~/alice/x"); err == nil {
+	if err := renameRepo(data, "ops", "~/alice/x"); err == nil {
 		t.Error("neither listed beside a .git: done")
 	}
 	if l := must(readReposList(data)); !maps.Equal(l, list) {
 		t.Errorf("a refusal changed the list: %v", l)
 	}
 	must(0, os.WriteFile(reposListPath(data), []byte("dev\n"), 0o600))
-	if err := RenameRepo(data, "plans", "ops"); err == nil {
+	if err := renameRepo(data, "plans", "ops"); err == nil {
 		t.Error("an unreadable list carried")
 	}
 }
@@ -209,7 +209,7 @@ func TestSpaceRenameHandOverKeepsDrafts(t *testing.T) {
 	must(0, os.WriteFile(p, []byte("# p, edited\n"), 0o600))
 	st.NoteDraft(p, "carol")
 	must(0, st.RenameSpaceStore(si.ID))
-	st.HandOverRepo("dev", spaceRenameJournal)
+	must(0, st.HandOverRepo("dev", spaceRenameJournal))
 	st.repos.Lock()
 	_, devThere := st.repos.by["dev"]
 	j := st.repos.by[spaceRenameJournal]
@@ -219,6 +219,26 @@ func TestSpaceRenameHandOverKeepsDrafts(t *testing.T) {
 	}
 	if d := j.drafts.All(keyDir(st.Cfg.Data, spaceRenameJournal)); len(d) != 1 || d["p.md"].Writer() != "carol" {
 		t.Errorf("the journal's drafts %v, want p.md by carol", d)
+	}
+}
+
+// The hand-over is refused, the table as it was, where an entry left
+// at the journal's key from an earlier store there still packs.
+func TestSpaceRenameHandOverRefusesAStalePack(t *testing.T) {
+	st, si := spaceRenameWiki(t)
+	must(0, st.RenameSpaceStore(si.ID))
+	stale := &repo{st: st, key: spaceRenameJournal, packing: &packing{Running: true}}
+	st.repos.Lock()
+	dev := st.repos.by["dev"]
+	st.repos.by[spaceRenameJournal] = stale
+	st.repos.Unlock()
+	if err := st.HandOverRepo("dev", spaceRenameJournal); err == nil {
+		t.Error("handed over beside a pack still running")
+	}
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	if st.repos.by["dev"] != dev || st.repos.by[spaceRenameJournal] != stale {
+		t.Error("a refused hand-over changed the table")
 	}
 }
 
