@@ -12,6 +12,7 @@ from datetime import date, timedelta
 import os
 import re
 import textwrap
+import time
 
 import pytest
 
@@ -1640,7 +1641,7 @@ class TestQuicknoteNotes:
                             ({"slug": MY_NOTE}, "either name"),
                             ({"slug": MY_NOTE, "name": "x", "page": "main/golf"}, "either name"),
                             ({"slug": MY_NOTE, "page": "main/nowhere"}, 'No page "main/nowhere"'),
-                            ({"slug": MY_NOTE, "name": "golf"}, "already exists"),
+                            ({"slug": MY_NOTE, "folder": layout.MAIN, "name": "golf"}, "already exists"),
                             ({"slug": MY_NOTE, "folder": layout.own(settings.TEST_USER), "name": "2026-01-01_10-00-00_x"},
                              "still be a note"),
                             ({"slug": MY_NOTE, "page": "main/golf", "heading": "Werkstatt"}, "already has a section")]:
@@ -1652,12 +1653,13 @@ class TestQuicknoteNotes:
 class TestRenamePage:
     def test_moves_the_page_and_its_links(self, client, pages):
         write_page(pages, "main/hub", "# Hub\n\nSee [[golf]] and [car](golf).\n")
-        tid = client.post("/api/tasks", json={"title": "Fix [[golf]]"}, headers=HOST).get_json()["id"]
+        # The task is in the own space: its link to main's page names main.
+        tid = client.post("/api/tasks", json={"title": "Fix [[/main/golf]]"}, headers=HOST).get_json()["id"]
         text, err = call(client, "rename_page", slug="main/golf", new_slug="main/cars/golf")
         assert not err and text.startswith("Renamed page main/golf to main/cars/golf. Links to it were updated in 2 files.")
         assert not (pages / "main/golf.md").exists() and (pages / "main/cars" / "golf.md").exists()
         assert (pages / "main/hub.md").read_text() == "# Hub\n\nSee [[cars/golf]] and [car](cars/golf).\n"
-        assert call(client, "search_tasks", query="Fix")[0].count("[[cars/golf]]") == 1
+        assert call(client, "search_tasks", query="Fix")[0].count("[[/main/cars/golf]]") == 1
         assert tid
 
     def test_a_moved_page_keeps_its_own_relative_links(self, client, pages):
@@ -1687,7 +1689,7 @@ class TestRenameFolder:
         return wiki_dir
 
     def test_moves_every_page_and_their_links(self, client, tree):
-        tid = client.post("/api/tasks", json={"title": "Fix [[tickets/bug-1]]"}, headers=HOST).get_json()["id"]
+        tid = client.post("/api/tasks", json={"title": "Fix [[/main/tickets/bug-1]]"}, headers=HOST).get_json()["id"]
         text, err = call(client, "rename_page", slug="main/tickets/", new_slug="main/work/tickets")
         assert not err and text.startswith("Moved folder main/tickets/ to main/work/tickets/: 2 pages.")
         assert "- main/tickets/sub/bug-2 → main/work/tickets/sub/bug-2" in text
@@ -1696,7 +1698,7 @@ class TestRenameFolder:
         assert (tree / "main/hub.md").read_text() == (
             "# Hub\n\n[[work/tickets/bug-1]] and [two](/page/main/work/tickets/sub/bug-2)\n")
         assert (tree / "main/tickets-old.md").exists()
-        assert call(client, "search_tasks", query="Fix")[0].count("[[work/tickets/bug-1]]") == 1 and tid
+        assert call(client, "search_tasks", query="Fix")[0].count("[[/main/work/tickets/bug-1]]") == 1 and tid
         # Other files stay, so the folder does; emptied subfolders go.
         assert (tree / "main/tickets" / "shot.png").exists() and not (tree / "main/tickets" / "sub").exists()
 
@@ -1899,6 +1901,10 @@ class TestHistory:
         call(client, "write_page", slug="main/notes/p", content="# P\n\nv1", summary="first")
         call(client, "edit_page", slug="main/notes/p", old_string="v1", new_string="v2")
         call(client, "write_page", slug="main/other", content="# Other")
+        # The task commits into the user's own repository: a second later, so
+        # history's order across the two repositories is told (it orders them
+        # by the second; Y08's tie-break red would make this sleep needless).
+        time.sleep(1.05)
         call(client, "create_task", title="A task")
         return git_wiki_dir
 
@@ -1909,11 +1915,9 @@ class TestHistory:
         assert rows[0].startswith("Changes, newest first ("), text
         # Each space's commits name it; the task is the user's own, in their space.
         own = re.escape(layout.own(settings.TEST_USER))
-        assert any(re.fullmatch(rf"\d{{4}}-\d\d-\d\d \d\d:\d\d \| [0-9a-f]{{7}}@{own} \| Create task \(by {ME} through an assistant\) \| \"A task\" \(task [0-9a-f]{{8}}\)", row)
-                   for row in rows[1:]), text
-        main = [row for row in rows[1:] if "@main | " in row]
-        assert main[0].endswith(f"| Create main/other (by {settings.TEST_USER} through an assistant) | main/other")
-        assert main[2].endswith(f"| Create main/notes/p: first (by {settings.TEST_USER} through an assistant) | main/notes/p")
+        assert re.fullmatch(rf"\d{{4}}-\d\d-\d\d \d\d:\d\d \| [0-9a-f]{{7}}@{own} \| Create task \(by {ME} through an assistant\) \| \"A task\" \(task [0-9a-f]{{8}}\)", rows[1]), text
+        assert "@main | " in rows[2] and rows[2].endswith(f"| Create main/other (by {settings.TEST_USER} through an assistant) | main/other"), text
+        assert "@main | " in rows[4] and rows[4].endswith(f"| Create main/notes/p: first (by {settings.TEST_USER} through an assistant) | main/notes/p"), text
         assert call(client, "history", under="main/notes")[0].count("\n") == 2
         from datetime import date, timedelta
         tomorrow = (date.today() + timedelta(days=1)).isoformat()
