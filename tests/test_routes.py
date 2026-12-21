@@ -2879,6 +2879,27 @@ class TestVersion:
         assert "· &lt;b&gt;</p>" in body
 
     @staticmethod
+    def _start_on_a_terminal(wiki: Path, home: Path, answer: str, *args: str, **more_env: str) -> subprocess.CompletedProcess:
+        """_start on a terminal (its stdin and stderr), on which answer was
+        typed; what it wrote there is its stderr."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
+        ours, its = os.openpty()
+        try:
+            os.write(ours, answer.encode())
+            proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0", *args], text=True, stdin=its, stderr=its,
+                                    stdout=subprocess.PIPE, env={**env, "ZONE_DATA": str(wiki), "HOME": str(home), **more_env})
+            with proc.stdout:
+                out = proc.stdout.readline()
+                if " listening on " in out:
+                    proc.terminate()
+                proc.wait(timeout=60)
+            said = os.read(ours, 65536).decode().replace("\r\n", "\n")
+        finally:
+            os.close(ours)
+            os.close(its)
+        return subprocess.CompletedProcess(proc.args, 0 if " listening on " in out else proc.returncode, out, said)
+
+    @staticmethod
     def _start(wiki: Path | str | None, home: Path | None = None, *args: str,
                **more_env: str) -> subprocess.CompletedProcess:
         """Start Zonewiki with ZONE_DATA=wiki (None: unset), HOME=home if given,
@@ -3029,21 +3050,29 @@ class TestVersion:
         assert "--init" in r.stderr and "ZONE_INIT=1" in r.stderr
         assert sorted(p.name for p in wiki.iterdir()) == ["a.md", "b.md", "c.md", "projects"]
 
-        # --init: its files are the wiki's, in its first commit; the next
+        # --init, or ZONE_INIT=1, where no one can be asked (no terminal):
+        # refused, the files named, nothing moved; on a terminal a no the same.
+        before = sorted(p.relative_to(wiki).as_posix() for p in wiki.rglob("*") if ".zone" not in p.parts)
+        for r in (self._start(wiki, tmp_path, "--init"), self._start(wiki, tmp_path, ZONE_INIT="1"),
+                  self._start_on_a_terminal(wiki, tmp_path, "n\n", "--init")):
+            assert r.returncode != 0 and "a.md, b.md, c.md, projects/" in r.stderr and "nothing moved" in r.stderr, r.stderr
+            assert sorted(p.relative_to(wiki).as_posix() for p in wiki.rglob("*") if ".zone" not in p.parts) == before
+
+    @pytest.mark.parametrize("args, env", [(("--init",), {}), ((), {"ZONE_INIT": "1"})], ids=["--init", "ZONE_INIT"])
+    def test_init_makes_a_folder_with_files_a_wiki_on_a_yes(self, tmp_path, args, env):
+        # Its files are the main space's, in its first commit; the next
         # start needs nothing.
-        r = self._start(wiki, tmp_path, "--init")
+        wiki = Path(os.path.realpath(tmp_path)) / "notes"
+        (wiki / "projects").mkdir(parents=True)
+        for name in ("a.md", "projects/b.md"):
+            (wiki / name).write_text("# Note\n", encoding="utf-8")
+        r = self._start_on_a_terminal(wiki, tmp_path, "y\n", *args, **env)
         assert r.returncode == 0, r.stderr
-        assert f"made {wiki} a git repository" in r.stderr
-        listed = subprocess.run(["git", "ls-files"], cwd=wiki, capture_output=True, text=True, check=True).stdout
-        assert "a.md" in listed.split() and (wiki / ".zone-format").exists()
+        listed = subprocess.run(["git", "ls-files"], cwd=wiki / layout.MAIN, capture_output=True, text=True, check=True).stdout
+        assert {"a.md", "projects/b.md"} <= set(listed.split()) and (wiki / ".zone/format").read_text() == "4\n"
+        assert (wiki / layout.MAIN / "a.md").read_text() == "# Note\n" and not (wiki / "a.md").exists() and not (wiki / ".git").exists()
         r = self._start(wiki, home=tmp_path)
         assert r.returncode == 0, r.stderr
-
-    def test_zone_init_makes_a_folder_with_files_a_wiki(self, tmp_path):
-        (tmp_path / "a.md").write_text("# Note\n", encoding="utf-8")
-        r = self._start(tmp_path, tmp_path, ZONE_INIT="1")
-        assert r.returncode == 0, r.stderr
-        assert (tmp_path / "index.md").exists()
 
     def test_a_repository_with_files_is_no_wiki_yet(self, tmp_path):
         # A .git doesn't make a folder a wiki: a project's checkout or a
@@ -3072,20 +3101,6 @@ class TestVersion:
         assert r.returncode != 0
         assert "zonewiki space adopt" in r.stderr and "zonewiki format" in r.stderr
         assert not (tmp_path / "main").exists()
-
-    def test_a_wiki_from_before_the_format_file_needs_no_init(self, tmp_path):
-        # A wiki an older Zonewiki served has no .zone-format yet but its
-        # session key, which only a start writes: it starts as it did, and
-        # gets the file.
-        wiki = Path(os.path.realpath(tmp_path))
-        subprocess.run(["git", "init", "-q", str(wiki)], check=True)
-        (wiki / "index.md").write_text("# Home\n", encoding="utf-8")
-        (wiki / "notes.md").write_text("# Notes\n", encoding="utf-8")
-        (wiki / ".zone").mkdir()
-        (wiki / ".zone" / "secret_key").write_text("k" * 64, encoding="utf-8")
-        r = self._start(wiki, home=tmp_path)
-        assert r.returncode == 0, r.stderr
-        assert (wiki / ".zone-format").exists()
 
     def test_settings_written_before_the_first_start_need_no_init(self, tmp_path):
         # zonewiki user add before the first start writes .zone/config:

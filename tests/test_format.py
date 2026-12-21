@@ -293,7 +293,7 @@ def test_format_abort_before_switch_restores(wiki, format_faultpoints, monkeypat
     assert [old_wiki_git(cut, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))] == git_was
     old_wiki_git(cut, "fsck", "--no-progress")
     code, out, err = format_start()
-    assert code != 0 and "are in format 3" in err and "then run zonewiki format" in err, (code, out, err)
+    assert code != 0 and "are in format 3" in err and "then run zonewiki format" in err and "Zonewiki 0.9" not in err, (code, out, err)
     assert old_wiki_files(cut) == pristine
     code, out, err = format_cmd(*RENAME)
     assert code == 0 and format_is(cut) == "4\n", (out, err)
