@@ -312,9 +312,9 @@ What a space's repository holds is read by that space's readers, and no other re
 Zonewiki runs git only in a repository it made (A repository per space in `docs/spec/deployment.md`).
 `.zone/repos` lists them, each with its first commit where known; a folder opens as a space only where the settings list the space and `.zone/repos` lists its `.git`.
 A `.git` nobody listed (one put there by hand, one cloned in, a `.git` inside an imported or unpacked folder) gives no space: no git runs in it, so its hooks, config and attributes are never read, and a first write to it is refused.
-The way to give such a repository to a space is `zonewiki space adopt`, which is not built yet.
-An admin who replaces the `.git` of a listed space's folder by hand gives that repository the space's readers: its history is read as that space's, by whoever may read that space.
-That is the admin's own doing on the host, who already holds every file.
+The way to give such a repository to a space is `zonewiki space adopt` (step 8, so far a dry run alone).
+The list trusts the folder at a listed key, not the repository in it: an admin who replaces the `.git` of a listed space's folder by hand gives that repository the space's readers, its history read as that space's by whoever may read that space, and has Zonewiki run git in it, so its config (a filter driver, No hook, fsmonitor or signing of a repository's runs, below) reaches those runs.
+That is the admin's own doing on the host, who already holds every file, as editing the settings by hand changes who reads what.
 A list that is unreadable or malformed refuses the scan and every first write, so a damaged list never opens a repository.
 
 ### Zonewiki's own folders are not served
@@ -1076,8 +1076,7 @@ The list is git 2.56's (`hookEventsGit`); an event a newer git adds would run, s
 So a hook, in the repository's `hooks/` folder, one its config names or a config-based one, an fsmonitor command and a `gpg.program`, whoever put them there (a host's hook, an archive's, hooks `git init` copied from `init.templateDir`), run no command as Zonewiki's user.
 A caller can't turn one back on: a `GIT_CONFIG_PARAMETERS` in its `Repo.Env` or `Call.Env` is left out, and a `-c` or `--config-env` naming one of the keys, or any key of the `hook` section, is refused before git runs (`settingInArgs`).
 What no fixed key turns off, a filter driver (`filter.<name>.clean` and `smudge`, named by any driver name in `.gitattributes` or `info/attributes`) and the other keys that name a command, rests on no config but the wiki's and the host's own (`~/.gitconfig`, the system's) reaching git: an import never unpacks the archive's (An imported archive, below), and Zonewiki takes up no folder's `.git` but the wiki's own.
-In a wiki kept in a repository per space, that means a store's folder whose `.git` is on `.zone/repos`, the list of the repositories Zonewiki made (a first write, the start, the format's switch, an import); a `.git` at any other folder opens no store, and a first write there is refused, naming `zonewiki space adopt`.
-The list trusts the folder at a listed key, not the repository in it: an admin who replaces that folder's `.git` by hand has Zonewiki run git in it, as editing the settings by hand changes who reads what.
+In a wiki kept in a repository per space, that means a store's folder whose `.git` is on `.zone/repos`, the list of the repositories Zonewiki made (a first write, the start, the format's switch, an import); a `.git` at any other folder opens no store, and a first write there is refused, naming `zonewiki space adopt`; what the list trusts, a listed folder's `.git` replaced by hand too, is said in Each space is its own repository, above.
 Adopting a folder that has its own `.git` (step 8, so far a dry run alone) never runs git on it, and refuses one whose `.git/config` or `config.worktree` sets any key outside a short list of keys known to run no command (`config`, read as text: `configHarmless` in `go/internal/adopt`), and one it can't read as git would.
 The list holds what `git init` and `git clone` write and a few common keys that run nothing (a remote's URL, a branch's upstream, the user's name); a filter driver, `gpg.program`, a hook, an alias, an include or a key no one has listed is refused, with the key named, to be removed before adopting again.
 It is a second wall: the space is rebuilt from the folder's history without its config, so none of it reaches a git Zonewiki runs.
