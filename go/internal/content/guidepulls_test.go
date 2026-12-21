@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -34,7 +35,8 @@ func pullsWiki(t *testing.T, files map[string]string) *Content {
 		}
 		rels = append(rels, rel)
 	}
-	storeMirror(t, cn, rels...) // and in the store, where it isn't git
+	storetest.GitOn(t, cn.Store, "ops") // ops a store, and a history in both, which a change of two spaces needs
+	storeMirror(t, cn, rels...)         // and in the store, where it isn't git
 	return cn
 }
 
@@ -66,7 +68,7 @@ func wikiFile(cn *Content, rel string) string {
 // line with a "?" or "[" pulls nothing, and the rename adds no pull.
 func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, map[string]string{layouttest.Space("ops", "p.md"): "# P\n\n[[tasks: tag=old]]\n"})
+	cn := pullsWiki(t, map[string]string{layouttest.Space("ops", "p.md"): "---\ntags: [old]\n---\n# P\n\n[[tasks: tag=old]]\n"})
 	dana := access.AsUser("dana")
 	line := "@spaces/[/tasks?tag=old,a/..&z=/../../../diary.md"
 	ph := sharedtest.HoldPages(t, cn)
@@ -79,7 +81,12 @@ func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	if pullsDiary(cn) {
 		t.Fatal("the line pulls in the diary as written")
 	}
-	_, _ = cn.RenameTagOp(ph, dana, "old", "new", false, "")
+	if _, err := cn.RenameTagOp(ph, dana, "old", "new", false, ""); err != nil {
+		t.Fatalf("the rename: %v", err)
+	}
+	if got := wikiFile(cn, "main/wiki-guide.md"); !strings.Contains(got, "tag=new") {
+		t.Fatalf("the rename left the guide's line as it was, so it says nothing of the pull: %q", got)
+	}
 	if pullsDiary(cn) {
 		t.Errorf("a tag's rename made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "main/wiki-guide.md"))
 	}
