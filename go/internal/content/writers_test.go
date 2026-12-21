@@ -88,38 +88,38 @@ func writersLastAuthor(t *testing.T, cn *Content, rel string) string {
 // notes: alice's text went into the next writer's version.
 func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 	cn := writersOnSQLite(t)
-	writersLand(t, cn, "carol", "p.md", "# P\n", false)
-	writersLand(t, cn, "carol", "q.md", "# Q\n", false)
-	writersLand(t, cn, "alice", "p.md", "# P\n\nalice's line\n", true)
-	if got, err := cn.Writer("p.md"); got != "alice" || err != nil {
+	writersLand(t, cn, "carol", "main/p.md", "# P\n", false)
+	writersLand(t, cn, "carol", "main/q.md", "# Q\n", false)
+	writersLand(t, cn, "alice", "main/p.md", "# P\n\nalice's line\n", true)
+	if got, err := cn.Writer("main/p.md"); got != "alice" || err != nil {
 		t.Fatalf("p's writer: %q, %v; want alice", got, err)
 	}
 	bob := access.AsUser("bob")
 	ph := sharedtest.HoldPages(t, cn)
-	if err := cn.CommitOthersDraft(ph, bob, "p", filepath.Join(cn.Cfg.Data, "main", "p.md")); err != nil {
+	if err := cn.CommitOthersDraft(ph, bob, "main/p", filepath.Join(cn.Cfg.Data, "main", "p.md")); err != nil {
 		t.Fatal(err)
 	}
-	if got := writersLastAuthor(t, cn, "p.md"); got != "alice" {
+	if got := writersLastAuthor(t, cn, "main/p.md"); got != "alice" {
 		t.Errorf("alice's draft committed before bob's write as %q's", got)
 	}
-	writersLand(t, cn, "alice", "q.md", "# Q\n\nalice's\n", true)
-	writersLand(t, cn, "bob", "p.md", "# P\n\nbob's line\n", true)
+	writersLand(t, cn, "alice", "main/q.md", "# Q\n\nalice's\n", true)
+	writersLand(t, cn, "bob", "main/p.md", "# P\n\nbob's line\n", true)
 	ws, err := cn.Writers()
-	if err != nil || len(ws) != 2 || ws["q.md"] != "alice" || ws["p.md"] != "bob" {
+	if err != nil || len(ws) != 2 || ws["main/q.md"] != "alice" || ws["main/p.md"] != "bob" {
 		t.Fatalf("writers %v, %v; want q alice's, p bob's", ws, err)
 	}
 	if err := cn.CommitDrafts(ph); err != nil {
 		t.Fatal(err)
 	}
-	if a, b := writersLastAuthor(t, cn, "q.md"), writersLastAuthor(t, cn, "p.md"); a != "alice" || b != "bob" {
+	if a, b := writersLastAuthor(t, cn, "main/q.md"), writersLastAuthor(t, cn, "main/p.md"); a != "alice" || b != "bob" {
 		t.Errorf("committed before the exit as q %q's, p %q's; want alice's, bob's", a, b)
 	}
 	if ws, err := cn.Writers(); err != nil || len(ws) != 0 {
 		t.Errorf("writers after the commits: %v, %v", ws, err)
 	}
-	writersLand(t, cn, "alice", "p.md", "# P\n\nalice's again\n", true)
+	writersLand(t, cn, "alice", "main/p.md", "# P\n\nalice's again\n", true)
 	cn.Side().(interface{ Close() error }).Close()
-	if err := cn.CommitOthersDraft(ph, bob, "p", filepath.Join(cn.Cfg.Data, "main", "p.md")); err == nil {
+	if err := cn.CommitOthersDraft(ph, bob, "main/p", filepath.Join(cn.Cfg.Data, "main", "p.md")); err == nil {
 		t.Error("bob's write went on where alice's draft's writer couldn't be read")
 	}
 	if err := cn.CommitDrafts(ph); err == nil {

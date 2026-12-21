@@ -261,7 +261,7 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	if len(files) != 2 || files["alice"] == files["carol"] {
 		t.Fatalf("not one task file of alice's and one of carol's: %v", files)
 	}
-	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storePage(cn, files["alice"]); !strings.Contains(got, "See [[x2]] soon") {
