@@ -8,12 +8,14 @@ import (
 )
 
 // layoutHomesAccess: spacesWiki (alice in dev) with alice's private space
-// journal, under OneStore or split into the stores of SpaceStores.
+// journal, put back under OneStore or split into the stores of SpaceStores.
 func layoutHomesAccess(t *testing.T, l place.StoreLayout) *Access {
 	t.Helper()
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	if l == place.SpaceStores {
+	if l == place.OneStore {
+		ac.SplitStores(place.OneStore, []storage.StoreKey{""})
+	} else {
 		ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"})
 	}
 	return ac

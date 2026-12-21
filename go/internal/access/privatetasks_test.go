@@ -185,8 +185,8 @@ func TestEveryOwnersTaskFilesAreTheStores(t *testing.T) {
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	kinds := map[string]bool{}
-	for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser("carol"), taskfiles.Everyone} {
-		for _, o := range ac.TaskFiles.Owners(who) {
+	for _, owners := range [][]Owner{ac.TaskFiles.Owners(AsUser("alice")), ac.TaskFiles.Owners(AsUser("bob")), ac.TaskFiles.Owners(AsUser("carol")), ac.TaskFiles.EveryOwner()} {
+		for _, o := range owners {
 			_, group := o.Group()
 			_, spaced := o.Space()
 			_, user := o.User()

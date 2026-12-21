@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -15,6 +16,8 @@ func TestSeenByFolderSaysTheLayoutsFolder(t *testing.T) {
 		ac, dev, own := spacesWiki(t), "spaces/dev", "spaces/~/alice"
 		if spaced {
 			ac, dev, own = placeSpacedAccess(t), "dev", "~/alice/home"
+		} else {
+			ac.SplitStores(place.OneStore, []storage.StoreKey{""})
 		}
 		for _, c := range []struct{ said, want string }{
 			{ac.PageSeenBy(dev + "/x"), "its folder is " + dev + "/)"},

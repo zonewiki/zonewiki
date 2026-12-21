@@ -363,9 +363,10 @@ func TestHideNames(t *testing.T) {
 		{"Save ~/alice/home/how to quit/sub, two/", []string{"~/alice/home/how to quit/sub, two/b.md"}, "Save a private page"},
 		{"Move ~/alice/home/in a/ to ~/alice/home/in a/b and c/", []string{"~/alice/home/in a/x.md", "~/alice/home/in a/b and c/x.md"},
 			"Move a private page to a private page"},
-		// Not the folder of a file that is everyone's, nor a part of a path.
+		// Not the folder of a file that is everyone's; one behind a letter is
+		// no whole name, but its store's word is hidden wherever it starts.
 		{"Move main/notes/how to/ to ~/alice/home/x/", []string{"main/notes/how to/a.md", "~/alice/home/x/a.md"}, "Move main/notes/how to/ to a private page"},
-		{"Move x~/alice/home/a b/ to main/notes/", []string{"~/alice/home/a b/x.md"}, "Move x~/alice/home/a b/ to main/notes/"},
+		{"Move x~/alice/home/a b/ to main/notes/", []string{"~/alice/home/a b/x.md"}, "Move xa private page to main/notes/"},
 		// A place's own folder is its user's or group's name: by the pattern.
 		{"The group dev is called ops: dev/ is ops/", []string{"dev/a.md", "ops/a.md"},
 			"The group dev is called ops: a group's page"},
@@ -576,7 +577,7 @@ func TestGroupFolders(t *testing.T) {
 // A "~" in a page's name is only the users' folder at the top (~/,
 // alice's ~/alice/home/), with users or without: SafePath opens no other
 // such name (~alice/, spelt as the users' folders were before, among
-// them), IterPages lists none, and mdtext.ToSlug makes none, so no
+// them), IterPages lists none, and StoreLayout.Slug makes none, so no
 // page's name looks like a user's folder where it isn't one. A group's name
 // never starts with "~", so no group's folder is a user's, and a user's
 // name is never a group's folder: alice/ is the group alice's.
@@ -595,7 +596,8 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 		}
 		// mark: UserMarkPlaced; alices: the page would be in alice's own
 		// store, which opens only once she is a user (a store of no user
-		// opens nothing).
+		// opens nothing). A store that keeps every space (SQLite) has a name
+		// for any user's page, ghost's too: whose it is, PlaceOf says.
 		for _, c := range []struct {
 			slug         string
 			mark, alices bool
@@ -607,7 +609,15 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			{"~/alice/home/x~", false, false}, {"main/x/~/alice/home/y", false, false}, {"~/alice/home/../../../dev/~x", false, false},
 			{"~Alice/x", false, false}, {"~~/alice/home/x", false, false}, {"~/alice/home/~", false, false},
 		} {
-			if got, opens := accessOpens(ac, c.slug), c.mark && c.alices && users; got != opens {
+			opens := c.mark && c.alices && users
+			if store.OpenerInUse() != nil {
+				_, _, opens = place.SpacedStore(c.slug)
+				opens = opens && c.mark
+			}
+			if p := ac.PlaceOf(c.slug); c.mark && (p != place.Place{Kind: place.OfNoOne}) != (c.alices && users) {
+				t.Errorf("users %v: PlaceOf(%q) = %+v", users, c.slug, p)
+			}
+			if got := accessOpens(ac, c.slug); got != opens {
 				t.Errorf("users %v: SafePath(%q) opens: %v", users, c.slug, got)
 			}
 			if place.SpaceStores.UserMarkPlaced(pathpkg.Clean(c.slug)) != c.mark {
@@ -650,8 +660,13 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 		!place.SpaceStores.InSpaceFolder(place.SpaceStores.SpaceFolder("alice")) || place.SpaceStores.InSpaceFolder(place.SpaceStores.UserFolder("alice")) {
 		t.Errorf("a user's folder %s and a group's %s of the same name", place.SpaceStores.UserFolder("alice"), place.SpaceStores.SpaceFolder("alice"))
 	}
-	if mdtext.ToSlug(place.SpaceStores.UserFolder("alice")+"/My Notes") != place.SpaceStores.UserFolder("alice")+"/my-notes" {
-		t.Errorf("mdtext.ToSlug and UserFolder spell a user's folder apart: %q", mdtext.ToSlug(place.SpaceStores.UserFolder("alice")+"/My Notes"))
+	if got := place.SpaceStores.Slug(place.SpaceStores.UserFolder("alice") + "/My Notes"); got != place.SpaceStores.UserFolder("alice")+"/my-notes" {
+		t.Errorf("Slug and UserFolder spell a user's folder apart: %q", got)
+	}
+	for _, name := range []string{"~alice/x", "~", "~/x", "dev/~x", "main/x/~/alice/home/y", "~/alice/home/~x", "~/alice/home/x~"} {
+		if got := place.SpaceStores.Slug(name); got != "" && !place.SpaceStores.UserMarkPlaced(got) {
+			t.Errorf("Slug(%q) = %q, a \"~\" out of place", name, got)
+		}
 	}
 }
 

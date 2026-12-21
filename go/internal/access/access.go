@@ -665,7 +665,9 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 // read the past alone (a page's versions, a version, a diff, Changes,
 // Deleted Pages, a commit's message) ask CanSeeInHistory.
 func (ac *Access) CanSeePath(user Asker, rel string) bool {
-	return ac.seesPathIn(user, rel, ac.PlaceOf(rel), false, "", nil)
+	// A folder with its "/" is in the place it is in without (PlaceOf
+	// takes a clean rel alone under SpaceStores).
+	return ac.seesPathIn(user, rel, ac.PlaceOf(strings.TrimSuffix(rel, "/")), false, "", nil)
 }
 
 // CanSeeInHistory: user may see the file rel as the history names it, for
@@ -1303,7 +1305,7 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
-	return ac.hidePrivateNames(user, v, msg)
+	return ac.hidePrivateNames(user, v, msg, hidden)
 }
 
 // NamesListUnseen: msg names a list of a space user sees none of, or
@@ -1377,13 +1379,14 @@ func replaceNames(msg string, names map[string]string) string {
 // replaced, with the words it goes on in, as the wiki's layout reads a
 // name: under OneStore a name in a user's or group's folder
 // (hideOneStoreNames), under SpaceStores every store's word
-// (hideStoreWords); under a layout that is neither, all of it.
-func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string) string {
+// (hideStoreWords, the folders of files user's own read whole:
+// ownFolderWords); under a layout that is neither, all of it.
+func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string, files []string) string {
 	switch l := ac.Layout(); l {
 	case place.OneStore:
 		return ac.hideOneStoreNames(user, l, string(v.ID), msg)
 	case place.SpaceStores:
-		return ac.hideStoreWords(user, l, v, msg)
+		return ac.hideStoreWords(user, l, v, msg, ac.ownFolderWords(user, l, msg, files)...)
 	default:
 		return l.HiddenAs(msg)
 	}
@@ -1444,8 +1447,10 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 // be opened), no URL is told apart: every word of no store hides. On a
 // store that keeps every space (store.OpenerInUse: SQLite, its one store
 // "") the stores are told: each word of a URL is judged by the place it
-// names (seesStoreWord), a URL of no place of the wiki read as written.
-func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string) string {
+// names (seesStoreWord), a URL of no place of the wiki read as written,
+// and a word of a space or user the settings have is a store's. own: words
+// of msg known to be user's to see (ownFolderWords).
+func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string, own ...place.JudgedWord) string {
 	stores, known := map[storage.StoreKey]bool{}, false
 	for _, k := range ac.HistoryKeys() {
 		stores[k], known = true, known || k != "" || store.OpenerInUse() != nil
@@ -1461,8 +1466,47 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 	for _, w := range found {
 		words = append(words, place.JudgedWord{Word: w, Hidden: !ac.seesStoreWord(user, v, w, stores)})
 	}
+	words = append(words, own...)
 	slices.SortStableFunc(words, func(a, b place.JudgedWord) int { return a.Word.At - b.Word.At })
-	return l.HideJudged(msg, words, func(key string) bool { return stores[storage.StoreKey(key)] }, urls)
+	isStore := func(key string) bool { return stores[storage.StoreKey(key)] }
+	if stores[""] { // one store keeps every space: a store per space there would be
+		isStore = func(key string) bool {
+			name, _, _ := strings.Cut(strings.TrimPrefix(key, place.UserMark+"/"), "/")
+			_, known := ac.userFolderPlace(name)
+			return ac.storeOrSpace(key, stores) || known && key == l.UserFolder(name)
+		}
+	}
+	return l.HideJudged(msg, words, isStore, urls)
+}
+
+// ownFolderWords: the folders of the commit's files (files) that lie in a
+// place user sees, where msg names one whole, each a word shown: its name
+// may hold a space ("~/alice/home/how to quit/"), after which a word of no
+// store ("quit/") would be hidden from its own reader. A word in it of a
+// store user doesn't see hides it all the same (hideStoreWords).
+func (ac *Access) ownFolderWords(user Asker, l place.StoreLayout, msg string, files []string) []place.JudgedWord {
+	var out []place.JudgedWord
+	for _, f := range files {
+		if ac.isTaskFile(f) || !ac.Sees(ac.HistoryPlaceOf(f), user) {
+			continue
+		}
+		for _, folder := range FoldersWithin(l, f) {
+			for from := 0; ; {
+				i := strings.Index(msg[from:], folder)
+				if i < 0 {
+					break
+				}
+				at := from + i
+				from = at + len(folder)
+				before, _ := utf8.DecodeLastRuneInString(msg[:at])
+				after, _ := utf8.DecodeRuneInString(msg[from:])
+				if (at == 0 || !place.PathRune(before)) && (from == len(msg) || !place.PathRune(after)) {
+					out = append(out, place.JudgedWord{Word: place.StoreWord{Word: folder, At: at, Rel: folder}})
+				}
+			}
+		}
+	}
+	return out
 }
 
 // userFolderWords: the users' folders msg names alone (userFoldersIn),

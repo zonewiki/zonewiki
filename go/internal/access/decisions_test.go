@@ -323,7 +323,7 @@ func TestAListsSpaceIsSaid(t *testing.T) {
 	}{
 		{taskmodel.SharedOwner(), "the space Wiki, the main space (everyone who uses the wiki)", "the space Wiki, the main space"},
 		{taskmodel.SpaceOwner("garden"), "the space The garden (garden) (alice, bob, frank, vera, carol: alice, bob, frank and vera)", "the space The garden (garden)"},
-		{taskmodel.UserOwner("bob"), "only bob (a private list, in spaces/~/bob/)", "private: only the user sees it"},
+		{taskmodel.UserOwner("bob"), "only bob (a private list, in ~/bob/home/)", "private: only the user sees it"},
 	} {
 		if got := ac.ListSeenBy(c.owner); got != c.said {
 			t.Errorf("%q: ListSeenBy %q, want %q", c.owner, got, c.said)

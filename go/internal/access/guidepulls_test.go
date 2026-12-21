@@ -292,7 +292,7 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 
 	noGuide := func(string) bool { return false }
 	r := guideReader{ac: ac, placeOf: ac.PlaceOf}
-	r.keep(&storage.Skipped{Entries: []string{"spaces/~/Bob: denied"}, Folders: []string{"spaces/~/Bob"}}, noGuide)
+	r.keep(&storage.Skipped{Entries: []string{"~/Bob: denied"}, Folders: []string{"~/Bob"}}, noGuide)
 	g := guideReadingOf(r)
 	for _, p := range []place.Place{bobs, ac.PlaceOf("~/bob/home/x")} {
 		if !g.unread(p) {

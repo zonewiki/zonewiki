@@ -13,7 +13,7 @@ import (
 )
 
 // A private space is found by its file in the space book, under its very
-// user: spaces/~/alice/journal/… is the space journal of alice's where
+// user: ~/alice/journal/… is the space journal of alice's where
 // .zone/spaces/~alice/journal is there, and anywhere else in her folder
 // (with no file, the page journal beside the folder, a look-alike spelling)
 // the personal space's. Case is folded as PlaceOf folds the rest of the path.
@@ -42,7 +42,7 @@ func TestAPrivateSpaceIsFoundByItsFile(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", rel, got, want)
 		}
 	}
-	if got := ac.Layout().LinkedFolder(alice("journal")); got != "spaces/~/alice/journal" {
+	if got := ac.Layout().LinkedFolder(alice("journal")); got != "~/alice/journal" {
 		t.Errorf("its folder: %q", got)
 	}
 	if !ac.CanSee(AsUser("alice"), "~/alice/journal/x") || ac.CanSee(AsUser("bob"), "~/alice/journal/x") ||
