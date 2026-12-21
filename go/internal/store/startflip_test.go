@@ -49,6 +49,40 @@ func TestRescanRetriesAfterFirstWriteMadeStore(t *testing.T) {
 	}
 }
 
+// A space newly listed with its repository, while a first write to
+// another space makes its store: the scan reads again, and the found
+// repository is set up and said in the log once, not on each read.
+func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
+	st := firstWriteStore(t, true, "main/.git", "dev/.git")
+	qa := filepath.Join(st.Cfg.Data, "qa")
+	startFolderGitInit(t, qa)
+	p := filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("qa")))
+	if err := os.WriteFile(p, []byte("title = QA\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	old := st.Settings()
+	s := old.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), old.Spaces()))
+	made := false
+	st.Steps = func(step Step, l Landing) error {
+		if step == stepScanRead && !made {
+			made = true
+			if _, err := firstWriteLand(t, st, "plans/p.md", "# p\n"); err != nil {
+				t.Errorf("the first write to plans: %v", err)
+			}
+		}
+		return nil
+	}
+	log := finishStderr(t, func() {
+		st.StartSettings(s)
+		if _, err := st.scanStores(); err != nil {
+			t.Errorf("scan: %v", err)
+		}
+	})
+	if n := strings.Count(log, "found a git repository in "+qa+":"); n != 1 || !made {
+		t.Errorf("qa found %d times (first write made: %v), want once\n%s", n, made, log)
+	}
+}
+
 // startFolderStore: a store of its own on a folder holding the space dev
 // listed in its file, the format file saying format where it isn't ""
 // and the entries (wiki rels: one ending in .git or / a folder, else a

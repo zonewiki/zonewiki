@@ -878,6 +878,7 @@ An empty folder (or one with only `.zone/`, which the commands write before a fi
 A folder that holds files is made one only with `--init` or `ZONE_INIT=1` (`NewWikiError`):
 otherwise Zonewiki doesn't start, leaves the folder as it was, and names the first files it found, how to go on (`--init`, `ZONE_INIT=1` in `.env` for the container), and that ZONE_DATA may name another folder.
 That is what a folder of Markdown notes wants once, and what a mistyped `ZONE_DATA` (the home folder, `~/Documents`) must never get: all its files committed.
+A folder that can't be listed (written but not read) is refused the same way, without `--init`: what it holds can't be seen.
 After the first start the folder is a wiki, so `ZONE_INIT` may stay set.
 A `.git` doesn't make a folder a wiki: a project's checkout and a home folder kept in git have one, and Zonewiki would commit its home page and its changes into that repository.
 So notes kept in git already need `--init` once too; the wiki's history then goes on from theirs.

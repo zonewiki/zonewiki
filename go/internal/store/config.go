@@ -8,7 +8,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -403,7 +405,8 @@ func (st *Store) StartFolderError() error {
 // Zonewiki, and its start gives it the file (NoteFormat). Asked at start before
 // Zonewiki writes anything in the folder. Zonewiki's own checkout (git clone
 // in the home folder makes ~/zonewiki, the default wiki) is told apart:
-// --init is never what it wants.
+// --init is never what it wants. A folder that can't be listed is
+// refused: what it holds can't be seen.
 func (st *Store) NewWikiError() error {
 	if st.Cfg.Init {
 		return nil
@@ -415,8 +418,11 @@ func (st *Store) NewWikiError() error {
 		return nil // an older Zonewiki started here, or zonewiki import made it from an archive of before .zone-format
 	}
 	entries, err := os.ReadDir(st.Cfg.Data)
-	if err != nil {
-		return nil // what can't be read fails where it is read
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // a new wiki's folder, not made yet
+	}
+	if err != nil { // never "nothing there": the start would make it a wiki over what it can't see
+		return fmt.Errorf("%s can't be listed, to see whether it holds a wiki (%v)", st.Cfg.Data, err)
 	}
 	var names []string
 	for _, e := range entries {

@@ -91,7 +91,8 @@ func TestStartWritesNothingBeforeLock(t *testing.T) {
 // 3 names zonewiki format; formats 1 and 2, a wiki served before the
 // format file and one imported from an archive of before it name 0.9;
 // a folder with repositories and no format file says the file is
-// missing; a root .git under format 4 is refused once, for the root.
+// missing; a root .git under format 4 is refused once, for the root,
+// and the cut-off store in .zone/tmp is kept: refused, nothing is swept.
 func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 	startFlipSkipNoGit(t)
 	for _, c := range []struct {
@@ -105,7 +106,8 @@ func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 		{"served before the file", map[string]string{".zone/secret_key": "k"}, "0.9"},
 		{"imported before the file", map[string]string{".zone/" + store.ImportedName: ""}, "0.9"},
 		{"repositories, no format file", map[string]string{"main/.git": "", "dev/.git": ""}, "has no " + store.FormatFileName},
-		{"root repository in format 4", map[string]string{store.FormatFileName: "4\n", ".git": "", "main/.git": ""}, "no repository holds another"},
+		{"root repository in format 4", map[string]string{store.FormatFileName: "4\n", ".git": "", "main/.git": "",
+			".zone/tmp/store-1/store/x.md": "x"}, "no repository holds another"},
 	} {
 		dir := startFlipFolder(t, c.files)
 		before := startFlipTree(t, dir)

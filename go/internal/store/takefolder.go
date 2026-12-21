@@ -177,7 +177,7 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // as it was. A table changed drops the pages opened on the one before (a
 // store become unopenable reads and lands no more); a scan the folder
 // was taken again or a store made during (gen) puts nothing and reads
-// again (scanTries). One scan at a time
+// again (scanTries), setting up each store it found once. One scan at a time
 // (scanMu), each reading the settings in effect once it runs, so the
 // table is that of the last settings change, never an older scan's put
 // over a newer one's. A store a later scan finds openable that wasn't
@@ -187,6 +187,7 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 func (st *Store) scanStores() (noOnes []string, err error) {
 	st.scanMu.Lock()
 	defer st.scanMu.Unlock()
+	var setUp []storage.StoreKey // set up on an earlier read: a retry says each once
 	for try := 1; ; try++ {
 		at, ok := st.scanBegins()
 		if !ok {
@@ -197,7 +198,10 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 			_ = st.Steps(stepScanRead, Landing{}) // a test's write meanwhile; a scan has no stop
 		}
 		for _, key := range opening(at, read) { // before the put: none is served before it is set up
-			st.repoOf(key).foundSetUp()
+			if !slices.Contains(setUp, key) {
+				st.repoOf(key).foundSetUp()
+				setUp = append(setUp, key)
+			}
 		}
 		err := st.scanPut(at, read)
 		switch {

@@ -130,14 +130,20 @@ func (st *Store) isFormatFile(name string) bool {
 // dropStoreTemps: the temp folders in .zone/tmp of stores a stop cut off
 // on their first write (storeTempPrefix: never in place, no one's),
 // removed at the start, under the folder's lock; nothing else there is
-// touched. An error where .zone/tmp can't be listed or one can't be
-// removed: the start stops rather than leave it unsaid.
+// touched. An error where .zone/tmp isn't a folder (a symlink isn't
+// followed), can't be listed or one can't be removed: the start stops
+// rather than leave it unsaid.
 func (st *Store) dropStoreTemps() error {
 	tmp := st.StatePath("tmp")
-	es, err := os.ReadDir(tmp)
+	fi, err := os.Lstat(tmp)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
+	if err == nil && !fi.IsDir() {
+		return fmt.Errorf("%s isn't a folder (a symlink, or a file): Zonewiki keeps its temp folders there and takes "+
+			"nothing outside the wiki's folder; make it a folder and start again", tmp)
+	}
+	es, err := os.ReadDir(tmp)
 	if err != nil {
 		return fmt.Errorf("%s can't be listed, to clear what a stop cut off there: %v", tmp, err)
 	}
