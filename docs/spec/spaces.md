@@ -315,6 +315,8 @@ Its history is your personal space's: Changes and a page's history show it to yo
 
 ### Sharing a private space
 
+In format 4 (each space its own repository) the space's folder is renamed with its repository instead of its pages and lists being moved, its history going along (A space's repository renamed whole); what follows here is a wiki kept whole.
+
 **Share…** under Manage… moves a private space out into a made space: it asks for the new space's name (the private space's name to begin with), a title (its title) and who else is in it, each with a role, as **With others** on Make a space does, the box completing names alike, then asks the move's question with who will see its pages (Moving a page to another space, below), worked out from the list as typed, before anything is written; a name in it that is no user or group refuses rather than shares.
 The question also names the private space's own task lists, with their tasks counted ("The task lists #reading, #todo of Journal go along: 3 tasks, each with its comments and history."), and a yes stands for those lists and tasks: a task or list come or gone since asks again.
 **Yes, do it** makes the space, its file first, you owning it, moves the folder (`spaces/~/<you>/journal` → `spaces/journal`) as Move folder… moves one, links following where every reader sees the new place and the uploads its pages show copied (the uploads stay in the private space's folder too, which stays as a folder of your Private), then moves each of its task lists into the made space as Make shared… moves a list (`MoveListTo`: each task with its comments, history and files, its history saying `shared` by you, you owning the list), and takes the private space's file away last, once its task folder holds nothing (`SharePrivateOp` in `go/internal/spaces/spaceops.go`).
@@ -334,6 +336,8 @@ The made space's members read in its history the lists' moves as they read a per
 Offered to its user alone, under Only you, only to who may make a made space; refused without it, and another user's is a space that isn't there (404), as in sharing mode.
 
 ### Making a space private
+
+In format 4 (each space its own repository) the space's folder is renamed with its repository instead of its pages and lists being moved, its history going along (A space's repository renamed whole); what follows here is a wiki kept whole.
 
 **Make private** under Manage… of a made space is done while its member list is one entry, you, owning: not with a group, `everyone` or `admins` in it, even one that takes in only you.
 It is offered to every owner of the space who may make a private space, while it would be refused too, so the refusal says what is in the way and what to do ("The shed can be made private only while you alone are in it, named in its member list as its owner, not through a group, everyone or admins: first change its Members to alice:owns alone."; "You have a private space shed already, and The shed would become one of that name: remove that one under Only you, and rename or move its folder in your Private, first."); never for the main space or one named `index`, nor to who doesn't own it (`OffersMakePrivate`).
@@ -442,14 +446,28 @@ Where the move kept an old copy (one changed meanwhile, or one the next start ta
 In a space's own repository, its `.gitignore` is the repository's, not the space's: it doesn't count when asking whether the space holds anything, and its end leaves it (`place.StoreKeeps`).
 A space's name in its own repository's commits is spelled as that repository's (a private space's `~/alice/journal`), so it never reads as another's.
 A move refused at its landing because a file it writes changed meanwhile goes back to its dialog (rename, Move folder…, Move to wiki), which says so ("Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."): the door sends a code from a fixed list (`refused=changed`), never words, and the dialog ignores any other.
-Sharing a private space and making a space private still move nothing across repositories: they are refused whole (Landings refused across stores in `docs/spec/testing.md`).
 A note filed into a space kept in another repository (Move to wiki) moves as a page does: the space it enters says "Move the page … in from another space", the note's own repository "Move the page … to another space", the note's name in its own repository's commit alone, and Changes says no "Promote" for it; filed within its own repository it is one commit, "Promote … to …", as before.
 A note appended to a page of another space (Append to page, `file_note` with a page) is the note's move there, under one repository or several: asked first in the move's words (who will see it, who no longer will, the files it copies), refused as a move is where the uploads it shows can't be copied or either repository keeps no history, the uploads it shows copied into the space's as Move to wiki copies them; within one place it asks nothing.
 Into a space kept in another repository it lands as a move does: the page's repository says "Append a note to …" (the page, never the note), the note's "Append the note … to a page of another space" (the note, never the page); a stop between the two has the section on the page and the note still there, and the next start takes the note away; a note changed meanwhile is left, the append made and its answer naming the old copy. Within one repository it is one commit, "Append … to …", as before.
-**A page's history doesn't cross spaces.**
+**A page's history doesn't cross spaces**, when a page or folder moves.
 Its versions up to the move stay in the history of the space it left, under its old name, for that space's members;
 in the space it entered its history starts with the move, so nobody there reads what was written or removed before.
 The question says so ("its earlier versions stay with Dev").
+Sharing a private space and making a space private are no such move: the space's repository is renamed whole (A space's repository renamed whole), and its history goes with it.
+
+### A space's repository renamed whole
+
+In format 4, **Share…** of a private space and **Make private** of a made space rename the space's folder with its repository (`~/alice/garden` ↔ `garden`), so its history, its Deleted Pages, its uploads and its task files go along as they are, and nothing is copied (`renameSpace` in `go/internal/spaces/spacemove.go`).
+The space keeps its name: Share… asks none (its form has no name field), and its title and member list are asked as before.
+Share…'s question adds that its earlier versions and Deleted Pages go along, so the new members will see those too ("Its earlier versions and Deleted Pages go along: they will see those too."), and names your connections kept from your private pages that will see the space ("Your connections Claude, kept from your private pages, will see it too.").
+A private space whose file names a name ended private (B4's take-back) is refused as taken; tasks in no list refuse Share… as before.
+The operation writes its intent first, in `.zone/sequences/<id>/intent.json` (kind `space`), under the page lock, the task files' lock, the settings file's lock and `CommitMu` (in that order, the one order every writer takes them in); then renames the folder, writes the spaces' files (the made file with its one line in `.zone/spaces.log`, the private file taken away; for Make private the private file written and the made file ended), carries the task files' mark and the repository's line in `.zone/repos`, and swaps the settings in effect, all before any lock is let go.
+Then, in the space's own repository, one commit by you ("Share this space", "Make this space private") points its pages' and tasks' own addresses of the space at its new place and sets its lists' owners (Share…: you, for each list the private space had, its tasks shared by you; Make private: none, its tasks no one's to do or follow).
+Then the links elsewhere follow as a move's do (What a move does to links): only in places whose readers all see the new place (your own private spaces; the made space's members' where every reader is one), in a commit of Zonewiki's per place; an upload's absolute address (`/uploads/garden/x.png`) and a list's address (`[[tasks: list=garden/todo]]`, `/tasks?list=garden/todo`, `private/garden/todo`) follow with them, each written as that place writes it; everywhere else they keep the old address.
+Watches of its pages and follows of its lists go with it for who still sees it there; anyone else's are let go.
+While the rename runs, a reader of the old place finds no page, never another's; a write in the space, or one that would make a store under either name, is refused, nothing written: "A space this change writes in is being shared or made private right now: nothing was written. Try again in a moment." (`pagefiles.SpaceMoving`).
+A stop after the intent is finished by the next start, before it serves anyone, from the step it reached (`FinishSpaceMove`): the rename and the spaces' files, then the space's own commit, then the links elsewhere; the intent is removed only once nothing was left, so a link it couldn't write (a file that can't be read, a landing refused) keeps it, and the next start tries again.
+Old commit messages that name the old place are shown as Zonewiki's words to whoever doesn't see it, as any commit's are, and a move's earlier pairing in `.zone/moves` that names it reads as no pair.
 
 ### What a move does to links
 

@@ -184,11 +184,13 @@ The full rules: [Private spaces](../spec/spaces.md#what-a-private-space-is).
 When a private space is ready for others, turn it into a space with others:
 
 1. Under its **Manage…**, click **Share…**.
-2. Give the new space's name, its title and who else is in it, as under **Make a space**, and click **Share…**.
+2. Give its title and who else is in it, as under **Make a space**, and click **Share…**. It keeps its name.
 3. Zonewiki says who will see its pages and which task lists go along; click **Yes, do it**.
 
-The pages and their task lists move to `spaces/<name>/`, and you own the new space.
-Links to the pages follow, and the files they show are copied along.
+The space, with its pages, uploads and task lists, becomes the space `<name>`, and you own it.
+Its history goes along: the new members also see its earlier versions and deleted pages.
+Links to it on your own pages follow, so do the addresses of its files and lists.
+While it is being shared, a change in it is refused for a moment ("Try again in a moment").
 Links on them to the rest of your Private lead nowhere for the others.
 A guide in the folder (`AGENTS.md`, `CLAUDE.md`) would steer every member's assistant, so move or delete it first.
 
@@ -262,9 +264,9 @@ The full rules: [A space ended](../spec/spaces.md#a-space-ended).
 It works only while the member list names you alone, as owner (not a group, `everyone` or `admins`); otherwise it says what to change first.
 
 Zonewiki asks first, naming the task lists that move.
-Then the pages move to `spaces/~/<you>/<name>/` with their links, the task lists move with their tasks, comments and history, and the space ends.
+Then the space, with its pages, uploads, history and task lists, becomes your private space `<name>`, and the space ends.
+Links to it on your own private pages follow; on pages others read they keep the old address, which leads them nowhere.
 In the private space nobody else is assigned to or follows those tasks.
-Uploaded files its pages don't show are deleted with the space.
 
 > [!WARNING]
 > A space made private can't be restored, not even by an admin.
