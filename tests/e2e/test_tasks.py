@@ -529,8 +529,8 @@ def test_a_save_keeps_the_view_a_box_names_no_drawn_tab_by(page, wiki):
     and a Save that leaves Opens on alone leaves it in the page."""
     tabs_edit_mine(page, [{"name": "Backlog", "open": "1"}, {"name": "Soon", "filter": "by:today"}])
     for name, box in (("board", "list=mine view=Soon"), ("other", "view=Gone")):
-        wiki.write(name, f"# Board\n\n[[tasks: {box}]]\n")
-        page.goto(f"/page/{name}")
+        wiki.write(f"main/{name}", f"# Board\n\n[[tasks: {box}]]\n")
+        page.goto(f"/page/main/{name}")
         open_list_settings(page)
         dialog = page.locator("#task-settings-modal")
         written = box.split("view=")[1]
@@ -7211,7 +7211,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     page.goto("/tasks?list=shop&view=open&group=none")
     expect(page.locator(".task-item")).to_have_count(0)                # a tag of that name is a tag: the list starts empty
     assert '{"name": "shop", "owners": ["tester"], "tabs": [' in (wiki.root / layout.lists_file()).read_text()   # its set, Open alone
-    assert not (wiki.root / "lists").exists()                          # a list is no page
+    assert not (wiki.root / "main/lists").exists()                          # a list is no page
     # On a list the menu has its actions too; the same name again is refused in the dialog.
     page.locator(".page-header .page-menu-btn").click()
     expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
