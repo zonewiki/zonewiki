@@ -1,14 +1,13 @@
 """zonewiki format through the binary (The switch to format 4 in
 docs/spec/deployment.md): a wiki in format 3 with spaces (a renamed one,
 a private one), uploads, tasks, a draft and a watch made one repository
-per space; a run killed in its switch and taken on by the next; --abort
-before the switch and after it; and the release before format 4 (this
-build's start: store.WikiFormat is 3 until step 6e) refusing the
-formatted wiki and the tombstoned one.
+per space, and served; a run killed in its switch and taken on by the
+next; --abort before the switch and after it; and the start refusing the
+wiki in format 3 and the tombstoned one.
 
-Who sees what is checked before the run through the server, and after it
-by each page's space and that space's member list: no release serves
-format 4 before 6e, which serves it and can ask the server then."""
+Who sees what is asked of the server after the run (READERS): this
+release serves no wiki in format 3, so what each user could open in it is
+written out, by the spaces' member lists."""
 
 import datetime
 import json
@@ -23,6 +22,7 @@ import pytest
 from tests import goserver, settings
 from tests.conftest import HOST
 from tests.goserver import REPO, GoClient, binary
+from tests.oldwiki import old_wiki, old_wiki_files, old_wiki_git
 from tests.test_upgrade import write_connections
 
 USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol")}
@@ -42,17 +42,14 @@ UPLOADS = {
 # Each space's file in .zone/spaces/, and its name after the run (ops renamed).
 SPACES = {"dev": ("members = alice:owns, bob\n", "dev"), "ops": ("members = carol:owns\n", "operations"),
           "~alice/diary": ("title = Diary\n", "~alice/diary")}
+# Who opens each page, by its path in format 3: dev is alice's and bob's, ops carol's, a user's spaces the user's alone.
+READERS = {"index.md": {"alice", "bob", "carol"}, "spaces/dev/roadmap.md": {"alice", "bob"}, "spaces/ops/notes.md": {"carol"},
+           "spaces/~/alice/plan.md": {"alice"}, "spaces/~/alice/diary/day.md": {"alice"}}
 RENAME = ("--rename", "ops=operations")
-NEWER = "the wiki's files are in format 4 (.zone-format), which a newer Zonewiki wrote"
 # What a start says of a switch cut off (store.FormatCutOffIn), before
 # it reads the format: the tombstone beside a journal.
 CUT_OFF = "a format of the wiki was cut off in its switch"
 ARCHIVE = Path(".zone/archive/format-3")
-
-
-def format_git(wiki, *args):
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
-                          env=settings.GIT_ENV).stdout.strip()
 
 
 def format_cmd(*args, exe=None, env=None):
@@ -68,7 +65,7 @@ def format_cmd(*args, exe=None, env=None):
 
 def format_start():
     """The binary started on the tests' wiki, its settings file as it is
-    (unlike test_upgrade's run, which writes it first): its exit, stdout
+    (the run's, never written here): its exit, stdout
     and stderr for a start that stops; one that serves is ended at once
     (" listening on " in its stdout)."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
@@ -101,79 +98,63 @@ def format_sign_in(client, name):
 
 
 @pytest.fixture()
-def format_users(monkeypatch):
-    """alice (an admin), bob and carol from the wiki's first start on."""
+def wiki(monkeypatch, tmp_path_factory):
+    """A stopped wiki in format 3, of alice (an admin), bob and carol:
+    PAGES and UPLOADS committed, a task in alice's Inbox, SPACES' files and
+    the main space's; bob watches dev's roadmap, alice left a draft of it,
+    and a connection of bob's is limited to dev."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
-
-
-@pytest.fixture()
-def wiki(format_users, git_wiki_dir, monkeypatch, tmp_path_factory):
-    """A wiki in format 3: PAGES and UPLOADS committed, SPACES' files;
-    then, through the server, a task of alice's and bob's watch on dev's
-    roadmap; a draft alice left of it. Each user's view of each page
-    (readers) is noted on the wiki's folder as w.readers."""
-    w = git_wiki_dir
     files = {rel: text for rel, (text, _) in {**PAGES, **UPLOADS}.items()}
-    for rel, text in files.items():
-        (w / rel).parent.mkdir(parents=True, exist_ok=True)
-        (w / rel).write_text(text)
-    for name, (text, _) in SPACES.items():
-        (w / ".zone/spaces" / name).parent.mkdir(parents=True, exist_ok=True)
-        (w / ".zone/spaces" / name).write_text(text)
-    format_git(w, "add", "-A")
-    format_git(w, "commit", "-q", "-m", "The spaces")
-    (w / ".zone/drafts/alice/spaces/dev").mkdir(parents=True)
-    (w / ".zone/drafts/alice/spaces/dev/roadmap.json").write_text(json.dumps({
-        "content": PAGES["spaces/dev/roadmap.md"][0] + "\nMore.\n", "base": PAGES["spaces/dev/roadmap.md"][0],
-        "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}))
-    readers = {}
-    with GoClient(tmp_path_factory.mktemp("go") / "before.log") as c:
-        c.live.ensure()
-        for name in USERS:
-            format_sign_in(c, name)
-            for rel in PAGES:
-                readers[(name, rel)] = c.get(f"/page/{rel.removesuffix('.md')}", headers=HOST).status_code
-        format_sign_in(c, "alice")
-        assert c.post("/api/tasks", json={"title": "Call the bank"}, headers=HOST).status_code in (200, 201)
-        format_sign_in(c, "bob")
-        assert c.post("/watch", data={"page": "spaces/dev/roadmap"}, headers=HOST).status_code == 303
-    assert readers == {("alice", "index.md"): 200, ("alice", "spaces/dev/roadmap.md"): 200,
-                       ("alice", "spaces/ops/notes.md"): 404, ("alice", "spaces/~/alice/plan.md"): 200,
-                       ("alice", "spaces/~/alice/diary/day.md"): 200,
-                       ("bob", "index.md"): 200, ("bob", "spaces/dev/roadmap.md"): 200,
-                       ("bob", "spaces/ops/notes.md"): 404, ("bob", "spaces/~/alice/plan.md"): 404,
-                       ("bob", "spaces/~/alice/diary/day.md"): 404,
-                       ("carol", "index.md"): 200, ("carol", "spaces/dev/roadmap.md"): 404,
-                       ("carol", "spaces/ops/notes.md"): 200, ("carol", "spaces/~/alice/plan.md"): 404,
-                       ("carol", "spaces/~/alice/diary/day.md"): 404}, readers
+    files["spaces/~/alice/_tasks/tasks.json"] = json.dumps(
+        [{"id": "t1", "title": "Call the bank", "status": "todo", "created": "2026-01-01"}], indent=2) + "\n"
+    w = old_wiki(monkeypatch, tmp_path_factory.mktemp("format") / "wiki", files)
+    goserver.write_config(goserver.config_text())
+    state = {f"spaces/{name}": text for name, (text, _) in SPACES.items()} | {
+        "spaces/main": goserver.MAIN_SPACE, "watch/bob.json": json.dumps({"watch": {"spaces/dev/roadmap": 1767225600}}),
+        "drafts/alice/spaces/dev/roadmap.json": json.dumps({
+            "content": PAGES["spaces/dev/roadmap.md"][0] + "\nMore.\n", "base": PAGES["spaces/dev/roadmap.md"][0],
+            "at": datetime.datetime.now(datetime.timezone.utc).isoformat()})}
+    for rel, text in state.items():
+        (w / ".zone" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (w / ".zone" / rel).write_text(text)
     write_connections(w, [("dev-token", "bob", ["dev"])])   # a connection limited to a space the run doesn't rename,
-    grants = json.loads((w / ".zone/grants").read_text())    # as this release keeps the limit (spaces, not groups)
+    grants = json.loads((w / ".zone/grants").read_text())    # as format 3 keeps the limit (spaces, not groups)
     (w / ".zone/grants").write_text(json.dumps([{**{k: v for k, v in g.items() if k != "groups"}, "spaces": g["groups"]}
                                                 for g in grants]))
-    assert "[user alice]" in (w / ".zone/config").read_text()   # the settings file the servers left, read as it is from here on
     return w
 
 
-def format_files(root):
-    """Every file under root by its path, its bytes, outside git's folders
-    and without the locks a run takes (.zone/*.lock)."""
-    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*")
-            if p.is_file() and ".git" not in p.relative_to(root).parts and not p.name.endswith(".lock")}
+def format_seen(log):
+    """Who opens each page of the formatted wiki, asked of the server on
+    it, by the page's path in format 3 (as READERS); a page that doesn't
+    open answers 404, telling no one that it is there."""
+    seen = {}
+    with GoClient(log) as c:
+        c.live.ensure()
+        for name in USERS:
+            format_sign_in(c, name)
+            for rel, (text, new) in PAGES.items():
+                resp = c.get(f"/page/{new.removesuffix('.md')}", headers=HOST)
+                assert resp.status_code in (200, 404), (name, new, resp.status_code)
+                if resp.status_code == 200:
+                    assert f"<h1>{text.splitlines()[0].removeprefix('# ')}</h1>" in resp.get_data(as_text=True), new
+                    seen.setdefault(rel, set()).add(name)
+    return seen
 
 
 def format_snapshot(root):
     """A formatted wiki as two runs on copies of one wiki with one stage's
     journal (its time, so its first commits) make it alike: its files
-    (format_files), the time of spaces.log's lines masked (the run's own,
+    (old_wiki_files), the time of spaces.log's lines masked (the run's own,
     as it staged), and each repository by its head, its files' blobs (git
     ls-files -s) and its status."""
-    snap = format_files(root)
+    snap = old_wiki_files(root)
     if ".zone/spaces.log" in snap:
         snap[".zone/spaces.log"] = re.sub(rb'"at":"[^"]*"', b'"at":""', snap[".zone/spaces.log"])
     for git_dir in root.rglob(".git"):
         repo = git_dir.parent
-        snap[f"{repo.relative_to(root).as_posix()} repo"] = tuple(format_git(repo, *args) for args in (
+        snap[f"{repo.relative_to(root).as_posix()} repo"] = tuple(old_wiki_git(repo, *args) for args in (
             ("rev-parse", "HEAD"), ("ls-files", "-s"), ("status", "--porcelain")))
     return snap
 
@@ -210,18 +191,19 @@ def format_is(wiki):
     return (now if now.is_file() else wiki / ".zone-format").read_text()
 
 
-def test_format_whole_wiki(wiki):
+def test_format_whole_wiki(wiki, tmp_path_factory):
     """The run lays each page and upload out in its space's repository
     (one commit, clean), its links and upload links rewritten to resolve
     there; each space keeps its member list under its new name, so its
     pages keep their readers; alice's task, bob's watch and alice's draft
     follow their pages; the settings file, the connections and the other
     files the run keeps are byte for byte as they were; the old history,
-    tree and .zone are in the archive, byte for byte; --status says format 4 with no journal."""
-    tree = {rel: b for rel, b in format_files(wiki).items() if not rel.startswith(".zone/") and rel != ".zone-format"}
-    state = {rel: b for rel, b in format_files(wiki).items()
+    tree and .zone are in the archive, byte for byte; --status says format 4 with
+    no journal; and the start serves it, each page to its readers and no one else."""
+    tree = {rel: b for rel, b in old_wiki_files(wiki).items() if not rel.startswith(".zone/")}
+    state = {rel: b for rel, b in old_wiki_files(wiki).items()
              if rel.startswith(".zone/") and not rel.startswith((".zone/index/", ".zone/tmp/"))}
-    head = format_git(wiki, "rev-parse", "HEAD")
+    head = old_wiki_git(wiki, "rev-parse", "HEAD")
     code, out, err = format_cmd("--json", *RENAME)
     assert code == 0 and json.loads(out)["result"] == "formatted", (out, err)
     assert format_is(wiki) == "4\n" and not (wiki / ".git").exists() and not (wiki / "spaces").exists()
@@ -237,7 +219,7 @@ def test_format_whole_wiki(wiki):
         assert (wiki / ".zone/spaces" / new).read_text() == text, new
     assert (wiki / ".zone/spaces/main").read_text() == goserver.MAIN_SPACE and not (wiki / ".zone/spaces/ops").exists()
     for repo in ("main", "dev", "operations", "~/alice/home", "~/alice/diary", "~/bob/home", "~/carol/home"):
-        assert format_git(wiki / repo, "rev-list", "--count", "HEAD") == "1" and format_git(wiki / repo, "status", "--porcelain") == "", repo
+        assert old_wiki_git(wiki / repo, "rev-list", "--count", "HEAD") == "1" and old_wiki_git(wiki / repo, "status", "--porcelain") == "", repo
     assert "Call the bank" in (wiki / "~/alice/home/_tasks/tasks.json").read_text()
     watch = (wiki / ".zone/watch/bob.json").read_text()
     assert "dev/roadmap" in watch and "spaces/dev" not in watch, watch
@@ -245,12 +227,12 @@ def test_format_whole_wiki(wiki):
     assert draft["content"] == (wiki / "dev/roadmap.md").read_text() + "\nMore.\n", draft
     assert not (wiki / ".zone/drafts/alice/spaces").exists()
     archived = wiki / ARCHIVE
-    assert format_files(archived / "tree") == tree
-    assert {f".zone/{rel}": b for rel, b in format_files(archived / "state").items()} == state
-    assert format_git(wiki, "--git-dir", str(archived / "git"), "rev-parse", "HEAD") == head
-    assert "The spaces" in format_git(wiki, "--git-dir", str(archived / "git"), "log", "--format=%s")
-    format_git(wiki, "--git-dir", str(archived / "git"), "fsck", "--no-progress")
-    live = format_files(wiki)
+    assert old_wiki_files(archived / "tree") == tree
+    assert {f".zone/{rel}": b for rel, b in old_wiki_files(archived / "state").items()} == state
+    assert old_wiki_git(wiki, "--git-dir", str(archived / "git"), "rev-parse", "HEAD") == head
+    assert "An earlier wiki" in old_wiki_git(wiki, "--git-dir", str(archived / "git"), "log", "--format=%s")
+    old_wiki_git(wiki, "--git-dir", str(archived / "git"), "fsck", "--no-progress")
+    live = old_wiki_files(wiki)
     rewritten = (".zone/watch/", ".zone/drafts/", ".zone/spaces/ops", ".zone/tasks-checked", ".zone/spaces.log", ".zone/grants")
     kept = {rel: b for rel, b in state.items() if not rel.startswith(rewritten)}
     assert {".zone/config", ".zone/secret_key"} <= kept.keys()
@@ -261,6 +243,7 @@ def test_format_whole_wiki(wiki):
     assert live[".zone/spaces.log"].startswith(state.get(".zone/spaces.log", b""))
     code, out, err = format_cmd("--status", "--json")
     assert code == 0 and json.loads(out) == {"format": 4, "journal": "none"}, (out, err)
+    assert format_seen(tmp_path_factory.mktemp("go") / "after.log") == READERS
 
 
 def test_format_killed_then_resumed(wiki, format_faultpoints, monkeypatch, tmp_path_factory):
@@ -279,9 +262,9 @@ def test_format_killed_then_resumed(wiki, format_faultpoints, monkeypatch, tmp_p
     assert len([e for e in (cut / ARCHIVE / "tree").iterdir()]) == 1, "the first root entry is not moved yet"
     code, out, err = format_start()
     assert code != 0 and CUT_OFF in err and "run zonewiki format again" in err, err
-    before = format_files(cut)
+    before = old_wiki_files(cut)
     code, out, err = format_cmd("--abort")
-    assert code == 3 and "refused: format:" in err and format_files(cut) == before, (out, err)
+    assert code == 3 and "refused: format:" in err and old_wiki_files(cut) == before, (out, err)
     code, out, err = format_cmd("--status")
     assert code == 5 and "format 4" in out, (out, err)
     code, out, err = format_cmd(*RENAME)
@@ -296,33 +279,36 @@ def test_format_abort_before_switch_restores(wiki, format_faultpoints, monkeypat
     """Killed while it stages, the wiki is the old one with a stage and a
     journal beside it; --abort removes them, every file as it was, the
     repository too (its head, status and fsck: the wiki was committed, so
-    the run made no commit of leftovers), and the wiki starts."""
-    pristine = format_files(wiki)
-    git_was = [format_git(wiki, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))]
+    the run made no commit of leftovers), and the wiki is one in format 3
+    again: the start refuses it, writing nothing, and sends it to zonewiki
+    format, which takes it on."""
+    pristine = old_wiki_files(wiki)
+    git_was = [old_wiki_git(wiki, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))]
     cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory,
                          lambda copy, at: (copy / ".zone/format-journal.json").exists() and format_is(copy) == "3\n"
                          and (copy / ".zone/format-stage").exists())
     code, out, err = format_cmd("--abort")
     assert code == 0 and "aborted" in out, (out, err)
-    assert format_files(cut) == pristine
-    assert [format_git(cut, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))] == git_was
-    format_git(cut, "fsck", "--no-progress")
+    assert old_wiki_files(cut) == pristine
+    assert [old_wiki_git(cut, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))] == git_was
+    old_wiki_git(cut, "fsck", "--no-progress")
     code, out, err = format_start()
-    assert " listening on " in out, (code, out, err)
+    assert code != 0 and "are in format 3" in err and "then run zonewiki format" in err, (code, out, err)
+    assert old_wiki_files(cut) == pristine
+    code, out, err = format_cmd(*RENAME)
+    assert code == 0 and format_is(cut) == "4\n", (out, err)
 
 
-def test_previous_release_refuses_formatted_wiki(wiki, format_faultpoints, monkeypatch, tmp_path_factory):
-    """The release before format 4 (this build's start) refuses the
-    formatted wiki with its newer-Zonewiki words, and one a kill cut off
-    right after its tombstone, the journal still saying stage (the cut of
-    test_format_killed_then_resumed is one with the journal saying
-    switch), as a switch cut off, sending it to zonewiki format."""
+def test_a_format_cut_off_at_its_tombstone_is_refused_at_the_start(wiki, format_faultpoints, monkeypatch, tmp_path_factory):
+    """A wiki whose format a kill cut off right after its tombstone, the
+    journal still saying stage (the cut of test_format_killed_then_resumed
+    is one with the journal saying switch), says format 4 and isn't yet:
+    the start refuses it as a switch cut off, changing nothing, and sends
+    it to zonewiki format."""
     cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory,
                          lambda copy, at: format_is(copy) == "4\n")
     assert json.loads((cut / ".zone/format-journal.json").read_text())["step"] == "stage"
+    before = old_wiki_files(cut)
     code, out, err = format_start()
     assert code != 0 and CUT_OFF in err and "run zonewiki format again" in err, err
-    monkeypatch.setattr(settings, "ZONE_DATA", wiki)
-    assert format_cmd(*RENAME)[0] == 0
-    code, out, err = format_start()
-    assert code != 0 and NEWER in err, err
+    assert old_wiki_files(cut) == before
