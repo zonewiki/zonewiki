@@ -411,7 +411,7 @@ class TestViewPage:
     def test_page_view_has_side_columns(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n\n## Beds\n\nSoil.\n\n### Roses\n\nRed.\n\n## Paths\n")
         write_page(wiki_dir, "main/plans", "# Plans\n\nSee [[Garden]].\n")
-        client.post("/api/tasks", json={"title": "Weed the [[garden]]"})
+        client.post("/api/tasks", json={"title": "Weed the [[/main/garden]]"})
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         assert '<main class="wide">' in body
         grid = body.split('<div class="page-grid">', 1)[1]
@@ -427,7 +427,7 @@ class TestViewPage:
             assert f'<section class="backlinks" id="{sid}">' in foot
             assert f'<section class="backlinks" data-id="{sid}">' in right
         assert ' id="' not in right.split("</aside>", 1)[0]
-        assert "Plans" in right and "Weed the garden" in right
+        assert "Plans" in right and "Weed the /main/garden" in right
 
     def test_side_toc_from_three_headings(self, client, wiki_dir):
         # A long page gets "On this page": its ## and ### headings, links in
@@ -451,7 +451,7 @@ class TestViewPage:
             "# Garden\n\n"
             '<h2 id="raw"><<a>form method="post" action="/delete/main/index"><<a>button>x</h2>\n'
             '<h3 id="meta"><<a>meta http-equiv="refresh" content="0;url=https://evil.example/"></h3>\n'
-            '<h3 id="frame"><iframe src<a>doc="&lt;form&gt;"></iframe><<a>link rel="main/dns-prefetch" href="//evil.example"></h3>\n\n'
+            '<h3 id="frame"><iframe src<a>doc="&lt;form&gt;"></iframe><<a>link rel="dns-prefetch" href="//evil.example"></h3>\n\n'
             "## Beds <b>bold</b> <<a>form> and `<form>`\n\n"
             "## *Soil* ~~sand~~ $x^2$ [link](/page/main/x) ![img](/i.png) <https://a.example>\n\n"
             f"### Plan [[task:{tid}]]\n"))
@@ -677,28 +677,28 @@ class TestDidYouMean:
 
     def test_a_missing_link_names_the_page_it_is_on(self, client, wiki):
         body = client.get("/page/main/plans", headers=HOST).data.decode()
-        assert '<a href="/page/main/foo?on=plans" class="wikilink wikilink-missing">Foo</a>' in body
-        assert 'href="/page/main/foo?on=plans#beds"' in body
-        resp = client.get("/page/main/foo?on=plans", headers=HOST)
-        assert resp.status_code == 302 and resp.headers["Location"] == "/edit/main/foo?on=plans"
+        assert '<a href="/page/main/foo?on=main%2Fplans" class="wikilink wikilink-missing">Foo</a>' in body
+        assert 'href="/page/main/foo?on=main%2Fplans#beds"' in body
+        resp = client.get("/page/main/foo?on=main%2Fplans", headers=HOST)
+        assert resp.status_code == 302 and resp.headers["Location"] == "/edit/main/foo?on=main%2Fplans"
         assert client.get("/page/main/foo?on=..%2Fx", headers=HOST).headers["Location"] == "/edit/main/foo"   # not a slug: dropped
 
     def test_the_editor_offers_the_page_of_that_name(self, client, wiki):
-        body = client.get("/edit/main/foo?on=plans", headers=HOST).data.decode()
-        assert 'id="same-name-banner"' in body and "<code>journal/foo</code>" in body
-        assert 'action="/relink"' in body and 'name="target" value="journal/foo"' in body
+        body = client.get("/edit/main/foo?on=main%2Fplans", headers=HOST).data.decode()
+        assert 'id="same-name-banner"' in body and "<code>main/journal/foo</code>" in body
+        assert 'action="/relink"' in body and 'name="target" value="main/journal/foo"' in body
         # No page it came from, a page without that link, a page that isn't there: nothing offered.
-        for url in ("/edit/main/foo", "/edit/main/foo?on=index", "/edit/main/foo?on=nowhere", "/edit/main/bar?on=plans", "/edit/main/journal/foo?on=plans"):
+        for url in ("/edit/main/foo", "/edit/main/foo?on=main%2Findex", "/edit/main/foo?on=main%2Fnowhere", "/edit/main/bar?on=main%2Fplans", "/edit/main/journal/foo?on=main%2Fplans"):
             assert "same-name-banner" not in client.get(url, headers=HOST).data.decode(), url
 
     def test_several_pages_of_the_name_are_each_offered(self, client, wiki):
         write_page(wiki, "main/archive/foo", "# Old foo\n")
-        body = client.get("/edit/main/foo?on=plans", headers=HOST).data.decode()
-        assert 'value="archive/foo"' in body and 'value="journal/foo"' in body
-        assert body.index('value="archive/foo"') < body.index('value="journal/foo"')
+        body = client.get("/edit/main/foo?on=main%2Fplans", headers=HOST).data.decode()
+        assert 'value="main/archive/foo"' in body and 'value="main/journal/foo"' in body
+        assert body.index('value="main/archive/foo"') < body.index('value="main/journal/foo"')
 
     def test_relink_points_every_link_there_and_opens_it(self, client, wiki):
-        resp = client.post("/relink", data={"slug": "foo", "on": "plans", "target": "journal/foo"}, headers=HOST)
+        resp = client.post("/relink", data={"slug": "main/foo", "on": "main/plans", "target": "main/journal/foo"}, headers=HOST)
         assert resp.status_code == 303 and resp.headers["Location"] == "/page/main/journal/foo"
         text = (wiki / "main/plans.md").read_text()
         # The words stay; a section and a label are kept; code isn't a link.
@@ -706,22 +706,22 @@ class TestDidYouMean:
                         "[[journal/foo|the foo]] and [[bar]]\n"), text
         log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=wiki / layout.MAIN, capture_output=True, text=True,
                              env=settings.GIT_ENV).stdout.strip()
-        assert log == "Link to journal/foo on plans"
+        assert log == "Link to main/journal/foo on main/plans"
         assert not (wiki / "main/foo.md").exists()
         # Done: no link to point any more, so it is refused and nothing is written.
-        again = client.post("/relink", data={"slug": "foo", "on": "plans", "target": "journal/foo"}, headers=HOST)
+        again = client.post("/relink", data={"slug": "main/foo", "on": "main/plans", "target": "main/journal/foo"}, headers=HOST)
         assert again.status_code == 400 and (wiki / "main/plans.md").read_text() == text
 
     def test_relink_only_to_a_page_of_that_name(self, client, wiki):
         write_page(wiki, "main/other", "# Other\n")
         before = (wiki / "main/plans.md").read_text()
-        for target in ("other", "journal/nope", "foo"):
-            resp = client.post("/relink", data={"slug": "foo", "on": "plans", "target": target}, headers=HOST)
+        for target in ("main/other", "main/journal/nope", "main/foo"):
+            resp = client.post("/relink", data={"slug": "main/foo", "on": "main/plans", "target": target}, headers=HOST)
             assert resp.status_code == 400, target
         # A page that is there isn't missing: its links aren't moved.
         write_page(wiki, "main/bar", "# Bar\n")
         write_page(wiki, "main/x/bar", "# Bar too\n")
-        assert client.post("/relink", data={"slug": "bar", "on": "plans", "target": "x/bar"}, headers=HOST).status_code == 400
+        assert client.post("/relink", data={"slug": "main/bar", "on": "main/plans", "target": "main/x/bar"}, headers=HOST).status_code == 400
         assert (wiki / "main/plans.md").read_text() == before
 
 
@@ -939,7 +939,7 @@ class TestMergeOnSave:
         assert resp.get_json() == {"set_aside": True} and page.read_text() == theirs
         log = subprocess.run(["git", "log", "--format=%s", "-3"], cwd=page.parent, capture_output=True,
                              text=True).stdout.splitlines()
-        assert log == ["Reload plans", "Set aside an edit of plans", "Save plans"]
+        assert log == ["Reload main/plans", "Set aside an edit of main/plans", "Save main/plans"]
         shown = subprocess.run(["git", "show", "HEAD~1:plans.md"], cwd=page.parent, capture_output=True, text=True)
         assert "First, B." in shown.stdout
 
@@ -1112,7 +1112,7 @@ class TestRenamePage:
 
     def test_rename_moves_file(self, client, wiki_dir):
         write_page(wiki_dir, "main/old-name", "# Old Name\n\ncontent\n")
-        resp = client.post("/rename/main/old-name", data={"new_name": "new-name"}, headers=HOST)
+        resp = client.post("/rename/main/old-name", data={"new_name": "main/new-name"}, headers=HOST)
         assert resp.status_code in (301, 302)
         assert (wiki_dir / "main/new-name.md").exists()
         assert not (wiki_dir / "main/old-name.md").exists()
@@ -1120,12 +1120,12 @@ class TestRenamePage:
     def test_rename_updates_wikilinks_in_other_pages(self, client, wiki_dir):
         write_page(wiki_dir, "main/old-slug", "# Old Slug\n\ncontent\n")
         ref = write_page(wiki_dir, "main/referencing", "# Ref\n\nSee [[old-slug]].\n")
-        client.post("/rename/main/old-slug", data={"new_name": "new-slug"}, headers=HOST)
+        client.post("/rename/main/old-slug", data={"new_name": "main/new-slug"}, headers=HOST)
         assert "[[new-slug]]" in ref.read_text(encoding="utf-8")
         assert "[[old-slug]]" not in ref.read_text(encoding="utf-8")
 
     def test_rename_index_returns_400(self, client):
-        resp = client.post("/rename/main/index", data={"new_name": "homepage"}, headers=HOST)
+        resp = client.post("/rename/main/index", data={"new_name": "main/homepage"}, headers=HOST)
         assert resp.status_code == 400
 
     def test_rename_from_the_editor_returns_to_the_editor(self, client, wiki_dir):
@@ -1134,38 +1134,38 @@ class TestRenamePage:
         # goes on in the editor, under the new name.
         write_page(wiki_dir, "main/page-a", "# A\n\ncontent\n")
         write_page(wiki_dir, "main/page-b", "# B\n\ncontent\n")
-        resp = client.post("/rename/main/page-a", data={"new_name": "page-b", "from": "edit"}, headers=HOST)
-        assert resp.status_code in (301, 302) and resp.headers["Location"] == "/edit/main/page-a?rename_name=page-b"
+        resp = client.post("/rename/main/page-a", data={"new_name": "main/page-b", "from": "edit"}, headers=HOST)
+        assert resp.status_code in (301, 302) and resp.headers["Location"] == "/edit/main/page-a?rename_name=main/page-b"
         body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
         assert '<dialog id="page-rename-dialog" class="modal" data-open>' in body
-        assert 'A page named "page-b" already exists' in html.unescape(body)
-        resp = client.post("/rename/main/page-a", data={"new_name": "page-a", "from": "edit"}, headers=HOST)
+        assert 'A page named "main/page-b" already exists' in html.unescape(body)
+        resp = client.post("/rename/main/page-a", data={"new_name": "main/page-a", "from": "edit"}, headers=HOST)
         assert resp.headers["Location"] == "/edit/main/page-a"
-        resp = client.post("/rename/main/page-a", data={"new_name": "page-c", "from": "edit"}, headers=HOST)
+        resp = client.post("/rename/main/page-a", data={"new_name": "main/page-c", "from": "edit"}, headers=HOST)
         assert resp.headers["Location"] == "/edit/main/page-c"
         # Without from=edit: the page view's.
-        resp = client.post("/rename/main/page-c", data={"new_name": "page-b"}, headers=HOST)
-        assert resp.headers["Location"] == "/page/main/page-c?rename_name=page-b"
+        resp = client.post("/rename/main/page-c", data={"new_name": "main/page-b"}, headers=HOST)
+        assert resp.headers["Location"] == "/page/main/page-c?rename_name=main/page-b"
 
     def test_rename_from_page_view_returns_to_the_page(self, client, wiki_dir):
         # The page view's ⋯ menu renames through a dialog (from=page): an
         # error, or no change, goes back to the page view, not the editor.
         write_page(wiki_dir, "main/page-a", "# A\n")
         write_page(wiki_dir, "main/page-b", "# B\n")
-        resp = client.post("/rename/main/page-a", data={"new_name": "page-b", "from": "page"}, headers=HOST)
-        assert resp.headers["Location"] == "/page/main/page-a?rename_name=page-b"
+        resp = client.post("/rename/main/page-a", data={"new_name": "main/page-b", "from": "page"}, headers=HOST)
+        assert resp.headers["Location"] == "/page/main/page-a?rename_name=main/page-b"
         body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
         assert '<dialog id="page-rename-dialog" class="modal" data-open>' in body
-        assert 'A page named "page-b" already exists' in html.unescape(body)
-        resp = client.post("/rename/main/page-a", data={"new_name": "page-a", "from": "page"}, headers=HOST)
+        assert 'A page named "main/page-b" already exists' in html.unescape(body)
+        resp = client.post("/rename/main/page-a", data={"new_name": "main/page-a", "from": "page"}, headers=HOST)
         assert resp.headers["Location"] == "/page/main/page-a"
-        resp = client.post("/rename/main/page-a", data={"new_name": "page-c", "from": "page"}, headers=HOST)
+        resp = client.post("/rename/main/page-a", data={"new_name": "main/page-c", "from": "page"}, headers=HOST)
         assert resp.headers["Location"] == "/page/main/page-c"
 
     def test_rename_updates_pipe_alias_wikilinks(self, client, wiki_dir):
         write_page(wiki_dir, "main/old-page", "# Old\n\ncontent\n")
         ref = write_page(wiki_dir, "main/source", "# Src\n\nSee [[old-page|My Label]].\n")
-        client.post("/rename/main/old-page", data={"new_name": "new-page"}, headers=HOST)
+        client.post("/rename/main/old-page", data={"new_name": "main/new-page"}, headers=HOST)
         text = ref.read_text(encoding="utf-8")
         assert "[[new-page|My Label]]" in text
 
@@ -1226,8 +1226,8 @@ class TestApiPages:
         resp = client.get("/api/pages", headers=HOST)
         assert resp.status_code == 200
         slugs = resp.get_json()
-        assert "page-one" in slugs
-        assert "page-two" in slugs
+        assert "main/page-one" in slugs
+        assert "main/page-two" in slugs
 
     def test_returns_json_list(self, client):
         resp = client.get("/api/pages", headers=HOST)
@@ -1247,8 +1247,8 @@ class TestApiPagesList:
         assert resp.status_code == 200
         pages = resp.get_json()
         slugs = {p["slug"] for p in pages}
-        assert "listable" in slugs
-        page = next(p for p in pages if p["slug"] == "listable")
+        assert "main/listable" in slugs
+        page = next(p for p in pages if p["slug"] == "main/listable")
         assert page["title"] == "Listable Page"
         assert "mtime" in page
 
@@ -1269,7 +1269,7 @@ class TestApiPagesList:
         builtin = {p["title"]: p for p in pages if p.get("builtin")}
         assert {"Tasks", "Notes"} <= builtin.keys()
         assert builtin["Tasks"]["href"] == "/tasks"
-        assert not next(p for p in pages if p["slug"] == "aaa").get("builtin")
+        assert not next(p for p in pages if p["slug"] == "main/aaa").get("builtin")
         assert builtin["Import pages"]["href"] == "/import"   # for who may write (test_import.py: not a viewer)
 
 
@@ -1282,10 +1282,10 @@ class TestIterPages:
                                       "a/.hidden/n", "a/../.leaf/n", "a/../.zone/n"])
     def test_pages_in_skipped_folders_are_not_served(self, client, wiki_dir, slug):
         """What iter_pages skips no route reads or writes, even by direct URL."""
-        path = wiki_dir / (slug.replace("a/../", "") + ".md")
+        path = wiki_dir / layout.MAIN / (slug.replace("a/../", "") + ".md")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# secret\n\nhidden_token_q\n", encoding="utf-8")
-        for url in (f"/page/{slug}", f"/edit/{slug}", f"/api/page-preview/{slug}"):
+        for url in (f"/page/main/{slug}", f"/edit/main/{slug}", f"/api/page-preview/main/{slug}"):
             resp = client.get(url, headers=HOST)
             assert b"hidden_token_q" not in resp.data and resp.status_code in (400, 404), url
         resp = client.post(f"/api/save/{slug}", data={"content": "# x\n"}, headers=HOST)
@@ -1299,7 +1299,7 @@ class TestSearch:
         resp = client.get("/api/search?q=unique_token_xyz", headers=HOST)
         assert resp.status_code == 200
         results = resp.get_json()
-        assert any(r["slug"] == "searchable" for r in results)
+        assert any(r["slug"] == "main/searchable" for r in results)
 
     def test_result_links_to_the_matching_section(self, client, wiki_dir):
         write_page(wiki_dir, "main/long", "# Long notes\n\nIntro.\n\n## Setup\n\nInstall it.\n\n"
@@ -1335,7 +1335,7 @@ class TestSearch:
         write_page(wiki_dir, "main/near", "# Near\n\nThe push to git happened.\n")
         write_page(wiki_dir, "main/exact", "# Exact\n\nWe git push daily.\n")
         slugs = [r["slug"] for r in client.get('/api/search?q="git push"', headers=HOST).get_json()]
-        assert slugs == ["exact"]
+        assert slugs == ["main/exact"]
 
     def test_phrase_marked_in_excerpt(self, client, wiki_dir):
         write_page(wiki_dir, "main/trip", "# Trip\n\nTwo weeks of holiday in Italy.\n")
@@ -1346,7 +1346,7 @@ class TestSearch:
         write_page(wiki_dir, "main/a", "# A\n\ngit and docker.\n")
         write_page(wiki_dir, "main/b", "# B\n\ngit only.\n")
         slugs = [r["slug"] for r in client.get("/api/search?q=git+-dockers", headers=HOST).get_json()]
-        assert slugs == ["b"]
+        assert slugs == ["main/b"]
 
     def test_tag_filter_pages_and_tasks(self, client, wiki_dir):
         write_page(wiki_dir, "main/tagged", "---\ntags: [Leaf, ui]\n---\n# Tagged\n\nThe date picker.\n")
@@ -1361,7 +1361,7 @@ class TestSearch:
     def test_tag_only_query(self, client, wiki_dir):
         write_page(wiki_dir, "main/tagged", "---\ntags: leaf\n---\n# Tagged\n\nNotes.\n")
         write_page(wiki_dir, "main/mentions", "# Mentions\n\nA leaf fell.\n")
-        assert [r["slug"] for r in client.get("/api/search?q=%23leaf", headers=HOST).get_json()] == ["tagged"]
+        assert [r["slug"] for r in client.get("/api/search?q=%23leaf", headers=HOST).get_json()] == ["main/tagged"]
 
     def test_only_exclusions_find_nothing(self, client, wiki_dir):
         write_page(wiki_dir, "main/a", "# A\n\ngit.\n")
@@ -1374,14 +1374,14 @@ class TestSearch:
         write_page(wiki_dir, "main/situation", "# Situation\n\n## Context\n\nCalm.\n\n"
                                           "## The ask\n\nThen Alex   again pushed back.\n")
         results = client.get("/api/search?q=alex+again", headers=HOST).get_json()
-        assert [r["slug"] for r in results] == ["situation", "prep"]
+        assert [r["slug"] for r in results] == ["main/situation", "main/prep"]
         assert results[0]["href"] == "/page/main/situation?hl=Alex+again#the-ask"
         assert "<mark>Alex   again</mark>" in results[0]["excerpt"]
 
     def test_single_word_has_no_phrase_boost(self, client, wiki_dir):
         write_page(wiki_dir, "main/once", "# Once\n\nzebra.\n")
         write_page(wiki_dir, "main/often", "# Zebra\n\nzebra zebra.\n")
-        assert client.get("/api/search?q=zebra", headers=HOST).get_json()[0]["slug"] == "often"
+        assert client.get("/api/search?q=zebra", headers=HOST).get_json()[0]["slug"] == "main/often"
 
     def test_unlinked_only(self, client, wiki_dir):
         write_page(wiki_dir, "main/hub", "# Hub\n\nSee [[linked]]. Zebra.\n")
@@ -1391,7 +1391,7 @@ class TestSearch:
         all_ = {r["title"] for r in client.get("/api/search?q=zebra", headers=HOST).get_json()}
         assert all_ == {"Hub", "Linked", "Orphan", "[Task] Zebra task"}
         only = [r["slug"] for r in client.get("/api/search?q=zebra&unlinked=1", headers=HOST).get_json()]
-        assert sorted(only) == ["hub", "orphan"]   # nothing links to hub either; no tasks
+        assert sorted(only) == ["main/hub", "main/orphan"]   # nothing links to hub either; no tasks
 
     def test_result_meta_tells_alike_titles_apart(self, client, wiki_dir):
         import os
@@ -1403,7 +1403,7 @@ class TestSearch:
         done = client.post("/api/tasks", json={"title": "quokka done", "list": "zoo"}, headers=HOST).get_json()
         client.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST)
         meta = {r["title"]: r["meta"] for r in client.get("/api/search?q=quokka", headers=HOST).get_json()}
-        assert meta["Alex Debrief"] == "conversations/2026-07-08_alex · edited 2001-09-09"
+        assert meta["Alex Debrief"] == "main/conversations/2026-07-08_alex · edited 2001-09-09"
         assert meta["Quokka"].startswith("edited 20")
         assert meta["[Task] quokka open"] == "🔒 Tasks · open"   # tester's Inbox, private
         assert re.fullmatch(r"Tasks › zoo · done \d{4}-\d\d-\d\d", meta["[Task] quokka done"])
@@ -1448,22 +1448,22 @@ class TestSearch:
     def test_date_filters(self, client, wiki_dir):
         import os
         for slug, day in [("july", 1_783_000_000), ("sept", 1_789_000_000), ("oct", 1_791_000_000)]:
-            os.utime(write_page(wiki_dir, slug, f"# {slug}\n\nyak notes\n"), (day, day))
+            os.utime(write_page(wiki_dir, layout.page(layout.MAIN, slug), f"# {slug}\n\nyak notes\n"), (day, day))
         # july: 2026-07-02, sept: 2026-09-10, oct: 2026-10-02 (UTC; any zone keeps the months)
         slugs = lambda q: sorted(r["slug"] for r in client.get(  # noqa: E731
             "/api/search", query_string={"q": q}, headers=HOST).get_json())
-        assert slugs("yak edited:2026-09") == ["sept"]
-        assert slugs("yak after:2026-09") == ["oct", "sept"]
-        assert slugs("yak before:2026-09") == ["july"]
-        assert slugs("yak -edited:2026-09") == ["july", "oct"]
+        assert slugs("yak edited:2026-09") == ["main/sept"]
+        assert slugs("yak after:2026-09") == ["main/oct", "main/sept"]
+        assert slugs("yak before:2026-09") == ["main/july"]
+        assert slugs("yak -edited:2026-09") == ["main/july", "main/oct"]
 
     def test_only_dates_list_newest_first(self, client, wiki_dir):
         import os
         for slug, day in [("july", 1_783_000_000), ("sept", 1_789_000_000), ("oct", 1_791_000_000)]:
-            os.utime(write_page(wiki_dir, slug, f"# {slug}\n\nnotes\n"), (day, day))
+            os.utime(write_page(wiki_dir, layout.page(layout.MAIN, slug), f"# {slug}\n\nnotes\n"), (day, day))
         os.utime(wiki_dir / "main/index.md", (1_000_000_000, 1_000_000_000))  # the fixture's, 2001
         results = client.get("/api/search", query_string={"q": "after:2026-07"}, headers=HOST).get_json()
-        assert [r["slug"] for r in results] == ["oct", "sept", "july"]
+        assert [r["slug"] for r in results] == ["main/oct", "main/sept", "main/july"]
 
     def test_tasks_dated_by_last_activity(self, client, wiki_dir):
         from datetime import date
@@ -1477,14 +1477,14 @@ class TestSearch:
         write_page(wiki_dir, "main/messages/2026-06-18_roof-update-alex-robin",
                    "# Roof repair status\n\nRevised timeline.\n")
         slugs = [r["slug"] for r in client.get("/api/search?q=robin", headers=HOST).get_json()]
-        assert slugs == ["messages/2026-06-18_roof-update-alex-robin"]
+        assert slugs == ["main/messages/2026-06-18_roof-update-alex-robin"]
         assert client.get("/api/search?q=messages", headers=HOST).get_json()  # folder name
 
     def test_file_name_does_not_outrank_content(self, client, wiki_dir):
         write_page(wiki_dir, "main/zebra-notes", "# Notes\n\nNothing here.\n")
         write_page(wiki_dir, "main/savanna", "# Savanna\n\nThe zebra grazes. A zebra runs.\n")
         slugs = [r["slug"] for r in client.get("/api/search?q=zebra", headers=HOST).get_json()]
-        assert slugs == ["savanna", "zebra-notes"]
+        assert slugs == ["main/savanna", "main/zebra-notes"]
 
     def test_api_search_empty_query(self, client):
         resp = client.get("/api/search?q=", headers=HOST)
@@ -1507,7 +1507,7 @@ class TestSearch:
         resp = client.get("/api/search?q=uniquetoken", headers=HOST)
         results = resp.get_json()
         # title match should come first
-        assert results[0]["slug"] == "title-match"
+        assert results[0]["slug"] == "main/title-match"
 
     def test_search_page_returns_200(self, client, wiki_dir):
         write_page(wiki_dir, "main/findable", "# Findable\n\nfindme_content\n")
@@ -1526,14 +1526,14 @@ class TestSearch:
         # Regression: every page with a /page/main/… link matched "page".
         write_page(wiki_dir, "main/linker", "# Linker\n\nSee [the notes](/page/main/zzqtarget).\n")
         results = client.get("/api/search?q=zzqtarget", headers=HOST).get_json()
-        assert not any(r["slug"] == "linker" for r in results)
+        assert not any(r["slug"] == "main/linker" for r in results)
         results = client.get("/api/search?q=notes", headers=HOST).get_json()
-        assert any(r["slug"] == "linker" for r in results)
+        assert any(r["slug"] == "main/linker" for r in results)
 
     def test_bare_urls_stay_searchable(self, client, wiki_dir):
         write_page(wiki_dir, "main/bare", "# Bare\n\nsee https://zzqdomain.example/x\n")
         results = client.get("/api/search?q=zzqdomain", headers=HOST).get_json()
-        assert any(r["slug"] == "bare" for r in results)
+        assert any(r["slug"] == "main/bare" for r in results)
 
     def test_task_link_targets_are_not_indexed(self, client, wiki_dir):
         client.post("/api/tasks", json={"title": "Read", "description": "[doc](https://zzqhost.example)"})
@@ -1554,7 +1554,7 @@ class TestSearch:
         write_page(wiki_dir, "main/fine", "# Fine\n\nzzqword here\n")
         resp = client.get("/api/search?q=zzqword", headers=HOST)
         assert resp.status_code == 200
-        assert {r["slug"] for r in resp.get_json()} == {"latin1", "fine"}
+        assert {r["slug"] for r in resp.get_json()} == {"main/latin1", "main/fine"}
 
     def test_windows_line_ends_read_as_newlines(self, client, wiki_dir):
         # A page saved with CRLF line ends reads as Python's read_text reads
@@ -1566,10 +1566,10 @@ class TestSearch:
 
     def test_index_is_reused_until_something_changes(self, client, wiki_dir):
         path = write_page(wiki_dir, "main/cached", "# Cached\n\nzzqold\n")
-        assert [r["slug"] for r in client.get("/api/search?q=zzqold", headers=HOST).get_json()] == ["cached"]
+        assert [r["slug"] for r in client.get("/api/search?q=zzqold", headers=HOST).get_json()] == ["main/cached"]
         path.write_text("# Cached\n\nzzqnew\n", encoding="utf-8")
         os.utime(path, (path.stat().st_atime, path.stat().st_mtime + 5))
-        assert [r["slug"] for r in client.get("/api/search?q=zzqnew", headers=HOST).get_json()] == ["cached"]
+        assert [r["slug"] for r in client.get("/api/search?q=zzqnew", headers=HOST).get_json()] == ["main/cached"]
         assert client.get("/api/search?q=zzqold", headers=HOST).get_json() == []
 
     def test_new_task_and_new_page_reach_the_cached_index(self, client, wiki_dir):
@@ -1591,19 +1591,19 @@ class TestSearch:
                    "# Scattered\n\nthe vector lives here, database is elsewhere\n")
         resp = client.get("/api/search?q=vector+database", headers=HOST)
         results = resp.get_json()
-        assert any(r["slug"] == "scattered" for r in results)
+        assert any(r["slug"] == "main/scattered" for r in results)
 
     def test_typo_still_finds_page(self, client, wiki_dir):
         write_page(wiki_dir, "main/dbnotes", "# Database notes\n\nabout the database engine\n")
         resp = client.get("/api/search?q=databse", headers=HOST)  # transposed typo
         results = resp.get_json()
-        assert any(r["slug"] == "dbnotes" for r in results)
+        assert any(r["slug"] == "main/dbnotes" for r in results)
 
     def test_word_variation_matches_via_stem(self, client, wiki_dir):
         write_page(wiki_dir, "main/runlog", "# Run log\n\nI was running in the park today\n")
         resp = client.get("/api/search?q=run", headers=HOST)
         results = resp.get_json()
-        assert any(r["slug"] == "runlog" for r in results)
+        assert any(r["slug"] == "main/runlog" for r in results)
 
     def test_rarer_term_ranked_higher(self, client, wiki_dir):
         # "notes" is common across pages; "quasar" is rare — the quasar page wins.
@@ -1612,7 +1612,7 @@ class TestSearch:
         write_page(wiki_dir, "main/rare", "# Notes rare\n\nnotes about the quasar phenomenon\n")
         resp = client.get("/api/search?q=notes+quasar", headers=HOST)
         results = resp.get_json()
-        assert results[0]["slug"] == "rare"
+        assert results[0]["slug"] == "main/rare"
 
     def test_search_page_task_links_to_the_task_by_id(self, client, wiki_dir):
         # A task result must open the tasks (/tasks) at that task (by id) — not the
@@ -1704,7 +1704,7 @@ class TestApiToggleCheckbox:
         """The view had [A, B]; Z came in above. Ticking A finds it below Z;
         ticking B then, and undoing A, go to B and A, not by their places."""
         path = write_page(wiki_dir, "main/moved", "# CB\n\n- [ ] A\n- [ ] B\n")
-        keys = self.view(client, "moved")
+        keys = self.view(client, "main/moved")
         path.write_text("# CB\n\n- [ ] Z\n- [ ] A\n- [ ] B\n")
         tick = lambda idx: client.post("/api/toggle-checkbox/main/moved", data={"idx": str(idx), "key": keys[idx]},
                                        headers=HOST).status_code
@@ -1719,7 +1719,7 @@ class TestApiToggleCheckbox:
         """Someone added an item above since the view loaded: the tick goes to
         the item the view showed, by its line, not by its place."""
         path = write_page(wiki_dir, "main/moved", "# CB\n\n- [ ] Call Sam\n- [ ] Buy milk\n")
-        keys = self.view(client, "moved")
+        keys = self.view(client, "main/moved")
         path.write_text("# CB\n\n- [ ] New one\n- [ ] Call Sam\n- [ ] Buy milk\n")
         resp = client.post("/api/toggle-checkbox/main/moved", data={"idx": "1", "key": keys[1]},
                            headers=HOST)
@@ -1734,7 +1734,7 @@ class TestApiToggleCheckbox:
     @pytest.mark.parametrize("change", ["gone", "twice"])
     def test_a_tick_whose_line_isnt_there_once_is_refused(self, client, wiki_dir, change):
         path = write_page(wiki_dir, "main/moved", "# CB\n\n- [ ] Call Sam\n")
-        keys = self.view(client, "moved")
+        keys = self.view(client, "main/moved")
         after = ("# CB\n\n- [ ] Call Sam today\n" if change == "gone"
                  else "# CB\n\n- [ ] New\n- [ ] Call Sam\n- [ ] Call Sam\n")
         path.write_text(after)
@@ -1764,7 +1764,7 @@ class TestApiToggleCheckbox:
         path = write_page(wiki_dir, "main/hidden", "# CB\n\n" + hidden + "\n- [ ] shown\n")
         body = client.get("/page/main/hidden", headers=HOST).get_data(as_text=True)
         assert body.count('class="task-list-item-checkbox"') == 1
-        keys = self.view(client, "hidden")
+        keys = self.view(client, "main/hidden")
         assert len(keys) == 1
         resp = client.post("/api/toggle-checkbox/main/hidden", data={"idx": "0", "key": keys[0]}, headers=HOST)
         assert resp.status_code == 200
@@ -1783,7 +1783,7 @@ class TestApiUpload:
 
     def test_upload_file(self, client, wiki_dir):
         from io import BytesIO
-        data = {"file": (BytesIO(b"fake image data"), "test.png")}
+        data = {"file": (BytesIO(b"fake image data"), "test.png"), "page": "main/index"}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 200
         url = resp.get_json()["url"]
@@ -1795,7 +1795,7 @@ class TestApiUpload:
         # is no link in markdown: a space ends its target.
         from io import BytesIO
         name = "My Deck (v2) für Jörg.pdf"
-        resp = client.post("/api/upload", data={"file": (BytesIO(b"%PDF-1.4"), name)},
+        resp = client.post("/api/upload", data={"file": (BytesIO(b"%PDF-1.4"), name), "page": "main/index"},
                            content_type="multipart/form-data", headers=HOST)
         url = resp.get_json()["url"]
         assert url == "/_assets/My%20Deck%20%28v2%29%20f%C3%BCr%20J%C3%B6rg.pdf"
@@ -1831,7 +1831,7 @@ class TestApiUpload:
     def test_upload_conflict_returns_409(self, client, wiki_dir):
         from io import BytesIO
         (wiki_dir / layout.uploads() / "existing.png").write_bytes(b"original")
-        data = {"file": (BytesIO(b"new data"), "existing.png")}
+        data = {"file": (BytesIO(b"new data"), "existing.png"), "page": "main/index"}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 409
         assert resp.get_json()["conflict"] is True
@@ -1839,13 +1839,13 @@ class TestApiUpload:
     def test_upload_overwrite(self, client, wiki_dir):
         from io import BytesIO
         (wiki_dir / layout.uploads() / "overwrite.txt").write_bytes(b"old")
-        data = {"file": (BytesIO(b"new"), "overwrite.txt"), "overwrite": "1"}
+        data = {"file": (BytesIO(b"new"), "overwrite.txt"), "page": "main/index", "overwrite": "1"}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 200
 
     def test_upload_unique_flag_generates_uuid_name(self, client, wiki_dir):
         from io import BytesIO
-        data = {"file": (BytesIO(b"img"), "photo.png"), "unique": "1"}
+        data = {"file": (BytesIO(b"img"), "photo.png"), "page": "main/index", "unique": "1"}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 200
         url = resp.get_json()["url"]
@@ -1919,7 +1919,7 @@ class TestServeUpload:
     def test_upload_rejects_dot_names(self, client, wiki_dir):
         from io import BytesIO
         for name in ("..", ".git", ".hidden"):
-            data = {"file": (BytesIO(b"x"), "a.png"), "filename": name, "overwrite": "1"}
+            data = {"file": (BytesIO(b"x"), "a.png"), "page": "main/index", "filename": name, "overwrite": "1"}
             resp = client.post("/api/upload", data=data,
                                content_type="multipart/form-data", headers=HOST)
             assert resp.status_code == 400, name
@@ -1999,8 +1999,8 @@ class TestAuth:
 
     def test_pages_link_the_manifest_and_touch_icon(self, auth_client):
         body = auth_client.get("/login", headers=HOST).get_data(as_text=True)
-        assert '<link rel="main/manifest" href="/public/manifest.json">' in body
-        assert '<link rel="main/apple-touch-icon" href="/public/apple-touch-icon.png">' in body
+        assert '<link rel="manifest" href="/public/manifest.json">' in body
+        assert '<link rel="apple-touch-icon" href="/public/apple-touch-icon.png">' in body
 
     def test_login_with_wrong_password_shows_error(self, auth_client):
         resp = auth_client.post(
@@ -2062,7 +2062,7 @@ class TestSpecialPages:
         write_page(wiki_dir, "main/roof", "# Roof\n\nThe roof repair plan.\n")
         client.post("/api/tasks", json={"title": "Roof repair"}, headers=HOST)
         get = lambda q, **kw: client.get("/api/search", query_string={"q": q, **kw}, headers=HOST).get_json()
-        assert {r["slug"] for r in get("roof repair")} >= {"roof", own("2026-09-01_10-00-00_bob-call")}
+        assert {r["slug"] for r in get("roof repair")} >= {"main/roof", own("2026-09-01_10-00-00_bob-call")}
         hits = get("roof repair", notes="1")
         assert [r["slug"] for r in hits] == [own("2026-09-01_10-00-00_bob-call")]
         assert "<mark>" in hits[0]["excerpt"] and "hl=" in hits[0]["href"]
@@ -2182,7 +2182,7 @@ class TestBodyLimits:
 
     def test_upload_up_to_its_own_limit(self, client, wiki_dir):
         resp = client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
-                           data={"file": (io.BytesIO(self.BIG), "big.bin")})
+                           data={"file": (io.BytesIO(self.BIG), "big.bin"), "page": "main/index"})
         assert resp.status_code == 200, resp.get_data(as_text=True)
         status, text = self._raw(client, "/api/upload", {"Content-Length": str(100 * 1024 * 1024 + 1)})
         assert status == 413 and "100 MB" in text
@@ -2195,14 +2195,14 @@ class TestBodyLimits:
     def test_upload_max_sets_an_uploads_limit(self, client, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "upload-max = 1KB\n")
         resp = client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
-                           data={"file": (io.BytesIO(b"x" * 2000), "big.bin")})
+                           data={"file": (io.BytesIO(b"x" * 2000), "big.bin"), "page": "main/index"})
         assert resp.status_code == 413 and "at most 1 KB" in resp.get_data(as_text=True)
         assert not (wiki_dir / layout.uploads() / "big.bin").exists()
         # Go reads a small body before it answers: sent, though refused on its length.
         status, text = self._raw(client, "/api/upload", {"Content-Length": "2000"}, b"x" * 2000)
         assert status == 413 and "at most 1 KB" in text
         resp = client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
-                           data={"file": (io.BytesIO(b"x" * 500), "small.bin")})
+                           data={"file": (io.BytesIO(b"x" * 500), "small.bin"), "page": "main/index"})
         assert resp.status_code == 200
         # The other requests keep theirs.
         assert client.post("/api/preview", data={"content": "x" * 5000}, headers=HOST).status_code == 200
@@ -2229,7 +2229,7 @@ class TestStorageMax:
     @staticmethod
     def upload(client, data, name, **form):
         return client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
-                           data={"file": (io.BytesIO(data), name), **form})
+                           data={"file": (io.BytesIO(data), name), "page": "main/index", **form})
 
     def test_an_upload_that_doesnt_fit(self, client, full):
         resp = self.upload(client, b"x" * 2000, "photo.png")
@@ -2263,14 +2263,14 @@ class TestStorageMax:
     def test_no_auto_save_makes_a_page(self, client, full):
         (full / layout.uploads(name="more.bin")).write_bytes(b"x" * 1000)
         assert client.post("/api/save/main/new-page", data={"content": "# New\n"}, headers=HOST).status_code == 507
-        assert not (full / "new-page.md").exists()
+        assert not (full / "main/new-page.md").exists()
         resp = client.post("/api/save/main/p", data={"content": "# P\n\n" + "word " * 1000}, headers=HOST)
         assert resp.status_code == 200
 
     def test_git_and_zones_folder_dont_count(self, client, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
-        (wiki_dir / ".git").mkdir(exist_ok=True)
-        (wiki_dir / ".git" / "big.pack").write_bytes(b"x" * 50_000)
+        (wiki_dir / layout.MAIN / ".git").mkdir(exist_ok=True)
+        (wiki_dir / layout.MAIN / ".git" / "big.pack").write_bytes(b"x" * 50_000)
         (wiki_dir / ".zone").mkdir(exist_ok=True)
         (wiki_dir / ".zone" / "cache").write_bytes(b"x" * 50_000)
         assert self.upload(client, b"x" * 2000, "photo.png").status_code == 200
@@ -2336,7 +2336,7 @@ class TestProduction:
         assert ">A cat</a>" in html and ">//elsewhere.example/x.png</a>" in html
         assert html.count("<img ") == 3 and "elsewhere.example" not in "".join(re.findall(r"<img [^>]*>", html))
         # No <link> in a page: the browser would look its host up.
-        assert "&lt;link rel" in preview(client, '<link rel="main/dns-prefetch" href="//secret.elsewhere.example">')
+        assert "&lt;link rel" in preview(client, '<link rel="dns-prefetch" href="//secret.elsewhere.example">')
 
     def test_external_content_names_the_hosts_a_page_may_load_from(self, client, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "external-content = upload.wikimedia.org, *.example.org\n")
@@ -2424,7 +2424,7 @@ class TestSearchResultHref:
         write_page(wiki_dir, "main/run", "# Notes\n\nShe runs. He ran. RUNS again.\n")
         client.post("/api/tasks", json={"title": "running shoes"}, headers=HOST)
         results = client.get("/api/search?q=running", headers=HOST).get_json()
-        page = next(r for r in results if r["slug"] == "run")
+        page = next(r for r in results if r["slug"] == "main/run")
         assert page["href"] == "/page/main/run?hl=runs"
         task = next(r for r in results if r.get("type") == "task")
         assert "hl=" not in task["href"]
@@ -2468,15 +2468,15 @@ class TestTaskBacklinks:
         # names the section (linking to the heading), and the heading gets a
         # chip listing the section's tasks. A /page/main/<slug>#anchor link too.
         write_page(wiki_dir, "main/garden", "# Garden\n\n## Beds\n\nSoil.\n\n## Garden paths\n\nGravel.\n")
-        weed = client.post("/api/tasks", json={"title": "Weed [[Garden#Beds]]"}, headers=HOST).get_json()["id"]
+        weed = client.post("/api/tasks", json={"title": "Weed [[/main/Garden#Beds]]"}, headers=HOST).get_json()["id"]
         client.post("/api/tasks", json={"title": "Rake", "description": "[the paths](/page/main/garden#garden-paths)"}, headers=HOST)
-        client.post("/api/tasks", json={"title": "Water [[garden]]"}, headers=HOST)
+        client.post("/api/tasks", json={"title": "Water [[/main/garden]]"}, headers=HOST)
         html = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         section = html.split('id="task-backlinks"')[1].split("</section>")[0]
         items = re.findall(r"<li>(.*?)</li>", section)
         assert len(items) == 3
         weed_item = next(i for i in items if "Weed" in i)
-        assert "Weed Garden › Beds</a>" in weed_item
+        assert "Weed /main/Garden › Beds</a>" in weed_item
         assert '<a class="task-bl-section" href="#beds">§ Beds</a>' in weed_item
         assert '<a class="task-bl-section" href="#garden-paths">§ Garden paths</a>' in next(i for i in items if "Rake" in i)
         assert "task-bl-section" not in next(i for i in items if "Water" in i)
@@ -2490,15 +2490,15 @@ class TestTaskBacklinks:
 
     def test_task_with_wikilink_listed_on_page(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
-        client.post("/api/tasks", json={"title": "Water [[Garden]]"}, headers=HOST)
+        client.post("/api/tasks", json={"title": "Water [[/main/Garden]]"}, headers=HOST)
         html = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         assert 'id="task-backlinks"' in html
         section = html.split('id="task-backlinks"')[1].split("</section>")[0]
-        assert "Water Garden" in section
+        assert "Water /main/Garden" in section
 
     def test_linked_task_links_to_the_task_by_id(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
-        tid = client.post("/api/tasks", json={"title": "Water [[Garden]]"},
+        tid = client.post("/api/tasks", json={"title": "Water [[/main/Garden]]"},
                           headers=HOST).get_json()["id"]
         html = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         section = html.split('id="task-backlinks"')[1].split("</section>")[0]
@@ -2509,37 +2509,37 @@ class TestTaskBacklinks:
         # inside the outer tasks <a> — nested anchors, which browsers split so
         # half the entry went to the tasks and half to the page.
         write_page(wiki_dir, "main/garden", "# Garden\n")
-        client.post("/api/tasks", json={"title": "Water [[Garden]] and [x](/page/main/garden)"},
+        client.post("/api/tasks", json={"title": "Water [[/main/Garden]] and [x](/page/main/garden)"},
                     headers=HOST)
         html = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         section = html.split('id="task-backlinks"')[1].split("</section>")[0]
         items = re.findall(r"<li>(.*?)</li>", section)
         assert len(items) == 1
         assert items[0].count("<a ") == 1
-        assert "Water Garden and x" in items[0]
+        assert "Water /main/Garden and x" in items[0]
 
     def test_wikilink_in_description_and_labelled_link(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
         client.post("/api/tasks", json={"title": "Chores",
-                                       "description": "see [[garden|the beds]]"}, headers=HOST)
-        assert task_backlinks(client, "garden") == ["Chores"]
+                                       "description": "see [[/main/garden|the beds]]"}, headers=HOST)
+        assert task_backlinks(client, "main/garden") == ["Chores"]
 
     def test_markdown_page_link_counts(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
         client.post("/api/tasks", json={"title": "Read [notes](/page/main/garden)"}, headers=HOST)
-        assert len(task_backlinks(client, "garden")) == 1
+        assert len(task_backlinks(client, "main/garden")) == 1
 
     def test_completed_and_unrelated_tasks_excluded(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
-        t = client.post("/api/tasks", json={"title": "Done [[garden]]"}, headers=HOST).get_json()
+        t = client.post("/api/tasks", json={"title": "Done [[/main/garden]]"}, headers=HOST).get_json()
         client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST)
-        client.post("/api/tasks", json={"title": "About [[kitchen]]"}, headers=HOST)
+        client.post("/api/tasks", json={"title": "About [[/main/kitchen]]"}, headers=HOST)
         html = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         assert 'id="task-backlinks"' not in html
 
     def test_task_title_is_escaped(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
-        client.post("/api/tasks", json={"title": "<img src=x onerror=alert(1)> [[garden]]"},
+        client.post("/api/tasks", json={"title": "<img src=x onerror=alert(1)> [[/main/garden]]"},
                     headers=HOST)
         html = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         assert "<img src=x" not in html
@@ -2549,9 +2549,9 @@ class TestTaskBacklinks:
 class TestPlainTaskTitle:
 
     def test_search_shows_a_task_title_plain(self, client):
-        client.post("/api/tasks", json={"title": "Read [the RFC](https://e.x/rfc) on [[Garden]]"}, headers=HOST)
+        client.post("/api/tasks", json={"title": "Read [the RFC](https://e.x/rfc) on [[/main/Garden]]"}, headers=HOST)
         results = client.get("/api/search?q=rfc", headers=HOST).get_json()
-        assert [r["title"] for r in results] == ["[Task] Read the RFC on Garden"]
+        assert [r["title"] for r in results] == ["[Task] Read the RFC on /main/Garden"]
 
 
 # ===========================================================================
@@ -2563,10 +2563,10 @@ def test_raw_inbox_is_gone(client, wiki_dir):
     # and the paste endpoints are gone.
     assert client.post("/api/raw/append-url", data={"url": "https://e.x"}, headers=HOST).status_code in (404, 405)
     assert client.post("/api/raw/create-page", data={"text": "x"}, headers=HOST).status_code in (404, 405)
-    assert client.get("/page/_raw", headers=HOST).status_code == 302   # to the editor, like any missing page
+    assert client.get("/page/main/_raw", headers=HOST).status_code == 302   # to the editor, like any missing page
     assert not (wiki_dir / "main/_raw.md").exists()
     (wiki_dir / "main/_raw.md").write_text("# Raw\n\n- [Ex](https://example.com)\n", encoding="utf-8")
-    body = client.get("/page/_raw", headers=HOST).get_data(as_text=True)
+    body = client.get("/page/main/_raw", headers=HOST).get_data(as_text=True)
     assert 'href="https://example.com"' in body
 
 
@@ -2588,7 +2588,7 @@ class TestRenameUpdatesAllReferences:
         ref = write_page(wiki_dir, "main/ref", (
             "[bare](old) [ext](old.md) [abs](/page/main/old) [anchor](old#part)\n"
             "[other](older) [web](https://example.com/old) [img](/_assets/old.png)\n"))
-        self.rename(client, "old", "new")
+        self.rename(client, "main/old", "main/new")
         assert ref.read_text() == (
             "[bare](new) [ext](new.md) [abs](/page/main/new) [anchor](new#part)\n"
             "[other](older) [web](https://example.com/old) [img](/_assets/old.png)\n")
@@ -2597,24 +2597,24 @@ class TestRenameUpdatesAllReferences:
         write_page(wiki_dir, "main/notes/old", "# Old\n")
         sibling = write_page(wiki_dir, "main/notes/sib", "[s](old) [s2](./old.md)\n")
         cousin = write_page(wiki_dir, "main/journal/day", "[c](../notes/old)\n")
-        self.rename(client, "notes/old", "archive/new")
+        self.rename(client, "main/notes/old", "main/archive/new")
         assert sibling.read_text() == "[s](../archive/new) [s2](../archive/new.md)\n"
         assert cousin.read_text() == "[c](../archive/new)\n"
-        assert len(backlinks(client, "archive/new")) == 2
+        assert len(backlinks(client, "main/archive/new")) == 2
 
     def test_backlinks_survive_rename(self, client, wiki_dir):
         write_page(wiki_dir, "main/old", "# Old\n")
         write_page(wiki_dir, "main/ref", "# Ref\n\n[x](old.md) and [[old]]\n")
-        assert backlinks(client, "old") == ["ref"]
-        self.rename(client, "old", "new")
-        assert backlinks(client, "new") == ["ref"]
+        assert backlinks(client, "main/old") == ["main/ref"]
+        self.rename(client, "main/old", "main/new")
+        assert backlinks(client, "main/new") == ["main/ref"]
 
     def test_links_inside_code_untouched(self, client, wiki_dir):
         write_page(wiki_dir, "main/old", "# Old\n")
         ref = write_page(wiki_dir, "main/ref", (
             "[[old]] and `[[old]]` and [x](old)\n\n"
             "```\n[[old]] [x](old)\n```\n"))
-        self.rename(client, "old", "new")
+        self.rename(client, "main/old", "main/new")
         assert ref.read_text() == (
             "[[new]] and `[[old]]` and [x](new)\n\n"
             "```\n[[old]] [x](old)\n```\n")
@@ -2622,26 +2622,26 @@ class TestRenameUpdatesAllReferences:
     def test_tasks_tasks_follow_rename(self, client, wiki_dir):
         write_page(wiki_dir, "main/old", "# Old\n")
         linked = client.post("/api/tasks", json={
-            "title": "Do [[old]] and [[Old|label]]", "description": "see [x](/page/main/old)",
+            "title": "Do [[/main/old]] and [[/main/Old|label]]", "description": "see [x](/page/main/old)",
             }, headers=HOST).get_json()
-        done = client.post("/api/tasks", json={"title": "Done [[old]]"},
+        done = client.post("/api/tasks", json={"title": "Done [[/main/old]]"},
                            headers=HOST).get_json()
         client.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST)
-        other = client.post("/api/tasks", json={"title": "[[older]]"},
+        other = client.post("/api/tasks", json={"title": "[[/main/older]]"},
                             headers=HOST).get_json()
-        self.rename(client, "old", "new")
+        self.rename(client, "main/old", "main/new")
         tasks = {t["id"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
-        assert tasks[linked["id"]]["title"] == "Do [[new]] and [[new|label]]"
+        assert tasks[linked["id"]]["title"] == "Do [[/main/new]] and [[/main/new|label]]"
         assert tasks[linked["id"]]["description"] == "see [x](/page/main/new)"
-        assert tasks[other["id"]]["title"] == "[[older]]"
+        assert tasks[other["id"]]["title"] == "[[/main/older]]"
         completed = client.get("/api/tasks/closed", headers=HOST).get_json()
-        assert completed[0]["title"] == "Done [[new]]"
+        assert completed[0]["title"] == "Done [[/main/new]]"
         html = client.get("/page/main/new", headers=HOST).get_data(as_text=True)
         assert 'id="task-backlinks"' in html
 
     def test_rename_without_tasks_files_does_not_create_them(self, client, wiki_dir):
         write_page(wiki_dir, "main/old", "# Old\n")
-        self.rename(client, "old", "new")
+        self.rename(client, "main/old", "main/new")
         assert not (wiki_dir / layout.tasks() / "tasks.json").exists()
 
 
@@ -2752,7 +2752,7 @@ class TestTasksPage:
 
     def test_due_badge_and_task_links_use_it(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
-        client.post("/api/tasks", json={"title": "Water [[Garden]]"}, headers=HOST)
+        client.post("/api/tasks", json={"title": "Water [[/main/Garden]]"}, headers=HOST)
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         assert 'href="/tasks" class="module-link" data-module="tasks"' in body
         assert "/page/main/tasks" not in body
@@ -3498,7 +3498,7 @@ class TestRenamePageMkdir:
         write_page(wiki_dir, "main/flat-old", "# Old\n\ncontent\n")
         resp = client.post(
             "/rename/main/flat-old",
-            data={"new_name": "flat-new"},
+            data={"new_name": "main/flat-new"},
             headers=HOST,
         )
         assert resp.status_code in (301, 302, 303)
@@ -3510,7 +3510,7 @@ class TestRenamePageMkdir:
         write_page(wiki_dir, "main/my-page", "# My Page\n\ncontent\n")
         resp = client.post(
             "/rename/main/my-page",
-            data={"new_name": "journal/my-page"},
+            data={"new_name": "main/journal/my-page"},
             headers=HOST,
         )
         # Must redirect, not 500
@@ -3523,7 +3523,7 @@ class TestRenamePageMkdir:
         write_page(wiki_dir, "main/src", "# Src\n\ncontent\n")
         resp = client.post(
             "/rename/main/src",
-            data={"new_name": "a/b/c/src"},
+            data={"new_name": "main/a/b/c/src"},
             headers=HOST,
         )
         assert resp.status_code in (301, 302, 303)
@@ -3533,7 +3533,7 @@ class TestRenamePageMkdir:
         write_page(wiki_dir, "main/notes/old-note", "# Old\n\ncontent\n")
         resp = client.post(
             "/rename/main/notes/old-note",
-            data={"new_name": "notes/new-note"},
+            data={"new_name": "main/notes/new-note"},
             headers=HOST,
         )
         assert resp.status_code in (301, 302, 303)
@@ -3544,7 +3544,7 @@ class TestRenamePageMkdir:
         write_page(wiki_dir, "main/preserve", "# Title\n\nUnique content 12345.\n")
         client.post(
             "/rename/main/preserve",
-            data={"new_name": "subdir/preserve"},
+            data={"new_name": "main/subdir/preserve"},
             headers=HOST,
         )
         new_file = wiki_dir / "main/subdir" / "preserve.md"
@@ -3582,5 +3582,5 @@ def test_links_in_code_and_math_are_no_backlinks(client, wiki_dir):
     write_page(wiki_dir, "main/code", "# Code\n\n`[[target]]` and\n\n```\n[See](target)\n```\n")
     write_page(wiki_dir, "main/maths", "# Maths\n\nThe interval $[[target]]$.\n")
     write_page(wiki_dir, "main/linker", "# Linker\n\nSee [[target]].\n")
-    assert backlinks(client, "target") == ["linker"]
+    assert backlinks(client, "main/target") == ["main/linker"]
 
