@@ -604,3 +604,24 @@ func TestFormatAbortSaysAStageLeft(t *testing.T) {
 		t.Errorf("exit %d: %s %s", code, out, errs)
 	}
 }
+
+// The summary says each noshare entry dropped or written anew and each
+// draft left in the archive alone, a line each as text and by its key
+// in --json.
+func TestFormatSummarySaysNoshareAndDrafts(t *testing.T) {
+	s := formatSummary{Result: "formatted", NoshareDropped: []string{"spaces/gone/x"}, NoshareMoved: map[string][]string{"spaces/~": {"~/alice/home", "~/bob/home"}},
+		DraftsArchived: []string{"drafts/alice/old.json"}}
+	var out bytes.Buffer
+	(&formatRun{stdout: &out}).sayLines(s)
+	for _, line := range []string{"  noshare spaces/gone/x dropped: ", "  noshare spaces/~ -> ~/alice/home, ~/bob/home\n", "  draft drafts/alice/old.json left in the archive alone"} {
+		if !strings.Contains(out.String(), line) {
+			t.Errorf("no %q in %q", line, out.String())
+		}
+	}
+	b, err := json.Marshal(s)
+	for _, key := range []string{`"noshare_dropped":["spaces/gone/x"]`, `"noshare_moved":{"spaces/~":["~/alice/home","~/bob/home"]}`, `"drafts_archived":["drafts/alice/old.json"]`} {
+		if err != nil || !bytes.Contains(b, []byte(key)) {
+			t.Errorf("no %s in %s (%v)", key, b, err)
+		}
+	}
+}
