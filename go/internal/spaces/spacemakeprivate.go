@@ -108,7 +108,7 @@ func (sps *Spaces) MakePrivateOp(ph shared.PagesHeld, user access.Asker, name, c
 	if confirmed != mk.asked.Digest() {
 		return mk.asked
 	}
-	if sps.Layout() == place.SpaceStores && !mk.again {
+	if sps.makePrivateRenamesWhole(mk) {
 		return sps.makePrivateStore(ph, user, mk)
 	}
 	return sps.moveIntoPrivate(ph, user, mk)
@@ -134,6 +134,26 @@ func (sps *Spaces) makePrivateStore(ph shared.PagesHeld, user access.Asker, mk m
 		}
 		return nil
 	})
+}
+
+// makePrivateRenamesWhole: mk renames the made space's folder whole
+// with its repository (makePrivateStore): under SpaceStores, unless it
+// finishes a Make private that stopped before (makePrivateAgain), which
+// goes on as it began.
+func (sps *Spaces) makePrivateRenamesWhole(mk makePrivate) bool {
+	return sps.Layout() == place.SpaceStores && !mk.again
+}
+
+// makePrivatePagesChecked: mk's pages checked for their folder move
+// (CheckFolderPages, with the yes of its moves: a listing that isn't
+// whole was refused in makePrivateAgain), where they move one by one;
+// none where there are none or the folder is renamed whole.
+func (sps *Spaces) makePrivatePagesChecked(user access.Asker, mk makePrivate) error {
+	if len(mk.paths) == 0 || sps.makePrivateRenamesWhole(mk) {
+		return nil
+	}
+	_, err := sps.CheckFolderPages(user, mk.from, mk.to, sps.moveYes(mk.moves))
+	return err
 }
 
 // MakePrivateYes: what a yes to making the made space name private is
@@ -186,11 +206,8 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 	if err := sps.makePrivateUnkept(user, mk, others, false); err != nil {
 		return makePrivate{}, err // its end would refuse it, after the pages moved
 	}
-	yes := sps.moveYes(mk.moves)                                              // a listing that isn't whole refused in makePrivateAgain, pages or none
-	if len(mk.paths) > 0 && (sps.Layout() != place.SpaceStores || mk.again) { // under SpaceStores the folder is renamed whole (makePrivateStore)
-		if _, err := sps.CheckFolderPages(user, mk.from, mk.to, yes); err != nil {
-			return makePrivate{}, err
-		}
+	if err := sps.makePrivatePagesChecked(user, mk); err != nil {
+		return makePrivate{}, err
 	}
 	mk.ask = msgMakePrivateAsk.With(sp.Title, pagesSaid(len(mk.paths)), mk.to)
 	if mk.again {

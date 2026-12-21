@@ -538,6 +538,18 @@ var storageReadsToday = map[string]int{
 	"transferstate.go spaceFiles.readPrivate":                 2,
 	"transferstate.go spaceFiles.write":                       2,
 	"transferstate.go userFiles.write":                        1,
+	// A space's move with its repository (spacemove.go): its intent in
+	// .zone/moves (store's, read by its owner), the settings lock, the
+	// folder renamed and the stores swapped (the store's own reads), and
+	// the space files rechecked under the settings lock before the intent.
+	"internal/spaces/spacemakeprivate.go makePrivateStore": 1, // the made space's file, its list as stored
+	"internal/spaces/spacemove.go FinishSpaceMove":         1, // the open intents
+	"internal/spaces/spacemove.go finishSpaceMove":         2, // the intent staged, removed
+	"internal/spaces/spacemove.go moveSpaceStore":          1, // the intent written
+	"internal/spaces/spacemove.go renameSpace":             2, // the settings lock, the intent staged
+	"internal/spaces/spacemove.go renameSpaceHeld":         2, // the folder renamed, the stores swapped
+	"internal/spaces/spacemove.go spaceMoveFolderFree":     1, // nothing at the new store key
+	"internal/spaces/spaceshare.go shareSpaceStore":        2, // the private space's file there, the made space's not
 }
 
 // storageReadsStay: the entries of storageReadsToday that stay, each with
@@ -605,6 +617,8 @@ var storageReadsStay = map[string]string{
 	"internal/spaces/signup.go removedUsers":                  zoneOwnFile,
 	"internal/wiki/startup.go cutOffMove":                     zoneOwnFile,
 	"internal/wiki/startup.go finishSequences":                zoneOwnFile,
+	"internal/spaces/spacemove.go FinishSpaceMove":            zoneOwnFile,
+	"internal/spaces/spacemove.go finishSpaceMove":            zoneOwnFile,
 	"internal/search/retrieval.go LogQuery":                   zoneLocal,
 	"internal/search/searchindex.go groupIndexDirs":           zoneLocal,
 	"internal/search/searchindex.go throughLink":              zoneLocal,

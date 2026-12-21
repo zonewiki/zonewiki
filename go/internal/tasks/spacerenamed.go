@@ -41,7 +41,26 @@ func (tk *Tasks) SpaceRenamedTasksLocked(user access.Asker, owner access.Owner, 
 		return taskfiles.TaskLanding{}, err
 	}
 	private := owner.Personal()
-	sharing := map[string]bool{} // the lists this run makes shared: their tasks are shared with them
+	sharing := spaceRenamedListOwners(reg, user, private, lists)
+	regs, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
+	if err != nil {
+		return taskfiles.TaskLanding{}, err
+	}
+	tl, err := tk.TaskFiles.PlanLocked(user, []access.Owner{owner}, func(t *access.Task) bool {
+		return t.Owner == owner && tk.spaceRenamedTask(t, user, private, sharing, rewrite)
+	})
+	if err != nil {
+		return taskfiles.TaskLanding{}, err
+	}
+	return tk.TaskFiles.WithPendingLocked(tl, regs...)
+}
+
+// spaceRenamedListOwners: reg's lists given their owners after the
+// rename (SpaceRenamedTasksLocked): into a made space each of lists with
+// none has user, into a private one none has any; the lists made shared,
+// whose tasks are shared with them.
+func spaceRenamedListOwners(reg *taskfiles.Registry, user access.Asker, private bool, lists []string) map[string]bool {
+	sharing := map[string]bool{}
 	for _, l := range reg.Lists {
 		switch {
 		case !private && len(l.Owners()) == 0 && slices.Contains(lists, l.Name):
@@ -51,38 +70,33 @@ func (tk *Tasks) SpaceRenamedTasksLocked(user access.Asker, owner access.Owner, 
 			l.SetOwners(nil)
 		}
 	}
-	regs, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
-	if err != nil {
-		return taskfiles.TaskLanding{}, err
-	}
-	tl, err := tk.TaskFiles.PlanLocked(user, []access.Owner{owner}, func(t *access.Task) bool {
-		if t.Owner != owner {
-			return false
-		}
-		changed := false
-		if rewrite != nil {
-			for _, field := range []*string{&t.Title, &t.Description} {
-				if n := rewrite(*field); *field != "" && n != *field {
-					*field, changed = n, true
-				}
+	return sharing
+}
+
+// spaceRenamedTask: t changed by the rename (SpaceRenamedTasksLocked):
+// its title and description given rewrite's text; shared by user where
+// its list is made shared (sharing), or no one's to do or followed into
+// a private space. Whether it changed.
+func (tk *Tasks) spaceRenamedTask(t *access.Task, user access.Asker, private bool, sharing map[string]bool, rewrite func(string) string) bool {
+	changed := false
+	if rewrite != nil {
+		for _, field := range []*string{&t.Title, &t.Description} {
+			if n := rewrite(*field); *field != "" && n != *field {
+				*field, changed = n, true
 			}
 		}
-		switch {
-		case !private:
-			if sharing[t.List] {
-				tk.sharedBy(t, user.Name, true)
-			}
-			return sharing[t.List] || changed
-		case t.Assignee == "" && len(t.Followers) == 0:
-			return changed
-		}
-		t.Assignee, t.Followers = "", nil
-		return true
-	})
-	if err != nil {
-		return taskfiles.TaskLanding{}, err
 	}
-	return tk.TaskFiles.WithPendingLocked(tl, regs...)
+	switch {
+	case !private:
+		if sharing[t.List] {
+			tk.sharedBy(t, user.Name, true)
+		}
+		return sharing[t.List] || changed
+	case t.Assignee == "" && len(t.Followers) == 0:
+		return changed
+	}
+	t.Assignee, t.Followers = "", nil
+	return true
 }
 
 // RekeyTasksMark: the mark of the task files (TasksChecked) names the
