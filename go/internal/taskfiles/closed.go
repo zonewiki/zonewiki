@@ -20,14 +20,46 @@ import (
 // in another folder than its list's there, and writes files in another
 // format (a hand-edited file) as Zonewiki writes them, so later commits show
 // only what changed; the files of owners (of EveryOwner: the caller leaves
-// out those nobody may write; one store's: SetUpTasks groups them), as one
-// landing (fileOwners). An unreadable
-// file or lists folder is left alone (its owner's files are), and is the
-// error, so that a start doesn't take the files for filed. The commit says archived when closed tasks went into an archive,
-// rewritten when files were only written again (the caller's words).
-// A landing refused or taken back is the error too (nothing filed, or a
-// task in two files at worst); one placed and not committed is logged.
+// out those nobody may write), one landing per store (StoreOf), in the
+// keys' order, each a whole write of its own (archiveStore). An owner whose
+// store can't be told is the error, nothing of theirs written; an
+// unreadable file or lists folder is left alone (its owner's files are);
+// a landing refused or taken back (nothing filed, or a task in two files
+// at worst) is too, and the stores after it still land: the errors
+// joined, so that a start doesn't take the files for filed. The commit
+// says archived when closed tasks went into an archive, rewritten when
+// files were only written again (the caller's words).
 func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) error {
+	byStore := map[storage.StoreKey][]Owner{}
+	var failed error
+	for _, o := range owners {
+		key, err := s.storeOf(o)
+		if err != nil {
+			failed = errors.Join(failed, err)
+			continue
+		}
+		byStore[key] = append(byStore[key], o)
+	}
+	for _, key := range slices.Sorted(maps.Keys(byStore)) {
+		failed = errors.Join(failed, s.archiveStore(byStore[key], rewritten, archived))
+	}
+	return failed
+}
+
+// storeOf: the store owner's task files lie in (StoreOf; "" for all
+// where it is nil).
+func (s *Store) storeOf(owner Owner) (storage.StoreKey, error) {
+	if s.StoreOf == nil {
+		return "", nil
+	}
+	return s.StoreOf(owner)
+}
+
+// archiveStore: ArchiveOldClosed's files of owners, all of one store, as one
+// landing (fileOwners), under a write lock of its own: Unlock is what
+// forgets the write's touched tasks and moves, which the landing takes
+// whole. A landing placed and not committed is logged.
+func (s *Store) archiveStore(owners []Owner, rewritten, archived string) error {
 	s.Lock()
 	defer s.Unlock()
 	moved := false

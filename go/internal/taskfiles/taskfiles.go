@@ -136,6 +136,11 @@ type Store struct {
 	// oldest first; an error where they can't be told. nil: none (one
 	// store).
 	OpenMoves func() ([]OpenMove, error)
+	// StoreOf: the store owner's task folder lies in (its key), where a
+	// landing of owner's files goes; an error where that can't be told
+	// (owner's place is no store's, or its store can't be opened). nil:
+	// one store, every owner's.
+	StoreOf func(owner Owner) (storage.StoreKey, error)
 	// GiveBack: the tasks ids noted in the open move id's intent as put
 	// back into the file it was to take them from (given), or no longer;
 	// an error where it can't be. nil: none (one store).
