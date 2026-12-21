@@ -321,12 +321,20 @@ func (r *cloneRunRead) Read([]byte) (int, error) { r.read = true; return 0, io.E
 // else, the advertisement and the pack alike, the store isn't asked
 // (nothing written, no error) and the request isn't read; the answer is
 // the judge's. For one who clones, the store ran (bytes or its error).
+// Main's task history is read only with an account (9e), so neither
+// visitor nor a name with none clones main.
 func TestCloneRunsOnlyWhenJudged(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	for _, c := range []cloneJudgeCase{
 		{"one outside", AsUser("frank"), "garden", cloneNo},
 		{"a member of an ended space", AsUser("bob"), "garden", cloneEnded},
 		{"a disabled member", AsUser("carol"), "dev", cloneNo},
+		// 9e's rules of main's task history, through the one call: a
+		// visitor, a name with no account and Zonewiki's own "" read
+		// none of it, so they clone none of main.
+		{"a visitor at main", AsUser(store.Visitor), "main", cloneNo},
+		{"a name with no account at main", AsUser("ghost"), "main", cloneNo},
+		{"Zonewiki's own at main", AsUser(""), "main", cloneNo},
 		{"no store", AsUser("alice"), "nosuch", cloneNo},
 		{"a member", AsUser("bob"), "dev", cloneYes},
 	} {
