@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -181,7 +182,7 @@ func (st *Store) storeNewWikiError() error {
 // place (placeStore: never over an entry there) and listed (listMade).
 func (st *Store) newWikiMain() error {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
-	l := Landing{Message: "Make the main space's store of a new wiki"}
+	l := Landing{Message: commitwords.SpaceHistoryStarted.Say()} // as MakeSpaceRepo's commit says
 	tmp, made, sha, err := st.storeMadeIn(mainStore, repoByStart, l)
 	unlisted := false
 	if err == nil {

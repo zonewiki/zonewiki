@@ -44,8 +44,8 @@ import (
 var subjectTakers = map[string][]int{
 	"GitCommit": {1},
 	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "CommitLists": {1},
-	"WriteBothLocked": {3},
-	"MovePage":        {6}, "moveFolder": {4}, "MoveFolderSaid": {4, 5}, "movedAcrossSaid": {2, 3}, "MoveWithLinks": {5}, "landMove": {6}, "LandPlace": {3}, "MoveListTo": {4},
+	"WriteBothLocked": {3}, "WriteBothSaidLocked": {3}, "archiveStore": {1, 2}, "LandSpaceOwn": {3}, "SpaceStoreOwn": {4}, "listMoveSays": {4}, "listOwnStoreSays": {1},
+	"MovePage": {6}, "moveFolder": {4}, "MoveFolderSaid": {4, 5}, "movedAcrossSaid": {2, 3}, "MoveWithLinks": {5}, "landMove": {6}, "LandPlace": {3}, "MoveListTo": {4},
 	"deletePlaceFolder": {4}, "RemovePlaceFolder": {2}, "placeRemoval": {2}, "moveFolderInto": {5, 6, 7},
 	"LandApart": {2}, "landListPlace": {4}, "listMoveSequence": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {3},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
@@ -71,6 +71,17 @@ var subjectLiterals = map[string]string{"Landing": "Message", "PagesWrite": "Mes
 // Say, each part's words of a landing across stores). Read as
 // subjectLiterals' are, the func's every return said (saysFunc).
 var subjectSayFields = map[string]string{"Sequence": "Say"}
+
+// subjectSayMakers: the functions that return a func saying a commit's
+// words (a Sequence's Say, a taskfiles.PartWords), each of whose returns
+// is read as a Sequence's Say is (saysFunc).
+var subjectSayMakers = []string{"listMoveSays", "listOwnStoreSays"}
+
+// partWordsTakers: the functions that take a taskfiles.PartWords (each
+// store's words of a task write landed across stores), and which of their
+// arguments it is: one that says (partWords). So is what the field in of
+// a taskLanding, which carries one to the store's Land, is given.
+var partWordsTakers = map[string]int{"WriteBothSaidLocked": 4, "landOrAlso": 2, "landAlso": 2}
 
 // subjectsLeft: the functions that build a subject of words given them,
 // which the guard doesn't read: ChangePageOp (through changePage, which
@@ -192,6 +203,9 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 		if name == "Message" || name == "message" {
 			return len(e.Args) == 0 // a method (UndoPlan.Message()); with an argument, a conversion of raw words
 		}
+		if id, ok := e.Fun.(*ast.Ident); ok && c.isPartWords(id.Name) {
+			return true // a store's words, read where they are given (partWords)
+		}
 		return name == "Say" && c.isEntry(e.Fun.(*ast.SelectorExpr).X) || slices.Contains(subjectSayers, name)
 	case *ast.SelectorExpr:
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == "content" {
@@ -206,8 +220,12 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 
 // saysFunc: e is a func whose every return says a subject or nothing
 // (saysNothing; a func literal, its own returns read, not those of a
-// func inside it), or a function subjectSayers names.
+// func inside it), a function subjectSayers names, or what a function
+// subjectSayMakers names returns.
 func (c *subjectCheck) saysFunc(e ast.Expr) bool {
+	if call, ok := e.(*ast.CallExpr); ok {
+		return slices.Contains(subjectSayMakers, calleeName(call))
+	}
 	lit, ok := e.(*ast.FuncLit)
 	if !ok {
 		return slices.Contains(subjectSayers, calleeName(&ast.CallExpr{Fun: e}))
@@ -224,6 +242,80 @@ func (c *subjectCheck) saysFunc(e ast.Expr) bool {
 		return true
 	})
 	return said && returns > 0
+}
+
+// isPartWords: name is a parameter of the function of type PartWords.
+func (c *subjectCheck) isPartWords(name string) bool {
+	for _, field := range c.fn.Type.Params.List {
+		if typeName(field.Type) == "PartWords" && slices.ContainsFunc(field.Names, func(id *ast.Ident) bool { return id.Name == name }) {
+			return true
+		}
+	}
+	return false
+}
+
+// partWords: e is a PartWords whose words are read: none (nil: the
+// write's message in every part), one of the function's parameters or a
+// taskLanding's in (read where it is given), or a func that says (saysFunc).
+func (c *subjectCheck) partWords(e ast.Expr) bool {
+	if id, ok := e.(*ast.Ident); ok {
+		return id.Name == "nil" || c.isPartWords(id.Name)
+	}
+	if sel, ok := e.(*ast.SelectorExpr); ok && sel.Sel.Name == "in" {
+		return true // a taskLanding's, read where it is set
+	}
+	return c.saysFunc(e)
+}
+
+// unsaidPartWords: where the function gives a PartWords that isn't read
+// (partWordsTakers, a taskLanding's in), or, one of subjectSayMakers,
+// returns a func that doesn't say.
+func (c *subjectCheck) unsaidPartWords() []string {
+	var bad []string
+	maker := slices.Contains(subjectSayMakers, c.fn.Name.Name)
+	given := func(e ast.Expr) {
+		if e == nil || !c.partWords(e) {
+			bad = append(bad, "a store's part words not said with the table's words")
+		}
+	}
+	var read func(n ast.Node, inside bool)
+	read = func(n ast.Node, inside bool) {
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				read(n.Body, true)
+				return false
+			case *ast.ReturnStmt:
+				if maker && !inside && (len(n.Results) != 1 || !c.saysFunc(n.Results[0])) {
+					bad = append(bad, "returns a func that says what is not said with the table's words")
+				}
+			case *ast.CallExpr:
+				if i, ok := partWordsTakers[calleeName(n)]; ok && i < len(n.Args) {
+					given(n.Args[i])
+				}
+			case *ast.CompositeLit:
+				if typeName(n.Type) != "taskLanding" {
+					return true
+				}
+				for _, e := range n.Elts {
+					if kv, ok := e.(*ast.KeyValueExpr); !ok {
+						given(nil)
+					} else if k, _ := kv.Key.(*ast.Ident); k != nil && k.Name == "in" {
+						given(kv.Value)
+					}
+				}
+			case *ast.AssignStmt:
+				for i, l := range n.Lhs {
+					if s, ok := l.(*ast.SelectorExpr); ok && s.Sel.Name == "in" {
+						given(valueAt(n.Lhs, n.Rhs, i))
+					}
+				}
+			}
+			return true
+		})
+	}
+	read(c.fn.Body, false)
+	return bad
 }
 
 // saysNothing: e is the empty text, which a Sequence's Say returns for
@@ -462,6 +554,9 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 			}
 			c := &subjectCheck{entries: entries, inTable: files[name].Name.Name == "commitwords", fn: fn, seen: map[string]bool{}, words: map[string]bool{}, globals: globals}
 			where := name + ": " + fn.Name.Name + ": "
+			for _, why := range c.unsaidPartWords() {
+				bad = append(bad, where+why)
+			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch n := n.(type) {
 				case *ast.CallExpr:
@@ -542,7 +637,7 @@ func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 		t.Error(bad)
 	}
 	listed := slices.Concat(subjectSayers, slices.Collect(maps.Keys(subjectPassers)), slices.Collect(maps.Keys(subjectTakers)),
-		slices.Collect(maps.Keys(subjectLiterals)), slices.Collect(maps.Keys(subjectSayFields)))
+		slices.Collect(maps.Keys(subjectLiterals)), slices.Collect(maps.Keys(subjectSayFields)), subjectSayMakers, slices.Collect(maps.Keys(partWordsTakers)))
 	for _, name := range listed {
 		if dir := listedFolders[name]; dir == "" || !declaresFunc(files, dir, name) {
 			t.Errorf("subjectSayers, subjectPassers, subjectTakers or subjectLiterals names %s, which no file of %q declares (listedFolders): "+
@@ -594,7 +689,9 @@ var listedFolders = map[string]string{
 	"commitTasks": "../access", "CreateTask": "../tasks", "writeNewTaskLocked": "../tasks", "AddComment": "../tasks",
 	"DeleteTask": "../tasks", "TagTasks": "../tasks", "ReorderMine": "../tasks", "PositionMine": "../tasks",
 	"CommitThere": "../shared", "changeRegistry": "../tasks", "changeRegistryLocked": "../tasks", "landPage": "../pages",
-	"madeInPartAnswer": "../taskfiles",
+	"madeInPartAnswer":    "../taskfiles",
+	"WriteBothSaidLocked": "../taskfiles", "archiveStore": "../taskfiles", "listMoveSays": "../tasks", "listOwnStoreSays": "../tasks",
+	"LandSpaceOwn": "../pages", "SpaceStoreOwn": "../content",
 }
 
 // typeName: the name of a literal's type (Landing, store.Landing); "" for
@@ -709,6 +806,40 @@ func (cn *Content) move(slug string, l store.Landing) {
 	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
 	if len(bad) != 4 {
 		t.Errorf("the three raw Says and the unkeyed literal are to be refused, the said ones taken; the guard says %q", bad)
+	}
+}
+
+// The words each store's part of a task write says (taskfiles.PartWords)
+// are read where they are made and given: a func of raw words, a variable,
+// and a maker (subjectSayMakers) that returns raw words are refused; one
+// that says, a maker's call, nil and a parameter passed on are taken.
+func TestCommitWordsGuardReadsPartWords(t *testing.T) {
+	src := `package tasks
+func (s *Store) write(user asker.Asker, message string, in PartWords, tl *taskLanding, raw func(storage.StoreKey) string) {
+	s.landAlso(user, commitwords.TasksChanged.Say(), func(storage.StoreKey) string { return "Delete #plans" }, nil)
+	s.landAlso(user, commitwords.TasksChanged.Say(), raw, nil)
+	tl.in = raw
+	s.keep(&taskLanding{in: raw})
+	s.landAlso(user, commitwords.TasksChanged.Say(), func(storage.StoreKey) string { return commitwords.TasksChanged.Say() }, nil)
+	s.landAlso(user, commitwords.TasksChanged.Say(), s.listOwnStoreSays(owner, commitwords.TasksChanged.Say()), nil)
+	s.landAlso(user, commitwords.TasksChanged.Say(), nil, nil)
+	s.keep(&taskLanding{in: in})
+	tl.in = in
+}
+func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg string) PartWords {
+	if owner.Shared() {
+		return func(storage.StoreKey) string { return msg }
+	}
+	return func(storage.StoreKey) string { return "Delete the list " + msg }
+}`
+	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := guardedSources(t)
+	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
+	if len(bad) != 5 {
+		t.Errorf("the four raw words given and the maker's raw return are to be refused, the said ones taken; the guard says %q", bad)
 	}
 }
 

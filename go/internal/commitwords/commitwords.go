@@ -396,6 +396,7 @@ var saidWordings = []Word{
 	LinksRepointed, MovedLinksPointed, LinkedTo, LinkedToOtherSpace, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
 	PagesReplaced, ExamplesAdded, FormatNoted, TaskFilesMended, MineTabsGiven, ViewsTabsGiven, OwnFilesUntracked,
 	FoldersMoved, FoldersRepointed, SavedBeforeMove, SavedBeforeFormat, SpaceHistoryStarted, SpaceAdopted,
+	SpaceShared, SpaceMadePrivate,
 }
 
 // StartsLike: subject starts with w's words before its first slot: a
