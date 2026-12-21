@@ -456,6 +456,22 @@ func TestAdoptChecksListingFileThere(t *testing.T) {
 	}
 }
 
+// A personal space has no file: at AdoptListing its user row is
+// skipped once the key is on .zone/repos (a removed user's listed home
+// is any removed user's), and asked while it isn't.
+func TestAdoptChecksListingPersonalListed(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	adoptPut(t, wk, ".zone/adopt.json", `{"key":"~/zed/home","step":"switch","listed":true}`)
+	if r := wk.AdoptSpaceChecks("~/zed/home", "", nil, AdoptListing); len(r) == 0 {
+		t.Error("~/zed/home, not listed: its user no one's, passed")
+	}
+	adoptList(t, wk, "~/zed/home")
+	if r := wk.AdoptSpaceChecks("~/zed/home", "", nil, AdoptListing); len(r) > 0 {
+		t.Errorf("~/zed/home, listed: %v", r)
+	}
+}
+
 // A13's door writes what is missing and leaves a file there as it is
 // (left, no log line): a made space's and a private space's; a personal
 // space has none, and nothing is written.

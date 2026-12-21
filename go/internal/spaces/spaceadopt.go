@@ -82,25 +82,39 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 
 // adoptKindRows: AdoptSpaceChecks' rows of the store key by its kind,
 // owner (a made space's, adoptMadeRows; a user's, adoptUsersRows), each
-// refusal given to refuse. None at AdoptListing with the space's file
-// there, written by the run cut off: the file names the members, so the
-// journal's entries and user are moot (a user or entry removed since
-// can't keep the adopt cut off for ever), and a grant or watch naming the
-// live space is its own.
+// refusal given to refuse. None at AdoptListing once the run cut off
+// wrote what rules the space (adoptListingWritten).
 func (sps *Spaces) adoptKindRows(key string, owner taskmodel.Owner, entries []people.SpaceEntry, at AdoptResume, refuse func(string, error)) {
 	user, personal := owner.User()
 	space, private := owner.Space()
-	file := key
-	if personal {
-		file = privateSpaceFile(user, space)
-	}
 	switch {
-	case at == AdoptListing && (!personal || private) && sps.adoptFileThere(file):
+	case at == AdoptListing && sps.adoptListingWritten(key, owner):
 	case personal:
 		sps.adoptUsersRows(key, user, space, private && at != AdoptListing, entries, refuse)
 	default:
 		sps.adoptMadeRows(key, entries, at, refuse)
 	}
+}
+
+// adoptListingWritten: what rules the space of the store key, owner
+// its kind, is there, written by the run cut off at A13: a made or
+// private space's file, which names the members, so the journal's
+// entries and user are moot (a user or entry removed since can't keep
+// the adopt cut off for ever), and a grant or watch naming the live
+// space is its own; a personal space's key on .zone/repos (it has no
+// file), from where a removed user's home is any removed user's. A list
+// that can't be read is no listing.
+func (sps *Spaces) adoptListingWritten(key string, owner taskmodel.Owner) bool {
+	user, personal := owner.User()
+	space, private := owner.Space()
+	switch {
+	case !personal:
+		return sps.adoptFileThere(key)
+	case private:
+		return sps.adoptFileThere(privateSpaceFile(user, space))
+	}
+	listed, err := sps.RepoListed(key)
+	return listed && err == nil
 }
 
 // adoptFileThere: the space's file (a made space's name, or a private
