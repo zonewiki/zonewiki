@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -57,5 +58,36 @@ func TestFormatProgressJournalUnreadable(t *testing.T) {
 	}
 	if p, err := ReadFormatProgress(dir); err == nil {
 		t.Errorf("ReadFormatProgress = %+v, no error", p)
+	}
+}
+
+// formatArchiveLeft: for a wiki below format 4, nil where no archive of a
+// switch is there; an error saying to write 4 where it is (the tombstone
+// lost), and one where it can't be looked for (.zone/archive a file),
+// never "no archive".
+func TestFormatArchiveLeft(t *testing.T) {
+	for _, c := range []struct {
+		name, file, want string
+	}{
+		{"none", "", ""},
+		{"there", "archive/format-3/git/HEAD", "write 4 into " + FormatFileName},
+		{"can't be looked for", "archive", "can't be looked for"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := filepath.Join(dir, ".zone", filepath.FromSlash(c.file))
+			if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if c.file != "" {
+				if err := os.WriteFile(p, []byte("x"), 0o666); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := formatArchiveLeft(dir, 3)
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("formatArchiveLeft = %v, want %q", err, c.want)
+			}
+		})
 	}
 }
