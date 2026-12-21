@@ -182,7 +182,7 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 				} else if told && l.uncommitted != (failure == "uncommitted") {
 					t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.uncommitted)
 				}
-				if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
+				if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[/main/x2]]") {
 					t.Errorf("%s, %s: alice's page isn't re-pointed: %q", failure, mover, got)
 				}
 				if failure == "unread" && storeFile(t, cn, bad) != "{not json [[x]]\n" {

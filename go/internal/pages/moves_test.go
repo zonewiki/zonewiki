@@ -555,7 +555,7 @@ func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
 		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
 	}
-	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[ops/y]]") || !strings.Contains(got, "/page/ops/y)") {
+	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[/ops/y]]") || !strings.Contains(got, "/page/ops/y)") {
 		t.Errorf("ops's page:\n%s", got)
 	}
 }
@@ -596,7 +596,7 @@ func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
 		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
 	}
-	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[ops/f/a]]") {
+	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[/ops/f/a]]") {
 		t.Errorf("ops's page:\n%s", got)
 	}
 }
@@ -862,7 +862,7 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		said[place] = fmt.Sprint(err)
 		// On disk either way on git; on the SQLite store, which lands all
 		// or none, not re-pointed.
-		if repointed := strings.Contains(storeFile(t, cn, files[place]), "[[x2]]"); place != "" && repointed != (store.OpenerInUse() == nil) {
+		if repointed := strings.Contains(storeFile(t, cn, files[place]), "[[/main/x2]]"); place != "" && repointed != (store.OpenerInUse() == nil) {
 			t.Errorf("the link on %s's page re-pointed: %v", place, repointed)
 		}
 	}
@@ -896,8 +896,12 @@ func TestAMoveOfNoPageOnlyRepointsTheLinks(t *testing.T) {
 		t.Errorf("changed %q, want %q", changed, want)
 	}
 	for place, path := range files {
-		if got := storeFile(t, cn, path); got != "See [[x2]].\n" {
-			t.Errorf("%q's page: %q", place, got)
+		text := "See [[/main/x2]].\n" // from another space, /-led
+		if place == "" {
+			text = "See [[x2]].\n"
+		}
+		if got := storeFile(t, cn, path); got != text {
+			t.Errorf("%q's page: %q, want %q", place, got, text)
 		}
 		want := "|Re-point the links to a moved page" // Zonewiki's, in a store apart: no name of the page's
 		if place == "" {
