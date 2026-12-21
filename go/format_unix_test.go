@@ -63,10 +63,13 @@ func formatFrameWrite(t *testing.T, dir, rel, text string) {
 	}
 }
 
-// formatFrameGit runs git in dir.
+// formatFrameGit runs git in dir, without its automatic maintenance: a
+// commit by git 2.56 starts it detached, and its objects/maintenance.lock,
+// there or gone a moment later, made a snapshot of the wiki differ.
 func formatFrameGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	if out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=T", "-c", "user.email=t@x"}, args...)...).CombinedOutput(); err != nil {
+	pre := []string{"-C", dir, "-c", "user.name=T", "-c", "user.email=t@x", "-c", "maintenance.auto=false", "-c", "gc.auto=0"}
+	if out, err := exec.Command("git", append(pre, args...)...).CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v %s", args, err, out)
 	}
 }
