@@ -18,8 +18,8 @@ def visitor(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
-    list_page(page, wiki, "index", "# Home\n\nWelcome. See [[Garden]].\n\n- [ ] a box\n\n[[tasks: list=shop pin=1]]\n\n## More\n\ntext\n")
-    wiki.write("garden", "# Garden\n\nBeds.\n")
+    list_page(page, wiki, "main/index", "# Home\n\nWelcome. See [[Garden]].\n\n- [ ] a box\n\n[[tasks: list=shop pin=1]]\n\n## More\n\ntext\n")
+    wiki.write("main/garden", "# Garden\n\nBeds.\n")
     assert page.request.post("/api/tasks", data={"title": "Quokka task for [[garden]]", "list": "shop"}).ok
     page.request.post("/logout")
     page.problems = []
@@ -37,7 +37,7 @@ def public(monkeypatch, mode):
 def test_a_visitor_reads_the_wiki(visitor, wiki, monkeypatch):
     public(monkeypatch, "view")
     page = visitor
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     expect(page.locator(".page-header h1")).to_have_text("Home")
     expect(page.locator("article.page-content")).to_contain_text("Welcome.")
     # The wiki alone: no Tasks or Notes, no task list, nothing to make or edit.
@@ -48,7 +48,7 @@ def test_a_visitor_reads_the_wiki(visitor, wiki, monkeypatch):
     # Sign in, once, at the top right; it comes back to this page.
     signin = page.locator("a:visible", has_text="Sign in")
     expect(signin).to_have_count(1)
-    expect(signin).to_have_attribute("href", "/login?next=%2Fpage%2Findex")
+    expect(signin).to_have_attribute("href", "/login?next=%2Fpage%2Fmain%2Findex")
     # The ⋯ menu: what reads, nothing that moves the page.
     page.locator(".page-menu-btn").click()
     items = page.locator("#page-menu [role=menuitem]:visible")
@@ -74,12 +74,12 @@ def test_a_visitor_reads_the_wiki(visitor, wiki, monkeypatch):
     page.goto("/tasks")
     assert "/login?next=%2Ftasks" in page.url
     # Signing in comes back, as a user: the tasks are there.
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.locator("a:visible", has_text="Sign in").click()
     page.locator("input[name=username]").fill("alice")
     page.locator("input[name=password]").fill("pw")
     page.locator("input[name=password]").press("Enter")
-    page.wait_for_url("**/page/index")
+    page.wait_for_url("**/page/main/index")
     expect(page.locator(".tasks-app")).to_have_count(1)
     expect(page.locator(".module-switch .module-link", has_text="Tasks")).to_have_count(1)
 
@@ -88,7 +88,7 @@ def test_a_visitor_on_a_phone_signs_in_from_the_top_row(visitor, wiki, monkeypat
     public(monkeypatch, "view")
     page = visitor
     page.set_viewport_size({"width": 400, "height": 700})
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     expect(page.locator("a:visible", has_text="Sign in")).to_have_count(1)
     # On the breadcrumb's row, at its right end, clear of the breadcrumb: no row of its own.
     signin, row = box_of(page.locator(".top-signin")), box_of(page.locator(".breadcrumb"))
@@ -107,7 +107,7 @@ def test_a_visitor_on_a_phone_signs_in_from_the_top_row(visitor, wiki, monkeypat
 def test_a_visitor_edits_a_page(visitor, wiki, monkeypatch):
     public(monkeypatch, "edit")
     page = visitor
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     page.get_by_role("link", name="Edit", exact=True).click()
     editor = page_editor(page)
     editor.expect_text("# Garden\n\nBeds.\n")
@@ -120,14 +120,14 @@ def test_a_visitor_edits_a_page(visitor, wiki, monkeypatch):
     editor.type("\nAnd a pond.")
     expect(page.locator("#editor-preview")).to_contain_text("And a pond.")
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/garden")
+    page.wait_for_url("**/page/main/garden")
     expect(page.locator("article.page-content")).to_contain_text("And a pond.")
-    assert wiki.read("garden").rstrip() == "# Garden\n\nBeds.\n\nAnd a pond."
+    assert wiki.read("main/garden").rstrip() == "# Garden\n\nBeds.\n\nAnd a pond."
     # Its history says who: no one in particular.
-    page.goto("/history/garden")
+    page.goto("/history/main/garden")
     expect(page.locator("body")).to_contain_text("anonymous")
     # A box ticks.
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.locator("article .task-list-item-checkbox").first.check()
     expect(page.locator("article .task-list-item-checkbox").first).to_be_checked()
     page.reload()

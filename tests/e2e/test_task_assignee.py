@@ -296,8 +296,8 @@ def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     new(alice, "Alice's", assignee="alice")
     new(alice, "Bob's", assignee="bob")
     new(alice, "No one's")
-    wiki.write("mine", "# Mine\n\n[[tasks: assignee=me view=open group=none]]\n")
-    alice.goto("/page/mine")
+    wiki.write("main/mine", "# Mine\n\n[[tasks: assignee=me view=open group=none]]\n")
+    alice.goto("/page/main/mine")
     expect(alice.locator(".task-item .task-title")).to_have_text(["Alice's"])
     chip = alice.locator(".tasks-toolbar .tag-chip")
     expect(chip.locator(".tag-chip-label")).to_have_text(["@me"])
@@ -314,7 +314,7 @@ def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     # Bob, on the same page.
     alice.request.post("/logout")
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
-    alice.goto("/page/mine")
+    alice.goto("/page/main/mine")
     expect(alice.locator(".task-item .task-title")).to_have_text(["Bob's"])
     # ?assignee= on /tasks gives an ordinary chip.
     alice.goto("/tasks?view=open&group=none&assignee=none")
@@ -325,8 +325,8 @@ def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
 def test_the_settings_dialog_sets_whose_tasks_a_list_shows(alice, wiki):
     new(alice, "Bob's", assignee="bob", tags=["work"])
     new(alice, "Alice's", assignee="alice", tags=["work"])
-    wiki.write("work", "# Work\n\n[[tasks: tag=work view=open group=none]]\n")
-    alice.goto("/page/work")
+    wiki.write("main/work", "# Work\n\n[[tasks: tag=work view=open group=none]]\n")
+    alice.goto("/page/main/work")
     expect(alice.locator(".task-item")).to_have_count(2)
     more_menu(alice)
     alice.get_by_role("menuitem", name="List settings…").click()
@@ -336,7 +336,7 @@ def test_the_settings_dialog_sets_whose_tasks_a_list_shows(alice, wiki):
     dialog.locator("[name=assignee]").fill("@Bob")
     with alice.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert wiki.read("work") == "# Work\n\n[[tasks: tag=work view=open group=none assignee=bob]]\n"
+    assert wiki.read("main/work") == "# Work\n\n[[tasks: tag=work view=open group=none assignee=bob]]\n"
     expect(alice.locator(".task-item .task-title")).to_have_text(["Bob's"])
     # It opens with what the page says, More open since it is set.
     more_menu(alice)
@@ -369,8 +369,8 @@ def test_whoever_sees_a_list_exports_it(alice, wiki):
     assert download.value.suggested_filename.startswith("zone-tasks-team-")
     assert [t["title"] for t in json.loads(open(download.value.path()).read())["tasks"]] == ["Ship it"]
     # On a page, the embed's ⋯ the same.
-    wiki.write("team-page", "# Team\n\n[[tasks: list=team]]\n")
-    alice.goto("/page/team-page")
+    wiki.write("main/team-page", "# Team\n\n[[tasks: list=team]]\n")
+    alice.goto("/page/main/team-page")
     more_menu(alice)
     expect(alice.get_by_role("menuitem")).to_have_text(["Export tasks"])
 
@@ -427,7 +427,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     new(alice, "Loose", list=None, due_date=today)           # her Inbox
     new(alice, "Own one", list="private/own", due_date=today)
     new(alice, "Some day", list="private/someday", due_date=today)   # left out
-    alice.goto("/page/index")
+    alice.goto("/page/main/index")
     link = alice.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(link.locator(".module-due")).to_have_text("4")    # what My tasks shows
     link.click()
@@ -705,7 +705,7 @@ def test_assign_is_not_offered_beside_only_a_viewer(alice, monkeypatch):
     card(alice, "Two").locator(".task-title").click(button="right")
     expect(menu.get_by_role("menuitem", name="Move to list…")).to_be_visible()
     expect(menu.get_by_role("menuitem", name="Assign…")).to_have_count(0)
-    alice.goto("/edit/fmt")
+    alice.goto("/edit/main/fmt")
     expect(alice.locator("#task-settings-modal-editor")).to_have_count(1)
     expect(alice.locator("#task-settings-modal-editor [data-more=assignee]")).to_have_count(0)
 
@@ -837,7 +837,7 @@ def test_a_task_given_to_you_is_in_updates_and_stays_there_when_read(alice, new_
     # The Tasks links keep going to the view before Updates.
     alice.goto("/tasks?list=team")
     alice.goto("/updates")
-    alice.goto("/page/index")
+    alice.goto("/page/main/index")
     expect(alice.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=team")
 
 
@@ -950,7 +950,7 @@ def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, wiki, new_page)
     assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
     sow = new(alice, "Sow", list="garden/seeds")
     alice.request.post(f"/api/tasks/{sow['id']}/comments", data={"text": "soon"})
-    wiki.write("beds", "# Beds\n\n[[tasks: list=garden/seeds]]\n")
+    wiki.write("main/beds", "# Beds\n\n[[tasks: list=garden/seeds]]\n")
     bob = new_page()
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
     new(bob, "Own", list=None)
@@ -963,7 +963,7 @@ def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, wiki, new_page)
     expect(bob.locator('form[action="/tasks/pin-list"]')).to_have_count(1)
     expect(bob.locator('form[action="/tasks/follow-list"]')).to_have_count(1)
     offers_to_read_only(bob, "Sow")
-    bob.goto("/page/beds")
+    bob.goto("/page/main/beds")
     expect(card(bob, "Sow")).to_be_visible()
     expect(bob.locator("#task-add-btn")).to_be_hidden()
     expect(card(bob, "Sow").locator(".task-checkbox input")).to_be_disabled()
@@ -1356,7 +1356,7 @@ def test_the_tasks_link_has_one_number_and_a_dot(alice):
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
     new(alice, "From bob", assignee="alice")
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
-    alice.goto("/page/index")
+    alice.goto("/page/main/index")
     link = alice.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(link.locator(".module-due")).to_have_text("1")
     expect(link.locator(".module-focus")).to_be_hidden()
@@ -1662,8 +1662,8 @@ def test_updates_has_the_pages_that_mention_you(alice, new_page):
     all read reads the mentions and the tasks' news together."""
     bob = new_page()
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
-    for slug in ("roadmap", "minutes"):
-        assert bob.request.post(f"/edit/{slug}", form={"content": f"# {slug.title()}\n\nAsk @alice about it.\n"}).ok
+    for slug in ("main/roadmap", "main/minutes"):
+        assert bob.request.post(f"/edit/{slug}", form={"content": f"# {slug.removeprefix("main/").title()}\n\nAsk @alice about it.\n"}).ok
     assert bob.request.post("/api/tasks", data={"title": "From bob", "list": "team", "assignee": "alice"}).ok
     alice.goto("/")
     expect(alice.locator(".top-updates-count")).to_have_text("3")          # two pages and a task
@@ -1675,7 +1675,7 @@ def test_updates_has_the_pages_that_mention_you(alice, new_page):
     expect(alice.locator(".task-item.task-update .task-title")).to_have_text(["From bob"])
     # A row leads to the page, at the name: opened, it is read.
     rows.locator(".updates-row-page", has_text="Roadmap").click()
-    expect(alice).to_have_url(re.compile(r"/page/roadmap"))
+    expect(alice).to_have_url(re.compile(r"/page/main/roadmap"))
     expect(alice.locator(".top-updates-count")).to_have_text("2")
     alice.go_back()
     alice.reload()
@@ -1712,17 +1712,17 @@ def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
     Undo after Mark all read puts everything back as it was. News that
     comes while the page is open shows without a reload, and g u leads
     here from anywhere."""
-    for slug in ("roadmap", "minutes/monday"):
+    for slug in ("main/roadmap", "main/minutes/monday"):
         assert alice.request.post(f"/edit/{slug}", form={"content": "# Old\n"}).ok
-    alice.goto("/page/roadmap")
+    alice.goto("/page/main/roadmap")
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Watch", exact=True).click()
-    alice.wait_for_url("**/page/roadmap")
+    alice.wait_for_url("**/page/main/roadmap")
     bob = new_page()
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
-    assert bob.request.post("/edit/roadmap", form={"content": "# The roadmap\n\nQ1.\n"}).ok
-    assert bob.request.post("/edit/roadmap", form={"content": "# The roadmap\n\nQ1, Q2.\n"}).ok
-    assert bob.request.post("/edit/minutes/monday", form={"content": "# Monday\n\n- Ask @alice about the *budget*.\n"}).ok
+    assert bob.request.post("/edit/main/roadmap", form={"content": "# The roadmap\n\nQ1.\n"}).ok
+    assert bob.request.post("/edit/main/roadmap", form={"content": "# The roadmap\n\nQ1, Q2.\n"}).ok
+    assert bob.request.post("/edit/main/minutes/monday", form={"content": "# Monday\n\n- Ask @alice about the *budget*.\n"}).ok
     alice.locator("body").press("g")
     alice.locator("body").press("u")
     alice.wait_for_url("**/updates")
@@ -1759,12 +1759,12 @@ def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
     alice.reload()
     expect(alice.locator(".updates-row")).to_have_count(2)
     # News that comes while the page is open: its row is there when the counts are asked again.
-    assert bob.request.post("/edit/handbook", form={"content": "# Handbook\n\n@alice, see this.\n"}).ok
+    assert bob.request.post("/edit/main/handbook", form={"content": "# Handbook\n\n@alice, see this.\n"}).ok
     alice.evaluate("import('/public/js/chrome.js').then(m => m.refreshDueBadge())")
     expect(mention.locator(".updates-row-page")).to_have_text(["Handbook", "Monday"])
     expect(alice.locator(".updates-mentions h2")).to_have_text("Mentions on pages 2")
     # What changed is everything since she looked, and looking at it reads the page.
-    expect(watched.locator(".updates-row-diff")).to_have_attribute("href", re.compile(r"^/diff/roadmap/[0-9a-f]{7}\?since=[0-9a-f]{7}$"))
+    expect(watched.locator(".updates-row-diff")).to_have_attribute("href", re.compile(r"^/diff/main/roadmap/[0-9a-f]{7}\?since=[0-9a-f]{7}$"))
     watched.locator(".updates-row-diff").click()
     expect(alice.locator(".version-where")).to_contain_text("What the 2 saves after the version of")
     expect(bell).to_have_text("2")
@@ -1774,13 +1774,13 @@ def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
     # The whole row leads to the page, not its title alone.
     box = box_of(mention.first)
     alice.mouse.click(box["x"] + box["width"] / 2, box["y"] + 8)
-    alice.wait_for_url(re.compile(r"/page/handbook"))
+    alice.wait_for_url(re.compile(r"/page/main/handbook"))
 
 
 def test_a_viewer_reads_the_mentions_of_them(alice, new_page):
     """carol, a viewer, is named on a page: she has the bell and Updates, and
     Mark all read is hers though she writes no task."""
-    assert alice.request.post("/edit/handbook", form={"content": "# Handbook\n\n@carol reads this.\n"}).ok
+    assert alice.request.post("/edit/main/handbook", form={"content": "# Handbook\n\n@carol reads this.\n"}).ok
     carol = new_page()
     carol.request.post("/login", form={"username": "carol", "password": "pw"})
     carol.goto("/updates")
@@ -1799,8 +1799,8 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     """@ in the editor offers who reads the page, and Enter writes the name;
     saved, the name is a chip on the page, the reader's own marked. Not for
     a mail address's @, nor in code; on a private page nobody is offered."""
-    wiki.write("roadmap", "# Roadmap\n\n")
-    alice.goto("/edit/roadmap")
+    wiki.write("main/roadmap", "# Roadmap\n\n")
+    alice.goto("/edit/main/roadmap")
     editor = page_editor(alice)
     editor.click()
     alice.keyboard.press("Control+End")
@@ -1825,7 +1825,7 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     # The live preview has the chips already.
     expect(alice.locator("#editor-preview .mention")).to_have_text(["@carol", "@bob", "@alice"])
     alice.get_by_role("button", name="Done").click()
-    alice.wait_for_url("**/page/roadmap")
+    alice.wait_for_url("**/page/main/roadmap")
     chips = alice.locator("article .mention")
     expect(chips).to_have_text(["@carol", "@bob", "@alice"])
     expect(alice.locator("article .mention-me")).to_have_text(["@alice"])
@@ -1872,8 +1872,8 @@ def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
 def test_tell_tells_someone_of_a_page(alice, new_page):
     """Tell… in a page's menu: bob picked as a pill, a line to him; the page
     says who was told, and bob's Updates says alice wants him to see it."""
-    assert alice.request.post("/edit/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
-    alice.goto("/page/roadmap")
+    assert alice.request.post("/edit/main/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
+    alice.goto("/page/main/roadmap")
     alice.locator(".page-header .page-menu-btn").click()
     alice.get_by_role("menuitem", name="Tell…").click()
     dialog = alice.locator("#page-tell-dialog")
@@ -1887,7 +1887,7 @@ def test_tell_tells_someone_of_a_page(alice, new_page):
     dialog.locator("textarea[name=note]").fill("Have a look")
     dialog.get_by_role("button", name="Tell", exact=True).click()
     expect(alice.locator(".task-undo-toast")).to_have_text(re.compile("Told bob"))
-    expect(alice).to_have_url(re.compile(r"/page/roadmap$"))
+    expect(alice).to_have_url(re.compile(r"/page/main/roadmap$"))
     bob = new_page()
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
     bob.goto("/updates")
@@ -1898,11 +1898,11 @@ def test_tell_tells_someone_of_a_page(alice, new_page):
     # words are no toast.
     words = "Your session ended. Sign in again at zone-login.example"
     for query, said in ((f"tell_error={quote(words)}", "Nobody was told."), ("tell_error=none-named", "Nobody was named to tell.")):
-        alice.goto(f"/page/roadmap?{query}")
+        alice.goto(f"/page/main/roadmap?{query}")
         expect(alice.locator(".task-undo-toast")).to_have_text(said)
     for told in (words, "sign-in-again-at-zone-login-example", "bob,zed"):
-        alice.goto(f"/page/roadmap?told={quote(told)}")
-        expect(alice).to_have_url(re.compile(r"/page/roadmap$"))
+        alice.goto(f"/page/main/roadmap?told={quote(told)}")
+        expect(alice).to_have_url(re.compile(r"/page/main/roadmap$"))
         assert alice.locator(".task-undo-toast").count() == 0, told    # at once: a toast goes by itself
 
 
@@ -1910,8 +1910,8 @@ def test_tell_takes_a_name_still_in_the_box(alice):
     """Tell tapped with a name typed and the box not left (a phone's button
     takes no focus): the name is taken and told at once; one that is nobody's
     isn't sent, and the box says why."""
-    assert alice.request.post("/edit/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
-    alice.goto("/page/roadmap")
+    assert alice.request.post("/edit/main/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
+    alice.goto("/page/main/roadmap")
     alice.locator(".page-header .page-menu-btn").click()
     alice.get_by_role("menuitem", name="Tell…").click()
     dialog = alice.locator("#page-tell-dialog")

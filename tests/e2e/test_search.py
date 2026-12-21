@@ -10,40 +10,40 @@ from tests import settings
 
 
 def seed(wiki):
-    wiki.write("gardening", "# Gardening\n\nTomatoes need sun.\n")
-    wiki.write("garage", "# Garage\n\nBikes and tools.\n")
-    wiki.write("recipes", "# Recipes\n\nSauce from fresh tomatoes.\n")
+    wiki.write("main/gardening", "# Gardening\n\nTomatoes need sun.\n")
+    wiki.write("main/garage", "# Garage\n\nBikes and tools.\n")
+    wiki.write("main/recipes", "# Recipes\n\nSauce from fresh tomatoes.\n")
 
 
 def test_ctrl_p_opens_and_esc_closes(page, wiki):
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     modal = page.locator("#search-modal")
     expect(modal).to_be_hidden()
     page.keyboard.press("Control+p")
     expect(modal).to_be_visible()
     expect(page.locator("#modal-filter")).to_be_focused()
     # Lazy-loaded page list: all pages plus the synthetic special pages.
-    expect(page.locator("#modal-page-list .page-list-item[data-slug='recipes']")).to_have_count(1)
+    expect(page.locator("#modal-page-list .page-list-item[data-slug='main/recipes']")).to_have_count(1)
     page.keyboard.press("Escape")
     expect(modal).to_be_hidden()
 
 
 def test_fuzzy_filter_ranks_and_highlights(page, wiki):
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("gard")
     items = page.locator("#modal-page-list .page-list-item")
-    expect(items.first).to_have_attribute("data-slug", "gardening")
+    expect(items.first).to_have_attribute("data-slug", "main/gardening")
     expect(items.first).to_have_class("page-list-item active")
     expect(items.first.locator("mark").first).to_be_visible()
-    expect(page.locator("#modal-page-list .page-list-item[data-slug='recipes']")).to_have_count(0)
+    expect(page.locator("#modal-page-list .page-list-item[data-slug='main/recipes']")).to_have_count(0)
 
 
 def test_content_matches_appear_after_debounce(page, wiki):
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("tomatoes")
     cards = page.locator("#modal-content-matches .search-result-card")
@@ -57,7 +57,7 @@ def test_clearing_the_filter_drops_a_pending_content_search(page, wiki):
     seed(wiki)
     held = []
     page.route("**/api/search*", lambda route: held.append(route))
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("tomatoes")
     wait_until(page, lambda: held, settled=False)   # the content search has started
@@ -71,7 +71,7 @@ def test_clearing_the_filter_drops_a_pending_content_search(page, wiki):
 
 def test_enter_opens_highlighted_and_arrows_move(page, wiki):
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("ga")
     items = page.locator("#modal-page-list .page-list-item")
@@ -85,18 +85,18 @@ def test_enter_opens_highlighted_and_arrows_move(page, wiki):
 
 def test_unlinked_only(page, wiki):
     seed(wiki)
-    wiki.write("hub", "# Hub\n\n[[gardening]]\n")
-    page.goto("/page/index")
+    wiki.write("main/hub", "# Hub\n\n[[gardening]]\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
-    expect(page.locator("#modal-page-list .page-list-item[data-slug='gardening']")).to_have_count(1)
+    expect(page.locator("#modal-page-list .page-list-item[data-slug='main/gardening']")).to_have_count(1)
     page.locator("#modal-unlinked").check()
-    expect(page.locator("#modal-page-list .page-list-item[data-slug='gardening']")).to_have_count(0)
-    expect(page.locator("#modal-page-list .page-list-item[data-slug='garage']")).to_have_count(1)
+    expect(page.locator("#modal-page-list .page-list-item[data-slug='main/gardening']")).to_have_count(0)
+    expect(page.locator("#modal-page-list .page-list-item[data-slug='main/garage']")).to_have_count(1)
 
 
 def test_content_matches_show_folder_and_date(page, wiki):
-    wiki.write("conversations/alex/prep", "# Alex Debrief\n\nquokka notes\n")
-    page.goto("/page/index")
+    wiki.write("main/conversations/alex/prep", "# Alex Debrief\n\nquokka notes\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("quokka")
     meta = page.locator("#modal-content-matches .search-result-card .result-meta")
@@ -106,8 +106,8 @@ def test_content_matches_show_folder_and_date(page, wiki):
 
 def test_all_results_link_when_there_are_more(page, wiki):
     for i in range(17):
-        wiki.write(f"walrus-{i}", f"# Walrus {i}\n\nwalrus notes\n")
-    page.goto("/page/index")
+        wiki.write(f"main/walrus-{i}", f"# Walrus {i}\n\nwalrus notes\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("walrus")
     expect(page.locator("#modal-content-matches .search-result-card")).to_have_count(15)
@@ -119,7 +119,7 @@ def test_all_results_link_when_there_are_more(page, wiki):
 
 def test_no_all_results_link_when_everything_is_shown(page, wiki):
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("tomatoes")
     expect(page.locator("#modal-content-matches .search-result-card")).to_have_count(2)
@@ -128,21 +128,21 @@ def test_no_all_results_link_when_everything_is_shown(page, wiki):
 
 def test_date_filters_stay_out_of_the_title_list(page, wiki):
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("tomatoes after:2000")
     expect(page.locator("#modal-page-list .page-list-item")).to_have_count(0)   # no title has "tomatoes"
     expect(page.locator("#modal-content-matches .search-result-card")).to_have_count(2)
     page.locator("#modal-filter").fill("garage after:2000")
-    expect(page.locator("#modal-page-list .page-list-item[data-slug='garage']")).to_have_count(1)
+    expect(page.locator("#modal-page-list .page-list-item[data-slug='main/garage']")).to_have_count(1)
 
 
 def test_unlinked_only_filters_content_matches(page, wiki):
     # Regression: the checkbox narrowed the title list but not the content
     # matches below it.
     seed(wiki)
-    wiki.write("hub", "# Hub\n\n[[gardening]]\n")
-    page.goto("/page/index")
+    wiki.write("main/hub", "# Hub\n\n[[gardening]]\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("tomatoes")
     cards = page.locator("#modal-content-matches .search-result-card")
@@ -158,17 +158,17 @@ def test_empty_query_lists_recently_edited_first_and_remembers_sort(page, wiki):
     import os
     seed(wiki)
     # garage newest, then recipes, then gardening
-    for md in wiki.root.glob("*.md"):   # everything else (index…) is older
+    for md in (wiki.root / layout.MAIN).glob("*.md"):   # everything else (index…) is older
         os.utime(md, (1_000_000_000, 1_000_000_000))
     for age, slug in ((300, "gardening"), (200, "recipes"), (100, "garage")):
         t = 1_900_000_000 - age
-        os.utime(wiki.root / f"{slug}.md", (t, t))
-    page.goto("/page/index")
+        os.utime(wiki.root / layout.page(layout.MAIN, f"{slug}.md"), (t, t))
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     expect(page.locator("#modal-sort")).to_have_value("mtime-desc")
     items = page.locator("#modal-page-list .page-list-item:not(.page-list-special)")
-    expect(items.first).to_have_attribute("data-slug", "garage")
-    expect(items.nth(1)).to_have_attribute("data-slug", "recipes")
+    expect(items.first).to_have_attribute("data-slug", "main/garage")
+    expect(items.nth(1)).to_have_attribute("data-slug", "main/recipes")
 
     # A sort picked by hand sticks across page loads.
     page.locator("#modal-sort").select_option("title-asc")
@@ -181,7 +181,7 @@ def test_empty_query_pins_deleted_pages_and_leaves_out_modules(page, wiki):
     # Tasks and Notes are modules, in the module switcher: the empty-query
     # list leaves them out, typing finds them. Changes and Deleted Pages stay pinned.
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     items = page.locator("#modal-page-list .page-list-item")
     expect(items.nth(0).locator("a")).to_have_text("Changes")         # git is on
@@ -211,14 +211,14 @@ def test_empty_query_lists_the_visited_pages_first(new_page, wiki):
     # switcher has them); each opens the address it was visited at.
     seed(wiki)
     page = new_page(viewport={"width": 1400, "height": 900})
-    for url in ("/page/gardening", "/notes", "/page/garage?hl=bikes", "/tasks", "/page/recipes"):
+    for url in ("/page/main/gardening", "/notes", "/page/main/garage?hl=bikes", "/tasks", "/page/main/recipes"):
         page.goto(url)
     page.keyboard.press("Control+p")
     labels = page.locator("#modal-page-list .section-label")
     expect(labels).to_have_text(["Recently visited", "Pages"])
     visited = page.locator("#modal-page-list .page-list-visited a")
     expect(visited).to_have_text(["Garage", "Gardening"])
-    expect(visited.first).to_have_attribute("href", "/page/garage?hl=bikes")
+    expect(visited.first).to_have_attribute("href", "/page/main/garage?hl=bikes")
     preview = page.locator("#modal-preview .search-preview-title")
     expect(preview).to_have_text("Garage")                   # the first is highlighted
     page.keyboard.press("ArrowDown")
@@ -226,7 +226,7 @@ def test_empty_query_lists_the_visited_pages_first(new_page, wiki):
     page.keyboard.press("ArrowUp")
     expect(preview).to_have_text("Garage")
     page.keyboard.press("Enter")
-    page.wait_for_url("**/page/garage?hl=bikes")
+    page.wait_for_url("**/page/main/garage?hl=bikes")
     # Typing: the title filter alone.
     page.keyboard.press("Control+p")
     expect(labels.first).to_have_text("Recently visited")
@@ -241,24 +241,24 @@ def test_a_page_named_uncommitted_is_visited_beside_the_view(page, wiki):
     # had the trail's key "uncommitted", a page's name: visiting one dropped
     # the other, and the dialog left that page out while the view was open.
     seed(wiki)
-    wiki.write("uncommitted", "# Not in git\n")
+    wiki.write("main/uncommitted", "# Not in git\n")
     visited = page.locator("#modal-page-list .page-list-visited a")
-    for url in ("/page/uncommitted", "/page/gardening", "/uncommitted"):
+    for url in ("/page/main/uncommitted", "/page/main/gardening", "/uncommitted"):
         page.goto(url)
     page.keyboard.press("Control+p")
     expect(visited).to_have_text(["Gardening", "Not in git"])
-    page.goto("/page/garage?from=uncommitted")
+    page.goto("/page/main/garage?from=uncommitted")
     page.keyboard.press("Control+p")
     expect(visited).to_have_text(["Gardening", "Not in git"])
-    page.goto("/page/uncommitted")
+    page.goto("/page/main/uncommitted")
     page.keyboard.press("Control+p")
     expect(visited).to_have_text(["Uncommitted Changes", "Gardening"])
-    expect(visited.first).to_have_attribute("href", "/page/garage?from=uncommitted")
+    expect(visited.first).to_have_attribute("href", "/page/main/garage?from=uncommitted")
 
 
 def test_phone_reaches_quicknote_list_in_one_tap(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     phone.locator(".action-buttons [data-module=notes]").tap()
     phone.wait_for_url("**/notes")
 
@@ -267,9 +267,9 @@ def test_task_result_opens_the_tasks_page(page, wiki):
     # Regression: with no tasks.md, opening a task from Ctrl+P landed on
     # an empty new page's editor. It now opens the built-in /tasks, whatever
     # pages embed a task list.
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     tid = page.request.post("/api/tasks", data={"title": "Renew passport"}).json()["id"]
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("passport")
     card = page.locator("#modal-content-matches .search-result-card").first
@@ -283,9 +283,9 @@ def test_task_result_opens_the_tasks_page(page, wiki):
 def test_query_syntax_in_the_modal(page, wiki):
     # Titles match the query's words only; content matches get the whole
     # query, operators and all, which the server applies.
-    wiki.write("tomato-notes", "---\ntags: veg\n---\n# Tomato notes\n\nTomatoes need sun.\n")
-    wiki.write("tomato-sauce", "# Tomato sauce\n\nTomatoes and garlic.\n")
-    page.goto("/page/index")
+    wiki.write("main/tomato-notes", "---\ntags: veg\n---\n# Tomato notes\n\nTomatoes need sun.\n")
+    wiki.write("main/tomato-sauce", "# Tomato sauce\n\nTomatoes and garlic.\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("tomato -garlic")
     titles = page.locator("#modal-page-list .page-list-item")
@@ -305,33 +305,33 @@ def test_equal_title_scores_prefer_the_main_page(page, wiki):
     # page. Ties now go to pages that are no notes, then fewer folders, then the
     # shorter name. A note is one in the user's own folder: a dated page at
     # the top level (a note from before users) is an ordinary page.
-    wiki.write("conversations/situations/alex-1on1/prep", "# Alex 1:1 Kickoff\n\nx\n")
-    wiki.write("conversations/people/alex", "# Alex — People Profile\n\nx\n")
+    wiki.write("main/conversations/situations/alex-1on1/prep", "# Alex 1:1 Kickoff\n\nx\n")
+    wiki.write("main/conversations/people/alex", "# Alex — People Profile\n\nx\n")
     wiki.write(layout.own("tester", "2026-07-09_06-12-09_alex_prep"), "notes\n")
-    wiki.write("2026-07-01_08-00-00_alex_old", "# Alex Morgan's old notes\n\nx\n")
-    wiki.write("alex-morgan", "# Alex Morgan\n\nx\n")
-    page.goto("/page/index")
+    wiki.write("main/2026-07-01_08-00-00_alex_old", "# Alex Morgan's old notes\n\nx\n")
+    wiki.write("main/alex-morgan", "# Alex Morgan\n\nx\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("alex")
     slugs = page.locator("#modal-page-list .page-list-item")
     expect(slugs).to_have_count(5)
     assert slugs.evaluate_all("els => els.map(e => e.dataset.slug)") == [
-        "alex-morgan", "2026-07-01_08-00-00_alex_old", "conversations/people/alex",
-        "conversations/situations/alex-1on1/prep", layout.own("tester", "2026-07-09_06-12-09_alex_prep")]
+        "main/alex-morgan", "main/2026-07-01_08-00-00_alex_old", "main/conversations/people/alex",
+        "main/conversations/situations/alex-1on1/prep", layout.own("tester", "2026-07-09_06-12-09_alex_prep")]
 
 
 def test_file_name_counts_like_the_title(page, wiki):
     # A file name starting with the query ("team/people/alex") beats a match
     # only in a folder name ("alex-notes/prep"), even though that page sits
     # in fewer folders; the file name part is what gets highlighted.
-    wiki.write("alex-notes/prep", "# Prep for the talk\n\nx\n")
-    wiki.write("team/people/alex", "# Profile\n\nx\n")
-    page.goto("/page/index")
+    wiki.write("main/alex-notes/prep", "# Prep for the talk\n\nx\n")
+    wiki.write("main/team/people/alex", "# Profile\n\nx\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("alex")
     items = page.locator("#modal-page-list .page-list-item")
     expect(items).to_have_count(2)
-    assert items.evaluate_all("els => els.map(e => e.dataset.slug)") == ["team/people/alex", "alex-notes/prep"]
+    assert items.evaluate_all("els => els.map(e => e.dataset.slug)") == ["main/team/people/alex", "main/alex-notes/prep"]
     expect(items.first.locator(".page-slug mark")).to_have_text("alex")
 
 
@@ -339,10 +339,10 @@ def test_several_words_match_word_by_word(page, wiki):
     # Regression: "alex again" fuzzy-matched its letters spread over a long
     # title ("Add alert exporter tag handling") and listed it first, above the
     # note that says "Alex again". Each word now matches within one word.
-    wiki.write("bug-10001", "# BUG-10001 - Add alert exporter tag handling\n\nx\n")
-    wiki.write("situation", "# Debrief Sam\n\nThen Alex again pushed back.\n")
-    wiki.write("alex-morgan", "# Alex Morgan\n\nx\n")
-    page.goto("/page/index")
+    wiki.write("main/bug-10001", "# BUG-10001 - Add alert exporter tag handling\n\nx\n")
+    wiki.write("main/situation", "# Debrief Sam\n\nThen Alex again pushed back.\n")
+    wiki.write("main/alex-morgan", "# Alex Morgan\n\nx\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("alex again")
     expect(page.locator("#modal-content-matches .search-result-card").first).to_contain_text("Debrief Sam")
@@ -350,7 +350,7 @@ def test_several_words_match_word_by_word(page, wiki):
     page.locator("#modal-filter").fill("alex morg")
     items = page.locator("#modal-page-list .page-list-item")
     expect(items).to_have_count(1)
-    expect(items.first).to_have_attribute("data-slug", "alex-morgan")
+    expect(items.first).to_have_attribute("data-slug", "main/alex-morgan")
     expect(items.first.locator("a mark")).to_have_text(["Alex", "Morg"])
 
 
@@ -358,9 +358,9 @@ def test_several_words_match_word_by_word(page, wiki):
 
 
 def test_highlights_step_and_clear(page, wiki):
-    wiki.write("notes", "# Notes\n\nThen Alex   again. She runs; it reruns.\n\n"
+    wiki.write("main/notes", "# Notes\n\nThen Alex   again. She runs; it reruns.\n\n"
                         "```\nruns in code\n```\n\nRUNS at the end.\n")
-    page.goto("/page/notes?hl=Alex+again&hl=runs")
+    page.goto("/page/main/notes?hl=Alex+again&hl=runs")
     marks = page.locator("article mark.search-hl")
     expect(marks).to_have_text(["Alex   again", "runs", "RUNS"])   # not "reruns", not in code
     bar = page.locator(".search-hl-bar")
@@ -376,19 +376,19 @@ def test_highlights_step_and_clear(page, wiki):
     page.keyboard.press("Escape")
     expect(marks).to_have_count(0)
     expect(bar).to_have_count(0)
-    assert page.url.endswith("/page/notes")
+    assert page.url.endswith("/page/main/notes")
     expect(page.locator("article")).to_contain_text("Then Alex again.")
 
 
 def test_highlights_start_in_the_linked_section(page, wiki):
-    wiki.write("long", "# Long\n\n## One\n\nzebra here.\n\n## Two\n\nAnother zebra.\n")
-    page.goto("/page/long?hl=zebra#two")
+    wiki.write("main/long", "# Long\n\n## One\n\nzebra here.\n\n## Two\n\nAnother zebra.\n")
+    page.goto("/page/main/long?hl=zebra#two")
     expect(page.locator(".search-hl-bar")).to_contain_text("2 of 2")
 
 
 def test_n_does_not_reach_the_tasks_while_highlighting(page, wiki):
-    wiki.write("tasks", "# Tasks\n\nzebra notes.\n\n[[tasks:]]\n")
-    page.goto("/page/tasks?hl=zebra")
+    wiki.write("main/tasks", "# Tasks\n\nzebra notes.\n\n[[tasks:]]\n")
+    page.goto("/page/main/tasks?hl=zebra")
     expect(page.locator(".search-hl-bar")).to_contain_text("1 of 1")
     page.locator(".tasks-app").wait_for()
     page.keyboard.press("n")
@@ -399,8 +399,8 @@ def test_first_esc_clears_only_the_highlights(page, wiki):
     # A task list's Esc clears its selection; while highlights show, the first
     # Esc is theirs alone, the second the task list's.
     page.request.post("/api/tasks", data={"title": "Picked"})
-    wiki.write("tasks", "# Tasks\n\nzebra notes.\n\n[[tasks:]]\n")
-    page.goto("/page/tasks?view=open&group=none&hl=zebra")
+    wiki.write("main/tasks", "# Tasks\n\nzebra notes.\n\n[[tasks:]]\n")
+    page.goto("/page/main/tasks?view=open&group=none&hl=zebra")
     expect(page.locator(".search-hl-bar")).to_contain_text("1 of 1")
     picked = page.locator(".task-item", has_text="Picked")
     picked.wait_for()
@@ -415,11 +415,11 @@ def test_first_esc_clears_only_the_highlights(page, wiki):
 
 def test_search_result_opens_highlighted(page, wiki):
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("tomatoes")
     page.locator("#modal-content-matches .search-result-card", has_text="Recipes").click()
-    page.wait_for_url("**/page/recipes?hl=*")
+    page.wait_for_url("**/page/main/recipes?hl=*")
     expect(page.locator("article mark.search-hl")).to_have_text(["tomatoes"])
 
 
@@ -431,7 +431,7 @@ def test_quicknote_filter_uses_the_search(page, wiki):
     wiki.write(own("2026-09-01_10-00-00_bob-call"), "# Bob call\n\n## Quote\n\nRoof repair, running late.\n")
     wiki.write(own("2026-09-02_10-00-00_groceries"), "# Groceries\n\nMilk, eggs.\n")
     wiki.write(own("2026-09-03_10-00-00_garden"), "# Garden\n\nThe roof of the shed.\n")
-    wiki.write("roof", "# Roof\n\nThe roof repair plan.\n")   # a page, not a note
+    wiki.write("main/roof", "# Roof\n\nThe roof repair plan.\n")   # a page, not a note
     page.goto("/notes")
     items = page.locator(".notes-list li:not([hidden])")
     expect(items).to_have_count(3)
@@ -471,10 +471,10 @@ def test_quicknote_filter_uses_the_search(page, wiki):
 def test_preview_pane_on_wide_screens(new_page, wiki):
     # The highlighted result shows on the right: a page from its section on,
     # the words marked; moving the highlight moves the preview.
-    wiki.write("garden", "# Garden\n\n## Beds\n\nSoil.\n\n" + "Filler text. " * 300 + "\n\n## Compost\n\nTurn the compost heap weekly.\n\n" + "More text. " * 300 + "\n")
-    wiki.write("kitchen", "# Kitchen\n\nCompost bin under the sink.\n")
+    wiki.write("main/garden", "# Garden\n\n## Beds\n\nSoil.\n\n" + "Filler text. " * 300 + "\n\n## Compost\n\nTurn the compost heap weekly.\n\n" + "More text. " * 300 + "\n")
+    wiki.write("main/kitchen", "# Kitchen\n\nCompost bin under the sink.\n")
     page = new_page(viewport={"width": 1400, "height": 900})
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("compost heap")
     preview = page.locator("#modal-preview")
@@ -494,9 +494,9 @@ def test_the_filters_sit_above_the_results_on_wide_screens(new_page, wiki):
     # the preview fell into a row of their own below the dialog's height,
     # the content matches running under the chips.
     for i in range(30):
-        wiki.write(f"stone-{i}", f"# Stone {i}\n\nA stone wall, number {i}.\n")
+        wiki.write(f"main/stone-{i}", f"# Stone {i}\n\nA stone wall, number {i}.\n")
     page = new_page(viewport={"width": 1400, "height": 800})
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("stone")
     expect(page.locator("#modal-content-matches .search-result-card").first).to_be_visible()
@@ -513,9 +513,9 @@ def test_the_filters_sit_above_the_results_on_wide_screens(new_page, wiki):
 
 
 def test_no_preview_pane_on_narrow_screens(new_page, wiki):
-    wiki.write("garden", "# Garden\n\nCompost.\n")
+    wiki.write("main/garden", "# Garden\n\nCompost.\n")
     page = new_page(viewport={"width": 1000, "height": 800})
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("compost")
     expect(page.locator(".search-result-card").first).to_be_visible()
@@ -527,9 +527,9 @@ def test_preview_of_a_title_match(new_page, wiki):
     # Regression: a page found by its title has no words to mark; the empty
     # term list matched everywhere, scattering empty marks through the
     # preview and scrolling it to the first one.
-    wiki.write("garden", "# Garden\n\n## Beds\n\n" + "Soil and more soil. " * 200 + "\n")
+    wiki.write("main/garden", "# Garden\n\n## Beds\n\n" + "Soil and more soil. " * 200 + "\n")
     page = new_page(viewport={"width": 1400, "height": 900})
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("gard")
     preview = page.locator("#modal-preview")
@@ -540,7 +540,7 @@ def test_preview_of_a_title_match(new_page, wiki):
 
 def test_the_dialog_says_whether_search_goes_by_meaning(page, wiki):
     seed(wiki)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     mode = page.locator("#search-mode")
     expect(mode).to_have_text("Keywords only")   # no semantic index in the tests
@@ -558,7 +558,7 @@ def test_the_dialog_says_whether_search_goes_by_meaning(page, wiki):
 def test_the_meaning_indicator_fits_the_dialog_on_a_phone(new_page, wiki):
     seed(wiki)
     page = new_page(**TOUCH_PHONE)
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.evaluate("document.getElementById('search-modal').showModal()")
     dialog = box_of(page.locator("#search-modal"))
     mode = box_of(page.locator("#search-mode"))
@@ -571,10 +571,10 @@ def test_chips_write_the_kind_into_the_query(page, wiki):
     # A chip writes is:… into the query, replacing the one there; All drops
     # it; typing is:… presses its chip. The title list and content matches
     # follow the query.
-    wiki.write("heron", "# Heron\n\nThe heron waits.\n")
+    wiki.write("main/heron", "# Heron\n\nThe heron waits.\n")
     wiki.write(layout.own("tester", "2026-10-27_09-00-00_heron-sighting"), "# Heron sighting\n\nA heron again.\n")
     page.request.post("/api/tasks", data={"title": "Photograph the heron"})
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     query = page.locator("#modal-filter")
     query.fill("heron")
@@ -607,7 +607,7 @@ def test_chips_write_the_kind_into_the_query(page, wiki):
     query.fill("heron is:page")
     expect(chip("page")).to_have_attribute("aria-pressed", "true")
     expect(titles).to_have_count(1)
-    expect(titles.first).to_have_attribute("data-slug", "heron")
+    expect(titles.first).to_have_attribute("data-slug", "main/heron")
 
     # A task's status has no chip: it stays when a chip is clicked, and
     # empties the title list (pages have none).
@@ -625,11 +625,11 @@ def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
-    wiki.write("egret", "# Egret\n\nAn egret.\n")
+    wiki.write("main/egret", "# Egret\n\nAn egret.\n")
     wiki.write(layout.own("alice", "egret-mine"), "# My egret\n\nAn egret.\n")
     wiki.write(layout.space("dev", "egret-dev"), "# Dev egret\n\nAn egret.\n")
-    wiki.write(layout.own("alice", "journal/egret-j"), "# Journal egret\n\nAn egret.\n")
-    page.goto("/page/index")
+    wiki.write(layout.private("alice", "journal", "egret-j"), "# Journal egret\n\nAn egret.\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     query = page.locator("#modal-filter")
     query.fill("egret")
@@ -640,7 +640,7 @@ def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
     where.select_option("private/journal")
     expect(query).to_have_value("egret in:private/journal")
     expect(titles).to_have_count(1)
-    expect(titles.first).to_have_attribute("data-slug", layout.own("alice", "journal/egret-j"))
+    expect(titles.first).to_have_attribute("data-slug", layout.private("alice", "journal", "egret-j"))
     expect(page.locator("#modal-content-matches .search-result-card")).to_have_count(1)
     where.select_option("dev")
     expect(query).to_have_value("egret in:dev")
@@ -655,7 +655,7 @@ def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
     query.fill("egret in:main")
     expect(where).to_have_value("main")
     expect(titles).to_have_count(1)
-    expect(titles.first).to_have_attribute("data-slug", "egret")
+    expect(titles.first).to_have_attribute("data-slug", "main/egret")
     query.fill("egret in:everyone")     # no space's word: finds nothing
     expect(titles).to_have_count(0)
     where.select_option("main")
@@ -669,10 +669,10 @@ def test_a_long_file_name_leaves_the_title_its_room(page, wiki):
     # Regression: the slug beside the title never shrank, so a long file
     # name squeezed the title to a few letters. The slug is cut at its
     # start now, the file name's end in sight.
-    slug = "projects/2026/archive/" + "a-very-long-file-name-that-goes-on-and-on-" * 3 + "end"
+    slug = "main/projects/2026/archive/" + "a-very-long-file-name-that-goes-on-and-on-" * 3 + "end"
     wiki.write(slug, "# Quarterly planning meeting notes\n\nText.\n")
     page.set_viewport_size({"width": 800, "height": 900})
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("quarterly")
     item = page.locator(f"#modal-page-list .page-list-item[data-slug='{slug}']")
@@ -692,10 +692,10 @@ def test_markup_in_a_title_shows_as_text(page, wiki):
     # each value: a title's markup is text in the page list, the fuzzy
     # list and a content match's card, and makes no element.
     title = '<b id=evil>x</b> & "q"'
-    wiki.write("markup", f"# {title}\n\nZebrafinch sings.\n")
-    page.goto("/page/index")
+    wiki.write("main/markup", f"# {title}\n\nZebrafinch sings.\n")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
-    item = page.locator("#modal-page-list .page-list-item[data-slug='markup']")
+    item = page.locator("#modal-page-list .page-list-item[data-slug='main/markup']")
     expect(item.locator("a")).to_have_text(title)
     expect(item).to_have_attribute("data-title", title.lower())
 

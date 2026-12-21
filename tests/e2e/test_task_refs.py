@@ -33,8 +33,8 @@ def _tasks_task(wiki, task_id):
 
 def test_chip_checkbox_completes_and_undo_reopens(page, wiki):
     t = _task(page, title="Call the plumber")
-    wiki.write("notes", f"# Notes\n\nToday: [[task:{t['id'][:8]}]]\n")
-    page.goto("/page/notes")
+    wiki.write("main/notes", f"# Notes\n\nToday: [[task:{t['id'][:8]}]]\n")
+    page.goto("/page/main/notes")
     chip = page.locator(f'.task-ref[data-task-id="{t["id"]}"]')
     expect(chip).to_contain_text("Call the plumber")
     chip.locator(".task-ref-check").check()
@@ -54,8 +54,8 @@ def test_chip_checkbox_completes_and_undo_reopens(page, wiki):
 def test_keep_task_chip_comes_back_and_undo_restores_its_dates(page, wiki):
     today = date.today().isoformat()
     t = _task(page, title="Milk", keep=True, start_date=today)
-    wiki.write("notes", f"# Shopping\n\n- [[task:{t['id'][:8]}]]\n")
-    page.goto("/page/notes")
+    wiki.write("main/notes", f"# Shopping\n\n- [[task:{t['id'][:8]}]]\n")
+    page.goto("/page/main/notes")
     page.locator(".task-ref-check").check()
     expect(page.locator(".task-ref")).to_contain_text("⟲ ✓")      # done today, still open
     expect(page.locator(".task-ref-check")).not_to_be_checked()
@@ -72,8 +72,8 @@ def test_ticked_chip_keeps_linking_to_the_tasks_list(page, wiki):
     for name in ("presentideas", "task"):
         make_list(page, name)
     t = _task(page, title="Lego", keep=True, list="presentideas", tags=["task"])
-    wiki.write("todo", f"# Todo\n\n[[tasks: list=task]]\n\n[[task:{t['id'][:8]}]]\n")
-    page.goto("/page/todo")
+    wiki.write("main/todo", f"# Todo\n\n[[tasks: list=task]]\n\n[[task:{t['id'][:8]}]]\n")
+    page.goto("/page/main/todo")
     link = page.locator(".page-content .task-ref-title")
     expect(link).to_have_attribute("href", re.compile(r"list=presentideas$"))
     page.locator(".page-content .task-ref-check").check()
@@ -84,8 +84,8 @@ def test_ticked_chip_keeps_linking_to_the_tasks_list(page, wiki):
 def test_editor_completes_task_references(page, wiki):
     _task(page, title="Book flights")
     t = _task(page, title="Renew passport", due_date="2030-01-02")
-    wiki.write("notes", "# Notes\n\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n")
+    page.goto("/edit/main/notes")
     page.keyboard.press("Control+End")
     page.keyboard.type("[[task:pass")
     item = page.locator(".wikilink-ac-item")
@@ -98,8 +98,8 @@ def test_editor_completes_task_references(page, wiki):
 
 def test_format_bar_button_starts_a_task_reference(page, wiki):
     t = _task(page, title="Water plants")
-    wiki.write("notes", "# Notes\n\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n")
+    page.goto("/edit/main/notes")
     page.keyboard.press("Control+End")
     page.locator('#format-bar .fmt-btn[data-fmt="taskref"]').click()
     expect(page.locator(".wikilink-ac-item")).to_contain_text("Water plants")
@@ -115,8 +115,8 @@ def _open_tasks(wiki):
 
 
 def _edit_with_cursor(page, wiki, text, at, end=None):
-    wiki.write("notes", "# Notes\n\n" + text)
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n" + text)
+    page.goto("/edit/main/notes")
     off = len("# Notes\n\n")
     page_editor(page).select(off + at, None if end is None else off + end)
     page.locator(".tasks-app[data-ready]").wait_for(state="attached")   # the hidden tasks has started
@@ -127,8 +127,8 @@ def _make_task_at(page, wiki, text, anchor=None):
     task, on either surface. Without an anchor: text selected, from its
     start in the page's middle (markdown), or all of it (visual, which
     selects by blocks: the page's heading stays as it is)."""
-    wiki.write("notes", "# Notes\n\n" + text)
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n" + text)
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     if anchor:
         editor.caret_after(anchor)
@@ -487,7 +487,7 @@ def test_made_task_shows_as_a_chip_after_done(page, wiki):
     _save_modal(page)
     expect(page.locator(".task-undo-toast")).to_be_visible()
     page.keyboard.press("Control+s")
-    expect(page).to_have_url(re.compile(r"/page/notes$"))
+    expect(page).to_have_url(re.compile(r"/page/main/notes$"))
     expect(page.locator(".task-ref-item .task-ref")).to_contain_text("Renew passport")
     expect(page.locator("#task-backlinks")).to_have_count(0)   # shown inline, not repeated
 
@@ -513,8 +513,8 @@ def test_make_task_modal_takes_more_fields_and_cancel_changes_nothing(page, wiki
 
 
 def test_hidden_tasks_does_not_take_the_editors_keys(page, wiki):
-    wiki.write("notes", "# Notes\n\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n")
+    page.goto("/edit/main/notes")
     page.locator(".tasks-app[data-ready]").wait_for(state="attached")
     page.keyboard.press("Control+End")
     page.keyboard.type("n/#")   # the task app's new task / filter keys

@@ -19,8 +19,8 @@ def column(page, n):
 
 
 def test_header_click_cycles_asc_desc_original(page, wiki):
-    wiki.write("prices", TABLE)
-    page.goto("/page/prices")
+    wiki.write("main/prices", TABLE)
+    page.goto("/page/main/prices")
     item = page.locator(".page-content thead th", has_text="Item")
     original = ["banana", "Apple", "cherry", "item 10", "item 9"]
     expect(column(page, 1)).to_have_text(original)
@@ -35,12 +35,12 @@ def test_header_click_cycles_asc_desc_original(page, wiki):
     expect(column(page, 1)).to_have_text(original)
     expect(item).to_have_attribute("aria-sort", "none")
     # The file is untouched
-    assert wiki.read("prices") == TABLE
+    assert wiki.read("main/prices") == TABLE
 
 
 def test_numeric_column_and_empty_cells_last(page, wiki):
-    wiki.write("prices", TABLE)
-    page.goto("/page/prices")
+    wiki.write("main/prices", TABLE)
+    page.goto("/page/main/prices")
     price = page.locator(".page-content thead th", has_text="Price")
     price.click()
     expect(column(page, 2)).to_have_text(["-2", "9.5", "10", "1,200", ""])
@@ -53,16 +53,16 @@ def test_numeric_column_and_empty_cells_last(page, wiki):
 
 
 def test_keyboard_sorts(page, wiki):
-    wiki.write("prices", TABLE)
-    page.goto("/page/prices")
+    wiki.write("main/prices", TABLE)
+    page.goto("/page/main/prices")
     page.locator(".page-content thead th", has_text="Item").focus()
     page.keyboard.press("Enter")
     expect(column(page, 1).first).to_have_text("Apple")
 
 
 def test_editor_preview_tables_not_sortable(page, wiki):
-    wiki.write("prices", TABLE)
-    page.goto("/edit/prices")
+    wiki.write("main/prices", TABLE)
+    page.goto("/edit/main/prices")
     expect(page.locator("#editor-preview table")).to_be_attached()
     expect(page.locator(".sortable-table")).to_have_count(0)
 
@@ -70,8 +70,8 @@ def test_editor_preview_tables_not_sortable(page, wiki):
 def test_columns_apart_by_a_faint_line_none_on_the_edges(page, wiki):
     """A table's columns stand apart by a line between them, fainter than
     the rows' lines; the table's outer edges have none (style.css)."""
-    wiki.write("prices", TABLE)
-    page.goto("/page/prices")
+    wiki.write("main/prices", TABLE)
+    page.goto("/page/main/prices")
     borders = page.evaluate("""() => [...document.querySelectorAll('.page-content tr')].map(tr =>
         [...tr.children].map(c => { const s = getComputedStyle(c);
             return [s.borderLeftStyle, s.borderLeftColor, s.borderRightStyle, s.borderBottomColor]; }))""")

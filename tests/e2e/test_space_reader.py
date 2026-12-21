@@ -41,10 +41,10 @@ def main_members(wiki, members):
 
 
 def saved_with_a_change(page, wiki, slug):
-    """bob saves slug (a commit of his, which Changes could undo), then
+    """bob saves slug (a wiki rel; a commit of his, which Changes could undo), then
     changes it by hand, uncommitted; the commit's sha."""
     assert page.request.post(f"/edit/{slug}", form={"content": "# Plan\n\n- [ ] dig\n\n## Beds\n\nRoses.\n"}).ok
-    sha = wiki.head()
+    sha = wiki.head(slug.split("/")[0])    # the space of the page, the head of its repository
     wiki.write(slug, "# Plan\n\n- [ ] dig\n\n## Beds\n\nRoses, uncommitted.\n")
     return sha
 
@@ -94,20 +94,20 @@ def test_a_space_reader_is_offered_no_change_to_its_pages(bob, wiki):
 
 def test_a_main_space_reader_through_everyone_is_offered_no_change(bob, wiki):
     """Under everyone:reads alice reads the main space alone."""
-    sha = saved_with_a_change(bob, wiki, "plan")
+    sha = saved_with_a_change(bob, wiki, layout.page(layout.MAIN, "plan"))
     main_members(wiki, "everyone:reads, admins:owns, @crew:writes")
     sign_in(bob, "alice")
-    offers_nothing_to_change(bob, "plan", sha)
+    offers_nothing_to_change(bob, layout.page(layout.MAIN, "plan"), sha)
 
 
 def test_a_main_space_reader_who_writes_through_a_group_gets_everything(bob, wiki):
     """carol reads the main space through everyone and writes in it through
     crew: the higher role wins, and every control is there, without the
     word that she reads it alone."""
-    saved_with_a_change(bob, wiki, "plan")
+    saved_with_a_change(bob, wiki, layout.page(layout.MAIN, "plan"))
     main_members(wiki, "everyone:reads, admins:owns, @crew:writes")
     sign_in(bob, "carol")
-    bob.goto("/page/plan")
+    bob.goto("/page/main/plan")
     expect(bob.locator(".page-content")).to_contain_text("Roses, uncommitted.")
     expect(bob.get_by_role("link", name="Edit", exact=True)).to_be_visible()
     expect(bob.locator(".page-file-row").get_by_role("button", name="Commit")).to_be_visible()
@@ -117,5 +117,5 @@ def test_a_main_space_reader_who_writes_through_a_group_gets_everything(bob, wik
     bob.keyboard.press("Escape")
     bob.goto("/uncommitted")
     expect(bob.get_by_role("button", name="Commit All")).to_be_visible()
-    bob.goto("/diff-uncommitted/plan")
+    bob.goto("/diff-uncommitted/main/plan")
     expect(bob.get_by_role("button", name="Commit")).to_be_visible()

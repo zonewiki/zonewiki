@@ -15,7 +15,7 @@ def test_a_tab_nobody_is_at_asks_nothing(page, wiki):
     page.on("request", lambda r: asked.append(urlparse(r.url).path))
     polls = lambda: [p for p in asked if p in POLLS]
     page.clock.install()
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.wait_for_load_state("networkidle")
     at_load = len(polls())
 
@@ -36,7 +36,7 @@ def test_a_tab_that_comes_back_asks_again(page, wiki):
     asked = []
     page.on("request", lambda r: asked.append(urlparse(r.url).path))
     polls = lambda: [p for p in asked if p in POLLS]
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.wait_for_load_state("networkidle")
     at_load = len(polls())
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")

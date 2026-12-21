@@ -11,8 +11,8 @@ LONG = f"# Long\n\n## First\n\n{FILLER}\n\n## Second\n\n{FILLER}\n\n## Third\n\n
 
 
 def test_section_pencil_shows_without_hover(page, wiki):
-    wiki.write("long", LONG)
-    page.goto("/page/long")
+    wiki.write("main/long", LONG)
+    page.goto("/page/main/long")
     page.mouse.move(0, 0)
     pencil = page.locator("#second").locator("xpath=..").locator(".section-edit-btn")
     expect(pencil).to_be_visible()
@@ -25,19 +25,19 @@ def _heading_top(page, hid):
 
 @pytest.mark.both_surfaces
 def test_done_on_a_section_returns_to_it(page, wiki):
-    wiki.write("long", LONG)
-    page.goto("/page/long")
+    wiki.write("main/long", LONG)
+    page.goto("/page/main/long")
     page.locator("#third").scroll_into_view_if_needed()
     page.evaluate("window.scrollBy(0, -150)")
     top, y = _heading_top(page, "third"), page.evaluate("window.scrollY")
     assert y > 500
     page.locator("#third").locator("xpath=..").locator(".section-edit-btn").click()
-    page.wait_for_url("**/edit/long?section=3*")
+    page.wait_for_url("**/edit/main/long?section=3*")
     page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("Added at the end.")
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/long")
+    page.wait_for_url("**/page/main/long")
     expect(page.locator("article.page-content")).to_contain_text("Added at the end.")
     assert abs(_heading_top(page, "third") - top) < 3
     # Taken once.
@@ -45,22 +45,22 @@ def test_done_on_a_section_returns_to_it(page, wiki):
 
 
 def test_whole_page_edit_after_a_section_starts_at_top(page, wiki):
-    wiki.write("long", LONG)
-    page.goto("/page/long")
+    wiki.write("main/long", LONG)
+    page.goto("/page/main/long")
     page.locator("#third").scroll_into_view_if_needed()
     page.locator("#third").locator("xpath=..").locator(".section-edit-btn").click()
-    page.wait_for_url("**/edit/long?section=3*")
+    page.wait_for_url("**/edit/main/long?section=3*")
     # Left for the whole page's editor: the section's spot isn't its.
-    page.goto("/edit/long")
+    page.goto("/edit/main/long")
     page_editor(page)
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/long")
+    page.wait_for_url("**/page/main/long")
     assert page.evaluate("window.scrollY") == 0
 
 
 def test_modified_click_on_the_pencil_keeps_no_spot(page, wiki):
-    wiki.write("long", LONG)
-    page.goto("/page/long")
+    wiki.write("main/long", LONG)
+    page.goto("/page/main/long")
     page.locator("#third").scroll_into_view_if_needed()
     pencil = page.locator("#third").locator("xpath=..").locator(".section-edit-btn")
     # The browser's own part (a new tab) is no concern here, and waiting for
@@ -69,28 +69,28 @@ def test_modified_click_on_the_pencil_keeps_no_spot(page, wiki):
     page.evaluate("window.addEventListener('click', e => e.preventDefault())")
     pencil.click(modifiers=["Control"])
     assert page.evaluate("sessionStorage.getItem('zone_section_return')") is None
-    assert page.url.endswith("/page/long")
+    assert page.url.endswith("/page/main/long")
 
 
 def test_renamed_heading_returns_to_the_scroll_position(page, wiki):
-    wiki.write("long", LONG)
-    page.goto("/page/long")
+    wiki.write("main/long", LONG)
+    page.goto("/page/main/long")
     page.locator("#third").scroll_into_view_if_needed()
     y = page.evaluate("window.scrollY")
     page.locator("#third").locator("xpath=..").locator(".section-edit-btn").click()
-    page.wait_for_url("**/edit/long?section=3*")
+    page.wait_for_url("**/edit/main/long?section=3*")
     page_editor(page)
     # Done after the heading changed under the editor: the id is gone.
-    wiki.write("long", LONG.replace("## Third", "## Third, renamed"))
-    page.goto("/page/long", referer=page.url)
+    wiki.write("main/long", LONG.replace("## Third", "## Third, renamed"))
+    page.goto("/page/main/long", referer=page.url)
     assert abs(page.evaluate("window.scrollY") - y) < 3
 
 
 def test_page_opened_from_elsewhere_starts_at_top(page, wiki):
-    wiki.write("long", LONG)
-    page.goto("/page/long")
+    wiki.write("main/long", LONG)
+    page.goto("/page/main/long")
     page.locator("#third").scroll_into_view_if_needed()
     page.locator("#third").locator("xpath=..").locator(".section-edit-btn").click()
-    page.wait_for_url("**/edit/long?section=3*")
-    page.goto("/page/long")   # typed in: no referrer from the editor
+    page.wait_for_url("**/edit/main/long?section=3*")
+    page.goto("/page/main/long")   # typed in: no referrer from the editor
     assert page.evaluate("window.scrollY") == 0

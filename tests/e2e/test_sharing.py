@@ -17,16 +17,16 @@ def sharing_on(page):
 
 
 def _wiki(wiki):
-    wiki.write("release", "# Release\n\nSee [[Rollout]].\n\n## Plan\n\nText.\n")
-    wiki.write("rollout", "# Rollout\n\nBack to [[Release]].\n")
-    wiki.write("q4", "# Q4\n\n[[Release]] in Q4.\n")
+    wiki.write("main/release", "# Release\n\nSee [[Rollout]].\n\n## Plan\n\nText.\n")
+    wiki.write("main/rollout", "# Rollout\n\nBack to [[Release]].\n")
+    wiki.write("main/q4", "# Q4\n\n[[Release]] in Q4.\n")
 
 
 def test_sharing_mode_hides_the_surroundings(new_page, wiki):
     _wiki(wiki)
     page = new_page(viewport={"width": 1600, "height": 900})
     page.request.post("/api/tasks", data={"title": "Ship [[Release#Plan]]"})
-    for url in ("/page/q4", "/page/rollout", "/page/release"):
+    for url in ("/page/main/q4", "/page/main/rollout", "/page/main/release"):
         page.goto(url)
     hidden = (".rail-context .backlinks", ".section-tasks")
     for sel in hidden:
@@ -63,7 +63,7 @@ def test_the_user_menu_has_no_sharing_mode(new_page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     page = new_page(viewport={"width": 1400, "height": 900})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.locator(".top-user").click()
     expect(page.get_by_role("menuitem", name="Help")).to_be_visible()
     expect(page.get_by_role("menuitem", name="Sharing mode")).to_have_count(0)
@@ -77,8 +77,8 @@ def test_the_user_menu_has_no_sharing_mode(new_page, wiki, monkeypatch):
 def test_sharing_mode_search_lists_nothing_until_typed(new_page, wiki):
     _wiki(wiki)
     page = new_page(viewport={"width": 1600, "height": 900})
-    page.goto("/page/rollout")
-    page.goto("/page/release")
+    page.goto("/page/main/rollout")
+    page.goto("/page/main/release")
     sharing_on(page)
     page.keyboard.press("Control+p")
     expect(page.locator("#search-modal")).to_be_visible()
@@ -93,9 +93,9 @@ def test_sharing_mode_search_lists_nothing_until_typed(new_page, wiki):
 def test_sharing_mode_editor_page_list_waits_for_letters(new_page, wiki):
     _wiki(wiki)
     page = new_page(viewport={"width": 1600, "height": 900})
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     sharing_on(page)
-    page.goto("/edit/release")
+    page.goto("/edit/main/release")
     page_editor(page).press("Control+End")
     page.keyboard.type("\n[[")
     expect(page.locator(".wikilink-ac")).to_be_hidden()
@@ -106,7 +106,7 @@ def test_sharing_mode_editor_page_list_waits_for_letters(new_page, wiki):
 def test_no_sharing_switch_in_the_way_on_phones(new_page, wiki):
     from conftest import TOUCH_PHONE
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     expect(phone.locator(".top-sharing")).to_be_hidden()
     phone.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": phone.url}])
     phone.reload()
@@ -119,7 +119,7 @@ def test_sharing_mode_hides_the_backlinks_chip_and_page_end(new_page, wiki):
     # breadcrumb has the backlinks chip.
     _wiki(wiki)
     page = new_page(viewport={"width": 1100, "height": 900})
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     expect(page.locator(".bl-count")).to_be_visible()
     expect(page.locator(".page-foot .backlinks").first).to_be_visible()
     sharing_on(page)
@@ -131,15 +131,15 @@ def test_noshare_pages_hidden_in_sharing_mode(new_page, wiki):
     # Pages tagged #noshare (noshare's default) are left out: their
     # page shows "Hidden page", links to them are plain words, search and
     # the editor's completion don't offer them.
-    wiki.write("bob", "---\ntags: noshare\n---\n# Bob Private\n\nNotes about Bob.\n")
-    wiki.write("team", "# Team\n\nTalk to [[Bob]] about notes.\n")
+    wiki.write("main/bob", "---\ntags: noshare\n---\n# Bob Private\n\nNotes about Bob.\n")
+    wiki.write("main/team", "# Team\n\nTalk to [[Bob]] about notes.\n")
     page = new_page(viewport={"width": 1400, "height": 900})
-    page.goto("/page/team")
+    page.goto("/page/main/team")
     expect(page.locator(".page-content a", has_text="Bob")).to_have_count(1)
     sharing_on(page)
     expect(page.locator(".page-content a", has_text="Bob")).to_have_count(0)
     expect(page.locator(".page-content .wikilink-hidden")).to_have_text("Bob")
-    page.goto("/page/bob")
+    page.goto("/page/main/bob")
     expect(page.locator("h1")).to_have_text("Hidden page")
     expect(page.locator("body")).not_to_contain_text("Bob Private")
     page.keyboard.press("Control+p")

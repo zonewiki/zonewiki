@@ -18,8 +18,8 @@ STAMP = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + "-->
 def surface_md_make(page, wiki, text="", opts="{}"):
     """A page with a textarea #surface-md under markdownSurface (window.surfaceMd),
     holding text, and window.surfaceMdInputs counting its onInput calls."""
-    wiki.write("scratch", "# Scratch\n\nNothing here.\n")
-    page.goto("/page/scratch")
+    wiki.write("main/scratch", "# Scratch\n\nNothing here.\n")
+    page.goto("/page/main/scratch")
     page.evaluate("""async ([text, opts]) => {
         const { markdownSurface } = await import('/public/js/surface-markdown.js');
         const t = document.createElement('textarea');
@@ -284,8 +284,8 @@ def test_update_completion_offers_again_after_a_dismissal_left_behind(page, wiki
 @pytest.mark.parametrize("dialog", [True, False])
 def test_task_list_dialog_opt_wires_the_bars_task_list(page, wiki, dialog):
     # On the editor's page, where the list settings dialog is.
-    wiki.write("scratch", "# Scratch\n")
-    page.goto("/edit/scratch")
+    wiki.write("main/scratch", "# Scratch\n")
+    page.goto("/edit/main/scratch")
     page.evaluate("""async dialog => {
         const { markdownSurface } = await import('/public/js/surface-markdown.js');
         const t = document.createElement('textarea'), bar = document.createElement('div');

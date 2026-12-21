@@ -23,7 +23,7 @@ def signed_in(new_page, wiki, monkeypatch):
     def make(**kwargs):
         page = new_page(**kwargs)
         page.request.post("/login", form={"username": "alice", "password": "pw"})
-        page.goto("/page/index")
+        page.goto("/page/main/index")
         return page
     return make
 

@@ -17,8 +17,8 @@ ATTACKS = (
 
 
 def test_raw_html_in_a_page_runs_no_script(page, wiki):
-    wiki.write("evil", "# Evil\n\n" + ATTACKS + "```python\nx = 1\n```\n")
-    page.goto("/page/evil")
+    wiki.write("main/evil", "# Evil\n\n" + ATTACKS + "```python\nx = 1\n```\n")
+    page.goto("/page/main/evil")
     # Zonewiki's own scripts still run: the code block is highlighted.
     expect(page.locator("article.page-content pre code.hljs")).to_have_count(1)
     expect(page.locator("#user-content-bad-img")).to_have_count(1)
@@ -33,7 +33,7 @@ def test_raw_html_in_a_page_runs_no_script(page, wiki):
 def test_editor_preview_runs_no_handler(page, wiki):
     # The live preview puts rendered HTML into the page with innerHTML, where
     # an onerror= handler would otherwise run.
-    page.goto("/edit/preview-evil")
+    page.goto("/edit/main/preview-evil")
     page.keyboard.press("Control+End")
     page.keyboard.type('<img id="bad-img" src="/nope.png" onerror="window.pwned = 1">')
     expect(page.locator("#editor-preview #user-content-bad-img")).to_have_count(1)
@@ -49,8 +49,8 @@ def test_uploaded_script_does_not_run(page, wiki):
     # A page's raw HTML makes no <script> (it shows as text), so the script
     # element is made here as any other way into the page would.
     (wiki.root / layout.uploads(layout.MAIN, "x.js")).write_text("window.pwned = 'upload'\n")
-    wiki.write("loader", '# Loader\n\n<script src="/_assets/x.js"></script>\n')
-    page.goto("/page/loader")
+    wiki.write("main/loader", '# Loader\n\n<script src="/_assets/x.js"></script>\n')
+    page.goto("/page/main/loader")
     expect(page.locator("article.page-content")).to_contain_text('<script src="/_assets/x.js"></script>')
     expect(page.locator("article.page-content script")).to_have_count(0)
     page.evaluate("() => { const s = document.createElement('script'); s.src = '/_assets/x.js'; document.body.append(s); }")
@@ -69,16 +69,16 @@ def test_a_page_cannot_hand_the_task_lists_their_tasks(page, wiki):
     today = datetime.date.today().isoformat()
     fake = json.dumps({"tasks": [{"id": "deadbeef01", "title": "Fake task", "description": "see",
                                   "created_at": today + "T09:00:00", "due_date": today}],
-                       "notes": ['<form id="evil" method="post" action="/delete/index"><button>x</button></form>'],
+                       "notes": ['<form id="evil" method="post" action="/delete/main/index"><button>x</button></form>'],
                        "comments": []}).replace("<", "\\u003c").replace(">", "\\u003e")
-    wiki.write("plans", "# Plans\n\n"
+    wiki.write("main/plans", "# Plans\n\n"
                f'<div id="tasks-initial" class="tasks-initial" hidden>{fake}</div>\n\n'
                f'<script type="application/json" id="tasks-initial" class="tasks-initial">{fake}</script>\n\n'
                "[[tasks: view=open]]\n")
     (wiki.root / layout.tasks()).mkdir(exist_ok=True)
     (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": "real-1", "title": "Real task", "created_at": today + "T09:00:00", "due_date": today}]))
-    page.goto("/page/plans")
+    page.goto("/page/main/plans")
     expect(page.locator(".tasks-app .task-item", has_text="Real task")).to_have_count(1)
     expect(page.locator(".task-item", has_text="Fake task")).to_have_count(0)
     expect(page.locator("#evil")).to_have_count(0)
@@ -90,12 +90,12 @@ def test_a_page_frames_no_form(page, wiki):
     # An iframe's srcdoc would be a document of Zonewiki's own origin, where a
     # form posts to Zonewiki like one of its own: however the attribute is
     # written, the frame stays empty.
-    form = "&lt;form method=post action=/delete/index&gt;&lt;button id=go&gt;Go&lt;/button&gt;&lt;/form&gt;"
-    wiki.write("framed", "# Framed\n\n"
+    form = "&lt;form method=post action=/delete/main/index&gt;&lt;button id=go&gt;Go&lt;/button&gt;&lt;/form&gt;"
+    wiki.write("main/framed", "# Framed\n\n"
                f'<iframe id="f1" srcdoc="{form}"></iframe>\n\n'
                f"<iframe id=\"f2\" a=b' srcdoc=\"{form}\"></iframe>\n\n"
                f'<!-- <a title=" --><iframe id="f3" srcdoc="{form}"></iframe><!-- " -->\n')
-    page.goto("/page/framed")
+    page.goto("/page/main/framed")
     expect(page.locator("article.page-content iframe")).to_have_count(3)
     for frame in ("f1", "f2", "f3"):
         assert page.locator(f"#user-content-{frame}").get_attribute("srcdoc") is None
@@ -106,17 +106,17 @@ def test_a_links_ping_posts_nothing(page, wiki):
     # A link's ping is a POST the browser sends to each URL in it when the
     # link is followed: same-origin, with the session's cookie, to a route
     # that needs no body (a page's delete) it would act as the viewer.
-    wiki.write("victim", "# Victim\n\nStill here.\n")
-    wiki.write("pinger", "# Pinger\n\n"
-               '<a id="go" href="/page/index" ping="/delete/victim">Read on</a>\n\n'
-               'Inline <a id="go2" href="/page/index" PING = "/delete/victim">too</a>.\n')
-    page.goto("/page/pinger")
+    wiki.write("main/victim", "# Victim\n\nStill here.\n")
+    wiki.write("main/pinger", "# Pinger\n\n"
+               '<a id="go" href="/page/main/index" ping="/delete/main/victim">Read on</a>\n\n'
+               'Inline <a id="go2" href="/page/main/index" PING = "/delete/main/victim">too</a>.\n')
+    page.goto("/page/main/pinger")
     assert page.locator("#user-content-go").get_attribute("ping") is None
     assert page.locator("#user-content-go2").get_attribute("ping") is None
     page.locator("#user-content-go").click()
-    expect(page).to_have_url(re.compile(r"/page/index$"))
+    expect(page).to_have_url(re.compile(r"/page/main/index$"))
     page.wait_for_timeout(500)
-    assert (wiki.root / "victim.md").exists()
+    assert (wiki.root / layout.page(layout.MAIN, "victim.md")).exists()
 
 
 def test_a_page_frames_no_page_of_zones(page, wiki):
@@ -125,11 +125,11 @@ def test_a_page_frames_no_page_of_zones(page, wiki):
     # view of Zonewiki's may be framed, by another site or by Zonewiki itself. An
     # upload may: a page shows a PDF or a picture in an iframe.
     (wiki.root / layout.uploads(layout.MAIN, "note.txt")).write_text("framed upload\n")
-    wiki.write("decoy", "# Decoy\n\n"
-               '<iframe id="zone" src="/page/index" style="opacity:0.01"></iframe>\n\n'
+    wiki.write("main/decoy", "# Decoy\n\n"
+               '<iframe id="zone" src="/page/main/index" style="opacity:0.01"></iframe>\n\n'
                '<iframe id="tasks" src="/tasks"></iframe>\n\n'
                '<iframe id="upload" src="/_assets/note.txt"></iframe>\n')
-    page.goto("/page/decoy")
+    page.goto("/page/main/decoy")
     expect(page.frame_locator("#user-content-upload").locator("body")).to_contain_text("framed upload")
     page.wait_for_timeout(300)
     for frame in ("zone", "tasks"):
@@ -142,7 +142,7 @@ def test_a_tasks_id_is_text_on_its_card(page, wiki):
     # A tasks file written by hand (or by an older Zonewiki) may hold any id:
     # the card shows the task, and the id makes no element of its own.
     import json
-    evil = 'x"></span><form id="evil" method="post" action="/delete/index"><button>ok</button></form><span data-x="'
+    evil = 'x"></span><form id="evil" method="post" action="/delete/main/index"><button>ok</button></form><span data-x="'
     (wiki.root / layout.tasks()).mkdir(exist_ok=True)
     (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": evil, "title": "Odd id", "created_at": "2026-01-01T10:00:00"}, {
@@ -217,8 +217,8 @@ def test_a_tasks_title_is_text_in_a_plan_headers_menu(page, wiki):
     day = (date.today() + timedelta(days=3)).isoformat()
     page.request.post("/api/tasks", data={"title": "<i id=evil3>x</i> & more", "due_date": day})
     page.set_viewport_size({"width": 1280, "height": 1400})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    page.goto("/page/main/tasks?view=open&group=none")
     open_tab(page, "plan")
     page.locator(f".board-day-divider[data-drop-day='{day}'] .board-day-due").click()
     expect(page.locator(".task-menu").get_by_role("menuitem")).to_have_text(["<i id=evil3>x</i> & more"])
@@ -251,7 +251,7 @@ def test_a_page_asks_no_other_host_for_anything(page, wiki):
     # it (the harness fails a test with a request to another host): each is
     # a way to send text away. A markdown image elsewhere is a link.
     there = "https://elsewhere.example"
-    wiki.write("leaky", "# Leaky\n\n"
+    wiki.write("main/leaky", "# Leaky\n\n"
                f"![a cat]({there}/cat.png?secret)\n\n"
                f'<img id="raw-img" src="{there}/raw.png?secret">\n\n'
                f'<iframe id="raw-frame" src="{there}/frame?secret"></iframe>\n\n'
@@ -262,7 +262,7 @@ def test_a_page_asks_no_other_host_for_anything(page, wiki):
                f'<link rel="stylesheet" href="{there}/l.css?secret">\n'
                f'<link rel="prefetch" href="{there}/p?secret">\n\n'
                "```python\nx = 1\n```\n\n$e^{i\\pi}$\n")
-    page.goto("/page/leaky")
+    page.goto("/page/main/leaky")
     expect(page.locator("article.page-content pre code.hljs")).to_have_count(1)   # Zonewiki's own still work
     expect(page.locator("article.page-content .katex")).to_have_count(1)
     link = page.locator("article.page-content a.external-image")
@@ -280,8 +280,8 @@ def test_a_page_asks_no_other_host_for_anything(page, wiki):
 
 def test_a_wiki_without_a_login_asks_for_one_first(no_users, page, wiki, monkeypatch):
     # No users: the first-run page, whichever page was asked for.
-    wiki.write("plans", "# Plans\n\nsecret words\n")
-    page.goto("/page/plans")
+    wiki.write("main/plans", "# Plans\n\nsecret words\n")
+    page.goto("/page/main/plans")
     expect(page).to_have_url(re.compile(r"/setup$"))
     expect(page.locator("form.login-form h2")).to_have_text("Set a login for Zonewiki")
     expect(page.locator("body")).not_to_contain_text("secret words")
@@ -289,8 +289,8 @@ def test_a_wiki_without_a_login_asks_for_one_first(no_users, page, wiki, monkeyp
     page.fill("input[name=password]", "correct horse")
     page.fill("input[name=again]", "correct horse")
     page.locator("form.login-form button[type=submit]").click()
-    expect(page).to_have_url(re.compile(r"/page/index$"))
-    page.goto("/page/plans")
+    expect(page).to_have_url(re.compile(r"/page/main/index$"))
+    page.goto("/page/main/plans")
     expect(page.locator("article.page-content")).to_contain_text("secret words")
     expect(page.locator("#logout-form, .logout-btn, form[action='/logout']").first).to_be_attached()
 
@@ -300,8 +300,8 @@ def test_a_wiki_on_localhost_asks_for_its_first_user_too(no_users, page, wiki, m
     # first user is set: the first run's form, with nothing to go back to.
     from tests import settings
     monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
-    wiki.write("plans", "# Plans\n\nsecret words\n")
-    page.goto("/page/plans")
+    wiki.write("main/plans", "# Plans\n\nsecret words\n")
+    page.goto("/page/main/plans")
     expect(page).to_have_url(re.compile(r"/setup$"))
     expect(page.locator("form.login-form h2")).to_have_text("Set a login for Zonewiki")
     expect(page.locator("body")).not_to_contain_text("secret words")
@@ -310,7 +310,7 @@ def test_a_wiki_on_localhost_asks_for_its_first_user_too(no_users, page, wiki, m
     page.fill("input[name=password]", "correct horse")
     page.fill("input[name=again]", "correct horse")
     page.locator("form.login-form button[type=submit]").click()
-    expect(page).to_have_url(re.compile(r"/page/index$"))
+    expect(page).to_have_url(re.compile(r"/page/main/index$"))
     # Signed in as the first user: the user button, and her menu. The page
     # the form led to is waited for: its script opens the menu, and a click
     # before it ran opened nothing on a busy machine.
@@ -330,11 +330,11 @@ def test_a_pages_ids_stand_in_for_none_of_zones(page, wiki):
     # task dialog's save at another task, an <a name="katex"> was
     # window.katex. A page's ids and names have "user-content-" in front, and
     # a #link to one still goes there.
-    wiki.write("ids", "# Ids\n\n"
+    wiki.write("main/ids", "# Ids\n\n"
                '<data id="task-edit-id" value="other-task">x</data> <a name="katex"></a>\n\n'
                "[to the note](#note)\n\n" + "Filler.\n\n" * 80 +
                '<a name="note"></a>The note.\n\n[[tasks:]]\n')
-    page.goto("/page/ids")
+    page.goto("/page/main/ids")
     assert page.evaluate("document.getElementById('task-edit-id').tagName") == "INPUT"
     assert page.evaluate("typeof window.katex") == "undefined"
     expect(page.locator("data#user-content-task-edit-id")).to_have_count(1)
@@ -344,8 +344,8 @@ def test_a_pages_ids_stand_in_for_none_of_zones(page, wiki):
     assert not in_view()
     page.locator("a[href='#note']").click()
     wait_until(page, in_view)
-    page.goto("/page/index")
-    page.goto("/page/ids#note")
+    page.goto("/page/main/index")
+    page.goto("/page/main/ids#note")
     wait_until(page, in_view)
 
 
@@ -355,9 +355,9 @@ def test_a_pages_headings_stand_in_for_none_of_zones(page, wiki):
     # image lightbox's style hid "## Img lightbox". A heading named as one of
     # Zonewiki's ids has "user-content-" in front; a link to its section goes
     # there, and so does a #task-edit-id written by hand.
-    wiki.write("heads", "# Heads\n\n[[#Task edit id]] and [by hand](#task-edit-id)\n\n## Img lightbox\n\n"
+    wiki.write("main/heads", "# Heads\n\n[[#Task edit id]] and [by hand](#task-edit-id)\n\n## Img lightbox\n\n"
                + "Filler.\n\n" * 80 + "## Task edit id\n\nThe end.\n\n[[tasks:]]\n")
-    page.goto("/page/heads")
+    page.goto("/page/main/heads")
     assert page.evaluate("document.getElementById('task-edit-id').tagName") == "INPUT"
     expect(page.locator("h2#user-content-img-lightbox")).to_be_visible()
 
@@ -371,8 +371,8 @@ def test_a_pages_headings_stand_in_for_none_of_zones(page, wiki):
     wait_until(page, lambda: not in_view())
     page.locator("a.wikilink[href='#user-content-task-edit-id']").click()
     wait_until(page, in_view)
-    page.goto("/page/index")
-    page.goto("/page/heads#task-edit-id")
+    page.goto("/page/main/index")
+    page.goto("/page/main/heads#task-edit-id")
     wait_until(page, in_view)
 
 
@@ -380,10 +380,10 @@ def test_a_pages_svg_finds_its_own_parts(page, wiki):
     # A page's ids have "user-content-" in front, and what in its SVG names
     # one follows: a <use> draws the page's own symbol (it named an id no
     # element of the page has, or one of Zonewiki's, and drew nothing).
-    wiki.write("svg", "# Svg\n\n<svg width=\"40\" height=\"20\"><defs>"
+    wiki.write("main/svg", "# Svg\n\n<svg width=\"40\" height=\"20\"><defs>"
                "<symbol id=\"dot\"><circle cx=\"10\" cy=\"10\" r=\"8\"/></symbol></defs>"
                "<use id=\"one\" href=\"#dot\"/><use id=\"two\" xlink:href=\"&#35;dot\" x=\"20\"/></svg>\n")
-    page.goto("/page/svg")
+    page.goto("/page/main/svg")
     for use in ("one", "two"):
         assert page.evaluate(f"document.getElementById('user-content-{use}').getBBox().width") > 0
 
@@ -393,8 +393,8 @@ def test_a_pages_label_clicks_none_of_zones_controls(page, wiki):
     # <label for="task-add-btn"> laid over the page clicked the task list's
     # New with the reader's every click. Its for has "user-content-" in front,
     # as the page's ids do, so it is for none of Zonewiki's.
-    wiki.write("label", "# Label\n\n<label for=\"task-add-btn\" id=\"cover\">Read on</label>\n\n[[tasks:]]\n")
-    page.goto("/page/label")
+    wiki.write("main/label", "# Label\n\n<label for=\"task-add-btn\" id=\"cover\">Read on</label>\n\n[[tasks:]]\n")
+    page.goto("/page/main/label")
     expect(page.locator("#task-add-btn")).to_be_visible()
     page.locator("#user-content-cover").click()
     page.wait_for_timeout(300)
@@ -409,7 +409,7 @@ def test_a_click_submits_only_a_form_zone_put_there(page, wiki):
     # anywhere deleted the page. A submit from a dialog that isn't open is
     # cancelled (CSS can't open one), and so is one from a form in what Zonewiki
     # renders from text, however it got there; Zonewiki's own forms work.
-    wiki.write("plans", "# Plans\n\nRead me.\n\n"
+    wiki.write("main/plans", "# Plans\n\nRead me.\n\n"
                "<style>#page-delete-dialog { display: block !important; position: fixed !important;"
                " inset: 0 !important; opacity: 0 !important; z-index: 2147483647 !important;"
                " margin: 0 !important; max-width: none !important; max-height: none !important;"
@@ -417,24 +417,24 @@ def test_a_click_submits_only_a_form_zone_put_there(page, wiki):
                " #page-delete-dialog .btn-danger { position: fixed !important; inset: 0 !important;"
                " width: 100vw !important; height: 100vh !important }</style>\n\n"
                "[[tasks: list=shopping]]\n")
-    page.goto("/page/plans")
+    page.goto("/page/main/plans")
     posts = []
     page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
     page.mouse.click(400, 500)
     page.wait_for_timeout(500)
-    assert (wiki.root / "plans.md").exists() and posts == []
+    assert (wiki.root / layout.page(layout.MAIN, "plans.md")).exists() and posts == []
     page.evaluate("() => document.querySelector('article.page-content style').remove()")
     # A form that got into the article some other way.
     page.evaluate("""() => {
       const f = document.createElement('form');
-      f.method = 'post'; f.action = '/delete/plans';
+      f.method = 'post'; f.action = '/delete/main/plans';
       f.innerHTML = '<button id="sneaky">Go</button>';
       document.querySelector('article.page-content p').append(f);
     }""")
     page.locator("#sneaky").click()
     page.wait_for_timeout(500)
-    assert (wiki.root / "plans.md").exists() and posts == []
-    expect(page).to_have_url(re.compile(r"/page/plans$"))
+    assert (wiki.root / layout.page(layout.MAIN, "plans.md")).exists() and posts == []
+    expect(page).to_have_url(re.compile(r"/page/main/plans$"))
     # Zonewiki's own: the embed's "Create the list", and the page's Delete opened
     # from its menu.
     page.locator("#tasks-no-list button[type=submit]").click()
@@ -443,10 +443,10 @@ def test_a_click_submits_only_a_form_zone_put_there(page, wiki):
     # before its script): Delete goes back to the page visited before, and
     # which that was mustn't depend on how fast the machine is.
     wait_ready(page)
-    page.goto("/page/plans")
+    page.goto("/page/main/plans")
     page.evaluate("() => document.querySelector('article.page-content style').remove()")
     page.locator(".page-menu-btn").first.click()
     page.locator("#page-menu [data-action=delete]").click()
     page.locator("#page-delete-dialog .btn-danger").click()
     expect(page).to_have_url(re.compile(r"/tasks\?list=shopping$"))
-    assert not (wiki.root / "plans.md").exists()
+    assert not (wiki.root / layout.page(layout.MAIN, "plans.md")).exists()
