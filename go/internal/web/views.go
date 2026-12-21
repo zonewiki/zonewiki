@@ -1289,7 +1289,7 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 	// redirect carries (a name as promotePage sends it, else none): no
 	// words of the request are shown.
 	if to := q.Get("promote_to"); q.Has("promote_to") && to == sv.wk.Store.Layout().Slug(to) {
-		m.PromoteError, m.PromoteAsk, m.PromoteConfirm = sv.promoteAsk(rq.Who(), slug, to, q.Get("promote_link"))
+		m.PromoteError, m.PromoteAsk, m.PromoteConfirm = sv.promoteAsk(rq.Who(), slug, to, q.Get("promote_link"), q.Get("refused"))
 	}
 	if m.PromoteError != "" || m.PromoteAsk != "" {
 		m.PromoteTo, m.PromoteLink = q.Get("promote_to"), q.Get("promote_link")
@@ -1352,20 +1352,23 @@ func (sv *Server) renameAsk(user access.Asker, slug, name, code string) (shown, 
 
 // promoteAsk: Move to wiki's refusal, question and the yes to it, put again
 // of the name promotePage sent back (to; "" for a name that was empty) and
-// the page to link from typed (link), as renameAsk does a rename's.
-func (sv *Server) promoteAsk(user access.Asker, slug, to, link string) (refused, ask, confirm string) {
+// the page to link from typed (link), as renameAsk does a rename's; a
+// refusal its landing alone knows (code, the request's refused:
+// moveRefusedSaid) where the name's checks refuse nothing, beside the
+// question put again.
+func (sv *Server) promoteAsk(user access.Asker, slug, to, link, code string) (refused, ask, confirm string) {
 	// Not named: the name is the request's, and it stays in its field.
 	if _, ok := sv.linkFrom(user, slug, link); !ok {
 		return "There is no page of that name to link from", "", ""
 	}
 	err := sv.wk.Pages.CheckQuicknoteMove(user, slug, to, "")
 	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return "", a.Text(), a.Confirm(to)
+		return moveRefusedSaid(code), a.Text(), a.Confirm(to)
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
 		return pe.Text(), "", ""
 	}
-	return "", "", ""
+	return moveRefusedSaid(code), "", ""
 }
 
 // mayDiscuss: the page's ⋯ menu has Discuss… (a task that links to the

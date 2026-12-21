@@ -2,14 +2,11 @@ package spaces
 
 import (
 	"errors"
-	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -22,9 +19,8 @@ import (
 // its own repository), alice an admin in the group dev, bob in none.
 // Skipped without git, or where the wiki is kept in another store.
 type twoRootsRefused struct {
-	t    *testing.T
-	wk   *spacesTestWiki
-	note string // a row's quick note, made in its setUp
+	t  *testing.T
+	wk *spacesTestWiki
 }
 
 // twoRootsRefusedHome: alice's own space's store (her quick notes, and
@@ -46,16 +42,6 @@ func twoRootsRefusedWiki(t *testing.T) *twoRootsRefused {
 	spacesWithGroups(t, wk, nil, "alice:dev", "bob")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
 	return &twoRootsRefused{t: t, wk: wk}
-}
-
-// land: rel (a page's file) written with text and committed by alice, in
-// its store.
-func (d *twoRootsRefused) land(rel, text string) {
-	d.t.Helper()
-	spacesByHand(d.t, d.wk, rel, text)
-	if err := spacesCommitAs(d.t, d.wk, "alice", "Set up", filepath.Join(d.wk.Cfg.Data, filepath.FromSlash(rel))); err != nil {
-		d.t.Fatal(err)
-	}
 }
 
 // git: git's output in the store key's repository.
@@ -84,104 +70,4 @@ func twoRootsRefusedYes(t *testing.T, op func(yes string) error) error {
 		err = op(spacesAskDigest(t, err))
 	}
 	return err
-}
-
-// Every operation that would land in both stores on two roots is
-// refused whole today (storage.ErrAcrossStores), with nothing written
-// in either store: no commit, no file changed. The list is the input of
-// the step that splits such landings (docs/testing.md, "Landings refused
-// across stores"); a row that starts to pass is that step's to change.
-func TestTwoRootsRefusedAcrossStores(t *testing.T) {
-	alice := access.AsUser("alice")
-	for _, c := range []struct {
-		name  string
-		pages map[string]string // written to the wiki, by hand, before the operation
-		setUp func(d *twoRootsRefused)
-		op    func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error
-	}{
-		{name: "a note of alice's (her own store) moved into dev",
-			setUp: func(d *twoRootsRefused) {
-				body := "# Idea\n"
-				d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
-					var err error
-					if d.note, err = d.wk.Content.Pages.CreateQuicknote(ph, alice, "idea", &body, ""); err != nil {
-						d.t.Fatal(err)
-					}
-				})
-				d.git(twoRootsRefusedHome, "add", "-A")
-				d.git(twoRootsRefusedHome, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Set up", "--allow-empty")
-			},
-			op: func(t *testing.T, d *twoRootsRefused, ph shared.PagesHeld) error {
-				return twoRootsRefusedYes(t, func(yes string) error {
-					_, _, err := d.wk.Content.Pages.MoveQuicknote(ph, alice, d.note, "dev", "idea", false, "", yes)
-					return err
-				})
-			}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			d := twoRootsRefusedWiki(t)
-			if len(c.pages) > 0 {
-				for rel, text := range c.pages { // a landing each: one store's
-					d.land(rel+".md", text)
-				}
-			}
-			if c.setUp != nil {
-				c.setUp(d)
-			}
-			before := map[string]string{}
-			for _, key := range []string{"main", "dev", twoRootsRefusedHome} {
-				before[key] = d.git(key, "rev-parse", "HEAD") + "|" + d.git(key, "status", "--porcelain")
-			}
-			files := twoRootsRefusedFiles(t, d)
-			var err error
-			d.wk.WithPagesLocked(func(ph shared.PagesHeld) { err = c.op(t, d, ph) })
-			if !errors.Is(err, storage.ErrAcrossStores) {
-				t.Errorf("err %v; want it refused as across stores", err)
-			}
-			for _, key := range []string{"main", "dev", twoRootsRefusedHome} {
-				if now := d.git(key, "rev-parse", "HEAD") + "|" + d.git(key, "status", "--porcelain"); now != before[key] {
-					t.Errorf("%s changed: %q, was %q", key, now, before[key])
-				}
-			}
-			if now := twoRootsRefusedFiles(t, d); !maps.Equal(now, files) {
-				for f, text := range now {
-					if files[f] != text {
-						t.Errorf("%s written: %.200q", f, text)
-					}
-				}
-				for f := range files {
-					if _, ok := now[f]; !ok {
-						t.Errorf("%s taken away", f)
-					}
-				}
-			}
-			if strings.Contains(d.text("main/c"), "#") {
-				t.Error("a page written at its new name")
-			}
-		})
-	}
-}
-
-// twoRootsRefusedFiles: every file in the wiki's folder but the
-// repositories' own, with its text.
-func twoRootsRefusedFiles(t *testing.T, d *twoRootsRefused) map[string]string {
-	t.Helper()
-	files := map[string]string{}
-	err := filepath.WalkDir(d.wk.Cfg.Data, func(path string, e fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case e.IsDir() && e.Name() == ".git":
-			return filepath.SkipDir
-		case e.IsDir():
-			return nil
-		}
-		b, err := os.ReadFile(path)
-		files[path] = string(b)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return files
 }

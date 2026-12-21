@@ -191,9 +191,14 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	// confirmed: the yes to the question the dialog put of that name, its
 	// digest with it (asked again below, the dialog filled in with it).
 	newSlug, _, err := sv.wk.Pages.MoveQuicknote(ph, userOf(r), slug, folder, name, keepDate, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	// Filed into another space with its old copy kept: the new page says
+	// so, as after a rename (oldCopyQuery).
+	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
-			http.Redirect(w, r, back, http.StatusFound)
+			// A refusal its landing alone knows goes back by its code
+			// (moveRefusedArg), as a rename's does.
+			http.Redirect(w, r, back+moveRefusedArg(err), http.StatusFound)
 			return
 		}
 		serverError(w, r, err)
@@ -215,7 +220,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 			return
 		}
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", newSlug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", newSlug)+oldCopy, http.StatusFound)
 }
 
 // linkFrom: the page a note's Move to wiki is to be linked from, as typed

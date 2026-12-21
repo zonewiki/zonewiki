@@ -155,7 +155,10 @@ func (pg *Pages) NotePath(user access.Asker, slug string) (string, error) {
 // to folder/name, links following, with its own commit message, what the
 // note held uncommitted committed first (keepPending). Out of the personal
 // space it is a move to another space, asked first as any is (yes, as for
-// CheckRename). Returns the new slug, and whether it kept any.
+// CheckRename). Into another store it lands as a page's move does, in
+// the page-move words (movedAcross: the note's name in its own store's
+// commit alone); within one, in one commit, NotePromoted. Returns the new
+// slug, and whether it kept any.
 func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
 	if err := pg.CheckHeld(ph, "MoveQuicknote"); err != nil {
 		return "", false, err
@@ -178,7 +181,8 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 		kept, err = pg.KeepPending(ph, oldPath, slug)
 		return err
 	}
-	_, err = pg.MovePage(ph, user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep, nil)
+	across := pg.movedAcross(false, slug, newSlug, suffix)
+	_, err = pg.MovePage(ph, user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep, across)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
