@@ -1357,7 +1357,7 @@ func storeHas(cn *Pages, path string) bool {
 func storeHistory(t testing.TB, cn *Pages) storage.History {
 	t.Helper()
 	key := storage.StoreKey("")
-	if cn.Layout() == place.SpaceStores {
+	if store.OpenerInUse() == nil {
 		key = place.MainSpaceName
 	}
 	h, err := cn.HistoryIn(key)

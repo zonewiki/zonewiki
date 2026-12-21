@@ -771,7 +771,7 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 		if e := movesLast(t, cn, "main/links.md"); e.Msg != "Re-point the links to a moved page" || e.Author == "carol" {
 			t.Errorf("the main space's page's newest version: %s|%s", e.Author, e.Msg)
 		}
-		err := cn.r5History().Log(context.Background(), storage.LogAsk{Rel: "main/links.md"}, func(c storage.Change) bool {
+		err := storeHistory(t, cn).Log(context.Background(), storage.LogAsk{Rel: "main/links.md"}, func(c storage.Change) bool {
 			if c.Author == "carol" {
 				t.Errorf("carol's version %s of links.md: %q", c.ID, c.Message)
 			}

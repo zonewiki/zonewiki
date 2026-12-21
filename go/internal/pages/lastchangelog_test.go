@@ -86,14 +86,14 @@ func TestLastCommitsSinceThatFailsIsNotKnown(t *testing.T) {
 }
 
 // A page's log the history couldn't give is an error, never a page
-// without versions: git's log failing, the count of a move's lines from
-// another space failing, and the wiki's .git gone under a running wiki
+// without versions: git's log failing, the count of the lines of a move
+// away failing, and main's .git gone under a running wiki
 // (which git's own log of the file read as no history: now an error).
 func TestPageLogFailIsAnError(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing, .git taken away")
 	cn := pageLogWiki(t)
 	alice := access.AsUser("alice")
-	c2 := filepath.Join(cn.Cfg.Data, "c2.md")
+	c2 := filepath.Join(cn.Cfg.Data, "main", "c2.md")
 	if len(must(cn.PageLog(alice, false, c2))) == 0 {
 		t.Fatal("no versions of c2")
 	}
@@ -114,11 +114,11 @@ func TestPageLogFailIsAnError(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-		if log, err := cn.GitLog(c2, 0); err == nil {
+		if log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, "main", "a.md"), 0); err == nil { // renamed to b
 			t.Errorf("no error: %s", pageLogRows(log))
 		}
 	})
-	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, "main", ".git"), filepath.Join(cn.Cfg.Data, "main", ".git-away")); err != nil {
 		t.Fatal(err)
 	}
 	if log, err := cn.PageLog(alice, false, c2); err == nil {

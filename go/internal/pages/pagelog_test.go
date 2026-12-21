@@ -22,21 +22,21 @@ import (
 // pageLogWiki: a wiki whose pages' histories have what a page's log must
 // read as git's log of the file read it: authors' times apart from their
 // commits' and in other offsets, a rename chain in one place (a -> b ->
-// c), a move in from another space and one away and back, a page deleted
+// c), a move in from a folder and one away and back, a page deleted
 // and made again, a merge that changed a page on both lines, a commit
 // that changed no file, a binary upload, messages whose trailers git's
 // cleanup and trailer reading decide (a cut line ended by "\r", a final
-// "Conflicts:" block). Its commits' times step by hours a month back.
+// "Conflicts:" block). All in main's repository, by paths from its top: a
+// move from another space is two commits, one in each space's repository
+// (TestMovedRows… and moveacross_test.go hold its rows). Its commits' times
+// step by hours a month back.
 func pageLogWiki(t *testing.T) *Pages {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	cn := testPages(t, nil)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	wikiZoneForLogs(t, cn)
 	withUsers(t, cn, "alice")
 	base := time.Now().Add(-30*24*time.Hour - 7*time.Minute)
@@ -49,7 +49,7 @@ func pageLogWiki(t *testing.T) *Pages {
 			author = at
 		}
 		cmd := exec.Command("git", args...)
-		cmd.Dir = cn.Cfg.Data
+		cmd.Dir = filepath.Join(cn.Cfg.Data, layouttest.Main)
 		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=alice", "GIT_AUTHOR_EMAIL=alice@zone", "GIT_COMMITTER_NAME=Zonewiki",
 			"GIT_COMMITTER_EMAIL=zone@zone", "GIT_AUTHOR_DATE="+author, "GIT_COMMITTER_DATE="+at)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -58,7 +58,7 @@ func pageLogWiki(t *testing.T) *Pages {
 	}
 	write := func(rel, more string) {
 		t.Helper()
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+		p := filepath.Join(cn.Cfg.Data, layouttest.Main, filepath.FromSlash(rel))
 		old, _ := os.ReadFile(p)
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
@@ -77,7 +77,7 @@ func pageLogWiki(t *testing.T) *Pages {
 	}
 	move := func(from, to, msg string) {
 		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, layouttest.Main, filepath.FromSlash(to))), 0o777); err != nil {
 			t.Fatal(err)
 		}
 		git("", "mv", from, to)
@@ -88,14 +88,14 @@ func pageLogWiki(t *testing.T) *Pages {
 	commit("", "Update a (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"), "a.md", "other.md")
 	move("a.md", "b.md", "Rename a to b")
 	commit("1999-12-31T23:59:00-05:00", "Update b\n\n# ------------------------ >8 ------------------------\r\nAssistant: Claude", "b.md")
-	commit("", history.WithTrailers("Update b", []string{"Task: 1"})+"\n\n\nConflicts:", "b.md", layouttest.TasksFile(layouttest.Main))
+	commit("", history.WithTrailers("Update b", []string{"Task: 1"})+"\n\n\nConflicts:", "b.md", "_tasks/tasks.json")
 	move("b.md", "c.md", "Rename b to c")
 	commit("", "Nothing changed")
-	commit("", "Make s", layouttest.Own("alice", "s.md"))
-	commit("", "Update s", layouttest.Own("alice", "s.md"))
-	move(layouttest.Own("alice", "s.md"), "c2.md", "Move s in")
-	move("c2.md", layouttest.Own("alice", "away.md"), "Move c2 away")
-	move(layouttest.Own("alice", "away.md"), "c2.md", "Move c2 back")
+	commit("", "Make s", "in/s.md")
+	commit("", "Update s", "in/s.md")
+	move("in/s.md", "c2.md", "Move s in")
+	move("c2.md", "in/away.md", "Move c2 away")
+	move("in/away.md", "c2.md", "Move c2 back")
 	commit("", "Update c2", "c2.md")
 	git("", "rm", "-q", "c.md")
 	git("", "commit", "-q", "-m", "Delete c")
@@ -105,7 +105,7 @@ func pageLogWiki(t *testing.T) *Pages {
 	git("", "checkout", "-q", "-")
 	commit("", "Main edit", "c.md")
 	git("", "merge", "-q", "--no-ff", "--no-commit", "side") // c.md made unlike both lines' below
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "c.md"), []byte("both lines\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, layouttest.Main, "c.md"), []byte("both lines\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	git("", "add", "c.md")
@@ -118,7 +118,7 @@ func pageLogWiki(t *testing.T) *Pages {
 		if err := os.WriteFile(bin, b, 0o666); err != nil {
 			t.Fatal(err)
 		}
-		git("", "add", "-f", layouttest.Uploads(layouttest.Main, "x.bin"))
+		git("", "add", "-f", "_assets/x.bin")
 		git("", "commit", "-q", "-m", fmt.Sprintf("Upload x %d", i))
 	}
 	return cn
@@ -141,18 +141,20 @@ func pageLogFileLog(t *testing.T, cn *Pages, before, rel string, n int) []histor
 		args = append(args, "-n", strconv.Itoa(n))
 	}
 	args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
-		"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f%ae\x1f"+history.MarkFormat+"\x1f%s", from, "--", rel)
-	r := cn.RunGit(args...)
-	if r.Code != 0 {
-		t.Fatalf("git log of %s: %s", rel, r.Stderr)
+		"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f%ae\x1f"+history.MarkFormat+"\x1f%s", from, "--", strings.TrimPrefix(rel, layouttest.Main+"/"))
+	cmd := exec.Command("git", args...)
+	cmd.Dir, cmd.Env = filepath.Join(cn.Cfg.Data, layouttest.Main), append(os.Environ(), "TZ="+cn.Settings().Timezone)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git log of %s: %v", rel, err)
 	}
 	var entries []history.GitEntry
-	for _, record := range history.LogRecords(r.Stdout) {
+	for _, record := range history.LogRecords(string(out)) {
 		parts := strings.SplitN(record.Head, "\x1f", 12)
 		if len(parts) != 12 {
 			continue
 		}
-		e := history.GitEntry{Sha: storage.VersionAt{ID: storage.Version(parts[0])}, Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5],
+		e := history.GitEntry{Sha: storage.VersionAt{Store: layouttest.Main, ID: storage.Version(parts[0])}, Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5],
 			Msg: parts[11], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8], parts[9], parts[10]), Path: rel}
 		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
 		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
@@ -197,15 +199,11 @@ func pageLogOld(t *testing.T, cn *Pages, rel string, max int) []history.GitEntry
 			if !got[i].Created {
 				continue
 			}
-			added, deleted, src, err := cn.r5RenamedTo(string(got[i].Sha.ID), name)
+			added, deleted, src, err := cn.r5RenamedTo(t, string(got[i].Sha.ID), name)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if src == "" {
-				continue
-			}
-			if !cn.OnePast(src, name) {
-				got[i].MovedFrom = src
 				continue
 			}
 			got[i].Added, got[i].Deleted = added, deleted
@@ -237,7 +235,7 @@ func pageLogUnclocked(entries []history.GitEntry) {
 // log of the file, row for row, field for field (the day on the author's
 // own calendar, how long ago, the time in the server's zone, the subject,
 // who, the marks git's trailer reading gave, the lines, whether it made
-// the file, the path at each version, a move from another space), across
+// the file, the path at each version), across
 // a rename chain, a move in and one away and back, a page made again, a
 // merge, a binary file, whole and a few at a time; and each version's
 // files and moves are those the history's Changes gives (as FilesOf lists
@@ -245,10 +243,7 @@ func pageLogUnclocked(entries []history.GitEntry) {
 func TestPageLogListsWhatFileLogListed(t *testing.T) {
 	storeOnDiskOnly(t, "the page log against git's own log of the file (git log, RunGit), merges among it")
 	cn := pageLogWiki(t)
-	if cn.OnePast(layouttest.Own("alice", "s.md"), "c2.md") {
-		t.Fatal("the move in is no move between spaces: the test proves nothing of it")
-	}
-	for _, rel := range []string{"c.md", "c2.md", "other.md", layouttest.Uploads(layouttest.Main, "x.bin"), "none.md", layouttest.Own("alice", "s.md")} {
+	for _, rel := range []string{"main/a.md", "main/c.md", "main/c2.md", "main/other.md", layouttest.Uploads(layouttest.Main, "x.bin"), "main/none.md", "main/in/s.md"} {
 		for _, max := range []int{0, 1, 2, 3, 5} {
 			t.Run(fmt.Sprintf("%s %d", rel, max), func(t *testing.T) {
 				path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -265,7 +260,7 @@ func TestPageLogListsWhatFileLogListed(t *testing.T) {
 			})
 		}
 	}
-	for _, rel := range []string{"c.md", "c2.md", layouttest.Uploads(layouttest.Main, "x.bin")} {
+	for _, rel := range []string{"main/c.md", "main/c2.md", layouttest.Uploads(layouttest.Main, "x.bin")} {
 		log := must(cn.pageLog(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 0))
 		var shas []string
 		for _, v := range log {
@@ -303,8 +298,8 @@ func pageLogRows(entries []history.GitEntry) string {
 func TestPageLogLeavesOutAMergeGitsLogLeftOut(t *testing.T) {
 	storeOnDiskOnly(t, "the page log against git's own log of the file (git log, RunGit), merges among it")
 	cn := pageLogWiki(t)
-	path := filepath.Join(cn.Cfg.Data, "x", "side.md")
-	want := pageLogOld(t, cn, "x/side.md", 0)
+	path := filepath.Join(cn.Cfg.Data, "main", "x", "side.md")
+	want := pageLogOld(t, cn, "main/x/side.md", 0)
 	if len(want) != 1 || want[0].Msg != "Side edit" {
 		t.Fatalf("FileLog's: %s", pageLogRows(want))
 	}

@@ -136,11 +136,11 @@ func TestASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	meanwhileRefused(t, cn, err, meanwhileHand, msgPageSetAsideNotReloaded)
 	if store.OpenerInUse() != nil { // the hand edit a version of its own, the last
 		ctx := context.Background()
-		hand, err := cn.r5History().Change(ctx, storage.Version(storeHead(t, cn)))
+		hand, err := storeHistory(t, cn).Change(ctx, storage.Version(storeHead(t, cn)))
 		if err != nil || len(hand.Parents) != 1 {
 			t.Fatalf("the hand's version: %v", err)
 		}
-		if c, err := cn.r5History().Change(ctx, hand.Parents[0]); err != nil || !strings.HasPrefix(c.Message, aside) {
+		if c, err := storeHistory(t, cn).Change(ctx, hand.Parents[0]); err != nil || !strings.HasPrefix(c.Message, aside) {
 			t.Errorf("the version before the hand's is %q (%v), want the text set aside", c.Message, err)
 		}
 	} else {
