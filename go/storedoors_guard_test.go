@@ -94,6 +94,9 @@ var storeNotForDoors = []string{
 	// A landing across stores and its kinds (LandSequence): a door that
 	// cut one itself would land a change in part.
 	"Sequence", "SequenceLanded", "SequencePart", "SequenceMove", "SequenceTag", "SequenceTasks", "SequenceUndo",
+	// A move's own check's refusal of a name in no store (pages'
+	// HistoryAcrossRefused), in the store's words.
+	"MsgSequenceNoStore",
 	// A move's pairing (MovePairingOf): read by the history's words in
 	// the layers, which decide who is shown which side.
 	"MovePairing", "MoveSide",
