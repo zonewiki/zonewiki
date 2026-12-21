@@ -399,6 +399,9 @@ func moveWiki(t *testing.T) *Content {
 		"written/", "twin/", "nobody/"} {
 		writeTestPage(t, cn, f+"x.md")
 	}
+	if _, err := cn.StartStores(cn.Settings()); err != nil { // the spaces' folders just made, each its store
+		t.Fatal(err)
+	}
 	return cn
 }
 
@@ -429,9 +432,10 @@ func digestOf(err error) string {
 	return ""
 }
 
-// placeLinks: a page linking to target in each of the places (a space's
-// name, "~user" for a personal one, "" for the main space); returns their
-// files by place.
+// placeLinks: a page linking to target (a link from the top, "/main/x",
+// reaches across spaces) in each of the places (a space's name, "~user"
+// for a personal one, "" for the main space), the stores read again;
+// returns their files by place.
 func placeLinks(t *testing.T, cn *Content, target string, places ...string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
@@ -442,6 +446,9 @@ func placeLinks(t *testing.T, cn *Content, target string, places ...string) map[
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		storeByHand(t, cn, rel, storeText("See [["+target+"]].\n"))
+	}
+	if _, err := cn.StartStores(cn.Settings()); err != nil { // a personal space's folder just made, its store
+		t.Fatal(err)
 	}
 	return files
 }
@@ -455,26 +462,28 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 		t.Skip("no git")
 	}
 	cn := movesWiki(t)
-	cn.Cfg.Caps.History = true
 	if store.OpenerInUse() != nil {
+		cn.Cfg.Caps.History = true
 		texts := map[string]string{"main/y.md": "# P\n"}
 		files := map[string]string{}
-		for f, path := range placeLinks(t, cn, "x", places...) {
+		for f, path := range placeLinks(t, cn, "/main/x", places...) {
 			files[f] = path
-			texts[storeRel(cn, path)] = "See [[x]].\n"
+			texts[storeRel(cn, path)] = "See [[/main/x]].\n"
 		}
 		storeLand(t, cn, "alice", "The links", texts)
 		return cn, files
 	}
 	storetest.GitOn(t, cn.Store)
 	writeTestPage(t, cn, "main/y.md")
-	files := placeLinks(t, cn, "x", places...)
+	files := placeLinks(t, cn, "/main/x", places...)
 	paths := []string{filepath.Join(cn.Cfg.Data, "main", "y.md")} // and moveWiki's pages, committed by GitOn
 	for _, p := range files {
 		paths = append(paths, p)
 	}
-	if err := storeCommit(t, cn, "alice", "The links", paths...); err != nil {
-		t.Fatal(err)
+	for _, p := range paths { // a commit per page: each place is its space's repository
+		if err := storeCommit(t, cn, "alice", "The links", p); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return cn, files
 }

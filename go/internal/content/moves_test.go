@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -35,6 +36,7 @@ import (
 func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
+	storetest.GitOn(t, cn.Store) // a move between two spaces is a sequence, which needs their histories
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	tasks := map[string]*access.Task{}
 	ph := sharedtest.HoldPages(t, cn)
@@ -46,7 +48,7 @@ func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks[c.space] = newTestTask(t, ph, cn, c.user.Name, "See [[dev/x]]", false, "list", list)
+		tasks[c.space] = newTestTask(t, ph, cn, c.user.Name, "See [[/dev/x]]", false, "list", list)
 	}
 	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("dev", "x"), layouttest.Space("ops", "y"), "", yesTo(cn, alice, layouttest.Space("dev", "x"), layouttest.Space("ops", "y"))); err != nil {
 		t.Fatal(err)
@@ -57,7 +59,7 @@ func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 		if got != nil {
 			title = got.Title
 		}
-		if want := map[bool]string{true: "See [[ops/y]]", false: "See [[dev/x]]"}[space == "ops"]; title != want {
+		if want := map[bool]string{true: "See [[/ops/y]]", false: "See [[/dev/x]]"}[space == "ops"]; title != want {
 			t.Errorf("the task of %s: %q, not %q", space, title, want)
 		}
 	}
@@ -77,36 +79,36 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text := "See [[" + note + "]].\n"
+		text := "See [[/" + note + "]].\n"
 		other, err := cn.CreateQuicknote(ph, alice, "other", &text, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if how == "append" {
-			_, _, _, err = cn.AppendQuicknote(ph, alice, note, "x", "Idea", "", appendYesTo(cn, alice, note, "x", "Idea"))
+			_, _, _, err = cn.AppendQuicknote(ph, alice, note, "main/x", "Idea", "", appendYesTo(cn, alice, note, "x", "Idea"))
 		} else {
-			_, _, err = cn.MoveQuicknote(ph, alice, note, "notes", "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "notes/idea", "")))
+			_, _, err = cn.MoveQuicknote(ph, alice, note, "main/notes", "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "main/notes/idea", "")))
 		}
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := wikiFile(cn, other+".md"); strings.Contains(got, "[["+note+"]]") {
+		if got := wikiFile(cn, other+".md"); strings.Contains(got, "[[/"+note+"]]") {
 			t.Errorf("%s: her other note still links the note's old name: %q", how, got)
 		}
 	}
 	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	mine := filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))
-	storeByHand(t, cn, storeRel(cn, mine), storeText("See [[x]].\n"))
+	storeByHand(t, cn, storeRel(cn, mine), storeText("See [[/main/x]].\n"))
 	ph := sharedtest.HoldPages(t, cn)
-	task := newTestTask(t, ph, cn, "alice", "See [[x]]", true)
-	if _, _, err := cn.RenamePageOp(ph, alice, "x", "y", "", ""); err != nil {
+	task := newTestTask(t, ph, cn, "alice", "See [[/main/x]]", true)
+	if _, _, err := cn.RenamePageOp(ph, alice, "main/x", "main/y", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, mine); !strings.Contains(got, "[[y]]") {
+	if got := storeFile(t, cn, mine); !strings.Contains(got, "[[/main/y]]") {
 		t.Errorf("her personal page: %q", got)
 	}
-	if got := cn.TaskFiles.Find(task.ID); got == nil || got.Title != "See [[y]]" {
+	if got := cn.TaskFiles.Find(task.ID); got == nil || got.Title != "See [[/main/y]]" {
 		t.Errorf("her own task: %+v", got)
 	}
 }
@@ -131,16 +133,16 @@ func moveFollowedTo(t *testing.T, cn *Content, files map[string]string, target s
 func TestAMainSpaceRenameRepointsHerPrivateLink(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	files := placeLinks(t, cn, "x", "~alice", "dev", "")
+	files := placeLinks(t, cn, "/main/x", "~alice", "dev", "")
 	ph := sharedtest.HoldPages(t, cn)
-	task := newTestTask(t, ph, cn, "alice", "See [[x]]", true)
-	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+	task := newTestTask(t, ph, cn, "alice", "See [[/main/x]]", true)
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := moveFollowedTo(t, cn, files, "x2"); !slices.Equal(got, []string{"", "dev", "~alice"}) {
+	if got := moveFollowedTo(t, cn, files, "/main/x2"); !slices.Equal(got, []string{"", "dev", "~alice"}) {
 		t.Errorf("followed in %q: the main space, dev and ~alice", got)
 	}
-	if got := cn.TaskFiles.Find(task.ID); got == nil || got.Title != "See [[x2]]" {
+	if got := cn.TaskFiles.Find(task.ID); got == nil || got.Title != "See [[/main/x2]]" {
 		t.Errorf("her private task: %+v", got)
 	}
 }
@@ -159,16 +161,15 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := movesWiki(t)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	ph := sharedtest.HoldPages(t, cn)
-	newTestTask(t, ph, cn, "alice", "See [[x]]", true)
-	if r := cn.RunGit("status", "--porcelain"); r.Stdout != "" {
-		t.Fatalf("not all committed: %s", r.Stdout)
+	newTestTask(t, ph, cn, "alice", "See [[/main/x]]", true)
+	for _, key := range []string{"main", "~/alice/home"} {
+		if r := storetest.GitIn(t, cn.Store, key, "status", "--porcelain"); r.Stdout != "" {
+			t.Fatalf("not all committed in %s: %s", key, r.Stdout)
+		}
 	}
-	files := placeLinks(t, cn, "x", "~alice")
+	files := placeLinks(t, cn, "/main/x", "~alice")
 	other := filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "other.md"))
 	movesPage(t, cn, layouttest.Own("alice", "other.md"))
 	movesPage(t, cn, layouttest.Space("dev", "loose.md"))
@@ -178,24 +179,24 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	t.Cleanup(func() { cn.ForgetDrafts(layouttest.Own("alice", "links.md"), layouttest.Own("alice", "other.md")) })
 	var taskFile string
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
-		if strings.Contains(storeFile(t, cn, f.Path), "See [[x]]") {
+		if strings.Contains(storeFile(t, cn, f.Path), "See [[/main/x]]") {
 			taskFile = f.Path
 		}
 	}
-	if err := os.WriteFile(taskFile, []byte(strings.Replace(storeFile(t, cn, taskFile), "See [[x]]", "See [[x]] soon", 1)), 0o666); err != nil {
+	if err := os.WriteFile(taskFile, []byte(strings.Replace(storeFile(t, cn, taskFile), "See [[/main/x]]", "See [[/main/x]] soon", 1)), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
+	if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[/main/x2]]") {
 		t.Fatalf("her page's link didn't follow: %q", got)
 	}
-	log := cn.RunGit("log", "--format=%an: %s", "--name-only").Stdout
-	if !strings.Contains(log, "alice: Save ~/alice/home/links\n\nspaces/~/alice/links.md") {
+	log := storetest.GitIn(t, cn.Store, "~/alice/home", "log", "--format=%an: %s", "--name-only").Stdout
+	if !strings.Contains(log, "alice: Save ~/alice/home/links\n\nlinks.md") {
 		t.Errorf("her draft of the page whose link follows isn't committed first, as hers:\n%s", log)
 	}
-	if got := strings.TrimSpace(cn.RunGit("log", "--format=%an", "--", taskFile).Stdout); got != "Zonewiki\nalice\nalice" {
+	if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, "~/alice/home", "log", "--format=%an", "--", taskFile).Stdout); got != "Zonewiki\nalice\nalice" {
 		t.Errorf("her task file: by %q, not Zonewiki's re-pointing after her change, committed first, after her task's creation", got)
 	}
 	left := map[string]bool{}
@@ -216,20 +217,20 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	cn, _ := gitMoveWiki(t, "~alice")
 	bob := access.AsUser("bob")
 	ph := sharedtest.HoldPages(t, cn)
-	undo := func(sha string) string {
+	undo := func(sha, key string) string {
 		short := sha[:min(7, len(sha))]
-		_, err := cn.UndoChangesOp(ph, bob, undoVersionsAt(t, short), "", nil)
+		_, err := cn.UndoChangesOp(ph, bob, undoVersionsAt(t, short+"@"+key), "", nil)
 		if err == nil {
 			t.Fatalf("the undo of %s went through", sha)
 		}
 		return strings.ReplaceAll(err.Error(), short, "SHA")
 	}
 	var said []string
-	for _, slug := range []string{"y", "x"} {
+	for _, slug := range []string{"main/y", "main/x"} {
 		if _, _, err := cn.RenamePageOp(ph, bob, slug, slug+"2", "", ""); err != nil {
 			t.Fatal(err)
 		}
-		said = append(said, undo(string(movesLast(t, cn, slug+"2.md").Sha.ID)))
+		said = append(said, undo(string(movesLast(t, cn, slug+"2.md").Sha.ID), "main"))
 	}
 	if said[0] != said[1] {
 		t.Errorf("undo says %q where nothing hidden links, %q where alice's private page does", said[0], said[1])
@@ -238,15 +239,15 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	if theirs.Author == "" {
 		theirs.Author = "Zonewiki" // the history names no author of Zonewiki's own
 	}
-	if mine := movesLast(t, cn, "x2.md"); theirs.Author+"|"+theirs.Msg != "Zonewiki|Re-point links to x2" || mine.Author+"|"+mine.Msg != "bob|Rename x to x2" {
+	if mine := movesLast(t, cn, "main/x2.md"); theirs.Author+"|"+theirs.Msg != "Zonewiki|Re-point the links to a moved page" || mine.Author+"|"+mine.Msg != "bob|Rename main/x to main/x2" {
 		t.Fatalf("the two commits: %s|%s, %s|%s", theirs.Author, theirs.Msg, mine.Author, mine.Msg)
 	}
 	if store.OpenerInUse() == nil {
-		if got := cn.RunGit("log", "-2", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point links to x2\n\nspaces/~/alice/links.md\n") || !strings.Contains(got, "bob|Rename x to x2") {
+		if got := storetest.GitIn(t, cn.Store, "~/alice/home", "log", "-1", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point the links to a moved page\n\nlinks.md\n") {
 			t.Fatalf("the two commits:\n%s", got)
 		}
 	}
-	if got, none := undo(string(theirs.Sha.ID)), undo("0123456789abcdef"); !strings.HasPrefix(got, "No change") || !strings.HasPrefix(none, "No change") {
+	if got, none := undo(string(theirs.Sha.ID), "~/alice/home"), undo("0123456789abcdef", "main"); !strings.HasPrefix(got, "No change") || !strings.HasPrefix(none, "No change") {
 		t.Errorf("an undo of Zonewiki's commit says %q, of one that isn't there %q", got, none)
 	}
 }
@@ -259,7 +260,7 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 	t.Parallel()
 	cn, _ := gitMoveWiki(t, "~alice")
 	ph := sharedtest.HoldPages(t, cn)
-	for _, s := range []string{"y", "x"} {
+	for _, s := range []string{"main/y", "main/x"} {
 		if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), s, s+"2", "", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -273,11 +274,11 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 	}
 	for _, sharing := range []bool{false, true} {
 		got := msgs("bob", sharing)
-		if !strings.Contains(got, "Rename y to y2") || !strings.Contains(got, "Rename x to x2") || strings.Contains(got, "Re-point") {
+		if !strings.Contains(got, "Rename main/y to main/y2") || !strings.Contains(got, "Rename main/x to main/x2") || strings.Contains(got, "Re-point") {
 			t.Errorf("bob's Changes (sharing %v): %q", sharing, got)
 		}
 	}
-	if got := msgs("alice", false); !strings.Contains(got, "Re-point links to x2 ~/alice/home/links.md |") {
+	if got := msgs("alice", false); !strings.Contains(got, "Re-point the links to a moved page ~/alice/home/links.md |") {
 		t.Errorf("alice's Changes: %q", got)
 	}
 }
@@ -289,17 +290,17 @@ func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	writeSpace(t, cn, "main", "members = @dev:writes\n")
-	files := placeLinks(t, cn, "x", "~erin", "~carol", "~ghost", "far")
+	files := placeLinks(t, cn, "/main/x", "~erin", "~carol", "~ghost", "far")
 	ph := sharedtest.HoldPages(t, cn)
-	newTestTask(t, ph, cn, "erin", "See [[x]]", true)
-	if _, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "x", "x2", "", ""); err != nil {
+	newTestTask(t, ph, cn, "erin", "See [[/main/x]]", true)
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := moveFollowedTo(t, cn, files, "x2"); !slices.Equal(got, []string{"~carol"}) {
+	if got := moveFollowedTo(t, cn, files, "/main/x2"); !slices.Equal(got, []string{"~carol"}) {
 		t.Errorf("followed in %q: ~carol alone", got)
 	}
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
-		if strings.Contains(storeFile(t, cn, f.Path), "[[x2]]") {
+		if strings.Contains(storeFile(t, cn, f.Path), "[[/main/x2]]") {
 			t.Errorf("task file %s re-pointed", f.Path)
 		}
 	}
@@ -316,38 +317,42 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 	cn, files := gitMoveWiki(t, "~alice")
 	dev := filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "links.md"))
 	ops := filepath.Join(cn.Cfg.Data, layouttest.Space("ops", "links.md"))
-	storeByHand(t, cn, storeRel(cn, dev), storeText("See [[y]] and [[x]].\n"))
-	storeByHand(t, cn, storeRel(cn, ops), storeText("See [[x]].\n"))
-	storeByHand(t, cn, storeRel(cn, files["~alice"]), storeText("See [[y]] and [[x]].\n"))
+	storeByHand(t, cn, storeRel(cn, dev), storeText("See [[/main/y]] and [[/main/x]].\n"))
+	storeByHand(t, cn, storeRel(cn, ops), storeText("See [[/main/x]].\n"))
+	storeByHand(t, cn, storeRel(cn, files["~alice"]), storeText("See [[/main/y]] and [[/main/x]].\n"))
 	if store.OpenerInUse() != nil {
-		storeLand(t, cn, "alice", "More links", map[string]string{storeRel(cn, dev): "See [[y]] and [[x]].\n", storeRel(cn, ops): "See [[x]].\n", storeRel(cn, files["~alice"]): "See [[y]] and [[x]].\n"})
-	} else if err := cn.GitCommit("alice", "More links", dev, ops, files["~alice"]); err != nil {
-		t.Fatal(err)
+		storeLand(t, cn, "alice", "More links", map[string]string{storeRel(cn, dev): "See [[/main/y]] and [[/main/x]].\n", storeRel(cn, ops): "See [[/main/x]].\n", storeRel(cn, files["~alice"]): "See [[/main/y]] and [[/main/x]].\n"})
+	} else {
+		for _, p := range []string{dev, ops, files["~alice"]} { // a commit per space
+			if err := cn.GitCommit("alice", "More links", p); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
 	var said []string
 	ph := sharedtest.HoldPages(t, cn)
-	for _, s := range []string{"y", "x"} {
+	for _, s := range []string{"main/y", "main/x"} {
 		if _, _, err := cn.RenamePageOp(ph, alice, s, s+"2", "", ""); err != nil {
 			t.Fatal(err)
 		}
-		sha, got := movesCommitOf(t, cn, "alice")
+		sha, got := movesCommitOf(t, cn, "alice", "main")
 		if !slices.Equal(got, []string{s + ".md", s + "2.md"}) {
 			t.Errorf("alice's rename of %s holds %q", s, got)
 		}
-		said = append(said, strings.ReplaceAll(cn.CheckUndo(carol, undoVersionsAt(t, sha[:min(7, len(sha))])).Error(), sha[:min(7, len(sha))], "SHA"))
+		said = append(said, strings.ReplaceAll(cn.CheckUndo(carol, undoVersionsAt(t, sha[:min(7, len(sha))]+"@main")).Error(), sha[:min(7, len(sha))], "SHA"))
 	}
 	if said[0] != said[1] {
 		t.Errorf("carol's undo of alice's rename says %q (dev's link) and %q (ops's too)", said[0], said[1])
 	}
-	if n := movesRepoints(t, cn, 3); n != 3 {
-		t.Errorf("x's links, a commit per place: %d of Zonewiki's", n)
+	if n := movesRepoints(t, cn); n != 5 {
+		t.Errorf("y's links and x's, a commit per place: %d of Zonewiki's, not 2 and 3", n)
 	}
 	var got []string
 	for _, e := range must(cn.WikiChanges(carol, history.ChangesOf{Sharing: true}, 20)) {
 		got = append(got, e.Msg)
 	}
-	if j := strings.Join(got, " | "); !strings.Contains(j, "Rename y to y2") || !strings.Contains(j, "Rename x to x2") || strings.Count(j, "Re-point") != 2 {
+	if j := strings.Join(got, " | "); !strings.Contains(j, "Rename main/y to main/y2") || !strings.Contains(j, "Rename main/x to main/x2") || strings.Count(j, "Re-point") != 2 {
 		t.Errorf("carol's sharing-mode Changes: %q", j)
 	}
 }
@@ -365,16 +370,18 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	movesPage(t, cn, "f/p.md")
-	links := "See [[x]], [[f/p]] and [[" + note + "]].\n"
-	for _, rel := range []string{"links.md", layouttest.Own("alice", "links.md"), layouttest.Space("dev", "links.md")} {
+	movesPage(t, cn, "main/f/p.md")
+	links := "See [[/main/x]], [[/main/f/p]] and [[/" + note + "]].\n"
+	for _, rel := range []string{"main/links.md", "main/f/p.md", layouttest.Own("alice", "links.md"), layouttest.Space("dev", "links.md")} {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(path), 0o777)
-		storeByHand(t, cn, storeRel(cn, path), storeText(links))
-	}
-	if store.OpenerInUse() == nil {
-		if err := cn.GitCommit("alice", "More links", cn.Cfg.Data); err != nil {
-			t.Fatal(err)
+		if rel != "main/f/p.md" {
+			storeByHand(t, cn, storeRel(cn, path), storeText(links))
+		}
+		if store.OpenerInUse() == nil {
+			if err := cn.GitCommit("alice", "More links", path); err != nil { // a commit per space
+				t.Fatal(err)
+			}
 		}
 	}
 	notePath, _ := cn.WikiRel(cn.SafePath(note))
@@ -386,27 +393,27 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 		do   func() error
 		want []string
 	}{
-		{"rename", func() error { _, _, err := cn.RenamePageOp(ph, alice, "x", "x2", "", ""); return err },
-			[]string{"links.md", "x.md", "x2.md"}},
-		{"folder move", func() error { _, _, _, err := cn.MoveFolderOp(ph, alice, "f", "g", "", ""); return err },
-			[]string{"f/p.md", "g/p.md", "links.md"}},
+		{"rename", func() error { _, _, err := cn.RenamePageOp(ph, alice, "main/x", "main/x2", "", ""); return err },
+			[]string{"main/links.md", "main/x.md", "main/x2.md"}},
+		{"folder move", func() error { _, _, _, err := cn.MoveFolderOp(ph, alice, "main/f", "main/g", "", ""); return err },
+			[]string{"main/f/p.md", "main/g/p.md", "main/links.md"}},
 		{"append", func() error {
-			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "y", "Idea", "", appendYesTo(cn, alice, note, "y", "Idea"))
+			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/y", "Idea", "", appendYesTo(cn, alice, note, "y", "Idea"))
 			return err
 		},
-			[]string{"links.md", notePath, "y.md"}},
+			[]string{"main/links.md", notePath, "main/y.md"}},
 	}
-	for _, s := range steps {
+	for i, s := range steps {
 		if err := s.do(); err != nil {
 			t.Fatalf("%s: %v", s.name, err)
 		}
-		_, got := movesCommitOf(t, cn, "alice")
+		_, got := movesCommitOf(t, cn, "alice", "main")
 		want := slices.Sorted(slices.Values(s.want))
 		if !slices.Equal(got, want) {
 			t.Errorf("alice's %s holds %q, not %q", s.name, got, want)
 		}
-		if n := movesRepoints(t, cn, 3); n != 2 {
-			t.Errorf("after alice's %s, %d Re-point commits of Zonewiki's, not 2", s.name, n)
+		if n := movesRepoints(t, cn); n != 2*(i+1) {
+			t.Errorf("after alice's %s, %d Re-point commits of Zonewiki's, not 2 more than before", s.name, n)
 		}
 	}
 }
@@ -426,15 +433,15 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 	bob := access.AsUser("bob")
 	doors := []door{
 		{"rename", func(ph shared.PagesHeld, cn *Content, _ string) error {
-			_, _, err := cn.RenamePageOp(ph, bob, "x", "x2", "", "")
+			_, _, err := cn.RenamePageOp(ph, bob, "main/x", "main/x2", "", "")
 			return err
 		}},
 		{"folder move", func(ph shared.PagesHeld, cn *Content, _ string) error {
-			_, _, _, err := cn.MoveFolderOp(ph, bob, "f", "g", "", "")
+			_, _, _, err := cn.MoveFolderOp(ph, bob, "main/f", "main/g", "", "")
 			return err
 		}},
 		{"append", func(ph shared.PagesHeld, cn *Content, note string) error {
-			_, _, _, err := cn.AppendQuicknote(ph, bob, note, "y", "Idea", "", appendYesTo(cn, bob, note, "y", "Idea"))
+			_, _, _, err := cn.AppendQuicknote(ph, bob, note, "main/y", "Idea", "", appendYesTo(cn, bob, note, "y", "Idea"))
 			return err
 		}},
 	}
@@ -452,16 +459,18 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				movesPage(t, cn, "f/p.md")
-				newTestTask(t, ph, cn, "bob", "See [[x]], [[f/p]] and [["+note+"]]", true)
+				movesPage(t, cn, "main/f/p.md")
+				newTestTask(t, ph, cn, "bob", "See [[/main/x]], [[/main/f/p]] and [[/"+note+"]]", true)
 				var locked string
+				commit := []string{filepath.Join(cn.Cfg.Data, "main", "f", "p.md")}
 				if where != "" {
 					dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Addressed(where)))
+					commit = append(commit, dir)
 					switch kind {
 					case "page":
 						locked = filepath.Join(dir, "sub")
 						_ = os.MkdirAll(locked, 0o777)
-						storeByHand(t, cn, storeRel(cn, filepath.Join(locked, "links.md")), storeText("See [[x]], [[f/p]] and [["+note+"]].\n"))
+						storeByHand(t, cn, storeRel(cn, filepath.Join(locked, "links.md")), storeText("See [[/main/x]], [[/main/f/p]] and [[/"+note+"]].\n"))
 					case "task":
 						_ = os.MkdirAll(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Tasks(layouttest.Addressed(where)))), 0o777)
 						if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TasksFile(layouttest.Addressed(where)))), []byte("{not json"), 0o666); err != nil {
@@ -469,8 +478,10 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 						}
 					}
 				}
-				if err := cn.GitCommit("alice", "More", cn.Cfg.Data); err != nil {
-					t.Fatal(err)
+				for _, p := range commit { // a commit per space
+					if err := cn.GitCommit("alice", "More", p); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if locked != "" {
 					if err := os.Chmod(locked, 0o555); err != nil {
@@ -479,7 +490,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 					t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 				}
 				said[where] = fmt.Sprint(d.do(ph, cn, note))
-				old := map[string]string{"rename": "[[x]]", "folder move": "[[f/p]]", "append": "[[" + note + "]]"}[d.name]
+				old := map[string]string{"rename": "[[/main/x]]", "folder move": "[[/main/f/p]]", "append": "[[/" + note + "]]"}[d.name]
 				var tasks string
 				_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Own("bob"))), func(p string, e fs.DirEntry, err error) error {
 					if err == nil && e.Name() == "tasks.json" {
@@ -526,12 +537,12 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 		"[go](/tasks?list=todo) `[[tasks: list=todo]]`\n"
 	moveWriteFiles(t, cn, "Pages", layouttest.Space("dev", "plan.md"), plan, layouttest.Space("dev", "out.md"), plan, "main/notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
 		layouttest.Own("alice", "mine.md"), "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
-	for _, m := range [][2]string{{layouttest.Space("dev", "plan"), layouttest.Own("alice", "plan")}, {layouttest.Space("dev", "out"), "out"}, {layouttest.Own("alice", "mine"), "mine"}} {
+	for _, m := range [][2]string{{layouttest.Space("dev", "plan"), layouttest.Own("alice", "plan")}, {layouttest.Space("dev", "out"), "main/out"}, {layouttest.Own("alice", "mine"), "main/mine"}} {
 		if _, _, err := cn.RenamePageOp(ph, alice, m[0], m[1], "", yesTo(cn, alice, m[0], m[1])); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, _, _, err := cn.MoveFolderOp(ph, alice, "notes", layouttest.Space("dev", "notes"), "", folderYes(cn, alice, "notes", layouttest.Space("dev", "notes"))); err != nil {
+	if _, _, _, err := cn.MoveFolderOp(ph, alice, "main/notes", layouttest.Space("dev", "notes"), "", folderYes(cn, alice, "main/notes", layouttest.Space("dev", "notes"))); err != nil {
 		t.Fatal(err)
 	}
 	for slug, want := range map[string]string{
@@ -563,10 +574,10 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	moveWriteFiles(t, cn, "Page", "main/pantry.md", "# Pantry\n")
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", "", appendYesTo(cn, alice, note, "pantry", "Jam")); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/pantry", "Jam", "", appendYesTo(cn, alice, note, "pantry", "Jam")); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
 		t.Errorf("the page reads:\n%s", got)
 	}
 }
@@ -602,11 +613,11 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", "", appendYesTo(cn, alice, note, "pantry", "Jam")); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/pantry", "Jam", "", appendYesTo(cn, alice, note, "pantry", "Jam")); err != nil {
 		t.Fatal(err)
 	}
 	want := []embeds.Move{{Slug: layouttest.Space("dev", "plan"), NewSlug: layouttest.Own("alice", "plan"), Moves: map[string]string{layouttest.Space("dev", "plan"): layouttest.Own("alice", "plan")}, Follows: true},
-		{Slug: note, NewSlug: "pantry"}}
+		{Slug: note, NewSlug: "main/pantry"}}
 	if !reflect.DeepEqual(rec.moves, want) {
 		t.Errorf("the kinds were asked for %+v, want %+v", rec.moves, want)
 	}
@@ -707,8 +718,11 @@ func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) 
 		storeByHand(t, cn, storeRel(cn, p), storeText(files[i+1]))
 		paths = append(paths, p)
 	}
-	if message != "" {
-		if err := cn.GitCommit("", message, paths...); err != nil {
+	for _, p := range paths { // a commit per page: the pages may lie in several spaces, each its repository
+		if message == "" {
+			break
+		}
+		if err := cn.GitCommit("", message, p); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -736,13 +750,17 @@ func movesNewest(t *testing.T, cn *Content, user string) history.LogEntry {
 	return entries[0]
 }
 
-// movesCommitOf: the newest version user made, and its files (sorted):
-// git's show of it, or the store's history as user's Changes list it.
-func movesCommitOf(t *testing.T, cn *Content, user string) (string, []string) {
+// movesCommitOf: the newest version user made in the store key, and its
+// files (sorted, wiki rels): git's show of it in key's repository, or
+// the store's history as user's Changes list it.
+func movesCommitOf(t *testing.T, cn *Content, user, key string) (string, []string) {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		sha := strings.TrimSpace(cn.RunGit("log", "-1", "--author="+user, "--format=%H").Stdout)
-		got := strings.Fields(cn.RunGit("show", "--no-renames", "--name-only", "--format=", sha).Stdout)
+		sha := strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--author="+user, "--format=%H").Stdout)
+		var got []string
+		for _, f := range strings.Fields(storetest.GitIn(t, cn.Store, key, "show", "--no-renames", "--name-only", "--format=", sha).Stdout) {
+			got = append(got, key+"/"+f)
+		}
 		slices.Sort(got)
 		return sha, got
 	}
@@ -755,16 +773,13 @@ func movesCommitOf(t *testing.T, cn *Content, user string) (string, []string) {
 	return "", nil
 }
 
-// movesRepoints: how many of the newest n versions are Zonewiki's
-// re-pointing of links (in the store's history: no user's, as alice's
-// Changes list them; Zonewiki's own versions name no author there).
-func movesRepoints(t *testing.T, cn *Content, n int) int {
+// movesRepoints: how many versions are Zonewiki's re-pointing of links
+// (in the stores' history, as alice's Changes list them: Zonewiki's, or
+// no user's where the store names no author).
+func movesRepoints(t *testing.T, cn *Content) int {
 	t.Helper()
-	if store.OpenerInUse() == nil {
-		return strings.Count(cn.RunGit("log", "-"+fmt.Sprint(n), "--format=%an|%s").Stdout, "Zonewiki|Re-point")
-	}
 	count := 0
-	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, n)) {
+	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 100)) {
 		if (e.Author == "" || e.Author == "Zonewiki") && strings.HasPrefix(e.Msg, "Re-point") {
 			count++
 		}
@@ -785,7 +800,7 @@ func movesWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := moveWiki(t)
 	if store.OpenerInUse() != nil {
-		for _, f := range []string{"", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
+		for _, f := range []string{"main/", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
 			"written/", "twin/", "nobody/"} {
 			movesPage(t, cn, f+"x.md")
 		}
