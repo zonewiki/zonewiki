@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -23,6 +24,7 @@ func TestTheImportAnswerCountsThePrivateTasksLeftOut(t *testing.T) {
 		if c.user != "" {
 			wikitest.WithUsers(t, wk, c.user)
 		}
+		storetest.GitOn(t, wk.Store) // alice's import reaches main's store and hers, which needs history
 		mux := http.NewServeMux()
 		web(wk).tasksRoutes(mux)
 		w := httptest.NewRecorder()

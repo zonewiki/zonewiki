@@ -9,6 +9,7 @@ import (
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -89,11 +90,8 @@ func TestTeamShowsOnThePage(t *testing.T) {
 // The Changes' By filter is a team's: hidden for a user alone.
 func TestTeamChangesByFilter(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithUsers(t, wk, "alice")
+	storetest.GitOn(t, wk.Store)
 	if w := team15aGet(t, wk, "alice", "/changes"); w.Code != http.StatusOK || strings.Contains(w.Body.String(), `name="user"`) {
 		t.Errorf("alice alone: %d, By filter %v", w.Code, strings.Contains(w.Body.String(), `name="user"`))
 	}

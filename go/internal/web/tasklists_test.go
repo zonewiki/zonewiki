@@ -265,7 +265,7 @@ func TestTasksPageOfTheSources(t *testing.T) {
 // list has is missing, current in no place of the switcher, the page
 // titled by the name it gave.
 func TestTasksPageCaseOfAList(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"plan": "# Plan\n\n[[tasks: list=team]]\n"})
+	wk := wikitest.New(t, map[string]string{"main/plan": "# Plan\n\n[[tasks: list=team]]\n"})
 	var ref string
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		ref = wikitest.TeamList(ph, t, wk, "")

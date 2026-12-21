@@ -119,7 +119,7 @@ func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 		return err
 	}
 	wikitest.FailingGit(t, "commit")
-	err := call("append_to_page", jsonobj.Obj{"slug": json.RawMessage(`"index"`), "content": json.RawMessage(`"More."`)})
+	err := call("append_to_page", jsonobj.Obj{"slug": json.RawMessage(`"main/index"`), "content": json.RawMessage(`"More."`)})
 	if err == nil || err.Error() != savedNotCommitted {
 		t.Errorf("the tool: %v", err)
 	}
@@ -130,12 +130,12 @@ func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 // not the commit's error, git's text (which may name a path on the server).
 func TestAPageWriteRefusedPartWaySaysNoPath(t *testing.T) {
 	wk := wikitest.ImportOpWiki(t)
-	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "index.md"), []byte("# Home\n\nOnly on disk.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", "index.md"), []byte("# Home\n\nOnly on disk.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.FailingGit(t, "commit")
 	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "append_to_page",
-		jsonobj.Obj{"slug": json.RawMessage(`"index"`), "content": json.RawMessage(`"More."`)})
+		jsonobj.Obj{"slug": json.RawMessage(`"main/index"`), "content": json.RawMessage(`"More."`)})
 	if err == nil || strings.Contains(err.Error(), "failing on purpose") || err.Error() == savedNotCommitted {
 		t.Errorf("the tool: %v", err)
 	}

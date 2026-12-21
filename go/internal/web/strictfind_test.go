@@ -25,7 +25,7 @@ func TestATaskRestoreOrImportIsRefusedWhileAnyTaskFileCantBeRead(t *testing.T) {
 		"/api/tasks/import":  `{"file": {"tasks": [{"id": "` + id + `", "title": "Sow the beans"}]}}`,
 	} {
 		t.Run(path, func(t *testing.T) {
-			wk := wikitest.New(t, nil)
+			wk := wikitest.New(t, map[string]string{"~/bob/home/x": "# X\n"}) // bob's store made, his task file in it
 			wikitest.WithUsers(t, wk, "alice", "bob")
 			bobs := wk.Access.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
 			if err := os.MkdirAll(filepath.Dir(bobs), 0o755); err != nil {

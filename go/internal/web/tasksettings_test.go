@@ -29,7 +29,7 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 		return p
 	}
 	onPage := embed("view=open", 0)
-	if at := web(wk).embedSettingsFor(alice, onPage, "notes", wiki.ListInfo{}, false); at == nil || !at.Embed || at.Page != "notes" || at.Index != 0 || at.Raw != "view=open" || at.List != "" {
+	if at := web(wk).embedSettingsFor(alice, onPage, "main/notes", wiki.ListInfo{}, false); at == nil || !at.Embed || at.Page != "main/notes" || at.Index != 0 || at.Raw != "view=open" || at.List != "" {
 		t.Errorf("an embed on a page she may write: %+v", at)
 	}
 	if at := web(wk).embedSettingsFor(alice, onPage, layouttest.Own("bob", "notes"), wiki.ListInfo{}, false); at != nil {

@@ -15,15 +15,15 @@ import (
 // Discuss… is a team's door: not for alice alone, for alice beside bob or
 // beside a viewer (who reads and is told).
 func TestTeam15bDiscussIsATeams(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
+	wk := wikitest.New(t, map[string]string{"main/p": "# P\n"})
 	sv := web(wk)
 	wikitest.WithUsers(t, wk, "alice")
 	alice := &shared.Req{User: asker.User("alice")}
-	if sv.mayDiscuss(alice, "p") {
+	if sv.mayDiscuss(alice, "main/p") {
 		t.Error("alice alone is offered Discuss…")
 	}
 	wk.Store.Settings().Users["carol"] = &wiki.User{Name: "carol", Role: people.RoleViewer}
-	if !sv.mayDiscuss(alice, "p") {
+	if !sv.mayDiscuss(alice, "main/p") {
 		t.Error("alice beside a viewer isn't offered Discuss…")
 	}
 }
