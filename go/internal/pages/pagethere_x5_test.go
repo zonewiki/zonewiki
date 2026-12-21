@@ -56,7 +56,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			return err
 		}},
 		{"append a note", func(*Pages) string { return x5LookOnly + "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "d/memo", "Idea", "")
+			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "d/memo", "Idea", "", "")
 			return err
 		}},
 		{"folder move", func(*Pages) string { return "d/x" }, func(ph shared.PagesHeld, cn *Pages) error {

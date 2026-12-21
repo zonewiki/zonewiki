@@ -246,57 +246,73 @@ func (sv *Server) linkFrom(user access.Asker, slug, raw string) (linkSlug string
 }
 
 // appendPage appends a note to a page as a section and deletes the
-// note; links to the note point at that section, all in one commit.
+// note; links to the note point at that section, all in one commit (into
+// another store, a move's two).
 func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug, ok := sv.quicknoteArg(w, r)
 	if !ok {
 		return
 	}
 	raw, heading := strings.TrimSpace(r.PostFormValue("page")), r.PostFormValue("heading")
-	// A refusal goes back with the page and the heading typed alone: the
-	// page view says it again from them (appendAsk), so no words of a
-	// request are shown in the dialog.
+	// A refusal and a question both go back with the page and the heading
+	// typed alone: the page view says them again from them (appendAsk), so
+	// no words of a request are shown in the dialog.
 	back := mdtext.PathURL("page", slug) + "?append_page=" + url.QueryEscape(raw) + "&append_heading=" + url.QueryEscape(heading)
 	target := sv.wk.Pages.PageFromInput(userOf(r), raw)
-	if sv.appendAsk(userOf(r), slug, raw, heading) != "" {
+	if refused, _, _ := sv.appendAsk(userOf(r), slug, raw, heading, ""); refused != "" {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	anchor, _, _, err := sv.wk.Pages.AppendQuicknote(ph, userOf(r), slug, target, heading, "")
+	// confirmed: the yes to the question the dialog put of that page, its
+	// digest with it (asked again, the dialog filled in with it).
+	anchor, _, _, err := sv.wk.Pages.AppendQuicknote(ph, userOf(r), slug, target, heading, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), target))
+	// Into another store with the note's old copy kept: the page says so,
+	// as after Move to wiki (oldCopyQuery).
+	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
-		if _, refused := refusal.RefusalOf(err); refused {
-			http.Redirect(w, r, back, http.StatusFound)
+		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
+			// A refusal its landing alone knows goes back by its code
+			// (moveRefusedArg), as Move to wiki's does.
+			http.Redirect(w, r, back+moveRefusedArg(err), http.StatusFound)
 			return
 		}
 		serverError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", target)+"#"+anchor, http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", target)+oldCopy+"#"+anchor, http.StatusFound)
 }
 
 // appendAsk: why Append to page's dialog can't append the note slug to the
 // page typed (raw) under heading, said; "" when it can. The page typed is
-// in no sentence: it stays in its field.
-func (sv *Server) appendAsk(user access.Asker, slug, raw, heading string) string {
+// in no sentence: it stays in its field. Into another space, the question
+// it asks first and the yes to it the form sends (shared.AskError.Confirm,
+// of the page), put again as promoteAsk does Move to wiki's; a refusal its
+// landing alone knows (code, the request's refused: moveRefusedSaid) where
+// the checks refuse nothing now.
+func (sv *Server) appendAsk(user access.Asker, slug, raw, heading, code string) (refused, ask, confirm string) {
 	target := sv.wk.Pages.PageFromInput(user, raw)
 	if target != "" && sv.wk.Access.ReadOnly(user, target) {
-		return sv.wk.Access.ReadOnlyWhy(user, target).String()
+		return sv.wk.Access.ReadOnlyWhy(user, target).String(), "", ""
 	}
 	if raw != "" {
 		if target == "" || !sv.wk.Access.CanWrite(user, target) {
-			return "There is no page of that name"
+			return "There is no page of that name", "", ""
 		}
 		if there, err := sv.wk.Pages.PageThere(nil, target); err != nil {
 			oplog.Logf("whether %s is there to append to couldn't be told: %v", target, err)
-			return "That page couldn't be read just now"
+			return "That page couldn't be read just now", "", ""
 		} else if !there {
-			return "There is no page of that name"
+			return "There is no page of that name", "", ""
 		}
 	}
-	if pe, ok := refusal.RefusalOf(sv.wk.Pages.CheckAppend(user, slug, target, heading)); ok {
-		return pe.Text()
+	err := sv.wk.Pages.CheckAppend(user, slug, target, heading, "")
+	if a := (*shared.AskError)(nil); errors.As(err, &a) {
+		return moveRefusedSaid(code), a.Text(), a.Confirm(target)
 	}
-	return ""
+	if pe, ok := refusal.RefusalOf(err); ok {
+		return pe.Text(), "", ""
+	}
+	return moveRefusedSaid(code), "", ""
 }
 
 func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {

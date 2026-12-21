@@ -95,10 +95,10 @@ func TestAppendAsksOfAPageThatCantBeLookedAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sv := web(wk)
-	if got := sv.appendAsk(access.AsUser("alice"), "notes/2026-01-01-x", "b", ""); got != "That page couldn't be read just now" {
+	if got, _, _ := sv.appendAsk(access.AsUser("alice"), "notes/2026-01-01-x", "b", "", ""); got != "That page couldn't be read just now" {
 		t.Errorf("b: %q", got)
 	}
-	if got := sv.appendAsk(access.AsUser("alice"), "notes/2026-01-01-x", "c", ""); got != "There is no page of that name" {
+	if got, _, _ := sv.appendAsk(access.AsUser("alice"), "notes/2026-01-01-x", "c", "", ""); got != "There is no page of that name" {
 		t.Errorf("c: %q", got)
 	}
 }

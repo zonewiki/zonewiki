@@ -39,7 +39,7 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 		}
 		moveLandingEditOnCommit(t, cn, y, "by hand\n")
 	}
-	_, _, _, err = cn.AppendQuicknote(ph, alice, note, "y", "Idea", "")
+	_, _, _, err = cn.AppendQuicknote(ph, alice, note, "y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "y", "Idea"))
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("appended past a hand edit: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 		}
 		moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, note+".md"), "# Idea\n\nby hand\n")
 	}
-	_, _, _, err = cn.AppendQuicknote(ph, alice, note, "y", "Idea", "")
+	_, _, _, err = cn.AppendQuicknote(ph, alice, note, "y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "y", "Idea"))
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("appended past a hand edit of the note: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestAnAppendToAPageNamedThroughDotDotLands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "spaces/ops/../dev/x", "Idea", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "spaces/ops/../dev/x", "Idea", "", noteAcrossAppendYes(cn, alice, note, "spaces/ops/../dev/x", "Idea")); err != nil {
 		t.Fatalf("append through ..: %v", err)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "x.md"))); !strings.Contains(got, "## Idea") || (storePage(cn, note+".md") != "") {
@@ -136,10 +136,10 @@ func TestAnAppendOfANoteToItselfUnderADirtyNameIsRefused(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		alice := access.AsUser("alice")
 		target, before := dirty(note), storeFile(t, cn, filepath.Join(cn.Cfg.Data, note+".md"))
-		if _, ok := refusal.RefusalOf(cn.CheckAppend(alice, note, target, "Elsewhere")); !ok {
+		if _, ok := refusal.RefusalOf(cn.CheckAppend(alice, note, target, "Elsewhere", "")); !ok {
 			t.Errorf("%q: the check didn't refuse", target)
 		}
-		_, _, _, err := cn.AppendQuicknote(ph, alice, note, target, "Elsewhere", "")
+		_, _, _, err := cn.AppendQuicknote(ph, alice, note, target, "Elsewhere", "", "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: not refused: %v", target, err)
 		}
@@ -158,7 +158,7 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	cn, note := appendNamesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "spaces/dev/bob-is-fired/../../../y", "Idea", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "spaces/dev/bob-is-fired/../../../y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "spaces/dev/bob-is-fired/../../../y", "Idea")); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{layouttest.Space("far", "l.md"), layouttest.Space("dev", "l.md"), layouttest.Own("alice", "l.md")} {
@@ -199,7 +199,7 @@ func TestAnAppendOfANoteNamedThroughDotDotRepointsItsLinks(t *testing.T) {
 	if err := storeCommit(t, cn, "alice", "The link to note2", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, err = cn.AppendQuicknote(ph, alice, note1+"/../"+path.Base(note2), "y", "Other", "")
+	_, _, _, err = cn.AppendQuicknote(ph, alice, note1+"/../"+path.Base(note2), "y", "Other", "", noteAcrossAppendYes(cn, alice, note1+"/../"+path.Base(note2), "y", "Other"))
 	if err != nil {
 		t.Fatal(err)
 	}

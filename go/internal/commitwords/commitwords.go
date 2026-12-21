@@ -156,6 +156,16 @@ var (
 	// as PageMovedAway's (where both lie in one store, FolderMoved).
 	FolderMovedAway = commitWords("Move the folder %s/ to another space", aName)
 	FolderMovedHere = commitWords("Move the folder %s/ in from another space", aName)
+	// NoteAppendedHere, NoteAppendedAway: the two parts of a note's
+	// append to a page kept in another store, as PageMovedAway's: the
+	// page's store names the page alone, never the note; the note's store
+	// names the note alone, never the page (where both lie in one store,
+	// NoteAppended). Not of MovedAcrossRest's: an append pairs no
+	// names (its sequence's Pairs are none), so no reader is told it in
+	// the other side's words, and Here's name, last, would take a
+	// summary's ":" in.
+	NoteAppendedHere = commitWords("Append a note to %s", aName).labelled(says("Note appended"))
+	NoteAppendedAway = commitWords("Append the note %s to a page of another space", aName).labelled(says("Appended to a page of another space"))
 )
 
 // MovedAcrossRest: what message says after the words of a part of a
@@ -212,7 +222,7 @@ var (
 var commitWordings = []Word{
 	PageUpdated, PageSaved, FilesSaved, PageCreated, PageDeleted, InitialImport,
 	PageSetAside, PageReloaded, PagesImported, FolderMoved,
-	PageRenamed, NotePromoted, NoteAppended, PageRestored, ChangeUndone, ChangesUndone,
+	PageRenamed, NotePromoted, NoteAppendedHere, NoteAppendedAway, NoteAppended, PageRestored, ChangeUndone, ChangesUndone,
 	PageMovedAway, PageMovedHere, FolderMovedAway, FolderMovedHere, PageMovedOut, PageMovedIn, PageMovedTo, PageMovedFrom, PagesMoved, SomeDeleted, SomeCreated, SomeUpdated,
 	TasksChanged, NoneSeen,
 }

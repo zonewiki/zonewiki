@@ -95,7 +95,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 			if err != nil {
 				return false, err
 			}
-			_, _, keptPage, err := cn.AppendQuicknote(ph, access.AsUser("owner"), note, "notes/a", "Idea", "")
+			_, _, keptPage, err := cn.AppendQuicknote(ph, access.AsUser("owner"), note, "notes/a", "Idea", "", noteAcrossAppendYes(cn, access.AsUser("owner"), note, "notes/a", "Idea"))
 			return keptPage, err
 		},
 	} {

@@ -229,14 +229,17 @@ var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
 type appendPlan struct {
 	heading, path, text string
 	at, noteAt          storage.Stamp
+	uploads             UploadPlan // the copies of the uploads the section shows (PlanUploads)
 }
 
 // appendAsked: what appending the note slug (its file oldPath) to the
 // page target writes (appendPlan), as AppendQuicknote asks; refused
 // where it can't be: no page user may change of that name, the note
 // itself, no heading, one the page has, or a text a guide's pull refuses
-// (GuidePullRefused).
-func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading string) (appendPlan, error) {
+// (GuidePullRefused). Into another place it is the note's move there
+// (appendMoveAsked: asked first, yes as for CheckRename), the uploads
+// the section shows copied as Move to wiki's are (TakenText).
+func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, yes string) (appendPlan, error) {
 	if err := headingRefused(heading); err != nil {
 		return appendPlan{}, err
 	}
@@ -267,16 +270,44 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading s
 	if err != nil {
 		return appendPlan{}, err
 	}
+	if sectionTaken(pageText, heading) {
+		return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
+	}
+	uploads, err := pg.appendMoveAsked(slug, target, yes)
+	if err != nil {
+		return appendPlan{}, err
+	}
+	section, tags, noteAt, err := pg.appendSection(user, slug, target, heading, uploads)
+	if err != nil {
+		return appendPlan{}, err
+	}
+	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
+	if err := pg.GuidePullRefused(user, targetPath, pageText); err != nil {
+		return appendPlan{}, err
+	}
+	return appendPlan{heading: heading, path: targetPath, text: pageText, at: at, noteAt: noteAt, uploads: uploads}, nil
+}
+
+// sectionTaken: whether pageText has a heading whose anchor is heading's.
+func sectionTaken(pageText, heading string) bool {
 	anchor := mdtext.SectionAnchor(heading)
 	masked, stash := mdtext.MaskCode(pageText) // no headings in code; a heading's own code counts
 	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
 		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
-			return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
+			return true
 		}
 	}
+	return false
+}
+
+// appendSection: the note slug as the section heading of the page
+// target, its tags and the note's version read; its lists, links and
+// links to uploads (into another place, at uploads' copies, as Move to
+// wiki's; within one, as written) read where the page is.
+func (pg *Pages) appendSection(user access.Asker, slug, target, heading string, uploads UploadPlan) (string, []string, storage.Stamp, error) {
 	note, noteAt, err := pg.PageStore().Read(context.Background(), slug)
 	if err != nil {
-		return appendPlan{}, err
+		return "", nil, noteAt, err
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
 	section = pg.Kinds.Rewrite(section, embeds.Move{Slug: slug, NewSlug: target}) // read where the page is, it shows the note's lists
@@ -284,11 +315,29 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading s
 	// the page's own stay as its writer left them (a section starts a block
 	// of its own).
 	section = pg.noteLinksFiled(user, slug, target, section)
-	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
-	if err := pg.GuidePullRefused(user, targetPath, pageText); err != nil {
-		return appendPlan{}, err
+	if from, to := pg.PlaceOf(slug), pg.PlaceOf(target); from != to {
+		section, err = TakenText(uploads, slug, target, from, to, pg.SettingsUnder(user).WithinIn(to, uploadsPlace(from)), section)
 	}
-	return appendPlan{heading: heading, path: targetPath, text: pageText, at: at, noteAt: noteAt}, nil
+	return section, tags, noteAt, err
+}
+
+// appendMoveAsked: the note slug's append to the page target as the
+// note's move there, asked as CheckTarget asks a move of it (the checks
+// of a target's name left to appendAsked, the page being there): the
+// copies of the uploads it shows can't be planned (UploadsRefused), a
+// store without history at either end (HistoryAcrossRefused), and the
+// move's question until yes is its digest (checkReaders); nothing within
+// one place. The plan of those copies.
+func (pg *Pages) appendMoveAsked(slug, target, yes string) (UploadPlan, error) {
+	moves := map[string]string{slug: target}
+	plan, err := pg.PlanUploads(moves)
+	if err != nil {
+		return UploadPlan{}, err
+	}
+	if err := pg.HistoryAcrossRefused(slug, target); err != nil {
+		return UploadPlan{}, err
+	}
+	return plan, pg.LeavesAsked(pg.MoveQuestion(moves, plan.copied()), yes)
 }
 
 // headingRefused: why heading can't be a note's section's heading, if
@@ -304,15 +353,16 @@ func headingRefused(heading string) error {
 
 // CheckAppend: why AppendQuicknote of the note slug to the page target
 // under heading would be refused, nil when it would go on; nothing is
-// written. Append to page's dialog says its refusal again from it, of the
-// page and heading alone.
-func (pg *Pages) CheckAppend(user access.Asker, slug, target, heading string) error {
+// written. Into another place, the question it asks first (an AskError,
+// yes as for CheckRename). Append to page's dialog says its refusal and
+// its question again from it, of the page and heading alone.
+func (pg *Pages) CheckAppend(user access.Asker, slug, target, heading, yes string) error {
 	slug, target = entryName(slug), entryName(target)
 	oldPath, err := pg.NotePath(user, slug)
 	if err != nil {
 		return err
 	}
-	_, err = pg.appendAsked(user, slug, oldPath, target, heading)
+	_, err = pg.appendAsked(user, slug, oldPath, target, heading, yes)
 	return err
 }
 

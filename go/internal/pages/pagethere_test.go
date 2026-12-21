@@ -72,7 +72,7 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 			return err
 		}},
 		{"append a note", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, _, err := cn.AppendQuicknote(ph, alice, pageThereNote(t, ph, cn, alice), "d/memo", "Idea", "")
+			_, _, _, err := cn.AppendQuicknote(ph, alice, pageThereNote(t, ph, cn, alice), "d/memo", "Idea", "", "")
 			return err
 		}},
 		{"folder move", func(*Pages) string { return "d/x" }, func(ph shared.PagesHeld, cn *Pages) error {

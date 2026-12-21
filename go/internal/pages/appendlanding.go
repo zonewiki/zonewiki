@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -29,10 +30,16 @@ import (
 // a landing of Zonewiki's a place right after (landTheirs). What the
 // note and the page held uncommitted is committed first (keepPending),
 // by either door, so the commit holds only the append, and only once
-// the append may be made: a refused one commits nothing. Returns the
-// section's anchor, and whether it kept any of the note's (kept) and of
-// the page's (keptPage).
-func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
+// the append may be made: a refused one commits nothing. Into another
+// place it is the note's move there, asked first (yes as for
+// CheckRename), the uploads the section shows copied there; into another
+// store it lands as a page's move does (a sequence: the page's store
+// gains, NoteAppendedHere, naming the page alone; the note's loses,
+// NoteAppendedAway, naming the note alone), an old copy of the note
+// kept told as a move's (oldCopiesKept). Returns the section's anchor,
+// and whether it kept any of the note's (kept) and of the page's
+// (keptPage).
+func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, target, heading, suffix, yes string) (anchor string, kept, keptPage bool, err error) {
 	if err := pg.CheckHeld(ph, "AppendQuicknote"); err != nil {
 		return "", false, false, err
 	}
@@ -41,7 +48,7 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 	if err != nil {
 		return "", false, false, err
 	}
-	a, err := pg.appendAsked(user, slug, oldPath, target, heading)
+	a, err := pg.appendAsked(user, slug, oldPath, target, heading, yes)
 	if err != nil {
 		return "", false, false, err
 	}
@@ -85,35 +92,47 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 		}
 		return err
 	}, pg.writtenBy(append(slices.Collect(maps.Keys(over)), pg.TaskFilesRewritten(rewrite)...)))
-	failed, err := pg.landAppend(ph, user, files, to, rewrite, commitwords.NoteAppended.Say(slug, target)+suffix, keep)
+	copies, expect := pg.copyLands(a.uploads)
+	across := pg.movedAcrossSaid(slug, target, commitwords.NoteAppendedAway.Say(slug)+suffix, commitwords.NoteAppendedHere.Say(target)+suffix)
+	l := store.Landing{User: user.Name, Message: commitwords.NoteAppended.Say(slug, target) + suffix, Expect: expect}
+	failed, old, err := pg.landAppend(ph, user, append(files, copies...), to, rewrite, l, keep, pg.moveSequence(nil, across), slug)
 	switch {
 	case pagefiles.WrittenAnyway(err):
-		return anchor, kept, keptPage, err
+		return anchor, kept, keptPage, madeKeepingOld(err, old)
 	case pg.ChangedMeanwhile(err):
 		oplog.Logf("an append by %s: %v", user.Name, err)
 		return "", kept, keptPage, refusal.RefuseAs(refusal.RefusedConflict, MsgPageChangedMeanwhile, target)
+	case moveWaits(err) != nil:
+		oplog.Logf("an append by %s: %v", user.Name, err)
+		return "", kept, keptPage, moveWaits(err)
 	case err != nil:
 		return "", kept, keptPage, err
 	}
 	_, theirErr := pg.landTheirs(ph, user, theirLinks{pages: theirs, at: at, rewrite: rewrite,
 		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, target)
-	return anchor, kept, keptPage, moreLinksLeft(pg.linkErrors(user, append(errs, failed)), theirErr)
+	return anchor, kept, keptPage, moreLinksLeft(pg.linkErrors(user, append(errs, failed)), theirErr, old)
 }
 
 // landAppend: the append's own landing (AppendQuicknote): files, and the
 // task files beside the page whose links user writes (moverTasks, under
-// the task files' lock), with message, first done before it. failed:
-// the MayFail pages that failed and the task files that couldn't be
-// planned (their links left).
-func (pg *Pages) landAppend(ph shared.PagesHeld, user access.Asker, files []shared.FileLand, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (failed, err error) {
+// the task files' lock), as l, first done before it; across stores as
+// seq. failed: the MayFail pages that failed and the task files that
+// couldn't be planned (their links left); old: the note's old copy it
+// left (oldCopiesKept, naming the note), the append made (as a move's,
+// landMove).
+func (pg *Pages) landAppend(ph shared.PagesHeld, user access.Asker, files []shared.FileLand, to []place.Place, rewrite func(access.Owner, string) string, l store.Landing, first func() error, seq *store.Sequence, note string) (failed, old, err error) {
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	_, landed, err := pg.LandFiles(ph, user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks}, store.Landing{User: user.Name, Message: message})
+	_, landed, err := pg.LandFiles(ph, user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks, Sequence: seq}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
-	return errors.Join(taskErr, landed.Failed), err
+	if old = oldCopiesKept(landed.Sequence, note); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
+		oplog.Logf("an append by %s, made: %v", user.Name, err)
+		err = nil
+	}
+	return errors.Join(taskErr, landed.Failed), old, err
 }
 
 // pathsOf: the paths of files, in their order.

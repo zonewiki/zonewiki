@@ -51,7 +51,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 				p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 				storeByHandAt(t, cn, p, storeFile(t, cn, p)+" [["+note+"]]\n")
 			}
-			if _, _, _, err := cn.AppendQuicknote(ph, access.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
+			if _, _, _, err := cn.AppendQuicknote(ph, access.AsUser("bob"), note, "notes/shared", "Idea", "", appendYesTo(cn, access.AsUser("bob"), note, "notes/shared", "Idea")); err != nil {
 				t.Fatal(err)
 			}
 			return storeHead(t, cn)

@@ -1196,6 +1196,8 @@ type pageMenuView struct {
 	PromoteName             string
 	PromoteLink             string // the page to link from that was typed
 	AppendError             string // a refused Append to page, said again from AppendPage and AppendHeading (appendAsk)
+	AppendAsk               string // Append to page into another space, asked first: what it would do, put again of AppendPage
+	AppendConfirm           string // and the yes to it the form sends (shared.AskError.Confirm)
 	AppendPage              string // the page typed the dialog came back with
 	AppendHeading           string
 	WikiPages               []wiki.PageRef // the pages a note can be linked from or appended to: those the user writes
@@ -1280,10 +1282,11 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 	writable := sv.notePages(rq)
 	m.Date = sv.wk.Pages.NoteDate(slug)
 	m.Folders = sv.wk.Pages.FolderChoices(rq)
-	// Append to page back from a refusal, with the page and the heading
-	// typed alone: the refusal is said again from them.
+	// Append to page back from a refusal or a question, with the page and
+	// the heading typed alone: either is said again from them.
 	if q.Has("append_page") {
-		m.AppendPage, m.AppendError = q.Get("append_page"), sv.appendAsk(rq.Who(), slug, q.Get("append_page"), q.Get("append_heading"))
+		m.AppendPage = q.Get("append_page")
+		m.AppendError, m.AppendAsk, m.AppendConfirm = sv.appendAsk(rq.Who(), slug, m.AppendPage, q.Get("append_heading"), q.Get("refused"))
 	}
 	// The refusal and the question are put again here, of the name the
 	// redirect carries (a name as promotePage sends it, else none): no
@@ -1301,7 +1304,7 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 		}
 	}
 	m.AppendHeading = sv.wk.Pages.AppendHeading(slug, title)
-	if m.AppendError != "" {
+	if m.AppendError != "" || m.AppendAsk != "" {
 		m.AppendHeading = q.Get("append_heading")
 	}
 	m.WikiPages = writable

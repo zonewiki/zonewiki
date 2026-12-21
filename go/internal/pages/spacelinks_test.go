@@ -107,7 +107,7 @@ func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 	if got := spaceLinksFile(t, cn, note); strings.Contains(got, "spaces/") {
 		t.Errorf("the note's links were pointed: %q", got)
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Space("dev", "x"), "Idea", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Space("dev", "x"), "Idea", "", noteAcrossAppendYes(cn, alice, note, layouttest.Space("dev", "x"), "Idea")); err != nil {
 		t.Fatal(err)
 	}
 	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "x")); !strings.Contains(got, "[[spaces/dev/idea|idea]]") || !strings.Contains(got, "[[spaces/dev/more|more]]") {
@@ -180,7 +180,7 @@ func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Space("dev", "log"), "Idea", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Space("dev", "log"), "Idea", "", noteAcrossAppendYes(cn, alice, note, layouttest.Space("dev", "log"), "Idea")); err != nil {
 		t.Fatal(err)
 	}
 	got := spaceLinksFile(t, cn, layouttest.Space("dev", "log"))

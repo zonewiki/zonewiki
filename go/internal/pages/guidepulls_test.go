@@ -104,7 +104,7 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 		t.Fatalf("dana writes the guide's link: %v", err)
 	}
 	guide, page := wikiFile(cn, "wiki-guide.md"), wikiFile(cn, layouttest.Space("ops", "t.md"))
-	_, _, _, err = cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "t"), "x\n@diary.md\ny", "")
+	_, _, _, err = cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "t"), "x\n@diary.md\ny", "", "")
 	if pullsDiary(cn) {
 		t.Errorf("a note's append made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "wiki-guide.md"))
 	}
@@ -178,7 +178,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			if err != nil {
 				return nil
 			}
-			_, _, _, err = cn.AppendQuicknote(ph, dana, note, "notes/style", "Idea", "")
+			_, _, _, err = cn.AppendQuicknote(ph, dana, note, "notes/style", "Idea", "", "")
 			return err
 		},
 	} {
@@ -244,11 +244,11 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 	dana := access.AsUser("dana")
 	for name, write := range map[string]func(ph shared.PagesHeld, cn *Pages, note string) error{
 		"an append to no page": func(ph shared.PagesHeld, cn *Pages, note string) error {
-			_, _, _, err := cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "none"), "Idea", "")
+			_, _, _, err := cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "none"), "Idea", "", "")
 			return err
 		},
 		"an append under a heading the page has": func(ph shared.PagesHeld, cn *Pages, note string) error {
-			_, _, _, err := cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "p"), "Idea", "")
+			_, _, _, err := cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "p"), "Idea", "", "")
 			return err
 		},
 		"Keep mine after a conflict": func(ph shared.PagesHeld, cn *Pages, _ string) error {

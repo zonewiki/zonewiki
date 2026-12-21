@@ -451,6 +451,14 @@ func (pg *Pages) moveLands(m moveFiles, plan UploadPlan, across bool) (files []s
 		}
 		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: at, MayFail: f.MayFail})
 	}
+	copies, expect := pg.copyLands(plan)
+	return append(files, copies...), expect
+}
+
+// copyLands: the files a landing writes for plan's copies of uploads
+// (moveLands, AppendQuicknote), those not there yet, and the ones there
+// already it expects as found.
+func (pg *Pages) copyLands(plan UploadPlan) (files []shared.FileLand, expect []storage.Expect) {
 	for _, c := range plan.Copies {
 		if c.There {
 			expect = append(expect, storage.Expect{Rel: c.Rel, At: c.at})

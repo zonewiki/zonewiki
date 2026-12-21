@@ -87,3 +87,37 @@ func TestNoteAcrossWebLinkFromSaysOldCopy(t *testing.T) {
 		t.Errorf("the editor doesn't say the old copy is left: %.300s", body)
 	}
 }
+
+// Append to page of alice's note to ops' page asks first: the dialog
+// comes back open with the move's question, the yes in a hidden field
+// and "Yes, append it", nothing written; sent with that yes it appends,
+// on to the section on ops' page.
+func TestNoteAcrossWebAppendAsksThenLands(t *testing.T) {
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n"})
+	d.wk.Store.Cfg.Caps.History = true
+	if err := d.wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	note, target := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "x")
+	form := url.Values{"page": {target}, "heading": {"Idea"}}
+	w := d.do("alice", "POST", "/append/"+note, form)
+	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "append_page=") {
+		t.Fatalf("the append without a yes: %d %q, want back to the dialog", w.Code, w.Header().Get("Location"))
+	}
+	body := d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String()
+	m := regexp.MustCompile(`name="confirmed" value="([^"]*)"`).FindStringSubmatch(body)
+	if m == nil || !strings.Contains(body, "Yes, append it") || !strings.Contains(html.UnescapeString(body), "New to it") {
+		t.Fatalf("the dialog doesn't put the question: %.600s", body)
+	}
+	if _, err := os.Stat(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(note)+".md")); err != nil {
+		t.Fatalf("the asked append took the note: %v", err)
+	}
+	form.Set("confirmed", html.UnescapeString(m[1]))
+	w = d.do("alice", "POST", "/append/"+note, form)
+	if got, want := w.Header().Get("Location"), "/page/"+target+"#idea"; w.Code != http.StatusFound || got != want {
+		t.Fatalf("the append with its yes: %d %q, want %s", w.Code, got, want)
+	}
+	if _, err := os.Stat(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(note)+".md")); err == nil {
+		t.Error("the note is still there")
+	}
+}

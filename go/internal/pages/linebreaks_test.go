@@ -29,10 +29,10 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 		}
 		hub, page := wikiFile(cn, layouttest.Space("ops", "hub.md")), wikiFile(cn, layouttest.Space("ops", "t.md"))
 		heading := strings.Repeat("x", i+1) + br + "@other.md" // a heading the page has no section of yet
-		if _, ok := refusal.RefusalOf(cn.CheckAppend(dana, note, layouttest.Space("ops", "t"), heading)); !ok {
+		if _, ok := refusal.RefusalOf(cn.CheckAppend(dana, note, layouttest.Space("ops", "t"), heading, "")); !ok {
 			t.Errorf("%q: Append to page's check doesn't refuse the heading", br)
 		}
-		_, _, _, err = cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "t"), heading, "")
+		_, _, _, err = cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "t"), heading, "", "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the append isn't refused: %v", br, err)
 		}

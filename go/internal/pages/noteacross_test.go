@@ -17,8 +17,8 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -136,22 +136,168 @@ func TestNoteAcrossWithinOneStoreSaysPromote(t *testing.T) {
 	}
 }
 
-// Appending a note to a page of a space kept in another store stays
-// refused (part A2 lands it): nothing written in either store.
-func TestNoteAcrossAppendStaysRefused(t *testing.T) {
-	pg := noteAcrossWiki(t)
-	dev, home := movedAcrossHead(t, pg, "dev"), movedAcrossHead(t, pg, "~/alice/home")
-	err := movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
-		_, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea", "")
+// noteAcrossAppend: alice's append of note to target under the heading
+// Idea, with yes (as the door sends it: "" for none); the error.
+func noteAcrossAppend(pg *Pages, note, target, yes string) error {
+	return movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
+		_, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), note, target, "Idea", "", yes)
 		return err
 	})
-	if !errors.Is(err, storage.ErrAcrossStores) {
-		t.Fatalf("an append across stores answers %v, want refused as reaching two stores", err)
+}
+
+// noteAcrossAppendYes: the yes to the question user's append of note to
+// target under heading asks (CheckAppend), as the door sends it; "" where
+// it asks none.
+func noteAcrossAppendYes(pg *Pages, user access.Asker, note, target, heading string) string {
+	return digestOf(pg.CheckAppend(user, note, target, heading, ""))
+}
+
+// Appending alice's note to a page of dev asks the move's question first,
+// nothing written in either store; with its yes it lands as a move does:
+// the section on dev/x, the note gone, dev's commit naming dev/x alone,
+// the home's the note alone, one Zone-Move trailer, no intent left.
+func TestNoteAcrossAppendAsksThenLands(t *testing.T) {
+	pg := noteAcrossWiki(t)
+	dev, home := movedAcrossHead(t, pg, "dev"), movedAcrossHead(t, pg, "~/alice/home")
+	var ask *shared.AskError
+	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", ""); !errors.As(err, &ask) {
+		t.Fatalf("an append into dev without a yes answers %v, want the move's question", err)
 	}
-	if storePage(pg, "dev/x.md") != "# X\n" || storePage(pg, noteAcrossNote+".md") != "# Idea\n" {
-		t.Errorf("dev/x %q, the note %q: want both as they were", storePage(pg, "dev/x.md"), storePage(pg, noteAcrossNote+".md"))
+	if !errors.As(pg.CheckAppend(access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea", ""), new(*shared.AskError)) {
+		t.Error("the check asks nothing")
 	}
-	if movedAcrossHead(t, pg, "dev") != dev || movedAcrossHead(t, pg, "~/alice/home") != home {
-		t.Error("the refused append committed")
+	if storePage(pg, "dev/x.md") != "# X\n" || storePage(pg, noteAcrossNote+".md") != "# Idea\n" ||
+		movedAcrossHead(t, pg, "dev") != dev || movedAcrossHead(t, pg, "~/alice/home") != home {
+		t.Fatal("the asked append wrote")
+	}
+	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", ask.Digest()); err != nil {
+		t.Fatal(err)
+	}
+	if got := storePage(pg, "dev/x.md"); !strings.Contains(got, "## Idea") || storePage(pg, noteAcrossNote+".md") != "" {
+		t.Errorf("dev/x %q, the note %q: want the section on the page, the note gone", got, storePage(pg, noteAcrossNote+".md"))
+	}
+	movedAcrossSaid(t, pg, "~/alice/home", "dev", commitwords.NoteAppendedAway.Say(noteAcrossNote), commitwords.NoteAppendedHere.Say("dev/x"))
+	if head := movedAcrossHead(t, pg, "dev"); strings.Contains(head, "idea") || strings.Contains(head, "2026-01-02") || strings.Contains(head, "alice") {
+		t.Errorf("dev's commit names the note: %q", head)
+	}
+	if head := movedAcrossHead(t, pg, "~/alice/home"); strings.Contains(head, "dev/") {
+		t.Errorf("the home's commit names dev's page: %q", head)
+	}
+}
+
+// A member added to dev between the question and the yes: the yes is to
+// another question, which is asked again, nothing written.
+func TestNoteAcrossAppendAsksAgainAfterAMemberJoins(t *testing.T) {
+	pg := noteAcrossWiki(t)
+	yes := noteAcrossAppendYes(pg, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea")
+	withGroups(t, pg, nil, "alice:dev", "bob:dev")
+	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", yes); !errors.As(err, new(*shared.AskError)) {
+		t.Fatalf("a yes to the question before bob joined answers %v, want asked again", err)
+	}
+	if storePage(pg, noteAcrossNote+".md") != "# Idea\n" || storePage(pg, "dev/x.md") != "# X\n" {
+		t.Error("the append asked again wrote")
+	}
+}
+
+// The upload the note shows is copied into dev's uploads, the question
+// naming it, and the section on dev/x points at the copy.
+func TestNoteAcrossAppendCopiesTheUpload(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{noteAcrossNote: "# Idea\n\n![p](/spaces/~alice/_assets/p.png)\n"})
+	putFile(t, pg, "~/alice/home/_assets/p.png", []byte("png"))
+	err := pg.CheckAppend(access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea", "")
+	if ask := (*shared.AskError)(nil); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "p.png") {
+		t.Fatalf("the question %v does not name the copy", err)
+	}
+	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", digestOf(err)); err != nil {
+		t.Fatal(err)
+	}
+	if got := storePage(pg, "dev/_assets/p.png"); got != "png" {
+		t.Errorf("dev's copy holds %q", got)
+	}
+	if got := storePage(pg, "dev/x.md"); !strings.Contains(got, "](/spaces/dev/_assets/p.png)") || strings.Contains(got, "~alice") {
+		t.Errorf("dev/x holds %q, want the section pointing at dev's copy", got)
+	}
+}
+
+// Within alice's home: no question, one commit in the append's words,
+// byte for byte as before.
+func TestNoteAcrossAppendWithinOnePlaceSaysAppend(t *testing.T) {
+	pg := noteAcrossWiki(t)
+	if yes := noteAcrossAppendYes(pg, access.AsUser("alice"), noteAcrossNote, "~/alice/home/x", "Idea"); yes != "" {
+		t.Fatal("an append within one place asks")
+	}
+	if err := noteAcrossAppend(pg, noteAcrossNote, "~/alice/home/x", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := movedAcrossHead(t, pg, "~/alice/home"), commitwords.NoteAppended.Say(noteAcrossNote, "~/alice/home/x"); got != want {
+		t.Errorf("the commit says %q, want %q", got, want)
+	}
+}
+
+// An append stopped after dev's gain has the section on the page and the
+// note still there; the next start takes the note away, the section on
+// the page once.
+func TestNoteAcrossAppendStopBetweenPartsThenStart(t *testing.T) {
+	pg := noteAcrossWiki(t)
+	yes := noteAcrossAppendYes(pg, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea")
+	movedAcrossWaitsStopped(t, pg, func() error { return noteAcrossAppend(pg, noteAcrossNote, "dev/x", yes) })
+	if !strings.Contains(storePage(pg, "dev/x.md"), "## Idea") || storePage(pg, noteAcrossNote+".md") == "" {
+		t.Fatalf("after the gain alone dev/x %q, the note %q: want both", storePage(pg, "dev/x.md"), storePage(pg, noteAcrossNote+".md"))
+	}
+	if err := pg.FinishSequences(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := storePage(pg, noteAcrossNote+".md"); got != "" {
+		t.Errorf("the start left the note: %q", got)
+	}
+	if got := storePage(pg, "dev/x.md"); strings.Count(got, "## Idea") != 1 {
+		t.Errorf("dev/x holds %q, want the section once", got)
+	}
+}
+
+// The note changed by hand between the gain and the loss is left: the
+// append is made, its answer names the old copy, and the note may not
+// be appended again (a copy left), nothing written.
+func TestNoteAcrossAppendChangedMeanwhileIsLeft(t *testing.T) {
+	pg := noteAcrossWiki(t)
+	yes := noteAcrossAppendYes(pg, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea")
+	pg.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			pg.Steps = nil
+			return os.WriteFile(filepath.Join(pg.Cfg.Data, filepath.FromSlash(noteAcrossNote)+".md"), []byte("# Idea by hand\n"), 0o600)
+		}
+		return nil
+	}
+	note, err := Partly(noteAcrossAppend(pg, noteAcrossNote, "dev/x", yes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(note, "old copy is still at “"+noteAcrossNote+"”") {
+		t.Errorf("the append's note is %q, want it to name the old copy", note)
+	}
+	if storePage(pg, noteAcrossNote+".md") != "# Idea by hand\n" {
+		t.Errorf("the note %q, want the hand's", storePage(pg, noteAcrossNote+".md"))
+	}
+	if err := noteAcrossAppend(pg, noteAcrossNote, "~/alice/home/x", ""); !errors.Is(err, ErrMoveCopiesLeft) {
+		t.Errorf("a second append of the left note answers %v, want it refused as a copy left", err)
+	}
+	if storePage(pg, "~/alice/home/x.md") != "# X\n" || storePage(pg, noteAcrossNote+".md") != "# Idea by hand\n" {
+		t.Error("the refused append wrote")
+	}
+}
+
+// Under one store, a note of alice's appended to a page of dev asks too:
+// the question is by place, not by store.
+func TestNoteAcrossAppendInOneStoreAsks(t *testing.T) {
+	cn, note := appendNamesWiki(t)
+	err := movedAcrossWaitsLocked(cn, func(ph shared.PagesHeld) error {
+		_, _, _, err := cn.AppendQuicknote(ph, access.AsUser("alice"), note, layouttest.Space("dev", "x"), "Idea", "", "")
+		return err
+	})
+	if !errors.As(err, new(*shared.AskError)) {
+		t.Fatalf("an append into dev under one store answers %v, want the move's question", err)
+	}
+	if storePage(cn, note+".md") == "" {
+		t.Error("the asked append took the note")
 	}
 }

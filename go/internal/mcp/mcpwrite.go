@@ -228,33 +228,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 		return "", err
 	}
 	if page != "" {
-		target, err := tl.namedPage(page, user)
-		if err != nil {
-			return "", err
-		}
-		heading, err := strArg(args, "heading", false)
-		if err != nil {
-			return "", err
-		}
-		if heading = strings.TrimSpace(heading); heading == "" {
-			text, err := tl.pageText(slug)
-			if err != nil {
-				return "", err
-			}
-			heading = tl.wk.Pages.AppendHeading(slug, mdtext.PageTitle(text, slug))
-		}
-		if err := tl.checkGuides(args, []string{target}, user); err != nil {
-			return "", err
-		}
-		anchor, kept, keptTarget, err := tl.wk.Pages.AppendQuicknote(ph, user, slug, target, heading, suffix)
-		left, err := pages.Partly(err)
-		if err != nil {
-			return "", err
-		}
-		pending := pages.PendingNote(slug, kept) + pages.PendingNote(target, keptTarget)
-		return "Appended note " + slug + " to " + target + " as the section “" + heading + "”, and deleted " +
-			"the note; links to it now point at that section.\nurl: " + base + mdtext.PathURL("page", target) + "#" + anchor +
-			"\nfile: " + tl.hostFile(target) + pending + left, nil
+		return tl.appendNote(ph, args, slug, page, suffix, base, user)
 	}
 	keepDate, err := boolArg(args, "keep_date")
 	if err != nil {
@@ -289,6 +263,48 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	pending := pages.PendingNote(slug, kept) + left
 	return "Moved note " + slug + " into the wiki as " + moved + "; links to it were updated. " +
 		"No page links to it yet: add a link where it belongs (edit_page).\n" + tl.pageInfo(moved, base) + pending, nil
+}
+
+// appendNote: file_note's page, the note slug appended to it as a
+// section (quicknote.append); into another space, asked first as Move
+// to wiki is.
+func (tl *Tools) appendNote(ph shared.PagesHeld, args jsonobj.Obj, slug, page, suffix, base string, user asker.Asker) (string, error) {
+	target, err := tl.namedPage(page, user)
+	if err != nil {
+		return "", err
+	}
+	heading, err := strArg(args, "heading", false)
+	if err != nil {
+		return "", err
+	}
+	if heading = strings.TrimSpace(heading); heading == "" {
+		text, err := tl.pageText(slug)
+		if err != nil {
+			return "", err
+		}
+		heading = tl.wk.Pages.AppendHeading(slug, mdtext.PageTitle(text, slug))
+	}
+	if err := tl.checkGuides(args, []string{target}, user); err != nil {
+		return "", err
+	}
+	// Into another space, asked first as Move to wiki is: the yes
+	// names the page appended to.
+	yes, err := tl.confirmArg(args, target)
+	if err != nil {
+		return "", err
+	}
+	anchor, kept, keptTarget, err := tl.wk.Pages.AppendQuicknote(ph, user, slug, target, heading, suffix, yes)
+	if err != nil {
+		err = confirmHint(err, target)
+	}
+	left, err := pages.Partly(err)
+	if err != nil {
+		return "", err
+	}
+	pending := pages.PendingNote(slug, kept) + pages.PendingNote(target, keptTarget)
+	return "Appended note " + slug + " to " + target + " as the section “" + heading + "”, and deleted " +
+		"the note; links to it now point at that section.\nurl: " + base + mdtext.PathURL("page", target) + "#" + anchor +
+		"\nfile: " + tl.hostFile(target) + pending + left, nil
 }
 
 // applyEdit: content with one edit applied (old_string → new_string,

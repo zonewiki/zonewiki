@@ -343,6 +343,13 @@ func moveWiki(t *testing.T) *Content {
 	return cn
 }
 
+// appendYesTo: the door's yes to what appending the note to the page
+// target under heading asks of user now (a move of the note to another
+// space: AskError.Digest; "" where it asks none).
+func appendYesTo(cn *Content, user access.Asker, note, target, heading string) string {
+	return digestOf(cn.CheckAppend(user, note, target, heading, ""))
+}
+
 // yesTo: the door's yes to what moving the page slug to newSlug asks of
 // user now (AskError.Digest; "" where it asks none).
 func yesTo(cn *Content, user access.Asker, slug, newSlug string) string {

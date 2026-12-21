@@ -112,7 +112,7 @@ func TestAppendBacklinkInOtherStoreSaysNoName(t *testing.T) {
 		"~/alice/journal/j": "# J\n\n[[/" + note + "]]\n", "dev/d": devPage, "main/a": "# A\n"})
 	devLog := movedLinksSaidLog(t, pg, "dev")
 	ph := sharedtest.HoldPages(t, pg)
-	if _, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), note, "~/alice/home/p", "Idea", ""); err != nil {
+	if _, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), note, "~/alice/home/p", "Idea", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storePage(pg, "~/alice/journal/j.md"); !strings.Contains(got, "~/alice/home/p#") {

@@ -24,7 +24,7 @@ func TestOnSQLiteANoteIsMadeAppendedAndMoved(t *testing.T) {
 	if err != nil || !strings.Contains(pageWritesText(t, cn, note), "Plant the beans.") {
 		t.Fatalf("note %q: %v, %q", note, err, pageWritesText(t, cn, note))
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "notes", "Beans", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "notes", "Beans", "", ""); err != nil {
 		t.Fatalf("append: %v", err)
 	}
 	if got := pageWritesText(t, cn, "notes"); !strings.Contains(got, "## Beans") || !strings.Contains(got, "Plant the beans.") || pageWritesText(t, cn, note) != "" {
@@ -145,7 +145,7 @@ func TestOnSQLiteANoteWhereThePageCantBeLookedAtIsRefused(t *testing.T) {
 	for what, op := range map[string]func() error{
 		"a note": func() error { _, err := cn.CreateQuicknote(ph, alice, "more", nil, ""); return err },
 		"an append": func() error {
-			_, err := cn.appendAsked(alice, note, cn.PagePathKey(note), "notes", "Beans")
+			_, err := cn.appendAsked(alice, note, cn.PagePathKey(note), "notes", "Beans", "")
 			return err
 		},
 	} {

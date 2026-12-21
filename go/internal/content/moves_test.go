@@ -83,7 +83,7 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 		if how == "append" {
-			_, _, _, err = cn.AppendQuicknote(ph, alice, note, "x", "Idea", "")
+			_, _, _, err = cn.AppendQuicknote(ph, alice, note, "x", "Idea", "", appendYesTo(cn, alice, note, "x", "Idea"))
 		} else {
 			_, _, err = cn.MoveQuicknote(ph, alice, note, "notes", "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "notes/idea", "")))
 		}
@@ -390,7 +390,10 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 			[]string{"links.md", "x.md", "x2.md"}},
 		{"folder move", func() error { _, _, _, err := cn.MoveFolderOp(ph, alice, "f", "g", "", ""); return err },
 			[]string{"f/p.md", "g/p.md", "links.md"}},
-		{"append", func() error { _, _, _, err := cn.AppendQuicknote(ph, alice, note, "y", "Idea", ""); return err },
+		{"append", func() error {
+			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "y", "Idea", "", appendYesTo(cn, alice, note, "y", "Idea"))
+			return err
+		},
 			[]string{"links.md", notePath, "y.md"}},
 	}
 	for _, s := range steps {
@@ -431,7 +434,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 			return err
 		}},
 		{"append", func(ph shared.PagesHeld, cn *Content, note string) error {
-			_, _, _, err := cn.AppendQuicknote(ph, bob, note, "y", "Idea", "")
+			_, _, _, err := cn.AppendQuicknote(ph, bob, note, "y", "Idea", "", appendYesTo(cn, bob, note, "y", "Idea"))
 			return err
 		}},
 	}
@@ -560,7 +563,7 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	moveWriteFiles(t, cn, "Page", "pantry.md", "# Pantry\n")
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", "", appendYesTo(cn, alice, note, "pantry", "Jam")); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
@@ -599,7 +602,7 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", "", appendYesTo(cn, alice, note, "pantry", "Jam")); err != nil {
 		t.Fatal(err)
 	}
 	want := []embeds.Move{{Slug: layouttest.Space("dev", "plan"), NewSlug: layouttest.Own("alice", "plan"), Moves: map[string]string{layouttest.Space("dev", "plan"): layouttest.Own("alice", "plan")}, Follows: true},
