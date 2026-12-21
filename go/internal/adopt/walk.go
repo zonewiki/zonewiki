@@ -114,11 +114,19 @@ func treeWord(rel string, d fs.DirEntry) string {
 		return "special"
 	case top && strings.EqualFold(name, ".gitmodules"):
 		return "submodules"
-	case top && (strings.EqualFold(name, taskfiles.DirName) || strings.EqualFold(name, store.FormatFileName) ||
-		!storage.NameRules{BelowTop: true}.CleanRel(name)):
+	case top && keptAtTop(name):
 		return "tree"
 	}
 	return ""
+}
+
+// keptAtTop: whether name, at the tree's top, is one Zonewiki keeps for
+// itself, in any case: the tasks' folder, the format's file, or a name
+// the store keeps (.zone as any file system reads it: storage's
+// CleanRel).
+func keptAtTop(name string) bool {
+	return strings.EqualFold(name, taskfiles.DirName) || strings.EqualFold(name, store.FormatFileName) ||
+		!storage.NameRules{BelowTop: true}.CleanRel(name)
 }
 
 // shown: paths as a refusal names them: at most shownMax, then how many

@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
@@ -65,6 +66,33 @@ func JournalPath(data string) string { return stateFile(data, JournalName) }
 // command holds (store.LockFileNow) from its first check to its end, so
 // that one adopt runs at a time and only it writes the journal.
 func LockPath(data string) string { return stateFile(data, lockName) }
+
+// stageName: the folder in .zone of adopt's stages, one a number.
+const stageName = "adopt"
+
+// StageDir: the stage n of the wiki whose folder is data
+// (.zone/adopt/<n>): the skeleton and the staged repository.
+func StageDir(data string, n int) string {
+	return stateFile(data, filepath.Join(stageName, strconv.Itoa(n)))
+}
+
+// NextStage: the number of a stage that isn't there: one more than the
+// highest of .zone/adopt (1 where there is none), so a stage left by a
+// run whose journal is gone is never taken on. An error where the
+// folder can't be read.
+func NextStage(data string) (int, error) {
+	es, err := os.ReadDir(stateFile(data, stageName))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, err
+	}
+	n := 0
+	for _, e := range es {
+		if i, err := strconv.Atoi(e.Name()); err == nil && i > n {
+			n = i
+		}
+	}
+	return n + 1, nil
+}
 
 // stateFile: adopt's file name in the .zone of the wiki whose folder is
 // data.

@@ -52,3 +52,23 @@ func TestAdoptCompareFifoSwappedInRefuses(t *testing.T) {
 		t.Fatal("Compare waits on a pipe swapped in for a file")
 	}
 }
+
+// TestAdoptMakeSkeletonRefusesPipe: a pipe among the folder's objects
+// is an error, not opened (which would wait on it).
+func TestAdoptMakeSkeletonRefusesPipe(t *testing.T) {
+	f := newAdoptFolder(t)
+	f.write(t, ".git/objects/pack/p.pack", "pack")
+	if err := syscall.Mkfifo(f.path(".git/objects/pack/fifo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- MakeSkeleton(f.dir, t.TempDir()+"/s", "main", strings.Repeat("ab", 20)) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a pipe among the objects: no error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("MakeSkeleton waits on a pipe")
+	}
+}
