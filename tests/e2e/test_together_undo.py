@@ -42,15 +42,15 @@ def landed_undo(editor_surface, new_page, wiki, monkeypatch, playwright_driver, 
     """plans written and committed; alice's editor on it (her live question
     off until landed_undo_take) and bob's request context."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
-    wiki.write("plans", LANDED_UNDO_PAGE)
+    wiki.write("main/plans", LANDED_UNDO_PAGE)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Plans")
     bob = playwright_driver.request.new_context(base_url=base_url)
     bob.post("/login", form={"username": "bob", "password": "pw"})
     alice = new_page()
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
-    alice.route("**/api/page-hash/**", lambda route: route.abort())
-    alice.goto("/edit/plans")
+    alice.route("**/api/page-hash/main/**", lambda route: route.abort())
+    alice.goto("/edit/main/plans")
     yield alice, page_editor(alice), bob
     bob.dispose()
 
@@ -58,7 +58,7 @@ def landed_undo(editor_surface, new_page, wiki, monkeypatch, playwright_driver, 
 def landed_undo_take(alice, editor, bob, text):
     """bob saves text; alice's editor, everything of hers saved, takes it live."""
     save_elsewhere(bob, "plans", text)
-    alice.unroute("**/api/page-hash/**")
+    alice.unroute("**/api/page-hash/main/**")
     ask_now(alice)
     editor.expect_text(text)
 

@@ -153,10 +153,10 @@ def visual_styles_diffs(view, edit, tol=2):
 @pytest.mark.parametrize("width", WIDTHS)
 @pytest.mark.parametrize("front", ["", "---\ntags: [style]\n---\n"], ids=["plain", "frontmatter"])
 def test_the_visual_editor_sets_a_pages_blocks_as_the_view_does(new_page, wiki, front, width):
-    wiki.write("styles", front + STYLES_PAGE)
+    wiki.write("main/styles", front + STYLES_PAGE)
     page = new_page(viewport={"width": width, "height": 1800})
     shot = f"{width}{front and '-front'}"
-    page.goto("/page/styles")
+    page.goto("/page/main/styles")
     expect(page.locator("article.page-content")).to_be_visible()
     view = visual_styles_measure(page, "article.page-content", ".page-header h1")
     page.screenshot(path=str(SCREENSHOT_DIR / f"visual-styles-view-{shot}.png"), full_page=True)
@@ -174,9 +174,9 @@ def test_the_visual_editor_sets_a_pages_blocks_as_the_view_does(new_page, wiki, 
 def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page, wiki):
     """On a phone the text has the box's whole width, where the view has
     its article's, at 16px (smaller, iOS would zoom in on a tap)."""
-    wiki.write("styles", STYLES_PAGE)
+    wiki.write("main/styles", STYLES_PAGE)
     page = new_page(**TOUCH_PHONE)
-    page.goto("/page/styles")
+    page.goto("/page/main/styles")
     still(page)
     view = page.evaluate("() => document.querySelector('article.page-content > p').getBoundingClientRect().toJSON()")
     visual_editor_default(page)

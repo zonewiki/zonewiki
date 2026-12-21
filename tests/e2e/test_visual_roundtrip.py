@@ -165,8 +165,8 @@ CHECK = """orig => {
 
 def visual_rt_mount(page, wiki):
     """A page with the visual surface on a div of its own (window.visualRt)."""
-    wiki.write("scratch", "# Scratch\n\nNothing here.\n")
-    page.goto("/page/scratch")
+    wiki.write("main/scratch", "# Scratch\n\nNothing here.\n")
+    page.goto("/page/main/scratch")
     page.evaluate(MOUNT, EMBED_KINDS)
 
 

@@ -26,8 +26,8 @@ def task(page, title):
 def seed_tasks(page, wiki, embed="[[tasks:]]"):
     for title, tags in (("Fix bug", "work"), ("Buy milk", "home"), ("Fix fence", "home,work")):
         page.request.post("/api/tasks", data={"title": title, "tags": tags})
-    wiki.write("tasks", f"# Tasks\n\n{embed}\n")
-    page.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", f"# Tasks\n\n{embed}\n")
+    page.goto("/page/main/tasks?view=open&group=none")
 
 
 # ── 4. One filter field: text plus #tags ─────────────────────────────────────
@@ -144,9 +144,9 @@ def test_new_task_takes_tags_from_filter(page, wiki):
 # ── 5. Commit as a word on the "Changed …" line ──────────────────────────────
 
 def test_commit_link_shares_the_changed_line_on_phone(new_page, wiki):
-    wiki.write("draft", "# Draft\n\nNot committed.\n")
+    wiki.write("main/draft", "# Draft\n\nNot committed.\n")
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/draft")
+    phone.goto("/page/main/draft")
     still(phone)
     meta = box_of(phone.locator(".page-changed"))
     link = box_of(phone.locator(".commit-link"))
@@ -156,9 +156,9 @@ def test_commit_link_shares_the_changed_line_on_phone(new_page, wiki):
 # ── 6. The editor's ⋯: the switch, Rename…, Delete… ─────────────────────────
 
 def test_the_editor_menu_holds_the_switch_rename_and_delete(new_page, wiki):
-    wiki.write("notes", "# Notes\n")
+    wiki.write("main/notes", "# Notes\n")
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/edit/notes")
+    phone.goto("/edit/main/notes")
     bar = phone.locator(".page-header-actions")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
     # A phone's Preview and Done are an eye and a check mark, named for a screen reader.
@@ -176,7 +176,7 @@ def test_the_editor_menu_holds_the_switch_rename_and_delete(new_page, wiki):
     expect(phone.locator("#page-menu")).to_be_hidden()
     phone.locator("#page-rename-cancel").tap()
     expect(phone.locator("#page-rename-dialog")).to_be_hidden()
-    expect(phone).to_have_url(re.compile(r"/edit/notes$"))
+    expect(phone).to_have_url(re.compile(r"/edit/main/notes$"))
 
 
 def editor_menu_item(page, name):
@@ -186,28 +186,28 @@ def editor_menu_item(page, name):
 
 
 def test_a_rename_from_the_editor_takes_the_unsaved_text_and_stays_in_it(page, wiki):
-    wiki.write("notes", "# Notes\n\nOld.\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\nOld.\n")
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     editor.caret_after("Old.")
     editor.type(" Typed.")   # no auto-save yet: it waits 2 s
     editor_menu_item(page, "Rename…")
     page.locator("#page-rename-input").fill("jottings")
     page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
-    page.wait_for_url("**/edit/jottings")
+    page.wait_for_url("**/edit/main/jottings")
     page_editor(page).expect_text("# Notes\n\nOld. Typed.\n")
     assert wiki.read("jottings") == "# Notes\n\nOld. Typed.\n"
 
 
 def test_a_refused_rename_comes_back_to_the_editor_with_its_dialog(page, wiki):
-    wiki.write("notes", "# Notes\n")
-    wiki.write("taken", "# Taken\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n")
+    wiki.write("main/taken", "# Taken\n")
+    page.goto("/edit/main/notes")
     page_editor(page)
     editor_menu_item(page, "Rename…")
     page.locator("#page-rename-input").fill("taken")
     page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
-    page.wait_for_url("**/edit/notes")
+    page.wait_for_url("**/edit/main/notes")
     dialog = page.locator("#page-rename-dialog")
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-error")).to_contain_text("already exists")
@@ -217,14 +217,14 @@ def test_a_refused_rename_comes_back_to_the_editor_with_its_dialog(page, wiki):
 
 
 def test_a_delete_from_the_editor_saves_the_text_first(page, wiki):
-    wiki.write("notes", "# Notes\n\nOld.\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\nOld.\n")
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     editor.caret_after("Old.")
     editor.type(" Typed.")
     editor_menu_item(page, "Delete…")
     page.locator("#page-delete-dialog").get_by_role("button", name="Delete").click()
-    page.wait_for_url(lambda url: "/edit/notes" not in url)
+    page.wait_for_url(lambda url: "/edit/main/notes" not in url)
     assert not (wiki.root / "notes.md").exists()
     # The text deleted is the one typed: history has it.
     assert "Old. Typed." in wiki.git("log", "-p", "--all", "--", "notes.md")
@@ -238,14 +238,14 @@ def leave_with_text_typed(page, wiki, item, button, held=None, saves=None):
     opened from its ⋯ and its button pressed. held: the auto-save is held
     back (its routes go there); saves: the auto-save answers that.
     Returns the rename and delete POSTs the page sends."""
-    wiki.write("notes", "# Notes\n\nOld.\n")
+    wiki.write("main/notes", "# Notes\n\nOld.\n")
     posts = []
     page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and ("/rename/" in r.url or "/delete/" in r.url) else None)
     if held is not None:
-        page.route("**/api/save/**", lambda r: held.append(r))
+        page.route("**/api/save/main/**", lambda r: held.append(r))
     if saves is not None:
-        page.route("**/api/save/**", lambda r: r.fulfill(**saves))
-    page.goto("/edit/notes")
+        page.route("**/api/save/main/**", lambda r: r.fulfill(**saves))
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     editor.caret_after("Old.")
     editor.type(" Typed.")
@@ -267,7 +267,7 @@ def test_a_rename_or_delete_cancelled_while_the_text_saves_is_not_sent(page, wik
     wait_until(page, lambda: "Typed." in wiki.read("notes"))
     page.wait_for_timeout(300)
     assert posts == []
-    expect(page).to_have_url(re.compile(r"/edit/notes$"))
+    expect(page).to_have_url(re.compile(r"/edit/main/notes$"))
     assert not (wiki.root / "jottings.md").exists()
 
 
@@ -278,14 +278,14 @@ def test_a_rename_or_delete_is_not_sent_when_the_text_fails_to_save(page, wiki, 
     expect(page.get_by_role("dialog")).to_be_hidden()
     page.wait_for_timeout(300)
     assert posts == []
-    expect(page).to_have_url(re.compile(r"/edit/notes$"))
+    expect(page).to_have_url(re.compile(r"/edit/main/notes$"))
     assert wiki.read("notes") == "# Notes\n\nOld.\n"
     assert not (wiki.root / "jottings.md").exists()
 
 
 def test_ctrl_delete_in_the_editor_deletes_a_word_not_the_page(page, wiki):
-    wiki.write("notes", "# Notes\n\nOne two.\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\nOne two.\n")
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     editor.caret_after("One ")
     editor.press("Control+Delete")
@@ -319,7 +319,7 @@ def phone_tasks(new_page, wiki, view="open", **fields):
     if view == "focus":
         today_tabs(phone)   # All tasks has Open alone until a set is saved
     phone.request.post("/api/tasks", data={"title": "Water plants", **fields})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     # The views by what they showed before 2026-11's names: open the one list, plan the board, focus Today.
     phone.goto("/tasks?view=" + {"open": "open&group=none", "plan": "open&group=day", "focus": "today"}[view])
     return phone
@@ -457,8 +457,8 @@ def test_swipe_does_not_scroll_page_sideways(new_page, wiki):
 # ── 7b. Page-view checkbox: undo toast ───────────────────────────────────────
 
 def test_checkbox_toggle_offers_undo(page, wiki):
-    wiki.write("todo", "# Todo\n\n- [ ] Call the plumber\n")
-    page.goto("/page/todo")
+    wiki.write("main/todo", "# Todo\n\n- [ ] Call the plumber\n")
+    page.goto("/page/main/todo")
     page.locator(".task-list-item-checkbox").check()
     toast = page.locator(".task-undo-toast")
     expect(toast).to_contain_text("Checked “Call the plumber”")
@@ -471,8 +471,8 @@ def test_checkbox_toggle_offers_undo(page, wiki):
 def test_quick_undo_never_overtakes_the_toggle(page, wiki):
     # Undo straight after the tap: the requests are chained, so the file ends
     # up where it started, not double-toggled out of order.
-    wiki.write("todo", "# Todo\n\n- [ ] Call the plumber\n")
-    page.goto("/page/todo")
+    wiki.write("main/todo", "# Todo\n\n- [ ] Call the plumber\n")
+    page.goto("/page/main/todo")
     page.locator(".task-list-item-checkbox").check()
     page.locator(".task-undo-toast").get_by_role("button", name="Undo").click()
     page.wait_for_timeout(500)
@@ -482,13 +482,13 @@ def test_quick_undo_never_overtakes_the_toggle(page, wiki):
 def test_a_tick_on_a_page_changed_since_finds_its_item(page, wiki):
     # Someone added an item above after the page was loaded: the tick goes to
     # the one clicked, by its line; one no longer there once says so.
-    wiki.write("todo", "# Todo\n\n- [ ] Call the plumber\n- [ ] Buy milk\n")
-    page.goto("/page/todo")
-    wiki.write("todo", "# Todo\n\n- [ ] New one\n- [ ] Call the plumber\n- [ ] Buy milk\n")
+    wiki.write("main/todo", "# Todo\n\n- [ ] Call the plumber\n- [ ] Buy milk\n")
+    page.goto("/page/main/todo")
+    wiki.write("main/todo", "# Todo\n\n- [ ] New one\n- [ ] Call the plumber\n- [ ] Buy milk\n")
     page.locator(".task-list-item-checkbox").nth(1).check()
     wait_until(page, lambda: "- [x] Buy milk" in wiki.read("todo"))
     assert "- [ ] New one" in wiki.read("todo")
-    wiki.write("todo", "# Todo\n\n- [ ] Call the plumber today\n")
+    wiki.write("main/todo", "# Todo\n\n- [ ] Call the plumber today\n")
     # A click, not check(): the app unticks the box again, and check() fails
     # when that happens before it looks.
     page.locator(".task-list-item-checkbox").nth(0).click()
@@ -506,8 +506,8 @@ def seed_tags(page, wiki):
     for title, tags in (("A", "work"), ("B", "work"), ("C", "work,workshop"),
                         ("D", "wood"), ("E", "home")):
         page.request.post("/api/tasks", data={"title": title, "tags": tags})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    page.goto("/page/main/tasks?view=open&group=none")
 
 
 def test_filter_tab_completes_to_best_match(page, wiki):
@@ -639,8 +639,8 @@ def test_tag_with_space_is_findable_in_filter(page, wiki):
     # since the filter splits on spaces. Tags are now one word each.
     page.request.post("/api/tasks", data={"title": "Try models", "tags": "locallm xxx"})
     page.request.post("/api/tasks", data={"title": "Other"})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    page.goto("/page/main/tasks?view=open&group=none")
     field = page.locator("#task-filter-search")
     field.click()
     field.press_sequentially("#locallm")

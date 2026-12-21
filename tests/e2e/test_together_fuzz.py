@@ -471,7 +471,7 @@ class FuzzRun:
             pg.request.post("/login", form={"username": p.name, "password": "pw"})
             pg.clock.install(time=1_800_000_000)   # seconds
             pg.add_init_script(FUZZ_WATCH)   # after the clock: it notes the clock's timers
-            for url in ("**/api/save/**", "**/api/page-hash/**"):
+            for url in ("**/api/save/main/**", "**/api/page-hash/main/**"):
                 pg.route(url, self.holder(p))
             pg.on("framenavigated", lambda frame, p=p: setattr(p, "gen", p.gen + 1)
                   if frame == p.page.main_frame else None)

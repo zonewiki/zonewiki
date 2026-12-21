@@ -210,8 +210,8 @@ def together(new_page, wiki, monkeypatch, playwright_driver, base_url):
     context); open(surface) gives alice's editor on it, her live question
     off (no take but the one the test asks for)."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
-    wiki.write("plans", PAGE)
-    wiki.write("garden", "# Garden\n")
+    wiki.write("main/plans", PAGE)
+    wiki.write("main/garden", "# Garden\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Plans")
     bob = playwright_driver.request.new_context(base_url=base_url)
@@ -220,8 +220,8 @@ def together(new_page, wiki, monkeypatch, playwright_driver, base_url):
     def open_(surface):
         alice = new_page(viewport=PHONE if surface == "phone" else DESKTOP)
         alice.request.post("/login", form={"username": "alice", "password": "pw"})
-        alice.route("**/api/page-hash/**", lambda route: route.abort())
-        alice.goto(f"/edit/plans?section={SECTION}" if surface == "section" else "/edit/plans")
+        alice.route("**/api/page-hash/main/**", lambda route: route.abort())
+        alice.goto(f"/edit/main/plans?section={SECTION}" if surface == "section" else "/edit/main/plans")
         return alice
 
     yield open_, bob
@@ -261,7 +261,7 @@ def run_cell(doing, surface, place, together, wiki):
     alice = open_(surface)
     editor = page_editor(alice)
     keys = alice.keyboard
-    saves = Held(alice, "**/api/save/plans")
+    saves = Held(alice, "**/api/save/main/plans")
     upload = cdp = None
 
     def caret_at(anchor):
@@ -301,10 +301,10 @@ def run_cell(doing, surface, place, together, wiki):
         caret_at("Alpha tar")
         keys.type("XY")
         saves.wait()
-        with alice.expect_response("**/api/save/plans"):
+        with alice.expect_response("**/api/save/main/plans"):
             saves.let_go()
         expect(alice.locator("#save-dot")).not_to_have_class("save-dot unsaved")
-        saves = Held(alice, "**/api/save/plans")
+        saves = Held(alice, "**/api/save/main/plans")
         keys.press("Control+z")
         editor.expect_text(re.compile("Alpha target word"))
     elif doing == "upload":
@@ -343,13 +343,13 @@ def run_cell(doing, surface, place, together, wiki):
         bobs = save_elsewhere(bob, "plans", LANDS[place](page_then))
     clash = typed and place in CLASHES
     if typed:
-        with alice.expect_response("**/api/save/plans") as res:
+        with alice.expect_response("**/api/save/main/plans") as res:
             saves.let_go()
         # Landed: merged with his (the page's check below), or refused.
         assert res.value.status == (409 if clash else 200) and (clash or res.value.json().get("merged")), \
             f"her save: {res.value.status} {res.value.text()[:120]}"
     else:
-        alice.unroute("**/api/page-hash/**")
+        alice.unroute("**/api/page-hash/main/**")
         ask_now(alice)
         # Landed: her editor holds the page's hash now, also where his
         # change shows nothing in it (a section's editor, a change outside).
@@ -450,7 +450,7 @@ def kept_view_land(alice, bob, wiki, change):
     """bob saves change(the page), alice's editor asks and takes it."""
     want = change(wiki.read("plans"))
     bobs = save_elsewhere(bob, "plans", want)
-    alice.unroute("**/api/page-hash/**")
+    alice.unroute("**/api/page-hash/main/**")
     ask_now(alice)
     expect(alice.locator("#section-file-hash")).to_have_value(bobs)
     page_editor(alice).expect_text(want)
@@ -511,7 +511,7 @@ def kept_view_completion(alice, editor):
 
 def kept_view_completion_stays(together, wiki):
     alice, editor, bob = kept_view_open(together, "word here.")
-    with alice.expect_response("**/api/save/plans"):   # her typing saved: his change lands live
+    with alice.expect_response("**/api/save/main/plans"):   # her typing saved: his change lands live
         alice.keyboard.type(" [[g")
     expect(alice.locator(".wikilink-ac")).to_be_visible()
     alice.keyboard.press("ArrowDown")
@@ -531,7 +531,7 @@ def test_the_completion_stays_open_with_its_query_and_choice(together, wiki):
 
 def test_the_completion_closes_when_its_link_is_taken_out(together, wiki):
     alice, editor, bob = kept_view_open(together, "word here.")
-    with alice.expect_response("**/api/save/plans"):
+    with alice.expect_response("**/api/save/main/plans"):
         alice.keyboard.type(" [[g")
     expect(alice.locator(".wikilink-ac")).to_be_visible()
     kept_view_land(alice, bob, wiki, lambda t: t.replace("here. [[g", "here."))
@@ -554,7 +554,7 @@ def test_a_landing_completes_no_shortcode_at_her_caret(together, wiki):
     # A literal :tada: in the page, her caret right after it: only typing
     # the closing colon turns it into the emoji, not a change of his.
     alice, editor, bob = kept_view_open(together)
-    with alice.expect_response("**/api/save/plans"):   # her typing saved: his changes land live
+    with alice.expect_response("**/api/save/main/plans"):   # her typing saved: his changes land live
         editor.type(" :smi")                             # the emoji's names loaded
         expect(alice.locator(".wikilink-ac-item").first).to_contain_text("smile")
         editor.press("Escape")
@@ -566,7 +566,7 @@ def test_a_landing_completes_no_shortcode_at_her_caret(together, wiki):
 
 def test_the_completion_closes_when_its_link_is_taken_out(together, wiki):
     alice, editor, bob = kept_view_open(together, "word here.")
-    with alice.expect_response("**/api/save/plans"):
+    with alice.expect_response("**/api/save/main/plans"):
         alice.keyboard.type(" [[g")
     expect(alice.locator(".wikilink-ac")).to_be_visible()
     kept_view_land(alice, bob, wiki, lambda t: t.replace("here. [[g", "here."))
@@ -612,7 +612,7 @@ def test_a_change_landing_keeps_a_selection_across_two_blocks(place, backward, e
 def test_a_change_landing_keeps_a_selection_across_from_a_twin_block(backward, editor_surface, together, wiki):
     """Her selection's end in the second of two equal blocks, bob takes one
     out: hers is the one that stays."""
-    wiki.write("plans", PAGE.replace("Intro line 21.", "Twin.").replace("Intro line 22.", "Twin."))
+    wiki.write("main/plans", PAGE.replace("Intro line 21.", "Twin.").replace("Intro line 22.", "Twin."))
     wiki.git("commit", "-qam", "Twins")
     open_, bob = together
     alice = open_("visual")
@@ -641,7 +641,7 @@ SELECT_ACROSS_BESIDE = {
 def test_a_change_landing_moves_no_selection_end_over_a_block_beside_it(beside, backward, editor_surface,
                                                                          together, wiki):
     block = SELECT_ACROSS_BESIDE[beside]
-    wiki.write("plans", PAGE.replace("Intro line 20.\n\n", f"Intro line 20.\n\n{block}\n\n")
+    wiki.write("main/plans", PAGE.replace("Intro line 20.\n\n", f"Intro line 20.\n\n{block}\n\n")
                .replace("Intro line 23.\n\n", f"{block}\n\nIntro line 23.\n\n"))
     wiki.git("commit", "-qam", "Blocks beside")
     open_, bob = together
@@ -678,7 +678,7 @@ def test_a_change_taking_out_all_of_a_selection_leaves_the_blocks_beside_it(besi
     """Nothing of her selection left: a caret, no join of the blocks beside
     it and no block selected, so a key typed and a Backspace leave them."""
     block, after = SELECT_ACROSS_GONE[beside]
-    wiki.write("plans", PAGE.replace("Intro line 23.", f"{block}\n\nIntro line 23.") if after
+    wiki.write("main/plans", PAGE.replace("Intro line 23.", f"{block}\n\nIntro line 23.") if after
                else PAGE.replace("Intro line 20.", block))
     wiki.git("commit", "-qam", "Block beside")
     open_, bob = together
@@ -717,7 +717,7 @@ def test_a_change_around_a_selection_leaves_it_on_her_text(change, backward, edi
     takes out none of his."""
     block, (start, end, skip), his, left = SELECT_AROUND_LANDS[change]
     if block != "Intro line 21.":
-        wiki.write("plans", PAGE.replace("Intro line 21.", block))
+        wiki.write("main/plans", PAGE.replace("Intro line 21.", block))
         wiki.git("commit", "-qam", "Her block")
     open_, bob = together
     alice = open_("visual")

@@ -65,7 +65,7 @@ def visual_editor_open(page, slug, surface="visual"):
 
 
 def test_a_page_opens_in_visual_by_the_wikis_default(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     visual_editor_open(page, "odd")
     box = page.get_by_role("textbox", name="Page text")
@@ -84,11 +84,11 @@ def test_a_page_opening_in_visual_never_shows_the_preview_on_the_way(page, wiki)
     # On a wide screen the preview is the markdown editor's: not shown
     # while the visual editor loads (the page's columns would jump), and
     # there once the user switches to markdown.
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     previews = visual_editor_posts(page, "/api/preview")
     held = visual_switch_held(page)
-    page.goto("/edit/odd")
+    page.goto("/edit/main/odd")
     visual_held_wait(page, held)
     expect(page.locator(".preview-pane")).to_be_hidden()
     held[0].continue_()
@@ -100,14 +100,14 @@ def test_a_page_opening_in_visual_never_shows_the_preview_on_the_way(page, wiki)
 
 
 def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     visual_editor_default(page)
     saves = visual_editor_posts(page, "/api/save/")
     visual_editor_open(page, "odd")
     expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
-    page.goto("/page/odd")
+    page.goto("/page/main/odd")
     expect(page.locator(".page-header h1")).to_have_text("Odd page")
     assert saves == []
     assert wiki.read("odd") == ODD
@@ -115,7 +115,7 @@ def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki):
 
 
 def test_the_switch_keeps_the_text_and_the_choice(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     choices = visual_editor_posts(page, "/api/editor-choice")
     saves = visual_editor_posts(page, "/api/save/")
     visual_editor_open(page, "odd", "markdown")
@@ -134,14 +134,14 @@ def test_the_switch_keeps_the_text_and_the_choice(page, wiki):
     # Kept: the next page opens in the last one switched to.
     switch_editor(page, "visual")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
-    page.goto("/page/odd")
+    page.goto("/page/main/odd")
     visual_editor_open(page, "odd")
     assert saves == []
     assert wiki.read("odd") == ODD
 
 
 def test_a_choice_not_kept_holds_for_the_page_and_says_so(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     page.route("**/api/editor-choice", lambda r: r.fulfill(status=500, body="no"))
     visual_editor_open(page, "odd", "markdown")
     switch_editor(page, "visual")
@@ -150,7 +150,7 @@ def test_a_choice_not_kept_holds_for_the_page_and_says_so(page, wiki):
 
 
 def test_a_visitor_switches_and_keeps_nothing(page, wiki, monkeypatch):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
     page.request.post("/login", form={"username": settings.TEST_USER, "password": settings.TEST_PASSWORD})
     visual_editor_default(page)
@@ -181,9 +181,9 @@ def test_the_switch_is_an_item_of_the_pages_menu_in_both_editors(page, wiki):
     # Done and ⋯, the view's Edit and ⋯ in their place and size, in both
     # editors; the switch the ⋯'s item naming the other editor, none in the
     # visual toolbar.
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     choices = visual_editor_posts(page, "/api/editor-choice")
-    page.goto("/page/odd")
+    page.goto("/page/main/odd")
     seen = box_of(page.locator(".page-header-actions"))
     visual_editor_open(page, "odd", "markdown")
     at = editor_header(page)
@@ -219,7 +219,7 @@ def test_on_a_phone_the_menu_switches_the_editor(new_page, wiki):
 
 def test_without_the_script_no_switch(new_page, wiki):
     # The menu's switch item is shown by the script that switches.
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     phone = new_page(java_script_enabled=False, **TOUCH_PHONE)
     for name in ("index", "odd"):
         phone.goto(f"/edit/{name}", ready=False, settled=False)   # no page code runs to be ready
@@ -227,11 +227,11 @@ def test_without_the_script_no_switch(new_page, wiki):
 
 
 def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     choices = visual_editor_posts(page, "/api/editor-choice")
     held = visual_switch_held(page)
-    page.goto("/edit/odd")
+    page.goto("/edit/main/odd")
     # It opens in visual: the item names markdown while visual loads.
     with page.expect_response("**/api/editor-choice"):
         switch_editor(page, "markdown")
@@ -257,7 +257,7 @@ def visual_switch_one_editor(page, wiki):
     expect(page.locator("#editor-switch-item")).to_have_text("Edit as markdown")
     visual_editor_edit(page, typed=" Typed.")
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/odd")
+    page.wait_for_url("**/page/main/odd")
     assert "Last para. Typed.\n" in wiki.read("odd")
 
 
@@ -277,10 +277,10 @@ def visual_switch_held(page):
 
 def test_the_page_opening_in_visual_makes_one_editor(page, wiki):
     # While it loads the item names markdown: visual is on its way.
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     held = visual_switch_held(page)
-    page.goto("/edit/odd")
+    page.goto("/edit/main/odd")
     expect(page.locator("#editor-switch-item")).to_have_text("Edit as markdown")
     visual_held_wait(page, held).continue_()
     visual_switch_one_editor(page, wiki)
@@ -289,10 +289,10 @@ def test_the_page_opening_in_visual_makes_one_editor(page, wiki):
 def test_no_markdown_shows_while_the_page_opens_in_visual(page, wiki):
     """The textarea and the formatting bar keep their room but aren't seen
     while visual loads (they would flash by); a load that fails shows them."""
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     held = visual_switch_held(page)
-    page.goto("/edit/odd")
+    page.goto("/edit/main/odd")
     request = visual_held_wait(page, held)
     # Hidden by an animation that ends by itself (style.css): while it runs.
     field, bar = markdown_field(page).locator, page.locator("#format-bar")
@@ -310,7 +310,7 @@ def test_no_markdown_shows_while_the_page_opens_in_visual(page, wiki):
 
 def test_markdown_pressed_after_visual_while_it_loads_keeps_markdown(page, wiki):
     # The last press wins: Visual, then Markdown before visual has loaded.
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     choices = visual_editor_posts(page, "/api/editor-choice")
     held = visual_switch_held(page)
     visual_editor_open(page, "odd", "markdown")
@@ -328,7 +328,7 @@ def test_markdown_pressed_after_visual_while_it_loads_keeps_markdown(page, wiki)
 
 
 def test_text_typed_while_visual_loads_reaches_visual_and_the_save(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     held = visual_switch_held(page)
     visual_editor_open(page, "odd", "markdown")
     switch_editor(page, "visual")
@@ -339,14 +339,14 @@ def test_text_typed_while_visual_loads_reaches_visual_and_the_save(page, wiki):
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(page.locator(".ProseMirror")).to_contain_text("Last para. Early.")
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/odd")
+    page.wait_for_url("**/page/main/odd")
     assert "Last para. Early.\n" in wiki.read("odd")
 
 
 def test_the_visual_editor_has_no_frame_and_fills_its_box(page, wiki):
     # The text sits in the card where the view has its article: no border
     # around it, focused or not, and no outline.
-    wiki.write("odd", "# Odd page\n\nShort.\n")
+    wiki.write("main/odd", "# Odd page\n\nShort.\n")
     visual_editor_default(page)
     visual_editor_open(page, "odd")
     box = page.get_by_role("textbox", name="Page text")
@@ -363,10 +363,10 @@ def test_the_visual_editor_has_no_frame_and_fills_its_box(page, wiki):
 
 def test_a_chat_page_stays_in_markdown(page, wiki):
     chat = "---\nchat: true\n---\n# Talk\n\nHello.\n"
-    wiki.write("talk", chat)
+    wiki.write("main/talk", chat)
     visual_editor_default(page)
     choices = visual_editor_posts(page, "/api/editor-choice")
-    page.goto("/edit/talk")
+    page.goto("/edit/main/talk")
     expect(page.locator("#editor-note")).to_have_text("A chat page is edited in markdown.")
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_have_value(chat)
@@ -380,11 +380,11 @@ def test_a_chat_page_stays_in_markdown(page, wiki):
 
 
 def test_a_page_the_visual_editor_cant_read_opens_in_markdown(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     visual_editor_wrap(page)
     page.add_init_script("window.visualEditorCantRead = true")
-    page.goto("/edit/odd")
+    page.goto("/edit/main/odd")
     expect(page.locator("#editor-note")).to_have_text(re.compile("can’t show safely"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_have_value(ODD)
@@ -397,10 +397,10 @@ def test_a_page_the_visual_editor_cant_read_opens_in_markdown(page, wiki):
 
 
 def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: r.abort())
-    page.goto("/edit/odd")
+    page.goto("/edit/main/odd")
     expect(page.locator("#editor-note")).to_have_text(re.compile("didn’t load"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_be_visible()
@@ -410,7 +410,7 @@ def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
 
 
 def test_visual_pressed_after_a_failed_load_stays_in_markdown(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: r.abort())
     visual_editor_open(page, "odd", "markdown")
     for _ in range(2):
@@ -424,7 +424,7 @@ def test_visual_pressed_after_a_failed_load_stays_in_markdown(page, wiki):
 
 
 def test_a_text_that_cant_be_written_is_never_posted(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "odd")
@@ -444,7 +444,7 @@ def test_a_text_that_cant_be_written_is_never_posted(page, wiki):
     expect(page.locator("#save-failed")).to_contain_text("Not saved")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     # Leaving doesn't post either.
-    page.goto("/page/odd")
+    page.goto("/page/main/odd")
     asked = [p for p in posts if p[0].startswith("/api/page-hash/")]
     assert all(body == "" for _, body in asked), asked
     assert [p for p in posts if p not in asked] == []
@@ -452,12 +452,12 @@ def test_a_text_that_cant_be_written_is_never_posted(page, wiki):
 
 
 def test_auto_save_of_a_visual_edit_writes_only_that_block(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     visual_editor_open(page, "odd")
     page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
     page.keyboard.press("End")
-    with page.expect_response("**/api/save/odd") as res:
+    with page.expect_response("**/api/save/main/odd") as res:
         page.keyboard.type(" More")
     assert res.value.ok
     expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
@@ -465,7 +465,7 @@ def test_auto_save_of_a_visual_edit_writes_only_that_block(page, wiki):
     # Saved, then another edit: the first block stays as saved.
     page.get_by_role("textbox", name="Page text").locator("p", has_text="Para one").click()
     page.keyboard.press("Home")
-    with page.expect_response("**/api/save/odd"):
+    with page.expect_response("**/api/save/main/odd"):
         page.keyboard.type("A ")
     assert wiki.read("odd") == ODD.replace("Last para.", "Last para. More").replace("Para one", "A Para one")
 
@@ -489,12 +489,12 @@ def visual_editor_text_unwritable(page):
 
 
 def test_done_behind_a_save_in_flight_posts_no_text_that_cant_be_written(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "odd")
-    held = visual_editor_hold(page, "/api/save/odd")
-    dones = visual_editor_posts(page, "/edit/odd")
+    held = visual_editor_hold(page, "/api/save/main/odd")
+    dones = visual_editor_posts(page, "/edit/main/odd")
     visual_editor_edit(page)
     visual_held_wait(page, held)   # the auto-save goes, and is held
     page.get_by_role("button", name="Done").click()
@@ -508,20 +508,20 @@ def test_done_behind_a_save_in_flight_posts_no_text_that_cant_be_written(page, w
 def visual_editor_conflict(page, wiki):
     """A visual edit, then the page changed on disk in the same lines, then
     Done: the conflict banner, from Done."""
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "odd")
     visual_editor_edit(page)
-    wiki.write("odd", ODD.replace("Last para.", "Last para. Theirs"))
+    wiki.write("main/odd", ODD.replace("Last para.", "Last para. Theirs"))
 
 
 def test_keep_mine_from_done_submits_no_text_that_cant_be_written(page, wiki):
     visual_editor_conflict(page, wiki)
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#conflict-overwrite")).to_be_visible()
-    held = visual_editor_hold(page, "/api/save/odd")
-    dones = visual_editor_posts(page, "/edit/odd")
+    held = visual_editor_hold(page, "/api/save/main/odd")
+    dones = visual_editor_posts(page, "/edit/main/odd")
     page.locator("#conflict-overwrite").click()
     visual_editor_text_unwritable(page)
     visual_held_wait(page, held).continue_()
@@ -532,7 +532,7 @@ def test_keep_mine_from_done_submits_no_text_that_cant_be_written(page, wiki):
 
 def test_a_conflict_after_done_with_a_text_that_cant_be_written_says_not_saved(page, wiki):
     visual_editor_conflict(page, wiki)
-    held = visual_editor_hold(page, "/edit/odd")
+    held = visual_editor_hold(page, "/edit/main/odd")
     page.get_by_role("button", name="Done").click()
     visual_editor_text_unwritable(page)
     visual_held_wait(page, held).continue_()
@@ -541,22 +541,22 @@ def test_a_conflict_after_done_with_a_text_that_cant_be_written_says_not_saved(p
 
 
 def test_a_merge_the_editor_cant_show_is_not_taken_as_held(page, wiki):
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "odd")
-    held = visual_editor_hold(page, "/api/save/odd")
+    held = visual_editor_hold(page, "/api/save/main/odd")
     visual_editor_edit(page)
     visual_held_wait(page, held)   # the auto-save goes, and is held
     theirs = ODD.replace("# Odd page", "# Odd page, theirs")
-    wiki.write("odd", theirs)
+    wiki.write("main/odd", theirs)
     page.evaluate("""() => {
         const s = window.visualEditorSurface;
         s.realGetText = s.getText;
         s.applyText = () => { throw new Error('CantRead: a test'); };
         s.getText = () => null;
     }""")
-    with page.expect_response("**/api/save/odd") as res:
+    with page.expect_response("**/api/save/main/odd") as res:
         visual_held_wait(page, held).continue_()
     assert res.value.ok
     expect(page.locator("#save-failed")).to_contain_text("Not saved")
@@ -565,9 +565,9 @@ def test_a_merge_the_editor_cant_show_is_not_taken_as_held(page, wiki):
     # once it can write again, the next save merges theirs again.
     assert "theirs" not in markdown_field(page).locator.input_value()
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
-    page.unroute("**/api/save/odd")
+    page.unroute("**/api/save/main/odd")
     page.evaluate("() => { const s = window.visualEditorSurface; s.getText = s.realGetText; }")
-    with page.expect_response("**/api/save/odd"):
+    with page.expect_response("**/api/save/main/odd"):
         visual_editor_edit(page, "Para one", "")
         page.keyboard.type("!")
     expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
@@ -577,10 +577,10 @@ def test_a_merge_the_editor_cant_show_is_not_taken_as_held(page, wiki):
 
 def test_a_save_refused_for_no_text_says_so(page, wiki):
     # The server's 400 for a save without its text: its words in the banner.
-    wiki.write("odd", ODD)
+    wiki.write("main/odd", ODD)
     visual_editor_open(page, "odd", "markdown")
     said = "No text came with this save, so nothing was saved."
-    page.route("**/edit/odd", lambda r: r.fulfill(status=400, content_type="text/plain; charset=utf-8", body=said)
+    page.route("**/edit/main/odd", lambda r: r.fulfill(status=400, content_type="text/plain; charset=utf-8", body=said)
                if r.request.method == "POST" else r.continue_())
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#save-failed")).to_contain_text(said)
@@ -605,7 +605,7 @@ def visual_front_open(page):
 
 
 def test_the_frontmatter_form_writes_only_its_lines(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -636,12 +636,12 @@ def test_the_frontmatter_form_writes_only_its_lines(page, wiki):
     assert visual_front_text(page) == want
     expect(box.get_by_role("textbox", name="TL;DR")).to_have_value("New summary")
     page.get_by_role("button", name="Done").click()
-    expect(page).to_have_url(re.compile("/page/board"))
+    expect(page).to_have_url(re.compile("/page/main/board"))
     assert wiki.read("board") == want
 
 
 def test_the_last_tag_and_tldr_taken_out_take_the_frontmatter(page, wiki):
-    wiki.write("board", "---\ntags: solo\n---\n\n# Board\n\nText.\n")
+    wiki.write("main/board", "---\ntags: solo\n---\n\n# Board\n\nText.\n")
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -675,8 +675,8 @@ FRONT_CASES = """async () => {
 
 
 def test_the_form_writes_tags_and_tldr_in_the_form_they_are(page, wiki):
-    wiki.write("scratch", "# Scratch\n")
-    page.goto("/page/scratch")
+    wiki.write("main/scratch", "# Scratch\n")
+    page.goto("/page/main/scratch")
     out = page.evaluate(FRONT_CASES)
     assert out["blockAdd"] == '---\nTags:\n  - a\n  - "b c"\n  - d\ntldr: >\n  folded one\n  two\nother: x\n---'
     assert out["blockRemove"] == '---\nTags:\n  - "b c"\ntldr: >\n  folded one\n  two\nother: x\n---'
@@ -691,7 +691,7 @@ def test_the_form_writes_tags_and_tldr_in_the_form_they_are(page, wiki):
 
 
 def test_a_callout_shows_as_on_the_page_and_edits_as_markdown(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -741,8 +741,8 @@ FRONT_REFUSED = """async () => {
 
 
 def test_the_form_refuses_what_it_cant_write_back_as_read(page, wiki):
-    wiki.write("scratch", "# Scratch\n")
-    page.goto("/page/scratch")
+    wiki.write("main/scratch", "# Scratch\n")
+    page.goto("/page/main/scratch")
     out = page.evaluate(FRONT_REFUSED)
     # A tag list with lines that are no items: the form leaves it to markdown.
     assert out["commented"] == [True, True, None]
@@ -757,7 +757,7 @@ def test_the_form_refuses_what_it_cant_write_back_as_read(page, wiki):
 
 
 def test_a_tag_the_form_cant_keep_stays_typed_with_a_note(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -772,7 +772,7 @@ def test_a_tag_the_form_cant_keep_stays_typed_with_a_note(page, wiki):
 
 
 def test_a_form_made_again_writes_nothing_from_its_old_text(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -786,7 +786,7 @@ def test_a_form_made_again_writes_nothing_from_its_old_text(page, wiki):
 
 
 def test_edit_as_markdown_takes_a_tldr_being_typed(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -806,7 +806,7 @@ VISUAL_FRONT_REMADE = """() => {
 
 
 def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -854,7 +854,7 @@ def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page
 
 
 def test_a_page_opens_with_the_caret_after_the_frontmatter_box(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -887,7 +887,7 @@ def test_a_page_opens_with_the_caret_after_the_frontmatter_box(page, wiki):
 
 
 def test_text_in_the_frontmatter_form_selects_by_mouse_and_keys(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -940,7 +940,7 @@ def visual_front_select(page):
 def test_text_put_on_the_selected_frontmatter_box_goes_after_it(page, wiki):
     # A page of only frontmatter opens with the box selected (no text after it to hold the caret).
     only = "---\ntags: [alpha]\n---\n"
-    wiki.write("shed", only)
+    wiki.write("main/shed", only)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "shed")
@@ -948,10 +948,10 @@ def test_text_put_on_the_selected_frontmatter_box_goes_after_it(page, wiki):
     page.keyboard.type("x")
     assert visual_front_text(page) == only + "\nx\n"
     page.get_by_role("button", name="Done").click()
-    expect(page).to_have_url(re.compile("/page/shed"))
+    expect(page).to_have_url(re.compile("/page/main/shed"))
     assert wiki.read("shed") == only + "\nx\n"
     # Typed, pasted or composed by an input method while it is selected (the arrow up from the title).
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_open(page, "board")
     front, rest = FRONT_PAGE.split("# Board", 1)
     visual_front_select(page)
@@ -1027,7 +1027,7 @@ def test_text_put_on_a_selected_box_goes_before_it(page, wiki):
 
 def test_text_typed_on_a_page_that_opens_with_a_box_goes_before_it(page, wiki):
     only = "[[tasks: list=shopping]]\n"
-    wiki.write("shop", only)
+    wiki.write("main/shop", only)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "shop")
@@ -1037,7 +1037,7 @@ def test_text_typed_on_a_page_that_opens_with_a_box_goes_before_it(page, wiki):
 
 
 def test_enter_or_space_on_the_selected_frontmatter_box_opens_it(page, wiki):
-    wiki.write("board", FRONT_PAGE)
+    wiki.write("main/board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -1080,7 +1080,7 @@ def test_a_click_on_the_open_frontmatter_line_closes_it_and_keeps_what_was_typed
 
 def test_a_long_tldr_wraps_and_is_written_on_one_line(page, wiki):
     long = "The shed by the garden gate gets a new roof, a second window and shelves for the pots before the winter comes."
-    wiki.write("board", FRONT_PAGE.replace("Old summary.", long))
+    wiki.write("main/board", FRONT_PAGE.replace("Old summary.", long))
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
@@ -1117,8 +1117,8 @@ def visual_links_open(page, wiki):
     """The notes page in the visual editor, its pages there to be found,
     the caret at the end of its paragraph; the surface is
     window.visualEditorSurface."""
-    wiki.write("garden-plan", "# Garden plan\n")
-    wiki.write("notes", LINKS)
+    wiki.write("main/garden-plan", "# Garden plan\n")
+    wiki.write("main/notes", LINKS)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "notes")
@@ -1216,7 +1216,7 @@ def test_visual_completion_waits_for_a_composition_to_end(page, wiki):
     # An IME's composition: the list doesn't open while it runs, nor take
     # a key sent as composing (Safari's right after compositionend); at
     # its end it is looked at again.
-    wiki.write("garden-tools", "# Garden tools\n")
+    wiki.write("main/garden-tools", "# Garden tools\n")
     visual_links_open(page, wiki)
     box = page.get_by_role("textbox", name="Page text")
     listbox = page.get_by_role("listbox", name="Suggestions")
@@ -1292,7 +1292,7 @@ def test_visual_link_dialog_makes_changes_and_removes_links(page, wiki):
 
 def test_visual_link_dialog_lists_no_pages_before_two_letters_while_sharing(page, wiki):
     """Sharing mode: as completion, no page list for one letter."""
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     with page.expect_navigation():
         page.keyboard.press("Shift+S")
     expect(page.locator("html.sharing")).to_have_count(1)
@@ -1312,7 +1312,7 @@ def test_visual_link_dialog_lists_no_pages_before_two_letters_while_sharing(page
 def test_visual_link_dialog_keeps_a_link_that_is_no_page(page, wiki):
     # A link to a path, an anchor or another scheme stays a link (it isn't
     # a page's name); only safe schemes are made links.
-    wiki.write("notes", "# Notes\n\nSee [intro](/page/foo#intro) and [doc](/files/a.pdf).\n")
+    wiki.write("main/notes", "# Notes\n\nSee [intro](/page/main/foo#intro) and [doc](/files/a.pdf).\n")
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "notes")
@@ -1321,7 +1321,7 @@ def test_visual_link_dialog_keeps_a_link_that_is_no_page(page, wiki):
     field = dialog.get_by_role("combobox", name="Page or web address")
     box.locator("a", has_text="intro").click()
     page.keyboard.press("Control+k")
-    expect(field).to_have_value("/page/foo#intro")
+    expect(field).to_have_value("/page/main/foo#intro")
     dialog.get_by_label("Label (optional)").fill("Intro")
     page.keyboard.press("Enter")
     expect(dialog).to_be_hidden()
@@ -1329,7 +1329,7 @@ def test_visual_link_dialog_keeps_a_link_that_is_no_page(page, wiki):
     page.keyboard.press("Control+k")
     page.keyboard.press("Enter")
     expect(dialog).to_be_hidden()
-    assert visual_links_text(page) == "# Notes\n\nSee [Intro](/page/foo#intro) and [doc](/files/a.pdf).\n"
+    assert visual_links_text(page) == "# Notes\n\nSee [Intro](/page/main/foo#intro) and [doc](/files/a.pdf).\n"
     box.locator("a", has_text="doc").click()
     page.keyboard.press("Control+k")
     field.fill("javascript:alert(1)")
@@ -1338,7 +1338,7 @@ def test_visual_link_dialog_keeps_a_link_that_is_no_page(page, wiki):
     assert field.evaluate("f => f.validationMessage") != ""
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
-    assert visual_links_text(page) == "# Notes\n\nSee [Intro](/page/foo#intro) and [doc](/files/a.pdf).\n"
+    assert visual_links_text(page) == "# Notes\n\nSee [Intro](/page/main/foo#intro) and [doc](/files/a.pdf).\n"
 
 
 def test_visual_link_hrefs_are_written_whole(page, wiki):
@@ -1346,18 +1346,18 @@ def test_visual_link_hrefs_are_written_whole(page, wiki):
     got = page.evaluate("""async () => {
         const url = performance.getEntriesByType('resource').map(e => e.name).find(n => n.includes('/visual/linkdialog.js'));
         const { linkHref } = await import(url);
-        return ['https://a.org/x\\\\', 'https://a.org/a b\\t(c)', 'www.x.com/a)', '/page/foo#intro', '#top',
+        return ['https://a.org/x\\\\', 'https://a.org/a b\\t(c)', 'www.x.com/a)', '/page/main/foo#intro', '#top',
                 'mailto:a@b.org', 'tel:+123', 'javascript:alert(1)', 'data:text/html,x', 'some page'].map(linkHref);
     }""")
-    assert got == ["https://a.org/x%5C", "https://a.org/a%20b%09%28c%29", "https://www.x.com/a%29", "/page/foo#intro", "#top",
+    assert got == ["https://a.org/x%5C", "https://a.org/a%20b%09%28c%29", "https://www.x.com/a%29", "/page/main/foo#intro", "#top",
                    "mailto:a@b.org", "tel:+123", "", "", None]
 
 
 def test_visual_link_dialog_spares_a_selection_it_cant_link(page, wiki):
     # Across paragraphs, or over a chip: nothing selected is replaced, the
     # link goes at the selection's end.
-    wiki.write("garden-plan", "# Garden plan\n")
-    wiki.write("notes", "# Notes\n\nOne para.\n\nTwo [[garden-plan]] para.\n")
+    wiki.write("main/garden-plan", "# Garden plan\n")
+    wiki.write("main/notes", "# Notes\n\nOne para.\n\nTwo [[garden-plan]] para.\n")
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "notes")
@@ -1431,7 +1431,7 @@ def visual_uploads_tick(box, item):
 def test_a_tick_in_the_visual_editor_stamps_it_once(page, wiki):
     text = "# Ticks\n\n- [ ] Print the agenda\n- [ ] Book the room\n"
     box = visual_uploads_open(page, wiki, "ticks", text)
-    with page.expect_response("**/api/save/ticks"):
+    with page.expect_response("**/api/save/main/ticks"):
         visual_uploads_tick(box, "Print the agenda")
     expect(box.locator(".zv-raw-comment")).to_have_text(re.compile(r"✓ \d{4}-\d\d-\d\d"))
     ticked = visual_uploads_text(page)
@@ -1602,7 +1602,7 @@ def test_the_task_list_dialog_leaves_a_box_of_lines_whole(page, wiki):
 
 
 def test_enter_on_a_selected_wikilink_in_the_visual_editor_follows_it(page, wiki):
-    wiki.write("garden", "# Garden\n")
+    wiki.write("main/garden", "# Garden\n")
     box = visual_uploads_open(page, wiki, "links", "# Links\n\nSee [[garden]] now\n")
     visual_uploads_caret_end(page, box, "now")
     page.keyboard.type(" more")   # an edit, saved before it goes
@@ -1617,7 +1617,7 @@ def test_enter_on_a_selected_wikilink_in_the_visual_editor_follows_it(page, wiki
     # The chip selected: Enter follows it.
     page.evaluate("window.visualEditorSurface.editor.commands.setNodeSelection(window.visualUploadsChip)")
     page.keyboard.press("Enter")
-    page.wait_for_url("**/page/garden")
+    page.wait_for_url("**/page/main/garden")
     assert wiki.read("links") == "# Links\n\nSee [[garden]] now more\n"
 
 
@@ -1653,9 +1653,9 @@ def test_a_save_merged_while_a_file_uploads_keeps_its_place(page, wiki):
     visual_uploads_held_paste(page, box, "See here x", held)
     # No question takes the change in before the save (it comes every 2 s,
     # as the save 2 s after the key): the save is what merges it.
-    page.route("**/api/page-hash/**", lambda route: route.abort())
-    wiki.write("files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
-    with page.expect_response("**/api/save/files") as res:
+    page.route("**/api/page-hash/main/**", lambda route: route.abort())
+    wiki.write("main/files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
+    with page.expect_response("**/api/save/main/files") as res:
         pass
     assert res.value.json().get("merged")
     expect(box.locator("p", has_text="Other changed elsewhere")).to_have_count(1)
@@ -1686,12 +1686,12 @@ def test_done_waits_for_an_upload_in_the_visual_editor(page, wiki):
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#editor-note")).to_have_text("Saving once the files are uploaded.")
     held[0].continue_()
-    page.wait_for_url("**/page/files")
+    page.wait_for_url("**/page/main/files")
     assert wiki.read("files") == "# Files\n\nSee here[notes.txt](_assets/notes.txt)\n"
 
 
 def test_enter_on_a_wikilink_with_a_text_that_cant_be_written_stays(page, wiki):
-    wiki.write("garden", "# Garden\n")
+    wiki.write("main/garden", "# Garden\n")
     visual_uploads_open(page, wiki, "links", "# Links\n\nSee [[garden]] now\n")
     visual_editor_text_unwritable(page)
     page.evaluate("""() => { const ed = window.visualEditorSurface.editor;
@@ -1699,7 +1699,7 @@ def test_enter_on_a_wikilink_with_a_text_that_cant_be_written_stays(page, wiki):
       ed.commands.setNodeSelection(at); ed.view.focus(); }""")
     page.keyboard.press("Enter")
     expect(page.locator("#save-failed")).to_be_visible()
-    assert "/edit/links" in page.url
+    assert "/edit/main/links" in page.url
 
 
 def test_the_task_list_dialog_writes_where_the_block_is_now(page, wiki):
@@ -1723,9 +1723,9 @@ def test_a_merge_keeps_the_block_typed_in_and_the_caret(page, wiki):
     caret = page.evaluate("window.visualEditorSurface.editor.state.selection.from")
     # No question takes the change in before the save (it comes every 2 s,
     # as the save 2 s after the key): the save is what merges it.
-    page.route("**/api/page-hash/**", lambda route: route.abort())
-    wiki.write("files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
-    with page.expect_response("**/api/save/files") as res:
+    page.route("**/api/page-hash/main/**", lambda route: route.abort())
+    wiki.write("main/files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
+    with page.expect_response("**/api/save/main/files") as res:
         pass
     assert res.value.json().get("merged")
     expect(box.locator("p", has_text="Other changed elsewhere")).to_have_count(1)
@@ -1771,7 +1771,7 @@ def visual_toolbar_open(page, wiki, text=TOOLBAR_PAGE, wrap=VISUAL_EDITOR_WRAP):
     (scrolling sideways): what it does is the same on a
     wide screen, where a narrower card folds some behind More (the
     visual_wide_open tests)."""
-    wiki.write("tb", text)
+    wiki.write("main/tb", text)
     visual_editor_default(page)
     if page.viewport_size["width"] > 640:
         page.set_viewport_size({"width": 600, "height": 800})
@@ -1896,7 +1896,7 @@ def test_an_action_not_given_has_no_button_and_one_given_has(page, wiki):
     for name in ("Link (Ctrl+K)", "Attach a file or image", "Make a task from the line or selection",
                  "Task list (embed the tasks)"):
         expect(bar.get_by_role("button", name=name)).to_have_count(0)
-    page.goto("/page/tb")
+    page.goto("/page/main/tb")
     page.unroute(re.compile(r"/js/visual/surface\.js(\?.*)?$"))
     bar, box = visual_toolbar_open(page, wiki, wrap=VISUAL_TOOLBAR_ATTACH)
     bar.get_by_role("button", name="Attach a file or image").click()
@@ -2061,7 +2061,7 @@ NARROW_CARD = 660
 def visual_wide_open(new_page, wiki, width):
     """The page 'tb' (its title in place) in the visual editor in a window
     width wide; returns (page, toolbar, textbox)."""
-    wiki.write("tb", TOOLBAR_PAGE + "\nline\n" * 40)
+    wiki.write("main/tb", TOOLBAR_PAGE + "\nline\n" * 40)
     page = new_page(viewport={"width": width, "height": 800})
     visual_editor_default(page)
     visual_editor_open(page, "tb")
@@ -2136,7 +2136,7 @@ def test_the_toolbar_sticks_and_keeps_the_rail_and_the_caret_clear(new_page, wik
     they are when the text scrolls, the card's top edge in sight; the Links
     column sticks below the top bar, and the line typed on, scrolled to,
     stops below the toolbar, never under it."""
-    wiki.write("tb-friend", "# Friend\n\nSee [[tb]].\n")
+    wiki.write("main/tb-friend", "# Friend\n\nSee [[tb]].\n")
     page, bar, box = visual_wide_open(new_page, wiki, 1440)
     top = page.locator(".top-bar")
     row0, at0 = box_of(top), box_of(page.locator(".edit-bar"))

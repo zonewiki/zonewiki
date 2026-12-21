@@ -83,8 +83,8 @@ def visual_paste_copy(page):
 
 def visual_paste_live(page, wiki, text):
     """Whether text, saved as a page and shown, runs anything of the forgeries."""
-    wiki.write("shown", text)
-    page.goto("/page/shown")
+    wiki.write("main/shown", text)
+    page.goto("/page/main/shown")
     page.wait_for_timeout(100)
     return page.evaluate("""() => !!window.visualPasteHit
       || document.querySelectorAll('.page-content img[onerror], .page-content img:not([src^="/"]), .page-content img[src^="//"], .page-content script, .page-content iframe, .page-content a[style]').length > 0""")
@@ -341,8 +341,8 @@ def test_a_cells_blocks_keep_their_markers_as_text(page, wiki):
             {"type": "text", "text": "a"}, {"type": "hardBreak", "attrs": {"delim": "\\"}}, {"type": "text", "text": "b"}]}]}]}]}]})
     out = visual_paste_text(page)
     assert "\\<br>" not in out, out
-    wiki.write("shown", out)
-    page.goto("/page/shown")
+    wiki.write("main/shown", out)
+    page.goto("/page/main/shown")
     expect(page.locator(".page-content td br")).to_have_count(1)
     expect(page.locator(".page-content td")).not_to_contain_text("<br>")
 

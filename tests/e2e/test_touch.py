@@ -33,8 +33,8 @@ def phone(new_page, wiki):
     pg.request.post("/api/tasks", data={"title": "Water plants", "start_date": day(0)})
     pg.request.post("/api/tasks", data={"title": "Weekly review",
                                        "rec_type": "weekly", "due_date": day(2)})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    pg.goto("/page/main/tasks?view=open&group=none")
     return pg
 
 
@@ -357,8 +357,8 @@ def test_select_mode_ends(selecting, how):
 
 def test_desktop_click_selects_does_not_edit(page, wiki):
     page.request.post("/api/tasks", data={"title": "Water plants"})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    page.goto("/page/main/tasks?view=open&group=none")
     card(page, "Water plants").locator(".task-content").click()
     expect(card(page, "Water plants")).to_contain_class("task-selected")
     expect(page.locator("#task-edit-modal")).to_be_hidden()
@@ -368,8 +368,8 @@ def test_desktop_menu_popover_and_keyboard(page, wiki):
     # With a mouse ⋯ is always shown; right-click (or the menu key, or
     # Shift+F10 on the selected card) opens the menu as a popover too.
     page.request.post("/api/tasks", data={"title": "Water plants", "start_date": day(3)})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    page.goto("/page/main/tasks?view=open&group=none")
     page.mouse.move(0, 0)
     expect(card(page, "Water plants").locator(".task-menu-btn")).to_be_visible()
     title = card(page, "Water plants").locator(".task-title")
@@ -443,8 +443,8 @@ def test_edit_modal_save_reachable_on_phone(new_page, wiki):
     # A short window (e.g. phone with the keyboard open): the form must scroll.
     phone = new_page(viewport={"width": 360, "height": 460}, has_touch=True, is_mobile=True)
     phone.request.post("/api/tasks", data={"title": "Weekly review", "rec_type": "weekly"})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    phone.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    phone.goto("/page/main/tasks?view=open&group=none")
     modal = open_editor(phone)
     save = modal.get_by_role("button", name="Save")
     # The action bar sticks to the bottom: Save is on screen without scrolling.
@@ -511,8 +511,8 @@ def test_date_picker_in_modal_stays_on_screen(phone):
 def test_edit_modal_scrolls_on_short_desktop_window(new_page, wiki):
     pg = new_page(viewport={"width": 1280, "height": 560})
     pg.request.post("/api/tasks", data={"title": "Weekly review", "rec_type": "weekly"})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    pg.goto("/page/main/tasks?view=open&group=none")
     c = card(pg, "Weekly review")
     c.dblclick(position={"x": box_of(c)["width"] * 0.6, "y": 12})   # empty space in the card
     modal = pg.locator("#task-edit-modal")
@@ -588,8 +588,8 @@ def test_date_picker_pinned_on_screen_when_it_fits_nowhere(new_page, wiki):
     # Landscape phone: 390px tall — no room above or below a mid-screen chip.
     pg = new_page(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
     pg.request.post("/api/tasks", data={"title": "Water plants", "start_date": day(0)})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    pg.goto("/page/main/tasks?view=open&group=none")
     c = card(pg, "Water plants")
     c.evaluate("el => { document.body.style.paddingBottom = '100vh'; el.scrollIntoView({block: 'center'}); }")
     c.locator(".task-clickable-date[data-field='start_date']").tap()
@@ -663,8 +663,8 @@ def test_touch_drop_on_a_header_does_not_fold_it(new_page, wiki):
     tall = new_page(viewport={"width": 390, "height": 1400}, has_touch=True, is_mobile=True)
     tall.request.post("/api/tasks", data={"title": "Water plants", "start_date": day(0)})
     tall.request.post("/api/tasks", data={"title": "Loose"})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    tall.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    tall.goto("/page/main/tasks?view=open&group=none")
     open_tab(tall, "plan")
     target = tall.locator(".board-day-divider[data-drop-bucket='unplanned']")
     touch_drag(tall, card(tall, "Water plants"), target)
@@ -676,8 +676,8 @@ def test_touch_drop_on_a_header_does_not_fold_it(new_page, wiki):
 def test_touch_drag_to_unplanned_clears_start(new_page, wiki):
     tall = new_page(viewport={"width": 390, "height": 1400}, has_touch=True, is_mobile=True)
     tall.request.post("/api/tasks", data={"title": "Water plants", "start_date": day(0)})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    tall.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    tall.goto("/page/main/tasks?view=open&group=none")
     open_tab(tall, "plan")
     target = tall.locator(".board-day-divider[data-drop-bucket='unplanned']")
     touch_drag(tall, card(tall, "Water plants"), target)
@@ -688,8 +688,8 @@ def test_touch_drag_reorders_all_tab(new_page, wiki):
     pg = new_page(**TOUCH_PHONE)
     ids = [pg.request.post("/api/tasks", data={"title": t}).json()["id"] for t in ("One", "Two", "Three")]
     rank(pg, ids)
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    pg.goto("/page/main/tasks?view=open&group=none")
     open_tab(pg, "open")
     send = touch_drag(pg, card(pg, "Three"), card(pg, "One"), release=False, at=0.25)
     # Mid-drag: a chip with the title follows the finger, a line marks where
@@ -718,8 +718,8 @@ def test_touch_drop_in_the_gap_between_cards_lands_at_the_line(new_page, wiki):
     pg = new_page(**TOUCH_PHONE)
     ids = [pg.request.post("/api/tasks", data={"title": t}).json()["id"] for t in ("Alpha", "Bravo", "Charlie")]
     rank(pg, ids)
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    pg.goto("/page/main/tasks?view=open&group=none")
     open_tab(pg, "open")
     alpha, bravo = box_of(card(pg, "Alpha")), box_of(card(pg, "Bravo"))
     gap = (alpha["y"] + alpha["height"] + bravo["y"]) / 2
@@ -824,8 +824,8 @@ def test_touch_press_turns_off_native_drag(new_page, wiki):
     pg = new_page(**TOUCH_PHONE)
     ids = [pg.request.post("/api/tasks", data={"title": t}).json()["id"] for t in ("One", "Two")]
     rank(pg, ids)
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    pg.goto("/page/main/tasks?view=open&group=none")
     open_tab(pg, "open")
     one = card(pg, "One")
     assert one.evaluate("el => el.draggable")
@@ -843,7 +843,7 @@ def test_touch_drag_reorders_focus(new_page, wiki):
     pg = new_page(**TOUCH_PHONE)
     for t in ("Alpha", "Bravo", "Charlie"):
         pg.request.post("/api/tasks", data={"title": t, "start_date": day(0)})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     pg.goto("/tasks?view=today")
     order = lambda: sorted(tasks_by_title(pg), key=lambda t: tasks_by_title(pg)[t]["sort_order"])
     assert order() == ["Charlie", "Bravo", "Alpha"]

@@ -252,8 +252,8 @@ def test_a_composition_is_one_step(page, wiki):
 
 def undo_mine_editor(page, wiki, text=""):
     """The page editor on a page holding text, the caret at its end."""
-    wiki.write("notes", "# Notes\n\n" + text)
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n" + text)
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     editor.click()
     page.keyboard.press("Control+End")

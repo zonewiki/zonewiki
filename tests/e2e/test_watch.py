@@ -25,29 +25,29 @@ def bobs_change(wiki, slug, text):
 
 
 def test_watch_a_page_and_see_what_changed(alice, wiki):
-    wiki.write("roadmap", "# Roadmap\n\nQ1.\n")
+    wiki.write("main/roadmap", "# Roadmap\n\nQ1.\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    alice.goto("/page/roadmap")
+    alice.goto("/page/main/roadmap")
     dot = alice.locator(".top-updates-count")
     expect(dot).to_be_hidden()
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Watch", exact=True).click()
-    alice.wait_for_url("**/page/roadmap")
+    alice.wait_for_url("**/page/main/roadmap")
     wait_ready(alice)
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Unwatch")).to_be_visible()
     alice.keyboard.press("Escape")
     # bob changes it: on another page the bell has the number, and Updates the page.
     bobs_change(wiki, "roadmap", "# Roadmap\n\nQ1 and Q2.\n")
-    alice.goto("/page/index")
+    alice.goto("/page/main/index")
     expect(dot).to_have_text("1")
     alice.locator(".top-updates").click()
     wait_ready(alice)                     # a link followed: the menu opens once the page's script is there
     row = alice.locator(".updates-watch")
     expect(row.locator(".updates-row-page")).to_have_text(["Roadmap"])
     expect(row.locator(".updates-row-what")).to_have_text("bob changed it")
-    expect(row.get_by_role("link", name="What changed")).to_have_attribute("href", re.compile(r"^/diff/roadmap/[0-9a-f]{7}$"))
+    expect(row.get_by_role("link", name="What changed")).to_have_attribute("href", re.compile(r"^/diff/main/roadmap/[0-9a-f]{7}$"))
     # The menu's Watched pages has every change to what she watches, and no count of its own.
     alice.locator(".top-user").click()
     entry = alice.get_by_role("menuitem", name="Watched pages")
@@ -61,7 +61,7 @@ def test_watch_a_page_and_see_what_changed(alice, wiki):
     expect(alice.locator(".changes-watching")).to_contain_text("You watch 1 thing")
     # What the change did reads it: no dot, no mark.
     row.get_by_role("link", name="roadmap").click()
-    alice.wait_for_url("**/diff/roadmap/**")
+    alice.wait_for_url("**/diff/main/roadmap/**")
     wait_ready(alice)
     expect(dot).to_be_hidden()
     alice.goto("/changes?watched=1")
