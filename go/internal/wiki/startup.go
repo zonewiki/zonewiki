@@ -227,16 +227,18 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	}
 }
 
-// finishSequences: where the wiki has several stores, the sequences an
+// finishSequences: where the wiki has several stores, or is kept in
+// space stores (place.SpaceStores, with one key too: the stores listed
+// now needn't be those a sequence was written with), the sequences an
 // earlier run left open finished forward (store.FinishSequences), under
 // the page writes' lock (held) and then the task files', as a sequence
-// lands; with one store none was ever written, and nothing is looked at.
-// The stores are asked of the page store (HistoryKeys), which opens it
+// lands; with the one store of a wiki kept whole none was ever written,
+// and nothing is looked at. The stores are asked of the page store (HistoryKeys), which opens it
 // for FinishSequences to read the parts' files through. An error where
 // the open sequences can't be listed: the start stops (a loss left
 // pending unsaid would keep a moved page at its old place).
 func (wk *Wiki) finishSequences(shared.PagesHeld) error {
-	if len(wk.Access.HistoryKeys()) < 2 {
+	if len(wk.Access.HistoryKeys()) < 2 && wk.Store.Layout() != place.SpaceStores {
 		return nil
 	}
 	wk.Access.TaskFiles.Lock()
