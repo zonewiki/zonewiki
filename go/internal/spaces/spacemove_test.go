@@ -7,15 +7,17 @@ package spaces
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -326,21 +328,24 @@ func TestSpaceMoveStopsFinishedByAStart(t *testing.T) {
 	}
 }
 
-// A reload of the settings running beside the move neither hangs nor
-// is lost (the move takes ReloadMu above the task lock): both end.
-func TestSpaceMoveBesideAReload(t *testing.T) {
-	wk := spaceMoveWiki(t)
-	var wg sync.WaitGroup
+// spaceMoveBeside: Make private of dev run while beside runs in a loop
+// until it ends; both must end within 30 seconds (no lock taken out of
+// order: design N1), and the move succeed.
+func spaceMoveBeside(t *testing.T, wk *spacesTestWiki, beside func(i int) error) {
+	t.Helper()
 	done := make(chan struct{})
-	wg.Add(1)
+	besideErr := make(chan error, 1)
 	go func() {
-		defer wg.Done()
-		for {
+		for i := 0; ; i++ {
 			select {
 			case <-done:
+				besideErr <- nil
 				return
 			default:
-				wk.TakeSpacesNow()
+			}
+			if err := beside(i); err != nil {
+				besideErr <- err
+				return
 			}
 		}
 	}()
@@ -349,11 +354,56 @@ func TestSpaceMoveBesideAReload(t *testing.T) {
 	select {
 	case err := <-errc:
 		close(done)
-		wg.Wait()
 		if err != nil {
 			t.Fatal(err)
 		}
 	case <-time.After(30 * time.Second):
-		t.Fatal("the move beside a reload hangs")
+		t.Fatal("the move beside the loop hangs")
+	}
+	select {
+	case err := <-besideErr:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the loop beside the move hangs")
+	}
+}
+
+// A reload of the spaces' files running beside the move, each time with
+// a space's file changed past Zonewiki (so the reload puts settings in
+// effect, its SettingsTaken under the task lock), neither hangs nor is
+// lost: the move takes ReloadMu above the task lock, as the reload does.
+func TestSpaceMoveBesideAReload(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	other := wk.StatePath(people.SpaceFilesDir, "other")
+	spaceMoveBeside(t, wk, func(i int) error {
+		if err := os.WriteFile(other, []byte(fmt.Sprintf("title = Other %d\nmembers = bob:owns\n", i)), 0o600); err != nil {
+			return err
+		}
+		wk.TakeSpacesNow()
+		return nil
+	})
+}
+
+// A task write that makes bob's store (his first task, its store made
+// on its first write under the task lock, CommitMu and the settings
+// lock) beside the move neither hangs nor fails (design N1's order).
+func TestSpaceMoveBesideAStoreMade(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	before := spaceMoveListed(t, wk)
+	written := false
+	spaceMoveBeside(t, wk, func(int) error {
+		if written {
+			return nil
+		}
+		written = true
+		data := jsonobj.Obj{}
+		data.Set("title", "oil")
+		_, err := wk.Tasks.CreateTask(access.AsUser("bob"), data, commitwords.TaskCreated.Say())
+		return err
+	})
+	if after := spaceMoveListed(t, wk); !slices.ContainsFunc(after, func(k string) bool { return strings.HasPrefix(k, "~/bob") && !slices.Contains(before, k) }) {
+		t.Errorf("bob's task made no store: %v, before %v", after, before)
 	}
 }
