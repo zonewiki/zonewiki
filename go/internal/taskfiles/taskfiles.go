@@ -51,12 +51,12 @@ const DirName = "_tasks"
 // rather than overwriting it with a partial list.
 var ErrCorrupt = errors.New("task storage temporarily unavailable, please retry")
 
-// Store is a wiki's task files. Its fields are set once, before use.
 // PartWords: what each store's part of a write landed across stores
 // says, by the part's store (Land's in): the words that store's readers
 // may read; nil: the write's message in every part.
 type PartWords func(storage.StoreKey) string
 
+// Store is a wiki's task files. Its fields are set once, before use.
 type Store struct {
 	// Root: the wiki's folder, where the store writes (until its writes
 	// land through the store: the storage plan's B6.3b2a).

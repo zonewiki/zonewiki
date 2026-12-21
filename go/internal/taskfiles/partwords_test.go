@@ -85,3 +85,33 @@ func TestAMadeInPartAnswerCommitsTheRegistryWithItsPartWords(t *testing.T) {
 		t.Errorf("the registry's landing told %v", in != nil)
 	}
 }
+
+// A move whose carry is refused before anything moves commits the
+// registry alone (landTasks) with the write's PartWords.
+func TestACarryRefusedBeforeAnythingMovedCommitsTheRegistryWithItsPartWords(t *testing.T) {
+	f := newStore(t, "alice")
+	f.Groups = func(asker.Asker) []string { return []string{"garden", "yard"} }
+	open, closed := partSeed()
+	f.write(t, "alice", open, closed, "Make")
+	f.put(t, "_tasks/lists.json", "[]\n")
+	unlisted := errors.New("the folder can't all be listed")
+	f.Carry = func([]Moved) ([]storage.Write, []storage.Expect, error) { return nil, nil, unlisted }
+	heard := partWordsHeard(f, nil)
+	alice := asker.User("alice")
+	f.Lock()
+	active, closedNow, err := f.ReadForWriteLocked(alice)
+	if err == nil {
+		for _, x := range active {
+			if x.ID == "o1" {
+				x.Owner = garden
+				x.List = "beds"
+			}
+		}
+		err = f.WriteBothSaidLocked(alice, active, closedNow, "Delete list #secret", partWordsSay, filepath.Join(f.root, "_tasks", "lists.json"))
+	}
+	f.Unlock()
+	in := heard["_tasks/lists.json"]
+	if !errors.Is(err, unlisted) || in == nil || in("elsewhere") != "Change tasks" {
+		t.Errorf("refused: %v; the registry's landing told %v", err, in != nil)
+	}
+}
