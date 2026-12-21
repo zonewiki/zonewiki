@@ -14,12 +14,8 @@
 // completed when the word is done).
 import { Extension, Plugin, PluginKey, Suggestion } from '../../vendor/tiptap/tiptap.js';
 import { sharingOn } from '../actions.js';
-import { emojiMatches, loadWikiPages, mentionMatches, newPageOffers, onWikiPages, pageMatches, taskAcMatches }
+import { emojiMatches, loadWikiPages, mentionMatches, newPageOffers, onWikiPages, pageLabel, pageMatches, taskAcMatches }
   from '../completion.js';
-import { SPACES, USER_MARK } from '../layout.js';
-
-// A page of a group's folder, spaces/<group>/…, built from layout.js.
-const groupPageRE = new RegExp(`^${SPACES}/[^${USER_MARK}/][^/]*/`);
 
 const KEY = new PluginKey('zvComplete');
 // A transaction that only asks the completion to look again.
@@ -180,7 +176,7 @@ function itemsFor(c, where, recheck) {
     : c.kind === 'mention' ? mentionMatches(where.page || '', c.query, recheck)
     : newPageOffers(c.query, pageMatches(c.query, where), where);
   return list.map(m => (typeof m === 'string'
-    ? { value: m, label: groupPageRE.test(m) ? `👥 ${m}` : m } : m));
+    ? { value: m, label: pageLabel(m) } : m));
 }
 
 // The content a pick puts in place of what was typed.

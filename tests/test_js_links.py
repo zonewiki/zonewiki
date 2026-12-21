@@ -158,10 +158,21 @@ def test_new_page_offers_write_each_page_as_linked_from_its_space():
     spaced = offers_6b4("spaces", pages, "Idea", ["dev/notes", "main/other"], "dev/x")
     assert spaced[0]["value"] == "idea|Idea" and spaced[0]["meta"] == "dev/idea"
     assert spaced[1]["value"] == "/main/idea|Idea"
-    assert spaced[2] == {"value": "notes", "label": "dev/notes"}
+    assert spaced[2] == {"value": "notes", "label": "👥 dev/notes"}
     assert spaced[3]["value"] == "/main/other"
     # The main space offers no new page of its own; an existing one isn't offered.
     assert offers_6b4("spaces", ["main/x"], "x", ["main/x"], "main/x") == [{"value": "x", "label": "main/x"}]
+
+
+def test_a_made_spaces_page_is_marked_where_it_is_offered():
+    # 👥: others read it. Every made space's page, in each way it is offered;
+    # never the main space's, a personal nor a private space's, one called as
+    # a made space included.
+    rels = ["dev/x", "a-1/y/z", "main/x", "main/dev/x", "~/alice/home/x", "~/alice/dev/x"]
+    marked = ["👥 dev/x", "👥 a-1/y/z", *rels[2:]]
+    assert completion_fix1("spaces", [], f"out({json.dumps(rels)}.map(C.pageLabel));") == marked
+    assert [o["label"] for o in offers_6b4("spaces", rels, "", rels, "~/alice/home/n")] == marked
+    assert completion_fix1("one", [], "out(['spaces/dev/x', 'dev/x', 'spaces/~/alice/x'].map(C.pageLabel));") == ["👥 spaces/dev/x", "dev/x", "spaces/~/alice/x"]
 
 
 def test_every_preview_names_the_page_it_renders_for():

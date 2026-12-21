@@ -163,7 +163,7 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     expect(items).to_have_text([re.compile("^New page for @dev: secret"), re.compile("^New shared page: secret"),
                                 "👥 dev/secretroadmap", "main/secretplans"])
     alice.keyboard.press("Enter")
-    page_editor(alice).expect_text(re.compile(r"\[\[dev/secret\|secret\]\]"))
+    page_editor(alice).expect_text(re.compile(r"\[\[secret\|secret\]\]"))
     alice.goto("/edit/main/notes")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")

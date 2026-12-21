@@ -2,9 +2,8 @@ import { sharingOn } from './actions.js';
 import { ONE_STORE, fromNowhere, fromPage, inUserFolder, layoutOf, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
 import { MAIN_SPACE, SPACES, USER_MARK } from './layout.js';
 
-// The folders spaces/… as regexps, built from layout.js.
+// The folder spaces/… as a regexp, built from layout.js.
 const nameInSpacesRE = new RegExp(`^[/]|^${SPACES}/`, 'i');
-const groupPageRE = new RegExp(`^${SPACES}/[^${USER_MARK}/][^/]*/`);
 
 // ── Link completion ───────────────────────────────────────────────────────────
 // In a text field, `[[` offers pages, `[[task:` open tasks (with
@@ -200,8 +199,17 @@ function linkValues(items, where) {
   return items.flatMap(m => {
     if (typeof m !== 'string') return [m];
     const link = linkFor(f, '', m);
-    return link ? [{ value: link, label: m }] : [];
+    return link ? [{ value: link, label: pageLabel(m) }] : [];
   });
+}
+
+// A page (its rel) as it is offered: a made space's with 👥 before it, for
+// others read it (the server's list marks the same: access.MarkedAs); the
+// main space's and a private space's as they are. Which it is the page's
+// layout says (mdtext.js spaceFolderOf, inUserFolder).
+export function pageLabel(rel) {
+  const layout = layoutOf(document.body?.dataset);
+  return spaceFolderOf(layout, rel) && !inUserFolder(layout, rel) ? `👥 ${rel}` : rel;
 }
 
 function newPageRels(q, found, where) {
@@ -397,11 +405,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       item.className = 'wikilink-ac-item' + (i === index ? ' selected' : '');
       const value = typeof m === 'string' ? m : m.value;
       item.dataset.value = value;
-      item.textContent = typeof m === 'string' ? m : m.label;
-      // A page of a group: its mark before the slug.
-      if (typeof m === 'string' && mode !== 'emoji' && mode !== 'task' && mode !== 'mention' && groupPageRE.test(m)) {
-        item.textContent = `👥 ${m}`;
-      }
+      item.textContent = typeof m === 'string' ? pageLabel(m) : m.label;
       if (m.meta) {
         const meta = document.createElement('span');
         meta.className = 'wikilink-ac-meta';
