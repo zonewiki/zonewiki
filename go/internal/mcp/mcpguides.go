@@ -330,11 +330,15 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	// disk: whether another user's private folder, a group's they aren't
 	// in, or a folder outside the wiki is there is none of their business:
 	// the name gate asks of the folder's probe page, and one in a place
-	// user doesn't see is refused as NotYours, before the store is asked.
+	// user doesn't see is refused as NotYours refuses that page, the
+	// folder quoted in its place, before the store is asked. (NotYours of
+	// the folder itself would call a store's root no one's under
+	// SpaceStores, where a store's root is no page's name.)
 	if folder != "" {
-		switch tl.wk.Access.NameFor(user, folder+"/page") {
+		probe := folder + "/page"
+		switch tl.wk.Access.NameFor(user, probe) {
 		case access.NameUnseen:
-			return "", ToolErr(tl.NotYours(folder, user))
+			return "", ToolErr(strconv.Quote(folder) + strings.TrimPrefix(tl.NotYours(probe, user), strconv.Quote(probe)))
 		case access.NameRefused, access.NameUnkept:
 			return "", ToolErr(strconv.Quote(folder) + " is no page or folder of this wiki")
 		}

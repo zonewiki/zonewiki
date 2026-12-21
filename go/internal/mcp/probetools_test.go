@@ -30,7 +30,10 @@ const probeToolsFolder = "main/pinfold"
 // store, asked at all three, is spacedToolsRows' own.)
 var probeToolsInto = []spacedToolsRow{
 	{"rename_page", func(a spacedToolsAim) map[string]any {
-		return map[string]any{"slug": probetest.Page, "new_slug": a.Folder + "/renamed"}
+		return map[string]any{"slug": probeToolsFolder + "/leaf", "new_slug": a.Folder + "/renamed"}
+	}},
+	{"rename_page", func(a spacedToolsAim) map[string]any {
+		return map[string]any{"slug": probeToolsFolder + "/leaf", "new_slug": a.Folder}
 	}},
 	{"rename_page", func(a spacedToolsAim) map[string]any {
 		return map[string]any{"slug": probeToolsFolder + "/", "new_slug": a.Folder + "/moved"}
@@ -48,7 +51,7 @@ var probeToolsInto = []spacedToolsRow{
 
 // probeToolsWiki: ProbeWiki with a store for bob's home too, holding his
 // note probeToolsNote, so that file_note has a note of his to file, and a
-// page in probeToolsFolder for rename_page to move, its
+// page in probeToolsFolder for rename_page to move (the page and its folder), its
 // search index made; and what its store is asked of the probe's places,
 // taken by each ask.
 func probeToolsWiki(t *testing.T) (*wiki.Wiki, *probeToolsAsked) {

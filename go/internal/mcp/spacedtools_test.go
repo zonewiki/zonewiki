@@ -51,6 +51,8 @@ var spacedToolsRows = []spacedToolsRow{
 	{"history", func(a spacedToolsAim) map[string]any { return map[string]any{"version": a.At} }},
 	{"zone_help", func(a spacedToolsAim) map[string]any { return map[string]any{"query": a.Word} }},
 	{"read_guides", func(a spacedToolsAim) map[string]any { return map[string]any{"slug": a.Rel} }},
+	{"read_guides", func(a spacedToolsAim) map[string]any { return map[string]any{"slug": a.Folder} }},
+	{"read_guides", func(a spacedToolsAim) map[string]any { return map[string]any{"slug": a.Folder + "/"} }},
 	{"read_file", func(a spacedToolsAim) map[string]any { return map[string]any{"url": "/uploads/" + a.Addr + "/x.png"} }},
 	{"read_file", func(a spacedToolsAim) map[string]any { return map[string]any{"url": "_assets/x.png", "page": a.Rel} }},
 	{"write_page", func(a spacedToolsAim) map[string]any {
@@ -273,7 +275,7 @@ func TestSpacedToolsAnswerAsTheirOneStoreTwin(t *testing.T) {
 			}
 			for _, at := range ask.places {
 				args := row.args(spacedAims[at])
-				if _, under := args["under"]; under && at == "main" {
+				if _, under := args["under"]; (under || row.tool == "read_guides" && strings.Trim(args["slug"].(string), "/") == spacedAims[at].Folder) && at == "main" {
 					spacedToolsUnderMain(t, spacedWk, row, spacedAims[at], ask.who, unseen, files[spacedWk])
 					continue
 				}
@@ -295,8 +297,9 @@ func TestSpacedToolsAnswerAsTheirOneStoreTwin(t *testing.T) {
 	}
 }
 
-// spacedToolsUnderMain: row's ask under main's folder, which has no twin
-// (under OneStore it is the whole wiki), asked of the spaced wiki alone:
+// spacedToolsUnderMain: row's ask under main's folder (or of its
+// guides), which has no twin (under OneStore it is the whole wiki), asked
+// of the spaced wiki alone:
 // asked by who doesn't see main, it tells none of unseen's words and
 // changes no file.
 func spacedToolsUnderMain(t *testing.T, wk *wiki.Wiki, row spacedToolsRow, a spacedToolsAim, who asker.Asker, unseen []string, files map[string]string) {
