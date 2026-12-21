@@ -318,6 +318,7 @@ var storageReadsToday = map[string]int{
 	"formatswitch.go formatRun.syncStage":                     2, // the stage's folders walked and synced before the tombstone
 	"formatswitch.go formatRun.writeJournalStep":              1, // the journal written, its step moved on
 	"formatswitch.go formatThere":                             1, // whether a rename's source or target is there (Lstat)
+	"formatswitch.go formatMadeFolders":                       1, // a rename's source that holds only folders MkdirAll made (walked)
 	"commands.go openConfig":                                  3, // OtherStoreError: the other store's files looked for, as the start does
 	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                          1,

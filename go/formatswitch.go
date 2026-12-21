@@ -320,16 +320,34 @@ func (r *formatRun) switchRename(rs []formatRename, i int) error {
 
 // formatRefilled: the source of rename i is what a later rename of rs
 // put there (its target, or a folder above it), that rename done: its
-// source gone. Renames run in order, so rename i was done before it.
+// source gone; or, that rename not yet done, folders alone that its
+// MkdirAll made above its target before a kill (formatMadeFolders).
+// Renames run in order, so rename i was done before it.
 func (r *formatRun) formatRefilled(rs []formatRename, i int) bool {
 	for _, later := range rs[i+1:] {
 		if later.To != rs[i].From && !strings.HasPrefix(later.To, rs[i].From+"/") {
 			continue
 		}
 		there, err := formatThere(filepath.Join(r.data, filepath.FromSlash(later.From)))
+		if err == nil && there && later.To != rs[i].From {
+			return formatMadeFolders(filepath.Join(r.data, filepath.FromSlash(rs[i].From)))
+		}
 		return err == nil && !there
 	}
 	return false
+}
+
+// formatMadeFolders: p is a folder holding nothing but folders (none of
+// the wiki's files, nothing a rename moved): what MkdirAll made. False
+// where that can't be told.
+func formatMadeFolders(p string) bool {
+	err := filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			return fs.ErrExist
+		}
+		return err
+	})
+	return err == nil
 }
 
 // formatThere: whether p is there (Lstat: a link is, whatever it points

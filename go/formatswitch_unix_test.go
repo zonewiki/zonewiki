@@ -486,3 +486,28 @@ func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
 		formatFrameSame(t, before, formatStageSnapshot(t, lost))
 	}
 }
+
+// A kill between a rename's MkdirAll and its rename leaves the folder
+// made where an earlier rename's source was ("~", archived, then
+// "~/alice" made for a staged "~/alice/home"): the resume takes the
+// earlier rename as done (the folder empty, made by the later one) and
+// finishes the later one, rather than stop on "both there" every time.
+func TestFormatResumeAfterFolderMadeForALaterRename(t *testing.T) {
+	dir := t.TempDir()
+	rs := []formatRename{{"~", ".zone/archive/format-3/tree/~"}, {".zone/format/new/~/alice/home", "~/alice/home"}}
+	for _, rel := range []string{".zone/archive/format-3/tree/~/x", ".zone/format/new/~/alice/home/a.md"} {
+		formatFrameWrite(t, dir, rel, "x")
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "~/alice"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	r := &formatRun{data: dir}
+	for i := range rs {
+		if err := r.switchRename(rs, i); err != nil {
+			t.Fatalf("rename %d: %v", i, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "~/alice/home/a.md")); err != nil {
+		t.Error(err)
+	}
+}
