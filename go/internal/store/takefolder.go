@@ -175,8 +175,8 @@ func formatMissing(data, at string, err error) error {
 		return fmt.Errorf("%s has no %s, and %s in it can't be looked at (%v), so whether it is a wiki kept in a "+
 			"repository per space can't be told: make it readable", data, FormatFileName, at, err)
 	}
-	return fmt.Errorf("%s has no %s, but %s in it is a store of a wiki kept in a repository per space: put %s back "+
-		"(git log in main/ has it; it says %d) rather than start the wiki as one store", data, FormatFileName, at, FormatFileName, ReposFormat)
+	return fmt.Errorf("%s has no %s, but %s in it is a store of a wiki kept in a repository per space: write %d into %s "+
+		"rather than start the wiki as one store", data, FormatFileName, at, ReposFormat, FormatFileName)
 }
 
 // StartStores: s put in effect (StartSettings), then the wiki's stores

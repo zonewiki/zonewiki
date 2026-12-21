@@ -42,12 +42,12 @@ func storeFolderWiki(t *testing.T, wk *Wiki, files map[string]string) string {
 func TestTheGitBuildRefusesASQLiteFolder(t *testing.T) {
 	wk := testWiki(t, nil)
 	for _, name := range store.DBFiles() {
-		storeFolderWiki(t, wk, map[string]string{name: "x", store.FormatFileName: "3\n", ".zone/": ""})
+		storeFolderWiki(t, wk, map[string]string{name: "x", store.OldFormatFileName: "3\n", ".zone/": ""})
 		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("a folder holding %s: %v", name, err)
 		}
 	}
-	storeFolderWiki(t, wk, map[string]string{"index.md": "# Home\n", store.FormatFileName: "3\n", ".zone/": ""})
+	storeFolderWiki(t, wk, map[string]string{"index.md": "# Home\n", store.OldFormatFileName: "3\n", ".zone/": ""})
 	if err := wk.folderError(); err != nil {
 		t.Errorf("a git wiki's folder refused: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 			t.Errorf("a folder holding %v: %v", files, err)
 		}
 	}
-	storeFolderWiki(t, wk, map[string]string{".zone/": "", "_assets/": "", store.FormatFileName: "3\n",
+	storeFolderWiki(t, wk, map[string]string{".zone/": "", "_assets/": "", store.OldFormatFileName: "3\n",
 		store.DBName: "db", store.DBName + "-wal": "wal", store.DBName + "-shm": "shm"})
 	if err := wk.folderError(); err != nil {
 		t.Errorf("a SQLite wiki's folder refused: %v", err)
@@ -101,7 +101,7 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 // (store.FormatCutOffIn).
 func TestStartRefusesAFormatCutOff(t *testing.T) {
 	wk := testWiki(t, nil)
-	moved := map[string]string{".zone/archive/format-3/git/": "", ".zone/archive/format-3/tree/index.md": "# Home\n", ".zone/format/new/": ""}
+	moved := map[string]string{".zone/archive/format-3/git/": "", ".zone/archive/format-3/tree/index.md": "# Home\n", ".zone/format-stage/new/": ""}
 	for _, c := range []struct{ name, format, journal string }{
 		{"switch", "4\n", `{"step":"switch"}`},
 		{"tombstone lost, switch", "3\n", `{"step":"switch"}`},
@@ -109,6 +109,9 @@ func TestStartRefusesAFormatCutOff(t *testing.T) {
 		{"journal lost", "4\n", ""},
 	} {
 		files := map[string]string{store.FormatFileName: c.format}
+		if c.format != "4\n" { // the tombstone lost: the old root file says the old format
+			files = map[string]string{store.OldFormatFileName: c.format}
+		}
 		for k, v := range moved {
 			files[k] = v
 		}
@@ -133,7 +136,7 @@ func TestStartRefusesATombstoneLostBesideTheArchive(t *testing.T) {
 	for _, format := range []string{"", "3\n"} {
 		files := maps.Clone(spaces)
 		if format != "" {
-			files[store.FormatFileName] = format
+			files[store.OldFormatFileName] = format
 		}
 		storeFolderWiki(t, wk, files)
 		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "write 4 into "+store.FormatFileName) {
@@ -147,7 +150,7 @@ func TestStartRefusesATombstoneLostBesideTheArchive(t *testing.T) {
 	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "can't be looked for") {
 		t.Errorf("archive unreadable: %v", err)
 	}
-	storeFolderWiki(t, wk, map[string]string{store.FormatFileName: "3\n", "a.md": "# A\n"})
+	storeFolderWiki(t, wk, map[string]string{store.OldFormatFileName: "3\n", "a.md": "# A\n"})
 	if err := wk.folderError(); err != nil {
 		t.Errorf("no archive: %v", err)
 	}

@@ -1,5 +1,6 @@
-// The format of the wiki's files, in .zone-format at its root (The data
-// format in docs/spec/deployment.md).
+// The format of the wiki's files, in .zone/format (The data format in
+// docs/spec/deployment.md); a wiki in format 3 or older has it in
+// .zone-format at its root.
 
 package store
 
@@ -56,42 +57,90 @@ const ReposFormat = 4
 // from there (SpacesFormat, or WikiFormat at a reload).
 const FirstFormat = 1
 
-// FormatFileName: the file at the wiki's root that says which format its
-// files are in. It is in git, beside the files it speaks for: a revert, a
-// pull or a checkout moves it along with them, which .zone/ (out of git)
-// wouldn't; a backup or a copy of the folder has it either way.
-const FormatFileName = ".zone-format"
+// FormatFileName: the file that says which format the wiki's files are
+// in, as its path in the wiki's folder (words, never joined: FormatPathIn
+// says where it is). In .zone, which is in no repository: from format 4
+// the root is none, and a Zonewiki that knows no format 4 finds no
+// format file at the root, which it would read as an older wiki's
+// (Zonewiki 0.9 refuses .zone/format for that reason).
+const FormatFileName = ".zone/format"
+
+// OldFormatFileName: the root file in which a wiki in format 3 or older
+// says its format (in git, beside the files it speaks for), read where
+// FormatFileName isn't there (ReadFormatIn); never written. The format's
+// switch moves it into the archive with the rest of the old root.
+const OldFormatFileName = ".zone-format"
 
 // FormatPath: the wiki's format file (FormatFileName) in its folder.
 func (st *Store) FormatPath() string { return FormatPathIn(st.Cfg.Data) }
 
 // FormatPathIn: the format file (FormatFileName) of the wiki in the
 // folder dir, the one place that says where it is.
-func FormatPathIn(dir string) string { return filepath.Join(dir, FormatFileName) }
+func FormatPathIn(dir string) string { return filepath.Join(StateDirIn(dir), "format") }
 
 // formatRE: what the file says, a number (and a newline).
 var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)
 
-// ReadWikiFormat: the format the wiki's files are in; 0 for a wiki without
-// .zone-format (a new one), which a start notes (NoteFormat). An error for a file that says anything but a number.
-func (st *Store) ReadWikiFormat() (int, error) { return ReadFormatFile(st.FormatPath()) }
+// ReadWikiFormat: the format the wiki's files are in (ReadFormatIn); 0
+// for a wiki without a format file (a new one).
+func (st *Store) ReadWikiFormat() (int, error) { return ReadFormatIn(st.Cfg.Data) }
 
-// ReadFormatFile: ReadWikiFormat of the file at path (an import reads the
-// one of the wiki it is putting together: transfer.go).
-func ReadFormatFile(path string) (int, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
+// ReadFormatIn: the format of the wiki in the folder dir: its format
+// file's (FormatPathIn), else an older wiki's root OldFormatFileName,
+// else 0. An error for a file that says anything but a number or can't
+// be read, and where the two can't be told apart: both there saying
+// different formats (the format's switch between its tombstone and its
+// renames, which ReadFormatProgress reads by its journal), or the root
+// file saying format 4 or more, which only a Zonewiki built before the
+// file moved wrote: moved by hand, not by the start, so nothing decides
+// for the owner which of two files is the wiki's.
+func ReadFormatIn(dir string) (int, error) { return readFormatIn(dir, false) }
+
+// readFormatIn: ReadFormatIn; switching where a format's journal is
+// beside it, whose switch writes the tombstone before it moves the old
+// root file away: the tombstone decides.
+func readFormatIn(dir string, switching bool) (int, error) {
+	if fi, err := os.Lstat(FormatPathIn(dir)); err == nil && fi.IsDir() {
+		return 0, fmt.Errorf("%s is a folder: the stage of a format Zonewiki 0.9 began and didn't finish, which kept it "+
+			"there; finish that format with Zonewiki 0.9 (zonewiki format) or remove the folder", FormatFileName)
 	}
+	n, there, err := readFormatFile(FormatPathIn(dir))
 	if err != nil {
 		return 0, err
 	}
+	old, oldThere, err := readFormatFile(filepath.Join(dir, OldFormatFileName))
+	switch {
+	case err != nil:
+		return 0, fmt.Errorf("%s: %v", OldFormatFileName, err)
+	case there && oldThere && old != n && !switching:
+		return 0, fmt.Errorf("%s and %s are both there and both say a format (%d and %d), so which one the wiki is in "+
+			"can't be told: remove the one that is wrong", FormatFileName, OldFormatFileName, n, old)
+	case there:
+		return n, nil
+	case oldThere && old >= ReposFormat:
+		return 0, fmt.Errorf("%s says format %d, which a Zonewiki built before the format file moved to %s wrote: "+
+			"move it there (mv %s %s) and start again", OldFormatFileName, old, FormatFileName, OldFormatFileName, FormatFileName)
+	}
+	return old, nil
+}
+
+// readFormatFile: the number in the format file at path, whether it is
+// there, and an error where it can't be read or says anything but a
+// number.
+func readFormatFile(path string) (int, bool, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
 	s := strings.TrimSpace(string(b))
 	if !formatRE.MatchString(s) {
-		return 0, fmt.Errorf("it says %q, not a number", s)
+		return 0, true, fmt.Errorf("it says %q, not a number", s)
 	}
 	n, err := strconv.Atoi(s)
-	return n, err
+	return n, true, err
 }
 
 // CheckWikiFormat: the wiki's format, or why Zonewiki won't start on it: a
@@ -102,44 +151,12 @@ func (st *Store) CheckWikiFormat() (int, error) {
 	n, err := st.ReadWikiFormat()
 	if err != nil {
 		return 0, fmt.Errorf("%s can't be read (%v). It says which format the wiki's files are in: take it back "+
-			"from the history (git checkout -- %s) or, if no newer Zonewiki ran on this wiki, remove it, and Zonewiki writes "+
-			"it again", FormatFileName, err, FormatFileName)
+			"from a backup or, if no newer Zonewiki ran on this wiki, write the format into it again", FormatFileName, err)
 	}
 	if n > WikiFormat {
-		return 0, st.newerFormatAdvice(fmt.Sprintf("format %d (%s)", n, FormatFileName))
+		return 0, newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), WikiFormat)
 	}
 	return n, nil
-}
-
-// newerFormatAdvice: CheckWikiFormat's refusal of a newer format (its files
-// in what), with the way back the folder has: the commits that raised the format
-// reverted, in the root's repository; without one, beside the archive
-// this Zonewiki's zonewiki format --unserved leaves (FormatArchiveDirName),
-// the way back from that format (deployment.md's Going back); without
-// either (a newer Zonewiki's archive imported, which keeps a repository
-// per space), that archive imported with the newer Zonewiki. A root or
-// an archive that can't be looked at gets err alone.
-func (st *Store) newerFormatAdvice(what string) error {
-	err := newerFormatError(what, WikiFormat)
-	root, gitErr := history.HasGitDir(st.Cfg.Data)
-	if gitErr != nil {
-		return err
-	}
-	if root {
-		return fmt.Errorf("%w, or revert the commits that raised %s, newest first (git log -- %s)", err, FormatFileName, FormatFileName)
-	}
-	archive := filepath.Join(StateDirIn(st.Cfg.Data), filepath.FromSlash(FormatArchiveDirName))
-	switch _, aErr := os.Lstat(archive); {
-	case aErr == nil:
-		return fmt.Errorf("the wiki's files are in %s, a format this release (%s) doesn't serve; it knows format %d and "+
-			"would misread them. There is no repository at the root, so no commit to revert: zonewiki format switched this "+
-			"folder and keeps the old wiki in %s. To go back, restore the snapshot taken before the format, or, without one, "+
-			"undo the renames its about.json lists, by hand (Going back in docs/spec/deployment.md)", what, Version, WikiFormat, archive)
-	case !errors.Is(aErr, fs.ErrNotExist):
-		return err
-	}
-	return fmt.Errorf("%w. There is no repository at the root, so no commit to revert: a newer Zonewiki's archive "+
-		"imported into this folder makes one like it; import that archive with the newer Zonewiki into an empty folder", err)
 }
 
 // newerFormatError: the words of a wiki a newer Zonewiki wrote, its files
@@ -237,7 +254,7 @@ func (st *Store) spaceReposError() error {
 		FormatFileName, ReposFormat)
 }
 
-// DropFormatTemps: at start, before anything writes .zone-format, the
+// DropFormatTemps: at start, before anything writes the format file, the
 // temp files of its writes that a kill or a crash cut off (atomicfile)
 // are taken away, each said in the log: never in place, they are no part
 // of the wiki, and nothing commits them.
@@ -247,20 +264,24 @@ func (st *Store) DropFormatTemps() {
 	}
 }
 
-// WriteWikiFormat writes format n into .zone-format and returns its path,
-// for the commit of the step that took the wiki there.
+// WriteWikiFormat writes format n into the format file and returns its
+// path, for the commit of the step that took the wiki there.
 func (st *Store) WriteWikiFormat(n int) (string, error) {
-	path := st.FormatPath()
-	return path, WriteFormatFile(path, n)
+	return st.FormatPath(), WriteFormatIn(st.Cfg.Data, n)
 }
 
-// WriteFormatFile: WriteWikiFormat into the file at path (an import
-// writes the one of the wiki it is putting together: transfer.go).
-func WriteFormatFile(path string, n int) error {
-	return atomicfile.WriteDurable(path, strconv.Itoa(n)+"\n", 0)
+// WriteFormatIn: WriteWikiFormat into the format file of the wiki in the
+// folder dir, .zone made where it isn't there yet (an import writes the
+// one of the wiki it is putting together, the format's switch its
+// tombstone).
+func WriteFormatIn(dir string, n int) error {
+	if err := os.MkdirAll(StateDirIn(dir), 0o777); err != nil {
+		return err
+	}
+	return atomicfile.WriteDurable(FormatPathIn(dir), strconv.Itoa(n)+"\n", 0)
 }
 
-// NoteFormat: the wiki's files say format n from now on (.zone-format),
+// NoteFormat: the wiki's files say format n from now on (the format file),
 // in a commit of its own by Zonewiki (the git store's alone): a file that can't be written is an
 // error, a commit that fails isn't (the file decides; the next commit of
 // it takes it). For the start of a new wiki not named yet (FirstFormat),

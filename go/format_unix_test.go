@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -42,7 +43,7 @@ func formatFrameWiki(t *testing.T) (string, func(string) string) {
 	if code := spaceMain(wiki.NewWiki(), []string{"add", "dev", "+alice:owns"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Fatal("space add dev")
 	}
-	for rel, text := range map[string]string{"a.md": "# A\n", "spaces/dev/b.md": "# B\n", ".gitignore": ".zone/\n", store.FormatFileName: "3\n"} {
+	for rel, text := range map[string]string{"a.md": "# A\n", "spaces/dev/b.md": "# B\n", ".gitignore": ".zone/\n", store.OldFormatFileName: "3\n"} {
 		formatFrameWrite(t, dir, rel, text)
 	}
 	formatFrameGit(t, dir, "init", "-q")
@@ -61,6 +62,22 @@ func formatFrameWrite(t *testing.T, dir, rel, text string) {
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// formatFrameFormat: the frame's wiki says format text where a wiki in
+// it does: a number below 4, or none, in the old root file
+// (store.OldFormatFileName), as Zonewiki 0.9 writes it; 4 or more in
+// .zone/format, the root file gone, as the switch leaves it.
+func formatFrameFormat(t *testing.T, dir, text string) {
+	t.Helper()
+	if n, err := strconv.Atoi(strings.TrimSpace(text)); err != nil || n < store.ReposFormat {
+		formatFrameWrite(t, dir, store.OldFormatFileName, text)
+		return
+	}
+	if err := os.Remove(filepath.Join(dir, store.OldFormatFileName)); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	formatFrameWrite(t, dir, store.FormatFileName, text)
 }
 
 // formatFrameGit runs git in dir, without its automatic maintenance: after
@@ -224,12 +241,12 @@ func TestFormatRefusesEachReason(t *testing.T) {
 			t.Cleanup(func() { lock.Close() })
 		}, nil, nil},
 		{"sqlite's database", "store", func(t *testing.T, dir string) { formatFrameWrite(t, dir, store.DBName, "") }, nil, nil},
-		{"format 2", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, store.FormatFileName, "2\n") }, nil, nil},
-		{"format 5", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, store.FormatFileName, "5\n") }, nil, nil},
-		{"format unreadable", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, store.FormatFileName, "three\n") }, nil, nil},
+		{"format 2", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "2\n") }, nil, nil},
+		{"format 5", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "5\n") }, nil, nil},
+		{"format unreadable", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "three\n") }, nil, nil},
 		{"0.8's journal", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/spaces-move.json", "{}") }, nil, nil},
 		{"format 4 cut off", "format", func(t *testing.T, dir string) {
-			formatFrameWrite(t, dir, store.FormatFileName, "4\n")
+			formatFrameFormat(t, dir, "4\n")
 			formatFrameWrite(t, dir, ".zone/format.json", `{"step":"switch"}`)
 		}, nil, nil},
 		{"journal unreadable", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/format.json", `{`) }, nil, nil},
@@ -386,11 +403,11 @@ func TestFormatAdvisesTheTombstoneBesideTheArchive(t *testing.T) {
 	for _, format := range []string{"", "3\n"} {
 		dir, getenv := formatFrameWiki(t)
 		if format == "" {
-			if err := os.Remove(filepath.Join(dir, store.FormatFileName)); err != nil {
+			if err := os.Remove(filepath.Join(dir, store.OldFormatFileName)); err != nil {
 				t.Fatal(err)
 			}
 		} else {
-			formatFrameWrite(t, dir, store.FormatFileName, format)
+			formatFrameFormat(t, dir, format)
 		}
 		formatFrameWrite(t, dir, ".zone/archive/format-3/git/HEAD", "ref: refs/heads/main\n")
 		code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
@@ -565,7 +582,7 @@ func TestFormatStatusJSON(t *testing.T) {
 		t.Errorf("a stage beside the archive: exit %d, want 5 as the start refuses: %s", code, errs)
 	}
 	newer, getenv := formatFrameWiki(t)
-	formatFrameWrite(t, newer, store.FormatFileName, "5\n")
+	formatFrameFormat(t, newer, "5\n")
 	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "newer Zonewiki") {
 		t.Errorf("format 5: exit %d, want 5 as the start refuses: %s", code, errs)
 	}
@@ -575,7 +592,7 @@ func TestFormatStatusJSON(t *testing.T) {
 // 0, said so, nothing else checked.
 func TestFormatAlreadyFourExitsZero(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
-	formatFrameWrite(t, dir, store.FormatFileName, "4\n")
+	formatFrameFormat(t, dir, "4\n")
 	code, out, errs := formatFrameRun(t, getenv, nil, "--json")
 	if code != 0 || !strings.Contains(out, `"result":"already"`) {
 		t.Errorf("exit %d, %s %s", code, out, errs)

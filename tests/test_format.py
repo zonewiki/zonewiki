@@ -205,7 +205,9 @@ def format_nth_in(nth, prefix):
 
 
 def format_is(wiki):
-    return (wiki / ".zone-format").read_text()
+    """The wiki's format file: .zone/format, else an older wiki's root .zone-format."""
+    now = wiki / ".zone/format"
+    return (now if now.is_file() else wiki / ".zone-format").read_text()
 
 
 def test_format_whole_wiki(wiki):
@@ -299,7 +301,7 @@ def test_format_abort_before_switch_restores(wiki, format_faultpoints, monkeypat
     git_was = [format_git(wiki, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))]
     cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory,
                          lambda copy, at: (copy / ".zone/format.json").exists() and format_is(copy) == "3\n"
-                         and (copy / ".zone/format").exists())
+                         and (copy / ".zone/format-stage").exists())
     code, out, err = format_cmd("--abort")
     assert code == 0 and "aborted" in out, (out, err)
     assert format_files(cut) == pristine

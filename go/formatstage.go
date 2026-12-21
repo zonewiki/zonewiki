@@ -1,6 +1,6 @@
 // zonewiki format's stage (design-6c section 4, P1 to P5): the commit of
 // what was left uncommitted, the journal, the new wiki built as a copy
-// under .zone/format (each space's files, their links rewritten, as a git
+// under .zone/format-stage (each space's files, their links rewritten, as a git
 // repository with its first commit; the new .zone state files) and its
 // check against the old head. Until P5 nothing live changes but P1's
 // commit: a stop (a signal, --max-time, an error) removes the stage and
@@ -85,7 +85,7 @@ type formatLinkLeft struct {
 // formatLinksShown: how many left links the summary names.
 const formatLinksShown = 50
 
-// stageDir: the stage's folder (.zone/format: new/<key> each space's
+// stageDir: the stage's folder (.zone/format-stage: new/<key> each space's
 // repository, state/ the new .zone's files), or a path in it.
 func (r *formatRun) stageDir(parts ...string) string {
 	return filepath.Join(append([]string{store.StateDirIn(r.data), store.FormatStageDirName}, parts...)...)
@@ -359,9 +359,9 @@ func (r *formatRun) writeJournal(head string) (formatJournal, error) {
 }
 
 // formatStaysOut: the old head's files no space's repository takes,
-// though the plan places them: the root's format file, the wiki's and
-// the tombstone's (O8: in no repo), kept in the archive's tree.
-func formatStaysOut(rel string) bool { return rel == store.FormatFileName }
+// though the plan places them: the old root's format file
+// (store.OldFormatFileName; O8: in no repo), kept in the archive's tree.
+func formatStaysOut(rel string) bool { return rel == store.OldFormatFileName }
 
 // stageFiles: P3: each of files the plan places copied to its place in
 // the stage (new/<key>/<rest>), a page's links rewritten (reformat.Text),

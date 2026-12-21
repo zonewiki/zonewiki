@@ -18,7 +18,7 @@ In it:
 | Uploads | `_assets/` at the top (a private page's in `spaces/~/<you>/_assets/`, a space's in `spaces/<name>/_assets/`) | The files as uploaded |
 | Tasks | `_tasks/` (your private ones in `spaces/~/<you>/_tasks/`, a space's lists in `spaces/<name>/_tasks/`) | JSON |
 | History | `.git/` | A git repository |
-| The data format | `.zone-format` | A number, in git |
+| The data format | `.zone/format` (a wiki from before Zonewiki 0.10: `.zone-format` at the top) | A number, kept out of git |
 | Zonewiki's own state | `.zone/` | Settings and indexes, kept out of git |
 
 ### Pages and uploads
@@ -58,9 +58,10 @@ The full list is in [What is in .zone/](../spec/deployment.md#what-is-in-zone).
 
 ### The format file
 
-`.zone-format` holds one number: the format the wiki's files are in.
+`.zone/format` holds one number: the format the wiki's files are in.
 Zonewiki reads it when it starts, to know that it can read them, and writes it into a new wiki.
-It is committed with the files, so going back in the history takes it back with them.
+It is in `.zone/`, in no repository: an older Zonewiki finds no format file at the top and refuses the folder rather than misreading it.
+A wiki from before keeps its format in `.zone-format` at the top, committed with its files, until `zonewiki format` moves it.
 Leave it as it is.
 
 A newer Zonewiki that changes how the files are kept brings a wiki up to date at its first start, before it shows anything, in commits of its own.

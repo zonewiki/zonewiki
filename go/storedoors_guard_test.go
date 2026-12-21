@@ -14,15 +14,15 @@ var storeForDoors = []string{
 	// Types a door is handed by the wiki's store, or fills.
 	"Config", "GitResult", "MailConfig", "OpenPart", "OpenSequence", "SpooledMail", "Throttle", "TryOutcome", "UsageDay",
 	// Constants: roles, names of files and folders, a try's outcomes, the usage's form, the version.
-	"AppName", "FormatFileName", "ImportDirName", "ImportedName", "PublicEdit", "PublicView", "SourceURL",
+	"AppName", "FormatFileName", "OldFormatFileName", "ImportDirName", "ImportedName", "PublicEdit", "PublicView", "SourceURL",
 	"TryNeither", "TryRight", "TryWrong", "UsageDateFormat", "UsageDays", "Version", "Visitor", "WikiFormat",
 	// The format from which a wiki had users (an import's archive says so).
 	"SpacesFormat",
 	// Pure functions, and the errors a held folder or file lock is (constants, told by errors.Is).
-	"Environ", "ErrFolderTaken", "ErrLockTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatFile",
+	"Environ", "ErrFolderTaken", "ErrLockTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatIn",
 	"ServerZone", "StateDirIn", "TrimNewlines", "FormatPathIn",
 	// An import's wiki's format file, written in its stage (no wiki's store yet).
-	"WriteFormatFile",
+	"WriteFormatIn",
 	// Locks of a file (waiting, or not: adopt's) and of the wiki's folder, which main and a transfer take.
 	"LockFile", "LockFileNow", "LockFolder",
 	// How far a format of a stopped wiki's folder got (its format file

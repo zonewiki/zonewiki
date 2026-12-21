@@ -285,7 +285,7 @@ or add the users again with Zonewiki 0.8 and start it once with 0.8, which takes
 It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys, an old `password` or `no-login`: its first-run page could only name it, and that naming is refused for the same history (`HadUsersBefore`).
 Settings with users ask no git here (their naming asks it).
 A new wiki has no such commits and starts, not named yet, with or without a settings file.
-Without a history, that refusal says to copy the wiki again with its hidden files (`.git`, `.zone/`, `.zone-format`) or restore the settings file, or, where it really is a new wiki, to rename or remove the folders: a wiki never named that is run without git and keeps pages in a folder of `spaces/` is refused too, as it can't be told from such a copy.
+Without a history, that refusal says to copy the wiki again with its hidden files (`.git`, `.zone/`, an older wiki's `.zone-format`) or restore the settings file, or, where it really is a new wiki, to rename or remove the folders: a wiki never named that is run without git and keeps pages in a folder of `spaces/` is refused too, as it can't be told from such a copy.
 On the SQLite store (`ZONE_STORE=sqlite`) the history is its versions: a user's or a visitor's version (`anonymous`, only a named wiki has visitors, as on git) refuses, and so does a page or file in a folder of `spaces/`, `private/` or `groups/` as the store lists them (its `Folders`: a page or a file at any depth below), whatever the history holds, as a database loaded from a wiki's files may have no user's version; the refusal says to copy `wiki.db` with `.zone/` and `.zone-format`, or restore the settings file. A history or a listing it can't read refuses too.
 A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say that no user made a commit.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
@@ -1864,7 +1864,7 @@ Its title is Wiki where the file sets none.
 | `anna`, `@family`, `admins` | as in a made space |
 
 A user who is disabled or waits for approval is in it no more than in a made space.
-Its first list is written by the start that makes a wiki new with users (no `.zone-format` yet), by the first user set in the browser (First run in `docs/spec/security.md`) and by `zonewiki user add` of a wiki's first user (`WriteMainSpace`, which leaves a file that is there as it is, one that can't be read too); a wiki that had users before the main space had a list has none until it is written.
+Its first list is written by the start that makes a wiki new with users (no `.zone/format` yet), by the first user set in the browser (First run in `docs/spec/security.md`) and by `zonewiki user add` of a wiki's first user (`WriteMainSpace`, which leaves a file that is there as it is, one that can't be read too); a wiki that had users before the main space had a list has none until it is written.
 
 **Who isn't in it gets from every door what they get for a page that isn't there**: its pages, uploads (`/_assets/…`, `read_file`, an upload for one of its pages), shared task lists and tasks, Changes, history, Deleted Pages, backlinks, mentions and Tell…, watches, search and grep, and a commit message's paths of it.
 `/` leads them to their personal space's home (`/private`).

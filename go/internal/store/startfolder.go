@@ -194,12 +194,6 @@ func (st *Store) mainMissing() error {
 	return nil
 }
 
-// isFormatFile: whether name, of an entry at the wiki's root, is its
-// format file (FormatPath, wherever that keeps it).
-func (st *Store) isFormatFile(name string) bool {
-	return filepath.Join(st.Cfg.Data, name) == st.FormatPath()
-}
-
 // dropStoreTemps: the temp folders in .zone/tmp of stores a stop cut off
 // on their first write (storeTempPrefix: never in place, no one's),
 // removed at the start, under the folder's lock; nothing else there is
@@ -236,8 +230,8 @@ func (st *Store) dropStoreTemps() error {
 // logNoOnes: each entry at the root of a wiki kept in a repository per
 // space that is no store's place (a file, a folder of no space listed),
 // said once in the log: no one's, served by no door, left as it is. The
-// scan said those of noOnes already (repositories no one's); .zone, the
-// format file, the users' folder and the stores' are no such entry.
+// scan said those of noOnes already (repositories no one's); .zone (the
+// format file in it), the users' folder and the stores' are no such entry.
 // Nothing under any other layout; an error where the root can't be
 // listed.
 func (st *Store) logNoOnes(noOnes []string) error {
@@ -255,7 +249,7 @@ func (st *Store) logNoOnes(noOnes []string) error {
 	users, _ := place.SpaceStores.UsersFolder()
 	for _, e := range es {
 		name := e.Name()
-		if name == people.StateDirName || st.isFormatFile(name) || name == users ||
+		if name == people.StateDirName || name == users ||
 			slices.Contains(keys, storage.StoreKey(name)) || slices.Contains(noOnes, name) {
 			continue
 		}

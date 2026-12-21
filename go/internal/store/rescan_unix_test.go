@@ -24,7 +24,7 @@ func TestRescanTakeFolderWindowRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := t.TempDir()
-	for name, text := range map[string]string{"p.md": "# P\n", FormatFileName: "3\n"} {
+	for name, text := range map[string]string{"p.md": "# P\n", OldFormatFileName: "3\n"} {
 		if err := os.WriteFile(filepath.Join(next, name), []byte(text), 0o666); err != nil {
 			t.Fatal(err)
 		}

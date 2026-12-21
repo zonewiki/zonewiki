@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -87,12 +88,12 @@ func formatStageSnapshot(t *testing.T, dir string) map[string]string {
 }
 
 // formatStageRepos: each repository in the stage by its key (its folder
-// under .zone/format/new), with its first commit's sha, author, date and
+// under .zone/format-stage/new), with its first commit's sha, author, date and
 // message, as git log says them.
 func formatStageRepos(t *testing.T, dir string) map[string][]string {
 	t.Helper()
 	repos := map[string][]string{}
-	top := filepath.Join(dir, ".zone", "format", "new")
+	top := filepath.Join(dir, ".zone", store.FormatStageDirName, "new")
 	err := filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.Name() != ".git" {
 			return err
@@ -115,7 +116,7 @@ func formatStageRepos(t *testing.T, dir string) map[string][]string {
 // its head has them.
 func formatStageFiles(t *testing.T, dir, key string) string {
 	t.Helper()
-	out, err := exec.Command("git", "-C", filepath.Join(dir, ".zone", "format", "new", key), "ls-tree", "-r", "--name-only", "HEAD").Output()
+	out, err := exec.Command("git", "-C", filepath.Join(dir, ".zone", store.FormatStageDirName, "new", key), "ls-tree", "-r", "--name-only", "HEAD").Output()
 	if err != nil {
 		t.Fatalf("ls-tree %s: %v", key, err)
 	}
@@ -216,7 +217,7 @@ func TestFormatVerifyAgainstLsFiles(t *testing.T) {
 	before := formatStageSnapshot(t, dir)
 	at := func(step string) error {
 		if step == "repos" {
-			return os.Remove(filepath.Join(dir, ".zone", "format", "new", "dev", "b.md"))
+			return os.Remove(filepath.Join(dir, ".zone", store.FormatStageDirName, "new", "dev", "b.md"))
 		}
 		return nil
 	}
@@ -303,7 +304,7 @@ func TestFormatDryRunStagesAndRemoves(t *testing.T) {
 		}
 		staged = map[string]string{}
 		for _, rel := range []string{"new/main/a.md", "new/dev/b.md", "state/config", "state/format.lock", "state/format.json", "new/main/.zone-format"} {
-			b, err := os.ReadFile(filepath.Join(dir, ".zone", "format", filepath.FromSlash(rel)))
+			b, err := os.ReadFile(filepath.Join(dir, ".zone", store.FormatStageDirName, filepath.FromSlash(rel)))
 			if err == nil {
 				staged[rel] = string(b)
 			}
@@ -356,7 +357,7 @@ func TestFormatTwoFilesToOnePathStop(t *testing.T) {
 		if step != "files" {
 			return nil
 		}
-		formatFrameWrite(t, filepath.Join(dir, ".zone", "format", "new"), "dev/b.md", "# Another B\n")
+		formatFrameWrite(t, filepath.Join(dir, ".zone", store.FormatStageDirName, "new"), "dev/b.md", "# Another B\n")
 		return nil
 	}
 	code, _, errs := formatStageRun(t, getenv, at)
@@ -481,7 +482,7 @@ func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 			_ = cmd.Process.Kill()
 			t.Fatalf("%s: the run didn't reach its step: %q %s", c.step, line, errs.String())
 		}
-		if _, err := os.Stat(filepath.Join(dir, ".zone", "format", "new", "dev")); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, ".zone", store.FormatStageDirName, "new", "dev")); err != nil {
 			t.Errorf("%s: no stage to remove: %v", c.step, err)
 		}
 		_ = cmd.Process.Signal(c.sig)
@@ -513,7 +514,7 @@ func TestFormatStageRewritesTasksAndRegistries(t *testing.T) {
 	atStep := func(step string) error {
 		if step == "verified" {
 			for _, rel := range []string{"tools/_tasks/tasks.json", "main/_tasks/lists.json"} {
-				b, err := os.ReadFile(filepath.Join(dir, ".zone", "format", "new", filepath.FromSlash(rel)))
+				b, err := os.ReadFile(filepath.Join(dir, ".zone", store.FormatStageDirName, "new", filepath.FromSlash(rel)))
 				if err != nil {
 					t.Error(err)
 				}
@@ -575,7 +576,7 @@ func formatStageStateModesUnder(t *testing.T, umask int) {
 	}
 	want["watch/alice.json"] = 0o600                                                    // State writes it, from a 0o644 one
 	want["drafts/alice/dev"], want["drafts/alice/dev/b.json"] = fs.ModeDir|0o700, 0o600 // re-keyed by State
-	state := filepath.Join(dir, ".zone", "format", "state")
+	state := filepath.Join(dir, ".zone", store.FormatStageDirName, "state")
 	got := map[string]fs.FileMode{}
 	atStep := func(step string) error {
 		if step == "verified" {
@@ -612,7 +613,7 @@ func TestFormatStageLeavesNoFolderArchivedEmpty(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".zone/empty/inner"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	state := filepath.Join(dir, ".zone", "format", "state")
+	state := filepath.Join(dir, ".zone", store.FormatStageDirName, "state")
 	atStep := func(step string) error {
 		if step != "verified" {
 			return nil

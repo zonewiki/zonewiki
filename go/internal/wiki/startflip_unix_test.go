@@ -52,11 +52,11 @@ func startFlipSkipNoGit(t *testing.T) {
 
 // A start on a folder whose lock is held (a Zonewiki or a zonewiki
 // format running there) is refused before it writes or drops anything:
-// the cut-off temp file of .zone-format stays, no uploads' folder is
+// the cut-off temp file of .zone/format stays, no uploads' folder is
 // made. With the lock free, the same start drops the temp file.
 func TestStartWritesNothingBeforeLock(t *testing.T) {
 	startFlipSkipNoGit(t)
-	temp := "..zone-format.tmp-1"
+	temp := ".zone/.format.tmp-1"
 	dir := startFlipFolder(t, map[string]string{store.FormatFileName: "4\n", temp: "4", "main/.git": ""})
 	lock, err := store.LockFolder(dir)
 	if err != nil {
@@ -100,9 +100,9 @@ func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		{"format 3", map[string]string{store.FormatFileName: "3\n", ".git": ""}, "zonewiki format"},
-		{"format 1", map[string]string{store.FormatFileName: "1\n"}, "0.9"},
-		{"format 2", map[string]string{store.FormatFileName: "2\n", ".git": ""}, "0.9"},
+		{"format 3", map[string]string{store.OldFormatFileName: "3\n", ".git": ""}, "zonewiki format"},
+		{"format 1", map[string]string{store.OldFormatFileName: "1\n"}, "0.9"},
+		{"format 2", map[string]string{store.OldFormatFileName: "2\n", ".git": ""}, "0.9"},
 		{"served before the file", map[string]string{".zone/secret_key": "k"}, "0.9"},
 		{"imported before the file", map[string]string{".zone/" + store.ImportedName: ""}, "0.9"},
 		{"repositories, no format file", map[string]string{"main/.git": "", "dev/.git": ""}, "has no " + store.FormatFileName},

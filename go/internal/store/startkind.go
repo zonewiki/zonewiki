@@ -204,7 +204,7 @@ func (st *Store) lostUsers() error {
 			"but %s holds a page, as a named wiki keeps its spaces' and users' pages (%s/) or kept its users' and groups' pages "+
 			"before spaces/ (%s/, %s/): if it is a copy of a named wiki, copy its %s/ and %s with it, or restore %s from a backup",
 			DBName, FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
-			people.StateDirName, FormatFileName, people.ConfigName())
+			people.StateDirName, OldFormatFileName, people.ConfigName())
 	}
 	if there, err := st.anyRepository(); err != nil || there || folder == "" {
 		return err
@@ -214,7 +214,7 @@ func (st *Store) lostUsers() error {
 		"before spaces/ (%s/, %s/): if it is a copy of a named wiki, copy it again with its hidden files (.git, %s/, %s), "+
 		"or restore %s from a backup; if it really is a new wiki, not named yet, rename or remove the folders in %s/, %s/ and %s/",
 		FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
-		people.StateDirName, FormatFileName, people.ConfigName(), spaces, place.FormerUsersFolder(), place.FormerGroupsFolder())
+		people.StateDirName, OldFormatFileName, people.ConfigName(), spaces, place.FormerUsersFolder(), place.FormerGroupsFolder())
 }
 
 // oldFoldersError: why a wiki can't be named while private/ or groups/

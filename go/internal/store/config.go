@@ -390,7 +390,7 @@ func (st *Store) StartFolderError() error {
 }
 
 // NewWikiError: why Zonewiki doesn't make the wiki's folder a wiki without
-// being asked (--init, ZONE_INIT): it isn't one yet (no .zone-format) and
+// being asked (--init, ZONE_INIT): it isn't one yet (no format file) and
 // holds files, which a start would make the wiki's pages and, with git,
 // commit, all of them. That is what a folder of notes wants once, and
 // what a mistyped ZONE_DATA (the home folder, a Documents folder, a
@@ -426,7 +426,7 @@ func (st *Store) NewWikiError() error {
 	return filesWithoutFormatError(st.Cfg.Data, names)
 }
 
-// filesWithoutFormat: what the folder dir, without .zone-format, holds
+// filesWithoutFormat: what the folder dir, without a format file, holds
 // (NewWikiError, FormatRefusalIn): old where it is a wiki from before
 // the file (wikiBeforeFormatFile); else its entries but those a new wiki
 // may have (notNewWikisEntries), a folder's with a slash. An error where
@@ -449,7 +449,7 @@ func filesWithoutFormat(dir string) (old bool, names []string, err error) {
 	return false, names, nil
 }
 
-// wikiBeforeFormatFile: the folder dir, without .zone-format, is a wiki
+// wikiBeforeFormatFile: the folder dir, without a format file, is a wiki
 // from before the file (filesWithoutFormat, InitFolder's initSkipped):
 // one a Zonewiki served (only a start writes .zone/secret_key, SecretKey)
 // or zonewiki import made from an archive of before it (.zone/imported,
@@ -460,13 +460,13 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 		case err == nil:
 			return true, nil
 		case !errors.Is(err, fs.ErrNotExist):
-			return false, fmt.Errorf("%s can't be looked for, to see whether the wiki is from before %s (%v)", path, FormatFileName, err)
+			return false, fmt.Errorf("%s can't be looked for, to see whether the wiki is from before %s (%v)", path, OldFormatFileName, err)
 		}
 	}
 	return false, nil
 }
 
-// filesWithoutFormatError: why the folder dir, without .zone-format but
+// filesWithoutFormatError: why the folder dir, without a format file but
 // holding names (filesWithoutFormat), isn't taken as a wiki: nil where
 // it holds none. Zonewiki's own checkout is told apart; else it may be a
 // folder of notes (--init moves it into main/) or a wiki of an older Zonewiki
@@ -490,7 +490,7 @@ func filesWithoutFormatError(dir string, names []string) error {
 		"start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself "+
 		"and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before %s, "+
 		"start it once with Zonewiki 0.9, then run zonewiki format; else set ZONE_DATA to an empty folder or to your wiki.",
-		dir, shown, FormatFileName, FormatFileName)
+		dir, shown, FormatFileName, OldFormatFileName)
 }
 
 // notNewWikisEntries: the names of the entries of the wiki's folder

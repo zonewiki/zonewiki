@@ -32,7 +32,7 @@ func TestFormatProgress(t *testing.T) {
 				t.Fatal(err)
 			}
 			if c.format != "" {
-				if err := os.WriteFile(filepath.Join(dir, ".zone-format"), []byte(c.format), 0o666); err != nil {
+				if err := os.WriteFile(FormatPathIn(dir), []byte(c.format), 0o666); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -171,11 +171,11 @@ func TestFormatRefusalIn(t *testing.T) {
 		{"new wiki", "", "", false, ""},
 		{"format 3", "3\n", "", false, "files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Back the folder up, then run zonewiki format"},
 		{"format 3 staging", "3\n", "stage", false, "in format 3; this Zonewiki keeps"},
-		{"format 2", "2\n", "", true, "format 2 (.zone-format; 0: none, from before the file), older than zonewiki format takes on: start it once with Zonewiki 0.9"},
-		{"format 1", "1\n", "", false, "format 1 (.zone-format"},
-		{"served before the file", "", "", true, "format 0 (.zone-format; 0: none, from before the file)"},
-		{"imported before the file", "", "imported", false, "format 0 (.zone-format; 0: none, from before the file)"},
-		{"newer", "5\n", "", false, "format 5 (.zone-format), which a newer Zonewiki wrote"},
+		{"format 2", "2\n", "", true, "format 2 (" + OldFormatFileName + "; 0: none, from before the file), older than zonewiki format takes on: start it once with Zonewiki 0.9"},
+		{"format 1", "1\n", "", false, "format 1 (" + OldFormatFileName},
+		{"served before the file", "", "", true, "format 0 (" + OldFormatFileName + "; 0: none, from before the file)"},
+		{"imported before the file", "", "imported", false, "format 0 (" + OldFormatFileName + "; 0: none, from before the file)"},
+		{"newer", "5\n", "", false, "format 5 (" + FormatFileName + "), which a newer Zonewiki wrote"},
 		{"format file unreadable", "four\n", "", false, "how far a format of the wiki got can't be read"},
 		{"cut off", "4\n", "switch", false, "cut off in its switch (format 4, its journal says switch): run zonewiki format again to finish it"},
 	} {
@@ -193,7 +193,8 @@ func TestFormatRefusalIn(t *testing.T) {
 }
 
 // formatRefusalWiki: a wiki's folder for FormatRefusalIn's tests: .zone,
-// the format file saying format ("" none), the journal at step journal
+// the format file saying format ("" none; below 4 an older wiki's root
+// file, OldFormatFileName), the journal at step journal
 // ("" none; ImportedName: an import's file instead), and a session key
 // where key.
 func formatRefusalWiki(t *testing.T, format, journal string, key bool) string {
@@ -201,8 +202,12 @@ func formatRefusalWiki(t *testing.T, format, journal string, key bool) string {
 	dir := t.TempDir()
 	zone := filepath.Join(dir, ".zone")
 	files := map[string]string{}
-	if format != "" {
-		files[filepath.Join(dir, FormatFileName)] = format
+	switch {
+	case format == "":
+	case format < "4":
+		files[filepath.Join(dir, OldFormatFileName)] = format
+	default:
+		files[FormatPathIn(dir)] = format
 	}
 	switch journal {
 	case "":
@@ -237,7 +242,7 @@ func TestFilesWithoutFormatUnreadable(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(zone, "secret_key")); !os.IsPermission(err) {
 		t.Skip("a folder without permissions can still be looked into (root)")
 	}
-	if old, names, err := filesWithoutFormat(dir); err == nil || old || names != nil || !strings.Contains(err.Error(), "can't be looked for, to see whether the wiki is from before .zone-format") {
+	if old, names, err := filesWithoutFormat(dir); err == nil || old || names != nil || !strings.Contains(err.Error(), "can't be looked for, to see whether the wiki is from before "+OldFormatFileName) {
 		t.Errorf("filesWithoutFormat = %v, %v, %v; want an error", old, names, err)
 	}
 }
@@ -326,5 +331,84 @@ func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
 	}
 	if err := FormatRefusalIn(dir); err != nil {
 		t.Errorf("FormatRefusalIn on .zone and .git alone = %v, want nil", err)
+	}
+}
+
+// The format file's two places: .zone/format (FormatPathIn), and the root
+// .zone-format of a wiki in format 3 or older (OldFormatFileName), read
+// where the new one isn't there. A root file that says 4 or more (only a
+// build from before the move wrote one) and two files that disagree are
+// refused, never read as one of them; two that disagree are the switch's
+// own between its tombstone and its renames, read by the journal beside them.
+func TestReadFormatInPlaces(t *testing.T) {
+	for _, c := range []struct {
+		name, now, old, journal string
+		want                    int
+		refused                 string
+	}{
+		{"none", "", "", "", 0, ""},
+		{"format 4", "4\n", "", "", 4, ""},
+		{"an old wiki's root file", "", "3\n", "", 3, ""},
+		{"a root file of format 4", "", "4\n", "", 0, "mv .zone-format .zone/format"},
+		{"a root file newer still", "", "5\n", "", 0, "mv .zone-format .zone/format"},
+		{"both, disagreeing", "4\n", "3\n", "", 0, "both say"},
+		{"both, the same", "4\n", "4\n", "", 4, ""},
+		{"both, mid-switch", "4\n", "3\n", `{"step":"switch"}`, 4, ""},
+		{"the root file unreadable", "", "three\n", "", 0, "not a number"},
+		{"0.9's stage left there", "stage", "3\n", "", 0, "finish that format with Zonewiki 0.9"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(StateDirIn(dir), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for path, body := range map[string]string{FormatPathIn(dir): c.now, filepath.Join(dir, OldFormatFileName): c.old,
+				filepath.Join(StateDirIn(dir), FormatJournalName): c.journal} {
+				if body == "" {
+					continue
+				}
+				if body == "stage" { // 0.9's stage folder, where the format file is now
+					if err := os.MkdirAll(filepath.Join(path, "new"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				}
+				if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p, err := ReadFormatProgress(dir)
+			got := p.Format
+			if c.journal == "" {
+				got, err = ReadFormatIn(dir)
+			}
+			if c.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), c.refused) {
+					t.Errorf("read = %d, %v; want refused with %q", got, err, c.refused)
+				}
+				if rerr := FormatRefusalIn(dir); rerr == nil {
+					t.Errorf("FormatRefusalIn = nil, want refused")
+				}
+				return
+			}
+			if err != nil || got != c.want {
+				t.Errorf("read = %d, %v; want %d", got, err, c.want)
+			}
+		})
+	}
+}
+
+// WriteFormatIn writes .zone/format, making .zone where it isn't there
+// yet, and nothing at the root.
+func TestWriteFormatInMakesZone(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteFormatIn(dir, ReposFormat); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, ".zone", "format")); err != nil || string(b) != "4\n" {
+		t.Errorf(".zone/format = %q, %v; want 4", b, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".zone-format")); !os.IsNotExist(err) {
+		t.Errorf("root .zone-format: %v, want none", err)
 	}
 }

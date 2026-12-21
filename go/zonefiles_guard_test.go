@@ -268,7 +268,7 @@ var zoneFileElsewhere = map[string]struct {
 	"format.go formatRun.checkOlderStep":               {1, "0.8's journal (spaces-move.json, wiki's) looked for in a stopped wiki, which the format refuses as the start does (cutOffMove), no Wiki made"},
 	"format.go formatRun.checkAside":                   {1, "gitstore's .zone/aside looked at in a stopped wiki for kept-<n>, as the start's sweep (sweepAsides)"},
 	"format.go formatRun.checkDevice":                  {1, ".zone itself, whether on the root's mount: no file of it"},
-	"formatstage.go formatRun.stageDir":                {1, "the format's own stage (.zone/format), on a stopped wiki with no Wiki made"},
+	"formatstage.go formatRun.stageDir":                {1, "the format's own stage (.zone/format-stage), on a stopped wiki with no Wiki made"},
 	"formatstage.go formatRun.journalPath":             {1, "the format's own journal (format.json), as store.ReadFormatProgress reads it"},
 	"formatswitch.go formatRun.zonePath":               {1, "the format's switch on a stopped wiki, no Wiki made: the old .zone listed, its entries moved to the archive, the staged ones into it"},
 	"formatstage.go formatRun.stage":                   {1, "the old .zone handed whole to reformat.State, which carries its files into the stage"},

@@ -19,6 +19,7 @@ import (
 
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -72,14 +73,14 @@ func TestFormatLastChangeEqualsBefore(t *testing.T) {
 		if step != "verified" {
 			return nil
 		}
-		staged, err = os.Stat(filepath.Join(dir, ".zone", "format", "new", "main", "a.md"))
+		staged, err = os.Stat(filepath.Join(dir, ".zone", store.FormatStageDirName, "new", "main", "a.md"))
 		for key := range want {
-			b, err := os.ReadFile(filepath.Join(dir, ".zone", "format", "state", history.LastChangeDir, filepath.FromSlash(key)+".json"))
+			b, err := os.ReadFile(filepath.Join(dir, ".zone", store.FormatStageDirName, "state", history.LastChangeDir, filepath.FromSlash(key)+".json"))
 			if err != nil {
 				t.Errorf("%s: %v", key, err)
 				continue
 			}
-			if st, err := os.Stat(filepath.Join(dir, ".zone", "format", "state", history.LastChangeDir, filepath.FromSlash(key)+".json")); err != nil || st.Mode().Perm()&0o077 != 0 {
+			if st, err := os.Stat(filepath.Join(dir, ".zone", store.FormatStageDirName, "state", history.LastChangeDir, filepath.FromSlash(key)+".json")); err != nil || st.Mode().Perm()&0o077 != 0 {
 				t.Errorf("%s: %v %v: names and addresses for Zonewiki's user alone", key, st, err)
 			}
 			var table history.LastChangeTable
@@ -88,7 +89,7 @@ func TestFormatLastChangeEqualsBefore(t *testing.T) {
 			}
 			got[key] = table.Pages
 			// Bound to the first commit the stage gave the space's repository.
-			repo := filepath.Join(dir, ".zone", "format", "new", filepath.FromSlash(key))
+			repo := filepath.Join(dir, ".zone", store.FormatStageDirName, "new", filepath.FromSlash(key))
 			if out, err := exec.Command("git", "-C", repo, "rev-list", "--max-parents=0", "HEAD").Output(); err != nil || table.Root == "" || strings.TrimSpace(string(out)) != table.Root {
 				t.Errorf("%s: the table's first commit %q, its repository's %q (%v)", key, table.Root, out, err)
 			}

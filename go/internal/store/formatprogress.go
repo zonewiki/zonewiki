@@ -1,5 +1,5 @@
 // How far the format of a wiki's folder got (design-6c sections 6.3 and
-// 9): the number in its root .zone-format and the step its journal says.
+// 9): the number in its format file and the step its journal says.
 // What zonewiki format --status prints, and what a start asks after 6e.
 
 package store
@@ -27,7 +27,7 @@ const (
 	FormatJournalDone   = "done"
 )
 
-// FormatProgress: the wiki's format (its root .zone-format, 0 where there is
+// FormatProgress: the wiki's format (ReadFormatIn, 0 where there is
 // none) and the step of the format's journal (FormatJournalNone where there is
 // none), as zonewiki format --status --json prints them.
 type FormatProgress struct {
@@ -39,28 +39,39 @@ type FormatProgress struct {
 // where the format file or the journal can't be read, or the journal
 // names no step it knows: never read as "no format there".
 func ReadFormatProgress(dir string) (FormatProgress, error) {
-	n, err := ReadFormatFile(FormatPathIn(dir))
+	step, err := readFormatJournal(dir)
+	if err != nil {
+		return FormatProgress{}, err
+	}
+	n, err := readFormatIn(dir, step != FormatJournalNone)
 	if err != nil {
 		return FormatProgress{}, fmt.Errorf("%s can't be read: %w", FormatFileName, err)
 	}
+	return FormatProgress{Format: n, Journal: step}, nil
+}
+
+// readFormatJournal: the step the format's journal in dir's .zone says,
+// FormatJournalNone where there is none; an error where it can't be read
+// or names no step this Zonewiki knows.
+func readFormatJournal(dir string) (string, error) {
 	journal := filepath.Join(StateDirIn(dir), FormatJournalName)
 	b, err := os.ReadFile(journal)
 	if errors.Is(err, fs.ErrNotExist) {
-		return FormatProgress{Format: n, Journal: FormatJournalNone}, nil
+		return FormatJournalNone, nil
 	}
 	if err != nil {
-		return FormatProgress{}, err
+		return "", err
 	}
 	var j struct {
 		Step string `json:"step"`
 	}
 	if err := json.Unmarshal(b, &j); err != nil {
-		return FormatProgress{}, fmt.Errorf("%s can't be read: %w", journal, err)
+		return "", fmt.Errorf("%s can't be read: %w", journal, err)
 	}
 	if !slices.Contains([]string{FormatJournalStage, FormatJournalSwitch, FormatJournalDone}, j.Step) {
-		return FormatProgress{}, fmt.Errorf("%s names no step this Zonewiki knows (%q)", journal, j.Step)
+		return "", fmt.Errorf("%s names no step this Zonewiki knows (%q)", journal, j.Step)
 	}
-	return FormatProgress{Format: n, Journal: j.Step}, nil
+	return j.Step, nil
 }
 
 // FormatCutOffIn: why the wiki in dir is cut off in a format's switch, which
@@ -154,16 +165,16 @@ func newerFormat(n int) error {
 }
 
 // formatTooOld: FormatRefusalIn's words for a wiki in format n, below
-// TabsFormat (0: served before .zone-format), which zonewiki format
+// TabsFormat (0: served before the format file), which zonewiki format
 // doesn't take on: Zonewiki 0.9 takes it to TabsFormat first.
 func formatTooOld(n int) error {
 	return fmt.Errorf("this wiki's files are in format %d (%s; 0: none, from before the file), older than zonewiki format takes on: start it once with Zonewiki 0.9, which takes it to format %d, then run zonewiki format and start again",
-		n, FormatFileName, TabsFormat)
+		n, OldFormatFileName, TabsFormat)
 }
 
-// FormatStageDirName: the stage's own folder in .zone (format/), which
-// StateKept never keeps.
-const FormatStageDirName = "format"
+// FormatStageDirName: the stage's own folder in .zone (format-stage/,
+// beside the format file), which StateKept never keeps.
+const FormatStageDirName = "format-stage"
 
 // FormatArchiveDirName: where in .zone the switch keeps the wiki as it
 // was in format 3 (TabsFormat): its .git, its other root entries and its

@@ -289,7 +289,7 @@ func (st *Store) OtherStoreError() error {
 	for _, e := range entries {
 		name := e.Name()
 		switch {
-		case slices.Contains(DBFiles(), name), name == people.StateDirName && e.IsDir(), name == FormatFileName:
+		case slices.Contains(DBFiles(), name), name == people.StateDirName && e.IsDir(), name == OldFormatFileName:
 			continue
 		case name == "_assets" && e.IsDir():
 			files, err := os.ReadDir(filepath.Join(data, name))

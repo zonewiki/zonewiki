@@ -1067,7 +1067,7 @@ func (r *importRun) writeState() error {
 	if r.perSpace() {
 		// Its format (archiveFormat) is the one of a store per space: its
 		// root, where the file is, is in no repository the archive holds.
-		if err := store.WriteFormatFile(filepath.Join(r.wiki, store.FormatFileName), r.format); err != nil {
+		if err := store.WriteFormatIn(r.wiki, r.format); err != nil {
 			return err
 		}
 	} else if err := r.checkFormat(); err != nil {
@@ -1107,7 +1107,7 @@ func (r *importRun) writeState() error {
 // format file in its repository: one a newer Zonewiki wrote is refused,
 // and so is one other than the archive's list says (archiveFormat).
 func (r *importRun) checkFormat() error {
-	format, err := store.ReadFormatFile(filepath.Join(r.wiki, store.FormatFileName))
+	format, err := store.ReadFormatIn(r.wiki)
 	if err != nil {
 		return fmt.Errorf("the archive's %s can't be read (%v).", store.FormatFileName, err)
 	}
@@ -1168,15 +1168,15 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 	return nil
 }
 
-// moveOrder: the order the stage's entries are moved into place in. The
-// format file first: an import run again over what a failure while
+// moveOrder: the order the stage's entries are moved into place in. Its
+// .zone first, which holds the format file: an import run again over what a failure while
 // moving left takes the folder by it (TakeFolder), where repositories a
 // space without it are a folder refused. The top's repository last.
 func moveOrder(entries []os.DirEntry) []string {
 	names, last := []string{}, []string{}
 	for _, e := range entries {
 		switch e.Name() {
-		case store.FormatFileName:
+		case people.StateDirName:
 			names = append([]string{e.Name()}, names...)
 		case ".git":
 			last = append(last, e.Name())

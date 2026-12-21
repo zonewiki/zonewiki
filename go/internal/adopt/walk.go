@@ -125,7 +125,7 @@ func treeWord(rel string, d fs.DirEntry) string {
 // the store keeps (.zone as any file system reads it: storage's
 // CleanRel).
 func keptAtTop(name string) bool {
-	return strings.EqualFold(name, taskfiles.DirName) || strings.EqualFold(name, store.FormatFileName) ||
+	return strings.EqualFold(name, taskfiles.DirName) || strings.EqualFold(name, store.OldFormatFileName) ||
 		!storage.NameRules{BelowTop: true}.CleanRel(name)
 }
 

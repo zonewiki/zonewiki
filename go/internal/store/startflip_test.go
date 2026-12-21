@@ -377,7 +377,7 @@ func TestStartNoOnesEntryLogged(t *testing.T) {
 			t.Errorf("%s said %d times in %q, want once", name, n, log)
 		}
 	}
-	for _, name := range []string{"main", ".zone", FormatFileName} {
+	for _, name := range []string{"main", ".zone"} {
 		if strings.Contains(log, filepath.Join(st.Cfg.Data, name)+" ") {
 			t.Errorf("%s said in %q", name, log)
 		}

@@ -139,7 +139,7 @@ func formatSwitchFormatted(t *testing.T, dir string) {
 			t.Errorf("%s: %v", rel, err)
 		}
 	}
-	for _, rel := range []string{".zone/format", ".zone/format.json", ".zone/index", ".zone/tmp", "a.md", "spaces", ".git"} {
+	for _, rel := range []string{".zone/format-stage", ".zone/format.json", ".zone/index", ".zone/tmp", "a.md", "spaces", ".git"} {
 		if _, err := os.Lstat(filepath.Join(dir, rel)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s is still there (%v)", rel, err)
 		}
@@ -201,9 +201,8 @@ func formatSwitchLastChange(t *testing.T, dir string) {
 // Nothing of the old wiki is deleted: each of its files is in the
 // archive, its bytes the same (by hash): its tree's under tree/, its
 // .zone's under state/, its .git's under git/ (git's own files there,
-// as git left them); but the search index, the run's locks and the
-// format file, which the tombstone replaces (its old text is in the
-// archived history).
+// as git left them), the old root's format file with its tree; but the
+// search index and the run's locks.
 func TestFormatNothingDeletedArchiveByHash(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
 	before := formatStageSnapshot(t, dir)
@@ -215,7 +214,7 @@ func TestFormatNothingDeletedArchiveByHash(t *testing.T) {
 		rel = filepath.ToSlash(rel)
 		var in string
 		switch {
-		case rel == "." || rel == ".zone" || rel == store.FormatFileName || strings.HasPrefix(rel, ".zone/index"):
+		case rel == "." || rel == ".zone" || strings.HasPrefix(rel, ".zone/index"):
 			continue
 		case rel == ".git" || strings.HasPrefix(rel, ".git/"):
 			in = "git" + strings.TrimPrefix(rel, ".git")
@@ -298,7 +297,7 @@ func TestFormatResumeBothThereStopsOnlyOnForeign(t *testing.T) {
 	formatSwitchFormatted(t, dir)
 
 	dir, getenv = formatSwitchWiki(t, false)
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/format/new/dev")); code != formatExitSwitch {
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/format-stage/new/dev")); code != formatExitSwitch {
 		t.Fatalf("at dev: exit %d: %s", code, errs)
 	}
 	formatFrameWrite(t, dir, "dev/x.md", "someone's\n")
@@ -362,7 +361,7 @@ func TestFormatAbortRefusedAfterSwitch(t *testing.T) {
 		t.Errorf("no journal: exit %d: %s %s", code, out, errs)
 	}
 	formatFrameWrite(t, dir, ".zone/format.json", `{"from":3,"to":4,"step":"stage","at":`+formatStageAt+`}`)
-	formatFrameWrite(t, dir, ".zone/format/new/main/a.md", "x")
+	formatFrameWrite(t, dir, ".zone/format-stage/new/main/a.md", "x")
 	if code, out, errs := formatFrameRun(t, getenv, nil, "--abort"); code != 0 || !strings.Contains(out, "aborted") {
 		t.Errorf("a stage: exit %d: %s %s", code, out, errs)
 	}
@@ -418,7 +417,7 @@ func TestFormatSignalInSwitchFinishes(t *testing.T) {
 		os.Exit(r.main(wiki.NewWiki(), getenv))
 	}
 	dir, _ := formatSwitchWiki(t, false)
-	step := "rename .zone/format/new/dev"
+	step := "rename .zone/format-stage/new/dev"
 	cmd := exec.Command(os.Args[0], "-test.run=^TestFormatSignalInSwitchFinishes$")
 	cmd.Env = append(os.Environ(), formatSwitchSignalEnv+"="+dir+"\n"+step)
 	var errs bytes.Buffer
@@ -561,8 +560,8 @@ func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
 // finishes the later one, rather than stop on "both there" every time.
 func TestFormatResumeAfterFolderMadeForALaterRename(t *testing.T) {
 	dir := t.TempDir()
-	rs := []formatRename{{"~", ".zone/archive/format-3/tree/~"}, {".zone/format/new/~/alice/home", "~/alice/home"}}
-	for _, rel := range []string{".zone/archive/format-3/tree/~/x", ".zone/format/new/~/alice/home/a.md"} {
+	rs := []formatRename{{"~", ".zone/archive/format-3/tree/~"}, {".zone/format-stage/new/~/alice/home", "~/alice/home"}}
+	for _, rel := range []string{".zone/archive/format-3/tree/~/x", ".zone/format-stage/new/~/alice/home/a.md"} {
 		formatFrameWrite(t, dir, rel, "x")
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "~/alice"), 0o777); err != nil {
@@ -623,7 +622,7 @@ func TestFormatResumeRefusesABadJournal(t *testing.T) {
 // "aborted: the wiki is as it was" with the stage still there.
 func TestFormatAbortSaysAStageLeft(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, true)
-	formatFrameWrite(t, dir, ".zone/format/new/main/a.md", "x")
+	formatFrameWrite(t, dir, ".zone/format-stage/new/main/a.md", "x")
 	code, out, errs := formatFrameRun(t, getenv, func(sys *formatSystem) {
 		sys.removeAll = func(string) error { return errors.New("denied by the test") }
 	}, "--abort")

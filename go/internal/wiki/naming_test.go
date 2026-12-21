@@ -18,7 +18,7 @@ import (
 )
 
 // namingWiki: a wiki with git and its first commit, at format (0: no
-// .zone-format), with the user alice where users, without the main
+// format file), with the user alice where users, without the main
 // space's file, and a shared task in no list (as a wiki without users
 // keeps its Inbox's).
 func namingWiki(t *testing.T, format int, users bool) *Wiki {
@@ -40,7 +40,8 @@ func namingWiki(t *testing.T, format int, users bool) *Wiki {
 		t.Fatal(err)
 	}
 	if format != 0 {
-		if _, err := wk.Store.WriteWikiFormat(format); err != nil {
+		// an older wiki's format file: at the root, in git (store.OldFormatFileName)
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, store.OldFormatFileName), []byte(strconv.Itoa(format)+"\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}
 		gitIn(t, wk, "add", "-A")
@@ -227,7 +228,7 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	if _, err := wk.Store.WriteWikiFormat(2); err != nil {
 		t.Fatal(err)
 	}
-	temp := filepath.Join(wk.Store.Cfg.Data, "."+store.FormatFileName+".tmp-7")
+	temp := filepath.Join(filepath.Dir(wk.Store.FormatPath()), "."+filepath.Base(wk.Store.FormatPath())+".tmp-7")
 	if err := os.WriteFile(temp, []byte("2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -395,9 +396,7 @@ func TestNamingAtStartSaysNoshareInSpacesBeforeFormat2(t *testing.T) {
 	if err != nil || kind != store.NameNow {
 		t.Fatalf("the start: %v %v", kind, err)
 	}
-	if err := os.Remove(wk.Store.FormatPath()); err != nil { // a folder in its place: format 2 can't be written
-		t.Fatal(err)
-	}
+	// a folder in the format file's place (format 1's is the root one): format 2 can't be written
 	if err := os.MkdirAll(filepath.Join(wk.Store.FormatPath(), "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}

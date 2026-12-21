@@ -67,8 +67,9 @@ func zoneRel(name ...string) string {
 }
 
 // switchRenames: the switch's renames, in their order: the old .git to
-// the archive (P7); every other root entry but .zone and the format file
-// to the archive's tree (P8); each staged repository to its key (P9);
+// the archive (P7); every other root entry but .zone to the archive's
+// tree (P8), the old root's format file (store.OldFormatFileName) with
+// them, after the tombstone in .zone said format 4; each staged repository to its key (P9);
 // each entry of the old .zone the stage carries over (reformat.StateKept)
 // to the archive's state, then each staged one into .zone (P10).
 func (r *formatRun) switchRenames() ([]formatRename, error) {
@@ -79,7 +80,7 @@ func (r *formatRun) switchRenames() ([]formatRename, error) {
 		return nil, err
 	}
 	for _, e := range root {
-		if n := e.Name(); n != people.StateDirName && n != store.FormatFileName && n != ".git" {
+		if n := e.Name(); n != people.StateDirName && n != ".git" {
 			rs = append(rs, formatRename{n, archive + "/tree/" + n})
 		}
 	}
@@ -130,7 +131,7 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 	if err == nil {
 		err = r.writing(func() error {
 			r.switching.Store(true)
-			if err := atomicfile.WriteDurable(filepath.Join(r.data, store.FormatFileName), fmt.Sprintf("%d\n", store.ReposFormat), 0); err != nil {
+			if err := store.WriteFormatIn(r.data, store.ReposFormat); err != nil {
 				r.switching.Store(false)
 				return formatStop("tombstone", "the format file can't be written (%v)", err)
 			}

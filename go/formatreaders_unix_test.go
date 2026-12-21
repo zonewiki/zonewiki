@@ -105,7 +105,7 @@ func TestFormatRealRunStopsOnReaders(t *testing.T) {
 			t.Errorf("%s is there after a stopped run", rel)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, store.FormatFileName)); string(b) != "3\n" {
+	if b, _ := os.ReadFile(filepath.Join(dir, store.OldFormatFileName)); string(b) != "3\n" {
 		t.Errorf("format file %q, want 3 as it was", b)
 	}
 	if code, out, errs := formatReadersRun(t, getenv, "", "--json"); code != 0 || formatReadersSummary(t, out).Readers != formatReadersSame {

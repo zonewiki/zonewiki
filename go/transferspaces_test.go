@@ -210,7 +210,7 @@ func TestImportThreeRepositoriesRoundTrip(t *testing.T) {
 			t.Errorf("%s: first %q files %q, want %q %q", folder, first, files, wantFirst, wantFiles)
 		}
 	}
-	if n, err := store.ReadFormatFile(filepath.Join(to, store.FormatFileName)); err != nil || n != store.ReposFormat {
+	if n, err := store.ReadFormatIn(to); err != nil || n != store.ReposFormat {
 		t.Errorf("the imported wiki's format: %d %v", n, err)
 	}
 	if _, err := os.Stat(filepath.Join(to, store.ImportDirName)); !os.IsNotExist(err) {
@@ -350,18 +350,18 @@ func TestImportRefusesRepositoryOfAUserNotListed(t *testing.T) {
 	}
 }
 
-// The stage is moved into place with the format file first and the
+// The stage is moved into place with its .zone (the format file in it) first and the
 // top's repository last: a move cut off leaves a folder an import run
 // again takes by its format (TakeFolder), never repositories a space
 // without it, and a wiki kept whole without its repository until the end.
 func TestImportMovesTheFormatFileFirst(t *testing.T) {
 	dir := t.TempDir()
-	transferSpacesWrite(t, dir, map[string]string{".git/HEAD": "", "dev/b.md": "", "main/a.md": "", store.FormatFileName: "4\n", ".zone/x": ""})
+	transferSpacesWrite(t, dir, map[string]string{".git/HEAD": "", ".gitignore": "", "dev/b.md": "", "main/a.md": "", store.FormatFileName: "4\n", ".zone/x": ""})
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := moveOrder(entries), []string{store.FormatFileName, ".zone", "dev", "main", ".git"}; !slices.Equal(got, want) {
+	if got, want := moveOrder(entries), []string{".zone", ".gitignore", "dev", "main", ".git"}; !slices.Equal(got, want) {
 		t.Errorf("moved in the order %q, want %q", got, want)
 	}
 }
@@ -378,7 +378,7 @@ func TestImportAgainOverAMoveCutOff(t *testing.T) {
 	if err := transferSpacesImport(t, file, to, "--unserved"); err != nil {
 		t.Fatalf("an import again over a move cut off: %v", err)
 	}
-	if names := folderNames(t, to); !slices.Equal(names, []string{".zone", store.FormatFileName, "dev", "main", "~"}) {
+	if names := folderNames(t, to); !slices.Equal(names, []string{".zone", "dev", "main", "~"}) {
 		t.Errorf("the folder holds %q", names)
 	}
 }

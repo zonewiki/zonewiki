@@ -42,7 +42,7 @@ func transferFormatWhole(t *testing.T, format int) string {
 	dir := t.TempDir()
 	files := map[string]string{"home.md": "# Home\n"}
 	if format > 0 {
-		files[store.FormatFileName] = strconv.Itoa(format) + "\n"
+		files[store.OldFormatFileName] = strconv.Itoa(format) + "\n"
 	}
 	transferSpacesWrite(t, dir, files)
 	transferSpacesGit(t, dir, "init", "-q", "-b", "main")
@@ -171,7 +171,7 @@ func TestImportOldArchiveLandsFormat3(t *testing.T) {
 	if err := transferSpacesImport(t, old, to); err != nil {
 		t.Fatalf("the import of an old archive: %v", err)
 	}
-	if n, err := store.ReadFormatFile(filepath.Join(to, store.FormatFileName)); err != nil || n != 3 {
+	if n, err := store.ReadFormatIn(to); err != nil || n != 3 {
 		t.Errorf("the landed folder's format: %d %v, want 3", n, err)
 	}
 	if _, err := os.Stat(filepath.Join(to, ".git")); err != nil {
@@ -188,7 +188,7 @@ func TestImportOldArchiveLandsFormat3(t *testing.T) {
 	if err := transferSpacesImport(t, transferFormatArchive(t, transferFormatClones(t, data, folders, nil), folders, 4, list), to, "--unserved"); err != nil {
 		t.Fatalf("the import of a format-2 archive per space: %v", err)
 	}
-	if n, err := store.ReadFormatFile(filepath.Join(to, store.FormatFileName)); err != nil || n != store.ReposFormat {
+	if n, err := store.ReadFormatIn(to); err != nil || n != store.ReposFormat {
 		t.Errorf("the landed folder's format: %d %v, want %d", n, err, store.ReposFormat)
 	}
 }

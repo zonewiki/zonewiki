@@ -5,8 +5,8 @@ commits and UPLOAD_MB MiB of uploads (random bytes, as photos don't
 compress), made in WORK/wiki by git and a start of Zonewiki (ZONE_INIT);
 then `zonewiki format` on it, watched every tenth of a second.
 
-It says the stage's time (the run's start to the tombstone, the root
-.zone-format written as 4), the switch's (the tombstone to the run's
+It says the stage's time (the run's start to the tombstone, its
+.zone/format written as 4), the switch's (the tombstone to the run's
 end), the total, the stage's size at its largest (du, each file's blocks
 counted), the most the file system's free space fell by during the run
 (which a copy sharing extents with its source doesn't cost), the
@@ -213,7 +213,7 @@ class Watch(threading.Thread):
         self.last_du = 0.0
 
     def run(self):
-        fmt = self.wiki / ".zone-format"
+        fmt = self.wiki / ".zone/format"
         while not self.done.is_set():
             self.free_min = min(self.free_min, free(self.wiki))
             if self.tombstone is None:
@@ -223,7 +223,7 @@ class Watch(threading.Thread):
                 except OSError:
                     pass
                 if time.monotonic() - self.last_du > 1:
-                    self.stage_max = max(self.stage_max, du(self.wiki / ".zone/format"))
+                    self.stage_max = max(self.stage_max, du(self.wiki / ".zone/format-stage"))
                     self.last_du = time.monotonic()
             time.sleep(0.1)
 
