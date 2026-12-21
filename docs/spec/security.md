@@ -696,6 +696,13 @@ It writes a value only for the parameters known to carry none; a code, a verifie
 It goes only to stderr, where Zonewiki's other output goes, and no route serves it.
 `tests/test_oauth.py` (`TestOAuthLog`) holds that a whole connect leaves none of its secrets in the log.
 
+## Cloning a space
+
+### Off by default
+
+The setting `clone` (`docs/spec/users.md`) is off unless it is `yes`: a wiki that doesn't set it lets no one clone a space's history, and nothing under `/git/` answers.
+(Nothing reads it yet.)
+
 ## Host and Origin
 
 ### The Host check

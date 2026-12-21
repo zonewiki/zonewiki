@@ -93,6 +93,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `no-login` | An old key (Zonewiki 0.8), ignored whatever its value: a wiki not named yet shows its first-run page all the same (First run, `docs/spec/security.md`). A start logs that it is ignored, and so does a reload that brings it (`WarnNoLoginIgnored`); any write of the file drops it (`SaveConfig`); `config set no-login` is refused | anything (ignored) | — |
 | `mcp-oauth` | `no`: assistants connect with a static token only, not by signing in through the browser (Connecting with OAuth, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | yes |
 | `oauth-log` | A line in Zonewiki's log for each request of an assistant's connect, naming no secret, to see why a client doesn't connect (The OAuth log, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | no |
+| `clone` | Whether a space's history can be cloned read-only over `/git/` by whoever may read the space (Cloning a space, `docs/spec/security.md`); off unless `yes` | `yes`/`no` (as `query-log`) | no |
 | `storage-max` | How much the wiki may hold: past it, nothing new is made (Storage limit, below) | a size (`5GB`) | no limit |
 | `signup-domains` | Sign-up takes only addresses at these domains (Sign-up, below) | domains, comma-separated (`example.org, example.net`), a leading `@` allowed | any address |
 | `signup-role` | The role an account made by sign-up gets | `viewer` or `editor` (never `admin`), any case | `viewer` |

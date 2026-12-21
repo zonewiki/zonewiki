@@ -393,3 +393,45 @@ func TestGroupOwners(t *testing.T) {
 		t.Errorf("an owner that is no user's name: %v", err)
 	}
 }
+
+func TestCloneSettingOffByDefault(t *testing.T) {
+	t.Parallel()
+	f, err := ParseConfig("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := LoadSettings(f); err != nil || s.Clone {
+		t.Errorf("clone is off unless set: %v, %v", s.Clone, err)
+	}
+}
+
+func TestCloneSettingParsesYesNo(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{"clone = yes\n": true, "clone = no\n": false, "clone = 1\n": true, "clone = false\n": false, "clone =\n": false} {
+		f, err := ParseConfig(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s, err := LoadSettings(f); err != nil || s.Clone != want {
+			t.Errorf("%q: %v, %v", text, s.Clone, err)
+		}
+	}
+	f, _ := ParseConfig("clone = sometimes\n")
+	if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "line 1: clone = sometimes isn't yes or no") {
+		t.Errorf("sometimes: %v", err)
+	}
+}
+
+func TestCloneSettingChangeListed(t *testing.T) {
+	t.Parallel()
+	on, _ := ParseConfig("clone = yes\n")
+	off, _ := ParseConfig("")
+	a, _ := LoadSettings(off)
+	b, _ := LoadSettings(on)
+	if got := SettingsChange(a, b); got != "Change settings: clone" {
+		t.Errorf("change: %q", got)
+	}
+	if !slices.Contains(ConfigKeys, "clone") || !slices.Contains(HostKeys, "clone") {
+		t.Error("clone is a known key and the host's: an import leaves it out")
+	}
+}

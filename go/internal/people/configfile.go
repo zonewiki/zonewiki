@@ -82,7 +82,7 @@ func LoadZone(name string) (*time.Location, error) {
 var ConfigKeys = []string{"password", "mcp-token", "mcp-read-token", "hosts", "base-url", "git-remote", "noshare", "locale",
 	"date-format", "timezone", "query-log", "semantic-min-score", "trusted-proxies", "upload-max", "storage-max",
 	"external-content", "notice", "imprint", "privacy", "no-login", "mcp-oauth", "oauth-log", "signup-domains", "signup-role",
-	"signup-approval", "require-email", "listed-spaces", "editor"}
+	"signup-approval", "require-email", "listed-spaces", "editor", "clone"}
 
 // HostKeys: the settings that say where a wiki runs, not what it is: its
 // names, its proxies, its room, its remote, who answers for it, what its
@@ -90,7 +90,7 @@ var ConfigKeys = []string{"password", "mcp-token", "mcp-read-token", "hosts", "b
 // (require-email, which needs the host's mail). An import leaves them in the archive
 // (transfer.go): the host a wiki moves to has its own.
 var HostKeys = []string{"hosts", "base-url", "git-remote", "trusted-proxies", "storage-max", "imprint", "privacy", "oauth-log",
-	"require-email"}
+	"require-email", "clone"}
 
 // UsersOnlyKeys: the settings an import with --users-only still takes,
 // besides the users and the groups: how the wiki reads, which whoever runs
@@ -216,6 +216,7 @@ type Settings struct {
 	SignupApproval   bool                // an account made by sign-up waits for an admin (pending)
 	RequireEmail     bool                // require-email = yes: every account confirms a mail address before it uses the browser (Wiki.NeedsEmail)
 	NoOAuth          bool                // mcp-oauth = no: assistants connect with a static token only (oauth.go)
+	Clone            bool                // clone = yes: a space's history can be cloned read-only over /git/ (off by default)
 	OAuthLog         bool                // oauth-log = yes: a line in the log for each request of an MCP client's connect (oauthlog.go)
 	ListedSpaces     bool                // listed-spaces isn't no: a space its owners mark listed is shown to every user (ListedSpaces)
 	Editor           string              // the editor a page opens in for whoever hasn't chosen: "" (markdown) or EditorVisual
@@ -348,6 +349,7 @@ var settingParsers = []settingParser{
 	{"mcp-oauth", parseMCPOAuth},
 	{"listed-spaces", parseListedSpaces},
 	{"oauth-log", yesNo(func(s *Settings) *bool { return &s.OAuthLog })},
+	{"clone", yesNo(func(s *Settings) *bool { return &s.Clone })},
 	{"git-remote", func(s *Settings, v setting) error { s.GitRemote = v.text; return nil }},
 	{"hosts", parseHosts},
 	{"noshare", parseNoshareSetting},
@@ -948,6 +950,7 @@ func SettingsChange(old, s *Settings) string {
 		{"signup-role", old.SignupRole != s.SignupRole}, {"signup-approval", old.SignupApproval != s.SignupApproval},
 		{"require-email", old.RequireEmail != s.RequireEmail},
 		{"mcp-oauth", old.NoOAuth != s.NoOAuth}, {"oauth-log", old.OAuthLog != s.OAuthLog},
+		{"clone", old.Clone != s.Clone},
 		{"listed-spaces", old.ListedSpaces != s.ListedSpaces},
 		{"editor", old.Editor != s.Editor},
 	} {
