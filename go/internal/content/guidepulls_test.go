@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -15,14 +14,13 @@ import (
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
-// owner:owns), with dana an admin outside it, who owns the space ops (her
-// group's),
-// and the files given (by their paths from the wiki). dana writes the
+// owner:owns), an admin, with dana an admin outside it, who owns the space
+// ops (her group's), and the files given (by their paths from the wiki). dana writes the
 // wiki's guide (main/wiki-guide), as every admin does, but must never make
 // it pull in a page of the main space, main/diary.md among them.
 func pullsWiki(t *testing.T, files map[string]string) *Content {
 	t.Helper()
-	cn, _ := configContent(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
+	cn, _ := configContent(t, entriesUser("owner", "role = admin\n")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, cn, "ops", "members = dana:owns\n")
 	files["main/diary.md"] = "# Diary\n\nsecret\n"
@@ -65,10 +63,12 @@ func wikiFile(cn *Content, rel string) string {
 // from main/ as the guide is).
 // The rename spells the link anew (a / in its value escaped), which would
 // leave one folder fewer before the line's ".."s and pull in the diary. A
-// line with a "?" or "[" pulls nothing, and the rename adds no pull.
+// line with a "?" or "[" pulls nothing, and the rename adds no pull. dana,
+// outside the main space, writes the line; owner, an admin in it, renames
+// the tag: a rename writes only what its user sees, the guide by an admin.
 func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, map[string]string{layouttest.Space("ops", "p.md"): "---\ntags: [old]\n---\n# P\n\n[[tasks: tag=old]]\n"})
+	cn := pullsWiki(t, map[string]string{"main/q.md": "# Q\n\n[[tasks: tag=old]]\n"})
 	dana := access.AsUser("dana")
 	line := "@spaces/[/tasks?tag=old,a/..&z=/../../../diary.md"
 	ph := sharedtest.HoldPages(t, cn)
@@ -81,7 +81,7 @@ func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	if pullsDiary(cn) {
 		t.Fatal("the line pulls in the diary as written")
 	}
-	if _, err := cn.RenameTagOp(ph, dana, "old", "new", false, ""); err != nil {
+	if _, err := cn.RenameTagOp(ph, access.AsUser("owner"), "old", "new", false, ""); err != nil {
 		t.Fatalf("the rename: %v", err)
 	}
 	if got := wikiFile(cn, "main/wiki-guide.md"); !strings.Contains(got, "tag=new") {
