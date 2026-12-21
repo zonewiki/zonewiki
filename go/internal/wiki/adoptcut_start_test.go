@@ -19,7 +19,7 @@ func TestStartLogsCutAdopt(t *testing.T) {
 		{"", ""},
 	} {
 		t.Run("journal "+c.step, func(t *testing.T) {
-			wk := testWiki(t, map[string]string{"index.md": "# Home\n"})
+			wk := testWiki(t, map[string]string{"main/index.md": "# Home\n"})
 			data := wk.Store.Cfg.Data
 			journal := filepath.Join(store.StateDirIn(data), store.AdoptJournalName)
 			stage := filepath.Join(store.StateDirIn(data), "adopt", "1", "repo", ".git")

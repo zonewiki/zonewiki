@@ -7,9 +7,25 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-
-	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
+
+// grantsLaterStart: the start of another process on wk's folder, its
+// settings file now holding text; the one that made the folder would name
+// the wiki (StartKind), which ends every connection of before.
+func grantsLaterStart(t *testing.T, wk *Wiki, text string) *Wiki {
+	t.Helper()
+	wk.Settle()
+	wk, err := NewWikiIn(wk.Store.Cfg.Data, nil, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(wk.Settle)
+	if _, kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.Named {
+		t.Fatalf("the start took the wiki as %v, not as one with users", kind)
+	}
+	return wk
+}
 
 // A user taken out of the settings file while Zonewiki was down loses
 // their connections at the start, as with a reload: the start has no set
@@ -17,24 +33,13 @@ import (
 // later made under that name.
 func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 	bob := "[user bob]\npassword = " + people.HashPassword("bob-pw") + "\nrole = admin\n"
-	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+bob)
+	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+bob)
 	for _, user := range []string{"alice", "bob"} {
 		if _, _, err := wk.Access.NewGrant(user, "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := settingsfile.Write(path, bob); err != nil {
-		t.Fatal(err)
-	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wk.StartFromSettings(s)
+	wk = grantsLaterStart(t, wk, bob)
 	grants, _ := wk.Access.ReadGrants()
 	if len(grants) != 1 || grants[0].User != "bob" {
 		t.Errorf("connections left: %+v", grants)
@@ -100,12 +105,13 @@ func TestStartKindChild(t *testing.T) {
 // by the start's end of the connections of who is no user: nothing
 // removed, nothing written over.
 func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
-	wk, _ := configWiki(t, "[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	bob := "[user bob]\npassword = " + people.HashPassword("bob-pw") + "\n"
+	wk, _ := configWiki(t, bob)
 	half := `[{"id": "C", "user": "alice", "client": "C"`
 	if err := os.WriteFile(wk.Access.GrantsPath(), []byte(half), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wk.StartFromSettings(wk.Store.Settings())
+	wk = grantsLaterStart(t, wk, bob)
 	if b, _ := os.ReadFile(wk.Access.GrantsPath()); string(b) != half {
 		t.Errorf("grants file now %q", b)
 	}
