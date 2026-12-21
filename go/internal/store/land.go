@@ -126,7 +126,7 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // the start land by landWrites, past it. Before that, one in a store an
 // open space's move holds back (spaceWaits).
 func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, error) {
-	if err := st.spaceWaits(l, false); err != nil {
+	if err := st.spaceWaits(l); err != nil {
 		oplog.Logf("commit %q: %v", l.Message, err)
 		return storage.Landed{}, err
 	}

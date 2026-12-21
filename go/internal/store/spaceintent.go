@@ -6,9 +6,10 @@
 // to write (opaque here) and the stage reached. While it is open the
 // store refuses whatever would write in either key before it is done:
 // a landing in the old key, one in the new before the stage "renamed",
-// a store made at either, a sequence naming either (spaceWaits,
-// storesMadeFor); and where an intent in the folder may be of the kind
-// and can't be read, every landing (never read as "none"). The start
+// a store made at either, a sequence across stores naming either
+// (spaceWaits, storesMadeFor); and where an intent in the folder may be
+// of the kind and can't be read, every landing (never read as "none");
+// an entry of the folder that is no folder is no sequence, skipped. The start
 // of the sequences (FinishSequences) skips it: the spaces' start
 // finishes it.
 
@@ -23,6 +24,7 @@ import (
 	"slices"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
 
@@ -161,6 +163,9 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 	}
 	var open []spaceIntentFile
 	for _, e := range es {
+		if sequenceEntryStray(top, e) {
+			continue
+		}
 		dir := filepath.Join(top, e.Name())
 		in, _, err := readSequence(st.Cfg.Data, dir)
 		switch {
@@ -179,28 +184,48 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 	return open, nil
 }
 
+// sequenceEntryStray: e, an entry of the sequences' folder top, is no
+// folder and so no sequence (an editor's backup, a .DS_Store): logged,
+// to be skipped by the readers of the space intents.
+func sequenceEntryStray(top string, e os.DirEntry) bool {
+	if e.IsDir() {
+		return false
+	}
+	oplog.Logf("the sequences' folder %s: %s is no folder, so no sequence: skipped", top, e.Name())
+	return true
+}
+
 // spaceWaits: a refusal, nothing written, of l where a store it lies
-// in (its writes', moves', expects', paths' and Also's rels) is one an
-// open space intent leaves, or takes before the stage "renamed"; for a
-// sequence (LandSequence), takes at any stage: storage.ErrSpaceMoving.
-// storage.ErrSequenceUnread where the intents can't be read
-// (openSpaceIntents).
-func (st *Store) spaceWaits(l Landing, sequence bool) error {
+// in (its writes', moves', expects', Paths' and Also's rels) is one an
+// open space intent leaves, or takes before the stage "renamed"; where
+// they lie in more than one store (a sequence across stores, which
+// LandSequence cuts), takes at any stage: storage.ErrSpaceMoving, as
+// for a rel that can't be placed in a store while an intent is open
+// (never skipped). storage.ErrSequenceUnread where the intents can't
+// be read (openSpaceIntents).
+func (st *Store) spaceWaits(l Landing) error {
 	open, err := st.openSpaceIntents()
 	if err != nil || len(open) == 0 {
 		return err
 	}
-	rels := landingRels(storage.Landing{Writes: l.Writes, Expect: l.Expect, Also: l.Also})
-	if paths, err := st.pathRels(l.Message, l.Paths); err == nil {
-		rels = append(rels, paths...)
+	also, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
+	if err != nil {
+		return fmt.Errorf("%w, while a space's move is open: %w: refused, nothing written", err, storage.ErrSpaceMoving)
 	}
-	for _, rel := range rels {
+	var keys []storage.StoreKey
+	for _, rel := range landingRels(storage.Landing{Writes: l.Writes, Expect: l.Expect, Also: also}) {
 		key, _, ok := st.layoutOf(rel)
 		if !ok {
-			continue
+			return fmt.Errorf("commit %q: %s lies in no store, while a space's move is open: %w: refused, nothing written", l.Message, rel, storage.ErrSpaceMoving)
 		}
+		if !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	across := len(keys) > 1
+	for _, key := range keys {
 		for _, f := range open {
-			if key == f.Rename[0] || key == f.Rename[1] && (sequence || f.Stage == SpaceStageStart) {
+			if key == f.Rename[0] || key == f.Rename[1] && (across || f.Stage == SpaceStageStart) {
 				return spaceRefusal(f, key)
 			}
 		}
@@ -248,6 +273,9 @@ func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
 		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused", top, err, storage.ErrSequenceUnread)
 	}
 	for _, e := range es {
+		if sequenceEntryStray(top, e) {
+			continue
+		}
 		in, _, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))
 		switch {
 		case errors.Is(err, errNoIntent):
@@ -276,7 +304,7 @@ func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
 // either key (SequencesNaming). The caller holds the locks of the move.
 func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 	f := spaceIntentFile{Format: spaceIntentFormat, ID: newSequenceID(), Kind: SequenceSpace, User: si.User,
-		At: time.Now().UTC().Format(time.RFC3339), Rename: [2]storage.StoreKey{si.Old, si.New}, Direction: si.Direction, File: si.File}
+		At: st.Now().UTC().Format(time.RFC3339), Rename: [2]storage.StoreKey{si.Old, si.New}, Direction: si.Direction, File: si.File}
 	if si.Stage != SpaceStageStart || !json.Valid(si.File) {
 		return SpaceIntent{}, errors.New("a space's intent not at its start or with its space file not JSON: refused, nothing written")
 	}
@@ -329,9 +357,9 @@ func (st *Store) SpaceIntentNow(id string) (SpaceIntent, error) {
 }
 
 // StageSpaceIntent: the space's intent id noted at stage, durably;
-// nothing written where it is there already, refused where stage is
-// before the one noted (forward only) or not known, or the intent
-// can't be read.
+// nothing written where it is there already, refused where stage isn't
+// the one noted or the next (forward only, one at a time) or not known,
+// or the intent can't be read.
 func (st *Store) StageSpaceIntent(id, stage string) error {
 	in, err := st.readSpaceIntentID(id)
 	if err != nil {
@@ -339,7 +367,7 @@ func (st *Store) StageSpaceIntent(id, stage string) error {
 	}
 	at, to := slices.Index(spaceStages, in.space.Stage), slices.Index(spaceStages, stage)
 	switch {
-	case to < 0 || to < at:
+	case to < 0 || to != at && to != at+1:
 		return fmt.Errorf("the space's intent %s at the stage %q can't go to %q", id, in.space.Stage, stage)
 	case to == at:
 		return nil

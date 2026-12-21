@@ -149,8 +149,8 @@ func appendNew(to, rels []string) []string {
 // noted live, so OpenSequences doesn't list its intent. FinishSequences,
 // the start's, is never called here. A store its rels lie in that the
 // table lacks is made first where it is listed (firstWriteStores);
-// before that, one with a rel in a store an open space's move names is
-// refused (spaceWaits).
+// before that, one held back by an open space's move is refused
+// (spaceWaits: across stores, naming either key at any stage).
 func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (SequenceLanded, error) {
 	if err := st.sequenceStores(l); err != nil {
 		return SequenceLanded{}, err
@@ -489,11 +489,11 @@ func (st *Store) cutSequence(l Landing) ([]seqPart, error) {
 	return parts, nil
 }
 
-// sequenceStores: l refused where a store it lies in is one an open
-// space's move names (spaceWaits), else the stores it lies in that the
+// sequenceStores: l refused where an open space's move holds back a
+// store it lies in (spaceWaits), else the stores it lies in that the
 // table lacks made (firstWriteStores).
 func (st *Store) sequenceStores(l Landing) error {
-	if err := st.spaceWaits(l, true); err != nil {
+	if err := st.spaceWaits(l); err != nil {
 		return err
 	}
 	return st.firstWriteStores(l, false)

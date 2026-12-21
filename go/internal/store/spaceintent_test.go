@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 	"zonewiki/internal/storage"
 )
 
@@ -348,4 +349,132 @@ func TestSpaceIntentOlderFormatReads(t *testing.T) {
 		t.Errorf("a write in main beside a part file not there: %v", err)
 	}
 	sequenceWaitsRefused(t, st, main, dev, storage.ErrSequenceUnread)
+}
+
+// spaceIntentLandOnDisk: dev/q.md written on disk by hand, then landed
+// by alice as one of the Landing's Paths, or as its Also; dev's state
+// with the file written, before the landing.
+func spaceIntentLandOnDisk(t *testing.T, st *Store, dev *repo, also bool) (string, error) {
+	t.Helper()
+	p := filepath.Join(st.Cfg.Data, "dev", "q.md")
+	if err := os.WriteFile(p, []byte("# q\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := routedRepoState(t, dev)
+	l := Landing{User: "alice", Message: "Write dev/q.md", AsksNoRoom: true, Paths: []string{p}}
+	if also {
+		l = Landing{User: "alice", Message: "Write dev/q.md", AsksNoRoom: true, Also: []string{p}}
+	}
+	_, err := st.LandWrites(t.Context(), l)
+	return before, err
+}
+
+// A file written on disk in a key an open space's intent holds (the
+// old at any stage, the new before "renamed") is refused as its Also
+// and as its Paths, nothing committed; the new takes it from "renamed".
+func TestSpaceIntentHoldsFilesOnDisk(t *testing.T) {
+	for _, also := range []bool{true, false} {
+		for _, old := range []bool{true, false} {
+			st, _, dev, _ := routedStore(t)
+			keys := [2]storage.StoreKey{"~/alice/journal", "dev"}
+			if old {
+				keys = [2]storage.StoreKey{"dev", "plans"}
+			}
+			si := spaceIntentWrite(t, st, keys[0], keys[1])
+			before, err := spaceIntentLandOnDisk(t, st, dev, also)
+			if !errors.Is(err, storage.ErrSpaceMoving) {
+				t.Errorf("also %v, old %v: answers %v, want refused", also, old, err)
+			}
+			if routedRepoState(t, dev) != before {
+				t.Errorf("also %v, old %v: the refused landing committed in dev", also, old)
+			}
+			if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := spaceIntentLandOnDisk(t, st, dev, also); old != errors.Is(err, storage.ErrSpaceMoving) || !old && err != nil {
+				t.Errorf("also %v, old %v: after renamed answers %v", also, old, err)
+			}
+		}
+	}
+}
+
+// spaceIntentTaskWrite: a write of dev/tasks.md alone handed to
+// LandSequence, as a task write is (one store, no sequence cut).
+func spaceIntentTaskWrite(t *testing.T, st *Store) error {
+	t.Helper()
+	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Write dev/tasks.md", AsksNoRoom: true,
+		Writes: []storage.Write{routedText("dev/tasks.md", "- [ ] t\n")}}, sequenceSays(SequenceTasks))
+	return err
+}
+
+// A write in one store handed to LandSequence takes LandWrites' rule:
+// in the new key refused before "renamed" and landed from it on, in the
+// old refused at every stage.
+func TestSpaceIntentOneStoreSequence(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	si := spaceIntentWrite(t, st, "~/alice/journal", "dev")
+	if err := spaceIntentTaskWrite(t, st); !errors.Is(err, storage.ErrSpaceMoving) {
+		t.Errorf("in the new key before renamed: %v, want refused", err)
+	}
+	if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceIntentTaskWrite(t, st); err != nil {
+		t.Errorf("in the new key after renamed: %v", err)
+	}
+	st, _, _, _ = routedStore(t)
+	si = spaceIntentWrite(t, st, "dev", "plans")
+	for _, stage := range []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn} {
+		if err := st.StageSpaceIntent(si.ID, stage); err != nil {
+			t.Fatal(err)
+		}
+		if err := spaceIntentTaskWrite(t, st); !errors.Is(err, storage.ErrSpaceMoving) {
+			t.Errorf("in the old key at %q: %v, want refused", stage, err)
+		}
+	}
+}
+
+// A space's intent goes one stage at a time: "" never straight to "own".
+func TestSpaceIntentStageSkipRefused(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	si := spaceIntentWrite(t, st, "dev", "plans")
+	if err := st.StageSpaceIntent(si.ID, SpaceStageOwn); err == nil {
+		t.Error("staged from the start straight to own")
+	}
+	if got, err := st.SpaceIntentNow(si.ID); err != nil || got.Stage != SpaceStageStart {
+		t.Errorf("after the skip: %+v, %v", got, err)
+	}
+}
+
+// A file in .zone/sequences is no sequence: skipped, so a write lands
+// and SequencesNaming lets a key go; an intent beside it still holds.
+func TestSpaceIntentStrayFileSkipped(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	top := st.StatePath(sequencesFolder)
+	if err := os.MkdirAll(top, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(top, ".DS_Store"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceIntentLand(t, st, "main/p.md"); err != nil {
+		t.Errorf("a write in main beside a stray file: %v", err)
+	}
+	if err := st.SequencesNaming("plans"); err != nil {
+		t.Errorf("SequencesNaming beside a stray file: %v", err)
+	}
+	spaceIntentWrite(t, st, "dev", "plans")
+	if err := spaceIntentLand(t, st, "dev/p.md"); !errors.Is(err, storage.ErrSpaceMoving) {
+		t.Errorf("a write in dev answers %v, want refused", err)
+	}
+}
+
+// A space's intent is written at the store's clock.
+func TestSpaceIntentAtStoreClock(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	set(t, &st.Clock, func() time.Time { return at })
+	if si := spaceIntentWrite(t, st, "dev", "plans"); si.At != "2026-03-04T05:06:07Z" {
+		t.Errorf("written at %q", si.At)
+	}
 }
