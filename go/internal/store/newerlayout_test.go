@@ -73,3 +73,23 @@ func TestANewerLayoutIsRefusedAtEveryDoor(t *testing.T) {
 		}
 	}
 }
+
+// A newer Zonewiki's folder cut off in its own switch (its format file in
+// .zone, its journal, of the same name and steps, past the stage) is
+// worded as the newer layout by FormatCutOffIn, which the start, the
+// settings commands and export and import ask: never "run zonewiki
+// format --unserved again", which then refuses.
+func TestAFormatCutOffInANewerLayoutIsWordedNewer(t *testing.T) {
+	t.Parallel()
+	st := testStore(t, nil)
+	for _, step := range []string{FormatJournalSwitch, FormatJournalDone} {
+		newerLayoutFolder(t, st, ".zone/format", "main/.git/")
+		journal := filepath.Join(st.Cfg.Data, ".zone", FormatJournalName)
+		if err := os.WriteFile(journal, []byte(`{"step":"`+step+`"}`), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := FormatCutOffIn(st.Cfg.Data); err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") || strings.Contains(err.Error(), "--unserved") {
+			t.Errorf("journal %s: %v", step, err)
+		}
+	}
+}

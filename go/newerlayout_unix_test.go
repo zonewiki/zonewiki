@@ -3,10 +3,12 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/wiki"
 )
 
 // zonewiki format --abort and --status on a folder in a newer Zonewiki's
@@ -32,5 +34,30 @@ func TestFormatAbortRefusesANewerLayout(t *testing.T) {
 	}
 	if code, out, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "which a newer Zonewiki wrote") {
 		t.Errorf("--status: exit %d: %s %s", code, out, errs)
+	}
+}
+
+// On a newer Zonewiki's folder cut off in its own switch (.zone/format a
+// file, its journal past the stage), --status says only the newer
+// layout's words (exit 5, no format line), and export refuses in them,
+// never "run zonewiki format --unserved again".
+func TestFormatStatusAndExportWordANewerSwitchCutOffAsNewer(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{"format": "5\n", "format.json": `{"step":"switch"}`} {
+		p := filepath.Join(dir, ".zone", name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	if code, out, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || out != "" || !strings.Contains(errs, "which a newer Zonewiki wrote") || strings.Contains(errs, "--unserved") {
+		t.Errorf("--status: exit %d: %q %q", code, out, errs)
+	}
+	var out, errs bytes.Buffer
+	if code := exportMain(wiki.NewWiki(), []string{"--output", filepath.Join(t.TempDir(), "x.tar.gz")}, getenv, &out, &errs); code == 0 || !strings.Contains(errs.String(), "which a newer Zonewiki wrote") || strings.Contains(errs.String(), "--unserved") {
+		t.Errorf("export: exit %d: %q %q", code, out.String(), errs.String())
 	}
 }

@@ -803,12 +803,18 @@ func formatPage(rel string) bool {
 const formatNewerWords = "the wiki is in format %d, which a newer Zonewiki wrote"
 
 // sayStatus: --status: the wiki's format and its format's journal, exit
-// 0, or 5 (what a start refuses as a switch cut off,
+// 0, or 5 (what the start's folder check refuses, OtherStoreError, asked
+// before the format is read, so a newer layout gets its words alone, no
+// format line; what a start refuses as a switch cut off,
 // store.FormatCutOffIn: the tombstone written, a journal past the stage,
 // "done" too, the archive beside a format below 4, asked first; and a
 // format above 4; its words on stderr), 4 (a stage cut off) to match; 1
 // where they can't be read.
 func (r *formatRun) sayStatus(wk *wiki.Wiki) int {
+	if err := wk.Store.OtherStoreError(); err != nil { // what a start refuses too, asked before the format is read: a newer Zonewiki's layout (its journal has this one's name), ...
+		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
+		return formatExitSwitch
+	}
 	p, err := store.ReadFormatProgress(r.data)
 	if err != nil {
 		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
@@ -821,10 +827,6 @@ func (r *formatRun) sayStatus(wk *wiki.Wiki) int {
 		fmt.Fprintf(r.stdout, "format %d, journal %s\n", p.Format, p.Journal)
 	}
 	if err := store.FormatCutOffIn(r.data); err != nil { // what a start refuses: the tombstone beside a journal, a journal past the stage, ...
-		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
-		return formatExitSwitch
-	}
-	if err := wk.Store.OtherStoreError(); err != nil { // what a start refuses too: a newer Zonewiki's layout, ...
 		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
 		return formatExitSwitch
 	}

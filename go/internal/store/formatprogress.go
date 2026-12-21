@@ -73,8 +73,14 @@ func ReadFormatProgress(dir string) (FormatProgress, error) {
 // root a repository over the spaces' own). Each says what to do. An
 // error too where the format file or the journal can't be read, or the
 // stage or the archive can't be looked for: never read as "no format
-// there". Nil where none was cut off.
+// there". Nil where none was cut off. First a newer Zonewiki's format
+// files in .zone (newerFormatFilesError, what OtherStoreError asks
+// first): its own switch cut off, whose journal has this one's name and
+// steps, is worded as the newer layout, never as a switch to finish here.
 func FormatCutOffIn(dir string) error {
+	if err := newerFormatFilesError(StateDirIn(dir)); err != nil {
+		return err
+	}
 	p, err := ReadFormatProgress(dir)
 	switch {
 	case err != nil:

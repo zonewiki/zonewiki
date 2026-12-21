@@ -152,3 +152,14 @@ func TestStartRefusesATombstoneLostBesideTheArchive(t *testing.T) {
 		t.Errorf("no archive: %v", err)
 	}
 }
+
+// A newer Zonewiki's folder cut off in its own switch (.zone/format a
+// file, its journal past the stage) is refused at the start in the newer
+// layout's words, not as this release's switch to finish.
+func TestStartWordsANewerSwitchCutOffAsNewer(t *testing.T) {
+	wk := testWiki(t, nil)
+	storeFolderWiki(t, wk, map[string]string{".zone/format": "5\n", ".zone/" + store.FormatJournalName: `{"step":"switch"}`, "main/.git/": ""})
+	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") || strings.Contains(err.Error(), "--unserved") {
+		t.Errorf("%v", err)
+	}
+}
