@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -158,14 +157,15 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 
 // taskStoreOf: the task store's StoreOf: the store owner's task folder
 // (its place's, as the layout files it) is kept in, read from its names
-// as the router reads them (place.StoreOf), a store not made yet the
-// one it will be; an error where that folder is no store's.
+// as the router reads them (store's StoreOf: "" for every owner where the
+// store keeps the wiki whole), a store not made yet the one it will be;
+// an error where that folder is no store's.
 func (ac *Access) taskStoreOf(owner Owner) (storage.StoreKey, error) {
-	key, _, ok := place.StoreOf(ac.Layout(), path.Join(ac.Layout().OwnerFolder(owner), taskfiles.DirName))
+	key, _, ok := ac.StoreOf(path.Join(ac.Layout().OwnerFolder(owner), taskfiles.DirName))
 	if !ok {
 		return "", fmt.Errorf("the task files of %s are in no store", owner)
 	}
-	return storage.StoreKey(key), nil
+	return key, nil
 }
 
 // commitTasks: the task store's landings, each naming the tasks it

@@ -1006,8 +1006,8 @@ func (ac *Access) StrayPrivate() ([]string, error) {
 }
 
 // spacedStrayPrivate: StrayPrivate under SpaceStores, as spelled, from
-// the stores' folders on disk in ~ (strayEntries; never the router's
-// table, which a rescan leaves them out of): the folder of a name that is
+// what lies in ~ (strayEntries; never the router's table, which a rescan
+// leaves the strays out of): the folder of a name that is
 // no user's (~/ghost), as OneStore lists only folders of no user. A
 // user's spaces are never listed, a private space's store without its
 // file neither: an admin is told no user's private space names, and no
@@ -1020,7 +1020,7 @@ func (ac *Access) spacedStrayPrivate() ([]string, error) {
 	}
 	var stray []string
 	for _, e := range entries {
-		if ac.Settings().Users[e.name] == nil { // a user's name: storeFolders skips any other in ~ (logged)
+		if ac.Settings().Users[e.name] == nil { // on disk a user's name: storeFolders skips any other in ~ (logged)
 			stray = append(stray, path.Join(place.UserMark, e.name))
 		}
 	}
@@ -1043,16 +1043,16 @@ type strayEntry struct {
 // (Files' Entries, whatever the rules say: a page as its file,
 // spaces/loose.md). A folder that isn't there is none; any other error,
 // a store that can't be opened among them, is the error (on disk with
-// what was read): never "none stray". Under SpaceStores the stores'
-// folders on disk alone, listed in the settings or not, whatever keeps
-// the wiki (spacedStrayEntries): what lies outside every store's folder
-// is no store's to list.
+// what was read): never "none stray". Under SpaceStores on disk the
+// stores' folders alone, listed in the settings or not
+// (spacedStrayEntries): what lies outside every store's folder is no
+// store's to list.
 func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	var out []strayEntry
-	if ac.Layout() == place.SpaceStores {
-		return ac.spacedStrayEntries(dir)
-	}
 	if store.OpenerInUse() == nil {
+		if ac.Layout() == place.SpaceStores {
+			return ac.spacedStrayEntries(dir)
+		}
 		entries, err := readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
 		for _, e := range entries {
 			out = append(out, strayEntry{e.Name(), e.IsDir()})
@@ -1078,7 +1078,7 @@ func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	return out, nil
 }
 
-// spacedStrayEntries: strayEntries under SpaceStores, from the stores'
+// spacedStrayEntries: strayEntries under SpaceStores on disk, from the stores'
 // folders on disk (store's StoreFoldersOnDisk, listed or not): the first
 // name below dir ("" the wiki's top, ~) of each, a folder where something
 // lies below it, once each. A listing that fails is the error.

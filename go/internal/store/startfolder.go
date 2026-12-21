@@ -380,7 +380,9 @@ func (st *Store) dropStoreTemps(kept map[string]bool) error {
 // space that is no store's place (a file, a folder of no space listed),
 // said once in the log: no one's, served by no door, left as it is. The
 // scan said those of noOnes already (repositories no one's); .zone (the
-// format file in it), the users' folder and the stores' are no such entry.
+// format file in it), the users' folder and the stores', and the database's
+// own files where the store keeps the wiki whole (openStore: DBFiles), are
+// no such entry.
 // Nothing under any other layout; an error where the root can't be
 // listed.
 func (st *Store) logNoOnes(noOnes []string) error {
@@ -399,7 +401,8 @@ func (st *Store) logNoOnes(noOnes []string) error {
 	for _, e := range es {
 		name := e.Name()
 		if name == people.StateDirName || name == users ||
-			slices.Contains(keys, storage.StoreKey(name)) || slices.Contains(noOnes, name) {
+			slices.Contains(keys, storage.StoreKey(name)) || slices.Contains(noOnes, name) ||
+			openStore != nil && slices.Contains(DBFiles(), name) {
 			continue
 		}
 		oplog.Logf("%s is no store's place (a file, or a folder of no space listed in the settings): no one's, "+

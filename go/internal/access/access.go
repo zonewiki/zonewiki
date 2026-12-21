@@ -1039,8 +1039,8 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 // top that is the main space's, where they are in it, and in spaces/ the
 // folders of the places user sees (PlaceOf, which judges in lower case: a
 // hand-made Spaces/~/Alice/ is alice's, and only alice's); under
-// SpaceStores the folders of the stores whose place they see
-// (seenStores).
+// SpaceStores the folders of the stores, or of the spaces a store keeping
+// the wiki whole holds, whose place they see (seenStores).
 // Slash-separated, relative to the wiki, as they are on disk: the store's
 // folders that hold something (Pages.Folders). Zonewiki's own folders
 // (_…, .…) are none of them, and the caller leaves them out below these
@@ -1085,8 +1085,14 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 // (a tag's rename isn't refused for it); a seen store that can't be
 // listed is the error of what then lists it. The table's error where it
 // refuses (before the start's scan, a scan that failed, a folder being
-// taken), never no folders: the grep would answer no hits.
+// taken), never no folders: the grep would answer no hits. A store that
+// keeps the wiki whole (SQLite) has no such table: there the folders it
+// holds something in are walked down to the places' (seenPlacesIn), and
+// one that can't be listed is the error.
 func (ac *Access) seenStores(user Asker) ([]string, error) {
+	if store.OpenerInUse() != nil {
+		return ac.seenPlacesIn(user, "")
+	}
 	repos, err := ac.Repositories()
 	if err != nil {
 		return nil, err
@@ -1100,10 +1106,11 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 	return out, nil
 }
 
-// seenPlacesIn: the folders in dir (spaces/ as on disk) whose place user
-// sees, and those in the users' folder there
-// (holdsFolders), relative to the wiki (SeenFolders); the error of one
-// that couldn't be listed.
+// seenPlacesIn: the folders in dir (spaces/ as on disk; "" under
+// SpaceStores) whose place user sees, and those in the folders there that
+// hold places' (holdsFolders: the users' folder, each user's in it under
+// SpaceStores), relative to the wiki (SeenFolders); the error of one that
+// couldn't be listed.
 func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 	var out []string
 	inside, err := ac.wikiPages().Folders(context.Background(), dir)
