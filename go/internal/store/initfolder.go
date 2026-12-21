@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
@@ -41,23 +42,28 @@ type InitAsk func(question string) (yes, asked bool)
 // (MakeSpaceRepo), then the format file written, durable. Nothing to do
 // where the top holds nothing but .zone (the start's S7 makes main/).
 // What a stop leaves, each finished by the next start with --init:
-// entries part moved (asked again for the rest), main/ without .git or
+// entries part moved (asked again for the rest; a file linked into
+// main/ and not yet taken from the top moved on), main/ without .git or
 // with one without a commit (made again in place), main/.git with
-// Zonewiki's first commit and no format file (the file written). A
-// refusal, never a guess: a .git at the top or in an entry to move, the
-// users' folder, an entry main/ holds already, main/ not a folder, or
-// main/.git with a history not begun by Zonewiki. The caller takes the
-// folder again (TakeFolder) after it.
+// Zonewiki's first commit and no format file (the file written; its
+// temp dropped first). A refusal, never a guess: the other store's wiki
+// or a format cut off (TakeFolder's first two checks), a .git at the top
+// or at any depth of an entry to move, an older wiki's folders, an entry
+// main/ holds already (asked again right at each move: nothing is
+// moved over), main/ not a folder, or main/.git with a history not
+// begun by Zonewiki. The caller takes the folder again (TakeFolder)
+// after it.
 func (st *Store) InitFolder(ask InitAsk) error {
 	if skip, err := st.initSkipped(); skip || err != nil {
 		return err
 	}
+	st.DropFormatTemps() // a kill in WriteWikiFormat's: no file of the folder's, never moved
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
 	top, err := st.initTop()
 	if err != nil {
 		return err
 	}
-	made, err := st.initMainState(main, len(top) > 0)
+	made, err := st.initMainState(main, top)
 	if err != nil {
 		return err
 	}
@@ -83,10 +89,18 @@ func (st *Store) InitFolder(ask InitAsk) error {
 // initSkipped: InitFolder has nothing to do: no --init, a format file
 // there, a wiki from before the file (the format's check refuses it),
 // or a store that keeps a wiki whole (its own start takes the files).
-// An error where the file can't be looked for.
+// An error where the file can't be looked for, and where TakeFolder
+// refuses the folder before its format (OtherStoreError, FormatCutOffIn):
+// never a wiki of files.
 func (st *Store) initSkipped() (bool, error) {
 	if !st.Cfg.Init || openStore != nil {
 		return true, nil
+	}
+	if err := st.OtherStoreError(); err != nil {
+		return true, err
+	}
+	if err := FormatCutOffIn(st.Cfg.Data); err != nil {
+		return true, err
 	}
 	switch _, err := os.Lstat(st.FormatPath()); {
 	case err == nil:
@@ -99,32 +113,41 @@ func (st *Store) initSkipped() (bool, error) {
 
 // initTop: the entries at the folder's top InitFolder moves into main/
 // (all but .zone and main), A–Z, a folder's name ending in "/"; refused
-// where the top can't be listed, or holds a .git, the users' folder of a
-// wiki kept in a repository per space, or a folder with its own .git:
-// a history is never moved into another.
+// where the top can't be listed, or holds an older wiki's folders (the
+// users', groups' and spaces' pages: moved, main's members would read
+// them), a .git, or a folder with a .git at any depth: a history is
+// never moved into another (git would keep it out of main's).
 func (st *Store) initTop() ([]string, error) {
 	es, err := os.ReadDir(st.Cfg.Data)
 	if err != nil {
 		return nil, fmt.Errorf("%s can't be listed, to see what --init makes a wiki of: %v", st.Cfg.Data, err)
 	}
 	users, _ := place.SpaceStores.UsersFolder()
+	old := []string{users, place.FormerUsersFolder(), place.FormerGroupsFolder(), place.SpacesFolder()}
 	var top []string
 	for _, e := range es {
 		name := e.Name()
 		if name == people.StateDirName || name == string(mainStore) {
 			continue
 		}
-		git := false
-		if e.IsDir() {
-			git, err = history.HasGitDir(filepath.Join(st.Cfg.Data, name))
+		if slices.Contains(old, name) {
+			return nil, fmt.Errorf("%s holds %s at its top, as an older wiki keeps its users', groups' or spaces' pages, "+
+				"which --init would move into main/, where main's members read them: nothing moved. If it is an older "+
+				"wiki, run zonewiki format; if not, rename %s, then start again with --init", st.Cfg.Data, name, name)
 		}
+		git := ""
 		switch {
-		case err != nil:
-			return nil, err
-		case name == ".git" || name == users || git:
-			return nil, fmt.Errorf("%s holds %s at its top, a history or a wiki's own folder, which --init doesn't move: "+
-				"a wiki keeps the main space's pages in main/, with a history Zonewiki begins. Move it out of the folder "+
-				"(or start Zonewiki on an empty folder and add the pages), then start again with --init", st.Cfg.Data, name)
+		case name == ".git":
+			git = name
+		case e.IsDir():
+			if git, err = initGitIn(st.Cfg.Data, name); err != nil {
+				return nil, err
+			}
+		}
+		if git != "" {
+			return nil, fmt.Errorf("%s holds %s, a history, which --init doesn't move: a wiki keeps the main space's "+
+				"pages in main/, with a history Zonewiki begins. Move it out of the folder (or start Zonewiki on an empty "+
+				"folder and add the pages), then start again with --init", st.Cfg.Data, git)
 		}
 		if e.IsDir() {
 			name += "/"
@@ -134,14 +157,36 @@ func (st *Store) initTop() ([]string, error) {
 	return top, nil
 }
 
+// initGitIn: the first .git (a folder or a file) at any depth of the
+// entry name at the top of data, as "notes/x/.git"; "" where there is
+// none or name is no folder (links not followed). An error where any of
+// it can't be listed: never read as none.
+func initGitIn(data, name string) (string, error) {
+	var found string
+	err := fs.WalkDir(os.DirFS(data), name, func(rel string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.Name() == ".git":
+			found = rel
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("%s can't be looked through for a history (.git) before --init moves it: %v", name, err)
+	}
+	return found, nil
+}
+
 // initMainState: what main/ holds for InitFolder: "" nothing there,
 // "files" a folder without a history (or one a stop left without a
 // commit: made again in place), "ours" a history whose first commit
 // Zonewiki made for main (a stop before the format file); refused: an
 // entry there that is no folder, a history not Zonewiki's, or one beside
-// entries still at the top (moved means made after). An error where it
-// can't be looked at.
-func (st *Store) initMainState(main string, moving bool) (string, error) {
+// entries still at the top (top: moved means made after). An error where
+// it can't be looked at.
+func (st *Store) initMainState(main string, top []string) (string, error) {
 	info, err := os.Lstat(main)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -167,23 +212,25 @@ func (st *Store) initMainState(main string, moving bool) (string, error) {
 		return "files", nil // git init and no commit: a stop in MakeSpaceRepo
 	}
 	first := st.initGit(main, "log", "--max-parents=0", "--format=%an %(trailers:key="+history.SpaceTrailerKey+",valueonly,separator=)", "HEAD")
-	if moving || first.Code != 0 || strings.TrimSpace(first.Stdout) != AppName+" "+string(mainStore) {
-		return "", fmt.Errorf("%s has a history (.git) Zonewiki didn't begin, or files are still at the top beside it: --init "+
-			"makes main/ a history of its own and takes no other on. Move %s/.git away, then start again with --init", main, main)
+	if first.Code != 0 || strings.TrimSpace(first.Stdout) != AppName+" "+string(mainStore) {
+		return "", fmt.Errorf("%s has a history (.git) Zonewiki didn't begin: --init makes main/ a history of its own "+
+			"and takes no other on. Move %s/.git away, then start again with --init", main, main)
+	}
+	if len(top) > 0 {
+		return "", fmt.Errorf("%s holds %s at its top beside main/'s first commit, which Zonewiki made: move them into "+
+			"main/ or out of the folder, then start again with --init, which finishes the wiki", st.Cfg.Data, strings.Join(top, ", "))
 	}
 	return "ours", nil
 }
 
 // initMove: the entries top moved into main (made where it isn't
-// there) once ask says yes, each by a rename and synced (Config.Sync);
-// refused, nothing moved, on a no, where no one can be asked, or where
-// main holds an entry of the name already.
+// there) once ask says yes, each by initMoveOne and synced
+// (Config.Sync); refused, nothing moved, on a no, where no one can be
+// asked, or where main holds an entry of the name already (initClash).
 func (st *Store) initMove(main string, top []string, ask InitAsk) error {
 	for _, name := range top {
-		in := filepath.Join(main, strings.TrimSuffix(name, "/"))
-		if _, err := os.Lstat(in); !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%s is at the top of %s and in main/ too (or can't be looked at there: %v), so --init can't "+
-				"move it into main/: nothing moved. Rename one, then start again with --init", name, st.Cfg.Data, err)
+		if err := st.initClash(name, filepath.Join(main, strings.TrimSuffix(name, "/"))); err != nil {
+			return err
 		}
 	}
 	names := strings.Join(top, ", ")
@@ -203,7 +250,7 @@ func (st *Store) initMove(main string, top []string, ask InitAsk) error {
 	}
 	for _, name := range top {
 		name = strings.TrimSuffix(name, "/")
-		if err := os.Rename(filepath.Join(st.Cfg.Data, name), filepath.Join(main, name)); err != nil {
+		if err := initMoveOne(filepath.Join(st.Cfg.Data, name), filepath.Join(main, name)); err != nil {
 			return fmt.Errorf("%s can't be moved into main/ (%v): mend that and start again with --init, which moves the rest", name, err)
 		}
 		if st.Cfg.Sync {
@@ -216,6 +263,45 @@ func (st *Store) initMove(main string, top []string, ask InitAsk) error {
 		}
 	}
 	return nil
+}
+
+// initClash: an error where main/ holds an entry in, of the name of the
+// top's entry name, other than the same file (a stop in initMoveOne's
+// link), or where in can't be looked at.
+func (st *Store) initClash(name, in string) error {
+	_, err := os.Lstat(in)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && initLinked(filepath.Join(st.Cfg.Data, name), in) {
+		return nil
+	}
+	return fmt.Errorf("%s is at the top of %s and in main/ too (or can't be looked at there: %v), so --init can't "+
+		"move it into main/: nothing moved. Rename one, then start again with --init", name, st.Cfg.Data, err)
+}
+
+// initMoveOne: the entry from moved to to, never over an entry there: a
+// file or a link linked there (refused where to is taken, but by from
+// itself, a stop's), then taken from from; a folder renamed (os.Rename
+// refuses a folder there, rename(2) one that isn't empty, and anything
+// else is no folder).
+func initMoveOne(from, to string) error {
+	info, err := os.Lstat(from)
+	switch {
+	case err != nil:
+		return err
+	case info.IsDir():
+		return os.Rename(from, to)
+	}
+	if err := os.Link(from, to); err != nil && !(errors.Is(err, fs.ErrExist) && initLinked(from, to)) {
+		return err
+	}
+	return os.Remove(from)
+}
+
+// initLinked: to is from itself, linked by initMoveOne and not yet taken
+// from the top (a stop's).
+func initLinked(from, to string) bool {
+	f, err1 := os.Lstat(from)
+	t, err2 := os.Lstat(to)
+	return err1 == nil && err2 == nil && !f.IsDir() && os.SameFile(f, t)
 }
 
 // initMakeMain: main made the main space's repository in place

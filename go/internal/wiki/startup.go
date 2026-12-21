@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -54,17 +53,13 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	return s
 }
 
-// initAsk: InitFolder's question asked on out and answered on in, a
-// terminal: y or yes is yes, anything else (Enter too) no; where in is
-// no terminal (a pipe, a file, the null device of a service), no one is
-// asked.
-func initAsk(in *os.File, out io.Writer) store.InitAsk {
+// initAsk: InitFolder's question asked on out and answered on in, both
+// terminals (isTerminal): y or yes is yes, anything else (Enter too) no;
+// where either is none (a pipe, a file, the null device of a service,
+// another device, a log), no one is asked.
+func initAsk(in, out *os.File) store.InitAsk {
 	return func(question string) (bool, bool) {
-		st, err := in.Stat()
-		if err != nil || st.Mode()&os.ModeCharDevice == 0 {
-			return false, false
-		}
-		if null, err := os.Stat(os.DevNull); err != nil || os.SameFile(st, null) {
+		if !isTerminal(in) || !isTerminal(out) {
 			return false, false
 		}
 		fmt.Fprint(out, question)

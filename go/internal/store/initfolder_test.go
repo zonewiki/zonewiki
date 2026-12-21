@@ -97,16 +97,20 @@ func TestInitMainWithFilesFirstCommit(t *testing.T) {
 
 // Files at the top are listed in the question and moved into main/ on a
 // yes, beside what main/ held, then committed there.
+// Synced (Config.Sync) too.
 func TestInitRootFilesMovedOnYes(t *testing.T) {
-	st := initFolderStore(t, "x.md", "notes/y.md", "main/a.md")
-	var q string
-	if err := st.InitFolder(initFolderAsk(&q)); err != nil {
-		t.Fatal(err)
+	for _, sync := range []bool{false, true} {
+		st := initFolderStore(t, "x.md", "notes/y.md", "main/a.md")
+		st.Cfg.Sync = sync
+		var q string
+		if err := st.InitFolder(initFolderAsk(&q)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(q, "notes/, x.md") || !strings.Contains(q, "[y/N]") {
+			t.Errorf("the question: %q", q)
+		}
+		initFolderMade(t, st, "1", "a.md", "x.md", "notes/y.md")
 	}
-	if !strings.Contains(q, "notes/, x.md") || !strings.Contains(q, "[y/N]") {
-		t.Errorf("the question: %q", q)
-	}
-	initFolderMade(t, st, "1", "a.md", "x.md", "notes/y.md")
 }
 
 // A no, or no one to ask (no terminal), refuses and leaves the folder as
@@ -145,6 +149,13 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 		"clash":        {"x.md", "main/x.md"},
 		"main a file":  {"x.md", "main"},
 		"foreign main": {"main/a.md"},
+		"deep .git":    {"x.md", "notes/code/.git/HEAD"},
+		"deep gitfile": {"x.md", "notes/code/.git"},
+		"private":      {"x.md", "private/alice/a.md"},
+		"groups":       {"x.md", "groups/team/a.md"},
+		"spaces":       {"x.md", "spaces/s/a.md"},
+		"database":     {"x.md", DBName},
+		"format cut":   {"x.md", ".zone/" + FormatArchiveDirName + "/x"},
 	} {
 		st := initFolderStore(t, files...)
 		if name == "foreign main" {
@@ -153,8 +164,13 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 			initFolderGit(t, st, "main", "-c", "user.name=someone", "-c", "user.email=s@x", "commit", "-q", "-m", "mine")
 		}
 		before := startFolderRoot(t, st)
-		if err := st.InitFolder(func(string) (bool, bool) { return true, true }); err == nil {
+		err := st.InitFolder(func(string) (bool, bool) { return true, true })
+		switch {
+		case err == nil:
 			t.Errorf("%s: not refused", name)
+		case strings.HasPrefix(name, "deep") && !strings.Contains(err.Error(), "notes/code/.git"),
+			(name == "private" || name == "groups" || name == "spaces" || name == "users folder") && !strings.Contains(err.Error(), "zonewiki format"):
+			t.Errorf("%s: %v", name, err)
 		}
 		if got := startFolderRoot(t, st); !slices.Equal(got, before) {
 			t.Errorf("%s: the top %v, was %v", name, got, before)
@@ -203,4 +219,126 @@ func TestInitCutOffFinishedByNextStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	initFolderMade(t, st, "1", "a.md")
+}
+
+// A name main/ gets after the question (made by something else while the
+// person answered) is never moved over: refused, both kept as they were.
+func TestInitMovesOverNothingMadeAfterTheQuestion(t *testing.T) {
+	for _, theirs := range []string{"x.md", "notes/keep.md"} {
+		st := initFolderStore(t, "x.md", "notes/y.md")
+		in := filepath.Join(st.Cfg.Data, "main", filepath.FromSlash(theirs))
+		err := st.InitFolder(func(string) (bool, bool) {
+			if err := os.MkdirAll(filepath.Dir(in), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(in, []byte("theirs\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			return true, true
+		})
+		if err == nil {
+			t.Errorf("%s: not refused", theirs)
+		}
+		if b, _ := os.ReadFile(in); string(b) != "theirs\n" {
+			t.Errorf("%s in main/: %q", theirs, b)
+		}
+		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, strings.Split(theirs, "/")[0])); err != nil {
+			t.Errorf("%s at the top: %v", theirs, err)
+		}
+	}
+}
+
+// A stop inside a move leaves what the next --init finishes: a file
+// linked into main/ and not yet taken from the top.
+func TestInitCutOffInAMoveFinished(t *testing.T) {
+	st := initFolderStore(t, "x.md", "notes/y.md")
+	if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "main"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(st.Cfg.Data, "x.md"), filepath.Join(st.Cfg.Data, "main", "x.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+		t.Fatal(err)
+	}
+	initFolderMade(t, st, "1", "x.md", "notes/y.md")
+}
+
+// A kill while the format file is written (its temp at the top, main's
+// first commit made) is finished by the next --init: the temp dropped,
+// never moved; a file put at the top since is refused without asking
+// that main/.git, Zonewiki's own, be moved away.
+func TestInitFormatTempCutOffFinished(t *testing.T) {
+	st := initFolderStore(t, "x.md")
+	stop := errors.New("killed")
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepInitMade {
+			return stop
+		}
+		return nil
+	}
+	if err := st.InitFolder(initFolderAsk(new(string))); !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	st.Steps = nil
+	temp := filepath.Join(st.Cfg.Data, "."+FormatFileName+".tmp-12")
+	late := filepath.Join(st.Cfg.Data, "late.md")
+	for _, p := range []string{temp, late} {
+		if err := os.WriteFile(p, []byte("4\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || strings.Contains(err.Error(), ".git away") || !strings.Contains(err.Error(), "late.md") {
+		t.Errorf("a file at the top beside main's first commit: %v", err)
+	}
+	if err := os.Remove(late); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(temp, []byte("4\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+		t.Fatal(err)
+	}
+	initFolderMade(t, st, "1", "x.md")
+}
+
+// Entries part moved and a start without --init: refused plainly, the
+// files and --init named, nothing written.
+func TestInitPartMovedWithoutInitRefused(t *testing.T) {
+	st := initFolderStore(t, "x.md", "z.md")
+	stop := errors.New("killed")
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepInitMoved {
+			return stop
+		}
+		return nil
+	}
+	if err := st.InitFolder(initFolderAsk(new(string))); !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	st.Steps = nil
+	st.Cfg.Init = false
+	before := startFolderRoot(t, st)
+	err := st.TakeFolder(st.Cfg)
+	if err == nil {
+		err = st.StartFolderError()
+	}
+	if err == nil || !strings.Contains(err.Error(), "--init") || !strings.Contains(err.Error(), "z.md") {
+		t.Errorf("without --init: %v", err)
+	}
+	if got := startFolderRoot(t, st); !slices.Equal(got, before) {
+		t.Errorf("the top %v, was %v", got, before)
+	}
+}
+
+// A folder of files beside a git repository at its top isn't made a
+// wiki, nor is the repository committed into: adopt and format named.
+func TestNewWikiErrorNamesAdoptForARepository(t *testing.T) {
+	st := initFolderStore(t, "x.md", ".git/HEAD")
+	st.Cfg.Init = false
+	err := st.NewWikiError()
+	if err == nil || strings.Contains(err.Error(), "commits its changes") || !strings.Contains(err.Error(), "zonewiki space adopt") || !strings.Contains(err.Error(), "zonewiki format") {
+		t.Errorf("%v", err)
+	}
 }

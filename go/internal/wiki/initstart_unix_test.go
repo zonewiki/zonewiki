@@ -13,7 +13,8 @@ import (
 )
 
 // No one is asked --init's question where stdin is no terminal: a pipe,
-// or the null device a service is given.
+// the null device a service is given, or another character device; nor
+// where stderr, the question's, is no terminal (a log).
 func TestInitAskNoTerminalAsksNoOne(t *testing.T) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -21,15 +22,24 @@ func TestInitAskNoTerminalAsksNoOne(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	null, err := os.Open(os.DevNull)
+	var ins []*os.File
+	for _, dev := range []string{os.DevNull, "/dev/urandom"} {
+		f, err := os.Open(dev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		ins = append(ins, f)
+	}
+	out, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer null.Close()
-	for _, in := range []*os.File{r, null} {
-		var out strings.Builder
-		if yes, asked := initAsk(in, &out)("Move them? [y/N] "); yes || asked || out.Len() > 0 {
-			t.Errorf("%s: yes %v, asked %v, said %q", in.Name(), yes, asked, out.String())
+	defer out.Close()
+	for _, in := range append(ins, r) {
+		yes, asked := initAsk(in, out)("Move them? [y/N] ")
+		if said, _ := os.ReadFile(out.Name()); yes || asked || len(said) > 0 {
+			t.Errorf("%s: yes %v, asked %v, said %q", in.Name(), yes, asked, said)
 		}
 	}
 }

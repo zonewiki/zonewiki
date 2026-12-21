@@ -770,10 +770,11 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	}
 
 	today := map[string]int{
-		"commands.go userCommand.remove":          1, // its message: the last user keeps spaces/
-		"internal/mcp/mcpargs.go notYoursWordsOf": 1, // a refusal, naming the folder
-		"internal/pages/merge.go placesScope":     1, // what lies uncommitted in the folder (OneStore)
-		"internal/spaces/naming.go noshareAdded":  1, // noshare's private/ and groups/ said as the folder
+		"commands.go userCommand.remove":             1, // its message: the last user keeps spaces/
+		"internal/mcp/mcpargs.go notYoursWordsOf":    1, // a refusal, naming the folder
+		"internal/pages/merge.go placesScope":        1, // what lies uncommitted in the folder (OneStore)
+		"internal/spaces/naming.go noshareAdded":     1, // noshare's private/ and groups/ said as the folder
+		"internal/store/initfolder.go Store.initTop": 1, // --init refuses an older wiki's spaces/ at the top, never moved into main/
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
 	holdTo(t, accessFiles, found, today, "SpacesFolder(), the name of the folder of them all",
@@ -2339,7 +2340,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/search/retrieval.go LogQuery":         1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":       1, // a mail into the spool: no page
 		"internal/store/firstwrite.go Store.placeStore": 1, // a store's repository made on its first write put in place: a new folder, never over an entry there, no page
-		"internal/store/initfolder.go Store.initMove":   1, // --init before the start, under the folder's lock: the files at the top moved into main/ once asked, never over an entry there (P3 b)
+		"internal/store/initfolder.go initMoveOne":      1, // --init before the start, under the folder's lock: a folder at the top moved into main/ once asked, never over an entry there (P3 b)
 		"transfer.go importRun.moveIntoPlace":           2, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file
 		"transfer.go writeArchiveFile":                  1, // zonewiki export on the host: the archive, outside the wiki
 		"renamepairs.go takeRenamePair":                 1, // zonewiki format on the host, the wiki stopped: the switch puts the verified stage in place by renames alone (design-6c P7 to P10)

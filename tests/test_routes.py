@@ -3036,20 +3036,19 @@ class TestVersion:
 
     def test_a_repository_with_files_is_no_wiki_yet(self, tmp_path):
         # A .git doesn't make a folder a wiki: a project's checkout or a
-        # home folder kept in git has one, and Zonewiki would commit into it.
-        # Refused untouched, as any folder with files; --init once, for
-        # notes kept in git, whose history then goes on.
+        # home folder kept in git has one, and a wiki commits into no
+        # repository but its spaces' own. Refused untouched, adopt and
+        # format named; --init refuses it too, moving nothing.
         wiki = Path(os.path.realpath(tmp_path))
         subprocess.run(["git", "init", "-q", str(wiki)], check=True)
         (wiki / "a.md").write_text("# Note\n", encoding="utf-8")
         r = self._start(wiki, home=tmp_path)
         assert r.returncode != 0
-        assert f"{wiki} holds files (a.md) but isn't a wiki yet" in r.stderr
-        assert "commits its changes to the git repository there" in r.stderr
+        assert "zonewiki space adopt" in r.stderr or "git repository at its root" in r.stderr
         assert sorted(p.name for p in wiki.iterdir()) == [".git", "a.md"]
         r = self._start(wiki, tmp_path, "--init")
-        assert r.returncode == 0, r.stderr
-        assert f"found a git repository in {wiki}" in r.stderr and (wiki / ".zone-format").exists()
+        assert r.returncode != 0
+        assert (wiki / "a.md").exists() and not (wiki / "main").exists()
         r = self._start(wiki, home=tmp_path)
         assert r.returncode == 0, r.stderr
 

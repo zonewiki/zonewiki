@@ -38,7 +38,7 @@ var gitDirToday = map[string]int{
 	"internal/store/config.go":                  2, // the start's kind: a folder with a history (until B6.8a, Upkeep)
 	"internal/store/gitstore.go":                7, // git set up, the untracking index, the lock (until B6.8a, Upkeep), who owns it (OwnerError)
 	"internal/store/startkind.go":               1, // the start's message, which names the folder
-	"internal/store/initfolder.go":              4, // --init: a history at the top or in a folder is never moved into main/, nor main/'s taken on (P3 b)
+	"internal/store/initfolder.go":              6, // --init: a history at the top or at any depth of a folder is never moved into main/, nor main/'s taken on (P3 b)
 	"internal/wikiarchive/wikiarchive.go":       2, // an export's layout: the repository in it
 	"internal/branchlocktest/branchlocktest.go": 1, // the tests' lock of a branch's ref, so git refuses a commit (Zonewiki's git runs no hook)
 }

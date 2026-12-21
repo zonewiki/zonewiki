@@ -248,7 +248,7 @@ func TestTheGuardsListsReasonsStillHold(t *testing.T) {
 var unbuiltStandIns = map[string][]string{
 	"internal/access": {},
 	"internal/store":  {"ctime_other.go", "diskfree_darwin.go", "diskfree_other.go", "filelock_other.go", "mount_other.go", "mount_unixother.go", "ownfolder_other.go"},
-	"internal/wiki":   {},
+	"internal/wiki":   {"terminal_bsd.go", "terminal_other.go"},
 }
 
 // TestUnbuiltFilesAreStandIns: on Linux, the files of a folder of
