@@ -59,7 +59,7 @@ func initFolderGit(t *testing.T, st *Store, dir string, args ...string) string {
 // space.
 func initFolderMade(t *testing.T, st *Store, commits string, files ...string) {
 	t.Helper()
-	if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", FormatFileName, "main"}) {
+	if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", "main"}) {
 		t.Errorf("the top: %v", got)
 	}
 	if n, err := st.ReadWikiFormat(); err != nil || n != ReposFormat {
@@ -264,7 +264,7 @@ func TestInitCutOffInAMoveFinished(t *testing.T) {
 	initFolderMade(t, st, "1", "x.md", "notes/y.md")
 }
 
-// A kill while the format file is written (its temp at the top, main's
+// A kill while the format file is written (its temp in .zone, main's
 // first commit made) is finished by the next --init: the temp dropped,
 // never moved; a file put at the top since is refused without asking
 // that main/.git, Zonewiki's own, be moved away.
@@ -281,7 +281,7 @@ func TestInitFormatTempCutOffFinished(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Steps = nil
-	temp := filepath.Join(st.Cfg.Data, "."+FormatFileName+".tmp-12")
+	temp := filepath.Join(StateDirIn(st.Cfg.Data), "."+filepath.Base(FormatFileName)+".tmp-12")
 	late := filepath.Join(st.Cfg.Data, "late.md")
 	for _, p := range []string{temp, late} {
 		if err := os.WriteFile(p, []byte("4\n"), 0o666); err != nil {

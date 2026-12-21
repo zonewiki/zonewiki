@@ -56,6 +56,9 @@ func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
 	st := firstWriteStore(t, true, "main/.git", "dev/.git")
 	qa := filepath.Join(st.Cfg.Data, "qa")
 	startFolderGitInit(t, qa)
+	if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: "qa", How: RepoByFormat}); err != nil {
+		t.Fatal(err)
+	}
 	p := filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("qa")))
 	if err := os.WriteFile(p, []byte("title = QA\n"), 0o666); err != nil {
 		t.Fatal(err)

@@ -316,10 +316,15 @@ func TestReposFirstWriteListsOncePlaced(t *testing.T) {
 
 // reposCutBeforeListing: st left as a stop between a first write's rename
 // into place and its listing leaves it: plans/.git there, off the list,
-// its temp folder in .zone/tmp holding only its key. A scan then gives no key.
+// its temp folder in .zone/tmp holding only its key, beside main/, a
+// repository on the list, as a start wants. A scan then gives no key.
 func reposCutBeforeListing(t *testing.T) *Store {
 	t.Helper()
 	st := firstWriteStore(t, true)
+	startFolderGitInit(t, filepath.Join(st.Cfg.Data, "main"))
+	if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: "main", How: repoByStart}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
