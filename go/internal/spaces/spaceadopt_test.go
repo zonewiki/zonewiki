@@ -19,7 +19,7 @@ import (
 // adoptWords: the words of what AdoptSpaceChecks refuses for key, sorted.
 func adoptWords(wk *spacesTestWiki, key, title string, given []people.SpaceEntry) []string {
 	var words []string
-	for _, r := range wk.AdoptSpaceChecks(key, title, given) {
+	for _, r := range wk.AdoptSpaceChecks(key, title, given, false) {
 		words = append(words, r.Word)
 	}
 	slices.Sort(words)
@@ -115,7 +115,7 @@ func TestAdoptSpaceChecks(t *testing.T) {
 			}
 			got := strings.Join(adoptWords(wk, c.key, c.title, given), ",")
 			if got != c.want {
-				t.Errorf("refused %q, want %q: %v", got, c.want, wk.AdoptSpaceChecks(c.key, c.title, given))
+				t.Errorf("refused %q, want %q: %v", got, c.want, wk.AdoptSpaceChecks(c.key, c.title, given, false))
 			}
 		})
 	}
@@ -130,7 +130,7 @@ func TestAdoptFolderFreeUnlistedReadsDisk(t *testing.T) {
 	wk := adoptSpacedWiki(t)
 	adoptPut(t, wk, "barn/.git/HEAD", "ref: refs/heads/main\n")
 	adoptPut(t, wk, "barn/plan.md", "# Plan\n")
-	if r := wk.AdoptSpaceChecks("barn", "", entries(t, wk, "alice:owns")); len(r) > 0 {
+	if r := wk.AdoptSpaceChecks("barn", "", entries(t, wk, "alice:owns"), false); len(r) > 0 {
 		t.Errorf("an unlisted folder refused for adopt: %v", r)
 	}
 	if !wk.SpaceNameTaken("barn") {
@@ -143,9 +143,9 @@ func TestAdoptFolderFreeUnlistedReadsDisk(t *testing.T) {
 
 // F2: while an adopt's journal says it is in its switch, its key's folder
 // may be in the archive and its repository not yet in place: every maker
-// of a space (the browser's, the host's) counts the key as taken. A
-// journal in its stage takes nothing; one that can't be read takes every
-// name.
+// of a space (the browser's, the host's) counts the key as taken, but
+// the rerun that finishes that adopt. A journal in its stage takes
+// nothing; one that can't be read takes every name, that rerun's too.
 func TestAdoptSpaceTakenWhileSwitchJournal(t *testing.T) {
 	t.Parallel()
 	wk := adoptSpacedWiki(t)
@@ -166,6 +166,12 @@ func TestAdoptSpaceTakenWhileSwitchJournal(t *testing.T) {
 	if r := adoptWords(wk, "barn", "", entries(t, wk, "alice:owns")); !slices.Contains(r, "taken") {
 		t.Errorf("adopt of another folder at barn: %v", r)
 	}
+	if r := wk.AdoptSpaceChecks("barn", "", entries(t, wk, "alice:owns"), true); len(r) > 0 {
+		t.Errorf("the rerun finishing barn's adopt: %v", r)
+	}
+	if r := wk.AdoptSpaceChecks("loft", "", entries(t, wk, "alice:owns"), true); len(r) > 0 {
+		t.Errorf("loft beside barn's switch: %v", r)
+	}
 	adoptPut(t, wk, ".zone/adopt.json", `{"key":"~/alice/journal","step":"switch"}`)
 	if _, err := wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, wk), access.AsUser("alice"), "journal", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("alice made her private space: %v", err)
@@ -173,6 +179,9 @@ func TestAdoptSpaceTakenWhileSwitchJournal(t *testing.T) {
 	adoptPut(t, wk, ".zone/adopt.json", `{"key":`)
 	if !wk.SpaceNameTaken("loft") {
 		t.Error("a journal that can't be read: loft isn't taken")
+	}
+	if r := wk.AdoptSpaceChecks("barn", "", entries(t, wk, "alice:owns"), true); len(r) == 0 {
+		t.Error("a journal that can't be read: a rerun finishing barn's adopt isn't refused")
 	}
 }
 

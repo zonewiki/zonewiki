@@ -12,7 +12,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -169,7 +168,8 @@ func (j Journal) complete() error {
 
 // switchComplete: complete's checks of what A6 and A10 add: the head
 // and commit where given, and once j switches, as full shas; the
-// archive as one entry of .zone/archive/adopted/.
+// archive, which only a switch has, as its own (ArchivePath of its key
+// and date), never another adopt's entry.
 func (j Journal) switchComplete() error {
 	switching := j.Step == JournalSwitch
 	switch {
@@ -177,8 +177,10 @@ func (j Journal) switchComplete() error {
 		return fmt.Errorf("the journal switches without its head or commit")
 	case j.Head != "" && !objectID(j.Head) || j.Adopted != "" && !objectID(j.Adopted):
 		return fmt.Errorf("the journal's head or commit is no sha (%q, %q)", j.Head, j.Adopted)
-	case switching && path.Dir(j.Archive) != archiveDir || j.Archive != "" && !fs.ValidPath(j.Archive):
-		return fmt.Errorf("the journal's archive is not in %s (%q)", archiveDir, j.Archive)
+	case switching && j.Archive != ArchivePath(j.Key, j.At):
+		return fmt.Errorf("the journal's archive is not %s (%q)", ArchivePath(j.Key, j.At), j.Archive)
+	case !switching && j.Archive != "":
+		return fmt.Errorf("the journal names an archive (%q) before its switch", j.Archive)
 	}
 	return nil
 }

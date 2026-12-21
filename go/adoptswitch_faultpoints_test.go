@@ -123,7 +123,8 @@ func adoptFaultKill(t *testing.T, dir string, n int) (string, bool) {
 
 // adoptFaultSnapshot: the wiki at dir as an adopt leaves it, apart from
 // what differs between two runs: every regular file with its mode and
-// bytes, the archive's entry (named by the journal's date) as ARCHIVE;
+// bytes, the archive's entry (named by the journal's date) as ARCHIVE,
+// which is the archive's one entry (a second fails the test);
 // of dev's repository, which a run makes anew, its history (HEAD^, the
 // head's tree, Zonewiki's message) instead of its files.
 func adoptFaultSnapshot(t *testing.T, dir string) map[string]string {
@@ -158,6 +159,9 @@ func adoptFaultSnapshot(t *testing.T, dir string) map[string]string {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if es, err := os.ReadDir(filepath.Join(dir, archive)); err != nil || len(es) != 1 {
+		t.Fatalf("the archive holds %v (%v), want one entry", es, err)
 	}
 	out, err := exec.Command("git", "-C", filepath.Join(dir, "dev"), "log", "-1", "--format=%P %T %B").Output()
 	if err != nil {

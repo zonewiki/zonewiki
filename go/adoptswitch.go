@@ -17,9 +17,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
 	"zonewiki/internal/reformat"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -57,7 +61,7 @@ func (r *adoptRun) switchMain(wk *wiki.Wiki, sha string) int {
 	if err != nil {
 		return r.stageStopped(err)
 	}
-	if code := r.switchOver(); code != 0 {
+	if code := r.switchOver(h); code != 0 {
 		return code
 	}
 	r.summary(adoptSummary{Result: "adopted", Key: r.key, Branch: r.journal.Branch, Head: r.journal.Head, Adopted: sha, Archive: r.journal.Archive},
@@ -155,9 +159,10 @@ func (r *adoptRun) toSwitch() error {
 // switchOver: A11, A12 and A14 from the journal at switch: each rename
 // taken on as the folder has it (takeRenamePair), then the stage's
 // folder and the journal removed; 0, or 5 where a step fails, said with
-// what to do. A13 (the list and the space's file) comes with a later
-// piece, between the renames and the removal.
-func (r *adoptRun) switchOver() int {
+// what to do. held is the settings lock its caller took and ran the
+// checks under: A13 (the list and the space's file) comes with a later
+// piece, between the renames and the removal, and writes under it.
+func (r *adoptRun) switchOver(held *store.SettingsLock) int {
 	err := r.switchRenames()
 	if err == nil {
 		err = r.switchPoint("done", adopt.JournalPath(r.data))
@@ -210,12 +215,17 @@ func (r *adoptRun) switchPoint(step, at string) error {
 }
 
 // resumeMain: a rerun of the FOLDER whose adopt was cut off in its
-// switch (journal j): it goes on at A11 under the settings lock, the
-// checks not run again (the folder may be in the archive already); 0
-// once it is finished, 5 where it stops again. A dry run is refused.
+// switch (journal j), with the journal's entries and title (resumeWords):
+// it goes on at A11 under the settings lock, once the rows that don't
+// read the folder (which may be in the archive already) are run again
+// under it: the wiki's (checkWiki), the name and the people
+// (checkRegistry); 0 once it is finished, 3 where those refuse (the
+// journal left at switch), 5 where it stops again. A dry run is refused.
 func (r *adoptRun) resumeMain(wk *wiki.Wiki, j adopt.Journal) int {
 	if r.dryRun {
 		r.refuse("format", "the adopt of %s was cut off in its switch, which a dry run doesn't finish: run zonewiki space adopt %s without --dry-run", j.Key, j.Key)
+	}
+	if r.resumeWords(j); len(r.refused) > 0 {
 		return r.sayRefused()
 	}
 	r.journal, r.resuming = j, true
@@ -228,15 +238,60 @@ func (r *adoptRun) resumeMain(wk *wiki.Wiki, j adopt.Journal) int {
 		return formatExitSwitch
 	}
 	defer h.Unlock()
+	if r.checkWiki(wk); len(r.refused) == 0 {
+		r.checkRegistry(wk)
+	}
+	if len(r.refused) > 0 {
+		fmt.Fprintf(r.stderr, "zonewiki space adopt: the adopt of %s stays cut off in its switch (its journal %s): run it again once nothing below refuses\n", j.Key, adopt.JournalPath(r.data))
+		return r.sayRefused()
+	}
 	r.stop.running.Lock()
 	r.switching.Store(true)
 	r.stop.running.Unlock()
-	if code := r.switchOver(); code != 0 {
+	if code := r.switchOver(h); code != 0 {
 		return code
 	}
 	r.summary(adoptSummary{Result: "adopted", Key: j.Key, Branch: j.Branch, Head: j.Head, Adopted: j.Adopted, Archive: j.Archive},
 		"the switch of the adopt of %s a run before began is finished; the folder as it was is in %s", j.Key, j.Archive)
 	return 0
+}
+
+// resumeWords: a resume's entries and title are the journal's: those the
+// rerun gives must be the same (each one that differs refuses, both
+// named), those it leaves out are taken from the journal; added to
+// r.refused.
+func (r *adoptRun) resumeWords(j adopt.Journal) {
+	given := make([]string, len(r.entries))
+	for i, e := range r.entries {
+		given[i] = e.String()
+	}
+	switch {
+	case len(given) == 0:
+		for _, w := range j.Entries {
+			e, ok := people.ParseSpaceEntry(w)
+			if !ok {
+				r.refuse("format", "adopt's journal %s names %q, which is no space's entry", adopt.JournalPath(r.data), w)
+			}
+			r.entries = append(r.entries, e)
+		}
+	case !slices.Equal(slices.Sorted(slices.Values(given)), slices.Sorted(slices.Values(j.Entries))):
+		r.refuse("members", "the adopt of %s was cut off in its switch with the entries %s, not %s: run it again with those, or with none", j.Key, adoptWordsSaid(j.Entries), adoptWordsSaid(given))
+	}
+	switch {
+	case r.title == "":
+		r.title = j.Title
+	case r.title != j.Title:
+		r.refuse("name", "the adopt of %s was cut off in its switch with the title %q, not %q: run it again with that title, or with none", j.Key, j.Title, r.title)
+	}
+}
+
+// adoptWordsSaid: entries as a rerun gives them (+alice:owns, …), or
+// "none".
+func adoptWordsSaid(entries []string) string {
+	if len(entries) == 0 {
+		return "none"
+	}
+	return "+" + strings.Join(entries, " +")
 }
 
 // signalInSwitch: what onSignal's cleanup does first: in the switch,

@@ -325,7 +325,7 @@ func (r *adoptRun) checkRegistry(wk *wiki.Wiki) {
 		return
 	}
 	wk.Store.StartSettings(s)
-	for _, ref := range wk.Spaces.AdoptSpaceChecks(r.key, r.title, r.entries) {
+	for _, ref := range wk.Spaces.AdoptSpaceChecks(r.key, r.title, r.entries, r.resuming) {
 		r.refused = append(r.refused, reformat.Refusal{Word: ref.Word, Text: ref.Text})
 	}
 }

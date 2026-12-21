@@ -126,6 +126,24 @@ func TestAdoptJournalDamagedIsError(t *testing.T) {
 	})
 }
 
+// ArchivePath: one entry of the archive's folder, the key's slashes as
+// dashes, the journal's date after it; the one archive a switch's
+// journal takes (TestAdoptJournalFieldsChecked).
+func TestAdoptArchivePath(t *testing.T) {
+	for key, want := range map[string]string{
+		"dev":             ".zone/archive/adopted/dev-1766300000",
+		"~/alice/journal": ".zone/archive/adopted/~-alice-journal-1766300000",
+		"~/alice/home":    ".zone/archive/adopted/~-alice-home-1766300000",
+	} {
+		if got := ArchivePath(key, 1766300000); got != want {
+			t.Errorf("ArchivePath(%q): %q, want %q", key, got, want)
+		}
+	}
+	if j := journalOfSwitch(); j.Archive != ArchivePath(j.Key, j.At) {
+		t.Errorf("the test's journal's archive %q isn't its ArchivePath", j.Archive)
+	}
+}
+
 func TestAdoptJournalFieldsChecked(t *testing.T) {
 	cases := []struct {
 		name string
@@ -135,6 +153,9 @@ func TestAdoptJournalFieldsChecked(t *testing.T) {
 		{"an archive climbing out", func(j *Journal) { j.Archive = ".zone/archive/adopted/../../../x" }},
 		{"an archive by an absolute path", func(j *Journal) { j.Archive = "/tmp/x" }},
 		{"an archive with a folder below", func(j *Journal) { j.Archive = ".zone/archive/adopted/a/b" }},
+		{"an archive of another adopt", func(j *Journal) { j.Archive = ".zone/archive/adopted/~-alice-journal-1" }},
+		{"an archive of another key", func(j *Journal) { j.Archive = ".zone/archive/adopted/dev-1766300000" }},
+		{"an archive in a stage", func(j *Journal) { j.Step = JournalStage }},
 		{"a key that is no store's", func(j *Journal) { j.Key = "../dev" }},
 		{"a key of the spaces' folder", func(j *Journal) { j.Key = "spaces" }},
 		{"a folder that is no store's", func(j *Journal) { j.Folder = "~/alice/../journal" }},

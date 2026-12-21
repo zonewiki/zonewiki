@@ -33,8 +33,10 @@ type AdoptRefusal struct{ Word, Text string }
 // one has no file, and neither takes entries; no key is on the list of
 // the repositories Zonewiki made. The key's own spelling is adopt's
 // (adopt.KeyKind); one that is no space's here is refused too. What
-// can't be read refuses.
-func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEntry) []AdoptRefusal {
+// can't be read refuses. resuming: the run finishes key's own adopt cut
+// off in its switch, whose journal takes the name from every other
+// maker (adoptCutOffAt) but not from it.
+func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEntry, resuming bool) []AdoptRefusal {
 	owner, ok := sps.Layout().FolderOwner(key)
 	if !ok || key == place.MainSpaceName || !place.IsStoreKey(key) {
 		return []AdoptRefusal{{Word: "name", Text: fmt.Sprintf("%q is no space's folder adopt takes", key)}}
@@ -48,7 +50,8 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 		space, private := owner.Space()
 		sps.adoptUsersRows(key, user, space, private, entries, refuse)
 	} else {
-		if err := sps.nameFreeButFolder(key); err != nil {
+		var cut adoptCutOff
+		if err := sps.nameFreeButFolder(key); err != nil && !(resuming && errors.As(err, &cut)) {
 			refuse("taken", err)
 		}
 		if err := CheckSpaceEntries(sps.LatestSettings(), entries); err != nil {
@@ -144,9 +147,17 @@ func (sps *Spaces) adoptCutOffAt(key string) error {
 	case err != nil:
 		return err
 	case cut == key:
-		return fmt.Errorf("an adopt of %s was cut off in its switch: zonewiki space adopt %s finishes it", key, key)
+		return adoptCutOff{key}
 	}
 	return nil
+}
+
+// adoptCutOff: adoptCutOffAt's refusal of the key of an adopt cut off in
+// its switch, which the rerun finishing it passes over (AdoptSpaceChecks).
+type adoptCutOff struct{ key string }
+
+func (c adoptCutOff) Error() string {
+	return fmt.Sprintf("an adopt of %s was cut off in its switch: zonewiki space adopt %s finishes it", c.key, c.key)
 }
 
 // privateKeyClaimed: why a private space's store key, its file to be
