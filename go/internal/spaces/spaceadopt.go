@@ -13,6 +13,7 @@ package spaces
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -153,24 +154,57 @@ func (sps *Spaces) adoptUsersRows(key, user, space string, fileFree bool, entrie
 // (adoptMadeFile: its entries and title, one log line), a private
 // space's (adoptPrivateFile: its title), a personal space's none. A file
 // already there (the run's own before it was cut off, or another's) is
-// left as it is: left, no error, for the caller to say.
-func (sps *Spaces) AdoptSpaceFileOnHost(h *store.SettingsLock, key, title string, entries []people.SpaceEntry) (left bool, err error) {
+// left as it is, no error: left says of it, for the caller to say
+// (adoptFileLeft); "" where the file is written or there is none.
+func (sps *Spaces) AdoptSpaceFileOnHost(h *store.SettingsLock, key, title string, entries []people.SpaceEntry) (left string, err error) {
 	owner, ok := sps.Layout().FolderOwner(key)
 	if !ok || key == place.MainSpaceName || !place.IsStoreKey(key) {
-		return false, fmt.Errorf("%q is no space's folder adopt takes", key)
+		return "", fmt.Errorf("%q is no space's folder adopt takes", key)
 	}
 	user, personal := owner.User()
 	space, private := owner.Space()
+	file := key
 	switch {
 	case !personal:
 		err = sps.adoptMadeFile(h, key, title, entries)
 	case private:
+		file = privateSpaceFile(user, space)
 		err = sps.adoptPrivateFile(h, user, space, title)
 	}
 	if rf, ok := refusal.RefusalOf(err); ok && rf.Kind == refusal.RefusedExists {
-		return true, nil
+		return sps.adoptFileLeft(file, entries), nil
 	}
-	return false, err
+	return "", err
+}
+
+// adoptFileLeft: what AdoptSpaceFileOnHost says of the space's file it
+// left (a made space's name, or a private one's ~user/name): that it
+// can't be read, that its members differ from the adopt's entries (a
+// file written by hand), or that they are the adopt's (the run's own
+// before it was cut off). The file's members rule, whichever.
+func (sps *Spaces) adoptFileLeft(file string, entries []people.SpaceEntry) string {
+	sp := sps.ReadSpace(file)
+	if sp.Broken != "" {
+		return fmt.Sprintf("it can't be read (%s)", sp.Broken)
+	}
+	words := func(es []people.SpaceEntry) []string {
+		out := make([]string, len(es))
+		for i, e := range es {
+			out[i] = e.String()
+		}
+		return slices.Sorted(slices.Values(out))
+	}
+	have, want := words(sp.Entries), words(entries)
+	if slices.Equal(have, want) {
+		return "its members are the adopt's"
+	}
+	said := func(w []string) string {
+		if len(w) == 0 {
+			return "none"
+		}
+		return strings.Join(w, ", ")
+	}
+	return fmt.Sprintf("its members %s differ from the adopt's entries %s", said(have), said(want))
 }
 
 // adoptMadeFile writes the file of the made space name that adopt

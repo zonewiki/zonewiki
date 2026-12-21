@@ -28,10 +28,10 @@ import (
 )
 
 // switchMain: A9 (unlocked), A7, A8, A10-A12 and A14 after a whole stage
-// (its commit sha): exit 0, 3 where a check refuses (the stage removed,
-// the folder as it was), 4 for a stop before the journal's switch, 5 for
-// one in it.
-func (r *adoptRun) switchMain(wk *wiki.Wiki, sha string) int {
+// (its commit sha, its report rep, which the summary carries): exit 0,
+// 3 where a check refuses (the stage removed, the folder as it was), 4
+// for a stop before the journal's switch, 5 for one in it.
+func (r *adoptRun) switchMain(wk *wiki.Wiki, sha string, rep *AdoptReport) int {
 	folder := r.folderPath()
 	staged := filepath.Join(adopt.StageDir(r.data, r.journal.N), "repo")
 	var print string
@@ -61,11 +61,11 @@ func (r *adoptRun) switchMain(wk *wiki.Wiki, sha string) int {
 	if err != nil {
 		return r.stageStopped(err)
 	}
-	file := func() (bool, error) { return wk.Spaces.AdoptSpaceFileOnHost(h, r.key, r.title, r.entries) }
+	file := func() (string, error) { return wk.Spaces.AdoptSpaceFileOnHost(h, r.key, r.title, r.entries) }
 	if code := r.switchOver(file); code != 0 {
 		return code
 	}
-	r.summary(adoptSummary{Result: "adopted", Key: r.key, Branch: r.journal.Branch, Head: r.journal.Head, Adopted: sha, Archive: r.journal.Archive},
+	r.summary(adoptSummary{Result: "adopted", Key: r.key, Branch: r.journal.Branch, Head: r.journal.Head, Adopted: sha, Archive: r.journal.Archive, AdoptReport: rep},
 		"%s is adopted: its branch %s with Zonewiki's commit %s; the folder as it was is in %s", r.key, r.journal.Branch, sha, r.journal.Archive)
 	return 0
 }
@@ -164,7 +164,7 @@ func (r *adoptRun) toSwitch() error {
 // to do. Its caller holds the settings lock it ran the checks under, to
 // its end, and builds file on it (Spaces.AdoptSpaceFileOnHost): no
 // space's file is written here but under that lock.
-func (r *adoptRun) switchOver(file func() (left bool, err error)) int {
+func (r *adoptRun) switchOver(file func() (left string, err error)) int {
 	err := r.switchRenames()
 	if err == nil {
 		err = r.switchList(file)
@@ -190,7 +190,7 @@ func (r *adoptRun) switchOver(file func() (left bool, err error)) int {
 // on .zone/repos by adopt with Zonewiki's commit (store.ListRepos), then
 // the space's file by file, a file there left and said; each again
 // where a run before was cut off between them.
-func (r *adoptRun) switchList(file func() (bool, error)) error {
+func (r *adoptRun) switchList(file func() (string, error)) error {
 	if !r.journal.Listed {
 		if err := r.switchPoint("list", adopt.JournalPath(r.data)); err != nil {
 			return err
@@ -212,8 +212,8 @@ func (r *adoptRun) switchList(file func() (bool, error)) error {
 	if err != nil {
 		return fmt.Errorf("the space's file: %w", err)
 	}
-	if left {
-		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s has a space's file already (written by the run before, or by hand): left as it is; zonewiki space list shows its members\n", r.journal.Key)
+	if left != "" {
+		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s has a space's file already (written by the run before, or by hand): left as it is, %s; zonewiki space list shows its members\n", r.journal.Key, left)
 	}
 	return nil
 }
@@ -286,7 +286,7 @@ func (r *adoptRun) resumeMain(wk *wiki.Wiki, j adopt.Journal) int {
 	r.stop.running.Lock()
 	r.switching.Store(true)
 	r.stop.running.Unlock()
-	file := func() (bool, error) { return wk.Spaces.AdoptSpaceFileOnHost(h, j.Key, r.title, r.entries) }
+	file := func() (string, error) { return wk.Spaces.AdoptSpaceFileOnHost(h, j.Key, r.title, r.entries) }
 	if code := r.switchOver(file); code != 0 {
 		return code
 	}

@@ -81,7 +81,7 @@ type adoptSummary struct {
 	Archive      string          `json:"archive,omitempty"` // where the folder as it was is kept, from the wiki's folder
 	Refused      []formatRefusal `json:"refused,omitempty"`
 	Seconds      float64         `json:"seconds"`
-	*AdoptReport                 // a dry run's facts and counts (adoptreport.go), its fields beside these
+	*AdoptReport                 // the stage's facts and counts (adoptreport.go), a dry run's and a real one's, its fields beside these
 }
 
 func adoptMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {

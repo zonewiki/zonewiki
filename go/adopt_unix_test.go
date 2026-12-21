@@ -108,6 +108,10 @@ func TestAdoptDryRunPasses(t *testing.T) {
 	if code != 0 || json.Unmarshal([]byte(out), &s) != nil || s.Result != "dry-run" || s.Key != "dev" || s.Branch != "main" || len(s.Head) != 40 || len(s.Adopted) != 40 {
 		t.Errorf("adopt --dry-run dev: %d %q %q", code, out, errs)
 	}
+	code, out, errs = adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run")
+	if code != 0 || strings.Contains(out+errs, "later release") || !strings.Contains(out, "without --dry-run adopts it") {
+		t.Errorf("adopt --dry-run dev, said: %d %q %q", code, out, errs)
+	}
 }
 
 // TestAdoptNameRules: each FOLDER design-8 4.3 refuses by its names

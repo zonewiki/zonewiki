@@ -472,10 +472,10 @@ func TestAdoptSpaceFileLeavesOneThere(t *testing.T) {
 	leftHome, errHome := wk.AdoptSpaceFileOnHost(h, "~/alice/home", "", nil)
 	leftBarn, errBarn := wk.AdoptSpaceFileOnHost(h, "barn", "The barn", entries(t, wk, "alice:owns"))
 	h.Unlock()
-	if !leftMade || errMade != nil || !leftPrivate || errPrivate != nil {
-		t.Errorf("made %v %v, private %v %v; want both left", leftMade, errMade, leftPrivate, errPrivate)
+	if !strings.Contains(leftMade, "differ") || errMade != nil || !strings.Contains(leftPrivate, "the adopt's") || errPrivate != nil {
+		t.Errorf("made %q %v, private %q %v; want both left, garden's members said to differ", leftMade, errMade, leftPrivate, errPrivate)
 	}
-	if leftHome || errHome != nil || leftBarn || errBarn != nil {
+	if leftHome != "" || errHome != nil || leftBarn != "" || errBarn != nil {
 		t.Errorf("home %v %v, barn %v %v; want both written", leftHome, errHome, leftBarn, errBarn)
 	}
 	for rel, want := range map[string]string{".zone/spaces/garden": "title = The garden\nmembers = alice:owns, bob:writes\n", ".zone/spaces/~alice/journal": "title = Mine\n"} {
@@ -488,5 +488,24 @@ func TestAdoptSpaceFileLeavesOneThere(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/home")); !os.IsNotExist(err) {
 		t.Errorf("a personal space's file: %v", err)
+	}
+}
+
+// A13's door says why a file it leaves is no worry or is (L3): one with
+// the adopt's members, one whose members differ, one that can't be read.
+func TestAdoptSpaceFileSaysTheFileLeft(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
+	adoptPut(t, wk, ".zone/spaces/loft", "members = alice:owns\nbogus = 1\n")
+	h, err := wk.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Unlock()
+	for key, want := range map[string]string{"barn": "are the adopt's", "loft": "can't be read", "garden": "alice:owns, bob:writes differ from the adopt's entries alice:owns"} {
+		if left, err := wk.AdoptSpaceFileOnHost(h, key, "", entries(t, wk, "alice:owns")); err != nil || !strings.Contains(left, want) {
+			t.Errorf("%s: %q %v, want %q", key, left, err, want)
+		}
 	}
 }

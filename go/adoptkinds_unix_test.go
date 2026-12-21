@@ -76,8 +76,8 @@ func adoptKindsAdopt(t *testing.T, getenv func(string) string, args ...string) s
 		t.Fatalf("adopt %v: %d %s %s", args, code, out, errs)
 	}
 	s := adoptStageSummary(t, out)
-	if s.Result != "adopted" || s.Adopted == "" {
-		t.Fatalf("summary %+v", s)
+	if s.Result != "adopted" || s.Adopted == "" || s.AdoptReport == nil || s.Commits == 0 {
+		t.Fatalf("summary %+v, want Zonewiki's commit and the history's facts", s)
 	}
 	return s.Adopted
 }
@@ -183,7 +183,7 @@ func TestAdoptKillAfterFileLeavesIt(t *testing.T) {
 		t.Fatal("dev has no file after the cut at done")
 	}
 	code, out, errs := adoptFrameRun(getenv, "dev")
-	if code != 0 || !strings.Contains(errs, "left as it is") {
+	if code != 0 || !strings.Contains(errs, "left as it is, its members are the adopt's") {
 		t.Fatalf("rerun: %d %s %s, want it to say the file is left", code, out, errs)
 	}
 	if adoptKindsRead(t, dir, ".zone/spaces/dev") != file || len(adoptKindsLog(t, dir)) != 1 {

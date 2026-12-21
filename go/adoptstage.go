@@ -36,7 +36,8 @@ type adoptStopped struct{ error }
 // stageMain: A2 to A6, the journal written (only by the holder of
 // adopt's lock, which main holds), the stage's report said first
 // (adoptreport.go; the head's paths judged by the space's store's
-// rules); then the switch (switchMain), or for a dry run the stage
+// rules); then the switch (switchMain, its summary carrying the
+// report for --json, design-8 4.4), or for a dry run the stage
 // removed again and what it made said: exit 0, 3 for a refusal of 4.2
 // (the stage removed), 4 for a stop.
 func (r *adoptRun) stageMain(wk *wiki.Wiki) int {
@@ -52,13 +53,13 @@ func (r *adoptRun) stageMain(wk *wiki.Wiki) int {
 		}
 	}
 	if !r.dryRun {
-		return r.switchMain(wk, sha)
+		return r.switchMain(wk, sha, &rep)
 	}
 	if removed, ok := r.unstageHeld(); !ok {
 		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s\n", removed)
 	}
 	r.summary(adoptSummary{Result: "dry-run", Key: r.key, Branch: r.found.Branch, Head: r.found.Head, Adopted: sha, AdoptReport: &rep},
-		"nothing refuses adopting %s: its branch %s at %s, staged with Zonewiki's commit %s; a run without --dry-run comes with a later release", r.key, r.found.Branch, r.found.Head, sha)
+		"nothing refuses adopting %s: its branch %s at %s, staged with Zonewiki's commit %s; a run without --dry-run adopts it", r.key, r.found.Branch, r.found.Head, sha)
 	return 0
 }
 
