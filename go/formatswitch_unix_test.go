@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"zonewiki/internal/history"
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -478,7 +477,8 @@ func formatSwitchMainIn(dir string, args ...string) int {
 // A settings command run on a format cut off between P9 and P10 (the
 // spaces' repositories at their keys, the old .zone not yet archived) is
 // refused with words that say to resume the format, and writes nothing:
-// a space it added to the old .zone would go to the archive with it.
+// a space it added to the old .zone would go to the archive with it. So
+// is one on a copy whose journal was lost (store.FormatCutOffIn).
 func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, true)
 	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config"), "--unserved"); code != formatExitSwitch {
@@ -490,6 +490,16 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 		t.Errorf("space add: exit %d: %s", code, errs.String())
 	}
 	formatFrameSame(t, cut, formatStageSnapshot(t, dir))
+	lost, lostEnv := formatSwitchCopy(t, dir)
+	if err := os.Remove(filepath.Join(lost, ".zone/format.json")); err != nil {
+		t.Fatal(err)
+	}
+	before := formatStageSnapshot(t, lost)
+	errs.Reset()
+	if code := spaceMain(wiki.NewWiki(), []string{"add", "x", "+alice:owns"}, lostEnv, io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "restore the snapshot") {
+		t.Errorf("space add, the journal lost: exit %d: %s", code, errs.String())
+	}
+	formatFrameSame(t, before, formatStageSnapshot(t, lost))
 	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
 		t.Fatalf("resume: exit %d: %s %s", code, out, errs)
 	}
@@ -645,7 +655,7 @@ func TestFormatStoppedSaysAStageLeft(t *testing.T) {
 	}
 	r.sys.removeAll = func(string) error { return errors.New("denied by the test") }
 	code = r.main(wiki.NewWiki(), getenv)
-	stage := filepath.Join(dir, ".zone", reformat.StageDirName)
+	stage := filepath.Join(dir, ".zone", store.FormatStageDirName)
 	if code != formatExitStaged || strings.Contains(out.String()+errs.String(), "the stage is removed") || !strings.Contains(out.String(), "the stage "+stage+" is left: remove it by hand") {
 		t.Errorf("exit %d: %s %s", code, out.String(), errs.String())
 	}

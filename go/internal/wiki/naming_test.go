@@ -433,3 +433,32 @@ func TestNamingAtStartStopsWhereItsSweepFails(t *testing.T) {
 		})
 	}
 }
+
+// A start refuses a wiki whose format was cut off in its switch, its
+// tombstone (.zone-format 4) or its journal lost: the journal past the
+// stage beside format 3, or format 4 with the stage there and no journal;
+// never a start on a half-switched folder (store.FormatCutOffIn).
+func TestStartRefusesAFormatCutOff(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, format, journal string }{
+		{"tombstone lost, switch", "3\n", `{"step":"switch"}`},
+		{"tombstone lost, done", "3\n", `{"step":"done"}`},
+		{"journal lost", "4\n", ""},
+	} {
+		wk := namingWiki(t, 3, true)
+		if err := os.WriteFile(wk.Store.FormatPath(), []byte(c.format), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if c.journal != "" {
+			if err := os.WriteFile(wk.Store.StatePath(store.FormatJournalName), []byte(c.journal), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.MkdirAll(wk.Store.StatePath(store.FormatStageDirName, "new"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := namingStart(wk); err == nil || !strings.Contains(err.Error(), "cut off in its switch") {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}

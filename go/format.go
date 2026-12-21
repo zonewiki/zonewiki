@@ -274,7 +274,7 @@ func (r *formatRun) refuse(word, text string, args ...any) {
 // run in 4 with a journal takes the switch on (resuming). True for
 // format 4 with no journal: nothing to do.
 func (r *formatRun) checkFormat() bool {
-	p, err := reformat.Status(r.data)
+	p, err := store.ReadFormatProgress(r.data)
 	if err != nil {
 		r.refuse("format", "%v", err)
 		return false
@@ -288,7 +288,7 @@ func (r *formatRun) checkFormat() bool {
 		r.refuse("format", "%s can't be looked for (%v)", moving, err)
 	}
 	switch {
-	case p.Format == store.ReposFormat && p.Journal == reformat.JournalNone:
+	case p.Format == store.ReposFormat && p.Journal == store.FormatJournalNone:
 		r.checkJournalLost()
 		return true
 	case p.Format == store.ReposFormat && r.dryRun:
@@ -297,7 +297,7 @@ func (r *formatRun) checkFormat() bool {
 		r.resuming = true
 	case p.Format > store.ReposFormat:
 		r.refuse("format", "the wiki is in format %d, which a newer Zonewiki wrote", p.Format)
-	case p.Journal == reformat.JournalSwitch || p.Journal == reformat.JournalDone || (p.Format < store.TabsFormat && p.Journal != reformat.JournalNone):
+	case p.Journal == store.FormatJournalSwitch || p.Journal == store.FormatJournalDone || (p.Format < store.TabsFormat && p.Journal != store.FormatJournalNone):
 		r.refuse("format", "the format's journal says %s, but the wiki's %s says %d, not the %d written before the switch: if it was lost or taken back, write %d into it, then run zonewiki format --unserved again, which finishes the switch; else check the wiki, then remove %s by hand",
 			p.Journal, store.FormatFileName, p.Format, store.ReposFormat, store.ReposFormat, r.journalPath())
 	case p.Format < store.TabsFormat:
@@ -313,11 +313,8 @@ func (r *formatRun) checkFormat() bool {
 // journal was lost, which the run can't finish and never reads as
 // "formatted already".
 func (r *formatRun) checkJournalLost() {
-	switch there, err := formatThere(r.stageDir()); {
-	case err != nil:
-		r.refuse("format", "%s can't be looked for (%v)", r.stageDir(), err)
-	case there:
-		r.refuse("format", "the wiki is in format %d, but the stage %s is still there and the format's journal %s is gone: a switch was cut off, and without its journal it can't be finished; restore the snapshot taken before the format", store.ReposFormat, r.stageDir(), r.journalPath())
+	if err := store.FormatCutOffIn(r.data); err != nil {
+		r.refuse("format", "%v", err)
 	}
 }
 
@@ -717,7 +714,7 @@ func formatPage(rel string) bool {
 // 0, or 4 (a stage cut off) or 5 (a switch cut off, or its tombstone
 // written) to match; 1 where they can't be read.
 func (r *formatRun) sayStatus() int {
-	p, err := reformat.Status(r.data)
+	p, err := store.ReadFormatProgress(r.data)
 	if err != nil {
 		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
 		return formatExitFailed
@@ -729,11 +726,11 @@ func (r *formatRun) sayStatus() int {
 		fmt.Fprintf(r.stdout, "format %d, journal %s\n", p.Format, p.Journal)
 	}
 	switch {
-	case p.Journal == reformat.JournalStage && p.Format >= store.ReposFormat: // the tombstone written: the switch is next
+	case p.Journal == store.FormatJournalStage && p.Format >= store.ReposFormat: // the tombstone written: the switch is next
 		return formatExitSwitch
-	case p.Journal == reformat.JournalStage:
+	case p.Journal == store.FormatJournalStage:
 		return formatExitStaged
-	case p.Journal == reformat.JournalSwitch:
+	case p.Journal == store.FormatJournalSwitch:
 		return formatExitSwitch
 	}
 	return 0

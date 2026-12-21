@@ -290,8 +290,9 @@ var storageReadsToday = map[string]int{
 	"format.go formatOS":                                      5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer
 	"format.go formatRun.main":                                1, // the wiki's folder (LoadWiki)
 	"format.go formatRun.check":                               2, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start
-	"format.go formatRun.checkFormat":                         2, // the format and its journal (reformat.Status), 0.8's journal
-	"commands.go formatCutOff":                                1, // the format and its journal (reformat.Status): the settings commands refuse a format cut off in its switch
+	"format.go formatRun.checkFormat":                         2, // the format and its journal (store.ReadFormatProgress), 0.8's journal
+	"format.go formatRun.checkJournalLost":                    1, // a format cut off in its switch (store.FormatCutOffIn): the stage left with the journal lost
+	"commands.go formatCutOff":                                1, // the format and its journal (store.ReadFormatProgress): the settings commands refuse a format cut off in its switch
 	"format.go formatRun.checkGit":                            2, // .git and git's own marks of a merge or a rebase
 	"format.go formatRun.checkAside":                          1,
 	"format.go formatRun.checkDevice":                         2, // the root and .zone, what they link to (the listings: formatSystem.readDir)

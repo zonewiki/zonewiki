@@ -326,16 +326,17 @@ func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
 }
 
 // startKind: what StartFromSettings asks of the wiki before git is set up:
-// the temp files of a cut-off write of .zone-format dropped, its format
-// (CheckWikiFormat), a move into spaces/ cut off (cutOffMove) and what the start is to do with its users
-// (StartKind); an error stops the start.
+// the temp files of a cut-off write of .zone-format dropped, a move into
+// spaces/ cut off (cutOffMove), its format (CheckWikiFormat, which
+// refuses a format cut off in its switch) and what the start is to do
+// with its users (StartKind); an error stops the start.
 func (wk *Wiki) startKind() (int, store.StartKind, error) {
 	wk.Store.DropFormatTemps()
+	if err := wk.cutOffMove(); err != nil {
+		return 0, store.NotNamed, err
+	}
 	format, err := wk.Store.CheckWikiFormat()
 	if err != nil {
-		return format, store.NotNamed, err
-	}
-	if err := wk.cutOffMove(); err != nil {
 		return format, store.NotNamed, err
 	}
 	kind, err := wk.Store.StartKind()

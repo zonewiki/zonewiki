@@ -4,8 +4,9 @@ package main
 // (web, mcp, main, wikitest, and every other package not a layer of the
 // wiki) may name as store.X. They are the 36 names the wiki forwarded to
 // them as wiki.X (storenames.go, gone since Wiki holds its Store as a
-// named field) but Opener, which is main's (storeForMain). The store's
-// methods and fields aren't listed: a door reaches them on the wiki's own
+// named field) but Opener, which is main's (storeForMain), and after
+// them the format's progress names. The store's methods and fields
+// aren't listed: a door reaches them on the wiki's own
 // Store (wk.Store.X), as it reached them as wk.X before. The package
 // exports no variable (TestEveryLayerNameIsOnAList/Store), so a door can't write
 // the store's state through a name of this list.
@@ -22,6 +23,13 @@ var storeForDoors = []string{
 	"ServerZone", "StateDirIn", "TrimNewlines",
 	// Locks of a file and of the wiki's folder, which main and a transfer take.
 	"LockFile", "LockFolder",
+	// How far a format of a stopped wiki's folder got (its format file
+	// and journal, read with no Store; they make, open and write
+	// nothing), the journal's name and steps and the stage's folder,
+	// which the format command writes and reformat's stage leaves out,
+	// and the cut-off check a start and the settings commands share.
+	"FormatProgress", "ReadFormatProgress", "FormatCutOffIn", "FormatJournalName", "FormatStageDirName",
+	"FormatJournalNone", "FormatJournalStage", "FormatJournalSwitch", "FormatJournalDone",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,

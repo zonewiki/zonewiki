@@ -84,7 +84,7 @@ func (r *formatRun) switchRenames() ([]formatRename, error) {
 		}
 	}
 	for _, sp := range r.plan.Spaces {
-		rs = append(rs, formatRename{zoneRel(reformat.StageDirName, "new", sp.Key), sp.Key})
+		rs = append(rs, formatRename{zoneRel(store.FormatStageDirName, "new", sp.Key), sp.Key})
 	}
 	zone, err := os.ReadDir(r.zonePath("."))
 	if err != nil {
@@ -100,7 +100,7 @@ func (r *formatRun) switchRenames() ([]formatRename, error) {
 		return nil, err
 	}
 	for _, e := range staged {
-		rs = append(rs, formatRename{zoneRel(reformat.StageDirName, "state", e.Name()), zoneRel(e.Name())})
+		rs = append(rs, formatRename{zoneRel(store.FormatStageDirName, "state", e.Name()), zoneRel(e.Name())})
 	}
 	return rs, nil
 }
@@ -119,7 +119,7 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 		j.Renames, err = r.switchRenames()
 	}
 	if err == nil {
-		err = r.writing(func() error { return r.writeJournalStep(&j, reformat.JournalStage) })
+		err = r.writing(func() error { return r.writeJournalStep(&j, store.FormatJournalStage) })
 	}
 	if err == nil {
 		err = r.switchPoint("tombstone", store.FormatFileName)
@@ -217,15 +217,15 @@ func (r *formatRun) switchOver(j formatJournal, staged *formatStaged) int {
 
 // switchSteps: switchOver's steps, the first error stopping them.
 func (r *formatRun) switchSteps(j *formatJournal) error {
-	if j.Step == reformat.JournalStage {
-		if err := r.switchPoint("journal switch", reformat.JournalName); err != nil {
+	if j.Step == store.FormatJournalStage {
+		if err := r.switchPoint("journal switch", store.FormatJournalName); err != nil {
 			return err
 		}
-		if err := r.writeJournalStep(j, reformat.JournalSwitch); err != nil {
+		if err := r.writeJournalStep(j, store.FormatJournalSwitch); err != nil {
 			return err
 		}
 	}
-	if j.Step == reformat.JournalSwitch {
+	if j.Step == store.FormatJournalSwitch {
 		for i := range j.Renames {
 			if err := r.switchRename(j.Renames, i); err != nil {
 				return err
@@ -257,7 +257,7 @@ func (r *formatRun) switchEnd(j *formatJournal) error {
 		{"about", func() error {
 			return atomicfile.WriteDurable(r.zonePath(formatArchiveDir+"/about.json"), string(about)+"\n", 0o600)
 		}},
-		{"done", func() error { return r.writeJournalStep(j, reformat.JournalDone) }},
+		{"done", func() error { return r.writeJournalStep(j, store.FormatJournalDone) }},
 		{"unstage", func() error { return os.RemoveAll(r.stageDir()) }},
 		{"journal", func() error {
 			if err := os.Remove(r.journalPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -420,18 +420,18 @@ func (r *formatRun) abortMain(lockErr error) int {
 		r.refuse("running", "the folder's lock can't be had (%v): stop the Zonewiki that holds it first", lockErr)
 		return r.sayRefused()
 	}
-	p, err := reformat.Status(r.data)
+	p, err := store.ReadFormatProgress(r.data)
 	switch {
 	case err != nil:
 		r.refuse("format", "%v", err)
-	case p.Format >= store.ReposFormat || p.Journal == reformat.JournalSwitch || p.Journal == reformat.JournalDone:
+	case p.Format >= store.ReposFormat || p.Journal == store.FormatJournalSwitch || p.Journal == store.FormatJournalDone:
 		r.refuse("format", "the format is in its switch (format %d, journal %s), from which the command has no way back: run zonewiki format --unserved again to finish it, or restore the snapshot taken before", p.Format, p.Journal)
 	}
 	if len(r.refused) > 0 {
 		return r.sayRefused()
 	}
 	there, err := formatThere(r.stageDir())
-	if err == nil && !there && p.Journal == reformat.JournalNone {
+	if err == nil && !there && p.Journal == store.FormatJournalNone {
 		fmt.Fprintln(r.stdout, "format: nothing to abort: no format was cut off")
 		return 0
 	}

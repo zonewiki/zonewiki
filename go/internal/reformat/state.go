@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
 )
 
@@ -119,10 +120,6 @@ func State(in StateIn) (StateOut, error) {
 	return out, nil
 }
 
-// StageDirName: the stage's own folder in .zone (format/), which
-// StateKept never keeps.
-const StageDirName = "format"
-
 // StateKept: the old .zone's entry name (relative to it, slash-separated;
 // a folder where dir) is one the stage carries over (copies, or State
 // writes or archives): not the stage's own or rebuilt ones of StateOut's
@@ -131,7 +128,7 @@ const StageDirName = "format"
 func StateKept(name string, dir bool) bool {
 	top, _, _ := strings.Cut(name, "/")
 	switch {
-	case top == StageDirName || top == "archive" || top == "index" || name == JournalName:
+	case top == store.FormatStageDirName || top == "archive" || top == "index" || name == store.FormatJournalName:
 		return false
 	case !dir && name == top && path.Ext(name) == ".lock":
 		return false

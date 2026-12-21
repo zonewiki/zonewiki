@@ -1,0 +1,97 @@
+// How far the format of a wiki's folder got (design-6c sections 6.3 and
+// 9): the number in its root .zone-format and the step its journal says.
+// What zonewiki format --status prints, and what a start asks after 6e.
+
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+)
+
+// FormatJournalName: the format's journal in .zone (design-6c section 4),
+// written whole at each of its steps, removed at its end.
+const FormatJournalName = "format.json"
+
+// The steps a journal says (FormatProgress.Journal), and FormatJournalNone where
+// there is none.
+const (
+	FormatJournalNone   = "none"
+	FormatJournalStage  = "stage"
+	FormatJournalSwitch = "switch"
+	FormatJournalDone   = "done"
+)
+
+// FormatProgress: the wiki's format (its root .zone-format, 0 where there is
+// none) and the step of the format's journal (FormatJournalNone where there is
+// none), as zonewiki format --status --json prints them.
+type FormatProgress struct {
+	Format  int    `json:"format"`
+	Journal string `json:"journal"`
+}
+
+// ReadFormatProgress: how far the format of the wiki in the folder dir got. An error
+// where the format file or the journal can't be read, or the journal
+// names no step it knows: never read as "no format there".
+func ReadFormatProgress(dir string) (FormatProgress, error) {
+	n, err := ReadFormatFile(filepath.Join(dir, FormatFileName))
+	if err != nil {
+		return FormatProgress{}, fmt.Errorf("%s can't be read: %w", FormatFileName, err)
+	}
+	journal := filepath.Join(StateDirIn(dir), FormatJournalName)
+	b, err := os.ReadFile(journal)
+	if errors.Is(err, fs.ErrNotExist) {
+		return FormatProgress{Format: n, Journal: FormatJournalNone}, nil
+	}
+	if err != nil {
+		return FormatProgress{}, err
+	}
+	var j struct {
+		Step string `json:"step"`
+	}
+	if err := json.Unmarshal(b, &j); err != nil {
+		return FormatProgress{}, fmt.Errorf("%s can't be read: %w", journal, err)
+	}
+	if !slices.Contains([]string{FormatJournalStage, FormatJournalSwitch, FormatJournalDone}, j.Step) {
+		return FormatProgress{}, fmt.Errorf("%s names no step this Zonewiki knows (%q)", journal, j.Step)
+	}
+	return FormatProgress{Format: n, Journal: j.Step}, nil
+}
+
+// FormatCutOffIn: why the wiki in dir is cut off in a format's switch, which
+// nothing but zonewiki format may open: its journal past the stage
+// (switch, done) whatever the format file says, the tombstone (format 4)
+// beside any journal, or format 4 with the stage still there and no
+// journal (the journal lost: the switch removes the stage only after its
+// last rename). Each says what to do. An error too where the format file
+// or the journal can't be read, or the stage can't be looked for: never
+// read as "no format there". Nil where none was cut off.
+func FormatCutOffIn(dir string) error {
+	p, err := ReadFormatProgress(dir)
+	switch {
+	case err != nil:
+		return fmt.Errorf("how far a format of the wiki got can't be read (%w)", err)
+	case p.Journal == FormatJournalSwitch || p.Journal == FormatJournalDone || (p.Format >= ReposFormat && p.Journal != FormatJournalNone):
+		return fmt.Errorf("a format of the wiki was cut off in its switch (format %d, its journal says %s): run zonewiki format --unserved again to finish it", p.Format, p.Journal)
+	case p.Format < ReposFormat:
+		return nil
+	}
+	stage := filepath.Join(StateDirIn(dir), FormatStageDirName)
+	switch _, err := os.Lstat(stage); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%s can't be looked for, to see whether a format was cut off in its switch (%v)", stage, err)
+	}
+	return fmt.Errorf("a format of the wiki was cut off in its switch (format %d, the stage %s still there) and its journal %s is gone: without it the switch can't be finished; restore the snapshot taken before the format",
+		p.Format, stage, filepath.Join(StateDirIn(dir), FormatJournalName))
+}
+
+// FormatStageDirName: the stage's own folder in .zone (format/), which
+// StateKept never keeps.
+const FormatStageDirName = "format"

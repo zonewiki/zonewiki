@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/spaces"
@@ -83,18 +82,12 @@ func sayFormatWait(wk *wiki.Wiki, stderr io.Writer) {
 }
 
 // formatCutOff: why a settings command refuses on the wiki in dir: a
-// format cut off in its switch (its journal past the stage, or the
-// tombstone, format 4, beside a journal), whose resume
-// would move a settings or space's file written now into the archive;
-// or a format file or journal that can't be read (never read as "no
-// format there"). Nil otherwise.
+// format cut off in its switch (store.FormatCutOffIn), whose resume would
+// move a settings or space's file written now into the archive, or
+// whose state can't be read. Nil otherwise.
 func formatCutOff(dir string) error {
-	p, err := reformat.Status(dir)
-	switch {
-	case err != nil:
-		return fmt.Errorf("how far a format of the wiki got can't be read (%w): nothing is changed", err)
-	case p.Journal == reformat.JournalSwitch || p.Journal == reformat.JournalDone || (p.Format >= store.ReposFormat && p.Journal != reformat.JournalNone):
-		return fmt.Errorf("a format of the wiki was cut off in its switch (format %d, its journal says %s): nothing is changed; run zonewiki format --unserved again to finish it, then this", p.Format, p.Journal)
+	if err := store.FormatCutOffIn(dir); err != nil {
+		return fmt.Errorf("nothing is changed: %w", err)
 	}
 	return nil
 }

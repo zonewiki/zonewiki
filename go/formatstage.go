@@ -88,12 +88,12 @@ const formatLinksShown = 50
 // stageDir: the stage's folder (.zone/format: new/<key> each space's
 // repository, state/ the new .zone's files), or a path in it.
 func (r *formatRun) stageDir(parts ...string) string {
-	return filepath.Join(append([]string{store.StateDirIn(r.data), reformat.StageDirName}, parts...)...)
+	return filepath.Join(append([]string{store.StateDirIn(r.data), store.FormatStageDirName}, parts...)...)
 }
 
 // journalPath: the format's journal.
 func (r *formatRun) journalPath() string {
-	return filepath.Join(store.StateDirIn(r.data), reformat.JournalName)
+	return filepath.Join(store.StateDirIn(r.data), store.FormatJournalName)
 }
 
 // runStage: the stage, once nothing refuses, under the settings lock,
@@ -338,10 +338,10 @@ func (r *formatRun) headFiles() (string, []string, error) {
 // stage cut off left (the same first commits, the same shas), else now;
 // a leftover stage removed.
 func (r *formatRun) writeJournal(head string) (formatJournal, error) {
-	j := formatJournal{From: store.TabsFormat, To: store.ReposFormat, Step: reformat.JournalStage, At: time.Now().Unix(), Head: head, Version: store.Version}
+	j := formatJournal{From: store.TabsFormat, To: store.ReposFormat, Step: store.FormatJournalStage, At: time.Now().Unix(), Head: head, Version: store.Version}
 	if b, err := os.ReadFile(r.journalPath()); err == nil {
 		var was formatJournal
-		if json.Unmarshal(b, &was) == nil && was.Step == reformat.JournalStage && was.At > 0 {
+		if json.Unmarshal(b, &was) == nil && was.Step == store.FormatJournalStage && was.At > 0 {
 			j.At = was.At
 		}
 	}
