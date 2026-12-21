@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
@@ -154,20 +155,44 @@ var configName = path.Base(people.ConfigName())
 
 // StagedStateError: why the new .zone's file name (relative to it,
 // slash-separated), its bytes b, doesn't parse as its reader reads it:
-// the settings file (people.ParseConfig), the connections' file and
-// every .json file (JSON). Nil where it parses, or is of none of these.
-// The format asks it of each staged file before the switch, so a file
-// every command would fail on never moves in.
+// the settings file (people.ParseConfig), the connections (access'
+// ReadGrants: a list of Grant), the links (spaces' ReadLinks: a list of
+// WelcomeLink), the removed users' names (a list of names, never null,
+// as sign-up reads them) and every other .json file (JSON). Nil where it
+// parses, or is of none of these. The format asks it of each staged file
+// before the switch, so a file every command would fail on never moves
+// in.
 func StagedStateError(name string, b []byte) error {
 	switch {
 	case name == configName:
 		_, err := people.ParseConfig(string(b))
 		return err
-	case name == grantsName || path.Ext(name) == ".json":
+	case name == grantsName:
+		return json.Unmarshal(b, new([]access.Grant))
+	case name == linksName:
+		return json.Unmarshal(b, new([]spaces.WelcomeLink))
+	case name == removedUsersName:
+		var names []string
+		if err := json.Unmarshal(b, &names); err != nil {
+			return err
+		}
+		if names == nil {
+			return errors.New("holds no list of names")
+		}
+		return nil
+	case path.Ext(name) == ".json":
 		return json.Unmarshal(b, new(json.RawMessage))
 	}
 	return nil
 }
+
+// linksName and removedUsersName: the links' file and the removed users'
+// names in .zone (spaces' linksPath and removedUsersPath), JSON without
+// .json.
+const (
+	linksName        = "links"
+	removedUsersName = "removed-users"
+)
 
 // config: the settings file with its noshare folders moved (noshare) and
 // the imprint and privacy links that are a wiki path moved as a page's

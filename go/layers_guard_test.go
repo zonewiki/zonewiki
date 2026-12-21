@@ -484,6 +484,7 @@ var reformatImports = map[string]string{
 	"zonewiki/internal/pages":      "the walks that find a text's links (WalkFormatLinks, PageHref): the format writes no pattern of its own (design-6c section 11); a left draft's file (LeftDraft)",
 	"zonewiki/internal/people":     "the settings the plan is made from",
 	"zonewiki/internal/place":      "both layouts' folders and keys, and the names the new one reserves",
+	"zonewiki/internal/spaces":     "the links' type (WelcomeLink), which a staged links file is parsed as before the switch (StagedStateError)",
 	"zonewiki/internal/shared":     "the watch file's types (SeenAt, PageMention, MarkReadUndo, SpaceAsk, Watched), which the watch files are re-keyed in",
 	"zonewiki/internal/storage":    "a repo's key and commit, as the tasks-checked mark names them; a version of the old history and its files (Change), which the last-change table is read from",
 	"zonewiki/internal/store":      "the format file's reading and .zone's place, for how far a folder's format got (Status)",
