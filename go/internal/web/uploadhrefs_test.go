@@ -51,11 +51,11 @@ func TestAPIUploadAnswersTheLinkRelativeFromItsPage(t *testing.T) {
 	})
 	sv := web(wk)
 	for _, c := range []struct{ page, file, want, rendered string }{
-		{"plans", "a.png", "_assets/a.png", "/uploads/main/a.png"},
-		{"recipes/soup", "My Deck.pdf", "../_assets/My%20Deck.pdf", "/uploads/main/My%20Deck.pdf"},
-		{"spaces/dev/recipes/soup", "d.png", "../_assets/d.png", "/uploads/dev/d.png"},
-		{"spaces/~/alice/notes/x", "o.png", "../_assets/o.png", "/uploads/~alice/o.png"},
-		{"spaces/~/alice/journal/day", "j.png", "_assets/j.png", "/uploads/~alice/journal/j.png"},
+		{"main/plans", "a.png", "_assets/a.png", "/uploads/main/a.png"},
+		{"main/recipes/soup", "My Deck.pdf", "../_assets/My%20Deck.pdf", "/uploads/main/My%20Deck.pdf"},
+		{"dev/recipes/soup", "d.png", "../_assets/d.png", "/uploads/dev/d.png"},
+		{"~/alice/home/notes/x", "o.png", "../_assets/o.png", "/uploads/~alice/o.png"},
+		{"~/alice/journal/day", "j.png", "_assets/j.png", "/uploads/~alice/journal/j.png"},
 	} {
 		code, got := uploadHrefsPost(t, wk, "alice", c.file, "page", c.page)
 		if code != http.StatusOK || got != c.want {
@@ -66,17 +66,17 @@ func TestAPIUploadAnswersTheLinkRelativeFromItsPage(t *testing.T) {
 			t.Errorf("%s renders %q as %q, %v; want %q", c.page, got, u, ok, c.rendered)
 		}
 	}
-	if code, got := uploadHrefsPost(t, wk, "alice", "s.png", "page", "spaces/dev/x", "unique", "1"); code != http.StatusOK || !regexp.MustCompile(`^_assets/[0-9a-f]{32}\.png$`).MatchString(got) {
+	if code, got := uploadHrefsPost(t, wk, "alice", "s.png", "page", "dev/x", "unique", "1"); code != http.StatusOK || !regexp.MustCompile(`^_assets/[0-9a-f]{32}\.png$`).MatchString(got) {
 		t.Errorf("a clipboard image for a page of dev: %d %q", code, got)
 	}
 	if code, got := uploadHrefsPost(t, wk, "alice", "n.png"); code != http.StatusOK || got != "/_assets/n.png" {
 		t.Errorf("an upload for no page: %d %q", code, got)
 	}
 	const task = "0b6f3c2e-8a1d-4c5e-9f00-123456789abc"
-	if code, got := uploadHrefsPost(t, wk, "alice", "t.png", "page", "plans", "task", task); code != http.StatusOK || !strings.HasPrefix(got, "/") || !strings.HasSuffix(got, "/"+task+"/_assets/t.png") {
+	if code, got := uploadHrefsPost(t, wk, "alice", "t.png", "page", "main/plans", "task", task); code != http.StatusOK || !strings.HasPrefix(got, "/") || !strings.HasSuffix(got, "/"+task+"/_assets/t.png") {
 		t.Errorf("a task's file: %d %q", code, got)
 	}
-	if code, got := uploadHrefsPost(t, wk, "bob", "b.png", "page", "spaces/dev/x"); code != http.StatusNotFound || got != "" {
+	if code, got := uploadHrefsPost(t, wk, "bob", "b.png", "page", "dev/x"); code != http.StatusNotFound || got != "" {
 		t.Errorf("bob's upload for a page of dev: %d %q", code, got)
 	}
 }

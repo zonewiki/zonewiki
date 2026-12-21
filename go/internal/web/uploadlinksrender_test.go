@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -59,21 +60,21 @@ func TestUploadLinksRenderFromThePagesOwnSpace(t *testing.T) {
 	wk := uploadLinksRenderWiki(t)
 	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
 	for _, c := range []struct{ rel, href, want string }{
-		{"idea.md", "_assets/a.png", "/uploads/main/a.png"},
-		{"recipes/soup.md", "../_assets/My%20Deck.pdf#page=2", "/uploads/main/My%20Deck.pdf#page=2"},
-		{"idea.md", "spaces/dev/_assets/a.png", ""},
-		{"idea.md", ".zone/config", ""},
-		{"wiki-guide.md", "_assets/a.png", "/uploads/main/a.png"},
-		{"spaces/dev/x.md", "_assets/a.png", "/uploads/dev/a.png"},
-		{"spaces/dev/sub/x.md", "../_assets/a.png", "/uploads/dev/a.png"},
-		{"spaces/dev/x.md", "../../_assets/a.png", ""},
-		{"spaces/dev/x.md", "../garden/_assets/a.png", ""},
-		{"spaces/~/alice/notes/x.md", "../_assets/a.png", "/uploads/~alice/a.png"},
-		{"spaces/~/alice/notes/x.md", "../journal/_assets/a.png", ""},
-		{"spaces/~/alice/x.md", "journal/_assets/a.png", ""},
-		{"spaces/~/alice/journal/x.md", "_assets/a.png", "/uploads/~alice/journal/a.png"},
-		{"spaces/~/alice/journal/x.md", "../_assets/a.png", ""},
-		{"spaces/~/alice/journal/x.md", "_tasks/files/k3x9/_assets/a.png", ""},
+		{"main/idea.md", "_assets/a.png", "/uploads/main/a.png"},
+		{"main/recipes/soup.md", "../_assets/My%20Deck.pdf#page=2", "/uploads/main/My%20Deck.pdf#page=2"},
+		{"main/idea.md", "spaces/dev/_assets/a.png", ""},
+		{"main/idea.md", ".zone/config", ""},
+		{"main/wiki-guide.md", "_assets/a.png", "/uploads/main/a.png"},
+		{"dev/x.md", "_assets/a.png", "/uploads/dev/a.png"},
+		{"dev/sub/x.md", "../_assets/a.png", "/uploads/dev/a.png"},
+		{"dev/x.md", "../_assets/a.png", ""},
+		{"dev/x.md", "../garden/_assets/a.png", ""},
+		{"~/alice/home/notes/x.md", "../_assets/a.png", "/uploads/~alice/a.png"},
+		{"~/alice/home/notes/x.md", "../journal/_assets/a.png", ""},
+		{"~/alice/home/x.md", "journal/_assets/a.png", ""},
+		{"~/alice/journal/x.md", "_assets/a.png", "/uploads/~alice/journal/a.png"},
+		{"~/alice/journal/x.md", "../_assets/a.png", ""},
+		{"~/alice/journal/x.md", "_tasks/files/k3x9/_assets/a.png", ""},
 	} {
 		for _, text := range []string{"![i](" + c.href + ")\n", "[l](" + c.href + ")\n", "---\nsources: [\"[s](" + c.href + ")\"]\n---\nText.\n"} {
 			html := sv.renderMd(rq, text, RenderOpts{Rel: c.rel})
@@ -90,7 +91,7 @@ func TestUploadLinksRenderRecordTheResolvedURL(t *testing.T) {
 	t.Parallel()
 	wk := uploadLinksRenderWiki(t)
 	var links []string
-	web(wk).renderMd(&shared.Req{User: access.AsUser("alice")}, "![i](../_assets/a.png)\n", RenderOpts{Rel: "spaces/dev/sub/x.md", Links: &links})
+	web(wk).renderMd(&shared.Req{User: access.AsUser("alice")}, "![i](../_assets/a.png)\n", RenderOpts{Rel: "dev/sub/x.md", Links: &links})
 	if len(links) != 1 || links[0] != "/uploads/dev/a.png" {
 		t.Errorf("Links = %q", links)
 	}
@@ -105,7 +106,7 @@ func TestUploadLinksRenderNothingWithoutAPage(t *testing.T) {
 	wk := uploadLinksRenderWiki(t)
 	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
 	for _, html := range append(sv.renderNotes(rq, notesFrom6b2c(place.FromOwner(place.OneStore, taskmodel.SpaceOwner("dev")), "![i](_assets/a.png)", "[l](../_assets/a.png)"), true),
-		sv.renderMd(rq, "![i](_assets/a.png)\n", RenderOpts{Page: "spaces/dev/x"})) {
+		sv.renderMd(rq, "![i](_assets/a.png)\n", RenderOpts{Page: "dev/x"})) {
 		uploadLinksRenderOnly(t, "no page", html, "")
 	}
 }
@@ -116,9 +117,11 @@ func TestUploadLinksRenderNothingWithoutAPage(t *testing.T) {
 func TestUploadLinksRenderAtEveryPageDoor(t *testing.T) {
 	t.Parallel()
 	wk := uploadLinksRenderWiki(t)
+	storetest.GitOn(t, wk.Store, "dev", "~/alice/journal") // a landing names who wrote, which history keeps
 	text, file := "# X\n\n![i](_assets/a.png)\n", "an image"
-	wikitest.LandTexts(t, wk, "alice", "pages", map[string]*string{layouttest.Space("dev", "x.md"): &text, layouttest.Own("alice", "journal/y.md"): &text})
-	for _, rel := range []string{layouttest.Uploads(layouttest.Space("dev"), "a.png"), layouttest.Uploads(layouttest.Own("alice", "journal"), "a.png")} {
+	wikitest.LandTexts(t, wk, "alice", "dev's page", map[string]*string{layouttest.Space("dev", "x.md"): &text})
+	wikitest.LandTexts(t, wk, "alice", "journal's page", map[string]*string{layouttest.Private("alice", "journal", "y.md"): &text})
+	for _, rel := range []string{layouttest.Uploads(layouttest.Space("dev"), "a.png"), layouttest.Uploads(layouttest.Private("alice", "journal"), "a.png")} {
 		wikitest.ByHand(t, wk, rel, &file) // so the Files list them
 	}
 	h := web(wk).NewHandler()
@@ -126,9 +129,9 @@ func TestUploadLinksRenderAtEveryPageDoor(t *testing.T) {
 		{"/page/" + layouttest.Space("dev", "x"), "/uploads/dev/a.png"},
 		{"/edit/" + layouttest.Space("dev", "x"), "/uploads/dev/a.png"},
 		{"/api/page-preview/" + layouttest.Space("dev", "x"), "/uploads/dev/a.png"},
-		{"/page/" + layouttest.Own("alice", "journal/y"), "/uploads/~alice/journal/a.png"},
-		{"/edit/" + layouttest.Own("alice", "journal/y"), "/uploads/~alice/journal/a.png"},
-		{"/api/page-preview/" + layouttest.Own("alice", "journal/y"), "/uploads/~alice/journal/a.png"},
+		{"/page/" + layouttest.Private("alice", "journal", "y"), "/uploads/~alice/journal/a.png"},
+		{"/edit/" + layouttest.Private("alice", "journal", "y"), "/uploads/~alice/journal/a.png"},
+		{"/api/page-preview/" + layouttest.Private("alice", "journal", "y"), "/uploads/~alice/journal/a.png"},
 	} {
 		w := editorChoiceDo(t, wk, h, "alice", "GET", c.path, nil, nil)
 		body := w.Body.String()
@@ -147,7 +150,7 @@ func TestUploadLinksRenderAtEveryPageDoor(t *testing.T) {
 	sv := web(wk)
 	for _, c := range []struct{ who, page, want string }{
 		{"alice", layouttest.Space("dev", "x"), "/uploads/dev/a.png"},
-		{"alice", layouttest.Own("alice", "journal/y"), "/uploads/~alice/journal/a.png"},
+		{"alice", layouttest.Private("alice", "journal", "y"), "/uploads/~alice/journal/a.png"},
 		{"bob", layouttest.Space("dev", "x"), ""}, // not his to see: no page, left as written
 		{"alice", "", ""},
 	} {
@@ -159,25 +162,19 @@ func TestUploadLinksRenderAtEveryPageDoor(t *testing.T) {
 }
 
 // A revision resolves from the rel the page had at that version, never
-// the one it has now: a page written in alice's personal space and moved
-// since to her private space journal (the same reader: its versions
-// before show under its new name), and one moved from dev to her personal
-// space, whose version in dev is read at its old name.
+// the one it has now: a page moved within dev to a folder of its own,
+// whose version before is read at its old name.
 func TestUploadLinksRenderARevisionFromItsOldRel(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a revision's rel is git's history")
 	for _, c := range []struct{ from, to, at, want string }{
-		{layouttest.Own("alice", "x.md"), layouttest.Own("alice", "journal/x.md"), "to", "/uploads/~alice/a.png"},
-		{layouttest.Space("dev", "x.md"), layouttest.Own("alice", "x.md"), "from", "/uploads/dev/a.png"},
+		{layouttest.Space("dev", "x.md"), layouttest.Space("dev", "sub/x.md"), "from", "/uploads/dev/a.png"},
 	} {
 		wk := uploadLinksRenderWiki(t)
-		wk.Store.Cfg.Caps.History = true
-		if err := wk.Store.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		storetest.GitOn(t, wk.Store, "dev")
 		text := "# X\n\n![i](_assets/a.png)\n"
 		wikitest.LandTexts(t, wk, "alice", "written", map[string]*string{c.from: &text})
-		before := wikitest.HeadSHA(t, wk, "main")
+		before := wikitest.HeadSHA(t, wk, "dev") // the version in dev's store
 		wikitest.LandTexts(t, wk, "alice", "moved", map[string]*string{c.from: nil, c.to: &text})
 		name := map[string]string{"from": c.from, "to": c.to}[c.at]
 		w := editorChoiceDo(t, wk, web(wk).NewHandler(), "alice", "GET", "/revision/"+strings.TrimSuffix(name, ".md")+"/"+before, nil, nil)
@@ -195,15 +192,12 @@ func TestUploadLinksRenderADeletedPagesRevision(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a deleted page's version is git's history")
 	wk := uploadLinksRenderWiki(t)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store, "dev")
 	x, y := layouttest.Space("dev", "x.md"), layouttest.Space("dev", "y.md")
 	text, other := "# X\n\n![i](_assets/a.png)\n", "# Y\n\nAnother page.\n"
 	wikitest.LandTexts(t, wk, "alice", "written", map[string]*string{x: &text})
 	wikitest.LandTexts(t, wk, "alice", "deleted", map[string]*string{x: nil})
-	deleted := wikitest.HeadSHA(t, wk, "main")
+	deleted := wikitest.HeadSHA(t, wk, "dev")
 	wikitest.LandTexts(t, wk, "alice", "y", map[string]*string{y: &other})
 	wikitest.LandTexts(t, wk, "alice", "y renamed onto x", map[string]*string{y: nil, x: &other})
 	wikitest.LandTexts(t, wk, "alice", "deleted again", map[string]*string{x: nil})
@@ -221,6 +215,7 @@ func TestUploadLinksRenderADeletedPagesRevision(t *testing.T) {
 func TestUploadLinksRenderANameWithBracketsWhereItsFileIs(t *testing.T) {
 	t.Parallel()
 	wk := uploadLinksRenderWiki(t)
+	storetest.GitOn(t, wk.Store, "dev") // dev's store made before its files are put there
 	for _, n := range []string{"Scan [2] copy.pdf", "x y.pdf"} {
 		f := filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), n))
 		if err := os.MkdirAll(filepath.Dir(f), 0o777); err != nil {
@@ -230,12 +225,12 @@ func TestUploadLinksRenderANameWithBracketsWhereItsFileIs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	text := "[a](/spaces/dev/_assets/Scan [2] copy.pdf) [c](_assets/x y.pdf (title)) [g](/spaces/dev/_assets/Gone [1].pdf)\n"
+	text := "[a](/dev/_assets/Scan [2] copy.pdf) [c](_assets/x y.pdf (title)) [g](/dev/_assets/Gone [1].pdf)\n"
 	for who, want := range map[string][]string{
-		"alice": {`href="/spaces/dev/_assets/Scan%20%5B2%5D%20copy.pdf"`, `href="/uploads/dev/x%20y.pdf"`},
+		"alice": {`href="/dev/_assets/Scan%20%5B2%5D%20copy.pdf"`, `href="/uploads/dev/x%20y.pdf"`},
 		"bob":   nil,
 	} {
-		html := web(wk).renderMd(&shared.Req{User: access.AsUser(who)}, text, RenderOpts{Rel: "spaces/dev/x.md"})
+		html := web(wk).renderMd(&shared.Req{User: access.AsUser(who)}, text, RenderOpts{Rel: "dev/x.md"})
 		for _, w := range want {
 			if !strings.Contains(html, w) {
 				t.Errorf("%s: no %s:\n%s", who, w, html)

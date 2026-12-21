@@ -19,7 +19,8 @@ import (
 // personal space and dev; its handler.
 func uploadsPrefixWiki(t *testing.T) (*wiki.Wiki, http.Handler) {
 	t.Helper()
-	wk := wikitest.New(t, nil)
+	// dev's store and alice's made first, so the files put there are theirs
+	wk := wikitest.New(t, map[string]string{"dev/x": "# X\n", "~/alice/home/x": "# X\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	s := wk.Store.Settings()
 	s.Users["alice"].MCPToken, s.Users["bob"].MCPToken = people.HashToken("alices-token"), people.HashToken("bobs-token")
