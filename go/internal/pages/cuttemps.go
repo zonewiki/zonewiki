@@ -32,12 +32,20 @@ import (
 // (cutTempsInnerRepo: a store's folder is the wiki's own), is taken
 // away; and the packs a stopped git left in each of the wiki's
 // repositories (store.Repositories, cutPacks). A folder that can't be read is said in the
-// log and left. First .zone/aside is cleared (sweepAsides), but the
-// folders failed take-backs kept.
+// log and left; where the stores can't be listed (Repositories' error:
+// a store table refused), no temp file or pack is taken, said in the
+// log. First .zone/aside is cleared (sweepAsides), but the folders
+// failed take-backs kept.
 func (pg *Pages) SweepAtStart(before time.Time) []string {
 	sweepAsides(pg.Cfg.Data)
+	repos, err := pg.Store.Repositories()
+	if err != nil {
+		oplog.Logf("the wiki's stores can't be listed (%v): the temp files and packs of writes a kill cut off are left", err)
+		marks, _ := pg.StartWalk()
+		return marks
+	}
 	var stores []string
-	for _, r := range pg.Store.Repositories() {
+	for _, r := range repos {
 		stores = append(stores, r.Dir)
 	}
 	marks, temps := pg.StartWalk()

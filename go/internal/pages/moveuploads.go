@@ -790,7 +790,7 @@ func (pg *Pages) untracked(paths []string) []string {
 // history can't be asked (untrackedIn's error), nor any in none of the
 // wiki's stores, which no history could say is kept, each said in the
 // log: never read as "nothing tracked", and the other stores still
-// asked.
+// asked. None where the stores can't be listed (Repositories' error).
 func (pg *Pages) untrackedOf(rels []string) []string {
 	layout := pg.Store.Layout()
 	byKey := map[storage.StoreKey][]string{}
@@ -801,7 +801,12 @@ func (pg *Pages) untrackedOf(rels []string) []string {
 	}
 	var untracked []string
 	asked := 0
-	for _, r := range pg.Store.Repositories() {
+	repos, err := pg.Store.Repositories()
+	if err != nil {
+		oplog.Logf("the wiki's stores can't be listed (%v): %d temp-like files are left", err, len(rels))
+		return nil
+	}
+	for _, r := range repos {
 		in := byKey[r.Key]
 		if len(in) == 0 {
 			continue

@@ -4,9 +4,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // cutTempsSpaceGit: git run in the store key's repository of pg (its
@@ -133,5 +135,41 @@ func TestCutTempsPersonsInnerRepoKept(t *testing.T) {
 	pg.SweepAtStart(time.Now().Add(-time.Hour))
 	if !cutTempsSpaceThere(pg, rel) {
 		t.Error("a start took away a file in a person's own repository inside a space store")
+	}
+}
+
+// cutTempsJoin18Refuse: pg's store table refused, as a start's TakeFolder
+// leaves it until its scan (a format file of a store per space).
+func cutTempsJoin18Refuse(t *testing.T, pg *Pages) {
+	t.Helper()
+	putFile(t, pg, store.FormatFileName, []byte(strconv.Itoa(store.ReposFormat)+"\n"))
+	if err := pg.Store.TakeFolder(pg.Store.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Store.Repositories(); err == nil {
+		t.Fatal("the store table isn't refused")
+	}
+}
+
+// Where the start's sweep can't list the stores (a store table refused),
+// it takes nothing: an old temp file and an old pack in a store are left,
+// never read as a wiki of no stores, whose folders would all be the
+// wiki's own.
+func TestCutTempsStoreTableRefusedLeavesAll(t *testing.T) {
+	pg := r5SplitPages(t)
+	rels := []string{"main/.x.md.tmp-1", "dev/.y.md.tmp-3", "main/.git/objects/pack/tmp_pack_cut"}
+	for _, rel := range rels {
+		putFile(t, pg, rel, []byte("half"))
+		cutTempsOld(t, pg, rel)
+	}
+	cutTempsJoin18Refuse(t, pg)
+	pg.SweepAtStart(time.Now().Add(-time.Hour))
+	for _, rel := range rels {
+		if !cutTempsSpaceThere(pg, rel) {
+			t.Errorf("%s taken away with the store table refused", rel)
+		}
+	}
+	if got := pg.untrackedOf([]string{"main/.x.md.tmp-1"}); len(got) != 0 {
+		t.Errorf("untrackedOf with the store table refused: %q", got)
 	}
 }
