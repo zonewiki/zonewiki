@@ -166,10 +166,18 @@ func spacedFolder(folder string) (string, bool) {
 	return folder, true
 }
 
-// Folder: p's folder under l (Place.Folder); under SpaceStores ok only
-// where it is a store's key (a made space's name, a user's and a private
-// space's that StoreOf reads back), never for a task's files, whose
-// address is no rel there (KeptFolder is), nor for no one's.
+// Folder: p's folder under l, relative to the wiki: under OneStore
+// "spaces/~/alice", a private space's "spaces/~/alice/journal",
+// "spaces/dev", the main space's (MainFolder) for the shared pages and for
+// the wiki's guide, kept there, and a task's files' address,
+// _tasks/files/<id> (the files lie in their owner's folder, KeptFolder).
+// Under SpaceStores ok only where it is a store's key (a made space's
+// name, a user's and a private space's that StoreOf reads back), never for
+// a task's files, whose address is no rel there, nor for no one's. ok
+// false for no one's under either, which has none, so that no caller
+// reads its "" as the main space's. Code that means "a user's or a
+// space's folder" asks LinkedFolder. There is no Place.Folder: a method
+// that silently answers for one layout is how its callers went wrong.
 func (l StoreLayout) Folder(p Place) (string, bool) {
 	switch l {
 	case OneStore:
@@ -196,9 +204,10 @@ func (l StoreLayout) Folder(p Place) (string, bool) {
 	return "", false
 }
 
-// LinkedFolder: the folder of a user's or a group's place under l
-// (Place.LinkedFolder); "" for any other place, and under SpaceStores for
-// one with no folder there (Folder).
+// LinkedFolder: the folder of a user's or a group's place under l (Folder),
+// the one a new page from a link on a page there goes into (the editor's
+// offer, and a save's links pointed into the page's space); "" for any
+// other place, and under SpaceStores for one with no folder there.
 func (l StoreLayout) LinkedFolder(p Place) string {
 	if l == OneStore {
 		switch p.Kind {
@@ -219,8 +228,11 @@ func (l StoreLayout) LinkedFolder(p Place) string {
 	return folder
 }
 
-// Home: the slug of p's home page under l (Place.Home); "" for a place
-// with none, and under SpaceStores for one with no folder there.
+// Home: the slug of p's home page under l, the hub of its pages: the
+// index of the main space's folder for everyone's, the index of its
+// folder for a user's (PrivateHomeSlug) and a group's (GroupHomeSlug);
+// "" for a task's files and no one's, which have none, and under
+// SpaceStores for one with no folder there.
 func (l StoreLayout) Home(p Place) string {
 	switch p.Kind {
 	case OfEveryone:
@@ -235,9 +247,10 @@ func (l StoreLayout) Home(p Place) string {
 	return ""
 }
 
-// Uploads: the folder p keeps its uploads in under l (Place.Uploads);
-// under SpaceStores the _assets of its folder, none for a task's files
-// (their one rel is the owner's, KeptFolder) and for no one's.
+// Uploads: the folder p keeps its uploads in under l, relative to the
+// wiki (UploadFolderGlobs): the _assets of its folder, the main space's
+// for everyone's; under SpaceStores none for a task's files (their one rel
+// is the owner's, KeptFolder); ok false for no one's, which keeps none.
 func (l StoreLayout) Uploads(p Place) (string, bool) {
 	switch p.Kind {
 	case OfEveryone:
@@ -252,9 +265,12 @@ func (l StoreLayout) Uploads(p Place) (string, bool) {
 	return "", false
 }
 
-// Lists: what is kept at q is listed in a folder of p's under l
-// (Place.Lists); under SpaceStores only in p's own folder: a private
-// space is a store beside its user's personal one, not in it.
+// Lists: what is kept at q is listed in a folder of p's under l, the
+// place of what is put in that folder (ListFolder): p's own, and under
+// OneStore a private space's in its user's personal folder, whose folder
+// is one of theirs; under SpaceStores only in p's own folder: a private
+// space is a store beside its user's personal one, not in it. No one's
+// place, which has no folder, lists nothing and is listed nowhere.
 func (l StoreLayout) Lists(p, q Place) bool {
 	pf, pok := l.Folder(p)
 	qf, qok := l.Folder(q)

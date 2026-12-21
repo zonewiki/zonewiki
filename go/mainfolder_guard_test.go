@@ -7,25 +7,25 @@ import (
 	"testing"
 )
 
-// Place.Folder, Place.AddressFolder and a layout's Folder (l.Folder(p),
+// Place.AddressFolder and a layout's Folder (l.Folder(p),
 // StoreLayout.Folder) answer ok false for no one's place, whose folder is
 // "": the main space's folder (MainFolder) under OneStore, so a caller
-// that drops the ok (f, _ := p.Folder(); f, _ := l.Folder(p)) reads no
+// that drops the ok (f, _ := p.AddressFolder(); f, _ := l.Folder(p)) reads no
 // one's as the main space again. No file but a test drops it: a caller that means "a user's
 // or a space's folder" asks LinkedFolder, one that may meet the main space
 // keeps the ok and refuses on false. Either is called where it is named:
-// a method value (fn := p.Folder) is refused, as the guard couldn't follow
+// a method value (fn := l.Folder) is refused, as the guard couldn't follow
 // it to the call that drops the ok. Not seen, and for review to catch: a
 // function of its own that returns a place's folder and its ok, whose
 // callers drop that ok; a call through an interface or a type parameter;
-// p.Folder() passed straight to a function that ignores the bool; and
+// l.Folder(p) passed straight to a function that ignores the bool; and
 // code the guard doesn't read (tests, test-helper packages, files behind
 // the sqlitestore tag).
 func TestTheFoldersOkIsNeverDropped(t *testing.T) {
 	s := readTypedSource(t)
-	methods := []types.Object{s.member("Place", "Folder"), s.member("Place", "AddressFolder"), s.member("StoreLayout", "Folder")}
+	methods := []types.Object{s.member("Place", "AddressFolder"), s.member("StoreLayout", "Folder")}
 	if slices.Contains(methods, nil) {
-		t.Fatal("Place.Folder, Place.AddressFolder or StoreLayout.Folder wasn't found: the guard would pass whatever the source says")
+		t.Fatal("Place.AddressFolder or StoreLayout.Folder wasn't found: the guard would pass whatever the source says")
 	}
 	folderSel := func(e ast.Expr) (*ast.SelectorExpr, bool) {
 		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
@@ -81,6 +81,6 @@ func TestTheFoldersOkIsNeverDropped(t *testing.T) {
 		})
 	}
 	if calls == 0 {
-		t.Fatal("no call of Place.Folder or AddressFolder was found: the guard reads no source")
+		t.Fatal("no call of StoreLayout.Folder or Place.AddressFolder was found: the guard reads no source")
 	}
 }

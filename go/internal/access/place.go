@@ -9,7 +9,7 @@
 // A wiki not named yet has no users: what is in spaces/ is no one's there,
 // as a folder of no user is. What a place is, its kinds and where it keeps
 // what is its, which doesn't depend on the wiki, are package place's (Place,
-// Place.Folder, UserFolder, SpaceFolder …; Place and PlaceKind under the
+// StoreLayout.Folder, UserFolder, SpaceFolder …; Place and PlaceKind under the
 // wiki's names in placealias.go); here a place is found for a path, an
 // owner or a folder (PlaceOf, PlaceAt, OwnerPlace, HistoryPlaceOf), with
 // what the wiki's settings and its folders on disk say. Nothing in this
@@ -20,7 +20,7 @@
 // else: in the server's Go code no place's folder is put together outside
 // them, and a path into one starts from the folder they give (the
 // templates' texts and the browser's code spell the names themselves).
-// Elsewhere code asks for a place's folder (Place.Folder, UserFolder,
+// Elsewhere code asks for a place's folder (Layout().Folder, UserFolder,
 // SpaceFolder, OwnerFolder for the task store; PrivateFolder in
 // membership.go for an asker's own), whether a path is in a user's or a
 // group's folder (InUserFolder, InSpaceFolder), and for the name of the
@@ -156,11 +156,11 @@ func spaceTopByNameOneStore(folder string) bool {
 // folds no case there). A layout that is neither: false, as PlaceOf
 // answers no one's.
 func (ac *Access) privateTop(folder string) bool {
-	p := ac.PlaceOf(folder + "/x")
-	if l := ac.Layout(); l == place.SpaceStores {
+	p, l := ac.PlaceOf(folder+"/x"), ac.Layout()
+	if l == place.SpaceStores {
 		return p.Space != "" && l.LinkedFolder(p) == folder
 	}
-	return p.Space != "" && strings.EqualFold(p.LinkedFolder(), folder)
+	return p.Space != "" && strings.EqualFold(l.LinkedFolder(p), folder)
 }
 
 // taskFilesOwner: whose folder the files of the task id are kept in: the
@@ -799,7 +799,7 @@ func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	return ac.PlaceOf(rel)
 }
 
-// PlaceAt: the place whose folder (Place.LinkedFolder) is folder, exactly as it
+// PlaceAt: the place whose folder (StoreLayout.LinkedFolder) is folder, exactly as it
 // is spelled: a user's ("spaces/~/alice", of a user there is) or a group's
 // ("spaces/dev", a name a group can have), as a route or a link names it.
 // ok false for any other folder (one that only folds to a place's,

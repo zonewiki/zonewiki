@@ -233,22 +233,6 @@ func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 	return taskmodel.Owner{}, false
 }
 
-// Home: the slug of the place's home page, the hub of its pages: the
-// wiki's own (index) for everyone's, the index of its folder for a user's
-// (PrivateHomeSlug) and a group's (GroupHomeSlug); "" for a task's files
-// and no one's, which have none.
-func (p Place) Home() string {
-	return OneStore.Home(p)
-}
-
-// Uploads: the folder the place keeps its uploads in, relative to the
-// wiki (UploadFolderGlobs): the shared _assets/ for everyone's, the
-// _assets/ in its folder for a user's, a group's and a task's; ok false for
-// no one's, which keeps none.
-func (p Place) Uploads() (string, bool) {
-	return OneStore.Uploads(p)
-}
-
 // IndexName: the name a place's own search index is kept under on disk
 // (searchindex.go PlacePath, in the folder of the groups' index files): a
 // group's, read by its members' searches alone; "" for a place whose index
@@ -290,36 +274,6 @@ func (p Place) Group() string {
 	return ""
 }
 
-// Folder: the place's folder, relative to the wiki ("spaces/~/alice", a
-// private space's "spaces/~/alice/journal", "spaces/dev"), the main
-// space's (MainFolder) for the shared pages and for the wiki's guide, kept
-// there; ok false for no one's, which has none, so that no caller reads
-// its "" as the main space's. A task's files' is an address,
-// _tasks/files/<id>: the files lie in their owner's folder (KeptFolder).
-// Code that means "a user's or a space's folder" asks LinkedFolder.
-func (p Place) Folder() (folder string, ok bool) {
-	return OneStore.Folder(p)
-}
-
-// LinkedFolder: the folder of a user's or a group's place (Folder), the
-// one a new page from a link on a page there goes into (the editor's
-// offer, and a save's links pointed into the page's space); "" for any
-// other place.
-func (p Place) LinkedFolder() string {
-	return OneStore.LinkedFolder(p)
-}
-
-// Lists: what is kept at q is listed in a folder of p's, the place of
-// what is put in that folder (ListFolder): p's own, and a private space's
-// in its user's personal folder, whose folder is one of theirs. So the main
-// space's top leaves spaces/ out and a made space's folder another's, while
-// a user's personal folder still shows their private spaces' folders. No
-// one's place, which has no folder, lists nothing and is listed nowhere,
-// at the main space's top neither.
-func (p Place) Lists(q Place) bool {
-	return OneStore.Lists(p, q)
-}
-
 // SamePeople: what moves from p to q stays with the same people by the
 // places alone: one place, or two private spaces of one user (their
 // personal space among them), which their user alone sees. Such a move
@@ -350,7 +304,7 @@ func (p Place) AddressFolder() (string, bool) {
 	case OfUser:
 		return OneStore.SpaceFolder(UserMark+p.Name) + p.spaceSuffix(), true
 	case OfSpace, OfTask:
-		return p.Folder()
+		return OneStore.Folder(p)
 	}
 	return "", false
 }

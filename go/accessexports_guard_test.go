@@ -67,7 +67,7 @@ var accessExports = []string{
 	// content, the wiki and their tests ask them (HideNames and PlaceWho
 	// only tests).
 	"Access.CanSeeInHistory", "Access.CanSeeInHistoryAt", "Access.ClaimUnsaved", "Access.EndedPlaces",
-	"Access.HistoryPlaceOf", "Access.SpaceTopByName", "Access.MainSpace", "Access.HideNames", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
+	"Access.HistoryPlaceOf", "Access.SpaceTopByName", "Access.OwnPrivateTop", "Access.MainSpace", "Access.HideNames", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
 	"Access.ChangeGrants", "Access.Closed", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
 	"Access.GuidePulls", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
 	"Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuidePulls", "Access.SpaceLists", "Access.UnsavedFiles",
@@ -131,6 +131,10 @@ var accessForDoors = []string{
 	// (b)): the store's list narrowed to what the admin reads, refused to
 	// anyone else.
 	"Access.OpenSequencesSeen",
+	// Where a space's home is opened (6e-reds C: the home a private
+	// space's link leads to is the layout's, so asked of Access, not of
+	// the place alone): the switcher's menu of private spaces.
+	"Access.HomeURL",
 	// The rules a space's store is held to under SpaceStores, by which zonewiki
 	// space adopt's report judges the paths a space would never show (design-8 4.6).
 	"Access.SpaceStoreRules",
@@ -148,7 +152,7 @@ var accessForDoors = []string{
 	// (TestOnlyTheWikiAsksTheAccessLayer).
 	"AccessLifetime", "AsUser", "Asker", "AuthCode", "Choice", "Crumb", "ErrGrantChanged", "ErrNoGrant", "FolderTarget",
 	"Grant", "GrantTokens", "GroupHomeURL", "GroupNameTaken", "GroupTakenMsg", "GroupsNamed",
-	"GuideReading", "GuideSlug", "HomeURL", "ImportRE", "KnownGroups", "Less", "LinkMark",
+	"GuideReading", "GuideSlug", "ImportRE", "KnownGroups", "Less", "LinkMark",
 	"Mark", "MarkedAs", "MsgReadOnly", "MsgReadOnlyConnection", "NewFrom", "NewFromRE", "OneGroupName", "Owner",
 	"SameHash", "SpaceKey", "Task",
 	// Methods of the types wiki forwards, exported in wiki at 49b92dcc: a

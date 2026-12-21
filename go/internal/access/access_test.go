@@ -140,7 +140,7 @@ func TestWalkMainPagesLeavesSpacesOut(t *testing.T) {
 	var want []string
 	main := ac.PlaceOf("index")
 	for _, p := range ac.IterPages() {
-		if main.Lists(ac.PlaceOf(p.Slug)) && ac.CanFind(AsUser("alice"), p.Slug) {
+		if ac.Layout().Lists(main, ac.PlaceOf(p.Slug)) && ac.CanFind(AsUser("alice"), p.Slug) {
 			want = append(want, p.Slug)
 		}
 	}
@@ -1033,17 +1033,17 @@ func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
 	ac := spacesWiki(t)
 	for _, rel := range []string{"spaces", "spaces.md", "Spaces", "spaces/x", "spaces/~/ghost/x", "spaces/~ghost/x", "spaces/x_y/z", "\u017fpaces/~/ghost/x"} {
 		for how, p := range map[string]place.Place{"PlaceOf": ac.PlaceOf(rel), "HistoryPlaceOf": ac.HistoryPlaceOf(rel)} {
-			if f, ok := p.Folder(); p != (place.Place{}) || ok || f != "" {
+			if f, ok := ac.Layout().Folder(p); p != (place.Place{}) || ok || f != "" {
 				t.Errorf("%s(%q) = %+v, folder %q %v: want no one's, with no folder", how, rel, p, f, ok)
 			}
 		}
-		if p := ac.PlaceOf(rel); p.Lists(place.Everyone()) || place.Everyone().Lists(p) {
+		if p := ac.PlaceOf(rel); ac.Layout().Lists(p, place.Everyone()) || ac.Layout().Lists(place.Everyone(), p) {
 			t.Errorf("%q is listed with the main space's top", rel)
 		}
 	}
 	for _, rel := range []string{"index", "docs/x", "private/alice/x", "groups/dev/x", "spacesx/y"} {
 		for how, p := range map[string]place.Place{"PlaceOf": ac.PlaceOf(rel), "HistoryPlaceOf": ac.HistoryPlaceOf(rel)} {
-			if f, ok := p.Folder(); p != place.Everyone() || !ok || f != place.OneStore.MainFolder() {
+			if f, ok := ac.Layout().Folder(p); p != place.Everyone() || !ok || f != place.OneStore.MainFolder() {
 				t.Errorf("%s(%q) = %+v, folder %q %v: want the main space's", how, rel, p, f, ok)
 			}
 		}

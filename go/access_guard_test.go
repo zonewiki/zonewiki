@@ -54,7 +54,7 @@ import (
 //     files are, OwnerFolder, and asks an owner itself: Owner.Shared),
 //     the templates and the browser's code;
 //   - a place's folder, or a path, taken apart as text
-//     (strings.HasPrefix(p.Folder(), …)), or asked which folder of them all
+//     (strings.HasPrefix(l.LinkedFolder(p), …)), or asked which folder of them all
 //     it is in to tell a group's from a user's (NotYours and NotYoursFolder
 //     choose their words by InSpaceFolder);
 //   - an owner read as a place's kind (Owner.Group, Owner.Personal,
@@ -687,7 +687,7 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 }
 
 // Where the users' and the groups' folders are is place.go's to say: a
-// place's folder (Place.Folder, UserFolder, SpaceFolder,
+// place's folder (StoreLayout.Folder, UserFolder, SpaceFolder,
 // OwnerFolder; PrivateFolder, an asker's own, is made of UserFolder),
 // whether a path is in a user's or a group's (InUserFolder, InSpaceFolder),
 // whose a path is (PlaceOf), and every pattern that spells such a path. A
@@ -740,7 +740,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		return false
 	})
 	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir (or a path spelled out), from which a kept folder is put together",
-		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), "+
+		"Ask place.go: PlaceOf(path) for whose a path is, Layout().Folder(p), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
 

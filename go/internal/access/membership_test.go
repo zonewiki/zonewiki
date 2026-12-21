@@ -275,7 +275,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 						t.Errorf("users %v, %s: inSpace(%s) %v, in it %v", users, name, c.name, ac.inSpace(user, c.name), in)
 					}
 					if in {
-						groups, folders = append(groups, c.name), append(folders, p.LinkedFolder())
+						groups, folders = append(groups, c.name), append(folders, ac.Layout().LinkedFolder(p))
 					}
 				}
 			}
@@ -286,7 +286,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 			var got []string
 			for _, p := range ac.SpacePlaces(user) {
-				got = append(got, p.LinkedFolder())
+				got = append(got, ac.Layout().LinkedFolder(p))
 			}
 			if !slices.Equal(got, folders) {
 				t.Errorf("users %v, %s: SpacePlaces %v, in %v", users, name, got, folders)

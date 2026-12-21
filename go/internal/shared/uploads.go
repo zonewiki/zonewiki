@@ -33,7 +33,7 @@ import (
 // spaces/<group>/_assets/ for a group's, in the folder like its pages. Their
 // URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
 // /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
-// (Place.Uploads).
+// (StoreLayout.Uploads).
 func (sh *Shared) UploadDir(p place.Place) string {
 	if p.Shared() {
 		return sh.Cfg.Uploads

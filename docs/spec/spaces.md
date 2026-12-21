@@ -541,7 +541,7 @@ A page moved between two of your private spaces asks nothing: nobody gains or lo
 A link is still a path from the wiki's top and never resolves by a page's space (Did you mean in `docs/spec/rendering.md`).
 So that a page written in a space doesn't send its readers to a new shared page by mistake, a save of a page in a user's private space or a group's space points each bare link to a page that isn't there into that space:
 on `spaces/dev/notes`, with no page `idea` at the top, `[[idea]]` is saved as `[[spaces/dev/idea|idea]]`, `[[idea|An idea]]` as `[[spaces/dev/idea|An idea]]` and `[[idea#Top]]` as `[[spaces/dev/idea#Top|idea › Top]]`, so each reads as before.
-The space's folder is the one a new page from a link there is made in (`Place.LinkedFolder` in `go/internal/place/place.go`: `spaces/~/<you>`, a private space's `spaces/~/<you>/<name>`, `spaces/<group>`), the name made a slug as for a new page; a link to a page of that name in the space points there alike.
+The space's folder is the one a new page from a link there is made in (the layout's `LinkedFolder` in `go/internal/place/folders.go`; under OneStore `spaces/~/<you>`, a private space's `spaces/~/<you>/<name>`, `spaces/<group>`), the name made a slug as for a new page; a link to a page of that name in the space points there alike.
 
 | Stays as written | Why |
 |---|---|
@@ -758,7 +758,7 @@ A place (`Place` in `go/internal/place/place.go`) is what a path is kept in: a s
 **What can't say its place is no one's**: the zero value of a place is closed.
 A space's folder is its place whoever is in it, so emptying a member list publishes nothing, and what one reader sees never depends on another's memberships.
 **A private space is found by the same one place**: `~/<user>/<name>/…` is the private space's place (`Place{OfUser, user, name}`: `Place.Space` is the private space's name, "" for the personal space) when the user has a private space of that name in the settings' space book, read with the spaces' files, so `PlaceOf` still takes no asker and reads no disk per path; anywhere else in the user's folder it is the personal space's place, and the two are seen by the same one person.
-`Place.Folder`, `home` and `uploads` follow from it; `PlaceAt`, `SpaceTop` (once the folder is found), the uploads' address (`AddressedFolder`: `~alice/journal`) and the folder completion of a new page (`public/js/completion.js`) know a private space's folder by it.
+The layout's `Folder`, `Home` and `Uploads` follow from it; `PlaceAt`, `SpaceTop` (once the folder is found), the uploads' address (`AddressedFolder`: `~alice/journal`) and the folder completion of a new page (`public/js/completion.js`) know a private space's folder by it.
 A page's name holds `~` only as the folder of the users' spaces, `~/<user>/`; a personal space's name, `~<user>`, is an address (an upload's URL, a tool's `space`), never a path,.
 The users' folders are in `~/`, each with its personal space (`home`) and its private spaces.
 `~` and `spaces` are no space's name at the wiki's top; a root entry that is no space's place is no one's.

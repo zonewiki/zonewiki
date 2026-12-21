@@ -134,9 +134,10 @@ func (pg *Pages) CheckFolderMove(user access.Asker, folder, newFolder, yes strin
 }
 
 // folderTopRefused: why the folder, a space's own or one above it
-// (SpaceTop), isn't moved: user's own private space's says what moves it.
+// (SpaceTop), isn't moved: user's own private space's (OwnPrivateTop)
+// says what moves it; any other the space's own folder's words.
 func (pg *Pages) folderTopRefused(user access.Asker, folder string) error {
-	if !pg.SpaceTopByName(folder) {
+	if pg.OwnPrivateTop(user, folder) {
 		return refusal.Refuse(msgFolderPrivateTop, folder)
 	}
 	return refusal.Refuse(msgFolderSpaceTop, folder)

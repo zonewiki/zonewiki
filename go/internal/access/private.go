@@ -40,7 +40,7 @@ func (ac *Access) PrivateHomeSlug(user Asker) string {
 // like the wiki's own home).
 func (ac *Access) IsPrivateHome(slug string) bool {
 	p := ac.PlaceOf(slug)
-	return p.Personal() && slug == p.Home()
+	return p.Personal() && slug == ac.Layout().Home(p)
 }
 
 // PrivateSpaceHome: the home of user's private space name
@@ -106,7 +106,7 @@ func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(grou
 // wiki's own home and a private one).
 func (ac *Access) IsGroupHome(slug string) bool {
 	p := ac.PlaceOf(slug)
-	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.Home())
+	return p.ForMembers() && strings.EqualFold(path.Clean(slug), ac.Layout().Home(p))
 }
 
 // Prefixed: rest in each of the folders.

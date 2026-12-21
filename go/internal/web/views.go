@@ -433,7 +433,7 @@ func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Pl
 		return
 	}
 	for _, p := range places {
-		link.Items = append(link.Items, access.Choice{Value: access.HomeURL(p), Label: "🔒 " + sv.wk.Access.MarkLabel(p, rq.Who())})
+		link.Items = append(link.Items, access.Choice{Value: sv.wk.Access.HomeURL(p), Label: "🔒 " + sv.wk.Access.MarkLabel(p, rq.Who())})
 	}
 	link.MenuLabel, link.Find = "Your private spaces", len(places) > menuFindFrom
 }

@@ -338,15 +338,15 @@ func (ac *Access) namedLabel(p place.Place) string {
 
 // HomeURL: where the home of the space p is opened: the main space's /,
 // the personal space's /private, a made space's /groups/<name>, another
-// private space's home page.
-func HomeURL(p place.Place) string {
+// private space's home page (its home under the layout of the time).
+func (ac *Access) HomeURL(p place.Place) string {
 	switch {
 	case p.Kind == place.OfSpace:
 		return GroupHomeURL(p.Name)
 	case p.Kind == place.OfUser && p.Space == "":
 		return "/private"
 	case p.Kind == place.OfUser:
-		return mdtext.PathURL("page", p.Home())
+		return mdtext.PathURL("page", ac.Layout().Home(p))
 	}
 	return "/"
 }
@@ -401,11 +401,11 @@ func (ac *Access) PageSeenBy(slug string) string {
 				strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see") + "). Not for a page or task outside it"
 		}
 	case place.OfUser:
-		return "\nseen by: only " + p.Name + " (a private page, in " + p.LinkedFolder() + "/)"
+		return "\nseen by: only " + p.Name + " (a private page, in " + ac.Layout().LinkedFolder(p) + "/)"
 	case place.OfSpace:
 		return "\nseen by: the space " + ac.SpaceTitle(p) + " (" + ac.entriesSaid(p) + ": " +
 			strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see") +
-			"; its folder is " + p.LinkedFolder() + "/). Not for a page or task outside the space"
+			"; its folder is " + ac.Layout().LinkedFolder(p) + "/). Not for a page or task outside the space"
 	}
 	return ""
 }
@@ -425,7 +425,7 @@ func (ac *Access) ListSeenBy(owner Owner) string {
 		}
 		return "the space " + ac.mainTitle() + ", the main space (" + who + ")"
 	case place.OfUser:
-		return "only " + p.Name + " (a private list, in " + p.LinkedFolder() + "/)"
+		return "only " + p.Name + " (a private list, in " + ac.Layout().LinkedFolder(p) + "/)"
 	case place.OfSpace:
 		return "the space " + ac.SpaceLabel(p) + " (" + ac.entriesSaid(p) + ": " + who + ")"
 	}
@@ -620,7 +620,7 @@ func (ac *Access) PageMark(slug string, user Asker) Mark {
 		who = "only you so far"
 	}
 	label := ac.MarkLabel(p, user)
-	return Mark{Label: label, Href: HomeURL(p), Title: label + ": " + who, Tip: tip}
+	return Mark{Label: label, Href: ac.HomeURL(p), Title: label + ": " + who, Tip: tip}
 }
 
 // MarkedAs: a place as the templates and the browser's code are told it,
@@ -675,8 +675,8 @@ func NewFrom(source place.Place) string {
 // by (NewFrom: group:<name>, private, private:<space>) and its place;
 // "" for any other page, the wiki's own home among them.
 func (ac *Access) HomeFor(slug string) (string, place.Place) {
-	p := ac.PlaceOf(slug)
-	if slug != p.Home() || p.LinkedFolder() == "" {
+	p, l := ac.PlaceOf(slug), ac.Layout()
+	if slug != l.Home(p) || l.LinkedFolder(p) == "" {
 		return "", p
 	}
 	return NewFrom(p), p
@@ -699,9 +699,9 @@ func LinkMark(p place.Place) (class, title string) {
 func (ac *Access) FolderLabel(p place.Place, dir string) string {
 	switch p.Kind {
 	case place.OfUser:
-		return "🔒 " + ac.privateTitle(p) + strings.TrimPrefix(dir, p.LinkedFolder())
+		return "🔒 " + ac.privateTitle(p) + strings.TrimPrefix(dir, ac.Layout().LinkedFolder(p))
 	case place.OfSpace:
-		return "👥 " + p.Name + strings.TrimPrefix(dir, p.LinkedFolder())
+		return "👥 " + p.Name + strings.TrimPrefix(dir, ac.Layout().LinkedFolder(p))
 	}
 	return dir
 }
@@ -727,7 +727,7 @@ func (ac *Access) PlaceCrumb(p place.Place, user Asker) (Crumb, bool) {
 	return Crumb{}, false
 }
 
-// HomeText: what a place's home page (Place.Home) holds when Zonewiki
+// HomeText: what a place's home page (StoreLayout.Home) holds when Zonewiki
 // makes it: a user's private home's text, a group's (which asks what the
 // group is for), and for any other a heading alone.
 func HomeText(p place.Place) string {
