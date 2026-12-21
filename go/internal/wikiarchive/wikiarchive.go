@@ -318,9 +318,9 @@ func (rd *reading) keep(name []string, kind Kind) (Take, error) {
 		return Take{}, fmt.Errorf("not a Zonewiki export: it holds %q beside %s/", name[0], Top)
 	}
 	rel := name[1:]
-	if len(rel) == 2 && rel[0] == ".zone" {
+	if len(rel) >= 2 && rel[0] == ".zone" {
 		if max, ok := stateFileMax[rel[1]]; ok {
-			return rd.keepStateFile(name, kind, max)
+			return rd.keepStateFile(name[:3], kind, max, len(rel) > 2)
 		}
 	}
 	switch {
@@ -342,9 +342,10 @@ var stateFileMax = map[string]int64{"config": ConfigMax, ListName: ListMax, Newe
 
 // keepStateFile: keep's take of a file stateFileMax names (name in the
 // archive), noted in what Read found; one there as a folder is refused,
-// and a link or a device is by Unpack.
-func (rd *reading) keepStateFile(name []string, kind Kind, max int64) (Take, error) {
-	if kind == Folder {
+// given as one or by what it holds (inside), and a link or a device is
+// by Unpack.
+func (rd *reading) keepStateFile(name []string, kind Kind, max int64, inside bool) (Take, error) {
+	if kind == Folder || inside {
 		return Take{}, fmt.Errorf("%s is a folder in the archive, not a file", strings.Join(name, "/"))
 	}
 	switch name[len(name)-1] {

@@ -34,13 +34,14 @@ func TestImp9ReadRefusesAFormatFileItCantKeep(t *testing.T) {
 		e    entry
 		want string
 	}{
-		"a folder":     {entry{name: "wiki/.zone/format/", kind: tar.TypeDir}, "is a folder"},
-		"a link":       {entry{name: "wiki/.zone/format", kind: tar.TypeSymlink, link: "/etc/passwd"}, "a link or a device"},
-		"past its max": {entry{name: "wiki/.zone/format", body: strings.Repeat("4", NewerFormatMax+1)}, ErrTooBig.Error()},
-		"no number":    {entry{name: "wiki/.zone/format", body: "x\n"}, "wiki/.zone/format, where a newer Zonewiki keeps the wiki's format, can't be read"},
-		"zero":         {entry{name: "wiki/.zone/format", body: "0\n"}, "not a format"},
-		"empty":        {entry{name: "wiki/.zone/format", body: ""}, "not a format"},
-		"a sign":       {entry{name: "wiki/.zone/format", body: "+4"}, "not a format"},
+		"a folder":             {entry{name: "wiki/.zone/format/", kind: tar.TypeDir}, "is a folder"},
+		"a folder by its file": {entry{name: "wiki/.zone/format/x", body: "4\n"}, "is a folder"},
+		"a link":               {entry{name: "wiki/.zone/format", kind: tar.TypeSymlink, link: "/etc/passwd"}, "a link or a device"},
+		"past its max":         {entry{name: "wiki/.zone/format", body: strings.Repeat("4", NewerFormatMax+1)}, ErrTooBig.Error()},
+		"no number":            {entry{name: "wiki/.zone/format", body: "x\n"}, "wiki/.zone/format, where a newer Zonewiki keeps the wiki's format, can't be read"},
+		"zero":                 {entry{name: "wiki/.zone/format", body: "0\n"}, "not a format"},
+		"empty":                {entry{name: "wiki/.zone/format", body: ""}, "not a format"},
+		"a sign":               {entry{name: "wiki/.zone/format", body: "+4"}, "not a format"},
 	} {
 		_, err := Read(bytes.NewReader(archive(t, append(repo(), c.e)...)), t.TempDir(), 0)
 		if err == nil || !strings.Contains(err.Error(), c.want) {

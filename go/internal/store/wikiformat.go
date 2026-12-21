@@ -107,15 +107,28 @@ func (st *Store) CheckWikiFormat() (int, error) {
 
 // newerFormatAdvice: CheckWikiFormat's refusal of a newer format (err),
 // with the way back the folder has: the commits that raised the format
-// reverted, in the root's repository; without one (a newer Zonewiki's
-// archive imported, which keeps a repository per space) no revert, so
-// none is advised. A root that can't be looked at gets err alone.
+// reverted, in the root's repository; without one, beside the archive
+// this Zonewiki's zonewiki format --unserved leaves (FormatArchiveDirName),
+// the way back from that format (deployment.md's Going back); without
+// either (a newer Zonewiki's archive imported, which keeps a repository
+// per space), that archive imported with the newer Zonewiki. A root or
+// an archive that can't be looked at gets err alone.
 func (st *Store) newerFormatAdvice(err error) error {
-	switch root, gitErr := history.HasGitDir(st.Cfg.Data); {
-	case gitErr != nil:
+	root, gitErr := history.HasGitDir(st.Cfg.Data)
+	if gitErr != nil {
 		return err
-	case root:
+	}
+	if root {
 		return fmt.Errorf("%w, or revert the commits that raised %s, newest first (git log -- %s)", err, FormatFileName, FormatFileName)
+	}
+	archive := filepath.Join(StateDirIn(st.Cfg.Data), filepath.FromSlash(FormatArchiveDirName))
+	switch _, aErr := os.Lstat(archive); {
+	case aErr == nil:
+		return fmt.Errorf("%w. There is no repository at the root, so no commit to revert: zonewiki format switched this "+
+			"folder and keeps the old wiki in %s. To go back, restore the snapshot taken before the format, or, without one, "+
+			"undo the renames its about.json lists, by hand (Going back in docs/spec/deployment.md)", err, archive)
+	case !errors.Is(aErr, fs.ErrNotExist):
+		return err
 	}
 	return fmt.Errorf("%w. There is no repository at the root, so no commit to revert: a newer Zonewiki's archive "+
 		"imported into this folder makes one like it; import that archive with the newer Zonewiki into an empty folder", err)

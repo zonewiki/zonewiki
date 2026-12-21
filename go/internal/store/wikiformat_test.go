@@ -78,3 +78,37 @@ func TestImp9NewerFormatWithoutRootRepository(t *testing.T) {
 		t.Errorf("with the root's repository: %v", err)
 	}
 }
+
+// A newer format without a repository at the root but beside the
+// archive this Zonewiki's own zonewiki format --unserved leaves
+// (FormatArchiveDirName) is refused with the way back from that format
+// (the snapshot taken before it, or about.json by hand), not with an
+// archive to import; an archive that can't be looked for gets the
+// refusal alone.
+func TestImp9NewerFormatBesideTheFormatsArchive(t *testing.T) {
+	t.Parallel()
+	st := testStore(t, nil)
+	writeFormatFile(t, st, strconv.Itoa(ReposFormat)+"\n")
+	state := StateDirIn(st.Cfg.Data)
+	if err := os.MkdirAll(filepath.Join(state, filepath.FromSlash(FormatArchiveDirName)), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	_, err := st.CheckWikiFormat()
+	if err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") || !strings.Contains(err.Error(), "snapshot taken before") ||
+		!strings.Contains(err.Error(), "about.json") || strings.Contains(err.Error(), "import that archive") || strings.Contains(err.Error(), "revert the") {
+		t.Errorf("beside the format's archive: %v", err)
+	}
+	st2 := testStore(t, nil)
+	writeFormatFile(t, st2, strconv.Itoa(ReposFormat)+"\n")
+	if err := os.MkdirAll(StateDirIn(st2.Cfg.Data), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(StateDirIn(st2.Cfg.Data), "archive"), nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	_, err = st2.CheckWikiFormat()
+	if err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") || strings.Contains(err.Error(), "import that archive") ||
+		strings.Contains(err.Error(), "snapshot") || strings.Contains(err.Error(), "revert the") {
+		t.Errorf("an archive that can't be looked for: %v", err)
+	}
+}
