@@ -525,14 +525,15 @@ func TestFormatStageRewritesTasksAndRegistries(t *testing.T) {
 
 // Under umask 022, the stage's new .zone keeps each copied file's and
 // folder's mode exactly, as the live wiki left it: its secrets (config,
-// grants, the spaces' member lists, a draft, secret_key) owner-only, a
-// narrower file narrow, usage/counts.json one a host may read, state/
-// as .zone. A file State writes (a watch file) is owner-only.
+// grants, the spaces' member lists, secret_key) owner-only, a narrower
+// file narrow, usage/counts.json one a host may read, state/ as .zone.
+// A file State writes (a watch file, a draft re-keyed to its page's new
+// name, its new folders) is owner-only.
 func TestFormatStageStateModes(t *testing.T) {
 	defer syscall.Umask(syscall.Umask(0o022))
 	dir, getenv := formatFrameWiki(t)
 	for rel, text := range map[string]string{"grants": "{}", "secret_key": "key", "removed-users": "bob\n", "usage/counts.json": "{}",
-		"drafts/alice/spaces/dev/b.json": `{"text":"unsaved"}`, "watch/alice.json": `{"watch": {"spaces/dev/b": 1}}`} {
+		"drafts/alice/spaces/dev/b.json": `{"content":"unsaved","at":"` + time.Now().UTC().Format(time.RFC3339) + `"}`, "watch/alice.json": `{"watch": {"spaces/dev/b": 1}}`} {
 		formatFrameWrite(t, dir, ".zone/"+rel, text)
 	}
 	for rel, mode := range map[string]fs.FileMode{"grants": 0o600, "secret_key": 0o600, "removed-users": 0o400, "usage/counts.json": 0o644,
@@ -543,7 +544,7 @@ func TestFormatStageStateModes(t *testing.T) {
 	}
 	want := map[string]fs.FileMode{}
 	for _, rel := range []string{".", "config", "spaces", "spaces/dev", "grants", "secret_key", "removed-users", "usage", "usage/counts.json", "watch",
-		"drafts", "drafts/alice", "drafts/alice/spaces", "drafts/alice/spaces/dev", "drafts/alice/spaces/dev/b.json"} {
+		"drafts", "drafts/alice"} {
 		st, err := os.Stat(filepath.Join(dir, ".zone", filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)
@@ -553,7 +554,8 @@ func TestFormatStageStateModes(t *testing.T) {
 	if want["config"] != 0o600 || want["spaces/dev"] != 0o600 || want["usage/counts.json"] != 0o644 || want["."] != fs.ModeDir|0o755 {
 		t.Fatalf("the live wiki's modes: %v", want)
 	}
-	want["watch/alice.json"] = 0o600 // State writes it, from a 0o644 one
+	want["watch/alice.json"] = 0o600                                                    // State writes it, from a 0o644 one
+	want["drafts/alice/dev"], want["drafts/alice/dev/b.json"] = fs.ModeDir|0o700, 0o600 // re-keyed by State
 	state := filepath.Join(dir, ".zone", "format", "state")
 	got := map[string]fs.FileMode{}
 	atStep := func(step string) error {
