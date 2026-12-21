@@ -54,7 +54,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 				t.Errorf("%sx → %sy: %v", from, to, err)
 				continue
 			}
-			if name := strings.Split(to, "/")[1]; !strings.HasPrefix(name, "~") && notThere(err, name) != notThere(gone, "gone") {
+			if name := strings.Split(to, "/")[0]; !strings.HasPrefix(name, "~") && notThere(err, name) != notThere(gone, "gone") {
 				t.Errorf("%sx → %sy says what is there: %q, not %q", from, to, err, gone)
 			}
 		}
