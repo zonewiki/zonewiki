@@ -47,7 +47,7 @@ func TestReposTwoReadBack(t *testing.T) {
 		"docs/.zone/watch/a.json":          "{}",
 	})
 	var buf bytes.Buffer
-	if err := Write(&buf, src, []string{"", "spaces/dev"}); err != nil {
+	if err := Write(&buf, src, []string{"", "spaces/dev"}, 3); err != nil {
 		t.Fatal(err)
 	}
 	dest := t.TempDir()
@@ -55,7 +55,7 @@ func TestReposTwoReadBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if found.Format != 2 || !slices.Equal(found.Repos, []string{"", "spaces/dev"}) {
+	if found.Format != Format || !slices.Equal(found.Repos, []string{"", "spaces/dev"}) {
 		t.Errorf("found = %+v", found)
 	}
 	got := files(t, dest)
@@ -102,7 +102,12 @@ func TestReposBadListRefused(t *testing.T) {
 		"not JSON":                          {with(reposList("format = 2\n")), "can't be read"},
 		"no list in it":                     {with(reposList(`{"format":2}`)), "names no repository"},
 		"an empty list":                     {with(reposList(`{"format":2,"repos":[]}`)), "names no repository"},
-		"a newer format":                    {with(reposList(`{"format":3,"repos":[{"folder":""}]}`)), "newer Zonewiki"},
+		"a newer format":                    {with(reposList(`{"format":4,"wiki_format":3,"repos":[{"folder":""}]}`)), "newer Zonewiki"},
+		"format 3 without the wiki's":       {with(reposList(`{"format":3,"repos":[{"folder":""}]}`)), "doesn't say the format of the wiki's files"},
+		"format 2 with the wiki's":          {with(reposList(`{"format":2,"wiki_format":3,"repos":[{"folder":""}]}`)), "which one of format 2 doesn't"},
+		"the wiki's format below 0":         {with(reposList(`{"format":3,"wiki_format":-1,"repos":[{"folder":""}]}`)), "which none is"},
+		"the wiki's format not a number":    {with(reposList(`{"format":3,"wiki_format":"4","repos":[{"folder":""}]}`)), "can't be read"},
+		"the wiki's format twice":           {with(reposList(`{"format":3,"wiki_format":3,"wiki_format":5,"repos":[{"folder":""}]}`)), `the key "wiki_format" twice`},
 		"format 1, which has none":          {with(reposList(`{"format":1,"repos":[{"folder":""}]}`)), "format 1, which has no list"},
 		"a key in capitals":                 {with(reposList(`{"FORMAT":2,"repos":[{"folder":""}]}`)), `the key "FORMAT"`},
 		"a folder's key in capitals":        {with(reposList(`{"format":2,"repos":[{"Folder":""}]}`)), `the key "Folder"`},
@@ -138,8 +143,66 @@ func TestReposBadListRefused(t *testing.T) {
 func TestReposWriteRefusesABadList(t *testing.T) {
 	src := reposTree(t, map[string]string{".git/HEAD": "x"})
 	for _, repos := range [][]string{nil, {"", ""}, {"../x"}, {"", ".git"}} {
-		if err := Write(&bytes.Buffer{}, src, repos); err == nil {
+		if err := Write(&bytes.Buffer{}, src, repos, 3); err == nil {
 			t.Errorf("%q written", repos)
 		}
+	}
+}
+
+// The archive carries the format of the wiki's files in its list (format
+// 3), 0 for a folder without a format file too, and reads it back; one of
+// format 2 doesn't say it. A newer reader's number is the importer's to
+// judge, not Read's.
+func TestArchiveCarriesFormat(t *testing.T) {
+	src := reposTree(t, map[string]string{".git/HEAD": "ref: refs/heads/main\n", ".git/objects/ab/cdef": "top"})
+	for _, n := range []int{0, 3, 4, 99} {
+		var buf bytes.Buffer
+		if err := Write(&buf, src, []string{""}, n); err != nil {
+			t.Fatal(err)
+		}
+		found, err := Read(bytes.NewReader(buf.Bytes()), t.TempDir(), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found.Format != 3 || !found.HasWikiFormat || found.WikiFormat != n {
+			t.Errorf("written with %d: found = %+v", n, found)
+		}
+	}
+	if err := Write(&bytes.Buffer{}, src, []string{""}, -1); err == nil {
+		t.Error("format -1 written")
+	}
+	found, err := Read(bytes.NewReader(archive(t, append(repo(), reposList(`{"format":2,"repos":[{"folder":""}]}`))...)), t.TempDir(), 0)
+	if err != nil || found.Format != 2 || found.HasWikiFormat || found.WikiFormat != 0 {
+		t.Errorf("format 2: found = %+v, err %v", found, err)
+	}
+}
+
+// In an archive of a wiki kept in a store per space, whose top is no
+// repository, the users' files at the top's .zone/ are read, where
+// Zonewiki keeps them; one in a work tree's folder is not.
+func TestArchiveKeepsTopUserFilesPerSpace(t *testing.T) {
+	src := reposTree(t, map[string]string{
+		"main/.git/HEAD":               "ref: refs/heads/main\n",
+		"main/.git/objects/ab/cd":      "main",
+		"dev/.git/HEAD":                "ref: refs/heads/main\n",
+		"dev/.git/objects/12/34":       "dev",
+		".zone/watch/alice.json":       `{"watch":{"dev/a":1}}`,
+		".zone/seen/alice.json":        `{}`,
+		"main/docs/.zone/watch/a.json": "{}",
+	})
+	var buf bytes.Buffer
+	if err := Write(&buf, src, []string{"main", "dev"}, 4); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	if _, err := Read(bytes.NewReader(buf.Bytes()), dest, 0); err != nil {
+		t.Fatal(err)
+	}
+	got := files(t, dest)
+	if got["wiki/.zone/watch/alice.json"] != `{"watch":{"dev/a":1}}` || got["wiki/.zone/seen/alice.json"] != "{}" {
+		t.Errorf("the top's users' files not read: %v", got)
+	}
+	if _, ok := got["wiki/main/docs/.zone/watch/a.json"]; ok {
+		t.Errorf("a work tree's file read: %v", got)
 	}
 }

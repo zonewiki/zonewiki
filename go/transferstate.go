@@ -327,6 +327,12 @@ type spaceFiles struct {
 	left    []string
 }
 
+// has: the space's file comes along (files).
+func (f spaceFiles) has(space string) bool {
+	_, ok := f.files[space]
+	return ok
+}
+
 // readSpaceFiles reads the spaces' files an archive was unpacked with
 // (src: its wiki/), with the imported settings file (config): each made
 // anew of what Zonewiki reads in it, its entries that name no user and no

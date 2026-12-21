@@ -2,15 +2,17 @@
 // (Moving a wiki in docs/spec/deployment.md): a gzipped tar with one folder,
 // wiki/, that holds a clone of each of the wiki's git repositories at its
 // folder (the folder relative to ZONE_DATA, "" for wiki/ itself), in
-// .zone/archive.json the list of those repositories (ListName), in
-// .zone/config its settings file, in <repository's folder>/.zone/watch/ and
-// .zone/seen/ a file a user with what is theirs alone (UserFolders), and in
-// .zone/spaces/ a file a space with its member list, and a folder ~<user>
-// of each user's private spaces' files, with .zone/spaces.log
-// (SpacesFolder).
+// .zone/archive.json the list of those repositories and the format of the
+// wiki's files (ListName), in .zone/config its settings file, in
+// .zone/watch/ and .zone/seen/ a file a user with what is theirs alone
+// (UserFolders: where Zonewiki keeps them, beside the settings, however
+// the wiki keeps its repositories), and in .zone/spaces/ a file a space
+// with its member list, and a folder ~<user> of each user's private
+// spaces' files, with .zone/spaces.log (SpacesFolder).
 //
-// Format 2 has the list; format 1, written before it, has none and one
-// repository at wiki/. Write writes format 2, Read reads both.
+// Format 3 says the format of the wiki's files in its list; format 2 has
+// the list without it; format 1, written before either, has none and one
+// repository at wiki/. Write writes format 3, Read reads all three.
 //
 // Reading takes an archive for what anyone may have made: of all it holds,
 // only the repositories' history (their objects and refs), the list, the
@@ -51,19 +53,24 @@ const Top = "wiki"
 const ConfigMax = 4 << 20
 
 // Format: the format Write writes. ListName: the file of wiki/.zone/ that
-// lists an archive's repositories (format 2; one of format 1 has none);
-// ListMax: the biggest it may be.
+// lists an archive's repositories (format 2 on; one of format 1 has none);
+// ListMax: the biggest it may be. An older Zonewiki refuses an archive
+// of a format above its own, so one that can't read what the wiki's
+// format says (the list's Wiki) never takes it.
 const (
-	Format   = 2
+	Format   = 3
 	ListName = "archive.json"
 	ListMax  = 64 << 10
 )
 
-// List: what ListName holds: the archive's format and its repositories,
-// each by its folder relative to ZONE_DATA ("": the top), whose clone,
-// with its git data in .git, is at wiki/<folder>.
+// List: what ListName holds: the archive's format, the format of the
+// wiki's files (Wiki: the number its .zone-format said, 0 for none;
+// format 3 on) and its repositories, each by its folder relative to
+// ZONE_DATA ("": the top), whose clone, with its git data in .git, is at
+// wiki/<folder>.
 type List struct {
 	Format int    `json:"format"`
+	Wiki   *int   `json:"wiki_format,omitempty"`
 	Repos  []Repo `json:"repos"`
 }
 
@@ -119,7 +126,7 @@ func isSpacesFile(rel []string) bool {
 	return false
 }
 
-// isUserFile: rel (under wiki/) names a user's file: .zone/<one of
+// isUserFile: rel (under a repository's folder or wiki/) names a user's file: .zone/<one of
 // UserFolders>/<name>.json.
 func isUserFile(rel []string) bool {
 	return len(rel) == 3 && rel[0] == ".zone" && slices.Contains(UserFolders, rel[1]) &&
@@ -151,10 +158,10 @@ func (e *TooManyError) Error() string {
 // refuses a listed folder without a history, so an import of such an
 // archive writes nothing; tests/test_transfer.py's export-then-import
 // round trips catch it before a release.
-func Write(w io.Writer, dir string, repos []string) error {
+func Write(w io.Writer, dir string, repos []string, wikiFormat int) error {
 	zw := gzip.NewWriter(w)
 	tw := tar.NewWriter(zw)
-	if err := writeList(tw, repos); err != nil {
+	if err := writeList(tw, repos, wikiFormat); err != nil {
 		return err
 	}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -203,9 +210,10 @@ func Write(w io.Writer, dir string, repos []string) error {
 	return err
 }
 
-// writeList writes the List of repos to tw, as wiki/.zone/ListName.
-func writeList(tw *tar.Writer, repos []string) error {
-	list := List{Format: Format}
+// writeList writes the List of repos and the wiki's format to tw, as
+// wiki/.zone/ListName.
+func writeList(tw *tar.Writer, repos []string, wikiFormat int) error {
+	list := List{Format: Format, Wiki: &wikiFormat}
 	for _, folder := range repos {
 		list.Repos = append(list.Repos, Repo{Folder: folder})
 	}
@@ -231,6 +239,11 @@ type Found struct {
 	Bytes  int64    // what was written
 	Format int      // the archive's: 1 without a List, else the List's
 	Repos  []string // its repositories' folders, as its List has them; [""] for format 1
+	// The format of the wiki's files as the List says it (HasWikiFormat:
+	// format 3 on; 0, its folder had no .zone-format). An older archive
+	// doesn't say: its top's repository's .zone-format does.
+	WikiFormat    int
+	HasWikiFormat bool
 }
 
 // Read unpacks the archive r into dir/wiki: each repository's history
@@ -299,6 +312,10 @@ func (rd *reading) keep(name []string, kind Kind) (Take, error) {
 		return Take{Keep: true, Max: SpaceFileMax, Private: true}, nil
 	case isSpacesFile(rel) && kind == File:
 		return Take{Keep: true, Max: SpacesLogMax, Private: true}, nil
+	case isUserFile(rel) && kind == File:
+		// Where Zonewiki keeps them, whether the top is a repository of
+		// the archive's or not (a wiki kept in a store per space).
+		return Take{Keep: true, Max: UserFileMax, Private: true}, nil
 	}
 	return rd.keepRepo(rel, kind), nil
 }
@@ -340,6 +357,9 @@ func (rd *reading) checkRepos(dir string) error {
 		return fmt.Errorf("not a Zonewiki export: its list of repositories (%s/.zone/%s) %v", Top, ListName, err)
 	}
 	rd.found.Format = list.Format
+	if list.Wiki != nil {
+		rd.found.WikiFormat, rd.found.HasWikiFormat = *list.Wiki, true
+	}
 	for _, repo := range list.Repos {
 		rd.found.Repos = append(rd.found.Repos, repo.Folder)
 	}
@@ -398,7 +418,7 @@ func readList(dir, name string) (List, error) {
 }
 
 // listKeyNames: the keys a List's JSON has, as written.
-var listKeyNames = map[string]bool{"format": true, "repos": true, "folder": true}
+var listKeyNames = map[string]bool{"format": true, "wiki_format": true, "repos": true, "folder": true}
 
 // listKeys: the next JSON value of d holds, in each of its objects, only
 // keys of listKeyNames, spelt as there, and none twice.
@@ -440,16 +460,24 @@ func listKeys(d *json.Decoder) error {
 	return err
 }
 
-// checkList: list is one of Format: at least one repository, each in a
-// folder a repository may have (repoFolderOK), none twice.
+// checkList: list is one of format 2 or Format: the wiki's format said
+// (as a number, 0 or more) in Format and not in 2; at least one
+// repository, each in a folder a repository may have (repoFolderOK),
+// none twice.
 func checkList(list List) error {
 	switch {
 	case list.Format > Format:
 		return fmt.Errorf("is of format %d, which a newer Zonewiki wrote: import it with that", list.Format)
 	case list.Format == 1:
 		return errors.New("says format 1, which has no list")
-	case list.Format != Format:
+	case list.Format != 2 && list.Format != Format:
 		return fmt.Errorf("is of an unknown format (%d)", list.Format)
+	case list.Format == 2 && list.Wiki != nil:
+		return errors.New("says the format of the wiki's files, which one of format 2 doesn't")
+	case list.Format == Format && list.Wiki == nil:
+		return fmt.Errorf("doesn't say the format of the wiki's files, which one of format %d does", Format)
+	case list.Wiki != nil && *list.Wiki < 0:
+		return fmt.Errorf("says the wiki's files are in format %d, which none is", *list.Wiki)
 	case len(list.Repos) == 0:
 		return errors.New("names no repository")
 	}

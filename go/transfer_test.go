@@ -133,8 +133,16 @@ func TestAnImportCountsThePagesTheWikiHas(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := countPages(dir); n != 3 {
+	if n := countPages(dir, false); n != 3 {
 		t.Errorf("%d pages", n)
+	}
+	// A wiki per space: its users folder at the top, main and a space
+	// beside it.
+	dir = t.TempDir()
+	transferSpacesWrite(t, dir, map[string]string{"main/a.md": "", "dev/b.md": "", "~/alice/home/c.md": "", "~/alice/_x/d.md": "",
+		"main/_assets/x.md": "", "main/.zone/y.md": "", "~/.x/e.md": ""})
+	if n := countPages(dir, true); n != 3 {
+		t.Errorf("per space: %d pages, want 3", n)
 	}
 }
 

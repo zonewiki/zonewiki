@@ -136,8 +136,11 @@ class TestExport:
             config = t.extractfile("wiki/.zone/config").read().decode()
             assert stat.S_IMODE(t.getmember("wiki/.zone/config").mode) == 0o600
             assert "origin" not in t.extractfile("wiki/.git/config").read().decode()
-            # Format 2: one repository, the wiki's, at the top.
-            assert json.loads(t.extractfile("wiki/.zone/archive.json").read()) == {"format": 2, "repos": [{"folder": ""}]}
+            # Format 3: one repository, the wiki's, at the top, and the
+            # format of the wiki's files, as its .zone-format says.
+            wiki_format = int((source / ".zone-format").read_text())
+            assert json.loads(t.extractfile("wiki/.zone/archive.json").read()) == {
+                "format": 3, "wiki_format": wiki_format, "repos": [{"folder": ""}]}
         assert "[user alice]" in config and "hosts = wiki.example" in config
 
     def test_a_file_that_is_there_is_not_written_over(self, source, out):
@@ -349,7 +352,8 @@ class TestImport:
     @pytest.mark.parametrize("text, said", [
         ("format = 2\n", "can't be read"),
         ('{"format": 2}', "names no repository"),
-        ('{"format": 3, "repos": [{"folder": ""}]}', "newer Zonewiki"),
+        ('{"format": 4, "wiki_format": 3, "repos": [{"folder": ""}]}', "newer Zonewiki"),
+        ('{"format": 3, "repos": [{"folder": ""}]}', "doesn't say the format of the wiki's files"),
         ('{"format": 2, "repos": [{"folder": ""}, {"folder": "spaces/dev"}]}', "no git repository in it (wiki/spaces/dev/.git)"),
     ])
     def test_a_list_of_repositories_that_does_not_hold_is_refused(self, source, out, text, said):

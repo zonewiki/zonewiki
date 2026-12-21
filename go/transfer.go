@@ -145,6 +145,7 @@ type exportRun struct {
 	spaces    int      // how many spaces' files came along
 	spacesOut []string // the spaces' files left out for their size
 	size      int64    // the size of the file written; 0 for stdout
+	format    int      // of the wiki's files, which the archive says (readFormat)
 }
 
 func exportMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -199,6 +200,9 @@ func exportWiki(wk *wiki.Wiki, r *exportRun, getenv func(string) string) error {
 	r.stop, end = onInterrupt(func() { os.RemoveAll(r.tmp) })
 	defer end()
 	if err := r.cloneWiki(wk); err != nil {
+		return err
+	}
+	if err := r.readFormat(wk); err != nil {
 		return err
 	}
 	if err := r.addSettings(wk); err != nil {
@@ -387,6 +391,20 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	return nil
 }
 
+// readFormat: the format of the wiki's files, which the archive says:
+// its root's format file (none: 0). Of a wiki kept whole it is in the
+// top's repository too, where an import holds it against this number
+// (checkFormat); of one kept in a store per space in none. One that
+// can't be read refuses.
+func (r *exportRun) readFormat(wk *wiki.Wiki) error {
+	format, err := wk.Store.ReadWikiFormat()
+	if err != nil {
+		return fmt.Errorf("the wiki's %s can't be read (%v), and the archive says which format its files are in.", store.FormatFileName, err)
+	}
+	r.format = format
+	return nil
+}
+
 // archivedRepos: the folders of the repositories the export writes, for
 // its archive's list.
 func (r *exportRun) archivedRepos() []string {
@@ -437,9 +455,9 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 // writeArchive: the archive of the clone, to stdout or as the new file.
 func (r *exportRun) writeArchive() error {
 	if r.toStdout {
-		return wikiarchive.Write(r.stdout, r.clone, r.archivedRepos())
+		return wikiarchive.Write(r.stdout, r.clone, r.archivedRepos(), r.format)
 	}
-	size, err := writeArchiveFile(r.output, r.clone, r.archivedRepos())
+	size, err := writeArchiveFile(r.output, r.clone, r.archivedRepos(), r.format)
 	r.size = size
 	return err
 }
@@ -480,13 +498,13 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 // writeArchiveFile writes the archive of dir as the new file at path, for
 // its owner alone, and returns its size. The file is there whole or not at
 // all, and one that appeared meanwhile isn't written over.
-func writeArchiveFile(path, dir string, repos []string) (int64, error) {
+func writeArchiveFile(path, dir string, repos []string, format int) (int64, error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*") // mode 0600
 	if err != nil {
 		return 0, err
 	}
 	defer os.Remove(tmp.Name())
-	if err = wikiarchive.Write(tmp, dir, repos); err == nil {
+	if err = wikiarchive.Write(tmp, dir, repos, format); err == nil {
 		err = tmp.Sync()
 	}
 	st, serr := tmp.Stat()
@@ -681,8 +699,9 @@ func importWiki(wk *wiki.Wiki, r *importRun, getenv func(string) string) error {
 	defer end()
 	for _, step := range []func() error{
 		func() error { return r.unpack(in) },
+		r.archiveFormat,
 		r.readSettings,
-		r.checkUserRepos,
+		r.checkRepoOwners,
 		r.fetchHistory,
 		r.writeState,
 		func() error { return r.moveIntoPlace(wk) },
@@ -878,18 +897,60 @@ func (r *importRun) readSettings() error {
 	return nil
 }
 
-// checkUserRepos: each of the archive's repositories in a user's folder
-// (place's FolderOwner: ~/<user>/<space>) is of a user the archive's
-// settings list (users; none without settings). One of a user they don't
-// is refused: no one's here, it would become the space of whoever is
-// later made a user of that name, who would read and own its pages.
-func (r *importRun) checkUserRepos() error {
+// archiveFormat: the format of the archive's wiki, judged before
+// anything is fetched. One above what this Zonewiki knows for how the
+// archive keeps its repositories (WikiFormat whole, ReposFormat in a
+// store per space) a newer Zonewiki wrote: refused. Kept in a store per
+// space it is ReposFormat, the one format that keeps a repository a
+// space: a list of format 2, from before the list said it, is of that
+// one; a list saying another is refused. Kept whole, the number its list
+// says is held against its own format file (checkFormat).
+func (r *importRun) archiveFormat() error {
+	known := store.WikiFormat
+	if r.perSpace() {
+		known, r.format = store.ReposFormat, store.ReposFormat
+	}
+	if !r.found.HasWikiFormat {
+		return nil
+	}
+	switch n := r.found.WikiFormat; {
+	case n > known:
+		return newerFormatError(n, known, "its list of repositories")
+	case r.perSpace() && n != store.ReposFormat:
+		return fmt.Errorf("the archive says the wiki's files are in format %d, and keeps them in a repository per space, "+
+			"which only format %d does: it can't be read as either. Export the wiki again.", n, store.ReposFormat)
+	}
+	return nil
+}
+
+// newerFormatError: an archive's wiki in format n, which a newer Zonewiki
+// wrote, as where (in the archive) says; known, the newest this one reads
+// there.
+func newerFormatError(n, known int, where string) error {
+	return fmt.Errorf("the wiki in the archive is in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows format %d "+
+		"and would misread it. Import it with the newer Zonewiki.", n, where, store.Version, known)
+}
+
+// checkRepoOwners: each of the archive's repositories at a store's place
+// is one the wiki's registry, as the import writes it, lists, as the
+// scan would (place's FolderOwner): one in a user's folder
+// (~/<user>/<space>) of a user the archive's settings list (users; none
+// without settings), one of a made space of a space whose file comes
+// along (spaces). Any other is refused: no one's here, it would become
+// the space of whoever is later made a user, or the space made later, of
+// that name, whose people would read and own its pages.
+func (r *importRun) checkRepoOwners() error {
 	for _, folder := range r.found.Repos {
 		owner, _ := place.SpaceStores.FolderOwner(folder)
 		if user, mine := owner.User(); mine && !slices.Contains(r.users, user) {
 			return fmt.Errorf("the archive's repository %s is of the user %s, whom the archive's settings don't list: "+
 				"imported, it would be the space of whoever is made a user named %s later. Put the user back in the "+
 				"wiki's settings, or move the folder out of the wiki, then export again", folder, user, user)
+		}
+		if space, made := owner.Group(); made && !r.spaces.has(space) {
+			return fmt.Errorf("the archive's repository %s is of the space %s, whose file (who is in it) doesn't come "+
+				"along with the archive's settings: imported, it would be the pages of whatever space is made named %s "+
+				"later. Put the space's file back, or move the folder out of the wiki, then export again", folder, space, space)
 		}
 	}
 	return nil
@@ -978,9 +1039,8 @@ func (r *importRun) fetchRepo(folder string) error {
 // what git leaves out and the note that the wiki was imported.
 func (r *importRun) writeState() error {
 	if r.perSpace() {
-		// Its format is the one of a store per space: its root, where the
-		// file is, is in no repository the archive holds.
-		r.format = store.ReposFormat
+		// Its format (archiveFormat) is the one of a store per space: its
+		// root, where the file is, is in no repository the archive holds.
 		if err := store.WriteFormatFile(filepath.Join(r.wiki, store.FormatFileName), r.format); err != nil {
 			return err
 		}
@@ -1009,21 +1069,25 @@ func (r *importRun) writeState() error {
 	if err := os.WriteFile(filepath.Join(r.wiki, people.StateDirName, store.ImportedName), []byte(note), 0o666); err != nil {
 		return err
 	}
-	r.pages = countPages(r.wiki)
+	r.pages = countPages(r.wiki, r.perSpace())
 	return nil
 }
 
 // checkFormat: the format of the wiki kept whole in the archive, from its
-// format file in its repository: one a newer Zonewiki wrote is refused.
+// format file in its repository: one a newer Zonewiki wrote is refused,
+// and so is one other than the archive's list says (archiveFormat).
 func (r *importRun) checkFormat() error {
 	format, err := store.ReadFormatFile(filepath.Join(r.wiki, store.FormatFileName))
 	if err != nil {
 		return fmt.Errorf("the archive's %s can't be read (%v).", store.FormatFileName, err)
 	}
 	r.format = format
-	if format > store.WikiFormat {
-		return fmt.Errorf("the wiki in the archive is in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows format %d "+
-			"and would misread it. Import it with the newer Zonewiki.", format, store.FormatFileName, store.Version, store.WikiFormat)
+	switch {
+	case format > store.WikiFormat:
+		return newerFormatError(format, store.WikiFormat, store.FormatFileName)
+	case r.found.HasWikiFormat && format != r.found.WikiFormat:
+		return fmt.Errorf("the archive says the wiki's files are in format %d, and its %s says %d: which is right can't "+
+			"be told. Export the wiki again.", r.found.WikiFormat, store.FormatFileName, format)
 	}
 	return nil
 }
@@ -1258,8 +1322,14 @@ func importedSettings(text string, usersOnly bool) (out string, users, left []st
 // countPages: the pages in the wiki at dir, for what an import says: its
 // .md files, outside the folders Zonewiki keeps for itself (_assets/, _tasks/,
 // hidden ones) and those IterPages skips for a "~" where only the users'
-// folder has one (notes/~x/, spaces/~alice/: UserMarkPlaced).
-func countPages(dir string) int {
+// folder has one (notes/~x/, spaces/~alice/: UserMarkPlaced), in the
+// layout the archive kept it in (perSpace: a store per space, its users
+// folder ~/ at the top).
+func countPages(dir string, perSpace bool) int {
+	layout := place.OneStore
+	if perSpace {
+		layout = place.SpaceStores
+	}
 	n := 0
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -1267,7 +1337,7 @@ func countPages(dir string) int {
 		}
 		name := d.Name()
 		rel, _ := filepath.Rel(dir, path)
-		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !place.OneStore.UserMarkPlaced(filepath.ToSlash(rel))) {
+		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !layout.UserMarkPlaced(filepath.ToSlash(rel))) {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && strings.HasSuffix(name, ".md") {

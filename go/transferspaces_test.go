@@ -253,9 +253,10 @@ func TestImportStopLeavesNoHalfRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	transferSpacesWrite(t, tree, map[string]string{"~/alice/home/.git/HEAD": "ref: refs/heads/gone\n", ".zone/config": string(config)})
+	transferSpacesWrite(t, tree, map[string]string{"~/alice/home/.git/HEAD": "ref: refs/heads/gone\n", ".zone/config": string(config),
+		people.SpaceFileName("dev"): "title = Dev\n"})
 	var buf bytes.Buffer
-	if err := wikiarchive.Write(&buf, tree, folders); err != nil {
+	if err := wikiarchive.Write(&buf, tree, folders, store.ReposFormat); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "w.tar.gz")
@@ -298,7 +299,7 @@ func TestImportRefusesKeyOutsideStorePlace(t *testing.T) {
 			names = append(names, filepath.Join(folder, ".git/HEAD"), filepath.Join(folder, ".git/objects/ab/cd"))
 		}
 		var buf bytes.Buffer
-		if err := wikiarchive.Write(&buf, transferReposTree(t, names...), c.repos); err != nil {
+		if err := wikiarchive.Write(&buf, transferReposTree(t, names...), c.repos, store.ReposFormat); err != nil {
 			t.Fatal(err)
 		}
 		r := &importRun{unpacked: t.TempDir()}
@@ -315,28 +316,36 @@ func TestImportRefusesKeyOutsideStorePlace(t *testing.T) {
 }
 
 // An archive's repository in a user's folder is taken only for a user
-// its settings list: one of a user they don't (or of an archive without
+// its settings list, one of a made space only for a space whose file
+// comes along: one of a user they don't (or of an archive without
 // settings) would become the space of whoever is later made a user of
-// that name. Refused after the settings are read, before any fetch.
+// that name, one of a space without its file the pages of the space made
+// later of that name. Refused after the settings are read, before any
+// fetch.
 func TestImportRefusesRepositoryOfAUserNotListed(t *testing.T) {
+	dev := spaceFiles{files: map[string]string{"dev": "title = Dev\n"}}
 	for _, c := range []struct {
-		repos []string
-		users []string
-		want  string // "": taken
+		repos  []string
+		users  []string
+		spaces spaceFiles
+		want   string // "": taken
 	}{
-		{[]string{"main", "dev", "~/alice/home", "~/alice/journal"}, []string{"alice"}, ""},
-		{[]string{""}, nil, ""},
-		{[]string{"main", "~/bob/home"}, []string{"alice"}, "~/bob/home"},
-		{[]string{"main", "~/alice/home", "~/bob/notes"}, []string{"alice"}, "~/bob/notes"},
-		{[]string{"main", "~/alice/home"}, nil, "~/alice/home"},
+		{[]string{"main", "dev", "~/alice/home", "~/alice/journal"}, []string{"alice"}, dev, ""},
+		{[]string{""}, nil, spaceFiles{}, ""},
+		{[]string{"main"}, nil, spaceFiles{}, ""},
+		{[]string{"main", "~/bob/home"}, []string{"alice"}, dev, "~/bob/home is of the user bob, whom the archive's settings don't list"},
+		{[]string{"main", "~/alice/home", "~/bob/notes"}, []string{"alice"}, dev, "~/bob/notes is of the user bob"},
+		{[]string{"main", "~/alice/home"}, nil, dev, "~/alice/home is of the user alice"},
+		{[]string{"main", "ops"}, []string{"alice"}, dev, "ops is of the space ops, whose file"},
+		{[]string{"main", "dev"}, []string{"alice"}, spaceFiles{}, "dev is of the space dev, whose file"},
 	} {
-		r := &importRun{found: wikiarchive.Found{Repos: c.repos}, users: c.users}
-		err := r.checkUserRepos()
+		r := &importRun{found: wikiarchive.Found{Repos: c.repos}, users: c.users, spaces: c.spaces}
+		err := r.checkRepoOwners()
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%q with users %q refused: %v", c.repos, c.users, err)
-		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "settings don't list")):
-			t.Errorf("%q with users %q: %v, want %s refused", c.repos, c.users, err, c.want)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%q with users %q: %v, want %q", c.repos, c.users, err, c.want)
 		}
 	}
 }
