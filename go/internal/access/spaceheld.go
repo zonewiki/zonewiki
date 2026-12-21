@@ -24,7 +24,12 @@ import (
 // a line, and a private file gone already is none to remove; a made file
 // that says anything else refuses (MsgSpaceNameTaken), the private file
 // kept. Takes no space file's lock and takes nothing up: the caller's
-// swap of the settings does.
+// swap of the settings does. A made file that says this already is
+// taken for this Share… having run, which holds only because the caller
+// (spaces' shareSpaceStore) checked the name free under this same hold
+// before its intent, and a start finishes the intent before any user's
+// write: a caller must never skip that check, or a same-text file
+// someone else made would be taken over.
 func (ac *Access) ShareHeldSpaceFiles(h *store.SettingsLock, user, name, title string, entries []people.SpaceEntry) error {
 	words, err := MemberWords(entries)
 	if err != nil {
@@ -77,7 +82,11 @@ func (ac *Access) ShareHeldSpaceFiles(h *store.SettingsLock, user, name, title s
 // kept as it is); then the made file kept, ended = private (its name
 // taken for good: EndedPrivate), with its line in .zone/spaces.log by
 // user where that changed it. Takes no space file's lock and takes
-// nothing up, as ShareHeldSpaceFiles.
+// nothing up, as ShareHeldSpaceFiles. A made file missing is written
+// holding ended = private alone (closed: the name stays taken), and any
+// other ended value is overwritten: both rest on the caller (spaces'
+// makePrivateStore) having found the space live, its file there and its
+// list user alone, under this same hold before its intent.
 func (ac *Access) MakePrivateHeldSpaceFiles(h *store.SettingsLock, user, name, title string) error {
 	if title = strings.TrimSpace(title); title == "" {
 		title = name
