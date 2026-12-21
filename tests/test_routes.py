@@ -1783,11 +1783,11 @@ class TestApiUpload:
 
     def test_upload_file(self, client, wiki_dir):
         from io import BytesIO
-        data = {"file": (BytesIO(b"fake image data"), "test.png"), "page": "main/index"}
+        data = {"file": (BytesIO(b"fake image data"), "test.png")}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 200
         url = resp.get_json()["url"]
-        assert url.startswith("_assets/")   # a link from main/index, relative
+        assert url.startswith("/_assets/")
         assert (wiki_dir / layout.uploads() / "test.png").exists()
 
     def test_a_name_with_spaces_gets_a_url_a_link_can_hold(self, client, wiki_dir):
@@ -1795,19 +1795,17 @@ class TestApiUpload:
         # is no link in markdown: a space ends its target.
         from io import BytesIO
         name = "My Deck (v2) für Jörg.pdf"
-        page = "main/tel/promotions/journey"
-        resp = client.post("/api/upload", data={"file": (BytesIO(b"%PDF-1.4"), name), "page": page},
+        resp = client.post("/api/upload", data={"file": (BytesIO(b"%PDF-1.4"), name)},
                            content_type="multipart/form-data", headers=HOST)
-        url = resp.get_json()["url"]   # relative from the page's file
-        enc = "My%20Deck%20%28v2%29%20f%C3%BCr%20J%C3%B6rg.pdf"
-        assert url == f"../../_assets/{enc}"
+        url = resp.get_json()["url"]
+        assert url == "/_assets/My%20Deck%20%28v2%29%20f%C3%BCr%20J%C3%B6rg.pdf"
         assert (wiki_dir / layout.uploads() / name).read_bytes() == b"%PDF-1.4"      # the file keeps its name
-        # As the editor writes it, it is a link that opens the file.
-        write_page(wiki_dir, page, f"# Journey\n\n[the deck]({url})\n")
-        body = client.get(f"/page/{page}", headers=HOST).get_data(as_text=True)
-        assert f'<a href="/uploads/main/{enc}">the deck</a>' in body
-        got = client.get(f"/uploads/main/{enc}", headers=HOST)
+        got = client.get(url, headers=HOST)
         assert got.status_code == 200 and got.get_data() == b"%PDF-1.4"
+        # As the editor writes it, it is a link that opens the file.
+        write_page(wiki_dir, "main/tel/promotions/journey", f"# Journey\n\n[the deck]({url})\n")
+        body = client.get("/page/main/tel/promotions/journey", headers=HOST).get_data(as_text=True)
+        assert f'<a href="{url}">the deck</a>' in body
 
     def test_links_written_with_the_spaces_in_them_work_too(self, client, wiki_dir):
         # What the editor wrote before: such pages needn't be edited.
@@ -1833,7 +1831,7 @@ class TestApiUpload:
     def test_upload_conflict_returns_409(self, client, wiki_dir):
         from io import BytesIO
         (wiki_dir / layout.uploads() / "existing.png").write_bytes(b"original")
-        data = {"file": (BytesIO(b"new data"), "existing.png"), "page": "main/index"}
+        data = {"file": (BytesIO(b"new data"), "existing.png")}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 409
         assert resp.get_json()["conflict"] is True
@@ -1841,13 +1839,13 @@ class TestApiUpload:
     def test_upload_overwrite(self, client, wiki_dir):
         from io import BytesIO
         (wiki_dir / layout.uploads() / "overwrite.txt").write_bytes(b"old")
-        data = {"file": (BytesIO(b"new"), "overwrite.txt"), "page": "main/index", "overwrite": "1"}
+        data = {"file": (BytesIO(b"new"), "overwrite.txt"), "overwrite": "1"}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 200
 
     def test_upload_unique_flag_generates_uuid_name(self, client, wiki_dir):
         from io import BytesIO
-        data = {"file": (BytesIO(b"img"), "photo.png"), "page": "main/index", "unique": "1"}
+        data = {"file": (BytesIO(b"img"), "photo.png"), "unique": "1"}
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 200
         url = resp.get_json()["url"]
@@ -1921,7 +1919,7 @@ class TestServeUpload:
     def test_upload_rejects_dot_names(self, client, wiki_dir):
         from io import BytesIO
         for name in ("..", ".git", ".hidden"):
-            data = {"file": (BytesIO(b"x"), "a.png"), "page": "main/index", "filename": name, "overwrite": "1"}
+            data = {"file": (BytesIO(b"x"), "a.png"), "filename": name, "overwrite": "1"}
             resp = client.post("/api/upload", data=data,
                                content_type="multipart/form-data", headers=HOST)
             assert resp.status_code == 400, name
@@ -2184,7 +2182,7 @@ class TestBodyLimits:
 
     def test_upload_up_to_its_own_limit(self, client, wiki_dir):
         resp = client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
-                           data={"file": (io.BytesIO(self.BIG), "big.bin"), "page": "main/index"})
+                           data={"file": (io.BytesIO(self.BIG), "big.bin")})
         assert resp.status_code == 200, resp.get_data(as_text=True)
         status, text = self._raw(client, "/api/upload", {"Content-Length": str(100 * 1024 * 1024 + 1)})
         assert status == 413 and "100 MB" in text
@@ -2197,14 +2195,14 @@ class TestBodyLimits:
     def test_upload_max_sets_an_uploads_limit(self, client, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "upload-max = 1KB\n")
         resp = client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
-                           data={"file": (io.BytesIO(b"x" * 2000), "big.bin"), "page": "main/index"})
+                           data={"file": (io.BytesIO(b"x" * 2000), "big.bin")})
         assert resp.status_code == 413 and "at most 1 KB" in resp.get_data(as_text=True)
         assert not (wiki_dir / layout.uploads() / "big.bin").exists()
         # Go reads a small body before it answers: sent, though refused on its length.
         status, text = self._raw(client, "/api/upload", {"Content-Length": "2000"}, b"x" * 2000)
         assert status == 413 and "at most 1 KB" in text
         resp = client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
-                           data={"file": (io.BytesIO(b"x" * 500), "small.bin"), "page": "main/index"})
+                           data={"file": (io.BytesIO(b"x" * 500), "small.bin")})
         assert resp.status_code == 200
         # The other requests keep theirs.
         assert client.post("/api/preview", data={"content": "x" * 5000}, headers=HOST).status_code == 200
@@ -2231,7 +2229,7 @@ class TestStorageMax:
     @staticmethod
     def upload(client, data, name, **form):
         return client.post("/api/upload", headers=HOST, content_type="multipart/form-data",
-                           data={"file": (io.BytesIO(data), name), "page": "main/index", **form})
+                           data={"file": (io.BytesIO(data), name), **form})
 
     def test_an_upload_that_doesnt_fit(self, client, full):
         resp = self.upload(client, b"x" * 2000, "photo.png")
@@ -2914,14 +2912,17 @@ class TestVersion:
         assert r.returncode == 0, r.stderr
         made = home / "zonewiki"
         assert f"ZONE_DATA isn't set: made a new wiki at {made}" in r.stderr
-        assert f"made {made} a git repository" in r.stderr and "found a git repository" not in r.stderr
-        assert (made / "index.md").exists() and (made / layout.uploads()).is_dir()
+        # Its main space's folder is the repository; none at the wiki's top.
+        main = made / layout.MAIN
+        assert f"made the main space's store at {main} for the new wiki" in r.stderr, r.stderr
+        assert (main / "index.md").exists() and (made / layout.uploads()).is_dir()
+        assert (main / ".git").is_dir() and not (made / ".git").exists()
         assert re.search(rf"^Open http://localhost:\d+ in a browser\. The wiki is {re.escape(str(made))}$", r.stdout, re.M)
-        (made / "notes.md").write_text("# Notes\n", encoding="utf-8")
+        (main / "notes.md").write_text("# Notes\n", encoding="utf-8")
         r = self._start(wiki, home)     # the next start: the same wiki, as it is
         assert r.returncode == 0, r.stderr
-        assert "made a new wiki" not in r.stderr and (made / "notes.md").exists()
-        assert f"found a git repository in {made}" in r.stderr and f"made {made} a git repository" not in r.stderr
+        assert "made a new wiki" not in r.stderr and (main / "notes.md").exists()
+        assert f"found a git repository in {main}" in r.stderr and "made the main space's store" not in r.stderr, r.stderr
 
     def test_git_dir_in_the_environment_points_nowhere_else(self, tmp_path):
         # Started with GIT_DIR naming another repository (from a git hook, or
@@ -2998,12 +2999,20 @@ class TestVersion:
         # leaves the folder as it was (no .zone/, _assets/ or .git).
         outer = Path(os.path.realpath(tmp_path))
         subprocess.run(["git", "init", "-q", str(outer)], check=True)
+        # An empty folder there is a new wiki but for the checkout around it:
+        # the nested repository's refusal, no main/ or .git made in it.
         docs = outer / "docs"
         docs.mkdir()
+        r = self._start(docs, home=tmp_path)
+        assert r.returncode != 0
+        assert f"{docs} is inside the git repository {outer}, which doesn't ignore it" in r.stderr, r.stderr
+        assert list(docs.iterdir()) == []
+        # With files in it, it is refused as a folder of files no wiki yet
+        # (that check comes first), left as it was all the same.
         (docs / "readme.md").write_text("# Docs\n", encoding="utf-8")
         r = self._start(docs, home=tmp_path)
         assert r.returncode != 0
-        assert f"{docs} is inside the git repository {outer}, which doesn't ignore it" in r.stderr
+        assert f"{docs} holds files (readme.md) but isn't a wiki yet" in r.stderr, r.stderr
         assert sorted(p.name for p in docs.iterdir()) == ["readme.md"]
 
     def test_a_folder_with_files_is_made_a_wiki_only_when_asked(self, tmp_path):
