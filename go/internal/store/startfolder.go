@@ -124,8 +124,13 @@ func (st *Store) StartFolder(s *Settings) error {
 // holds nothing (storeNewWikiError): written before StartKind, it must
 // not make a wiki that had users one in format 4 never named. The
 // database made first (opened and closed), so that the format file is
-// never there without it (storeMissing), as git's is never without main/.
+// never there without it (storeMissing), as git's is never without main/;
+// a wiki.db or its -wal, -shm SQLite mustn't open refused first
+// (storeNewFilesRefused), nothing written.
 func (st *Store) storeNewWiki() error {
+	if err := st.storeNewFilesRefused(); err != nil {
+		return err
+	}
 	if err := st.storeNewWikiError(); err != nil {
 		return err
 	}
@@ -263,7 +268,8 @@ func (st *Store) mainMissing() error {
 // refused, never started on an empty one made in its place; so is one
 // whose wiki.db is no regular file with bytes in it (a symlink, which
 // could reach outside the wiki's folder, a folder, an empty file, which
-// SQLite would open as an empty database: a restore cut off).
+// SQLite would open as an empty database: a restore cut off), or whose
+// wiki.db-wal or -shm is no regular file (storeSidecarsRefused).
 func (st *Store) storeMissing() error {
 	db := filepath.Join(st.Cfg.Data, DBName)
 	fi, err := os.Lstat(db)
@@ -276,6 +282,48 @@ func (st *Store) storeMissing() error {
 	case !fi.Mode().IsRegular() || fi.Size() == 0:
 		return fmt.Errorf("%s is no database (a symlink, a folder or an empty file), in %s, a wiki in format %d, which always has its database there: "+
 			"take %s back from a backup, then start again", db, st.Cfg.Data, ReposFormat, DBName)
+	}
+	return st.storeSidecarsRefused(true)
+}
+
+// storeNewFilesRefused: storeMissing for a new wiki's first start (no
+// format file): no wiki.db, or a regular file (empty too: a start
+// stopped before the format file leaves it so); never a symlink, which
+// SQLite would open outside the wiki's folder, nor a folder; and no
+// wiki.db-wal or -shm without it (storeSidecarsRefused).
+func (st *Store) storeNewFilesRefused() error {
+	db := filepath.Join(st.Cfg.Data, DBName)
+	fi, err := os.Lstat(db)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return st.storeSidecarsRefused(false)
+	case err != nil:
+		return fmt.Errorf("%s can't be looked at (%v): make it readable and start again", db, err)
+	case !fi.Mode().IsRegular():
+		return fmt.Errorf("%s is no database file (a symlink or a folder), in %s, a new wiki's folder: "+
+			"move it away (or put the database itself there), then start again", db, st.Cfg.Data)
+	}
+	return st.storeSidecarsRefused(true)
+}
+
+// storeSidecarsRefused: an error where wiki.db's -wal or -shm is there
+// and no regular file (a symlink SQLite would follow outside the wiki's
+// folder), or is there at all where the database isn't (dbThere false:
+// a stray SQLite would take up into a new database); an error too where
+// one can't be looked at.
+func (st *Store) storeSidecarsRefused(dbThere bool) error {
+	for _, name := range DBFiles()[1:] {
+		at := filepath.Join(st.Cfg.Data, name)
+		fi, err := os.Lstat(at)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return fmt.Errorf("%s can't be looked at (%v): make it readable and start again", at, err)
+		case !dbThere:
+			return fmt.Errorf("%s is there without %s, in %s: move it away (or put the database it belongs to back), then start again", at, DBName, st.Cfg.Data)
+		case !fi.Mode().IsRegular():
+			return fmt.Errorf("%s is no regular file (a symlink or a folder), in %s: move it away, then start again", at, st.Cfg.Data)
+		}
 	}
 	return nil
 }

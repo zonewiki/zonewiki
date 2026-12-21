@@ -126,3 +126,63 @@ func TestSQLiteStartAfterADatabaseWithoutFormatFileFinishesTheNewWiki(t *testing
 		t.Errorf("after the start: %v, %v; want never named", kind, err)
 	}
 }
+
+// A new wiki's first start (no format file yet) on a wiki.db that is no
+// regular file (a symlink, dangling or not, a folder), or with a
+// wiki.db-wal or -shm and no wiki.db (a stray SQLite would take up into
+// the new database), is refused, nothing written: never a database
+// opened outside the wiki's folder, nor a format file over it.
+func TestSQLiteFirstStartRefusesADatabaseThatIsNoFile(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		put  func(t *testing.T, data string)
+	}{
+		{"dangling symlink", func(t *testing.T, data string) {
+			dbMissingDo(t, os.Symlink(filepath.Join(t.TempDir(), "gone.db"), filepath.Join(data, DBName)))
+		}},
+		{"symlink", func(t *testing.T, data string) {
+			to := filepath.Join(t.TempDir(), "other.db")
+			dbMissingDo(t, os.WriteFile(to, nil, 0o600))
+			dbMissingDo(t, os.Symlink(to, filepath.Join(data, DBName)))
+		}},
+		{"folder", func(t *testing.T, data string) { dbMissingDo(t, os.Mkdir(filepath.Join(data, DBName), 0o700)) }},
+		{"stray wal", func(t *testing.T, data string) {
+			dbMissingDo(t, os.WriteFile(filepath.Join(data, DBName+"-wal"), []byte("wal"), 0o600))
+		}},
+		{"stray shm", func(t *testing.T, data string) {
+			dbMissingDo(t, os.WriteFile(filepath.Join(data, DBName+"-shm"), []byte("shm"), 0o600))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := dbMissingStore(t)
+			c.put(t, st.Cfg.Data)
+			if err := st.StartFolder(st.Settings()); err == nil || !strings.Contains(err.Error(), DBName) {
+				t.Errorf("a first start on a %s: %v, want it refused", c.name, err)
+			}
+			if n, err := st.ReadWikiFormat(); err != nil || n != 0 {
+				t.Errorf("the refused start wrote format %d (%v)", n, err)
+			}
+		})
+	}
+}
+
+// A start in ReposFormat whose wiki.db-wal or -shm is a symlink (which
+// SQLite would follow outside the wiki's folder) is refused.
+func TestSQLiteStartRefusesASymlinkedWAL(t *testing.T) {
+	for _, name := range DBFiles()[1:] {
+		t.Run(name, func(t *testing.T) {
+			st := dbMissingStore(t)
+			if err := st.StartFolder(st.Settings()); err != nil {
+				t.Fatalf("a new wiki's start: %v", err)
+			}
+			at := filepath.Join(st.Cfg.Data, name)
+			if err := os.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatal(err)
+			}
+			dbMissingDo(t, os.Symlink(filepath.Join(t.TempDir(), "elsewhere"), at))
+			if err := st.StartFolder(st.Settings()); err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("a start with %s a symlink: %v, want it refused", name, err)
+			}
+		})
+	}
+}
