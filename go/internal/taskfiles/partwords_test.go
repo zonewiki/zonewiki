@@ -42,11 +42,11 @@ func partWordsHeard(f *fixture, landing func(l storage.Landing)) map[string]Part
 func TestARefusedSaidTaskLandingCommitsTheRegistryWithItsPartWords(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
-	f.put(t, "_tasks/lists.json", "[]\n")
+	f.put(t, "main/_tasks/lists.json", "[]\n")
 	heard := partWordsHeard(f, func(l storage.Landing) {
 		if len(l.Writes) > 0 {
 			time.Sleep(10 * time.Millisecond) // a stamp of another tick
-			f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n")
+			f.put(t, "main/_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n")
 		}
 	})
 	alice := asker.User("alice")
@@ -54,10 +54,10 @@ func TestARefusedSaidTaskLandingCommitsTheRegistryWithItsPartWords(t *testing.T)
 	active, closed, err := f.ReadForWriteLocked(alice)
 	if err == nil {
 		active[0].Title = "Changed"
-		err = f.WriteBothSaidLocked(alice, active, closed, "Delete list #secret", partWordsSay, filepath.Join(f.root, "_tasks", "lists.json"))
+		err = f.WriteBothSaidLocked(alice, active, closed, "Delete list #secret", partWordsSay, filepath.Join(f.root, "main", "_tasks", "lists.json"))
 	}
 	f.Unlock()
-	in := heard["_tasks/lists.json"]
+	in := heard["main/_tasks/lists.json"]
 	if !errors.Is(err, storage.ErrChanged) || in == nil || in("elsewhere") != "Change tasks" {
 		t.Errorf("refused: %v; the registry's landing told %v", err, in != nil)
 	}
@@ -81,7 +81,7 @@ func TestAMadeInPartAnswerCommitsTheRegistryWithItsPartWords(t *testing.T) {
 	if _, err := f.madeInPartAnswer(asker.User("alice"), "Delete list #secret", tl, []string{f.relIn(paths[0])}, d, madeInPartErr{storage.ErrChanged}); err != nil {
 		t.Fatal(err)
 	}
-	if in := heard["_tasks/lists.json"]; in == nil || in("elsewhere") != "Change tasks" {
+	if in := heard["main/_tasks/lists.json"]; in == nil || in("elsewhere") != "Change tasks" {
 		t.Errorf("the registry's landing told %v", in != nil)
 	}
 }
@@ -93,7 +93,7 @@ func TestACarryRefusedBeforeAnythingMovedCommitsTheRegistryWithItsPartWords(t *t
 	f.Groups = func(asker.Asker) []string { return []string{"garden", "yard"} }
 	open, closed := partSeed()
 	f.write(t, "alice", open, closed, "Make")
-	f.put(t, "_tasks/lists.json", "[]\n")
+	f.put(t, "main/_tasks/lists.json", "[]\n")
 	unlisted := errors.New("the folder can't all be listed")
 	f.Carry = func([]Moved) ([]storage.Write, []storage.Expect, error) { return nil, nil, unlisted }
 	heard := partWordsHeard(f, nil)
@@ -107,10 +107,10 @@ func TestACarryRefusedBeforeAnythingMovedCommitsTheRegistryWithItsPartWords(t *t
 				x.List = "beds"
 			}
 		}
-		err = f.WriteBothSaidLocked(alice, active, closedNow, "Delete list #secret", partWordsSay, filepath.Join(f.root, "_tasks", "lists.json"))
+		err = f.WriteBothSaidLocked(alice, active, closedNow, "Delete list #secret", partWordsSay, filepath.Join(f.root, "main", "_tasks", "lists.json"))
 	}
 	f.Unlock()
-	in := heard["_tasks/lists.json"]
+	in := heard["main/_tasks/lists.json"]
 	if !errors.Is(err, unlisted) || in == nil || in("elsewhere") != "Change tasks" {
 		t.Errorf("refused: %v; the registry's landing told %v", err, in != nil)
 	}

@@ -60,8 +60,8 @@ func TestArchiveStoresOneLandingPerStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"|Archive closed tasks|_tasks/closed-2026-02.json _tasks/closed.json",
-		"|Archive closed tasks|spaces/~/alice/_tasks/closed-2026-02.json spaces/~/alice/_tasks/closed.json",
+		"|Archive closed tasks|main/_tasks/closed-2026-02.json main/_tasks/closed.json",
+		"|Archive closed tasks|~/alice/home/_tasks/closed-2026-02.json ~/alice/home/_tasks/closed.json",
 	}
 	if !slices.Equal(f.commits, want) {
 		t.Fatalf("landings %q, want %q", f.commits, want)
@@ -72,7 +72,7 @@ func TestArchiveStoresOneLandingPerStore(t *testing.T) {
 	if want := []string{"moves", "land", "moves", "land"}; !slices.Equal(*events, want) {
 		t.Errorf("the writes' reads and landings %q, want %q: a write of its own per landing", *events, want)
 	}
-	for rel, want := range map[string][]string{"_tasks/closed-2026-02.json": {"s-spring"}, "spaces/~/alice/_tasks/closed-2026-02.json": {"a-spring"}} {
+	for rel, want := range map[string][]string{"main/_tasks/closed-2026-02.json": {"s-spring"}, "~/alice/home/_tasks/closed-2026-02.json": {"a-spring"}} {
 		if got := f.ids(t, rel); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", rel, got, want)
 		}
@@ -84,18 +84,18 @@ func TestArchiveStoresOneLandingPerStore(t *testing.T) {
 // doesn't take the files for filed).
 func TestArchiveStoresSecondUnreadable(t *testing.T) {
 	f, _ := archiveStoresFixture(t)
-	f.put(t, "spaces/~/alice/_tasks/closed.json", "[{not json")
+	f.put(t, "~/alice/home/_tasks/closed.json", "[{not json")
 	err := f.ArchiveOldClosed(archiveStoresOf(f), rewrittenWords, archivedWords)
 	if err == nil {
 		t.Error("no error for the unreadable store")
 	}
-	if want := []string{"|Archive closed tasks|_tasks/closed-2026-02.json _tasks/closed.json"}; !slices.Equal(f.commits, want) {
+	if want := []string{"|Archive closed tasks|main/_tasks/closed-2026-02.json main/_tasks/closed.json"}; !slices.Equal(f.commits, want) {
 		t.Errorf("landings %q, want %q", f.commits, want)
 	}
-	if got := f.ids(t, "_tasks/closed-2026-02.json"); !slices.Equal(got, []string{"s-spring"}) {
+	if got := f.ids(t, "main/_tasks/closed-2026-02.json"); !slices.Equal(got, []string{"s-spring"}) {
 		t.Errorf("main's archive: %v", got)
 	}
-	if got, _ := f.read("spaces/~/alice/_tasks/closed.json"); got != "[{not json" {
+	if got, _ := f.read("~/alice/home/_tasks/closed.json"); got != "[{not json" {
 		t.Errorf("alice's file: %q", got)
 	}
 }
@@ -104,7 +104,7 @@ func TestArchiveStoresSecondUnreadable(t *testing.T) {
 // others' stores still land.
 func TestArchiveStoresOwnerOfNoStore(t *testing.T) {
 	f, _ := archiveStoresFixture(t)
-	before, err := f.read("spaces/~/bob/_tasks/closed.json")
+	before, err := f.read("~/bob/home/_tasks/closed.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,10 +115,10 @@ func TestArchiveStoresOwnerOfNoStore(t *testing.T) {
 	if len(f.commits) != 2 || strings.Contains(strings.Join(f.commits, "\n"), "bob") {
 		t.Errorf("landings %q, want main's and alice's, none of bob's", f.commits)
 	}
-	if after, _ := f.read("spaces/~/bob/_tasks/closed.json"); after != before {
+	if after, _ := f.read("~/bob/home/_tasks/closed.json"); after != before {
 		t.Errorf("bob's file rewritten:\n%s", after)
 	}
-	if slices.Contains(f.names(t), "spaces/~/bob/_tasks/closed-2026-02.json") {
+	if slices.Contains(f.names(t), "~/bob/home/_tasks/closed-2026-02.json") {
 		t.Error("bob's archive written")
 	}
 }
@@ -128,18 +128,18 @@ func TestArchiveStoresOwnerOfNoStore(t *testing.T) {
 // says so.
 func TestArchiveStoresFirstUnreadable(t *testing.T) {
 	f, _ := archiveStoresFixture(t)
-	f.put(t, "_tasks/closed.json", "[{not json")
+	f.put(t, "main/_tasks/closed.json", "[{not json")
 	err := f.ArchiveOldClosed(archiveStoresOf(f), rewrittenWords, archivedWords)
 	if err == nil {
 		t.Error("no error for the unreadable store")
 	}
-	if want := []string{"|Archive closed tasks|spaces/~/alice/_tasks/closed-2026-02.json spaces/~/alice/_tasks/closed.json"}; !slices.Equal(f.commits, want) {
+	if want := []string{"|Archive closed tasks|~/alice/home/_tasks/closed-2026-02.json ~/alice/home/_tasks/closed.json"}; !slices.Equal(f.commits, want) {
 		t.Errorf("landings %q, want %q", f.commits, want)
 	}
-	if got := f.ids(t, "spaces/~/alice/_tasks/closed-2026-02.json"); !slices.Equal(got, []string{"a-spring"}) {
+	if got := f.ids(t, "~/alice/home/_tasks/closed-2026-02.json"); !slices.Equal(got, []string{"a-spring"}) {
 		t.Errorf("alice's archive: %v", got)
 	}
-	if got, _ := f.read("_tasks/closed.json"); got != "[{not json" {
+	if got, _ := f.read("main/_tasks/closed.json"); got != "[{not json" {
 		t.Errorf("main's file: %q", got)
 	}
 }

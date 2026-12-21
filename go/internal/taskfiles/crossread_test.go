@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	crossReadShared = "_tasks/tasks.json"
-	crossReadAlice  = "spaces/~/alice/_tasks/tasks.json"
+	crossReadShared = "main/_tasks/tasks.json"
+	crossReadAlice  = "~/alice/home/_tasks/tasks.json"
 )
 
 // crossReadLander: a Land on the fixture's store that lands a landing
@@ -243,7 +243,7 @@ func TestCrossReadAMovingTaskIsReadOnce(t *testing.T) {
 // closed: the shared open file to its closed one) is no landing across
 // stores, and leaves no task hidden by it (live).
 func TestCrossReadAFileRemovedWholeAndOneOwnerUnchanged(t *testing.T) {
-	const aliceMonth, sharedMonth = "spaces/~/alice/_tasks/closed-2026-03.json", "_tasks/closed-2026-03.json"
+	const aliceMonth, sharedMonth = "~/alice/home/_tasks/closed-2026-03.json", "main/_tasks/closed-2026-03.json"
 	f := newStore(t, "alice")
 	f.put(t, crossReadShared, `[{"id":"a","title":"A"}]`)
 	f.put(t, aliceMonth, `[{"id":"x","title":"X","closed_at":"2026-03-02T10:00:00"}]`)
@@ -357,7 +357,7 @@ func TestCrossReadAnUndoWhileItLandsAndAfterItEndedInPart(t *testing.T) {
 // file it goes into: live hides neither copy.
 func TestCrossReadATaskWrittenIntoTwoFilesHidesNeither(t *testing.T) {
 	x := task("x", taskmodel.SharedOwner(), "")
-	tl := &taskLanding{last: map[string][]*Task{crossReadShared: {x}, crossReadAlice: {x}, "_tasks/closed.json": nil}}
+	tl := &taskLanding{last: map[string][]*Task{crossReadShared: {x}, crossReadAlice: {x}, "main/_tasks/closed.json": nil}}
 	if rel, ok := tl.into("x"); ok {
 		t.Errorf("x goes into %s", rel)
 	}
