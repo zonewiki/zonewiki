@@ -121,3 +121,90 @@ func TestNoteAcrossWebAppendAsksThenLands(t *testing.T) {
 		t.Error("the note is still there")
 	}
 }
+
+// noteAcrossWebAppendYes: the yes Append to page's dialog puts when
+// alice appends the note (inner, in her personal space) to page under
+// heading, asked without one: its hidden confirmed field, unescaped.
+func noteAcrossWebAppendYes(d *linksDoors, inner, page, heading string) string {
+	d.t.Helper()
+	w := d.do("alice", "POST", "/append/"+d.rel("~alice", inner), url.Values{"page": {page}, "heading": {heading}})
+	m := regexp.MustCompile(`name="confirmed" value="([^"]*)"`).FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
+	if w.Code != http.StatusFound || m == nil {
+		d.t.Fatalf("the append to %s asks nothing: %d %q", page, w.Code, w.Header().Get("Location"))
+	}
+	return html.UnescapeString(m[1])
+}
+
+// noteAcrossWebAppend: alice's Append to page of the note (inner) to
+// page under heading, sent with confirmed as the dialog's hidden field;
+// the answer.
+func noteAcrossWebAppend(d *linksDoors, inner, page, heading, confirmed string) *httptest.ResponseRecorder {
+	d.t.Helper()
+	return d.do("alice", "POST", "/append/"+d.rel("~alice", inner), url.Values{"page": {page}, "heading": {heading}, "confirmed": {confirmed}})
+}
+
+// noteAcrossWebGit: d's wiki keeping history, as a move across stores
+// needs.
+func noteAcrossWebGit(t *testing.T, d *linksDoors) {
+	t.Helper()
+	d.wk.Store.Cfg.Caps.History = true
+	if err := d.wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An append into ops whose loss in alice's home waits for the next start
+// (the aside folder blocked) goes on to the section saying where the
+// note's old copy is (oldCopyQuery); appending another note of hers
+// then, refused only at its landing, brings the dialog back saying why
+// in the fixed words.
+func TestNoteAcrossWebAppendSaysOldCopyAndWaits(t *testing.T) {
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n", "ops/x": "# X\n"})
+	noteAcrossWebGit(t, d)
+	target := d.rel("ops", "x")
+	aside := d.wk.Store.StatePath("aside")
+	yes := noteAcrossWebAppendYes(d, "2026-01-02_10-00-00_idea", target, "Idea")
+	wikitest.AfterSequenceGain(d.wk, func() error {
+		if err := os.RemoveAll(aside); err != nil {
+			return err
+		}
+		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
+	})
+	w := noteAcrossWebAppend(d, "2026-01-02_10-00-00_idea", target, "Idea", yes)
+	where := "/page/" + target + "?old_copy=pending&old_at=" + url.QueryEscape(d.rel("~alice", "2026-01-02_10-00-00_idea")) + "#idea"
+	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
+		t.Fatalf("the append with its loss pending: %d %q, want %s", w.Code, got, where)
+	}
+	w = noteAcrossWebAppend(d, "2026-01-03_10-00-00_plan", target, "Plan", noteAcrossWebAppendYes(d, "2026-01-03_10-00-00_plan", target, "Plan"))
+	back := w.Header().Get("Location")
+	if w.Code != http.StatusFound || !strings.Contains(back, "append_page=") || !strings.Contains(back, "refused=pending") {
+		t.Fatalf("an append while a loss waits: %d %q, want back to the dialog, refused=pending", w.Code, back)
+	}
+	if body := html.UnescapeString(d.do("alice", "GET", back, nil).Body.String()); !strings.Contains(body, pages.ErrMoveWaitsForStart.Error()) {
+		t.Errorf("the dialog doesn't say the append waits: %.300s", body)
+	}
+}
+
+// The yes the dialog put for an append to ops/x, sent with ops/y, is no
+// yes to that append: the dialog comes back asking of ops/y, nothing
+// written.
+func TestNoteAcrossWebAppendYesForAnotherPageAsksAgain(t *testing.T) {
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n", "ops/y": "# Y\n"})
+	noteAcrossWebGit(t, d)
+	note, other := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "y")
+	yes := noteAcrossWebAppendYes(d, "2026-01-02_10-00-00_idea", d.rel("ops", "x"), "Idea")
+	w := noteAcrossWebAppend(d, "2026-01-02_10-00-00_idea", other, "Idea", yes)
+	back := w.Header().Get("Location")
+	if w.Code != http.StatusFound || !strings.Contains(back, "append_page="+url.QueryEscape(other)) {
+		t.Fatalf("ops/x's yes sent with ops/y: %d %q, want back to the dialog", w.Code, back)
+	}
+	if body := d.do("alice", "GET", back, nil).Body.String(); !strings.Contains(body, `name="confirmed"`) {
+		t.Errorf("the dialog doesn't ask again: %.600s", body)
+	}
+	if _, err := os.Stat(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(note)+".md")); err != nil {
+		t.Errorf("the append asked again took the note: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(other)+".md")); string(got) != "# Y\n" {
+		t.Errorf("ops/y holds %q", got)
+	}
+}

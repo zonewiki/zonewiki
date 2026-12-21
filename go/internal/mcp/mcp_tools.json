@@ -627,7 +627,8 @@
      "description": "Append: the section's heading; default the note's title and date, 'Alex prep (2026-10-15)'."
     },
     "confirm": {
-     "type": "string"
+     "type": "string",
+     "description": "The value the question gave, once the user said yes."
     },
     "summary": {
      "type": "string",

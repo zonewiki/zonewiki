@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
@@ -299,5 +300,25 @@ func TestNoteAcrossAppendInOneStoreAsks(t *testing.T) {
 	}
 	if storePage(cn, note+".md") == "" {
 		t.Error("the asked append took the note")
+	}
+}
+
+// An append into another store in a wiki that keeps no history is
+// refused by its check (HistoryAcrossRefused, so Append to page's dialog
+// says it), RefusedConflict, before the move's question is put; within
+// one place it still goes ahead.
+func TestNoteAcrossAppendWithoutHistoryRefusedByCheck(t *testing.T) {
+	pg := noteAcrossWiki(t)
+	pg.Cfg.Caps.History = false
+	alice := access.AsUser("alice")
+	err := pg.CheckAppend(alice, noteAcrossNote, "dev/x", "Idea", "")
+	if errors.As(err, new(*shared.AskError)) {
+		t.Fatalf("an append into dev without history asks %v, want it refused first", err)
+	}
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "keeps no history") {
+		t.Errorf("an append into dev without history: %v, want refused as keeping no history", err)
+	}
+	if err := pg.CheckAppend(alice, noteAcrossNote, "~/alice/home/x", "Idea", ""); err != nil {
+		t.Errorf("an append within alice's home: %v", err)
 	}
 }
