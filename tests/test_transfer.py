@@ -387,7 +387,7 @@ class TestImport:
         ('{"format": 2}', "names no repository"),
         ('{"format": 4, "wiki_format": 3, "repos": [{"folder": ""}]}', "newer Zonewiki"),
         ('{"format": 3, "repos": [{"folder": ""}]}', "doesn't say the format of the wiki's files"),
-        ('{"format": 3, "wiki_format": 4, "repos": [{"folder": "main"}, {"folder": "dev"}]}', "no git repository in it (wiki/dev/.git)"),
+        ('{"format": 3, "wiki_format": 4, "repos": [{"folder": "main"}, {"folder": "~/alice/home"}, {"folder": "~/bob/home"}, {"folder": "dev"}]}', "no git repository in it (wiki/dev/.git)"),
     ])
     def test_a_list_of_repositories_that_does_not_hold_is_refused(self, source, out, text, said):
         def listed(wiki):
@@ -903,9 +903,9 @@ class TestPrivateSpacesMove:
     def journals(self, source):
         """alice and bob each with a private space journal, titled apart."""
         for user, title in (("alice", "Alice's journal"), ("bob", "Bob's diary")):
-            write_page(source, layout.own(user, "journal", "today"), f"# Today\n\n{user} wrote.\n")
             (source / layout.private_space_file(user)).mkdir(exist_ok=True)
             (source / layout.private_space_file(user, "journal")).write_text(f"title = {title}\n")
+            write_page(source, layout.private(user, "journal", "today"), f"# Today\n\n{user} wrote.\n")
         commit(source, "Journals")
         return source
 
@@ -921,7 +921,7 @@ class TestPrivateSpacesMove:
             f = dest / layout.private_space_file(user, "journal")
             assert f.read_text() == f"title = {title}\n"
             assert stat.S_IMODE(f.stat().st_mode) == 0o600
-            assert (dest / layout.own(user, "journal", "today.md")).exists()
+            assert (dest / layout.private(user, "journal", "today.md")).exists()
 
     def test_a_hostile_archive_writes_no_other_file_and_makes_no_space(self, journals, out, tmp_path_factory):
         archive = export(journals, out)
@@ -1022,18 +1022,19 @@ class TestPrivateSpacesMove:
             "old/_tasks/lists/todo/tasks.json": [task(ids["removed"], "Removed one")],
         }
         for space in ("journal", "old"):
-            (journals / layout.list_dir(layout.own("alice", space), "todo")).mkdir(parents=True)
-            (journals / layout.lists_file(layout.own("alice", space))).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
+            (journals / layout.list_dir(layout.private("alice", space), "todo")).mkdir(parents=True)
+            (journals / layout.lists_file(layout.private("alice", space))).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
         for path, tasks in files.items():
-            (journals / layout.own("alice", path)).write_text(json.dumps(tasks, indent=2) + "\n")
+            (journals / f"~/alice/{path}").write_text(json.dumps(tasks, indent=2) + "\n")
         commit(journals, "Her journal's and her old space's lists")
-        kept = {p: (journals / layout.own("alice", p)).read_bytes() for p in files}
+        kept = {p: (journals / f"~/alice/{p}").read_bytes() for p in files}
 
         dest = out / "wiki"
         r = zonewiki("import", export(journals, out), data=dest)
         assert r.returncode == 0, r.stderr
-        assert {p: (dest / layout.own("alice", p)).read_bytes() for p in files} == kept
-        assert git(dest, "log", "--format=%H", "--", layout.own("alice")) == git(journals, "log", "--format=%H", "--", layout.own("alice"))
+        assert {p: (dest / f"~/alice/{p}").read_bytes() for p in files} == kept
+        journal = layout.private("alice", "journal")
+        assert git(dest, "log", "--format=%H", space=journal) == git(journals, "log", "--format=%H", space=journal)
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert login(c, "alice").status_code == 302
             got = {t["id"]: t for t in c.get("/api/tasks/export", headers=HOST).get_json()["tasks"]}
@@ -1050,4 +1051,4 @@ class TestPrivateSpacesMove:
         # The start fills in the hand-written open lists' fields, and writes
         # nothing into the closed ones.
         removed = "old/_tasks/lists/todo/tasks.json"
-        assert (dest / layout.own("alice", removed)).read_bytes() == kept[removed]
+        assert (dest / f"~/alice/{removed}").read_bytes() == kept[removed]
