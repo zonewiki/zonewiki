@@ -367,6 +367,7 @@ func TestCloneRefusesBorrowedObjects(t *testing.T) {
 		"objects/pack a link": func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "objects/pack") },
 		"objects/info a link": func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "objects/info") },
 		"refs a link":         func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "refs") },
+		"reftable a link":     func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "reftable") },
 		"packed-refs a link":  func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "packed-refs") },
 		"HEAD a link":         func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "HEAD") },
 		"a branch's ref a link": func(t *testing.T, gd, devGD string) {

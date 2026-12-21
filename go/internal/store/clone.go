@@ -366,8 +366,9 @@ func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.R
 
 // cloneOwnObjects: nil where the repository of the git folder gd, in a
 // folder in the wiki's (base), holds its own objects and refs
-// (cloneFolders): packed-refs and HEAD no link, objects and refs and
-// everything in them only folders and regular files (cloneOwnTree), no
+// (cloneFolders): packed-refs and HEAD no link, objects, refs and
+// reftable (a reftable repository's refs) and everything in them only
+// folders and regular files (cloneOwnTree), no
 // commondir (a linked worktree's), no grafts (git's walks and packs
 // follow a graft's parents) and no alternates. Any error of a
 // look but "not there" (a folder that can't be read) is refused like a
@@ -376,7 +377,7 @@ func cloneOwnObjects(base, gd string) error {
 	if err := cloneFolders(base, gd); err != nil {
 		return err
 	}
-	for _, rel := range []string{"objects", "refs"} {
+	for _, rel := range []string{"objects", "refs", "reftable"} {
 		if err := cloneOwnTree(filepath.Join(gd, rel)); err != nil {
 			return err
 		}
