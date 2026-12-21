@@ -45,12 +45,12 @@ type SpaceRepoRun struct {
 	Writing func(write func() error) error
 }
 
-// ZonewikiCommitter: the environment of a space's first commit, by
-// Zonewiki's own (as setCommitter's) at the unix time at.
+// ZonewikiCommitter: the environment of a commit by Zonewiki itself,
+// author and committer (as setCommitter's), at the unix time at.
 func ZonewikiCommitter(at int64) []string {
 	date := strconv.FormatInt(at, 10) + " +0000"
-	return []string{"GIT_AUTHOR_NAME=" + AppName, "GIT_AUTHOR_EMAIL=zonewiki@localhost", "GIT_COMMITTER_NAME=" + AppName,
-		"GIT_COMMITTER_EMAIL=zonewiki@localhost", "GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}
+	return []string{"GIT_AUTHOR_NAME=" + AppName, "GIT_AUTHOR_EMAIL=" + history.OwnEmail, "GIT_COMMITTER_NAME=" + AppName,
+		"GIT_COMMITTER_EMAIL=" + history.OwnEmail, "GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}
 }
 
 // MakeSpaceRepo: the folder dir of the space key made a repository, in
@@ -80,7 +80,7 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 		return "", err
 	}
 	msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + key
-	for _, args := range [][]string{{"config", "user.email", "zonewiki@localhost"}, {"config", "user.name", AppName}, {"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
+	for _, args := range [][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}, {"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
 		if res := run.Git(ZonewikiCommitter(at), args...); res.Code != 0 {
 			return "", &RepoMakeError{"git", fmt.Errorf("the repository of %s can't be made (git %s): %s", key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout)), nil}
 		}

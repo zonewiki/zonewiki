@@ -725,8 +725,9 @@ That is asked of all the commit's files in a filtered list too: a commit that ch
 
 #### What a commit says to whom
 
-**A commit made by hand reads as written, its message and its source, to who reads its whole repository**, in a wiki with a repository per space: who is in the space (its pages and its tasks: a user of the wiki, not a visitor, nor a member of an ended space) reads a commit made with git exactly as whoever made it wrote it, as a clone gives it, whatever it names and whatever files no one is shown it holds (a `.gitignore`; that file is still not listed) (`AsWritten` in `pagelog.go`, `PastSeer.ReadsStore`).
+**A commit made by hand reads as written, its message and its source, to who reads its whole repository**, in a wiki with a repository per space: who is in the space (its pages and its tasks: a user of the wiki, not a visitor, nor a member of an ended space) reads a commit made with git exactly as whoever made it wrote it, as a clone gives it, whatever it names, the pages and the lists of spaces its reader isn't in too, and whatever files no one is shown it holds (a `.gitignore`; that file is still not listed) (`AsWritten` in `pagelog.go`, `PastSeer.ReadsStore`).
 By hand is a commit whose author is neither Zonewiki nor a user as Zonewiki writes one (`alice <alice@zone>`).
+Zonewiki's own is told by its author, which it names on each commit it makes for itself, or by the address `zonewiki@localhost` alone, whatever name is beside it (its older commits took git's `user.name`).
 Zonewiki's name and address are in the config of each repository it makes, so a plain `git commit` there is Zonewiki's too and reads by the rules below; one with an author of its own (`git commit --author "Rosa <rosa@example.com>"`, or made in a clone and pulled) is by hand.
 Every other commit, every other reader and sharing mode go by the rules below.
 

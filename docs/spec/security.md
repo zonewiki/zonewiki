@@ -1026,7 +1026,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideNames`).
   Not in a commit made by hand, in a wiki with a repository per space, to who reads that whole repository: they read it as written, as a clone gives it (What a commit says to whom, in `docs/spec/rendering.md`).
-  Zonewiki's own commits, those it makes for a user and any whose author isn't known are never by hand, and a name with no account that isn't disabled reads no repository whole.
+  Zonewiki's own commits, those it makes for a user and any whose author isn't known are never by hand: Zonewiki's name (`CommitAuthor`) or its address `zonewiki@localhost` tells its own, a user's `alice <alice@zone>` those for a user; and a name with no account that isn't disabled reads no repository whole.
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
   the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`, or without it,
   and any other path in such a folder, in any script's letters.

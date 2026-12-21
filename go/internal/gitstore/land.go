@@ -44,7 +44,8 @@ type Options struct {
 	// Sync: each text synced before it is placed, the folders after
 	// (ZONE_SYNC).
 	Sync bool
-	// Author: git's --author for a user ("": none, the committer's).
+	// Author: git's --author for a user or, for "", Zonewiki itself (nil,
+	// or an answer "": git's own choice, by its environment and config).
 	Author func(user string) string
 	// Aside: the folder a Landing's set-aside files go in (each Landing a
 	// folder of its own there); "": the store's own .zone/aside. The

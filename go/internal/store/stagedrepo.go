@@ -10,7 +10,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -69,7 +68,7 @@ func gitVerb(args []string) string {
 // as Zonewiki (setCommitter's), .zone kept out (history.ExcludeState).
 func (s StagedRepo) Init() error {
 	steps := [][]string{{"init", "-q", "--template=", "--object-format=sha1"}, {"config", "core.symlinks", "false"}, {"config", "core.autocrlf", "false"},
-		{"config", "user.email", "zonewiki@localhost"}, {"config", "user.name", AppName}}
+		{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}}
 	for _, args := range steps {
 		if _, err := s.run(nil, args...); err != nil {
 			return err
@@ -137,15 +136,12 @@ func (s StagedRepo) CheckOut() error {
 // stage of the same head makes the same sha; no hook (--no-verify, F8),
 // empty where nothing is added. Its sha.
 func (s StagedRepo) CommitAdopted(message string, at int64, add ...string) (string, error) {
-	date := strconv.FormatInt(at, 10) + " +0000"
-	env := []string{"GIT_AUTHOR_NAME=" + AppName, "GIT_AUTHOR_EMAIL=zonewiki@localhost", "GIT_COMMITTER_NAME=" + AppName,
-		"GIT_COMMITTER_EMAIL=zonewiki@localhost", "GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}
 	if len(add) > 0 {
 		if _, err := s.run(nil, append([]string{"add", "--"}, add...)...); err != nil {
 			return "", err
 		}
 	}
-	if _, err := s.run(env, "commit", "-q", "--no-verify", "--allow-empty", "-m", message); err != nil {
+	if _, err := s.run(ZonewikiCommitter(at), "commit", "-q", "--no-verify", "--allow-empty", "-m", message); err != nil {
 		return "", err
 	}
 	out, err := s.run(nil, "rev-parse", "--verify", "HEAD")

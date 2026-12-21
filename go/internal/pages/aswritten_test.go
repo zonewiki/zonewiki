@@ -6,7 +6,9 @@ package pages
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
@@ -136,5 +138,59 @@ func TestAListsNameStaysHiddenInWhatZonewikiWroteForAPage(t *testing.T) {
 		if e := asWrittenRow(t, cn, "alice", false, page); e.Msg == access.MsgListChangedHidden.With().String() {
 			t.Errorf("alice, in dev, reads %s's %q", page, e.Msg)
 		}
+	}
+}
+
+// asWrittenOwnHidden: main's page, committed by Zonewiki for itself, keeps
+// the list's name from bob and shows no author.
+func asWrittenOwnHidden(t *testing.T, cn *Pages) {
+	t.Helper()
+	asWrittenFor(t, cn, "", "Save pages before renaming list #hiring", "own.md")
+	if e := asWrittenRow(t, cn, "bob", false, "own.md"); e.Msg != access.MsgListChangedHidden.With().String() || e.Author != "" {
+		t.Errorf("bob reads Zonewiki's own %q by %q", e.Msg, e.Author)
+	}
+}
+
+// Zonewiki's own commit is its own in a repository whose config names
+// someone else, name and address, which a start keeps.
+func TestZonewikisOwnCommitIsNotByHandUnderAnotherConfig(t *testing.T) {
+	cn := asWrittenWiki(t)
+	for _, kv := range [][2]string{{"user.name", "Host Person"}, {"user.email", "host@example.com"}} {
+		if r := storetest.GitIn(t, cn.Store, "main", "config", kv[0], kv[1]); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	asWrittenOwnHidden(t, cn)
+}
+
+// So it is where the server was started with an author of git's in its
+// environment (read once per process, so in a run of its own).
+func TestZonewikisOwnCommitIsNotByHandUnderAnotherEnvironment(t *testing.T) {
+	storeOnDiskOnly(t, "git's environment")
+	if os.Getenv("ZONE_AS_WRITTEN_ENV") != "" {
+		asWrittenOwnHidden(t, asWrittenWiki(t))
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.v")
+	cmd.Env = append(os.Environ(), "ZONE_AS_WRITTEN_ENV=1", "GIT_AUTHOR_NAME=Host Person", "GIT_AUTHOR_EMAIL=host@example.com")
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS") {
+		t.Fatalf("the run with an author in its environment: %v\n%s", err, out)
+	}
+}
+
+// A commit Zonewiki made before it named its author, under git's user.name
+// then, is told by its address: bob isn't told the list, alice is.
+func TestAnOlderCommitAtZonewikisAddressIsNotByHand(t *testing.T) {
+	cn := asWrittenWiki(t)
+	msg := "Save pages before renaming list #hiring"
+	asWrittenGit(t, cn, "Host Person <"+history.OwnEmail+">", msg, "a.md")
+	if e := asWrittenRow(t, cn, "bob", false, "a.md"); e.Msg != access.MsgListChangedHidden.With().String() {
+		t.Errorf("bob reads %q by %q", e.Msg, e.Author)
+	}
+	if e := asWrittenRow(t, cn, "alice", false, "a.md"); e.Msg != msg {
+		t.Errorf("alice, in dev, reads %q", e.Msg)
 	}
 }

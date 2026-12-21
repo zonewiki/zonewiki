@@ -215,7 +215,7 @@ func (r *repo) gitSetup() (bool, error) {
 		}
 	}
 	made := true
-	for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "-m", commitwords.InitialImport.Say()}} {
+	for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "--author", commitAuthor(""), "-m", commitwords.InitialImport.Say()}} {
 		if res := r.RunGit(args...); res.Code != 0 {
 			oplog.Logf("git %s failed: %s", args[0], strings.TrimSpace(res.Stderr))
 			made = false
@@ -231,7 +231,8 @@ func (r *repo) gitSetup() (bool, error) {
 // wiki's history on (GitSetup at the start, a later scan where a store
 // became openable: scanStores): said in the log, noted (noteSetUp), its
 // stale index lock removed, and Zonewiki's committer given where it has
-// none, so no commit takes the host's identity. No hooks: git runs with
+// none (a name the host's config gives counts as one: the committer's
+// then; each commit names its author itself, commitAuthor). No hooks: git runs with
 // none (RunGit).
 func (r *repo) foundSetUp() {
 	oplog.Logf("found a git repository in %s: the wiki's history goes on from it", r.dir())
@@ -595,7 +596,7 @@ func (st *Store) SetCommitter() {
 
 // setCommitter: SetCommitter of the one repository.
 func (r *repo) setCommitter() {
-	for _, kv := range [][2]string{{"user.email", "zonewiki@localhost"}, {"user.name", "Zonewiki"}} {
+	for _, kv := range [][2]string{{"user.email", history.OwnEmail}, {"user.name", AppName}} {
 		if res := r.RunGit("config", kv[0], kv[1]); res.Code != 0 {
 			oplog.Logf("git config %s failed: %s", kv[0], strings.TrimSpace(res.Stderr))
 		}
@@ -912,7 +913,7 @@ func (st *Store) commitUntrack(dir string) error {
 	_ = os.Remove(index + ".lock")
 	defer os.Remove(index)
 	env := []string{"GIT_INDEX_FILE=" + index}
-	for _, args := range [][]string{{"read-tree", "HEAD"}, {"rm", "--cached", "-r", "-q", "--", dir}, {"commit", "-q", "-m", history.UntrackMessage}} {
+	for _, args := range [][]string{{"read-tree", "HEAD"}, {"rm", "--cached", "-r", "-q", "--", dir}, {"commit", "-q", "--author", commitAuthor(""), "-m", history.UntrackMessage}} {
 		if r := st.RunGitEnv(history.GitTimeout, "", env, args...); r.Code != 0 {
 			return history.GitError(args[0], r)
 		}

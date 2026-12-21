@@ -148,6 +148,10 @@ func Author(out string) string {
 // 10-31 it wrote name@leaf: those commits are no longer the user's own.
 func AuthorEmail(name string) string { return name + "@zone" }
 
+// OwnEmail: the address of the author and the committer of a commit
+// Zonewiki makes for itself (store.AppName <zonewiki@localhost>).
+const OwnEmail = "zonewiki@localhost"
+
 // WrittenFor: a commit whose author git gives as name and email is one
 // Zonewiki made for user (AuthorEmail): what makes a change a user's own.
 // A commit made by hand in their name, with another address, is not; nor

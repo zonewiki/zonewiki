@@ -495,12 +495,14 @@ func asStore(l *Landing, sl storage.Landing) Landing {
 	return Landing{User: sl.User, Message: sl.Message, Quiet: sl.Quiet, Writes: sl.Writes, Expect: sl.Expect, Draft: sl.Draft}
 }
 
-// commitAuthor: git's --author for user (versionAuthor); "" for
-// Zonewiki itself.
+// commitAuthor: git's --author for user (versionAuthor). For Zonewiki
+// itself ("") it is named too, never left to git, which takes the name
+// from the environment or a config: under another name the commit would
+// pass as made by hand (pages.AsWritten).
 func commitAuthor(user string) string {
 	name, email := versionAuthor(user)
 	if name == "" {
-		return ""
+		name, email = AppName, history.OwnEmail
 	}
 	return name + " <" + email + ">"
 }
